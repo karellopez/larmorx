@@ -44,7 +44,7 @@ impl Line {
         self.putbits(&d.to_bits().to_le_bytes());
     }
     /// A field's bytes up to its last byte other than 0.
-    fn putfield(&mut self, f: &[u8]) {
+    pub(super) fn putfield(&mut self, f: &[u8]) {
         let n = f.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
         self.out(&hexbytes(&f[..n]));
     }
@@ -53,7 +53,7 @@ impl Line {
 // ---- encodings ------------------------------------------------------------------------------------
 
 /// A matrix: `null`, or `m<rows>/<cols>/<bits>...`.
-fn getmat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
+pub(super) fn getmat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
     if t == "null" {
         return Ok(None);
     }
@@ -184,7 +184,7 @@ fn getct(p: &mut Process, t: &str) -> Result<Option<ColorTable>, Stop> {
     Ok(Some(ct))
 }
 
-fn putct(l: &mut Line, ct: Option<&ColorTable>) {
+pub(super) fn putct(l: &mut Line, ct: Option<&ColorTable>) {
     let Some(ct) = ct else {
         l.out("null");
         return;
@@ -270,7 +270,7 @@ fn getframe(p: &mut Process, t: &str) -> Result<StoredFrame, Stop> {
 }
 
 /// A frame's 44 printed fields (the matrix one field).
-fn frame_fields(f: &StoredFrame) -> Vec<String> {
+pub(super) fn frame_fields(f: &StoredFrame) -> Vec<String> {
     let fb = |v: f32| format!("{:08x}", v.to_bits());
     let db = |v: f64| format!("{:016x}", v.to_bits());
     let mut o = vec![

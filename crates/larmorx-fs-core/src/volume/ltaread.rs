@@ -18,6 +18,8 @@ use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
 
 /// `ENOENT`.
 const ENOENT: i32 = 2;
+/// `EISDIR`.
+const EISDIR: i32 = 21;
 
 /// What a transform reader reads (§21): the transform file's bytes and the geometries of the
 /// volumes a MINC transform names. The defaults read the file system: a file's bytes, `errno` when
@@ -668,24 +670,49 @@ impl Process {
         name: &[u8],
         inputs: &mut dyn TransformInputs,
     ) -> Result<Option<Register>, Stop> {
-        let Some(mut s) = read_file(self, inputs, name) else {
+        let mut got = RegisterRead::default();
+        if self.regio_read_text(name, inputs, &mut got) != 0 {
+            return Ok(None);
+        }
+        Ok(got.whole())
+    }
+
+    /// The text form of `regio_read_register` (§46): 0, or 1 after its messages, what was read
+    /// before the failure kept in `got`.
+    pub(crate) fn regio_read_text(
+        &mut self,
+        name: &[u8],
+        inputs: &mut dyn TransformInputs,
+        got: &mut RegisterRead,
+    ) -> i32 {
+        let folder = inputs.is_dir(name);
+        let opened = if folder {
+            Some(CStream::new(Vec::new()))
+        } else {
+            read_file(self, inputs, name)
+        };
+        let Some(mut s) = opened else {
             self.perror(b"regio_read_register()");
             let mut m = b"Could not open ".to_vec();
             m.extend_from_slice(name);
             m.push(b'\n');
             self.put_err(&m);
-            return Ok(None);
+            return 1;
         };
         let fail = |p: &mut Process, what: &str| {
+            if folder {
+                // a folder opens, and its first read fails
+                p.errno = EISDIR;
+            }
             p.perror(b"regio_read_register()");
             let mut m = format!("Error reading {what} from ").into_bytes();
             m.extend_from_slice(name);
             m.push(b'\n');
             p.put_err(&m);
+            1
         };
         let Some(Got::S(subject)) = scanf(self, &mut s, b"%s").first().cloned() else {
-            fail(self, "subject");
-            return Ok(None);
+            return fail(self, "subject");
         };
         if subject.len() >= 1000 {
             self.note(
@@ -693,28 +720,27 @@ impl Process {
                 "a register.dat's subject of 1,000 bytes or more kept whole (FreeSurfer writes past its buffer)",
             );
         }
-        let mut vals = [0f32; 3];
-        for (k, what) in ["inplaneres", "betplaneres", "intensity"]
-            .iter()
-            .enumerate()
-        {
+        got.subject = Some(subject);
+        for (what, to) in [
+            ("inplaneres", &mut got.inplane),
+            ("betplaneres", &mut got.betplane),
+            ("intensity", &mut got.intensity),
+        ] {
             let Some(Got::F(x)) = scanf(self, &mut s, b"%f").first().cloned() else {
-                fail(self, what);
-                return Ok(None);
+                return fail(self, what);
             };
-            vals[k] = x;
+            *to = Some(x);
         }
-        let mut matrix = Matrix::zeros(4, 4, MATRIX_REAL);
+        let matrix = got.matrix.insert(Matrix::zeros(4, 4, MATRIX_REAL));
         for r in 0..4 {
             for c in 0..4 {
                 let Some(Got::F(x)) = scanf(self, &mut s, b"%f").first().cloned() else {
-                    fail(self, &format!("R[{r}][{c}]"));
-                    return Ok(None);
+                    return fail(self, &format!("R[{r}][{c}]"));
                 };
                 matrix.set(r + 1, c + 1, x);
             }
         }
-        let method = match scanf(self, &mut s, b"%s").first().cloned() {
+        got.method = Some(match scanf(self, &mut s, b"%s").first().cloned() {
             None => 2,
             Some(Got::S(w)) => {
                 if w.len() >= 1000 {
@@ -724,9 +750,9 @@ impl Process {
                     );
                 }
                 let lower = w.to_ascii_lowercase();
-                if w == b"round" || w == b"rint" {
+                if lower == b"round" || lower == b"rint" {
                     0
-                } else if w == b"floor" {
+                } else if lower == b"floor" {
                     1
                 } else if lower.starts_with(b"tkreg") {
                     2
@@ -737,19 +763,13 @@ impl Process {
                     m.extend_from_slice(name);
                     m.extend_from_slice(b", match not found\n");
                     self.put_out(&m);
-                    return Ok(None);
+                    got.method = Some(-1);
+                    return 1;
                 }
             }
             Some(_) => 2,
-        };
-        Ok(Some(Register {
-            subject,
-            inplane: vals[0],
-            betplane: vals[1],
-            intensity: vals[2],
-            matrix,
-            method,
-        }))
+        });
+        0
     }
 
     /// `perror(prefix)`: `<prefix>: <errno's text>` on standard error; `errno` stays as it was
@@ -761,6 +781,31 @@ impl Process {
         m.extend_from_slice(crate::clib::strerror(self.errno).as_bytes());
         m.push(b'\n');
         self.put_err(&m);
+    }
+}
+
+/// What a call of `regio_read_register` sets of its caller's variables (`None`: untouched).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RegisterRead {
+    pub subject: Option<Vec<u8>>,
+    pub inplane: Option<f32>,
+    pub betplane: Option<f32>,
+    pub intensity: Option<f32>,
+    pub matrix: Option<Matrix>,
+    pub method: Option<i32>,
+}
+
+impl RegisterRead {
+    /// The registration, once every value was read.
+    pub fn whole(self) -> Option<Register> {
+        Some(Register {
+            subject: self.subject?,
+            inplane: self.inplane?,
+            betplane: self.betplane?,
+            intensity: self.intensity?,
+            matrix: self.matrix?,
+            method: self.method?,
+        })
     }
 }
 

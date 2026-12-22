@@ -84,6 +84,7 @@ The spec's sections in brackets.
 | `gsm B D d i` | `MRIgaussianSmooth` (the deviation, the norm flag) [§10] | the result |
 | `gsn B D d d d` | `MRIgaussianSmoothNI` (the three deviations) | the result |
 | `sob B null\|B null\|B` | `MRIsobel` (the gradient's and the magnitude's volumes) [§13] | the result (`self` the gradient's, `other` the magnitude's), then each given volume |
+| `mea B D i`, `std B D null\|B i` | `MRImean`, `MRIstd` (the means; the window) [§11] | the result |
 | `vor B B D` | `MRIbuildVoronoiDiagram` (the control volume) [§24] | the result, the control volume |
 | `sbb B B D i f` | `MRIsoapBubble` (the passes, the smallest change) [§24] | the result, the control volume |
 | `nin B i i i i f` | `MRInormInit` (windows above and below, their size, the white matter, sigma) [§26] | its value, the window counts, the white matter, sigma, the gradient, each window's six numbers |

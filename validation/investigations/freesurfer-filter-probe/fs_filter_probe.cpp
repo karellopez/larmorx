@@ -340,6 +340,14 @@ static bool map_call(const std::string &c)
     if (g) putv(g);
     if (m) putv(m);
   }
+  else if (c == "mea") {
+    MRI *a = getb(), *d = getbd(a);
+    putres(MRImean(a, d, geti()), a, NULL, d);
+  }
+  else if (c == "std") {
+    MRI *a = getb(), *d = getbd(a), *m = getbn();
+    putres(MRIstd(a, d, m, geti()), a, m, d);
+  }
   else if (c == "vor") {
     MRI *a = getb(), *k = getb(), *d = getbd(a);
     putres(MRIbuildVoronoiDiagram(a, k, d), a, k, d);

@@ -181,11 +181,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "mgh6.fix",
-        "26e90877171a71d342d0946e165f1834b15ce9f85f0306b256c634b0d3feaf30",
+        "76d9233eeacae8585bba1633692a4843b93209a2c26d6daf33a21cd9bb86069d",
     ),
     (
         "mgh6.reproduce",
-        "175a84a5f0b379b673fe989d5896ee936655ae2ec6f86a24c32d40dc8fc3afb1",
+        "37c04688f019e56f53f20b764f216f60b61484b9d89f697a8f9aeb94c591de22",
     ),
     (
         "reg6.fix",

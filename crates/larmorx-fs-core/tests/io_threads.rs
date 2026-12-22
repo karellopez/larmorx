@@ -121,7 +121,7 @@ fn read_alike(mode: UpstreamDefects, name: &[u8], frame: Option<i32>, what: &str
             format!("{:?}", rest(one.clone()))
         );
     }
-    one.expect("no end")
+    one.ok().flatten()
 }
 
 fn volume(r: &mut Draw, kind: i32, extent: [i32; 3], frames: i32) -> Mri {

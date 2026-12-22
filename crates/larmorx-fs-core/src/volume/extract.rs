@@ -184,7 +184,39 @@ impl Process {
             (bpv * i64::from(x0), bpv * i64::from(x1))
         };
         let what = "MRIextractInto";
-        for f in 0..i64::from(nf) {
+        let whole = [dx, dy, dz];
+        let inside = |m: &Mri, p: [i32; 3]| {
+            let e = [m.geom.width, m.geom.height, m.geom.depth];
+            (0..3).all(|k| p[k] >= 0 && i64::from(p[k]) + i64::from(whole[k]) <= i64::from(e[k]))
+                && nf <= m.nframes
+                && m.bytes_per_vox as i64 == bpv
+                && m.has_voxels()
+        };
+        let rows =
+            dx > 0 && !v.d_is_a() && inside(v.a(), [x0, y0, z0]) && inside(v.d(), [x1, y1, z1]);
+        if rows {
+            // the box inside both volumes: row by row
+            let mut to = v.d_mut().voxels.take().unwrap_or_default();
+            let (a, d) = (v.a(), v.d());
+            let from = a.voxels.as_deref().unwrap_or_default();
+            let place = |m: &Mri, byte: i64, y: i32, z: i32, f: i32| {
+                let e = [m.geom.width, m.geom.height, m.geom.depth].map(i64::from);
+                let row = (i64::from(f) * e[2] + i64::from(z)) * e[1] + i64::from(y);
+                (row * e[0] * bpv + byte) as usize
+            };
+            let n = dx as usize * bpv as usize;
+            for f in 0..nf {
+                for z in 0..dz {
+                    for y in 0..dy {
+                        let s = place(a, sb, y0 + y, z0 + z, f);
+                        let t = place(d, db, y1 + y, z1 + z, f);
+                        to[t..t + n].copy_from_slice(&from[s..s + n]);
+                    }
+                }
+            }
+            v.d_mut().voxels = Some(to);
+        }
+        for f in 0..if rows { 0 } else { i64::from(nf) } {
             for z in 0..i64::from(dz) {
                 for y in 0..i64::from(dy) {
                     if dx < 0 {
@@ -212,20 +244,18 @@ impl Process {
             }
         }
         // 8
-        let s = v.a().clone();
-        let cras =
-            self.mri_calc_cras_for_extracted_volume_of(&mut v, [x0, y0, z0], [x1, y1, z1])?;
-        let ct = s.ct.as_ref().and_then(|c| self.ctab_deep_copy(Some(c)));
+        let s = v.a();
+        let (sizes, thick, ps) = ([s.geom.xsize, s.geom.ysize, s.geom.zsize], s.thick, s.ps);
+        let (flip, times) = (s.flip_angle, [s.tr, s.te, s.ti]);
+        let ct = s.ct.clone();
+        let g = &v.d().geom;
+        let e = [g.width, g.height, g.depth];
+        let cras = self.cras_of_box(v.vol_mut(0), e, [x0, y0, z0], [x1, y1, z1])?;
+        let ct = ct.as_ref().and_then(|c| self.ctab_deep_copy(Some(c)));
         let d = v.d_mut();
-        d.geom.xsize = s.geom.xsize;
-        d.geom.ysize = s.geom.ysize;
-        d.geom.zsize = s.geom.zsize;
-        d.thick = s.thick;
-        d.ps = s.ps;
-        d.flip_angle = s.flip_angle;
-        d.tr = s.tr;
-        d.te = s.te;
-        d.ti = s.ti;
+        [d.geom.xsize, d.geom.ysize, d.geom.zsize] = sizes;
+        (d.thick, d.ps, d.flip_angle) = (thick, ps, flip);
+        [d.tr, d.te, d.ti] = times;
         d.geom.c = [
             sse::narrow(cras[0]),
             sse::narrow(cras[1]),
@@ -241,18 +271,6 @@ impl Process {
         Ok(v.out())
     }
 
-    /// The centre of the extracted volume for the call's volumes (the source's cache filled).
-    fn mri_calc_cras_for_extracted_volume_of(
-        &mut self,
-        v: &mut Vols,
-        p0: [i32; 3],
-        p1: [i32; 3],
-    ) -> Result<[f64; 3], Stop> {
-        let dst = v.d().clone();
-        let src = v.vol_mut(0);
-        self.mri_calc_cras_for_extracted_volume(src, &dst, p0, p1)
-    }
-
     /// `MRIcalcCRASforExtractedVolume(src, dst, x0, y0, z0, x1, y1, z1)` (§11): the point `p0 +
     /// dst's extent / 2 - p1` through the source's cached voxel-to-RAS matrix (computed and kept
     /// when absent).
@@ -264,6 +282,17 @@ impl Process {
         p1: [i32; 3],
     ) -> Result<[f64; 3], Stop> {
         let e = [dst.geom.width, dst.geom.height, dst.geom.depth];
+        self.cras_of_box(src, e, p0, p1)
+    }
+
+    /// The same for a destination of the extent `e`.
+    fn cras_of_box(
+        &mut self,
+        src: &mut Mri,
+        e: [i32; 3],
+        p0: [i32; 3],
+        p1: [i32; 3],
+    ) -> Result<[f64; 3], Stop> {
         let q: Vec<f64> = (0..3)
             .map(|k| f64::from(p0[k]) + f64::from(e[k]) / 2.0 - f64::from(p1[k]))
             .collect();

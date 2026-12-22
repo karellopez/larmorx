@@ -17,7 +17,6 @@ use crate::mri::lta::{Lta, init_vol_geom, lta_type};
 use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
 
 /// `ENOENT`.
-const ENOENT: i32 = 2;
 /// `EISDIR`.
 const EISDIR: i32 = 21;
 
@@ -30,7 +29,7 @@ const EISDIR: i32 = 21;
 pub trait TransformInputs {
     /// The bytes of the file `name`, or the `errno` of a failed open.
     fn read_file(&mut self, name: &[u8]) -> Result<Vec<u8>, i32> {
-        std::fs::read(crate::files::path_of(name)).map_err(|e| e.raw_os_error().unwrap_or(ENOENT))
+        std::fs::read(crate::files::path_of(name)).map_err(|e| crate::io::errno_of(&e))
     }
 
     /// The volume `name`: `Ok(Some(g))` its header's geometry, `Ok(None)` a volume that exists
@@ -38,7 +37,7 @@ pub trait TransformInputs {
     fn volume_geometry(&mut self, _p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
         match std::fs::metadata(crate::files::path_of(name)) {
             Ok(_) => Ok(None),
-            Err(e) => Err(e.raw_os_error().unwrap_or(ENOENT)),
+            Err(e) => Err(crate::io::errno_of(&e)),
         }
     }
 
@@ -251,6 +250,16 @@ impl Process {
         inputs: &mut dyn TransformInputs,
     ) -> Result<Option<Lta>, Stop> {
         let kind = self.transform_file_name_type(fname);
+        self.lta_read_ex_type(fname, kind, inputs)
+    }
+
+    /// [`Process::lta_read_ex`] of a file whose type ([`file_type`]) is given: its name is not looked at.
+    pub fn lta_read_ex_type(
+        &mut self,
+        fname: &[u8],
+        kind: i32,
+        inputs: &mut dyn TransformInputs,
+    ) -> Result<Option<Lta>, Stop> {
         if crate::strings::file_name_only(fname) == b"identity.nofile" {
             let mut lta = self.lta_alloc(1, None)?;
             lta.kind = lta_type::LINEAR_RAS_TO_RAS;

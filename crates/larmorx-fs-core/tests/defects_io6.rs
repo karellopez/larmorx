@@ -127,10 +127,17 @@ fn frames_not_read_are_passed_over_by_default() {
             assert_eq!(m.voxels.as_deref(), Some(&voxels[from..from + n]));
             assert_eq!(noted(&p, "FS-1485"), frame != 2);
         }
-        let (mut p, _, _) = proc(Reproduce);
-        let m = read(&mut p, &f, true, 1).expect("a volume");
-        assert_eq!(m.tr.to_bits(), 0x1112_1314);
+        // the next frame's bytes, then the scan parameters', are a tag of a length no memory holds: FreeSurfer
+        // ends there
+        let (mut p, _, e) = proc(Reproduce);
+        assert_eq!(p.mgh_read(&f, true, 1), Err(Stop::Exit(254)));
         assert!(noted(&p, "FS-1485"));
+        assert!(
+            e.text()
+                .contains("skip_tag(): tag=1147207680, failed to calloc 0 bytes!\n"),
+            "{}",
+            e.text()
+        );
     }
 }
 

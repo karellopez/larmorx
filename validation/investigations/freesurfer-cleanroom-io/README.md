@@ -348,8 +348,34 @@ header and read with `FS_SKIP_TAGS=1` (`mgr 0 -3`): FreeSurfer's flip angle ther
 address's bytes in one session, the line's own text in another, the same in every run of a session); the clean room gives 0. `again.py` cannot
 see that one, as it does not vary with the addresses; it sees `inir`'s of the same seed.
 
+## Results (2026-12-22, relay 5 of the third chain: parts 30 and 31, §134 and §136, and the labels' names)
+
+The probe `9b476642...` (built with parts 16, 30, 31 and 33's commands), the columns as above:
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| irea | 400 | 377 / 18 / 0 / 0 / 5 / **0** | 104 / 18 / 0 / 0 / 278 / **0** | 382 / 16 / 0 / 0 / 2 / **0** | 104 / 16 / 0 / 0 / 280 / **0** |
+| irnn | 200 | 200 / 0 / 0 / 0 / 0 / **0** | 120 / 0 / 0 / 0 / 80 / **0** | 200 / 0 / 0 / 0 / 0 / **0** | 116 / 0 / 0 / 0 / 84 / **0** |
+| irules30 | 99 | 97 / 2 / 0 / 0 / 0 / **0** | 14 / 2 / 0 / 0 / 83 / **0** | 97 / 2 / 0 / 0 / 0 / **0** | 14 / 2 / 0 / 0 / 83 / **0** |
+| icnf | 500 | 500 / 0 / 0 / 0 / 0 / **0** | 414 / 0 / 0 / 0 / 86 / **0** | 500 / 0 / 0 / 0 / 0 / **0** | 408 / 0 / 0 / 0 / 92 / **0** |
+| irules31 | 125 | 124 / 0 / 0 / 1 / 0 / **0** | 113 / 0 / 0 / 1 / 11 / **0** | 124 / 0 / 0 / 1 / 0 / **0** | 113 / 0 / 0 / 1 / 11 / **0** |
+| icma | 20 | 20 / 0 / 0 / 0 / 0 / **0** | 20 / 0 / 0 / 0 / 0 / **0** | 20 / 0 / 0 / 0 / 0 / **0** | 20 / 0 / 0 / 0 / 0 / **0** |
+| all | 1,344 | 1,318 / 20 / 0 / 1 / 5 / **0** | 785 / 20 / 0 / 1 / 538 / **0** | 1,323 / 18 / 0 / 1 / 2 / **0** | 775 / 18 / 0 / 1 / 550 / **0** |
+
+None unexplained with seeds 101 and 202 either. FreeSurfer did not finish on `mrx` with a frame of -2 (FS-1489) and on frame counts no memory holds
+in the guard runs; the memory line is the 1,001st command line (FS-842). `mrr` prints `Gerror`, which `mrd` does not: the earlier groups' files
+read again through it, 1,422 lines of `imgh`, `irules6`, `inir`, `inip` and `irules15` and their 898 NIfTI pairs by type, showed three wrong
+codes in earlier parts (corrected: `docs/findings/fs-io-clean-room.md`).
+
 ## Golden cases, defect tests, speed
 
+- **Parts 30 and 31, the labels' names** (relay 5 of the third chain): `golden_io` grows by 2 SHA-256 over 1 group (`read30`: 246 calls, on the probe
+  245 identical and one of FS-1489's crashes); `cargo test -p larmorx-fs-core --test defects_io30` (7 tests: the four defects in both modes, the first
+  voxel of the walk on 1, 3 and 8 threads, volumes of the four formats read whole by name and by pattern). The search for non-finite voxels
+  passes over a volume in the processor's vectors, on `set_io_threads` threads.
+- **The volume programs' requests** (relay 5): `mri_crop_to_fov` in memory order, 460 ms before and 9 to 21 ms now for a 256 cubed volume;
+  `mri_extract_into` by rows and without its two copies of the volumes, 2 to 12 ms (first estimates, one thread); the groups of fs.volume that show
+  them as before (`../freesurfer-cleanroom-volume/README.md`).
 - **Voxels on several threads** (relay 5 of the third chain): `cargo test -p larmorx-fs-core --test io_threads` (4 tests: every voxel type in the four
   formats, NIfTI data of nine types in both byte orders, scaled or not, files cut, damaged, joined or continued, a full disk: volumes, files,
   messages, `errno` and notices as on one thread) and the unit tests of `pargz.rs`, `gz.rs` and `quickgz.rs` (streams of nine levels,

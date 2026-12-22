@@ -7,7 +7,7 @@
 //! `volume`: `mri_read` with the voxels; `mgz`, `mgh`, `nii`, `nii.gz`: the volume
 //! read once, then written `n` times under that extension beside the working folder (on `THREADS` threads, 1 by
 //! default; `KEEP`: the last file stays); `label`: `LabelRead`,
-//! `LabelWrite` and `LabelRemoveDuplicates` of a label file; `same`: whether the volume read on 1 thread and
+//! `LabelWrite` and `LabelRemoveDuplicates` of a label file; `crop`: `MRIcropToFoV` and `MRIextractInto`; `same`: whether the volume read on 1 thread and
 //! on 2, 3 and `THREADS` is the same (voxels, header, messages and notices) and, with `n` above 1, the files written from it.
 
 use std::process::ExitCode;
@@ -45,6 +45,10 @@ pub fn run(args: &[String]) -> ExitCode {
                 .mri_read(file.as_bytes(), ftype::UNKNOWN, true)
                 .ok()
                 .flatten();
+        }
+        if what == "crop" {
+            crop(&mut p, n, file, given);
+            continue;
         }
         let mut times = Vec::new();
         let mut size = 0;
@@ -147,6 +151,35 @@ fn same(file: &str, mode: UpstreamDefects, threads: usize, write: bool) {
         }
     }
     println!("{words}: {file}");
+}
+
+/// `MRIcropToFoV` of the whole volume, then the box it gives taken out with a border of 2 (`MRIextractInto`).
+fn crop(p: &mut Process, n: usize, file: &str, given: Option<larmorx_fs_core::mri::Mri>) {
+    use larmorx_fs_core::volume::Dst;
+    let Some(mut m) = given else {
+        println!("crop FAILED: {file}");
+        return;
+    };
+    let mut best = [f64::MAX; 2];
+    for _ in 0..n {
+        let start = Instant::now();
+        let r = p.mri_crop_to_fov(&m, [200; 3], 0.5).expect("no end");
+        best[0] = f64::min(best[0], start.elapsed().as_secs_f64() * 1e3);
+        let start = Instant::now();
+        let out = p.mri_extract_into(
+            &mut m,
+            Dst::New,
+            [r.x, r.y, r.z],
+            [r.dx, r.dy, r.dz],
+            [0; 3],
+        );
+        best[1] = f64::min(best[1], start.elapsed().as_secs_f64() * 1e3);
+        std::hint::black_box(&out);
+    }
+    println!(
+        "crop {:.3} ms, extraction {:.3} ms: {file}",
+        best[0], best[1]
+    );
 }
 
 fn label(p: &mut Process, n: usize, file: &str) {

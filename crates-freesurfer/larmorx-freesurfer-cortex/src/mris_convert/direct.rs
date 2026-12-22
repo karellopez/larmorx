@@ -23,6 +23,7 @@ use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::curvfile::write_curvature;
 use larmorx_freesurfer_surf::discrete::acosf;
 use larmorx_freesurfer_surf::labelsurf::mris_label2mask;
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::mp_slow::compute_normals;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::props10::mris_max_edge_stat_to_overlay;
@@ -52,6 +53,12 @@ be exact). A detailed description and example can be found on the freesurfer wik
 fn surface(g: &mut Globals, sg: &mut SurfGlobals, r: &mut Run, name: &str) -> Result<Mris, Fatal> {
     let dir = r.dir;
     readwrite::read(g, sg, &mut r.io(), dir, name, true)?.ok_or(Fatal::Exit(1))
+}
+
+/// [`surface`] without its areas and distances, for the volumes between two.
+fn look(g: &mut Globals, sg: &mut SurfGlobals, r: &mut Run, name: &str) -> Result<Mris, Fatal> {
+    let dir = r.dir;
+    read_to_look(g, sg, &mut r.io(), dir, name, true)?.ok_or(Fatal::Exit(1))
 }
 
 fn write(g: &mut Globals, r: &mut Run, m: &mut Mri, name: &str) -> Result<Fatal, Fatal> {
@@ -135,8 +142,8 @@ pub fn run(
                 args,
                 "two surfaces, a label or nolabel, and an output",
             )?;
-            let mut w = surface(g, sg, r, &w)?;
-            let p = surface(g, sg, r, &p)?;
+            let mut w = look(g, sg, r, &w)?;
+            let p = look(g, sg, r, &p)?;
             let mut inside = None;
             if label != "nolabel" {
                 let _ = write!(r.out, "Loading label {label}");
@@ -206,8 +213,8 @@ fn volume(
         env.subjects_dir.as_deref().unwrap_or("(null)")
     );
     let white = format!("{base}/surf/{hemi}.white");
-    let mut w = surface(g, sg, r, &white)?;
-    let p = surface(g, sg, r, &format!("{base}/surf/{hemi}.pial"))?;
+    let mut w = look(g, sg, r, &white)?;
+    let p = look(g, sg, r, &format!("{base}/surf/{hemi}.pial"))?;
     let label = format!("{base}/label/{hemi}.cortex.label");
     let _ = writeln!(r.out, "masking with {label}");
     let inside = mask(g, r, &w, &label)?;

@@ -35,8 +35,8 @@ use crate::readwrite::{self, RIGHT_HEMISPHERE};
 use crate::sfile::{LEFT_HEMISPHERE, c_str};
 use crate::trifile::{TRIANGLE_FILE_MAGIC_NUMBER, read_triangle_file};
 
-/// `MRISread(fname)` without the distances, the areas, the angles, the larger neighbourhoods, the
-/// average radius and the stored positions, for a program that reads none of them: the same
+/// `MRISread(fname, dotkrRasConvert)` without the distances, the areas, the angles, the larger neighbourhoods, the
+/// average radius, the faces' cached normals and the stored positions, for a program that reads none of them: the same
 /// vertices, unit normals, faces, neighbours (one link), hemisphere, geometry, command lines and
 /// Talairach transform.
 pub fn read_to_look(
@@ -45,11 +45,12 @@ pub fn read_to_look(
     io: &mut Io,
     dir: Option<&Path>,
     fname: &str,
+    dotkr_ras_convert: bool,
 ) -> Result<Option<Mris>, Fatal> {
     if let Some(m) = plain(g, sg, io, dir, c_str(fname)) {
         return Ok(Some(m));
     }
-    readwrite::read(g, sg, io, dir, fname, true)
+    readwrite::read(g, sg, io, dir, fname, dotkr_ras_convert)
 }
 
 /// The first three bytes of a file as a number.

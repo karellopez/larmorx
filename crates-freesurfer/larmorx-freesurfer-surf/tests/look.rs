@@ -68,7 +68,7 @@ fn read(dir: &Path, name: &str, light: bool, mode: UpstreamDefects) -> Read {
         env: &env,
     };
     let m = if light {
-        look::read_to_look(&mut g, &mut sg, &mut io, Some(dir), name)
+        look::read_to_look(&mut g, &mut sg, &mut io, Some(dir), name, true)
     } else {
         readwrite::read(&mut g, &mut sg, &mut io, Some(dir), name, true)
     };

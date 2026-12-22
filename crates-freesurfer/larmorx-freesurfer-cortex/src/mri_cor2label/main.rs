@@ -151,7 +151,7 @@ fn whole(g: &mut Globals, r: &mut Run, o: &Options) -> Result<(), Fatal> {
         let s = if shaped {
             readwrite::read(g, &mut sg, &mut r.io(), dir, &path, true)?
         } else {
-            read_to_look(g, &mut sg, &mut r.io(), dir, &path)?
+            read_to_look(g, &mut sg, &mut r.io(), dir, &path, true)?
         }
         .ok_or(Fatal::Exit(1))?;
         if nv != s.nvertices {

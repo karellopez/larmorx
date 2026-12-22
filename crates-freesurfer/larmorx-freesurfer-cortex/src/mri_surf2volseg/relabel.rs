@@ -110,7 +110,9 @@ impl Scene<'_> {
                 return h;
             }
         }
-        usize::from(!(self.ras(crs)[0] <= 0.0))
+        // (a place that is not a number: the right one)
+        let x = self.ras(crs)[0];
+        usize::from(x > 0.0 || x.is_nan())
     }
 
     /// `RelabelSegVox(c, r, s, ...)`: the new label of a voxel labelled `vol` (`ribbon`: its label
@@ -313,9 +315,7 @@ impl Scene<'_> {
             dir: if cortex { [1.0, -1.0] } else { [-1.0, 0.0] },
         };
         if cortex {
-            for h in 0..2 {
-                look.hemis[h] = o.sides[h].wanted && vol == CORTEX[h];
-            }
+            look.hemis = std::array::from_fn(|h| o.sides[h].wanted && vol == CORTEX[h]);
         } else {
             if !is_white_class(vol) && !(o.hypo_as_wm && is_hypo(vol)) {
                 return Ok(vol);

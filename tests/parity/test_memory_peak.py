@@ -6042,6 +6042,8 @@ CORTEX_CASES = [
     ("mri_surf2volseg", "ds004173", "ds004173-sub-603309-classic"),
     ("mri_cor2label", "ds000005", "ds000005-sub-01-classic"),
     ("mri_cor2label", "ds004173", "ds004173-sub-603309-classic"),
+    ("mris_convert", "ds000005", "ds000005-sub-01-classic"),
+    ("mris_convert", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 

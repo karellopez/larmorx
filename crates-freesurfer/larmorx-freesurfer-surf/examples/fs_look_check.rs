@@ -36,7 +36,7 @@ fn main() {
             };
             let t = Instant::now();
             let m = if light {
-                look::read_to_look(&mut g, &mut sg, &mut io, None, name)
+                look::read_to_look(&mut g, &mut sg, &mut io, None, name, true)
             } else {
                 readwrite::read(&mut g, &mut sg, &mut io, None, name, true)
             };

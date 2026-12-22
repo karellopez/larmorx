@@ -77,6 +77,22 @@ ABOUT = {
         "classic runs",
         "threads": "whose labelling and surface read have OpenMP loops",
     },
+    "mris_convert": {
+        "item": "3.5-22",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_convert/: the program) on "
+        "larmorx-freesurfer-surf (the surface readers and writers, overlay, upsample, surfvol, look), "
+        "larmorx-freesurfer-io and larmorx-freesurfer-volume, the larmorx-freesurfer program",
+        "call": "`mris_convert --volume <subject> <hemi> ../surf/<hemi>.volume`, run by `vertexvol`",
+        "forms": "a surface and an overlay as GIFTI, as sMRIPrep asks for them, on every run; the surface in "
+        "scanner coordinates, in text, its areas, an annotation as GIFTI and two overlays in one file on "
+        "every third",
+        "cases": "a subject whose surfaces are the boundary of a ball of unit voxels moved to a sphere, with "
+        "a volume geometry, overlays, an annotation, labels, patches in text and binary, GIFTI files in "
+        "text, paint files: every format, every option, the failures",
+        "default": "",
+        "memory": "`vertexvol`'s call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read has OpenMP loops",
+    },
     "mri_cor2label": {
         "item": "3.5-05",
         "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_cor2label/: the program) on "

@@ -268,7 +268,7 @@ fn load_side(
     let mut sg = SurfGlobals::default();
     let mut read = |g: &mut Globals, r: &mut Run, name: &str| -> Result<Mris, Fatal> {
         let _ = writeln!(r.out, "Loading {name}");
-        read_to_look(g, &mut sg, &mut r.io(), dir, name)?.ok_or(Fatal::Exit(1))
+        read_to_look(g, &mut sg, &mut r.io(), dir, name, true)?.ok_or(Fatal::Exit(1))
     };
     let white = read(g, r, &side.white)?;
     let pial = read(g, r, &side.pial)?;
@@ -575,11 +575,12 @@ fn slice_labels(m: Option<&Mri>, w: i32, h: i32, s: i32) -> Vec<i32> {
             }
             MRI_INT => {
                 if let Some(b) = b.get(4 * k..4 * (k + n)) {
-                    let int = |x: &[u8]| i32::from_le_bytes([x[0], x[1], x[2], x[3]]);
                     // (through the `float` MRIgetVoxVal gives)
                     return b
-                        .chunks_exact(4)
-                        .map(|x| double_to_int_x86(f64::from(int(x) as f32)))
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|x| double_to_int_x86(f64::from(i32::from_le_bytes(*x) as f32)))
                         .collect();
                 }
             }
@@ -627,9 +628,9 @@ fn store_slice(
             .as_mut()
             .and_then(|c| c.get_mut(start..start + labels.len() * 4))
     {
-        for (to, &l) in voxels.chunks_exact_mut(4).zip(labels) {
+        for (to, &l) in voxels.as_chunks_mut::<4>().0.iter_mut().zip(labels) {
             // (through the `float` MRIsetVoxVal takes)
-            to.copy_from_slice(&((l as f32) as i32).to_le_bytes());
+            *to = ((l as f32) as i32).to_le_bytes();
         }
         return Ok(());
     }

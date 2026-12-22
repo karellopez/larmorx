@@ -113,7 +113,8 @@ fn whole(g: &mut Globals, r: &mut Run, o: &mut Options, cmdline: &str) -> Result
     let name = fits(g, r, format!("{base}/surf/{hemi}.{}", o.surf_name))?;
     let _ = writeln!(r.out, "Loading {name}");
     let mut sg = SurfGlobals::default();
-    let mut mris = read_to_look(g, &mut sg, &mut r.io(), dir, &name)?.ok_or(Fatal::Exit(1))?;
+    let mut mris =
+        read_to_look(g, &mut sg, &mut r.io(), dir, &name, true)?.ok_or(Fatal::Exit(1))?;
     let mut table = AnnotationTables::default();
     set_atable_from_ctable(g, r.out, r.err, &mut table, Some(&ctab));
     let unknown = index_to_annotation(g, r.env, r.out, r.err, dir, &mut table, 0);
@@ -357,7 +358,8 @@ fn label_to_annotation(
             "\nApply unknown stat ... (annot_unknown={annot_unknown} (0))"
         );
         for v in 0..n {
-            if mapped[v] == 0 || !(left[v] > max_stat[v]) {
+            let wins = left[v] > max_stat[v];
+            if mapped[v] == 0 || !wins {
                 continue;
             }
             if o.verbose {

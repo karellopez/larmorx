@@ -42,11 +42,13 @@ use larmorx_freesurfer_surf::coords::{self, REVERSE_X};
 use larmorx_freesurfer_surf::curvfile::write_curvature;
 use larmorx_freesurfer_surf::curvio::write_ascii_curvature_file;
 use larmorx_freesurfer_surf::gifti_write::{NIFTI_INTENT_UNIFORM, mris_write_gifti};
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::mp::compute_metric_properties;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::mrisurf::add_command_line;
 use larmorx_freesurfer_surf::names::{
-    MRIS_ANNOT_FILE, MRIS_ASCII_FILE, MRIS_GIFTI_FILE, MRIS_VOLUME_FILE, mris_file_name_type,
+    MRIS_ANNOT_FILE, MRIS_ASCII_FILE, MRIS_GIFTI_FILE, MRIS_STL_FILE, MRIS_VOLUME_FILE,
+    mris_file_name_type,
 };
 use larmorx_freesurfer_surf::overlay;
 use larmorx_freesurfer_surf::patchread::read_patch;
@@ -319,7 +321,14 @@ fn input(
         return Ok(mris);
     }
     let _ = writeln!(r.out, "Reading in {infile}");
-    let Some(mut mris) = readwrite::read(g, sg, &mut r.io(), dir, &infile, false)? else {
+    // (an STL file holds the faces' own normals)
+    let stl = mris_file_name_type(g, &call.outfile) == MRIS_STL_FILE;
+    let read = if o.only_written() && !stl {
+        read_to_look(g, sg, &mut r.io(), dir, &infile, false)?
+    } else {
+        readwrite::read(g, sg, &mut r.io(), dir, &infile, false)?
+    };
+    let Some(mut mris) = read else {
         return Err(no_file(
             g,
             r,
@@ -424,9 +433,7 @@ fn shape(
             "Deleting {} commands from surface header",
             mris.ncmds
         );
-        for c in &mut mris.cmdlines {
-            *c = None;
-        }
+        mris.cmdlines.fill(None);
         mris.ncmds = 0;
     }
     add_command_line(g, r.err, &mut mris, cmdline.as_bytes());

@@ -145,11 +145,17 @@ fn mask(out: &str, err: &str, volatile: &[&str]) -> String {
 }
 
 impl Golden {
-    /// Runs `case` in `dir` (the inputs written again there, its outputs removed first) with
+    /// Runs `case` in `dir` (emptied, the inputs written again there) with
     /// `mode`: the exit status and the two streams (masked by [`mask`]).
     pub fn run_case(&self, dir: &Path, case: &Case, mode: UpstreamDefects) -> (u8, String) {
-        for name in &case.outputs {
-            let _ = std::fs::remove_file(dir.join(name));
+        // (what an earlier case wrote is not there, as in the official program's folders)
+        for e in std::fs::read_dir(dir).expect("a folder").flatten() {
+            let p = e.path();
+            let _ = if p.is_dir() {
+                std::fs::remove_dir_all(p)
+            } else {
+                std::fs::remove_file(p)
+            };
         }
         (self.inputs)(dir);
         let settings = Settings {

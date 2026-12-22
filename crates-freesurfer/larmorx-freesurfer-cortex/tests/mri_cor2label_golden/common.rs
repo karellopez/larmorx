@@ -187,7 +187,7 @@ fn write_inputs(dir: &Path) {
     // on the upper half: a patch with holes, and islands below it
     let patch = |k: i32| {
         let [x, y, z] = round[k as usize];
-        let inside = z > 1.0 && !(x * x + y * y < 4.0) && !(x > 2.0 && y > 1.5);
+        let inside = z > 1.0 && x * x + y * y >= 4.0 && !(x > 2.0 && y > 1.5);
         let island = z < -4.0 && x > 0.0;
         f32::from(u8::from(inside || island))
     };

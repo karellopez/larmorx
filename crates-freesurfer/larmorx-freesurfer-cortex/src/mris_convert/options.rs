@@ -109,6 +109,26 @@ impl Default for Options {
     }
 }
 
+impl Options {
+    /// Whether the surface is written as it was read: nothing reads its areas or distances.
+    pub fn only_written(&self) -> bool {
+        !(self.center
+            || self.combine
+            || self.real_ras
+            || self.surf_ras
+            || self.cras_add
+            || self.cras_subtract
+            || self.to_scanner
+            || self.to_tkr
+            || self.reverse
+            || self.rescale)
+            && self.upsample.0 <= 0
+            && self.coords.is_none()
+            && self.talairach.is_none()
+            && (self.scale <= 0.0 || self.scale.is_nan())
+    }
+}
+
 /// `print_help()`, `usage_exit()`: the help, status 1.
 pub fn help(g: &mut Globals, r: &mut Run) -> Fatal {
     output_help_xml(g, r.out, r.err, Some(HELP_XML));

@@ -14,7 +14,7 @@ use common::GOLDEN;
 /// Recorded by `mris_convert.py --golden` from the official program on Linux x64.
 const OFFICIAL_SHA256: &str = "16e93dd8b32ee0ecbd61c67bd8115c70445f16d04044fe9f563b5c3526f159a9";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "30ad11f49b996e259ffbf07c508c49ec42e135b790934a9e997d40f9511868d5";
+const FIX_SHA256: &str = "cdc941feeeda6c5e6ae84aa327ac830b906268a3a90f652dabc3180915955ea9";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

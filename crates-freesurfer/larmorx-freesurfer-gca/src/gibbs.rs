@@ -809,7 +809,7 @@ mod tests {
                 let v: Vec<u8> = (0..e.n())
                     .map(|_| {
                         s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-                        u8::from((s >> 16) % every == 0)
+                        u8::from((s >> 16).is_multiple_of(every))
                     })
                     .collect();
                 for or in [true, false] {

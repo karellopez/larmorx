@@ -9,9 +9,8 @@
 //! larmorx (Apache-2.0) never links this crate: it runs the `larmorx-freesurfer` program as a
 //! separate process (`docs/licensing.md`). Its queue items (`docs/freesurfer/queue.md`) bring the
 //! code: so far `mri_em_register` (3.3-11 to 3.3-13, track C's relay 57) and `mri_ca_normalize`
-//! (3.3-14, track D's relay 62) and `mri_ca_register`'s program (3.3-17, track A's relay 68);
-//! `PROVENANCE.md` lists
-//! what each item translates.
+//! (3.3-14, track D's relay 62) `mri_ca_register`'s program (3.3-17, track A's relay 68) and `mri_ca_label` (3.6-07 to 3.6-10,
+//! track A from relay 79); `PROVENANCE.md` lists what each item translates.
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
 #![forbid(unsafe_code)]

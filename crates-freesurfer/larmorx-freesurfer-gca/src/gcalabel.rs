@@ -460,6 +460,9 @@ impl Labels {
     }
 }
 
+/// A part of a volume to run again on one thread: its first slice, and the part as it was.
+type Redo<T> = (usize, Vec<T>);
+
 /// An atlas class and what its densities need of its covariance.
 #[derive(Clone, Copy)]
 struct Class<'a> {
@@ -1079,27 +1082,26 @@ impl<'a> Labeler<'a> {
             .enumerate()
             .map(|(k, p)| (k * per, io.g.clone(), p))
             .collect();
-        let done: Vec<(bool, Option<(usize, Vec<T>)>)> =
-            team::map(nt, jobs, |(z0, mut tg, part)| {
-                let before = tg.notices.clone();
-                let errno = tg.errno;
-                let old = part.to_vec();
-                let (mut o, mut e) = (Vec::new(), Vec::new());
-                let r = {
-                    let mut tio = Io {
-                        g: &mut tg,
-                        out: &mut o,
-                        err: &mut e,
-                    };
-                    f(self, &mut tio, z0, part)
+        let done: Vec<(bool, Option<Redo<T>>)> = team::map(nt, jobs, |(z0, mut tg, part)| {
+            let before = tg.notices.clone();
+            let errno = tg.errno;
+            let old = part.to_vec();
+            let (mut o, mut e) = (Vec::new(), Vec::new());
+            let r = {
+                let mut tio = Io {
+                    g: &mut tg,
+                    out: &mut o,
+                    err: &mut e,
                 };
-                let quiet = r.is_ok()
-                    && o.is_empty()
-                    && e.is_empty()
-                    && tg.notices == before
-                    && (tg.errno == errno || tg.errno == ERANGE);
-                (tg.errno == ERANGE, (!quiet).then_some((z0, old)))
-            });
+                f(self, &mut tio, z0, part)
+            };
+            let quiet = r.is_ok()
+                && o.is_empty()
+                && e.is_empty()
+                && tg.notices == before
+                && (tg.errno == errno || tg.errno == ERANGE);
+            (tg.errno == ERANGE, (!quiet).then_some((z0, old)))
+        });
         for (erange, redo) in done {
             if erange {
                 io.g.errno = ERANGE;
@@ -1156,8 +1158,8 @@ impl<'a> Labeler<'a> {
         // GCAmahDistIdentityCovariance, its square root as a `float`
         let dist = |gc: &Gc1d, vals: &[f32]| -> f32 {
             let mut t = 0.0f32;
-            for i in 0..ninputs {
-                let d = sse::sub(gc.means[i], vals[i]);
+            for (&m, &x) in gc.means.iter().zip(vals).take(ninputs) {
+                let d = sse::sub(m, x);
                 t = sse::add(t, sse::mul(d, d));
             }
             sse::sqrt64(f64::from(t)) as f32

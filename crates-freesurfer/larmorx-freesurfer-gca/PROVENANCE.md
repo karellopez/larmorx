@@ -387,3 +387,15 @@ samples of `write_snapshot` (5173-5230; `mriFillRegion` 5053-5068 through `src/s
 17269-17273) as the new `log_fp` argument; `src/gcam_register.rs`: `GCAMregister`'s caller's log as a boxed writer.
 `tests/careg/probe.rs` `gradient_reference_inputs` (`careg_probe gradin`): the derivatives `mri_ca_register`'s main
 builds for an atlas with gradient inputs (`mri_ca_register.cpp` 650-700), written as volumes.
+
+## `mri_ca_label`'s labelling (track A, relay 79; queue items 3.6-09 and 3.6-10; new files)
+
+| FreeSurfer 8.2.0 | Here |
+|---|---|
+| `utils/gca.cpp` `getGCAP` 488-498, `GCAisPossible` 553-600, `GCAlabel` 3142-3316 (not its partial volume part), `GCAvoxelGibbsLogPosterior` 6695-6831, `GCAlabelProbability` 8745-8777, `GCArelabel_cortical_gray_and_white` 10016-10183, `GCAmahDistIdentityCovariance` 12898-12922, `GCAlabelExists` 13217-13220, `GCAmarkImpossible` 18739-18760, `GCAgetMaxPriorLabelAtVoxel` and the two it calls 20440-20486 | `src/gcalabel.rs` |
+| `utils/gca.cpp` `GCAlabelProbabilities` 3318-3388, `GCAreclassifyUsingGibbsPriors` 6170-6571 (not its restart and its disabled block), `GCAgibbsImageLogPosterior` 6573-6604, `GCAcomputePosteriorDensity` 12924-12960 (a node's class) | `src/gibbs.rs` |
+| `utils/gca.cpp` `GCAconstrainLabelTopology`, `gcaReclassifySegment`, `gcaReclassifyVoxel` 7158-7371 | `src/label_topology.rs` |
+| `utils/gca.cpp` `GCAmeanFilterConditionalDensities` 11336-11477, `get_node_prior` 603-618 | `src/mean_filter.rs` |
+| none (larmorx's own layout of the atlas for these lookups; `GCAfindClosestValidGC`'s search again in `gcalabel.rs`) | `src/flat.rs` |
+
+`map_renorm.rs`'s `gca_map_renormalize` takes a morph too (`PriorToSource`).

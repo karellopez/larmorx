@@ -76,7 +76,7 @@ ABOUT = {
         "infinity, one too short) and labels (a part, one vertex, none, a point without a vertex): "
         "every option, the histograms, the filters, the files written, the failures",
         "default": "The default's correctly rounded functions of the C library in the discrete "
-        "curvatures (GLIBC-07) change the last bits",
+        "curvatures (GLIBC-07) change the last digits",
         "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic left "
         "hemispheres",
         "threads": "whose surface read and metric properties have OpenMP loops",

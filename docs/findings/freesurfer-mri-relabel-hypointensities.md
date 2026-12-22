@@ -13,6 +13,7 @@ The program is `mri_relabel_hypointensities/mri_relabel_hypointensities.cpp` (29
 - **FS-1643**: `if (argc < 3) usage_exit()` and then `out_aseg_name = argv[3]`: `MRIwrite(mri, NULL)`.
 - **FS-1644**, **FS-1646**: `MRIwrite`'s answer is not read; `sprintf` into `fname[STRLEN]` (checked).
 - `sqrt(dx*dx+dy*dy+dz*dz)` of `float`s is the C++ `float` overload.
-- The loops run in x, y, z order, but a voxel's test reads only its own label and the surface: the port searches the cortex voxels on its threads.
+- The loops run in x, y, z order, but a voxel's test reads only its own label and the surface: the port searches the cortex voxels on its threads, with the vertices'
+  positions read once (`mhtfind`'s `VertexPositions`).
 
 Validation: `docs/validation/freesurfer-mri-relabel-hypointensities.md`.

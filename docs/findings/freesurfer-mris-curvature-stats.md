@@ -61,4 +61,5 @@ The default starts them from the map itself: no such warnings.
 - Golden: every case identical to the official program with `reproduce`.
 - Extra (Linux): `validation/probes/fs-cortex/mris_curvature_stats.py --extra`.
 - The recorded calls, the replays, the memory and the speed: `docs/validation/freesurfer-mris-curvature-stats.md`. The default differs in the
-  last bits of H and what derives from it (the correctly rounded functions of the C library in fs.surf's discrete curvatures, GLIBC-07).
+  last digits of H and what derives from it (the correctly rounded functions of the C library in fs.surf's discrete curvatures, GLIBC-07): at most
+  4.2e-6 of a map's largest value on the recorded heads.

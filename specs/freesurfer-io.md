@@ -7497,15 +7497,18 @@ array (the LTA of `specs/freesurfer-volume.md`) or a GCA morph (§142). Its type
     volume (`MRIcopyVolGeomToMRI`). `TransformCopyVolGeomToMRI`: an array's first destination geometry into the
     volume; a morph changes nothing. Each `NO_ERROR`. FS-859: an array without transforms.
 
-**larmorx by default**: FS-857 and FS-861 end the program with a message (`TransformSampleInverse: the morph's
-spacing is 0 (FreeSurfer divides by it and crashes)`, `TransformSampleInverse: the morph has no nodes (FreeSurfer
-reads past them here)`; `ERROR_BADPARM`, both modes: FreeSurfer crashes); FS-858, a linear file of type 11, is
-refused at the read (`TransformRead(<name>): the linear transform has the morph's type 11 (FreeSurfer then uses it as
-a morph)`, `ERROR_BADFILE`, nothing; both modes: FreeSurfer treats the array as a morph); FS-859, any use of an
-array's first transform when it has none, ends the program (`<function>: the transform array holds no transform
-(FreeSurfer reads past it here)`, `ERROR_BADPARM`, both modes); FS-860, freeing no transform, frees nothing (both
-modes; FreeSurfer crashes); FS-862, the nearest sample reads the last voxel (rule A; `reproduce` FreeSurfer's voxel
-past it: the next row's or slice's first voxel inside the volume, memory contents past it).
+**larmorx by default**: FS-857 and FS-861 end the program with a message (`TransformSampleInverse: the morph's spacing
+is 0 (FreeSurfer divides by it and crashes)`, `TransformSampleInverse: the morph has no nodes (FreeSurfer reads past
+them here)`; `ERROR_BADPARM`, both modes: FreeSurfer crashes); FS-858, a linear file of type 11, is refused at the
+read (`TransformRead(<name>): the linear transform has the morph's type 11 (FreeSurfer then uses it as a morph)`,
+`ERROR_BADFILE`, nothing; both modes: FreeSurfer treats the array as a morph); FS-859, any use of an array's first
+transform when it has none, ends the program (`<function>: the transform array holds no transform (FreeSurfer reads
+past it here)`, `ERROR_BADPARM`, both modes); FS-860, freeing no transform, frees nothing (both modes; FreeSurfer
+crashes); **FS-1750**, a point in the last half voxel (above extent - 0.5 and below the extent) is outside both for
+item 6's trilinear samples (0, so the atlas's origin, while a point past the extent takes the last voxel) and for the
+nodes that make the inverse (§142 item 9), is kept in both modes and not noted (rule C: the programs ask for whole
+voxels, and a brain's nodes do not lie there); FS-862, the nearest sample reads the last voxel (rule A; `reproduce`
+FreeSurfer's voxel past it: the next row's or slice's first voxel inside the volume, memory contents past it).
 
 The rest of the type: writing and copying one, applying one to a volume (§150, §154 and §157), the changes between
 RAS and voxels and the composition with matrices (§154), composing several and inverting in place (§158).
@@ -8108,6 +8111,7 @@ nothing to the inverse (§142), a RAS morph stays in RAS when read as a transfor
 |---|---|---|---|---|
 | FS-01 | the C-style errors' NUL byte | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
 | FS-855, FS-929 | a warp volume without its geometries (§156) | sizes 0, noted | the same | memory lines; allowed in both modes |
+| FS-1750 | a point in the image's last half voxel is outside (§142, §144) | kept | the same | compared |
 | FS-856 | a morph's writer that fails (§145) | its status | 0 | compared with `--mode reproduce` |
 | FS-857, FS-861, FS-933 | a morph of spacing 0, without nodes (§144, §157) | the program ends with a message | the same | crash lines; allowed in both modes |
 | FS-858 | a linear file of the morph's type 11 (§144) | refused at the read | the same | crash lines; allowed in both modes |

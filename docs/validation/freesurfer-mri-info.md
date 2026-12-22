@@ -6,7 +6,7 @@
 - **Reference:** FreeSurfer 8.2.0's mri_info, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
 - **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-info --tier standard`
-- **Original programs:** 5414 runs: 0 from the oracle cache, 5414 run (5414 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 5418 runs: 0 from the oracle cache, 5418 run (5418 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 342 chosen lines (every option, message and voxel type), seeded lines on seeded volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log.
 
@@ -32,7 +32,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (2441f4bd0591-dirty) |
+| larmorx | 0.1.0rc1 (39923dcc7636) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

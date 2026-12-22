@@ -600,6 +600,61 @@ class Gen(vol.Gen23):
             )
         ]
 
+    # -- §15: the connected components --------------------------------------------------------------
+
+    def fcmp(self) -> list[vol.Batch]:
+        """§15: holes filled, the largest component by faces and by faces and edges, of blobs, folded balls with bubbles and
+        fixed shapes, of every type."""
+        r = self.rng("fcmp")
+        L = []
+        for _ in range(260):
+            e = self.cube(r, 1, 6) if r.random() < 0.3 else self.cube(r, 5, 13)
+            if r.random() < 0.5:
+                v = self.blobs(r, e, r.choice([0.05, 0.2, 0.35, 0.6, 0.85]))
+            else:
+                s = self.folded(r, e, r.uniform(0.3, 0.9), 1.0)
+                v = [255.0 if q < 0 and r.random() > 0.08 else 0.0 for q in s]
+            t = r.choice([UCHAR, UCHAR, UCHAR, INT, SHORT, FLOAT])
+            if t == FLOAT:
+                v = [
+                    r.choice([x, x, x / 2, 0.25]) if x else r.choice([0.0, 0.0, 0.0, -0.0, -3.0])
+                    for x in v
+                ]
+            f = 2 if r.random() < 0.05 else 1
+            L.append(f"{r.choice(['rmh', 'lc6', 'l18', 'l18'])} {bvol(e, v * f, t, f)}")
+        e = (5, 4, 3)
+        n = 60
+        for c in ("rmh", "lc6", "l18"):
+            for t in (UCHAR, FLOAT):
+                L.append(f"{c} {bvol(e, [0.0] * n, t)}")
+                L.append(f"{c} {bvol(e, [1.0] * n, t)}")
+                # two components of the same size, apart along each axis; two voxels that share an edge, a corner
+                for q in (
+                    [0, 4],
+                    [0, 15],
+                    [0, 40],
+                    [4, 55],
+                    [0, 6],
+                    [0, 21],
+                    [0, 26],
+                    [0, 27, 58],
+                    [0, 1, 58, 59],
+                ):
+                    L.append(f"{c} {bvol(e, [200.0 if i in q else 0.0 for i in range(n)], t)}")
+            L.append(
+                f"{c} {bvol(e, [float('nan') if i % 7 == 3 else float(i % 3 == 0) for i in range(n)], FLOAT)}"
+            )
+        for seal in (0, 1, 2, 3):  # a hollow box: closed, open by a face, by an edge, by a corner
+            v = [
+                1.0 if max(abs(x - 3), abs(y - 3), abs(z - 3)) == 2 else 0.0
+                for x, y, z in grid((7, 7, 7))
+            ]
+            hole = {1: (3, 3, 1), 2: (1, 1, 3), 3: (1, 1, 1)}.get(seal)
+            if hole:
+                v[hole[0] + 7 * (hole[1] + 7 * hole[2])] = 0.0
+            L += [f"{c} {bvol((7, 7, 7), v)}" for c in ("rmh", "lc6", "l18")]
+        return [Batch("fcmp", "fcmp", L, both=MEM_VOLUME + ",FS-561")]
+
     @staticmethod
     def frules1() -> list[vol.Batch]:
         """Fixed cases of §9, §14, §20, §22 and §39: kernels at their rounding's edges; a kernel of even length and one
@@ -853,6 +908,7 @@ GROUPS = [
     "fnm1",
     "fnm2",
     "frules2",
+    "fcmp",
 ]
 
 

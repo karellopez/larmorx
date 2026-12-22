@@ -10,6 +10,7 @@ use larmorx_core::defects::{FS_76, FS_167, FS_253, FS_254, FS_256, FS_257, FS_14
 use super::errno::{EINVAL, ENOMEM};
 use super::fstags::{FsTags, NameField, STRLEN, ScanParams, StoredFrame, StoredGeom};
 use super::gz::GzFile;
+use super::pargz::Convert;
 use super::slots::{Kind, Slots};
 use super::tags::tag;
 use super::xfmfile::minc_transform;
@@ -164,6 +165,43 @@ pub(super) fn reverse(b: &mut [u8], size: usize) {
             }
         }
         _ => {}
+    }
+}
+
+/// The numbers of `from`, `size` bytes each, the bytes of each reversed, into `to`.
+pub(super) fn turned(from: &[u8], to: &mut [u8], size: usize) {
+    match size {
+        2 => {
+            for (t, f) in to
+                .as_chunks_mut::<2>()
+                .0
+                .iter_mut()
+                .zip(from.as_chunks::<2>().0)
+            {
+                *t = [f[1], f[0]];
+            }
+        }
+        4 => {
+            for (t, f) in to
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(from.as_chunks::<4>().0)
+            {
+                *t = u32::from_be_bytes(*f).to_le_bytes();
+            }
+        }
+        8 => {
+            for (t, f) in to
+                .as_chunks_mut::<8>()
+                .0
+                .iter_mut()
+                .zip(from.as_chunks::<8>().0)
+            {
+                *t = u64::from_be_bytes(*f).to_le_bytes();
+            }
+        }
+        _ => to.copy_from_slice(from),
     }
 }
 
@@ -398,6 +436,18 @@ impl Process {
                 self.mgh_time(timing, " (USEVOXELBUF)");
             }
             return Ok(ok);
+        }
+        let turn = |from: &mut [u8], to: &mut [u8]| turned(from, to, size);
+        let convert = Convert {
+            from: size,
+            to: size,
+            run: &turn,
+        };
+        let whole = buffer.len() as i64 == slices * slice as i64;
+        if whole && size > 0 && !tensor && fp.volume(&mut buffer, &convert, self.io.threads) {
+            m.voxels = Some(buffer);
+            self.mgh_time(timing, "");
+            return Ok(true);
         }
         for k in 0..slices {
             let to = if tensor {

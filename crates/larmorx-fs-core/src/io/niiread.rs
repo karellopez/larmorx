@@ -9,8 +9,9 @@ use larmorx_core::defects::{
 };
 
 use super::format::cstr;
-use super::mgh::{ExtensionTags, reverse};
+use super::mgh::{ExtensionTags, reverse, turned};
 use super::niiheader::{HEADER_BYTES, NiftiHeader, at};
+use super::pargz::Convert;
 use super::znz::ZnzFile;
 use crate::clib::{atof, printf::sprintf_f64};
 use crate::maths::matrix::{MATRIX_REAL, Matrix};
@@ -99,6 +100,19 @@ fn scaled_size(dt: i32) -> Option<usize> {
         64 => 8,
         _ => return None,
     })
+}
+
+/// Doubles as floats.
+fn narrowed(from: &[u8], to: &mut [u8]) {
+    for (o, v) in to
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(from.as_chunks::<8>().0)
+    {
+        let v = narrow(f64::from_bits(u64::from_le_bytes(*v)));
+        *o = v.to_bits().to_le_bytes();
+    }
 }
 
 /// The scaled values of a slice's numbers (`b`, in the machine's order) into floats' bytes.
@@ -993,6 +1007,21 @@ impl Process {
                     if buf.is_empty() {
                         return true;
                     }
+                    let run = |from: &mut [u8], to: &mut [u8]| {
+                        if swapped {
+                            reverse(from, data.size);
+                        }
+                        scale_slice(from, dt, slope, inter, to);
+                    };
+                    let convert = Convert {
+                        from: data.size,
+                        to: 4,
+                        run: &run,
+                    };
+                    let all = slices * w * h * 4;
+                    if !twice && fp.volume(&mut voxels[..all], &convert, p.io.threads) {
+                        return true;
+                    }
                     for k in 0..slices {
                         if p.nii_rows(fp, &mut buf, row, data.size).is_some() {
                             return false;
@@ -1053,7 +1082,25 @@ impl Process {
             turn = if own { 1 } else { 4 };
         }
         let mut buf = vec![0u8; if double { slice } else { 0 }];
-        for k in 0..slices {
+        let run = |from: &mut [u8], to: &mut [u8]| {
+            if double {
+                if swapped {
+                    reverse(from, turn);
+                }
+                narrowed(from, to);
+            } else {
+                turned(from, to, if swapped { turn } else { 1 });
+            }
+        };
+        let to = if double { 4 } else { data.size };
+        let convert = Convert {
+            from: data.size,
+            to,
+            run: &run,
+        };
+        let all = slices * w * h * to;
+        let done = fp.volume(&mut voxels[..all], &convert, self.io.threads);
+        for k in 0..if done { 0 } else { slices } {
             let to = if double {
                 &mut buf[..]
             } else {
@@ -1070,11 +1117,7 @@ impl Process {
             }
             if double {
                 let at = k * w * h * 4;
-                let out = voxels[at..at + w * h * 4].as_chunks_mut::<4>().0;
-                for (o, v) in out.iter_mut().zip(buf.as_chunks::<8>().0) {
-                    let v = narrow(f64::from_bits(u64::from_le_bytes(*v)));
-                    *o = v.to_bits().to_le_bytes();
-                }
+                narrowed(&buf, &mut voxels[at..at + w * h * 4]);
             }
         }
         if data.dt == 768

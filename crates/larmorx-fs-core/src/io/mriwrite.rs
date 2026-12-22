@@ -36,8 +36,8 @@ fn name_of_several(name: &[u8], suffix: Option<&[u8]>, place: usize) -> Vec<u8> 
 }
 
 impl Process {
-    /// The threads `.mgz` and `.nii.gz` volumes are compressed on (1 at the start; FreeSurfer writes them on
-    /// one). The files are the same, byte for byte, for every count.
+    /// The threads a volume's voxels are read and written on (1 at the start; FreeSurfer uses one). The volumes,
+    /// the files, the messages and the errors are the same for every count.
     pub fn set_io_threads(&mut self, threads: usize) {
         self.io.threads = threads.max(1);
     }

@@ -7,7 +7,8 @@
 //! `volume`: `mri_read` with the voxels; `mgz`, `mgh`, `nii`, `nii.gz`: the volume
 //! read once, then written `n` times under that extension beside the working folder (on `THREADS` threads, 1 by
 //! default; `KEEP`: the last file stays); `label`: `LabelRead`,
-//! `LabelWrite` and `LabelRemoveDuplicates` of a label file.
+//! `LabelWrite` and `LabelRemoveDuplicates` of a label file; `same`: whether the volume read on 1 thread and
+//! on 2, 3 and `THREADS` is the same (voxels, header, messages and notices) and, with `n` above 1, the files written from it.
 
 use std::process::ExitCode;
 use std::time::Instant;
@@ -22,6 +23,10 @@ pub fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     let n = n.parse::<usize>().unwrap_or(5).max(1);
+    let threads = std::env::var("THREADS")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(1);
     let mode = UpstreamDefects::from_env().unwrap_or_default();
     let process = || Process::silent(Environment::from_process(), mode);
     for file in files {
@@ -30,9 +35,16 @@ pub fn run(args: &[String]) -> ExitCode {
             label(&mut p, n, file);
             continue;
         }
+        if what == "same" {
+            same(file, mode, threads, n > 1);
+            continue;
+        }
         let mut given = None;
         if !matches!(what.as_str(), "header" | "alone" | "volume") {
-            given = p.mri_read(file.as_bytes(), ftype::UNKNOWN, true).ok().flatten();
+            given = p
+                .mri_read(file.as_bytes(), ftype::UNKNOWN, true)
+                .ok()
+                .flatten();
         }
         let mut times = Vec::new();
         let mut size = 0;
@@ -43,11 +55,13 @@ pub fn run(args: &[String]) -> ExitCode {
             let m = match what.as_str() {
                 "header" => p.mri_read_header(file.as_bytes(), ftype::UNKNOWN),
                 "alone" => p.mri_read_header_alone(file.as_bytes(), ftype::UNKNOWN),
-                "volume" => p.mri_read(file.as_bytes(), ftype::UNKNOWN, true),
+                "volume" => {
+                    p.set_io_threads(threads);
+                    p.mri_read(file.as_bytes(), ftype::UNKNOWN, true)
+                }
                 ext => {
                     let to = format!("time-{}.{ext}", std::process::id());
-                    let threads = std::env::var("THREADS").ok().and_then(|t| t.parse().ok());
-                    p.set_io_threads(threads.unwrap_or(1));
+                    p.set_io_threads(threads);
                     let r = given.as_mut().map(|m| p.mri_write(m, to.as_bytes(), -1));
                     ok &= matches!(r, Some(Ok(0)));
                     times.push(start.elapsed().as_secs_f64() * 1e3);
@@ -77,6 +91,59 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+fn same(file: &str, mode: UpstreamDefects, threads: usize, write: bool) {
+    let read = |name: &[u8], threads: usize| {
+        let mut p = Process::silent(Environment::from_process(), mode);
+        p.set_io_threads(threads);
+        let mut m = p.mri_read(name, ftype::UNKNOWN, true);
+        let voxels = m.as_mut().ok().and_then(|m| m.as_mut()?.voxels.take());
+        let notices = p.take_notices();
+        let text = format!("{m:?}, errno {}, {notices:?}", p.errno);
+        (voxels, text, m)
+    };
+    let one = read(file.as_bytes(), 1);
+    let mut words = String::new();
+    for t in [2, 3, threads] {
+        let many = read(file.as_bytes(), t);
+        words += if many.0 == one.0 && many.1 == one.1 {
+            "same "
+        } else {
+            "DIFFERENT "
+        };
+    }
+    if let Ok(Some(mut m)) = one.2
+        && write
+    {
+        m.voxels = one.0;
+        for ext in ["mgz", "nii.gz", "mgh", "nii"] {
+            let mut files = Vec::new();
+            for t in [1, 2, 3, threads] {
+                let to = format!("same-{}.{ext}", std::process::id());
+                let mut p = Process::silent(Environment::from_process(), mode);
+                p.set_io_threads(t);
+                let r = p.mri_write(&mut m, to.as_bytes(), -1);
+                files.push((r.ok(), std::fs::read(&to).ok()));
+                if t == threads {
+                    // read back
+                    let back = read(to.as_bytes(), t);
+                    words += if back.0 == m.voxels {
+                        "back "
+                    } else {
+                        "NOT BACK "
+                    };
+                }
+                let _ = std::fs::remove_file(&to);
+            }
+            words += if files.iter().all(|f| *f == files[0]) {
+                "same "
+            } else {
+                "DIFFERENT "
+            };
+        }
+    }
+    println!("{words}: {file}");
 }
 
 fn label(p: &mut Process, n: usize, file: &str) {

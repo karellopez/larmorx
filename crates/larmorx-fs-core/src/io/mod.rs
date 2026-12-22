@@ -35,6 +35,7 @@
 //! `larmorx_core::zlib`, zlib's own compressor and decompressor), [`ZnzFile`] the two behind
 //! FreeSurfer's znz interface. `errno` values are Linux's on every platform ([`errno_of`]).
 
+mod blocks;
 pub mod bruker;
 pub mod cstream;
 pub mod ctabbin;
@@ -59,6 +60,7 @@ pub mod niiread;
 pub mod niiwrite;
 pub mod npy;
 pub mod numbers;
+mod pargz;
 mod quickgz;
 pub mod regfile;
 pub mod register;

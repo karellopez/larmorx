@@ -29,7 +29,8 @@ use larmorx_core::zlib::{
 use super::errno::{EINVAL, EISDIR};
 use super::errno_of;
 use super::inflate::{Fast, Status};
-use super::quickgz::Quick;
+use super::pargz::Convert;
+use super::quickgz::{Fill, Quick};
 use crate::files::path_of;
 
 /// zlib's `GZBUFSIZE`: the input buffer (the output buffer is twice it).
@@ -68,8 +69,8 @@ enum Src {
     File(File),
     /// A folder opened for reading: its reads fail with `EISDIR`.
     Dir,
-    /// Bytes already read, and the place in them.
-    Memory(Vec<u8>, usize),
+    /// Bytes already read, the place in them and the file they are of.
+    Memory(Vec<u8>, usize, Option<File>),
 }
 
 impl Src {
@@ -83,7 +84,7 @@ impl Src {
                 }
             },
             Src::Dir => Err(EISDIR),
-            Src::Memory(b, at) => {
+            Src::Memory(b, at, _) => {
                 let n = buf.len().min(b.len() - *at);
                 buf[..n].copy_from_slice(&b[*at..*at + n]);
                 *at += n;
@@ -436,6 +437,36 @@ impl Reader {
         Some(got)
     }
 
+    /// The voxels that begin at `pos`, read on several threads ([`super::pargz`]): done, or nothing read.
+    fn volume(&mut self, pos: u64, to: &mut [u8], convert: &Convert<'_>, threads: usize) -> bool {
+        // only while the reads so far are those of a whole file
+        if self.fast.is_none() && !self.fresh || self.err != Err::Ok {
+            return false;
+        }
+        let Src::File(f) = &mut self.src else {
+            return false;
+        };
+        let Ok(place) = f.stream_position() else {
+            return false;
+        };
+        let Some(after) = super::pargz::gzip_volume(f, pos, to, convert, threads) else {
+            // a read at a place moves the file's own on some systems
+            let _ = f.seek(SeekFrom::Start(place));
+            return false;
+        };
+        if let Src::File(f) = std::mem::replace(&mut self.src, Src::Memory(Vec::new(), 0, None)) {
+            self.goes_on_with(after, Some(f));
+        }
+        true
+    }
+
+    /// The rest of the file's data are `after`.
+    fn goes_on_with(&mut self, after: Vec<u8>, file: Option<File>) {
+        *self = Reader::new(Src::Memory(after, 0, file));
+        (self.fresh, self.gzip_seen, self.how) = (false, true, How::Copy);
+        (self.size, self.out) = (WANT, vec![0; WANT << 1]);
+    }
+
     /// The file from its start, the reads made so far made again.
     fn read_again(&mut self) {
         let asked = std::mem::take(&mut self.asked);
@@ -451,6 +482,11 @@ impl Reader {
 
     /// `gzrewind`: the file from its start again, no error kept; `false` when it cannot seek.
     fn rewind(&mut self) -> bool {
+        if let Src::Memory(_, _, file) = &mut self.src
+            && let Some(f) = file.take()
+        {
+            self.src = Src::File(f);
+        }
         let Src::File(f) = &mut self.src else {
             return false;
         };
@@ -795,9 +831,8 @@ impl GzFile {
     pub(crate) fn from_the_end(name: &[u8], from: u64) -> Option<GzFile> {
         let mut file = File::open(path_of(name)).ok()?;
         let end = super::tailgz::tail(&mut file, from)?;
-        let mut r = Reader::new(Src::Memory(end, 0));
-        (r.fresh, r.gzip_seen, r.how) = (false, true, How::Copy);
-        (r.size, r.out) = (WANT, vec![0; WANT << 1]);
+        let mut r = Reader::new(Src::Dir);
+        r.goes_on_with(end, None);
         Some(GzFile {
             inner: Inner::Read(Box::new(r)),
             pos: from,
@@ -875,6 +910,20 @@ impl GzFile {
         self.read_bytes(Some(buf), len)
     }
 
+    /// A volume's voxels, the file's next data, turned by `convert` into `to` on several threads: `true` when
+    /// they are all there; else nothing was read (and `to` holds anything).
+    pub(crate) fn volume(&mut self, to: &mut [u8], convert: &Convert<'_>, threads: usize) -> bool {
+        let pos = self.pos;
+        let done = match &mut self.inner {
+            Inner::Read(r) => r.volume(pos, to, convert, threads),
+            Inner::Write(_) => false,
+        };
+        if done {
+            self.pos += (to.len() / convert.to * convert.from) as u64;
+        }
+        done
+    }
+
     /// `gzread` of `len` bytes that nobody needs: what it returns.
     pub(crate) fn pass(&mut self, len: usize) -> i32 {
         self.read_bytes(None, len).0
@@ -924,6 +973,23 @@ impl GzFile {
         {
             w.quick = Some(Box::new(Quick::new(threads)));
         }
+    }
+
+    /// `len` bytes of a volume's voxels that `fill` makes, written on the threads [`GzFile::large`] gave: as if
+    /// by `gzwrite`, or the failure's `errno`. Nothing (`None`) where the writer is zlib's own.
+    pub(crate) fn write_volume(&mut self, len: u64, fill: Fill<'_>) -> Option<Result<(), i32>> {
+        let Inner::Write(w) = &mut self.inner else {
+            return None;
+        };
+        if w.err.serious() {
+            return None;
+        }
+        let r = w.quick.as_mut()?.volume(len, fill, &mut w.file);
+        self.pos += len;
+        if let Err(e) = r {
+            (w.err, w.errno) = (Err::Errno, Some(e));
+        }
+        Some(r)
     }
 
     /// `gzwrite(file, buf, len)`: the bytes taken (all of them), or 0 for an error.
@@ -1138,7 +1204,8 @@ mod tests {
         let name = path.to_string_lossy().into_owned().into_bytes();
         let mut r = Draw(0x9876_5432_1fed_cba9);
         // whole pieces, one byte more, none
-        for len in [0, 1, 1 << 20, 2 << 20, (2 << 20) + 1, 3_333_333] {
+        const PIECE: usize = 256 << 10;
+        for len in [0, 1, PIECE, 4 * PIECE, 8 * PIECE + 1, 3_333_333] {
             let data: Vec<u8> = (0..len)
                 .map(|i| match (i / 70_000) % 3 {
                     0 => (i / 9_000) as u8,
@@ -1153,6 +1220,35 @@ mod tests {
                 for b in data.chunks(write) {
                     assert_eq!(g.gzwrite(b), b.len() as i32);
                 }
+                assert_eq!(g.gztell(), len as i64);
+                g.close().expect("closed");
+                files.push(std::fs::read(&path).expect("the file"));
+            }
+            // a volume's voxels after some bytes and before others
+            for (threads, head, tail) in [
+                (1, 0, 0),
+                (1, 284, 77),
+                (2, 1, 0),
+                (3, 40_000, PIECE),
+                (5, PIECE - 3, 5),
+                (8, PIECE, 0),
+                (8, 300_001, 100),
+            ] {
+                if head + tail > len {
+                    continue;
+                }
+                let voxels = &data[head..len - tail];
+                let fill = |at: u64, to: &mut [u8]| {
+                    to.copy_from_slice(&voxels[at as usize..][..to.len()]);
+                };
+                let mut g = GzFile::open(&name, b"wb").expect("the file");
+                assert!(g.write_volume(voxels.len() as u64, &fill).is_none());
+                g.large(threads);
+                for b in data[..head].chunks(70_000) {
+                    g.gzwrite(b);
+                }
+                assert!(g.write_volume(voxels.len() as u64, &fill) == Some(Ok(())));
+                g.gzwrite(&data[len - tail..]);
                 assert_eq!(g.gztell(), len as i64);
                 g.close().expect("closed");
                 files.push(std::fs::read(&path).expect("the file"));

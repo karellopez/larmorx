@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The writer of large gzip files for [`super::gz`]: the data in pieces of 1 MiB, each compressed on its
+//! The writer of large gzip files for [`super::gz`]: the data in pieces of 256 KiB, each compressed on its
 //! own (with the 32 KiB before it as its history) by zlib-rs's `deflate`, on as many threads as asked
 //! for, and joined as one gzip member that every reader takes as any other.
 //!
@@ -7,34 +7,81 @@
 //! the same matches three to six times more slowly. The bytes depend on nothing but the data: the pieces are
 //! the same for every thread count and every size of the writes, and zlib-rs finds the same matches on every
 //! processor. With `reproduce`, and for small files, the writer is zlib's own ([`larmorx_core::zlib`]).
+//!
+//! A volume's voxels are taken straight from the volume ([`Quick::volume`]): each piece is made (its numbers'
+//! bytes turned round), summed and compressed on one thread, and whoever makes the next one due writes it.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Write;
+use std::sync::{Condvar, Mutex};
 
 use flate2::{Compress, Compression, Crc, FlushCompress, Status};
 
 use super::errno_of;
+use super::pargz::{OnPanic, on_threads};
 
 /// The data compressed in one piece.
-const PIECE: usize = 1 << 20;
+const PIECE: usize = 256 << 10;
 /// The history a piece's first matches reach back into.
 const WINDOW: usize = 32 * 1024;
+/// The member's header: no name, no time, Unix: zlib's own.
+const HEAD: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3];
 /// zlib-rs's level: the files are as large as zlib's level 6 makes them within 2 %.
 const LEVEL: u32 = 2;
+
+/// What makes a volume's bytes from the place given on. When a multiple of 4 bytes was written before them, so are
+/// the places and the counts asked for.
+pub(crate) type Fill<'a> = &'a (dyn Fn(u64, &mut [u8]) + Sync);
 
 /// A gzip member being written.
 pub(super) struct Quick {
     threads: usize,
-    /// The window before the pieces, then the pieces not compressed yet.
+    /// The window before the piece, then the piece's data so far.
     data: Vec<u8>,
     /// How much of `data` is the window.
     before: usize,
     crc: Crc,
     started: bool,
+    out: Vec<u8>,
 }
 
-/// A piece compressed: a whole number of bytes, the stream's last block in the `last` one.
-fn piece(history: &[u8], data: &[u8], last: bool) -> Vec<u8> {
+/// The data to be written: what was held after its window, then the volume.
+struct Source<'a> {
+    held: &'a [u8],
+    fill: Fill<'a>,
+}
+
+impl Source<'_> {
+    /// The data from the place `at` on.
+    fn take(&self, at: usize, to: &mut [u8]) {
+        let held = self.held.get(at..).unwrap_or_default();
+        let n = held.len().min(to.len());
+        let (first, rest) = to.split_at_mut(n);
+        first.copy_from_slice(&held[..n]);
+        if !rest.is_empty() {
+            (self.fill)((at + n - self.held.len()) as u64, rest);
+        }
+    }
+}
+
+/// The volume's pieces on their way to the file.
+struct Pieces {
+    /// The next piece to be compressed and the next to be written.
+    next: usize,
+    due: usize,
+    made: BTreeMap<usize, (Vec<u8>, Crc)>,
+    spare: Vec<Vec<u8>>,
+    crc: Crc,
+    /// Someone is writing the piece due.
+    writing: bool,
+    error: Option<i32>,
+}
+
+/// A piece compressed into `out`: a whole number of bytes, the stream's last block in the `last` one.
+fn compress_piece(history: &[u8], data: &[u8], last: bool, out: &mut Vec<u8>) {
+    // a new one for each piece: used again it looks at what the piece before left in its window, and finds other
+    // matches
     let mut c = Compress::new(Compression::new(LEVEL), false);
     if !history.is_empty() {
         // the history is at most the window: it always fits
@@ -45,7 +92,7 @@ fn piece(history: &[u8], data: &[u8], last: bool) -> Vec<u8> {
     } else {
         FlushCompress::Sync
     };
-    let mut out = vec![0; data.len() / 2 + 4096];
+    out.resize(out.capacity().max(data.len() / 2 + 4096), 0);
     loop {
         let (used, made) = (c.total_in() as usize, c.total_out() as usize);
         if made == out.len() {
@@ -61,7 +108,7 @@ fn piece(history: &[u8], data: &[u8], last: bool) -> Vec<u8> {
         };
         if done {
             out.truncate(made);
-            return out;
+            return;
         }
     }
 }
@@ -74,24 +121,73 @@ impl Quick {
             before: 0,
             crc: Crc::new(),
             started: false,
+            out: Vec::new(),
         }
     }
 
     /// More data; the failure's `errno`.
     pub(super) fn write(&mut self, mut b: &[u8], file: &mut File) -> Result<(), i32> {
         while !b.is_empty() {
-            let room = self.threads * PIECE - (self.data.len() - self.before);
+            let room = self.before + PIECE - self.data.len();
             if room == 0 {
                 self.compress(false, file)?;
                 continue;
             }
             if self.data.capacity() == 0 {
-                self.data.reserve_exact(WINDOW + self.threads * PIECE);
+                self.data.reserve_exact(WINDOW + PIECE);
             }
             let (now, rest) = b.split_at(room.min(b.len()));
             self.data.extend_from_slice(now);
             b = rest;
         }
+        Ok(())
+    }
+
+    /// `len` bytes of a volume, which `fill` makes: as if they were written; the failure's `errno`.
+    pub(super) fn volume(&mut self, len: u64, fill: Fill<'_>, file: &mut File) -> Result<(), i32> {
+        let mut file = &*file;
+        // what is held stands in the first piece, before the voxels
+        let (history, held) = self.data.split_at(self.before);
+        let source = Source { held, fill };
+        let all = held.len() + len as usize;
+        // the last piece waits for what follows, a whole one too: whether it ends the file is not known
+        let count = all.saturating_sub(1) / PIECE;
+        if count == 0 {
+            let have = self.data.len();
+            self.data.resize(have + len as usize, 0);
+            fill(0, &mut self.data[have..]);
+            return Ok(());
+        }
+        let shared = Mutex::new(Pieces {
+            next: 0,
+            due: 0,
+            made: BTreeMap::new(),
+            spare: Vec::new(),
+            crc: std::mem::replace(&mut self.crc, Crc::new()),
+            writing: false,
+            error: None,
+        });
+        if !self.started {
+            self.started = true;
+            file.write_all(&HEAD).map_err(|e| errno_of(&e))?;
+        }
+        let news = Condvar::new();
+        let threads = self.threads.min(count);
+        on_threads(threads, &|| {
+            pieces(history, &source, count, threads, file, &shared, &news);
+        });
+        let w = shared.into_inner().expect("no worker panicked");
+        if let Some(e) = w.error {
+            return Err(e);
+        }
+        self.crc = w.crc;
+        // the rest, after its window
+        let at = count * PIECE - WINDOW;
+        let mut rest = vec![0; all - at];
+        rest.reserve_exact(WINDOW + PIECE - rest.len());
+        source.take(at, &mut rest);
+        self.data = rest;
+        self.before = WINDOW;
         Ok(())
     }
 
@@ -103,46 +199,84 @@ impl Quick {
         file.write_all(&end).map_err(|e| errno_of(&e))
     }
 
-    /// The data held compressed and written.
+    /// The piece held compressed and written.
     fn compress(&mut self, last: bool, file: &mut File) -> Result<(), i32> {
-        let new = &self.data[self.before..];
-        self.crc.update(new);
-        let n = new.len().div_ceil(PIECE).max(1);
-        let made = |k: usize| {
-            let from = self.before + k * PIECE;
-            let to = (from + PIECE).min(self.data.len());
-            piece(
-                &self.data[from.saturating_sub(WINDOW)..from],
-                &self.data[from..to],
-                last && k + 1 == n,
-            )
-        };
-        let mut out: Vec<Vec<u8>> = Vec::with_capacity(n);
-        if n == 1 {
-            out.push(made(0));
-        } else {
-            let made = &made;
-            std::thread::scope(|s| {
-                let others: Vec<_> = (1..n).map(|k| s.spawn(move || made(k))).collect();
-                out.push(made(0));
-                for t in others {
-                    out.push(t.join().expect("a piece's thread"));
-                }
-            });
-        }
         if !self.started {
-            // no name, no time, Unix: zlib's own header
             self.started = true;
-            out.insert(0, vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3]);
+            file.write_all(&HEAD).map_err(|e| errno_of(&e))?;
         }
-        for b in out {
-            file.write_all(&b).map_err(|e| errno_of(&e))?;
-        }
+        let (history, data) = self.data.split_at(self.before);
+        self.crc.update(data);
+        compress_piece(history, data, last, &mut self.out);
+        file.write_all(&self.out).map_err(|e| errno_of(&e))?;
         let keep = self.data.len().min(WINDOW);
         let from = self.data.len() - keep;
         self.data.copy_within(from.., 0);
         self.data.truncate(keep);
         self.before = keep;
         Ok(())
+    }
+}
+
+/// One worker of [`Quick::volume`]: the pieces `0..count` of `source`, the first after `history`.
+fn pieces(
+    history: &[u8],
+    source: &Source<'_>,
+    count: usize,
+    threads: usize,
+    mut file: &File,
+    shared: &Mutex<Pieces>,
+    news: &Condvar,
+) {
+    let mut b = vec![0u8; WINDOW + PIECE];
+    let _told = OnPanic(|| {
+        if let Ok(mut state) = shared.lock() {
+            state.next = count;
+        }
+        news.notify_all();
+    });
+    let mut state = shared.lock().expect("no worker panicked");
+    loop {
+        if state.error.is_some() || state.next == count {
+            return;
+        }
+        if state.next > state.due + threads {
+            state = news.wait(state).expect("no worker panicked");
+            continue;
+        }
+        let k = state.next;
+        state.next += 1;
+        let mut out = state.spare.pop().unwrap_or_default();
+        drop(state);
+        let window = if k == 0 {
+            b[..history.len()].copy_from_slice(history);
+            source.take(0, &mut b[history.len()..history.len() + PIECE]);
+            history.len()
+        } else {
+            source.take(k * PIECE - WINDOW, &mut b);
+            WINDOW
+        };
+        let (window, piece) = b[..window + PIECE].split_at(window);
+        let mut crc = Crc::new();
+        crc.update(piece);
+        compress_piece(window, piece, false, &mut out);
+        state = shared.lock().expect("no worker panicked");
+        state.made.insert(k, (out, crc));
+        while !state.writing && state.error.is_none() {
+            let due = state.due;
+            let Some((out, crc)) = state.made.remove(&due) else {
+                break;
+            };
+            state.writing = true;
+            drop(state);
+            let r = file.write_all(&out);
+            state = shared.lock().expect("no worker panicked");
+            state.writing = false;
+            state.error = r.err().map(|e| errno_of(&e));
+            state.crc.combine(&crc);
+            state.spare.push(out);
+            state.due += 1;
+        }
+        news.notify_all();
     }
 }

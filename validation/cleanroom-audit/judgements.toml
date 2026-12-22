@@ -396,6 +396,24 @@ shown = "the defect register's four top-level headings from line 867 to the firs
 nature = "a section's title; none of its content"
 judgement = "no slip of substance: the title names the section and holds nothing source-derived; the command stopped on it (judged by the orchestrator at 3dvolreg's clean-room merge, 2026-11-08)"
 
+[[access]]
+agent = "a8bb907ec158e83e8"
+line = 123
+time = "2026-12-22T08:06:17Z"
+declared = "no"
+shown = "`ldd` on six installed programs (analyzeto4dfp, gauss_4dfp, imgreg_4dfp, compute_vox2vox, ifh2hdr, talairach_afd): the names of the system libraries each one loads (libc, libm, libquadmath, libgomp, ...), 620 characters"
+nature = "names of the C library and the compiler's libraries; nothing of the programs' code, strings or symbols"
+judgement = "not restricted content: what the loader shows of a program one may run (judged by the orchestrator from the call and its whole output, batch 167, 2026-12-22)"
+
+[[access]]
+agent = "a884ddd9454217888"
+line = 161
+time = "2026-12-22T10:55:34Z"
+declared = "no"
+shown = "one line of validation/investigations/replica-side/README.md (2026-10-30), among the matches of a search of the whole checkout for larmorx's cache folder names: where the oracle cache is looked for ('~/.cache/larmorx-oracle-cache'); no line of crates-freesurfer/ matched"
+nature = "a note on running the parity tests in parallel; nothing on FreeSurfer or on the Talairach step"
+judgement = "no contamination: no algorithmic content of any program; the search should have excluded the closed folders (judged by the orchestrator from the call and its whole output, batch 167, 2026-12-22)"
+
 [[edit]]
 agent = "orchestrator"
 commit = "0feafe98f"

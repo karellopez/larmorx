@@ -14,9 +14,14 @@
 //! - [`classes`]: `Vertex`, `Face`, `Loop`, `Segment` and `globals.cpp`'s helpers.
 //! - [`surface`]: the `Surface` class's construction, connectivity, Euler numbers, marks and
 //!   smoothing (part 1); its patches and cuts come in part 2.
+//! - [`cut`]: the `Surface` class's loop cut, its knitting and `CutPatch` (part 2).
+//! - [`topology`]: `mris_topology.cpp`'s surface helpers: the duplicate, the Euler numbers, a
+//!   defect's patch and its return, the topology rebuilt, the header, `SurfaceToMRIS` (part 2).
 
 pub mod classes;
+pub mod cut;
 pub mod fastloop;
 pub mod main;
 pub mod patchdisk;
 pub mod surface;
+pub mod topology;

@@ -15,9 +15,13 @@ freesurfer mris_topo_fixer``) in another; compared: the exit status, both stream
 aside (``larmorx_validation.freesurfer.files.same_result``). A case never gives the official program
 a diagnostic setting (``-V``, ``-verbose``, or ``DIAG`` in the environment).
 
-Part 1 of the port (relay 74 of track D) ends at the defects' identification: the cases marked
-``partial`` compare the standard error up to ``identify defects...``, the standard output up to the
-same point and the files the port wrote (``lh.input``); the official program goes on.
+The port ends after the defects' identification and ``<hemi>.defects`` (relay 75 of track D): the
+cases marked ``partial`` compare the port's standard error and output up to its ``... is not ported
+yet (larmorx)`` stop with the beginning of the official program's, and the files the port wrote
+(``lh.input``, ``lh.defects``); the official program goes on. The subject ``ov``
+(``make_overlap.py``: ``s``'s surface and sphere renumbered, the sphere folded so that a defect lies
+inside a later one) reaches FreeSurfer's removal of overlapping defects (FS-1545); its case runs
+the port also without ``reproduce`` and checks that the other defects are kept there.
 
     python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> [--only <case,...>]
 
@@ -59,9 +63,15 @@ OPTS = ["-mgz", "-fast", "-verbose_low", "-warnings", "-errors", "-mri", "1", "-
         "2", "-match", "0", "-inverted_contrast", "-detect_contrast", "-usual_contrast", "-asc",
         "-int", "-no_intersection", "-minimal", "-write", "-z", "-seed", "7"]  # fmt: skip
 
+# the sphere's vertex the overlap subject is folded round (67 degrees from every defect of ``s``)
+OVERLAP_CENTRE = 27160
+# the port's stop after the defects' identification
+STOP = "is not ported yet (larmorx)"
+
 # (name, arguments, partial[, extra environment]); "<unset>" removes a variable
 CASES = [
     ("recon", [*RECON, "s", "lh"], True),
+    ("overlap", [*RECON, "ov", "lh"], True),
     ("euler2", ["-orig_name", "orig", "e2", "lh"], False),
     ("opts", [*OPTS, "e2", "lh"], False),
     ("help", ["--help", "e2", "lh"], False),
@@ -103,16 +113,13 @@ def split_notices(text: str) -> tuple[str, list[str]]:
     return mask("".join(keep)), [n.strip() for n in notes]
 
 
-def upto(text: str, line: str) -> str:
-    """``text`` up to and with its first ``line`` (all of it without one)."""
-    i = text.find(line + "\n")
-    return text if i < 0 else text[: i + len(line) + 1]
-
-
-def before(text: str, line: str) -> str:
-    """``text`` before its first ``line`` (all of it without one)."""
-    i = text.find(line + "\n")
-    return text if i < 0 else text[:i]
+def port_part(text: str) -> str:
+    """The port's standard error before its stop (and the error lines printed with it)."""
+    lines = text.splitlines(keepends=True)
+    k = next((i for i, ln in enumerate(lines) if STOP in ln), len(lines))
+    while k > 0 and lines[k - 1].startswith("error: "):
+        k -= 1
+    return "".join(lines[:k])
 
 
 def files_of(d: Path, given: set[str]) -> dict[str, Path]:
@@ -139,7 +146,7 @@ def prepare(ws: Path, root: Path) -> set[str]:
     )
     subjects = ws / FS_HOME / "subjects"
     src = root / "in"
-    for sub in ("s/surf", "s/mri", "e2/surf", "x/surf"):
+    for sub in ("s/surf", "s/mri", "e2/surf", "x/surf", "ov/surf", "ov/mri"):
         (src / sub).mkdir(parents=True)
     shutil.copyfile(run / "surf" / "lh.orig.nofix", src / "s" / "surf" / "lh.orig.nofix")
     shutil.copyfile(run / "surf" / "lh.qsphere.nofix", src / "s" / "surf" / "lh.qsphere")
@@ -153,7 +160,36 @@ def prepare(ws: Path, root: Path) -> set[str]:
     v[k] = c
     nfs.write_geometry(str(src / "x" / "surf" / "lh.orig"), v, f, volume_info=meta)
     shutil.copyfile(src / "s" / "surf" / "lh.qsphere", src / "x" / "surf" / "lh.qsphere")
+    subprocess.run(
+        [sys.executable, "-P", str(HERE / "make_overlap.py"), str(run / "surf" / "lh.orig.nofix"),
+         str(run / "surf" / "lh.qsphere.nofix"), str(OVERLAP_CENTRE),
+         str(src / "ov" / "surf" / "lh.orig.nofix"), str(src / "ov" / "surf" / "lh.qsphere")],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    for v in ("brain.mgz", "wm.mgz"):
+        shutil.copyfile(run / "mri" / v, src / "ov" / "mri" / v)
     return {str(p.relative_to(src)) for p in src.rglob("*") if p.is_file()}
+
+
+def overlap_fixed(port: str, root: Path, env: dict[str, str], args: list[str]) -> int:
+    """The overlap case without ``reproduce``: FS-1545 noted and the other defects kept (the
+    surface's own and the ring's, which holds the removed one)."""
+    import nibabel.freesurfer as nfs
+    import numpy as np
+
+    d = root / "overlap-port-fix"
+    shutil.copytree(root / "in", d)
+    p = subprocess.run(
+        [port, "--n-threads", "1", "freesurfer", "mris_topo_fixer", *args],
+        env={**env, "SUBJECTS_DIR": str(d)}, cwd=d, capture_output=True, text=True,
+        errors="replace", timeout=7200,
+    )  # fmt: skip
+    c = nfs.read_morph_data(str(d / "ov" / "surf" / "lh.defects"))
+    n = len(np.unique(c[c != 0]))
+    ok = "FS-1545" in p.stderr and n > 1 and STOP in p.stderr
+    print(f"overlap (fix): {'CHECK' if ok else 'WRONG'}: {n} defects kept, FS-1545 noted: "
+          f"{'FS-1545' in p.stderr}")  # fmt: skip
+    return 0 if ok else 1
 
 
 def main() -> int:
@@ -212,16 +248,20 @@ def main() -> int:
                 rc, out, err = status(p.returncode), p.stdout, p.stderr
             err, notes = split_notices(err)
             got[side] = (rc, mask(out), err, notes, files_of(d, given))
+        if name == "overlap":
+            bad += overlap_fixed(a.port, root, env, args)
         (rc0, o0, e0, _, f0), (rc1, o1, e1, n1, f1) = got["fs"], got["port"]
         diffs = []
         if partial:
-            # the port stops at the identification: the official run up to there, the port's files
-            mark = "identify defects..."
-            e0, e1 = upto(e0, mark), upto(e1, mark)
-            o0 = before(o0, "reading brain volume from brain...")
+            # the port stops after the identification: its streams up to its stop must begin the
+            # official program's; the files the port wrote
+            e1 = port_part(e1)
+            e0, o0 = e0[: len(e1)], o0[: len(o1)]
             f0 = {k: v for k, v in f0.items() if k in f1}
             if not f1:
                 diffs.append("the port wrote no file")
+            if STOP not in got["port"][2]:
+                diffs.append("the port did not stop where expected")
         elif rc0 != rc1:
             diffs.append(f"exit {rc0} vs {rc1}")
         if o0 != o1:

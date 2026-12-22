@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39; part 6, §47; part 7, §55; part 8, §64; part 9, §74): seeded cases of
+"""The comparison loop of ``specs/freesurfer-io.md``'s validation plans (part 1, §9; part 2, §18; part 3, §24; part 4, §33; part 5, §39; part 6, §47; part 7, §55; part 8, §64; part 9, §74; part 10, §82; part 11, §86; part 12, §89; part 13, §92; part 14, §94; part 15, §99): seeded cases of
 every group, run on the probe ``fs_io_probe`` (FreeSurfer 8.2.0's file helpers, a black box) and on a
 candidate program that takes the same commands (README.md beside this file), compared line by line.
 

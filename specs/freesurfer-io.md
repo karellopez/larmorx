@@ -2243,17 +2243,17 @@ re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice witho
 | `itag6` | 44, 45 | 400 | 14 | 46 | 0 | `ed63c452097a1d679e1303bfd6282f9bd9c5be7ae616f61d5ed2c04e9cfab28a` |
 | `ixfm` | 45 | 300 | 0 | 0 | 0 | `fa421d909a0ef853eca896b3d6386010956ec28a482e13405ccef78499d87060` |
 | `ireg` | 46 | 300 | 0 | 0 | 0 | `2ce7adb909ab555b86c4e5825245c796bf8314e8c5342849a70d549f0798d65a` |
-@@LTAROW@@
+| `ireglta` | 46 | 202 | 4 | 14 | 0 | `7ba1da75b9e836a39691e51e2b136c10a80aa9f4fc1920653883f2c35b61c7cf` |
 | `irules6` | 41 to 46 | 194 | 8 | 10 | 0 | `baeb6a0d101d52c063cfcb599b02b92ec790437b5191c5d54cd06fba0ac7e84f` |
 | all | | 1,694 | 101 | 110 | 0 | |
 
 With `--seed 13`, without the cache, the same day: `imgh` `564a7b6e...` (86 memory or crash, 67 exits), `itag6`
 `69e6c5e2...` (8, 30), `ixfm` `e3e100b1...` (0), `ireg` `d80468f6...` (0), `irules6` as above (**(observed)**).
 `ireglta` was added by relay 40 (2026-12-22, the probe rebuilt for parts 13 and 14: §92.1; the total above counts the
-1,694 calls of the other groups; its log is §92.2's). The exits are the programs' ends: status 254 where an allocation
-fails (a tag length taken from bytes that are no length, a size beyond the probe's 1 GiB of address space: §11's skip,
-§43's sizes, FS-178), status 1 where the volume's allocation refuses a type of no known size (§43, FS-55). No line
-reaches the licence check (no `FREESURFER_HOME` message in any line, **(observed)**).
+1,694 calls of the other groups; its log is §92.2's; seed 13 `d9e3c18a...`). The exits are the programs' ends: status
+254 where an allocation fails (a tag length taken from bytes that are no length, a size beyond the probe's 1 GiB of
+address space: §11's skip, §43's sizes, FS-178), status 1 where the volume's allocation refuses a type of no known
+size (§43, FS-55). No line reaches the licence check (no `FREESURFER_HOME` message in any line, **(observed)**).
 
 The groups are the README's: `imgh` (§41 to §44: 500 MGH files, extents 1 to 4 (0, -1 or 300 at times), 0 to 3
 frames, every type FreeSurfer names and 99, versions 0, 1, 2, 257, 513 and -1, the RAS flag 1, 0, -1 or 2, voxel sizes
@@ -4310,7 +4310,16 @@ last. A writer's result line holds the volume's intent, version and voxels after
 listing (part 11's form: a gzip file as the bytes it decompresses to); every open stream is flushed after the call, as
 a program's end does (FS-439's plain file then holds its header). `mgw` and `mtw` cannot reach the licence check; `mwx`
 can (it sets FreeSurfer's own `SURFER_SIDEDOOR` for its call, as `mwt`; the loop never gives it a diagnostic level above
-0). @@OLDPARTS13@@
+0). The probe was rebuilt once for parts 13 and 14 (from commit 45b16c57, sha256 `9db96aec...`; the build adds their
+calls); parts 1 to 12's cases and their hashes were checked on it: 59 of their 63 hashes are unchanged at seed 7 in
+five passes that agree on every group (through the cache with every entry re-run, twice from it, twice without it);
+`iread`, `irules1`, `imat4` and `irules5` changed only where the result is memory FreeSurfer never wrote:
+`dump_diff.py` between their dumps from the previous build (53fec4ce, relay 39's, from the same path) and from this
+one finds no line that is memory in neither run (59, 8, 55 and 6 lines memory in both, 18, 2, 5 and 3 in one). At seed
+13 the same four changed, on memory lines only (the same check) **(observed**, 2026-12-22, logs
+`oracles/logs/fs-io-probe-r40-final-2026-12-22.log` and `...-r40-seed13diff-...`**)**. The new reference hashes at
+seed 7: `iread` `8b94fe41...`, `irules1` `3779b25d...`, `imat4` `e17029b0...`, `irules5` `a5e6d4f8...` (§9.2, §39.2
+and §86.1 record the earlier builds' values).
 
 ### 92.2 The groups and their reference hashes
 
@@ -4318,7 +4327,15 @@ can (it sets FreeSurfer's own `SURFER_SIDEDOOR` for its call, as `mwt`; the loop
 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run, then from it twice) and twice
 without it (2026-12-22, log `oracles/logs/fs-io-probe-r40-final-2026-12-22.log`):
 
-@@TABLE13@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `imgw` | 90, 91 | 500 | 31 | 0 | 0 | `1430e79b623486b0aee64ce4bb0ec01d47a56d5cfdc162b5d0836782da2e2c23` |
+| `itgw` | 91 | 300 | 13 | 0 | 0 | `36c4beb3a0276bd84b3bf32d908b58052d13c1f9527c17202a55c552b18e5996` |
+| `irules13` | 90, 91 | 360 | 24 | 0 | 0 | `a6b222d2ec172c7fcfeb61ffb9566010c8804c7bc25e724841df9675df6d3bab` |
+| all | | 1,160 | 68 | 0 | 0 | |
+
+(`irules13` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache, the same day:
+`imgw` `1bc002eb...` (18 memory or crash), `itgw` `e9084336...` (14) (**(observed)**).
 
 The crash lines are volumes without voxels (FS-58), the voxel block of a volume without slices (FS-445), frames the
 volume does not have (FS-444) and matrix tags of 3 x 3 (FS-181); the memory lines are volumes of no frames, whose first
@@ -4354,7 +4371,12 @@ line where FreeSurfer did not finish and the candidate did; on a memory line; wi
 candidate noted a defect; in both modes on a line where it noted FS-181, FS-441, FS-444, FS-445 or FS-446. Every other
 line is compared in both modes: the result, `errno`, `Gerror`, the volume's intent and version and its voxels after the
 call (FS-443's swapped ones under `reproduce`), every message byte for byte, and every file of the case folder byte for
-byte (a compressed one decompressed). @@SELF13@@
+byte (a compressed one decompressed). The probe as its own candidate: no unexplained difference in either mode: of
+part 13's 1,160 lines 1,156 identical, 0 FreeSurfer did not finish, 0 neither finished, 4 memory lines with
+`--mode reproduce`, 1,160 identical, 0 FreeSurfer did not finish, 0 neither finished, 0 memory lines with `--mode fix`
+**(observed**, 2026-12-22, the same log**)**; the whole loop (parts 1 to 14, 25,963 calls) 25,580 identical, 10
+FreeSurfer did not finish, 39 neither finished, 334 memory lines and none unexplained with `--mode reproduce`; 25,824
+identical, 8 FreeSurfer did not finish, 17 neither finished, 114 memory lines and none with `--mode fix`.
 
 ### 92.4 The defects of part 13 (index)
 
@@ -4506,7 +4528,15 @@ use_compression` (§93) is not reached.
 
 `compare.py refs` as §92.2, the same runs:
 
-@@TABLE14@@
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `inii` | 93 | 400 | 17 | 0 | 0 | `285a49f8b2bbef9cc634ebcf14211575ad670e41bdd417977503b8dcf39c7d7f` |
+| `inif` | 95 | 250 | 9 | 0 | 0 | `17435293ad1182876c129196cfa3d0fb07f885966925b95a75251e7f50487aab` |
+| `irules14` | 93, 95 | 287 | 22 | 8 | 0 | `b9a34b6ca3d967ffa08a682c459aaa2a894a0acd1c5aeea797195b39bd5ec547` |
+| all | | 937 | 48 | 8 | 0 | |
+
+(`irules14` holds fixed cases only.) With `--seed 13`, without the cache, the same day: `inii` `47a1b32c...` (15
+memory or crash), `inif` `2f2dfaae...` (7) (**(observed)**).
 
 The crash lines are volumes without voxels (FS-58), matrix tags of 3 x 3 (FS-181), the ico7 shape without frames
 (FS-441) and the pair's names of 1,024 bytes or more (FS-451, `CRASH 6`); the memory lines are volumes of no frames
@@ -4531,7 +4561,10 @@ pages, runs out of the probe's address space).
 `compare.py compare` as §92.3; a difference is allowed in both modes on a line where the candidate noted FS-181 or
 FS-441. Every other line is compared in both modes: the result, `errno`, `Gerror`, the volume's intent and version and
 its voxels after the call, every message byte for byte and every file byte for byte (the description holds the official
-build's date). @@SELF14@@
+build's date). The probe as its own candidate: no unexplained difference in either mode: of the 937 lines 937
+identical, 0 FreeSurfer did not finish, 0 neither finished, 0 memory lines with `--mode reproduce`, 937 identical, 0
+FreeSurfer did not finish, 0 neither finished, 0 memory lines with `--mode fix` **(observed**, 2026-12-22, the same
+log**)**.
 
 ### 94.4 The defects of part 14 (index)
 

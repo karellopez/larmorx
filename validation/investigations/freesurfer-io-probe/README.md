@@ -789,3 +789,13 @@ Part 3's groups (relay 26 of the spec finisher):
   `licence_reach.py`: `mwf` joins `LICENCE_COMMANDS`, `lcv` cannot reach the check. The probe as its own candidate over
   all twelve parts (23,664 calls): no unexplained line in either mode (logs
   `oracles/logs/fs-io-probe-r39-{final2,seed13diff}-2026-12-22.log`).
+- Relay 40 (2026-12-22), the prebuilt probe from `45b16c57` (parts 1 to 14, `9db96aec...`; one rebuild for parts 13 and 14, part 15
+  on part 6's commands): part 13's three groups (1,160 calls: `imgw` 500 with 31 memory or crash lines, `itgw` 300 with 13,
+  `irules13` 360 with 24, no exit), part 14's three (937 calls: `inii` 400 with 17, `inif` 250 with 9, `irules14` 287 with 22 and
+  8 exits), part 15's three (1,537 calls: `inir` 500 with 8 and 13 exits, `inip` 300 with 2 and 4, `irules15` 737 with 6 and
+  4) and part 6's new `ireglta` (202 `.lta` registration files, 4 memory lines and 14 exits), in five passes at seed 7 that agree on
+  every group; seed 13 without the cache (the spec's §92.2, §94.2, §99.2 and §47.2). Parts 1 to 12: 59 of their 63 hashes unchanged;
+  `iread`, `irules1`, `imat4` and `irules5` changed on memory lines only (`dump_diff.py`: none memory in neither); the spec's
+  §92.1 gives their new hashes. `licence_reach.py`: `mwx` joins `LICENCE_COMMANDS`, `mgw` and `mtw` cannot reach the check. The probe
+  as its own candidate over parts 1 to 14 (25,963 calls) and over part 15's groups: no unexplained line in either mode (logs
+  `oracles/logs/fs-io-probe-r40-{final,part15,seed13diff}-2026-12-22.log`).

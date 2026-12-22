@@ -42,6 +42,8 @@
 //!   logarithm divided by a double one: for 256 bins the quotient is slightly above 8 and the
 //!   FFT has 1024 points instead of 512. Corrected: an exact power-of-two test.
 
+use std::borrow::Cow;
+
 use larmorx_core::defects::{self, Notice, Notices, UpstreamDefects};
 use rayon::prelude::*;
 
@@ -211,31 +213,94 @@ fn exp_of(glibc: bool, x: f64) -> f64 {
     }
 }
 
-/// `SharpenImage`: the sharpened log image (0 at the voxels not used).
-fn sharpen(
-    unsharpened: &[f32],
-    voxels: &[usize],
+/// How many values the loops over the voxels take at a time.
+const PIECE: usize = 1024;
+
+/// The smallest and the largest of the values (NaN aside).
+fn range_of(values: &[f32]) -> (f32, f32) {
+    let (mut low, mut high) = ([f32::MAX; 16], [-f32::MAX; 16]);
+    let (whole, rest) = values.as_chunks::<16>();
+    let mut take = |k: usize, v: f32| {
+        low[k] = if v < low[k] { v } else { low[k] };
+        high[k] = if v > high[k] { v } else { high[k] };
+    };
+    for lanes in whole {
+        for (k, &v) in lanes.iter().enumerate() {
+            take(k, v);
+        }
+    }
+    for (k, &v) in rest.iter().enumerate() {
+        take(k, v);
+    }
+    (
+        low.into_iter().fold(f32::MAX, f32::min),
+        high.into_iter().fold(-f32::MAX, f32::max),
+    )
+}
+
+/// The range as ITK finds it: a voxel that raises the maximum is not compared with the minimum
+/// (ANTS-38). So it is the true one as soon as a voxel after the first holds the smallest value: a
+/// value no larger than the first cannot raise the maximum.
+fn itk_range_of(values: &[f32], (true_min, true_max): (f32, f32)) -> (f32, f32) {
+    if values.iter().skip(1).any(|&v| v == true_min) {
+        return (true_min, true_max);
+    }
+    let (mut low, mut high) = (f32::MAX, -f32::MAX);
+    for &v in values {
+        if v > high {
+            high = v;
+        } else if v < low {
+            low = v;
+        }
+    }
+    (low, high)
+}
+
+/// Where values lie among the histogram's bins: the bin below each, and how far it is from it.
+struct Bins {
+    min: f32,
+    slope: f32,
+}
+
+impl Bins {
+    /// Calls `each` with every value's place in turn, a value's bin as ITK's floor gives it.
+    #[inline]
+    fn places(&self, values: &[f32], mut each: impl FnMut(usize, usize, f32)) {
+        let (mut at, mut bin) = ([0f32; PIECE], [0i32; PIECE]);
+        let at = &mut at[..values.len()];
+        let bin = &mut bin[..values.len()];
+        let mut plain = true;
+        for (at, &v) in at.iter_mut().zip(values) {
+            *at = (v - self.min) / self.slope;
+            plain &= *at >= 0.0 && *at < 65_536.0;
+        }
+        if plain {
+            for (bin, &at) in bin.iter_mut().zip(&*at) {
+                *bin = at as i32;
+            }
+        } else {
+            for (bin, &at) in bin.iter_mut().zip(&*at) {
+                *bin = vnl_floor_f32(at);
+            }
+        }
+        for (k, (&bin, &at)) in bin.iter().zip(&*at).enumerate() {
+            each(k, bin as u32 as usize, at - bin as u32 as f32);
+        }
+    }
+}
+
+/// `SharpenImage`: what the sharpening takes from the log image at the voxels used (`values`), in
+/// their order: the residual, which the bias field is fitted to.
+fn residual(
+    values: &[f32],
     p: &N4Parameters,
     n_threads: usize,
     notices: &mut Notices,
 ) -> Result<Vec<f32>, FilterError> {
     let bins = p.bins as usize;
-    // The range, as ITK finds it: a voxel that raises the maximum is not compared with the
-    // minimum (ANTS-38).
-    let mut bin_max = -f32::MAX;
-    let mut bin_min = f32::MAX;
-    let (mut true_max, mut true_min) = (-f32::MAX, f32::MAX);
-    for &i in voxels {
-        let v = unsharpened[i];
-        if v > bin_max {
-            bin_max = v;
-        } else if v < bin_min {
-            bin_min = v;
-        }
-        true_max = true_max.max(v);
-        true_min = true_min.min(v);
-    }
-    if !voxels.is_empty() && (bin_min, bin_max) != (true_min, true_max) {
+    let (true_min, true_max) = range_of(values);
+    let (mut bin_min, mut bin_max) = itk_range_of(values, (true_min, true_max));
+    if !values.is_empty() && (bin_min, bin_max) != (true_min, true_max) {
         notices.add(
             &defects::ANTS_38,
             if notices.fix() {
@@ -257,20 +322,23 @@ fn sharpen(
     let slope = (bin_max - bin_min) / (p.bins.wrapping_sub(1)) as f32;
 
     // Triangular Parzen histogram.
+    let places = Bins {
+        min: bin_min,
+        slope,
+    };
     let mut h = vec![0.0f32; bins];
-    for &i in voxels {
-        let cidx = (unsharpened[i] - bin_min) / slope;
-        let idx = vnl_floor_f32(cidx) as u32 as usize;
-        let offset = cidx - idx as u32 as f32;
-        if offset == 0.0 {
-            // ITK writes out of bounds when idx ≥ bins (undefined behaviour); larmorx skips.
-            if let Some(hi) = h.get_mut(idx) {
-                *hi += 1.0;
+    for piece in values.chunks(PIECE) {
+        places.places(piece, |_, idx, offset| {
+            if offset == 0.0 {
+                // ITK writes out of bounds when idx ≥ bins (undefined behaviour); larmorx skips.
+                if let Some(hi) = h.get_mut(idx) {
+                    *hi += 1.0;
+                }
+            } else if idx < bins.wrapping_sub(1) {
+                h[idx] = (f64::from(h[idx]) + (1.0 - f64::from(offset))) as f32;
+                h[idx + 1] += offset;
             }
-        } else if idx < bins.wrapping_sub(1) {
-            h[idx] = (f64::from(h[idx]) + (1.0 - f64::from(offset))) as f32;
-            h[idx + 1] += offset;
-        }
+        });
     }
 
     // Zero-pad to a power of 2 (ANTS-39). Both sizes avoid the circular wrap-around; they
@@ -291,36 +359,35 @@ fn sharpen(
     };
 
     // Map the voxels through E.
-    let map = |e: &[f32], v: f32| {
-        let cidx = (v - bin_min) / slope;
-        let idx = vnl_floor_f32(cidx) as u32 as usize;
+    let map = |e: &[f32], idx: usize, offset: f32| {
         if idx < bins.wrapping_sub(1) {
-            e[idx] + (e[idx + 1] - e[idx]) * (cidx - idx as u32 as f32)
+            e[idx] + (e[idx + 1] - e[idx]) * offset
         } else {
             e[bins - 1]
         }
     };
-    let mut sharpened = vec![0.0f32; unsharpened.len()];
-    let (mapped, differing): (Vec<f32>, usize) =
-        larmorx_core::parallel::with_threads(n_threads, || {
-            let mapped: Vec<f32> = voxels
-                .par_iter()
-                .with_min_len(4096)
-                .map(|&i| map(&e, unsharpened[i]))
-                .collect();
-            let differing = alternative.as_ref().map_or(0, |alt| {
-                voxels
-                    .par_iter()
-                    .zip(&mapped)
-                    .with_min_len(4096)
-                    .filter(|&(&i, v)| map(alt, unsharpened[i]).to_bits() != v.to_bits())
-                    .count()
-            });
-            (mapped, differing)
-        })?;
+    let mut left = vec![0.0f32; values.len()];
+    let differing: usize = larmorx_core::parallel::with_threads(n_threads, || {
+        left.par_chunks_mut(PIECE)
+            .zip(values.par_chunks(PIECE))
+            .with_min_len(4)
+            .map(|(left, values)| {
+                let mut differing = 0;
+                places.places(values, |k, idx, offset| {
+                    let sharpened = map(&e, idx, offset);
+                    if let Some(alt) = &alternative {
+                        let other = map(alt, idx, offset);
+                        differing += usize::from(other.to_bits() != sharpened.to_bits());
+                    }
+                    left[k] = values[k] - sharpened;
+                });
+                differing
+            })
+            .sum()
+    })?;
     if differing > 0 {
         let (exact, itk) = (1u64 << exact_exponent, 1u64 << itk_exponent);
-        let n = voxels.len();
+        let n = values.len();
         notices.add(
             &defects::ANTS_39,
             if notices.fix() {
@@ -338,10 +405,7 @@ fn sharpen(
             },
         );
     }
-    for (&i, v) in voxels.iter().zip(mapped) {
-        sharpened[i] = v;
-    }
-    Ok(sharpened)
+    Ok(left)
 }
 
 /// The sharpened value of every histogram bin, E(u|v), with the histogram `h` zero-padded
@@ -466,11 +530,71 @@ fn convergence(old: &[f32], new: &[f32], voxels: &[usize], glibc: bool) -> f32 {
     sigma / mu
 }
 
+/// Whether the field's change certainly gives a convergence value above 0, found without computing
+/// it: every voxel's change is moderate, so nothing overflows, and two of them differ (the variance's
+/// sum starts at 0 and only grows).
+fn certainly_moves(old: &[f32], new: &[f32], voxels: &[usize], glibc: bool) -> bool {
+    let start = &voxels[..voxels.len().min(PIECE)];
+    let moderate = |old: &[f32], new: &[f32]| {
+        let pairs = old.iter().zip(new);
+        pairs.fold(true, |all, (a, b)| all & ((a - b).abs() <= 10.0))
+    };
+    let grid = old.chunks(PIECE).zip(new.chunks(PIECE));
+    convergence(old, new, start, glibc) > 0.0 && grid.into_iter().all(|(a, b)| moderate(a, b))
+}
+
+/// [`n4_bias_field`] for a caller that wants the bias field only: the same lattice, and no list of
+/// the iterations' convergence values, which are then computed only where the threshold needs them.
+pub fn n4_lattice(
+    input: &[f32],
+    grid: &ItkGrid,
+    mask: Option<&[f32]>,
+    confidence: Option<&[f32]>,
+    p: &N4Parameters,
+    n_threads: usize,
+) -> Result<N4Result, FilterError> {
+    run(input, grid, mask, confidence, p, n_threads, None)
+}
+
 /// Runs N4 on `input` (grid `grid`: the fit's points are the voxels' physical points with an
 /// identity direction, as ITK's `UpdateBiasFieldEstimate` makes them), with an optional mask
 /// and confidence (weight) image on the same grid. `observer` sees every iteration as it
 /// ends. Returns the control points of the log bias field.
 pub fn n4_bias_field(
+    input: &[f32],
+    grid: &ItkGrid,
+    mask: Option<&[f32]>,
+    confidence: Option<&[f32]>,
+    p: &N4Parameters,
+    n_threads: usize,
+    observer: Option<&mut dyn FnMut(&N4Iteration)>,
+) -> Result<N4Result, FilterError> {
+    let mut log = Vec::new();
+    let mut result = match observer {
+        None => run(
+            input,
+            grid,
+            mask,
+            confidence,
+            p,
+            n_threads,
+            Some(&mut |it| log.push(*it)),
+        ),
+        Some(observer) => {
+            let mut both = |it: &N4Iteration| {
+                observer(it);
+                log.push(*it);
+            };
+            run(input, grid, mask, confidence, p, n_threads, Some(&mut both))
+        }
+    }?;
+    result.iterations = log;
+    Ok(result)
+}
+
+/// Runs N4; every iteration's convergence value is computed for an `observer` only, unless it can
+/// end a level.
+fn run(
     input: &[f32],
     grid: &ItkGrid,
     mask: Option<&[f32]>,
@@ -580,7 +704,6 @@ pub fn n4_bias_field(
     let mut log_uncorrected = log_input.clone();
     let mut log_bias = vec![0.0f32; len];
     let mut lattice: Option<Lattice> = None;
-    let mut log = Vec::new();
     let levels = p.iterations.len();
     for level in 0..levels {
         let mut elapsed: u32 = 0;
@@ -605,11 +728,13 @@ pub fn n4_bias_field(
             if !(within && measure > p.convergence_threshold) {
                 break;
             }
-            let sharpened = sharpen(&log_uncorrected, &voxels, p, n_threads, &mut notices)?;
-            let residual: Vec<f32> = voxels
-                .iter()
-                .map(|&i| log_uncorrected[i] - sharpened[i])
-                .collect();
+            let used: Cow<'_, [f32]> = if voxels.len() == len {
+                Cow::Borrowed(&log_uncorrected)
+            } else {
+                voxels.iter().map(|&i| log_uncorrected[i]).collect()
+            };
+            let residual = residual(&used, p, n_threads, &mut notices)?;
+            drop(used);
             if plan.is_none() {
                 plan = Some(GridFitPlan::with_factor_budget(
                     &fit,
@@ -636,7 +761,15 @@ pub fn n4_bias_field(
             };
             let new_bias = evaluate(&total, p.spline_order, &grid.size, &grid.spacing, n_threads)?;
             lattice = Some(total);
-            measure = convergence(&log_bias, &new_bias, &voxels, p.glibc_math);
+            // (without an observer and with a threshold of 0, only whether it is above 0 matters)
+            let quick = observer.is_none()
+                && p.convergence_threshold == 0.0
+                && certainly_moves(&log_bias, &new_bias, &voxels, p.glibc_math);
+            measure = if quick {
+                f32::MAX
+            } else {
+                convergence(&log_bias, &new_bias, &voxels, p.glibc_math)
+            };
             log_bias = new_bias;
             larmorx_core::parallel::with_threads(n_threads, || {
                 log_uncorrected
@@ -645,15 +778,13 @@ pub fn n4_bias_field(
                     .with_min_len(1 << 14)
                     .for_each(|(u, (&li, &b))| *u = li - b);
             })?;
-            let it = N4Iteration {
-                level,
-                iteration: elapsed,
-                convergence: measure,
-            };
-            if let Some(obs) = observer.as_deref_mut() {
-                obs(&it);
+            if let Some(observer) = observer.as_deref_mut() {
+                observer(&N4Iteration {
+                    level,
+                    iteration: elapsed,
+                    convergence: measure,
+                });
             }
-            log.push(it);
         }
         if level + 1 < levels
             && let Some(l) = lattice.take()
@@ -663,7 +794,7 @@ pub fn n4_bias_field(
     }
     Ok(N4Result {
         lattice: lattice.unwrap_or_else(|| Lattice::zeros(&p.control_points)),
-        iterations: log,
+        iterations: Vec::new(),
         notices: notices.into_vec(),
         nonpositive: bad,
     })
@@ -697,6 +828,37 @@ mod tests {
     }
 
     #[test]
+    fn the_range_is_itk_s() {
+        let of = |v: &[f32]| {
+            let range = range_of(v);
+            (range, itk_range_of(v, range))
+        };
+        let many: Vec<f32> = (0..50).map(|k| ((k * 37 + 11) % 50) as f32).collect();
+        assert_eq!(of(&many), ((0.0, 49.0), (0.0, 49.0)));
+        // the first voxel is the only smallest one: ITK leaves it out (ANTS-38)
+        assert_eq!(of(&[1.0, 5.0, 2.0, 3.0]), ((1.0, 5.0), (2.0, 5.0)));
+        assert_eq!(of(&[1.0, 5.0, 2.0, 1.0]), ((1.0, 5.0), (1.0, 5.0)));
+        assert_eq!(of(&[1.0, 2.0, 3.0]), ((1.0, 3.0), (f32::MAX, 3.0)));
+        assert_eq!(of(&[f32::NAN, 2.0, 1.0]).1, (1.0, 2.0));
+        assert_eq!(of(&[]), ((f32::MAX, -f32::MAX), (f32::MAX, -f32::MAX)));
+    }
+
+    #[test]
+    fn a_field_that_moves_is_told_from_one_that_may_not() {
+        let voxels: Vec<usize> = (0..3000).collect();
+        let still = vec![0.25f32; 3000];
+        let moved: Vec<f32> = (0..3000).map(|k| 0.25 + (k % 3) as f32 * 1e-4).collect();
+        assert!(certainly_moves(&still, &moved, &voxels, false));
+        assert!(convergence(&still, &moved, &voxels, false) > 0.0);
+        assert!(!certainly_moves(&still, &still, &voxels, false));
+        for bad in [f32::NAN, f32::INFINITY, 80.0] {
+            let mut far = moved.clone();
+            far[2999] = bad;
+            assert!(!certainly_moves(&still, &far, &voxels, false), "{bad}");
+        }
+    }
+
+    #[test]
     fn runs_and_does_not_depend_on_threads() {
         let (data, grid) = phantom();
         let mut p = N4Parameters::itk_defaults(3);
@@ -709,6 +871,9 @@ mod tests {
         let b = n4_bias_field(&data, &grid, Some(&mask), None, &p, 4, None).unwrap();
         assert_eq!(a, b);
         assert_eq!(a.iterations.len(), 9);
+        // the same bias field for a caller that does not ask for the convergence values
+        let c = n4_lattice(&data, &grid, Some(&mask), None, &p, 2).unwrap();
+        assert_eq!((c.lattice, c.iterations.len()), (a.lattice.clone(), 0));
         assert_eq!(a.lattice.size, [5, 5, 5]);
         assert!(a.lattice.data.iter().all(|v| v.is_finite()));
     }

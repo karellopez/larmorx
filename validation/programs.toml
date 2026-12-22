@@ -70,7 +70,7 @@ summary = "Its NIfTI reader and writer. The larmorprepx pipeline is planned."
 id = "freesurfer"
 name = "FreeSurfer"
 original = "FreeSurfer 8.2.0"
-summary = "`talairach_avi`, recon-all's Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
+summary = "`mri_ca_register`, recon-all's nonlinear registration to its atlas, and `talairach_avi`, its Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
 
 [[group]]
 id = "workbench"
@@ -613,6 +613,17 @@ records = { own = ["nifti-io"] }
 ports = ["own"]
 
 # ------------------------------------------------------------------------------------- FreeSurfer
+
+[[program]]
+group = "freesurfer"
+name = "mri_ca_register"
+command = "larmorx freesurfer mri_ca_register"
+python = "lx.freesurfer.mri_ca_register"
+does = "Registers a head to a labelled atlas, node by node, for the labelling of the subcortical structures."
+api = "docs/api/freesurfer-mri-ca-register.md"
+records = { clean-room = ["freesurfer-mri-ca-register"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
 
 [[program]]
 group = "freesurfer"

@@ -315,7 +315,11 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
 - The program's default (the greedy search, then `-add`'s division of long edges at 12, 6, 3 and 1.5 mm) on the 36
   recorded steps' inputs (`validation/probes/fs-fix-topology/greedy.py`: each step's subject rebuilt, its five inputs
   copied, the recorded command without `-ga` run by the official program through the oracle-output cache and by the
-  port): see the counts below; ds000005 classic lh: official 20.1 s, the port 15.9 s (one thread).
+  port): **36 of 36** with both streams the same (masked as the golden cases mask them) and the four outputs
+  (`?h.orig.premesh` and the three defect files, provenance aside) equal in `reproduce`, and the four outputs equal in
+  the default mode too (2026-12-22, `oracles/logs/fs-found-c-r76-greedy-all.log`). Times (one thread, beside this
+  relay's replays and gates and the other tracks' relays): the port 989.8 s in all, FreeSurfer 1,248.5 s for the 35
+  runs not served by the cache.
 - Golden (`tests/mris_fix_topology_greedy_golden.rs`): the greedy search with `-noadd` gives the official program's
   outputs on the sphere with a handle; the default's division needs more vertices than the corrected surface has room
   for (half as many again as it keeps: `MRISremoveRippedSurfaceElements`' `MRISoverAlloc(1.5 n)`) and ends with

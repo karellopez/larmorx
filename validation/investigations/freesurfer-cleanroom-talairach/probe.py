@@ -771,6 +771,156 @@ def cmd_spread(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- analyse
+
+#: The frame the t4 matrices act in, observed (``analyse``): a voxel ``v`` (0-based, the mgz's
+#: and the 4dfp file's index order, first index fastest) of the source and of the target sits at
+#: ``x = A v + b`` mm.
+FRAME_A = np.diag([-1.0, -1.0, 1.0])
+FRAME_B = np.array([128.0, 128.0, -127.0])
+
+
+def read_t4(path: Path) -> np.ndarray:
+    lines = path.read_text().splitlines()
+    at = next(i for i, s in enumerate(lines) if s.strip() == "t4") + 1
+    return np.array([[float(x) for x in lines[at + r].split()] for r in range(4)])
+
+
+def write_t4(path: Path, m: np.ndarray, scale: float | None = None) -> None:
+    rows = "".join(f"{m[r, 0]:10.6f}{m[r, 1]:10.6f}{m[r, 2]:10.6f}{m[r, 3]:10.4f}\n" for r in range(4))
+    text = f"t4\n{rows}" + (f"scale:    {scale:10.6f}\n" if scale is not None else "")
+    path.write_text(text)
+
+
+def read_4dfp(root: Path) -> np.ndarray:
+    """A 256^3-style 4dfp image as ``[i, j, k]`` (the file's first index fastest), float32 little
+    endian as the ``.ifh`` of every file here says."""
+    ifh = root.with_name(root.name + ".4dfp.ifh").read_text()
+    dims = [int(re.search(rf"matrix size \[{d}\]\s*:=\s*(\d+)", ifh).group(1)) for d in (1, 2, 3)]
+    assert "littleendian" in ifh and "float" in ifh
+    data = np.fromfile(root.with_name(root.name + ".4dfp.img"), dtype="<f4")
+    return data[: dims[0] * dims[1] * dims[2]].reshape(dims[::-1]).transpose(2, 1, 0)
+
+
+def vox2vox_from_t4(t4: np.ndarray) -> np.ndarray:
+    """The observed relation: target voxel -> source voxel, ``V = A^-1 (T (A u + b) - b)``."""
+    a = np.eye(4)
+    a[:3, :3], a[:3, 3] = FRAME_A, FRAME_B
+    return np.linalg.inv(a) @ t4 @ a
+
+
+def gauss_model(img: np.ndarray, f_half_per_cm: float, pad: int, where: str) -> np.ndarray:
+    """The documented filter: a Gaussian whose transfer function is 1/2 at ``f_half``
+    (FWHM x f_half = 2 ln2 / pi), applied by FFT on a zero-padded cube of side ``pad``."""
+    n = img.shape[0]
+    cube = np.zeros((pad, pad, pad), dtype=np.float64)
+    o = (pad - n) // 2 if where == "centre" else 0
+    cube[o : o + n, o : o + n, o : o + n] = img
+    f = np.fft.fftfreq(pad, d=0.1)  # cycles per cm, 1 mm voxels
+    h1 = np.exp(-np.log(2.0) * (f / f_half_per_cm) ** 2)
+    spec = np.fft.fftn(cube) * h1[:, None, None] * h1[None, :, None] * h1[None, None, :]
+    return np.real(np.fft.ifftn(spec))[o : o + n, o : o + n, o : o + n]
+
+
+def cmd_analyse(args: argparse.Namespace) -> int:
+    """The steps' files read as data (``steps`` first): voxel orders, the frame, the blur, the cost
+    at each stage's t4; and ``compute_vox2vox`` on synthetic t4 files (black box)."""
+    from scipy import ndimage
+
+    folder = work() / "steps" / args.head / "recorded"
+    snap = folder / "snap"
+    res: dict = {}
+    mg, _v2r, _ = read_mgz(folder / "orig_nu.mgz")
+    src = read_4dfp(folder / "talsrcimg")
+    res["4dfp_source_equals_mgz_voxels"] = bool(np.array_equal(src, mg.astype(np.float32)))
+    # the frame: every stage's vox2vox from its t4 against compute_vox2vox's (final stage)
+    t4 = read_t4(folder / T4)
+    v = read_vox2vox(folder / VOX2VOX)
+    res["vox2vox_vs_frame_model_max_abs"] = float(np.abs(vox2vox_from_t4(t4) - v).max())
+    # the xfm from the vox2vox and the two geometries (avi2talxfm's chain, the trace's)
+    _a, st, _r = read_mgz(fs_home() / "average" / "mni305.cor.mgz")
+    xfm = read_xfm(folder / "talairach.auto.xfm")
+    model = st @ np.linalg.inv(v) @ np.linalg.inv(_v2r)
+    res["xfm_vs_St_invV_invSi_max_abs"] = float(np.abs(model - xfm).max())
+    # the atlas's voxel order against mni305.cor.mgz's (correlation of the flips)
+    atlas = read_4dfp(fs_home() / "average" / "711-2C_as_mni_average_305")
+    mask = read_4dfp(fs_home() / "average" / "711-2B_as_mni_average_305_mask")
+    mni, _s, _r = read_mgz(fs_home() / "average" / "mni305.cor.mgz")
+    corr = {}
+    for fl in ((1, 1, 1), (-1, 1, 1), (1, -1, 1), (1, 1, -1)):
+        a = atlas[:: fl[0], :: fl[1], :: fl[2]].ravel().astype(np.float64)
+        corr[str(fl)] = float(np.corrcoef(a, mni.ravel().astype(np.float64))[0, 1])
+    res["atlas_vs_mni305_correlation_by_flip"] = corr
+    res["atlas_range"] = [float(atlas.min()), float(atlas.max())]
+    res["mask_values"] = sorted({float(x) for x in np.unique(mask)})[:5]
+    res["mask_nonzero"] = int((mask != 0).sum())
+    # the blur
+    g = read_4dfp(folder / "talsrcimg_g11").astype(np.float64)
+    for where in ("start", "centre"):
+        m = gauss_model(src.astype(np.float64), 1.1, 288, where)
+        res[f"gauss_model_{where}_max_abs"] = float(np.abs(m - g).max())
+        res[f"gauss_model_{where}_rms"] = float(np.sqrt(((m - g) ** 2).mean()))
+    # the cost at each stage's t4: the blurred source sampled (trilinear) at T x for the target
+    # voxels in the mask
+    u = np.argwhere(mask != 0).T.astype(np.float64)
+    t = atlas[mask != 0].astype(np.float64)
+    costs = {}
+    for d in sorted(snap.iterdir()):
+        if not (d / T4).exists() or "reg" not in d.name:
+            continue
+        m = vox2vox_from_t4(read_t4(d / T4))
+        vs = m[:3, :3] @ u + m[:3, 3:4]
+        s = ndimage.map_coordinates(g, vs, order=1, mode="constant", cval=0.0)
+        inside = np.all((vs >= 0) & (vs <= 255), axis=0)
+        q = float((t * s).sum() / (s * s).sum())
+        cos = float((t * s).sum() / np.sqrt((t * t).sum() * (s * s).sum()))
+        r = float(np.corrcoef(t, s)[0, 1])
+        costs[d.name] = {"cosine": cos, "cosine2": cos * cos, "pearson": r, "q_ls": q,
+                         "q_ls_inv": 1.0 / q, "inside": int(inside.sum()),
+                         "t4_scale": read_t4_scale(d / T4)}  # fmt: skip
+    res["costs"] = costs
+    # compute_vox2vox on synthetic t4 files (black box): a translation, a rotation, a scale
+    probe_dir = work() / "vox2vox-probe"
+    if probe_dir.exists():
+        shutil.rmtree(probe_dir)
+    probe_dir.mkdir(parents=True)
+    for ext in (".4dfp.ifh", ".4dfp.img"):
+        shutil.copyfile(folder / f"talsrcimg{ext}", probe_dir / f"talsrcimg{ext}")
+    c, s_ = np.cos(0.3), np.sin(0.3)
+    tests = {
+        "translation": np.array([[1, 0, 0, 1.0], [0, 1, 0, 2.0], [0, 0, 1, 3.0], [0, 0, 0, 1]]),
+        "rotation_z": np.array([[c, -s_, 0, 0], [s_, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]),
+        "rotation_x": np.array([[1, 0, 0, 0], [0, c, -s_, 0], [0, s_, c, 0], [0, 0, 0, 1.0]]),
+        "scale": np.diag([1.1, 0.9, 1.2, 1.0]),
+    }
+    target = str(fs_home() / "average" / "711-2C_as_mni_average_305")
+    probes = {}
+    for name, m in tests.items():
+        write_t4(probe_dir / f"{name}_t4", m, 1.0)
+        done = run(["compute_vox2vox", "talsrcimg", f"{name}_t4", target], probe_dir,
+                   "fs-talairach-cleanroom-vox2vox", inputs=[])  # fmt: skip
+        got = read_vox2vox(probe_dir / f"{name}_t4_vox2vox.txt")
+        want = vox2vox_from_t4(np.array([[float(f"{x:.6f}") for x in row] for row in m]))
+        probes[name] = {"status": done.returncode, "max_abs_vs_model": float(np.abs(got - want).max()),
+                        "vox2vox": got.tolist()}  # fmt: skip
+    res["compute_vox2vox_probes"] = probes
+    out = RESULTS / "analyse.json"
+    out.write_text(json.dumps(res, indent=1) + "\n")
+    for k, val in res.items():
+        if k not in ("costs", "compute_vox2vox_probes"):
+            print(k, val)
+    for k, val in costs.items():
+        print(k, {a: round(b, 5) if isinstance(b, float) else b for a, b in val.items()})
+    for k, val in probes.items():
+        print("compute_vox2vox", k, val["status"], f"{val['max_abs_vs_model']:.2e}")
+    return 0
+
+
+def read_t4_scale(path: Path) -> float | None:
+    m = re.search(r"scale:\s*([-0-9.eE+]+)", path.read_text())
+    return float(m.group(1)) if m else None
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -790,6 +940,9 @@ def main() -> int:
     p.set_defaults(fn=cmd_heads)
     p = sub.add_parser("recorded")
     p.set_defaults(fn=cmd_recorded)
+    p = sub.add_parser("analyse")
+    p.add_argument("--head", default="ds000005-sub-01")
+    p.set_defaults(fn=cmd_analyse)
     p = sub.add_parser("cases")
     p.add_argument("names", nargs="*")
     p.set_defaults(fn=cmd_cases)

@@ -27,7 +27,7 @@ pub const GOLDEN: Golden = Golden {
         ("FREESURFER_SEED", "7"),
     ],
     port_env: &[],
-    volatile: &["cwd ", "sysname ", "hostname ", "machine "],
+    volatile: &["cwd ", "sysname ", "hostname ", "machine ", "user "],
     inputs: write_inputs,
     cases,
     fix_cases,

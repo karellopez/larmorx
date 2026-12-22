@@ -12,9 +12,9 @@ mod common;
 use common::GOLDEN;
 
 /// Recorded by `mris_label2annot.py --golden` from the official program on Linux x64.
-const OFFICIAL_SHA256: &str = "a87e68cdc7a7d76bf0e9b2cabe547f30e6c2139f5318202993d07dcd6edb04b7";
+const OFFICIAL_SHA256: &str = "ea736655062900b8794afd67a12027baf02952fa4317a74ce5f923e6fda00793";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "046f987c5b3f818466ea821bf5681c847cca383d3752ccca4e50e874039535a3";
+const FIX_SHA256: &str = "eddc8b558f424a40c7135d78baf2df78e51c1ddcea891bd366c2e4246e4a5823";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

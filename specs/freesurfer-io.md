@@ -41,12 +41,16 @@ read) and part 12 (§87-89, a label's coordinates converted, one frame of a volu
 to 10's hashes checked on it, §86.1; §84's names of several volumes and `errno`, §85's order, exceptions and `errno`,
 §87's order of the checks, exits and messages stated). **GIFTI files are not in part 11**: §83's reader and §84's GIFTI
 writer (which records the user's name and the time) belong to fs.surfio (`specs/freesurfer-surfio.md` §107 to §110) and
-are made ready there. The groups `imwrw` and `imwfw` go through part 13's writer (§90), which is not ready yet. Each part says which of its
-functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84, §87, §88: none). Only the
-parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
-are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, §85 and §87,
-the text colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
-of their own and its clean room. What black-box runs confirmed is marked **(observed)**.
+are made ready there. **Part 13 (§90 to §92), part 14 (§93 to §96) and
+part 15 (§97 to §99) since its relay 40 (2026-12-22)**, the same way (§92's, §94's and §99's plans; one rebuild of the
+probe for parts 13 and 14, part 15 on part 6's commands; parts 1 to 12's hashes checked on the rebuilt probe; §90 to §98
+read through): MGH and MGZ files written, NIfTI files and pairs written, NIfTI files and pairs read. Part 11's group
+`imwrw` and part 12's `imwfw` go through part 13's writer (§90) and are compared once it is built. Each part says
+which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84, §87, §88, §90:
+none). Only the parts so marked are ready: the others are the replica author's text and still name the replica's closed
+probes; they are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections
+(§65-82, §85 and §87, the text colour tables, the registration files' rest, labels, control points, annotation tables,
+point sets) belong to a module of their own and its clean room. What black-box runs confirmed is marked **(observed)**.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy,
 the installed package's scripts, Python and libraries), the replica crates (`crates-freesurfer/`, among them
@@ -76,8 +80,8 @@ Later parts: the volume formats (parts 4 to 7), 2-D images (part 8), and **part 
 schemas; §75 (3.1-34): the rest of the registration files; part 10 (§76-82): labels, control points,
 annotation tables, point sets; part 11 (§83-86): GIFTI volumes, `MRIwrite`, point-set files; part 12
 (§87-89): a label's coordinates converted, one frame of a volume written; **part 13** (§90-92): MGH and
-MGZ volumes written, the tags written after them, NIfTI volumes written (§93-94), NIfTI-1 pairs
-(`.hdr` and `.img`) written (§95-96); **part 15** (§97-99): NIfTI volumes and NIfTI-1 pairs read;
+MGZ volumes written, the tags written after them; **part 14** (§93-96): NIfTI volumes and NIfTI-1 pairs (`.hdr` and
+`.img`) written; **part 15** (§97-99): NIfTI volumes and NIfTI-1 pairs read;
 §100: a number cut after another (FS-49); **part 16** (§101-103): ANALYZE volumes read and written;
 **part 19** (§104-106): COR, bshort, bfloat and bhdr volumes read and written; **part 20** (§107-109): GDF
 volumes read and written, Varian SDT volumes read; **part 21** (§110-112): GE Genesis and GE Signa LX
@@ -3934,14 +3938,14 @@ the name given itself, which as a folder is COR, §104's writer, a later part); 
 `mwt` with a type among the refused ones, those not caught (22, 25, 28, 30, 32 to 37, 99, 1,000, -1, -2, -5), image
 21 at depth 2 and the morphs 29 and 31 at 1, 2 or 4 frames, to a new name, the fixture's file, folder or unreadable
 file, a folder of the case, a missing folder, the empty name or a component of 600 bytes; intents -1, 0 and 5).
-`imwrw` (§84 through §90's MGH writer, 200 lines: compared once part 13 (§90 to §92) is built; until then a candidate
-without that writer runs the other groups: one to three volumes, a quarter with b-values in every gradient space, to
-`.mgz`, `.mgh`, `.mgh.gz`, `.MGZ` names, in a folder of the case, in a missing folder, `#2`, `.gz` before the
-extension, `.mgz.mgh`; `mwr` of a list (half), of one volume, and `mwt 3`; intents -1, 0, 1, 2, 5). `ilps` (§85, 300
-lines: 90 % files of about half well-formed point sets (none to five points, §81's indented form or compact, keys in
-any order, `data_type`, `labelname`, `index`, `value` and `count` now and then, a coordinate doubled, numbers of
-every spelling: `-0`, exponents, 2^64 - 1 and 2^64, -2^63 and below, 30 digits, subnormal and underflowing, the
-largest double) and half with a field missing or of another type at any level, points as an object or a single
+`imwrw` (§84 through §90's MGH writer, 200 lines: compared once part 13 (§90 to §92, ready since relay 40) is built;
+until then a candidate without that writer runs the other groups: one to three volumes, a quarter with b-values in
+every gradient space, to `.mgz`, `.mgh`, `.mgh.gz`, `.MGZ` names, in a folder of the case, in a missing folder, `#2`,
+`.gz` before the extension, `.mgz.mgh`; `mwr` of a list (half), of one volume, and `mwt 3`; intents -1, 0, 1, 2, 5).
+`ilps` (§85, 300 lines: 90 % files of about half well-formed point sets (none to five points, §81's indented form or
+compact, keys in any order, `data_type`, `labelname`, `index`, `value` and `count` now and then, a coordinate doubled,
+numbers of every spelling: `-0`, exponents, 2^64 - 1 and 2^64, -2^63 and below, 30 digits, subnormal and underflowing,
+the largest double) and half with a field missing or of another type at any level, points as an object or a single
 value, CR LF, or not JSON (empty, cut, a BOM, comments, single quotes, a trailing comma, invalid UTF-8, trailing text);
 10 % a missing file, the case folder, the unreadable file, the fixture's file `d/i`, the empty name, a path through a
 file). `irules11` (fixed: every refused type and every type not caught; image 21 and the morphs at the wrong size; a
@@ -4133,14 +4137,14 @@ signs or those turned about an axis (rational sines and cosines), now and then a
 a surface, whose geometry is valid or not, now and then with shears or an extent of 0 or -1; 5 % with diagnostics).
 `imwf` (§88 without any writer: 200 lines, volumes of one to three frames as `imwr`'s, frame 0, the last, the count or
 beyond, to `imwr`'s names that no writer gets (the image names left out, whose depth may be 1), a name that is a file, the empty
-name). `imwfw` (§88 through §90's MGH writer, 150 lines: compared once part 13 (§90 to §92) is built; `.mgz`, `.mgh`,
-`.mgh.gz`, `.MGZ` names, a missing folder, the read-only folder, `#2`; a third of the volumes with b-values).
-`irules12` (fixed: each conversion from each kind of coordinates 0 to 4 into each kind of destination; from
-coordinates 1, 2 and 3 with a surface whose geometry is valid, not valid or of a voxel size 0, with a volume of a voxel
-size 0 or of no direction cosines, and labels of no point; `SUBJECTS_DIR` not set for a new label with and without a
-subject, the label itself and a label given; labels given of fewer places; the diagnostics; `nint`'s edges (FS-12);
-`MRIwriteFrame`'s frames 0, the last, the count, one more and 1,000,000, and its refused names, a file of a morph's
-name among them).
+name). `imwfw` (§88 through §90's MGH writer, 150 lines: compared once part 13 (§90 to §92, ready since relay 40) is
+built; `.mgz`, `.mgh`, `.mgh.gz`, `.MGZ` names, a missing folder, the read-only folder, `#2`; a third of the volumes
+with b-values). `irules12` (fixed: each conversion from each kind of coordinates 0 to 4 into each kind of destination;
+from coordinates 1, 2 and 3 with a surface whose geometry is valid, not valid or of a voxel size 0, with a volume of a
+voxel size 0 or of no direction cosines, and labels of no point; `SUBJECTS_DIR` not set for a new label with and
+without a subject, the label itself and a label given; labels given of fewer places; the diagnostics; `nint`'s edges
+(FS-12); `MRIwriteFrame`'s frames 0, the last, the count, one more and 1,000,000, and its refused names, a file of a
+morph's name among them).
 
 ### 89.3 The comparison
 
@@ -4193,6 +4197,9 @@ FS-522). The recorded test (`tests/fs_io13_official.rs`): seed 1's first 1,200 c
 identical, 55 counted.
 
 ## 90. MGH and MGZ written (`mghWrite(mri, name, frame, intent)`)
+
+§40's conventions hold for §90 to §98 (errors, `errno`, "standard output"); no function there runs on threads. A volume
+has the fields of `specs/freesurfer-mri.md` §4.
 
 The name: compressed (gzip) when its last extension (the text after its last dot) is `mgz` in any case or it holds
 `mgh.gz` anywhere (in a folder's name too), plain when the last extension is `mgh` in any case (`w/a.mgh/b` has the

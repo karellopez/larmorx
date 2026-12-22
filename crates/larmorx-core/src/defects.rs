@@ -4009,6 +4009,12 @@ defects! {
         "mris_curvature -curvs (and -H, -K, -k1, -k2, -k1k2) with a neighbourhood size that is not a number uses a value never set (memory contents); larmorx ends with a message and status 1 by default and uses 0 in reproduce, noted";
     FS_1610 = "FS-1610", "FreeSurfer", true,
         "mris_curvature -curvs (and its kin) with an output name of 2,000 bytes or more aborts (a checked buffer of 2,000 bytes); larmorx uses the whole name by default (reproduce: the abort)";
+    FS_1611 = "FS-1611", "FreeSurfer", true,
+        "mris_jacobian ends with status 0 when its output curvature cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0)";
+    FS_1612 = "FS-1612", "FreeSurfer", true,
+        "mris_jacobian -v without its vertex number at the end of the arguments reads a NULL argument and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1613 = "FS-1613", "FreeSurfer", true,
+        "mris_jacobian with a mapped surface holding a coordinate that is not finite (NaN or infinity; the reader of positions does not refuse them as the surface reader does) crashes (signal 11) when it computes the surface's areas; larmorx ends with a message and status 1 by default (reproduce: status 139)";
 }
 
 /// The register entry with ID `id`.

@@ -1,7 +1,7 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 9 and 13 to 15, volumes written by name)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 15)
 
-larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, and `src/labels/` for part 9, written from
-[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §74, §84, §88 and §90 to §99 alone: C streams and znz files, the readers
+larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, and `src/labels/` for the colour tables and labels, written from
+[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §82 and §84 to §99 alone: C streams and znz files, the readers
 and writers of one number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
 zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
 tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
@@ -11,8 +11,9 @@ pulse-sequence names and gradient spaces (part 3); the volume format probe: the 
 DICOM format probe on the main package's CTN port (part 4); mosaics and MATLAB's `.mat` files, written and read
 (part 5); MGH and MGZ volumes with the tags after their data, volumes read by their names, FreeSurfer's `.xfm` reader
 and registration files (part 6); Bruker ParaVision studies (part 7); 2-D images (part 8); text colour tables, their
-lookups, random colours and tissue-type schemas (part 9); volumes written by their names and by type, one frame of them
-(§84 and §88 of parts 11 and 12), MGH and MGZ volumes written with their tags (part 13), NIfTI files and pairs written
+lookups, random colours and tissue-type schemas (part 9); labels, control points, annotation tables, point sets and the
+rest of the registration files (part 10); volumes written by their names and by type, one frame of them, point-set files
+read and a label's coordinates converted (parts 11 and 12), MGH and MGZ volumes written with their tags (part 13), NIfTI files and pairs written
 (part 14) and read (part 15)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
@@ -20,7 +21,7 @@ compiles it, with the fs.maths probe's guard allocator). The probe is only run, 
 | Path | What it is |
 |---|---|
 | `candidate/` | `fs-io-candidate batch <file>`: the probe's commands and print forms over the clean room (its own Cargo workspace, a validation tool outside larmorx's build); it makes the probe's fixture in `fx` of its working folder before the first line and removes it after the last (Unix only: the fixture's modes and links); each line on a process state of its own, `LARMORX_UPSTREAM_DEFECTS` the mode, the defect notices of a line on its standard error |
-| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine) |
+| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine); `fs-io-candidate time <what> <n> <file>...` times one call inside the process, on a file of one's own, with the notices it gives |
 | `matlab_files.py` | part 5's readers on `.mat` files SciPy's writer makes (run, not read: an independent source of files), compared with what was written |
 | `../../../crates/larmorx-fs-core/tests/io_cmd/` | the commands themselves (the probe's grammar and print forms), shared with the crate's golden cases (`tests/golden_io.rs`); the candidate includes the folder by path |
 
@@ -287,7 +288,78 @@ unexplained, `irules9`'s, above); and part 6's new group `ireglta` (202 `.lta` r
 either seed. Of the fs.volume groups, `vmri2`, `vltaread`, `vtal`, `vlta54`, `vrules25`, `vconf` and `vgcopy` (seed 7, both
 modes): none unexplained.
 
+## Results (2026-12-22, relay 4 of the third chain: part 10, §85 and §87, seeds 7 and 13)
+
+The same probe (`9db96aec...`), one loop at a time in each work folder. The columns as above.
+
+Part 10 (§75 to §81: registration files, labels, control points, annotation tables, point sets):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| ireg10 | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| ilab | 400 | 400 / 0 / 0 / 0 / 0 / **0** | 113 / 0 / 0 / 3 / 284 / **0** | 399 / 1 / 0 / 0 / 0 / **0** | 130 / 1 / 0 / 4 / 265 / **0** |
+| ilabw | 300 | 296 / 4 / 0 / 0 / 0 / **0** | 241 / 4 / 0 / 0 / 55 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 247 / 0 / 0 / 0 / 53 / **0** |
+| ictl | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 192 / 0 / 0 / 1 / 107 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 178 / 0 / 0 / 0 / 122 / **0** |
+| iatb | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| irules10 | 55 | 47 / 7 / 0 / 0 / 1 / **0** | 31 / 7 / 0 / 0 / 17 / **0** | 47 / 7 / 0 / 0 / 1 / **0** | 31 / 7 / 0 / 0 / 17 / **0** |
+| all | 1,655 | 1,643 / 11 / 0 / 0 / 1 / **0** | 1,177 / 11 / 0 / 4 / 463 / **0** | 1,646 / 8 / 0 / 0 / 1 / **0** | 1,186 / 8 / 0 / 4 / 457 / **0** |
+
+Part 11's point sets (§85) and part 12's label coordinates (§87), with the fixed groups of parts 11 and 12 whole:
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| ilps | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 181 / 119 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 185 / 115 / 0 / 0 / 0 / **0** |
+| irules11 | 81 | 79 / 2 / 0 / 0 / 0 / **0** | 6 / 28 / 0 / 0 / 47 / **0** | 79 / 2 / 0 / 0 / 0 / **0** | 6 / 28 / 0 / 0 / 47 / **0** |
+| ilcv | 500 | 490 / 0 / 0 / 5 / 5 / **0** | 344 / 0 / 0 / 5 / 151 / **0** | 485 / 0 / 0 / 9 / 6 / **0** | 327 / 0 / 0 / 9 / 164 / **0** |
+| irules12 | 188 | 180 / 0 / 0 / 8 / 0 / **0** | 118 / 0 / 0 / 8 / 62 / **0** | 180 / 0 / 0 / 8 / 0 / **0** | 118 / 0 / 0 / 8 / 62 / **0** |
+| all | 1,069 | 1,049 / 2 / 0 / 13 / 5 / **0** | 649 / 147 / 0 / 13 / 260 / **0** | 1,044 / 2 / 0 / 17 / 6 / **0** | 636 / 143 / 0 / 17 / 273 / **0** |
+
+None unexplained in either mode with either seed (nor with seeds 101 and 202, nor on 204 own lines: labels whose lines
+are cut by the reader's buffer or hold numbers of every spelling, fill values no `float` holds, points a few 2^-24 apart).
+FreeSurfer did not finish on FS-423, FS-424, FS-427 to FS-432; where it ends by an exception (FS-433) the clean
+room's `reproduce` prints its two lines and ends with an abort's status, which the candidate prints as the probe's `CRASH 6`.
+
+Every group of parts 1 to 9 and 13 to 15 again, seeds 7 and 13, after the changes below: as before (`irules9`'s line, `irules15`'s
+two and `inip`'s one, above). Which groups would have shown relay 3's three corrections of earlier parts: the 64-bit
+`mri_reshape` only a volume of type 2 of more than one row (no fs.volume group has one; `irules14`'s two ico7 lines do);
+`nan_inf_check`'s newline only a line that prints that message (`inir`: two at seed 7, one at seed 13; none in `imgh`, `irules6` and
+`irules15`); the cleared `errno` only `irules15`'s name of no known format (the 26 such lines of `imgh` and `irules6` at seed 7 do not
+show it).
+
+**No notice for an ordinary file** (asked by the volume programs' clean room): FS-76 is noted only for the header of a
+compressed volume without voxels (FreeSurfer reads every other one, data of whole 1,024-byte pieces included: observed),
+FS-167 and FS-49 no longer where the file ends inside a tag's number, which is not used then. `TAGread` with a negative length
+now sets the error flag and `errno` 14 as FreeSurfer's (the system refuses a read past the address space), which those notices
+had hidden: `itags` compares it.
+
 ## Golden cases, defect tests, speed
+
+- Part 10, §85 and §87 (relay 4 of the third chain): `golden_io` grows by 2 SHA-256 over 1 group (`lab10`: 279 calls of every
+  command, on the probe 275 identical and FS-424's and FS-429's four); six earlier hashes changed (`tags`, `fst`, `mgh6`: notices
+  only, proved line by line). `cargo test -p larmorx-fs-core --test defects_labels10` (10 tests: every defect of §82.4, §86.4 and
+  §89.4 that these functions show, in both modes, 40,000 points written and read back, the duplicates against every pair of points, the
+  creation time) and `--test quiet_files` (3 tests: ordinary volumes give no notice, large compressed ones the same file for
+  every thread count, a header's tags from the file's end). CPU seconds at one thread on both sides (`cpu.sh`, the best of
+  five, the batch's text parsed and the label printed on both sides): b32 a label of 150,000 points read 0.21 against 0.38
+  (the call alone 12 ms), b33 100,000 points written 0.06 against 0.20, b34 and b35 the duplicates of 30,000 points with and
+  without vertices 0.02 against 0.28 and 0.48 (one pass over the points where FreeSurfer compares every pair), b36 100,000 points
+  converted to voxels 0.09 against 0.13.
+- **Reading and writing volumes** (relay 4; first estimates beside other work, a load of 35 on 32 threads; milliseconds at one
+  thread on both sides; the files are recon-all's own, 256 cubed):
+
+  | | FreeSurfer | before relay 4 | now |
+  |---|---|---|---|
+  | `.mgz` header with its scan parameters and tags: `orig` | 56 | 66 | 15 to 18 (another subject's: 1 to 13) |
+  | the same: `nu`, `T1` | 54, 53 | | 1, under 1 |
+  | the same: `norm`, `brainmask`, `wm`, `aseg` | 39, 39, 38, 147 | 34 (`brain`) | 6, 6, 3, 12 |
+  | the same: a float volume (N4's) | 235 | 260 | 6 |
+  | `.mgz` header alone (`mri_read_header_alone`) | none | | 0.05 to 0.13 |
+  | `.mgz` read: `orig`, `brain`, the float volume | (zlib alone for `orig`: 54) | 58, 37, 310 | 34, 10, 152 |
+  | `.mgz` written: `orig`, `brain`, the float volume | (zlib alone) 655, 112, 1,745 | 635, 100, 1,655 | 136, 20, 618 |
+
+  How: `src/io/inflate.rs` (zlib-rs ahead of the reads, zlib's own rules where a file is odd), `src/io/tailgz.rs` (what follows the voxels
+  from the file's compressed end), `src/io/quickgz.rs` (pieces of 1 MiB on `set_io_threads` threads).
+
 
 - Parts 13 to 15 with §84 and §88 (relay 3 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`mgh13`: 180
   calls of the MGH writer, its tags alone, `MRIwrite`, `MRIwriteType` and `MRIwriteFrame`; `nii14`: 110 NIfTI files and pairs

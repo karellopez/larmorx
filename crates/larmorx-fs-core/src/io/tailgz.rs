@@ -21,7 +21,7 @@ const TRIED: [u64; 3] = [64 << 10, 512 << 10, 1536 << 10];
 /// The longest end looked for.
 const LONGEST: u64 = 1 << 20;
 /// The decoded bytes held before the older ones are dropped.
-const HELD: usize = 4 << 20;
+const HELD: usize = 1 << 20;
 /// A file whose data are more than this many times its size is read whole as soon.
 const DENSE: u64 = 5;
 /// The bits of a code table's first look-up.

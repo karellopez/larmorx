@@ -90,7 +90,8 @@ struct Steps {
     norm: Vec<[f32; 3]>,
     /// The distances, as [`Mesh::nbr`].
     dist: Vec<f32>,
-    /// Room for one vector per corner and for the gradient.
+    /// Room for one vector per corner ([`Steps::corners`]; given back before the averaging, whose
+    /// own room it then is) and for the gradient.
     corner: Vec<Corners>,
     grad: Vec<Lane>,
     avg_dist: f64,
@@ -175,7 +176,7 @@ pub fn settle(
 /// left without where it does not serve.
 fn hold(
     g: &mut Globals,
-    sg: &SurfGlobals,
+    sg: &mut SurfGlobals,
     io: &mut Io,
     mris: &mut Mris,
     parms: &mut IntegrationParms,
@@ -188,6 +189,10 @@ fn hold(
         mesh.known = mesh.errors_here(g, sg, io, mris, parms)?;
     }
     let ok = ok && mesh.known.is_some();
+    if ok {
+        // (the copy the surface's own computation keeps for its next call: not needed now)
+        sg.mp_spare = None;
+    }
     if let Some(s) = mesh.steps.as_mut() {
         (s.fresh, s.stale) = (ok, ok);
     }
@@ -933,12 +938,19 @@ impl Steps {
             face_norm: vec![[0.0; 3]; m.faces.len()],
             norm: vec![[0.0; 3]; nv],
             dist: vec![0.0; m.nbr.len()],
-            corner: vec![[[0.0; 3]; 3]; m.faces.len()],
+            corner: Vec::new(),
             grad: vec![Lane::default(); nv],
             avg_dist: 0.0,
             fresh: false,
             stale: false,
         })
+    }
+
+    /// The room for the corners' vectors, made where there is none.
+    fn corners(&mut self) {
+        if self.corner.is_empty() {
+            self.corner = vec![[[0.0; 3]; 3]; self.face_norm.len()];
+        }
     }
 
     /// Each vertex's gradient with the vectors of its corners added, face after face.
@@ -1000,6 +1012,7 @@ impl Mesh {
         st: &mut Steps,
     ) -> bool {
         // the faces: area, normal, the unit edges' products at each corner
+        st.corners();
         let unitize = sg.unitize_normal_face != 0;
         let (faces, pos) = (&self.faces, &self.pos);
         let ps = par::parts(threads, faces.len());
@@ -1193,6 +1206,7 @@ impl Mesh {
                     .any(|(d, &rip)| !rip && !(d.0[0] + d.0[1] + d.0[2]).is_finite())
         };
         if done {
+            st.corner = Vec::new();
             let averaged = match parms.averager.as_deref() {
                 Some(a) => a.average(g, sg, io, &mut st.grad, averages),
                 None => false,
@@ -1264,6 +1278,7 @@ impl Mesh {
         k: f64,
         st: &mut Steps,
     ) {
+        st.corners();
         let scale = self.scale(mris);
         let (faces, pos) = (&self.faces, &self.pos);
         let (areas, origs) = (&self.area, &self.orig_area);

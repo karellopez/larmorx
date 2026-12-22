@@ -58,7 +58,7 @@ pub struct Averager {
     lists: Lists,
 }
 
-/// Some levels' vertices in groups of one count, with their neighbours' numbers.
+/// The levels' vertices in groups of one count, with their neighbours' numbers.
 struct Lists {
     groups: Vec<Group>,
     /// The first group of each level (and the end).
@@ -171,32 +171,6 @@ impl Averager {
         self.first.len() - 1
     }
 
-    /// The lists of levels `lo..hi` with their numbers counted from the first of them. (A
-    /// neighbour in a level outside has no number: no pass is made over a level that has one.)
-    fn part(&self, lo: usize, hi: usize) -> Lists {
-        let base = self.first[lo];
-        let l = &self.lists;
-        let (a, b) = (l.first_group[lo], l.first_group[hi]);
-        let end = |k: usize| l.groups.get(k).map_or(l.nbr.len(), |g| g.nbr);
-        let room = end(a);
-        Lists {
-            groups: l.groups[a..b]
-                .iter()
-                .map(|g| Group {
-                    count: g.count,
-                    lo: g.lo - base,
-                    hi: g.hi - base,
-                    nbr: g.nbr - room,
-                })
-                .collect(),
-            first_group: l.first_group[lo..=hi].iter().map(|g| g - a).collect(),
-            nbr: l.nbr[room..end(b)]
-                .iter()
-                .map(|x| x.wrapping_sub(base as u32))
-                .collect(),
-        }
-    }
-
     /// `num` passes from `cur` (in the averager's order), on one thread.
     fn serial(&self, cur: Vec<Lane>, num: usize) -> Vec<Lane> {
         let mut bufs = [cur.clone(), cur];
@@ -204,7 +178,7 @@ impl Averager {
         let all = (0, self.levels());
         while left > 0 {
             let t = left.min(SWEEP);
-            self.lists.sweep(&mut bufs, all, t);
+            self.lists.sweep::<true>(&mut bufs, 0, all, t);
             if t % 2 == 1 {
                 bufs.swap(0, 1);
             }
@@ -215,7 +189,7 @@ impl Averager {
     }
 
     /// `num` passes from `cur` on `threads` threads.
-    fn threaded(&self, cur: &mut [Lane], num: usize, threads: usize) {
+    fn threaded(&self, cur: Vec<Lane>, num: usize, threads: usize) -> Vec<Lane> {
         let (n, nl) = (self.vertex.len(), self.levels());
         // the threads' runs of levels, about the same number of vertices each
         let mut cuts = vec![0usize];
@@ -234,17 +208,29 @@ impl Averager {
         // what each thread hands to its neighbours, for even and for odd turns
         let words = || -> Vec<AtomicU32> { (0..3 * n).map(|_| AtomicU32::new(0)).collect() };
         let shared = [words(), words()];
-        let (shared, start) = (&shared, &*cur);
-        let done = par::run_parts_barrier(&parts, runs.clone(), |_, lo, hi, (a, b), barrier| {
+        let shared = &shared;
+        // (each thread's levels with the ones it borrows, made here: what a thread allocates
+        // itself stays with the C library's pool of that thread, call after call)
+        let near = |(a, b): (usize, usize)| {
             let (ga, gb) = (a.saturating_sub(ALONE), (b + ALONE).min(nl));
-            let (base, end) = (self.first[ga], self.first[gb]);
-            let lists = self.part(ga, gb);
-            let mut bufs = [start[base..end].to_vec(), start[base..end].to_vec()];
+            (self.first[ga], self.first[gb])
+        };
+        let items: Vec<_> = runs
+            .iter()
+            .map(|&run| {
+                let (base, end) = near(run);
+                (run, [cur[base..end].to_vec(), cur[base..end].to_vec()])
+            })
+            .collect();
+        drop(cur);
+        let done = par::run_parts_barrier(&parts, items, |_, lo, hi, item, barrier| {
+            let ((a, b), mut bufs) = item;
+            let (base, end) = near((a, b));
             let mut left = num;
             let mut turn = 0usize;
             while left > 0 {
                 let t = left.min(ALONE);
-                lists.sweep(&mut bufs, (a - ga, b - ga), t);
+                self.lists.sweep::<false>(&mut bufs, base, (a, b), t);
                 if t % 2 == 1 {
                     bufs.swap(0, 1);
                 }
@@ -272,37 +258,40 @@ impl Averager {
                 }
                 turn += 1;
             }
-            let [mut done, _] = bufs;
-            done.truncate(hi - base);
-            done.drain(..lo - base);
-            done
+            bufs
         });
-        for ((lo, hi), d) in parts.into_iter().zip(done) {
-            cur[lo..hi].copy_from_slice(&d);
+        let mut cur = Vec::with_capacity(n);
+        for (((lo, hi), run), [d, spare]) in parts.into_iter().zip(runs).zip(done) {
+            drop(spare);
+            let base = near(run).0;
+            cur.extend_from_slice(&d[lo - base..hi - base]);
         }
+        cur
     }
 }
 
 impl Lists {
-    /// One pass over level `l`: `src` to `dst`.
+    /// One pass over level `l`: `src` to `dst`, whose first vertex is `base` (0 with `WHOLE`).
     #[inline]
-    fn pass(&self, l: usize, src: &[Lane], dst: &mut [Lane]) {
+    fn pass<const WHOLE: bool>(&self, l: usize, src: &[Lane], dst: &mut [Lane], base: usize) {
+        let base = if WHOLE { 0 } else { base };
         for g in &self.groups[self.first_group[l]..self.first_group[l + 1]] {
             let nbr = &self.nbr[g.nbr..g.nbr + g.count * (g.hi - g.lo)];
-            let out = &mut dst[g.lo..g.hi];
-            let own = &src[g.lo..g.hi];
+            let out = &mut dst[g.lo - base..g.hi - base];
+            let own = &src[g.lo - base..g.hi - base];
+            let base = base as u32;
             let r = 1.0 / (g.count + 1) as f32;
             match g.count {
-                4 => mean::<4>(nbr, src, own, out, r),
-                5 => mean::<5>(nbr, src, own, out, r),
-                6 => mean::<6>(nbr, src, own, out, r),
-                7 => mean::<7>(nbr, src, own, out, r),
-                8 => mean::<8>(nbr, src, own, out, r),
+                4 => mean::<4, WHOLE>(nbr, src, base, own, out, r),
+                5 => mean::<5, WHOLE>(nbr, src, base, own, out, r),
+                6 => mean::<6, WHOLE>(nbr, src, base, own, out, r),
+                7 => mean::<7, WHOLE>(nbr, src, base, own, out, r),
+                8 => mean::<8, WHOLE>(nbr, src, base, own, out, r),
                 c => {
                     for ((o, me), l) in out.iter_mut().zip(own).zip(nbr.chunks_exact(c)) {
                         let mut s = *me;
                         for &x in l {
-                            add(&mut s, &src[x as usize]);
+                            add(&mut s, &src[x.wrapping_sub(base) as usize]);
                         }
                         *o = Lane(s.0.map(|a| a * r));
                     }
@@ -313,7 +302,14 @@ impl Lists {
 
     /// `num` passes over levels `lo..hi` of `bufs`, the first pass over `num - 1` levels more on
     /// each side, each next one over one fewer; pass `k` from `bufs[k % 2]` to the other.
-    fn sweep(&self, bufs: &mut [Vec<Lane>; 2], (lo, hi): (usize, usize), num: usize) {
+    /// (`base`: the number of the buffers' first vertex, 0 with `WHOLE`.)
+    fn sweep<const WHOLE: bool>(
+        &self,
+        bufs: &mut [Vec<Lane>; 2],
+        base: usize,
+        (lo, hi): (usize, usize),
+        num: usize,
+    ) {
         let grow = num - 1;
         let last = self.first_group.len() - 1;
         let from = lo.saturating_sub(grow);
@@ -327,9 +323,9 @@ impl Lists {
                     continue;
                 }
                 if p % 2 == 0 {
-                    self.pass(l, a, b);
+                    self.pass::<WHOLE>(l, a, b, base);
                 } else {
-                    self.pass(l, b, a);
+                    self.pass::<WHOLE>(l, b, a, base);
                 }
             }
         }
@@ -345,11 +341,19 @@ fn add(s: &mut Lane, x: &Lane) {
 
 /// Each vertex's mean with its `C` neighbours.
 #[inline]
-fn mean<const C: usize>(nbr: &[u32], src: &[Lane], own: &[Lane], out: &mut [Lane], r: f32) {
+fn mean<const C: usize, const WHOLE: bool>(
+    nbr: &[u32],
+    src: &[Lane],
+    base: u32,
+    own: &[Lane],
+    out: &mut [Lane],
+    r: f32,
+) {
+    let base = if WHOLE { 0 } else { base };
     for ((o, me), l) in out.iter_mut().zip(own).zip(nbr.as_chunks::<C>().0) {
         let mut s = *me;
         for &x in l {
-            add(&mut s, &src[x as usize]);
+            add(&mut s, &src[x.wrapping_sub(base) as usize]);
         }
         *o = Lane(s.0.map(|a| a * r));
     }
@@ -382,7 +386,7 @@ impl Averager {
         }
         let mut cur: Vec<Lane> = self.vertex.iter().map(|&v| grad[v as usize]).collect();
         if g.threads > 1 && self.vertex.len() >= par::MIN_PARALLEL {
-            self.threaded(&mut cur, num as usize, g.threads);
+            cur = self.threaded(cur, num as usize, g.threads);
         } else {
             cur = self.serial(cur, num as usize);
         }

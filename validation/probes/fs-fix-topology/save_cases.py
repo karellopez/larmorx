@@ -8,7 +8,8 @@ Each case runs the official program (``$FREESURFER_HOME/bin/mris_fix_topology`` 
 oracle-output cache, one thread) and the port (``--upstream-defects reproduce`` unless the case
 says ``fix``) on copies of the golden inputs (``fs_fix_topology_golden inputs``, a sphere with a
 handle), with recon-all's options (``-ga -seed 1234`` unless a case drops ``-ga``) and the case's
-own. Compared: the exit status, both streams masked as the golden test masks them, and every file
+own; the cases marked ``flipped`` on the same inputs with one face away from the defect turned inside
+out (the end's orientation files). Compared: the exit status, both streams masked as the golden test masks them, and every file
 that either run added to the copy (digest as the golden test takes it: a surface's creation line
 and a volume's provenance tags left out). No case sets a diagnostic level (``prog.safe``).
 
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -27,15 +29,24 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import prog  # noqa: E402
-
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
-BASE = ("-threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix "
-        "-out orig.premesh -seed 1234").split()  # fmt: skip
+BASE = [
+    *("-threads", "1", "-mgz", "-sdir", ".", "-sphere", "qsphere.nofix"),
+    *("-inflated", "inflated.nofix", "-orig", "orig.nofix", "-out", "orig.premesh"),
+    *("-seed", "1234"),
+]
 SHORT = "-ga -niters 3 -patches 4"
 
-# (mode, the case's own options)
+# The face turned inside out in the inputs of the cases marked "flipped" (the sphere, the inflated
+# and the original surface alike; none of its vertices is in the defect or on its border), so that
+# the corrected surface has orientation changes and -save writes its orientation files
+FLIPPED = "flipped "
+FLIPPED_VERTICES_NOT = {8, 14, 79, 86, 84, 83, 87, 80, 74, 69, 6, 7, 9, 13, 19, 78, 73, 81, 85,
+                        88, 45, 46, 68, 40}  # fmt: skip
+
+# (mode, the case's own options; "flipped " first: on the inputs with a face turned)
 CASES: list[tuple[str, str]] = [
     ("reproduce", f"{SHORT} -save golden/surf -1"),
     ("reproduce", f"{SHORT} -save golden/surf -1 -movie"),
@@ -61,11 +72,38 @@ CASES: list[tuple[str, str]] = [
     ("reproduce", "-noadd -random 3 -mappings 1"),
     ("reproduce", "-noadd -mappings 1"),
     ("fix", "-noadd -mappings 1"),
+    # the end's orientation files
+    ("reproduce", f"{FLIPPED}{SHORT} -save golden/surf -1"),
+    ("reproduce", f"{FLIPPED}-noadd -save golden/surf -1"),
+    ("reproduce", f"{FLIPPED}-noadd -random 3 -save nosuch 3"),
+    ("fix", f"{FLIPPED}-noadd -random 3 -save golden/surf 3"),
 ]
 
 
+def flip_a_face(root: Path) -> None:
+    """Swaps the second and third vertex of the first face away from the defect, in the three
+    surfaces of ``root``'s ``golden/surf`` (triangle files: a text line and an empty one, the
+    counts, the positions, the faces)."""
+    for name in ("lh.qsphere.nofix", "lh.inflated.nofix", "lh.orig.nofix"):
+        p = root / "golden" / "surf" / name
+        b = bytearray(p.read_bytes())
+        at = b.index(b"\n\n") + 2
+        nv, nf = struct.unpack_from(">2i", b, at)
+        at += 8 + 12 * nv
+        for k in range(nf):
+            v = struct.unpack_from(">3i", b, at + 12 * k)
+            if not FLIPPED_VERTICES_NOT & set(v):
+                struct.pack_into(">3i", b, at + 12 * k, v[0], v[2], v[1])
+                break
+        p.write_bytes(bytes(b))
+
+
 def files(d: Path, before: set[Path]) -> set[str]:
-    return {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file() and p.relative_to(d) not in before}
+    return {
+        str(p.relative_to(d))
+        for p in d.rglob("*")
+        if p.is_file() and p.relative_to(d) not in before
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -89,19 +127,22 @@ def main(argv: list[str] | None = None) -> int:
         shutil.rmtree(root)
     (root / "in").mkdir(parents=True)
     prog.example("inputs", root / "in")
+    shutil.copytree(root / "in", root / "in-flipped")
+    flip_a_face(root / "in-flipped")
     before = {p.relative_to(root / "in") for p in (root / "in").rglob("*")}
     only = {int(x) for x in a.only.split(",")} if a.only else None
     bad = 0
     for k, (mode, extra) in enumerate(CASES):
         if only is not None and k not in only:
             continue
-        args = BASE + extra.split() + ["golden", "lh"]
+        given = root / ("in-flipped" if extra.startswith(FLIPPED) else "in")
+        args = BASE + extra.removeprefix(FLIPPED).split() + ["golden", "lh"]
         d = root / f"case-{k}"
-        shutil.copytree(root / "in", d)
+        shutil.copytree(given, d)
         done = prog.official(args, dict(env), d, "fs-fix-topology-save")
         text = prog.masked(root, f"case-{k}", done.stdout, done.stderr).rstrip("\n")
         p = root / f"port-{k}"
-        shutil.copytree(root / "in", p)
+        shutil.copytree(given, p)
         r = subprocess.run(
             [str(a.port.resolve()), "--n-threads", "1", "--upstream-defects", mode, "freesurfer",
              prog.PROGRAM, *args],

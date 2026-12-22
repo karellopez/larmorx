@@ -1,8 +1,8 @@
 # `mris_topo_fixer` (FreeSurfer 8.2.0): behaviour spec
 
-Status: in progress (queue items 3.4-26 to 3.4-28; relay 74 of track D, part 1 of 3): the command line, the checks
-before the defects are identified, and the loop finder's and disks' behaviour as the replica's unit probe compares
-them. The defects' identification, the correction of each defect and the output follow in parts 2 and 3. Written by
+Status: in progress (queue items 3.4-26 to 3.4-28; relays 74 and 75 of track D, part 1 of 3): the command line, the
+checks before the defects, their identification and `<hemi>.defects`, and the loop finder's and disks' behaviour as
+the replica's unit probe compares them. The correction of each defect and the output follow in parts 2 and 3. Written by
 the replica's author (track D) as the spec writer: behaviour, maths, conventions and messages, for the clean room,
 which works from this file, the library modules' specs and black-box runs of the official program only:
 
@@ -74,7 +74,57 @@ An option that takes a value, given last without it: FS-1541.
    the sphere centred (its report: `Finding true center and radius of Spherical Surface...done`, `Surface centered
    at (...) with radius ... in <n> iterations`) and saved as the canonical positions. Reports `identify defects...`.
 
-(The replica ends there in part 1 with `... is not ported yet (larmorx)`; parts 2 and 3 complete this section.)
+8. **The defects identified** (on the canonical positions, restored first):
+   1. The ambiguous faces and vertices exactly as `specs/mris_fix_topology.md` §3 step 3 (marks and curvatures
+      cleared, the vertices of edges not in two faces marked 1, the overlapping faces of a 1 mm face table, `marking
+      ambiguous vertices...`, `<n> ambiguous faces found in tessellation`, `Too many faces`).
+   2. Reports `segmenting defects...`. Every vertex's fixed value 0; each vertex marked 1, in vertex order, starts a
+      defect numbered by its place (0, 1, ...), its region, centroid, area, values, border and normal as
+      `specs/mris_fix_topology.md` §3 step 4; then the defect is **made simply connected**:
+      - its vertices and border are forbidden; the other vertices are split into connected regions (1-hop
+        neighbours, breadth first, from the lowest-numbered vertex left each time); the largest region (the first of
+        equal sizes) is the outside; no region at all ends the program (`0 labels found in
+        mrisSegmentConnectedComponents`, status 252, as every error of this step);
+      - every vertex of the other regions joins the defect (in vertex order, ahead of the defect's own vertices);
+        the defect's vertices count as inside, its border as border;
+      - a border vertex `b` stays on the border when, for some 1-hop neighbour `p` that is a border vertex, the faces
+        around `b` that hold `p` include a corner outside and a corner inside (an inside vertex, or a border vertex
+        other than `b` and `p`; a vertex kept on the border earlier counts as border). The edge `b`-`p` is counted
+        (from each end) and kept once, oriented: with `o` and `i` the outside and inside corners found in the last
+        such faces (in the order of `b`'s faces; in each face the first outside and the first inside corner), `a =
+        p - b` and `c = i - o` on the canonical positions, `n = a x c`, and `d = (b + p) . n` (all in single
+        precision, sums left to right), the edge runs `b -> p` unless `d < 0` (then `p -> b`);
+      - the kept border vertices less the edges (counted from both ends, halved) must be 0, else `mrisSimplyConnected
+        Defect : euler number of loop is not 0!`; the border vertices not kept join the defect's vertices (after the
+        others, in border order); the border is the kept ones in border order;
+      - the edges are ordered into a closed loop: start with the first kept edge `f -> s`; find, from the second edge
+        on, the first holding `s` and step to its other end `c`; then repeatedly the first edge (from the first) that
+        holds the current vertex and not the previous one, stepping to its other end, until the walk returns to `f`.
+        The loop's edges are `f -> s`, `s -> c`, ... in walking order. Its errors (each ends the program):
+        `mrisSimplyConnectedDefect : initialization of the closed loop` (no second edge; also with no edge at all),
+        `... : propagation of the closed loop` (no next edge), `... : loop self-intersecting` (a vertex met twice),
+        `... : loop smaller than border` (the walk's vertices fewer than the border's);
+      - every vertex of the defect "kept" and marked 3; the centroid the vertices' current positions summed from 0
+        (single precision) and divided by their count; the area the vertices' original areas summed from 0; every
+        border vertex unmarked; the normal the border vertices' normals summed, divided by their length (below
+        `FLT_EPSILON`: 1).
+   3. Reports `analyzing defects for overlaps...`. Repeatedly: every vertex unripped, unmarked, its fixed value and
+      both undefined values 0; the defects' vertices marked with their defect's place plus 1, in defect and vertex
+      order; the first vertex found already marked (by the defect at place `j`, inside the current one at place `i`) removes
+      defect `j`: reports `  -removing defect <j> (overlapping defect <i>)` and starts again on the list without it,
+      until no vertex is found twice (FS-1545: the official program keeps the other defects only when `j` is the first
+      defect, place 0). The defects keep the numbers they were given.
+   4. Marks cleared. (No defect is listed when none is found: the program goes on.)
+9. The original positions back, saved as the canonical ones. Prints `reading brain volume from brain...` and reads
+   `<SUBJECTS_DIR>/<subject>/mri/brain.mgz` (the name cut at 1,023 bytes as in step 1, `n` 339); unreadable: the read's
+   messages, then `mris_topo_fixer: could not read brain volume from <name>` (status 255). Then `reading wm
+   segmentation from wm...` and `.../mri/wm.mgz` the same way (`n` 354; `... could not read wm volume from <name>`).
+   (`-mgz` changes nothing: the names always end in `.mgz`.)
+10. `<hemi>.defects` written beside the input as a curvature file (the binary format: `specs/freesurfer-surfio.md`'s
+    curvature writer; name cut as above, `n` 381): every vertex 0, then each defect's vertices and border its place in
+    the list plus 1 (a vertex in two lists: the later defect's).
+
+(The replica ends there with `... is not ported yet (larmorx)`; parts 2 and 3 complete this section.)
 
 ## 3. The loop finder and the disks (the program's own geometry, for the unit probe)
 
@@ -103,6 +153,13 @@ sift rules; the details come with part 2).
   `.../(null)/surf/SHELL=/bin/bash.orig` **(observed)**). Default and `reproduce`: `(null)` for both, noted.
 - **FS-1543** `SUBJECTS_DIR` of 1,024 bytes or more: `*** buffer overflow detected ***: terminated`, status 134
   **(observed)**. Default: taken whole; `reproduce`: the abort.
+- **FS-1544** more than 25,000 defects: the official program writes the later ones past its list (memory it does not
+  own). Default and `reproduce`: every defect kept, noted.
+- **FS-1545** a defect inside a later one (§2 step 8.3): the official program drops every defect unless the removed
+  one is the first (place 0), so nothing is corrected and `<hemi>.defects` is all zeros **(observed: the overlap
+  case below; `-removing defect 19 (overlapping defect 20)`)**. Default: the other defects kept (rule A), noted;
+  `reproduce`: the empty list. No recorded head reaches it **(observed: the 36 recorded `orig.nofix` surfaces of the six
+  heads, both streams, both hemispheres: 11 to 107 defects, no removal)**.
 
 ## 14. Validation plan (for the clean room)
 
@@ -112,4 +169,9 @@ subject folder holding a recorded head's `lh.orig.nofix`, its `lh.qsphere.nofix`
 2.8 minutes at one thread on ds000005-sub-01, 19 defects **(observed)**); a surface of Euler number 2 (fsaverage4's
 `lh.white` as `lh.orig`); every option with its message; the three exits of status 1; missing values; an unknown
 input; one argument; a self-intersecting surface (one vertex moved to the centroid); no `SUBJECTS_DIR` and a long
-one. Every stream, status and file compared (`<hemi>.input`, later `<hemi>.defects` and the output).
+one. Every stream, status and file compared (`<hemi>.input`, `<hemi>.defects`, later the output). The overlap case:
+the same subject with its surface and sphere renumbered alike (the vertices beyond 18 degrees from a sphere vertex 67
+degrees from every defect first, in their order, then the rest by increasing angle) and the sphere folded there (each
+vertex turned towards or away from that centre, its distance to the sphere's mean point kept: polar angles 10 to 16
+degrees mapped 10 -> 14 -> 12 -> 16 piecewise linearly, and 0 to 4 degrees mapped 0 -> 8/3 -> 4/3 -> 4): a small
+defect inside a ring-shaped later one.

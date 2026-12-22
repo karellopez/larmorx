@@ -13,8 +13,12 @@ Run it inside a memory box (`scripts/orchestration/boxed.sh 8 ...`). The inputs 
 `<workspace>/oracles/inputs/fs-topo-fixer/cases/` (ds000005-sub-01-classic's recorded
 `lh.orig.nofix`, `lh.qsphere.nofix`, `brain.mgz`, `wm.mgz`; fsaverage4's `lh.white`).
 
-State (relay 74 of track D, part 1 of the port): the cases before the defects' identification are
-compared in full; `recon` (recon-all's call) up to `identify defects...` and the `lh.input` surface.
+State (relay 75 of track D, part 1 of the port): the cases before the defects' identification are
+compared in full; `recon` (recon-all's call) and `overlap` (`make_overlap.py`'s subject: a defect inside
+a later one, FS-1545) up to the port's stop after `lh.defects`, with `lh.input` and `lh.defects`; the
+overlap case also without `reproduce` (the other defects kept).
+Relay 75's result (the port at 5627be22): 15 cases, CHECK-PASS (recon and overlap the same up to the
+stop, `lh.defects` bit for bit; overlap without `reproduce`: 20 defects kept, FS-1545 noted).
 Relay 74's result (the port at ce05787f): 14 cases, CHECK-PASS (`recon` the same up to the identification, its `lh.input` the same; FS-1541 and FS-1543 reproduced). FS-1542 (no subject or hemisphere: FreeSurfer reads the environment's first variable) has no case: the port names `(null)` by design.
 
 ## The classes, unit by unit
@@ -35,3 +39,14 @@ lh.orig.nofix and lh.qsphere.nofix, ds005454-sub-16's (v8) rh.orig.nofix, the se
 surface, and the lh and rh orig.nofix of ds000228-sub-pixar008-classic, ds005454-sub-16-classic and
 ds002422-sub-02-v8 (13 surfaces, Euler numbers 2 to -100): UNIT-PASS (every line the same, the loops
 included).
+
+## The identification, unit by unit
+
+`topo_unit --identify <surface> <sphere>` (the same build) runs FreeSurfer's `MRISidentifyDefects` after
+reading the surface with 10 % room and the sphere's positions (centred, saved as canonical) and prints
+every defect (number, vertex, status, border and edge digests, centroid, area and normal bits) and the
+vertices' state; `cmp_ident.sh <fs_topo_unit> <surface> <sphere> ...` compares it, both streams, with the
+port's example `fs_topo_unit --identify`. Relay 75: the 36 recorded `orig.nofix` surfaces with their
+`qsphere.nofix` (six heads, classic and v8, both hemispheres, the 1-thread runs' copies; 11 to 107
+defects, no overlap removal) and the overlap subject (FreeSurfer: `-removing defect 19 (overlapping
+defect 20)`, no defect left): IDENT-PASS.

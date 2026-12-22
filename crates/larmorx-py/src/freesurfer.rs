@@ -88,8 +88,7 @@ fn cli_data_needed(argv: Vec<String>) -> Option<Needed> {
     larmorx_cli::data_needed(&argv).map(needed)
 }
 
-/// Why FreeSurfer's `tool` has a clean room only, never a replica; `None` when it has one or is to
-/// have one.
+/// Why FreeSurfer's `tool` has its clean room only; `None` when it has a replica.
 #[pyfunction]
 fn freesurfer_no_replica(tool: &str) -> Option<&'static str> {
     freesurfer::no_replica(tool)

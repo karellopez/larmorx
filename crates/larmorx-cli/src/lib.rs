@@ -1026,7 +1026,10 @@ mod tests {
     fn freesurfer_talairach_avi_has_a_clean_room_only() {
         let (code, out, _) = run_capture(&["lx", "--help"]);
         assert_eq!(code, 0);
-        assert!(out.contains("  freesurfer talairach_avi\n"), "{out}");
+        assert!(
+            out.contains("  freesurfer mri_ca_register, talairach_avi\n"),
+            "{out}"
+        );
         assert!(replica::lookup("freesurfer", "talairach_avi").is_none());
         let (code, out, err) = run_capture(&["lx", "freesurfer", "talairach_avi", "--version"]);
         assert_eq!((code, err.as_str()), (0, ""));

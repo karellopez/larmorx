@@ -67,8 +67,8 @@ def freesurfer_run(
     cwd: str | None = None,
     atlas_dir: str | None = None,
 ) -> tuple[int, str, str]:
-    """Run the clean room of FreeSurfer's ``tool`` (``talairach_avi``) with FreeSurfer's arguments in
-    this process (without the GIL): ``(exit code, standard output, standard error)``. ``env``
+    """Run the clean room of FreeSurfer's ``tool`` (``mri_ca_register``, ``talairach_avi``) with its
+    arguments in this process (without the GIL): ``(exit code, standard output, standard error)``. ``env``
     stands for the process environment (never read or changed); relative names start in ``cwd``;
     ``atlas_dir`` is the folder of the tool's atlases. ``KeyError`` for another tool."""
 
@@ -82,7 +82,7 @@ def freesurfer_data(
     """The data that the same run needs and does not find, or ``None``."""
 
 def freesurfer_no_replica(tool: str) -> str | None:
-    """Why FreeSurfer's ``tool`` has a clean room only, or ``None``."""
+    """Why FreeSurfer's ``tool`` has its clean room only, or ``None``."""
 
 def cli_data_needed(argv: list[str]) -> DataNeeded | None:
     """The data that the command line ``argv`` (program name first) needs and does not find in this

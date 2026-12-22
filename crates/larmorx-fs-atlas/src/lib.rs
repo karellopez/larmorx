@@ -19,6 +19,7 @@
 
 pub mod cli;
 pub mod descent;
+pub mod diag;
 pub mod gca;
 pub mod help;
 pub mod image;

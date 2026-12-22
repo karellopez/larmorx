@@ -3,11 +3,11 @@
 //!
 //! Its clean rooms are in this program, each in its own crate and written from its spec in
 //! `specs/`; the replicas get their own package, `larmorx-freesurfer`, later. A tool joins the
-//! family with a line in [`CLEAN_ROOMS`].
+//! family with an entry in [`CLEAN_ROOMS`] and its name in [`TOOLS`].
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc;
 
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, UpstreamDefects};
@@ -31,35 +31,47 @@ type Streams = (Box<dyn Write + Send>, Box<dyn Write + Send>);
 /// A FreeSurfer program's clean room.
 struct CleanRoom {
     tool: &'static str,
-    /// Why there is no replica, when there is none and will be none.
+    /// Why there is no replica here: none and none planned, or its package not released yet.
     no_replica: Option<&'static str>,
     run: fn(&Run, UpstreamDefects, Streams) -> i32,
     /// The data the run needs and does not find, which larmorx's Python package fetches first.
     data: fn(&Run) -> Option<Data>,
 }
 
-const CLEAN_ROOMS: &[CleanRoom] = &[CleanRoom {
-    tool: "talairach_avi",
-    no_replica: Some(
-        "FreeSurfer's runs Washington University's 4dfp tools, whose terms forbid reproducing \
-         their source",
-    ),
-    run: talairach_avi,
-    data: |r| {
-        if r.atlases.is_some() {
-            return None;
-        }
-        let (folder, files) = talairach::to_fetch(&bytes(r.args), &r.env, r.dir.as_deref())?;
-        Some(Data {
-            what: "FreeSurfer's Talairach atlas",
-            folder,
-            files,
-        })
+const CLEAN_ROOMS: &[CleanRoom] = &[
+    CleanRoom {
+        tool: "mri_ca_register",
+        no_replica: Some(
+            "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
+             which is not released yet",
+        ),
+        run: mri_ca_register,
+        // the atlas is an argument, a file the caller has
+        data: |_| None,
     },
-}];
+    CleanRoom {
+        tool: "talairach_avi",
+        no_replica: Some(
+            "FreeSurfer's runs Washington University's 4dfp tools, whose terms forbid \
+             reproducing their source",
+        ),
+        run: talairach_avi,
+        data: |r| {
+            if r.atlases.is_some() {
+                return None;
+            }
+            let (folder, files) = talairach::to_fetch(&bytes(r.args), &r.env, r.dir.as_deref())?;
+            Some(Data {
+                what: "FreeSurfer's Talairach atlas",
+                folder,
+                files,
+            })
+        },
+    },
+];
 
 /// The family's tools.
-pub const TOOLS: &[&str] = &["talairach_avi"];
+pub const TOOLS: &[&str] = &["mri_ca_register", "talairach_avi"];
 
 /// Files to fetch before a run, each checked by its size and SHA-256.
 #[derive(Clone, Debug)]
@@ -78,8 +90,8 @@ fn bytes(args: &[String]) -> Vec<Vec<u8>> {
     args.iter().map(|a| a.as_bytes().to_vec()).collect()
 }
 
-/// Why `tool` has a clean room only (`--implementation replica` says it); `None` when it has a
-/// replica, or is to have one.
+/// Why `tool` has its clean room only (`--implementation replica` says it); `None` when it has a
+/// replica.
 pub fn no_replica(tool: &str) -> Option<&'static str> {
     clean_room(tool)?.no_replica
 }
@@ -102,16 +114,33 @@ pub fn run(tool: &str, run: &Run, out: &mut dyn Write, err: &mut dyn Write) -> O
             return Some(defects::EXIT_BAD_MODE);
         }
     };
-    // the program owns its streams; what it writes is passed on when it ends (it prints its last
-    // lines only then, and its progress goes to its log file)
-    let (o, e) = (Buffer::default(), Buffer::default());
-    let status = (program.run)(run, mode, (Box::new(o.clone()), Box::new(e.clone())));
-    let written = out
-        .write_all(&o.take())
-        .and_then(|()| err.write_all(&e.take()));
-    Some(match written {
-        Ok(()) => u8::try_from(status).unwrap_or(1),
-        Err(_) => 1,
+    // the program owns its streams and runs beside this thread, which passes on what it writes as
+    // it comes, in the order written (a registration prints its progress over minutes)
+    let (send, receive) = mpsc::channel();
+    let stream = |to| Passed {
+        to,
+        send: send.clone(),
+    };
+    let streams: Streams = (Box::new(stream(To::Out)), Box::new(stream(To::Err)));
+    drop(send);
+    let (status, written) = std::thread::scope(|scope| {
+        let program = scope.spawn(|| (program.run)(run, mode, streams));
+        let mut written = Ok(());
+        for (to, text) in receive {
+            let w: &mut dyn Write = match to {
+                To::Out => &mut *out,
+                To::Err => &mut *err,
+            };
+            if written.is_ok() {
+                written = w.write_all(&text).and_then(|()| w.flush());
+            }
+        }
+        (program.join(), written)
+    });
+    Some(match (status, written) {
+        (Ok(status), Ok(())) => u8::try_from(status).unwrap_or(1),
+        (Ok(_), Err(_)) => 1,
+        (Err(panic), _) => std::panic::resume_unwind(panic),
     })
 }
 
@@ -159,24 +188,35 @@ fn talairach_avi(run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     talairach::run(&argv, run.env.clone(), &options, out, err)
 }
 
-/// Memory a program writes into.
-#[derive(Clone, Default)]
-struct Buffer(Arc<Mutex<Vec<u8>>>);
-
-impl Buffer {
-    fn take(&self) -> Vec<u8> {
-        self.0
-            .lock()
-            .map(|mut b| std::mem::take(&mut *b))
-            .unwrap_or_default()
-    }
+fn mri_ca_register(run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    let mut argv = vec![b"mri_ca_register".to_vec()];
+    argv.extend(bytes(run.args));
+    let options = larmorx_fs_atlas::RunOptions {
+        mode,
+        threads: None,
+        stage: larmorx_fs_atlas::Stage::Full,
+        place: larmorx_fs_atlas::mgh::Place(run.dir.clone()),
+    };
+    larmorx_fs_atlas::run(&argv, run.env.clone(), &options, out, err)
 }
 
-impl Write for Buffer {
+/// Which stream a program wrote to.
+#[derive(Clone, Copy)]
+enum To {
+    Out,
+    Err,
+}
+
+/// A program's stream, whose text is passed on to the caller's thread.
+struct Passed {
+    to: To,
+    send: mpsc::Sender<(To, Vec<u8>)>,
+}
+
+impl Write for Passed {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        if let Ok(mut v) = self.0.lock() {
-            v.extend_from_slice(b);
-        }
+        // (the receiver outlives the program)
+        let _ = self.send.send((self.to, b.to_vec()));
         Ok(b.len())
     }
 
@@ -189,7 +229,7 @@ impl Write for Buffer {
 mod tests {
     use super::*;
 
-    fn capture(args: &[&str], env: &[(&str, &str)]) -> (u8, String, String) {
+    fn capture(tool: &str, args: &[&str], env: &[(&str, &str)]) -> (u8, String, String) {
         let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
         let r = Run {
             args: &args,
@@ -198,7 +238,7 @@ mod tests {
             atlases: None,
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run("talairach_avi", &r, &mut out, &mut err).unwrap();
+        let code = run(tool, &r, &mut out, &mut err).unwrap();
         let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
         (code, text(out), text(err))
     }
@@ -212,15 +252,60 @@ mod tests {
 
     #[test]
     fn talairach_avi_answers() {
-        let (code, out, err) = capture(&["--version"], &[]);
+        let (code, out, err) = capture("talairach_avi", &["--version"], &[]);
         assert_eq!((code, err.as_str()), (0, ""));
         assert!(out.starts_with("talairach_avi 8.2.0\n"), "{out}");
-        let (code, out, _) = capture(&["--i", "absent.mgz", "--xfm", "t.xfm"], &[]);
+        let (code, out, _) = capture(
+            "talairach_avi",
+            &["--i", "absent.mgz", "--xfm", "t.xfm"],
+            &[],
+        );
         assert_eq!(code, 1);
         assert_eq!(out, "ERROR: input volume absent.mgz does not exist\n");
-        let (code, _, err) = capture(&["--version"], &[("LARMORX_UPSTREAM_DEFECTS", "maybe")]);
+        let (code, _, err) = capture(
+            "talairach_avi",
+            &["--version"],
+            &[("LARMORX_UPSTREAM_DEFECTS", "maybe")],
+        );
         assert_eq!(code, defects::EXIT_BAD_MODE);
         assert!(err.starts_with("larmorx: "), "{err}");
+    }
+
+    #[test]
+    fn mri_ca_register_answers() {
+        let tool = "mri_ca_register";
+        assert!(no_replica(tool).is_some_and(|w| w.contains("larmorx-freesurfer")));
+        let (code, out, err) = capture(tool, &["--version"], &[]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        assert!(out.starts_with("mri_ca_register"), "{out}");
+        let (code, out, err) = capture(tool, &["-levels", "2"], &[]);
+        assert_eq!((code, err.as_str()), (1, ""));
+        assert!(out.contains("NAME\n\tmri_ca_register"), "{out}");
+        // a relative name starts in the call's folder
+        let dir = tempfile::tempdir().unwrap();
+        let args = ["absent.mgz", "atlas.gca", "out.m3z"].map(String::from);
+        let r = Run {
+            args: &args,
+            env: Environment::from_pairs([("OMP_NUM_THREADS", "2")]),
+            dir: Some(dir.path().to_path_buf()),
+            atlases: None,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run(tool, &r, &mut out, &mut err).unwrap();
+        let (out, err) = (
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        );
+        assert_ne!(code, 0);
+        assert!(
+            out.contains("Number of threads available to mri_ca_register for OpenMP = 2"),
+            "{out}"
+        );
+        assert!(
+            err.contains(&format!("{}/absent.mgz", dir.path().display())),
+            "{err}"
+        );
+        assert!(data(tool, &r).is_none());
     }
 
     #[test]

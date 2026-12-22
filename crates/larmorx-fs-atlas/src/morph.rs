@@ -5,7 +5,7 @@
 
 use std::io::Write;
 
-use crate::mgh::Geometry;
+use crate::mgh::{Geometry, Place};
 use crate::model::NO_CLASS;
 
 /// The node grid and its fields (nodes x outermost, then y, then z).
@@ -155,9 +155,8 @@ pub fn m3z_bytes(
 }
 
 /// Writes the morph to `name`: gzip-compressed when the name holds `.m3z` anywhere, else plain.
-pub fn write_m3z(name: &[u8], bytes: &[u8]) -> std::io::Result<()> {
-    let path = crate::mgh::path_of(name);
-    let file = std::fs::File::create(path)?;
+pub fn write_m3z(name: &[u8], bytes: &[u8], place: &Place) -> std::io::Result<()> {
+    let file = std::fs::File::create(place.path(name))?;
     let mut w = std::io::BufWriter::with_capacity(1 << 20, file);
     if name.windows(4).any(|x| x == b".m3z") {
         let mut gz = flate2::write::GzEncoder::new(w, flate2::Compression::fast());

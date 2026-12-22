@@ -21,6 +21,7 @@ larmorx-afni.workspace = true
 larmorx-afni-replica.workspace = true
 larmorx-ants.workspace = true
 larmorx-core.workspace = true
+larmorx-fs-atlas.workspace = true
 larmorx-fs-classic.workspace = true
 larmorx-fs-core.workspace = true
 larmorx-fsl.workspace = true

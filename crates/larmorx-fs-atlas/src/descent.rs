@@ -771,14 +771,14 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
 /// error (a diagnostic outside FreeSurfer's output, relay 36).
 pub(crate) fn trace_search() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE_SEARCH").is_some_and(|v| !v.is_empty()))
+    *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE_SEARCH"))
 }
 
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
 pub(crate) fn trace() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()))
+    *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE"))
 }
 
 /// Whether the experiment `LARMORX_CAREG_X=<name>[,...]` is asked for (a diagnostic outside
@@ -786,7 +786,7 @@ pub(crate) fn trace() -> bool {
 pub(crate) fn experiment(name: &str) -> bool {
     static X: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     X.get_or_init(|| {
-        std::env::var("LARMORX_CAREG_X")
+        crate::diag::text("LARMORX_CAREG_X")
             .map(|v| v.split(',').map(str::to_owned).collect())
             .unwrap_or_default()
     })
@@ -900,10 +900,10 @@ fn parabola_fit(pairs: &[(f64, f64)], pseudo_inverse_first: bool) -> Option<(f32
 /// the level of averages 1, then after the reset, then at the file's current positions; printed
 /// on standard error, and the program ends.
 pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
-    let Some(v) = std::env::var_os("LARMORX_CAREG_EVAL") else {
+    let Some(v) = crate::diag::switch("LARMORX_CAREG_EVAL") else {
         return;
     };
-    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes()) else {
+    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes(), &Default::default()) else {
         eprintln!("eval: the morph does not read");
         std::process::exit(2);
     };
@@ -1100,8 +1100,7 @@ fn register_pass(
                 );
                 reg.blurred = blur_input(p, image, sigma, s.input_kind);
             }
-            if let Some(n) = std::env::var("LARMORX_CAREG_BENCH")
-                .ok()
+            if let Some(n) = crate::diag::text("LARMORX_CAREG_BENCH")
                 .and_then(|v| v.parse::<usize>().ok())
             {
                 // a diagnostic outside FreeSurfer's behaviour: the parts' times, then the end

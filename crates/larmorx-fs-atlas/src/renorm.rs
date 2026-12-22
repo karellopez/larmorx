@@ -11,6 +11,7 @@ use rayon::prelude::*;
 
 use crate::gca::Atlas;
 use crate::image::Image;
+use crate::mgh::Place;
 use crate::names::label_name;
 use crate::reg::P3;
 
@@ -305,7 +306,7 @@ pub fn renormalize(
     atlas: &mut Atlas,
     input: &Image,
     inv: &[u32],
-    base: &[u8],
+    (base, place): (&[u8], &Place),
     byte_input: bool,
 ) -> Result<(), i32> {
     let t0 = Instant::now();
@@ -442,7 +443,7 @@ pub fn renormalize(
                 n += 1;
             }
         }
-        if let Some(ls) = std::env::var_os("LARMORX_CAREG_RENORM_DUMP") {
+        if let Some(ls) = crate::diag::switch("LARMORX_CAREG_RENORM_DUMP") {
             // a diagnostic (relay 36): the structure's size and its MR histogram's counts
             let ls = ls.to_string_lossy().into_owned();
             if ls.split(',').any(|x| x == l.to_string()) {
@@ -553,7 +554,7 @@ pub fn renormalize(
         let mut a = 0.025f64;
         while a <= 4.0 {
             let v = corr(a);
-            if std::env::var_os("LARMORX_CAREG_FITDUMP").is_some() && (0.5..1.7).contains(&a) {
+            if crate::diag::switch("LARMORX_CAREG_FITDUMP").is_some() && (0.5..1.7).contains(&a) {
                 eprintln!("fitdump {l} a {a:.3} v {v:.6}");
             }
             if v > best_v {
@@ -590,7 +591,7 @@ pub fn renormalize(
         );
         let mut a = best_a;
         // a diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>[,...]`
-        if let Some(v) = std::env::var_os("LARMORX_CAREG_FORCE_SCALE") {
+        if let Some(v) = crate::diag::switch("LARMORX_CAREG_FORCE_SCALE") {
             for item in v.to_string_lossy().split(',') {
                 if let Some((fl, fa)) = item.split_once(':')
                     && fl.parse::<i32>().ok() == Some(l)
@@ -841,7 +842,7 @@ pub fn renormalize(
             ));
         }
     }
-    if std::fs::write(crate::mgh::path_of(&name), text).is_err() {
+    if std::fs::write(place.path(&name), text).is_err() {
         let mut t = b"mri_ca_register: could not open intensity tracking file ".to_vec();
         t.extend_from_slice(&name);
         p.errno = 0;

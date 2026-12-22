@@ -832,7 +832,7 @@ impl<'a> Reg<'a> {
         self.counters.term_secs[1] += tl.elapsed().as_secs_f64();
         crate::prof::add(0, pt);
         let pt = crate::prof::start();
-        if std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()) {
+        if crate::diag::on("LARMORX_CAREG_TRACE") {
             // a diagnostic: the label nodes, their energy and the label part of the gradient
             let nodes = marked.iter().filter(|&&v| v).count();
             let gl: f64 = g.iter().map(|v| dot(*v, *v).sqrt()).sum();
@@ -881,8 +881,7 @@ impl<'a> Reg<'a> {
         let gjr = &gjac;
         // an experiment outside FreeSurfer's behaviour: LARMORX_CAREG_JACSCALE=<f> scales the
         // Jacobian term's direction (a sensitivity check of the folds)
-        let jac_scale = std::env::var("LARMORX_CAREG_JACSCALE")
-            .ok()
+        let jac_scale = crate::diag::text("LARMORX_CAREG_JACSCALE")
             .and_then(|v| v.parse::<f64>().ok())
             .unwrap_or(1.0);
         let this = &*self;

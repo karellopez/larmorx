@@ -571,11 +571,18 @@ pub fn optimal_retessellation(
             );
         }
         if parms.initial_selection == 0 && i == 0 && g.gdiag & 0x1000000 != 0 {
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the genetic search's surface snapshots (diagnostic 0x1000000) are not ported yet"
-            );
-            return Err(Fatal::Exit(1));
+            crate::save::save_snapshot(
+                g,
+                sg,
+                io,
+                st,
+                sv,
+                mris_corrected,
+                defect,
+                vertex_trans,
+                dp,
+                &mut setup,
+            )?;
         }
         if save {
             keep!(dp, "rh.defect_{dno}_select{i}");

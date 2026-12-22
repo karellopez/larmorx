@@ -206,6 +206,19 @@ pub fn save_cases() -> Vec<Case> {
     cases
 }
 
+/// The genetic search with its first patches in the table's order (`-select 0`), 2 patches for one
+/// generation: the call the diagnostic snapshot (`DIAG=0x1000000`) is checked on.
+pub fn snapshot_case() -> Case {
+    let args = "-threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig \
+                orig.nofix -out orig.premesh -seed 1234 -ga -niters 1 -patches 2 -select 0 golden lh";
+    let mut outs: Vec<&str> = OUTS.to_vec();
+    outs.push(SNAPSHOT);
+    c(&args.split_whitespace().collect::<Vec<_>>(), &outs)
+}
+
+/// The snapshot's file: the sphere's name with the defect and the snapshot's number.
+pub const SNAPSHOT: &str = "golden/surf/lh.qsphere.nofix_defect0_000";
+
 /// Further cases `prog.py --extra` compares with the official program (not in the golden digest:
 /// each runs a whole search): the verbose modes (`-verbose`, `-verbose_low`, `-warnings`,
 /// `-errors`), `-intersect 1`, `-correct_defect 0`, `-wi` with a suffix, `-int`, recon-all's whole
@@ -560,6 +573,18 @@ pub fn run_args(
     mode: UpstreamDefects,
     threads: usize,
 ) -> (u8, String) {
+    run_with(dir, args, outs, mode, threads, &ENV)
+}
+
+/// [`run_args`] with the environment `env`.
+pub fn run_with(
+    dir: &Path,
+    args: &[String],
+    outs: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+    env: &[(&str, &str)],
+) -> (u8, String) {
     for name in outs.iter().map(String::as_str).chain(OUTS) {
         let _ = std::fs::remove_file(dir.join(name));
     }
@@ -567,7 +592,7 @@ pub fn run_args(
     let settings = Settings {
         threads,
         mode,
-        env: Environment::from_pairs(ENV),
+        env: Environment::from_pairs(env.iter().copied()),
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());

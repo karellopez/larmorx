@@ -2,10 +2,10 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! `MRIScorrectTopology` (`utils/mrisurf_defect.cpp` 7825-8972): the topology fixer's driver.
-//! Relay 72 of track C brought its first part (to line 8152): the defects found, segmented,
-//! merged and arbitrated, the gray/white border means, the smoothed original positions, the
-//! curvature and normal-dot distributions and the three defect files; the retessellation and what
-//! follows come in the next parts (`docs/freesurfer/queue.md` 3.4-19 to 3.4-24).
+//! [`correct_topology`] (to line 8152: the defects found, segmented, merged and arbitrated, the
+//! gray/white border means, the smoothed original positions, the curvature and normal-dot
+//! distributions and the three defect files), [`retessellate_defects`] (each defect in turn) and
+//! [`finish_correction`] (the corrected surface finished).
 
 use std::io::Write;
 use std::path::Path;
@@ -51,7 +51,7 @@ pub enum Correction {
     /// `topology_fixing_exit_after_diag` (`-diagonly`): FreeSurfer returns `NULL` after the
     /// three defect files.
     AfterDiag,
-    /// The state after the defect files, for the parts that follow (not ported yet).
+    /// The state after the defect files, for [`retessellate_defects`].
     Segmented(Box<State>),
 }
 

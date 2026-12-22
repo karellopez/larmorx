@@ -53,6 +53,48 @@ fn fix_gives_the_recorded_outputs() {
     );
 }
 
+/// The snapshot's SHA-256 ([`common::digest`]), the port's own on Linux x64 (the same with
+/// `reproduce`): an official program never runs with a diagnostic bit set (its licence check would
+/// print the licence file), so there is no official value.
+const SNAPSHOT_SHA256: &str = "ff0e0948a72d3e6cef85f0c03ca0951c73aa7186c1e9591672daa47e204ccf45";
+
+#[test]
+fn the_diagnostic_snapshot_leaves_the_result_as_it_is() {
+    let case = common::snapshot_case();
+    let run = |diag: bool| {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut env = common::ENV.to_vec();
+        if diag {
+            env.push(("DIAG", "0x1000000"));
+        }
+        let (status, text) = common::run_with(
+            dir.path(),
+            &case.args,
+            &case.outputs,
+            UpstreamDefects::Fix,
+            1,
+            &env,
+        );
+        let digests: Vec<String> = case
+            .outputs
+            .iter()
+            .map(|name| common::digest(&dir.path().join(name)))
+            .collect();
+        (status, text, digests)
+    };
+    let (status, text, mut digests) = run(true);
+    let (plain_status, plain_text, plain_digests) = run(false);
+    let line = format!("writing surface snapshow to ./{}...\n", common::SNAPSHOT);
+    assert_eq!(text.matches(&line).count(), 1);
+    assert_eq!(digests.last().map(String::as_str), Some(SNAPSHOT_SHA256));
+    // FS-1580: without FreeSurfer's edges left in use everything else is as without the bit
+    *digests.last_mut().expect("the snapshot") = "absent".to_owned();
+    assert_eq!(
+        (status, text.replacen(&line, "", 1), digests),
+        (plain_status, plain_text, plain_digests)
+    );
+}
+
 /// Prints both values (run on Linux x64 to record them: `cargo test --test
 /// mris_fix_topology_save_golden -- --ignored --nocapture`).
 #[test]

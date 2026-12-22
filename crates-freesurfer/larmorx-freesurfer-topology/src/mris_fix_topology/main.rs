@@ -33,11 +33,10 @@
 //! `MRIScorrectTopology` (`larmorx_freesurfer_defect::correct`). With `-diagonly` the program ends
 //! there (status 0) after the three defect files.
 //!
-//! Then each defect retessellated by the genetic search (`-ga`; relay 75 of track C) or the greedy
-//! one (the default; relay 76), the corrected surface finished, its long edges divided (`-add`, the
-//! default without `-ga`) and written ([`main`]). NOT PORTED YET (relay 76): the random search,
-//! `-mappings`, `-save`/`-movie`, `FS_DEBUG_PATCH`'s single patch: each ends with
-//! `mris_fix_topology: ... is not ported yet` and status 1.
+//! Then each defect retessellated by the genetic search (`-ga`), the random one (`-random`) or the
+//! greedy one (the default), the corrected surface finished, its long edges divided (`-add`, the
+//! default without `-ga`) and written ([`main`]). `-mappings` ends with an error (FS-1579: it
+//! always crashes in FreeSurfer 8.2.0).
 //!
 //! FreeSurfer runs part of the retessellation's likelihood on OpenMP threads (recon-all passes
 //! `-threads 1`: the result changes with the count); `-threads` sets the run's threads here, with

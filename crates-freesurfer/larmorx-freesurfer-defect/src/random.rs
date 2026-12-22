@@ -42,7 +42,7 @@ use crate::unlikelihood::DefectContext;
 /// when the fitness differs), and the defect retessellated with it for good: faces found and
 /// oriented, smoothed and matched; vertices of no final edge discarded; marks cleared. With a
 /// negative `niters` no order is ever kept and FreeSurfer goes on with memory it never wrote
-/// (FS-1572: a clear error). `-save`'s files are not ported yet.
+/// (FS-1572: a clear error). `-save`'s files are [`crate::save`]'s.
 #[allow(clippy::too_many_arguments)]
 pub fn random_retessellation(
     g: &mut Globals,

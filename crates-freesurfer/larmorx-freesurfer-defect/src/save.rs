@@ -5,11 +5,12 @@
 //! a patch's three surfaces (`savePatch` 4967-5137, with `EXTRACT_SMALL_SURFACE` 0: the whole
 //! corrected surface), the edge clusters' annotation (`saveSegmentation` 4708-4760), the defect's
 //! white and gray volumes (12348-12354, 13708-13714), the eliminated vertices and the vertices'
-//! fitnesses (13333-13361, 13833-13861) and the end's orientation files (8879-8912).
+//! fitnesses (13333-13361, 13833-13861), the genetic search's diagnostic snapshot (12645-12671) and
+//! the end's orientation files (8879-8912).
 
 use std::path::Path;
 
-use larmorx_core::defects::FS_1578;
+use larmorx_core::defects::{FS_1578, FS_1580};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_FLOAT, mri_alloc};
@@ -19,17 +20,19 @@ use larmorx_freesurfer_surf::annot::{clear_annotations, write_annotation};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::curvfile::write_curvature;
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES};
+use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{metric, positions, props8, readwrite};
 
+use crate::dvs::restore_vertex_state;
 use crate::fitness::defect_match;
 use crate::optimal::{GaStatics, Setup};
 use crate::patch::{DefectPatch, RandomPatch};
 use crate::retess::{
-    detect_defect_faces, orient_defect_faces, restore_after_patch, retessellate_defect,
+    NOT_USED, USED_IN_BOTH_TESSELLATION, detect_defect_faces, orient_defect_faces, reset_edge_uses,
+    restore_after_patch, retessellate_defect,
 };
 use crate::search::VERBOSE_MODE_LOW;
-use crate::tessellate::Es;
+use crate::tessellate::{Es, USED_IN_NEW_TESSELLATION};
 use crate::types::{DISCARD_VERTEX, Defect, DefectList, TopologyParms};
 use crate::volume::DefectVolume;
 
@@ -374,6 +377,76 @@ pub fn save_eliminated(
     }
     let name = file_name(g, parms, &format!("rh.rp_fitness_{}", defect.defect_number));
     write_curvature(g, io, sv.dir, sv.mris, &name, None)?;
+    Ok(())
+}
+
+/// The genetic search's diagnostic snapshot after its first patch (`Gdiag & 0x1000000`,
+/// 12645-12671): the defect retessellated with the patch's order
+/// ([`crate::greedy::retessellate_in_order`]), `writing surface snapshow to <name>...` (standard
+/// error) and the corrected surface on its original positions written to `<the uncorrected surface's
+/// file>_defect<dno - 1>_000` (then `FS_GII`'s value); its positions and state put back. FreeSurfer
+/// then marks as unused only the edges of the new tessellation: those in both tessellations stay
+/// in use, and the next patch leaves them out (FS-1580: larmorx puts them back to the original
+/// tessellation, as after every patch).
+#[allow(clippy::too_many_arguments)]
+pub fn save_snapshot(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    st: &mut GaStatics,
+    sv: &Saver,
+    mris_corrected: &mut Mris,
+    defect: &Defect,
+    vertex_trans: &[i32],
+    dp: &DefectPatch,
+    setup: &mut Setup,
+) -> Result<(), Fatal> {
+    let gii = io
+        .env
+        .get("FS_GII")
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = format!("{}_defect{}_000{gii}", sv.mris.fname, st.dno - 1);
+    crate::greedy::retessellate_in_order(
+        g,
+        sg,
+        io,
+        &mut st.ist,
+        mris_corrected,
+        defect,
+        vertex_trans,
+        &mut setup.etable,
+        &dp.ordering,
+    )?;
+    positions::save_vertex_positions(g, io, mris_corrected, TMP_VERTICES)?;
+    positions::restore_vertex_positions(g, io, mris_corrected, ORIGINAL_VERTICES)?;
+    let _ = writeln!(io.err, "writing surface snapshow to {name}...");
+    readwrite::write(g, io, sv.dir, mris_corrected, &name)?;
+    positions::restore_vertex_positions(g, io, mris_corrected, TMP_VERTICES)?;
+    restore_vertex_state(g, sg, io, mris_corrected, &setup.dvs)?;
+    let both = setup
+        .etable
+        .edges
+        .iter()
+        .filter(|e| e.used == USED_IN_BOTH_TESSELLATION)
+        .count();
+    if both > 0 {
+        g.notices.add(
+            &FS_1580,
+            format!(
+                "mris_fix_topology: the snapshot leaves {both} edges in use for the next patch"
+            ),
+        );
+    }
+    if g.notices.reproduce() {
+        for e in &mut setup.etable.edges {
+            if e.used == USED_IN_NEW_TESSELLATION {
+                e.used = NOT_USED;
+            }
+        }
+    } else {
+        reset_edge_uses(&mut setup.etable);
+    }
     Ok(())
 }
 

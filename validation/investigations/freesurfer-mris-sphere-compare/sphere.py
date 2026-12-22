@@ -23,9 +23,20 @@ Variants of the inputs:
 - ``s<k>`` (``full`` only): the recorded files, ``-seed <k>`` in place of 1234 (other sampled distances);
 - ``t<n>``: the recorded files again.
 
-Commands: ``queue`` (the band's jobs, one command line each), ``job`` (one run and the programs after
-it), ``band`` (every run measured against the recorded one, ``band.json`` with ``--write``), ``measure``
-(one sphere file against another).
+Commands:
+
+- ``heads``: the heads and whether their files are there;
+- ``queue``: the band's jobs, one command line each, for any queue runner;
+- ``job``: one run and, with ``--after``, the programs that read its sphere (``AFTER``);
+- ``base``: the atlas's values at the recorded registrations (what ``band`` compares correlations with);
+- ``band``: every finished run measured against the recorded one (``band.json`` with ``--write``);
+- ``measure``: one sphere file against another;
+- ``candidate``: a candidate program in place of ``mris_sphere`` on one input, then the official programs
+  after it, measured against FreeSurfer's run on the same input;
+- ``trial``: every head, hemisphere and call of a candidate, and the spec's section 6.3 item by item;
+- ``speed``: FreeSurfer and a candidate in turns at the same thread counts;
+- ``cli``: short command lines, FreeSurfer's status and output beside a candidate's;
+- ``forms``: a run's kinds of lines beside the recorded run's.
 """
 
 from __future__ import annotations
@@ -43,6 +54,7 @@ import nibabel.freesurfer as nf
 import numpy as np
 from scipy import sparse
 from scipy.sparse import csgraph
+from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "freesurfer-mri-ca-register-compare"))
@@ -51,6 +63,7 @@ from compare import HEADS, fs_home, official_env, perturb_mgz, subject_mri, ws  
 from larmorx_validation import oracle_cache  # noqa: E402
 
 HEMIS = ("lh", "rh")
+BAND_FILE = HERE / "band.json"
 RADIUS = 100.0
 #: recon-all's two calls: the arguments, the surfaces they read, the sphere they write.
 CALLS = {
@@ -404,6 +417,194 @@ def queue(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- measures of a run
+
+
+def base(_args: argparse.Namespace) -> int:
+    """The atlas's sulcal depth and curvature at the recorded registrations (two official programs a
+    surface, seconds)."""
+    for head in HEADS:
+        for hemi in HEMIS:
+            home = folder(head, "recorded", "full", hemi)
+            sub = home / HEADS[head]
+            if (home / "DONE-base").is_file():
+                continue
+            for d in ("surf", "mri", "label", "scripts"):
+                (sub / d).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(
+                recorded(head) / "surf" / f"{hemi}.sphere.reg", sub / "surf" / f"{hemi}.sphere.reg"
+            )
+            for where, argv in AFTER["full"]:
+                if argv[0] == "mrisp_paint":
+                    official(sub, where, fill(argv, head, hemi, 1), 1, home / "run.log")
+            (home / "DONE-base").write_text("\n")
+    return 0
+
+
+def original_metric(head: str, variant: str, hemi: str) -> Metric:
+    """The full call's original surface's metric (kept beside the runs: 20 seconds a surface)."""
+    path = subject(head, variant, "full", hemi) / "surf" / f"{hemi}.smoothwm"
+    if not variant.startswith("u"):
+        variant, path = "recorded", recorded(head) / "surf" / f"{hemi}.smoothwm"
+    xyz, faces = read_surface(path)
+    kept = folder(head, variant, "full", hemi) / "metric.npz"
+    if kept.is_file():
+        z = np.load(kept)
+        m = Metric.__new__(Metric)
+        m.faces = faces
+        for name in ("area", "edges", "edge_length", "a", "b", "d"):
+            setattr(m, name, z[name])
+        return m
+    m = Metric(xyz, faces)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(kept, area=m.area, edges=m.edges, edge_length=m.edge_length, a=m.a, b=m.b, d=m.d)
+    return m
+
+
+def surface_distance(a: np.ndarray, b: np.ndarray) -> dict:
+    """The distance from each vertex of either surface to the nearest vertex of the other (mm)."""
+    d = np.concatenate([cKDTree(a).query(b)[0], cKDTree(b).query(a)[0]])
+    return {
+        "mean": float(d.mean()),
+        "p95": float(np.percentile(d, 95)),
+        "far": float((d > 1).mean()),
+    }
+
+
+def defects(path: Path) -> np.ndarray:
+    return nf.read_morph_data(path) > 0
+
+
+def atlas_agreement(head: str, sub: Path, hemi: str, home: Path) -> dict:
+    """The correlation, over the recorded cortex, of the subject's own sulcal depth and mean curvature
+    with the atlas's at the registered vertices."""
+    cortex = np.unique(nf.read_label(recorded(head) / "label" / f"{hemi}.cortex.label"))
+    own = recorded(head) / "surf"
+    return {
+        "sulc_r": correlation(own / f"{hemi}.sulc", home / HEADS[head] / "surf" / f"{hemi}.atlas_sulc", cortex),
+        "curv_r": correlation(own / f"{hemi}.smoothwm.H.crv", home / HEADS[head] / "surf" / f"{hemi}.atlas_curv",
+                              cortex),
+    }  # fmt: skip
+
+
+def one(head: str, hemi: str, call: str, variant: str, against: str = "recorded") -> dict | None:
+    """A run's measures (the spec's section 6.2) against FreeSurfer's run ``against`` on the same input;
+    ``None`` while it is not there."""
+    home = folder(head, variant, call, hemi)
+    if not (home / "DONE-sphere").is_file():
+        return None
+    sub, ref = home / HEADS[head], subject(head, against, call, hemi)
+    out = f"{hemi}.{CALLS[call]['out']}"
+    a, faces = read_surface(ref / "surf" / out)
+    b, other_faces = read_surface(sub / "surf" / out)
+    r = {
+        "displacement": displacement(a, b),
+        "same_faces": bool(np.array_equal(faces, other_faces)),
+        "seconds": last_seconds(home / "run.log", "mris_sphere"),
+    }
+    if call == "full":
+        m = original_metric(
+            head, variant.split("-")[-1] if variant.startswith("cand") else variant, hemi
+        )
+        r["sphere"], r["reference"] = sphere_measures(b, m), sphere_measures(a, m)
+    else:
+        fa, fb = folded(a, faces), folded(b, faces)
+        r["folded"] = [int(fa.sum()), int(fb.sum())]
+        r["folded_dice"] = 2 * int((fa & fb).sum()) / max(int(fa.sum()) + int(fb.sum()), 1)
+    if (home / "DONE-after").is_file():
+        if call == "full":
+            reg = f"surf/{hemi}.sphere.reg"
+            r["registered"] = displacement(read_surface(ref / reg)[0], read_surface(sub / reg)[0])
+            r["labels"] = {
+                n: annotation_measures(ref / "label" / f"{hemi}.{n}.annot", sub / "label" / f"{hemi}.{n}.annot")
+                for n in PARCELLATIONS
+            }  # fmt: skip
+            r["atlas"] = atlas_agreement(head, sub, hemi, home)
+            r["atlas_reference"] = atlas_agreement(
+                head, ref, hemi, folder(head, against, call, hemi)
+            )
+        else:
+            da, db = (defects(d / "surf" / f"{hemi}.defect_labels") for d in (ref, sub))
+            r["defects"] = [
+                int(nf.read_morph_data(d / "surf" / f"{hemi}.defect_labels").max())
+                for d in (ref, sub)
+            ]
+            r["defect_dice"] = 2 * int((da & db).sum()) / max(int(da.sum()) + int(db.sum()), 1)
+            r["corrected"] = surface_distance(
+                *(read_surface(d / "surf" / f"{hemi}.orig.premesh")[0] for d in (ref, sub))
+            )
+    return r
+
+
+def folded(xyz: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    _, cross = face_areas(xyz, faces)
+    return (cross * xyz[faces].sum(axis=1)).sum(axis=1) < 0
+
+
+def last_seconds(log: Path, program: str) -> float | None:
+    text = log.read_text(errors="replace")
+    at = text.rfind(f"== {program} ")
+    found = re.search(r"^== status \d+, ([\d.]+) s, served (\w+)", text[at:], re.M)
+    return float(found[1]) if found and found[2] == "False" else None
+
+
+def leaf(r: dict, name: str) -> float | None:
+    """A measure by its dotted name (``registered.mean``, ``labels.aparc.dice``)."""
+    for part in name.split("."):
+        if not isinstance(r, dict) or part not in r:
+            return None
+        r = r[part]
+    return float(r)
+
+
+#: What the tables show and the rule pools, per call.
+SHOWN = {
+    "full": ("displacement.mean", "displacement.p95", "sphere.folded", "sphere.distance_error", "sphere.area_error",
+             "registered.mean", "registered.p95", "labels.aparc.agree", "labels.aparc.dice",
+             "labels.aparc.a2009s.agree", "atlas.sulc_r", "atlas.curv_r"),
+    "quick": ("displacement.mean", "displacement.p95", "folded_dice", "defect_dice", "corrected.mean", "corrected.far"),
+}  # fmt: skip
+
+
+def leaf_of(r: dict, name: str) -> float | None:
+    if name.startswith("labels."):
+        _, rest = name.split(".", 1)
+        parc, what = rest.rsplit(".", 1)
+        return leaf(r.get("labels", {}).get(parc, {}), what) if "labels" in r else None
+    return leaf(r, name)
+
+
+def band(args: argparse.Namespace) -> int:
+    """Every finished variant's measures; with ``--write`` into ``band.json``."""
+    data = json.loads(BAND_FILE.read_text()) if BAND_FILE.is_file() else {}
+    for call in args.calls.split(","):
+        print(f"\n{call}: " + " ".join(SHOWN[call]))
+        for head in HEADS:
+            for hemi in HEMIS:
+                root = folder(head, "x", call, hemi).parents[1]
+                names = sorted(d.name for d in root.iterdir() if re.fullmatch(r"[eust]\d+", d.name))
+                for variant in names:
+                    r = one(head, hemi, call, variant)
+                    if r is None:
+                        continue
+                    data.setdefault(call, {}).setdefault(f"{head} {hemi}", {})[variant] = r
+                    v = [leaf_of(r, n) for n in SHOWN[call]]
+                    print(f"{head:22s} {hemi} {variant:4s} " + " ".join("-" if x is None else f"{x:.4g}" for x in v),
+                          flush=True)  # fmt: skip
+    if args.write:
+        BAND_FILE.write_text(json.dumps(rounded(data), indent=1, sort_keys=True) + "\n")
+    return 0
+
+
+def rounded(x):
+    """Floats with six significant digits, so that a rewritten ``band.json`` changes only where it must."""
+    if isinstance(x, dict):
+        return {k: rounded(v) for k, v in x.items() if k != "seconds"}
+    if isinstance(x, list):
+        return [rounded(v) for v in x]
+    return float(f"{x:.6g}") if isinstance(x, float) else x
+
+
 def heads(_args: argparse.Namespace) -> int:
     for head in HEADS:
         missing = [f"{h}.{f}" for h in HEMIS for c in CALLS.values() for f in (*c["files"], c["out"])
@@ -441,6 +642,11 @@ def main() -> int:
     j.add_argument("--threads", type=int, default=1)
     j.add_argument("--after", action="store_true")
     j.set_defaults(run=job)
+    s.add_parser("base").set_defaults(run=base)
+    b = s.add_parser("band")
+    b.add_argument("--calls", default="full,quick")
+    b.add_argument("--write", action="store_true")
+    b.set_defaults(run=band)
     m = s.add_parser("measure")
     for name in ("reference", "other", "original"):
         m.add_argument(name)

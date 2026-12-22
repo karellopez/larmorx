@@ -68,7 +68,7 @@ The options' (relay 80; none is on recon-all's call):
 - **FS-1440** (`-tl`, rule A). `gcas` is a `calloc` of `GCA_SAMPLE`, whose `means` and `covars` are pointers nobody allocates: the first sample writes
   through a null pointer, so `-tl` never works in FreeSurfer 8.2.0. The default does the step. Checked against FreeSurfer's
   own function with that memory allocated (`validation/probes/fs-calabel/fscalabel_tl.cpp`: `calloc` of that size
-  gives the arrays too): the same labels on two synthetic images. **FS-1800** (memory): `added[x][z]` and `yimax + 1` outside the volume.
+  gives the arrays too): the same labels on two synthetic images and on ds000005's recorded head. **FS-1800** (memory): `added[x][z]` and `yimax + 1` outside the volume.
 - **FS-1801**, **FS-1802**: `-debug_voxel`'s report and `USE_PARTIAL_VOLUME_STUFF` read what the atlas does not have; the second returns
   `VERY_UNLIKELY` (1e-10) where a log posterior is expected, so the pair without a class wins.
 - **FS-1803** (`-r` with another size; memory): an error in both modes.

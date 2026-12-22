@@ -9,14 +9,17 @@
 
 #include "gca.h"
 
+// room for atlases of up to 4 inputs, one block for all the samples (a head has millions)
 static void *probe_calloc(size_t n, size_t size)
 {
   void *p = calloc(n, size);
   if (p && size == sizeof(GCA_SAMPLE)) {
+    const size_t nm = 4, nc = 10;
+    float *pool = (float *)calloc(n * (nm + nc) + 1, sizeof(float));
     GCA_SAMPLE *s = (GCA_SAMPLE *)p;
     for (size_t i = 0; i < n; i++) {
-      s[i].means = (float *)calloc(MAX_GCA_INPUTS, sizeof(float));
-      s[i].covars = (float *)calloc(MAX_GCA_INPUTS * MAX_GCA_INPUTS, sizeof(float));
+      s[i].means = pool + i * (nm + nc);
+      s[i].covars = s[i].means + nm;
     }
   }
   return p;

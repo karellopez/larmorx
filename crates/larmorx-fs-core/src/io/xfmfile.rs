@@ -54,13 +54,14 @@ pub fn invert_4x4(t: &Transform) -> Result<Transform, &'static str> {
         inv.swap(n, p);
         scale.swap(n, p);
         let one = div64(1.0, a[n][n]);
+        let (row, inv_row) = (a[n], inv[n]);
         for k in n + 1..4 {
             let m = mul64(a[k][n], one);
-            for j in n + 1..4 {
-                a[k][j] = sub64(a[k][j], mul64(m, a[n][j]));
+            for (v, x) in a[k].iter_mut().zip(row).skip(n + 1) {
+                *v = sub64(*v, mul64(m, x));
             }
-            for j in 0..4 {
-                inv[k][j] = sub64(inv[k][j], mul64(m, inv[n][j]));
+            for (v, x) in inv[k].iter_mut().zip(inv_row) {
+                *v = sub64(*v, mul64(m, x));
             }
         }
     }
@@ -68,15 +69,14 @@ pub fn invert_4x4(t: &Transform) -> Result<Transform, &'static str> {
         return Err("last col all zeros");
     }
     for n in (0..4).rev() {
+        let mut row = inv[n];
         for k in n + 1..4 {
-            for j in 0..4 {
-                inv[n][j] = sub64(inv[n][j], mul64(a[n][k], inv[k][j]));
+            for (v, x) in row.iter_mut().zip(inv[k]) {
+                *v = sub64(*v, mul64(a[n][k], x));
             }
         }
         let one = div64(1.0, a[n][n]);
-        for v in &mut inv[n] {
-            *v = mul64(*v, one);
-        }
+        inv[n] = row.map(|v| mul64(v, one));
     }
     Ok(inv)
 }

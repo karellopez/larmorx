@@ -112,6 +112,7 @@ fn values(kind: char, n: usize) -> Vec<f64> {
 }
 
 /// A version 4 variable: `vals` column by column (twice as many when complex).
+#[allow(clippy::too_many_arguments)]
 fn v4(
     big: bool,
     code: i64,

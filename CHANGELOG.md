@@ -73,6 +73,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
   FreeSurfer's program needs 11.7 s. FreeSurfer's atlas (two files of 67 MB) is downloaded once, at the first use, from
   FreeSurfer's public server into larmorx's data cache (`LARMORX_DATA_DIR`), and checked by its SHA-256;
   an installed FreeSurfer's copy is used where `FREESURFER_HOME` is set.
+- **FreeSurfer's `getfullpath` and `fs_temp_file`** (`larmorx freesurfer ...`, `lx.freesurfer.getfullpath`,
+  `lx.freesurfer.fs_temp_file`), the two small programs its scripts call for file names: clean rooms in the new crate
+  `crates/larmorx-fs-volumes` (Apache-2.0), the first of FreeSurfer's volume programs. A name with a blank works, where
+  FreeSurfer's script ends with an error; `--upstream-defects reproduce` gives the script's answer.
+- **FreeSurfer's `mri_info`** (`larmorx freesurfer mri_info`, `lx.freesurfer.mri_info`): a clean room of the program
+  that prints a volume's header, for `.mgz`, `.mgh` and NIfTI files; the Python function gives the header as numbers for any
+  image. `--ysize`, `--zsize` and `-it` work, where FreeSurfer's do not.
 
 ### Changed
 

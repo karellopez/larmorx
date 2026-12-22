@@ -299,6 +299,19 @@ reset on, **one agent at a time**, to save usage:
   the statistics and conversions; A `mri_ca_label`; the clean rooms of wave 3.2's volume programs begun by the fourth chain
   (`larmorx-fs-volumes`, the same bytes as FreeSurfer's); `mri_em_register`'s program-level spec (track E), its judging
   rule decided before any candidate exists.
+- **Batch 169 (2026-12-22):** wave 3.4 complete with `mris_topo_fixer` (track D: all 24 calls of the six heads, both modes, the
+  same as FreeSurfer's; about 2.5 times its speed); wave 3.5: `mris_curvature_stats`, `mris_anatomical_stats`,
+  `mri_brainvol_stats` and `mri_relabel_hypointensities` complete (track F), `mris_register`'s recorded call and most of its
+  options (track C); wave 3.6: `mri_watershed` complete (track G: the six heads the same with `reproduce`, about half of
+  FreeSurfer's time) with `talairach_afd`, `mri_matrix_multiply`, `fs_temp_dir`, `avi2talxfm` and
+  `extract_talairach_avi_QA.awk`; the clean rooms: `mri_ca_register`'s search stops at the first rise (trial r37 passes),
+  the library's fs.io parts 7 to 15 (MGH and MGZ written, NIfTI read and written, labels), `fs_temp_file`, `getfullpath` and
+  `mri_info`. The speeds are first estimates beside other jobs. **Next:** A the rest of `mri_ca_label`'s options; C
+  `mris_register`'s rest; D `mris_place_surface`; F `mris_label2annot`, `mri_surf2volseg`, `mri_cor2label`, `mris_convert`; G
+  `mris_ca_label`, `mris_volmask`; the clean rooms: `mri_ca_register` as a command and the helper for wider vector
+  instructions, compressed volumes read and written on several threads, `lta_convert`, `mri_add_xform_to_header`,
+  `mri_make_uchar`, `mri_mask`. **For the user (asked 2026-12-22):** the correctly rounded functions by default where
+  their last bit becomes visible (`mri_watershed`, `mris_fix_topology`, perhaps `mris_register`), or the C library's there.
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.
@@ -2648,7 +2661,6 @@ results and `cbrtf_glibc`'s alike.
   `lx.freesurfer.talairach_avi` in the main package. Left:
   - *the reader:* `crates/larmorx-fs-classic/src/mgh.rs` replaced by `larmorx-fs-core`'s general volume reader once it is
     published; the command line then reads NIfTI and Analyze too (the Python function reads NIfTI already);
-  - *random testing:* a difftest descriptor and its short run;
   - *speed:* two loops (`similarity.rs`'s sampling, `blur.rs`'s pairs) for the audited AVX2/AVX-512 helper, if the user decides
     it; a compact copy of the atlas's lattice values beside the downloaded files (saves reading and hashing 128 MB, about
     0.05 to 0.09 s a run);
@@ -2656,6 +2668,13 @@ results and `cbrtf_glibc`'s alike.
     (`<!-- reference ... -->`) and the reader of this program's options then;
   - *macOS:* a python.org Python without its certificates installed cannot download over HTTPS: the message names the
     addresses; say it in the installation page if users meet it.
+- **The volume programs' clean rooms (2026-12-22, from relay 4; crate `larmorx-fs-volumes`).** Complete: `getfullpath`,
+  `fs_temp_file` (record [freesurfer-file-names](validation/freesurfer-file-names.md), [API](api/freesurfer-file-names.md)).
+  `mri_info` on MGH, MGZ and NIfTI volumes (2026-12-22, relay 5; record [freesurfer-mri-info](validation/freesurfer-mri-info.md),
+  [API](api/freesurfer-mri-info.md)); its other formats come with the library's readers. Next `lta_convert`, then the
+  programs that write volumes. Left:
+  - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
+    `crates/larmorx-cli/src/freesurfer.rs` when it is.
 
 ## Deferred (decide later)
 

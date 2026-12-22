@@ -45,8 +45,10 @@ impl Process {
                 },
                 None => {
                     let (sg, dg) = (lta.xforms[i].src.clone(), lta.xforms[i].dst.clone());
-                    let s = self.vg_i_to_r(&sg)?;
-                    let d = self.vg_r_to_i(&dg)?;
+                    // the translations summed in single precision (observed: not `vg_i_to_r`'s matrices)
+                    let s = self.vg_vox2ras_base(&sg, 0);
+                    let d = self.vg_vox2ras_base(&dg, 0);
+                    let d = self.inverse_of(&d)?;
                     let inner = match self.matrix_multiply(m.as_ref(), Some(&s), None)? {
                         Returned::New(x) => Some(x),
                         _ => None,

@@ -457,7 +457,7 @@ impl Process {
 
     /// `VGgetVoxelToRasXform(vg, base)` (§55): direction cosines times sizes, the translation
     /// `c - M (n/2 + base)` in `float`.
-    fn vg_vox2ras_base(&mut self, g: &VolGeom, base: i32) -> Matrix {
+    pub(crate) fn vg_vox2ras_base(&mut self, g: &VolGeom, base: i32) -> Matrix {
         let mut m = Matrix::zeros(4, 4, MATRIX_REAL);
         let p: [f32; 3] = [0, 1, 2].map(|j| sse::add32(g.extent(j) as f32 / 2.0, base as f32));
         for r in 0..3 {

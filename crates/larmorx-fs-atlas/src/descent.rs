@@ -95,18 +95,24 @@ impl Reg<'_> {
         centre: f64,
         averages: i32,
         rule: i32,
+        known: Option<(f64, usize)>,
     ) -> f64 {
         // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
+        let pt = crate::prof::start();
         let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
+        crate::prof::add(4, pt);
+        let pt = crate::prof::start();
         let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
         // the energy where the search starts: its smoothness sum is A itself (the same sums in
         // the same order, relay 35)
         let e0 = {
             let pos = std::mem::take(&mut self.pos);
-            let e = self.energy_with(&pos, w, sm(0.0));
+            let e = self.energy_known(&pos, w, sm(0.0), known);
             self.pos = pos;
             e
         };
+        crate::prof::add(5, pt);
+        let pt = crate::prof::start();
         let mut r_best = self.rms(&e0);
         let mut dt_best = 0.0f64;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
@@ -155,6 +161,7 @@ impl Reg<'_> {
         }
         if dt_best == 0.0 {
             // the refinement around 0 tries the current positions only, and no parabola is fitted
+            crate::prof::add(6, pt);
             return 0.0;
         }
         let (star, r_star) = (dt_best, r_best);
@@ -182,6 +189,7 @@ impl Reg<'_> {
                 dt_best = t;
             }
         }
+        crate::prof::add(6, pt);
         dt_best
     }
 
@@ -370,7 +378,7 @@ impl Reg<'_> {
             } else {
                 fold_dt
             };
-            let dt = self.searched_step(&g, &wj, centre, 0, 0);
+            let dt = self.searched_step(&g, &wj, centre, 0, 0, None);
             let gp = &g;
             self.pos
                 .par_iter_mut()
@@ -485,10 +493,16 @@ impl Reg<'_> {
         self.label_node.iter_mut().for_each(|v| *v = false);
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
+        let pd = crate::prof::start();
+        let pt = crate::prof::start();
         let pos = std::mem::take(&mut self.pos);
         let e = self.energy(&pos, w);
         self.pos = pos;
+        crate::prof::add(10, pt);
         let mut rms_last = self.rms(&e);
+        // the barrier's sum and the negative nodes of the energy at the current positions (with
+        // these weights): the search's starting energy takes them (FREE: the same values)
+        let mut known = Some((e.jacobian, e.negative));
         line(
             p,
             format!("GCAMRegisterLevel(): init RMS {}", f("%g", rms_last)),
@@ -523,13 +537,14 @@ impl Reg<'_> {
             let g = self.gradient(w, averages);
             copy_par(&mut saved, &self.pos);
             let (mut dt, use_last) = if searched {
-                let dt = self.searched_step(&g, w, base, averages, s.noneg);
+                let dt = self.searched_step(&g, w, base, averages, s.noneg, known);
                 (dt, false)
             } else if fixed {
                 (base, have_last)
             } else {
                 (mom_dt, have_last)
             };
+            let pt = crate::prof::start();
             self.take_step(
                 &saved,
                 &g,
@@ -565,6 +580,7 @@ impl Reg<'_> {
                     mom_dt = dt;
                 }
             }
+            crate::prof::add(7, pt);
             if searched {
                 last_searched_dt = dt;
             }
@@ -608,6 +624,7 @@ impl Reg<'_> {
                 // an experiment: a step that folds leaves no momentum to the next one
                 have_last = false;
             }
+            let pt = crate::prof::start();
             if s.noneg >= 0
                 && !self.unfold(p, s.spacing)
                 && !self.fold_descent(p, w, s.fold_dt, &mut last)
@@ -618,9 +635,12 @@ impl Reg<'_> {
                 );
                 copy_par(&mut self.pos, &saved);
             }
+            crate::prof::add(8, pt);
+            let pt = crate::prof::start();
             let pos = std::mem::take(&mut self.pos);
             let e = self.energy(&pos, w);
             self.pos = pos;
+            known = Some((e.jacobian, e.negative));
             let new_rms = self.rms(&e);
             let mut c = if rms_last.abs() < f64::from(f32::EPSILON) {
                 0.0
@@ -650,8 +670,10 @@ impl Reg<'_> {
                 let pos = std::mem::take(&mut self.pos);
                 let e = self.energy(&pos, w);
                 self.pos = pos;
+                known = Some((e.jacobian, e.negative));
                 step_rms = self.rms(&e);
             }
+            crate::prof::add(9, pt);
             let mut ended = false;
             if c < tol && !improving {
                 small += 1;
@@ -725,6 +747,7 @@ impl Reg<'_> {
         self.buf_last = last;
         self.buf_delta = delta;
         self.buf_saved = saved;
+        crate::prof::add(11, pd);
     }
 }
 
@@ -954,6 +977,7 @@ pub fn unsupported_ushort(p: &mut Process) {
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
 pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) {
     let t0 = Instant::now();
+    let pr = crate::prof::start();
     line(p, "Starting GCAMregister()");
     p.flush();
     p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
@@ -984,6 +1008,7 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
             f("%g", t0.elapsed().as_secs_f64() / 60.0)
         ),
     );
+    crate::prof::add(12, pr);
 }
 
 /// One pass of a registration (spec §4.5's schedule): the levels, their sub-levels and descents.

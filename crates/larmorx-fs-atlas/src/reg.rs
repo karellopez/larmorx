@@ -120,8 +120,10 @@ pub struct Reg<'a> {
     pub label_term: crate::label::LabelTerm,
     pub label_dist: f64,
     pub dist: Vec<f64>,
-    /// Scratch: the displacements from the original positions.
-    disp: Vec<P3>,
+    /// Scratch: the displacements from the original positions, by component and (the line's) as
+    /// they are.
+    disp: crate::smooth::Soa,
+    disp_aos: Vec<P3>,
     /// Buffers kept between calls (FREE: no fresh allocation, and so no page faults, per step):
     /// the gradient's, the Jacobian weights', the descent's saved positions, moves and trial
     /// positions.
@@ -159,6 +161,41 @@ pub struct Energy {
     pub negative: usize,
 }
 
+/// Where an energy's positions come from.
+#[derive(Clone, Copy)]
+enum Src<'a> {
+    /// The positions themselves.
+    Pos(&'a [P3]),
+    /// `pos + dt g`, each computed where it is needed.
+    Line { g: &'a [P3], dt: f64 },
+}
+
+/// One thread's buffers for [`Reg::energy_slab`]: a row's two volumes, a slab's barrier
+/// arguments and kinds (first and second parallelepipeds), a row's smoothness sums.
+struct SlabBufs {
+    a1: Vec<f64>,
+    a2: Vec<f64>,
+    e1: Vec<f64>,
+    e2: Vec<f64>,
+    k1: Vec<u8>,
+    k2: Vec<u8>,
+    row: Vec<f64>,
+}
+
+impl SlabBufs {
+    fn new(ny: usize, nz: usize) -> SlabBufs {
+        SlabBufs {
+            a1: vec![0.0; nz],
+            a2: vec![0.0; nz],
+            e1: vec![0.0; ny * nz],
+            e2: vec![0.0; ny * nz],
+            k1: vec![0; ny * nz],
+            k2: vec![0; ny * nz],
+            row: vec![0.0; nz],
+        }
+    }
+}
+
 impl<'a> Reg<'a> {
     /// A registration state from the initial morph.
     pub fn new(
@@ -189,7 +226,8 @@ impl<'a> Reg<'a> {
             label_term: Default::default(),
             label_dist: 10.0,
             dist: vec![0.0; n],
-            disp: Vec::new(),
+            disp: Default::default(),
+            disp_aos: Vec::new(),
             gpool: Vec::new(),
             jpool: Vec::new(),
             spool: [Vec::new(), Vec::new()],
@@ -315,7 +353,7 @@ impl<'a> Reg<'a> {
     /// thread count).
     pub fn smoothness_line(&mut self, g: &[P3]) -> [f64; 3] {
         let [nx, ny, nz] = self.dims;
-        let mut disp = std::mem::take(&mut self.disp);
+        let mut disp = std::mem::take(&mut self.disp_aos);
         displacements(&self.pos, &self.orig, &mut disp);
         let this = &*self;
         let dsp = &disp;
@@ -365,7 +403,7 @@ impl<'a> Reg<'a> {
                 out
             })
             .collect();
-        self.disp = disp;
+        self.disp_aos = disp;
         let mut t = [0.0f64; 3];
         for q in parts {
             for a in 0..3 {
@@ -378,12 +416,26 @@ impl<'a> Reg<'a> {
     /// The energy at positions `p`; with `smooth` the smoothness sum is taken as given (the
     /// line search's expansion, [`Reg::smoothness_line`]) instead of computed.
     pub fn energy_with(&mut self, p: &[P3], w: &Weights, smooth: Option<f64>) -> Energy {
-        self.energy_by(|i| p[i], Some(p), w, smooth)
+        self.energy_by(Src::Pos(p), w, smooth, None)
+    }
+
+    /// [`Reg::energy_with`] with the barrier's sum and the negative nodes `known` (those of an
+    /// energy at the same positions with the same weights: FREE, the same values as computing
+    /// them again).
+    pub(crate) fn energy_known(
+        &mut self,
+        p: &[P3],
+        w: &Weights,
+        smooth: Option<f64>,
+        known: Option<(f64, usize)>,
+    ) -> Energy {
+        self.energy_by(Src::Pos(p), w, smooth, known)
     }
 
     /// The energy at the positions `pos + dt g` (the step search's trial positions), each
-    /// computed where it is read, with the smoothness sum `smooth` given (FREE: no copy of the
-    /// positions; the same numbers as [`Reg::moved`] then [`Reg::energy_with`]).
+    /// computed once into planes kept for the slab and its neighbours, with the smoothness sum
+    /// `smooth` given (FREE: no copy of the whole positions; the same numbers as [`Reg::moved`]
+    /// then [`Reg::energy_with`]).
     pub fn energy_line(&mut self, g: &[P3], dt: f64, w: &Weights, smooth: Option<f64>) -> Energy {
         if smooth.is_none() && w.l_smoothness != 0.0 {
             let mut scratch = std::mem::take(&mut self.buf_scratch);
@@ -392,147 +444,110 @@ impl<'a> Reg<'a> {
             self.buf_scratch = scratch;
             return e;
         }
-        let pos = std::mem::take(&mut self.pos);
-        let e = {
-            let pr = &pos;
-            self.energy_by(
-                |i| {
-                    let mut v = pr[i];
-                    for a in 0..3 {
-                        v[a] += dt * g[i][a];
-                    }
-                    v
-                },
-                None,
-                w,
-                smooth,
-            )
-        };
-        self.pos = pos;
-        e
+        self.energy_by(Src::Line { g, dt }, w, smooth, None)
     }
 
-    /// The energy with node `i`'s position `at(i)` (`p`: the same positions as a slice, needed
-    /// for the smoothness sum when it is not given).
+    /// The energy at the positions `src` gives (with `Src::Line` the smoothness sum must be
+    /// given; with `known` the barrier's sum and the negative nodes): slab by slab, each slab's
+    /// partial sums kept apart and added in slab order.
     fn energy_by(
         &mut self,
-        at: impl Fn(usize) -> P3 + Sync,
-        p: Option<&[P3]>,
+        src: Src<'_>,
         w: &Weights,
         smooth: Option<f64>,
+        known: Option<(f64, usize)>,
     ) -> Energy {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
-        let k = w.exp_k;
+        let plane = ny * nz;
         let do_smooth = w.l_smoothness != 0.0 && smooth.is_none();
         // the displacements from the original positions, once per node (the same numbers the
         // neighbour sums would compute 26 times)
         let mut disp = std::mem::take(&mut self.disp);
         if do_smooth {
-            displacements(
-                p.expect("positions for the smoothness sum"),
-                &self.orig,
-                &mut disp,
-            );
+            let Src::Pos(p) = src else {
+                panic!("positions for the smoothness sum");
+            };
+            crate::smooth::displacements(p, &self.orig, &mut disp);
         }
-        let at = &at;
         let this = &*self;
         let dsp = &disp;
-        let offs = neighbour_offsets(ny, nz);
-        let plane = ny * nz;
-        let parts: Vec<[f64; 4]> = (0..nx)
-            .into_par_iter()
-            .map_init(
-                || (vec![0.0f64; 2 * plane], vec![0u8; 2 * plane]),
-                |(eb, kind), x| {
-                    let mut ll = 0.0f64;
-                    let mut jac = 0.0f64;
-                    let mut sm = 0.0f64;
-                    let mut neg = 0.0f64;
-                    for y in 0..ny {
-                        for z in 0..nz {
-                            let i = this.idx(x, y, z);
-                            // likelihood
-                            if w.l_ll != 0.0 && !this.skip[i] && !this.label_node[i] {
-                                let v = this.image.sample(at(i));
-                                let c = this.class[i];
-                                ll += if c != NO_CLASS {
-                                    let c = c as usize;
-                                    let d = v - this.gauss.mean[c];
-                                    d * d * this.gauss.ivar[c] + this.gauss.logdet[c]
-                                } else {
-                                    v * v / 4.0
-                                };
-                            }
-                            // Jacobian barrier: each term's argument kept, its exponential taken for
-                            // the whole slab at once below and the terms added in node order then
-                            // (FREE: the same values in the same order as one at a time)
-                            let (a1, a2) = this.node_volumes_by(at, x, y, z);
-                            let (o1, o2) = (this.a1o[i], this.a2o[i]);
-                            let j = 2 * (y * nz + z);
-                            (eb[j], kind[j]) = barrier_arg(a1, o1, k, 0.0);
-                            (eb[j + 1], kind[j + 1]) = barrier_arg(a2, o2, k, 200.0);
-                            if is_negative(a1, a2, o1, o2) {
-                                neg += 1.0;
-                            }
-                            // smoothness
-                            if do_smooth {
-                                let d0 = dsp[i];
-                                let mut s = 0.0f64;
-                                let mut cnt = 0u32;
-                                let inner = x > 0
-                                    && y > 0
-                                    && z > 0
-                                    && x + 1 < nx
-                                    && y + 1 < ny
-                                    && z + 1 < nz;
-                                if inner {
-                                    // the same 26 neighbours in the same order, without the clamps
-                                    for &o in &offs {
-                                        let e = sub(dsp[(i as isize + o) as usize], d0);
-                                        s += dot(e, e);
-                                    }
-                                    cnt = 26;
-                                } else {
-                                    for dx in -1i64..=1 {
-                                        let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
-                                        for dy in -1i64..=1 {
-                                            let qy =
-                                                (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
-                                            for dz in -1i64..=1 {
-                                                if dx == 0 && dy == 0 && dz == 0 {
-                                                    continue;
-                                                }
-                                                let qz = (z as i64 + dz).clamp(0, nz as i64 - 1)
-                                                    as usize;
-                                                let q = this.idx(qx, qy, qz);
-                                                let e = sub(dsp[q], d0);
-                                                s += dot(e, e);
-                                                cnt += 1;
-                                            }
-                                        }
-                                    }
-                                }
-                                if cnt > 0 {
-                                    sm += s / cnt as f64;
-                                }
+        let parts: Vec<[f64; 4]> = match src {
+            Src::Pos(p) => (0..nx)
+                .into_par_iter()
+                .map_init(
+                    || SlabBufs::new(ny, nz),
+                    |b, x| {
+                        let prev = if x > 0 {
+                            &p[(x - 1) * plane..x * plane]
+                        } else {
+                            &[][..]
+                        };
+                        let next = if x + 1 < nx {
+                            &p[(x + 1) * plane..(x + 2) * plane]
+                        } else {
+                            &[][..]
+                        };
+                        let cur = &p[x * plane..(x + 1) * plane];
+                        let barrier = known.is_none();
+                        this.energy_slab(x, [prev, cur, next], w, do_smooth, barrier, dsp, b)
+                    },
+                )
+                .collect(),
+            Src::Line { g, dt } => {
+                // chunks of x-slabs on threads, each with its ring of three moved planes
+                const CHUNK: usize = 8;
+                let pos = &this.pos;
+                let fill = |x: usize, out: &mut Vec<P3>| {
+                    out.resize(plane, [0.0; 3]);
+                    let base = x * plane;
+                    for (j, o) in out.iter_mut().enumerate() {
+                        let mut v = pos[base + j];
+                        for a in 0..3 {
+                            v[a] += dt * g[base + j][a];
+                        }
+                        *o = v;
+                    }
+                };
+                let chunks: Vec<Vec<[f64; 4]>> = (0..nx.div_ceil(CHUNK))
+                    .into_par_iter()
+                    .map(|c| {
+                        let x0 = c * CHUNK;
+                        let x1 = (x0 + CHUNK).min(nx);
+                        let mut b = SlabBufs::new(ny, nz);
+                        let (mut prev, mut cur, mut next) = (Vec::new(), Vec::new(), Vec::new());
+                        if x0 > 0 {
+                            fill(x0 - 1, &mut prev);
+                        }
+                        fill(x0, &mut cur);
+                        if x0 + 1 < nx {
+                            fill(x0 + 1, &mut next);
+                        }
+                        let mut out = Vec::with_capacity(x1 - x0);
+                        for x in x0..x1 {
+                            let pv: &[P3] = if x > 0 { &prev } else { &[] };
+                            let nv: &[P3] = if x + 1 < nx { &next } else { &[] };
+                            out.push(this.energy_slab(
+                                x,
+                                [pv, &cur, nv],
+                                w,
+                                do_smooth,
+                                true,
+                                dsp,
+                                &mut b,
+                            ));
+                            std::mem::swap(&mut prev, &mut cur);
+                            std::mem::swap(&mut cur, &mut next);
+                            if x + 1 < x1 && x + 2 < nx {
+                                fill(x + 2, &mut next);
                             }
                         }
-                    }
-                    larmorx_core::math::exp_in_place(eb);
-                    for (&v, &c) in eb.iter().zip(kind.iter()) {
-                        match c {
-                            BARRIER_NONE => {}
-                            BARRIER_LOW => jac += 0.0,
-                            BARRIER_HIGH0 => jac += 0.0,
-                            BARRIER_HIGH200 => jac += 200.0,
-                            _ => jac += larmorx_core::math::log1p(v),
-                        }
-                    }
-                    [ll, jac, sm, neg]
-                },
-            )
-            .collect();
+                        out
+                    })
+                    .collect();
+                chunks.into_iter().flatten().collect()
+            }
+        };
         self.disp = disp;
         let mut e = Energy::default();
         for q in parts {
@@ -543,6 +558,10 @@ impl<'a> Reg<'a> {
         }
         if let Some(v) = smooth {
             e.smoothness = v;
+        }
+        if let Some((jac, neg)) = known {
+            e.jacobian = jac;
+            e.negative = neg;
         }
         // the label energy of the last gradient's marks, when the label term is weighted (the fold
         // descent's RMS holds none, §4.7)
@@ -556,6 +575,124 @@ impl<'a> Reg<'a> {
         self.counters.energy_calls += 1;
         self.counters.energy_secs[0] += t0.elapsed().as_secs_f64();
         e
+    }
+
+    /// Slab `x`'s partial sums `[likelihood, barrier, smoothness, negative nodes]` (the barrier
+    /// and the negative nodes 0 without `barrier`) from the
+    /// positions of slabs `x - 1`, `x` and `x + 1` (`planes`; empty past the grid), each sum in
+    /// node order: the likelihood row by row, the two volumes of a row's nodes, the barrier's
+    /// arguments (their exponentials taken for the slab at once, the terms added in node order:
+    /// FREE, the same values in the same order as one node at a time), the smoothness row.
+    fn energy_slab(
+        &self,
+        x: usize,
+        [prev, cur, next]: [&[P3]; 3],
+        w: &Weights,
+        do_smooth: bool,
+        barrier: bool,
+        dsp: &crate::smooth::Soa,
+        b: &mut SlabBufs,
+    ) -> [f64; 4] {
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        let k = w.exp_k;
+        let offs = neighbour_offsets(ny, nz);
+        let mut ll = 0.0f64;
+        let mut sm = 0.0f64;
+        let mut neg = 0.0f64;
+        for y in 0..ny {
+            let r = y * nz;
+            let base = x * plane + r;
+            // likelihood
+            if w.l_ll != 0.0 {
+                for z in 0..nz {
+                    let i = base + z;
+                    if !self.skip[i] && !self.label_node[i] {
+                        let v = self.image.sample(cur[r + z]);
+                        let c = self.class[i];
+                        ll += if c != NO_CLASS {
+                            let c = c as usize;
+                            let d = v - self.gauss.mean[c];
+                            d * d * self.gauss.ivar[c] + self.gauss.logdet[c]
+                        } else {
+                            v * v / 4.0
+                        };
+                    }
+                }
+            }
+            // the row's two volumes per node (as `node_volumes`)
+            let c = &cur[r..r + nz];
+            if !barrier {
+                // (nothing of the barrier)
+            } else if x + 1 < nx && y + 1 < ny {
+                let (xn, yn) = (&next[r..r + nz], &cur[r + nz..r + 2 * nz]);
+                for z in 0..nz - 1 {
+                    let c0 = c[z];
+                    b.a1[z] = dot(cross(sub(yn[z], c0), sub(c[z + 1], c0)), sub(xn[z], c0));
+                }
+                b.a1[nz - 1] = f64::NAN;
+            } else {
+                b.a1.fill(f64::NAN);
+            }
+            if !barrier {
+                // (nothing of the barrier)
+            } else if x > 0 && y > 0 {
+                let (xp, yp) = (&prev[r..r + nz], &cur[r - nz..r]);
+                b.a2[0] = f64::NAN;
+                for z in 1..nz {
+                    let c0 = c[z];
+                    b.a2[z] = dot(cross(sub(yp[z], c0), sub(c[z - 1], c0)), sub(c0, xp[z]));
+                }
+            } else {
+                b.a2.fill(f64::NAN);
+            }
+            // the barrier's arguments and the negative nodes (selects, no branches: the same
+            // values as `barrier_arg` and `is_negative`)
+            let (o1r, o2r) = (&self.a1o[base..base + nz], &self.a2o[base..base + nz]);
+            let (e1, e2) = (&mut b.e1[r..r + nz], &mut b.e2[r..r + nz]);
+            let (k1, k2) = (&mut b.k1[r..r + nz], &mut b.k2[r..r + nz]);
+            let mut nr = 0u32;
+            for z in 0..if barrier { nz } else { 0 } {
+                let (a1, a2) = (b.a1[z], b.a2[z]);
+                let (o1, o2) = (o1r[z], o2r[z]);
+                (e1[z], k1[z]) = barrier_arg_sel(a1, o1, k, BARRIER_HIGH0);
+                (e2[z], k2[z]) = barrier_arg_sel(a2, o2, k, BARRIER_HIGH200);
+                nr += u32::from(is_negative_sel(a1, a2, o1, o2));
+            }
+            neg += nr as f64;
+            // smoothness: the row's sums (FREE: crate::smooth's layout), added in node order
+            if do_smooth {
+                crate::smooth::row::<_, 4>(
+                    [x, y],
+                    self.dims,
+                    &offs,
+                    |i| crate::smooth::squares_block(dsp, i, &offs),
+                    |i, nb| crate::smooth::squares_one(dsp, i, nb),
+                    &mut b.row,
+                );
+                for &v in b.row.iter() {
+                    sm += v / 26.0;
+                }
+            }
+        }
+        if !barrier {
+            return [ll, 0.0, sm, 0.0];
+        }
+        larmorx_core::math::exp_in_place(&mut b.e1);
+        larmorx_core::math::exp_in_place(&mut b.e2);
+        let term = |v: f64, c: u8, jac: &mut f64| match c {
+            BARRIER_NONE => {}
+            BARRIER_LOW => *jac += 0.0,
+            BARRIER_HIGH0 => *jac += 0.0,
+            BARRIER_HIGH200 => *jac += 200.0,
+            _ => *jac += larmorx_core::math::log1p(v),
+        };
+        let mut jac = 0.0f64;
+        for j in 0..plane {
+            term(b.e1[j], b.k1[j], &mut jac);
+            term(b.e2[j], b.k2[j], &mut jac);
+        }
+        [ll, jac, sm, neg]
     }
 
     /// The RMS of an energy: `sqrt(E / nodes)`.
@@ -587,6 +724,7 @@ impl<'a> Reg<'a> {
             self.label_energy = 0.0;
         }
         let tl = Instant::now();
+        let pt = crate::prof::start();
         if labelled && let Some(atlas) = self.atlas.take() {
             let mut lt = std::mem::take(&mut self.label_term);
             self.label_energy = lt.compute(
@@ -603,6 +741,8 @@ impl<'a> Reg<'a> {
             self.counters.label_term_calls += 1;
         }
         self.counters.term_secs[1] += tl.elapsed().as_secs_f64();
+        crate::prof::add(0, pt);
+        let pt = crate::prof::start();
         if std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()) {
             // a diagnostic: the label nodes, their energy and the label part of the gradient
             let nodes = marked.iter().filter(|&&v| v).count();
@@ -632,9 +772,10 @@ impl<'a> Reg<'a> {
         self.label_node = marked;
         let mut disp = std::mem::take(&mut self.disp);
         if w.l_smoothness != 0.0 {
-            displacements(&self.pos, &self.orig, &mut disp);
+            crate::smooth::displacements(&self.pos, &self.orig, &mut disp);
         }
         let dsp = &disp;
+        let dims = self.dims;
         let offs = neighbour_offsets(ny, nz);
         // the Jacobian term's weight of each node's two parallelepipeds, once (the gather below
         // reads each four times)
@@ -643,8 +784,10 @@ impl<'a> Reg<'a> {
         // recomputes them)
         let mut gjac = std::mem::take(&mut self.jpool);
         if w.l_jacobian != 0.0 {
+            let pj = crate::prof::start();
             gjac.resize(self.pos.len(), [0.0; 3]);
             self.jacobian_term(&self.pos, k, &mut gjac);
+            crate::prof::add(1, pj);
         }
         let gjr = &gjac;
         // an experiment outside FreeSurfer's behaviour: LARMORX_CAREG_JACSCALE=<f> scales the
@@ -657,7 +800,19 @@ impl<'a> Reg<'a> {
         let p = &this.pos;
         let flt_eps = f32::EPSILON as f64;
         g.par_chunks_mut(ny * nz).enumerate().for_each(|(x, slab)| {
+            let mut row = vec![[0.0f64; 3]; nz];
             for y in 0..ny {
+                // the row's smoothness sums (FREE: crate::smooth's layout)
+                if w.l_smoothness != 0.0 {
+                    crate::smooth::row::<_, 4>(
+                        [x, y],
+                        dims,
+                        &offs,
+                        |i| crate::smooth::differences_block(dsp, i, &offs),
+                        |i, nb| crate::smooth::differences_one(dsp, i, nb),
+                        &mut row,
+                    );
+                }
                 for z in 0..nz {
                     let i = this.idx(x, y, z);
                     let mut acc = slab[y * nz + z];
@@ -686,43 +841,9 @@ impl<'a> Reg<'a> {
                     }
                     // smoothness (step 3)
                     if w.l_smoothness != 0.0 {
-                        let d0 = dsp[i];
-                        let mut s = [0.0f64; 3];
-                        let mut cnt = 0u32;
-                        let inner =
-                            x > 0 && y > 0 && z > 0 && x + 1 < nx && y + 1 < ny && z + 1 < nz;
-                        if inner {
-                            for &o in &offs {
-                                let e = sub(dsp[(i as isize + o) as usize], d0);
-                                for a in 0..3 {
-                                    s[a] += e[a];
-                                }
-                            }
-                            cnt = 26;
-                        } else {
-                            for dx in -1i64..=1 {
-                                let qx = (x as i64 + dx).clamp(0, nx as i64 - 1) as usize;
-                                for dy in -1i64..=1 {
-                                    let qy = (y as i64 + dy).clamp(0, ny as i64 - 1) as usize;
-                                    for dz in -1i64..=1 {
-                                        if dx == 0 && dy == 0 && dz == 0 {
-                                            continue;
-                                        }
-                                        let qz = (z as i64 + dz).clamp(0, nz as i64 - 1) as usize;
-                                        let q = this.idx(qx, qy, qz);
-                                        let e = sub(dsp[q], d0);
-                                        for a in 0..3 {
-                                            s[a] += e[a];
-                                        }
-                                        cnt += 1;
-                                    }
-                                }
-                            }
-                        }
-                        if cnt > 0 {
-                            for a in 0..3 {
-                                acc[a] += w.l_smoothness * s[a] / cnt as f64;
-                            }
+                        let s = row[z];
+                        for a in 0..3 {
+                            acc[a] += w.l_smoothness * s[a] / 26.0;
                         }
                     }
                     // Jacobian (step 4)
@@ -747,6 +868,8 @@ impl<'a> Reg<'a> {
         self.disp = disp;
         self.jpool = gjac;
         self.counters.term_secs[0] += t0.elapsed().as_secs_f64();
+        crate::prof::add(2, pt);
+        let pt = crate::prof::start();
         // step 6: the smoothing, sigma = sqrt(2 a / pi) nodes
         if averages > 0 {
             let sigma = (2.0 * averages as f64 / std::f64::consts::PI).sqrt();
@@ -794,6 +917,7 @@ impl<'a> Reg<'a> {
                 g[a] = g[b];
             }
         }
+        crate::prof::add(3, pt);
         self.counters.gradient_calls += 1;
         self.counters.gradient_secs += t0.elapsed().as_secs_f64();
         g
@@ -1123,6 +1247,39 @@ fn barrier_arg(a: f64, o: f64, k: f64, high: f64) -> (f64, u8) {
     }
 }
 
+/// [`barrier_arg`] with `high`'s kind given, written with selects (the same values for every
+/// input, NaN included).
+#[inline(always)]
+fn barrier_arg_sel(a: f64, o: f64, k: f64, high: u8) -> (f64, u8) {
+    let e = -k * a / o;
+    let none = a.is_nan() | o.is_nan() | (o == 0.0);
+    let kind = if none {
+        BARRIER_NONE
+    } else if e > 200.0 {
+        high
+    } else if e < -30.0 {
+        BARRIER_LOW
+    } else {
+        BARRIER_EXP
+    };
+    (if kind == BARRIER_EXP { e } else { 0.0 }, kind)
+}
+
+/// [`is_negative`] written with selects.
+#[inline(always)]
+fn is_negative_sel(a1: f64, a2: f64, o1: f64, o2: f64) -> bool {
+    let (h1, h2) = (!a1.is_nan(), !a2.is_nan());
+    let both = 0.5 * (o1 + o2);
+    let area0 = if h1 & h2 {
+        both
+    } else if h1 {
+        o1
+    } else {
+        o2
+    };
+    (h1 | h2) & (area0 > 0.0) & ((a1 <= 0.0) | (a2 <= 0.0))
+}
+
 /// `log(1 + exp(e))` (the barrier's value at `e = -k a / a0`), 0 where it is below `1e-13`.
 #[inline]
 fn barrier(e: f64) -> f64 {
@@ -1205,6 +1362,13 @@ impl Reg<'_> {
             "energy at a trial step, positions computed where read (the search's)".into(),
             ms(&mut || {
                 self.energy_line(&g, 0.01, w, Some(0.0));
+            }),
+        ));
+        let wnl = Weights { l_ll: 0.0, ..*w };
+        out.push((
+            "energy at a trial step, positions computed where read, no likelihood".into(),
+            ms(&mut || {
+                self.energy_line(&g, 0.01, &wnl, Some(0.0));
             }),
         ));
         self.moved(&g, 0.01, None, &mut scratch);
@@ -1292,6 +1456,53 @@ impl Reg<'_> {
                 std::hint::black_box(s);
             }),
         ));
+        for (stage, name) in [
+            (0, "pass: the barrier's arguments alone (volumes, kinds)"),
+            (1, "pass: the barrier's arguments and their exponentials"),
+            (
+                2,
+                "pass: the barrier whole (arguments, exponentials, log1p)",
+            ),
+        ] {
+            out.push((
+                name.into(),
+                ms(&mut || {
+                    let s: f64 = (0..nx)
+                        .into_par_iter()
+                        .map_init(
+                            || (vec![0.0f64; 2 * ny * nz], vec![0u8; 2 * ny * nz]),
+                            |(eb, kind), x| {
+                                let mut s = 0.0;
+                                for y in 0..ny {
+                                    for z in 0..nz {
+                                        let i = this.idx(x, y, z);
+                                        let (a1, a2) = this.node_volumes(pp, x, y, z);
+                                        let j = 2 * (y * nz + z);
+                                        (eb[j], kind[j]) = barrier_arg(a1, this.a1o[i], k, 0.0);
+                                        (eb[j + 1], kind[j + 1]) =
+                                            barrier_arg(a2, this.a2o[i], k, 200.0);
+                                    }
+                                }
+                                if stage >= 1 {
+                                    larmorx_core::math::exp_in_place(eb);
+                                }
+                                for (&v, &c) in eb.iter().zip(kind.iter()) {
+                                    if c == BARRIER_EXP {
+                                        s += if stage >= 2 {
+                                            larmorx_core::math::log1p(v)
+                                        } else {
+                                            v
+                                        };
+                                    }
+                                }
+                                s
+                            },
+                        )
+                        .sum();
+                    std::hint::black_box(s);
+                }),
+            ));
+        }
         out.push((
             "pass: the blurred input's gradient".into(),
             ms(&mut || {
@@ -1346,6 +1557,66 @@ mod tests {
     /// The batched exponentials give the one-at-a-time values bit for bit (relay 35): the
     /// Jacobian weights and the barrier's terms, over volumes from far inverted to far expanded,
     /// 0, NaN and the original volume's edge cases.
+    /// The select forms of the barrier's argument and of the negative node give the branching
+    /// forms' values for every input (relay 37): volumes and originals over signs, zeros,
+    /// infinities, NaN and the kinds' edges.
+    #[test]
+    fn select_forms_same_values() {
+        let vals = [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            0.0,
+            -0.0,
+            1e-300,
+            -1e-300,
+            0.5,
+            -0.5,
+            1.0,
+            -1.0,
+            1.5,
+            -1.5,
+            10.0,
+            -10.0,
+            1e300,
+            -1e300,
+        ];
+        let mut z = 0x2545f4914f6cdd1du64;
+        let mut more: Vec<f64> = vals.to_vec();
+        for _ in 0..2000 {
+            z ^= z << 13;
+            z ^= z >> 7;
+            z ^= z << 17;
+            more.push((z >> 11) as f64 / (1u64 << 53) as f64 * 24.0 - 12.0);
+        }
+        // the kinds' edges at k = 20: e = 200 and e = -30 exactly
+        more.extend([-10.0, 1.5, -1.5000000000000002, 10.000000000000002]);
+        for &k in &[20.0, 1.0, 0.0] {
+            for &a in &more {
+                for &o in &vals {
+                    for (high, hk) in [(0.0, BARRIER_HIGH0), (200.0, BARRIER_HIGH200)] {
+                        let (x, kx) = barrier_arg(a, o, k, high);
+                        let (y, ky) = barrier_arg_sel(a, o, k, hk);
+                        assert_eq!((x.to_bits(), kx), (y.to_bits(), ky), "{a} {o} {k}");
+                    }
+                }
+            }
+        }
+        for &a1 in &vals {
+            for &a2 in &vals {
+                for &o1 in &vals {
+                    for &o2 in &vals {
+                        assert_eq!(
+                            is_negative(a1, a2, o1, o2),
+                            is_negative_sel(a1, a2, o1, o2),
+                            "{a1} {a2} {o1} {o2}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn batched_exponentials_same_bits() {
         let k = 20.0;

@@ -634,8 +634,8 @@ clusterwise p-values (0 unless a caller sets them).
   (no pass limit), whose voxel size becomes the volume's `xsize * ysize * zsize`, whose largest
   member is found with `thsign`, and whose coordinates are computed when `XFM` is given (each
   member's `XFM * [c, r, s, 1]'` by `MatrixMultiply`, the first three elements; FS-571 for a
-  transform that is not 4 x 4). Clusters whose `nmembers * voxsize` (single precision) is below
-  `minsize` are dropped. The rest are sorted by C's `qsort` (glibc's merge sort: ties keep their
+  transform that is not 4 x 4). Clusters whose `nmembers * voxsize` (single precision) is at least
+  `minsize` are kept, the others dropped (a voxel size that is NaN keeps none, **(observed)**). The rest are sorted by C's `qsort` (glibc's merge sort: ties keep their
   order) on: the smaller clusterwise p-value first, then more members, then the larger `|maxval|`.
   With `Gdiag_no > 0`: `INFO: Found <n> voxels in threhold range`, `INFO: Found <n> clusters that
   meet threshold criteria`, `INFO: Found <n> clusters that meet size criteria`, `INFO: Found <n>
@@ -749,7 +749,8 @@ mrisegments`, a negative `m` (with slots) with `MRIsegmentAlloc: could not alloc
   1 percent of maxarea).` and **removes small segments** with `(int)(maxarea * 0.01)`; the label
   map's labels at or above the new count become unlabelled (FS-578). At the end: the heap usage
   message, the same removal message, the removal with `(int)(0.01 * maxarea)`, then the
-  statistics (no compaction besides the removal's).
+  statistics (no compaction besides the removal's). So, but for FS-578 and the messages, the result is the scan's of the
+  truncated values without the segments of less than one hundredth of the largest's voxels (**(observed)**).
 - **Removing small segments** (`MRIremoveSmallSegments(seg, n)`): every slot with fewer than `n`
   voxels is emptied (its area kept), then the table is compacted. **Erasing**
   (`MRIeraseSmallSegments(seg, mri, n)`): every frame of the voxels of each slot with fewer than `n`

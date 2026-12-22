@@ -19,6 +19,7 @@ import importlib.util
 import math
 import os
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -77,6 +78,29 @@ def grid(ext: tuple[int, int, int]):
     return ((x, y, z) for z in range(ext[2]) for y in range(ext[1]) for x in range(ext[0]))
 
 
+#: Why ``mxs``'s runs are never cached
+HEAP_NEVER = "MRImaxsegment prints the process's memory use"
+HEAP = re.compile(rb"heap usage = \d+ Kbytes")
+
+
+def masked(line: bytes) -> bytes:
+    """A result line with the process's memory use, which changes from run to run, masked (``mxs``)."""
+    head, bar, streams = line.rpartition(b" | ")
+    if b" " not in streams:
+        return line
+    texts = [
+        bytes.fromhex(x[1:].decode()) if x.startswith(b"x") else x for x in streams.split(b" ", 1)
+    ]
+    if HEAP.search(texts[0]) is None:
+        return line
+    texts[0] = HEAP.sub(b"heap usage = <n> Kbytes", texts[0])
+    return head + bar + b" ".join(b"x" + t.hex().encode() for t in texts)
+
+
+def parse(out: bytes) -> list[bytes]:
+    return [masked(x) for x in vol.parse(out)]
+
+
 class Runner(vol.Runner):
     """The fs.volume loop's runner without address-space randomization, the batch named relatively."""
 
@@ -87,11 +111,11 @@ class Runner(vol.Runner):
         vol.licence_guard(b)
         env, name = dict(vol.BASE_ENV, **b.env), "freesurfer-filter-probe"
         argv = self.argv(self.probe, path)
-        plain = vol.parse(self._run(argv, env, b.never, name))
-        others = [vol.parse(self._run(argv, dict(env, MALLOC_PERTURB_="0"), b.never, name))]
+        plain = parse(self._run(argv, env, b.never, name))
+        others = [parse(self._run(argv, dict(env, MALLOC_PERTURB_="0"), b.never, name))]
         for mode, fill in vol.GUARDS if b.guards else ():
             genv = dict(env, LD_PRELOAD=str(self.guard), MALLOC_GUARD_=mode, MALLOC_PERTURB_=fill)
-            others.append(vol.parse(self._run(argv, genv, b.never, name)))
+            others.append(parse(self._run(argv, genv, b.never, name)))
         return plain, [any(o[i] != plain[i] for o in others) for i in range(len(plain))]
 
     def candidate_run(self, cand: Path, b: vol.Batch, path: Path, mode: str) -> list[bytes]:
@@ -100,7 +124,7 @@ class Runner(vol.Runner):
         p = subprocess.run(
             self.argv(cand, path), env=env, cwd=self.work, capture_output=True, timeout=7200, check=False
         )  # fmt: skip
-        return vol.parse(p.stdout)
+        return parse(p.stdout)
 
 
 class Gen(vol.Gen23):
@@ -325,6 +349,146 @@ class Gen(vol.Gen23):
                     ops.append(o)
             L.append(" ".join(["sgm", A, f32(lo), f32(hi), *ops]))
         return [Batch("fseg", "fseg", L, both=MEM_VOLUME + ",FS-579,FS-582")]
+
+    def fmxs(self) -> list[vol.Batch]:
+        """§22: MRImaxsegment of random blobs of every type (values truncated toward zero), then operations."""
+        r = self.rng("fmxs")
+        L = []
+        for _ in range(120):
+            e = self.cube(r, 1, 9)
+            t = r.choice([UCHAR, UCHAR, FLOAT, FLOAT, INT, SHORT])
+            v = self.blobs(r, e, r.choice([0.05, 0.2, 0.35, 0.6]))
+            if t == FLOAT:
+                v = [x + r.choice([0.0, 0.0, 0.4, -0.6, 0.999]) for x in v]
+                if r.random() < 0.1:
+                    v[r.randrange(len(v))] = r.choice([float("nan"), float("inf"), -3e9])
+            lo, hi = r.choice([(1.0, 255.0), (1.0, 255.0), (5.0, 200.0), (0.0, 0.0), (0.5, 1.5), (3.0, 1.0)])  # fmt: skip
+            ops = [r.choice(["max", "mxn", "put", "rms 2", "ers self 4", "cmp"]) for _ in range(r.choice([0, 0, 1, 2]))]  # fmt: skip
+            L.append(" ".join(["mxs", bvol(e, v, t), f32(lo), f32(hi), *ops]))
+        return [
+            Batch("fmxs", "fmxs", L, both=MEM_VOLUME + ",FS-17,FS-579,FS-582", never=HEAP_NEVER)
+        ]
+
+    # -- §19: the volume clusters --------------------------------------------------------------------
+
+    def signed(self, r: random.Random, e: tuple[int, int, int], t: int) -> list[float]:
+        """Blobs with values of both signs and many ties, non-finite ones now and then."""
+        v = [x * r.choice([1, 1, -1]) / r.choice([1, 1, 50]) if x else 0.0 for x in self.blobs(r, e, r.choice([0.1, 0.3, 0.6]))]  # fmt: skip
+        if t == FLOAT and r.random() < 0.15:
+            v[r.randrange(len(v))] = r.choice([float("nan"), float("inf"), float("-inf")])
+        return [max(0.0, x) for x in v] if t in (UCHAR, USHRT) else v
+
+    def fclu(self) -> list[vol.Batch]:
+        """§19: clusters of one frame by threshold, sign, mask, size and neighbours; pruned; written into a volume."""
+        r = self.rng("fclu")
+        L = []
+        for _ in range(240):
+            e = self.cube(r, 1, 8)
+            n = e[0] * e[1] * e[2]
+            t = r.choice([FLOAT, FLOAT, FLOAT, UCHAR, INT, SHORT])
+            nf = r.choice([1, 1, 2])
+            head = self.rvol(r, shape=f"{e[0]} {e[1]} {e[2]} {t} {nf} 0", ct=0.0) if r.random() < 0.3 else None  # fmt: skip
+            v = [x for _ in range(nf) for x in self.signed(r, e, t)]
+            mask = "null" if r.random() < 0.6 else bvol(e, [r.choice([0.0, 1.0, 1.0, 1.0, 0.7, -1.0]) for _ in range(n)], FLOAT)  # fmt: skip
+            lo = r.choice([0.5, 1.0, 2.0, 5.0, 100.0, 0.0])
+            hi = r.choice([0.0, 0.0, 0.0, -1.0, 150.0, lo])
+            ops = []
+            turn = [r.choice([1.0, -2.0, 0.5]) if i % 5 == 0 else r.choice([0.0, 0.0, 0.25]) for i in range(12)]  # fmt: skip
+            X = "null" if r.random() < 0.5 else "m " + " ".join(f32(x) for x in [*turn, 0.0, 0.0, 0.0, 1.0])  # fmt: skip
+            for _ in range(r.choice([0, 0, 1, 2])):
+                o = r.choice(["pds", "psz", "vol", "vol"] if X != "null" else ["psz", "vol", "vol"])
+                if o == "pds":
+                    ops.append(f"pds {f32(r.choice([0.0, 1.0, 2.5, 6.0, 100.0]))}")
+                elif o == "psz":
+                    ops.append(
+                        f"psz {f32(r.choice([1.0, 0.5]))} {f32(r.choice([0.0, 1.0, 2.0, 10.0]))}"
+                    )
+                else:
+                    b = r.choice(["self", "self", bvol(e, [0.0] * n * 2, UCHAR, f=2)])
+                    ops.append(f"vol {b} 0 {r.choice([0, 0, 1])}")
+            L.append(" ".join(["clu", bvol(e, v, t, f=nf, head=head), mask, str(r.randrange(nf)), f32(lo), f32(hi),
+                               str(r.choice([1, 1, 0, -1, 2])), f32(r.choice([0.0, 0.0, 1.0, 3.0, 8.0])), str(r.choice([0, 0, 1])), X, *ops]))  # fmt: skip
+        return [Batch("fclu", "fclu", L, both=CLUSTERS)]
+
+    def fisl(self) -> list[vol.Batch]:
+        """§19: islands and holes removed from masks, into a new volume, in place or into a given one."""
+        r = self.rng("fisl")
+        L = []
+        for _ in range(240):
+            e = self.cube(r, 1, 9)
+            t = r.choice([UCHAR, UCHAR, INT, FLOAT, SHORT])
+            one = r.choice([1.0, 1.0, 255.0, 3.0])
+            p = r.choice([0.2, 0.4, 0.7, 0.9])
+            v = [one if r.random() < p else 0.0 for _ in range(e[0] * e[1] * e[2])]
+            if r.random() < 0.3:
+                v = self.signed(r, e, t)
+            d = r.choice(["new", "new", "self", bvol(e, [4.0] * len(v), r.choice([UCHAR, FLOAT])), bvol((e[0] + 1, e[1], e[2]), [0.0] * (len(v) + e[1] * e[2]))])  # fmt: skip
+            th, k = r.choice([0.5, one - 0.5, 0.0, 1.0]), r.choice([1, 1, 1, 2, 3, 100, -1])
+            A = bvol(e, v, t)
+            if r.random() < 0.5:
+                L.append(f"isl {A} {f64(th)} {k} {d}")
+            else:
+                L.append(f"hol {A} {f64(th)} {k} {f64(r.choice([one, 1.0, 7.5]))} {d}")
+        return [Batch("fisl", "fisl", L, both=CLUSTERS)]
+
+    @staticmethod
+    def frules4() -> list[vol.Batch]:
+        """Fixed cases of §19 and of §22's largest segment: the range test, ties of size and of value, the orders of the
+        members, every sign, masks about the truncation's edges, nothing in range, no cluster kept; islands and holes of
+        one shape by every count; a table of more than 8,800 segments, with small ones removed on the way."""
+        L = []
+        nan, inf = float("nan"), float("inf")
+        values = " ".join(
+            f32(x) for x in (-3.0, -2.0, -1.0, 0.0, -0.0, 1.0, 1.5, 2.0, 3.0, nan, inf, -inf)
+        )
+        for sign in (1, 0, -1, 2, -2):
+            for lo, hi in ((1.0, 0.0), (1.0, 2.0), (0.0, 0.0), (2.0, 1.0), (nan, 0.0), (1.0, nan), (-2.0, 0.0)):  # fmt: skip
+                L.append(f"cvr {f32(lo)} {f32(hi)} {sign} {values}")
+        e = (7, 6, 5)
+
+        def shape(
+            cells: dict[tuple[int, int, int], float], ext: tuple[int, int, int] = e
+        ) -> list[float]:
+            return [cells.get(q, 0.0) for q in grid(ext)]
+
+        two = shape({(1, 1, 1): 3.0, (2, 1, 1): 5.0, (4, 4, 3): 5.0, (5, 4, 3): -5.0, (3, 2, 2): 2.0, (0, 5, 4): 9.0, (6, 0, 0): 9.0})  # fmt: skip
+        one = "m " + " ".join(f32(1.0 if i % 5 == 0 else 0.0) for i in range(16))
+        for sign in (1, 0, -1, 2):
+            for diag in (0, 1):
+                for least in (0.0, 1.5, 2.0, 2.5):
+                    L.append(f"clu {bvol(e, two, FLOAT)} null 0 {f32(1.0)} {f32(0.0)} {sign} {f32(least)} {diag} {one} vol self 0 0 vol self 0 1 pds {f32(4.0)}")  # fmt: skip
+        L.append(f"clu {bvol(e, two, FLOAT)} null 0 {f32(50.0)} {f32(0.0)} 1 {f32(0.0)} 0 null")
+        L.append(
+            f"clu {bvol(e, two, FLOAT)} null 0 {f32(1.0)} {f32(0.0)} 1 {f32(99.0)} 0 null vol self 0 0"
+        )
+        L.append(
+            f"clu {bvol(e, [2.0] * 210, FLOAT)} null 0 {f32(1.0)} {f32(0.0)} 1 {f32(0.0)} 0 null"
+        )
+        for m in (0.0, 0.5, 0.999, 1.0, -0.999, -1.0, nan):
+            L.append(f"clu {bvol(e, [2.0] * 210, FLOAT)} {bvol(e, [m] * 210, FLOAT)} 0 {f32(1.0)} {f32(0.0)} 1 {f32(0.0)} 0 null")  # fmt: skip
+        ball = [1.0 if 2 <= (x - 3) ** 2 + (y - 3) ** 2 + (z - 3) ** 2 <= 9 else 0.0 for x, y, z in grid((7, 7, 7))]  # fmt: skip
+        ball[0] = ball[6] = 1.0
+        for t in (UCHAR, INT, FLOAT, SHORT):
+            for k in (0, 1, 2, 3, -1):
+                for d in ("new", "self"):
+                    L.append(f"isl {bvol((7, 7, 7), ball, t)} {f64(0.5)} {k} {d}")
+                    L.append(f"hol {bvol((7, 7, 7), ball, t)} {f64(0.5)} {k} {f64(1.0)} {d}")
+        for v in (0.0, 1.0):
+            L.append(f"isl {bvol((3, 3, 3), [v] * 27)} {f64(0.5)} 1 new")
+            L.append(f"hol {bvol((3, 3, 3), [v] * 27)} {f64(0.5)} 1 {f64(1.0)} new")
+        A, clusters, L = bvol((7, 7, 7), ball, FLOAT), L, []
+        for ops in ("", "max mxn", "rms 2", "ers self 2", "put cmp"):
+            L.append(f"mxs {A} {f32(1.0)} {f32(255.0)} {ops}".rstrip())
+        n = 27
+        chk = [1.0 if (x + y + z) % 2 == 0 else 0.0 for x, y, z in grid((n, n, n))]
+        L.append(f"@60 mxs {bvol((n, n, n), chk)} {f32(1.0)} {f32(1.0)} max mxn")
+        big = [1.0 if (x + y + z) % 2 == 0 or z > 20 else 0.0 for x, y, z in grid((n, n, n))]
+        L.append(f"@60 mxs {bvol((n, n, n), big)} {f32(1.0)} {f32(1.0)} max mxn")
+        L.append(f"@60 mxs {bvol((n, n, n), big[::-1])} {f32(1.0)} {f32(1.0)} max mxn")
+        return [
+            Batch("frules4", "frules4", clusters, both=CLUSTERS),
+            Batch("frules4", "frules4m", L, both=CLUSTERS, never=HEAP_NEVER),
+        ]
 
     # -- §39: the planes of least variance -----------------------------------------------------------
 
@@ -894,6 +1058,9 @@ NORMALIZE = MEM_VOLUME + ",FS-539,FS-540,FS-541,FS-549,FS-551,FS-555,FS-583,FS-5
 #: What a line may differ in, in both modes, in the fixed cases: the groups' own defects together
 SEGMENT = MEM_VOLUME + ",FS-546,FS-548,FS-549,FS-550,FS-559,FS-560,FS-573,FS-575,FS-579,FS-582,FS-1216,FS-1217,FS-1218,FS-1231"  # fmt: skip
 
+#: The same for the clusters and the largest segment
+CLUSTERS = MEM_VOLUME + ",FS-17,FS-570,FS-571,FS-579,FS-582"
+
 #: The groups, in the order of the spec's plans
 GROUPS = [
     "fgau",
@@ -910,6 +1077,10 @@ GROUPS = [
     "fnm2",
     "frules2",
     "fcmp",
+    "fmxs",
+    "fclu",
+    "fisl",
+    "frules4",
 ]
 
 

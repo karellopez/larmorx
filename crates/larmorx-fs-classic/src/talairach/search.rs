@@ -12,7 +12,7 @@ use rayon::prelude::*;
 
 use super::atlas::{Atlas, atlas_frame};
 use super::mat::{self, Affine, IDENTITY};
-use super::similarity::{Image, Lattice, Match, compare};
+use super::similarity::{Image, Lattice, Match, compare, compare_all};
 
 /// The translation grids' step and their steps to each side per axis: 3 x 13 x 13 positions.
 const GRID_STEP_MM: f64 = 7.5;
@@ -334,16 +334,12 @@ impl<'a> Registration<'a> {
 
     /// The costs along parameter `i` at `k r / 3` for `k = -3..3`.
     fn profile(&self, stage: &Stage, p: &[f64], i: usize, r: f64) -> [f64; 7] {
-        let mut cost = [0.0; 7];
-        cost.par_iter_mut().enumerate().for_each(|(k, c)| {
-            let mut trial = [0.0; 12];
-            trial[..p.len()].copy_from_slice(p);
-            trial[i] += (k as f64 - 3.0) * r / 3.0;
-            *c = self
-                .compare(stage.lattice, &(stage.make)(&trial[..p.len()]))
-                .cost();
+        let maps = [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0].map(|k| {
+            let mut trial = p.to_vec();
+            trial[i] += k * r / 3.0;
+            self.voxel_map(&(stage.make)(&trial))
         });
-        cost
+        compare_all(stage.lattice, self.image, &maps).map(|m| m.cost())
     }
 }
 

@@ -3,49 +3,68 @@
 //! the atlas, each mapped into the head's image and sampled there trilinearly (points outside its
 //! grid left out), the cosine `eta = Σ t s / √(Σ t² Σ s²)` and the ratio `q = Σ t / Σ s`.
 
+use rayon::prelude::*;
+
 use super::mat::Affine;
 
+/// Points sampled together (the compiler's vectors hold 4 to 16 of them).
+const LANES: usize = 16;
+
 /// The atlas's values at a lattice's points, in the grid's order.
+///
+/// Positions are single-precision (within 2e-5 of a voxel in a 256³ grid), the sums double.
 #[derive(Clone, Debug)]
 pub struct Lattice {
-    /// The points' voxel indices per axis.
-    points: [Vec<f64>; 3],
-    values: Vec<f64>,
+    /// The points' voxel indices per axis; the last group filled up with points that are nowhere
+    /// (NaN), which no comparison keeps.
+    points: [Vec<[f32; LANES]>; 3],
+    values: Vec<[f32; LANES]>,
+    count: usize,
 }
 
 impl Lattice {
     /// The points `axes[0] x axes[1] x axes[2]` (first axis fastest) with the atlas's `values`,
     /// those where `mask` is 0 left out.
     pub fn new(axes: &[Vec<usize>; 3], values: &[f32], mask: Option<&[f32]>) -> Lattice {
-        let mut l = Lattice {
-            points: [Vec::new(), Vec::new(), Vec::new()],
-            values: Vec::new(),
-        };
+        let mut kept: [Vec<f32>; 4] = Default::default();
         let mut i = 0;
         for &z in &axes[2] {
             for &y in &axes[1] {
                 for &x in &axes[0] {
                     if mask.is_none_or(|m| m[i] != 0.0) {
-                        l.points[0].push(x as f64);
-                        l.points[1].push(y as f64);
-                        l.points[2].push(z as f64);
-                        l.values.push(f64::from(values[i]));
+                        let point = [x as f32, y as f32, z as f32, values[i]];
+                        kept.iter_mut().zip(point).for_each(|(k, v)| k.push(v));
                     }
                     i += 1;
                 }
             }
         }
-        l
+        let count = kept[3].len();
+        let group = |v: &[f32], fill: f32| -> Vec<[f32; LANES]> {
+            v.chunks(LANES)
+                .map(|c| {
+                    let mut g = [fill; LANES];
+                    g[..c.len()].copy_from_slice(c);
+                    g
+                })
+                .collect()
+        };
+        let [x, y, z, t] = &kept;
+        Lattice {
+            points: [x, y, z].map(|v| group(v, f32::NAN)),
+            values: group(t, 0.0),
+            count,
+        }
     }
 
     /// The number of points.
     pub fn len(&self) -> usize {
-        self.values.len()
+        self.count
     }
 
     /// Whether the lattice has no point.
     pub fn is_empty(&self) -> bool {
-        self.values.is_empty()
+        self.count == 0
     }
 }
 
@@ -78,63 +97,170 @@ impl Match {
     }
 }
 
-/// The atlas's lattice against the image, `v` the map from atlas voxels to image voxels.
-///
-/// The sums run in the lattice's order (one answer whatever the thread count).
-pub fn compare(l: &Lattice, image: &Image, v: &Affine) -> Match {
-    let [nx, ny, nz] = image.dims;
-    let last = [(nx - 1) as f64, (ny - 1) as f64, (nz - 1) as f64];
-    // the next voxel along each axis (none in a grid one voxel thick: the fraction is 0 there)
-    let next = [
-        nx.min(2) - 1,
-        (ny.min(2) - 1) * nx,
-        (nz.min(2) - 1) * nx * ny,
-    ];
-    // the cell's first voxel: the last cell holds the grid's last face too
-    let cell = [nx.max(2) - 2, ny.max(2) - 2, nz.max(2) - 2];
-    let (mut n, mut st, mut ss, mut tt, mut s1, mut t1) = (0usize, 0.0, 0.0, 0.0, 0.0, 0.0);
-    let [xs, ys, zs] = &l.points;
-    for (((&x, &y), &z), &t) in xs.iter().zip(ys).zip(zs).zip(&l.values) {
-        let p = [
-            v[0][0] * x + v[0][1] * y + v[0][2] * z + v[0][3],
-            v[1][0] * x + v[1][1] * y + v[1][2] * z + v[1][3],
-            v[2][0] * x + v[2][1] * y + v[2][2] * z + v[2][3],
-        ];
-        let inside = p[0] >= 0.0
-            && p[0] <= last[0]
-            && p[1] >= 0.0
-            && p[1] <= last[1]
-            && p[2] >= 0.0
-            && p[2] <= last[2];
-        if !inside {
-            continue;
-        }
-        let i = [
-            (p[0] as usize).min(cell[0]),
-            (p[1] as usize).min(cell[1]),
-            (p[2] as usize).min(cell[2]),
-        ];
-        let f = [p[0] - i[0] as f64, p[1] - i[1] as f64, p[2] - i[2] as f64];
-        let o = (i[2] * ny + i[1]) * nx + i[0];
-        let along_x = |o: usize| {
-            let (a, b) = (f64::from(image.data[o]), f64::from(image.data[o + next[0]]));
-            a + f[0] * (b - a)
-        };
-        let (a, b) = (along_x(o), along_x(o + next[1]));
-        let (c, d) = (along_x(o + next[2]), along_x(o + next[2] + next[1]));
-        let (e, g) = (a + f[1] * (b - a), c + f[1] * (d - c));
-        let s = e + f[2] * (g - e);
-        n += 1;
-        st += s * t;
-        ss += s * s;
-        tt += t * t;
-        s1 += s;
-        t1 += t;
+/// Groups of points summed together: a piece of work for one thread. The sums of the pieces are added in the
+/// lattice's order, so the result is the same whatever the thread count.
+const PIECE: usize = 96;
+
+/// The running sums of one comparison.
+#[derive(Clone, Copy, Default)]
+struct Sums {
+    n: f64,
+    st: f64,
+    ss: f64,
+    tt: f64,
+    s: f64,
+    t: f64,
+}
+
+impl Sums {
+    fn add(&mut self, o: &Sums) {
+        self.n += o.n;
+        self.st += o.st;
+        self.ss += o.ss;
+        self.tt += o.tt;
+        self.s += o.s;
+        self.t += o.t;
     }
-    Match {
-        n,
-        eta: st / (tt * ss).sqrt(),
-        q: t1 / s1,
+
+    fn result(&self) -> Match {
+        Match {
+            n: self.n as usize,
+            eta: self.st / (self.tt * self.ss).sqrt(),
+            q: self.t / self.s,
+        }
+    }
+}
+
+/// The image's grid as the sampling needs it.
+#[derive(Clone, Copy)]
+struct Sampler<'a> {
+    data: &'a [f32],
+    /// The last position inside along each axis.
+    last: [f32; 3],
+    /// The last cell's first voxel (the last cell holds the grid's last face too).
+    cell: [i32; 3],
+    /// The strides, and the next voxel's offset along each axis (0 in a grid one voxel thick,
+    /// where the fraction is 0 too).
+    stride: [usize; 3],
+    next: [usize; 3],
+}
+
+impl<'a> Sampler<'a> {
+    fn new(image: &'a Image) -> Sampler<'a> {
+        let d = image.dims;
+        let stride = [1, d[0], d[0] * d[1]];
+        Sampler {
+            data: &image.data,
+            last: d.map(|n| (n - 1) as f32),
+            cell: d.map(|n| n.max(2) as i32 - 2),
+            stride,
+            next: [0, 1, 2].map(|a| if d[a] > 1 { stride[a] } else { 0 }),
+        }
+    }
+
+    /// Adds the points `x y z` with the atlas's values `t`, mapped by `v` (its first three rows in
+    /// single precision), to `sums`.
+    #[inline(always)]
+    fn add(
+        &self,
+        v: &[[f32; 4]; 3],
+        [x, y, z]: [&[f32; LANES]; 3],
+        t: &[f32; LANES],
+        sums: &mut Sums,
+    ) {
+        // where each point falls: its cell, its place in the cell, 1 inside the grid and 0 outside
+        let mut cell = [[0i32; LANES]; 3];
+        let mut part = [[0.0f32; LANES]; 3];
+        let mut kept = [1.0f32; LANES];
+        for a in 0..3 {
+            let ([r0, r1, r2, r3], last, end) = (v[a], self.last[a], self.cell[a]);
+            for i in 0..LANES {
+                let p = r0 * x[i] + r1 * y[i] + r2 * z[i] + r3;
+                let inside = (p >= 0.0) & (p <= last);
+                let p = if inside { p } else { 0.0 };
+                kept[i] = if inside { kept[i] } else { 0.0 };
+                let whole = (p as i32).min(end);
+                cell[a][i] = whole;
+                part[a][i] = p - whole as f32;
+            }
+        }
+        // the cells' corners
+        let mut low = [[0.0f32; LANES]; 4];
+        let mut high = [[0.0f32; LANES]; 4];
+        let [nx, ny, nz] = self.next;
+        for i in 0..LANES {
+            let o = cell[0][i] as usize
+                + cell[1][i] as usize * self.stride[1]
+                + cell[2][i] as usize * self.stride[2];
+            for (c, o) in [o, o + ny, o + nz, o + nz + ny].into_iter().enumerate() {
+                low[c][i] = self.data[o];
+                high[c][i] = self.data[o + nx];
+            }
+        }
+        let mut s = [0.0f32; LANES];
+        for i in 0..LANES {
+            let (fx, fy, fz) = (part[0][i], part[1][i], part[2][i]);
+            let along = |c: usize| low[c][i] + fx * (high[c][i] - low[c][i]);
+            let (a, b) = (along(0), along(1));
+            let (c, d) = (along(2), along(3));
+            let (e, g) = (a + fy * (b - a), c + fy * (d - c));
+            s[i] = kept[i] * (e + fz * (g - e));
+        }
+        for i in 0..LANES {
+            let (s, t) = (f64::from(s[i]), f64::from(kept[i] * t[i]));
+            sums.n += f64::from(kept[i]);
+            sums.st += s * t;
+            sums.ss += s * s;
+            sums.tt += t * t;
+            sums.s += s;
+            sums.t += t;
+        }
+    }
+}
+
+/// The atlas's lattice against the image under each of `N` maps from atlas voxels to image
+/// voxels, on the current thread pool.
+///
+/// A search's maps are close to each other: taking a point under all of them before the next keeps
+/// their voxels in the processor's cache.
+pub fn compare_all<const N: usize>(l: &Lattice, image: &Image, maps: &[Affine; N]) -> [Match; N] {
+    let g = Sampler::new(image);
+    let pieces: Vec<[Sums; N]> = (0..l.values.len().div_ceil(PIECE))
+        .into_par_iter()
+        .map(|p| l.piece(p, &g, maps))
+        .collect();
+    let mut all = [Sums::default(); N];
+    for piece in &pieces {
+        for (a, s) in all.iter_mut().zip(piece) {
+            a.add(s);
+        }
+    }
+    all.map(|s| s.result())
+}
+
+/// The atlas's lattice against the image, `v` the map from atlas voxels to image voxels, on the
+/// calling thread ([`compare_all`]'s numbers).
+pub fn compare(l: &Lattice, image: &Image, v: &Affine) -> Match {
+    let g = Sampler::new(image);
+    let mut all = Sums::default();
+    for p in 0..l.values.len().div_ceil(PIECE) {
+        all.add(&l.piece(p, &g, std::array::from_ref(v))[0]);
+    }
+    all.result()
+}
+
+impl Lattice {
+    /// The sums over the piece `p` of the points under each map.
+    fn piece<const N: usize>(&self, p: usize, g: &Sampler, maps: &[Affine; N]) -> [Sums; N] {
+        let maps = maps.map(|m| [m[0], m[1], m[2]].map(|r| r.map(|v| v as f32)));
+        let mut sums = [Sums::default(); N];
+        let [x, y, z] = &self.points;
+        for i in p * PIECE..((p + 1) * PIECE).min(self.values.len()) {
+            for (v, s) in maps.iter().zip(&mut sums) {
+                g.add(v, [&x[i], &y[i], &z[i]], &self.values[i], s);
+            }
+        }
+        sums
     }
 }
 
@@ -171,12 +297,38 @@ mod tests {
         };
         let m = compare(&Lattice::new(&axes, &at(1.0), None), &im, &IDENTITY);
         assert_eq!((m.n, m.q), (12, 1.0));
-        assert!((m.eta - 1.0).abs() < 1e-15);
+        assert!((m.eta - 1.0).abs() < 1e-14);
         let m = compare(&Lattice::new(&axes, &at(0.5), None), &im, &IDENTITY);
         assert_eq!(m.q, 0.5);
         let mask: Vec<f32> = (0..12).map(|i| (i % 2) as f32 * 15.0).collect();
         let l = Lattice::new(&axes, &at(1.0), Some(&mask));
         assert_eq!(l.len(), 6);
+    }
+
+    #[test]
+    fn several_maps_give_each_one_s_numbers_at_any_thread_count() {
+        let im = Image {
+            dims: [40, 40, 40],
+            data: (0..64000).map(|i| ((i * 7919) % 251) as f32).collect(),
+        };
+        let axis: Vec<usize> = (0..40).step_by(2).collect();
+        let values: Vec<f32> = (0..8000).map(|i| ((i * 31) % 97) as f32 + 1.0).collect();
+        let l = Lattice::new(&[axis.clone(), axis.clone(), axis], &values, None);
+        let maps = [0.0, 0.3, 1.7].map(|d| {
+            let mut m = IDENTITY;
+            m[0][3] = d;
+            m[1][0] = d / 50.0;
+            m
+        });
+        for threads in [1, 3, 8] {
+            larmorx_core::parallel::with_threads(threads, || {
+                let all = compare_all(&l, &im, &maps);
+                for (m, r) in maps.iter().zip(all) {
+                    assert_eq!(compare(&l, &im, m), r);
+                }
+            })
+            .unwrap();
+        }
     }
 
     #[test]
@@ -190,7 +342,7 @@ mod tests {
         let m = compare(&l, &im, &v);
         assert_eq!(m.n, 5);
         let sum: f64 = (0..5).map(|x| 29.5 + 3.0 * (x as f64 + 0.25)).sum();
-        assert!((m.q - 5.0 / sum).abs() < 1e-15);
+        assert!((m.q - 5.0 / sum).abs() < 1e-8);
         v[0][3] = f64::NAN;
         let m = compare(&l, &im, &v);
         assert!(m.n == 0 && m.eta.is_nan());

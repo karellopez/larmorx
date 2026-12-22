@@ -33,6 +33,7 @@ import numpy as np
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import Answer, available, larmorx, official
+from larmorx_validation.parity.freesurfer_lines import CRASHES, capped
 from larmorx_validation.parity.harness import (
     SKIPPED,
     Case,
@@ -253,7 +254,8 @@ def runs(line: str, where: Path) -> tuple[tuple[Answer, dict[str, bytes]], ...]:
     notices = []
     for who in ("freesurfer", "reproduce", "fix"):
         if who == "freesurfer":
-            code, *texts = official("mri_info", words, where, env)
+            with capped():
+                code, *texts = official("mri_info", words, where, env)
         else:
             (code, *texts), said = larmorx("mri_info", words, where, env, who)
             notices.append(said)
@@ -281,6 +283,8 @@ def first_difference(mine, theirs) -> str:
 def compare(line: str, where: Path) -> tuple[str, str]:
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared."""
     theirs, same, default, said, named = runs(line, where)
+    if theirs[0][0] < 0 and -theirs[0][0] not in CRASHES:
+        return f"FreeSurfer was stopped by signal {-theirs[0][0]}: no answer to compare", ""
     if theirs[0][0] < 0:
         return "", "FreeSurfer crashes"
     if same != theirs and (memory := [n.split()[3] for n in said if MEMORY.search(n)]):

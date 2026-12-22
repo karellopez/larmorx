@@ -26,6 +26,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from larmorx_validation import address_space
 from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official
 
 #: Notices that change only the byte 0 of an error line.
@@ -130,12 +131,37 @@ def run(program: str, line: str, at: Folder, mask: Callable[[str], str] = str) -
     out, notices = [], []
     for who in ("freesurfer", "reproduce", "fix"):
         if who == "freesurfer":
-            code, *texts = official(program, words, at.where, env)
+            with capped():
+                code, *texts = official(program, words, at.where, env)
         else:
             (code, *texts), said = larmorx(program, words, at.where, env, who)
             notices.append(said)
         out.append(((code, *map(mask, texts)), at.written()))
     return Runs(*out, *notices)
+
+
+#: The address space of one run of a FreeSurfer program: far above what the suites' largest call needs
+#: (0.6 GiB, a head of floats), far below the memory box of a suite. A run that asks for more is
+#: refused by the system at once; without a cap it could fill the box, and the kernel then kills it.
+CAP = "4G"
+#: The signals a program's own fault raises: illegal instruction, abort, bus error, division by 0,
+#: segmentation fault. SIGKILL is none of them: the memory box's end of a run, no answer of FreeSurfer's.
+CRASHES = (4, 6, 7, 8, 11)
+
+
+@contextlib.contextmanager
+def capped() -> Iterator[None]:
+    """The programs started here get :data:`CAP` of address space each (their runs are never stored in
+    the oracle-output cache: ``official``'s policy)."""
+    before = os.environ.get(address_space.ENV)
+    os.environ[address_space.ENV] = CAP
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ[address_space.ENV]
+        else:
+            os.environ[address_space.ENV] = before
 
 
 def ids(notices: Iterable[str]) -> list[str]:
@@ -171,6 +197,8 @@ def compare(
         return "", m.group()
     code = r.theirs[0][0]
     reproduced, corrected = ids(r.said), [d for d in ids(r.named) if d not in NO_CHANGE]
+    if code is not None and code < 0 and -code not in CRASHES:
+        return f"FreeSurfer was stopped by signal {-code}: no answer to compare", ""
     if code is None or code < 0:
         named = corrected and r.default[0][0] != 0
         if code is None:

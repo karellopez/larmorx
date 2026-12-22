@@ -252,9 +252,16 @@ LINES: dict[str, tuple[str, list[str]]] = {
 RANDOM = {"smoke": (150, 1), "standard": (3000, 2)}
 
 
+#: Files left to the chosen lines. FreeSurfer never ends on ``itk-nan.txt``. ``none.lta`` and
+#: ``damaged.lta`` hold no transform: with ``--trg`` and without ``--src`` FreeSurfer takes a matrix's
+#: size from memory it does not own and asks for 7.9 GiB (measured 2026-12-22), so its answer depends
+#: on the machine's memory, not on the file. The chosen lines give both volumes or none.
+NOT_DRAWN = ("itk-nan.txt", "none.lta", "damaged.lta")
+
+
 def draw(rng: np.random.Generator) -> str:
     """A line: an input, its volumes, options of the geometry, switches, one to three outputs."""
-    names = [n for n in transforms() if n != "itk-nan.txt"]  # (FreeSurfer never ends on it)
+    names = [n for n in transforms() if n not in NOT_DRAWN]
     usual = {"--inlta": [n for n in names if n.endswith((".lta", ".xfm"))], "--infsl": ["shift.mat", "turn.fslmat"], "--inmni": ["plain.xfm", "inv.xfm", "other"],
              "--inreg": ["good.dat", "tk.dat", "reg.txt"], "--inniftyreg": [n for n in names if n.startswith("nr")], "--inniftyreg2d": ["nr2.txt", "nr.txt"],
              "--initk": [n for n in names if n.startswith("itk")], "--invox": [n for n in names if n.startswith("vox") and n.endswith("txt")]}  # fmt: skip

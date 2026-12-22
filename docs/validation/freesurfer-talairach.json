@@ -1,0 +1,651 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "d0404733b106",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "nibabel": "5.4.2",
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: a FREESURFER_HOME of links: the key does not hold its files": 2,
+   "not in the cache yet": 12
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 14,
+  "saved_seconds": 2886.4,
+  "served": 205
+ },
+ "reference": "FreeSurfer 8.2.0's talairach_avi, on the same input (oracle cache)",
+ "results": [
+  {
+   "case": "head-ds000005-sub-01",
+   "category": "head",
+   "checks_passed": 60,
+   "checks_total": 60,
+   "failed_checks": [],
+   "measured": {
+    "m1: follows the head's move, largest (mm)": 0.000162,
+    "m2: follows the head's move, largest (mm)": 0.000111,
+    "m3: follows the head's move, largest (mm)": 0.000128,
+    "m4: follows the head's move, largest (mm)": 0.00011,
+    "m5: follows the head's move, largest (mm)": 0.000121,
+    "m6: follows the head's move, largest (mm)": 8.69e-05,
+    "p1: 95th percentile (mm)": 0.00953,
+    "p1: eTIV (relative)": 9.3e-06,
+    "p2: 95th percentile (mm)": 0.0139,
+    "p2: eTIV (relative)": 7.77e-05,
+    "p3: 95th percentile (mm)": 0.0105,
+    "p3: eTIV (relative)": 1.67e-05,
+    "p4: 95th percentile (mm)": 0.0313,
+    "p4: eTIV (relative)": 1.81e-06,
+    "p5: 95th percentile (mm)": 0.0169,
+    "p5: eTIV (relative)": 0.000125,
+    "p6: 95th percentile (mm)": 0.0138,
+    "p6: eTIV (relative)": 2.04e-05,
+    "recorded: 95th percentile (mm)": 0.0178,
+    "recorded: eTIV (relative)": 3.55e-05,
+    "the seven runs: 95th percentile (mm)": 0.0162,
+    "the seven runs: eTIV (relative)": 4.09e-05,
+    "the seven runs: mean displacement (mm)": 0.00852
+   },
+   "reason": "",
+   "reported": {
+    "largest displacement of a run (mm)": 0.0401,
+    "recon-all's QA: eta": 1.0000000000065512e-05,
+    "recon-all's QA: the twelve curvatures, largest difference": 1.0
+   },
+   "seconds": 32.925,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000228-sub-pixar008",
+   "category": "head",
+   "checks_passed": 60,
+   "checks_total": 60,
+   "failed_checks": [],
+   "measured": {
+    "m1: follows the head's move, largest (mm)": 6.59e-05,
+    "m2: follows the head's move, largest (mm)": 8.26e-05,
+    "m3: follows the head's move, largest (mm)": 0.000149,
+    "m4: follows the head's move, largest (mm)": 7.15e-05,
+    "m5: follows the head's move, largest (mm)": 8.09e-05,
+    "m6: follows the head's move, largest (mm)": 0.000123,
+    "p1: 95th percentile (mm)": 0.00702,
+    "p1: eTIV (relative)": 5.44e-05,
+    "p2: 95th percentile (mm)": 0.014,
+    "p2: eTIV (relative)": 0.000111,
+    "p3: 95th percentile (mm)": 0.0168,
+    "p3: eTIV (relative)": 3.13e-05,
+    "p4: 95th percentile (mm)": 0.0184,
+    "p4: eTIV (relative)": 8.39e-05,
+    "p5: 95th percentile (mm)": 0.0104,
+    "p5: eTIV (relative)": 5.55e-05,
+    "p6: 95th percentile (mm)": 0.0131,
+    "p6: eTIV (relative)": 4.94e-05,
+    "recorded: 95th percentile (mm)": 0.0121,
+    "recorded: eTIV (relative)": 0.000135,
+    "the seven runs: 95th percentile (mm)": 0.0131,
+    "the seven runs: eTIV (relative)": 7.44e-05,
+    "the seven runs: mean displacement (mm)": 0.00681
+   },
+   "reason": "",
+   "reported": {
+    "largest displacement of a run (mm)": 0.0246,
+    "recon-all's QA: eta": 9.99999999995449e-06,
+    "recon-all's QA: the twelve curvatures, largest difference": 1.0
+   },
+   "seconds": 28.114,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds002422-sub-02",
+   "category": "head",
+   "checks_passed": 60,
+   "checks_total": 60,
+   "failed_checks": [],
+   "measured": {
+    "m1: follows the head's move, largest (mm)": 6.9e-05,
+    "m2: follows the head's move, largest (mm)": 0.000122,
+    "m3: follows the head's move, largest (mm)": 5.5e-05,
+    "m4: follows the head's move, largest (mm)": 0.000148,
+    "m5: follows the head's move, largest (mm)": 7.9e-05,
+    "m6: follows the head's move, largest (mm)": 5.33e-05,
+    "p1: 95th percentile (mm)": 0.00535,
+    "p1: eTIV (relative)": 1.37e-05,
+    "p2: 95th percentile (mm)": 0.0115,
+    "p2: eTIV (relative)": 4.16e-05,
+    "p3: 95th percentile (mm)": 0.0105,
+    "p3: eTIV (relative)": 6.47e-06,
+    "p4: 95th percentile (mm)": 0.011,
+    "p4: eTIV (relative)": 0.000125,
+    "p5: 95th percentile (mm)": 0.00706,
+    "p5: eTIV (relative)": 3.07e-05,
+    "p6: 95th percentile (mm)": 0.0103,
+    "p6: eTIV (relative)": 1.38e-05,
+    "recorded: 95th percentile (mm)": 0.00896,
+    "recorded: eTIV (relative)": 8.51e-05,
+    "the seven runs: 95th percentile (mm)": 0.00923,
+    "the seven runs: eTIV (relative)": 4.52e-05,
+    "the seven runs: mean displacement (mm)": 0.00554
+   },
+   "reason": "",
+   "reported": {
+    "largest displacement of a run (mm)": 0.0151,
+    "recon-all's QA: eta": 1.0000000000065512e-05,
+    "recon-all's QA: the twelve curvatures, largest difference": 1.0
+   },
+   "seconds": 28.824,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds004173-sub-603309",
+   "category": "head",
+   "checks_passed": 60,
+   "checks_total": 60,
+   "failed_checks": [],
+   "measured": {
+    "m1: follows the head's move, largest (mm)": 8.18e-05,
+    "m2: follows the head's move, largest (mm)": 6.03e-05,
+    "m3: follows the head's move, largest (mm)": 7.16e-05,
+    "m4: follows the head's move, largest (mm)": 0.00011,
+    "m5: follows the head's move, largest (mm)": 4.72e-05,
+    "m6: follows the head's move, largest (mm)": 0.000103,
+    "p1: 95th percentile (mm)": 0.0123,
+    "p1: eTIV (relative)": 7.53e-06,
+    "p2: 95th percentile (mm)": 0.013,
+    "p2: eTIV (relative)": 8.45e-05,
+    "p3: 95th percentile (mm)": 0.00954,
+    "p3: eTIV (relative)": 1.35e-05,
+    "p4: 95th percentile (mm)": 0.0119,
+    "p4: eTIV (relative)": 2.04e-05,
+    "p5: 95th percentile (mm)": 0.00782,
+    "p5: eTIV (relative)": 5.22e-05,
+    "p6: 95th percentile (mm)": 0.0109,
+    "p6: eTIV (relative)": 3.8e-05,
+    "recorded: 95th percentile (mm)": 0.0091,
+    "recorded: eTIV (relative)": 6.16e-06,
+    "the seven runs: 95th percentile (mm)": 0.0107,
+    "the seven runs: eTIV (relative)": 3.18e-05,
+    "the seven runs: mean displacement (mm)": 0.0059
+   },
+   "reason": "",
+   "reported": {
+    "largest displacement of a run (mm)": 0.017,
+    "recon-all's QA: eta": 0.0,
+    "recon-all's QA: the twelve curvatures, largest difference": 0.0
+   },
+   "seconds": 26.241,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005003-sub-RS001",
+   "category": "head",
+   "checks_passed": 60,
+   "checks_total": 60,
+   "failed_checks": [],
+   "measured": {
+    "m1: follows the head's move, largest (mm)": 8.04e-05,
+    "m2: follows the head's move, largest (mm)": 6.7e-05,
+    "m3: follows the head's move, largest (mm)": 9.01e-05,
+    "m4: follows the head's move, largest (mm)": 8.35e-05,
+    "m5: follows the head's move, largest (mm)": 7.97e-05,
+    "m6: follows the head's move, largest (mm)": 8.24e-05,
+    "p1: 95th percentile (mm)": 0.0107,
+    "p1: eTIV (relative)": 8.05e-05,
+    "p2: 95th percentile (mm)": 0.00314,
+    "p2: eTIV (relative)": 5.01e-05,
+    "p3: 95th percentile (mm)": 0.00676,
+    "p3: eTIV (relative)": 3.71e-05,
+    "p4: 95th percentile (mm)": 0.0089,
+    "p4: eTIV (relative)": 5.14e-05,
+    "p5: 95th percentile (mm)": 0.0126,
+    "p5: eTIV (relative)": 0.0001,
+    "p6: 95th percentile (mm)": 0.00429,
+    "p6: eTIV (relative)": 7.23e-06,
+    "recorded: 95th percentile (mm)": 0.0101,
+    "recorded: eTIV (relative)": 4.94e-05,
+    "the seven runs: 95th percentile (mm)": 0.00808,
+    "the seven runs: eTIV (relative)": 5.37e-05,
+    "the seven runs: mean displacement (mm)": 0.00433
+   },
+   "reason": "",
+   "reported": {
+    "largest displacement of a run (mm)": 0.0168,
+    "recon-all's QA: eta": 0.0,
+    "recon-all's QA: the twelve curvatures, largest difference": 0.0
+   },
+   "seconds": 27.952,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005454-sub-16",
+   "category": "head",
+   "checks_passed": 60,
+   "checks_total": 60,
+   "failed_checks": [],
+   "measured": {
+    "m1: follows the head's move, largest (mm)": 0.000145,
+    "m2: follows the head's move, largest (mm)": 0.000142,
+    "m3: follows the head's move, largest (mm)": 0.00017,
+    "m4: follows the head's move, largest (mm)": 0.000183,
+    "m5: follows the head's move, largest (mm)": 0.000138,
+    "m6: follows the head's move, largest (mm)": 0.000119,
+    "p1: 95th percentile (mm)": 0.0151,
+    "p1: eTIV (relative)": 3.9e-05,
+    "p2: 95th percentile (mm)": 0.0174,
+    "p2: eTIV (relative)": 9.18e-05,
+    "p3: 95th percentile (mm)": 0.00969,
+    "p3: eTIV (relative)": 7.81e-06,
+    "p4: 95th percentile (mm)": 0.0139,
+    "p4: eTIV (relative)": 1.42e-05,
+    "p5: 95th percentile (mm)": 0.00877,
+    "p5: eTIV (relative)": 3.88e-05,
+    "p6: 95th percentile (mm)": 0.0117,
+    "p6: eTIV (relative)": 4.32e-05,
+    "recorded: 95th percentile (mm)": 0.0158,
+    "recorded: eTIV (relative)": 6.79e-05,
+    "the seven runs: 95th percentile (mm)": 0.0132,
+    "the seven runs: eTIV (relative)": 4.32e-05,
+    "the seven runs: mean displacement (mm)": 0.00676
+   },
+   "reason": "",
+   "reported": {
+    "largest displacement of a run (mm)": 0.02,
+    "recon-all's QA: eta": 0.0,
+    "recon-all's QA: the twelve curvatures, largest difference": 1.0
+   },
+   "seconds": 27.002,
+   "status": "pass"
+  },
+  {
+   "case": "missing_input",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: input volume absent.mgz does not exist",
+   "seconds": 0.181,
+   "status": "both-error"
+  },
+  {
+   "case": "no_xfm",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: must specify an output transform file",
+   "seconds": 0.217,
+   "status": "both-error"
+  },
+  {
+   "case": "no_input",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: must specify an input volume",
+   "seconds": 0.16,
+   "status": "both-error"
+  },
+  {
+   "case": "unknown_option",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: flag --frobnicate not recognized",
+   "seconds": 0.14,
+   "status": "both-error"
+  },
+  {
+   "case": "version",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.147,
+   "status": "pass"
+  },
+  {
+   "case": "not_an_image",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-1731: the reason on standard output too",
+   "seconds": 0.136,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "log_option",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.602,
+   "status": "pass"
+  },
+  {
+   "case": "atlas_711_2B",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.056,
+   "status": "pass"
+  },
+  {
+   "case": "xfm_elsewhere",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.602,
+   "status": "pass"
+  },
+  {
+   "case": "zeros",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-1732: no intermediate files in the current folder",
+   "seconds": 0.858,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "float32",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.435,
+   "status": "pass"
+  },
+  {
+   "case": "float32_scaled",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.414,
+   "status": "pass"
+  },
+  {
+   "case": "short",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.172,
+   "status": "pass"
+  },
+  {
+   "case": "two_frames",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.401,
+   "status": "pass"
+  },
+  {
+   "case": "ras_order",
+   "category": "command",
+   "checks_passed": 7,
+   "checks_total": 7,
+   "failed_checks": [],
+   "measured": {
+    "corrected (FS-1730): the conformed head's transform, largest (mm)": 8.54e-06,
+    "reproduced: 95th percentile (mm)": 0.00959,
+    "reproduced: FreeSurfer's mirrored transform, mean (mm)": 0.00564
+   },
+   "reason": "FS-1730: the conformed order, not a mirrored transform",
+   "seconds": 5.17,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "voxels_2mm",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.192,
+   "status": "pass"
+  },
+  {
+   "case": "cropped_256x256x200",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.67,
+   "status": "pass"
+  },
+  {
+   "case": "shifted_30mm",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.818,
+   "status": "pass"
+  },
+  {
+   "case": "rotated_15deg",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.613,
+   "status": "pass"
+  },
+  {
+   "case": "small_32",
+   "category": "command",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "FS-1733, FS-1730: random bytes in RAS order; every transform is meaningless",
+   "seconds": 1.096,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "i_no_value",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: flag --i requires one argument",
+   "seconds": 0.215,
+   "status": "both-error"
+  },
+  {
+   "case": "xfm_no_value",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: flag --xfm requires one argument",
+   "seconds": 0.208,
+   "status": "both-error"
+  },
+  {
+   "case": "atlas_no_value",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: flag --atlas requires one argument",
+   "seconds": 0.152,
+   "status": "both-error"
+  },
+  {
+   "case": "log_no_value",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: flag --log requires one argument",
+   "seconds": 0.203,
+   "status": "both-error"
+  },
+  {
+   "case": "unknown_before_input",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "ERROR: flag --frobnicate not recognized",
+   "seconds": 0.142,
+   "status": "both-error"
+  },
+  {
+   "case": "atlas_missing",
+   "category": "command",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "which file is missing, before FreeSurfer's line; FS-1732: no intermediate files in the current folder",
+   "seconds": 0.285,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "crop-248x248x248",
+   "category": "grid",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "95th percentile (mm)": 0.0142,
+    "mean displacement (mm)": 0.00751
+   },
+   "reason": "",
+   "seconds": 2.471,
+   "status": "pass"
+  },
+  {
+   "case": "crop-247x248x248",
+   "category": "grid",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "95th percentile (mm)": 0.00643,
+    "mean displacement (mm)": 0.00405
+   },
+   "reason": "",
+   "seconds": 2.246,
+   "status": "pass"
+  },
+  {
+   "case": "crop-248x247x248",
+   "category": "grid",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "95th percentile (mm)": 0.0063,
+    "mean displacement (mm)": 0.00393
+   },
+   "reason": "",
+   "seconds": 2.309,
+   "status": "pass"
+  },
+  {
+   "case": "crop-248x248x247",
+   "category": "grid",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "95th percentile (mm)": 0.00913,
+    "mean displacement (mm)": 0.00539
+   },
+   "reason": "",
+   "seconds": 2.078,
+   "status": "pass"
+  },
+  {
+   "case": "crop-247x247x247",
+   "category": "grid",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "95th percentile (mm)": 0.014,
+    "mean displacement (mm)": 0.00711
+   },
+   "reason": "",
+   "seconds": 1.713,
+   "status": "pass"
+  },
+  {
+   "case": "atlas-32-8mm",
+   "category": "grid",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "measured": {
+    "fix: largest (mm)": 0.163,
+    "fix: mean displacement (mm)": 0.0623,
+    "reproduce: largest (mm)": 0.0188,
+    "reproduce: mean displacement (mm)": 0.00716
+   },
+   "reason": "",
+   "seconds": 8.177,
+   "status": "pass"
+  },
+  {
+   "case": "atlas-32-8mm-standard-mask",
+   "category": "grid",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "ERROR: mpr2mni305 failed, see fix/talairach_avi.log",
+   "seconds": 2.548,
+   "status": "both-error"
+  },
+  {
+   "case": "threads",
+   "category": "threads",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 2.606,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-talairach",
+ "summary": {
+  "both-error": 10,
+  "expected-divergence": 5,
+  "fail": 0,
+  "pass": 25,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

@@ -32,8 +32,15 @@ through as a clean-room reader: each returned error's code, `Gerror` otherwise u
 `ImageCopy` does not copy, the byte conversion in words). **Part 9 (§65-74, fs.labels' text colour tables) by its
 relay 37 (2026-12-20)**, the same way (§74's plan on the same probe, rebuilt with part 9's commands; parts 1 to 8's
 hashes checked on the rebuilt probe, six moved on memory lines only; §65 to §73 read through as a clean-room reader
-against the probe's lines: the head schemas' `schema` line, the rest as written). Each part says which of its
-functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65: none). Only the
+against the probe's lines: the head schemas' `schema` line, the rest as written). **Part 10 (§75-82, fs.labels'
+registration files' rest, labels, control points, annotation tables, point sets) by its relay 38 (2026-12-22)**, the
+same way (§82's plan on the same probe, rebuilt with part 10's commands; §77's transform that does not read and the
+label's other fields, §79's floats stated). **Part 11 (§84-86: volumes written by `MRIwrite` and `MRIwriteType`,
+point-set files read) by its relay 39 (2026-12-22)**, the same way (§86's plan on the same probe, rebuilt with part
+11's commands; §84 and §85 read through as a clean-room reader: the names of several volumes, each refusal's `errno`
+and status, the b-values beside a written volume, the JSON reading's order and exceptions; §83's GIFTI reader and
+§84's GIFTI writer are fs.surfio's, made ready with its GIFTI sections). Each part says which of its
+functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84: none). Only the
 parts so marked are ready: the others are the replica author's text and still name the replica's closed probes; they
 are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, the text
 colour tables, the registration files' rest, labels, control points, annotation tables, point sets) belong to a module
@@ -3672,71 +3679,232 @@ FS-431 or FS-11 are counted, not compared. Measured (2026-11-13): seed 13, 2,678
 `reproduce` identical on 2,594, 0 different (84 counted); seed 7, 8,034: identical on 7,783, 0
 different (251 counted); `fix` differs only where a defect is noted (FS-01, FS-12, FS-425).
 
-## 83. Reading GIFTI files as volumes (part 11, `MRIread`'s GIFTI branch)
+## 83. Reading GIFTI files as volumes (`MRIread`'s GIFTI branch)
 
-A name whose format is GIFTI (`.gii` in any case, or `@gii`) is read by the GIFTI volume reader
-(§107-111 of `specs/freesurfer-surfio.md`: one column per vertex, one frame per data array of the
-first intent found), then as any volume (§§ on `mri_read`): the volume's name is the name as given,
-its cached matrices recomputed, a frame list (`#n`, `#a:b`) applied. A file that does not open leaves
-`errno` at the open's error (2 for a missing file); a file that opens leaves `errno` as the version
-check's two `sscanf("%f")` of the file's version and of `1.0` leave it.
+A name whose format is GIFTI (§26's 27: `.gii` in any case) is read by fs.surfio's GIFTI reader as a
+volume (`specs/freesurfer-surfio.md` §110.1, with §107's reading of the file: one column per vertex, one
+frame per data array of the first intent found), then as any volume (§42: the volume's name is the name
+as given, a frame list `#n`, `#a:b` applied). A file that does not open leaves `errno` at the open's error
+(2 for a missing file); a file that opens leaves `errno` as the version check's two `sscanf("%f")` of the
+file's version and of `1.0` leave it. **Not in part 11's validation**: this reader, and the GIFTI writer of
+§84, are made ready for a clean room with fs.surfio's GIFTI sections (§107 to §110 there), with their own open
+probe lines; part 11's lines never read or write a GIFTI file (the writer records the user's name and the
+time).
 
 ## 84. Writing volumes (`MRIwrite`, `MRIwriteType`)
 
-`MRIwrite(mri, name, several, intent)`: the format from the name (`mri_identify`; none:
-`unknown file type for file (<name>)`, `ERROR_BADPARM`, nothing written). With one volume (or a list
-of at most one) the volume is written by `MRIwriteType`. With several, each volume of the list is
-written in that format under its own name: the stem and the extension are cut at the last dot before
-the first `.gz` (which stays with the extension; no dot: the whole name is the stem and the extension
-is the text `(null)`), and the name is `<stem><suffix>.<extension>`, the suffix the volume's own name
-suffix (set by the readers of multi-echo series) or `_<n>` (its place, from 0) when it has none;
-FS-432: names of 1,024 bytes or more (FreeSurfer overflows its buffer; larmorx writes the whole
-name, noted). The status is the last volume's.
+Neither function runs on threads. Both report failures as C-style errors (`specs/freesurfer-core.md` §2:
+`error: <strerror(errno)>` first when `errno` is not 0, then `error: <message>` + NUL + newline on standard
+error, `Gerror` set to the code) and return a status; the two that end the program are said.
 
-`MRIwriteType(mri, name, type, intent)`: for every type but COR, a name that is an existing folder
-is refused: `MRIwriteType(): <name> is an existing directory. (type=<t>)` and, on a second line
-indented 16 spaces, `A filename should be specified instead.` (`ERROR_BADFILE`). An image file needs
-a depth of 1 (`MRIwriteType(<name>): image files cannnot have depth > 1`, the program ends with
-`ERROR_BADPARM`); a GCA or ITK morph three frames (`MRIwriteType: gcam - input mri must have 3 frames,
-not <n>`, `MRIwriteType: itk warp - input mri must have 3 frames, not <n>`, status -1). Refused with
-`MRIwriteType(): writing of <format> file type not supported` (`ERROR_BADPARM`): GENESIS, GE LX,
-SIEMENS, SDT, OTL, RAW, SIGNA, DICOM, SIEMENS DICOM, BRUKER, XIMG; any other unknown type: `MRIwriteType():
-code inconsistency (file type recognized but not caught)`. GIFTI: §110 of
-`specs/freesurfer-surfio.md` (`mriWriteGifti`); `errno` is 0 after it (the user-name lookup) unless
-the file does not open (its error). After a writer that succeeds, a volume with b-values writes them
-beside it: `Saving bvals and bvecs` on standard output, `<stem>.bvals` and
-`<stem>.<scanner|voxel|unknown>_space.bvecs` (§ on `DTIwriteBValues`/`DTIwriteBVectors`), the stem the
-name without its volume extension (`IDstemFromName`; none: nothing more written). Not ported yet in
-larmorx (a message, status -1): COR, MINC, image, `.bhdr`, bshort, bfloat, BRIK, GCA and ITK morphs,
-GDF, NRRD. ANALYZE (2) and ANALYZE 4D (16): §102. MGH and MGZ: §90 (`mghWrite(mri, name, -1, intent)`); NIfTI (`.nii`,
-`.nii.gz`): §93 (`niiWrite(mri, name, intent)`); NIfTI-1 pairs (the type `NIFTI1_FILE`, 20): §95
-(`nifti1Write(mri, name)`). Before any writer but COR, the name is looked up (`stat`): a name that does
-not exist sets `errno` to `ENOENT` (2), so a writer's error message is then preceded by `error: No
-such file or directory`, and `errno` is 2 after a write that succeeds (a name that exists keeps
-`errno`). A new `.img` name identifies as ANALYZE 4D (§102's `analyzeWrite4D`), so `MRIwrite` reaches
-§95 only for a name whose `.hdr` already holds a NIfTI-1 header; programs ask for the type
-(`mri_convert --out_type nifti1`).
+**`MRIwrite(mri, name, several, intent)`**. FreeSurfer first runs its licence check (a program without a
+licence stops there; LARMORX makes none, core §19). Then the format from the name (§27's `mri_identify`,
+with its messages: a gzip name that is neither MGH nor NIfTI prints its two `INFO:` lines on standard
+output). No format (-1): `errno` set to 0, the error `unknown file type for file (<name>)` (code
+`ERROR_BADPARM`, -4), status -4, nothing written. Otherwise:
+- `several` absent, or a list of at most one volume: `MRIwriteType(mri, name, <format>, intent)` (the
+  `mri` argument, even when the list's one volume is another); its status.
+- A list of two volumes or more: each volume of the list in order (the `mri` argument is not written unless
+  it is in the list) by `MRIwriteType(<volume>, <its name>, <format>, intent)`, the format the one found
+  for `name`; every volume is written whatever the earlier ones gave, and the status is the last one's (a
+  call that ends the program ends it at that volume). The names: the **stem** and the **extension** come
+  from `name` as follows. Find the first `.gz` in `name` (case-sensitive, anywhere, folders included); the
+  extension starts after the last dot before that place (before the end when there is no `.gz`) and runs
+  to the end of the name (so a `.gz` and anything after it stay with the extension); the stem is what
+  comes before that dot. When there is no dot before that place, the stem is the whole name and the
+  extension is the text `(null)`. Each volume's name is `<stem><suffix>.<extension>`, where the suffix is
+  the volume's file-name suffix when it has one (an empty one included) and `_<n>` (its place in the list,
+  from 0) when it has none. Volumes carry a file-name suffix only when the multi-echo reader made them
+  (each echo's volume gets one); a volume made otherwise has none (FreeSurfer then decides from memory it
+  never wrote, FS-1487: no program writes several such volumes; LARMORX gives them none). Examples
+  (**(observed)**, part 11's probe): `w/a.ima` gives `w/a_0.ima`, `w/a_1.ima`; `w/a.ima.gz` gives
+  `w/a_0.ima.gz`; `w/a.gz.x.ima` gives `w/a.gz.x.ima_0.(null)`; `w/q.gz/a.ima` gives
+  `w/q.gz/a.ima_1.(null)` for the second volume; a volume whose suffix is empty gives `w/a.ima`. FS-432: a
+  name of 1,024 bytes or more (FreeSurfer builds it in a buffer of 1,024 bytes and writes past it: the
+  official build ends by an abort, signal 6, after that volume's write); LARMORX uses the whole name, noted,
+  in both modes.
+
+A name's frame list or file type (`#...`, `@...`) only changes the format found (§27 reduces the name
+first); each writer gets the name as given (for example `w/a.ima#3` is refused as Siemens; `w/a.mgh#2`
+reaches §90's writer, which refuses its extension).
+
+**`MRIwriteType(mri, name, type, intent)`**, in this order:
+1. Type 0 (COR): §104's `corWrite(mri, name)`, nothing else of steps 2 and 3 (a folder is what it
+   writes into).
+2. Every other type: the name looked up (`stat`). When that fails, `errno` keeps the lookup's error (2 for
+   a name that does not exist, 20 when a folder of the path is a file, 36 for a name of 4,096 bytes or more
+   or a component of 256 bytes or more, ...), so a later error message of a writer or of steps 3's refusals
+   that keep `errno` starts with that error's line, and `errno` stays so after a write that succeeds (a name
+   that exists leaves `errno` as it was). When the name is an existing folder: `errno` set to 0, the error
+   `MRIwriteType(): <name> is an existing directory. (type=<type>)` + newline + 16 blanks + `A filename
+   should be specified instead.` (code `ERROR_BADFILE`, -5), status -5, nothing written.
+3. By type:
+   - MINC (1): §130's `mincWrite`. ANALYZE (2): §102's `analyzeWrite`; ANALYZE 4D (16):
+     `analyzeWrite4D`. MGH (3): §90's `mghWrite(mri, name, -1, intent)`. BRIK (7): §118's `afniWrite`.
+     bshort (8) and bfloat (9): §105's `bvolumeWrite` as `short` and as `float`; bhdr (23): §105's,
+     `<stem>_000.bshort` for a `short` volume, `<stem>_000.bfloat` for any other (the stem as §105's bhdr
+     stem). GDF (12): §107's `gdfWrite`. NIfTI-1 pair (20): §95's `nifti1Write`. NIfTI (24): §93's
+     `niiWrite(mri, name, intent)`. NRRD (26): §119's writer (a refusal). GIFTI (27): fs.surfio's
+     `mriWriteGifti` (§83). The status is the writer's.
+   - Image (21): a volume of depth other than 1 ends the program: `MRIwriteType(<name>): image files
+     cannnot have depth > 1` + newline (the message's own), as a C-style fatal error with code
+     `ERROR_BADPARM` (status 252; `errno` not reset, so a new name's message is preceded by `error: No such
+     file or directory`). Depth 1: §123's image writer; the status is 0 whatever it gave.
+   - GCA morph (29): a volume of other than 3 frames: the error `MRIwriteType: gcam - input mri must have 3
+     frames, not <frames>` (`Gerror` `ERROR_UNSUPPORTED`, -3; `errno` not reset), status -1, nothing
+     written. Three frames: §145's GCA-morph writer; the status is 0 whatever it gave. ITK morph (31): the
+     same check with `MRIwriteType: itk warp - input mri must have 3 frames, not <frames>`; three frames:
+     §124's `itkMorphWrite`, its status.
+   - Refused, with `errno` set to 0, the error `MRIwriteType(): writing of <format> file type not
+     supported` (code `ERROR_BADPARM`, status -4), nothing written, the format word: Genesis (4) `GENESIS`,
+     GE LX (5) `GE LX`, Siemens (6) `SIEMENS`, Varian SDT (10) `SDT`, outline (11) `OTL`, raw (13) `RAW`,
+     Signa (14) `SIGNA`, DICOM (15) `DICOM`, Siemens DICOM (17) `SIEMENS DICOM`, Bruker (18) `BRUKER`, XIMG
+     (19) `XIMG`.
+   - Every other type (GCA 22, curvature 25, VTK 28, autoencoder 30, label 32, annotation 33, `.npy` 34,
+     ASCII 35, and any number outside 0 to 35, -1 included): `errno` set to 0, the error `MRIwriteType():
+     code inconsistency (file type recognized but not caught)` (`ERROR_BADPARM`), status -4.
+4. After a status of 0, a volume with b-values writes them beside the file: the stem of `name` (§29's
+   `IDstemFromName`; none: nothing more), `Saving bvals and bvecs` + newline on standard output, the
+   b-values into `<stem>.bvals` and the gradients into `<stem>.scanner_space.bvecs` (gradient space 1),
+   `<stem>.voxel_space.bvecs` (2) or `<stem>.unknown_space.bvecs` (any other), by §23's writers (their
+   own failures change nothing); the status stays 0.
+
+A new `.img` name identifies as ANALYZE 4D (§102's `analyzeWrite4D`), so `MRIwrite` reaches §95 only for a
+name whose `.hdr` already holds a NIfTI-1 header; programs ask for the type (`mri_convert --out_type
+nifti1`).
 
 ## 85. Reading point sets (`loadfsPointSet`)
 
-The JSON file (§81's `save` form) read whole (a file that does not open reads as empty): `vox2ras`
-must be a string (missing: null, an error), `points` is visited as nlohmann visits a value (an array's
-elements, an object's values in key order, nothing for null or a missing key, any other value once);
-each point must be an object (or null) whose `coordinates` is an object (or null); of each point
-`legacy_stat`, then the coordinates' `z`, `y` and `x` are read, in that order, as numbers (integers or
-floats; null, booleans, strings, arrays and objects are errors); the point is added with index and
-count 0. FS-433: a text that is not JSON (nlohmann's `parse_error` texts, `[json.exception.parse_error.101]
-parse error at <n>: ...`), a value of another type (`[json.exception.type_error.302] type must be number,
-but is <type>`, `... type must be string, but is <type>`, `[json.exception.type_error.305] cannot use
-operator[] with a string argument with <type>`) or a folder (`basic_filebuf::underflow error reading the
-file: Is a directory`) ends FreeSurfer with `terminate called after throwing an instance of
-'nlohmann::detail::<kind>'` (`'std::__ios_failure'` for the folder), `  what():  <text>` and an abort;
-by default larmorx prints `error: loadfsPointSet(<file>): <text>` and ends with status 1, `reproduce`
-the abort's lines and status 134.
+`loadfsPointSet(file)` reads the file as a C++ input stream and takes one JSON value from it as
+nlohmann/json 3.2.0's `operator>>` does (the main package's `larmorx_core::json::parse` in its not-strict
+form: a UTF-8 byte-order mark at the start is skipped, anything after the value is left unread; numbers,
+strings and their errors as that module gives them), with FreeSurfer's wording of `type_error.305` for a key
+(`cannot use operator[] with a string argument with <type>`). A file that does not open (missing, not
+readable, an empty name, a path through a file) reads as an empty stream. Then, on the value `j`, in this
+order (every step that changes `j` or a point changes only the copy being read):
+1. `j["vox2ras"]`: on an object the member (a missing one is added as null), on null `j` becomes an object
+   holding `vox2ras: null`; any other type is `type_error.305`. The value must be a string (it becomes the
+   point set's space name); anything else is `[json.exception.type_error.302] type must be string, but is
+   <type>`.
+2. `j["points"]` (the same rule; `j` is an object by now): its value is visited as nlohmann visits a value:
+   an array's elements in order, an object's values in its keys' bytewise order (a key read twice keeps
+   its last value), nothing for null, and any other value (a number, a string, a boolean) once, as itself.
+3. Each visited value `p` (a copy): `p["coordinates"]` taken first (the same rule: on null `p` becomes an
+   object, on another type than object or null `type_error.305`); call it `c`. Then, in this order: `p`'s
+   `legacy_stat`, then `c`'s `z`, `y` and `x` (each by the same rule, `c` becoming an object when it is
+   null, `type_error.305` when it is of another type), each converted to a `double` as it is taken: an
+   integer or a float gives its value (a signed or unsigned 64-bit integer as C++ converts it); null, a
+   boolean, a string, an array or an object is `[json.exception.type_error.302] type must be number, but
+   is <type>`.
+4. The point is added: `x`, `y`, `z`, the value `legacy_stat`, index and count 0, no label name.
+The point set's flags stay 1 and 1; `errno` is left as it was (**(observed)**: 0). The type names are
+nlohmann's: `null`, `boolean`, `number`, `string`, `array`, `object`.
 
-## 86. Validation plan (part 11)
+FS-433: every exception ends FreeSurfer: a text that is not JSON (`[json.exception.parse_error.101] parse
+error at <n>: ...`, with the module's texts: for an empty stream `parse error at 1: syntax error -
+unexpected end of input; expected '[', '{', or a literal`), a number beyond `double`'s range
+(`[json.exception.out_of_range.406] number overflow parsing '<its text>'`), a value of another type
+(`type_error.302`, `type_error.305` above), or a folder (its read fails: `basic_filebuf::underflow error
+reading the file: Is a directory`) prints `terminate called after throwing an instance of
+'nlohmann::detail::<kind>'` (`parse_error`, `type_error`, `out_of_range`; for the folder
+`'std::__ios_failure'`) + newline, then `  what():  <text>` + newline on standard error and aborts
+(signal 6). By default LARMORX prints `error: loadfsPointSet(<file>): <text>` and ends with status 1;
+`reproduce` prints FreeSurfer's two lines and ends as FreeSurfer does (an abort; a program that cannot
+abort ends with status 134).
 
-The probe's piece 12 (`validation/probes/fs-io/`): `mgi` (`mri_read` of generated GIFTI files: 0 to 3
+## 86. Validation plan (part 11, black box)
+
+Made ready for the clean room by the spec finisher's relay 39 (2026-12-22), for §84 and §85 (§83's reader is
+fs.surfio's, above). The replica's own checks (§86.6, the replica author's record) are not part of this plan.
+
+### 86.1 The probe
+
+Part 11's commands on the same prebuilt probe as parts 1 to 10 (§9.1; the probe folder's README, "Commands of part
+11", says what each takes and prints): `mwr` (`MRIwrite` of one volume, or of a list of the volumes given), `mwt`
+(`MRIwriteType` with a type given) and `lps` (`loadfsPointSet`), each with `Gerror` printed last. A volume given has
+the extent, frames, type, voxel bytes, file-name suffix and b-values the line says and a new volume's header; a
+writer's files are printed as the case folder's listing (part 10's form, with a gzip file decompressed). `mwr` and
+`mwt` set FreeSurfer's own `SURFER_SIDEDOOR` for their call, so the licence check `MRIwrite` runs first returns at
+once without looking for any file (`licence_reach.py` on the rebuilt probe finds part 6's six commands, part 10's
+`rrm` and `mwr` and `mwt`; the loop never gives them a diagnostic level above 0). The probe was rebuilt for part 11
+(from commit fab4037e, sha256 `e0496cd1...`; the build adds part 11's calls); parts 1 to 10's cases and their hashes
+were checked on it: @@OLDPARTS11@@
+
+### 86.2 The groups and their reference hashes
+
+`compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively; every part-11
+line with an alarm of 10 seconds, `@10`: none of its calls can run for ever, and at a load of 90 to 145 a 3-second
+alarm met tiny writes). **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64), through the
+oracle-output cache (once with every entry re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice
+without it (2026-12-22, log `oracles/logs/fs-io-probe-r39-final-2026-12-22.log`):
+
+@@TABLE11@@
+
+The groups: `imwr` (§84 without any writer: 400 lines, 35 % `mwr` of one volume (or a list of one) and 25 % `mwr` of
+two to four volumes to names that identify as a refused format (`.ima`, `.IMA`, `.MR`, `.otl`, `.OTL`, in a folder
+`w/s.d` or a missing folder `w/m`, with `#3` or with `.gz` before or after), as a format `MRIwriteType` does not catch
+(`.label`, `.annot`, `.npy`, `.vtk`, `.gca`, `.ae`, `.sae`, `.csae`), as a morph of 1, 2 or 4 frames (`.m3z`,
+`.m3d`), as an image file of depth 2 (`.tif`, `.jpg`, `.mat`, `.rgb`) or as no format (`.xyz`, `.txt`, none, a
+trailing dot, `.hdr`, `.curv`, `.gz`, `.tar.gz`, `.nii.GZ`, `.ximg`, `@mgz`), the volumes' suffixes none, `_e1`,
+empty, `-echo2` or `_e999`, half of the volumes' names made existing folders (their refusal prints them); 40 %
+`mwt` with a type among the refused ones, those not caught (22, 25, 28, 30, 32 to 37, 99, 1,000, -1, -2, -5), image
+21 at depth 2 and the morphs 29 and 31 at 1, 2 or 4 frames, to a new name, the fixture's file, folder or unreadable
+file, a folder of the case, a missing folder, the empty name or a component of 600 bytes; intents -1, 0 and 5).
+`imwrw` (§84 through §90's MGH writer, 200 lines: compared once part 13 (§90 to §92) is built; until then a candidate
+without that writer runs the other groups: one to three volumes, a quarter with b-values in every gradient space, to
+`.mgz`, `.mgh`, `.mgh.gz`, `.MGZ` names, in a folder of the case, in a missing folder, `#2`, `.gz` before the
+extension, `.mgz.mgh`; `mwr` of a list (half), of one volume, and `mwt 3`; intents -1, 0, 1, 2, 5). `ilps` (§85, 300
+lines: 90 % files of about half well-formed point sets (none to five points, §81's indented form or compact, keys in
+any order, `data_type`, `labelname`, `index`, `value` and `count` now and then, a coordinate doubled, numbers of
+every spelling: `-0`, exponents, 2^64 - 1 and 2^64, -2^63 and below, 30 digits, subnormal and underflowing, the
+largest double) and half with a field missing or of another type at any level, points as an object or a single
+value, CR LF, or not JSON (empty, cut, a BOM, comments, single quotes, a trailing comma, invalid UTF-8, trailing text);
+10 % a missing file, the case folder, the unreadable file, the fixture's file `d/i`, the empty name, a path through a
+file). `irules11` (fixed: every refused type and every type not caught; image 21 and the morphs at the wrong size; a
+folder (type 6 and Bruker's 18), the empty name, an existing file; `MRIwrite` of `.gz`, `.nii.GZ`, no extension, an
+unknown one, `#3`; the names of several volumes shown by folders: `w/a.ima`, `w/a.ima.gz`, `w/a.gz.x.ima`,
+`w/q.gz/a.ima`, an empty suffix, ten volumes, a list of one, an image list of depth 2, a morph list; FS-432's two
+names of 1,036 and 1,027 bytes; `loadfsPointSet` of the top-level values null, an array, a number, a string, a
+boolean, an empty file, blanks, `{}`, `vox2ras` a number or null, `points` null, a number or an object (its values in
+key order), points null, an array, an empty object, without coordinates, with coordinates an array or one missing, a
+boolean, strings, trailing text, a BOM, `vox2ras` twice, invalid UTF-8, a number beyond `double`, 60 levels of
+arrays, and a missing file, a folder, the unreadable file, the empty name).
+
+### 86.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect; in both modes on a line where it noted FS-432. Every other line is compared in both modes:
+the result, `errno`, `Gerror`, every message byte for byte (the C-style errors with their NUL byte under
+`reproduce`, FS-01), the listing of the case folder with every file's bytes (an `.mgz` decompressed), the exit status
+of the calls that end the program, and every point's numbers bit for bit. FreeSurfer's `loadfsPointSet` lines that
+end by its exceptions are `CRASH 6` lines, which the loop allows whatever the candidate does: a candidate that ends
+them as FreeSurfer does under `reproduce` (the two lines, then an abort) makes them identical, and the clean room's
+own tests check the texts (§85); its tally's "FreeSurfer did not finish" for `ilps` and `irules11` under `--mode
+reproduce` then counts only the calls it ends otherwise. The probe as its own candidate: @@SELF11@@
+
+### 86.4 The defects of part 11 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte (§84) | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-432 | a name of several volumes of 1,024 bytes or more (§84) | the whole name, noted | the same | allowed in both modes |
+| FS-433 | `loadfsPointSet`'s exceptions end the program by an abort (§85) | an error message, status 1, noted | the abort's lines and an abort | FreeSurfer's `CRASH 6` lines allowed; compared when the candidate aborts |
+| FS-1487 | several volumes without a suffix: FreeSurfer decides from memory it never wrote (§84) | no suffix (`_<n>`) | the same | not reached (the probe gives every volume's suffix) |
+
+### 86.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: the writers of the
+later parts through `MRIwrite` (COR §104, MINC §130, ANALYZE §102, BRIK §118, bshort, bfloat and bhdr §105, GDF §107,
+NIfTI §93 and §95, NRRD §119, image files §123, the morphs §124 and §145, GIFTI with fs.surfio) and the b-values beside
+them, each with its own part's plan; other platforms' lookup errors (Linux's are the reference); a program that
+cannot abort for FS-433's `reproduce`. Golden cases for the other platforms are the clean room's own (CLAUDE.md rule
+10).
+
+### 86.6 What the replica measured (not part of this plan)
+
+The replica's probe's piece 12 (`validation/probes/fs-io/`): `mgi` (`mri_read` of generated GIFTI files: 0 to 3
 data arrays of every intent, of float, int and byte types, ASCII, Base64 and gzip-Base64 encodings,
 both byte orders, one or two dimensions, both index orders, `TimeStep` metadata, label tables with
 negative keys, counts and lengths that disagree, version `1`, cut files, random bytes; names with

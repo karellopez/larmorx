@@ -45,6 +45,7 @@ pub mod env;
 pub mod files;
 pub mod fsenv;
 pub mod io;
+pub mod labels;
 pub mod logic;
 pub mod maths;
 pub mod messages;

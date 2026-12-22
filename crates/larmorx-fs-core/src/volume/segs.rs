@@ -12,7 +12,7 @@ use larmorx_core::glibc_qsort::qsort;
 use super::sample::cvtt;
 use super::{Dst, VolOut, Vols};
 use crate::clib::printf::sprintf_f64;
-use crate::mri::{ColorTable, ColorTableEntry, Mri, types};
+use crate::mri::{Mri, types};
 use crate::process::{Process, Stop};
 use crate::sse;
 
@@ -525,86 +525,6 @@ impl Process {
         }
         self.put_out(format!("MRIfixEntoWM(): nchanged = {n}\n").as_bytes());
         Ok(n)
-    }
-
-    /// `CTABalloc(n)` (`specs/freesurfer-io.md` §69): `n` entries of random colours named
-    /// `cluster<i>`, then `CTABunique(table, 100)` (entry 0 `unknown`). A negative `n`: the
-    /// error and none.
-    pub fn ctab_alloc(&mut self, n: i32) -> Result<Option<ColorTable>, Stop> {
-        if n < 0 {
-            self.error_printf(
-                crate::process::codes::BAD_PARM,
-                format!("CTABalloc: nentries was {n}").as_bytes(),
-            );
-            return Ok(None);
-        }
-        let mut ct = ColorTable {
-            entries: Vec::with_capacity(n as usize),
-            fname: b"none".to_vec(),
-            version: 2,
-            idbase: 0,
-            schema: Vec::new(),
-            tissue: None,
-        };
-        for i in 0..n {
-            let mut e = ColorTableEntry {
-                name: format!("cluster{i}").into_bytes(),
-                ..Default::default()
-            };
-            self.ctab_draw(&mut e)?;
-            ct.entries.push(Some(e));
-        }
-        self.ctab_unique(&mut ct, 100)?;
-        Ok(Some(ct))
-    }
-
-    /// One entry's random colour (`specs/freesurfer-io.md` §69): red, green, blue each
-    /// `nint(randomNumber(0, 255))`, alpha 255, the float colours.
-    fn ctab_draw(&mut self, e: &mut ColorTableEntry) -> Result<(), Stop> {
-        for k in 0..3 {
-            let x = self.random_number(0.0, 255.0)?;
-            e.rgbai[k] = self.nint(x);
-        }
-        e.rgbai[3] = 255;
-        for k in 0..4 {
-            e.rgbaf[k] = sse::narrow(sse::div64(f64::from(e.rgbai[k] as f32), 255.0));
-        }
-        Ok(())
-    }
-
-    /// `CTABunique(table, nmax)` (`specs/freesurfer-io.md` §69): up to `nmax` tries of new
-    /// colours until no two entries share one; entry 0 `unknown`; -1 (and the INFO line) when
-    /// the tries made equal `nmax`.
-    fn ctab_unique(&mut self, ct: &mut ColorTable, nmax: i32) -> Result<i32, Stop> {
-        let mut tries = 0;
-        while tries < nmax {
-            tries += 1;
-            for e in ct.entries.iter_mut().flatten() {
-                self.ctab_draw(e)?;
-            }
-            let mut seen = std::collections::HashSet::new();
-            let repeats = ct
-                .entries
-                .iter()
-                .flatten()
-                .any(|e| !seen.insert([e.rgbai[0], e.rgbai[1], e.rgbai[2]]));
-            if !repeats {
-                break;
-            }
-        }
-        if let Some(Some(e)) = ct.entries.first_mut() {
-            e.name = b"unknown".to_vec();
-            e.rgbai = [0; 4];
-            e.rgbaf = [0.0; 4];
-        }
-        if tries == nmax {
-            self.put_out(
-                format!("INFO: CTABunique() could not find a unique set in {nmax} tries\n")
-                    .as_bytes(),
-            );
-            return Ok(-1);
-        }
-        Ok(0)
     }
 
     /// `LabelAmygalaCortalJunction(seg, topo, out)` (§56): cortex voxels (3, 42) within `topo`

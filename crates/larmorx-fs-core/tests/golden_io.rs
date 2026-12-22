@@ -211,6 +211,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "img8.reproduce",
         "9895b7848f7e093334a1e4db364de366c0f78e967cdf73c976bcd495441e5d86",
     ),
+    (
+        "ctab9.fix",
+        "a72e1c5ee451ea619cc03a81d7765044acc0493e04813df6a355668e3a75641a",
+    ),
+    (
+        "ctab9.reproduce",
+        "71a9f71d401c851917000fdaa247c14ac530c3f10bca8b4e266e5b2815f57bf8",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -2311,6 +2319,137 @@ fn img8(g: &mut G) -> Vec<String> {
     v
 }
 
+/// §66 to §73: text colour tables (entries, comments, long and broken lines, tissue-type lines) read
+/// with and without the duplicate names, the default table, random colours from a seed, every lookup,
+/// tables written and printed, the schemas and merges.
+fn ctab9(g: &mut G) -> Vec<String> {
+    const NAMES: [&str; 12] = [
+        "Unknown",
+        "wm",
+        "WM",
+        "cortex",
+        "a",
+        "A",
+        "x#y",
+        "ctx-lh-bankssts",
+        "with space",
+        "t\tb",
+        "a-name-longer-than-thirty-bytes-in-all",
+        "",
+    ];
+    let hex = |b: &[u8]| io_cmd::hexbytes(b);
+    let table = |g: &mut G, max: i64| {
+        let n = g.int(0, max);
+        let mut t = format!(
+            "k2,{n},{},{},x",
+            [0, 0, 1000, -2, i64::from(i32::MAX) - 1][g.int(0, 4) as usize],
+            hex(b"tables/t.txt")
+        );
+        for i in 0..n {
+            if g.one_in(5) {
+                continue;
+            }
+            let c = if g.one_in(3) {
+                [1, 2, 3]
+            } else {
+                [g.int(0, 255), g.int(0, 255), g.int(-1, 256)]
+            };
+            t += &format!(",{i}/{}", hex(g.pick(&NAMES).as_bytes()));
+            let alpha = [255, 0, 100, 300, -5][g.int(0, 4) as usize];
+            t += &format!("/{}/{}/{}/{alpha}", c[0], c[1], c[2]);
+            for v in [c[0], c[1], c[2], alpha] {
+                t += &format!("/{:08x}", (v as f32 / 256.0).to_bits());
+            }
+            t += &format!("/{}/{}", g.int(-1, 4), g.int(0, 9));
+        }
+        t
+    };
+    let file = |g: &mut G| {
+        let mut b: Vec<u8> = Vec::new();
+        for _ in 0..g.int(0, 12) {
+            let n = g.int(0, 9);
+            let name = g.pick(&["Unknown", "wm", "a", "A", "x#y", "b"]);
+            let mut line = match g.int(0, 11) {
+                0 => "# a comment".to_owned(),
+                1 => String::new(),
+                2 | 3 => format!("#ctTType {n} {name} 1 {n} 3 {n}"),
+                4 => ["#ctTType", "#ctTType 2 c 1", "\u{b}\u{c}", "-2 b 1 2 3 0"]
+                    [g.int(0, 3) as usize]
+                    .to_owned(),
+                5 => format!("{n} {} 1 2 3 0", "n".repeat(1010 + g.int(0, 9) as usize)),
+                _ => format!(
+                    "{n}\t{name}  {} {} 2147483648 {}",
+                    g.int(0, 255),
+                    n * 9,
+                    g.int(0, 255)
+                ),
+            };
+            if g.one_in(4) {
+                line += " 3";
+            }
+            b.extend(line.as_bytes());
+            b.extend(if g.one_in(8) { &b"\r\n"[..] } else { b"\n" });
+        }
+        b
+    };
+    let mut v = Vec::new();
+    for k in 0..90 {
+        let t = file(g);
+        v.push(match k % 3 {
+            0 => format!("crt 0 {}", hex(&t)),
+            1 => format!("cra 0 {} 1", hex(&t)),
+            _ => format!("cra {} {} {}", g.int(-4, 0), hex(&t), g.pick(&["0", "a"])),
+        });
+    }
+    v.push("cra 0 @missing 1".to_owned());
+    v.push("crt 0 @missing".to_owned());
+    for seed in [1, 7, -5] {
+        for n in [0, 1, 5, 40, 300] {
+            v.push(format!("cal 0 {seed} {n}"));
+        }
+    }
+    let lut = b"0 Unknown 0 0 0 0\n2 WM 245 245 245 0\n3 GM 205 62 78 0\n3 GM 1 1 1 1\n258 Head 1 2 3 0\n";
+    for home in [hex(lut), "-".to_owned(), "null".to_owned()] {
+        for space in ["null", "x31", "x39"] {
+            v.push(format!("ctd 0 {home} {} {space}", i64::from(!g.one_in(4))));
+        }
+    }
+    for schema in ["default-jan-2014", "default-jan-2014+head", "other"] {
+        v.push(format!(
+            "cts 0 7 null {} {} 1 null",
+            hex(schema.as_bytes()),
+            hex(lut)
+        ));
+        let mut t = "k2,12400,0,x74,x".to_owned();
+        for i in (0..12_400).step_by(31) {
+            t += &format!(",{i}/x61/1/2/3/255/00000000/00000000/00000000/3f800000/9/0");
+        }
+        v.push(format!(
+            "cts 0 13 {t} {} null 0 null",
+            hex(schema.as_bytes())
+        ));
+    }
+    for k in 0..60 {
+        let t = table(g, 9);
+        v.push(match k % 6 {
+            0 => format!("cun 0 {} {t} {}", g.int(1, 9), g.int(-1, 3)),
+            1 => format!("ccr 0 {t} {}", g.int(0, 1)),
+            2 => format!("cme 0 {t} {}", table(g, 9)),
+            3 => format!("{}cps 0 {t}", if g.one_in(2) { "+gdiag=10000 " } else { "" }),
+            _ => {
+                let name = hex(g.pick(&NAMES).to_uppercase().as_bytes());
+                let i = g.int(-1, 9);
+                format!(
+                    "cq 0 {t} nv nt iv:{i} he:{i} rgb:{i} cn:{i}:{} ra:{i}:300:7 ni:{name} na:{name} ai:{i} fa:197121 fi:-1 fr:1:2:3 fr:1:2:256 fn:{name} fd",
+                    g.int(0, 40)
+                )
+            }
+        });
+        v.push(format!("cpw 0 {} -", table(g, 5)));
+    }
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -2321,7 +2460,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 23] = [
+    let groups: [(&str, Make); 24] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -2345,6 +2484,7 @@ fn io_cases() {
         ("reg6", reg6),
         ("bruk7", bruk7),
         ("img8", img8),
+        ("ctab9", ctab9),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

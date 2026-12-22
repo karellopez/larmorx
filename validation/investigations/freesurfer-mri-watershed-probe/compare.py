@@ -163,6 +163,7 @@ def status(code: int) -> int:
 
 
 def mask(text: str) -> str:
+    text = re.sub(r"TimeStamp: \S+", "TimeStamp: T", text)
     text = re.sub(r"heap usage = \d+ Kbytes", "heap usage = N Kbytes", text)
     return re.sub(
         r"(main basin size=) *\d+( voxels.*\n *= )*\d+ mmm3 = *[\d.]+ cm3",

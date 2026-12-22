@@ -16,10 +16,38 @@
 
 use larmorx_freesurfer_core::run::Program;
 
+pub mod avi2talxfm;
+pub mod extract_talairach_avi_qa;
+pub mod fs_temp_dir;
+pub mod mri_matrix_multiply;
 pub mod mri_watershed;
+pub mod small;
+pub mod talairach_afd;
 
 /// The programs of this crate, by their original names.
-pub const PROGRAMS: &[Program] = &[Program {
-    name: mri_watershed::main::NAME,
-    run: mri_watershed::main::run,
-}];
+pub const PROGRAMS: &[Program] = &[
+    Program {
+        name: mri_watershed::main::NAME,
+        run: mri_watershed::main::run,
+    },
+    Program {
+        name: talairach_afd::main::NAME,
+        run: talairach_afd::main::run,
+    },
+    Program {
+        name: mri_matrix_multiply::main::NAME,
+        run: mri_matrix_multiply::main::run,
+    },
+    Program {
+        name: fs_temp_dir::main::NAME,
+        run: fs_temp_dir::main::run,
+    },
+    Program {
+        name: avi2talxfm::main::NAME,
+        run: avi2talxfm::main::run,
+    },
+    Program {
+        name: extract_talairach_avi_qa::main::NAME,
+        run: extract_talairach_avi_qa::main::run,
+    },
+];

@@ -4031,6 +4031,24 @@ defects! {
         "mri_watershed -dark with a negative number: the last iterations count down from it and go on for hours; larmorx ends with an error in both modes (rule B), noted";
     FS_1671 = "FS-1671", "FreeSurfer", true,
         "mri_watershed with more than 20 exclusion masks (-xmask, or -sa-xmask's): FreeSurfer writes past its table of 20 and crashes when it applies them; larmorx applies them all by default, noted; reproduce: the crash's status, 139";
+    FS_1672 = "FS-1672", "FreeSurfer", true,
+        "talairach_afd with a transform that is only found under SUBJECTS_DIR (-subj with a subject's name from another folder): FreeSurfer looks for it there after it has failed to read it, so it always ends with could not parse; larmorx reads it there by default (rule A), noted; reproduce: the failure";
+    FS_1673 = "FS-1673", "FreeSurfer", true,
+        "talairach_afd with -T (or -threshold) as its last argument: the missing number is read past the arguments and the program crashes; larmorx ends with an error by default, noted; reproduce: the crash's status, 139";
+    FS_1674 = "FS-1674", "FreeSurfer", true,
+        "talairach_afd with a transform's or a training folder's name of 1,000 bytes or more: FreeSurfer is stopped (buffer overflow detected, status 134), or cuts a training file's name and does not find it; larmorx uses the whole name by default, noted; reproduce: FreeSurfer's ends";
+    FS_1675 = "FS-1675", "FreeSurfer", true,
+        "mri_matrix_multiply with a .xfm input: the file holds three rows, and FreeSurfer leaves the fourth as the last matrix read had it, zeros for the first: the translations of the matrices before it are lost from the product, and it cannot be inverted (-iim); larmorx takes the fourth row as 0 0 0 1 by default (rule A), noted; reproduce: FreeSurfer's product";
+    FS_1676 = "FS-1676", "FreeSurfer", true,
+        "mri_matrix_multiply with a matrix that cannot be inverted: FreeSurfer's message names what lies before its arguments in memory instead of the file, and it ends with status 0 without an output; larmorx names the file and ends with status 1 by default, noted; reproduce: status 0";
+    FS_1677 = "FS-1677", "FreeSurfer", true,
+        "mri_matrix_multiply with -im, -iim or -om as its last argument (a crash), or with more than 100 inputs or outputs (written past its tables); larmorx ends with an error, or takes them all, by default, noted; reproduce: the crash's status, 139, for the missing file";
+    FS_1678 = "FS-1678", "FreeSurfer", true,
+        "mri_matrix_multiply with a file that does not hold a whole matrix (an empty one, say): the numbers it lacks stay those of the matrix read before it, and a wrong product is written with status 0; avi2talxfm then writes a wrong talairach.xfm when its vox2vox file is missing; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's product";
+    FS_1679 = "FS-1679", "FreeSurfer", true,
+        "extract_talairach_avi_QA.awk (recon-all's Talairach quality number) on a machine whose language writes decimals with a comma: the system's awk reads every number up to its point and prints 0,00000; larmorx reads and prints the numbers with a point in both modes, noted";
+    FS_1680 = "FS-1680", "FreeSurfer", true,
+        "talairach_afd with a training file (-afd) that holds more numbers than it should: FreeSurfer writes the extra ones past its tables and crashes or aborts for the covariance's and the probabilities' file; larmorx ends with the message FreeSurfer has for a wrong count by default, noted; reproduce: the crash's or the abort's status";
 }
 
 /// The register entry with ID `id`.

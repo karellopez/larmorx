@@ -4073,6 +4073,22 @@ defects! {
         "mris_curvature_stats -p with a number of bins below 1 reports a histogram without bins (-h refuses it); larmorx ends with -h's message and status 252 by default (reproduce: no bins)";
     FS_1634 = "FS-1634", "FreeSurfer", true,
         "mris_curvature_stats -h and -p refuse a histogram whose last bin ends a rounding error above the largest value (Invalid <binSize> and <bins> combination, status 250): values above about 1e5, as the folding index of a real surface has, meet it by chance; larmorx checks only a size given by -b, with room for the rounding, by default (reproduce: the refusal)";
+    FS_1635 = "FS-1635", "FreeSurfer", true,
+        "mris_anatomical_stats with an option missing its value (or -i its second one) at the end of the arguments reads a NULL argument and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1636 = "FS-1636", "FreeSurfer", true,
+        "mris_anatomical_stats goes on when the thickness file cannot be read, after the reader's message, and reports every thickness and volume as 0 with status 0; larmorx ends with a message and status 255 by default (reproduce: the zeros)";
+    FS_1637 = "FS-1637", "FreeSurfer", true,
+        "mris_anatomical_stats -log with more than one structure (-a) closes the log after the first structure and goes on writing to it: a crash or an abort after the first structure; larmorx writes a line for each structure by default (reproduce: the end FreeSurfer has)";
+    FS_1638 = "FS-1638", "FreeSurfer", true,
+        "mris_anatomical_stats -i <low> <high> (only thicknesses in that range) has no effect; larmorx takes the mean thickness and its deviation from the vertices whose thickness lies in the range by default (reproduce: from all)";
+    FS_1639 = "FS-1639", "FreeSurfer", true,
+        "a subject whose white and pial surfaces have different numbers of vertices (mris_anatomical_stats' vertex volumes), or whose segmentation, ribbon and brain mask have different sizes (the brain volume statistics), is read outside its memory; larmorx refuses the surfaces and takes the voxels outside a volume as 0, noted (reproduce: the same)";
+    FS_1640 = "FS-1640", "FreeSurfer", true,
+        "mris_anatomical_stats with a subjects folder of 1,024 bytes or more (SUBJECTS_DIR or -sdir) aborts (a checked buffer of 1,024 bytes); larmorx keeps the whole name by default (reproduce: the abort)";
+    FS_1641 = "FS-1641", "FreeSurfer", true,
+        "mris_anatomical_stats -a with an annotation file that holds no colour table reports an error for every vertex and crashes or ends without a result; larmorx ends with the program's own message for it (no color table loaded) and status 251 by default (reproduce: FreeSurfer's end)";
+    FS_1642 = "FS-1642", "FreeSurfer", true,
+        "mris_anatomical_stats ends with status 0 when -c's colour table cannot be written; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
 }
 
 /// The register entry with ID `id`.

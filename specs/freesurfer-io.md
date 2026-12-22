@@ -3696,7 +3696,7 @@ error, `Gerror` set to the code) and return a status; the two that end the progr
 **`MRIwrite(mri, name, several, intent)`**. FreeSurfer first runs its licence check (a program without a
 licence stops there; LARMORX makes none, core §19). Then the format from the name (§27's `mri_identify`,
 with its messages: a gzip name that is neither MGH nor NIfTI prints its two `INFO:` lines on standard
-output). No format (-1): `errno` set to 0, the error `unknown file type for file (<name>)` (code
+output; an existing folder's name is COR whatever its extension, unless it is a Bruker study's). No format (-1): `errno` set to 0, the error `unknown file type for file (<name>)` (code
 `ERROR_BADPARM`, -4), status -4, nothing written. Otherwise:
 - `several` absent, or a list of at most one volume: `MRIwriteType(mri, name, <format>, intent)` (the
   `mri` argument, even when the list's one volume is another); its status.
@@ -3715,7 +3715,8 @@ output). No format (-1): `errno` set to 0, the error `unknown file type for file
   never wrote, FS-1487: no program writes several such volumes; LARMORX gives them none). Examples
   (**(observed)**, part 11's probe): `w/a.ima` gives `w/a_0.ima`, `w/a_1.ima`; `w/a.mgh.gz` gives
   `w/a_0.mgh.gz`; `w/a.gz.x.ima` gives `w/a.gz.x.ima_0.(null)`; `w/q.gz/a.ima` gives
-  `w/q.gz/a.ima_1.(null)` for the second volume; a volume whose suffix is empty gives `w/a.ima` (a `.gz`
+  `w/q.gz/a.ima_1.(null)` for the second volume; a volume whose suffix is empty gives the name given,
+  `w/a.m3z` for `w/a.m3z` (a `.gz`
   name other than an MGH or NIfTI one, such as `w/a.ima.gz`, has no format: §27). FS-432: a name of 1,024
   bytes or more (FreeSurfer builds it in a buffer of 1,024 bytes; the official build stops when it makes
   that name, after the earlier volumes' writes: `*** buffer overflow detected ***: terminated` + newline on
@@ -3833,9 +3834,9 @@ the extent, frames, type, voxel bytes, file-name suffix and b-values the line sa
 writer's files are printed as the case folder's listing (part 10's form, with a gzip file decompressed). `mwr` and
 `mwt` set FreeSurfer's own `SURFER_SIDEDOOR` for their call, so the licence check `MRIwrite` runs first returns at
 once without looking for any file (`licence_reach.py` on the rebuilt probe finds part 6's six commands, part 10's
-`rrm` and `mwr` and `mwt`; the loop never gives them a diagnostic level above 0). The probe was rebuilt for part 11
-(from commit fab4037e, sha256 `e0496cd1...`; the build adds part 11's calls); parts 1 to 10's cases and their hashes
-were checked on it: @@OLDPARTS11@@
+`rrm`, `mwr` and `mwt`, and part 12's `mwf`; the loop never gives them a diagnostic level above 0). The probe was
+rebuilt once for parts 11 and 12 (from commit 94b2848f, sha256 `53fec4ce...`; the build adds their calls); parts 1 to
+10's cases and their hashes were checked on it: @@OLDPARTS11@@
 
 ### 86.2 The groups and their reference hashes
 
@@ -3843,7 +3844,7 @@ were checked on it: @@OLDPARTS11@@
 line with an alarm of 10 seconds, `@10`: none of its calls can run for ever, and at a load of 90 to 145 a 3-second
 alarm met tiny writes). **(observed)** on the reference machine (glibc 2.35, Linux 6.8, x86-64), through the
 oracle-output cache (once with every entry re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice
-without it (2026-12-22, log `oracles/logs/fs-io-probe-r39-final-2026-12-22.log`):
+without it (2026-12-22, log `oracles/logs/fs-io-probe-r39-final2-2026-12-22.log`):
 
 @@TABLE11@@
 
@@ -3853,7 +3854,8 @@ two to four volumes to names that identify as a refused format (`.ima`, `.IMA`, 
 (`.label`, `.annot`, `.npy`, `.vtk`, `.gca`, `.ae`, `.sae`, `.csae`), as a morph of 1, 2 or 4 frames (`.m3z`,
 `.m3d`), as an image file of depth 2 (`.tif`, `.jpg`, `.mat`, `.rgb`) or as no format (`.xyz`, `.txt`, none, a
 trailing dot, `.hdr`, `.curv`, `.gz`, `.tar.gz`, `.nii.GZ`, `.ximg`, `@mgz`), the volumes' suffixes none, `_e1`,
-empty, `-echo2` or `_e999`, half of the volumes' names made existing folders (their refusal prints them); 40 %
+empty, `-echo2` or `_e999`, half of the volumes' names made existing folders (their refusal prints them; never
+the name given itself, which as a folder is COR, §104's writer, a later part); 40 %
 `mwt` with a type among the refused ones, those not caught (22, 25, 28, 30, 32 to 37, 99, 1,000, -1, -2, -5), image
 21 at depth 2 and the morphs 29 and 31 at 1, 2 or 4 frames, to a new name, the fixture's file, folder or unreadable
 file, a folder of the case, a missing folder, the empty name or a component of 600 bytes; intents -1, 0 and 5).
@@ -3870,7 +3872,7 @@ value, CR LF, or not JSON (empty, cut, a BOM, comments, single quotes, a trailin
 file). `irules11` (fixed: every refused type and every type not caught; image 21 and the morphs at the wrong size; a
 folder (type 6 and Bruker's 18), the empty name, an existing file; `MRIwrite` of `.gz`, `.nii.GZ`, no extension, an
 unknown one, `#3`; the names of several volumes shown by folders: `w/a.ima`, `w/a.ima.gz`, `w/a.gz.x.ima`,
-`w/q.gz/a.ima`, an empty suffix, ten volumes, a list of one, an image list of depth 2, a morph list; FS-432's two
+`w/q.gz/a.ima`; an empty suffix shown by an existing file, whose morph refusal has no `errno` line; ten volumes, a list of one, an image list of depth 2, a morph list; FS-432's two
 names of 1,036 and 1,027 bytes; `loadfsPointSet` of the top-level values null, an array, a number, a string, a
 boolean, an empty file, blanks, `{}`, `vox2ras` a number or null, `points` null, a number or an object (its values in
 key order), points null, an array, an empty object, without coordinates, with coordinates an array or one missing, a
@@ -3927,11 +3929,14 @@ identical on 1,589, 0 different (210 counted, mostly the writers not ported yet)
 
 ## 87. A label's coordinates converted (part 12: `LabelToScannerRAS`, `LabelToSurfaceRAS`, `LabelFromScannerRAS`, `LabelToVoxel`, `LabelVoxelToSurfaceRAS`)
 
-A label's coordinates (§76) are tkregister ("surface") RAS (1), scanner RAS (2), voxels of a volume
+None of these functions runs on threads. A label's coordinates (§76) are tkregister ("surface") RAS (1), scanner RAS (2), voxels of a volume
 (3) or unknown (0). Each conversion takes a label, a volume and a destination: a new label (the
-label copied into a new one, §78's `LabelCopy`, with its messages: a label without a subject needs
-`SUBJECTS_DIR`), the label itself, or a given label (the label copied into it, §78). It converts the
-label's first `n_points` points (the places after them are kept), each point `(x, y, z, 1)` made a
+label copied into a new one, §78's `LabelCopy`, with its messages: `SUBJECTS_DIR` must be set, with or
+without a subject, else the program ends with status 252), the label itself, or a given label (the label
+copied into it, §78, which needs no `SUBJECTS_DIR`; one with fewer places than the points: FS-429). The
+label's own coordinate system decides which conversion runs, never a given destination's. It converts the
+label's first `n_points` points (the places after them are kept, deleted points converted like the others),
+each point `(x, y, z, 1)` made a
 `float` 4-vector and multiplied by a `float` 4 x 4 matrix in `float` (`specs/freesurfer-maths.md` §2,
 §16), the first three elements of the product the new `x`, `y`, `z`. Vertex numbers, statistics,
 the deleted flags, the name, the subject and the transforms are kept; the converted label is
@@ -3941,13 +3946,14 @@ The matrices (`specs/freesurfer-mri.md` §9, `specs/freesurfer-volume.md` §13):
 scanner* is the volume's vox2ras times the inverse of its tkregister vox2ras; a tkregister vox2ras
 that cannot be inverted (a voxel size of 0) ends the program in the product: `MatrixMultiply(): m2
 is null ` and ` break <file>:<line>` on standard output, then the error `MatrixMultiply: m2 is null`
-(code -4). *Voxels from tkregister* is the inverse of the tkregister vox2ras after the volume's
+(code -4, exit status 252; `specs/freesurfer-maths.md` §8 gives both messages whole). *Voxels from tkregister* is the inverse of the tkregister vox2ras after the volume's
 cached matrices are filled where missing (with its diagnostic lines); one that cannot be inverted
-ends the program in the first point's product (`m1 is null`).
+ends the program in the first point's product (`m1 is null`; a label of no points ends nothing).
 
 - **To scanner RAS**: the tkregister-to-scanner matrix is made first (so such a volume ends the
   program even for a label already in scanner RAS), then the copy. A label in scanner RAS is
-  returned as copied; a label in voxels is first converted to tkregister RAS (below); the matrix is
+  returned as copied (its space's text too, whatever it says); a label in voxels is first converted to
+  tkregister RAS (below, from voxels, with FS-437 for a label of a surface); the matrix is
   made again and applied to every point; the space becomes `scanner` and the coordinates 2. A label
   in tkregister RAS or of any other coordinates (0, 4, ...) is converted as tkregister RAS.
 - **To tkregister RAS** (`LabelFromScannerRAS` is the same conversion): the tkregister-to-scanner
@@ -3955,22 +3961,32 @@ ends the program in the first point's product (`m1 is null`).
   voxels is converted from voxels (below); a label in scanner RAS through the inverse of the matrix
   (one that cannot be inverted: the inverse's messages, then the product's `m1 is null` ends the
   program); any other coordinates end the program with the error `LabelToSurfaceRAS: unsupported
-  coords (was <n>)` (`ERROR_UNSUPPORTED`, -3). The space becomes `TkReg` and the coordinates 1.
-- **To voxels**: the copy first; a label in voxels is returned as copied; a label in scanner RAS is
+  coords (was <n>)` (`ERROR_UNSUPPORTED`, -3, exit status 253), after the matrix and the copy (a volume
+  whose tkregister vox2ras cannot be inverted, or a missing `SUBJECTS_DIR`, ends the program first). The
+  space becomes `TkReg` and the coordinates 1.
+- **To voxels**: the copy first; a label in voxels is returned as copied (its `xv`, `yv`, `zv` as they
+  were); a label in scanner RAS is
   first converted to tkregister RAS (above); then every point through the voxels-from-tkregister
   matrix, and each new coordinate's `nint` (`(int)(v + 0.5)`, `(int)(v - 0.5)` below 0; beyond the
   `int` range FS-12) is the point's voxel `xv`, `yv`, `zv`. Labels in tkregister RAS or of any other
   coordinates are converted as tkregister RAS. The space becomes `voxel` and the coordinates 3.
-- **From voxels to tkregister RAS**: the copy first (no matrix before it); each point, a voxel of the
-  volume, through the volume's tkregister vox2ras (made again for each point, with its cache filling
-  and diagnostic lines). The space becomes `TkReg` and the coordinates 1. A label of a surface (one
+- **From voxels to tkregister RAS** (`LabelVoxelToSurfaceRAS`): the copy first (no matrix before it);
+  each point taken as a voxel of the volume **whatever the label's coordinate system** (a label in
+  tkregister or scanner RAS too: no check, no message), through the volume's tkregister vox2ras (made again for
+  each point, with its cache filling and diagnostic lines: with `Gdiag_no` above 0 and `DIAG_VERBOSE` on, the
+  line and matrix of `specs/freesurfer-volume.md` §13 once per point, **(observed)**; *to voxels* prints its
+  inverse's once; the tkregister-to-scanner matrix prints nothing). The space becomes `TkReg` and the coordinates 1. A label of a surface (one
   that holds a surface): FS-437, below.
 
 A surface's own conversions (`MRISsurfaceRASToVoxel`, `MRISsurfaceRASFromVoxel`) take the surface's
 volume geometry: when it is valid, the tkregister-to-scanner matrix of a header with the geometry's
 extent, voxel sizes, direction cosines and centre (not its shears), else of the volume; then the
 volume's scanner-to-voxel matrix (the inverse of its vox2ras; one that cannot be inverted ends the
-program in the product, `m1 is null`) times it (a new `float` product): *surface RAS to voxels*.
+program in the product, `m1 is null`) times it (a new `float` product): *surface RAS to voxels*. The
+matrices are made again for each point: a valid geometry with an extent that is not positive prints
+`specs/freesurfer-mri.md` §4's shape message twice per point for each such extent (**(observed)**), and one
+whose tkregister vox2ras cannot be inverted (a voxel size of 0) ends the program in the first point's
+product (`m2 is null`, before the volume's own matrix is looked at).
 `MRISsurfaceRASToVoxel` applies it to the point, `MRISsurfaceRASFromVoxel` its inverse (*voxels to
 surface RAS*).
 
@@ -3981,16 +3997,90 @@ label of a surface with points.
 
 ## 88. One frame of a volume written (`MRIwriteFrame(mri, name, frame)`)
 
-A frame at or beyond the volume's frame count ends the program: the error `MRIwriteFrame(<frame>) -
-frame out of bounds (<frames>)` (`ERROR_BADPARM`, -4). Otherwise a new volume of the same extent and
+Not threaded. A frame at or beyond the volume's frame count ends the program, before the name is looked
+at: the error `MRIwriteFrame(<frame>) - frame out of bounds (<frames>)` (`ERROR_BADPARM`, -4, exit status
+252). Otherwise a new volume of the same extent and
 type with one frame, the volume's header (`MRIcopyHeader`) and pulse parameters, receives the frame's
 voxels (each read as `MRIgetVoxVal` reads it: a negative frame as that function reads one, with its
-notices) and is written by `MRIwrite(<new volume>, name)` (§84: the name's format; relative names in
-the program's folder). FS-438: FreeSurfer returns `NO_ERROR` (0) whatever the write gave; `fix` (the
+notices) and is written by `MRIwrite(<new volume>, name)` (§84 with one volume and intent -1: the name's
+format, `errno` as §84 says; relative names in the program's folder). The header copy carries neither the
+b-values nor the file-name suffix, so no b-value file is written beside it (**(observed)**), and a morph's
+name is always refused (one frame, not 3). FS-438: FreeSurfer returns `NO_ERROR` (0) whatever the write gave; `fix` (the
 default) returns the write's status (for example `ERROR_BADPARM`, -4, for a name of unknown format; the
 GIFTI writer's `ERROR_BADFILE`, -5, for a missing folder), `reproduce` 0; the notice is printed when the write failed.
 
-## 89. Validation plan (part 12)
+## 89. Validation plan (part 12, black box)
+
+@@READY12@@ The replica's own checks (§89.6, the replica author's record) are not part of this plan.
+
+### 89.1 The probe
+
+Part 12's commands on the same prebuilt probe as parts 1 to 11 (§9.1; the probe folder's README, "Commands of part
+12", says what each takes and prints): `lcv` (one of §87's conversions of a label given, with a volume given by its
+extent, type, voxel sizes, direction cosines and centre, into a new label, the label itself or a label given, the
+label holding a surface or none, `SUBJECTS_DIR` set per line as part 10's) and `mwf` (`MRIwriteFrame` of a volume
+given as part 11's), each with `Gerror` printed last. The label returned is printed whole (part 10's form), after a
+word that says which label it is; `mwf` prints the folder `w` as `mwr` does and sets FreeSurfer's own
+`SURFER_SIDEDOOR` for its call (§86.1: it can reach the licence check; `lcv` cannot, so a few of its lines set
+`+gdiagno=1` with `DIAG_SHOW` and `DIAG_VERBOSE`). `LabelFromScannerRAS` is `LabelToSurfaceRAS` (§87) and has no letter of its own. The
+build and parts 1 to 10's hashes on it: §86.1.
+
+### 89.2 The groups and their reference hashes
+
+`compare.py refs` as §86.2, the same runs (every line with an alarm of 10 seconds):
+
+@@TABLE12@@
+
+The groups: `ilcv` (§87: 500 lines, each of the four conversions with labels of 0 to 6 points, 6 % of 20 to 40, up to
+three places more than the points, every kind of coordinates 0 to 4 with a space text that need not agree, coordinates
+in eighths within 300 and now and then a NaN, an infinity, `-0`, `1 + FLT_EPSILON`, a half or a number beyond `int`,
+deleted flags, now and then a vertex-index table; 45 % into a new label, a quarter into the label itself, the others
+into a label given, a tenth of them with one or two places fewer than the points (FS-429); `SUBJECTS_DIR` set (to an
+existing folder or not) or, one line in five, not set; volumes of 1 to 12 voxels a side, one side now and then 64, 128
+or 256, `uchar` or `float`, voxel sizes 0.5 to 3 and now and then 0, direction cosines that are axis permutations with
+signs or those turned about an axis (rational sines and cosines), now and then all 0, centres within 60; a third with
+a surface, whose geometry is valid or not, now and then with shears or an extent of 0 or -1; 5 % with diagnostics).
+`imwf` (§88 without any writer: 200 lines, volumes of one to three frames as `imwr`'s, frame 0, the last, the count or
+beyond, to `imwr`'s names that no writer gets (the image names left out, whose depth may be 1), a name that is a file, the empty
+name). `imwfw` (§88 through §90's MGH writer, 150 lines: compared once part 13 (§90 to §92) is built; `.mgz`, `.mgh`,
+`.mgh.gz`, `.MGZ` names, a missing folder, the read-only folder, `#2`; a third of the volumes with b-values).
+`irules12` (fixed: each conversion from each kind of coordinates 0 to 4 into each kind of destination; from
+coordinates 1, 2 and 3 with a surface whose geometry is valid, not valid or of a voxel size 0, with a volume of a voxel
+size 0 or of no direction cosines, and labels of no point; `SUBJECTS_DIR` not set for a new label with and without a
+subject, the label itself and a label given; labels given of fewer places; the diagnostics; `nint`'s edges (FS-12);
+`MRIwriteFrame`'s frames 0, the last, the count, one more and 1,000,000, and its refused names, a file of a morph's
+name among them).
+
+### 89.3 The comparison
+
+`compare.py compare` as §39.3 (the candidate with `LARMORX_UPSTREAM_DEFECTS` set to the mode, its notices taken out
+before the comparison, the probe's layout; lines where neither finished counted apart). A difference is allowed on a
+line where FreeSurfer did not finish and the candidate did; on a memory line; with `--mode fix` on a line where the
+candidate noted a defect; in both modes on a line where it noted FS-429 (FreeSurfer writes past the label's places).
+Every other line is compared in both modes: the label returned (every place's floats bit for bit, its voxels, flags,
+space, coordinates, table and transforms), which label it is, `MRIwriteFrame`'s result, `errno`, `Gerror`, every
+message byte for byte (the C-style errors with their NUL byte under `reproduce`, FS-01), the case folder's listing with
+every file's bytes, and the exit status of the calls that end the program. The probe as its own candidate: @@SELF12@@
+
+### 89.4 The defects of part 12 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte (§87, §88) | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-12 | a voxel coordinate beyond `int`, or not a number (§87's `nint`) | `specs/freesurfer-core.md`'s rule, noted | FreeSurfer's (-2147483648) | compared with `--mode reproduce` |
+| FS-429 | a given label with fewer places than the points (§78, §87) | made larger, noted | the same | allowed in both modes |
+| FS-437 | a surface's label converted from voxels with the wrong direction (§87) | *voxels to surface RAS*, noted | FreeSurfer's *surface RAS to voxels*, noted | compared with `--mode reproduce` |
+| FS-438 | `MRIwriteFrame` returns 0 whatever the write gave (§88) | the write's status, noted when it failed | 0, noted when it failed | compared with `--mode reproduce` |
+
+### 89.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: `fix`'s values for a
+surface's label (FS-437: *voxels to surface RAS* and *surface RAS to voxels* undo each other within `float`'s
+precision), a negative frame (`MRIgetVoxVal`'s own rule, `specs/freesurfer-mri.md`), a frame written to the formats of the
+later parts, volumes of more than 4,096 voxels. Golden cases for the other platforms are the clean room's own
+(CLAUDE.md rule 10).
+
+### 89.6 What the replica measured (not part of this plan)
 
 The probe's piece 13 (`validation/probes/fs-io/`, its port side in larmorx-freesurfer-volume's
 `tests/fs_io13/piece13.rs`, run with `check.py --package larmorx-freesurfer-volume --example

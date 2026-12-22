@@ -1,0 +1,1516 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "55f5ec49178a",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 6777
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 6777,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's programs, each run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "getfullpath-plain",
+   "category": "getfullpath",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "56 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 0
+   },
+   "seconds": 0.866,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-blanks",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "41 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 41
+   },
+   "seconds": 0.452,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-subscripts",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "28 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 28
+   },
+   "seconds": 0.372,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-patterns",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "42 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 40
+   },
+   "seconds": 0.546,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-braces",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "35 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 31
+   },
+   "seconds": 0.549,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-dashes",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "26 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 26
+   },
+   "seconds": 0.337,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-tests",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "28 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 26
+   },
+   "seconds": 0.36,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-backslashes",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "22 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 18
+   },
+   "seconds": 0.381,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-recon-all",
+   "category": "getfullpath",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "72 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 0
+   },
+   "seconds": 1.265,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-random-smoke-0",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "300 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 264
+   },
+   "seconds": 4.316,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-random-standard-0",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "2000 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 1715
+   },
+   "seconds": 29.278,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-random-standard-1",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "2000 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 1690
+   },
+   "seconds": 31.977,
+   "status": "pass"
+  },
+  {
+   "case": "getfullpath-random-standard-2",
+   "category": "getfullpath",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "2000 names": 0
+   },
+   "reason": "",
+   "reported": {
+    "the defects met": 1718
+   },
+   "seconds": 34.963,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-recon-all",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.025,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.024,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMP",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.022,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMP-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TEMP",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TEMP-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TEMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-before-TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-unusable-then-TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.014,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMPDIR-before-TMP",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.033,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMPDIR-unusable-then-TMP",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMP-before-TEMP",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.032,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TMP-unusable-then-TEMP",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.025,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TEMP-before-TEMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TEMP-unusable-then-TEMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.022,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-all-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-TEMPDIR-empty",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-0",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-0",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.034,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-0-others",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.025,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-0-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-1",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-1",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-1-others",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.028,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-1-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.022,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-2",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-2",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-2-others",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-2-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.014,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-3",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-3",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-3-others",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-3-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-4",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.014,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-4",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-4-others",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-4-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-5",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.014,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-5",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-5-others",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.014,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-5-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.012,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-6",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.012,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-6",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-6-others",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.033,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-6-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-7",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-7",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.028,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-7-others",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.022,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-7-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-8",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-8",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-8-others",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-8-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.03,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-FS_TMPDIR-place-9",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.03,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-9",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-9-others",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.029,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-base-place-9-TEMPDIR-unusable",
+   "category": "fs_temp_file",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.03,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-0",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.032,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-1",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.022,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-2",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.014,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-3",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-4",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-5",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-6",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-7",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-8",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-9",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-10",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-suffix-11",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-0",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-0-set",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-0-empty",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-0-TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.024,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-1",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.024,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-1-set",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.024,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-1-empty",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.036,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-1-TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.026,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-2",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.037,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-2-set",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.026,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-2-empty",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-2-TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-3",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-3-set",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-3-empty",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.032,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-scratch-3-TMPDIR",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.021,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-0",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-1",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-2",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-3",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.034,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-4",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-5",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.027,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-6",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.029,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-7",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.038,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-8",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.021,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-9",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-10",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.03,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-11",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-12",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.01,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-13",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.012,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-14",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-15",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-16",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.025,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-17",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-18",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-19",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.011,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-20",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-21",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.012,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-22",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-23",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-24",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-25",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-26",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-27",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.036,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-28",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.037,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-29",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.027,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-30",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-31",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.034,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-32",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-33",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.012,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-34",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-35",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-36",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "fs_temp_file-line-empty-word",
+   "category": "fs_temp_file",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.021,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-file-names",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 140,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

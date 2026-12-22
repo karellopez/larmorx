@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import itertools
+import json
 import os
 import re
 import shutil
@@ -30,9 +31,19 @@ import numpy as np
 from larmorx_validation import oracle_cache
 from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.oracle_cache.store import workspace
-from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite, in_tier
+from larmorx_validation.parity.harness import (
+    SKIPPED,
+    Case,
+    CaseResult,
+    CheckList,
+    Outcome,
+    Suite,
+    in_tier,
+)
 
 SUITE = "freesurfer-file-names"
+TIMES = (Path(__file__).resolve().parents[3]
+         / "investigations" / "freesurfer-cleanroom-volumes" / "results" / "time.json")  # fmt: skip
 Answer = tuple[int, str, str]
 
 
@@ -405,6 +416,20 @@ def cases(tier: str) -> list[Case]:
     return out
 
 
+def highlights(results: list[CaseResult]) -> list[str]:
+    """What was compared, and the time (``results/time.json``)."""
+    del results
+    names = sum(len(n) for _, n in NAMES.values())
+    out = [f"**Compared:** {names} chosen names, seeded ones made of the same pieces (blanks, patterns, braces, "
+           "backslashes, dashes), and every option, variable and message of `fs_temp_file`."]  # fmt: skip
+    if TIMES.exists():
+        rows = (f"`{tool}` {t['freesurfer']:.1f} ms (FreeSurfer) and {t['larmorx']:.1f} ms (larmorx)"
+                for tool, t in json.loads(TIMES.read_text(encoding="utf-8")).items())  # fmt: skip
+        out += ["", "**Time** of one call by the clock, the program's start included (medians of 60 calls in "
+                f"turns, other jobs on the machine): {'; '.join(rows)}."]  # fmt: skip
+    return out
+
+
 def suite() -> Suite:
     return Suite(
         name=SUITE,
@@ -422,4 +447,5 @@ def suite() -> Suite:
         "FreeSurfer's programs. `getfullpath`'s default is checked against Python's `realpath`. Names that "
         "FreeSurfer's script reads in a way larmorx does not reproduce (`specs/getfullpath.md` §5: a range in a "
         "pattern, for one) are counted under the defects met.",
+        highlights=highlights,
     )  # fmt: skip

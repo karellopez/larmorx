@@ -130,10 +130,11 @@ status 1). When neither volume has more than one voxel along every axis, the pla
 are one voxel wide, else y when both are one high, else z when both are one deep, else `ERROR
 readITK: 2D images but plane does not agree. <target>` on standard error, status 1. The file opened
 (`ERROR readITK:  opening <name>`, two blanks). Then, while the end of the file has not been met:
-lines starting with `#` are skipped whole, at the start of the file and after another such line only (after a section
-the new line that ends its last number is still to be read, so a comment there is read as a word: `ERROR readITK: #
-unknown!`, status 1, in both modes: the only comment ITK writes there is `#Transform 1` before a second transform, which
-this reader could not combine with the first; a comment that is the file's last line: FS-1161); a word is read:
+lines starting with `#` are skipped whole at the start of the file and after another such line. After a
+section FreeSurfer still has the new line that ends its last number to read, so it takes a comment there for a word
+(`ERROR readITK: # unknown!` for `# text`, `ERROR readITK: #Transform unknown!` for `#Transform 1`, status 1
+**(observed)**); by default a comment line is skipped wherever it stands between two sections (rule A, the
+orchestrator, 2026-12-22), FS-1161 noted; `reproduce` gives the error. Then a word is read:
 - `Transform:` and the next word, printed `Transform: <word>`; `AffineTransform_double_2_2` makes
   the transform 2D; any word but that, `AffineTransform_double_3_3` and
   `MatrixOffsetTransformBase_double_3_3` prints `ERROR readITK: Transform type unknown!`, status 1;
@@ -153,7 +154,7 @@ this reader could not combine with the first; a comment that is the file's last 
 - any other word: `ERROR readITK: <word> unknown!`, status 1.
 The messages of this reader go to standard output. The array's matrix is the inverse (FS-1164).
 Then both geometries. The end of the file after white space: FS-1161; a number that is not one:
-FS-1162, FS-1163.
+FS-1162, FS-1163; a second `Transform:` after a section with numbers (a file of several transforms): FS-1490.
 
 ### 2.6 `--invox`
 
@@ -260,7 +261,8 @@ numbers written are `%.<p>g` of the `float` widened to `double`.
 |---|---|---|---|
 | FS-1159 | an option that takes a value given last: aborts (`terminate called after throwing an instance of 'std::logic_error'` / `  what():  basic_string::_M_construct null not valid` on standard error, status 134) for a name, crashes (139) for the sampling factors and the conform sizes | `\n\nERROR: Option: <arg> needs a value (see --help) !! \n\n` on standard error, status 1 | those lines, 134, or 139 |
 | FS-1160 | `--srcconform-size` and `--trgconform-size` do not step over their value: the reading stops at it (FS-1170's rule) and the options after it are ignored | the value stepped over | FreeSurfer's |
-| FS-1161 | the ITK reader takes the end of a file after white space as a repeat of the last word read (the line's numbers then all fail, keeping their values): a last `FixedParameters:` applies the centre again, a last `Parameters:` writes its last three numbers into every row, a last `Transform:` prints `Transform: Transform:` and ends as unknown, a last comment ends as unknown | the reading ends there (a file with no section keeps FreeSurfer's) | the repeat |
+| FS-1161 | the ITK reader takes a comment line after a section as an unknown word (§2.5), and takes the end of a file after white space as a repeat of the last word read (the line's numbers then all fail, keeping their values): a last `FixedParameters:` applies the centre again, a last `Parameters:` writes its last three numbers into every row, a last `Transform:` prints `Transform: Transform:` and ends as unknown, a last comment ends as unknown | the comment skipped; the reading ends at the end of the file (a file with no section keeps FreeSurfer's) | the error; the repeat |
+| FS-1490 | an ITK file of several transforms (no comment line between them): the last one's numbers replace the others' silently, status 0 **(observed)** | `ERROR readITK: <name> holds more than one transform` on standard error, status 1 (rule A: which of them, and in which order they combine, the program cannot ask) | the last one |
 | FS-1162 | the ITK reader given a number that is not one before the end: it repeats the line for ever | `ERROR readITK: cannot read <name>: a number of <section> is not a number (...)` on standard error, status 1 | the same |
 | FS-1163 | the NiftyReg, ITK and voxel-space readers given fewer numbers than they need or text that is not a number: a number not read keeps the value read before it at its own place (a row's first, second, third or fourth number, a variable each; the ITK reader's are three for the whole file); one before any number is memory contents | `ERROR <reader>: cannot read <name>: a number is missing or is not a number`, status 1 | the values kept; memory contents as 0 |
 | FS-1164 | a matrix that cannot be inverted (the three readers, `--invert`, the three writers): FreeSurfer goes on without it: `MatrixPrint: mat = NULL!` and a crash where it is written (the output file created empty), `lta_convert successful.` when nothing is written; `--invox`: the inverse's leftovers, silently | `ERROR <step>: the matrix cannot be inverted`, status 1 | FreeSurfer's way, 139 where it crashes |

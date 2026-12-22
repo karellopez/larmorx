@@ -37,5 +37,6 @@ pub mod program;
 pub mod reg;
 pub mod renorm;
 pub mod smooth;
+mod unfold;
 
 pub use program::{RunOptions, Stage, run};

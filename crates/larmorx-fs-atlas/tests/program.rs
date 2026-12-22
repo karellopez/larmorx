@@ -233,6 +233,12 @@ fn whole_program_golden_and_threads() {
             "{threads} threads differ from 1"
         );
     }
+    // the same in every copy this processor has (larmorx_core::wide): the ordinary one, AVX2's,
+    // AVX-512's
+    for width in larmorx_core::wide::widths() {
+        larmorx_core::wide::limit(width);
+        assert_eq!(run_once(&dir, 2), first, "{width:?} differs");
+    }
     // -invert-and-save of the morph just written (spec §2.5)
     let a = |s: &str| s.as_bytes().to_vec();
     let argv = vec![

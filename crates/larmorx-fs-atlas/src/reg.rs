@@ -6,6 +6,7 @@
 //! over x-slabs, each slab's partial sums kept apart and added in slab order, so the result is the
 //! same for any thread count (rule 5).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -642,28 +643,43 @@ impl<'a> Reg<'a> {
 
     /// §4.4.1's negative nodes at positions `p`: chunks of x-slabs on threads, a row at once.
     pub fn negative_count(&self, p: &[P3]) -> usize {
+        self.negative(p, None, usize::MAX)
+    }
+
+    /// Whether the positions `p`, or `p + dt g` with `line` `(g, dt)`, have a negative node: the
+    /// threads stop once one is found.
+    pub fn folds(&self, p: &[P3], line: Option<(&[P3], f64)>) -> bool {
+        self.negative(p, line, 1) > 0
+    }
+
+    /// The negative nodes at `p`, or at `p + dt g`; past `enough` of them, any number that is enough.
+    fn negative(&self, p: &[P3], line: Option<(&[P3], f64)>, enough: usize) -> usize {
         let [nx, ny, nz] = self.dims;
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
-        let fill = |x: usize, out: &mut Plane| out.fill(&p[x * plane..(x + 1) * plane], None);
-        (0..nx.div_ceil(chunk))
-            .into_par_iter()
-            .map(|c| {
-                let (x0, x1) = (c * chunk, ((c + 1) * chunk).min(nx));
-                let mut b = self.slab_pool.take(SlabBufs::default);
-                let mut ring = self.ring_pool.take(Ring::default);
-                let mut n = 0usize;
-                for x in x0..x1 {
-                    ring.at(x, x == x0, nx, &fill);
-                    for y in 0..ny {
-                        n += b.barrier.negative(ring.positions(x, nx), self.row(x, y));
-                    }
+        let fill = |x: usize, out: &mut Plane| {
+            let r = x * plane..(x + 1) * plane;
+            out.fill(&p[r.clone()], line.map(|(g, dt)| (&g[r], dt)));
+        };
+        let found = AtomicUsize::new(0);
+        (0..nx.div_ceil(chunk)).into_par_iter().for_each(|c| {
+            let (x0, x1) = (c * chunk, ((c + 1) * chunk).min(nx));
+            let mut b = self.slab_pool.take(SlabBufs::default);
+            let mut ring = self.ring_pool.take(Ring::default);
+            for x in x0..x1 {
+                if found.load(Ordering::Relaxed) >= enough {
+                    break;
                 }
-                self.slab_pool.put(b);
-                self.ring_pool.put(ring);
-                n
-            })
-            .sum()
+                ring.at(x, x == x0, nx, &fill);
+                let n: usize = (0..ny)
+                    .map(|y| b.barrier.negative(ring.positions(x, nx), self.row(x, y)))
+                    .sum();
+                found.fetch_add(n, Ordering::Relaxed);
+            }
+            self.slab_pool.put(b);
+            self.ring_pool.put(ring);
+        });
+        found.into_inner()
     }
 
     /// The RMS of an energy: `sqrt(E / nodes)`.
@@ -824,39 +840,30 @@ impl<'a> Reg<'a> {
                 convolve_axis_into(c, gd, &kern, 0, &mut t);
                 std::mem::swap(c, &mut t);
             }
-            g.par_iter_mut()
-                .zip(c0.par_iter())
-                .zip(c1.par_iter())
-                .zip(c2.par_iter())
-                .with_min_len(4096)
-                .for_each(|(((v, &a), &b), &c)| *v = [a as f64, b as f64, c as f64]);
+            g.par_chunks_mut(plane)
+                .zip(c0.par_chunks(plane))
+                .zip(c1.par_chunks(plane))
+                .zip(c2.par_chunks(plane))
+                .for_each(|(((g, a), b), c)| {
+                    for (((v, &a), &b), &c) in g.iter_mut().zip(a).zip(b).zip(c) {
+                        *v = [a as f64, b as f64, c as f64];
+                    }
+                });
             self.spool = [c0, c1, c2, t];
         }
-        // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x)
-        for x in 0..nx {
-            for y in 0..ny {
-                let (a, b) = (self.idx(x, y, 0), self.idx(x, y, 1));
-                g[a] = g[b];
-                let (a, b) = (self.idx(x, y, nz - 1), self.idx(x, y, nz - 2));
-                g[a] = g[b];
+        // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x; the
+        // first two within each slab)
+        g.par_chunks_mut(plane).for_each(|slab| {
+            for row in slab.chunks_mut(nz) {
+                row[0] = row[1];
+                row[nz - 1] = row[nz - 2];
             }
-        }
-        for x in 0..nx {
-            for z in 0..nz {
-                let (a, b) = (self.idx(x, 0, z), self.idx(x, 1, z));
-                g[a] = g[b];
-                let (a, b) = (self.idx(x, ny - 1, z), self.idx(x, ny - 2, z));
-                g[a] = g[b];
-            }
-        }
-        for y in 0..ny {
-            for z in 0..nz {
-                let (a, b) = (self.idx(0, y, z), self.idx(1, y, z));
-                g[a] = g[b];
-                let (a, b) = (self.idx(nx - 1, y, z), self.idx(nx - 2, y, z));
-                g[a] = g[b];
-            }
-        }
+            let (first, last) = ((ny - 1) * nz, (ny - 2) * nz);
+            slab.copy_within(nz..2 * nz, 0);
+            slab.copy_within(last..last + nz, first);
+        });
+        g.copy_within(plane..2 * plane, 0);
+        g.copy_within((nx - 2) * plane..(nx - 1) * plane, (nx - 1) * plane);
         crate::prof::add(3, pt);
         self.counters.gradient_calls += 1;
         self.counters.gradient_secs += t0.elapsed().as_secs_f64();

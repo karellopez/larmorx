@@ -536,7 +536,7 @@ impl ColumnTaps<'_> {
         self.buf.resize((n + k.len()) * N, 0.0);
         while x + N <= self.w {
             // the block's lines side by side, the first and last ones repeated
-            for (j, line) in self.buf.chunks_exact_mut(N).enumerate() {
+            for (j, line) in self.buf.as_chunks_mut::<N>().0.iter_mut().enumerate() {
                 let at = j.saturating_sub(half).min(n - 1) * self.stride + x;
                 line.copy_from_slice(&self.src[at..at + N]);
             }

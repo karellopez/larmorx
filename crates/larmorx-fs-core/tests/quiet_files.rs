@@ -88,3 +88,32 @@ fn ordinary_volumes_give_no_notice() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A compressed volume of more than a megabyte: the same file for every thread count, FreeSurfer's own
+/// compressed bytes with `reproduce`, the same volume from each.
+#[test]
+fn a_large_compressed_volume_holds_the_same_volume() {
+    let dir = std::env::temp_dir().join(format!("larmorx-large-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    for ext in ["mgz", "nii.gz"] {
+        let name = dir.join(format!("a.{ext}")).to_string_lossy().into_owned();
+        let n = name.as_bytes();
+        let mut files = Vec::new();
+        for (mode, threads) in [(Fix, 1), (Fix, 4), (Reproduce, 4)] {
+            let mut p = Process::silent(Environment::new(), mode);
+            p.set_io_threads(threads);
+            let mut m = volume(&mut p, types::SHORT, [96, 80, 90], 1, true);
+            assert_eq!(p.mri_write(&mut m, n, -1), Ok(0), "{ext}");
+            let got = p.mri_read(n, ftype::UNKNOWN, true).expect("no end");
+            assert!(
+                got.expect("the volume").voxels == m.voxels,
+                "{ext} {mode:?}"
+            );
+            quiet(&mut p, ext);
+            files.push(std::fs::read(&name).expect("the file"));
+        }
+        assert!(files[0] == files[1], "{ext}: the threads");
+        assert!(files[0] != files[2], "{ext}: zlib's own bytes");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

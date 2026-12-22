@@ -81,6 +81,16 @@ impl ZnzFile {
         }
     }
 
+    /// `bytes` of data are about to be written: a compressed file of a megabyte or more takes the quick
+    /// writer ([`GzFile::large`]).
+    pub(crate) fn expect(&mut self, bytes: u64, threads: usize) {
+        if let ZnzFile::Compressed(g) = self
+            && bytes >= 1 << 20
+        {
+            g.large(threads);
+        }
+    }
+
     /// `znztell`: `ftell`, or a compressed file's uncompressed position (`gztell`).
     pub fn tell(&self) -> i64 {
         match self {

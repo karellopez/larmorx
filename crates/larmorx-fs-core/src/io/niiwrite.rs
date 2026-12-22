@@ -180,6 +180,7 @@ impl Process {
         let Ok(mut fp) = ZnzFile::open(name, b"wb", compressed) else {
             return Ok(self.nii_write_failed(NII, "opening file", name));
         };
+        self.volume_file(m, &mut fp);
         // the extension: the tags' length, 12 bytes of its own, up to a multiple of 16
         let info = self.gdiag & DIAG_INFO != 0;
         let taglen = self.mri_tag_length(m, true);

@@ -104,6 +104,11 @@ fn main() {
         inputs::add_noise(None, &args[2], &args[3]);
         return;
     }
+    if args.len() == 3 && args[1] == "volumes" {
+        larmorx_freesurfer_gca::register_io();
+        inputs::label_volumes(Some(std::path::Path::new(&args[2])));
+        return;
+    }
     if args.len() == 4 && args[1] == "temporal" {
         inputs::temporal_atlas(None, &args[2], &args[3]);
         return;

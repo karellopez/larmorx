@@ -64,12 +64,15 @@ SETS: dict[str, list[str]] = {
                 *SEG, "expandcortex", "hash"],
     "options2": ["regcov", "0.5", "fixsing", *SEG, "bigvent", "hash", *SEG, "ventfix", "-1", "7000", "1", "hash",
                  *SEG, "ventfix", "3", "100", "3", "hash", *SEG, "wmsa", "hash"],
+    # FreeSurfer's -tl always crashes (FS-1440): fscalabel_tl, which gives its samples their memory, against
+    # the port's default; the whole atlas stands in for a temporal lobe's
+    "temporal": ["regcov", "0.5", "fixsing", *SEG, "tl", "{gca}", "hash"],
 }  # fmt: skip
 TIME_LINE = re.compile(r"^t \S+ [0-9.]+\n", re.M)
 
 
-def probe_binary(ws: Path) -> Path:
-    exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-calabel" / "fscalabel"
+def probe_binary(ws: Path, name: str = "fscalabel") -> Path:
+    exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-calabel" / name
     if not exe.is_file():
         raise SystemExit(f"no {exe}: run validation/probes/fs-calabel/build.sh first")
     return exe
@@ -168,8 +171,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     ws = workspace()
-    exe = probe_binary(ws)
-    ops = a.ops.split() if a.ops else SETS[a.set]
+    exe = probe_binary(ws, "fscalabel_tl" if a.set == "temporal" else "fscalabel")
+    ops = a.ops.split() if a.ops else [x.format(gca=ws / FS_HOME / GCA) for x in SETS[a.set]]
+    if a.set == "temporal":
+        a.modes = "fix"
     tag = "ops" if a.ops else a.set
     results: dict[str, dict[str, str]] = {}
     bad = 0

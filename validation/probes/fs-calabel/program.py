@@ -242,6 +242,19 @@ CASES |= {
                                        *H], {}),
     "debug-voxel-recon": ("mapren", ["-debug_voxel", "14", "14", "14", *RECON, *MS], {}),
 }  # fmt: skip
+# the options pinned for every platform (tests/mri_ca_label_official.rs), on volumes the crate's tests make
+# themselves
+CASES |= {
+    "pin-images": ("renorm", ["-write_probs", "probs", "-write_likelihood", "lik.mgz", "-wmsa_probs", "wmsa", "-expand",
+                              "-bigventricles", *H], {}),
+    "pin-late": ("renorm", ["-e", "1", "-fcd", "-insert-wm-bet-putctx", "2", "-wmsa", "-vent-fix", "2", "50", "1", *H],
+                 {}),
+    "pin-insert": ("renorm", ["-fwm", "holes.mgh", "-cblum-from-seg", "holes.mgh", "-insert-from-seg", "stem.mgh", "2",
+                              "16", *RS], {}),
+    "pin-voxel": ("renorm", ["-debug_voxel", "9", "12", "14", "-relabel_unlikely", "3", ".6", *RS], {}),
+    "pin-aqueduct": ("renorm", ["-sa-aqueduct", "stem.mgh", "stem_t1.mgh", "out.mgz"], {}),
+    "pin-vent-fix": ("renorm", ["-sa-vent-fix", "-1", "7000", "1", "holes.mgh", "ones.mgh", "out.mgz"], {}),
+}  # fmt: skip
 #: Cases whose folder holds more than the set's files (made by :func:`inputs`).
 SUBFOLDER = {"align-subfolder": "sub"}
 
@@ -393,6 +406,10 @@ def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
     if not lobe.is_file():
         subprocess.run([str(EXAMPLE), "temporal", str(own / "renorm_s.gca"), str(lobe)], check=True)
     sets["renorm"]["tl.gca"] = lobe
+    names = ("holes.mgh", "ones.mgh", "stem.mgh", "stem_t1.mgh")
+    if not all((own / n).is_file() for n in names):
+        subprocess.run([str(EXAMPLE), "volumes", str(own)], check=True)
+    sets["renorm"] |= {n: own / n for n in names}
     sets["renorm"] |= label_volumes(own, seg, sets["renorm"]["renorm.mgh"])
     return sets
 
@@ -491,7 +508,10 @@ def difference(a: dict, b: dict, da: Path, db: Path) -> str | None:
 
 
 #: The cases ``tests/mri_ca_label_official.rs`` (the atlas crate's) pins.
-PINNED = ("default", "s-default", "s-write-recon", "s-write-read")
+PINNED = (
+    "default", "s-default", "s-write-recon", "s-write-read", "pin-images", "pin-late", "pin-insert", "pin-voxel",
+    "pin-aqueduct", "pin-vent-fix", "bigventricles-align",
+)  # fmt: skip
 
 
 def pins(ws: Path, sets: dict[str, dict[str, Path]]) -> None:
@@ -505,7 +525,10 @@ def pins(ws: Path, sets: dict[str, dict[str, Path]]) -> None:
         d = prepare(root, name, sets[which])
         r = run_official(ws, d, args, extra)
         text = r["stdout"]
-        text = text[text.index("== Number of threads") : text.index("mri_ca_label utimesec")]
+        a = text.find("== Number of threads")
+        # a stand-alone option ends before the thread count: from the line after the command line's
+        b = text.find("mri_ca_label utimesec")
+        text = text[a:b] if a >= 0 else text[text.index("mri_ca_label -sa-") :].split("\n", 1)[1]
         print(name, r["status"])
         print("  stdout", hashlib.sha256(text.encode()).hexdigest())
         print("  stderr", hashlib.sha256(r["stderr"].encode()).hexdigest())

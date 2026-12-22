@@ -5,7 +5,8 @@
 //! relay 79): recon-all's "CA Label", the subcortical labels of a head (`aseg.auto_noCCseg.mgz`)
 //! from the atlas and the nonlinear morph.
 //!
-//! [`unlikely`] and [`edit`] hold the program's own steps; the labelling, its Markov field and the
+//! [`unlikely`] and [`edit`] hold the program's own steps on recon-all's call, [`insert`],
+//! [`bigvent`], [`temporal`], [`wmsa`], [`ventfix`] and [`aqueduct`] its options' (relay 80); the labelling, its Markov field and the
 //! topology rule are fs.gca's (`larmorx_freesurfer_gca::gcalabel`, `gibbs`, `label_topology`).
 
 pub mod aqueduct;

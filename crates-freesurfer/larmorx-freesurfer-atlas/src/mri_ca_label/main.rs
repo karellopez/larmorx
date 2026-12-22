@@ -19,15 +19,14 @@
 //! the small disconnected pieces given away; the labels written with the atlas's colour table;
 //! the resources used, the time; status 0.
 //!
-//! Not ported yet (each ends with the program's name, what, and "is not ported yet"; the list in
-//! `docs/findings/freesurfer-mri-ca-label.md`): the options that need functions of the later
-//! items (`-e`, `-expand`, `-bigventricles`, `-wm`, `-fwm`, `-tl`, `-wmsa`, `-wmsa_probs`, `-fcd`,
-//! `-write_probs`, `-write_likelihood`, `-normpd`, `-f`, the insertion and stand-alone options,
-//! `-vent-fix`), the reports of `-debug_voxel` outside the hippocampus and amygdala, an atlas with
-//! gradient inputs, `BUILD_GCA_HISTO`, `USE_PARTIAL_VOLUME_STUFF`.
+//! The options that insert labels, grow them, fill the ventricles, look for hypointensities or
+//! write something more run where `main` runs them: [`super::insert`], [`super::bigvent`],
+//! [`super::ventfix`], [`super::aqueduct`], [`super::temporal`], [`super::wmsa`] and fs.gca's
+//! `label_images`, `label_expand`, `label_wmsa`, `label_debug`, `renorm_ventricles`.
 //!
 //! Defects (`larmorx_core::defects`): FS-271 (an option without its values), FS-1424 (the smoothed
-//! means), FS-1425 (`-align` with an atlas without neighbour statistics).
+//! means), FS-1425 (`-align` with an atlas without neighbour statistics), FS-1426 to FS-1440 and
+//! FS-1800 to FS-1804 (the options' own: `docs/findings/freesurfer-mri-ca-label.md`).
 
 use std::io::Write;
 use std::path::Path;

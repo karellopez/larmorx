@@ -22,7 +22,14 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "freesurfer-mri-em-register-compare")]
 
 import emreg  # noqa: E402
-from emreg import HEADS, brain_points, displacement, intensity_scale, recorded_log, subject_mri  # noqa: E402
+from emreg import (  # noqa: E402
+    HEADS,
+    brain_points,
+    displacement,
+    intensity_scale,
+    recorded_log,
+    subject_mri,
+)
 from model import Scorer, Search, about, read_lta, rotation, shift  # noqa: E402
 from score import CALLS, atlas, scaled  # noqa: E402
 

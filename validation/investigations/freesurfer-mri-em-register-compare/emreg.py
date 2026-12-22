@@ -20,13 +20,15 @@ Commands:
   criterion (``band.json`` with ``--write``);
 - ``downstream``: the programs that read the transforms (``mri_watershed``, ``mri_ca_normalize``)
   run with each FreeSurfer or candidate transform, their outputs against the recorded ones;
+- ``labels``: the whole chain from the brain call's transform to the labels (``mri_ca_normalize``,
+  ``mri_ca_register``, ``mri_ca_label``: hours), the labels against the recorded ones;
 - ``candidate``: a candidate program on one head's inputs, its measures beside FreeSurfer's band;
 - ``trial``: a candidate's seven runs per head and call, each against FreeSurfer's run on the same
   inputs: the measures of the spec's §6.3 (the rule itself is PROPOSED: no verdict is printed);
 - ``speed``: FreeSurfer and a candidate in turns at the same thread counts;
 - ``cli``: short command lines, FreeSurfer's status and output and a candidate's beside them;
 - ``forms``: a run's line forms against the recorded run's;
-- ``job``, ``downstream-job``: one run (the commands above start these).
+- ``job``, ``downstream-job``, ``labels-job``: one run (the commands above start these).
 
     python -P emreg.py heads
     python -P emreg.py runs --seeds 1,2,3,4,5,6 --threads 1 --budget 4 --log <log>
@@ -456,6 +458,64 @@ def downstream(args: argparse.Namespace) -> int:
     return pool(jobs, args.budget, Path(args.log) if args.log else None)
 
 
+def labels_job(args: argparse.Namespace) -> int:
+    """recon-all's chain from the brain call's transform to the labels: ``mri_ca_normalize`` (the
+    ``downstream`` command's run), ``mri_ca_register``, ``mri_ca_label``; the labels against the
+    recorded ``aseg.auto_noCCseg.mgz``."""
+    if downstream_job(args):
+        return 1
+    d = work(args.head, args.variant, "labels")
+    done = d.parent / "DONE-labels.json"
+    if done.is_file() and not args.again:
+        print(done.read_text().strip(), flush=True)
+        return 0
+    if d.exists():
+        shutil.rmtree(d)
+    (d / "transforms").mkdir(parents=True)
+    src = subject_mri(args.head)
+    lta = src if args.variant == "recorded" else work(args.head, args.variant, args.call)
+    shutil.copyfile(work(args.head, args.variant, "next-brain") / "norm.mgz", d / "norm.mgz")
+    shutil.copyfile(src / "brainmask.mgz", d / "brainmask.mgz")
+    shutil.copyfile(lta / CALLS["brain"]["out"], d / CALLS["brain"]["out"])
+    for program, argv, threads in (
+        ("mri_ca_register", careg.ARGS, args.threads),
+        ("mri_ca_label", careg.LABEL_ARGS, 1),
+    ):
+        p = oracle_cache.run(
+            [program, *careg.fill(argv)],
+            env=official_env(threads, d.parent),
+            cwd=d,
+            outputs=[d],
+            policy=oracle_cache.Policy(
+                threads=threads, family="freesurfer", formats="freesurfer", volatile=careg.VOLATILE
+            ),
+            timeout=6 * 3600,
+            runner="fs-em-register-labels",
+            inputs=careg.xfm_input(args.head),
+        )
+        (d.parent / f"labels-{program}.log").write_text(p.stdout + p.stderr)
+        if p.returncode:
+            print(f"{program}: status {p.returncode}")
+            return 1
+    ref, _, _ = read_mgz(src / "aseg.auto_noCCseg.mgz")
+    mine, _, _ = read_mgz(d / "aseg.auto_noCCseg.mgz")
+    m = label_measures(ref, mine)
+    done.write_text(json.dumps({"head": args.head, "variant": args.variant, "labels": m}) + "\n")
+    short = {k: m[k] for k in ("agree", "dice_min", "dice_mean")}
+    print(json.dumps({"head": args.head, "variant": args.variant, **short}), flush=True)
+    return 0
+
+
+def labels(args: argparse.Namespace) -> int:
+    tail = ["--call", "brain", "--threads", str(args.threads)]
+    jobs = [
+        (["labels-job", "--head", h, "--variant", v, *tail], args.threads)
+        for v in args.variants.split(",")
+        for h in args.heads.split(",")
+    ]
+    return pool(jobs, args.budget, Path(args.log) if args.log else None)
+
+
 # ---------------------------------------------------------------- a candidate
 
 
@@ -756,6 +816,11 @@ def main() -> int:
     p.add_argument("--variants", default="recorded,p1,p2,p3,p4,p5,p6")
     p.add_argument("--budget", type=int, default=4)
     p.add_argument("--log")
+    p = add("labels", heads=True)
+    p.add_argument("--variants", required=True)
+    p.add_argument("--threads", type=int, default=1)
+    p.add_argument("--budget", type=int, default=4)
+    p.add_argument("--log")
     p = add("candidate", one_head=True)
     p.add_argument("--candidate", required=True)
     p.add_argument("--threads", type=int, default=1)
@@ -777,7 +842,7 @@ def main() -> int:
     p = add("forms", one_head=True)
     p.add_argument("--variants", required=True)
     p.add_argument("--show", type=int, default=5)
-    for name in ("job", "downstream-job"):
+    for name in ("job", "downstream-job", "labels-job"):
         p = sub.add_parser(name)
         p.add_argument("--head", required=True)
         p.add_argument("--variant", required=True)
@@ -787,7 +852,7 @@ def main() -> int:
     args = ap.parse_args()
     table = {"heads": heads, "runs": runs, "snapshot": snapshot, "band": band, "downstream": downstream,
              "candidate": candidate, "trial": trial, "speed": speed, "cli": cli, "forms": forms, "job": job,
-             "downstream-job": downstream_job}  # fmt: skip
+             "downstream-job": downstream_job, "labels": labels, "labels-job": labels_job}  # fmt: skip
     return table[args.cmd](args)
 
 

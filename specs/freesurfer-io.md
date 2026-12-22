@@ -2031,7 +2031,10 @@ exist?` (the name as given does not exist) or `ERROR: could not determine type o
 after the first message for a missing file, 20 (`ENOTDIR`) for a name ending in `/` after a file's name; the
 unreadable file `nr` gives the second; an empty name is the working directory followed by `/`, which the format probe
 takes for a COR folder (`corRead(): can't open file <directory>/COR-.info`, §104's reader), no volume;
-`MRIreadHeader` of a float volume with a frame list (`name#0:2`) crashes FreeSurfer (FS-255).
+`MRIreadHeader` of a float volume with a frame list (`name#0:2`) crashes FreeSurfer (FS-255). The volume's name is the one
+`mri_read` was given: **with** the working directory in front when the name holds no `/` (for a given type too), where `MRIreadInfo` and
+`mri_read` keep the name as given; and a folder taken for COR without its `COR-.info` leaves `errno` 0 and one `/` before `COR-.info` in the message
+(**(observed)** by the clean room, relay 41, item 336; no group reaches a name without `/`).
 `MRIreadInfo(name)`: `mri_read` without voxels; `MRIreadType(name, type)`: with them.
 
 ## 43. MGH and MGZ (`mghRead`)
@@ -2704,8 +2707,9 @@ error `ImageCopyFrames: outImage not large enough` + newline [-2], -1. Each sour
 to `start + n - 1` (each of `in.rows × in.cols` pixels) goes to output frame `dst + k - start`:
 doubles and floats into the same format only (another ends the program: `ImageCopyFrames:
 unsupported image pixel format <in> -> <out>` + newline, code -3), bytes into bytes, bytes
-converted into floats and unsigned integers, integers into floats (rounded to nearest), integers
-and bytes (the integer's low byte), RGB into RGB (the whole run of `n` frames at once, again for
+converted into floats and unsigned integers, integers into floats (the pixel's 32 bits read as an
+**unsigned** integer, rounded once to the nearest: -1 gives 4,294,967,296, -16,777,217 gives
+4,278,190,080; **(observed)**, relay 41, the clean room's item 329), integers and bytes (the integer's low byte), RGB into RGB (the whole run of `n` frames at once, again for
 each frame); another pair ends the program with that message (without the newline for bytes,
 integers and RGB, with it for the other input formats). FS-407: FreeSurfer writes the converted
 frames, and integers into integers, at the output frame of the source frame's number (`k`), placed
@@ -2751,9 +2755,13 @@ below 0; FS-12 beyond the int range); products and quotients are single precisio
   of two; also ±0 under `reproduce` and the default alike), the input is reduced `nint(log2(1 /
   s))` times (the quotient and logarithm in double precision) by `ImageReduce` (§63) and copied
   into the output by `ImageCopy` (§59, so the output takes the reduction's extents and its single
-  frame count); FS-408: FreeSurfer does this for the first frame only (its loop then ends: the
-  output keeps one frame); the default reduces every frame and keeps the output's frame count. With
-  0 reductions or fewer the input is copied by `ImageCopy` from the frame's place. Otherwise the
+  frame count); FS-408, an input of **more than one** frame: FreeSurfer does this for the first frame only (its
+  loop then ends: the output keeps one frame); the default reduces every frame and keeps the
+  output's frame count. (An input of one frame is no case of FS-408: whatever the output's frame count was,
+  it has one frame afterwards, in both modes; relay 41, item 330.) With 0 reductions or fewer (scales of 1 and
+  more that are powers of two) the input is copied by `ImageCopy`, all its frames at once; with more than one frame FreeSurfer copies
+  again from each later frame's place, past the input's last frame (memory, or a crash): both modes give the one
+  whole copy, FS-405 noted (item 331). Otherwise the
   nearest pixel as above (the float's bits). Other pairs: `ImageScaleDown: unsupported output pixel
   format <f>` + newline [-3], -1 (byte or float input); `ImageScaleDown: unsupported pixel format <f>` +
   newline [-3], -2. The output's `firstpix` ends at its first pixel, the input's too unless it was
@@ -2980,7 +2988,11 @@ last line is taken twice (no visible effect). A line counts when it has an item 
 item would start ends the count) and its first white-space separated item is exactly `#ctTType`.
 First pass: `sscanf("%d")` of the second item gives the largest structure number (`segidmax`, -1
 before any). No such line: no table (FreeSurfer leaves the file open: FS-415; both modes close it,
-no notice). The table has `segidmax + 1` places, no file name, version 0. Second pass:
+no notice). The table has `segidmax + 1` places, no file name, version 0: lines whose structure numbers are all
+negative give a table of 0 places under `reproduce` (not "no table"; by default FS-414's third case refuses them), relay 41, item 333.
+A structure number above 2^24 is FS-420's as in the text tables (§66): FreeSurfer makes the table when the
+memory allows it (20,000,000: 20,000,001 places) and crashes when not; both modes refuse it: `errno` 12, the error `CTABreadASCIItt(): could not
+allocate <n> entries` [-2], no tissue-type table, noted (item 332). Second pass:
 `"%*s %d %s  %d %d %d  %d"` of each such line: the entry at the structure's place: the name,
 red, green, blue, alpha 255 minus the transparency, float colours 0, tissue type the structure
 number, count 0.
@@ -3097,7 +3109,8 @@ its structure number n (-1 where nothing applies):
 `CTABmerge(table, merge)`: each non-empty place of `merge` is copied whole (name, colours, tissue
 type, count) into the same place of `table`, replacing what was there; returns 0. **FS-418:** a
 `merge` with more places than `table` makes FreeSurfer write past `table`; by default `table` grows
-to hold them (rule A), `reproduce` leaves those entries out; noted.
+to hold them (rule A), `reproduce` leaves those entries out; noted. When the places of `merge` beyond `table` are all
+empty nothing is written outside `table`: no notice, and `table` keeps its size in both modes (relay 41, item 334).
 
 ## 74. Validation plan (part 9, black box)
 
@@ -3137,7 +3150,7 @@ record the earlier builds' values).
 ### 74.2 The groups and their reference hashes
 
 `compare.py refs` as §9.2 (four runs, no address-space randomization, the batch given relatively; every line with an
-alarm of 3 seconds, `@3`, and `irules9`'s three sizes beyond 2^20 and 2^24 with 10, in a batch of their own without
+alarm of 3 seconds, `@3`, and `irules9`'s two sizes beyond 2^20 and 2^24 with 10, in a batch of their own without
 the guard runs: with 1 second, two `icra` calls of a few milliseconds reached the alarm in one of the four runs while
 the machine's load was about 25, relay 37). **(observed)** on the reference machine
 (glibc 2.35, Linux 6.8, x86-64), through the oracle-output cache (once with every entry re-run,
@@ -3150,10 +3163,14 @@ the machine's load was about 25, relay 37). **(observed)** on the reference mach
 | `ictq` | 70 | 300 | 0 | 0 | 0 | `d4d9fbed17e297d9b462a9925cb0e1666463da17018ebde7740caeaace1c2699` |
 | `ictw` | 71 | 300 | 0 | 0 | 0 | `940e0ca6ae07b99530cf307f023e9f6eadb21b30517b988688bd72abe9ad8569` |
 | `ictr` | 69, 72, 73 | 300 | 10 | 0 | 0 | `8ac2279dbbeecc00fe89fafd880d88db588e47aa895cf1d4ab591314e1639305` |
-| `irules9` | 66 to 73 | 99 | 32 | 0 | 0 | `0b543aa7b7a0e27c230844b821adcee5ccd93d2c629c3dd0380cbeab360c68cd` |
-| all | | 1,463 | 155 | 0 | 0 | |
+| `irules9` | 66 to 73 | 98 | 32 | 0 | 0 | `b1ae915caa23f32bb9c16edb81702b2ed87c988df0a115827d8c5da2be343158` |
+| all | | 1,462 | 155 | 0 | 0 | |
 
-(`irules9` holds fixed cases only, its 96 lines and `irules9-big`'s 3: the same hash at every seed.) With `--seed 13`, without the cache, the same day: `icra` `818e4aeb...` (121 memory or
+(`irules9` holds fixed cases only, its 96 lines and `irules9-big`'s 2: the same hash at every seed. Its row is relay 41's, on the
+probe 9db96aec: three runs agree, and the probe as its own candidate leaves nothing unexplained in either mode. Until then the batch held
+`CTABalloc` of exactly 2^20 places, which §69 accepts but where FreeSurfer's own answer is the probe's 1 GiB of address
+space: a candidate with the memory gives the table, so the line was no test and is gone; the clean room's item 335. The counts of 1,463 and 19,990 calls
+below are of the runs before.) With `--seed 13`, without the cache, the same day: `icra` `818e4aeb...` (121 memory or
 crash), `ictq` `56cbcb9d...` (0), `ictw` `5d499865...` (0), `ictr` `c4d0f1fd...` (9) (**(observed)**). The memory and
 crash lines are FS-413's (a structure number outside the table on the second pass: a crash, or a `Duplicate` message
 and an entry read from memory FreeSurfer does not own), FS-414's (a tissue-type line of white space only or without
@@ -3197,7 +3214,7 @@ bytes, and of 1,023 and 1,000; a printed table with a name of 60 bytes with blan
 in its name, a number of 70,000; FS-414's line of a vertical tab and a form feed, `#ctTType` alone, cut, with a
 negative number, a number beyond the table, a short line, indented lines; structure 0 alone, nothing, comments only,
 duplicate numbers and names in both cases, a line of 1,023 bytes and more, a NUL byte), and `irules9-big` (FS-420: a
-structure number of 2^24, `CTABalloc` of 2^20 + 1 and 2^20 places).
+structure number of 2^24, `CTABalloc` of 2^20 + 1 places).
 
 ### 74.3 The comparison
 

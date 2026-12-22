@@ -101,6 +101,11 @@ pub struct Globals {
     /// `chklc`'s `chklc_done`: whether the licence check ran in this run (its first call clears
     /// `errno`).
     pub chklc_done: bool,
+    /// Whether the C library has read the process's time zone (its first `localtime`,
+    /// `localtime_r`, `gmtime`, `gmtime_r`, `ctime`, `mktime`, `strftime` with `%Z` or `tzset`;
+    /// [`crate::ctime::read_zone`]): that first read sets `errno` when the zone's file cannot be
+    /// read (glibc 2.35, observed: `TZ=UTC0` gives ENOENT); later ones leave it alone.
+    pub zone_read: bool,
     /// `MRIIO_Strip_Pound` (`mri.h`: 1): `MRIgetVolumeName` also removes what follows a name's
     /// last `#`.
     pub mriio_strip_pound: i32,
@@ -320,6 +325,7 @@ impl Globals {
             drand48: Drand48::default(),
             vg_is_equal_threshold: f64::from(f32::EPSILON),
             chklc_done: false,
+            zone_read: false,
             mriio_strip_pound: 1,
             n_zero_pad_input: -1,
             n_zero_pad_output: -1,

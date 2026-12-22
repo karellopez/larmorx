@@ -443,13 +443,13 @@ MAPREN: dict[str, tuple[list[str], dict[str, str]]] = {
     # FreeSurfer's registration after them writes through the closed log (FS-1420: on this case its
     # lines reach the log and it finishes, two runs of two; with 1.15 or 1.2 it aborts or crashes);
     # -no-reinit: the log at step 0
-    # TZ=UTC (a zone file that exists): with the probe's TZ=UTC0 glibc's first local time (the
-    # array's LTA header) leaves errno at ENOENT (no file /usr/share/zoneinfo/UTC0), which the
-    # ventricles' first error message prints ("error: No such file or directory"); the port does
-    # not model glibc's zone lookup yet
+    # the probe's TZ=UTC0: glibc's first local time (the array's LTA header) leaves errno at ENOENT
+    # (no file /usr/share/zoneinfo/UTC0), which the ventricles' first error message prints
+    # ("error: No such file or directory"); relay 78 gave this case TZ=UTC, relay 79 ported the
+    # zone's first read (fs.core's ctime::read_zone) and dropped it
     "align-bigvent": (
         ["-align", "-bigventricles", "-levels", "1", "-n", "1", *MM],
-        {"TZ": "UTC"},
+        {},
     ),
     # the probe's own TZ (the snapshots' writes leave ENOENT on both sides): the cached official
     # run is the outcome where FreeSurfer's registration lines are lost and it finishes (status 0);
@@ -1101,6 +1101,9 @@ def run_port(d: Path, args: list[str], files: dict[str, Path], mode: str, thread
              extra: dict[str, str] | None = None) -> dict:  # fmt: skip
     env = {k: v for k, v in os.environ.items() if k not in ("FSLDIR", "OMP_NUM_THREADS")}
     env.update(freesurfer_env())
+    # relay 79: the official run's zone (the port's first local time sets errno as glibc's does:
+    # ENOENT for UTC0, which names no zone file), unless the case sets its own
+    env["TZ"] = "UTC0"
     env.update(extra or {})
     env["FS_DISABLE_LANG"] = "1"
     cmd = [str(PORT), "--n-threads", str(threads), "--upstream-defects", mode, "freesurfer",

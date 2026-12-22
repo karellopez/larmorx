@@ -91,7 +91,7 @@ pub fn fsenv_getenv<C>(
         let _ = writeln!(out, "ERROR: reading {ctab_file}");
         return None;
     };
-    let date = version::ver_cur_time_stamp();
+    let date = version::ver_cur_time_stamp(g, env);
     let desired_bvec_space = match var(env, "FS_DESIRED_BVEC_SPACE") {
         Some(pc) => {
             let b = scan_d(pc.as_bytes()).unwrap_or_else(|| {

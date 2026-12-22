@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Command lines of a FreeSurfer program run in a folder of small files, by the official program
+and by larmorx's clean room in both modes, and the comparison of the three answers: exit status,
+standard output, standard error and every file made or changed (the folder is put back after each
+run). Shared by the suites of the programs of ``crates/larmorx-fs-volumes`` that write files.
+
+With ``reproduce`` everything must be FreeSurfer's (compressed files by their content). By default
+it must be the same too, but for the byte 0 that ends FreeSurfer's error lines (FS-01), unless
+larmorx names a defect. Where FreeSurfer crashes, ``reproduce`` gives the crash's exit status and
+the default a defect's name; what FreeSurfer had printed is then lost with its buffer and is not
+compared.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import gzip
+import os
+import re
+import shlex
+import shutil
+import tempfile
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official
+
+#: Notices that change nothing in an answer, or only the byte 0 of an error line.
+NO_CHANGE = ("FS-01", "FS-76", "FS-167")
+Files = dict[str, bytes]
+
+
+class Folder:
+    """A folder of files that is put back after every run."""
+
+    def __init__(self, where: Path) -> None:
+        self.where = where
+        self.freeze()
+
+    def freeze(self) -> None:
+        """Takes what is in the folder now as its state."""
+        self.kept = {p: (self._stamp(p), p.read_bytes()) for p in self._files()}
+        self.folders = {p for p in self.where.rglob("*") if p.is_dir() and not p.is_symlink()}
+
+    def _files(self) -> list[Path]:
+        return sorted(p for p in self.where.rglob("*") if p.is_file() and not p.is_symlink())
+
+    @staticmethod
+    def _stamp(p: Path) -> tuple[int, int, int]:
+        s = p.stat()
+        return s.st_mtime_ns, s.st_size, s.st_ino
+
+    def written(self) -> Files:
+        """The files made, changed or removed (``b"gone"``) since; the folder put back."""
+        out = {}
+        now = self._files()
+        for p in now:
+            if p in self.kept and self.kept[p][0] == self._stamp(p):
+                continue
+            out[str(p.relative_to(self.where))] = content(p.read_bytes())
+            p.unlink()
+        for p in self.kept:
+            if not p.exists():
+                out.setdefault(str(p.relative_to(self.where)), b"gone")
+                p.write_bytes(self.kept[p][1])
+                self.kept[p] = (self._stamp(p), self.kept[p][1])
+        for d in sorted(self.where.rglob("*"), reverse=True):
+            if d.is_dir() and not d.is_symlink() and d not in self.folders:
+                d.rmdir()
+                out[f"{d.relative_to(self.where)}/"] = b""
+        return out
+
+
+def content(b: bytes) -> bytes:
+    """A file's content, a compressed one's decompressed."""
+    if b[:2] != b"\x1f\x8b":
+        return b
+    try:
+        return gzip.decompress(b)
+    except (EOFError, OSError):
+        return b
+
+
+@contextlib.contextmanager
+def folder(fill: Callable[[Path], None]) -> Iterator[Folder]:
+    """A new folder that ``fill`` puts files in."""
+    where = Path(os.path.realpath(tempfile.mkdtemp(prefix="lx-lines-")))
+    try:
+        fill(where)
+        yield Folder(where)
+    finally:
+        shutil.rmtree(where)
+
+
+@dataclass(frozen=True)
+class Runs:
+    """A line's three answers with the files each wrote, and larmorx's notices."""
+
+    theirs: tuple[Answer, Files]
+    reproduce: tuple[Answer, Files]
+    default: tuple[Answer, Files]
+    said: list[str]
+    named: list[str]
+
+
+def words_of(line: str) -> tuple[list[str], dict[str, str]]:
+    """A line's arguments, and the variables set before them."""
+    words, env = shlex.split(line), {}
+    while words and re.match(r"[A-Z_0-9]+=", words[0]):
+        name, value = words.pop(0).split("=", 1)
+        env[name] = value
+    return words, env
+
+
+def run(program: str, line: str, at: Folder, mask: Callable[[str], str] = str) -> Runs:
+    """The three answers to a line; ``mask`` hides what differs from run to run in the streams."""
+    words, env = words_of(line)
+    out, notices = [], []
+    for who in ("freesurfer", "reproduce", "fix"):
+        if who == "freesurfer":
+            code, *texts = official(program, words, at.where, env)
+        else:
+            (code, *texts), said = larmorx(program, words, at.where, env, who)
+            notices.append(said)
+        out.append(((code, *map(mask, texts)), at.written()))
+    return Runs(*out, *notices)
+
+
+def ids(notices: Iterable[str]) -> list[str]:
+    """The defects that notices name."""
+    return [m.group() for n in notices if (m := re.search(r"\b[A-Z]+-\d+", n))]
+
+
+def first_difference(mine: tuple[Answer, Files], theirs: tuple[Answer, Files]) -> str:
+    """Where two answers part, in short."""
+    if mine[0][0] != theirs[0][0]:
+        return f"status {mine[0][0]} / {theirs[0][0]}, {mine[0][2]!r} / {theirs[0][2]!r}"
+    pairs = [("out", mine[0][1], theirs[0][1]), ("err", mine[0][2], theirs[0][2])]
+    if sorted(mine[1]) != sorted(theirs[1]):
+        return f"files {sorted(mine[1])} / {sorted(theirs[1])}"
+    pairs += [(f"file {k}", mine[1][k], theirs[1][k]) for k in theirs[1]]
+    for what, a, b in pairs:
+        if a != b:
+            n = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
+                     min(len(a), len(b)))  # fmt: skip
+            start = max(n - 30, 0)
+            return f"{what} at {n}: {a[start : n + 60]!r} / {b[start : n + 60]!r}"
+    return ""
+
+
+def compare(
+    program: str, line: str, at: Folder, *, mask: Callable[[str], str] = str,
+    memory: tuple[str, ...] = (),
+) -> tuple[str, str]:  # fmt: skip
+    """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared.
+    ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's."""
+    r = run(program, line, at, mask)
+    code = r.theirs[0][0]
+    reproduced, corrected = ids(r.said), [d for d in ids(r.named) if d not in NO_CHANGE]
+    if code is None or code < 0:
+        named = corrected and r.default[0][0] != 0
+        if code is None:
+            return ("" if named else f"default: {r.default[0]}"), "FreeSurfer never ends"
+        if met := [d for d in reproduced if d in memory]:
+            return "", f"FreeSurfer crashes ({met[0]}, an error in both modes)"
+        if r.reproduce[0][0] != 128 - code:
+            return f"reproduce: status {r.reproduce[0][0]} / {code}, {r.reproduce[0][2]!r}", ""
+        if not corrected:
+            return f"default at FreeSurfer's crash: {r.default[0]} {r.named}", ""
+        return "", f"FreeSurfer crashes ({corrected[0]})"
+    if r.reproduce != r.theirs:
+        if met := [d for d in reproduced if d in memory]:
+            return "", f"memory contents ({met[0]})"
+        return "reproduce: " + first_difference(r.reproduce, r.theirs), ""
+    (code, out, err), files = r.theirs
+    if r.default == ((code, out, err.replace("\0", "")), files):
+        return "", "the same"
+    return ("", corrected[0]) if corrected else ("default: " + first_difference(r.default, r.theirs), "")
+
+
+def compare_lines(
+    program: str, lines: Iterable[str], at: Folder, how: Counter[str], *,
+    mask: Callable[[str], str] = str, memory: tuple[str, ...] = (),
+) -> list[str]:  # fmt: skip
+    """:func:`compare` of several lines: what is wrong, and the count of each way in ``how``."""
+    wrong = []
+    for line in lines:
+        problem, answer = compare(program, line, at, mask=mask, memory=memory)
+        how[answer] += 1
+        if problem:
+            wrong.append(f"{line!r}: {problem}".replace(str(at.where), "<DIR>"))
+    return wrong
+
+
+def logged_calls(head: Path, program: str) -> list[list[str]]:
+    """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
+    files of the head's ``mri`` folder by their whole names."""
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    calls = re.findall(rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE)
+    out = []
+    for call in calls:
+        words = [str(head / "mri" / w) if (head / "mri" / w).is_file() else w for w in call.split()]
+        if words not in out:
+            out.append(words)
+    return out

@@ -10,16 +10,20 @@
 //! |---|---|---|
 //! | `fs_temp_file` | `specs/fs_temp_file.md` | [`fs_temp_file`] |
 //! | `getfullpath` | `specs/getfullpath.md` | [`getfullpath`] |
+//! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 #![forbid(unsafe_code)]
 
 pub mod argparse;
+pub mod cxx;
 pub mod fs_temp_file;
 pub mod getfullpath;
 pub mod input;
 pub mod labels;
+pub mod lta_convert;
 pub mod mri_info;
 pub mod text;
+pub mod transform;
 
 use std::io::Write;
 
@@ -34,6 +38,7 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 pub const PROGRAMS: &[(&str, Body)] = &[
     ("fs_temp_file", fs_temp_file::program),
     ("getfullpath", getfullpath::program),
+    ("lta_convert", lta_convert::program),
     ("mri_info", mri_info::program),
 ];
 

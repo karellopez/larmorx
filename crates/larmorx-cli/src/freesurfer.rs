@@ -52,6 +52,7 @@ const fn volumes(tool: &'static str) -> CleanRoom {
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("fs_temp_file"),
     volumes("getfullpath"),
+    volumes("lta_convert"),
     volumes("mri_info"),
     CleanRoom {
         tool: "talairach_avi",
@@ -75,7 +76,13 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
 ];
 
 /// The family's tools.
-pub const TOOLS: &[&str] = &["fs_temp_file", "getfullpath", "mri_info", "talairach_avi"];
+pub const TOOLS: &[&str] = &[
+    "fs_temp_file",
+    "getfullpath",
+    "lta_convert",
+    "mri_info",
+    "talairach_avi",
+];
 
 /// Files to fetch before a run, each checked by its size and SHA-256.
 #[derive(Clone, Debug)]

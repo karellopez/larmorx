@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the programs that read or write transforms share: a file read as the kind of transform the
+//! program says, whatever its name ends in, with the headers of the volumes an `.xfm` names; and
+//! the text of a call kept apart from the program's streams.
+
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+
+use larmorx_fs_core::clib::strerror;
+use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::maths::Returned;
+use larmorx_fs_core::maths::matrix::Matrix;
+use larmorx_fs_core::mri::{Lta, VolGeom};
+use larmorx_fs_core::volume::ltaread::TransformInputs;
+use larmorx_fs_core::{Process, Stop};
+
+/// The kinds of transform files a program asks for by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// What the file's name says.
+    Named,
+    Minc,
+    Fsl,
+    RegisterDat,
+}
+
+impl Kind {
+    /// What the library reads the kind from: an ending of the name after an `@`.
+    fn mark(self) -> &'static [u8] {
+        match self {
+            Kind::Named => b"",
+            Kind::Minc => b"@XFM",
+            Kind::Fsl => b"@FSLMAT",
+            Kind::RegisterDat => b"@DAT",
+        }
+    }
+}
+
+/// The transforms' files, and the volumes they name.
+struct Files {
+    mark: &'static [u8],
+}
+
+impl Files {
+    fn plain<'a>(&self, name: &'a [u8]) -> &'a [u8] {
+        name.strip_suffix(self.mark).unwrap_or(name)
+    }
+}
+
+impl TransformInputs for Files {
+    fn read_file(&mut self, name: &[u8]) -> Result<Vec<u8>, i32> {
+        read_file(self.plain(name))
+    }
+
+    fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
+        if let Err(e) = std::fs::metadata(larmorx_fs_core::files::path_of(name)) {
+            return Err(e.raw_os_error().unwrap_or(2));
+        }
+        // (a header that ends the program gives none here)
+        let header = p.mri_read_header(name, ftype::UNKNOWN).unwrap_or(None);
+        Ok(header.map(|m| VolGeom { valid: 1, ..m.geom }))
+    }
+
+    fn is_dir(&mut self, name: &[u8]) -> bool {
+        larmorx_fs_core::files::path_of(self.plain(name)).is_dir()
+    }
+}
+
+/// `EISDIR` and `EINVAL`.
+const IS_A_FOLDER: i32 = 21;
+const INVALID: i32 = 22;
+
+/// A file's bytes, or `errno`. A folder opens in C and C++ and gives nothing.
+pub fn read_file(name: &[u8]) -> Result<Vec<u8>, i32> {
+    let path = larmorx_fs_core::files::path_of(name);
+    if path.is_dir() {
+        return Ok(Vec::new());
+    }
+    std::fs::read(path).map_err(|e| e.raw_os_error().unwrap_or(2))
+}
+
+/// [`read_file`] of a file read at once: reading a folder sets `errno`.
+pub fn read_now(p: &mut Process, name: &[u8]) -> Result<Vec<u8>, i32> {
+    let read = read_file(name);
+    if larmorx_fs_core::files::path_of(name).is_dir() {
+        p.errno = IS_A_FOLDER;
+    }
+    read
+}
+
+/// `LTAreadExType(name, kind)`: the transform array, or none after the reader's messages.
+/// `quiet`: the program has written nothing on standard error yet.
+pub fn read(p: &mut Process, name: &[u8], kind: Kind, quiet: bool) -> Result<Option<Lta>, Stop> {
+    let named = p.transform_file_name_type(name);
+    let register = p.transform_file_name_type(b"x.dat");
+    let missing = read_now(p, name).err();
+    let mark = if kind == Kind::Named || named == p.transform_file_name_type(kind.mark()) {
+        b""
+    } else {
+        kind.mark()
+    };
+    let perror = quiet && (kind == Kind::RegisterDat || (kind, named) == (Kind::Named, register));
+    if mark.is_empty() && !(perror && missing.is_some()) {
+        return p.lta_read_ex(name, &mut Files { mark });
+    }
+    let marked = [name, mark].concat();
+    let (read, out, mut err) = apart(p, |q| q.lta_read_ex(&marked, &mut Files { mark }));
+    if let Some(e) = missing.filter(|_| perror) {
+        // the C library's `perror`, the first to write on standard error, leaves another `errno`
+        // (observed)
+        let error = |n| format!("\nerror: {}\n", strerror(n)).into_bytes();
+        err = replace(&err, &error(e), &error(INVALID));
+        p.errno = INVALID;
+    }
+    let unmark = |text: Vec<u8>| replace(&text, &marked, name);
+    p.put_out(&unmark(out));
+    p.put_err(&unmark(err));
+    read
+}
+
+fn replace(text: &[u8], old: &[u8], new: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.windows(old.len()).position(|w| w == old) {
+        out.extend_from_slice(&rest[..at]);
+        out.extend_from_slice(new);
+        rest = &rest[at + old.len()..];
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
+/// Runs `f` in a process like `p` whose streams are kept: what `f` gives, and what it wrote on
+/// standard output and standard error. Its notices, `errno` and counters are `p`'s afterwards.
+pub fn apart<T>(p: &mut Process, f: impl FnOnce(&mut Process) -> T) -> (T, Vec<u8>, Vec<u8>) {
+    let (out, err) = (Kept::default(), Kept::default());
+    let streams = (Box::new(out.clone()), Box::new(err.clone()));
+    let mut q = Process::new(p.env.clone(), p.mode(), streams.0, streams.1);
+    q.progname.clone_from(&p.progname);
+    (q.gdiag, q.gdiag_no, q.gvoxel) = (p.gdiag, p.gdiag_no, p.gvoxel);
+    (q.errno, q.mnc_count) = (p.errno, p.mnc_count);
+    let given = f(&mut q);
+    (p.errno, p.gerror, p.mnc_count) = (q.errno, q.gerror, q.mnc_count);
+    for n in q.take_notices().into_vec() {
+        p.note(n.defect, n.detail);
+    }
+    (given, out.take(), err.take())
+}
+
+/// A matrix's inverse, `None` for a matrix without one (or for no matrix, after the library's
+/// message).
+pub fn inverse(p: &mut Process, m: Option<&Matrix>) -> Result<Option<Matrix>, Stop> {
+    Ok(match p.matrix_inverse(m, None)? {
+        Returned::New(i) => Some(i),
+        _ => None,
+    })
+}
+
+/// `MatrixMultiplyD(a, b)`: the product, summed in double precision.
+pub fn product(p: &mut Process, a: Option<&Matrix>, b: Option<&Matrix>) -> Result<Matrix, Stop> {
+    match p.matrix_multiply_d(a, b, None)? {
+        Returned::New(m) => Ok(m),
+        _ => Err(Stop::Exit(1)),
+    }
+}
+
+/// Bytes kept in memory.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl Kept {
+    fn take(&self) -> Vec<u8> {
+        self.0
+            .lock()
+            .map(|mut b| std::mem::take(&mut *b))
+            .unwrap_or_default()
+    }
+}
+
+impl Write for Kept {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        if let Ok(mut v) = self.0.lock() {
+            v.extend_from_slice(b);
+        }
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}

@@ -85,11 +85,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "tags.fix",
-        "dbc25d31f7a1b189d23628e72a89dd41649a57079d5906ae488667023a728604",
+        "02d550c2c49a2448c6764f3dce08668cffd361f8d796f3021a20a29f317fd6fd",
     ),
     (
         "tags.reproduce",
-        "684c57b1b93e86252a6fffc255f27a21a03da63d0e850b9e43df672182ec7330",
+        "1bfa66615da2033ed4a3aa1eab518d159742f2026b26f517c6fb8b422d4b7749",
     ),
     (
         "ctab.fix",
@@ -109,11 +109,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "fst.fix",
-        "fdd2a6678230b3c690325518d40a3ec65c5a3d3ce38b5ed539993343cab15bc7",
+        "3569cb79c82a661244ab4ed900b9f97014ca0188000fcaac834f7180b221f14b",
     ),
     (
         "fst.reproduce",
-        "0052da330009b590c40ef161f50c659ab26e82ae89946ee21139b60e9784c0e5",
+        "59611714feb581ed660d7d585e5ffb23a075a0172521cbf6f4836d17a355b605",
     ),
     (
         "npy.fix",
@@ -181,11 +181,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "mgh6.fix",
-        "7ae36ab7dd5bc4ae270ffa3f5ac02e096a30190bcdc10897162376fdd04bcf2e",
+        "26e90877171a71d342d0946e165f1834b15ce9f85f0306b256c634b0d3feaf30",
     ),
     (
         "mgh6.reproduce",
-        "8c6820853f355bd105376dbaccd8e96536a187df60fd28d8e12bbe80c88f025a",
+        "175a84a5f0b379b673fe989d5896ee936655ae2ec6f86a24c32d40dc8fc3afb1",
     ),
     (
         "reg6.fix",

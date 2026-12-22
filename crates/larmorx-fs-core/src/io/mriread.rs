@@ -344,6 +344,18 @@ impl Process {
         self.mri_read(&full, kind, false)
     }
 
+    /// [`Process::mri_read_header`] of what an MGH file holds before its data: the extent, the type, the
+    /// geometry and the degrees of freedom. The scan parameters and the tags, which come after the data,
+    /// keep the allocation's values, so nothing but the file's first bytes is read (an `.mgz` gives them
+    /// in a tenth of a millisecond, where the parameters need all its data decoded). Every other format's
+    /// header is read as [`Process::mri_read_header`] does. larmorx's own; FreeSurfer has no such call.
+    pub fn mri_read_header_alone(&mut self, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
+        self.io.header_alone = true;
+        let m = self.mri_read_header(name, kind);
+        self.io.header_alone = false;
+        m
+    }
+
     /// Whether a name exists (`stat`; `errno` set when it does not).
     fn fio_exists(&mut self, name: &[u8]) -> bool {
         match std::fs::metadata(crate::files::path_of(name)) {

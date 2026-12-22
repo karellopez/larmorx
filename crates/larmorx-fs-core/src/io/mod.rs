@@ -43,6 +43,7 @@ pub mod fstags;
 pub mod gii;
 pub mod gz;
 pub mod image;
+mod inflate;
 pub mod matlab;
 pub mod matread;
 pub mod mgh;

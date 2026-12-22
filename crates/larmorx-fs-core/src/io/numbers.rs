@@ -371,6 +371,36 @@ impl Process {
         (b, count)
     }
 
+    /// A tag's number of a znz file: `None` at the end of the file, whatever bytes were left of it (the
+    /// number is not used then, so no defect shows).
+    pub(crate) fn znz_tag_number(&mut self, fp: &mut ZnzFile, s: &mut Slots) -> Option<i32> {
+        let mut b = [0u8; 4];
+        let (n, got) = self.take_number(From::Znz(&mut *fp), &mut b);
+        let filled = s.complete(Kind::Int, &mut b, got, self.mode().reproduce());
+        self.znz_failed(n, fp, "znzreadInt: znzread failed");
+        if fp.eof() {
+            return None;
+        }
+        if let Some(filled) = filled {
+            self.note_cut(&FS_167, "znzreadInt", got, 4, filled);
+        }
+        Some(i32::from_be_bytes(b))
+    }
+
+    /// A tag's number of a C stream, as [`Process::znz_tag_number`].
+    pub(crate) fn tag_number(&mut self, fp: &mut CFile, s: &mut Slots) -> Option<i32> {
+        let mut b = [0u8; 4];
+        let (_, got) = self.take_number(From::C(&mut *fp), &mut b);
+        let filled = s.complete(Kind::Int, &mut b, got, self.mode().reproduce());
+        if fp.feof() {
+            return None;
+        }
+        if let Some(filled) = filled {
+            self.note_cut(&FS_49, "freadInt", got, 4, filled);
+        }
+        Some(i32::from_be_bytes(b))
+    }
+
     /// The notice of a number the file cut (§17.1): once one number took memory contents, the
     /// notice says memory contents.
     pub(crate) fn note_cut(

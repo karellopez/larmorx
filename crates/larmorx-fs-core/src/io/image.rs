@@ -150,12 +150,26 @@ fn float_at(b: &[u8], at: i64, out: &mut bool) -> f32 {
     f32::from_le_bytes(get(b, at, out))
 }
 
+/// A run of floats at a place, those outside read as 0 (`out` set).
+fn floats_at(b: &[u8], at: i64, into: &mut [f32], out: &mut bool) {
+    let (range, outside) = inside(b.len(), at, 4 * into.len() as i64);
+    if !outside {
+        for (v, c) in into.iter_mut().zip(b[range].as_chunks::<4>().0) {
+            *v = f32::from_le_bytes(*c);
+        }
+        return;
+    }
+    for (k, v) in into.iter_mut().enumerate() {
+        *v = float_at(b, at.wrapping_add(4 * k as i64), out);
+    }
+}
+
 /// C's `(int) x` of a float: truncated; `None` beyond the int range or for a NaN.
 fn to_int(x: f32) -> Option<i32> {
     (x >= -2_147_483_648.0 && x < 2_147_483_648.0).then_some(x as i32)
 }
 
-/// How a scaling turns a pixel (`c` along the input) into the output's block of places.
+/// The output places each input place along an axis fills: from the first to the second, excluded.
 struct Blocks(Vec<(i32, i32)>);
 
 impl Process {
@@ -938,16 +952,10 @@ impl Process {
         let horizontal = axis == IMAGE_HORIZONTAL;
         let stride = i64::from(if horizontal { src.ocols } else { cols });
         let mut outside = false;
-        // the input's pixels, row by row
+        // one row of each image at a time: no copy of the input
         let (w, h) = (cols as usize, rows as usize);
-        let mut values = Vec::with_capacity(w * h);
-        for y in 0..i64::from(rows) {
-            for x in 0..i64::from(cols) {
-                let at = from.wrapping_add(4 * (y * stride + x));
-                values.push(float_at(src.bytes(), at, &mut outside));
-            }
-        }
         let clamp = |v: i64, n: usize| v.clamp(0, n as i64 - 1) as usize;
+        let mut row = vec![0f32; w];
         let mut line = vec![0f32; w];
         let mut at = 0i64;
         for y in 0..h {
@@ -955,13 +963,22 @@ impl Process {
             for (i, &k) in kernel.iter().enumerate() {
                 let shift = i as i64 - i64::from(half);
                 if horizontal {
-                    let row = &values[y * w..][..w];
+                    if i == 0 {
+                        let place = from.wrapping_add(4 * (y as i64 * stride));
+                        floats_at(src.bytes(), place, &mut row, &mut outside);
+                    }
                     for (x, t) in line.iter_mut().enumerate() {
                         *t = sse::add32(*t, sse::mul32(k, row[clamp(x as i64 + shift, w)]));
                     }
                 } else {
-                    let row = &values[clamp(y as i64 + shift, h) * w..][..w];
-                    for (t, &p) in line.iter_mut().zip(row) {
+                    let place = clamp(y as i64 + shift, h) as i64 * stride;
+                    floats_at(
+                        src.bytes(),
+                        from.wrapping_add(4 * place),
+                        &mut row,
+                        &mut outside,
+                    );
+                    for (t, &p) in line.iter_mut().zip(&row) {
                         *t = sse::add32(*t, sse::mul32(k, p));
                     }
                 }

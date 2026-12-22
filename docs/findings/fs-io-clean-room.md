@@ -418,7 +418,8 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
 
 - **What:** FreeSurfer runs none of these on threads. CPU seconds at one thread on both sides (the best of five,
   `speed/cpu.sh`, the batches' hexadecimal bytes parsed on both sides): `brukerRead` of 256 x 256 x 128 short voxels 0.26
-  against 0.63; `ImageReduce` of 2,048 x 2,048 floats 0.25 against 0.51; `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.09
-  against 0.16; `CTABreadASCII` of 10,000 entries 0.02 against 0.31. `tests/golden_io.rs` grows by 6 hashes (`bruk7`,
+  against 0.65; `ImageReduce` of 2,048 x 2,048 floats 0.28 against 0.55; `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.08
+  against 0.17; `CTABreadASCII` of 10,000 entries 0.02 against 0.31. No step
+  holds a second copy of a volume or an image FreeSurfer holds once. `tests/golden_io.rs` grows by 6 hashes (`bruk7`,
   `img8`, `ctab9`); `tests/defects_io7.rs`, `defects_io8.rs` and `defects_labels.rs` (8, 10 and 10 tests).
 - **How we know:** *measured* (2026-12-22).

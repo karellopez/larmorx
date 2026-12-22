@@ -236,11 +236,12 @@ FS-416's and FS-417's crashes.
   colours, lookups, written tables, schemas and merges); `cargo test -p larmorx-fs-core --test defects_io7 --test
   defects_io8 --test defects_labels` (8, 10 and 10 tests: every defect of §55.4, §64.4 and §74.4 that shows, in both
   modes). CPU seconds at one thread on both sides (`cpu.sh`, the best of five, the batch's hexadecimal bytes parsed on
-  both sides): b19 `brukerRead` of 256 x 256 x 128 short voxels 0.26 s against FreeSurfer's 0.63 s; b20 `ImageReduce` of
-  2,048 x 2,048 floats 0.25 s against 0.51 s; b21 `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.09 s against 0.16 s; b23
+  both sides): b19 `brukerRead` of 256 x 256 x 128 short voxels 0.26 s against FreeSurfer's 0.65 s; b20 `ImageReduce` of
+  2,048 x 2,048 floats 0.28 s against 0.55 s; b21 `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.08 s against 0.17 s; b23
   `CTABreadASCII` of 10,000 entries 0.02 s against 0.31 s (the duplicate names in one pass; FreeSurfer compares every
   pair); wall seconds (`run.sh`, the best of three) of b22, 1,500 entries, 0.007 s against 0.021 s, and b24, `CTABalloc`
-  of 2,000 colours, 0.007 s against 0.016 s.
+  of 2,000 colours, 0.007 s against 0.016 s. Peak memory of the whole call (the batch's text included on both sides): b19
+  163 MiB against 256 MiB, b20 163 against 192, b23 10 against 17.
 
 - Part 5's readers and part 6 (relay 1 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`mat5r`: 220
   version 4, 5 and compressed `.mat` files through every reader; `mgh6`: 160 MGH and MGZ volumes of every type with

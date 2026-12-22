@@ -7,7 +7,6 @@
 //! `--cbv-zero` (`mris_place_surface.cpp` 752-762 and `CBVplaceConst`, 2033-2079, with
 //! `MRISsampleProfile`, `utils/mrisurf_mri.cpp` 7676-7731: the target value 0).
 
-
 use larmorx_core::cfmt;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -91,10 +90,11 @@ pub fn cover_seg(
         )
     };
     let pial = (surftype == GRAY_CSF).then_some(cortex);
-    for label in labels
-        .into_iter()
-        .chain(pial)
-        .chain([Brain_Stem, Third_Ventricle, WM_hypointensities])
+    for label in
+        labels
+            .into_iter()
+            .chain(pial)
+            .chain([Brain_Stem, Third_Ventricle, WM_hypointensities])
     {
         mri_copy_label(g, io.err, seg, &mut bin, label)?;
     }
@@ -131,12 +131,7 @@ pub fn cover_seg(
 /// `CBVplaceConst(vol, surf, -2, 5, -1, 0)`: the volume sampled along each normal from -2 to 5 mm
 /// in steps of half a voxel, the first distance whose value is closest to 0 kept in `d` and the
 /// target's position.
-pub fn cbv_zero(
-    g: &mut Globals,
-    io: &mut Io,
-    surf: &mut Mris,
-    vol: &Mri,
-) -> Result<(), Fatal> {
+pub fn cbv_zero(g: &mut Globals, io: &mut Io, surf: &mut Mris, vol: &Mri) -> Result<(), Fatal> {
     let _ = io.out.write_all(b"Forcing CBV to be 0\n");
     let nv = usize::try_from(surf.nvertices).unwrap_or(0);
     for vno in 0..nv {

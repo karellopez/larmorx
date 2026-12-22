@@ -27,9 +27,17 @@ fn main() {
         (Some("inputs"), 3) => common::write_inputs(Path::new(&a[2])),
         (Some("digest"), 3) => println!("{}", common::digest(Path::new(&a[2]))),
         (Some(m @ ("mask" | "unit-mask")), 4) => {
-            let read = |p: &str| String::from_utf8_lossy(&std::fs::read(p).expect("a text")).into_owned();
+            let read =
+                |p: &str| String::from_utf8_lossy(&std::fs::read(p).expect("a text")).into_owned();
             let t = common::mask(&read(&a[2]), &read(&a[3]));
-            print!("{}", if m == "mask" { t } else { common::until_placed(&t) });
+            print!(
+                "{}",
+                if m == "mask" {
+                    t
+                } else {
+                    common::until_placed(&t)
+                }
+            );
         }
         (Some("env"), 2) => {
             for (k, v) in common::ENV {

@@ -27,7 +27,9 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::{Mris, Vertex};
 use larmorx_freesurfer_surf::par;
 use larmorx_freesurfer_surf::readwrite;
-use larmorx_freesurfer_surf::ripmidline::{General, Reads, Straight, outward, rip_midline};
+use larmorx_freesurfer_surf::ripmidline::{
+    General, Reads, Straight, entering, outward, rip_midline,
+};
 use larmorx_freesurfer_surf::valmarks::rip_not_label;
 use larmorx_freesurfer_volume::cma;
 
@@ -411,7 +413,7 @@ impl RipManager {
                 let _ = r.out.write_all(b"Freezing midline and others\n");
                 let _ = r.out.flush();
                 let Some(hemi) = hemi else {
-                    return Err(no_hemi(g, r));
+                    return Err(no_hemi(g, r, on, surftype));
                 };
                 let mut io = Io {
                     out: &mut *r.out,
@@ -459,15 +461,16 @@ impl RipManager {
     }
 }
 
-/// FS-1559: the midline's freeze without a hemisphere (`stricmp(NULL, "lh")`).
-fn no_hemi(g: &mut Globals, r: &mut Run) -> Fatal {
+/// FS-1559: the midline's freeze without a hemisphere (`stricmp(NULL, "lh")`, after the freeze's
+/// first lines).
+fn no_hemi(g: &mut Globals, r: &mut Run, surf: &Mris, which: i32) -> Fatal {
     g.notices.add(
         &FS_1559,
         format!("{NAME}: no hemisphere given (--lh or --rh): FreeSurfer crashes where it freezes the midline (status 139)"),
     );
     if g.notices.reproduce() {
-        // the freeze's first lines are in the buffer the crash loses
-        r.lost = true;
+        let _ = r.out.write_all(entering(surf, which, false).as_bytes());
+        let _ = r.out.flush();
         return Fatal::Exit(SEGFAULT);
     }
     let _ = writeln!(

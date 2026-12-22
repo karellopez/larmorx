@@ -354,6 +354,16 @@ struct Freeze {
     d0: bool,
 }
 
+/// `MRISripMidline`'s first three lines.
+pub fn entering(mris: &Mris, which: i32, fix_mtl: bool) -> String {
+    format!(
+        "Entering: MRISripMidline(): inhibiting deformation at non-cortical midline structures...\n  which={which}, fix_mtl={}, using annot = {}\n#FML0# MRISripMidline(): nripped={}\n",
+        i32::from(fix_mtl),
+        i32::from(mris.ct.is_some()),
+        count_ripped(mris)
+    )
+}
+
 /// `MRISripMidline(mris, mri_aseg, mri_brain, hemi, which, fix_mtl)`: the unripped vertices whose
 /// surroundings in the segmentation are not this hemisphere's cortex are marked, the marks closed
 /// (dilated and eroded 3 times), their clusters of less than 5 vertices and (with an annotation)
@@ -379,13 +389,7 @@ pub fn rip_midline(
     fix_mtl: bool,
     name: fn(i32) -> &'static str,
 ) -> Result<i32, Fatal> {
-    let _ = writeln!(
-        io.out,
-        "Entering: MRISripMidline(): inhibiting deformation at non-cortical midline structures...\n  which={which}, fix_mtl={}, using annot = {}\n#FML0# MRISripMidline(): nripped={}",
-        i32::from(fix_mtl),
-        i32::from(mris.ct.is_some()),
-        count_ripped(mris)
-    );
+    let _ = io.out.write_all(entering(mris, which, fix_mtl).as_bytes());
     let _ = io.out.flush();
     let lh = stricmp(g, hemi, "lh") == 0;
     let (contra_wm, wm, gm) = if lh {

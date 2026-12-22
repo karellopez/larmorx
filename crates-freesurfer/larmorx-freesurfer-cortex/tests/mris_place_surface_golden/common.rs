@@ -87,7 +87,10 @@ pub fn cases() -> Vec<Case> {
         c("--white --i a --o b --s subj lh orig out", ""),
         c("--white --o b --s subj lh orig out", ""),
         c("--pial --i a --o b", ""),
-        c("--pial --i a --o b --repulse-surf r --pin-medial-wall lh.cortex.label", ""),
+        c(
+            "--pial --i a --o b --repulse-surf r --pin-medial-wall lh.cortex.label",
+            "",
+        ),
         c("--white --i a --o b --fill-lat-vents 1 1 0", ""),
         c("--white --i a --o b --checkopts", ""),
         c("--white --i a --o b --checkopts --nocheckopts --lh", ""),
@@ -107,29 +110,89 @@ pub fn cases() -> Vec<Case> {
         c("-white", ""),
         c("--WHITE", ""),
         c("--long", ""),
-        c("--debug --threads 2 --Intensity .3 --hinge 1 --spring_nzr 2 --spring 3 --tspring .4 --nspring .5 --curv 6 --surf-repulse 7 --repulse 8 --location 9 --location-mov-len .5 --max-threads --max-threads-1 --nope", ""),
+        c(
+            "--debug --threads 2 --Intensity .3 --hinge 1 --spring_nzr 2 --spring 3 --tspring .4 --nspring .5 --curv 6 --surf-repulse 7 --repulse 8 --location 9 --location-mov-len .5 --max-threads --max-threads-1 --nope",
+            "",
+        ),
         c("--intensity abc --surf-repulse abc --nope", ""),
         // the inputs that do not read
-        c("--white --adgws-in gw.dat --i lh.missing --o lh.x --invol t1.mgh", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol missing.mgh --lh", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg missing.mgh", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --wm missing.mgh", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --aparc missing.annot", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --white-surf lh.missing", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --repulse-surf lh.missing", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --blend-surf .5 lh.missing", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-label missing.label", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-surf lh.missing", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-overlay missing.mgh", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-overlay t1.mgh", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-bg --no-rip-midline", "lh.x"),
-        c("--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --no-rip --alt-border-low missing.label .5", "lh.x"),
-        c("--white --adgws-in gw.dat --adgws-out nodir/g.dat --i lh.cube --o lh.x --invol t1.mgh --lh", "nodir/g.dat"),
+        c(
+            "--white --adgws-in gw.dat --i lh.missing --o lh.x --invol t1.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol missing.mgh --lh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg missing.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --wm missing.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --aparc missing.annot",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --white-surf lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --repulse-surf lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --blend-surf .5 lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-label missing.label",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-surf lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-overlay missing.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-overlay t1.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-bg --no-rip-midline",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --no-rip --alt-border-low missing.label .5",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --adgws-out nodir/g.dat --i lh.cube --o lh.x --invol t1.mgh --lh",
+            "nodir/g.dat",
+        ),
         // the statistics detected (--s), written, and the preprocessed volume alone
-        c("--white --s subj lh orig out --adgws-out g1.dat --outvol-only v1.mgh", "g1.dat v1.mgh"),
-        c("--white --s missing lh orig out --outvol-only x.mgh", "x.mgh"),
-        c("--white --sd subj --s . lh orig out --outvol-only x.mgh", "x.mgh"),
+        c(
+            "--white --s subj lh orig out --adgws-out g1.dat --outvol-only v1.mgh",
+            "g1.dat v1.mgh",
+        ),
+        c(
+            "--white --s missing lh orig out --outvol-only x.mgh",
+            "x.mgh",
+        ),
+        c(
+            "--white --sd subj --s . lh orig out --outvol-only x.mgh",
+            "x.mgh",
+        ),
     ];
     // the preprocessed volume
     for (k, (base, more)) in [
@@ -266,7 +329,13 @@ fn aseg(c: i32, r: i32, s: i32) -> u8 {
 
 /// An annotation file: every vertex's colour (by its number) and the table of `names`.
 fn annot(n: i32, names: &[&str], outside: bool) -> Vec<u8> {
-    let colour = |k: i32| [(20 + 9 * k) & 0xff, (200 - 7 * k) & 0xff, (3 * k + 1) & 0xff];
+    let colour = |k: i32| {
+        [
+            (20 + 9 * k) & 0xff,
+            (200 - 7 * k) & 0xff,
+            (3 * k + 1) & 0xff,
+        ]
+    };
     let mut b = Vec::new();
     b.extend_from_slice(&n.to_be_bytes());
     for v in 0..n {
@@ -399,7 +468,10 @@ pub fn write_inputs(dir: &Path) {
     let aparc = annot(n, &dk, false);
     w("lh.aparc.annot", &aparc);
     w("rh.aparc.annot", &aparc);
-    w("lh.plain.annot", &annot(n, &["one", "insula", "three"], true));
+    w(
+        "lh.plain.annot",
+        &annot(n, &["one", "insula", "three"], true),
+    );
     w("subj/mri/aseg.presurf.mgz", &seg);
     w("subj/label/lh.aparc.annot", &aparc);
     let cube = std::fs::read(dir.join("lh.cube")).expect("written before");

@@ -14,13 +14,14 @@ mod common;
 
 use larmorx_core::defects::UpstreamDefects;
 
-/// Recorded from the official program on Linux x64 (`prog.py --golden`).
-const OFFICIAL_SHA256: &str = "";
-/// Recorded from FreeSurfer's program with its positioning replaced (`prog.py --unit`).
-const UNIT_SHA256: &str = "";
+/// Recorded 2026-12-22 from the official program on Linux x64 (`prog.py --golden`): 76 cases.
+const OFFICIAL_SHA256: &str = "22ceba9a60781fdf7ca286591c82ed33155653e0a262f2b3774b0daf95388617";
+/// Recorded 2026-12-22 from FreeSurfer's program with its positioning replaced (`prog.py --unit`):
+/// 37 cases, 24 fields before each positioning.
+const UNIT_SHA256: &str = "55fff61d13b38af6f7dce45336d70230c3a057572d886099cad2ba69c0f09a67";
 /// The port's defaults on Linux x64.
-const FIX_SHA256: &str = "";
-const UNIT_FIX_SHA256: &str = "";
+const FIX_SHA256: &str = "a4685f2a2f1b8b55cc4a0fe8a30ef05d1743fe193d43ed1aee23eedfda1c757e";
+const UNIT_FIX_SHA256: &str = "ad6b20632feea69a26639c206b20818b04f529f18d898828bb931fbe211fcd7e";
 
 fn whole(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");

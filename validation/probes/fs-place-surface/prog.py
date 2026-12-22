@@ -13,8 +13,10 @@ case also run by the port (``reproduce``) and compared (``GOLDEN-PASS``).
 receive (``place_unit``, built by build_unit.sh: run directly, it is this folder's own harness) on
 the unit cases, the same way (``UNIT-PASS``).
 
-A case whose official run a signal ends (a defect that crashes) is compared by its status only
-where the port reproduces the crash with other text lost; each such case says so.
+``--defects <larmorx-freesurfer>``: the calls that crash FreeSurfer's official program or make it
+use memory never written (FS-1140, FS-1478, FS-1479, FS-1553, FS-1554, FS-1559, FS-1560): its status
+and streams (run directly, never cached) against the port's with ``reproduce``, and the default's
+error (``DEFECTS-PASS``).
 
     scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --golden
     scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --unit
@@ -174,10 +176,78 @@ def unit(ws: Path, only: set[str] | None) -> int:
     return 1 if bad else 0
 
 
+CRASHES = [
+    "--mm-min-p-grey",
+    "--mm-refine",
+    "--mm-refine 1 t2",
+    "--location-mov-len",
+    "--n_averages",
+    "--subiters",
+    "--shrink",
+    "--location-mov-len x --nope",
+    "--thickness lh.cube lh.bumpy x y lh.t1",
+    "--curv-map lh.cube 2 x lh.t2",
+    "--white --adgws-in gw.dat --i lh.cube --o lh.x --lh",
+    "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --seg aseg.mgh",
+    "--white --adgws-in lh.cortex.label --i lh.cube --o lh.x --invol missing.mgh --lh",
+    "--white --i lh.cube --o lh.x --invol t1.mgh",
+]
+
+
+def defects(ws: Path, port: Path) -> int:
+    root = ws / "oracles" / "inputs" / "fs-place-surface-prog" / "defects"
+    fresh(root)
+    env = environment(ws)
+    exe = ws / FS_HOME / "bin" / PROGRAM
+    bad = 0
+
+    def run(argv: list[str], cwd: Path, e: dict[str, str]) -> tuple[int, str]:
+        p = subprocess.run(argv, env=e, cwd=cwd, capture_output=True, check=False, timeout=600)
+        (root / "o").write_bytes(p.stdout.replace(str(exe).encode(), PROGRAM.encode()))
+        (root / "e").write_bytes(p.stderr)
+        return status(p.returncode), example("mask", root / "o", root / "e")
+
+    def compare(name: str, args: list[str], cwd: Path, e: dict[str, str]) -> None:
+        nonlocal bad
+        theirs = run([str(exe), *args], cwd, e)
+        call = [str(port), "--upstream-defects"]
+        ours = run([*call, "reproduce", "freesurfer", PROGRAM, *args], cwd, e)
+        fix = run([*call, "fix", "freesurfer", PROGRAM, *args], cwd, e)
+        same = theirs == ours
+        bad += not same
+        last = [x for x in fix[1].splitlines() if x][-1:]
+        print(f"{'SAME' if same else 'DIFF'} ({theirs[0]}; default {fix[0]}: "
+              f"{last[0][:90] if last else ''}): {name}", flush=True)  # fmt: skip
+        if not same:
+            show(root, str(bad), f"{theirs[0]}\n{theirs[1]}", f"{ours[0]}\n{ours[1]}")
+
+    for args in CRASHES:
+        compare(args, args.split(), root / "in", env)
+    # (every name absolute: a relative one in such a folder is the library's own abort, FS-249)
+    # FS-1140: working folders of 1,999 and 2,000 bytes; FS-1560: --s paths of the same lengths
+    base = "--white --adgws-in {d}/gw.dat --i {d}/lh.cube --o x --lh --invol {d}/t1.mgh --wm {d}/missing.mgh"
+    for size in (1999, 2000):
+        p = root / "deep"
+        while len(str(p)) < size - 120:
+            p = p / ("w" * 100)
+        p = p / ("x" * (size - len(str(p)) - 1))
+        p.mkdir(parents=True)
+        compare(f"a working folder of {size} bytes",
+                base.format(d=root / "in").split(), p, env)  # fmt: skip
+        tail = "/subj/mri/brain.finalsurfs.mgz"
+        sd = "." + "/." * ((size - len(tail) - 1) // 2)
+        sd += "/" * (size - len(tail) - len(sd))
+        compare(f"--s paths of {size} bytes", ["--white", "--adgws-in", "gw.dat", "--sd", sd,
+                "--s", "subj", "lh", "missing", "out"], root / "in", env)  # fmt: skip
+    print("DEFECTS-PASS" if bad == 0 else f"DEFECTS-FAIL {bad}")
+    return 1 if bad else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--golden", action="store_true")
     ap.add_argument("--unit", action="store_true")
+    ap.add_argument("--defects", type=Path, help="the port's larmorx-freesurfer")
     ap.add_argument("--only", help="case numbers, comma-separated")
     a = ap.parse_args(argv)
     only = set(a.only.split(",")) if a.only else None
@@ -188,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
         code |= golden(ws, only)
     if a.unit:
         code |= unit(ws, only)
+    if a.defects:
+        code |= defects(ws, a.defects.resolve())
     return code
 
 

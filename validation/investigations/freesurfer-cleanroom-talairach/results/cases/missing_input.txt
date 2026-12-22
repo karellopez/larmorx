@@ -1,0 +1,5 @@
+talairach_avi --i absent.mgz --xfm transforms/talairach.auto.xfm
+exit 1
+--- standard output
+ERROR: input volume absent.mgz does not exist
+--- standard error

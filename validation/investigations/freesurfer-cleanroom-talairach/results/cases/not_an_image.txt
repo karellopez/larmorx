@@ -1,0 +1,4 @@
+talairach_avi --i in.mgz --xfm transforms/talairach.auto.xfm
+exit 1
+--- standard output
+--- standard error

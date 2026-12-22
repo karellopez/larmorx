@@ -1,0 +1,5 @@
+exit 0
+--- standard output
+Usage:	mpr2mni305 <mpr_anat>
+ e.g.,	mpr2mni305 131
+--- standard error

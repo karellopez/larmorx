@@ -3988,13 +3988,27 @@ defects! {
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
     FS_1600 = "FS-1600", "FreeSurfer", true,
-        "the class modes of mris_autodet_gwstats (the intensities 1 mm inside and outside a surface counted in histograms of the volume's range) count a sample outside that range (a NaN sample, or a volume whose voxels are all above 10000 or all below -10000) in memory outside the histograms; larmorx leaves the sample out, in both modes, noted";
+        "the class modes of mris_autodet_gwstats (the intensities 1 mm inside and outside a surface counted in histograms of the volume's range, whose minimum is at most 10000) count a sample below that range (a volume whose voxels are all above 10000: its white matter, clipped to 110, samples far below the minimum) or a NaN sample in memory outside the histograms, and the result depends on that memory; larmorx leaves the sample out, in both modes, noted";
     FS_1601 = "FS-1601", "FreeSurfer", true,
-        "mris_autodet_gwstats in a working folder of 2,000 bytes or more prints 'cd' followed by memory contents (its buffer for the folder's name is too short and never set); larmorx prints the whole name by default and nothing after 'cd' in reproduce, noted";
+        "mris_autodet_gwstats in a working folder of 2,000 bytes or more prints 'cd' followed by memory contents (a few bytes unrelated to the folder) instead of the folder's name; larmorx prints the whole name by default and nothing after 'cd' in reproduce, noted";
     FS_1602 = "FS-1602", "FreeSurfer", true,
         "mris_autodet_gwstats --s with a subject path of 2,000 bytes or more aborts (a checked buffer of 2,000 bytes); larmorx keeps the whole path by default (reproduce: the abort)";
     FS_1603 = "FS-1603", "FreeSurfer", true,
         "mris_autodet_gwstats ends with status 0 and 'done' when its output file cannot be opened, having written nothing; larmorx ends with an error message and status 1 by default (reproduce: status 0)";
+    FS_1604 = "FS-1604", "FreeSurfer", true,
+        "mris_curvature -distance with a neighbourhood that reaches 5,000 vertices goes on writing neighbours past its room for 5,000 (memory the program does not own); larmorx stops the list at 5,000, in both modes, noted";
+    FS_1605 = "FS-1605", "FreeSurfer", true,
+        "mris_curvature on a surface name without a dot ends with the message 'could not scan hemisphere from' followed by memory contents instead of the name; larmorx names the input by default and leaves the name empty in reproduce, noted";
+    FS_1606 = "FS-1606", "FreeSurfer", true,
+        "mris_curvature -p with a patch name whose first dot is its first or second character takes the hemisphere from memory before the name (memory contents) to find the surface beside it; larmorx takes the part before the dot, in both modes, noted";
+    FS_1607 = "FS-1607", "FreeSurfer", true,
+        "mris_curvature ends with status 0 when an output other than the mean curvature (.K, .diff, .ratio, .contrast, .neg, .max, .min, .stretch) cannot be written, after the writer's messages; larmorx ends with status 1 there by default (reproduce: goes on)";
+    FS_1608 = "FS-1608", "FreeSurfer", true,
+        "mris_curvature with an option missing a numeric value (-distances, -distance, -thresh, -nbrs, -seed, -a, -v, -nparam, -curvs and its kin) at the end of the arguments reads a NULL argument and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1609 = "FS-1609", "FreeSurfer", true,
+        "mris_curvature -curvs (and -H, -K, -k1, -k2, -k1k2) with a neighbourhood size that is not a number uses a value never set (memory contents); larmorx ends with a message and status 1 by default and uses 0 in reproduce, noted";
+    FS_1610 = "FS-1610", "FreeSurfer", true,
+        "mris_curvature -curvs (and its kin) with an output name of 2,000 bytes or more aborts (a checked buffer of 2,000 bytes); larmorx uses the whole name by default (reproduce: the abort)";
 }
 
 /// The register entry with ID `id`.

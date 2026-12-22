@@ -89,9 +89,10 @@ fn class_histogram(
 }
 
 /// `h->counts[bin]++`. FS-1600: a bin outside the histogram (a sample below the volume's
-/// minimum or above its maximum as `MRIvalRange` gives them: a volume whose voxels are all above
-/// 10000 or all below -10000, or a NaN sample, whose bin is `INT_MIN`) is written outside the
-/// histogram's memory by FreeSurfer; larmorx leaves the sample out, in both modes, noted.
+/// minimum as `MRIvalRange` gives it, which is at most 10000: a volume whose voxels are all above
+/// 10000 has its white matter clipped to 110 by `MRIclipBrightWM`; or a NaN sample, whose bin is
+/// `INT_MIN` in `reproduce`) is written outside the histogram's memory by FreeSurfer; larmorx
+/// leaves the sample out, in both modes, noted.
 fn count(g: &mut Globals, h: &mut Histogram, bin: i32, what: &str) {
     if bin < 0 || bin >= h.nbins {
         diag_break();

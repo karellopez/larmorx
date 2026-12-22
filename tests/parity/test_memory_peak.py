@@ -5740,3 +5740,90 @@ def test_mris_fix_topology_replica_needs_no_more_memory_than_freesurfer(
                 o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
             )
             assert c.same, f"mris_fix_topology {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``mris_autodet_gwstats`` (queue item 3.5-06, track F's relay 1): recon-all's call (``--o
+#: ../surf/autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf
+#: ../surf/lh.orig.premesh``) on two classic recordings, one thread.
+MRIS_AUTODET_GWSTATS_CASES = [
+    ("ds000005", "ds000005-sub-01-classic"),
+    ("ds004173", "ds004173-sub-603309-classic"),
+]
+
+
+@pytest.mark.parametrize(("name", "run"), MRIS_AUTODET_GWSTATS_CASES)
+def test_mris_autodet_gwstats_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, run):
+    import hashlib
+    import json
+
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_autodet_gwstats" if ws else None
+    record = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "record" if ws else None
+    step = "0044-mris_autodet_gwstats"
+    if exe is None or not exe.is_file() or not (record / "steps" / f"{step}.json").is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {name} recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    rec = json.loads((record / "steps" / f"{step}.json").read_text(encoding="utf-8"))
+    before, recorded = rec["before"], rec["outputs"]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+    inputs = ["mri/brain.finalsurfs.mgz", "mri/wm.mgz", "surf/lh.orig.premesh"]
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for rel in inputs:
+                dst = d / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                sha = before[rel]
+                shutil.copyfile(record / "blobs" / sha[:2] / sha, dst)
+
+        reset()
+        return reset
+
+    out = "surf/autodet.gw.stats.lh.dat"
+    words = [
+        "--o", f"../{out}", "--i", "brain.finalsurfs.mgz", "--wm", "wm.mgz", "--surf",
+        "../surf/lh.orig.premesh",
+    ]  # fmt: skip
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_autodet_gwstats", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir / "mri",
+        (),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_autodet_gwstats"]
+        code, mib = _peak([*cmd, *words], env, r_dir / "mri")
+        assert code == 0
+        print(
+            f"mris_autodet_gwstats {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}"
+        )
+        assert mib <= allowance(fs_mib), (
+            f"mris_autodet_gwstats {name} ({mode}): larmorx {mib:.0f} MiB, "
+            f"FreeSurfer {fs_mib:.0f} MiB"
+        )
+        got = hashlib.sha256((r_dir / out).read_bytes()).hexdigest()
+        assert got == recorded[out], f"mris_autodet_gwstats {name} ({mode}): the statistics differ"

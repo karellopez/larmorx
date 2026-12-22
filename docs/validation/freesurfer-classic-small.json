@@ -9,7 +9,7 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.6-11, 3.6-12, 3.6-13, 3.6-20, 3.6-21",
- "commit": "61946c61861c",
+ "commit": "f9c0b314bf6a",
  "date": "2026-12-22",
  "platform": "Linux x86_64",
  "cases": {

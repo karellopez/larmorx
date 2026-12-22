@@ -1,6 +1,6 @@
 # Validation: the classic stream's small programs (FreeSurfer, replicas)
 
-Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `61946c61861c` with `validation/probes/fs-classic-small/record.py`.
+Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `f9c0b314bf6a` with `validation/probes/fs-classic-small/record.py`.
 
 `talairach_afd` (queue item 3.6-11), `mri_matrix_multiply` (3.6-12), `fs_temp_dir` (3.6-13), `avi2talxfm` (3.6-20), `extract_talairach_avi_QA.awk` (3.6-21): crates-freesurfer/larmorx-freesurfer-classic, the larmorx-freesurfer program.
 

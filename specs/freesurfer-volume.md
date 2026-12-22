@@ -854,6 +854,17 @@ the clean room's own tests check the rest against this table.
 with FreeSurfer: 0 `Unknown`, 2 `Left-Cerebral-White-Matter`, 3 `Left-Cerebral-Cortex`, 41 and 42
 their right counterparts, ...); the tables below give every number the functions use.
 
+**The labels' names** (`cma_label_to_name(label)`: every program and library function of FreeSurfer that prints a
+segmentation label's name without a colour table calls it): the name that FreeSurfer's own list gives the number,
+spelled with underscores (`Left_Cerebral_White_Matter`, `WM_hypointensities`; 190, 191 and the numbers from 5100 on
+with blanks, `Right Uncinate Fasciculus`), not the colour table's hyphens; for a number the list does not hold,
+negative ones included, the **empty** name. The list has 329 numbers, 0 (`Unknown`) to 5325; it is printed in full in
+`specs/freesurfer-mri-ca-register.md` §3.8, which this module's and the programs' clean rooms may read for it (one
+table, stated once), with the SHA-256 of its text form,
+`ffed62ff9137e30150f1b6801a4169fac0bc76ccad76418ace43684f8a12a191`: one `<label> <name>` line per label in ascending
+order. **(Observed**, relay 42: `cma_label_to_name` of every number from -4,096 to 32,767 and at the ends of `int`
+gives exactly that text.**)** No thread, no message, no defect.
+
 **The tests** take a label of any numeric type (an `int`, a `float` or a `double` voxel value) and
 compare it, in that type, with the numbers below (`a-b` is the range `a <= l <= b`, so `270.5` is in
 `270-277`; a set holds only its whole numbers). A NaN is equal to no number and neither smaller nor
@@ -1033,12 +1044,17 @@ an `int` label by truncation toward zero. A NaN or a value outside the `int` ran
 `bvc` and `bvr`) and `vrules5` (fixed cases of FS-314 and FS-315; §69.2 says what each covers and gives
 its hash): identical with `reproduce` but where
 FreeSurfer reads memory it does not own or crashes (FS-314, FS-315, and the volumes' FS-53, FS-58,
-FS-252), lines the loop allows; the default differs only where it notes a defect. The open folder's
-`models.py cma` checks the tables above on every `cmalab` line, and the loop checks FS-314's abort
-under `reproduce` (§69.3). Not in the probe: the statistics computed when the cache is missing
-(`ComputeBrainVolumeStats` reads a subject's files: the replays of `mri_segstats` and
+FS-252), lines the loop allows (the labels' names are checked by another probe's group, below); the default differs
+only where it notes a defect. The open folder's `models.py cma` checks the tables above on every `cmalab` line, and
+the loop checks FS-314's abort under `reproduce` (§69.3). Not in the probe: the statistics computed when the cache is
+missing (`ComputeBrainVolumeStats` reads a subject's files: the replays of `mri_segstats` and
 `mris_anatomical_stats` on the recorded heads); the probe's one line without a cache ends in
 FreeSurfer's licence check (§23), a line the loop lets differ in both modes.
+
+**The labels' names** are checked on the fs.io probe (`validation/investigations/freesurfer-io-probe/`, its command
+`cma`; made ready by the spec finisher's relay 42, 2026-12-22): group `icma` (20 fixed calls: every label from -512 to
+8,191, and the ends of `int`), SHA-256 `6dcfa77f0581f9add8d54c6691df2819437bd40348df93e92ff1e4929713622c` at every
+seed, no memory line; the candidate's lines must be identical in both modes.
 
 ## 25. Resolution, planes, fills, resampling by whole factors and changes of type (3.1-36)
 Where two NaNs meet in an operation below, the result keeps the first operand's NaN as written here
@@ -2062,7 +2078,8 @@ them as that function does).
   standard output), `NULL`; else a new volume of the new shape and `vol`'s type (`MRIallocSequence`; `NULL` if it
   fails) with `vol`'s header and pulse parameters, and the voxels in memory order (frames, slices, rows, columns)
   copied directly into the new shape's memory order for the six plain types (bytes, shorts, unsigned shorts, floats,
-  `int`s, `long`s; FS-481: `long` volumes copied as 32-bit integers at the voxels' indices with `reproduce`); other
+  `int`s, `long`s; FS-481: `long` volumes copied **row by row** as 32-bit integers, each at its voxel's index within its row, the rows 8 bytes
+  a voxel apart, with `reproduce`); other
   types copy nothing (the new volume's zeros).
 - `MRIsqrt(in, out)` = `MRIsquareRoot(in, NULL, out)`. `MRIsquareRoot(in, mask, out)`: without `out`, a new `float`
   volume with `in`'s header; every voxel (columns, rows, slices, frames) becomes `sqrt(fabs(v))` (`double`), `v`

@@ -40,7 +40,7 @@ come in any order; every option applies to every input.
 | `--o` | file | the answers to `fpout` = this file (created or truncated after the options; §2) |
 | `--otags` | file | the tag report (§3.3) with the tags saved to this file |
 | `-it`, `--in_type` | type | the type to read the inputs as (FS-1147; a type name as `mri_convert`'s) |
-| `--voxel` | c r s | the voxel's values (§3.2); each read as C's `%d` (one that is not a number keeps its earlier value, 0 at the start); fewer than three arguments after it: `ERROR: --voxel flag needs 3 arguments` on standard error, status 255. With the diagnostics' `DIAG_NO` above 1, `<c> <r> <s>` is printed at once |
+| `--voxel` | c r s | the voxel's values (§3.2); each read as C's `%d` (one that is not a number keeps its earlier value, 0 at the start); fewer than three arguments after it: `ERROR: <the option as typed> flag needs 3 arguments` (`--VOXEL` stays so) on standard error, status 255. With the diagnostics' `DIAG_NO` above 1, `<c> <r> <s>` is printed at once |
 | `--zero-cras` | | the centre `c_r c_a c_s` set to 0 before the answers (it changes every matrix and centre printed) |
 | `--dump` `--tr` `--te` `--ti` `--fa` (`--flip_angle`) `--fad` `--pedir` `--cres` (`--xsize`) `--rres` `--sres` `--ysize` `--zsize` `--voxvol` `--type` `--is-1mm-iso` `--conformed` `--conformed-to-min` `--ncols` (`--width`) `--nrows` (`--height`) `--nslices` (`--depth`) `--dim` `--res` `--min-res` `--dof` `--cdc` `--rdc` `--sdc` `--vox2ras` `--ras2vox` `--vox2ras-tkr` `--ras2vox-tkr` `--vox2ras-fsl` `--tkr2scanner` `--scanner2tkr` `--ctab` `--ras_good` `--cras` `--center` `--p0` `--det` `--nframes` `--mid-frame` `--format` `--orientation` (`--ori`) `--slicedirection` `--autoalign` `--orig_ras2vox` `--entropy` `--voxvolsum` `--stats` `--cmds` | | the answers of §3.2 (`--ysize` and `--zsize`: FS-1146) |
 
@@ -107,9 +107,9 @@ except where "and on" is said:
 4. `--conformed`: `yes` or `no`, FreeSurfer's conformed test (`specs/freesurfer-volume.md`: coronal
    slices, 256 voxels a side, 1 mm voxels).
 5. `--conformed-to-min`: `yes` when the three voxel sizes are equal and the three counts are equal.
-6. `--type`: the type's name as in `--dump`, plus `float complex`; nothing for other types.
-7. `--ti`: printed (`%g`), and on. Then, when any of `--tr`, `--te`, `--fa`, `--fad`, `--type`,
-   `--ti` was given, the next input.
+6. `--type`: the type's name as in `--dump`, plus `float complex`; nothing for other types; **returns** (after 2's lines; a `--ti`
+   given with it prints nothing: relay 41 of track E).
+7. `--ti`: printed (`%g`), and on. Then, when any of `--tr`, `--te`, `--fa`, `--fad`, `--ti` was given, the next input.
 8. `--pedir`: the phase-encoding direction, or `UNKNOWN`.
 9. `--cres`, `--rres`, `--sres`: `xsize`, `ysize`, `zsize` (`%g`); `--voxvol`: their product in
    `float` (`(x*y)*z`); `--ncols`, `--nrows`, `--nslices`; `--dim`: `%-3d %-3d %-3d %-3d` (width,
@@ -153,7 +153,9 @@ On standard output (the matrices, printed as `specs/freesurfer-maths.md`'s forma
 with `%10f`, on `fpout`): a blank line, 62 `=`, `save TAG data as <file>`, `use_compression = <1
 when the name's last character is z, else 0>`; then the volume's tags written to the file
 (gzip-compressed when 1; the format of `specs/freesurfer-io.md`'s tag writer, which may print
-`saving original ras2vox`; a file that cannot be created: FS-1151). Then, for a warp field:
+`saving original ras2vox`; a file that cannot be created: FS-1151). Then, for a volume that **carries a morph's metadata**
+(a warp-field format other than unknown, from its tags) though its intent is not a warp field (a volume of that intent has taken §3.5's
+report before any answer, so this form is for files whose tags hold the metadata under another intent):
 
 ```
 TAG <TAG_GCAMORPH_GEOM>:
@@ -233,7 +235,7 @@ ras to voxel transform:
 The blank line before `talairach xfm` belongs to that line. An inverse that cannot be made prints
 `error: mat = NULL!` on standard error and no rows. Then, for each frame with a label other than
 0 or a threshold of at least `FLT_EPSILON` in magnitude: `frame <i> info:`, `\tlabel = <name>
-(<label>)` (the label's name in FreeSurfer's list of labels, `specs/freesurfer-volume.md`; empty
+(<label>)` (the label's name in FreeSurfer's list of labels: `specs/freesurfer-mri-ca-register.md` §3.8 has it whole; empty
 for an unknown one) when the label is not 0, `\tthresh = %2.1f` when the threshold counts.
 
 ### 3.5 The warp report (a volume of intent `MGZ_INTENT_WARPMAP`)
@@ -289,7 +291,7 @@ codes otherwise (`specs/freesurfer-core.md`).
 | ID | FreeSurfer | larmorx by default | `reproduce` |
 |---|---|---|---|
 | FS-1146 | `--ysize`, `--zsize` print `xsize` | the row and slice sizes | `xsize` |
-| FS-1147 | `-it` has no effect | the volume read as that type (the type line and `--format` unchanged) | no effect |
+| FS-1147 | `-it` has no effect, a name that is no type's included | the volume read as that type (the type line and `--format` unchanged); a name that is no type's: a clear error, status 1 (rule B; the orchestrator, 2026-12-22) | no effect |
 | FS-1148 | a morph named `.M3z` (mixed case) crashes (`--format`: `unknown`) | the morph report | the lines before the crash, an error, status 1 |
 | FS-1149 | more than 100 inputs corrupt other settings | every input reported | the same (noted) |
 | FS-1150 | `-it` / `--otags` as the last argument crash | an error, status 1 | the same |

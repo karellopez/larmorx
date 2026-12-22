@@ -9,7 +9,9 @@
 // part 5: mosaics and MATLAB .mat files; part 6: volumes read by name, MGH and MGZ, the .xfm and
 // registration files; part 7: Bruker ParaVision studies; part 8: 2-D images; part 9: text colour tables
 // and their lookups, tissue-type schemas, merging; part 10: the registration files' rest, labels,
-// control points, annotation tables, point sets), linked against the unit oracle's
+// control points, annotation tables, point sets; parts 11 to 15: volumes written and read by name and type;
+// part 16: ANALYZE (its two process-wide settings); parts 30 and 31: volumes read whole with their
+// non-finite voxels removed, the conformed-size checks, the command lines; the CMA labels' names), linked against the unit oracle's
 // libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
@@ -68,6 +70,7 @@
 #include "annotation.h"
 #include "pointset.h"
 #include "mrisurf.h"
+#include "cma.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -3686,6 +3689,12 @@ static MRI *getvol13()
       memcpy((unsigned char *)m->chunk + o, s.data(), s.size());
     } else if (k == "typ")
       m->type = ival(v);
+    else if (k == "nam") {
+      std::string s = xstr(v);
+      if (s.size() >= sizeof m->fname) bad("a volume's name of 1,023 bytes at most");
+      memset(m->fname, 0, sizeof m->fname);
+      memcpy(m->fname, s.data(), s.size());
+    }
     else
       bad("an unknown field");
   }
@@ -3758,8 +3767,141 @@ static void p13_mwx()
   putwrote13(r, e, m, vox);
 }
 
+// ---- parts 30 and 31, the CMA labels' names (README.md, "Commands of parts 16, 30 and 31") ----------------
+
+// mrr k n S1 ... Sn F: the switch to k, the case F, then MRIread of each name in turn in this one process (1 to
+// 4 names), the licence check passed as mwr's: each volume (part 6's form) and errno (0 before each)
+static void p30_mrr()
+{
+  MRIIO_Strip_Pound = (int)geti();
+  int n = (int)geti();
+  if (n < 1 || n > 4) bad("mrr: 1 to 4 names");
+  std::vector<std::string> v;
+  for (int i = 0; i < n; i++) v.push_back(getx());
+  std::string F = tok();
+  if (P != T.size()) bad("extra arguments");
+  make_case(F);
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  for (const std::string &s : v) {
+    errno = 0;
+    MRI *m = MRIread(s.c_str());
+    int e = errno;
+    putmri6(m);
+    puti(e);
+  }
+}
+// mrx k f S F: the same with MRIreadEx(S, f)
+static void p30_mrx()
+{
+  MRIIO_Strip_Pound = (int)geti();
+  int f = (int)geti();
+  std::string s = getx(), F = tok();
+  if (P != T.size()) bad("extra arguments");
+  make_case(F);
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  MRI *m = MRIreadEx(s.c_str(), f);
+  int e = errno;
+  putmri6(m);
+  puti(e);
+}
+// rnn d V field...: MRIremoveNaNs(V, d ? NULL : V): whether V itself came back, the volume returned (part 6's
+// form), V's own voxels after the call, errno
+static void p30_rnn()
+{
+  int d = (int)geti();
+  MRI *m = getvol13();
+  errno = 0;
+  MRI *r = MRIremoveNaNs(m, d ? NULL : m);
+  int e = errno;
+  puti(r == m ? 1 : 0);
+  putmri6(r);
+  putbytes6((const unsigned char *)m->chunk, m->bytes_total);
+  puti(e);
+}
+// cnf w h d ras <12 floats: xsize ysize zsize x_r x_a x_s y_r y_a y_s z_r z_a z_s> size: a geometry of
+// these numbers: mriConformed; MRIfindMinSize's value (bits) and width; MRIfindRightSize(geometry, size); errno
+static void p31_cnf()
+{
+  VOL_GEOM g;
+  g.valid = 1;
+  g.width = (int)geti();
+  g.height = (int)geti();
+  g.depth = (int)geti();
+  g.ras_good_flag = (int)geti();
+  float *f[12] = {&g.xsize, &g.ysize, &g.zsize, &g.x_r, &g.x_a, &g.x_s,
+                  &g.y_r,   &g.y_a,   &g.y_s,   &g.z_r, &g.z_a, &g.z_s};
+  for (float *x : f) *x = fbits(tok());
+  float size = fbits(tok());
+  errno = 0;
+  puti(mriConformed(&g));
+  int w = -7;
+  float m = MRIfindMinSize(&g, &w);
+  putbits(&m, 4);
+  puti(w);
+  puti(MRIfindRightSize(&g, size));
+  puti(errno);
+}
+// acl n S1 [S2]: a new 1 x 1 x 1 volume; n times MRIaddCommandLine(V, S1 followed by the call's number from 0, then
+// S2): the sum of the values returned, the volume's count, its first and last lines (of 1 to 1,000)
+static void p31_acl()
+{
+  int n = (int)geti();
+  std::string a = getx(), b = more() ? getx() : std::string();
+  MRI *m = MRIalloc(1, 1, 1, MRI_UCHAR);
+  if (!m) bad("MRIalloc");
+  long sum = 0;
+  errno = 0;
+  for (int i = 0; i < n; i++) sum += MRIaddCommandLine(m, a + std::to_string(i) + b);
+  int e = errno;
+  puti(sum);
+  puti(m->ncmds);
+  if (m->ncmds >= 1 && m->ncmds <= MAX_CMDS) {
+    puts_(m->cmdlines[0]);
+    puts_(m->cmdlines[m->ncmds - 1]);
+  }
+  puti(e);
+}
+// cma a b: cma_label_to_name of each label from a to b (4,096 at most), a string each
+static void cma_names()
+{
+  long long a = geti(), b = geti();
+  if (b < a || b - a > 4095) bad("cma: 1 to 4096 labels");
+  for (long long i = a; i <= b; i++) puts_(cma_label_to_name((int)i));
+}
+
 static void call(const std::string &c)
 {
+  if (c == "mrr") {
+    p30_mrr();
+    end10();
+    return;
+  }
+  if (c == "mrx") {
+    p30_mrx();
+    end10();
+    return;
+  }
+  if (c == "rnn") {
+    p30_rnn();
+    end10();
+    return;
+  }
+  if (c == "cnf") {
+    p31_cnf();
+    end10();
+    return;
+  }
+  if (c == "acl") {
+    p31_acl();
+    end10();
+    return;
+  }
+  if (c == "cma") {
+    cma_names();
+    end10();
+    return;
+  }
   if (c == "mgw") {
     p13_mgw();
     end10();
@@ -4167,7 +4309,8 @@ static std::string run_line(const Toks &line)
   size_t first = 0;
   unsigned long gdiag = 0;
   long gdiag_no = -1;
-  bool set_gdiag_no = false;
+  bool set_gdiag_no = false, zpi_set = false, zpo_set = false;
+  long zpi = 0, zpo = 0;
   std::vector<std::string> envs;
   for (; first < line.size(); first++) {
     if (line[first][0] == '@')
@@ -4180,6 +4323,14 @@ static std::string run_line(const Toks &line)
     }
     else if (line[first].compare(0, 5, "+env=") == 0)
       envs.push_back(line[first].substr(5));
+    else if (line[first].compare(0, 5, "+zpi=") == 0) {
+      zpi = strtol(line[first].c_str() + 5, NULL, 10);
+      zpi_set = true;
+    }
+    else if (line[first].compare(0, 5, "+zpo=") == 0) {
+      zpo = strtol(line[first].c_str() + 5, NULL, 10);
+      zpo_set = true;
+    }
     else
       break;
   }
@@ -4224,9 +4375,13 @@ static std::string run_line(const Toks &line)
       if (eq == std::string::npos) bad("+env= needs NAME=VALUE");
       setenv(e.substr(0, eq).c_str(), e.substr(eq + 1).c_str(), 1);
     }
+    // +zpi=<n>, +zpo=<n>: the numbers' padding of an ANALYZE series' names, read and written (part 16)
+    if (zpi_set) N_Zero_Pad_Input = (int)zpi;
+    if (zpo_set) N_Zero_Pad_Output = (int)zpo;
     errno = 0;
     dirty_stack();
     call(tok());
+    if (zpo_set) puti(N_Zero_Pad_Output);
     fflush(stdout);
     fflush(stderr);
     size_t off = 0;
@@ -4263,7 +4418,7 @@ static std::string run_line(const Toks &line)
             cmd == "bd3" || cmd == "brc" || cmd == "bacq" || cmd == "bkr" || cmd == "brv" || cmd == "ctd" ||
             cmd == "cts" || cmd == "rwr" || cmd == "rrx" || cmd == "rwx" || cmd == "rrm" || cmd == "lrd" ||
             cmd == "lwr" || cmd == "lal" || cmd == "lcp" || cmd == "crd" || cmd == "cwr" || cmd == "atr" ||
-            cmd == "mwx";
+            cmd == "mwx" || cmd == "mrr" || cmd == "mrx";
   std::string text[2];
   const char *fs[2] = {fo, fe};
   for (int i = 0; i < 2; i++) {

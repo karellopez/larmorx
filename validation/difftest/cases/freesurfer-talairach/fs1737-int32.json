@@ -1,0 +1,123 @@
+{
+ "defect": "FS-1737",
+ "description": "a volume of 32-bit integers (FS-1737)",
+ "expect": "divergence",
+ "found": {
+  "detail": "reproduce: standard output: 'mv -f <path>\\nStarted at <date>\\nEnded   at <date>\\ntalairach_avi done\\n' / 'Started at <date>\\nEnded   at <date>\\ntalairach_avi done\\n'; reproduce: files left: \"['in.mgz', 't.xfm', 't.xfm.lta', 'talairach_avi.log', 'talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt']\" / \"['in.mgz', 't.xfm', 't.xfm.lta', 'talairach_avi.log']\"; fix: standard output: 'mv -f <path>\\nStarted at <date>\\nEnded   at <date>\\ntalairach_avi done\\n' / 'Started at <date>\\nEnded   at <date>\\ntalairach_avi done\\n'; fix: files left: \"['in.mgz', 't.xfm', 't.xfm.lta', 'talairach_avi.log', 'talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt']\" / \"['in.mgz', 't.xfm', 't.xfm.lta', 'talairach_avi.log']\"",
+  "n": 7,
+  "seed": "fs-talairach-trial",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "by hand: 32-bit integers again (shrinking had kept FS-1738's difference), the transform in a folder"
+  ],
+  "signature": [
+   "fix: exit status",
+   "fix: files left",
+   "fix: standard output",
+   "reproduce: exit status",
+   "reproduce: files left",
+   "reproduce: standard output"
+  ]
+ },
+ "id": "fs1737-int32",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "FS-1737 corrected: 32-bit integers registered, where FreeSurfer's program ends with an error",
+ "recipe": {
+  "extra": {
+   "scan": {
+    "dtype": "int32",
+    "failure": "",
+    "file": "in.mgz",
+    "frames": 1,
+    "head": "ds000005-sub-01",
+    "high": [
+     0,
+     0,
+     0
+    ],
+    "low": [
+     0,
+     0,
+     0
+    ],
+    "move": null,
+    "noise": 0,
+    "order": "LIA",
+    "scale": 1.0,
+    "seed": 517233086,
+    "step": [
+     1,
+     1,
+     1
+    ],
+    "threads": 1
+   }
+  },
+  "features": {
+   "--atlas": false,
+   "--log": false,
+   "cut high y": 1,
+   "cut high z": 17,
+   "cut x": false,
+   "cut y": false,
+   "cut z": false,
+   "cut' x": false,
+   "cut' y": true,
+   "cut' z": true,
+   "dtype": "int32",
+   "extreme": false,
+   "failure": "",
+   "file": "in.mgz",
+   "frames": 1,
+   "head": "ds000005-sub-01",
+   "moved": false,
+   "noise": 4,
+   "order": "LIA",
+   "scale": 100.0,
+   "shuffled": true,
+   "step x": 1,
+   "step y": 1,
+   "step z": 2,
+   "threads": 1,
+   "xfm": "t.xfm"
+  },
+  "groups": [
+   {
+    "args": [
+     "--i",
+     "in.mgz"
+    ],
+    "name": "--i",
+    "optional": false
+   },
+   {
+    "args": [
+     "--xfm",
+     "transforms/t.xfm"
+    ],
+    "name": "--xfm",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 7,
+  "options": [
+   "dtype int32",
+   "head ds000005-sub-01",
+   "order LIA"
+  ],
+  "seed": "fs-talairach-trial",
+  "tool": "freesurfer-talairach"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "freesurfer-talairach",
+ "tier": "standard",
+ "tool": "freesurfer-talairach"
+}

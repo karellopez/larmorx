@@ -650,6 +650,15 @@ def _case_inputs(folder: Path, name: str) -> list[str]:
         return [*std, "--frobnicate"]
     if name == "version":
         return ["--version"]
+    if name.endswith("_no_value"):
+        shutil.copyfile(src, folder / "in.mgz")
+        flag = f"--{name.split('_')[0]}"
+        return [flag] if flag == "--i" else ["--i", "in.mgz", flag]
+    if name == "unknown_before_input":
+        return ["--frobnicate", *std]
+    if name == "atlas_missing":
+        shutil.copyfile(src, folder / "in.mgz")
+        return [*std, "--atlas", "nosuch"]
     if name == "not_an_image":
         (folder / "in.mgz").write_text("not an image\n")
         return std
@@ -707,7 +716,8 @@ CASES = (
     "missing_input", "no_xfm", "no_input", "unknown_option", "version", "not_an_image",
     "log_option", "atlas_711_2B", "xfm_elsewhere", "zeros", "float32", "float32_scaled", "short",
     "two_frames", "ras_order", "voxels_2mm", "cropped_256x256x200", "shifted_30mm",
-    "rotated_15deg", "small_32",
+    "rotated_15deg", "small_32", "i_no_value", "xfm_no_value", "atlas_no_value", "log_no_value",
+    "unknown_before_input", "atlas_missing",
 )  # fmt: skip
 
 

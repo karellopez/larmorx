@@ -388,6 +388,11 @@ samples of `write_snapshot` (5173-5230; `mriFillRegion` 5053-5068 through `src/s
 `tests/careg/probe.rs` `gradient_reference_inputs` (`careg_probe gradin`): the derivatives `mri_ca_register`'s main
 builds for an atlas with gradient inputs (`mri_ca_register.cpp` 650-700), written as volumes.
 
+## Track G's relay 2: an atlas given a volume's geometry (a new file)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 448-486 | `GCAreinit` (its verbose diagnostic line left out: the program that calls it never sets one) | `src/reinit.rs` |
 ## `mri_ca_label`'s labelling (track A, relay 79; queue items 3.6-09 and 3.6-10; new files)
 
 | FreeSurfer 8.2.0 | Here |

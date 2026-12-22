@@ -13,7 +13,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::{Line, bad, gzslurp, hexbytes, slurp, spit, strtoll, strtoull, unhex, znz_data};
 
-fn splitc(s: &str, c: char) -> Vec<&str> {
+pub(super) fn splitc(s: &str, c: char) -> Vec<&str> {
     s.split(c).collect()
 }
 
@@ -21,15 +21,15 @@ pub(super) fn fbits(t: &str) -> f32 {
     f32::from_bits(strtoull(t, 16) as u32)
 }
 
-fn dbits(t: &str) -> f64 {
+pub(super) fn dbits(t: &str) -> f64 {
     f64::from_bits(strtoull(t, 16))
 }
 
-fn ival(t: &str) -> i32 {
+pub(super) fn ival(t: &str) -> i32 {
     strtoll(t) as i32
 }
 
-fn xstr(p: &mut Process, t: &str) -> Result<Vec<u8>, Stop> {
+pub(super) fn xstr(p: &mut Process, t: &str) -> Result<Vec<u8>, Stop> {
     match t.strip_prefix('x') {
         Some(h) => Ok(unhex(h)),
         None => Err(bad(p, "a string must start with x")),
@@ -44,7 +44,7 @@ impl Line {
         self.putbits(&d.to_bits().to_le_bytes());
     }
     /// A field's bytes up to its last byte other than 0.
-    fn putfield(&mut self, f: &[u8]) {
+    pub(super) fn putfield(&mut self, f: &[u8]) {
         let n = f.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
         self.out(&hexbytes(&f[..n]));
     }
@@ -53,7 +53,7 @@ impl Line {
 // ---- encodings ------------------------------------------------------------------------------------
 
 /// A matrix: `null`, or `m<rows>/<cols>/<bits>...`.
-fn getmat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
+pub(super) fn getmat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
     if t == "null" {
         return Ok(None);
     }
@@ -92,7 +92,7 @@ pub(super) fn putmat(l: &mut Line, m: Option<&Matrix>) {
 }
 
 /// A geometry: `g<valid>,<width>,<height>,<depth>,<18 float bits>,<name field>`.
-fn getvg(p: &mut Process, t: &str) -> Result<StoredGeom, Stop> {
+pub(super) fn getvg(p: &mut Process, t: &str) -> Result<StoredGeom, Stop> {
     let Some(body) = t.strip_prefix('g') else {
         return Err(bad(p, "a geometry must start with g"));
     };
@@ -140,7 +140,7 @@ fn putvg(l: &mut Line, g: &StoredGeom) {
 }
 
 /// A colour table: `null`, or `c<version>,<nentries>,<file name>[,<i>/<name>/<ri>/<gi>/<bi>/<ai>]`.
-fn getct(p: &mut Process, t: &str) -> Result<Option<ColorTable>, Stop> {
+pub(super) fn getct(p: &mut Process, t: &str) -> Result<Option<ColorTable>, Stop> {
     if t == "null" {
         return Ok(None);
     }
@@ -184,7 +184,7 @@ fn getct(p: &mut Process, t: &str) -> Result<Option<ColorTable>, Stop> {
     Ok(Some(ct))
 }
 
-fn putct(l: &mut Line, ct: Option<&ColorTable>) {
+pub(super) fn putct(l: &mut Line, ct: Option<&ColorTable>) {
     let Some(ct) = ct else {
         l.out("null");
         return;
@@ -224,7 +224,7 @@ fn cstr(b: &[u8]) -> &[u8] {
 }
 
 /// A frame: `f` and 44 fields.
-fn getframe(p: &mut Process, t: &str) -> Result<StoredFrame, Stop> {
+pub(super) fn getframe(p: &mut Process, t: &str) -> Result<StoredFrame, Stop> {
     let Some(body) = t.strip_prefix('f') else {
         return Err(bad(p, "a frame must start with f"));
     };
@@ -270,7 +270,7 @@ fn getframe(p: &mut Process, t: &str) -> Result<StoredFrame, Stop> {
 }
 
 /// A frame's 44 printed fields (the matrix one field).
-fn frame_fields(f: &StoredFrame) -> Vec<String> {
+pub(super) fn frame_fields(f: &StoredFrame) -> Vec<String> {
     let fb = |v: f32| format!("{:08x}", v.to_bits());
     let db = |v: f64| format!("{:016x}", v.to_bits());
     let mut o = vec![

@@ -48,20 +48,27 @@ status 0. No variable is quoted, so each use reads the words again:
   read as an assignment: `name`, `name=value` or `name = value` (a later `fname` assignment
   replaces the value); a name must start with an ASCII letter or `_` (`set: Variable name must
   begin with a letter.`) and hold only ASCII letters, digits and `_` (`set: Variable name must
-  contain alphanumeric characters.`); `name[sub]=...` with a subscript that is not a number, a
-  `N-M` range or `*` (or text after the `]`): `set: Subscript error.`; with a valid subscript:
-  `<name>: Undefined variable.`. These messages end the script with status 1 (standard error).
+  contain alphanumeric characters.`); `name[sub]=...` with a subscript that is not a number (a range
+  `N-M` and `*` too, or text after the `]`): `set: Subscript error.`; no digits (`[]`) are 0, out of range; with a number
+  the variable's existence is asked before the value is read: `<name>: Undefined variable.`; a value `(` there:
+  `set: Syntax Error.`. A word `(` **alone** as a value starts a list that ends at a word `)` alone (`set: Missing ')'.`
+  without one). A value is matched against the files (below) **by itself** and keeps every match as a list (`d1/*`: every
+  match); only the words split at blanks become other assignments. These messages end the script with status 1 (standard error).
+  (Relay 41 of track E, from the clean room's black-box runs of about 15,000 names, `validation/investigations/
+  freesurfer-cleanroom-volumes/`; so are the rules marked † below.)
 - **Expansion of a word**, in order: braces (`a{b,c}d` gives `abd acd`; the words `{`, `}` and
   `{}` stay; `{}` inside a word is an empty choice; an unclosed `{`: `Missing '}'.`); a leading
   `~` (the `HOME` variable's value, `No $home variable set.` without one; `~user`: that user's
-  home folder from the password file, `Unknown user: <user>.`); a leading `=N` or `=-` that is the
+  home folder from the password file, `Unknown user: <user>.`; the user's name ends at `/` or `:`: `~:x` is the home folder
+  followed by `:x`†); a leading `=N` or `=-` that is the
   whole word or followed by `/` (the directory stack: before `pushd` it holds the current folder
   only, after it the new folder then the one left; `=0` the current folder, `=-` the last entry,
   `=N` beyond the stack: `Directory stack not that deep.`); then, when the word holds `*`, `?` or
   a `[` with a `]` after it, its matches among the files (each `/`-separated piece matched against
   the folder's names; `*` any characters, `?` one, `[...]` one of a set, `^` first negating it, `!`
   an ordinary character; a name starting with `.` only matched by a piece starting with `.`, `.*`
-  matching `.` and `..`; the matches in byte order). In one command, patterns that match nothing
+  matching `.` and `..`; a leading `^` of the word makes each piece that is a pattern name the files it does **not**
+  match†; the matches in byte order). In one command, patterns that match nothing
   are dropped when another pattern matched, else the command fails: `set: No match.`, `echo: No
   match.`, `dirname: No match.` / `basename: No match.` in a command substitution (which then
   prints nothing and the script goes on).
@@ -75,12 +82,14 @@ status 0. No variable is quoted, so each use reads the words again:
   long options `<prog>: unrecognized option '<word>'`, each followed by `Try '<prog> --help' for
   more information.`; no operand left: `<prog>: missing operand` and the same line; these on
   standard error, the output empty. `dirname` prints each operand's folder on its own line.
-- **The test `if(! -e $dirname)`**: the words of `dirname` split but not matched: none: `if:
+- **The test `if(! -e $dirname)`** (an existing folder is found whatever its name; one that does not exist and is named like an
+  operator, `%`, `<...`, `>...`, `==`, `!`, `(`, `^`, `+`, `-` and the like: `if: Missing file name.`†): the words of `dirname` split but not matched: none: `if:
   Missing file name.`; one: matched alone (no match: `<word>: No match.`), tested for existence;
   more: the next words are read as arithmetic on the result: `/` or `%` with no number after it
   (the end, or another operator): `Division by 0.` / `Mod by 0.`; `+`, `-` (no number after them)
-  leave the test's value, `*` makes it 0 (false) and the script goes on; any other word: `if:
-  Expression Syntax.`. All status 1.
+  leave the test's value, `*` makes it 0 (false) and the script goes on. The other operators, with nothing after them†: `&&`,
+  `==`, `=~`, `<`, `<=`, `&` false; `!=`, `!~` true; `||`, `|`, `>`, `>=` and the rest leave the test's value. Any other word: `if:
+  Expression Syntax.`. All messages status 1.
 - **`pushd`**: its words expanded; none: `pushd: No other directory.`; two or more: `pushd: Too
   many arguments.`; `+N` with N above 0: `pushd: Directory stack not that deep.` (`+0`, `+` and
   other words are folders); a folder that cannot be entered: as §2.4.

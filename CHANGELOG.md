@@ -65,6 +65,21 @@ The changes on `main` since 0.1.0rc1, for the next release.
   kernels and LAPACK 3.12.1's and 3.12.0's QR, LQ, bidiagonal, divide-and-conquer SVD and least-squares paths, as
   numpy 2.5.4, 2.3.5 and 2.2.6 and SciPy 1.18.1 and 1.15 run them (`svd`, `pinv`, `lstsq`, SciPy's `gesvd`), and
   SciPy's single-precision FFTs.
+- **FreeSurfer's Talairach step** (`larmorx freesurfer talairach_avi`, `lx.freesurfer.talairach_avi`), the first
+  program of the new `freesurfer` family: the affine transform from a head to MNI305 space, as recon-all's classic
+  stream computes it, without a FreeSurfer installation. A clean room (`crates/larmorx-fs-classic`, Apache-2.0); there
+  is no replica, because the 4dfp tools that FreeSurfer's program runs forbid reproducing their source. On six heads its
+  transforms are 0.004 to 0.009 mm from FreeSurfer's on average over the brain. It needs 1.0 s of processor time where
+  FreeSurfer's program needs 11.7 s. FreeSurfer's atlas (two files of 67 MB) is downloaded once, at the first use, from
+  FreeSurfer's public server into larmorx's data cache (`LARMORX_DATA_DIR`), and checked by its SHA-256;
+  an installed FreeSurfer's copy is used where `FREESURFER_HOME` is set.
+- **FreeSurfer's `getfullpath` and `fs_temp_file`** (`larmorx freesurfer ...`, `lx.freesurfer.getfullpath`,
+  `lx.freesurfer.fs_temp_file`), the two small programs its scripts call for file names: clean rooms in the new crate
+  `crates/larmorx-fs-volumes` (Apache-2.0), the first of FreeSurfer's volume programs. A name with a blank works, where
+  FreeSurfer's script ends with an error; `--upstream-defects reproduce` gives the script's answer.
+- **FreeSurfer's `mri_info`** (`larmorx freesurfer mri_info`, `lx.freesurfer.mri_info`): a clean room of the program
+  that prints a volume's header, for `.mgz`, `.mgh` and NIfTI files; the Python function gives the header as numbers for any
+  image. `--ysize`, `--zsize` and `-it` work, where FreeSurfer's do not.
 
 ### Changed
 

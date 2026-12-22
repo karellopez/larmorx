@@ -81,6 +81,16 @@ impl ZnzFile {
         }
     }
 
+    /// `bytes` of data are about to be written: a compressed file of a megabyte or more takes the quick
+    /// writer ([`GzFile::large`]).
+    pub(crate) fn expect(&mut self, bytes: u64, threads: usize) {
+        if let ZnzFile::Compressed(g) = self
+            && bytes >= 1 << 20
+        {
+            g.large(threads);
+        }
+    }
+
     /// `znztell`: `ftell`, or a compressed file's uncompressed position (`gztell`).
     pub fn tell(&self) -> i64 {
         match self {
@@ -89,11 +99,30 @@ impl ZnzFile {
         }
     }
 
+    /// `znzseek(file, to, SEEK_SET)`: `false` when the place cannot be reached (before the start).
+    pub fn seek_to(&mut self, to: i64) -> bool {
+        match self {
+            ZnzFile::Plain(f) => match u64::try_from(to) {
+                Ok(to) => f.reposition(to, false).is_ok(),
+                Err(_) => false,
+            },
+            ZnzFile::Compressed(g) => g.seek_to(to),
+        }
+    }
+
     /// `znzeof`.
     pub fn eof(&self) -> bool {
         match self {
             ZnzFile::Plain(f) => f.feof(),
             ZnzFile::Compressed(g) => g.gzeof(),
+        }
+    }
+
+    /// Whether a read or a write of the file failed.
+    pub fn failed(&self) -> bool {
+        match self {
+            ZnzFile::Plain(f) => f.ferror(),
+            ZnzFile::Compressed(g) => g.failed(),
         }
     }
 

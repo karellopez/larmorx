@@ -1,0 +1,9 @@
+mar 22 dic 2026 12:17:23 CET
+load before: 92.84 71.59 57.49 94/2336 4140230
+binary: bin-631ecc00 (631ecc00)
+TOTAL t1: 4 calls; FreeSurfer 104.53 s, port 81.99 s; every call faster True; exits ok True
+TOTAL t4: 4 calls; FreeSurfer 83.39 s, port 69.42 s; every call faster True; exits ok True
+TOTAL t8: 4 calls; FreeSurfer 75.77 s, port 60.67 s; every call faster True; exits ok True
+EXIT 0
+mar 22 dic 2026 12:40:59 CET
+load after: 27.07 33.26 44.07 25/1911 347006

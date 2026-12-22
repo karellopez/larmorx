@@ -212,7 +212,7 @@ fn cmp_dyadic(x: &Exact, m: u64, f: i64) -> Ordering {
 
 /// Whether reading `text` to `v` sets `ERANGE`: an infinite result, or an inexact one whose
 /// magnitude rounded to 53 bits with an unbounded exponent is below 2^-1022.
-fn range_error(text: &[u8], v: f64) -> bool {
+pub(crate) fn range_error(text: &[u8], v: f64) -> bool {
     if v.is_infinite() {
         return true;
     }

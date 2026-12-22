@@ -191,9 +191,17 @@ dependencies = [
 name = "larmorx-freesurfer-classic"
 version = "0.1.0-rc.1"
 dependencies = [
+ "larmorx-core",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-filter",
+ "larmorx-freesurfer-gca",
+ "larmorx-freesurfer-io",
+ "larmorx-freesurfer-mri",
  "larmorx-freesurfer-surf",
+ "larmorx-freesurfer-volume",
+ "larmorx-freesurfer-volumes",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -228,9 +236,18 @@ dependencies = [
 name = "larmorx-freesurfer-cortex"
 version = "0.1.0-rc.1"
 dependencies = [
+ "larmorx-core",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-defect",
+ "larmorx-freesurfer-deform",
+ "larmorx-freesurfer-filter",
  "larmorx-freesurfer-gca",
+ "larmorx-freesurfer-io",
+ "larmorx-freesurfer-mri",
+ "larmorx-freesurfer-surf",
+ "larmorx-freesurfer-volume",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -252,6 +269,7 @@ version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
  "larmorx-freesurfer-core",
+ "larmorx-freesurfer-io",
  "larmorx-freesurfer-mri",
  "larmorx-freesurfer-surf",
  "larmorx-freesurfer-volume",

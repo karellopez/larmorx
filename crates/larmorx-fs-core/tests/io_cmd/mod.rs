@@ -8,8 +8,16 @@
 //! golden cases (`tests/golden_io.rs`).
 #![allow(dead_code)]
 
+mod part10;
+mod part11;
 mod part2;
 mod part3;
+mod part4;
+mod part5;
+mod part6;
+mod part7;
+mod part8;
+mod part9;
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -673,7 +681,17 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             let m = v.len().min(64 << 20);
             l.puti(i64::from(v[..m].iter().all(|&x| x == 0)));
         }
-        _ => match part2::call2(p, l, &c).or_else(|| part3::call3(p, l, &c)) {
+        _ => match part2::call2(p, l, &c)
+            .or_else(|| part3::call3(p, l, &c))
+            .or_else(|| part4::call4(p, l, &c))
+            .or_else(|| part5::call5(p, l, &c))
+            .or_else(|| part6::call6(p, l, &c))
+            .or_else(|| part7::call7(p, l, &c))
+            .or_else(|| part8::call8(p, l, &c))
+            .or_else(|| part9::call9(p, l, &c))
+            .or_else(|| part10::call10(p, l, &c))
+            .or_else(|| part11::call11(p, l, &c))
+        {
             Some(r) => r?,
             None => return Err(bad(p, "unknown command")),
         },
@@ -737,6 +755,8 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
     let res = match r {
         Ok(()) if !l.r.is_empty() => l.result(),
         Ok(()) => "EXIT 0".to_owned(),
+        // an abort, which the candidate cannot make for one line of many
+        Err(s) if s.status() == 134 => "CRASH 6".to_owned(),
         Err(s) => format!("EXIT {}", s.status()),
     };
     let notices = p.take_notices();
@@ -745,6 +765,10 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
         err.extend_from_slice(n.line().as_bytes());
         err.push(b'\n');
     }
-    let out = o.0.lock().expect("buffer").clone();
+    let mut out = o.0.lock().expect("buffer").clone();
+    if toks.get(first).is_some_and(|c| part6::masked(c)) {
+        out = part6::maskfx(&out);
+        err = part6::maskfx(&err);
+    }
     format!("{res} | {} {}", text(&out), text(&err))
 }

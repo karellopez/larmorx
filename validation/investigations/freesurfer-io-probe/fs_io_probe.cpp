@@ -67,6 +67,7 @@
 #include "ctrpoints.h"
 #include "annotation.h"
 #include "pointset.h"
+#include "mrisurf.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -3359,8 +3360,421 @@ static void p10_pss()
   }
 }
 
+// ---- part 11: volumes written by name and by type, point sets read (README.md, "Commands of part 11")
+
+// a volume given: V<w>/<h>/<d>/<frames>/<type>/<seed>/<suffix>/<b-values>: MRIallocSequence's volume
+// (4,096 voxels at most, frames included), its bytes (seed + 101 i) mod 256; its file-name suffix `-`
+// (none: the length 0) or x<hex> (the text, the length 256, as the multi-echo reader sets them); its
+// b-values `-` (none) or <space>:<n>: n b-values ((seed + i) mod 4) * 500 and n gradient rows
+// (((seed + 3 i + j) mod 9) - 4) / 8, the gradient space <space>
+static MRI *getvol11(const std::string &t)
+{
+  if (t.empty() || t[0] != 'V') bad("a volume must start with V");
+  std::vector<std::string> p = splitc(t.substr(1), '/');
+  if (p.size() != 8) bad("a volume has 8 fields");
+  int w = ival(p[0]), h = ival(p[1]), d = ival(p[2]), nf = ival(p[3]), type = ival(p[4]), seed = ival(p[5]);
+  if (w < 1 || h < 1 || d < 1 || nf < 1 || (long)w * h * d * nf > 4096) bad("a volume of 1 to 4096 voxels");
+  MRI *m = MRIallocSequence(w, h, d, type, nf);
+  if (!m) bad("MRIallocSequence");
+  unsigned char *bt = (unsigned char *)m->chunk;
+  for (size_t i = 0; i < m->bytes_total; i++) bt[i] = (unsigned char)((seed + 101u * i) & 0xffu);
+  memset(m->fnamePostFixes, 0, sizeof m->fnamePostFixes);
+  if (p[6] == "-")
+    m->len_fnamePostFixes = 0;
+  else {
+    std::string s = xstr(p[6]);
+    if (s.size() >= sizeof m->fnamePostFixes) bad("a suffix of at most 1,023 bytes");
+    memcpy(m->fnamePostFixes, s.data(), s.size());
+    m->len_fnamePostFixes = 256;
+  }
+  if (p[7] != "-") {
+    std::vector<std::string> b = splitc(p[7], ':');
+    if (b.size() != 2) bad("b-values: <space>:<n>");
+    int sp = ival(b[0]), n = ival(b[1]);
+    if (n < 1 || n > 64) bad("1 to 64 b-values");
+    m->bvec_space = sp;
+    m->bvals = MatrixAlloc(n, 1, MATRIX_REAL);
+    m->bvecs = MatrixAlloc(n, 3, MATRIX_REAL);
+    for (int i = 0; i < n; i++) {
+      m->bvals->rptr[i + 1][1] = (float)(((seed + i) % 4) * 500);
+      for (int j = 0; j < 3; j++) m->bvecs->rptr[i + 1][j + 1] = (float)(((seed + 3 * i + j) % 9) - 4) / 8.0f;
+    }
+  }
+  return m;
+}
+// the folder listed as part 10's putdir10, a gzip file (its first two bytes 1f 8b) as `gz` and the
+// bytes zlib's gzread gives (the compressed bytes themselves are not compared)
+static void putdir11(const std::string &dir)
+{
+  DIR *d = opendir(dir.c_str());
+  if (!d) {
+    out("nodir");
+    return;
+  }
+  std::vector<std::string> names;
+  for (struct dirent *e; (e = readdir(d));)
+    if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0) names.push_back(e->d_name);
+  closedir(d);
+  std::sort(names.begin(), names.end());
+  for (const std::string &n : names) {
+    std::string p = dir + "/" + n;
+    struct stat st;
+    if (lstat(p.c_str(), &st) != 0) continue;
+    if (S_ISLNK(st.st_mode)) {
+      char t[4096];
+      ssize_t k = readlink(p.c_str(), t, sizeof t);
+      out(hexbytes(p.data(), p.size()) + "@");
+      out(hexbytes(t, k > 0 ? (size_t)k : 0));
+    } else if (S_ISDIR(st.st_mode)) {
+      out(hexbytes(p.data(), p.size()) + "/");
+      putdir11(p);
+    } else {
+      out(hexbytes(p.data(), p.size()));
+      if (!(st.st_mode & 0400)) {
+        out("unreadable");
+        continue;
+      }
+      std::string s = slurp(p.c_str());
+      if (s.size() >= 2 && (unsigned char)s[0] == 0x1f && (unsigned char)s[1] == 0x8b) {
+        bool found;
+        s = gzslurp(p.c_str(), &found);
+        out("gz");
+      }
+      putbytes6((const unsigned char *)s.data(), s.size());
+    }
+  }
+  out(".");
+}
+// mwr k i N F V...: the case F, then MRIwrite(V1, N, k ? &<the volumes given> : NULL, i), FreeSurfer's
+// licence check passed by its own variable SURFER_SIDEDOOR (set for the call; no file is read)
+static void p11_mwr()
+{
+  int k = (int)geti(), intent = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  std::vector<MRI *> v;
+  while (more()) v.push_back(getvol11(tok()));
+  if (v.empty()) bad("mwr: at least one volume");
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwrite(v[0], name.c_str(), k ? &v : NULL, intent);
+  int e = errno;
+  fflush(stdout);
+  puti(r);
+  puti(e);
+  putdir11("w");
+}
+// mwt t i N F V: the case F, then MRIwriteType(V, N, t, i)
+static void p11_mwt()
+{
+  int type = (int)geti(), intent = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  MRI *m = getvol11(tok());
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwriteType(m, name.c_str(), type, intent);
+  int e = errno;
+  fflush(stdout);
+  puti(r);
+  puti(e);
+  putdir11("w");
+}
+// lps N F: the case F, then loadfsPointSet(N): the space text, the count, each point (part 10's
+// form), the two flags, errno
+static void p11_lps()
+{
+  std::string name = getx();
+  make_case(tok());
+  errno = 0;
+  fflush(stdout);
+  fsPointSet ps = loadfsPointSet(name);
+  int e = errno;
+  fflush(stdout);
+  out(hexbytes(ps.vox2ras.data(), ps.vox2ras.size()));
+  puti(ps.npoints());
+  for (int i = 0; i < ps.npoints(); i++) putpt10(ps.get(i));
+  puti(ps.IncludeZeroCount);
+  puti(ps.IncludeZeroIndex);
+  puti(e);
+}
+
+// ---- part 12: a label's coordinates converted, one frame of a volume written (README.md, "Commands of
+// part 12")
+
+// lcv f L D sd w h d t xs ys zs xr xa xs yr ya ys zr za zs cr ca cs S: SUBJECTS_DIR as part 10's; a volume
+// of w x h x d voxels (4,096 at most) of type t and one frame, its voxel sizes, direction cosines and
+// centre given (float bits), ras_good_flag 1, its cache made again (MRIreInitCache); the label given L,
+// whose surface is S (null: none; a geometry g...: a surface of no vertices with that volume geometry);
+// then f: s LabelToScannerRAS(L, volume, D), t LabelToSurfaceRAS, v LabelToVoxel, x
+// LabelVoxelToSurfaceRAS, D being new (none), same (L itself) or a label given
+static void p12_lcv()
+{
+  std::string f = tok();
+  LABEL *L = getlab10(tok());
+  if (!L) bad("lcv: a label");
+  int vs = VLI_N;
+  VLI_N = 0;
+  std::string dt = tok();
+  LABEL *D = dt == "new" ? NULL : dt == "same" ? L : getlab10(dt);
+  int vd = VLI_N;
+  sdenv10();
+  int w = (int)geti(), h = (int)geti(), d = (int)geti(), type = (int)geti();
+  if (w < 1 || h < 1 || d < 1 || (long)w * h * d > 4096) bad("lcv: a volume of 1 to 4096 voxels");
+  MRI *m = MRIallocSequence(w, h, d, type, 1);
+  if (!m) bad("MRIallocSequence");
+  m->xsize = fbits(tok());
+  m->ysize = fbits(tok());
+  m->zsize = fbits(tok());
+  for (float *x : {&m->x_r, &m->x_a, &m->x_s, &m->y_r, &m->y_a, &m->y_s, &m->z_r, &m->z_a, &m->z_s, &m->c_r,
+                   &m->c_a, &m->c_s})
+    *x = fbits(tok());
+  m->ras_good_flag = 1;
+  MRIreInitCache(m);
+  const std::string &st = tok();
+  if (st != "null") {
+    MRIS *s = MRISalloc(0, 0);
+    if (!s) bad("MRISalloc");
+    getvg(st, &s->vg);
+    L->mris = s;
+  }
+  // the converted label's vertex-index table is the source's (copied) when it has one, else D's
+  VLI_N = L->vertex_label_ind ? vs : vd;
+  errno = 0;
+  fflush(stdout);
+  LABEL *r = f == "s"   ? LabelToScannerRAS(L, m, D)
+             : f == "t" ? LabelToSurfaceRAS(L, m, D)
+             : f == "v" ? LabelToVoxel(L, m, D)
+             : f == "x" ? LabelVoxelToSurfaceRAS(L, m, D)
+                        : (bad("lcv: s, t, v or x"), (LABEL *)NULL);
+  fflush(stdout);
+  out(!r ? "none" : r == L ? "same" : (D && r == D) ? "given" : "other");
+  putlab10(r);
+}
+// mwf k N F V: the case F, then MRIwriteFrame(V, N, k), the licence check passed as mwr's
+static void p12_mwf()
+{
+  int fr = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  MRI *m = getvol11(tok());
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwriteFrame(m, name.c_str(), fr);
+  int e = errno;
+  fflush(stdout);
+  puti(r);
+  puti(e);
+  putdir11("w");
+}
+
+// ---- part 13: volumes written with every field given (README.md, "Commands of part 13") ------------------
+
+// a volume given with its fields: V... as part 11's, or H... the same without voxels (MRIallocHeader),
+// extents of 0 and every type allowed, 700,000 voxels at most; then any of these tokens, each once
+// unless said, applied in order: geo:<15 float bits: xsize ysize zsize x_r x_a x_s y_r y_a y_s z_r z_a
+// z_s c_r c_a c_s, comma-separated> (then MRIreInitCache), ras:<ras_good_flag>, scn:<TR>,<flip angle
+// (double bits)>,<TE>,<TI>,<FOV>, dof:<n>, fld:<field strength>, xfm:<transform name S>, ped:<direction
+// S>, cmd:<command line S> (many), ver:<version>, itn:<intent>, frm:<i>:<frame> (many), aal:<matrix>,
+// orv:<matrix>, ctb:<colour table>, wrp:<format>,<spacing>,<exp_k (double bits)>, ivg:<geometry>,
+// avg:<geometry>, aff:<matrix>, lbl:<seed> (labels (seed + 7 i) mod 1000 - 500, z fastest),
+// vox:<offset>:<bytes S> (many), typ:<type> (the type changed after the allocation)
+static MRI *getvol13()
+{
+  std::string t = tok();
+  if (t.empty() || (t[0] != 'V' && t[0] != 'H')) bad("a volume must start with V or H");
+  std::vector<std::string> p = splitc(t.substr(1), '/');
+  if (p.size() != 8) bad("a volume has 8 fields");
+  int w = ival(p[0]), h = ival(p[1]), d = ival(p[2]), nf = ival(p[3]), type = ival(p[4]), seed = ival(p[5]);
+  if (w < 0 || h < 0 || d < 0 || nf < 0 || (long)w * h * d * nf > 700000) bad("a volume of 0 to 700000 voxels");
+  bool vox = t[0] == 'V';
+  MRI *m = vox ? MRIallocSequence(w, h, d, type, nf) : MRIallocHeader(w, h, d, type, nf);
+  if (!m) bad("the allocation");
+  if (vox) {
+    unsigned char *bt = (unsigned char *)m->chunk;
+    for (size_t i = 0; i < m->bytes_total; i++) bt[i] = (unsigned char)((seed + 101u * i) & 0xffu);
+  }
+  memset(m->fnamePostFixes, 0, sizeof m->fnamePostFixes);
+  m->len_fnamePostFixes = 0;
+  if (p[6] != "-") bad("no suffix here");
+  if (p[7] != "-") {
+    std::vector<std::string> b = splitc(p[7], ':');
+    if (b.size() != 2) bad("b-values: <space>:<n>");
+    int n = ival(b[1]);
+    if (n < 1 || n > 64) bad("1 to 64 b-values");
+    m->bvec_space = ival(b[0]);
+    m->bvals = MatrixAlloc(n, 1, MATRIX_REAL);
+    m->bvecs = MatrixAlloc(n, 3, MATRIX_REAL);
+    for (int i = 0; i < n; i++) {
+      m->bvals->rptr[i + 1][1] = (float)(((seed + i) % 4) * 500);
+      for (int j = 0; j < 3; j++) m->bvecs->rptr[i + 1][j + 1] = (float)(((seed + 3 * i + j) % 9) - 4) / 8.0f;
+    }
+  }
+  while (more()) {
+    std::string f = tok();
+    if (f.size() < 4 || f[3] != ':') bad("a field is <name>:<value>");
+    std::string k = f.substr(0, 3), v = f.substr(4);
+    std::vector<std::string> q = splitc(v, ',');
+    if (k == "geo") {
+      if (q.size() != 15) bad("geo: 15 floats");
+      float *g[15] = {&m->xsize, &m->ysize, &m->zsize, &m->x_r, &m->x_a, &m->x_s, &m->y_r, &m->y_a,
+                      &m->y_s,   &m->z_r,   &m->z_a,   &m->z_s, &m->c_r, &m->c_a, &m->c_s};
+      for (int i = 0; i < 15; i++) *g[i] = fbits(q[i]);
+      MRIreInitCache(m);
+    } else if (k == "ras")
+      m->ras_good_flag = ival(v);
+    else if (k == "scn") {
+      if (q.size() != 5) bad("scn: 5 numbers");
+      m->tr = fbits(q[0]);
+      m->flip_angle = dbits(q[1]);
+      m->te = fbits(q[2]);
+      m->ti = fbits(q[3]);
+      m->fov = fbits(q[4]);
+    } else if (k == "dof")
+      m->dof = ival(v);
+    else if (k == "fld")
+      m->FieldStrength = fbits(v);
+    else if (k == "xfm") {
+      std::string s = xstr(v);
+      if (s.size() >= sizeof m->transform_fname) bad("a transform's name of 1,023 bytes at most");
+      memset(m->transform_fname, 0, sizeof m->transform_fname);
+      memcpy(m->transform_fname, s.data(), s.size());
+    } else if (k == "ped")
+      m->pedir = strdup(xstr(v).c_str());
+    else if (k == "cmd")
+      m->cmdlines[m->ncmds++] = strdup(xstr(v).c_str());
+    else if (k == "ver")
+      m->version = ival(v);
+    else if (k == "itn")
+      m->intent = ival(v);
+    else if (k == "frm") {
+      size_t c = v.find(':');
+      int i = ival(v);
+      if (c == std::string::npos || i < 0 || i >= m->nframes) bad("frm:<i>:<frame>");
+      getframe(v.substr(c + 1), &m->frames[i]);
+    } else if (k == "aal")
+      m->AutoAlign = getmat(v);
+    else if (k == "orv")
+      m->origRas2Vox = getmat(v);
+    else if (k == "ctb")
+      m->ct = getct(v);
+    else if (k == "wrp") {
+      if (q.size() != 3) bad("wrp: 3 numbers");
+      m->warpFieldFormat = ival(q[0]);
+      m->gcamorphSpacing = ival(q[1]);
+      m->gcamorphExp_k = dbits(q[2]);
+    } else if (k == "ivg")
+      getvg(v, &m->gcamorph_image_vg);
+    else if (k == "avg")
+      getvg(v, &m->gcamorph_atlas_vg);
+    else if (k == "aff")
+      m->gcamorphAffine = getmat(v);
+    else if (k == "lbl") {
+      m->initGCAMorphLabel();
+      int n = ival(v);
+      for (int x = 0; x < w; x++)
+        for (int y = 0; y < h; y++)
+          for (int z = 0; z < d; z++, n += 7) m->gcamorphLabel[x][y][z] = n % 1000 - 500;
+    } else if (k == "vox") {
+      size_t c = v.find(':'), o = (size_t)strtoull(v.c_str(), NULL, 10);
+      if (c == std::string::npos || !vox) bad("vox:<offset>:<bytes>");
+      std::string s = xstr(v.substr(c + 1));
+      if (o + s.size() > m->bytes_total) bad("vox: beyond the voxels");
+      memcpy((unsigned char *)m->chunk + o, s.data(), s.size());
+    } else if (k == "typ")
+      m->type = ival(v);
+    else
+      bad("an unknown field");
+  }
+  return m;
+}
+// what a writer left: the result, errno, the volume's intent and version, its voxels as they are after the
+// call (novox: made without), the folder w listed
+static void putwrote13(int r, int e, MRI *m, bool vox)
+{
+  puti(r);
+  puti(e);
+  puti(m->intent);
+  puti(m->version);
+  if (!vox)
+    out("novox");
+  else
+    putbytes6((const unsigned char *)m->chunk, m->bytes_total);
+  putdir11("w");
+}
+// mgw k i N F V field...: the case F, then mghWrite(V, N, k, i); every open stream flushed after it, as
+// a program's end does
+static void p13_mgw()
+{
+  int frame = (int)geti(), intent = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  bool vox = P < T.size() && T[P][0] == 'V';
+  MRI *m = getvol13();
+  errno = 0;
+  fflush(stdout);
+  int r = mghWrite(m, name.c_str(), frame, intent);
+  int e = errno;
+  fflush(NULL);
+  putwrote13(r, e, m, vox);
+}
+// mtw g n V field...: MRITAGwrite(V, <o.bin opened by znzopen(..., "wb", g)>, n)
+static void p13_mtw()
+{
+  int g = (int)geti(), nifti = (int)geti();
+  MRI *m = getvol13();
+  unlink("o.bin");
+  znzFile fp = znzopen("o.bin", "wb", g);
+  if (znz_isnull(fp)) bad("cannot open o.bin");
+  errno = 0;
+  fflush(stdout);
+  MRITAGwrite(m, fp, nifti != 0);
+  int e = errno;
+  fflush(stdout);
+  znzclose(fp);
+  puti(e);
+  bool found;
+  std::string s = g ? gzslurp("o.bin", &found) : slurp("o.bin", &found);
+  putbytes6((const unsigned char *)s.data(), s.size());
+  unlink("o.bin");
+}
+// mwx t i N F V field...: the case F, then MRIwriteType(V, N, t, i), the licence check passed as mwr's
+static void p13_mwx()
+{
+  int type = (int)geti(), intent = (int)geti();
+  std::string name = getx();
+  make_case(tok());
+  bool vox = P < T.size() && T[P][0] == 'V';
+  MRI *m = getvol13();
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  fflush(stdout);
+  int r = MRIwriteType(m, name.c_str(), type, intent);
+  int e = errno;
+  fflush(NULL);
+  putwrote13(r, e, m, vox);
+}
+
 static void call(const std::string &c)
 {
+  if (c == "mgw") {
+    p13_mgw();
+    end10();
+    return;
+  }
+  if (c == "mtw") {
+    p13_mtw();
+    end10();
+    return;
+  }
+  if (c == "mwx") {
+    p13_mwx();
+    end10();
+    return;
+  }
   if (c == "rpr") {
     p10_rpr();
     end10();
@@ -3443,6 +3857,31 @@ static void call(const std::string &c)
   }
   if (c == "pss") {
     p10_pss();
+    end10();
+    return;
+  }
+  if (c == "mwr") {
+    p11_mwr();
+    end10();
+    return;
+  }
+  if (c == "mwt") {
+    p11_mwt();
+    end10();
+    return;
+  }
+  if (c == "lps") {
+    p11_lps();
+    end10();
+    return;
+  }
+  if (c == "lcv") {
+    p12_lcv();
+    end10();
+    return;
+  }
+  if (c == "mwf") {
+    p12_mwf();
     end10();
     return;
   }
@@ -3823,7 +4262,8 @@ static std::string run_line(const Toks &line)
   bool p6 = cmd == "mrh" || cmd == "mri" || cmd == "mrd" || cmd == "mgr" || cmd == "xfm" || cmd == "rrr" ||
             cmd == "bd3" || cmd == "brc" || cmd == "bacq" || cmd == "bkr" || cmd == "brv" || cmd == "ctd" ||
             cmd == "cts" || cmd == "rwr" || cmd == "rrx" || cmd == "rwx" || cmd == "rrm" || cmd == "lrd" ||
-            cmd == "lwr" || cmd == "lal" || cmd == "lcp" || cmd == "crd" || cmd == "cwr" || cmd == "atr";
+            cmd == "lwr" || cmd == "lal" || cmd == "lcp" || cmd == "crd" || cmd == "cwr" || cmd == "atr" ||
+            cmd == "mwx";
   std::string text[2];
   const char *fs[2] = {fo, fe};
   for (int i = 0; i < 2; i++) {

@@ -289,6 +289,30 @@ reset on, **one agent at a time**, to save usage:
   replica programs in `larmorx-freesurfer-classic` (`mri_watershed` first); track A after `mri_ca_register`: `mri_ca_label`;
   the library clean room continued by a third chain (fs.io parts 4 to 9); the Talairach clean room (a clean room only,
   from black-box runs) begun by a fourth chain, its judging rule decided (decision log 2026-12-22).
+- **Batch 168 (2026-12-22):** wave 3.5's first four programs complete (track F: `mris_autodet_gwstats`, `mris_curvature`,
+  `mris_jacobian`, `mrisp_paint`: every recorded step reproduced, their total time below FreeSurfer's at 1, 4 and 8 threads;
+  `mris_jacobian` as fast at one thread); wave 3.4's `mris_fix_topology` complete (track C, every option, FS-1578 to
+  FS-1580); the Talairach clean room complete but for its random testing and site page (`larmorx freesurfer
+  talairach_avi`, `lx.freesurfer.talairach_avi`: under 0.01 mm from FreeSurfer on average on six heads; 1.0 s of computing
+  against 11.7 s); the library clean room's fs.io parts 4 to 6 (FreeSurfer's volume, transform and registration files
+  read); fs.io parts 11 to 15 specified. **Next:** C `mris_register`; D, after `mris_topo_fixer`, `mris_place_surface`; F
+  the statistics and conversions; A `mri_ca_label`; the clean rooms of wave 3.2's volume programs begun by the fourth chain
+  (`larmorx-fs-volumes`, the same bytes as FreeSurfer's); `mri_em_register`'s program-level spec (track E), its judging
+  rule decided before any candidate exists.
+- **Batch 169 (2026-12-22):** wave 3.4 complete with `mris_topo_fixer` (track D: all 24 calls of the six heads, both modes, the
+  same as FreeSurfer's; about 2.5 times its speed); wave 3.5: `mris_curvature_stats`, `mris_anatomical_stats`,
+  `mri_brainvol_stats` and `mri_relabel_hypointensities` complete (track F), `mris_register`'s recorded call and most of its
+  options (track C); wave 3.6: `mri_watershed` complete (track G: the six heads the same with `reproduce`, about half of
+  FreeSurfer's time) with `talairach_afd`, `mri_matrix_multiply`, `fs_temp_dir`, `avi2talxfm` and
+  `extract_talairach_avi_QA.awk`, and `mri_ca_label`'s recorded call and most of its
+  options (track A: the six heads the same in both modes; 105 s against 1,558 at one thread); the clean rooms: `mri_ca_register`'s search stops at the first rise (trial r37 passes),
+  the library's fs.io parts 7 to 15 (MGH and MGZ written, NIfTI read and written, labels), `fs_temp_file`, `getfullpath` and
+  `mri_info`. The speeds are first estimates beside other jobs. **Next:** A the rest of `mri_ca_label`'s options; C
+  `mris_register`'s rest; D `mris_place_surface`; F `mris_label2annot`, `mri_surf2volseg`, `mri_cor2label`, `mris_convert`; G
+  `mris_ca_label`, `mris_volmask`; the clean rooms: `mri_ca_register` as a command and the helper for wider vector
+  instructions, compressed volumes read and written on several threads, `lta_convert`, `mri_add_xform_to_header`,
+  `mri_make_uchar`, `mri_mask`. **For the user (asked 2026-12-22):** the correctly rounded functions by default where
+  their last bit becomes visible (`mri_watershed`, `mris_fix_topology`, perhaps `mris_register`), or the C library's there.
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.
@@ -2633,6 +2657,26 @@ results and `cbrtf_glibc`'s alike.
   statuses table, the words that call the release a candidate in the README and on the site, a dry run,
   the tag, the approval). What rc1's users meet meanwhile is fixed on `main` for that release.
 
+- **From the Talairach clean room (2026-12-22, relay 3; record [freesurfer-talairach](validation/freesurfer-talairach.md),
+  [API](api/freesurfer-talairach.md), [spec](../specs/freesurfer-talairach.md)).** `larmorx freesurfer talairach_avi` and
+  `lx.freesurfer.talairach_avi` in the main package. Left:
+  - *the reader:* `crates/larmorx-fs-classic/src/mgh.rs` replaced by `larmorx-fs-core`'s general volume reader once it is
+    published; the command line then reads NIfTI and Analyze too (the Python function reads NIfTI already);
+  - *speed:* two loops (`similarity.rs`'s sampling, `blur.rs`'s pairs) for the audited AVX2/AVX-512 helper, if the user decides
+    it; a compact copy of the atlas's lattice values beside the downloaded files (saves reading and hashing 128 MB, about
+    0.05 to 0.09 s a run);
+  - *the site:* its reference and evidence pages with FreeSurfer's others (the user, 2026-12-22), the API page's reference block
+    (`<!-- reference ... -->`) and the reader of this program's options then;
+  - *macOS:* a python.org Python without its certificates installed cannot download over HTTPS: the message names the
+    addresses; say it in the installation page if users meet it.
+- **The volume programs' clean rooms (2026-12-22, from relay 4; crate `larmorx-fs-volumes`).** Complete: `getfullpath`,
+  `fs_temp_file` (record [freesurfer-file-names](validation/freesurfer-file-names.md), [API](api/freesurfer-file-names.md)).
+  `mri_info` on MGH, MGZ and NIfTI volumes (2026-12-22, relay 5; record [freesurfer-mri-info](validation/freesurfer-mri-info.md),
+  [API](api/freesurfer-mri-info.md)); its other formats come with the library's readers. Next `lta_convert`, then the
+  programs that write volumes. Left:
+  - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
+    `crates/larmorx-cli/src/freesurfer.rs` when it is.
+
 ## Deferred (decide later)
 
 - **Byte-identical deflate in HDF5 files** (decision log, 2026-10-16): larmorx's `.h5` files hold
@@ -2643,8 +2687,8 @@ results and `cbrtf_glibc`'s alike.
 
 Decided 2026-10-23 (decision log): the four rules for questionable behaviours (A correct, B error, C keep and document, D measure first), applied without asking from now on; the 24 open questions by those rules.
 
-- **Upstream reports:** PIPE-02 and PIPE-03 are drafts in `docs/upstream-reports/`, now with
-  PIPE-03's real-data numbers, ready to file (from the user's GitHub account).
+- **Upstream reports (settled by the user, 2026-12-22: kept in the repository, not sent):** PIPE-02 and PIPE-03 stay
+  drafts in `docs/upstream-reports/`, PIPE-03 with its real-data numbers.
 - **For the user's information, FSL-22** (2026-10-26; decision log): `reproduce` now sorts NaN
   border values in libstdc++'s order, from an emulation written from the SGI STL (HP/SGI
   permissive notice) with no libstdc++ text; the orchestrator accepted that licensing reading

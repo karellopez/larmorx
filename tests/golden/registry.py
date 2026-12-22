@@ -27,6 +27,7 @@ voxels, 4 volumes in 4D):
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import gzip
 import hashlib
@@ -36,8 +37,9 @@ import math
 import os
 import re
 import shutil
+import struct
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Any
@@ -1035,6 +1037,7 @@ def image_outputs(
 NAMESPACES = (
     "lx.ants",
     "lx.afni",
+    "lx.freesurfer",
     "lx.fsl",
     "lx.mri",
     "lx.transforms",
@@ -10385,3 +10388,321 @@ def _(ctx: Context) -> dict[str, Any]:
         niworkflows_version="1.15.2", numpy_version="2.2.6", scipy_version="1.15.2",
         pandas_version="2.2.3",
     )  # fmt: skip
+
+
+# ------------------------------------------------------------------------------------------------
+# FreeSurfer's talairach_avi: the clean room (``crates/larmorx-fs-classic``,
+# ``specs/freesurfer-talairach.md``)
+#
+# FreeSurfer's atlas (two files of 67 MB, fetched at the first use) is never used here: a synthetic
+# one of 32³ voxels of 8 mm stands for it (``--atlas small``), with its mask, as 4dfp images whose
+# headers give their grid. The head is the atlas made larger and moved. The transform, the voxel
+# map, the LTA, the messages and the whole log (every number the six stages print) are hashed, the
+# case's directory, the dates and the machine's lines replaced.
+
+_TAL_MASK = "711-2B_as_mni_average_305_mask"
+#: The conformed axes (left, inferior, anterior), 8 mm.
+_TAL_AFFINE = np.array([[-8.0, 0, 0, 132], [0, 0, 8, -131], [0, -8, 0, 130.5], [0, 0, 0, 1]])
+
+
+def _tal_brightness(scale: float, shift: tuple[int, int, int]) -> np.ndarray:
+    """The synthetic atlas (``scale`` 1, no ``shift``), or that image made ``scale`` times larger
+    and moved by ``shift`` mm, on 32³ voxels of 8 mm of the registration's frame."""
+    i, j, k = np.indices((32, 32, 32), dtype=np.float64)
+    frame = (8.0 * (16 - i), 8.0 * (16 - j), 8.0 * (k - 15))
+    x, y, z = ((v - s) / scale for v, s in zip(frame, shift, strict=True))
+
+    def bump(cx: float, cy: float, cz: float, r: float) -> np.ndarray:
+        dx, dy, dz = x - cx, y - cy, z - cz
+        d = (dx * dx + dy * dy + dz * dz) / (r * r)
+        return np.where(d < 1, (1 - d) * (1 - d), 0.0)
+
+    v = 3000 * bump(0, 0, 0, 100) + 900 * bump(30, 20, 25, 45) + 700 * bump(-35, -20, 10, 40)
+    return v - 600 * bump(10, 5, -30, 30)
+
+
+def _tal_atlas(folder: Path) -> None:
+    """The synthetic atlas ``small`` and its mask (a ball of 75 mm) as 4dfp images."""
+    folder.mkdir(parents=True)
+    i, j, k = (8 * (v - c) for v, c in zip(np.indices((32, 32, 32)), (16, 16, 15), strict=True))
+    ball = np.where(i * i + j * j + k * k < 75 * 75, 15, 0)
+    for name, data in (("small", _tal_brightness(1.0, (0, 0, 0))), (_TAL_MASK, ball)):
+        (folder / f"{name}.4dfp.img").write_bytes(data.astype("<f4").tobytes(order="F"))
+        header = "INTERFILE\t:=\nnumber format\t:= float\nimagedata byte order\t:= littleendian\n"
+        for a in (1, 2, 3):
+            header += f"matrix size [{a}]\t:= 32\nscaling factor (mm/pixel) [{a}]\t:= 8.000000\n"
+        (folder / f"{name}.4dfp.ifh").write_bytes(header.encode())
+
+
+def _tal_head() -> np.ndarray:
+    return (_tal_brightness(1.1, (4, -6, 8)) / 20).clip(0, 255).astype(np.uint8)
+
+
+def _tal_mgh(path: Path, data: np.ndarray) -> None:
+    """``data`` (bytes) as an MGH file with :data:`_TAL_AFFINE`'s geometry (centre 4, -3, 2.5)."""
+    head = struct.pack(">7ih", 1, *data.shape, 1, 0, 0, 1)
+    head += struct.pack(">15f", 8, 8, 8, -1, 0, 0, 0, 0, -1, 0, 1, 0, 4, -3, 2.5)
+    path.write_bytes(head.ljust(284, b"\0") + data.tobytes(order="F"))
+
+
+def _tal_text(text: str, *folders: str | os.PathLike[str]) -> str:
+    """``text`` without what the run's place and time write into it: the folders as ``<dir>``
+    (with ``/`` for the separators after them), the dates, the version of a log's fifth line."""
+    for f in folders:
+        text = text.replace(os.fspath(f), "<dir>")
+    text = "\n".join(s.replace("\\", "/") if "<dir>" in s else s for s in text.split("\n"))
+    return re.sub(r"\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d .* \d{4}$", "<date>", text, flags=re.M)
+
+
+def _tal_log(text: str, *folders: str | os.PathLike[str]) -> str:
+    """A log without its first lines that name the folder, the program and the machine."""
+    lines = text.split("\n")
+    return _tal_text("\n".join([*lines[2:4], *lines[5:]]), *folders)
+
+
+@case("cli.freesurfer.talairach_avi", covers=("cli:freesurfer talairach_avi",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 --upstream-defects reproduce freesurfer talairach_avi ...`` as
+    recon-all calls it, FreeSurfer's home a folder with the synthetic atlas: FS-1736 reproduced
+    (the atlas's 8 mm voxels taken as MNI305's), every file it writes; then the version, the
+    messages of a wrong command line and of an image of zeros, and ``--implementation replica``."""
+    _tal_atlas(ctx.dir / "home" / "average")
+    _tal_mgh(ctx.dir / "head.mgh", _tal_head())
+    _tal_mgh(ctx.dir / "zeros.mgh", np.zeros((32, 32, 32), np.uint8))
+    call = ["--xfm", "transforms/t.xfm", "--atlas", "small"]
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.environ["FREESURFER_HOME"] = os.fspath(ctx.dir / "home")
+    os.chdir(ctx.dir)
+    out: dict[str, Any] = {}
+    try:
+        folders = (os.getcwd(), ctx.dir)
+        for name, globals_, argv in (
+            ("run", ["--n-threads", "2", "--upstream-defects", "reproduce"], ["--i", "head.mgh", *call]),
+            ("version", [], ["--version"]),
+            ("no-xfm", [], ["--i", "head.mgh"]),
+            ("unknown", [], ["--i", "head.mgh", "--frobnicate"]),
+            ("absent", [], ["--i", "absent.mgz", *call]),
+            ("zeros", [], ["--i", "zeros.mgh", "--log", "zeros.log", *call]),
+            ("replica", ["--implementation", "replica"], ["--version"]),
+        ):  # fmt: skip
+            status = _core.cli_main(["larmorx", *globals_, "freesurfer", "talairach_avi", *argv], [], None)  # fmt: skip
+            code, *streams = status
+            texts = (_tal_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    t = ctx.dir / "transforms"
+    out["files"] = files_under(os.fspath(t))
+    out["xfm"] = File(os.fspath(t / "t.xfm"))
+    out["lta"] = _tal_text((t / "t.xfm.lta").read_text(encoding="utf-8"), *folders)
+    out["voxel_map"] = _tal_text(
+        (t / "talsrcimg_to_small_t4_vox2vox.txt").read_text(encoding="utf-8"), *folders
+    )
+    out["log"] = _tal_log((t / "talairach_avi.log").read_text(encoding="utf-8"), *folders)
+    out["zeros.log"] = _tal_log((ctx.dir / "zeros.log").read_text(encoding="utf-8"), *folders)
+    return out
+
+
+@case("py.freesurfer.talairach_avi", covers=("lx.freesurfer.talairach_avi",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.talairach_avi`` of the head in memory, stored in RAS order as 16-bit
+    integers (FS-1730 corrected: taken in the conformed order), with the atlas's own grid (FS-1736
+    corrected), on three threads: every field of the result and the warnings."""
+    _tal_atlas(ctx.dir / "atlas")
+    ras = _tal_head()[::-1, ::-1, :].transpose(0, 2, 1).astype(np.int16)
+    affine = np.array([[8.0, 0, 0, -116], [0, 8, 0, -131], [0, 0, 8, -117.5], [0, 0, 0, 1]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = lx.freesurfer.talairach_avi((ras, affine), atlas="small", atlas_dir=ctx.dir / "atlas",
+                                        n_threads=3)  # fmt: skip
+    notices = [w.message for w in caught if isinstance(w.message, lx.UpstreamDefectWarning)]
+    folder = re.search(r"--i (.*)[/\\]input\.mgh --xfm", r.log)  # (the call's temporary folder)
+    folders = (ctx.dir / "atlas", folder.group(1) if folder else ctx.dir)
+    return {
+        "xfm": r.xfm,
+        "voxel_map": r.voxel_map,
+        "quality": json.dumps([r.eta, *r.curvatures, r.etiv]),
+        "log": _tal_log(r.log, *folders),
+        "implementation": f"{r.implementation.kind} {r.implementation.package}",
+        "warnings": "\n".join(f"{m.entry} {m.mode}" for m in notices),
+    }
+
+
+# ------------------------------------------------------------------------------------------------
+# FreeSurfer's fs_temp_file and getfullpath: the clean rooms (``crates/larmorx-fs-volumes``). The
+# case's folder is written ``<dir>``, a temporary file's six characters ``XXXXXX``. Names with a
+# shell's marks are left out: their notices are a Unix shell's only.
+
+_FS_TEMP_VARIABLES = ("FS_TMPDIR", "TMPDIR", "TMP", "TEMP", "TEMPDIR")
+
+
+@contextlib.contextmanager
+def _fs_files(ctx: Context) -> Iterator[Callable[[str], str]]:
+    """The case's folder as the current one, with two folders and a file, no temporary folder's
+    variable set; gives the function that masks a text."""
+    for d in ("one/two", "tmp"):
+        (ctx.dir / d).mkdir(parents=True)
+    (ctx.dir / "file").write_bytes(b"")
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    for name in _FS_TEMP_VARIABLES:
+        os.environ.pop(name, None)
+    os.chdir(ctx.dir)
+    try:
+        yield lambda text: re.sub(r"tmp\.\w{6}", "tmp.XXXXXX", text).replace(
+            ctx.dir.resolve().as_posix(), "<dir>"
+        )
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+
+
+@case("cli.freesurfer.getfullpath", covers=("cli:freesurfer getfullpath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer getfullpath``: names that exist or not, with final and double
+    separators and ``..``, no name, a folder that does not exist, a file as a folder."""
+    out: dict[str, Any] = {}
+    names = (
+        "file",
+        "one/two/new.mgz",
+        "one//two//",
+        "one/two/../x",
+        "one/..",
+        ".",
+        "nosuch/x",
+        "file/x",
+    )
+    with _fs_files(ctx) as masked:
+        for k, argv in enumerate(([], *([n] for n in names), ["one", "two"])):
+            code, *streams = _core.cli_main(
+                ["larmorx", "freesurfer", "getfullpath", *argv], [], None
+            )
+            out.update(_status_outputs(f"{k}", (code, *map(masked, streams))))
+    return out
+
+
+@case("py.freesurfer.getfullpath", covers=("lx.freesurfer.getfullpath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.getfullpath`` of a text and of a path."""
+    with _fs_files(ctx) as masked:
+        names = ("one/two/new.mgz", Path("one") / "two")
+        return {"names": "\n".join(masked(lx.freesurfer.getfullpath(n)) for n in names)}
+
+
+@case("cli.freesurfer.fs_temp_file", covers=("cli:freesurfer fs_temp_file",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer fs_temp_file``: the folder of each option and variable, a suffix, the
+    help and the version, wrong command lines, a base that does not exist in both modes (FS-1171);
+    the files made."""
+    out: dict[str, Any] = {}
+    reproduce = ["--upstream-defects", "reproduce"]
+    with _fs_files(ctx) as masked:
+        os.environ["TMPDIR"] = "tmp"
+        for k, (globals_, argv) in enumerate((
+            ([], []), ([], ["-s", ".mgz", "--base", "one"]), ([], ["--help"]), ([], ["--version"]),
+            ([], ["-s"]), ([], ["--foo"]), ([], ["-b", "one", "x"]), ([], ["-s", "-b", "one"]),
+            ([], ["-s", "a/b"]), ([], ["-b", "nosuch"]), (reproduce, ["-b", "nosuch"]),
+        )):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "fs_temp_file", *argv], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *map(masked, streams))))
+        made = [p.relative_to(".").as_posix() for d in ("one", "tmp") for p in Path(d).iterdir()]
+    out["files"] = "\n".join(sorted(map(masked, made)))
+    return out
+
+
+@case("py.freesurfer.fs_temp_file", covers=("lx.freesurfer.fs_temp_file",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.fs_temp_file`` with a suffix in a folder given, and in ``FS_TMPDIR``'s."""
+    with _fs_files(ctx) as masked:
+        os.environ["FS_TMPDIR"] = "tmp"
+        names = (lx.freesurfer.fs_temp_file(".lta", base="one"), lx.freesurfer.fs_temp_file(scratch=True))  # fmt: skip
+        return {"names": "\n".join(f"{masked(n)} {os.path.getsize(n)}" for n in names)}
+
+
+# ---- ``mri_info``'s clean room (``specs/mri_info.md``)
+
+
+def _fs_volume(path: Path, data: np.ndarray, kind: int, *, tags: bytes = b"") -> None:
+    """``data`` as an MGH file of oblique slices, compressed for ``.mgz``: FreeSurfer's public
+    description of the format, the tags after the scan parameters."""
+    head = struct.pack(
+        ">7ih", 1, *data.shape[:3], data.shape[3] if data.ndim > 3 else 1, kind, 3, 1
+    )
+    cosines = (-0.75, 0.5, 0.25, 0.25, -0.125, -0.875, 0, 0.9375, -0.25)
+    head += struct.pack(">15f", 1.5, 1, 0.75, *cosines, 3.25, -7.5, 11)
+    big = data.astype(data.dtype.newbyteorder(">")).tobytes(order="F")
+    content = head.ljust(284, b"\0") + big + struct.pack(">5f", 2300, 0.125, 2.5, 900, 0) + tags
+    path.write_bytes(gzip.compress(content, 1, mtime=0) if path.suffix == ".mgz" else content)
+
+
+def _fs_volumes(folder: Path) -> None:
+    """``a.mgz`` (floats, two frames, one of them with a voxel that is no number, tags) and
+    ``b.mgh`` (16-bit integers)."""
+    rng = np.random.default_rng(7)
+    data = (rng.integers(-3000, 3000, (5, 4, 3, 2)) / 16).astype(np.float32)
+    data[1, 2, 0, 1] = np.nan
+    matrix = b"Matrix" + b"".join(b" %10.6f" % (v / 8) for v in range(16))
+    tags = b"".join(struct.pack(">iq", t, len(b)) + b for t, b in (
+        (31, b"transforms/none.xfm\0"), (33, matrix.ljust(1600, b"\0")), (41, b"COL\0"),
+        (43, struct.pack("<f", 3)), (3, b"mri_convert a b \0"), (3, b"mri_mask c \0"),
+    ))  # fmt: skip
+    _fs_volume(folder / "a.mgz", data, 3, tags=tags)
+    _fs_volume(folder / "b.mgh", rng.integers(-99, 99, (3, 4, 5)).astype(np.int16), 4)
+
+
+@case("cli.freesurfer.mri_info", covers=("cli:freesurfer mri_info",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_info``: the report, every answer, the voxels' ones, the usage, the
+    help, wrong lines, ``--o``'s file, ``--ysize`` in both modes (FS-1146)."""
+    out: dict[str, Any] = {}
+    reproduce = ["--upstream-defects", "reproduce"]
+    answers = [
+        "--dump", "--tr", "--is-1mm-iso", "--conformed", "--conformed-to-min", "--type", "--ti",
+        "--pedir", "--cres", "--rres", "--sres", "--voxvol", "--dim", "--res", "--min-res",
+        "--dof", "--nframes", "--mid-frame", "--cdc", "--rdc", "--sdc", "--cras", "--center",
+        "--p0", "--det", "--vox2ras", "--ras_good", "--ras2vox", "--vox2ras-tkr",
+        "--ras2vox-tkr", "--tkr2scanner", "--scanner2tkr", "--vox2ras-fsl", "--ori",
+        "--slicedirection", "--autoalign", "--orig_ras2vox", "--ctab", "--voxvolsum",
+        "--entropy", "--stats", "--cmds", "--format",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        _fs_volumes(ctx.dir)
+        lines = [
+            ([], ["a.mgz", "b.mgh"]), ([], []), ([], ["--help"]), ([], ["--Version"]), ([], ["--dim"]),
+            ([], ["file"]), ([], ["b.mgh", "--voxel", "1", "2", "3"]), ([], ["--voxel", "1"]),
+            ([], ["a.mgz", "--zero-cras", "--o", "out"]), ([], ["a.mgz", "--dim", "--o", "no/such"]),
+            ([], ["a.mgz", "--ysize"]), (reproduce, ["a.mgz", "--ysize"]),
+        ]  # fmt: skip
+        for k, (globals_, argv) in enumerate(
+            [*lines, *(([], ["a.mgz", "b.mgh", a]) for a in answers)]
+        ):
+            code, text, err = _core.cli_main(["larmorx", *globals_, "freesurfer", "mri_info", *argv], [], None)  # fmt: skip
+            err = "".join(
+                s for s in err.splitlines(True) if not re.match("larmorx: .* FS-(76|167) ", s)
+            )
+            out.update(_status_outputs(f"{k}", (code, text, err)))
+        out["file"] = Path("out").read_text()
+    return out
+
+
+@case("py.freesurfer.mri_info", covers=("lx.freesurfer.mri_info",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_info`` of a file and of an image in memory: the numbers."""
+    _fs_volumes(ctx.dir)
+    grid = np.arange(24, dtype=np.uint8).reshape(2, 3, 4)
+    affine = np.array([[0, 0, 2.0, -5], [-1.0, 0, 0, 4], [0, 1.5, 0, 0], [0, 0, 0, 1]])
+    out: dict[str, Any] = {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for name, image in (("file", ctx.dir / "a.mgz"), ("memory", (grid, affine))):
+            info = lx.freesurfer.mri_info(image)
+            for key in ("vox2ras", "vox2ras_tkr"):
+                out[f"{name}.{key}"] = getattr(info, key)
+            texts = {
+                k: v for k, v in vars(info).items() if k not in ("vox2ras", "vox2ras_tkr", "report")
+            }
+            out[f"{name}.text"] = json.dumps(texts, sort_keys=True)
+    return out

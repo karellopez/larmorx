@@ -51,7 +51,7 @@ version's race is told of in recon-all; the recorded runs' masks, all made with 
 - **FS-1905.** `class IoError : public std::exception` declares `virtual const char* what()` without `const`: a new function, not an
   override; the handler's `e.what()` is the base's.
 - **FS-1906.** `char ribbon_mgz[256]`, `sprintf` (checked by glibc: `*** buffer overflow detected ***`). With recon-all's call the folder's path
-  may have 240 bytes at most.
+  may have 241 bytes at most (one replay here failed on it: the work folder was too deep).
 - **FS-1907.** `Parse`'s answer is not looked at.
 - **FS-1908.** `DoesLineIntersectOBBTree` finds no crossing when the first face is so thin that the segment through its centre
   fails the inside test by rounding: 0, and the voxel's distance is multiplied by it. A group of voxels above 1 then has

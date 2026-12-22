@@ -139,7 +139,7 @@ or `v >= n` (a slice count of -2147483648 holds no slice), not `v > n - 1`.
 
 Part 5's readers (§37, §38), the same day, on the probe rebuilt at 11:49 (`53fec4ce...`; the columns as above). These are
 fresh runs without the oracle cache, one loop at a time, each seed in a work folder of its own: two earlier loops had
-shared one folder and stored wrong probe results (disputed in the cache, never used here).
+shared one folder and stored wrong probe results (disputed in the cache; none of these counts come from them).
 
 | Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
 |---|---|---|---|---|---|

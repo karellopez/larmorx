@@ -14,7 +14,7 @@ use super::slots::{Kind, Slots};
 use super::tags::tag;
 use super::xfmfile::minc_transform;
 use super::znz::ZnzFile;
-use crate::files::path_of;
+use crate::files::{last_separator, path_of};
 use crate::maths::matrix::Matrix;
 use crate::mri::geom::{DIAG_INFO, DIAG_SHOW, VolGeom};
 use crate::mri::volume::Frame;
@@ -880,7 +880,7 @@ impl Process {
             b.extend_from_slice(format!(" ({len})\n").as_bytes());
             self.put_out(&b);
         }
-        let dir = match fname.iter().rposition(|&b| b == b'/') {
+        let dir = match last_separator(fname) {
             Some(i) => &fname[..i],
             None => b".",
         };

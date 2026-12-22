@@ -8,6 +8,7 @@ use std::io::BufRead;
 use larmorx_core::defects::FS_11;
 
 use crate::clib::is_c_space;
+use crate::files::last_separator;
 use crate::process::Process;
 
 /// The bytes before the first NUL.
@@ -31,7 +32,7 @@ fn last(s: &[u8], c: u8) -> Option<usize> {
 
 /// The part after the last `/` (all of it without one).
 fn after_slash(s: &[u8]) -> &[u8] {
-    last(s, b'/').map_or(s, |i| &s[i + 1..])
+    last_separator(s).map_or(s, |i| &s[i + 1..])
 }
 
 /// Cut at the last `#`, then at the last `@`.
@@ -54,7 +55,7 @@ pub fn file_name_only(s: &[u8]) -> Vec<u8> {
 /// its last `#`, then at its last `@`; the caller's string ends where the result ends. Returns
 /// the result's start in the (shortened) string.
 pub fn file_name_in_place(s: &mut Vec<u8>) -> usize {
-    let mut start = last(s, b'/').map_or(0, |i| i + 1);
+    let mut start = last_separator(s).map_or(0, |i| i + 1);
     if s.get(start) == Some(&b'@') {
         start += 1;
     }
@@ -65,7 +66,7 @@ pub fn file_name_in_place(s: &mut Vec<u8>) -> usize {
 
 /// `FileNamePath`: everything before the last `/` (empty for `/name`); `.` without one.
 pub fn file_name_path(s: &[u8]) -> Vec<u8> {
-    match last(s, b'/') {
+    match last_separator(s) {
         Some(i) => s[..i].to_vec(),
         None => b".".to_vec(),
     }

@@ -2,10 +2,10 @@
 //! The volume barrier of the energy (§4.4) and its direction (§4.7 step 4), a row of nodes at a time
 //! (FREE: relay 38), in the copy compiled for the processor's vectors ([`larmorx_core::wide`]).
 //!
-//! The bits are the same in every copy, so on every processor: additions, multiplications and divisions
-//! alone, and every sum over nodes in the same eight lanes. They agree to about 13 digits with the
-//! plain form's, one node at a time with correctly rounded exponentials (kept in this file's tests).
-//! The layout is chosen so that the compiler turns each loop into vector operations: the positions by component; the exceptions (a
+//! Every node's numbers come from the same operations in the same order as one node at a time, and
+//! every sum adds its terms in node order, so the bits are the same in every copy and the same as the
+//! plain form's (kept in this file's tests). The layout is chosen so that the compiler turns each loop
+//! into vector operations: the positions by component; the exceptions (a
 //! node on the grid's face has one parallelepiped or none, an original volume of 0, exponents out of
 //! range) as selected values instead of branches; a loop over a whole row, whose values at the row's
 //! end are replaced after it; and the direction's eight contributions passed on from row to row and
@@ -13,7 +13,7 @@
 
 use std::ops::{Add, Div, Mul, Sub};
 
-use larmorx_core::math::log1p_in_place;
+use larmorx_core::math::{exp_in_place, log1p_in_place};
 use larmorx_core::wide::{self, Kernel};
 
 use crate::reg::{P3, cross, dot, sub};
@@ -225,8 +225,8 @@ impl BarrierRows {
         self.fixed.resize(2 * nz, 0.0);
     }
 
-    /// Adds the row's barrier terms (§4.4's `E_J`: its nodes' first parallelepipeds', then their
-    /// second ones', summed in eight lanes) to `sum` and gives the row's negative nodes (§4.4.1).
+    /// Adds the row's barrier terms (§4.4's `E_J`: a node's first parallelepiped's, then its
+    /// second one's, in node order) to `sum` and gives the row's negative nodes (§4.4.1).
     pub fn energy(&mut self, slabs: Slabs, row: Row, k: f64, sum: &mut f64) -> usize {
         self.rows(row.nz);
         let negative = wide::run(Barrier {
@@ -236,10 +236,13 @@ impl BarrierRows {
             b: self,
         });
         log1p_in_place(&mut self.terms);
-        *sum += wide::run(Terms {
-            terms: &mut self.terms,
-            fixed: &self.fixed,
-        });
+        let (t1, t2) = self.terms.split_at(row.nz);
+        let (f1, f2) = self.fixed.split_at(row.nz);
+        let term = |t: f64, f: f64| if f.is_nan() { t } else { f };
+        for z in 0..row.nz {
+            *sum += term(t1[z], f1[z]);
+            *sum += term(t2[z], f2[z]);
+        }
         negative
     }
 
@@ -292,71 +295,9 @@ impl Kernel for Barrier<'_> {
             // above 200 (FS-272): 0 for the first parallelepiped, 200 for the second
             exponents(a1, row.first, k, 0.0, e1, f1);
             exponents(a2, row.second, k, 200.0, e2, f2);
-            exponentials(&mut b.terms[..2 * nz]);
+            exp_in_place(&mut b.terms[..2 * nz]);
         }
         negative(a1, a2, row.first, row.second)
-    }
-}
-
-/// The sum of a row's terms: each the logarithm made, or the constant that stands for it.
-struct Terms<'a> {
-    terms: &'a mut [f64],
-    fixed: &'a [f64],
-}
-
-impl Kernel for Terms<'_> {
-    type Out = f64;
-
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) -> f64 {
-        for (t, &f) in self.terms.iter_mut().zip(self.fixed) {
-            *t = if f.is_nan() { *t } else { f };
-        }
-        crate::smooth::sum_lanes(self.terms)
-    }
-}
-
-/// `exp` of every value, within an ulp or two (FREE: relay 38; the values only weigh and sum: a last
-/// bit of one term is far below the energy's own rounding). `x = n ln 2 + r` with `|r| <= ln 2 / 2`,
-/// Taylor's polynomial of `exp(r)` to the 13th power, `2^n` from its bits. Additions and
-/// multiplications alone, so every processor gives the same bits. Below -700 the value of -700
-/// (1e-304); a NaN stays NaN; never above 709 here (the exponents end at 200).
-#[inline(always)]
-fn exponentials(x: &mut [f64]) {
-    // 1.5 * 2^52: its sum with a number below 2^51 holds the nearest whole number in its low bits
-    const ROUND: f64 = 6755399441055744.0;
-    // ln 2 in two parts, the first with 21 zero bits at its end (n times it is exact)
-    const LN2_HIGH: f64 = f64::from_bits(0x3fe6_2e42_fee0_0000);
-    const LN2_LOW: f64 = f64::from_bits(0x3dea_39ef_3579_3c76);
-    const C: [f64; 14] = [
-        1.0,
-        1.0,
-        1.0 / 2.0,
-        1.0 / 6.0,
-        1.0 / 24.0,
-        1.0 / 120.0,
-        1.0 / 720.0,
-        1.0 / 5040.0,
-        1.0 / 40320.0,
-        1.0 / 362880.0,
-        1.0 / 3628800.0,
-        1.0 / 39916800.0,
-        1.0 / 479001600.0,
-        1.0 / 6227020800.0,
-    ];
-    for v in x.iter_mut() {
-        let x = if *v < -700.0 { -700.0 } else { *v };
-        let t = x * std::f64::consts::LOG2_E + ROUND;
-        let n = t - ROUND;
-        let r = (x - n * LN2_HIGH) - n * LN2_LOW;
-        let (r2, r4) = (r * r, (r * r) * (r * r));
-        let low = (C[0] + r * C[1]) + r2 * (C[2] + r * C[3]);
-        let middle = (C[4] + r * C[5]) + r2 * (C[6] + r * C[7]);
-        let high = (C[8] + r * C[9]) + r2 * (C[10] + r * C[11]);
-        let top = C[12] + r * C[13];
-        let p = low + r4 * (middle + r4 * (high + r4 * top));
-        let scale = f64::from_bits(t.to_bits().wrapping_add(1023) << 52);
-        *v = p * scale;
     }
 }
 
@@ -894,7 +835,7 @@ impl Kernel for Exponents<'_> {
                 None => e.fill(NO_EXPONENT),
             }
         }
-        exponentials(e);
+        exp_in_place(e);
     }
 }
 
@@ -1300,15 +1241,13 @@ mod tests {
                 Some((d, w))
             }
 
-            /// Node `n`'s direction, the sum over the parallelepipeds it belongs to in their fixed
-            /// order, and the largest of its terms.
-            pub fn direction(&self, [x, y, z]: [usize; 3]) -> (P3, f64) {
+            /// Node `n`'s direction: the parallelepipeds it belongs to, in their fixed order.
+            pub fn direction(&self, [x, y, z]: [usize; 3]) -> P3 {
                 let [nx, ny, nz] = self.dims;
-                let (mut out, mut largest) = ([0.0f64; 3], 0.0f64);
+                let mut out = [0.0f64; 3];
                 let mut add = |w: f64, d: P3| {
                     for a in 0..3 {
                         out[a] += w * d[a];
-                        largest = largest.max((w * d[a]).abs());
                     }
                 };
                 if let Some((d, w)) = self.part([x, y, z], false).filter(|p| p.1 != 0.0) {
@@ -1337,17 +1276,17 @@ mod tests {
                         add(if a == 0 { -w } else { w }, d[a]);
                     }
                 }
-                (out, largest)
+                out
             }
         }
     }
 
-    /// The rows give the plain forms' values, and the same bits in every copy this processor has, on
+    /// The rows give the plain forms' bits, in every copy this processor has, on
     /// grids of every size around the lanes' and with every exception: folded and stretched nodes
     /// (moves up to several units), original volumes of 0, `NaN` and below 0, positions that are
     /// infinite or `NaN`.
     #[test]
-    fn rows_give_the_plain_forms_values() {
+    fn rows_give_the_plain_forms_bits() {
         let sizes = [1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 21];
         for (case, &nz) in sizes.iter().enumerate() {
             for (move_by, odd) in [(0.05, false), (0.6, true), (4.0, true)] {
@@ -1386,9 +1325,7 @@ mod tests {
 
     /// Checks every row's values and gives their bits.
     fn check(g: &plain::Grid, w: wide::Width) -> Vec<u64> {
-        let near = |a: f64, b: f64, size: f64| {
-            a == b || (a.is_nan() && b.is_nan()) || (a - b).abs() <= 1e-13 * size.abs().max(1e-300)
-        };
+        let same = |a: f64, b: f64| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan());
         let bits = |v: f64| if v.is_nan() { u64::MAX } else { v.to_bits() };
         let mut all_bits = Vec::new();
         let [nx, ny, nz] = g.dims;
@@ -1423,7 +1360,7 @@ mod tests {
             }
             let want = g.energy(x);
             assert!(
-                near(sum, want.0, want.0),
+                same(sum, want.0),
                 "{w:?} {:?}: {sum:e}, not {:e}",
                 g.dims,
                 want.0
@@ -1443,9 +1380,9 @@ mod tests {
                 b.slab((slabs(x), &slab(g.o1, x)), after, [ny, nz], g.k);
                 for i in 0..plane {
                     let got = b.row(i / nz, nz)[i % nz];
-                    let (want, size) = g.direction([x, i / nz, i % nz]);
+                    let want = g.direction([x, i / nz, i % nz]);
                     assert!(
-                        (0..3).all(|a| near(got[a], want[a], size)),
+                        (0..3).all(|a| same(got[a], want[a])),
                         "{w:?} {:?} from {x0}, node ({x}, {}, {}): {got:?}, not {want:?}",
                         g.dims,
                         i / nz,
@@ -1456,33 +1393,6 @@ mod tests {
             }
         }
         all_bits
-    }
-
-    /// The exponential: within two ulps of the correctly rounded one from -700 to 700, exactly 1 at
-    /// 0, the value of -700 below it, NaN for NaN.
-    #[test]
-    fn exponentials_are_close() {
-        let mut x: Vec<f64> = (0..200_001).map(|i| i as f64 * 0.007 - 700.0).collect();
-        x.extend([
-            0.0,
-            -0.0,
-            1e-300,
-            -1e-17,
-            200.0,
-            -20.0,
-            0.5 * std::f64::consts::LN_2,
-        ]);
-        let mut y = x.clone();
-        exponentials(&mut y);
-        for (&x, &y) in x.iter().zip(&y) {
-            let want = larmorx_core::math::exp(x);
-            let ulps = y.to_bits().abs_diff(want.to_bits());
-            assert!(ulps <= 2, "exp({x}) = {y:e}, {ulps} ulps from {want:e}");
-        }
-        let mut odd = [f64::NAN, -1e308, f64::NEG_INFINITY, -700.0, 0.0];
-        exponentials(&mut odd);
-        assert!(odd[0].is_nan() && odd[1] == odd[3] && odd[2] == odd[3] && odd[4] == 1.0);
-        assert!(odd[3] > 0.0 && odd[3] < 1e-300);
     }
 
     /// The rows' speed (run by hand: `cargo test --release -p larmorx-fs-atlas lanes_speed -- --ignored

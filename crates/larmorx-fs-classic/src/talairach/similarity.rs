@@ -74,12 +74,12 @@ impl Lattice {
         l
     }
 
-    /// The points at most `reach` (mm) from the origin of the frame `frame` along every axis.
-    pub fn within(&self, frame: &Affine, reach: [f64; 3]) -> Lattice {
+    /// The points from `low` to `high` (mm) along every axis of the frame `frame`.
+    pub fn between(&self, frame: &Affine, low: [f64; 3], high: [f64; 3]) -> Lattice {
         self.kept(|p| {
             (0..3).all(|a| {
                 let f = &frame[a];
-                (f[0] * p[0] + f[1] * p[1] + f[2] * p[2] + f[3]).abs() <= reach[a]
+                (low[a]..=high[a]).contains(&(f[0] * p[0] + f[1] * p[1] + f[2] * p[2] + f[3]))
             })
         })
     }
@@ -371,10 +371,14 @@ mod tests {
     #[test]
     fn points_out_of_reach_are_left_out() {
         let im = image();
-        let l = Lattice::new(&[(0..6).map(f64::from).collect(), vec![2.0], vec![1.0]], &[1.0; 6], None);
+        let l = Lattice::new(
+            &[(0..6).map(f64::from).collect(), vec![2.0], vec![1.0]],
+            &[1.0; 6],
+            None,
+        );
         let mut frame = IDENTITY;
         frame[0][3] = -3.0;
-        let near = l.within(&frame, [2.0, 9.0, 9.0]);
+        let near = l.between(&frame, [-2.0, -9.0, -9.0], [2.0, 9.0, 9.0]);
         assert_eq!(near.len(), 5);
         assert_eq!(compare(&near, &im, &IDENTITY).n, 5);
     }
@@ -382,7 +386,11 @@ mod tests {
     #[test]
     fn a_linear_image_is_sampled_exactly_and_points_outside_are_left_out() {
         let im = image();
-        let l = Lattice::new(&[(0..6).map(f64::from).collect(), vec![2.0], vec![1.0]], &[1.0; 6], None);
+        let l = Lattice::new(
+            &[(0..6).map(f64::from).collect(), vec![2.0], vec![1.0]],
+            &[1.0; 6],
+            None,
+        );
         let mut v = IDENTITY;
         v[0][3] = 0.25;
         v[1][3] = 0.5;

@@ -266,9 +266,12 @@ fn read_grid(folder: &Path, name: &str) -> Result<Grid, String> {
     // where the image stands: the frame's origin at the grid's middle, as every 4dfp image has it
     // unless its header says otherwise
     if let Some(c) = value("center") {
-        let c: Vec<f64> = c.split_whitespace().filter_map(|v| v.parse().ok()).collect();
-        let half = |a: usize| g.mm[a] * (g.dims[a] / 2) as f64;
-        let usual = [half(0), -half(1) - g.mm[1], -half(2) - g.mm[2]];
+        let c: Vec<f64> = c
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let beyond = |a: usize| -g.mm[a] * (g.dims[a] / 2 + 1) as f64;
+        let usual = [g.mm[0] * g.dims[0].div_ceil(2) as f64, beyond(1), beyond(2)];
         if c.len() != 3 || c.iter().zip(usual).any(|(c, u)| (c - u).abs() > 0.01) {
             return Err(bad(format!(
                 "its center {c:?} is not its grid's middle ({usual:?}): larmorx reads atlases \

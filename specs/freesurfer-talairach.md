@@ -30,7 +30,7 @@ Each rule is marked:
 | §6 The judging rule | **DECIDED** by the orchestrator on 2026-12-22, as proposed (FreeSurfer's spread measured on the six heads; the downstream effect of a floor-sized change measured in relay 2) |
 | §7 The speed plan | READY (FreeSurfer's time measured; the clean room's §7.1) |
 | §8 Defects | FS-1730 to FS-1734 and FS-1736 (§8); rows for the register through the orchestrator |
-| §9 Open items | one of the behaviour, without an effect on a transform met (item 3) |
+| §9 Open items | none for the behaviour |
 
 ## 1. Where it runs
 
@@ -424,10 +424,15 @@ the affine stages 4 to 6, whose log says `del 5.0`: 18,440 points in the atlas's
 24,389 = 29³ points in the atlas's grid, 3,192 in its mask), kept where the point is a voxel of the target's grid and, with a mask, where the mask is nonzero.
 For a t4 `T` each kept point `x` maps to the source position `T x` (in the source's voxels by §4.2's frame), where the
 blurred source is sampled **trilinearly**; a point whose source position lies outside `[0, n − 1]` on any axis is
-**left out**. Two more rules matter only where the source's field of view is smaller than the atlas's or cuts the head
-(**observed**, `borders.py points`: all 324 profiles printed for a 32³ volume of 4 mm voxels and for the head cropped to
-200 planes, to the printed four decimals): along each axis the lattice goes at most `round(n_s d_s / (2 h))` steps of
-`h` from the origin (half the source's field of view), and a local search's profiles (below) keep, through a whole
+**left out**. Two more rules matter only where the source's field of view is smaller than the atlas's or cuts the head.
+**The lattice's extent comes from the source's grid** (**observed exactly**, relay 3, `atlasgrid.py reach`: 24 grids of 20
+to 178 voxels of 1 to 12 mm, odd and even; every one of 14,040 grid rows within 0.2 of the printed rank and 6e−5 of
+`q`, and the 5 mm lattice's `eta,q` at two shifted t4 within the printed digits): along an axis of `n` voxels of `d` mm it
+has `⌊n d / h⌋ + 1` steps of `h`, the first at `−⌊c / h⌋`, where `c` is the size of the 4dfp header's `center` along
+that axis: `d ⌈n / 2⌉` for the first axis, `d (⌊n / 2⌋ + 1)` for the second and the third. (Relay 2 had it as
+`round(n d / (2 h))` steps to each side, which is the same for the heads' 256³ grid.) And (`borders.py points`: all
+324 profiles printed for a 32³ volume of 4 mm voxels and for the head cropped to 200 planes, to the printed four
+decimals) a local search's profiles (below) keep, through a whole
 iteration, only the points that are inside the source's grid **at the iteration's start** (less those a trial takes
 outside). With `t` the target's value at the point (a voxel: no interpolation) and `s` the sample, over the `n`
 points kept:
@@ -800,8 +805,3 @@ clean room itself:
    its voxel map against `compute_vox2vox`'s.
 2. (Done, relay 3.) The program is `larmorx freesurfer talairach_avi` and `lx.freesurfer.talairach_avi`, with the
    atlases' download at the first use (§3.2).
-3. **A source of voxels larger than 4 mm in the translation grids** (`atlasgrid.py sampling`, `grid_source_8mm`): the
-   lattice then lacks its last plane of points at the positive end of the second and of the third axis (seen on seven
-   grids of 3 to 10 mm voxels, not on 4 mm ones; three odd grids of 7 to 12 mm fit no such simple rule), so the printed
-   ranks differ from the model's; not pinned down. It changes no transform met
-   (the ranks only choose where the rigid search starts): a head of 8 mm voxels lands 0.06 mm from FreeSurfer's.

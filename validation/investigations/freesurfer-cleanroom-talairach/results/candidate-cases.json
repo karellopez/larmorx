@@ -242,9 +242,9 @@
    "larmorx: upstream defect FS-1730 (FreeSurfer) corrected: in.mgz: its axes are not in the conformed order [LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]"
   ],
   "vs_freesurfer": {
-   "disp_mean_mm": 176.73869787684194,
-   "disp_p95_mm": 250.55334977005433,
-   "etiv_rel": -3.8155460290063967
+   "disp_mean_mm": 178.32607047527196,
+   "disp_p95_mm": 232.91852627327384,
+   "etiv_rel": -4.125341513332947
   },
   "transform_same": false,
   "expected_differences": {

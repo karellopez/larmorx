@@ -141,7 +141,7 @@ fn a_synthetic_head_is_found_with_the_same_bits_everywhere() {
 }
 
 const XFM_SHA256: &str = "ac8785aeee0c425b01ea3b0b5f6043a8d635e64991e4bf89d74e4222731feaec";
-const LOG_SHA256: &str = "977f8c11eec7818c5a592ad0c13fcb7a59746bb371c9242d4fc1c977417902e4";
+const LOG_SHA256: &str = "af152da1c85834db7ae6648c7720944f17e950e22e6e4f7a75abc908b7d42a66";
 
 #[test]
 fn another_voxel_order_gives_the_same_transform_unless_reproduced() {

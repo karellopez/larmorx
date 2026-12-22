@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """``talairach_avi --atlas`` with an atlas on another grid than FreeSurfer's (256^3, 1 mm).
 
-The official programs are RUN, never opened. Three commands (results in ``results/atlas-grid.json``):
+The official programs are RUN, never opened. Four commands (results in ``results/atlas-grid.json``):
 
     python -P atlasgrid.py sampling        # how imgreg_4dfp reads a target and a mask between voxels
+    python -P atlasgrid.py reach           # the lattice's points for 24 source grids
     python -P atlasgrid.py run [--program P]   # talairach_avi with a 32^3 atlas of 8 mm, and the clean room
     python -P atlasgrid.py odd --program P     # a head cropped to odd sizes, both programs
 
@@ -59,6 +60,22 @@ def frame(n: int, mm: float) -> np.ndarray:
     return f
 
 
+def centre(n: int, mm: float) -> tuple[float, float]:
+    """The sizes of the header's ``center`` along the first axis and along the other two, as the
+    programs write them for a grid (observed: 124 and 125 mm for 248 voxels of 1 mm, 124 and 124
+    for 247)."""
+    return mm * -(-n // 2), mm * (n // 2 + 1)
+
+
+def lattice(n: int, mm: float, h: float) -> list[np.ndarray]:
+    """The lattice of ``h`` mm of a source's grid along each axis (spec section 4.5): as many steps
+    as fit in the field of view, from the last one before the header's centre."""
+    count = int(np.floor(n * mm / h + 1e-9)) + 1
+    near, far = centre(n, mm)
+    first = [-int(np.floor(c / h + 1e-9)) for c in (near, far, far)]
+    return [h * np.arange(f, f + count) for f in first]
+
+
 def places(n: int, mm: float) -> np.ndarray:
     """Every voxel's place in the frame."""
     g = np.stack(np.meshgrid(*[np.arange(n, dtype=float)] * 3, indexing="ij"))
@@ -74,9 +91,9 @@ def write(folder: Path, name: str, arr: np.ndarray, mm: float) -> list[Path]:
         text = re.sub(rf"(matrix size \[{d}\]\s*:=\s*)\d+", rf"\g<1>{n}", text)
         text = re.sub(rf"(scaling factor \(mm/pixel\) \[{d}\]\s*:=\s*)[0-9.]+", rf"\g<1>{mm:.6f}", text)  # fmt: skip
     keep = [line for line in text.splitlines() if not re.match(r"\s*(mmppix|center)", line)]
-    far = -mm * (n // 2 + 1)
+    near, far = centre(n, mm)
     keep += [f"mmppix\t:= {mm:10.6f}{-mm:10.6f}{-mm:10.6f}",
-             f"center\t:= {mm * (n // 2):10.4f}{far:10.4f}{far:10.4f}"]  # fmt: skip
+             f"center\t:= {near:10.4f}{-far:10.4f}{-far:10.4f}"]  # fmt: skip
     ifh, img = folder / f"{name}.4dfp.ifh", folder / f"{name}.4dfp.img"
     ifh.write_text("\n".join(keep) + "\n")
     arr.astype("<f4").transpose(2, 1, 0).tofile(img)
@@ -93,9 +110,7 @@ def similarity(t: np.ndarray, tmm: float, m: np.ndarray | None, s: np.ndarray, s
                h: float, move: tuple[float, float, float] = (0, 0, 0)) -> tuple[int, float, float]:  # fmt: skip
     """The spec's similarity on the lattice of ``h`` mm: points compared, eta, q."""
     nt, ns = t.shape[0], s.shape[0]
-    g = np.arange(-(256 // int(h)), 256 // int(h) + 1) * h
-    x = np.stack(np.meshgrid(g, g, g, indexing="ij")).reshape(3, -1)
-    x = x[:, (np.abs(x) <= h * round(ns * smm / 2 / h)).all(0)]
+    x = np.stack(np.meshgrid(*lattice(ns, smm, h), indexing="ij")).reshape(3, -1)
     one = np.ones(x.shape[1])
     ut = (np.linalg.inv(frame(nt, tmm)) @ np.vstack([x, one]))[:3]
     us = (np.linalg.inv(frame(ns, smm)) @ np.vstack([x + np.array(move)[:, None], one]))[:3]
@@ -110,6 +125,12 @@ def similarity(t: np.ndarray, tmm: float, m: np.ndarray | None, s: np.ndarray, s
     return a.size, float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum())), float(a.sum() / b.sum())  # fmt: skip
 
 
+def grid_rows(text: str) -> list[list[float]]:
+    """The translation grid's lines: x, y, z, rank, q."""
+    return [[float(line[i : i + 10]) for i in range(0, 50, 10)] for line in text.splitlines()
+            if len(line) == 50 and re.fullmatch(r"(?:[ -]*\d+\.\d{4}){5}", line)]  # fmt: skip
+
+
 def cmd_sampling(args: argparse.Namespace) -> int:
     out = {}
     for name, (nt, tmm), (ns, smm), mode, masked in (
@@ -119,7 +140,6 @@ def cmd_sampling(args: argparse.Namespace) -> int:
         ("both_8mm_no_mask", (32, 8.0), (32, 8.0), 1283, False),
         ("grid_target_8mm", (32, 8.0), (256, 1.0), 4355, False),
         ("grid_target_8mm_source_4mm", (32, 8.0), (64, 4.0), 4355, False),
-        # a source of voxels larger than 4 mm: the grids leave out more points (not pinned down)
         ("grid_source_8mm", (256, 1.0), (32, 8.0), 4355, False),
     ):
         folder = probe.work() / "atlas-grid" / name
@@ -139,8 +159,7 @@ def cmd_sampling(args: argparse.Namespace) -> int:
                          never="a black-box probe: the t4 file is read and rewritten in place")  # fmt: skip
         text = done.text("stdout")
         if mode == 4355:
-            rows = [[float(line[i : i + 10]) for i in range(0, 50, 10)] for line in text.splitlines()
-                    if re.fullmatch(r"(?:[ -]*\d+\.\d{4}){5}", line) and len(line) == 50]  # fmt: skip
+            rows = grid_rows(text)
             rank = q = 0.0
             for row in rows:
                 n, eta, ratio = similarity(t, tmm, m, s, smm, 9.0, tuple(row[:3]))
@@ -153,6 +172,50 @@ def cmd_sampling(args: argparse.Namespace) -> int:
         out[name]["exit"] = done.returncode
         print(name, out[name])
     store("sampling", out)
+    return 0
+
+
+#: Source grids (voxels per axis, mm) for ``reach``: 1 to 12 mm, odd and even.
+REACH = ((150, 1.0), (151, 1.0), (156, 1.0), (157, 1.0), (160, 1.0), (163, 1.0), (176, 1.0), (178, 1.0),
+         (80, 2.0), (81, 2.0), (88, 2.0), (64, 3.0), (48, 4.0), (44, 4.0), (45, 4.0), (50, 5.0), (28, 6.0), (30, 6.0),
+         (33, 7.0), (24, 8.0), (31, 8.0), (20, 9.0), (26, 10.0), (21, 12.0))  # fmt: skip
+
+
+def cmd_reach(args: argparse.Namespace) -> int:
+    """Which lattice points a source's grid gives: the translation grids' 507 rows, and the first
+    ``eta,q`` of a rigid call (the 5 mm lattice) at two t4 that take its far points inside."""
+    out = {}
+    t = noise(32, 8.0, 5, 1e9)
+    for ns, smm in REACH:
+        folder = probe.work() / "atlas-grid" / "reach" / f"{ns}_{smm:g}mm"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        s = noise(ns, smm, 6, 1e9)
+        files = write(folder, "tgt", t, 8.0) + write(folder, "src", s, smm)
+        rec = {"grid_rank": 0.0, "grid_q": 0.0, "rows": 0, "local_eta": 0.0, "local_q": 0.0}
+        for mode, start in ((4355, (0, 0, 0)), (4355, (15, 0, 0)), (4355, (-15, 0, 0)),
+                            (1283, (7, 9, 8)), (1283, (-7, -9, -8))):  # fmt: skip
+            t4 = np.eye(4)
+            t4[:3, 3] = start
+            probe.write_t4(folder / "reg_t4", t4, 1.0)
+            text = probe.run(["imgreg_4dfp", "tgt", "none", "src", "none", "reg_t4", str(mode)], folder,
+                             "fs-talairach-cleanroom-imgreg", inputs=[*files, folder / "reg_t4"],
+                             never="a black-box probe: the t4 file is read and rewritten in place").text("stdout")  # fmt: skip
+            if mode == 1283:
+                eta, q = map(float, re.search(r"eta,q\s+(\S+)\s+(\S+)", text).groups())
+                _n, e, r = similarity(t, 8.0, None, s, smm, 5.0, start)
+                rec["local_eta"] = max(rec["local_eta"], abs(e - eta))
+                rec["local_q"] = max(rec["local_q"], abs(r - q))
+                continue
+            for row in grid_rows(text)[:: 1 if start[0] == 0 else 13]:
+                n, e, r = similarity(t, 8.0, None, s, smm, 9.0, tuple(row[:3]))
+                rec["grid_rank"] = max(rec["grid_rank"], abs(n * e - row[3]))
+                rec["grid_q"] = max(rec["grid_q"], abs(r - row[4]))
+                rec["rows"] += 1
+        shutil.rmtree(folder)
+        out[f"{ns} x {smm:g} mm"] = {k: round(v, 6) for k, v in rec.items()}
+        print(f"{ns} x {smm:g} mm", out[f"{ns} x {smm:g} mm"], flush=True)
+    store("reach", out)
     return 0
 
 
@@ -272,6 +335,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("sampling").set_defaults(fn=cmd_sampling)
+    sub.add_parser("reach").set_defaults(fn=cmd_reach)
     p = sub.add_parser("run")
     p.add_argument("--program", type=Path, help="the clean room's program (candidate/)")
     p.set_defaults(fn=cmd_run)

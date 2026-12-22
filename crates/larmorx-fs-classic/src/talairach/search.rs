@@ -47,8 +47,7 @@ pub struct NotInRegister;
 
 /// The registration of one head.
 pub struct Registration<'a> {
-    /// The atlas's lattices, their points at most `round(half the head's field of view / h)`
-    /// steps of the lattice's spacing `h` from the frame's origin along each axis (spec §4.5).
+    /// The atlas's lattices, the points that the head's grid gives them ([`reach`]).
     atlas: Atlas,
     image: &'a Image,
     /// The head's frame, inverted: frame mm to voxel indices.
@@ -155,16 +154,29 @@ fn profile_rows(log: &mut String, table: &[[f64; 7]]) {
     }
 }
 
+/// The lattice's first and last step (whole multiples of its spacing `h` mm) along an axis of `n`
+/// voxels of `mm` mm in the head's grid (spec §4.5): as many as fit in the field of view, from the
+/// last one before the place of the origin that the head's 4dfp header gives (`center`), which
+/// along the second and the third axis (`back`) is a voxel further.
+fn reach(n: usize, mm: f64, h: f64, back: bool) -> (i64, i64) {
+    // (sizes that are whole multiples of the spacing up to their last digit count as such)
+    let whole = |v: f64| (v / h + 1e-9).floor() as i64;
+    let centre = if back { n / 2 + 1 } else { n.div_ceil(2) };
+    let first = -whole(centre as f64 * mm);
+    (first, first + whole(n as f64 * mm))
+}
+
 impl<'a> Registration<'a> {
     /// The registration of `image`, whose voxels are of `mm` mm.
     pub fn new(atlas: &Atlas, image: &'a Image, mm: [f64; 3]) -> Registration<'a> {
         let to_voxel = mat::inverse(&mat::frame(image.dims, mm)).unwrap_or(IDENTITY);
         let within = |l: &Lattice, h: f64| {
-            let reach = [0, 1, 2].map(|a| {
-                let half = image.dims[a] as f64 * mm[a] / 2.0;
-                h * (half / h).round() + 0.5
-            });
-            l.within(&atlas.at.frame(), reach)
+            let steps = [0, 1, 2].map(|a| reach(image.dims[a], mm[a], h, a > 0));
+            l.between(
+                &atlas.at.frame(),
+                steps.map(|(first, _)| h * first as f64 - 0.5),
+                steps.map(|(_, last)| h * last as f64 + 0.5),
+            )
         };
         Registration {
             atlas: Atlas {
@@ -397,6 +409,22 @@ mod tests {
         }
         let (b, a) = parabola(&c);
         assert!((b + 0.5).abs() < 1e-14 && (a - 0.25).abs() < 1e-14);
+    }
+
+    #[test]
+    fn the_steps_a_grid_gives_as_observed() {
+        // spec §4.5: atlasgrid.py reach
+        for (n, mm, x, y) in [
+            (256, 1.0, (-14, 14), (-14, 14)),
+            (160, 1.0, (-8, 9), (-9, 8)),
+            (176, 1.0, (-9, 10), (-9, 10)),
+            (162, 1.0, (-9, 9), (-9, 9)),
+            (64, 3.0, (-10, 11), (-11, 10)),
+            (32, 8.0, (-14, 14), (-15, 13)),
+        ] {
+            assert_eq!(reach(n, mm, 9.0, false), x, "{n} x {mm} mm");
+            assert_eq!(reach(n, mm, 9.0, true), y, "{n} x {mm} mm");
+        }
     }
 
     #[test]

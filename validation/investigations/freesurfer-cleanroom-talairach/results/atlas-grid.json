@@ -41,7 +41,7 @@
     0.97384,
     1.00115
    ],
-   "points": 125000,
+   "points": 120050,
    "model": [
     0.973841,
     1.001144
@@ -62,8 +62,8 @@
   },
   "grid_source_8mm": {
    "rows": 507,
-   "largest_rank_difference": 1463.6080798111107,
-   "largest_q_difference": 0.001977154882802812,
+   "largest_rank_difference": 0.1979238080966752,
+   "largest_q_difference": 5.399493077740125e-05,
    "exit": 0
   }
  },
@@ -164,6 +164,176 @@
     "etiv_rel": 1.7542666472580848e-05,
     "shift_mm": 0.0022646951229689455
    }
+  }
+ },
+ "reach": {
+  "150 x 1 mm": {
+   "grid_rank": 0.013966,
+   "grid_q": 5.1e-05,
+   "rows": 585,
+   "local_eta": 2e-06,
+   "local_q": 3e-06
+  },
+  "151 x 1 mm": {
+   "grid_rank": 0.012124,
+   "grid_q": 5.1e-05,
+   "rows": 585,
+   "local_eta": 2e-06,
+   "local_q": 4e-06
+  },
+  "156 x 1 mm": {
+   "grid_rank": 0.012095,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 5e-06,
+   "local_q": 6e-06
+  },
+  "157 x 1 mm": {
+   "grid_rank": 0.01395,
+   "grid_q": 5.1e-05,
+   "rows": 585,
+   "local_eta": 7e-06,
+   "local_q": 4e-06
+  },
+  "160 x 1 mm": {
+   "grid_rank": 0.014831,
+   "grid_q": 5.1e-05,
+   "rows": 585,
+   "local_eta": 2e-06,
+   "local_q": 2e-06
+  },
+  "163 x 1 mm": {
+   "grid_rank": 0.022649,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 6e-06,
+   "local_q": 3e-06
+  },
+  "176 x 1 mm": {
+   "grid_rank": 0.025832,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 9e-06,
+   "local_q": 3e-06
+  },
+  "178 x 1 mm": {
+   "grid_rank": 0.024879,
+   "grid_q": 5.3e-05,
+   "rows": 585,
+   "local_eta": 3e-06,
+   "local_q": 8e-06
+  },
+  "80 x 2 mm": {
+   "grid_rank": 0.020383,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 1e-06,
+   "local_q": 9e-06
+  },
+  "81 x 2 mm": {
+   "grid_rank": 0.021379,
+   "grid_q": 5.3e-05,
+   "rows": 585,
+   "local_eta": 4e-06,
+   "local_q": 1.1e-05
+  },
+  "88 x 2 mm": {
+   "grid_rank": 0.021766,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 5e-06,
+   "local_q": 0.0
+  },
+  "64 x 3 mm": {
+   "grid_rank": 0.04544,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 4e-06,
+   "local_q": 6e-06
+  },
+  "48 x 4 mm": {
+   "grid_rank": 0.032573,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 4e-06,
+   "local_q": 3e-06
+  },
+  "44 x 4 mm": {
+   "grid_rank": 0.026815,
+   "grid_q": 5.3e-05,
+   "rows": 585,
+   "local_eta": 1e-06,
+   "local_q": 6e-06
+  },
+  "45 x 4 mm": {
+   "grid_rank": 0.022606,
+   "grid_q": 5.3e-05,
+   "rows": 585,
+   "local_eta": 5e-06,
+   "local_q": 3e-06
+  },
+  "50 x 5 mm": {
+   "grid_rank": 0.144124,
+   "grid_q": 5.6e-05,
+   "rows": 585,
+   "local_eta": 5e-06,
+   "local_q": 1.1e-05
+  },
+  "28 x 6 mm": {
+   "grid_rank": 0.021379,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 4e-06,
+   "local_q": 4e-06
+  },
+  "30 x 6 mm": {
+   "grid_rank": 0.027619,
+   "grid_q": 5.3e-05,
+   "rows": 585,
+   "local_eta": 8e-06,
+   "local_q": 7e-06
+  },
+  "33 x 7 mm": {
+   "grid_rank": 0.080063,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 6e-06,
+   "local_q": 9e-06
+  },
+  "24 x 8 mm": {
+   "grid_rank": 0.036282,
+   "grid_q": 5.1e-05,
+   "rows": 585,
+   "local_eta": 1e-05,
+   "local_q": 7e-06
+  },
+  "31 x 8 mm": {
+   "grid_rank": 0.110523,
+   "grid_q": 5.4e-05,
+   "rows": 585,
+   "local_eta": 3e-06,
+   "local_q": 6e-06
+  },
+  "20 x 9 mm": {
+   "grid_rank": 0.0237,
+   "grid_q": 5.2e-05,
+   "rows": 585,
+   "local_eta": 4e-06,
+   "local_q": 1e-05
+  },
+  "26 x 10 mm": {
+   "grid_rank": 0.151661,
+   "grid_q": 5.4e-05,
+   "rows": 585,
+   "local_eta": 2e-06,
+   "local_q": 7e-06
+  },
+  "21 x 12 mm": {
+   "grid_rank": 0.147681,
+   "grid_q": 5.4e-05,
+   "rows": 585,
+   "local_eta": 1.2e-05,
+   "local_q": 1.6e-05
   }
  }
 }

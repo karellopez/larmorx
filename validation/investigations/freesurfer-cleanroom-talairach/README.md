@@ -40,7 +40,7 @@ E="<workspace>/.venv/bin/python -P validation/investigations/freesurfer-cleanroo
 $B $E gauss ; $B $E lengths ; $B $E points     # beyond the image's faces      -> results/borders.json
 A="<workspace>/.venv/bin/python -P validation/investigations/freesurfer-cleanroom-talairach/atlasgrid.py"
 $B $A sampling             # an atlas on another grid: how it is sampled     -> results/atlas-grid.json
-$B $A run --program P ; $B $A odd --program P  # P: the clean room's program (below)
+$B $A reach ; $B $A run --program P ; $B $A odd --program P  # P: the clean room's program (below)
 ```
 
 The clean room judged (spec §6.3; after `heads`, `cases` and `steps`):
@@ -80,6 +80,7 @@ $B $C time                 # both programs in turns, medians of five         -> 
 | `candidate.py reference`, `trial` | the clean room (`candidate/`: a program around `crates/larmorx-fs-classic` with recon-all's arguments) on the six heads' seven inputs, the header band, the RAS voxel order and four thread counts, each against FreeSurfer's run on the same input: spec §6.3's items and the verdict |
 | `candidate.py cases` | every case of `probe.py cases` through the clean room: exit status, standard output, files left, transform; the differences §8 decides are named |
 | `candidate.py time` | elapsed and CPU seconds of `talairach_avi` (one thread at any setting) and of the clean room at 1, 4 and 8 threads, in turns, with the machine's load |
-| `atlasgrid.py sampling` | `imgreg_4dfp` with targets of 8 and 4 mm voxels: the target sampled trilinearly at the lattice's points, the mask at one voxel (§4.4); the translation grids' 507 rows; the one case the model misses (a source of 8 mm voxels in the grids, §9 item 3) |
+| `atlasgrid.py sampling` | `imgreg_4dfp` with targets of 8 and 4 mm voxels: the target sampled trilinearly at the lattice's points, the mask at one voxel (§4.4); the translation grids' 507 rows |
+| `atlasgrid.py reach` | the lattice's extent for 24 source grids of 1 to 12 mm voxels, odd and even: every printed rank and ratio against the rule of §4.5 |
 | `atlasgrid.py run` | `talairach_avi --atlas` with a 32³ atlas of 8 mm: refused beside the standard mask, accepted beside a small one with a transform an eighth of the head's size (FS-1736); the clean room beside it, reproduced and corrected |
 | `atlasgrid.py odd` | a recorded head cropped to even and odd sizes: the clean room within 0.008 mm of FreeSurfer on each |

@@ -85,6 +85,7 @@ Not a defect, but worth knowing: `max_passes` (`-p`) is printed and never used; 
   `sin`, `cos`, `exp`; no defect is corrected on this call) lies 0.022 mm away on average on the left hemisphere (at most 0.74) and
   0.65 mm on the right (99 % within 2.1, at most 4.2): of the same kind, but larger than the three draws there. More draws and
   hemispheres are needed before the default can be called within the program's spread.
-- **Speed** at 4 threads on ds000228's left hemisphere, both sides alternating under a load of 47: FreeSurfer 527.5 s, the port 470.0 s
-  (processor time 1,017 and 764 s); peak memory 233 and 219 MB. Most of the time is the gradients' averaging (31 %) and the metric
-  properties (35 %), both the library's.
+- **Speed** on ds000228's left hemisphere, FreeSurfer and the port one after the other in one box (one round each, other agents'
+  work beside them: loads 47 and 75): at 4 threads 527.5 and 470.0 s, at 8 threads 503.6 and 367.7 s (processor time 1,959 and
+  886 s). ONE_THREAD Most of the time is the gradients' averaging (31 %) and the metric properties (35 %), both the library's.
+- **Memory** (one step a round, one thread, ds000005's left hemisphere): FreeSurfer 232.7 MiB, the port 207.8 (default mode 208.7).

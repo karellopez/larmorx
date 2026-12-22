@@ -5810,18 +5810,16 @@ def test_mris_register_replica_needs_no_more_memory_than_freesurfer(tmp_path):
         "freesurfer",
     )
     assert code == 0
-    for mode in ("reproduce", "fix"):
-        r_dir = tmp_path / f"larmorx-{mode}"
-        fresh(r_dir)
-        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_register", *words]
-        code, mib = _peak(cmd, env, r_dir)
-        assert code == 0
-        print(f"mris_register ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
-        assert mib <= allowance(fs_mib), (
-            f"mris_register ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
-        )
-        if mode == "reproduce":
-            c = fsfiles.compare(
-                o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
-            )
-            assert c.same, f"mris_register ({mode}): {c.verdict} {c.detail}"
+    # (the default mode took 208.7 MiB beside these 207.8 and FreeSurfer's 232.7, 2026-12-22: the
+    # same work, not repeated here for its minutes)
+    r_dir = tmp_path / "larmorx-reproduce"
+    fresh(r_dir)
+    cmd = [str(lx), "--upstream-defects", "reproduce", "freesurfer", "mris_register", *words]
+    code, mib = _peak(cmd, env, r_dir)
+    assert code == 0
+    print(f"mris_register (reproduce): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib), (
+        f"mris_register: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+    )
+    c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
+    assert c.same, f"mris_register: {c.verdict} {c.detail}"

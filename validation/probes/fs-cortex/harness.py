@@ -320,7 +320,8 @@ class Harness:
                         diff = max(diff, float(np.nanmax(np.abs(x - y))))
                         scale = max(scale, float(np.nanmax(np.abs(x))))
                     how = f"within {diff:.2g} of values up to {scale:.2g}"
-                    largest = max(largest, (diff, scale))
+                    if call.recorded:
+                        largest = max(largest, (diff, scale))
                 rec = ""
                 if call.recorded:
                     recorded += 1
@@ -337,7 +338,8 @@ class Harness:
               f"{recorded_same} of {recorded}")  # fmt: skip
         if largest[0]:
             print(
-                f"the default's largest difference {largest[0]:.3g} (values up to {largest[1]:.3g})"
+                f"the default's largest difference {largest[0]:.3g} (values up to {largest[1]:.3g}; "
+                "the recorded calls)"
             )
         ok = bad == 0 and recorded_same == recorded
         print("REAL-PASS" if ok else "REAL-FAIL")

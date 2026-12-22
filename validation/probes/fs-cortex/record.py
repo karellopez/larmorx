@@ -123,7 +123,8 @@ ABOUT = {
         "forms": "the right hemisphere alone on every third",
         "cases": "a segmentation of 28 by 26 by 24 voxels of 2 mm and spheres of 5 to 25 mm made with "
         "exact arithmetic: the call, the hemispheres, the usage, the failures",
-        "default": "The default makes hypointensities of cortex voxels deep inside the surface (FS-1647)",
+        "default": "The default makes hypointensities of cortex voxels deep inside the surface (FS-1647: 240 "
+        "voxels of ds005003 sub-RS001, 1 of ds002422 sub-02; the difference is that of the two labels)",
         "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
         "threads": "whose surface read and metric properties have OpenMP loops (the relabelling none)",
     },

@@ -241,15 +241,20 @@ pub fn intersect_defect_edges(
         } else {
             ctx.obsoleted = false;
         }
-        let Some(gas) = ctx.gas.as_mut() else {
-            // FreeSurfer revises a set it never made (only reachable with an incomplete overlap
-            // table, `-edge_table`): a null pointer
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: an edge table's incomplete overlap lists are not ported yet"
+        if ctx.gas.is_none() {
+            // FS-1576: FreeSurfer revises a set it never made (`-edge_table`: an edge added in
+            // this pass, tested by the convex hull's edges, made the context stale before the
+            // first test of an edge whose overlap list is incomplete): a null pointer
+            g.notices.add(
+                &larmorx_core::defects::FS_1576,
+                "intersectDefectEdges: the arc set revised before it was ever made (a null pointer); larmorx makes it",
             );
-            return Err(Fatal::Exit(1));
-        };
+            if g.notices.reproduce() {
+                return Err(Fatal::Exit(139));
+            }
+            ctx.gas = Some(GreatArcSet::default());
+        }
+        let gas = ctx.gas.as_mut().expect("the arc set");
         for vno in defect_and_hull(defect, vertex_trans) {
             if vno < 0 {
                 continue;

@@ -289,6 +289,16 @@ reset on, **one agent at a time**, to save usage:
   replica programs in `larmorx-freesurfer-classic` (`mri_watershed` first); track A after `mri_ca_register`: `mri_ca_label`;
   the library clean room continued by a third chain (fs.io parts 4 to 9); the Talairach clean room (a clean room only,
   from black-box runs) begun by a fourth chain, its judging rule decided (decision log 2026-12-22).
+- **Batch 168 (2026-12-22):** wave 3.5's first four programs complete (track F: `mris_autodet_gwstats`, `mris_curvature`,
+  `mris_jacobian`, `mrisp_paint`: every recorded step reproduced, their total time below FreeSurfer's at 1, 4 and 8 threads;
+  `mris_jacobian` as fast at one thread); wave 3.4's `mris_fix_topology` complete (track C, every option, FS-1578 to
+  FS-1580); the Talairach clean room complete but for its random testing and site page (`larmorx freesurfer
+  talairach_avi`, `lx.freesurfer.talairach_avi`: under 0.01 mm from FreeSurfer on average on six heads; 1.0 s of computing
+  against 11.7 s); the library clean room's fs.io parts 4 to 6 (FreeSurfer's volume, transform and registration files
+  read); fs.io parts 11 to 15 specified. **Next:** C `mris_register`; D, after `mris_topo_fixer`, `mris_place_surface`; F
+  the statistics and conversions; A `mri_ca_label`; the clean rooms of wave 3.2's volume programs begun by the fourth chain
+  (`larmorx-fs-volumes`, the same bytes as FreeSurfer's); `mri_em_register`'s program-level spec (track E), its judging
+  rule decided before any candidate exists.
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.
@@ -2632,6 +2642,20 @@ results and `cbrtf_glibc`'s alike.
   `RELEASING.md`'s step 7 (the version, `CHANGELOG.md`'s "Unreleased" as the version's section with its
   statuses table, the words that call the release a candidate in the README and on the site, a dry run,
   the tag, the approval). What rc1's users meet meanwhile is fixed on `main` for that release.
+
+- **From the Talairach clean room (2026-12-22, relay 3; record [freesurfer-talairach](validation/freesurfer-talairach.md),
+  [API](api/freesurfer-talairach.md), [spec](../specs/freesurfer-talairach.md)).** `larmorx freesurfer talairach_avi` and
+  `lx.freesurfer.talairach_avi` in the main package. Left:
+  - *the reader:* `crates/larmorx-fs-classic/src/mgh.rs` replaced by `larmorx-fs-core`'s general volume reader once it is
+    published; the command line then reads NIfTI and Analyze too (the Python function reads NIfTI already);
+  - *random testing:* a difftest descriptor and its short run;
+  - *speed:* two loops (`similarity.rs`'s sampling, `blur.rs`'s pairs) for the audited AVX2/AVX-512 helper, if the user decides
+    it; a compact copy of the atlas's lattice values beside the downloaded files (saves reading and hashing 128 MB, about
+    0.05 to 0.09 s a run);
+  - *the site:* its reference and evidence pages with FreeSurfer's others (the user, 2026-12-22), the API page's reference block
+    (`<!-- reference ... -->`) and the reader of this program's options then;
+  - *macOS:* a python.org Python without its certificates installed cannot download over HTTPS: the message names the
+    addresses; say it in the installation page if users meet it.
 
 ## Deferred (decide later)
 

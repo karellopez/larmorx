@@ -638,3 +638,18 @@ id = "fsl-prelude-replica"
 larmorx = "`larmorx-nc fsl prelude`; `lx.fsl.prelude` and `larmorx fsl prelude` (the replica, FSL Licence)"
 reference = "prelude (FSL 6.0.7.23, fsl-fugue 2603.0); fMRIPrep's calls also against fMRIPrep's own outputs"
 status = "`experimental` ({fsl-prelude-replica.pass} of {fsl-prelude-replica.compared} compared cases bit-identical, fMRIPrep's {fsl-prelude-replica.fmriprep} calls included (in a complex128 image's case the values FSL takes from memory it never wrote, FSL-265, are reported, not compared); {fsl-prelude-replica.both} rejected by both, with the same messages and status)"
+
+[[tool]]
+id = "freesurfer-talairach"
+title = "FreeSurfer's talairach_avi (the affine transform to MNI305, recon-all's Talairach step)"
+eco = "freesurfer"
+page = ""
+use = ["larmorx freesurfer talairach_avi", "lx.freesurfer.talairach_avi"]
+how = "clean room only, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/freesurfer-talairach.md`; no replica: Washington University's 4dfp tools, which FreeSurfer's program runs, forbid reproducing their source; FreeSurfer's atlas downloaded once and checked; FS-1730 to FS-1732 and FS-1736 corrected by default)"
+validation = "[{freesurfer-talairach.pass} of {freesurfer-talairach.compared}](record:freesurfer-talairach) compared cases within the limits decided before it was written, {freesurfer-talairach.both} more rejected by both alike, {freesurfer-talairach.expected} expected divergences: 0.004 to 0.009 mm from FreeSurfer's transform on average over the brain on six heads (FreeSurfer's own change when the input's voxels move by one unit: 0.007 to 0.012 mm); 11 times less processor time at one thread, 59 % of FreeSurfer's peak memory"
+
+[[record]]
+id = "freesurfer-talairach"
+larmorx = "`lx.freesurfer.talairach_avi`, `larmorx freesurfer talairach_avi` (clean room, `crates/larmorx-fs-classic`)"
+reference = "FreeSurfer 8.2.0's `talairach_avi` on the same input (through the oracle cache); the limits of `specs/freesurfer-talairach.md` §6, decided before the clean room was written"
+status = "`experimental` ({freesurfer-talairach.pass} of {freesurfer-talairach.compared} compared cases within the limits: six heads with seven versions each, moved headers, odd grids, an atlas on another grid, every message and failure; {freesurfer-talairach.expected} expected divergences: four where a defect of FreeSurfer's is corrected, one a volume of random bytes)"

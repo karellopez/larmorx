@@ -2873,3 +2873,15 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   deterministic), so PLAN §11.3's floor decides: per head, the seven runs' mean within 0.2 mm mean and 0.5 mm 95th
   percentile displacement, eTIV within 0.5 % (mean) and 1 % (per run), every run's own checks, the same output at 1, 2,
   3 and 8 threads, all six heads (`specs/freesurfer-talairach.md` §6). Never changed after a result.
+- **The disk** (the user, 2026-12-22: "please make sure that future sessions have a smart control of the disk, so only the
+  necesary information is there and that old build or trash never fills up the disk"): the morning's load of 100 to 180
+  was not the processor but nine worktrees' builds on a slow, nearly full drive; 86 % of every debug test program was
+  debug information. Since then debug builds carry none (`scripts/orchestration/env.sh`, and the workspace's
+  `.cargo/config.toml`), a guard outside the repository removes compiler output nothing has used, sooner when space is
+  short, and never anything else, and the drive's state is read before every launch.
+- **`env.sh` also removes a terminal's own FreeSurfer settings** (`OMP_NUM_THREADS`, `FREESURFER_HOME`, `FS_OVERRIDE`,
+  `SUBJECTS_DIR`, ...): a session opened from such a terminal would have run the originals differently without a sign.
+- **Two tracks had ported the same file** (`utils/mrisp.cpp`, tracks F and G): F's accepted version is kept, G builds on it;
+  a check for the same new file or function in two running branches now runs beside the dry merges.
+- **The Talairach program's place** (the orchestrator, within the user's decision of 2026-11-12): the `freesurfer` command
+  family of the main package, clean room only; its atlas is fetched on first use by the Python side, checked by SHA-256.

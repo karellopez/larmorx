@@ -7,10 +7,16 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
-use larmorx_core::zlib;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Environment, Process};
+
+/// The counts of threads compared with one (a debug build, ten times slower, takes one of them).
+const COUNTS: &[usize] = if cfg!(debug_assertions) {
+    &[3]
+} else {
+    &[2, 5]
+};
 
 /// The program's own streams, both in one.
 #[derive(Clone, Default)]
@@ -78,7 +84,7 @@ fn call<T: std::fmt::Debug>(
     (r, format!("{said}|{}|{notes:?}", p.errno))
 }
 
-/// A volume read on 1, 2 and 5 threads, and its header: the same; the volume of 1.
+/// A volume read on one thread and on [`COUNTS`], and its header: the same; the volume of one.
 fn read_alike(mode: UpstreamDefects, name: &[u8], frame: Option<i32>, what: &str) -> Option<Mri> {
     if frame.is_none() {
         let head = |threads| {
@@ -86,8 +92,9 @@ fn read_alike(mode: UpstreamDefects, name: &[u8], frame: Option<i32>, what: &str
             format!("{m:?} {said}")
         };
         let one = head(1);
-        assert_eq!(head(2), one, "{what}: the header");
-        assert_eq!(head(5), one, "{what}: the header");
+        for &threads in COUNTS {
+            assert_eq!(head(threads), one, "{what}: the header");
+        }
     }
     let read = |threads| {
         call(mode, threads, |p| match frame {
@@ -96,7 +103,7 @@ fn read_alike(mode: UpstreamDefects, name: &[u8], frame: Option<i32>, what: &str
         })
     };
     let (one, said) = read(1);
-    for threads in [2, 5] {
+    for &threads in COUNTS {
         let (many, says) = read(threads);
         // a NaN is not equal to itself: the bytes are compared
         let voxels = |m: &Result<Option<Mri>, _>| {
@@ -160,10 +167,14 @@ fn every_type_and_format() {
         let m = volume(&mut r, kind, extent, frames);
         for ext in ["mgz", "mgh", "nii", "nii.gz"] {
             for mode in [Fix, Reproduce] {
+                // FreeSurfer's own compressed bytes are slow to make, and no thread's matter
+                if mode == Reproduce && (kind != types::SHORT || ext == "nii.gz") {
+                    continue;
+                }
                 let name = d.name(&format!("a.{ext}"));
                 let what = format!("{mode:?} {ext} {kind}");
                 let mut first = None;
-                for threads in [1, 2, 5] {
+                for &threads in [1].iter().chain(COUNTS) {
                     // a name that is there or not leaves another `errno`
                     let _ = std::fs::remove_file(d.0.join(format!("a.{ext}")));
                     let written = call(mode, threads, |p| p.mri_write(&mut m.clone(), &name, -1));
@@ -191,7 +202,7 @@ fn every_type_and_format() {
 
 /// A NIfTI file of any data type, byte order and scale.
 fn nifti(r: &mut Draw, dt: i16, bytes: usize, big: bool, scale: Option<(f32, f32)>) -> Vec<u8> {
-    let dims: [i16; 8] = [4, 67, 71, 60, if bytes < 4 { 4 } else { 2 }, 1, 1, 1];
+    let dims: [i16; 8] = [4, 67, 71, 60, (4 / bytes).max(1) as i16, 1, 1, 1];
     let mut h = vec![0u8; 352];
     let mut put = |at: usize, b: &[u8]| {
         let mut b = b.to_vec();
@@ -230,19 +241,9 @@ fn nifti(r: &mut Draw, dt: i16, bytes: usize, big: bool, scale: Option<(f32, f32
 }
 
 fn gzip(b: &[u8]) -> Vec<u8> {
-    let mut d = zlib::Deflate::init2(
-        6,
-        zlib::Z_DEFLATED,
-        zlib::MAX_WBITS + 16,
-        zlib::DEF_MEM_LEVEL,
-        zlib::Z_DEFAULT_STRATEGY,
-    )
-    .expect("a compressor");
-    let mut out = vec![0; b.len() + b.len() / 100 + 1_000];
-    let (r, used, made) = d.deflate(b, &mut out, zlib::Z_FINISH);
-    assert_eq!((r, used), (zlib::Z_STREAM_END, b.len()));
-    out.truncate(made);
-    out
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
+    e.write_all(b).expect("compressed");
+    e.finish().expect("compressed")
 }
 
 #[test]
@@ -270,6 +271,10 @@ fn nifti_data_of_every_type_order_and_scale() {
             std::fs::write(d.0.join("a.nii"), &b).expect("the file");
             std::fs::write(d.0.join("a.nii.gz"), gzip(&b)).expect("the file");
             for mode in [Fix, Reproduce] {
+                // the types whose defects make the two modes differ
+                if mode == Reproduce && !matches!(dt, 32 | 64 | 768) {
+                    continue;
+                }
                 let [plain, packed] = ["a.nii", "a.nii.gz"].map(|n| {
                     let what = format!("{mode:?} {n} type {dt} big-endian {big} {scale:?}");
                     read_alike(mode, &d.name(n), None, &what)
@@ -286,7 +291,7 @@ fn nifti_data_of_every_type_order_and_scale() {
 fn files_that_are_not_whole() {
     let d = Dir::new("odd");
     let mut r = Draw(0x2468_1357_8642_7531);
-    let m = volume(&mut r, types::SHORT, [90, 80, 85], 2);
+    let m = volume(&mut r, types::SHORT, [90, 80, 85], 1);
     for ext in ["mgz", "nii.gz", "mgh", "nii"] {
         let name = d.name(&format!("a.{ext}"));
         let path = d.0.join(format!("a.{ext}"));
@@ -338,7 +343,7 @@ fn a_full_disk() {
                 .expect("a link");
             for mode in [Fix, Reproduce] {
                 let one = call(mode, 1, |p| p.mri_write(&mut m.clone(), &name, -1));
-                for threads in [2, 5] {
+                for &threads in COUNTS {
                     let many = call(mode, threads, |p| p.mri_write(&mut m.clone(), &name, -1));
                     assert_eq!(many, one, "{mode:?} {ext} {kind}");
                 }

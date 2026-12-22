@@ -27,8 +27,11 @@ const PIECE: usize = 256 << 10;
 const WINDOW: usize = 32 * 1024;
 /// The member's header: no name, no time, Unix: zlib's own.
 const HEAD: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3];
-/// zlib-rs's level: the files are as large as zlib's level 6 makes them within 2 %.
+/// zlib-rs's levels: for a piece of ordinary voxels, and for one of long runs (labels, masks, air), where the
+/// lower one's files are half as large again and the higher one costs little. The files are then as large as
+/// zlib's level 6 makes them: within 2 % for images, 7 % for labels.
 const LEVEL: u32 = 2;
+const RUNS_LEVEL: u32 = 5;
 
 /// What makes a volume's bytes from the place given on. When a multiple of 4 bytes was written before them, so are
 /// the places and the counts asked for.
@@ -79,6 +82,20 @@ struct Pieces {
     error: Option<i32>,
 }
 
+/// The level for a piece: whether fewer than one in eight of its bytes differ from the one 4 before them.
+fn level_of(data: &[u8]) -> u32 {
+    let mut left = data.len() / 8;
+    let before = data.chunks(4096);
+    for (a, b) in before.zip(data.get(4..).unwrap_or_default().chunks(4096)) {
+        let other = a.iter().zip(b).map(|(a, b)| u16::from(a != b)).sum::<u16>();
+        match left.checked_sub(usize::from(other)) {
+            Some(n) => left = n,
+            None => return LEVEL,
+        }
+    }
+    RUNS_LEVEL
+}
+
 /// A compressor used for one piece after the other: each as if it were the first.
 struct Tool {
     deflate: Compress,
@@ -115,6 +132,9 @@ impl Tool {
         out.resize(PIECE + PIECE / 256 + 64, 0);
         self.begin(out);
         let c = &mut self.deflate;
+        let level = Compression::new(level_of(data));
+        c.set_level(level)
+            .expect("nothing is waiting in a stream that begins");
         if !history.is_empty() {
             // the history is at most the window: it always fits
             c.set_dictionary(history).expect("a raw stream's history");

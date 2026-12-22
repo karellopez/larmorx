@@ -737,6 +737,13 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
     let (o, e) = (Buf::default(), Buf::default());
     let mut p = Process::new(env.clone(), mode, Box::new(o.clone()), Box::new(e.clone()));
     p.progname = b"fs_io_probe".to_vec();
+    // the threads a volume's voxels are read and written on: the lines are the same for every count
+    if let Some(n) = std::env::var("LARMORX_IO_THREADS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        p.set_io_threads(n);
+    }
     p.gdiag = gdiag;
     if let Some(n) = gdiag_no {
         p.gdiag_no = n;

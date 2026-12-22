@@ -255,5 +255,9 @@ inputs:
 | The main package's `larmorx_core::json` (nlohmann/json 3.2.0's permissive port; its public API) | the JSON values, their conversions and errors |
 | The open probe folder (its README's commands of parts 10 to 12, `compare.py`'s runner and `fs_io_probe.cpp`'s calls of those parts) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §82, §86 and §89, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
 
-`src/io/inflate.rs`, `src/io/quickgz.rs` and `src/io/tailgz.rs` (gzip files read and written quickly) come from no FreeSurfer behaviour:
-they are written from RFC 1951 and RFC 1952 on the main package's zlib-rs (through `flate2`).
+`src/io/inflate.rs`, `src/io/quickgz.rs`, `src/io/tailgz.rs`, `src/io/blocks.rs` and `src/io/pargz.rs` (gzip files read and written
+quickly, and on several threads) come from no FreeSurfer behaviour: they are written from RFC 1951 and RFC 1952, on the main package's zlib-rs
+(through `flate2`) or alone (`blocks.rs`, a decoder of deflate blocks). The idea of `pargz.rs`, decoding from a block in the middle of a stream with
+the bytes before it unknown and filling them in afterwards, is published: M. Kerbiriou and R. Chikhi, "Parallel decompression of
+gzip-compressed files and random access to DNA sequences", IPDPSW 2019; M. Knespel and H. Brunst, "Rapidgzip: Parallel decompression and seeking in gzip
+files using cache prefetching", HPDC 2023. Neither program's code was read.

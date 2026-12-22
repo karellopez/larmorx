@@ -31,7 +31,7 @@ const LEAST: usize = 1 << 20;
 /// place is known, as two bytes each while the bytes before the chunk are not.
 const DATA: (usize, usize) = (128 << 10, 384 << 10);
 /// The memory for all of them beside the volume: a tenth of the volume and this.
-const BESIDE: usize = 5 << 20;
+const BESIDE: usize = 4 << 20;
 /// The compressed bytes of a chunk, the fewest and the most.
 const CHUNK: (u64, u64) = (16 << 10, 1 << 20);
 /// The input read past a chunk's end, for its last block, and each time that was too little.
@@ -140,6 +140,8 @@ struct Plan {
     whole: u64,
     /// The data of a chunk held at a time: one that holds more waits for its turn and goes on in parts.
     full: usize,
+    /// The chunks held before their turn at most.
+    ahead: usize,
     /// The bytes of a voxel's number in the file and in the volume.
     sizes: [u64; 2],
 }
@@ -244,7 +246,6 @@ struct Shared<'a, 'b> {
     file: &'b File,
     plan: Plan,
     convert: &'b Convert<'b>,
-    threads: usize,
     state: Mutex<State<'a>>,
     news: Condvar,
     /// Nothing more is wanted.
@@ -535,10 +536,10 @@ impl<'a> State<'a> {
         }
     }
 
-    /// The next thing to do, if there is one now: what the others wait for first. `most` chunks may be held
-    /// before their turn; the turn's own finds room beside them once a place is taken.
-    fn job(&mut self, plan: &Plan, most: usize) -> Option<Job<'a>> {
-        if self.live < most + 2
+    /// The next thing to do, if there is one now: what the others wait for first. [`Plan::ahead`] chunks may be
+    /// held before their turn; the turn's own finds room beside them once a place is taken.
+    fn job(&mut self, plan: &Plan) -> Option<Job<'a>> {
+        if self.live < plan.ahead + 2
             && let Some(input) = self.rest.take()
         {
             self.live += 1;
@@ -553,7 +554,7 @@ impl<'a> State<'a> {
             return Some(Job::Place(p));
         }
         let k = self.next;
-        let room = most + if k == self.turn { 2 } else { 0 };
+        let room = plan.ahead + if k == self.turn { 2 } else { 0 };
         if self.ended || k >= plan.count || self.live >= room {
             return None;
         }
@@ -662,7 +663,7 @@ impl<'a> Shared<'a, '_> {
             if state.failed || (state.ended && state.places.is_empty()) {
                 return;
             }
-            let Some(job) = state.job(&self.plan, self.threads + 1) else {
+            let Some(job) = state.job(&self.plan) else {
                 state = self.news.wait(state).expect("no worker panicked");
                 continue;
             };
@@ -809,10 +810,15 @@ pub(super) fn gzip_volume(
             raw,
             whole,
             full: held * 3 / 2,
+            // long runs are decoded quickly: most threads place what one has decoded
+            ahead: 1 + if whole / 50 > data {
+                threads / 2
+            } else {
+                threads
+            },
             sizes: [convert.from as u64, convert.to as u64],
         },
         convert,
-        threads,
         state: Mutex::new(State {
             next: 0,
             turn: 0,

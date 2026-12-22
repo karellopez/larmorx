@@ -21,7 +21,8 @@ compiles it, with the fs.maths probe's guard allocator). The probe is only run, 
 | Path | What it is |
 |---|---|
 | `candidate/` | `fs-io-candidate batch <file>`: the probe's commands and print forms over the clean room (its own Cargo workspace, a validation tool outside larmorx's build); it makes the probe's fixture in `fx` of its working folder before the first line and removes it after the last (Unix only: the fixture's modes and links); each line on a process state of its own, `LARMORX_UPSTREAM_DEFECTS` the mode, the defect notices of a line on its standard error |
-| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine); `fs-io-candidate time <what> <n> <file>...` times one call inside the process, on a file of one's own, with the notices it gives |
+| `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine); `fs-io-candidate time <what> <n> <file>...` times one call inside the process, on a file of one's own, with the notices it gives (`THREADS`: the threads of the voxels' reading and writing); `time same <n> <file>...` compares the volume, header, messages and notices read on 1 thread and on 2, 3 and `THREADS`, and with `n` above 1 the four formats' files written |
+| `again.py` | `compare.py` with twelve more runs, the addresses drawn anew, of a line it would call unexplained: one whose answers vary is a memory line (the four runs of `compare.py` see the same addresses). The same arguments |
 | `matlab_files.py` | part 5's readers on `.mat` files SciPy's writer makes (run, not read: an independent source of files), compared with what was written |
 | `../../../crates/larmorx-fs-core/tests/io_cmd/` | the commands themselves (the probe's grammar and print forms), shared with the crate's golden cases (`tests/golden_io.rs`); the candidate includes the folder by path |
 
@@ -332,7 +333,43 @@ FS-167 and FS-49 no longer where the file ends inside a tag's number, which is n
 now sets the error flag and `errno` 14 as FreeSurfer's (the system refuses a read past the address space), which those notices
 had hidden: `itags` compares it.
 
+## Results (2026-12-22, relay 5 of the third chain: a volume's voxels on several threads)
+
+No new part of the spec: the reading and writing of voxels (`src/io/pargz.rs`, `quickgz.rs`) on `Process::set_io_threads` threads, 1 by default.
+All 73 groups of parts 1 to 15 again on the probe `9db96aec...`, seeds 7 and 13, both modes (55,000 calls a seed): every count of every group as
+in relay 4 (unexplained: `irules9`'s line, `irules15`'s two and `inip`'s one, above). The groups' volumes are too small for threads (under a
+megabyte); so recon-all's own volumes: the probe's lines for `orig`, `brain`, `T1`, `nu`, `norm`, `wm`, `aseg` and a float volume (62 calls,
+voxels, headers and tags) the same on 1, 4 and 7 threads. `time same`: 260 volumes of the recordings and of fMRIPrep's runs the same on 1, 2, 3
+and 5 threads (all 780 threaded reads without falling back to one), recon-all's 43 written as `.mgz`, `.nii.gz`, `.mgh` and `.nii` the same files
+on 1, 2, 3 and 8. FreeSurfer's library reads the files written on four threads.
+
+**One more kind of memory line** (the orchestrator's check of relay 4, seed 505): `imgh`'s volume of type 99, a type without a size, cut after its
+header and read with `FS_SKIP_TAGS=1` (`mgr 0 -3`): FreeSurfer's flip angle there is a number it never wrote (the 36th value of the line: a stack
+address's bytes in one session, the line's own text in another, the same in every run of a session); the clean room gives 0. `again.py` cannot
+see that one, as it does not vary with the addresses; it sees `inir`'s of the same seed.
+
 ## Golden cases, defect tests, speed
+
+- **Voxels on several threads** (relay 5 of the third chain): `cargo test -p larmorx-fs-core --test io_threads` (4 tests: every voxel type in the four
+  formats, NIfTI data of nine types in both byte orders, scaled or not, files cut, damaged, joined or continued, a full disk: volumes, files,
+  messages, `errno` and notices as on one thread) and the unit tests of `pargz.rs`, `gz.rs` and `quickgz.rs` (streams of nine levels,
+  blocks within the voxels that are no beginnings, runs longer than what is held, numbers cut by the chunks, 40 files with one bit
+  changed). Milliseconds of one call, the best seen beside other work (a load of 24 to 39 on 32 threads: first estimates; FreeSurfer uses one thread):
+
+  | | FreeSurfer, 1 thread: the probe's whole line, its hash of the voxels with it | 1 thread, the call | 4 threads | 8 threads |
+  |---|---|---|---|---|
+  | `.mgz` read: `orig` | 87 | 30 | 13 | 10 |
+  | the same: `T1` | | 22 | 14 | 9 |
+  | the same: `brain` | 67 | 8.7 | 5.2 | 4.9 |
+  | the same: a float volume (N4's) | 424 | 131 | 46 | 31 |
+  | the same: `aseg` | | 41 | 17 | 16 |
+  | `.mgh`, `.nii` of 67 MB read | | 64, 44 | 23, 16 | 16, 10 |
+  | `.mgz` written: `orig` | (zlib alone) 655 | 123 | 39 | 24 |
+  | the same: the float volume | (zlib alone) 1,745 | 575 | 180 | 187 |
+  | the same: `brain`, `aseg` | (zlib alone, `brain`) 112 | 24, 74 | 16, 30 | 11, 34 |
+
+  Peak memory of a whole call, KiB, at 1, 4 and 8 threads: `orig` read 20,992, 29,184 and 30,976 (FreeSurfer 20,480; allowed 30,720), the float
+  volume read 70,144, 79,104 and 83,456 (69,376; 84,505), written 71,168, 73,984 and 77,436.
 
 - Part 10, §85 and §87 (relay 4 of the third chain): `golden_io` grows by 2 SHA-256 over 1 group (`lab10`: 279 calls of every
   command, on the probe 275 identical and FS-424's and FS-429's four); six earlier hashes changed (`tags`, `fst`, `mgh6`: notices

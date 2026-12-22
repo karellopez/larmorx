@@ -65,7 +65,9 @@ impl Process {
     }
 
     /// `MRIwrite(mri, name, NULL, intent)` (§84), or with a list of one volume, after FreeSurfer's
-    /// licence check (the caller's): the status.
+    /// licence check (the caller's): the status. By default a compressed file of a megabyte of voxels
+    /// or more holds the same data as FreeSurfer's in other compressed bytes, written several times faster (with
+    /// `reproduce` the bytes are FreeSurfer's).
     pub fn mri_write(&mut self, m: &mut Mri, name: &[u8], intent: i32) -> Result<i32, Stop> {
         let name = cstr(name);
         match self.format_to_write(name) {

@@ -318,7 +318,9 @@ impl Process {
         Ok(self.nan_inf_check(&m).then_some(out))
     }
 
-    /// `MRIreadHeader(name, type)` (§42).
+    /// `MRIreadHeader(name, type)` (§42). By default an `.mgz`'s scan parameters and tags are taken from its
+    /// compressed end where that gives them, so its voxels are neither decoded nor their checksum checked (with
+    /// `reproduce` they are, as in FreeSurfer).
     pub fn mri_read_header(&mut self, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
         let name = cstr(name);
         let mut kind = kind;

@@ -537,9 +537,31 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   right bytes. **What this gives up:** the header of a file whose voxels are damaged is read without noticing it (FreeSurfer's reader
   then loses the parameters and tags); `reproduce` decodes everything.
 - **What:** zlib's level 6 takes 655 ms for that noisy volume and 1,745 ms for the float one. zlib-rs's level 2 finds nearly the same
-  matches: files 1.8 % larger, the same size, and 0.2 % smaller for `orig`, `brain` and the float volume, 3 to 6 times sooner. The data go
-  through it in pieces of 1 MiB, each with the 32 KiB before it as its history, on as many threads as the caller asks for; the
+  matches: files 1.5 % larger, 0.5 % larger, and 0.2 % smaller for `orig`, `brain` and the float volume, 3 to 6 times sooner. Of labels and
+  masks its files are half as large again (`aseg` 530 KB against 339), so a piece fewer than one in eight of whose bytes differ from the one
+  4 before them takes level 5: `aseg` 7 %, `aparc+aseg` 4 % larger, `wm`, `filled` and `ribbon` 1 to 5 % smaller than zlib's. The data go
+  through it in pieces of 256 KiB, each with the 32 KiB before it as its history, on as many threads as the caller asks for; the
   file is the same for every count. FreeSurfer reads these files (the voxels' hashes the same). By default a compressed volume of a megabyte or
   more is written so: **its compressed bytes are not FreeSurfer's, its content is**; `reproduce` writes FreeSurfer's bytes.
 - **How we know:** *measured* (2026-12-22, one thread on both sides, beside other work: first estimates; `speed/cpu.sh`,
   `fs-io-candidate time`).
+
+## A volume's voxels read and written on several threads
+
+- **What:** a deflate stream has no index, and each block may copy from the 32 KiB before it. FreeSurfer's own `.mgz` and `.nii.gz` files (one
+  stream; `orig`'s 6.8 MB are 324 blocks, a float volume's 34 MB 2,204) can still be decoded on several threads: each one begins at the first
+  block it finds in its part of the file, keeps a number for each unknown byte, and what it decoded counts only when the part before it ended
+  exactly there. 260 volumes of recon-all's recordings and of fMRIPrep's runs, each read on
+  2, 3 and 5 threads: 780 of 780 decoded so without falling back, every voxel, header, message and notice as on one thread. A
+  file that is cut, damaged, joined or continued is left to one thread and zlib's rules, so its answers stay FreeSurfer's.
+- **What:** of the unknown bytes, some live long: 3.5 MB of `orig`'s data after a beginning in its middle, 1.2 MB of a float volume's,
+  18 MB of `aseg`'s. Decoding a noisy volume to numbers instead of bytes takes 12 % more time; they are filled in at 3 GB/s.
+- **What:** new memory is the slow part of a large volume: the system gives 67 MB of it in 38 to 47 ms (1.4 to 1.8 GB/s, 4 KiB at a time), more than
+  the decoding of a label volume (`aseg`: 5 ms of 42). Threads share that cost too. With pages of 2 MiB (tried with glibc's
+  `glibc.malloc.hugetlb=1`, no change of the program) `aseg` is read in 21 ms instead of 52 at one thread and `brain` in 8 instead of 14.
+- **What:** a zlib-rs compressor that is reset and used again is not a new one: its window keeps the old bytes, the first look-ups reach a few of
+  them, and the compressed bytes differ from run to run with the threads' order (6 of 43 volumes' `.nii.gz`; the content is right). Its window is
+  filled with zeros between two pieces, which makes it one (`src/io/quickgz.rs`, tested on 60 pieces). A new compressor for each piece would leave
+  2.5 MiB of holes in each thread's memory.
+- **How we know:** *measured* (2026-12-22; `fs-io-candidate time same`, `time volume`, `time mgz` with `THREADS`; the times are first estimates beside
+  other work, a load of 28 to 39 on 32 threads).

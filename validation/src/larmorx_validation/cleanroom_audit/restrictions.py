@@ -233,6 +233,7 @@ CLEANROOM_CRATES = (
     "crates/larmorx-fs-core/",
     "crates/larmorx-fs-atlas/",
     "crates/larmorx-fs-classic/",
+    "crates/larmorx-fs-volumes/",
 )
 
 #: Workspace folders holding permissively licensed upstream source (allowed; logged).

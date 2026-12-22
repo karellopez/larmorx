@@ -31,35 +31,49 @@ type Streams = (Box<dyn Write + Send>, Box<dyn Write + Send>);
 /// A FreeSurfer program's clean room.
 struct CleanRoom {
     tool: &'static str,
-    /// Why there is no replica, when there is none and will be none.
+    /// Why this program has no replica to run.
     no_replica: Option<&'static str>,
-    run: fn(&Run, UpstreamDefects, Streams) -> i32,
+    run: fn(&'static str, &Run, UpstreamDefects, Streams) -> i32,
     /// The data the run needs and does not find, which larmorx's Python package fetches first.
     data: fn(&Run) -> Option<Data>,
 }
 
-const CLEAN_ROOMS: &[CleanRoom] = &[CleanRoom {
-    tool: "talairach_avi",
-    no_replica: Some(
-        "FreeSurfer's runs Washington University's 4dfp tools, whose terms forbid reproducing \
-         their source",
-    ),
-    run: talairach_avi,
-    data: |r| {
-        if r.atlases.is_some() {
-            return None;
-        }
-        let (folder, files) = talairach::to_fetch(&bytes(r.args), &r.env, r.dir.as_deref())?;
-        Some(Data {
-            what: "FreeSurfer's Talairach atlas",
-            folder,
-            files,
-        })
+/// A program of `crates/larmorx-fs-volumes`, which needs no data.
+const fn volumes(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        tool,
+        no_replica: Some("larmorx-freesurfer, the package of its replica, is not released yet"),
+        run: volume_program,
+        data: |_| None,
+    }
+}
+
+const CLEAN_ROOMS: &[CleanRoom] = &[
+    volumes("fs_temp_file"),
+    volumes("getfullpath"),
+    CleanRoom {
+        tool: "talairach_avi",
+        no_replica: Some(
+            "FreeSurfer's runs Washington University's 4dfp tools, whose terms forbid reproducing \
+             their source",
+        ),
+        run: talairach_avi,
+        data: |r| {
+            if r.atlases.is_some() {
+                return None;
+            }
+            let (folder, files) = talairach::to_fetch(&bytes(r.args), &r.env, r.dir.as_deref())?;
+            Some(Data {
+                what: "FreeSurfer's Talairach atlas",
+                folder,
+                files,
+            })
+        },
     },
-}];
+];
 
 /// The family's tools.
-pub const TOOLS: &[&str] = &["talairach_avi"];
+pub const TOOLS: &[&str] = &["fs_temp_file", "getfullpath", "talairach_avi"];
 
 /// Files to fetch before a run, each checked by its size and SHA-256.
 #[derive(Clone, Debug)]
@@ -78,8 +92,7 @@ fn bytes(args: &[String]) -> Vec<Vec<u8>> {
     args.iter().map(|a| a.as_bytes().to_vec()).collect()
 }
 
-/// Why `tool` has a clean room only (`--implementation replica` says it); `None` when it has a
-/// replica, or is to have one.
+/// Why `tool` has no replica to run (`--implementation replica` says it); `None` when it has one.
 pub fn no_replica(tool: &str) -> Option<&'static str> {
     clean_room(tool)?.no_replica
 }
@@ -105,7 +118,12 @@ pub fn run(tool: &str, run: &Run, out: &mut dyn Write, err: &mut dyn Write) -> O
     // the program owns its streams; what it writes is passed on when it ends (it prints its last
     // lines only then, and its progress goes to its log file)
     let (o, e) = (Buffer::default(), Buffer::default());
-    let status = (program.run)(run, mode, (Box::new(o.clone()), Box::new(e.clone())));
+    let status = (program.run)(
+        program.tool,
+        run,
+        mode,
+        (Box::new(o.clone()), Box::new(e.clone())),
+    );
     let written = out
         .write_all(&o.take())
         .and_then(|()| err.write_all(&e.take()));
@@ -147,8 +165,18 @@ pub fn environment(given: &Overrides) -> Environment {
     env
 }
 
-fn talairach_avi(run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
-    let mut argv = vec![os_bytes("talairach_avi".as_ref())];
+/// A program of `crates/larmorx-fs-volumes`: relative names start in this process's folder only.
+fn volume_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_volumes::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
+fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    let mut argv = vec![os_bytes(tool.as_ref())];
     argv.extend(bytes(run.args));
     let options = talairach::RunOptions {
         mode,
@@ -207,7 +235,12 @@ mod tests {
     fn the_tools_are_the_clean_rooms() {
         assert!(TOOLS.iter().eq(CLEAN_ROOMS.iter().map(|c| &c.tool)));
         assert!(no_replica("talairach_avi").is_some_and(|w| w.contains("4dfp")));
+        assert!(no_replica("getfullpath").is_some_and(|w| w.contains("larmorx-freesurfer")));
         assert!(no_replica("nosuch").is_none());
+        // every program of the volumes' crate is a tool
+        for (name, _) in larmorx_fs_volumes::PROGRAMS {
+            assert!(clean_room(name).is_some(), "{name}");
+        }
     }
 
     #[test]

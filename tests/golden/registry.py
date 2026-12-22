@@ -27,6 +27,7 @@ voxels, 4 volumes in 4D):
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import gzip
 import hashlib
@@ -38,7 +39,7 @@ import re
 import shutil
 import struct
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Any
@@ -10528,3 +10529,94 @@ def _(ctx: Context) -> dict[str, Any]:
         "implementation": f"{r.implementation.kind} {r.implementation.package}",
         "warnings": "\n".join(f"{m.entry} {m.mode}" for m in notices),
     }
+
+
+# ------------------------------------------------------------------------------------------------
+# FreeSurfer's fs_temp_file and getfullpath: the clean rooms (``crates/larmorx-fs-volumes``). The
+# case's folder is written ``<dir>``, a temporary file's six characters ``XXXXXX``. Names with a
+# shell's marks are left out: their notices are a Unix shell's only.
+
+_FS_TEMP_VARIABLES = ("FS_TMPDIR", "TMPDIR", "TMP", "TEMP", "TEMPDIR")
+
+
+@contextlib.contextmanager
+def _fs_files(ctx: Context) -> Iterator[Callable[[str], str]]:
+    """The case's folder as the current one, with two folders and a file, no temporary folder's
+    variable set; gives the function that masks a text."""
+    for d in ("one/two", "tmp"):
+        (ctx.dir / d).mkdir(parents=True)
+    (ctx.dir / "file").write_bytes(b"")
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    for name in _FS_TEMP_VARIABLES:
+        os.environ.pop(name, None)
+    os.chdir(ctx.dir)
+    try:
+        yield lambda text: re.sub(r"tmp\.\w{6}", "tmp.XXXXXX", text).replace(
+            ctx.dir.resolve().as_posix(), "<dir>"
+        )
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+
+
+@case("cli.freesurfer.getfullpath", covers=("cli:freesurfer getfullpath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer getfullpath``: names that exist or not, with final and double
+    separators and ``..``, no name, a folder that does not exist, a file as a folder."""
+    out: dict[str, Any] = {}
+    names = (
+        "file",
+        "one/two/new.mgz",
+        "one//two//",
+        "one/two/../x",
+        "one/..",
+        ".",
+        "nosuch/x",
+        "file/x",
+    )
+    with _fs_files(ctx) as masked:
+        for k, argv in enumerate(([], *([n] for n in names), ["one", "two"])):
+            code, *streams = _core.cli_main(
+                ["larmorx", "freesurfer", "getfullpath", *argv], [], None
+            )
+            out.update(_status_outputs(f"{k}", (code, *map(masked, streams))))
+    return out
+
+
+@case("py.freesurfer.getfullpath", covers=("lx.freesurfer.getfullpath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.getfullpath`` of a text and of a path."""
+    with _fs_files(ctx) as masked:
+        names = ("one/two/new.mgz", Path("one") / "two")
+        return {"names": "\n".join(masked(lx.freesurfer.getfullpath(n)) for n in names)}
+
+
+@case("cli.freesurfer.fs_temp_file", covers=("cli:freesurfer fs_temp_file",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer fs_temp_file``: the folder of each option and variable, a suffix, the
+    help and the version, wrong command lines, a base that does not exist in both modes (FS-1171);
+    the files made."""
+    out: dict[str, Any] = {}
+    reproduce = ["--upstream-defects", "reproduce"]
+    with _fs_files(ctx) as masked:
+        os.environ["TMPDIR"] = "tmp"
+        for k, (globals_, argv) in enumerate((
+            ([], []), ([], ["-s", ".mgz", "--base", "one"]), ([], ["--help"]), ([], ["--version"]),
+            ([], ["-s"]), ([], ["--foo"]), ([], ["-b", "one", "x"]), ([], ["-s", "-b", "one"]),
+            ([], ["-s", "a/b"]), ([], ["-b", "nosuch"]), (reproduce, ["-b", "nosuch"]),
+        )):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "fs_temp_file", *argv], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *map(masked, streams))))
+        made = [p.relative_to(".").as_posix() for d in ("one", "tmp") for p in Path(d).iterdir()]
+    out["files"] = "\n".join(sorted(map(masked, made)))
+    return out
+
+
+@case("py.freesurfer.fs_temp_file", covers=("lx.freesurfer.fs_temp_file",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.fs_temp_file`` with a suffix in a folder given, and in ``FS_TMPDIR``'s."""
+    with _fs_files(ctx) as masked:
+        os.environ["FS_TMPDIR"] = "tmp"
+        names = (lx.freesurfer.fs_temp_file(".lta", base="one"), lx.freesurfer.fs_temp_file(scratch=True))  # fmt: skip
+        return {"names": "\n".join(f"{masked(n)} {os.path.getsize(n)}" for n in names)}

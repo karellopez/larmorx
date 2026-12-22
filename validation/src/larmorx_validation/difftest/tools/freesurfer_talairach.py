@@ -14,8 +14,9 @@ unknown option or atlas).
 Judged as the suite judges a run (:mod:`larmorx_validation.parity.freesurfer_talairach`, the spec's
 §6.3): with ``reproduce``, the exit status, the output's text but for its numbers, the files left,
 the transform (95th percentile of the brain's displacement at most 1 mm, eTIV within 1 %, no mirror);
-by default the same transform, or, for a head stored in another voxel order (FS-1730), FreeSurfer's
-on the same head stored in the conformed order. FreeSurfer takes about 18 s a run (six of them
+by default the same transform, or, for a head FreeSurfer cannot take as it is (another voxel order,
+FS-1730; 32-bit or unsigned 16-bit integers, FS-1737; a folder's name with a blank, FS-1739),
+FreeSurfer's on the same head stored as it can. FreeSurfer takes about 18 s a run (six of them
 waiting), so a trial of half an hour is some hundreds of cases. Inputs are written under ``TMPDIR``;
 no run is stored in the oracle-output cache.
 """
@@ -158,8 +159,8 @@ def write_input(spec: dict, path: Path, *, order: str | None = None):
     m = move @ m
     code, stored = _MGH[spec["dtype"]]
     v = v * spec["scale"]
-    v = (np.rint(v) if spec["dtype"] != "float32" else v).astype(stored)
-    v = np.stack([v] * spec["frames"], axis=-1)
+    v = np.stack([np.rint(v) if spec["dtype"] != "float32" else v] * spec["frames"], axis=-1)
+    v = v.astype(stored)
     sizes = np.linalg.norm(m[:3, :3], axis=0)
     centre = (m @ np.append(np.array(v.shape[:3]) / 2, 1.0))[:3]
     head = struct.pack(">7i", 1, *v.shape, code, 0) + struct.pack(">h", 1)
@@ -218,53 +219,87 @@ def _run(case, checks) -> None:
             elif failure != "absent":
                 os.symlink(work / spec["file"], d / spec["file"])
 
-        def official(folder: Path):
+        def official(folder: Path, args: list[str]):
             return probe.run(["talairach_avi", *args], folder, "fs-talairach-random",
                              never="a random case", timeout=600)  # fmt: skip
 
-        done = official(dirs["freesurfer"])
+        done = official(dirs["freesurfer"], args)
         results = {m: suite.larmorx(args, dirs[m], mode=m, threads=spec["threads"])
                    for m in ("reproduce", "fix")}  # fmt: skip
-        met = []
+        # what larmorx corrects: the default differs from FreeSurfer's, by the defects named
+        integers = not failure and spec["dtype"] in ("int32", "uint16")
+        blank = " " in place and failure not in ("no value", "unknown option")
+        here = not failure and "/" not in place
+        corrected = {"FS-1737": integers, "FS-1738": here, "FS-1739": blank}
+        corrected = [k for k, v in corrected.items() if v]
+        met = [f"{k} corrected" for k in corrected]
         known = {"text": "not_an_image", "zeros": "zeros", "unknown atlas": "atlas_missing"}
-        why = candidate.EXPECTED.get(known.get(failure, ""), {})
+        why = dict(candidate.EXPECTED.get(known.get(failure, ""), {}))
+        if integers:
+            why["files"] = "FS-1732: no intermediate files in the current folder"
         left = {k: sorted(str(p.relative_to(d)) for p in d.rglob("*") if p.is_file())
                 for k, d in dirs.items()}  # fmt: skip
-        for mode, (code, out, _err) in results.items():
+        for mode, (code, out, err) in results.items():
             pairs = {
                 "exit status": ("status", code, done.returncode),
                 "standard output": ("stdout", candidate.masked(out), candidate.masked(done.text("stdout"))),
                 "files left": ("files", left[mode], left["freesurfer"]),
             }  # fmt: skip
+            named = [k for k in corrected if k in err]
+            checks(
+                f"{mode}: the defects named", bool(named) or not corrected, detail=f"{corrected}"
+            )
             for name, (key, mine, theirs) in pairs.items():
                 reason = why.get(key)
                 if mine != theirs and reason:
                     met.append(reason)
-                checks(f"{mode}: {name}", mine == theirs or reason is not None,
-                       detail=f"{str(mine)[-300:]!r} / {str(theirs)[-300:]!r}")  # fmt: skip
-        ended = {done.returncode, *(r[0] for r in results.values())}
-        if ended == {0} and place:
+                fine = mine == theirs or reason is not None or (mode == "fix" and bool(corrected))
+                checks(
+                    f"{mode}: {name}", fine, detail=f"{str(mine)[-300:]!r} / {str(theirs)[-300:]!r}"
+                )
+        done_well = results["fix"][0] == 0 and not failure
+        checks(
+            "fix: a head is registered", done_well or bool(failure), detail=results["fix"][1][-300:]
+        )
+        if done_well:
             points = move @ probe.brain_points(spec["head"])
-            got = {k: probe.read_xfm(dirs[k] / place) for k in ("freesurfer", "reproduce", "fix")}
-            if spec["order"] == "LIA":
-                _transform(checks, suite, "reproduce", got["freesurfer"], got["reproduce"], points)
+            mine = probe.read_xfm(dirs["fix"] / place)
+            if spec["order"] == "LIA" and not integers and not blank:
+                theirs = probe.read_xfm(dirs["freesurfer"] / place)
+                _transform(
+                    checks,
+                    suite,
+                    "reproduce",
+                    theirs,
+                    probe.read_xfm(dirs["reproduce"] / place),
+                    points,
+                )
                 same = (dirs["fix"] / place).read_bytes() == (
                     dirs["reproduce"] / place
                 ).read_bytes()
                 checks("fix: the same transform", same)
             else:
-                # FS-1730: FreeSurfer's transform of the same head in the conformed order
+                # FreeSurfer's transform of the same head as it can read it
                 (dirs["conformed"] / spec["file"]).unlink()
-                write_input(spec, dirs["conformed"] / spec["file"], order="LIA")
-                official(dirs["conformed"])
-                want = probe.read_xfm(dirs["conformed"] / place)
-                _transform(checks, suite, "fix, the conformed order", want, got["fix"], points)
-                checks("fix: FS-1730 named", "FS-1730" in results["fix"][2])
-                met.append("FS-1730: the conformed order, not a mirrored or turned transform")
+                plain = {**spec, "dtype": "float32" if integers else spec["dtype"]}
+                write_input(plain, dirs["conformed"] / spec["file"], order="LIA")
+                official(dirs["conformed"], [a.replace(" ", "_") for a in args])
+                want = probe.read_xfm(dirs["conformed"] / place.replace(" ", "_"))
+                _transform(
+                    checks,
+                    suite,
+                    "fix, FreeSurfer's of the head as it reads it",
+                    want,
+                    mine,
+                    points,
+                )
+                if spec["order"] != "LIA":
+                    checks("fix: FS-1730 named", "FS-1730" in results["fix"][2])
+                    met.append("FS-1730: the conformed order, not a mirrored or turned transform")
         if all(c.passed for c in checks.checks):
             if met:
                 raise Outcome(EXPECTED, "; ".join(dict.fromkeys(met)))
-            if ended != {0}:
+            if results["fix"][0] != 0:
                 raise Outcome(BOTH_ERROR, (results["fix"][1].splitlines() or ["no output"])[0])
     finally:
         shutil.rmtree(work, ignore_errors=True)

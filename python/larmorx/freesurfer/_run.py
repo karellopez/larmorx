@@ -52,16 +52,18 @@ def run(
     tool: str,
     args: Sequence[str],
     *,
-    cwd: str,
-    n_threads: int,
     upstream_defects: str,
+    cwd: str | None = None,
+    n_threads: int = 1,
+    variables: Sequence[str] = (),
     atlas_dir: str | None = None,
     download: bool = True,
 ) -> str:
     """Runs the clean room of ``tool`` with FreeSurfer's arguments in this process (without the
-    GIL): its standard output. The data it needs are fetched first (``download``). Its defect
+    GIL): its standard output. ``variables`` name this process's variables that the tool reads
+    besides :data:`_ENVIRONMENT`. The data it needs are fetched first (``download``). Its defect
     notices become warnings; :class:`RuntimeError` with its messages unless it exits with 0."""
-    env = [(k, os.environ[k]) for k in _ENVIRONMENT if k in os.environ]
+    env = [(k, os.environ[k]) for k in (*_ENVIRONMENT, *variables) if k in os.environ]
     env.append((_defects.ENV, upstream_defects))
     if n_threads > 0:
         env.append(("OMP_NUM_THREADS", str(n_threads)))

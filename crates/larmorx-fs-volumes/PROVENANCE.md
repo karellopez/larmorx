@@ -1,0 +1,31 @@
+# Provenance: larmorx-fs-volumes
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+Clean rooms of FreeSurfer 8.2.0's volume programs and of the small helpers its scripts call, each written from its
+behaviour spec in [`specs/`](../../specs/) and from black-box runs of the official program, by the fourth FreeSurfer
+clean-room chain (from 2026-12-22). The specs were written by the replicas' authors as spec writers
+(`docs/porting-guide.md` §1): behaviour, conventions and messages, never code. The implementers never opened
+FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, `<workspace>/freesurfer/`, GitHub's repository), the
+installed package's scripts, Python or libraries (`getfullpath` is a script: run, never opened), the unit oracle's
+build tree, the replica crates (`crates-freesurfer/`, `crates-gpl/`, `crates-nc/`, `crates/larmorx-afni-replica`), the
+documents and tools written from those sources (`docs/freesurfer/`, `docs/findings/freesurfer-*.md`, `docs/parts/`,
+`validation/probes/fs-*`, the preparation's tools), tcsh's or the GNU coreutils' source, nor other agents' scratch
+folders. The inputs were:
+
+| Input | What it gave |
+|---|---|
+| The specs named below | each program's command line, messages, order, formats, exit statuses and defects |
+| Black-box runs of FreeSurfer 8.2.0's programs, through the parity suites and [`validation/investigations/freesurfer-cleanroom-volumes/`](../../validation/investigations/freesurfer-cleanroom-volumes/README.md) | the help texts, everything marked **(observed)**, the rules of tcsh's words beyond the spec (the README lists them) |
+| larmorx's own Apache-2.0 code: `larmorx_core::defects`; `larmorx-fs-core` (another clean room of FreeSurfer: the process, its messages, the version options, the temporary folder, volumes and files) | the services every FreeSurfer program shares, the defect switches |
+
+## Pieces
+
+| Piece | Spec | Relay |
+|---|---|---|
+| the parser of FreeSurfer's newer programs, as far as this crate's programs use it (`argparse.rs`) | `specs/freesurfer-argparse.md` §1, §2, §5 | 4 |
+| `fs_temp_file` (`fs_temp_file.rs`; its help text as the program prints it, `fs_temp_file.help.txt`) | `specs/fs_temp_file.md` | 4 |
+| `getfullpath`: the name as given (`getfullpath/mod.rs`); the name as FreeSurfer's tcsh script reads it, for `reproduce` (`getfullpath/tcsh.rs`, `getfullpath/pattern.rs`) | `specs/getfullpath.md` | 4 |
+
+The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the
+Python functions (`python/larmorx/freesurfer/`) are larmorx's own code, by the same implementers.

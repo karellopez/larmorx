@@ -3993,6 +3993,12 @@ defects! {
         "talairach_avi given an input it cannot read ends with exit status 1 and nothing on standard output, the reason only in its log; corrected: the reason on standard output too";
     FS_1736 = "FS-1736", "FreeSurfer", true,
         "talairach_avi --atlas given an atlas on another grid than MNI305's 256 x 256 x 256 voxels of 1 mm (with a mask on the same grid) takes the atlas's voxels as MNI305's: the transform is scaled and shifted by the grids' ratio (a grid of 8 mm: one eighth of the head's size) with exit status 0; corrected: the atlas's own grid, centred as MNI305's (the default atlas is on MNI305's grid)";
+    FS_1737 = "FS-1737", "FreeSurfer", true,
+        "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
+    FS_1738 = "FS-1738", "FreeSurfer", true,
+        "talairach_avi --xfm with a transform in the current folder deletes its voxel map (talsrcimg_to_<atlas>_t4_vox2vox.txt) with its intermediate files instead of leaving it beside the transform as for any other folder; corrected: the voxel map is left";
+    FS_1739 = "FS-1739", "FreeSurfer", true,
+        "talairach_avi reads its --i, --xfm and --log values again as shell words: a name with a blank ends the run with set: Variable name must contain alphanumeric characters. and exit status 0, nothing registered and no file made; a pattern is matched against the files; corrected: the names as given";
 }
 
 /// The register entry with ID `id`.

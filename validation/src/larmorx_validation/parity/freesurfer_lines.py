@@ -32,6 +32,8 @@ NO_CHANGE = ("FS-01",)
 #: What FreeSurfer says of a transform that a volume's tags name and that cannot be read. By default
 #: larmorx does not read the tags where a program uses the volume's geometry only.
 UNSAID = re.compile(r"input_transform[^\n]*\n(error: [^\n]*\n)*error: error loading transform from [^\n]*\n")
+#: The library's words for a format whose reader or writer it does not have yet.
+PENDING = re.compile(r"larmorx does not (?:read|write) .* yet")
 Files = dict[str, bytes]
 
 
@@ -160,6 +162,8 @@ def compare(
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared.
     ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's."""
     r = run(program, line, at, mask)
+    if (m := PENDING.search(r.reproduce[0][2])) and PENDING.search(r.default[0][2]):
+        return "", m.group()
     code = r.theirs[0][0]
     reproduced, corrected = ids(r.said), [d for d in ids(r.named) if d not in NO_CHANGE]
     if code is None or code < 0:

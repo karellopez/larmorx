@@ -11,60 +11,7 @@ use larmorx_fs_core::sse::widen;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::text::{doubles, floats, long_double};
-
-/// The voxels whose values `MRIgetVoxVal` gives without a message, in the memory's order.
-struct Values<'a> {
-    bytes: &'a [u8],
-    kind: i32,
-    size: usize,
-}
-
-impl Values<'_> {
-    /// None for a volume without voxels, and for the types without a single number (complex,
-    /// tensor, ...) or that no program meets (long), which are then read voxel by voxel.
-    fn of(m: &Mri) -> Option<Values<'_>> {
-        let size = m.bytes_per_vox as usize;
-        let count = m.vox_per_vol.checked_mul(m.nframes.max(0) as u64)? as usize;
-        let bytes = m.voxels.as_deref()?.get(..count.checked_mul(size)?)?;
-        let kind = m.kind;
-        matches!(
-            kind,
-            types::UCHAR | types::SHORT | types::USHRT | types::INT | types::FLOAT
-        )
-        .then_some(Values { bytes, kind, size })
-    }
-
-    fn count(&self) -> usize {
-        self.bytes.len() / self.size
-    }
-
-    /// The values from the `start`th on.
-    fn read(&self, start: usize, to: &mut [f32]) {
-        fn put<const N: usize>(from: &[u8], to: &mut [f32], value: impl Fn([u8; N]) -> f32) {
-            for (v, b) in to.iter_mut().zip(from.as_chunks().0) {
-                *v = value(*b);
-            }
-        }
-        let from = &self.bytes[start * self.size..][..to.len() * self.size];
-        match self.kind {
-            types::UCHAR => put(from, to, |[b]| f32::from(b)),
-            types::SHORT => put(from, to, |b| f32::from(i16::from_le_bytes(b))),
-            types::USHRT => put(from, to, |b| f32::from(u16::from_le_bytes(b))),
-            types::INT => put(from, to, |b| i32::from_le_bytes(b) as f32),
-            _ => put(from, to, f32::from_le_bytes),
-        }
-    }
-
-    /// The values of `range`, a piece at a time.
-    fn pieces(&self, range: std::ops::Range<usize>, mut take: impl FnMut(&[f32])) {
-        let mut piece = [0f32; 1024];
-        for start in range.clone().step_by(piece.len()) {
-            let piece = &mut piece[..(range.end - start).min(1024)];
-            self.read(start, piece);
-            take(piece);
-        }
-    }
-}
+use crate::voxels::Values;
 
 /// `--voxvolsum`: the sum of every voxel in `long double`, column by column (the frame changes
 /// fastest), times the three voxel sizes.

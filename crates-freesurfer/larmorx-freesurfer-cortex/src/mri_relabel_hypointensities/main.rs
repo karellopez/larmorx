@@ -286,6 +286,8 @@ fn relabel(
     }
     let table = Mht::create_vertex_table_resolution(g, r.err, mris, CURRENT_VERTICES, 8.0)?;
     let places = places(g, r, aseg, mris, &table, &voxels)?;
+    // (the distances need its memory)
+    drop(table);
     let mut distances: Option<Mri> = None;
     let (mut changed, mut far) = (0i32, 0i32);
     for (&[x, y, z], place) in voxels.iter().zip(places) {

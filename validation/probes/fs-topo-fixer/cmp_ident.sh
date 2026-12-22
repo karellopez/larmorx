@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# cmp_ident.sh <fs_topo_unit> <surface> <sphere> [<surface> <sphere> ...]: the defects'
+# identification (MRISidentifyDefects) of FreeSurfer's library (topo_unit --identify, build_unit.sh)
+# and the port's (fs_topo_unit --identify) on each pair; both streams compared. SAME (the number of
+# defects, and the removals printed) or the differing lines. Run it boxed.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+ws=$(cd "$here/../../../.." && pwd)
+case "$here" in */larmorx/.claude/worktrees/*) ws=${here%%/larmorx/.claude/worktrees/*} ;; esac
+fsh=$ws/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0
+unit=$ws/oracles/freesurfer-8.2.0-probes/fs-topo-fixer/topo_unit
+port=$1; shift
+tmp=$(mktemp -d)
+bad=0
+while [ $# -ge 2 ]; do
+  s=$1; q=$2; shift 2
+  env FS_DISABLE_LANG=1 FREESURFER_HOME="$fsh" FS_LICENSE="${FS_LICENSE:-/usr/local/freesurfer/license.txt}" \
+    "$unit" --identify "$s" "$q" > "$tmp/fs.txt" 2> "$tmp/fs.err"
+  "$port" --identify "$s" "$q" > "$tmp/port.txt" 2> "$tmp/port.err"
+  name="$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$s")")")")")/$(basename "$s")"
+  if cmp -s "$tmp/fs.txt" "$tmp/port.txt" && cmp -s "$tmp/fs.err" "$tmp/port.err" && [ -s "$tmp/fs.txt" ]; then
+    echo "$name: SAME ($(head -1 "$tmp/fs.txt"); $(grep -c -- '-removing defect' "$tmp/fs.err") removals)"
+  else
+    bad=$((bad + 1)); echo "$name: DIFFERS"
+    diff "$tmp/fs.txt" "$tmp/port.txt" | head -6; diff "$tmp/fs.err" "$tmp/port.err" | head -6
+  fi
+done
+rm -rf "$tmp"
+[ $bad = 0 ] && echo IDENT-PASS || echo "IDENT-FAIL $bad"

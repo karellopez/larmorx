@@ -35,12 +35,17 @@ use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
 use larmorx_freesurfer_core::utils::stricmp;
 use larmorx_freesurfer_core::version::{get_all_info, handle_version_option};
+use larmorx_freesurfer_defect::topofix;
+use larmorx_freesurfer_defect::types::DefectList;
 use larmorx_freesurfer_deform::extract::{Extracted, extract_main_component};
+use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES};
-use larmorx_freesurfer_surf::{alloc, metric, mht, mrisurf, positions, readwrite, toprest, vpos};
+use larmorx_freesurfer_surf::{
+    alloc, curvfile, metric, mht, mrisurf, positions, readwrite, toprest, vpos,
+};
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_topo_fixer";
@@ -568,13 +573,60 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     metric::center_sphere(g, &mut io, &mut mris)?;
     positions::save_vertex_positions(g, &mut io, &mut mris, CANONICAL_VERTICES)?;
     let _ = writeln!(io.err, "identify defects...");
+    let dl = topofix::identify_defects(g, &mut io, r.dir, &mut mris)?;
+    positions::restore_vertex_positions(g, &mut io, &mut mris, ORIGINAL_VERTICES)?;
+    positions::save_vertex_positions(g, &mut io, &mut mris, CANONICAL_VERTICES)?;
+    let fname = cut(io.err, format!("{sdir}/{sname}/mri/brain.mgz"), 339);
+    let _ = writeln!(io.out, "reading brain volume from brain...");
+    let Some(_mri) = mri_read_volume(g, io.out, io.err, &env, r.dir, &fname)? else {
+        log::error_exit(
+            g,
+            io.err,
+            ERROR_NOFILE,
+            &format!("{NAME}: could not read brain volume from {fname}"),
+        )?;
+        unreachable!("ErrorExit ends the program");
+    };
+    let fname = cut(io.err, format!("{sdir}/{sname}/mri/wm.mgz"), 354);
+    let _ = writeln!(io.out, "reading wm segmentation from wm...");
+    let Some(_mri_wm) = mri_read_volume(g, io.out, io.err, &env, r.dir, &fname)? else {
+        log::error_exit(
+            g,
+            io.err,
+            ERROR_NOFILE,
+            &format!("{NAME}: could not read wm volume from {fname}"),
+        )?;
+        unreachable!("ErrorExit ends the program");
+    };
+    mark_defects(&mut mris, &dl);
+    let fname = surf_name(io.err, "defects", 381);
+    // FreeSurfer does not look at the writer's answer
+    let _ = curvfile::write_curvature(g, &mut io, r.dir, &mut mris, &fname, None)?;
     log::error_exit(
         g,
         io.err,
         ERROR_UNSUPPORTED,
         &format!(
-            "{NAME}: the defects' identification (MRISidentifyDefects) is not ported yet (larmorx)"
+            "{NAME}: the defects' correction (MRISduplicateOver and on) is not ported yet (larmorx)"
         ),
     )?;
     unreachable!("ErrorExit ends the program")
+}
+
+/// Every vertex's `curv` and `marked2` 0, then each defect's vertices and border (list index `i`)
+/// `i + 1`: the curvature written as `<hemi>.defects`.
+fn mark_defects(mris: &mut Mris, dl: &DefectList) {
+    for n in 0..usize::try_from(mris.nvertices).unwrap_or(0) {
+        let v = mris.vertex_mut(n);
+        v.curv = 0.0;
+        v.marked2 = 0;
+    }
+    for (i, defect) in dl.defects.iter().enumerate() {
+        for &vno in defect.vertices.iter().chain(&defect.border) {
+            let v = mris.vertex_mut(vno as usize);
+            v.curv = (i + 1) as f32;
+            // `int` into the vertex's `short`
+            v.marked2 = (i + 1) as i16;
+        }
+    }
 }

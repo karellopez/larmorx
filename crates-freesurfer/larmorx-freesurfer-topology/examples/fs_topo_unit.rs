@@ -4,15 +4,19 @@
 //! `fs_topo_unit <surface>` (relay 74 of track D): the port's `mris_topo_fixer` classes run
 //! through the sequence of `validation/probes/fs-topo-fixer/topo_unit.cpp` (FreeSurfer's classes
 //! built from the tag), printing the same digest lines, so the two outputs compare line by line.
+//! `fs_topo_unit --identify <surface> <sphere>` (relay 75): the defects' identification
+//! (`MRISidentifyDefects`) after the harness's own steps, every defect and the vertices' state.
 
 use std::io::Write;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_defect::topofix;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
-use larmorx_freesurfer_surf::readwrite;
+use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES};
+use larmorx_freesurfer_surf::{metric, positions, readwrite, vpos};
 use larmorx_freesurfer_topology::mris_topo_fixer::classes::{Loop, random};
 use larmorx_freesurfer_topology::mris_topo_fixer::fastloop::FastLoop;
 use larmorx_freesurfer_topology::mris_topo_fixer::patchdisk::PatchDisk;
@@ -145,8 +149,89 @@ fn digest(s: &Surface, edges: bool, curv: bool) -> u64 {
     h.0
 }
 
+fn list_digest(p: &[i32]) -> u64 {
+    let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+    h.i(p.len() as i32);
+    for &x in p {
+        h.i(x);
+    }
+    h.0
+}
+
+/// `fs_topo_unit --identify <surface> <sphere>`: the sequence of the harness's `identify()`.
+fn identify(surf: &str, sphere: &str) {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let mut sg = SurfGlobals::default();
+    let env = Environment::of_process();
+    let (mut sink, mut err) = (std::io::sink(), std::io::stderr());
+    let mut io = Io {
+        out: &mut sink,
+        err: &mut err,
+        env: &env,
+    };
+    let mut mris = readwrite::read_over_alloc(&mut g, &mut sg, &mut io, None, surf, 1.1)
+        .expect("read")
+        .expect("a surface");
+    positions::save_vertex_positions(&mut g, &mut io, &mut mris, ORIGINAL_VERTICES).expect("save");
+    let r = vpos::read_vertex_positions(&mut g, &mut sg, &mut io, None, &mut mris, sphere);
+    assert_eq!(r.expect("sphere"), 0, "the sphere's positions");
+    metric::center_sphere(&mut g, &mut io, &mut mris).expect("centre");
+    positions::save_vertex_positions(&mut g, &mut io, &mut mris, CANONICAL_VERTICES).expect("save");
+    let dl = topofix::identify_defects(&mut g, &mut io, None, &mut mris).expect("identify");
+    println!("defects {}", dl.ndefects());
+    for (i, d) in dl.defects.iter().enumerate() {
+        let mut he = Fnv(0xcbf2_9ce4_8422_2325);
+        he.i(d.edges.len() as i32);
+        for e in &d.edges {
+            he.i(e.vno1);
+            he.i(e.vno2);
+        }
+        let mut hs = Fnv(0xcbf2_9ce4_8422_2325);
+        for &x in &d.status {
+            hs.i(i32::from(x));
+        }
+        println!(
+            "defect {i} number {} v {} {:016x} b {} {:016x} e {} {:016x} s {:016x} c {:08x} {:08x} {:08x} a {:08x} n {:08x} {:08x} {:08x}",
+            d.defect_number,
+            d.nvertices(),
+            list_digest(&d.vertices),
+            d.nborder(),
+            list_digest(&d.border),
+            d.edges.len(),
+            he.0,
+            hs.0,
+            d.cx.to_bits(),
+            d.cy.to_bits(),
+            d.cz.to_bits(),
+            d.area.to_bits(),
+            d.nx.to_bits(),
+            d.ny.to_bits(),
+            d.nz.to_bits()
+        );
+    }
+    let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+    for n in 0..u(mris.nvertices) {
+        let v = mris.vertex(n);
+        h.d(f64::from(v.x));
+        h.d(f64::from(v.y));
+        h.d(f64::from(v.z));
+        h.i(i32::from(v.marked));
+        h.i(i32::from(v.ripflag));
+        h.i(v.fixedval);
+        h.i(v.undefval);
+        h.i(v.old_undefval);
+        h.d(f64::from(v.val));
+        h.d(f64::from(v.curv));
+    }
+    println!("vertices {:016x}", h.0);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() == 4 && args[1] == "--identify" {
+        identify(&args[2], &args[3]);
+        return;
+    }
     assert_eq!(args.len(), 2, "usage: fs_topo_unit <surface>");
     for k in 0..5 {
         let mut pd = PatchDisk::new(k);

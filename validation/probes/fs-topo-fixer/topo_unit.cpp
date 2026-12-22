@@ -3,10 +3,11 @@
 // mris_topo_fixer/*.cpp by build_unit.sh) run through a fixed sequence on a surface, one digest
 // line per step; the port's example fs_topo_unit runs the same sequence and prints the same lines.
 // Only calls of FreeSurfer's functions by name and the digests (FNV-1a of the values defined at
-// that step).
+// that step). With --identify, the defects' identification of the library (see identify()).
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #include "fastloop.h"
@@ -15,6 +16,7 @@
 #include "mris_topology.h"
 #include "patchdisk.h"
 #include "surface.h"
+#include "topo_parms.h"
 
 const char *Progname = "topo_unit";
 
@@ -104,9 +106,76 @@ static unsigned long long digest(Surface *s, bool edges, bool curv) {
   return (unsigned long long)h;
 }
 
+static unsigned bits(float x) {
+  unsigned u;
+  memcpy(&u, &x, 4);
+  return u;
+}
+
+static unsigned long long list_digest(const int *p, int n) {
+  h = 0xcbf29ce484222325ULL;
+  hi(n);
+  for (int k = 0; k < n; k++) hi(p[k]);
+  return (unsigned long long)h;
+}
+
+// topo_unit --identify <surface> <sphere>: the surface read with 10 % room, the sphere's positions
+// read, centred and saved as the canonical ones, then MRISidentifyDefects: every defect (its
+// number, vertices, border, edges in order, centroid, area, normal) and the vertices' state after
+static int identify(const char *surf, const char *sphere) {
+  MRIS *mris = MRISreadOverAlloc(surf, 1.1);
+  if (!mris) return 1;
+  MRISsaveVertexPositions(mris, ORIGINAL_VERTICES);
+  if (MRISreadVertexPositions(mris, sphere) != NO_ERROR) return 1;
+  MRIScenterSphere(mris);
+  MRISsaveVertexPositions(mris, CANONICAL_VERTICES);
+  TOPOFIX_PARMS parms;
+  memset(&parms, 0, sizeof(parms));
+  fflush(stdout);
+  MRISidentifyDefects(mris, &parms);
+  fflush(stderr);
+  DEFECT_LIST *dl = (DEFECT_LIST *)parms.defect_list;
+  printf("defects %d\n", dl->ndefects);
+  for (int i = 0; i < dl->ndefects; i++) {
+    DEFECT *d = &dl->defects[i];
+    unsigned long long dv = list_digest(d->vertices, d->nvertices);
+    unsigned long long db = list_digest(d->border, d->nborder);
+    h = 0xcbf29ce484222325ULL;
+    hi(d->nedges);
+    for (int k = 0; k < d->nedges; k++) {
+      hi(d->edges[k].vno1);
+      hi(d->edges[k].vno2);
+    }
+    unsigned long long de = (unsigned long long)h;
+    h = 0xcbf29ce484222325ULL;
+    for (int k = 0; k < d->nvertices; k++) hi(d->status[k]);
+    unsigned long long ds = (unsigned long long)h;
+    printf("defect %d number %d v %d %016llx b %d %016llx e %d %016llx s %016llx c %08x %08x %08x a %08x n %08x %08x %08x\n",
+           i, d->defect_number, d->nvertices, dv, d->nborder, db, d->nedges, de, ds, bits(d->cx),
+           bits(d->cy), bits(d->cz), bits(d->area), bits(d->nx), bits(d->ny), bits(d->nz));
+  }
+  h = 0xcbf29ce484222325ULL;
+  for (int n = 0; n < mris->nvertices; n++) {
+    VERTEX *v = &mris->vertices[n];
+    hd(v->x);
+    hd(v->y);
+    hd(v->z);
+    hi(v->marked);
+    hi(v->ripflag);
+    hi(v->fixedval);
+    hi(v->undefval);
+    hi(v->old_undefval);
+    hd(v->val);
+    hd(v->curv);
+  }
+  printf("vertices %016llx\n", (unsigned long long)h);
+  return 0;
+}
+
 int main(int argc, char *argv[]) {
+  if (argc == 4 && !strcmp(argv[1], "--identify")) return identify(argv[2], argv[3]);
   if (argc != 2) {
-    fprintf(stderr, "usage: topo_unit <surface>\n");
+    fprintf(stderr, "usage: topo_unit <surface> | --identify <surface> <sphere>\n");
     return 1;
   }
   // the four disks

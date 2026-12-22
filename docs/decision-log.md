@@ -2898,3 +2898,10 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   or without a conflict (`validation/tests/test_cleanroom_verdicts.py`).
 - **The clean rooms are the next generation** (the user, 2026-12-22: "clean room versions should use vanguard optimization
   techniques to speedup perfomance tremendously. They will be the next gen software. that is the point").
+- **One audited helper for the processor's wider instructions** (the user, 2026-12-22, asked whether older processors keep
+  the normal instructions while newer ones get the boost: "Okay, sounds great, if this adaptation is automatic, and user do
+  not have to do anything, that is great"): one file in `larmorx-core` runs a loop in a copy compiled for AVX2 or AVX-512
+  when the processor has them and in the ordinary copy otherwise, chosen by the program itself; no setting, no second
+  download, the same bits from every copy (no fused multiply-add), a test that runs every copy the machine has and
+  compares them. It is the only new `unsafe` code; the clean-room crates keep `#![forbid(unsafe_code)]`. First used and
+  measured on `mri_ca_register`'s clean room, kept where it helps.

@@ -7,6 +7,7 @@
 
 mod strerror_table;
 
+pub(crate) mod fast;
 pub mod glob;
 pub mod printf;
 pub mod time;

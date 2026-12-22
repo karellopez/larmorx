@@ -3921,6 +3921,8 @@ defects! {
         "a condition message of 256 to 1,023 bytes (a file name of about 215 bytes or more in a message, as when an existing file that is not DICOM is identified) is copied into the condition stack's 256-byte text with its ending zero one byte past it: FreeSurfer's official build ends there (*** buffer overflow detected ***, status 134); larmorx keeps the first 256 bytes, in both modes, noted";
     FS_1572 = "FS-1572", "FreeSurfer", true,
         "mris_fix_topology's random search with a negative number of iterations (USE_RANDOM_TOPOLOGY_CORRECTION in the environment without -random) scores no patch and then retessellates the defect with an order never made (memory never written: the official build ended with a segmentation fault, status 139, on every measured run); larmorx ends with an error, in both modes, named";
+    FS_1573 = "FS-1573", "FreeSurfer", true,
+        "mris_fix_topology -retessellation_mode: when a new triangle drops more of a vertex's neighbours than its walk over them had passed, the walk steps back before the start of the neighbour list and reads the places there (memory the program does not own); larmorx skips those places, in both modes, noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

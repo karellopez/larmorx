@@ -9,7 +9,9 @@
 //! faces turned outward (`orientDefectFaces` 6591-6650).
 //!
 //! The retessellation mode of every recorded call is `USE_ALL_VERTICES`; the other mode
-//! (`-retessellation_mode`) is not ported yet.
+//! (`-retessellation_mode`, `USE_SOME_VERTICES`) adds its edges through
+//! [`crate::somevertices::possibly_add_edges_and_faces`] and takes the faces it made back at the
+//! end.
 
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -23,11 +25,10 @@ use larmorx_freesurfer_surf::nbhd::can_attach_face_to_vertices;
 use larmorx_freesurfer_surf::props4::contains_another_vertex_on_sphere;
 use larmorx_freesurfer_surf::props8::is_face;
 use larmorx_freesurfer_surf::topology::vertex_neighbor;
-use larmorx_freesurfer_surf::toprest::add_edge;
 
 use crate::dvs::Dvs;
 use crate::greatarc::GreatArcSet;
-use crate::patch::{DefectPatch, ET_OVERLAP_LIST_INCOMPLETE, EdgeTable, USE_ALL_VERTICES};
+use crate::patch::{DefectPatch, ET_OVERLAP_LIST_INCOMPLETE, EdgeTable, USE_SOME_VERTICES};
 use crate::tessellate::{
     USED_IN_NEW_TESSELLATION, USED_IN_ORIGINAL_TESSELLATION, USED_IN_TESSELLATION,
 };
@@ -360,14 +361,8 @@ pub fn retessellate_defect(
     vertex_trans: &[i32],
     dp: &mut DefectPatch,
     etable: &mut EdgeTable,
+    dvs: &Dvs,
 ) -> Result<(), Fatal> {
-    if dp.retessellation_mode != USE_ALL_VERTICES {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: the retessellation that uses some of the defect's vertices (-retessellation_mode) is not ported yet"
-        );
-        return Err(Fatal::Exit(1));
-    }
     dp.tp = Default::default();
     let mut counting = 0i32;
     for (n, &v) in defect.vertices.iter().enumerate() {
@@ -462,9 +457,17 @@ pub fn retessellate_defect(
             match crossing {
                 None => {
                     nadded += 1;
-                    add_edge(g, sg, io, mris_corrected, e.vno1 as usize, e.vno2 as usize);
-                    mris_corrected.vertex_mut(e.vno1 as usize).marked = TRIANGLE_VERTEX;
-                    mris_corrected.vertex_mut(e.vno2 as usize).marked = TRIANGLE_VERTEX;
+                    if !crate::somevertices::possibly_add_edges_and_faces(
+                        g,
+                        sg,
+                        io,
+                        mris_corrected,
+                        e.vno1,
+                        e.vno2,
+                        dp.retessellation_mode,
+                    )? {
+                        continue;
+                    }
                     ctx.obsolete();
                     etable.edges[i].used = if e.used != 0 {
                         USED_IN_BOTH_TEMPORARY_TESSELLATION
@@ -566,6 +569,9 @@ pub fn retessellate_defect(
     tp.nvertices = vertices.len() as i32;
     tp.vertices = vertices;
     tp.ndiscarded = defect.nvertices() as i32 - ndiscarded - ninside;
+    if dp.retessellation_mode == USE_SOME_VERTICES {
+        crate::dvs::restore_face_vertex_state(g, io, mris_corrected, dvs)?;
+    }
     Ok(())
 }
 

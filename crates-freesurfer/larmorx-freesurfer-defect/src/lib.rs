@@ -24,6 +24,7 @@ pub mod retess;
 pub mod search;
 pub mod segment;
 pub mod segmentation;
+pub mod somevertices;
 pub mod stats;
 pub mod tessellate;
 pub mod types;

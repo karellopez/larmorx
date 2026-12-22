@@ -956,6 +956,7 @@ pub fn optimal_retessellation(
         vertex_trans,
         dp,
         &mut setup.etable,
+        &setup.dvs,
     )?;
     detect_defect_faces(g, sg, io, mris_corrected, defect, dp)?;
     orient_defect_faces(mris_corrected, dp);

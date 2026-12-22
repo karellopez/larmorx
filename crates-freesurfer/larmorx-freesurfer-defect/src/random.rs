@@ -237,6 +237,7 @@ pub fn random_retessellation(
         vertex_trans,
         &mut dp,
         &mut setup.etable,
+        &setup.dvs,
     )?;
     detect_defect_faces(g, sg, io, mris_corrected, defect, &mut dp)?;
     orient_defect_faces(mris_corrected, &dp);
@@ -300,7 +301,7 @@ pub fn tessellate_patch(
     if verbose {
         let _ = writeln!(io.err, "tessellating patch....");
     }
-    let _dvs = record_vertex_state(&mut st.clock, mris_corrected, defect, vertex_trans);
+    let dvs = record_vertex_state(&mut st.clock, mris_corrected, defect, vertex_trans);
     let mut etable = build_edge_table(io, mris_corrected, et, 0);
     let mut dp = DefectPatch::identity(et.len(), patch_mode(parms));
     retessellate_defect(
@@ -313,6 +314,7 @@ pub fn tessellate_patch(
         vertex_trans,
         &mut dp,
         &mut etable,
+        &dvs,
     )?;
     detect_defect_faces(g, sg, io, mris_corrected, defect, &mut dp)?;
     orient_defect_faces(mris_corrected, &dp);

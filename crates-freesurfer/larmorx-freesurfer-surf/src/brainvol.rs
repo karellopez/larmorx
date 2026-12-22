@@ -415,7 +415,7 @@ pub fn compute_brain_volume_stats2(
     let mni_x = |[c, r, s]: [i32; 3]| {
         m.as_ref().map_or(0.0, |m| {
             let place = [c as f32, r as f32, s as f32, 1.0];
-            crate::brainvol::row_times(m, place)
+            row_times(m, place)
         })
     };
     let known: Vec<bool> = table.entries.iter().map(Option::is_some).collect();

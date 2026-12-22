@@ -231,8 +231,11 @@ def main(argv: list[str] | None = None) -> int:
         + ", ".join(f"{v} {k}" for k, v in sorted(real["forms"].items()))
         + f"): **{real['same']} of {real['calls']} the same** in the official program and "
         f"`reproduce`; the default the same in {real['default_same']}"
-        + (f", the same files with other messages in {real['default_same_files']}"
-           if real["default_same_files"] else "")
+        + (
+            f", the same files with other messages in {real['default_same_files']}"
+            if real["default_same_files"]
+            else ""
+        )
         + (f", its largest difference {real['default_largest_difference']}" if largest else "")
         + ";",
         f"- the official files equal the run's own for **{real['recorded_same_as_run']} of "

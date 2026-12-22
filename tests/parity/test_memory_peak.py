@@ -5984,77 +5984,71 @@ def test_mris_jacobian_replica_needs_no_more_memory_than_freesurfer(tmp_path, na
 
 
 #: Wave 3.5's programs through one test (track F): the program, the case's name and its run; the
-#: recorded step (the first of the run) in a copy of the files it read, one thread. ``absolute``
-#: arguments (the package's own files) stay where they are.
+#: first recorded call of the run as the program's probe (``validation/probes/fs-cortex``) lays it
+#: out, one thread.
 CORTEX_CASES = [
     ("mrisp_paint", "ds000005", "ds000005-sub-01-classic"),
     ("mrisp_paint", "ds004173", "ds004173-sub-603309-classic"),
     ("mris_curvature_stats", "ds000005", "ds000005-sub-01-classic"),
     ("mris_curvature_stats", "ds004173", "ds004173-sub-603309-classic"),
+    ("mris_anatomical_stats", "ds000005", "ds000005-sub-01-classic"),
+    ("mris_anatomical_stats", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_brainvol_stats", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_brainvol_stats", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 
 @pytest.mark.parametrize(("program", "name", "run"), CORTEX_CASES)
 def test_cortex_replica_needs_no_more_memory_than_freesurfer(tmp_path, program, name, run):
-    import hashlib
-    import json
-
-    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
-    from larmorx_validation.oracle_cache.store import workspace
+    import importlib.util
 
     lx = _freesurfer_replica()
     if lx is None:
         pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
-    ws = workspace()
-    exe = ws / FS_HOME / "bin" / program if ws else None
-    record = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "record" if ws else None
-    steps = sorted(record.glob(f"steps/*-{program}.json")) if record else []
-    if exe is None or not exe.is_file() or not steps:
+    probes = Path(__file__).resolve().parents[2] / "validation" / "probes" / "fs-cortex"
+    spec = importlib.util.spec_from_file_location(f"fs_cortex_{program}", probes / f"{program}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    import harness as cortex
+
+    try:
+        h = cortex.Harness(module.SPEC, 1)
+    except SystemExit as e:
+        pytest.skip(str(e))
+    record = h.runs / run / "record"
+    if not h.exe.is_file() or not (record / "steps").is_dir():
         pytest.skip(f"FreeSurfer 8.2.0 or the {name} recording was not found")
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
-    rec = json.loads(steps[0].read_text(encoding="utf-8"))
-    words = rec["argv"][1:]
-    inputs = [w[len("../") :] for w in words if w.startswith("../") and w[3:] in rec["before"]]
-    env = {
-        "PATH": f"{exe.parent}:/usr/bin:/bin",
-        "LC_ALL": "C",
-        "LANG": "C",
-        "OMP_NUM_THREADS": "1",
-        "USER": "memory",
-        "FS_DISABLE_LANG": "1",
-        **freesurfer_env(),
-    }
+    call = module.SPEC.calls(record, 1)[0]
+    env = {**h.env, **call.env, "USER": "memory"}
 
     def fresh(d: Path):
         def reset() -> None:
             if d.exists():
                 shutil.rmtree(d)
-            for rel in [*inputs, *rec["outputs"], "scripts/x"]:
-                (d / rel).parent.mkdir(parents=True, exist_ok=True)
-            for rel in inputs:
-                sha = rec["before"][rel]
-                shutil.copyfile(record / "blobs" / sha[:2] / sha, d / rel)
+            h.lay_out(record, call, d)
 
         reset()
         return reset
 
     o_dir = tmp_path / "freesurfer"
     code, fs_mib = _original_peak(
-        [program, *words], env, "freesurfer", fresh(o_dir), o_dir / "scripts", (), "freesurfer"
+        [program, *call.args], env, "freesurfer", fresh(o_dir), o_dir / call.cwd, (), "freesurfer"
     )
     assert code == 0
     for mode in ("reproduce", "fix"):
         r_dir = tmp_path / f"larmorx-{mode}"
         fresh(r_dir)
         cmd = [str(lx), "--upstream-defects", mode, "freesurfer", program]
-        code, mib = _peak([*cmd, *words], env, r_dir / "scripts")
+        code, mib = _peak([*cmd, *call.args], env, r_dir / call.cwd)
         assert code == 0
         print(f"{program} {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
         assert mib <= allowance(fs_mib), (
             f"{program} {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
         )
         if mode == "reproduce":
-            for out, sha in rec["outputs"].items():
-                got = hashlib.sha256((r_dir / out).read_bytes()).hexdigest()
-                assert got == sha, f"{program} {name} ({mode}): {out} differs"
+            for out, sha in call.recorded.items():
+                assert h.as_recorded(record, r_dir / out, sha), (
+                    f"{program} {name} ({mode}): {out} differs"
+                )

@@ -128,3 +128,8 @@ pub const LABELS: [u8; 32] = [
     0, 2, 3, 4, 5, 7, 8, 10, 11, 14, 15, 16, 17, 24, 28, 30, 31, 41, 42, 43, 46, 47, 49, 62, 72,
     77, 78, 79, 85, 251, 255, 1,
 ];
+
+/// Whether FreeSurfer's `ASegStatsLUT.txt` names label `l` of [`LABELS`] (all but 1).
+pub fn in_stats_table(l: u8) -> bool {
+    l != 1
+}

@@ -22,14 +22,16 @@ pub const MAX_INT: f64 = 100.0;
 /// `MAX_MASK_VOLUMES`: the most `-mask` volumes.
 pub const MAX_MASK_VOLUMES: usize = 50;
 
-/// A cell's `next`: nothing (`NULL`), another voxel's cell (its index in the table), or a basin
-/// (its index in [`MriVariables::basins`]).
+/// A cell's `next`: nothing (`NULL`), another voxel's cell (its index in the table), a basin
+/// (its index in [`MriVariables::basins`]) or an entry of `intbasin` (`intbasin + val`: the
+/// value `val`, as `PostAnalyze` and its border search store it).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Next {
     #[default]
     Null,
     Cell(u32),
     Basin(u32),
+    Value(u8),
 }
 
 /// `Cell`: the voxel's type and `next`.

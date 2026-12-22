@@ -14,6 +14,8 @@
 
 namespace unit {
 static uint64_t h;
+// after PostAnalyze the basins' records are freed: their links are hashed without their contents
+static bool shallow = false;
 static void start() { h = 1469598103934665603ULL; }
 static void bytes(const void *p, size_t n) {
   const unsigned char *b = (const unsigned char *)p;
@@ -122,7 +124,14 @@ static void dump(const char *stage, int ret, STRIP_PARMS *p, MRI_variables *v) {
               cell = true;
             }
           }
-          if (!cell) {
+          if (!cell && q >= (uintptr_t)&v->intbasin[0] && q < (uintptr_t)&v->intbasin[256]) {
+            val((uint8_t)3);
+            val((uint8_t)(q - (uintptr_t)&v->intbasin[0]));
+            cell = true;
+          }
+          if (!cell && shallow) {
+            val((uint8_t)2);
+          } else if (!cell) {
             BasinCell *b = (BasinCell *)c->next;
             val((uint8_t)2);
             val((uint8_t)b->depth);
@@ -160,8 +169,12 @@ static int ws_unit_hook(STRIP_PARMS *parms, MRI_variables *MRI_var) {
   fprintf(stdout, "\ndone.");
   unit::dump("analyze", 0, parms, MRI_var);
   fprintf(stdout, "\nPostAnalyze...");
-  unit::dump("end", 0, parms, MRI_var);
-  exit(0);
+  PostAnalyze(parms, MRI_var);
+  fprintf(stdout, "done.\n");
+  fflush(stdout);
+  unit::shallow = true;
+  unit::dump("post", 0, parms, MRI_var);
+  return 0;
 }
 
 int main(int argc, char *argv[]) { return ws_orig_main(argc, argv); }

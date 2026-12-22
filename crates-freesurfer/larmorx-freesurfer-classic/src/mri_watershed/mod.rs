@@ -9,6 +9,7 @@
 pub mod analyze;
 pub mod atlas;
 pub mod main;
+pub mod postanalyze;
 pub mod presort;
 pub mod strip;
 pub mod types;

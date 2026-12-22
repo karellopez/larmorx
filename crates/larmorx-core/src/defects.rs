@@ -3999,6 +3999,10 @@ defects! {
         "mri_watershed with more than 50 -mask options: FreeSurfer's error message is built with a number where it expects text and the program crashes (status 139); larmorx prints mri_watershed: too many mask volumes specified (max=50) and ends with status 1 by default; reproduce: the crash";
     FS_1656 = "FS-1656", "FreeSurfer", true,
         "mri_watershed with seed points (the atlas's, -brain_atlas, or -s): the main basin's size it prints after the watershed's analysis adds, for each seed, a number read from memory that is not a size (about 10^14, changing from run to run), and its later test for a main basin too small then never succeeds; larmorx counts the main basin's voxels by default (rule A), noted; reproduce: each seed adds the fixed stand-in 93824992251904";
+    FS_1657 = "FS-1657", "FreeSurfer", true,
+        "mri_watershed, when the main basin found by the watershed is under a fifth of the brain's estimated size (possible only without seed points): the search for a complementary basin reads each basin's own voxel wrongly, so it passes over those voxels, and a basin whose intensity depth is 1 or 2 makes FreeSurfer crash (status 139); larmorx looks at every voxel of the search box by default (rule A), noted; reproduce: FreeSurfer's reading and the crash";
+    FS_1658 = "FS-1658", "FreeSurfer", true,
+        "mri_watershed on a volume whose brain lies near an edge, or a volume wider than 256 voxels: the search for a complementary main basin, the border search of -wat (with coordinates kept in bytes) and its growth can reach voxels outside the volume, which FreeSurfer reads and writes (memory it does not own); larmorx passes over those voxels in both modes, noted";
 }
 
 /// The register entry with ID `id`.

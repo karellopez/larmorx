@@ -205,6 +205,12 @@ fn dump(
                     h.u8(1);
                     h.u64(u64::from(t));
                 }
+                Next::Value(x) => {
+                    h.u8(3);
+                    h.u8(x);
+                }
+                // after PostAnalyze FreeSurfer has freed the records: the link alone
+                Next::Basin(_) if stage == "post" => h.u8(2),
                 Next::Basin(b) => {
                     let b = &v.basins[b as usize];
                     h.u8(2);

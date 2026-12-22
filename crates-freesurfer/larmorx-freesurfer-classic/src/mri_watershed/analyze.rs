@@ -266,7 +266,7 @@ pub fn analyze(
                     v.main_basin_size = v.main_basin_size.wrapping_add(BASIN_ADDRESS);
                 }
             }
-            Next::Null => {}
+            Next::Null | Next::Value(_) => {}
         }
     }
     let src = v.mri_src.as_ref().expect("mri_src is set");

@@ -4,8 +4,8 @@
 //! The skull strip's driver (`mri_watershed/mri_watershed.cpp`): `MRIstripSkull` (1681-1928)
 //! and `Watershed` (1942-1975).
 //!
-//! State of the port (track G, relay 1): the steps up to `Analyze` (the global minimum, the
-//! seeds, the sorting and the basins); `PostAnalyze`, the template deformation and the surfaces end with FreeSurfer's context and
+//! State of the port (track G, relay 1): the watershed (`Watershed`, with `PostAnalyze`) and,
+//! with `-wat`, the whole skull strip (`Save`); the template deformation and the surfaces end with FreeSurfer's context and
 //! "is not ported yet" (`docs/freesurfer/queue.md` 3.6-03 to 3.6-06).
 
 use std::io::Write;
@@ -15,6 +15,7 @@ use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri};
 
 use super::analyze::{analyze, char_sorting};
+use super::postanalyze::{post_analyze, save};
 use super::atlas::mri_weight_atlas;
 use super::main::{Run, copy_new, error};
 use super::presort::{allocation, analyze_t1_volume, pre_char_sorting};
@@ -93,7 +94,10 @@ pub fn watershed_prelude(
     let _ = write!(r.out, "\ndone.");
     hook(r, "analyze", 0, parms, v, mri_orig);
     let _ = write!(r.out, "\nPostAnalyze...");
-    hook(r, "end", 0, parms, v, mri_orig);
+    post_analyze(g, r.out, r.err, parms, v)?;
+    let _ = writeln!(r.out, "done.");
+    let _ = r.out.flush();
+    hook(r, "post", 0, parms, v, mri_orig);
     Ok(0)
 }
 
@@ -112,16 +116,25 @@ pub fn mri_strip_skull(
     mri_with_skull: &Mri,
     parms: &mut StripParms,
 ) -> Result<Option<Mri>, Fatal> {
-    let Some(_stage) = strip_skull_prelude(g, r, mri_with_skull, parms)? else {
+    let Some(mut stage) = strip_skull_prelude(g, r, mri_with_skull, parms)? else {
         return Ok(None);
     };
+    let v = &mut stage.v;
+    if parms.template_deformation == 0 {
+        // the watershed alone: the input's copy masked by the basins
+        v.mri_src = Some(copy_new(g, r, mri_with_skull)?);
+        save(v);
+        v.basin = Vec::new();
+        v.basins = Vec::new();
+        return Ok(v.mri_src.take());
+    }
     let _ = r.out.flush();
     log::error_exit(
         g,
         r.err,
         ERROR_BADPARM,
-        "mri_watershed: the watershed's post-analysis (PostAnalyze) and the steps after it are \
-         not ported yet (larmorx)",
+        "mri_watershed: the template deformation (Template_Deformation) and the steps after it \
+         are not ported yet (larmorx)",
     )?;
     Ok(None)
 }

@@ -3987,6 +3987,16 @@ defects! {
         "mri_ca_register -W with several inputs: the atlas's most likely volume (its target) has one frame, and FreeSurfer writes the other inputs' means into frames it does not have (memory the program does not own; its runs crash with a segmentation fault); larmorx writes the first input's means only, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
+    FS_1650 = "FS-1650", "FreeSurfer", true,
+        "mri_watershed with a brain radius (estimated, or given with -r) too large for the volume's size: the white matter statistics are taken in a cube that starts outside the volume, and FreeSurfer reads outside it (memory it does not own); larmorx stops with an error by default and in reproduce (mri_watershed Error: the brain radius is too large for the volume's size (use -r), status 1), noted";
+    FS_1652 = "FS-1652", "FreeSurfer", true,
+        "mri_watershed -s with a seed beyond the volume's size (only negative coordinates are refused): FreeSurfer writes outside the volume (memory it does not own); larmorx stops with an error by default and in reproduce (mri_watershed Error: seed point outside the volume, status 1), noted";
+    FS_1653 = "FS-1653", "FreeSurfer", true,
+        "mri_watershed without -T1 on a volume whose white matter histogram puts the low end of its line fit below the histogram's first value: FreeSurfer reads the memory beside the histogram; larmorx takes those values as 0 in both modes, noted";
+    FS_1654 = "FS-1654", "FreeSurfer", true,
+        "mri_watershed with an option that takes values given last (or before too few arguments): FreeSurfer reads past its arguments and crashes (status 139); larmorx gives a clear error by default (mri_watershed: option <opt> needs <n> value(s), then the help, status 1); reproduce: the crash";
+    FS_1655 = "FS-1655", "FreeSurfer", true,
+        "mri_watershed with more than 50 -mask options: FreeSurfer's error message is built with a number where it expects text and the program crashes (status 139); larmorx prints mri_watershed: too many mask volumes specified (max=50) and ends with status 1 by default; reproduce: the crash";
 }
 
 /// The register entry with ID `id`.

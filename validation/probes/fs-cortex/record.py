@@ -42,6 +42,58 @@ REPLAY = re.compile(r"^\S+ (\w+) t(\d+) \(\w+\):\s+(.*?)\s+skipped: (\d+)", re.M
 #: Per program: the queue item, what the replica is made of, the recorded call, the forms run beside
 #: it, the golden cases, the memory test's calls, where FreeSurfer has threads.
 ABOUT = {
+    "mris_label2annot": {
+        "item": "3.5-21",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_label2annot/: the program) on "
+        "larmorx-freesurfer-surf (look: the surface read; the annotation writer) and "
+        "larmorx-freesurfer-io's labels and colour tables, the larmorx-freesurfer program",
+        "call": "`mris_label2annot --s <subject> --hemi <hemi> --ctab <table> --l <label> ... --a <atlas> "
+        "--maxstatwinner --noverbose`, six a run",
+        "forms": "the exvivo labels with the report and the count of labels, with the unknown value and one "
+        "area grown, and found through the table on every third",
+        "cases": "labels with values above and below 0 on the boundary of a ball of unit voxels (482 "
+        "vertices), overlapping, repeated, out of range; tables whose entry 0 has a colour or none, with "
+        "holes: every option, the failures",
+        "default": "",
+        "memory": "recon-all's first call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read has OpenMP loops",
+    },
+    "mri_surf2volseg": {
+        "item": "3.5-02",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_surf2volseg/: the program) on "
+        "larmorx-freesurfer-surf (look: the surface read; nearest: the closest vertices by small cells; the "
+        "table of vertices) and larmorx-freesurfer-io, the larmorx-freesurfer program",
+        "call": "`mri_surf2volseg --o <output> --i <segmentation> (--fix-presurf-with-ribbon <ribbon> | "
+        "--label-cortex | --label-wm) ...`, five a run",
+        "forms": "`--threads 1`, FreeSurfer's columns printed in their order; the three atlases' calls, one to "
+        "four minutes each, on two runs only; the ribbon's with the hypointensities as white matter and with "
+        "one hemisphere, the white matter's with 12 mm and 4 mm buckets and with one hemisphere on every "
+        "third",
+        "cases": "a segmentation of 32 by 20 by 20 voxels with every kind of label, a ribbon, two hemispheres "
+        "whose corners lie on quarters of a millimetre (ties, voxels along an axis), annotations with "
+        "vertices without a structure: recon-all's calls, every option, one voxel's lines, the failures",
+        "default": "",
+        "memory": "recon-all's first call (the ribbon's) on ds000005 sub-01's and ds004173 sub-603309's "
+        "classic runs",
+        "threads": "whose labelling and surface read have OpenMP loops",
+    },
+    "mri_cor2label": {
+        "item": "3.5-05",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_cor2label/: the program) on "
+        "larmorx-freesurfer-surf (look: the surface read; labels on a surface) and larmorx-freesurfer-io, the "
+        "larmorx-freesurfer program",
+        "call": "`mri_cor2label --i <mask> --l <label> --surf-path <white surface> --id 1 --thresh 0.5`, run "
+        "by `label-cortex`",
+        "forms": "the thickness with a threshold and as the label's values with a binary overlay, both "
+        "hemispheres, and a structure of the segmentation on every run; a label cleaned, grown and eroded "
+        "and a ring on every third",
+        "cases": "volumes of labels and of quarters (some below 0, one not a number) and overlays of the "
+        "boundary of a ball of unit voxels (a patch with holes and islands, a probability, an area): "
+        "label-cortex's call, every option, the failures",
+        "default": "",
+        "memory": "the thresholded thickness on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read has OpenMP loops",
+    },
     "mrisp_paint": {
         "item": "3.5-16",
         "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mrisp_paint/: the program) on "
@@ -123,8 +175,31 @@ ABOUT = {
         "forms": "the right hemisphere alone on every third",
         "cases": "a segmentation of 28 by 26 by 24 voxels of 2 mm and spheres of 5 to 25 mm made with "
         "exact arithmetic: the call, the hemispheres, the usage, the failures",
-        "default": "The default makes hypointensities of cortex voxels deep inside the surface (FS-1647: 240 "
-        "voxels of ds005003 sub-RS001, 1 of ds002422 sub-02; the difference is that of the two labels)",
+        "default": "The default makes hypointensities of cortex voxels deep inside the surface (FS-1647: "
+        "450 voxels of the output differ on ds005003 sub-RS001's classic runs, 225 on its v8 run, 5 on ds002422 "
+        "sub-02's classic runs; the difference is that of the two labels, 3 and 77)",
+        "right": [
+            "FreeSurfer leaves as cortex the voxels labelled cortex inside the white surface without a vertex "
+            "within 8 mm, though its own comment takes them for hypointensities (FS-1647, corrected by rule A: the "
+            "input makes sense and the result is wrong). Whether the corrected labels are the right ones, "
+            "measured with `validation/probes/fs-cortex/deep_cortex.py` on every recorded run (the intensity "
+            "in `norm.mgz`, white matter about 100):",
+            "- ds005003 sub-RS001 (a glioma), classic runs: 240 voxels are changed for this reason and 210 "
+            "beside them stay hypointensities (FreeSurfer makes a hypointensity next to cortex cortex again), 450 "
+            "in all, 6.1 to 10.6 mm from the closest vertex of the white surface. The ribbon says white "
+            "matter for all 450, so none can be cortex. Their median intensity is 80 (quartiles 75 to 83): "
+            "the head's white matter has 100 (93 to 104), its hypointensities 82 (75 to 86), its cortex 73.",
+            "- The same head's v8 run: 95 changed, 225 in all, median 82 (77 to 86); white matter 99 (94 "
+            "to 104), hypointensities 76 (72 to 81).",
+            "- ds002422 sub-02, classic runs: 1 changed, 5 in all, median 67 (66 to 79); white matter 99, "
+            "hypointensities 75.",
+            "- The other recorded runs: none.",
+            "So the corrected label, dark white matter, is the right one of the program's labels: the voxels "
+            "are inside the white matter and three quarters of them are darker than three quarters of it. In "
+            "FreeSurfer's final `aseg.mgz` the next steps make these voxels plain white matter (2); with the "
+            "correction they stay white matter hypointensities (77), 5 % more of them in the glioma's classic "
+            "run (8,279 to 8,729 voxels after this step).",
+        ],
         "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
         "threads": "whose surface read and metric properties have OpenMP loops (the relabelling none)",
     },
@@ -174,7 +249,7 @@ def speed(result: dict) -> list:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("program", choices=sorted(ABOUT))
-    ap.add_argument("--replays", type=Path, required=True)
+    ap.add_argument("--replays", type=Path, help="none for a program only a script runs")
     ap.add_argument("--real", type=Path, required=True)
     ap.add_argument("--golden-log", type=Path, required=True)
     ap.add_argument("--extra", type=Path, required=True)
@@ -188,7 +263,8 @@ def main(argv: list[str] | None = None) -> int:
     program, about, stamp = a.program, ABOUT[a.program], commit()
     name = "freesurfer-" + program.replace("_", "-")
     replays = []
-    for mode, threads, counts, skipped in REPLAY.findall(a.replays.read_text(encoding="utf-8")):
+    replay_text = a.replays.read_text(encoding="utf-8") if a.replays else ""
+    for mode, threads, counts, skipped in REPLAY.findall(replay_text):
         n = {v: int(k) for k, v in re.findall(r"(\d+) \): (\w+);", counts)}
         replays.append({"mode": mode, "threads": int(threads), **{k.lower(): v for k, v in n.items()},
                         "skipped": int(skipped)})  # fmt: skip
@@ -258,6 +334,9 @@ def main(argv: list[str] | None = None) -> int:
         "freesurfer-replay`), the files compared with the recorded ones:",
         "",
     ]
+    if not replays:
+        # (recon-all runs it inside a script: no step of its own)
+        lines[lines.index("## The recorded steps, replayed") :] = []
     for r in replays:
         differ = f", {r['differs']} differing" if r.get("differs") else ""
         lines.append(
@@ -266,8 +345,13 @@ def main(argv: list[str] | None = None) -> int:
         )
     if any(r.get("differs") for r in replays):
         lines += ["", f"{about['default']}: the size below."]
+    if about.get("right"):
+        lines += ["", "## Whether the correction is right", ""]
+        for x in about["right"]:
+            lines += [x, ""] if not x.startswith("- ") else [x]
+        lines.pop() if not lines[-1] else None
     lines += [
-        "",
+        *([""] if lines[-1] else []),
         "## The recorded calls, official against the port",
         "",
         f"The recorded call on every recorded run (and {about['forms']}) on the files as the step read "
@@ -287,7 +371,9 @@ def main(argv: list[str] | None = None) -> int:
         + (f", its largest difference {real['default_largest_difference']}" if largest else "")
         + ";",
         f"- the official files equal the run's own for **{real['recorded_same_as_run']} of "
-        f"{real['recorded_with_file']}** recorded calls.",
+        f"{real['recorded_with_file']}** recorded calls."
+        if real["recorded_with_file"]
+        else "- no recorded step runs it alone: there is no file of the runs to compare with.",
         "",
         "## Golden cases",
         "",

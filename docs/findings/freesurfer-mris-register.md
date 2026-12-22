@@ -132,7 +132,7 @@ The record: `docs/validation/freesurfer-mris-register.md`.
   and four recorded hemispheres, every byte the same (relay 78); 20 more spheres and the four hemispheres again after the sampler of section 5.
 - **recon-all's call**: the 24 recorded hemispheres of both streams reproduced bit for bit with the same messages (`replay.py`, one thread
   against recordings made at four). FreeSurfer's own recordings at one and four threads hold the same surfaces on all six heads.
-- **Options**: 108 calls on a subject of 162 vertices against the official program (`prog.py --extra`): 104 the same (status, messages,
+- **Options**: 115 calls on a subject of 162 vertices against the official program (`prog.py --extra`): 111 the same (status, messages,
   files); the four others are FreeSurfer's crashes (long-range distances, FS-1760, three; `-vsmooth`'s end, FS-1761, after the same
   surface). `-w`: five calls, every file the same.
 - **Speed** on ds000228's left hemisphere, FreeSurfer and the port one after the other in one box (one round each, other work on

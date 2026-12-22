@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         "library, and its recon-all runs' recorded calls (oracles/freesurfer-8.2.0/runs/)",
         "calls": calls,
         "one_thread_recordings_the_same": one_thread,
-        "pieces": pieces.strip().splitlines()[-1] if pieces.strip() else "",
+        "pieces": next((x for x in pieces.splitlines() if x.startswith("PIECES ")), ""),
         "golden_sha256": {"reproduce": a.golden, "fix": a.golden_fix, "official": official},
         "golden_cases": golden,
         "extra_cases": extra,

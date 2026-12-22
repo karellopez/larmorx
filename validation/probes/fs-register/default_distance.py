@@ -52,6 +52,11 @@ ATLAS = "average/{h}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
 CLASSES = "average/{h}.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs"
 # the functions of `Libm` recon-all's call reaches
 FUNCTIONS = ("atan2f", "sinf", "cosf", "sin", "exp")
+NAMES = {
+    "fix": "the default",
+    "one": "one vertex moved by a last bit",
+    "percent": "1 % of the vertices moved by a last bit",
+}
 
 
 def moved(src: Path, dst: Path, seed: int, percent: float | None) -> None:
@@ -173,12 +178,18 @@ def table(rows: list[dict]) -> str:
         if rs:
             m = [r["mean"] for r in rs]
             s = [100 * r["labels"] / r["vertices"] for r in rs]
-            out.append(f"{k}: {len(rs)} results, mean distance median {statistics.median(m):.3g}, largest "
+            out.append(f"- {NAMES[k]}: {len(rs)} results, mean distance median {statistics.median(m):.3g}, largest "
                        f"{max(m):.3g} mm; labels median {statistics.median(s):.2f}, largest {max(s):.2f} %")  # fmt: skip
     libm = [r for r in rows if r["what"].startswith("libm-")]
     if libm:
         names = sorted({r["what"][5:] for r in libm})
-        out += ["", "| Head | | " + " | ".join(names) + " |", "|---|---|" + "---|" * len(names)]
+        out += [
+            "",
+            "FreeSurfer's result with ONE C library function correctly rounded: the mean distance, mm "
+            "(0: no vertex moved):",
+            "",
+        ]
+        out += ["| Head | | " + " | ".join(names) + " |", "|---|---|" + "---|" * len(names)]
         for key in sorted({(r["run"], r["hemi"]) for r in libm}):
             cells = []
             for n in names:

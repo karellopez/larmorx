@@ -12,7 +12,7 @@ topup's and applytopup's, fslmaths' and fslstats' (``FLIRT_CASES``, ``FAST_CASES
 fslmaths' and fslstats' since 2026-11-03); prelude's replica (``PRELUDE_CASES``, 2026-11-06) and clean-room original
 (``ORIGINAL_PRELUDE_CASES``, 2026-11-06); tedana's t2smap against the ``larmorx-gpl`` replica
 (``T2SMAP_CASES``, 2026-11-08) and its clean-room original (``T2SMAP_ORIGINAL_CALLS``,
-2026-11-11); FreeSurfer's ``mri_normalize`` against the ``larmorx-freesurfer`` replica
+2026-11-11); FreeSurfer's ``talairach_avi`` against its clean room (2026-12-22); FreeSurfer's ``mri_normalize`` against the ``larmorx-freesurfer`` replica
 (``MRI_NORMALIZE_CASES``, 2026-11-19), ``mri_binarize`` (``MRI_BINARIZE_CASES``, 2026-11-21),
 ``mri_convert`` (``MRI_CONVERT_CASES``, 2026-11-21), ``mri_segstats`` (``MRI_SEGSTATS_CASES``,
 2026-11-22), ``mri_info`` (``MRI_INFO_CASES``, 2026-11-22), ``mris_calc`` (``MRIS_CALC_CASES``,
@@ -1956,6 +1956,45 @@ def test_t2smap_original_needs_no_more_memory_than_tedana(tmp_path, call, extra)
         assert mib <= limit, f"{call} ({mode}, {threads}): {mib:.0f} MiB > {limit:.0f} MiB"
         if written:
             assert _t2smap_files(d / "out") == written, (mode, threads)
+
+
+@pytest.mark.parametrize("head", ["ds000005-sub-01"])
+def test_talairach_avi_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, head):
+    """FreeSurfer's ``talairach_avi`` as recon-all calls it (a head of 256³ voxels, 1 mm), against its
+    clean room through the Python entry point, one thread and eight (2026-12-22)."""
+    talairach = pytest.importorskip("larmorx_validation.parity.freesurfer_talairach")
+    if why := talairach.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    probe = talairach._tool("candidate").probe
+    call = ["talairach_avi", "--i", "orig_nu.mgz", "--xfm", "transforms/talairach.auto.xfm"]
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir()
+            shutil.copyfile(probe.subject_mri(head) / "orig_nu.mgz", d / "orig_nu.mgz")
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    official = str(probe.fs_home() / "bin" / call[0])
+    code, fs_mib = _original_peak([official, *call[1:]], probe.official_env(1, o_dir), "freesurfer",
+                                  fresh(o_dir), o_dir, probe.VOLATILE, "freesurfer")  # fmt: skip
+    assert code == 0
+    for threads in ("1", "8"):
+        reset = fresh(l_dir)
+        env = {**os.environ, "FREESURFER_HOME": str(probe.fs_home())}
+        cmd = [sys.executable, "-m", "larmorx", "--n-threads", threads, "freesurfer", *call]
+        code, mib, entry, _ = larmorx_peak(cmd, env, l_dir, fs_mib, reset)
+        assert code == 0
+        print(f"talairach_avi ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib, entry), (
+            f"talairach_avi ({threads} threads): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} "
+            f"MiB, the entry point {entry:.1f} MiB"
+        )
 
 
 # --- fMRIPrep's confound estimation ----------------------------------------------------------------

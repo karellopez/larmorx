@@ -13,6 +13,7 @@
 //! [`crate::somevertices::possibly_add_edges_and_faces`] and takes the faces it made back at the
 //! end.
 
+use larmorx_core::cfmt;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse::{add, mul, sub};
@@ -58,10 +59,74 @@ pub const USE_OVERLAP: i32 = 1;
 /// The crossing tests' run-long state: the environment switches read at the first test
 /// (`FREESURFER_intersectDefectEdges_old`, `_new`, `_stats`) and whether the `GreatArcSet`'s
 /// large-defect remark was printed.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct IntersectStatics {
     pub env: Option<(bool, bool, bool)>,
     pub curiosity_shown: bool,
+    /// The statistics' counters (`FREESURFER_intersectDefectEdges_stats`, or both ways): the tests
+    /// counted and the next one shown (`stats_count`, `stats_limit`), the one-by-one way's edges
+    /// tried, and the arc set's: sets made, revised and reused, vertices and arcs added, arcs in
+    /// the set at its last making (`stats_numberOfGreatArcs`), their sum over the tests
+    /// (`stats_possible`) and the arcs tried until the first crossing.
+    pub stats: [i64; 2],
+    pub old_tried: i64,
+    pub made: i64,
+    pub revised: i64,
+    pub reused: i64,
+    pub added_vertexs: i64,
+    pub added_arcs: i64,
+    pub number_of_great_arcs: i64,
+    pub possible: i64,
+    pub tried: i64,
+}
+
+impl Default for IntersectStatics {
+    fn default() -> Self {
+        IntersectStatics {
+            env: None,
+            curiosity_shown: false,
+            stats: [0, 1],
+            old_tried: 0,
+            made: 0,
+            revised: 0,
+            reused: 0,
+            added_vertexs: 0,
+            added_arcs: 0,
+            number_of_great_arcs: 0,
+            possible: 0,
+            tried: 0,
+        }
+    }
+}
+
+impl IntersectStatics {
+    /// The next test shown: `stats_limit` doubled below 20,000, else 20,000 more.
+    fn bump(&mut self) {
+        let l = &mut self.stats[1];
+        if *l < 20000 {
+            *l *= 2;
+        } else {
+            *l += 20000;
+        }
+    }
+}
+
+/// `(float)a / (float)b` as the official build divides (`divss`: 0 / 0 is the negative default
+/// NaN), widened for `%g`.
+fn fdiv(a: i64, b: i64) -> f64 {
+    let (x, y) = (a as f32, b as f32);
+    if x == 0.0 && y == 0.0 {
+        // the default NaN, negative (`-nan`), widened as `cvtss2sd` widens it
+        return f64::from_bits(0xfff8_0000_0000_0000);
+    }
+    f64::from(x / y)
+}
+
+fn defect_cpp() -> String {
+    format!(
+        "{}/utils/mrisurf_defect.cpp",
+        larmorx_freesurfer_core::diag::BUILD_ROOT
+    )
 }
 
 /// `IntersectDefectEdgesContext`: the arcs entered so far (vertex, neighbour place), the arc
@@ -133,8 +198,15 @@ fn is_hit(mris: &Mris, vno: i32, defect: &Defect, e: &Edge, n: i32) -> bool {
 /// `intersectDefectEdges`' test of one edge after another: for each defect and convex-hull vertex
 /// (on the corrected surface; one with no place there, or an end of `e`, skipped) and each of its
 /// neighbours in turn (an end of `e` skipped; with the defect's optimal mapping one whose
-/// `fixedval` is 0 too), the first edge `e` crosses (`edgesIntersect`).
-fn old_way(mris: &Mris, defect: &Defect, e: &Edge, vertex_trans: &[i32]) -> Option<(i32, i32)> {
+/// `fixedval` is 0 too), the first edge `e` crosses (`edgesIntersect`); the edges tried counted in
+/// `tried` (`stats_tried`).
+fn old_way_counted(
+    mris: &Mris,
+    defect: &Defect,
+    e: &Edge,
+    vertex_trans: &[i32],
+    tried: &mut i64,
+) -> Option<(i32, i32)> {
     for vno in defect_and_hull(defect, vertex_trans) {
         if vno == e.vno1 || vno == e.vno2 || vno < 0 {
             continue;
@@ -148,6 +220,7 @@ fn old_way(mris: &Mris, defect: &Defect, e: &Edge, vertex_trans: &[i32]) -> Opti
             if defect.optimal_mapping != 0 && mris.vertex(v2 as usize).fixedval == 0 {
                 continue;
             }
+            *tried += 1;
             let edge2 = Edge {
                 vno1: vno,
                 vno2: v2,
@@ -163,9 +236,10 @@ fn old_way(mris: &Mris, defect: &Defect, e: &Edge, vertex_trans: &[i32]) -> Opti
 
 /// `intersectDefectEdges(mris, defect, e, NULL, vertex_trans, NULL, NULL)` (no context: the
 /// greedy retessellation): the environment read at the first test as with a context, then always
-/// the edges one by one ([`old_way`]); whether `e` crosses one. The statistics' switch
-/// (`FREESURFER_intersectDefectEdges_stats`) is not ported yet.
+/// the edges one by one ([`old_way_counted`]), with the statistics' lines when asked; whether `e` crosses
+/// one.
 pub fn intersect_defect_edges_old(
+    g: &mut Globals,
     io: &mut Io,
     st: &mut IntersectStatics,
     mris: &Mris,
@@ -173,23 +247,7 @@ pub fn intersect_defect_edges_old(
     e: &Edge,
     vertex_trans: &[i32],
 ) -> Result<bool, Fatal> {
-    let (_, _, stats) = *st.env.get_or_insert_with(|| {
-        (
-            io.env.get("FREESURFER_intersectDefectEdges_old").is_some(),
-            io.env.get("FREESURFER_intersectDefectEdges_new").is_some(),
-            io.env
-                .get("FREESURFER_intersectDefectEdges_stats")
-                .is_some(),
-        )
-    });
-    if stats {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: FREESURFER_intersectDefectEdges_stats is not ported yet"
-        );
-        return Err(Fatal::Exit(1));
-    }
-    Ok(old_way(mris, defect, e, vertex_trans).is_some())
+    Ok(intersect(g, io, st, mris, defect, e, None, vertex_trans)?.is_some())
 }
 
 /// `intersectDefectEdges(mris, defect, e, ctx, vertex_trans, &v1, &v2)`: the edge of a defect or
@@ -197,8 +255,11 @@ pub fn intersect_defect_edges_old(
 /// `FREESURFER_intersectDefectEdges_old` alone the edges are tested one by one (each vertex's in
 /// order, the first crossing returned); otherwise the context's `GreatArcSet` (made at the first
 /// test, given the arcs of new neighbour places after each added edge) proposes the edges that
-/// may cross and the first that does is returned. Both ways together and the statistics' switch
-/// are not ported yet.
+/// may cross and the first that does is returned. With both (`_old` and `_new`) the one-by-one
+/// answer is checked against the arc set's (FS-1577 when they disagree); with
+/// `FREESURFER_intersectDefectEdges_stats` (or both ways) every test is counted and at the 1st,
+/// 2nd, 4th, ... (then every 20,000th) the counts are printed on standard error, each line
+/// starting with FreeSurfer's source file and line.
 #[allow(clippy::too_many_arguments)]
 pub fn intersect_defect_edges(
     g: &mut Globals,
@@ -210,6 +271,35 @@ pub fn intersect_defect_edges(
     ctx: &mut IdeContext,
     vertex_trans: &[i32],
 ) -> Result<Option<(i32, i32)>, Fatal> {
+    intersect(g, io, st, mris, defect, e, Some(ctx), vertex_trans)
+}
+
+/// FS-1577: the two ways disagree (both asked): FreeSurfer's message, then its deliberate crash
+/// (`*(int*)(-1) = 0`, status 139) with `reproduce`; by default the one-by-one way's answer.
+fn disagree(g: &mut Globals, io: &mut Io, line: &str) -> Result<(), Fatal> {
+    let _ = writeln!(io.err, "{line}");
+    g.notices.add(
+        &larmorx_core::defects::FS_1577,
+        "intersectDefectEdges: the two ways disagree; FreeSurfer crashes on purpose",
+    );
+    if g.notices.reproduce() {
+        return Err(Fatal::Exit(139));
+    }
+    Ok(())
+}
+
+/// The body of [`intersect_defect_edges`] and [`intersect_defect_edges_old`] (`ctx` `None`).
+#[allow(clippy::too_many_arguments)]
+fn intersect(
+    g: &mut Globals,
+    io: &mut Io,
+    st: &mut IntersectStatics,
+    mris: &Mris,
+    defect: &Defect,
+    e: &Edge,
+    ctx: Option<&mut IdeContext>,
+    vertex_trans: &[i32],
+) -> Result<Option<(i32, i32)>, Fatal> {
     let (old, new, stats) = *st.env.get_or_insert_with(|| {
         (
             io.env.get("FREESURFER_intersectDefectEdges_old").is_some(),
@@ -219,26 +309,62 @@ pub fn intersect_defect_edges(
                 .is_some(),
         )
     });
-    let do_old = old;
-    let do_new = new || !old;
-    if stats || (do_old && do_new) {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: FREESURFER_intersectDefectEdges_stats, and _old with _new, are not ported yet"
-        );
-        return Err(Fatal::Exit(1));
+    let mut do_old = old;
+    let mut do_new = new || !old;
+    if ctx.is_none() {
+        do_new = false;
+        do_old = true;
     }
+    let mut show = stats || (do_old && do_new);
+    if show {
+        st.stats[0] += 1;
+        if st.stats[0] < st.stats[1] {
+            show = false;
+        } else {
+            st.bump();
+        }
+    }
+    let file = defect_cpp();
+    let mut result = None;
+    let mut first_hit = (-1, -1);
     if do_old {
-        return Ok(old_way(mris, defect, e, vertex_trans));
+        result = old_way_counted(mris, defect, e, vertex_trans, &mut st.old_tried);
+        if let Some((a, b)) = result {
+            first_hit = (a.min(b), a.max(b));
+            if st.stats[0] == 48 {
+                let _ = writeln!(
+                    io.err,
+                    "{file}:14303 stats_count:{} old found edge vno:{} .. vno:{}",
+                    st.stats[0], first_hit.0, first_hit.1
+                );
+            }
+        }
+        if show {
+            st.bump();
+            let _ = writeln!(
+                io.err,
+                "{file}:14317 avg_tried:{}, stats_count:{}",
+                cfmt::g(fdiv(st.old_tried, st.stats[0]), 6),
+                st.stats[0]
+            );
+        }
     }
+    let Some(ctx) = ctx.filter(|_| do_new) else {
+        return Ok(result);
+    };
     let nv = usize::try_from(mris.nvertices).unwrap_or(0);
     if ctx.highest_seen.len() < nv {
+        st.added_vertexs += (nv - ctx.highest_seen.len()) as i64;
         ctx.highest_seen.resize(nv, 0);
     }
-    if ctx.gas.is_none() || ctx.obsoleted {
+    if ctx.gas.is_some() && !ctx.obsoleted {
+        st.reused += 1;
+    } else {
         if !ctx.obsoleted {
+            st.made += 1;
             ctx.gas = Some(GreatArcSet::default());
         } else {
+            st.revised += 1;
             ctx.obsoleted = false;
         }
         if ctx.gas.is_none() {
@@ -255,11 +381,13 @@ pub fn intersect_defect_edges(
             ctx.gas = Some(GreatArcSet::default());
         }
         let gas = ctx.gas.as_mut().expect("the arc set");
+        st.number_of_great_arcs = 0;
         for vno in defect_and_hull(defect, vertex_trans) {
             if vno < 0 {
                 continue;
             }
             let vnum = i32::from(mris.topology(vno as usize).vnum);
+            st.number_of_great_arcs += i64::from(vnum);
             let seen = ctx.highest_seen[vno as usize];
             for n in seen.max(0)..vnum {
                 let index = ctx.entries.len() as i32;
@@ -267,6 +395,9 @@ pub fn intersect_defect_edges(
                 gas.insert(index, vno, nbr(mris, vno, n as usize));
             }
             if seen < vnum {
+                if seen != 0 {
+                    st.added_arcs += i64::from(vnum - seen);
+                }
                 ctx.highest_seen[vno as usize] = vnum;
             }
         }
@@ -279,11 +410,28 @@ pub fn intersect_defect_edges(
     // FS-1574: the callback reads the entry's neighbour (`vt->v[n]`) after its test, for every
     // entry; a vertex `removeVertex` emptied (`-variable 1`) has no list (a null pointer)
     let mut emptied: Option<(i32, i32)> = None;
+    // the calls until the first crossing (`tried`) and, with both ways, an arc of the first
+    // crossing the one-by-one way found that is now found not to cross
+    let mut tried = 0i64;
+    let mut first_miss = false;
     let mut hit = |key: i32| {
         let (vno, n) = entries[key as usize];
+        tried += 1;
         let h = is_hit(mris, vno, defect, e, n);
-        if emptied.is_none() && mris.topology(vno as usize).v.is_none() {
-            emptied = Some((vno, n));
+        match mris.topology(vno as usize).v.as_deref() {
+            None => {
+                if emptied.is_none() {
+                    emptied = Some((vno, n));
+                }
+            }
+            Some(list) => {
+                if let Some(&w) = list.get(n as usize)
+                    && (vno.min(w), vno.max(w)) == first_hit
+                    && !h
+                {
+                    first_miss = true;
+                }
+            }
         }
         h
     };
@@ -309,10 +457,64 @@ pub fn intersect_defect_edges(
             return Err(Fatal::Exit(139));
         }
     }
-    Ok(found.map(|key| {
-        let (vno, n) = ctx.entries[key as usize];
-        (vno, nbr(mris, vno, n as usize))
-    }))
+    if first_miss {
+        disagree(
+            g,
+            io,
+            "callback passed the is_old_firstHit, now it is not hitting",
+        )?;
+    }
+    st.possible += st.number_of_great_arcs;
+    st.tried += tried;
+    match found {
+        Some(key) => {
+            if do_old && result.is_none() {
+                disagree(
+                    g,
+                    io,
+                    &format!(
+                        "{file}:14564 old stats_count:{} didn't find, new did",
+                        st.stats[0]
+                    ),
+                )?;
+            } else {
+                let (vno, n) = ctx.entries[key as usize];
+                result = Some((vno, nbr(mris, vno, n as usize)));
+            }
+        }
+        None => {
+            if do_old && result.is_some() {
+                disagree(
+                    g,
+                    io,
+                    &format!(
+                        "{file}:14574 stats_count:{} old found vno0:{} vno1:{}, new did not during ",
+                        st.stats[0], first_hit.0, first_hit.1
+                    ),
+                )?;
+            }
+        }
+    }
+    if show {
+        st.bump();
+        let revised = st.revised;
+        let _ = writeln!(
+            io.err,
+            "{file}:14594 made:{} revised:{} reused:{} addedVertexs:{}, addedArcs:{} movedArcs:{} movedArcs/revision:{}  unmovedArcs/revision:{}  avg_possible:{}  avg_tried:{}  stats_count:{}",
+            st.made,
+            st.revised,
+            st.reused,
+            cfmt::g(f64::from(st.added_vertexs as f32), 6),
+            cfmt::g(f64::from(st.added_arcs as f32), 6),
+            cfmt::g(0.0, 6),
+            cfmt::g(fdiv(0, revised), 6),
+            cfmt::g(fdiv(0, revised), 6),
+            cfmt::g(fdiv(st.possible, st.stats[0]), 6),
+            cfmt::g(fdiv(st.tried, st.stats[0]), 6),
+            st.stats[0]
+        );
+    }
+    Ok(result)
 }
 
 /// `intersectDefectConvexHullEdges(mris, defect, e, ...)`: as the one-by-one test of

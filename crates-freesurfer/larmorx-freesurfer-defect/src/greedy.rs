@@ -54,7 +54,7 @@ pub fn retessellate_defect(
         if used != 0 && used != USED_IN_ORIGINAL_TESSELLATION {
             continue;
         }
-        if intersect_defect_edges_old(io, ist, mris_corrected, defect, e, vertex_trans)? {
+        if intersect_defect_edges_old(g, io, ist, mris_corrected, defect, e, vertex_trans)? {
             continue;
         }
         add_edge(g, sg, io, mris_corrected, e.vno1 as usize, e.vno2 as usize);

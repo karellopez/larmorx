@@ -18,6 +18,11 @@ inputs of ``fs_fix_topology_golden`` (``-sdir .``, one defect), each run by the 
   number 1, so its patch is the table's order alone (``tessellatePatch``).
 - ``debug-patch-n``: ``FS_DEBUG_PATCH=0`` and ``FS_DEBUG_PATCH_N=2``: the search of defect 0 stops
   after its second best patch.
+- ``stats``, ``stats-greedy``: ``FREESURFER_intersectDefectEdges_stats`` (the crossing tests' counts
+  printed at the 1st, 2nd, 4th, ... test) with the genetic search and with the greedy one (no context:
+  the one-by-one test).
+- ``old``, ``both-ways``: ``FREESURFER_intersectDefectEdges_old`` alone, and with ``_new`` (both
+  tests run and checked against each other, with their counts).
 
 No case sets a diagnostic level.
 
@@ -48,6 +53,15 @@ CASES = [
     ("random-env", {"USE_RANDOM_TOPOLOGY_CORRECTION": "1"}, [*BASE, "-noadd", *TAIL], NEVER),
     ("debug-patch", {"FS_DEBUG_PATCH": "1"}, [*BASE, *GA, *TAIL], ""),
     ("debug-patch-n", {"FS_DEBUG_PATCH": "0", "FS_DEBUG_PATCH_N": "2"}, [*BASE, *GA, *TAIL], ""),
+    ("stats", {"FREESURFER_intersectDefectEdges_stats": "1"}, [*BASE, *GA, *TAIL], ""),
+    ("stats-greedy", {"FREESURFER_intersectDefectEdges_stats": "1"}, [*BASE, "-noadd", *TAIL], ""),
+    ("old", {"FREESURFER_intersectDefectEdges_old": "1"}, [*BASE, *GA, *TAIL], ""),
+    (
+        "both-ways",
+        {"FREESURFER_intersectDefectEdges_old": "1", "FREESURFER_intersectDefectEdges_new": "1"},
+        [*BASE, *GA, *TAIL],
+        "",
+    ),
 ]
 
 

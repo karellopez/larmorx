@@ -17,6 +17,7 @@ pub mod dvs;
 pub mod fitness;
 pub mod greatarc;
 pub mod greedy;
+pub mod mapping;
 pub mod optimal;
 pub mod patch;
 pub mod random;

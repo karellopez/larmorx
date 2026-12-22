@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! `mris_fix_topology -save <folder> <defect>` and `-movie` on every platform: the files of
-//! every patch the genetic and random searches save (`save_cases`) on the inputs of
+//! `mris_fix_topology -save <folder> <defect>`, `-movie` and `-mappings` on every platform: the
+//! files of every patch the genetic and random searches save, and the search `-mappings` makes
+//! before it ends (FS-1579) (`save_cases`), on the inputs of
 //! `mris_fix_topology_golden/common.rs` (a sphere with a handle), the SHA-256 of the exit status,
 //! standard output (its times masked), standard error (larmorx's notices left out) and outputs'
 //! digests, against the value FreeSurfer 8.2.0's official program gives on the same inputs
@@ -16,13 +17,18 @@ use larmorx_core::defects::UpstreamDefects;
 
 /// Recorded 2026-12-22 by `prog.py --golden --save` from the official program on Linux x64 (the
 /// port's `reproduce` gave the same, `--compare`).
-const OFFICIAL_SHA256: &str = "c30cc308d2295122095e342725aacdf75b8fbde1a3f6576912a68a371fc7cce7";
+const OFFICIAL_SHA256: &str = "879f433a9d6536c5a42287893262cfd053536400cf8ad483b2ce4435e7d60c54";
 /// The cases the default is checked on: the failed writes (their messages as the default gives
-/// them); on the others the default's files and streams are `reproduce`'s (the notices aside:
+/// them) and `-mappings`'s error; on the others the default's files and streams are `reproduce`'s (the notices aside:
 /// `save_cases.py`'s fix case), and each case is a whole search (a debug build's seconds).
-const FIX_CASES: std::ops::Range<usize> = 1..2;
+const FIX_CASES: [usize; 2] = [1, 3];
 /// The port's default on Linux x64, on `FIX_CASES`.
-const FIX_SHA256: &str = "3d7e1d10070bdd4a90f277c18211256a940db039a96416309f82d2ee9c1af802";
+const FIX_SHA256: &str = "3981f81de76f68608e8aff8fc0421093096872a985de3d3ca9a706614b78c006";
+
+fn fix_cases() -> Vec<common::Case> {
+    let cases = common::save_cases();
+    FIX_CASES.iter().map(|&k| cases[k].clone()).collect()
+}
 
 #[test]
 fn reproduce_gives_the_official_outputs() {
@@ -42,12 +48,7 @@ fn reproduce_gives_the_official_outputs() {
 fn fix_gives_the_recorded_outputs() {
     let dir = tempfile::tempdir().expect("a folder");
     assert_eq!(
-        common::digest_of(
-            &common::save_cases()[FIX_CASES],
-            dir.path(),
-            UpstreamDefects::Fix,
-            None
-        ),
+        common::digest_of(&fix_cases(), dir.path(), UpstreamDefects::Fix, None),
         FIX_SHA256
     );
 }
@@ -65,6 +66,6 @@ fn print_digests() {
     );
     println!(
         "fix {}",
-        common::digest_of(&cases[FIX_CASES], dir.path(), UpstreamDefects::Fix, None)
+        common::digest_of(&fix_cases(), dir.path(), UpstreamDefects::Fix, None)
     );
 }

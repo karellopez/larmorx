@@ -34,6 +34,7 @@ const Q: i32 = 4;
 pub const ENV: [(&str, &str); 2] = [("OMP_NUM_THREADS", "1"), ("USER", "golden")];
 
 /// One case: its arguments and the files it may write.
+#[derive(Clone)]
 pub struct Case {
     pub args: Vec<String>,
     pub outputs: Vec<String>,
@@ -156,7 +157,8 @@ const SAVE_RANDOM: &str = "gray_0.mgh rh.defect_0_best_0 rh.defect_0_best_0_0 rh
 /// patches' three surfaces at each selection, best patch, generation, crossover and frame, the edge
 /// clusters' annotation, the white and gray volumes, the eliminated vertices and fitnesses); the
 /// same into a folder that does not exist (every write fails with its message; the program goes
-/// on); the random search (`-noadd -random 3`) saving its best patches.
+/// on); the random search (`-noadd -random 3`) saving its best patches; the random search with
+/// `-mappings 1` (FS-1579: FreeSurfer's first search, then status 139).
 pub fn save_cases() -> Vec<Case> {
     let call = |extra: &[&'static str]| -> Vec<&'static str> {
         let mut v = vec![
@@ -197,6 +199,7 @@ pub fn save_cases() -> Vec<Case> {
             &call(&["-noadd", "-random", "3", "-save", "golden/surf", "-1"]),
             &[],
         ),
+        c(&call(&["-noadd", "-random", "3", "-mappings", "1"]), &OUTS),
     ];
     cases[0].outputs = with_files(SAVE_GA);
     cases[2].outputs = with_files(SAVE_RANDOM);

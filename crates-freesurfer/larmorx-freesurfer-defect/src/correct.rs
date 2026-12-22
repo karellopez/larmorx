@@ -128,8 +128,8 @@ pub fn corrected_euler(mc: &Mris) -> [i32; 4] {
 
 /// The retessellation of every defect in turn (`MRIScorrectTopology`, lines 8433-8755): with
 /// `correct_defect` only that defect; its distributions ([`defect_distributions`]); its
-/// retessellation ([`crate::search::tessellate_defect`]; `-mappings`' optimal mapping is not
-/// ported yet); outside the greedy search `After retessellation of defect <i> (v0=<vno>), euler
+/// retessellation ([`crate::search::tessellate_defect`]; with `-mappings`, outside the greedy search,
+/// [`crate::mapping`]: an error by default, FreeSurfer's first search and crash with `reproduce`); outside the greedy search `After retessellation of defect <i> (v0=<vno>), euler
 /// #=<x> (<v>,<e>,<f>) : difference with theory (<t>) = <t - x> ` on standard error, the theory
 /// being `3 + <defect number> - <defects>`; after the defect `correct_defect` names, `TERMINATING
 /// PROGRAM AFTER CORRECTED DEFECT` (`ErrorExit`, `ERROR_BADPARM`).
@@ -156,12 +156,12 @@ pub fn retessellate_defects(
             diag_break();
         }
         defect_distributions(g, dir, mris, st, i);
-        if parms.search_mode != GREEDY_SEARCH && parms.optimal_mapping != 0 {
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the optimal mapping of the defects (-mappings) is not ported yet"
-            );
-            return Err(Fatal::Exit(1));
+        // -mappings (FS-1579): the first search on the statuses taken again, then the crash
+        let mapping = parms.search_mode != GREEDY_SEARCH && parms.optimal_mapping != 0;
+        if mapping {
+            crate::mapping::refuse(g, io)?;
+            parms.check_surface_intersection = 1;
+            crate::mapping::first_mapping(g, io, mris, &mut st.dl.defects[i], parms.keep);
         }
         {
             let State {
@@ -200,6 +200,15 @@ pub fn retessellate_defects(
                 parms,
                 n_threads,
             )?;
+        }
+        if mapping {
+            return Err(crate::mapping::after_first_search(
+                io,
+                &st.corrected.mris,
+                &st.dl.defects[i],
+                i,
+                ndefects,
+            ));
         }
         let mut nums = [0i32; 4];
         if parms.search_mode != GREEDY_SEARCH {

@@ -46,7 +46,15 @@ from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: 
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 PROGRAM = "mris_fix_topology"
-POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
+# what the program prints of the clock and of its own memory (the golden test masks them too)
+VOLATILE = (
+    r"(?<=topology fixing took )[0-9.]+(?= minutes)",
+    r"(?m)(?<=^FSRUNTIME@ )(.*?)[0-9.]+(?= hours)",
+    r"(?m)(?<=^#VMPC# mris_fix_topology VmPeak ) *[0-9]+",
+)
+POLICY = oracle_cache.Policy(
+    threads=1, family="freesurfer", formats="freesurfer", volatile=VOLATILE
+)
 MANIFEST = REPO / "crates-freesurfer" / "Cargo.toml"
 EXAMPLE = (REPO / "crates-freesurfer" / "target" / "release" / "examples"
            / "fs_fix_topology_golden")  # fmt: skip

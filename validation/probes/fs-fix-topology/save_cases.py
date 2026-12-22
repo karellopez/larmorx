@@ -53,6 +53,14 @@ CASES: list[tuple[str, str]] = [
     ("reproduce", f"{SHORT} -movie"),
     ("fix", f"{SHORT} -save golden/surf -1 -movie"),
     ("reproduce", f"{SHORT} -save golden/surf -1 -movie -smooth 3"),
+    # -mappings (FS-1579): FreeSurfer's first search, then its segmentation fault
+    ("reproduce", f"{SHORT} -mappings 1"),
+    ("reproduce", f"{SHORT} -mappings 1 -keep 1"),
+    ("reproduce", f"{SHORT} -mappings 2 -verbose -save golden/surf -1"),
+    ("reproduce", "-ga -mappings 1"),
+    ("reproduce", "-noadd -random 3 -mappings 1"),
+    ("reproduce", "-noadd -mappings 1"),
+    ("fix", "-noadd -mappings 1"),
 ]
 
 

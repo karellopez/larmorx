@@ -51,7 +51,8 @@ two classic recordings, one with intersections no smoothing removes, one thread)
 (``MRIS_EULER_NUMBER_CASES``, 2026-12-20: recon-all's call on two classic recordings and ``-p`` on
 one, one thread), ``mris_remesh`` (``MRIS_REMESH_CASES``, 2026-12-20: recon-all's call on two
 classic recordings, one thread), ``mris_fix_topology`` (``MRIS_FIX_TOPOLOGY_CASES``, 2026-12-21:
-recon-all's call on ds000005's right hemisphere, one thread).
+recon-all's call on ds000005's right hemisphere, one thread), ``mris_register``
+(2026-12-22: recon-all's call on ds000005's left hemisphere with one step a round, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -6257,3 +6258,85 @@ def test_mri_watershed_replica_needs_no_more_memory_than_freesurfer(tmp_path, na
                 name="out.mgz",
             )
             assert c.same, f"mri_watershed {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: What ``mris_register`` prints of the clock and of its own memory.
+MRIS_REGISTER_VOLATILE = (
+    r"(?<=registration took )[0-9.]+(?= hours)",
+    r"(?m)(?<=^FSRUNTIME@ )(.*?)[0-9.]+(?= hours)",
+    r"(?m)(?<=^#VMPC# mris_register VmPeak ) *[0-9]+",
+    r"(?<=negative triangles  VmPeak )[0-9]+",
+    r"(?<=elapsed since starting=)[0-9.]+(?= min)",
+    r"(?<=MRISrigidBodyAlignGlobal\(\) done ) *[0-9.]+(?= min)",
+)
+
+
+def test_mris_register_replica_needs_no_more_memory_than_freesurfer(tmp_path):
+    """``mris_register`` (queue items 3.5-13 and 3.5-14, track C's relay 78): recon-all's call on
+    ds000005's left hemisphere with 16 averages and one step a round (every map, both surfaces, the
+    rigid search and the first 16,384 averages; the whole call takes some ten minutes), one thread."""
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_register" if ws else None
+    run = "ds000005-sub-01-classic"
+    surf = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects" / "sub-01" / "surf"
+        if ws
+        else None
+    )
+    if exe is None or not exe.is_file() or not (surf / "lh.sphere").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    atlas = exe.parent.parent / "average" / "lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
+    words = ["-curv", "-a", "16", "-n", "1", f"{surf}/lh.sphere", str(atlas), "lh.sphere.reg"]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir()
+
+        reset()
+        return reset
+
+    out = words[-1]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_register", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        MRIS_REGISTER_VOLATILE,
+        "freesurfer",
+    )
+    assert code == 0
+    # (the default mode took 208.7 MiB beside these 207.8 and FreeSurfer's 232.7, 2026-12-22: the
+    # same work, not repeated here for its minutes)
+    r_dir = tmp_path / "larmorx-reproduce"
+    fresh(r_dir)
+    cmd = [str(lx), "--upstream-defects", "reproduce", "freesurfer", "mris_register", *words]
+    code, mib = _peak(cmd, env, r_dir)
+    assert code == 0
+    print(f"mris_register (reproduce): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib), (
+        f"mris_register: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+    )
+    c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
+    assert c.same, f"mris_register: {c.verdict} {c.detail}"

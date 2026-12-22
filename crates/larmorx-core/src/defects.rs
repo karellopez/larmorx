@@ -3947,6 +3947,28 @@ defects! {
         "mris_fix_topology -mappings with a genetic or random search: after the first search of the first defect FreeSurfer always ends with a segmentation fault (status 139), and with that fault removed its mappings leave a hole in the surface; larmorx ends with a clear error before that search, reproduce: FreeSurfer's messages up to there and status 139, noted";
     FS_1580 = "FS-1580", "FreeSurfer", true,
         "mris_fix_topology -ga with the diagnostic bit 0x1000000 writes a snapshot of each defect's first patch and then leaves some of the original edges marked as in use, so the next patch does without them: asking for a diagnostic file can change the corrected surface; larmorx puts the edges back by default (reproduce: FreeSurfer's), noted";
+    FS_1581 = "FS-1581", "FreeSurfer", true,
+        "mris_register -sigma: the widths given on the command line are used for the first blur only; after the first epoch FreeSurfer puts its own list back (4, 2, 1 and 0.5), so every other width given is ignored; larmorx uses the widths given throughout by default (reproduce: FreeSurfer's list after the first epoch), noted";
+    FS_1582 = "FS-1582", "FreeSurfer", true,
+        "a blur of a map on the sphere (mris_register) keeps its weights while the map's size and the kernel's length stay the same, whatever the width: a width whose kernel has the length of the one before (such as 2 and 2.05) is blurred with the other width's weights; larmorx makes the weights for each width by default (reproduce: the weights kept), noted";
+    FS_1583 = "FS-1583", "FreeSurfer", true,
+        "mris_register's rigid search never ends when the largest angle is at most as many times the smallest as the number of angles (such as -min_degrees 8 with -max_degrees 64 and 8 angles): its step across the grid is 0; larmorx takes a step of 1 there, in both modes, noted";
+    FS_1584 = "FS-1584", "FreeSurfer", true,
+        "mris_register with an option missing its value at the end of the arguments reads a NULL argument and crashes (status 139); larmorx names the option, prints the help and ends with status 1 by default (reproduce: status 139)";
+    FS_1585 = "FS-1585", "FreeSurfer", true,
+        "mris_register copies some names (the output's last part, -C's file, -infname's surface) into 1,024-byte buffers that the official build checks: a longer name aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: the abort)";
+    FS_1586 = "FS-1586", "FreeSurfer", true,
+        "mris_register -nonmax suppresses nothing: after finding the curvature's local maxima and minima it stores the curvature again, as its map on the sphere gives it, so the option only smooths the curvature a little; kept in both modes (what the suppression would do to a registration is not measured), noted";
+    FS_1587 = "FS-1587", "FreeSurfer", true,
+        "mris_register -vnum with 200 rings or more writes past its list of 200 rings (memory the program does not own); larmorx ends with an error, in both modes, named";
+    FS_1588 = "FS-1588", "FreeSurfer", true,
+        "mris_register -annot with an annotation that has no colour table looks for the medial wall with entries never set, so the vertices it leaves out depend on memory; larmorx ends with an error, in both modes, named";
+    FS_1589 = "FS-1589", "FreeSurfer", true,
+        "mris_register -keep-label with a label that holds a vertex the surface does not have prints an error and then crashes (status 139); larmorx ends with the message and status 1 by default (reproduce: status 139)";
+    FS_1590 = "FS-1590", "FreeSurfer", true,
+        "mris_register -inflated (or -infname) with a number of averages other than 256, 1,024, 4,096, ... (such as -a 512) never ends: its rounds take a quarter of the averages each time and wait for exactly 256; larmorx ends after the last round with at least 256 averages (or the first), in both modes, noted";
+    FS_1760 = "FS-1760", "FreeSurfer", true,
+        "mris_register with long-range distances (-vnum above 3 rings, or -multi_scale) keeps each vertex's current distances in a list too short for the neighbours it sampled: they are written over other vertices' distances and over the memory between them. On a small surface it crashes (status 134 or 139), on a whole hemisphere it ends with a result that depends on where its memory lies; larmorx gives every neighbour its place, in both modes, noted";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

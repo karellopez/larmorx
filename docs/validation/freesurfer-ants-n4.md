@@ -1,69 +1,81 @@
-# Validation: FreeSurfer's `AntsN4BiasFieldCorrectionFs` (replica)
+# Parity: FreeSurfer AntsN4BiasFieldCorrectionFs: the clean room
 
-Status `experimental`. Generated 2026-12-06 on Linux x86_64 from commit `ac1f354bebbc` with `validation/probes/fs-ants/record.py` (queue item 3.2-18: the whole program).
+**All cases agree.** 16 cases on the `standard` tier: 16 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
-## Random cases against the official program
+- **Validated:** larmorx freesurfer AntsN4BiasFieldCorrectionFs (the clean room, crates/larmorx-fs-volumes)
+- **Reference:** FreeSurfer 8.2.0's AntsN4BiasFieldCorrectionFs (ITK 4.13.2 inside) on one thread, run beside larmorx in a folder made for the case
+- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-ants-n4 --tier standard`
+- **Original programs:** 1639 runs: 18 from the oracle cache, 1621 run (1621 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-`validation/probes/fs-ants/prog.py`: small volumes of every type with random options; exit status, both streams and every file, byte for byte (`fix-libm`: the default's correctly rounded C library functions, GLIBC-07):
+**Compared:** 381 chosen lines (every option, kind of volume and mask, and the failures), seeded volumes with seeded options, and recon-all's call on the six recorded heads, with bytes and with floats: exit status, both streams and every file written.
 
-- seed 1: 219 cases; 103 identical, 114 fix-explained, 2 fix-libm; `fix`'s notices {'FS-01': 17, 'FS-841': 11, 'FS-1330': 95, 'FS-1328': 6, 'FS-1335': 32, 'ANTS-38': 6, 'FS-1329': 4}.
-- seed 7: 146 cases; 70 identical, 74 fix-explained, 2 fix-libm; `fix`'s notices {'FS-1330': 57, 'FS-1335': 28, 'FS-01': 14, 'FS-841': 8, 'FS-1329': 7, 'ANTS-38': 2, 'FS-1328': 6}.
+**On the heads**, `reproduce` gives every byte of FreeSurfer's one-thread output, with bytes and with floats, on one and on four threads. The default, whose logarithms and exponentials are correctly rounded, is nearer to it than FreeSurfer's own program is on four threads (of 16,777,216 voxels: how many differ; the largest difference; the mean one):
 
-## The recorded heads
+| Head | larmorx's default, bytes | larmorx's default, floats | FreeSurfer on 4 threads, floats |
+|---|---|---|---|
+| ds000005-sub-01 | 103; 1; 6.1e-06 | 9,729,078; 0.000122; 6.2e-06 | 9,729,078; 0.00241; 0.00016 |
+| ds000228-sub-pixar008 | 115; 1; 6.9e-06 | 4,226,385; 0.000122; 5.5e-06 | 4,204,011; 0.000824; 1.6e-05 |
+| ds002422-sub-02 | 0; 0; 0 | 0; 0; 0 | 8,197,265; 0.0009; 6.3e-05 |
+| ds004173-sub-603309 | 0; 0; 0 | 0; 0; 0 | 8,582,297; 0.00201; 0.00012 |
+| ds005003-sub-RS001 | 0; 0; 0 | 0; 0; 0 | 8,831,017; 0.000519; 2e-05 |
+| ds005454-sub-16 | 0; 0; 0 | 0; 0; 0 | 5,407,270; 0.000504; 2.4e-05 |
 
-`validation/probes/fs-ants/real.py direct` (one thread both sides; three runs side by side, FreeSurfer's times from its fresh runs of the same calls the same day, the record's own being served by the oracle-output cache; the quiet timings are under the thread counts below):
+**Time** of recon-all's call on a recorded head (`-i orig.mgz -o out.mgz --dtype uchar`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 62: a first estimate unless it is near 0):
 
-- ds000005-sub-01, n4-uchar: `reproduce` identical in every byte; `fix` different in the last bits only (the correctly rounded C library functions, GLIBC-07) (named: FS-1335); 14.0 s against FreeSurfer's 109.8 s; peak 151.3 MiB against 506.8.
-- ds000005-sub-01, n4-float: `reproduce` identical in every byte; `fix` different in the last bits only (the correctly rounded C library functions, GLIBC-07) (named: FS-1335); 14.6 s against FreeSurfer's 110.6 s; peak 151.9 MiB against 555.3.
-- ds000228-sub-pixar008, n4-uchar: `reproduce` identical in every byte; `fix` different in the last bits only (the correctly rounded C library functions, GLIBC-07) (named: FS-1335); 13.5 s against FreeSurfer's 109.2 s; peak 160.8 MiB against 506.8.
-- ds000228-sub-pixar008, n4-float: `reproduce` identical in every byte; `fix` different in the last bits only (the correctly rounded C library functions, GLIBC-07) (named: FS-1335); 14.0 s against FreeSurfer's 110.1 s; peak 152.7 MiB against 554.6.
-- ds002422-sub-02, n4-uchar: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 13.8 s against FreeSurfer's 109.5 s; peak 153.3 MiB against 507.4.
-- ds002422-sub-02, n4-float: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 14.6 s against FreeSurfer's 110.8 s; peak 152.6 MiB against 554.6.
-- ds004173-sub-603309, n4-uchar: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 13.8 s against FreeSurfer's 109.8 s; peak 151.7 MiB against 506.2.
-- ds004173-sub-603309, n4-float: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 14.5 s against FreeSurfer's 111.2 s; peak 158.1 MiB against 553.4.
-- ds005003-sub-RS001, n4-uchar: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 13.9 s against FreeSurfer's 109.8 s; peak 152.0 MiB against 505.8.
-- ds005003-sub-RS001, n4-float: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 14.8 s against FreeSurfer's 112.1 s; peak 157.7 MiB against 553.0.
-- ds005454-sub-16, n4-uchar: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 13.5 s against FreeSurfer's 110.6 s; peak 152.8 MiB against 492.9.
-- ds005454-sub-16, n4-float: `reproduce` identical in every byte; `fix` identical (named: FS-1335); 14.1 s against FreeSurfer's 113.7 s; peak 153.3 MiB against 540.8.
+| Threads | FreeSurfer | larmorx | FreeSurfer, processor | larmorx, processor |
+|---|---|---|---|---|
+| 1 | 180.0 | 4.1 | 144.3 | 3.4 |
+| 4 | 89.1 | 4.3 | 149.2 | 3.5 |
+| 8 | 71.3 | 5.7 | 150.4 | 4.0 |
 
-## The recorded steps
+## Thresholds
 
-`validation/probes/fs-ants/real.py replay` (the replay tool; FreeSurfer's `mri_nu_correct.mni` with the port standing in for `AntsN4BiasFieldCorrectionFs`):
+| Quantity | Requirement |
+|---|---|
+| exit status, both streams (ITK's messages at an abort too), the files written | identical with `reproduce` |
+| the default | the same, or the spec's answer with the defect named, or the C library's last bits: in a head at most 1 (bytes) or 0.05 (floats) |
 
-- `reproduce`: 18 steps; 18 'reproduced; a log differs'.
-- `fix`: 18 steps; 6 'differs', 12 'reproduced; a log differs'.
+## Results by category
 
-## Thread counts and speed
+| Category | Cases | Pass | Both reject | Expected divergence | Fail |
+|---|---|---|---|---|---|
+| lines | 8 | 8 | 0 | 0 | 0 |
+| random | 2 | 2 | 0 | 0 | 0 |
+| recorded | 6 | 6 | 0 | 0 | 0 |
 
-`validation/probes/fs-ants/threads.py` on ds000005-sub-01 (fresh runs, one at a time; the same thread count on both sides):
+## Environment
 
-- official, 1 thread: 107.29 s, peak 542.2 MiB, output `d3023caa34d1eea7`.
-- port, 1 thread: 14.16 s, peak 152.4 MiB, output `d3023caa34d1eea7`.
-- official, 4 threads: 35.34 s, peak 538.3 MiB, output `2a1f59f81d8566cf`.
-- official, 4 threads (again): 35.4 s, peak 539.1 MiB, output `2a1f59f81d8566cf`.
-- port, 4 threads: 5.65 s, peak 158.0 MiB, output `d3023caa34d1eea7`.
-- official, 8 threads: 23.29 s, peak 539.5 MiB, output `d3e946ba49521bab`.
-- official, 8 threads (again): 23.29 s, peak 539.5 MiB, output `d3e946ba49521bab`.
-- port, 8 threads: 4.16 s, peak 157.3 MiB, output `d3023caa34d1eea7`.
-- n4-port-1-0.mgz against n4-official-1-0.mgz: 0 of 16777216 voxels differ, largest 0.
-- n4-official-4-0.mgz against n4-official-1-0.mgz: 9729078 of 16777216 voxels differ, largest 0.00241089.
-- n4-official-4-1.mgz against n4-official-1-0.mgz: 9729078 of 16777216 voxels differ, largest 0.00241089.
-- n4-port-4-0.mgz against n4-official-1-0.mgz: 0 of 16777216 voxels differ, largest 0.
-- n4-official-8-0.mgz against n4-official-1-0.mgz: 9729078 of 16777216 voxels differ, largest 0.00308228.
-- n4-official-8-1.mgz against n4-official-1-0.mgz: 9729078 of 16777216 voxels differ, largest 0.00308228.
-- n4-port-8-0.mgz against n4-official-1-0.mgz: 0 of 16777216 voxels differ, largest 0.
+| Component | Version |
+|---|---|
+| larmorx | 0.1.0rc1 (ba9f7d514a21) |
+| larmorx-testdata | 52e371aab0ac |
+| Python | 3.12.16 |
+| Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
+| CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
+| numpy | 2.3.5 |
 
-## Golden cases
+## Notes
 
-`crates-freesurfer/larmorx-freesurfer-volumes/tests/ants_golden.rs` (19 cases of both programs, 32^3 inputs made with integer arithmetic): `reproduce` `53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439` (the official programs' value, `prog.py --golden`), `fix` `4b41a11b49a92c739707abefbffdb5d9621a06d060c2e36036f4d1fa3f186653`.
+The clean room was written from `specs/AntsN4BiasFieldCorrectionFs.md` and runs of FreeSurfer's program, around larmorx's own N4 filter (a port of ITK 5.4.5's). With `reproduce` its output is that of FreeSurfer's ITK 4.13.2 byte for byte on every volume here: the two versions of ITK compute the same.
 
-## Memory
+## All cases
 
-`tests/parity/test_memory_peak.py` (one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
-
-- AntsN4BiasFieldCorrectionFs nu_correct (reproduce): larmorx 153.5 MiB, FreeSurfer 495.1
-- AntsN4BiasFieldCorrectionFs nu_correct (fix): larmorx 154.1 MiB, FreeSurfer 495.1
-
-## Defects
-
-`docs/findings/freesurfer-ants-n4.md`, `freesurfer-ants-denoise.md`; the specs `specs/AntsN4BiasFieldCorrectionFs.md`.
+| Case | Status | Checks passed | What it tests |
+|---|---|---|---|
+| `messages` | pass | 2/2 | the command line: the help, versions, missing and wrong words |
+| `volumes` | pass | 2/2 | every kind of volume, the three types of output |
+| `masks` | pass | 2/2 | every kind of mask, on the volume's grid and others |
+| `levels` | pass | 2/2 | the shrink factor and the iterations |
+| `zeros` | pass | 2/2 | the zeros replaced by noise |
+| `rescale` | pass | 2/2 | the scaling by a segment's mean |
+| `files` | pass | 2/2 | what cannot be read or written, and in place |
+| `threads` | pass | 2/2 | several threads asked for (FreeSurfer runs on one: its output changes with them) |
+| `random-smoke` | pass | 2/2 | 40 lines drawn with volumes made for them |
+| `random-standard` | pass | 2/2 | 1200 lines drawn with volumes made for them |
+| `head-ds000005-sub-01-classic` | pass | 9/9 | recon-all's call on a recorded head |
+| `head-ds000228-sub-pixar008-classic` | pass | 9/9 | recon-all's call on a recorded head |
+| `head-ds002422-sub-02-classic` | pass | 9/9 | recon-all's call on a recorded head |
+| `head-ds004173-sub-603309-classic` | pass | 9/9 | recon-all's call on a recorded head |
+| `head-ds005003-sub-RS001-classic` | pass | 9/9 | recon-all's call on a recorded head |
+| `head-ds005454-sub-16-classic` | pass | 9/9 | recon-all's call on a recorded head |

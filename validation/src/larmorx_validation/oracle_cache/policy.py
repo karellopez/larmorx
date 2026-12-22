@@ -416,10 +416,12 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: first run), ``mris_remesh`` from relay 71 of track C (its probe's first runs, keyed without it,
 #: run again under the new keys), ``mris_fix_topology`` from relay 72 of track C (no cached run yet:
 #: its probe runs FreeSurfer's functions directly), ``mris_topo_fixer`` from relay 74 of track D (its
-#: probe's first runs, keyed without it, run again under the new keys), ``mri_watershed`` from
+#: probe's first runs, keyed without it, run again under the new keys), ``mris_autodet_gwstats``,
+#: ``mris_curvature``, ``mris_jacobian`` and ``mrisp_paint`` from relay 1 of track F (likewise), ``mri_watershed`` from
 #: relay 1 of track G (no cached run yet: its first probe runs FreeSurfer's functions directly),
 #: ``talairach_afd``, ``mri_matrix_multiply``, ``fs_temp_dir``, ``avi2talxfm`` and
-#: ``extract_talairach_avi_QA.awk`` from relay 2 of track G (from their probe's first runs).
+#: ``extract_talairach_avi_QA.awk`` from relay 2 of track G and ``mris_ca_label`` from its relay 3 (from their
+#: probes' first runs).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -460,18 +462,22 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_tessellate",
     "mri_vol2vol",
     "mri_watershed",
+    "mris_autodet_gwstats",
     "mris_ca_label",
     "mris_calc",
+    "mris_curvature",
     "mris_defects_pointset",
     "mris_euler_number",
     "mris_extract_main_component",
     "mris_fix_topology",
     "mris_inflate",
+    "mris_jacobian",
     "mris_remesh",
     "mris_remove_intersection",
     "mris_smooth",
     "mris_sphere",
     "mris_topo_fixer",
+    "mrisp_paint",
     "seg2cc",
     "talairach_afd",
 )

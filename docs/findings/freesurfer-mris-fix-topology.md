@@ -10,7 +10,7 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 -threads 1 -mgz -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -ga -seed 1234
 <subj> <hemi>` (with `-diagonly` when `FixDiagOnly` is set).
 
-## 1. Where the port stands (relay 72)
+## 1. Where the port stands (complete since relay 77)
 
 - Ported and checked: the options (all of `get_option`), `print_parameters`, `main` to the call of
   `MRIScorrectTopology`; in `MRIScorrectTopology`: the centred sphere, `MRISmarkAmbiguousVertices`,
@@ -63,9 +63,12 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - Relay 76 also: `intersectDefectEdges`' statistics (`FREESURFER_intersectDefectEdges_stats`: its function statics,
   `__FILE__` the build path and `__LINE__` the token's line, 14303, 14317, 14564, 14574, 14594 as the object code
   passes them; `(float)0 / (float)0` prints `-nan`) and both ways together (`_old` with `_new`: FS-1577).
-- Not yet (each ends with `... is not ported yet`, status 1): `-mappings` (`mrisFindOptimalDefectMapping`),
-  `-save`/`-movie` (`savePatch`, the segmentation's, the eliminated vertices', the defect volumes' and the orientation
-  files), the `Gdiag & 0x1000000` snapshots.
+- Relay 77 (fs.defect NEW `save`, `mapping`): `-save` and `-movie` (`savePatch` with `EXTRACT_SMALL_SURFACE` 0,
+  `saveSegmentation`, the defect volumes, the eliminated vertices' and fitness curvatures, the end's orientation files),
+  the genetic search's snapshot (`Gdiag & 0x1000000`, 12645-12671: `mrisRetessellateDefect` with an order and the
+  edge table) and `-mappings` up to FreeSurfer's crash (`defectIdentifyDefectiveVertices`; section 7). Nothing of the
+  program is left out but code no input reaches: what follows that crash (8539-8692, 10537-10802, 10977-11122) and what
+  the build compiles out (`ADD_EXTRA_VERTICES` and `FIND_ENCLOSING_LOOP` 0).
 
 ## 2. The checks (relay 72)
 
@@ -257,6 +260,17 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   and ends with status 139 (the dumps not reproduced: a D13 gap). Not met on the cases run (the two ways agree on the
   golden sphere's whole search).
 
+- FS-1578 (relay 77): `savePatch` and its callers build the names with `sprintf` into `char fname[500]`. Class a; the whole
+  name kept in both modes, noted.
+- FS-1579 (relay 77): `-mappings`: section 7. Class a (a null pointer); rule B: a clear error by default.
+- FS-1580 (relay 77): the snapshot's block resets the edges by hand and forgets `USED_IN_BOTH_TESSELLATION`
+  (`mrisRetessellateDefect` sets it on the original edges it adds again; the reset after every patch, 7497 and
+  5131, puts it back to `USED_IN_ORIGINAL_TESSELLATION`). The next patch then skips those edges (`used && used !=
+  USED_IN_ORIGINAL_TESSELLATION`). Class c; put back by default. Seen in the port only (the golden sphere, 12 edges:
+  with `reproduce` the next patch leaves vertex 97 without edges, two `tangent vector of length zero` lines more; the
+  final surface the same): an official program never runs with a diagnostic bit here, its licence check would print the
+  licence file.
+
 ## 5. Threads
 
 `mrisTessellateDefect_wkr`'s edge loop is `if_ROMP(serial)`: serial at any thread count. The search's head, the
@@ -340,3 +354,40 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
   (recon-all's rh call on ds000005 classic, alternating, 3 rounds, medians, under load 15 to 20 beside four other
   agents' relays and the clean room's `mri_ca_register` speed run): FreeSurfer 127.7 / 71.9 / 66.4 s, the port 64.7 /
   56.5 / 51.6 s at 1 / 4 / 8 threads.
+
+## 7. The saved files, the mappings and the snapshot (relay 77)
+
+- **`-save`, `-movie`** (`validation/probes/fs-fix-topology/save_cases.py`): 27 cases of the official program and the
+  port on the golden inputs, every file either side writes compared: 27 the same (up to 285 files in one run: recon-all's
+  whole search with `-movie`). `savePatch` retessellates the patch again, but `retessellateDefect` sets only the lists and
+  counts of the patch's `TP`: the fitness terms of its last scoring stay and `printDefectStatistics` prints them later,
+  so the port keeps them across the saving. With a folder that does not exist every writer reports its failure and the
+  search goes on unchanged. `-save` changes neither the corrected surface nor the defect files on these cases.
+- **The orientation files** need orientation changes, which none of the 36 recorded steps has. The probe turns one
+  face away from the defect inside out in the three input surfaces: `orientation_changes`, `orientation_changes2`,
+  `new_sphere` and `borders` are then the official program's (genetic and random searches); the greedy search writes
+  none, because `mrisOrientRetessellatedSurface` has just turned the face back.
+- **`-mappings` never works in FreeSurfer 8.2.0.** The official build ends with a segmentation fault (status 139) on every
+  input tried, with the genetic and the random search. gdb on the official binary puts it in
+  `mrisFindOptimalDefectMapping`'s copy of the first border vertex: `v_dst->dist[m] = v_src->dist[m]` (10977) with
+  `v_dst->dist` NULL, because the temporary surface's vertices never get distance lists. It is the first of three mistakes:
+  1. the null distance lists (and `dist_orig`), which nothing reads afterwards;
+  2. `v_dstt = &mris_src->vertices_topology[vno_dst]` (10893): the temporary surface's neighbour and face lists are
+     written over the first vertices of the **source** surface;
+  3. the planar mapping lays the defect's border on a circle in the order of `defect->edges`, which only
+     `mrisSimplyConnectedDefect` makes, and that is compiled out (`FIND_ENCLOSING_LOOP` 0): there are no edges, every
+     vertex maps to one point (`0, 0`) and all but one are discarded as degenerate.
+  `build_mappings.sh` builds the program from the same source with 1 and 2 corrected (`oracles/freesurfer-8.2.0-probes/
+  fs-fix-topology/mris_fix_topology_mappings`; without `-mappings` it gives the official result on the golden call): it
+  ends normally but leaves a hole, Euler number 1 for 2, on each search tried (short and whole genetic, `-keep 1`,
+  random), where the program without `-mappings` closes the surface. Correcting 3 would mean segmenting every defect
+  differently (the enclosing loop adds vertices to it). So there is no result to correct to: larmorx's default ends with a
+  clear error before the first search, and `reproduce` gives FreeSurfer's first search and status 139 (five cases of
+  `save_cases.py` and two recorded steps, ds000005 classic lh and ds000228 classic rh, `greedy.py --ga --args "-mappings
+  1"`: exit status, streams and files the same).
+- **The validation record** made again for the whole program (from clean 6857267c, the program built at 05fdcf5b): the 36
+  recorded steps reproduced, messages 36 of 36, the default mode 24 of 36 the same surface; the default search on the same
+  36 steps' inputs the same in both modes; memory 429.2 / 428.5 MiB against FreeSurfer's 697.5; speed (rh, ds000005 classic,
+  alternating, 3 rounds, medians, load 20 to 27 beside the other relays): FreeSurfer 121.4 / 69.0 / 68.8 s, the port
+  68.6 / 57.5 / 60.8 s at 1 / 4 / 8 threads. The port gains nothing from 4 to 8 threads: only the volume term's
+  distances run on threads (section 5), the crossing tests of the retessellation do not.

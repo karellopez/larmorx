@@ -463,7 +463,11 @@ the original's one-thread result and the recorded calls. A test fails when the t
 original's own output changes with its thread count, the replica keeps the one-thread answer and the difference is a
 finding with numbers (D13). Every speed figure, for replicas and clean rooms alike, compares the same thread count on
 both sides (1 against 1; where the original has threads also 4 against 4 and 8 against 8), timed in turns on a quiet
-machine, and names the thread counts.
+machine, and names the thread counts. **Two steps** (the user, 2026-12-22: "Make sure speed measurements are done when
+machine is not overloaded. You can still do them when machine is busy just to have a first grasp and move on"): a timing
+beside other jobs is a **first estimate**, called that wherever it is written, with the load; the work moves on with it.
+The figure that stays in a record, on the site or in a claim is measured again on a quiet machine (nothing else running)
+with the same command, which the notes keep.
 
 **Speed is part of "done"** (the user, 2026-12-10): a new replica is complete when it is at least as fast as the
 original at 1, 4 and 8 threads on its recorded calls, or when the gap's cause is measured and its fix is the track's

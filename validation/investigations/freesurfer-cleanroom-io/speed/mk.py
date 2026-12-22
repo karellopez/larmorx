@@ -8,8 +8,10 @@ entries read on a C stream and b6 on a compressed file (CTABreadFromBinary), b7 
 the labels of a 64 x 64 x 64 morph read (read_gcamorph_labels); part 3: b10 a C-order `.npy` array
 of 64 x 64 x 64 floats read (npy2mri, its reordering included) and b11 a Fortran-order one of
 big-endian floats (the byte swaps), b12 20,000 gradient rows written (DTIwriteBVectors), b13 20,000
-gradient rows moved to the voxels' space (DTIbvecChangeSpace). Seeded; written as the batch files
-b<i>.txt."""
+gradient rows moved to the voxels' space (DTIbvecChangeSpace); part 4: b14 the DICOM probe
+(IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000 elements; part 5: b15
+MatFileWrite of a 512 x 512 float array, b16 MatlabRead2 of 16 MiB of doubles; part 6: b17 mghRead
+of a compressed volume of 256 x 256 x 256 bytes and b18 of a plain one of 160 x 160 x 160 floats. Seeded; written as the batch files b<i>.txt."""
 
 import random
 import struct
@@ -78,6 +80,54 @@ def main() -> None:
         for v in (0.375, -1.25, 2, 0.5, 0.125, -0.75, 1, 1, -1.5)
     )
     (out / "b13.txt").write_text(f"@120 bcs 1 2 {cos} {m}\n")
+    # part 4: the DICOM probe (IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000
+    # elements, which CTN reads whole at each open
+    dcm = dicom_file(30_000)
+    case = "F" + b"w/i".hex() + f":{len(dcm)}+0:" + dcm.hex()
+    (out / "b14.txt").write_text(f"@120 dcm dsm {xs(b'w/i')} {case}\n")
+    # part 5: MatFileWrite of a 512 x 512 float array (a version 4 file of 2 MiB of doubles)
+    fl = " ".join(f"{struct.unpack('<I', struct.pack('<f', r.uniform(-1e3, 1e3)))[0]:08x}"
+                  for _ in range(512 * 512))  # fmt: skip
+    (out / "b15.txt").write_text(f"@120 mfw {xs(b'm')} 512 512 {fl} {xs(b'o.mat')}\n")
+    # part 5: MatlabRead2 of a version 4 file of 2,048 x 1,024 doubles (16 MiB)
+    head = struct.pack("<5i", 0, 2048, 1024, 0, 2) + b"m\0"
+    dbl = b"".join(struct.pack("<1024d", *(r.uniform(-1e3, 1e3) for _ in range(1024)))
+                   for _ in range(2048))  # fmt: skip
+    (out / "b16.txt").write_text(f"@120 mlr 2 {xs(head + dbl)}\n")
+    # part 6: mghRead of a 256 x 256 x 256 volume of bytes, compressed (b17), and of a plain
+    # 160 x 160 x 160 one of floats (b18)
+    quiet = bytes((b * b) >> 10 for b in range(256))
+    for name, n, kind, voxels in (
+        ("b17", 256, 0, r.randbytes(256**3).translate(quiet)),
+        ("b18", 160, 3, r.randbytes(4 * 160**3)),
+    ):
+        vol = struct.pack(">7ih", 1, n, n, n, 1, kind, 0, 1)
+        vol += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+        vol = vol.ljust(284, b"\0") + voxels + struct.pack(">5f", 2000, 0.1, 3, 900, 256)
+        file, k = (b"w/a.mgz", f":0:{len(vol)}") if name == "b17" else (b"w/a.mgh", f":{len(vol)}")
+        case = ("G" if name == "b17" else "F") + file.hex() + k + "+0:" + vol.hex()
+        (out / f"{name}.txt").write_text(f"@120 mgr 1 -1 {xs(file)} {case}\n")
+
+
+def dcm_el(g: int, e: int, vr: str, val: bytes) -> bytes:
+    """One explicit little-endian DICOM element."""
+    long = vr in ("OB", "OW", "SQ", "UT", "UN")
+    head = struct.pack("<HH", g, e) + vr.encode()
+    return (
+        head
+        + (b"\0\0" + struct.pack("<I", len(val)) if long else struct.pack("<H", len(val)))
+        + val
+    )
+
+
+def dicom_file(n: int) -> bytes:
+    """A part-10 DICOM file (explicit little endian) whose Manufacturer is SIEMENS, with n private
+    elements of 4 bytes in group 0x0019."""
+    ds = dcm_el(8, 0x16, "UI", b"1.2.840.10008.5.1.4.1.1.4\0") + dcm_el(8, 0x60, "CS", b"MR")
+    ds += dcm_el(8, 0x70, "LO", b"SIEMENS ") + dcm_el(0x10, 0x10, "PN", b"A^B ")
+    ds += b"".join(dcm_el(0x19, 0x1000 + k, "LO", b"%04d" % (k % 10000)) for k in range(n))
+    meta = dcm_el(2, 1, "OB", b"\0\1") + dcm_el(2, 0x10, "UI", b"1.2.840.10008.1.2.1\0")
+    return bytes(128) + b"DICM" + dcm_el(2, 0, "UL", struct.pack("<I", len(meta))) + meta + ds
 
 
 def npy_file(descr: str, fortran: str, data: bytes) -> bytes:

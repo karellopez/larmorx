@@ -11,17 +11,34 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 ## FreeSurfer files and functions translated
 
-Each item adds its files and functions here (`docs/freesurfer/queue.md`), with the third-party code it found in
-them (CLAUDE.md rule 3: each ported file is audited for third-party code first; none in the files below).
+The crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`); each item that brings code adds its
+files and functions here, with the third-party code it found in them (CLAUDE.md rule 3: each ported file is audited
+for third-party code first; none found so far: the files below are MGH's own).
 
-| Here | From (`tags/freesurfer-8.2.0/`) | What |
+| larmorx | FreeSurfer 8.2.0 | Notes |
 |---|---|---|
+| `src/autodet.rs` | `utils/mrisurf_mri.cpp` 6703-6861 (`MRIScomputeClassModes`), 7833-7969 (`AutoDetGWStats::AutoDetectStats()`), 7999-8054 (`AutoDetGWStats::Print`, `Write`); `include/mrisurf.h` 2554-2612 (`class AutoDetGWStats`: its members and their initial values) (queue item 3.5-06, relay 1 of track F) | the class's arithmetic in C's types (`float` limits, `double` placement values; `docs/findings/freesurfer-mris-autodet-gwstats.md` §1); `MRIclipBrightWM` (fs.volume), `MRIbinarize`, `MRIvalRange` (fs.volume), `MRIcomputeClassStatistics` (fs.filter), the saved vertex sets, the metric properties and the cached conversion to voxels (fs.surf), `MRIsampleVolume` (fs.volume), the histograms (fs.core); the CSF branch of the class modes translated too (reachable from `mris_make_surfaces` only); FS-1600 (a sample outside the histograms left out), FS-22 (no peak: 0). Not translated yet: `AutoDetectStats(subject, hemi)`, `Read`, `ReadStream` (`mris_place_surface`'s, with its item) |
+| `src/mris_autodet_gwstats/main.rs` | `mris_make_surfaces/mris_autodet_gwstats.cpp` 1-361 (`main`, `parse_commandline`, `check_options`, `print_usage`, `print_help`, `usage_exit`, `print_version`; `dump_options` is never called) (queue item 3.5-06, relay 1 of track F) | the options (six without case, the rest exactly), the checks, the header, the reads, the statistics (`src/autodet.rs`), the output; standard output kept until the end and lost on an abort as FreeSurfer's buffer would be (after its `fflush`); FS-1601 to FS-1603 |
+| `src/mris_curvature/main.rs` | `mris_curvature/mris_curvature.cpp` 1-636 (`main`, `get_option` with its `-curvs` branch, `usage_exit`, `print_help`, `print_version`); `include/const.h` (`STRLEN`) (queue item 3.5-12, relay 1 of track F) | the options (without case, then by the first letter), the surface or patch read, the neighbourhoods (`MRISsetNeighborhoodSizeAndDist`, `MRISsampleAtEachDistance`), `-distance`'s canonical scaling, the second fundamental form, the indices, the variation, each output kind with fs.surf's selections, averaging, normalization and writer; the `-curvs` family (`MRIScomputeSecondFundamentalFormDiscrete`, `MRIcopyMRIS`, `MRIwrite`); standard output kept until the end and lost on a crash or abort as FreeSurfer's buffer would be; `-param` on fs.surf's `mrisp` (with `mrisp_paint`'s item); FS-1605 to FS-1610, FS-1622 |
+| `src/mris_curvature/neighbors.rs` | `mris_curvature/mris_curvature.cpp` 637-726 (`MRIScomputeNeighbors`) | the list grown in a `Vec` (FreeSurfer's stack array of 5,000), the same order; FS-1604 |
+| `src/mris_curvature/mris_curvature.help.xml` | `mris_curvature/mris_curvature.help.xml` | copied as it is (the help's text) |
+| `examples/fs_curvature_stages.rs` | (no FreeSurfer code) | the stage times of recon-all's second call, for the speed work |
+| `src/mris_jacobian/main.rs` | `mris_jacobian/mris_jacobian.cpp` 1-306 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`, `compute_area_ratios`, `log_ratios`, `invert_ratios`) (queue item 3.5-15, relay 1 of track F) | the options, the surface read, the metric properties stored, the mapped positions read (fs.surf's `MRISreadVertexPositions`), the area ratios in `float`, `-log` with glibc's `log10f` (`larmorx_core::math::log10f_glibc`), `-invert`, the curvature writer; FS-1611 to FS-1613 |
+| `src/mris_jacobian/mris_jacobian.help.xml` | `mris_jacobian/mris_jacobian.help.xml` | copied as it is (the help's text) |
+| `src/mrisp_paint/main.rs` | `mrisp_paint/mrisp_paint.cpp` 1-387 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`) (queue item 3.5-16, relay 1 of track F) | the options, the reads, the map's sampling (fs.surf's `mrisp`, `utils/mrisp.cpp`), `-variance`'s comparison (`utils/field_code.cpp`: fs.surf's `field_code`), the averages and the writers; FS-1614 to FS-1621 |
+| `src/mrisp_paint/mrisp_paint.help.xml` | `mrisp_paint/mrisp_paint.help.xml` | copied as it is (the help's text) |
 | `src/program.rs` | (no FreeSurfer code; `include/version.h`'s and `utils/diag.cpp`'s callers' order; relay 2 of track F) | what the programs share around their `main` |
-| `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 | `src/mris_ca_label/main.rs` | `mris_ca_label/mris_ca_label.cpp` 1-615 (`main`, `get_option`, `usage_exit`, `print_help`, `print_version`, `relabel_unknowns_with_cortex_label`) (queue item 3.5-17, relay 3 of track G) | the options, the run and the cortex label's correction, on fs.surf's `gcsa` |
 | `src/mris_ca_label/mris_ca_label.help.xml` | `mris_ca_label/mris_ca_label.help.xml` | copied as it is (the help's text) |
+| `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
 ## Changes from the originals
 
+- The class modes' outside samples are left out (FS-1600, both modes); the working folder's line, `--s`'s paths and
+  an output that cannot be opened follow D13 (FS-1601 to FS-1603).
+- `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
+- `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
+- `mrisp_paint`: FS-1614 to FS-1621 follow D13.
 - `mris_ca_label`: FS-1681 to FS-1697 follow D13; `-A`, `-NORM` and `-SULC` are compiled out of FreeSurfer's program and
   unknown options here too.
+- The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

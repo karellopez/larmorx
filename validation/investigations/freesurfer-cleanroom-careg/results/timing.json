@@ -1,6 +1,6 @@
 {
  "head": "ds000005-sub-01",
- "load": "2026-12-22, FreeSurfer's program and the clean room in turns with the same number of threads, medians of three runs, one run at one thread, on a machine that other jobs were using; the clean room's build is that of 63c05b39, before the loops were rewritten for wide vectors: at the merge of this record it needs about half as long, beside that build on four threads",
+ "load": "2026-12-22, FreeSurfer's program and the clean room in turns with the same number of threads, medians of three runs, one run at one thread, on a machine that other jobs were using; the clean room's build is an earlier one, 63c05b39, not timed against FreeSurfer's program since: the present build took 457 s where the build just before its speed changes, 24b713d5, took 889 s, both run at the same time on four threads",
  "build": "63c05b39",
  "log": "oracles/logs/fs-cleanroom-2-r37-speed.log",
  "threads": {

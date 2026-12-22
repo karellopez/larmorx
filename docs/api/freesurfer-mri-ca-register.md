@@ -192,13 +192,15 @@ number of threads, on a machine that other jobs were using (2026-12-22):
 | 4 | 64 min | 5.3 min |
 | 8 | 54 min | 3.4 min |
 
-These times are of the build before the loops were rewritten for the processor's wide vectors. The
-present one, run beside it at the same time on four threads, needs half as long. Its own times against
-FreeSurfer's will be measured on a machine doing nothing else.
+These times are of an earlier build (2026-12-21), before the loops were rewritten for the processor's
+wide vectors. That and leaving out repeated work halved the time: run at the same time on four threads,
+the build just before those changes took 889 s and the present one 457 s, with the same bytes
+written. The present build has not been timed against FreeSurfer's program yet; that waits for a machine
+doing nothing else.
 
 The processor's widest vectors are used where they help (AVX2 on Intel and AMD processors since 2013 to
 2017, AVX-512 on many newer ones). The program asks the processor once and takes the copy of its
 loops compiled for it; the result is the same bytes on all of them, and there is nothing to set.
 
 The clean room's peak memory is 876 MiB through the Python command, FreeSurfer's 1,277 MiB (recon-all's
-call at eight threads).
+call at eight threads, shortened to one step per registration).

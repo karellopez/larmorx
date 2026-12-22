@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import resource
 import shutil
 import socket
 import struct
@@ -282,14 +283,51 @@ def cmd_help(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------- one head
 
 
-def prepare(head: str, variant: str, recording: str, seed: int | None) -> Path:
-    """The variant's ``mri/`` folder holding the head's ``orig_nu.mgz`` (perturbed with ``seed``)."""
+def random_move(seed: int) -> np.ndarray:
+    """A seeded rigid move of the scanner's space: rotations about the three axes uniform in
+    +-3 degrees, a translation uniform in +-3 mm per axis (4 x 4)."""
+    rng = np.random.default_rng(1000 + seed)
+    ax, ay, az = np.deg2rad(rng.uniform(-3.0, 3.0, size=3))
+    rx = np.array([[1, 0, 0], [0, np.cos(ax), -np.sin(ax)], [0, np.sin(ax), np.cos(ax)]])
+    ry = np.array([[np.cos(ay), 0, np.sin(ay)], [0, 1, 0], [-np.sin(ay), 0, np.cos(ay)]])
+    rz = np.array([[np.cos(az), -np.sin(az), 0], [np.sin(az), np.cos(az), 0], [0, 0, 1]])
+    m = np.eye(4)
+    m[:3, :3] = rz @ ry @ rx
+    m[:3, 3] = rng.uniform(-3.0, 3.0, size=3)
+    return m
+
+
+def move_mgz(src: Path, dst: Path, move: np.ndarray) -> np.ndarray:
+    """``src`` with its voxel-to-scanner matrix moved by ``move`` (the head moved in the scanner's
+    space; voxels and tags unchanged), written to ``dst``. The header holds single-precision
+    numbers: the move actually written is returned (new vox2ras times the old one's inverse)."""
+    raw = bytearray(unzip(src))
+    _d, old, _r = read_mgz(src)
+    mdc = np.array(struct.unpack(">9f", raw[42:78]), dtype=np.float64).reshape(3, 3).T
+    c = np.array(struct.unpack(">3f", raw[78:90]), dtype=np.float64)
+    new_mdc = move[:3, :3] @ mdc
+    new_c = move[:3, :3] @ c + move[:3, 3]
+    raw[42:78] = struct.pack(">9f", *new_mdc.T.flatten())
+    raw[78:90] = struct.pack(">3f", *new_c)
+    write_mgz(dst, bytes(raw))
+    _d, new, _r = read_mgz(dst)
+    return new @ np.linalg.inv(old)
+
+
+def prepare(
+    head: str, variant: str, recording: str, seed: int | None, move: int | None = None
+) -> Path:
+    """The variant's ``mri/`` folder holding the head's ``orig_nu.mgz`` (perturbed with ``seed``,
+    or moved in the scanner's space with the move of seed ``move``: ``MOVED.json``)."""
     mri = work() / "heads" / head / variant / "mri"
     if mri.exists():
         shutil.rmtree(mri)
     (mri / "transforms").mkdir(parents=True)
     src = subject_mri(head, recording) / "orig_nu.mgz"
-    if seed is None:
+    if move is not None:
+        m = move_mgz(src, mri / "orig_nu.mgz", random_move(move))
+        (mri.parent / "MOVED.json").write_text(json.dumps({"seed": move, "move": m.tolist()}))
+    elif seed is None:
         shutil.copyfile(src, mri / "orig_nu.mgz")
     else:
         changed = perturb_mgz(src, mri / "orig_nu.mgz", seed)
@@ -300,11 +338,17 @@ def prepare(head: str, variant: str, recording: str, seed: int | None) -> Path:
 
 
 def talairach(
-    head: str, variant: str, recording: str, seed: int | None, never: str = "", repeat: int = 1
+    head: str,
+    variant: str,
+    recording: str,
+    seed: int | None,
+    never: str = "",
+    repeat: int = 1,
+    move: int | None = None,
 ) -> dict:
     """``talairach_avi`` as recon-all runs it, on the variant's input; ``repeat`` fresh runs in the
     same folder (the first through the cache, the others never cached), each one's files hashed."""
-    mri = prepare(head, variant, recording, seed)
+    mri = prepare(head, variant, recording, seed, move)
     out: dict = {"head": head, "variant": variant, "recording": recording, "seed": seed,
                  "runs": []}  # fmt: skip
     for i in range(repeat):
@@ -314,6 +358,7 @@ def talairach(
         for p in (mri / "transforms").iterdir():
             p.unlink()
         t0 = time.monotonic()
+        r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
         done = run(
             ["talairach_avi", "--i", "orig_nu.mgz", "--xfm", "transforms/talairach.auto.xfm"],
             mri,
@@ -321,9 +366,12 @@ def talairach(
             never=never if i == 0 else "determinism: the probe compares the repeated runs' files",
         )
         seconds = round(time.monotonic() - t0, 2)
+        r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = round((r1.ru_utime - r0.ru_utime) + (r1.ru_stime - r0.ru_stime), 2)
         files = {str(p.relative_to(mri)): sha256(p) for p in sorted(mri.rglob("*")) if p.is_file()}
         xfm = mri / "transforms" / "talairach.auto.xfm"
-        rec = {"status": done.returncode, "cached": done.cached, "seconds": seconds, "files": files}
+        rec = {"status": done.returncode, "cached": done.cached, "seconds": seconds,
+               "cpu_seconds": cpu, "files": files}  # fmt: skip
         if xfm.exists():
             rec["xfm"] = read_xfm(xfm)[:3].round(6).tolist()
         out["runs"].append(rec)
@@ -333,22 +381,101 @@ def talairach(
 
 def cmd_heads(args: argparse.Namespace) -> int:
     heads = args.heads or list(HEADS)
-    variants = [("recorded", None)] + [(f"p{s}", s) for s in args.seeds]
+    variants = [("recorded", None, None)] + [(f"p{s}", s, None) for s in args.seeds]
+    variants += [(f"m{m}", None, m) for m in args.moves]
     allres = {}
     path = RESULTS / f"heads-{args.tag}.json"
     if path.exists():
         allres = json.loads(path.read_text())
     for head in heads:
-        for variant, seed in variants:
+        for variant, seed, move in variants:
             name = variant if args.recording == "classic-1thread" else f"{args.recording}-{variant}"
-            r = talairach(head, name, args.recording, seed, repeat=args.repeat)
+            r = talairach(head, name, args.recording, seed, repeat=args.repeat, move=move)
             allres[f"{head}/{name}"] = r
             st = [x["status"] for x in r["runs"]]
-            same = len({x["files"].get("transforms/talairach.auto.xfm") for x in r["runs"]}) == 1
-            secs = [x["seconds"] for x in r["runs"]]
-            print(f"{head} {name}: exit {st}, xfm identical across runs {same}, seconds {secs}")
+            same = {
+                f: len({x["files"].get(f) for x in r["runs"]}) == 1
+                for f in ("transforms/talairach.auto.xfm", "transforms/talairach.auto.xfm.lta",
+                          "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt")
+            }  # fmt: skip
+            secs = [(x["seconds"], x["cpu_seconds"], x["cached"]) for x in r["runs"]]
+            print(f"{head} {name}: exit {st}, identical across runs {all(same.values())}, "
+                  f"(elapsed, cpu, served) {secs}")  # fmt: skip
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(scrub(json.dumps(allres, indent=1)) + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------- steps
+
+T4 = "talsrcimg_to_711-2C_as_mni_average_305_t4"
+VOX2VOX = f"{T4}_vox2vox.txt"
+
+
+def chain() -> list[tuple[str, list[str]]]:
+    """The programs a run of ``talairach_avi`` starts that compute something (the trace's list, in
+    order; ``sh``, ``awk``, ``cat``, ``date`` and the clean-up left out), with recon-all's
+    arguments, each named by a short label."""
+    avg = fs_home() / "average"
+    target, mask = str(avg / "711-2C_as_mni_average_305"), str(avg / "711-2B_as_mni_average_305_mask")
+    reg = ["imgreg_4dfp", target, mask, "talsrcimg_g11", "none", T4]
+    return [
+        ("convert", ["mri_convert", "orig_nu.mgz", "talsrcimg.img"]),
+        ("to4dfp", ["analyzeto4dfp", "talsrcimg", "-O0", "-y"]),
+        ("ifh2hdr", ["ifh2hdr", "talsrcimg", "-r0to200"]),
+        ("gauss", ["gauss_4dfp", "talsrcimg", "1.1"]),
+        ("ifh2hdr_g", ["ifh2hdr", "talsrcimg_g11"]),
+        ("reg1_4355_nomask", ["imgreg_4dfp", target, "none", "talsrcimg_g11", "none", T4, "4355"]),
+        ("reg2_4355", [*reg, "4355"]),
+        ("reg3_1283", [*reg, "1283"]),
+        ("reg4_3335", [*reg, "3335"]),
+        ("reg5_2311", [*reg, "2311"]),
+        ("reg6_2311", [*reg, "2311"]),
+        ("vox2vox", ["compute_vox2vox", "talsrcimg", T4, target]),
+        ("avi2talxfm", ["avi2talxfm", "orig_nu.mgz", str(avg / "mni305.cor.mgz"), VOX2VOX,
+                        "talairach.auto.xfm"]),  # fmt: skip
+    ]
+
+
+def cmd_steps(args: argparse.Namespace) -> int:
+    """The chain run program by program on a head's ``orig_nu.mgz`` (or a perturbed copy), every
+    file kept after every step (``snap/<n>-<label>/``), each step's messages saved; the final
+    transform compared with ``talairach_avi``'s on the same input."""
+    variant = "recorded" if args.seed is None else f"p{args.seed}"
+    folder = work() / "steps" / args.head / variant
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    src = subject_mri(args.head) / "orig_nu.mgz"
+    if args.seed is None:
+        shutil.copyfile(src, folder / "orig_nu.mgz")
+    else:
+        perturb_mgz(src, folder / "orig_nu.mgz", args.seed)
+    never = "a step-by-step probe: 4dfp images found by their roots, a t4 file updated in place"
+    rows = []
+    for n, (label, argv) in enumerate(chain(), 1):
+        if args.only and n > args.only:
+            break
+        t0 = time.monotonic()
+        done = run(argv, folder, "fs-talairach-cleanroom-steps", never=never)
+        sec = round(time.monotonic() - t0, 2)
+        snap = folder / "snap" / f"{n:02d}-{label}"
+        snap.mkdir(parents=True)
+        for p in folder.iterdir():
+            if p.is_file():
+                shutil.copyfile(p, snap / p.name)
+        save(folder / "logs" / f"{n:02d}-{label}.txt", " ".join(argv) + "\n" + report(done))
+        rows.append(f"{n:2d} {label:18s} exit {done.returncode} {sec:7.2f} s")
+        print(rows[-1])
+        if done.returncode != 0:
+            break
+    ref = work() / "heads" / args.head / variant / "mri" / "transforms" / "talairach.auto.xfm"
+    mine = folder / "talairach.auto.xfm"
+    if ref.exists() and mine.exists():
+        same = mine.read_bytes() == ref.read_bytes()
+        rows.append(f"final transform identical to talairach_avi's: {same}")
+        print(rows[-1])
+    save(RESULTS / "steps" / f"{args.head}-{variant}.txt", "\n".join(rows) + "\n")
     return 0
 
 
@@ -418,6 +545,232 @@ def cmd_recorded(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- cases
+
+
+#: The cases whose head was moved in the world (scanner) space: the move, 4 x 4. A transform to
+#: MNI305 that follows the head is then the recorded one times the move's inverse.
+WORLD_MOVES: dict[str, np.ndarray] = {}
+
+
+def _case_inputs(folder: Path, name: str) -> list[str]:
+    """Write case ``name``'s input into ``folder`` (from ds000005-sub-01's ``orig_nu.mgz``, with
+    nibabel) and return ``talairach_avi``'s arguments."""
+    import nibabel as nib
+
+    src = subject_mri("ds000005-sub-01") / "orig_nu.mgz"
+    img = nib.load(src)
+    data = np.asarray(img.dataobj)
+    std = ["--i", "in.mgz", "--xfm", "transforms/talairach.auto.xfm"]
+
+    def put(arr: np.ndarray, affine: np.ndarray, fname: str = "in.mgz") -> None:
+        nib.save(nib.MGHImage(arr, affine), folder / fname)
+
+    if name == "missing_input":
+        return ["--i", "absent.mgz", "--xfm", "transforms/talairach.auto.xfm"]
+    if name == "no_xfm":
+        shutil.copyfile(src, folder / "in.mgz")
+        return ["--i", "in.mgz"]
+    if name == "no_input":
+        return ["--xfm", "transforms/talairach.auto.xfm"]
+    if name == "unknown_option":
+        shutil.copyfile(src, folder / "in.mgz")
+        return [*std, "--frobnicate"]
+    if name == "version":
+        return ["--version"]
+    if name == "not_an_image":
+        (folder / "in.mgz").write_text("not an image\n")
+        return std
+    if name == "log_option":
+        shutil.copyfile(src, folder / "in.mgz")
+        return [*std, "--log", "my.log"]
+    if name == "atlas_711_2B":
+        shutil.copyfile(src, folder / "in.mgz")
+        return [*std, "--atlas", "711-2B_as_mni_average_305"]
+    if name == "xfm_elsewhere":
+        shutil.copyfile(src, folder / "in.mgz")
+        return ["--i", "in.mgz", "--xfm", "deep/er/out.xfm"]
+    if name == "zeros":
+        put(np.zeros_like(data), img.affine)
+    elif name == "float32":
+        put(data.astype(np.float32), img.affine)
+    elif name == "float32_scaled":
+        put(data.astype(np.float32) * 10.0 + 0.5, img.affine)
+    elif name == "short":
+        put(data.astype(np.int16), img.affine)
+    elif name == "two_frames":
+        put(np.stack([data, data], axis=-1), img.affine)
+    elif name == "ras_order":
+        can = nib.as_closest_canonical(nib.Nifti1Image(data, img.affine))
+        put(np.asarray(can.dataobj), can.affine)
+    elif name == "voxels_2mm":
+        aff = img.affine.copy()
+        aff[:3, :3] *= 2.0  # new voxel (i, j, k) is old voxel (2i, 2j, 2k): the same world
+        put(np.ascontiguousarray(data[::2, ::2, ::2]), aff)
+    elif name == "cropped_256x256x200":
+        aff = img.affine.copy()
+        aff[:3, 3] = img.affine[:3, :3] @ np.array([0, 0, 28]) + img.affine[:3, 3]
+        put(np.ascontiguousarray(data[:, :, 28:228]), aff)
+    elif name == "shifted_30mm":
+        move = np.eye(4)
+        move[:3, 3] = [30.0, -20.0, 25.0]
+        WORLD_MOVES[name] = move
+        put(data, move @ img.affine)
+    elif name == "rotated_15deg":
+        c, s = np.cos(np.pi / 12), np.sin(np.pi / 12)
+        rot = np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1.0]])
+        WORLD_MOVES[name] = rot
+        put(data, rot @ img.affine)
+    elif name == "small_32":
+        rng = np.random.default_rng(7)
+        aff = np.diag([4.0, 4.0, 4.0, 1.0])
+        aff[:3, 3] = -64.0
+        put(rng.integers(0, 200, size=(32, 32, 32)).astype(np.uint8), aff)
+    else:
+        raise SystemExit(f"no case {name}")
+    return std
+
+
+CASES = (
+    "missing_input", "no_xfm", "no_input", "unknown_option", "version", "not_an_image",
+    "log_option", "atlas_711_2B", "xfm_elsewhere", "zeros", "float32", "float32_scaled", "short",
+    "two_frames", "ras_order", "voxels_2mm", "cropped_256x256x200", "shifted_30mm",
+    "rotated_15deg", "small_32",
+)  # fmt: skip
+
+
+def cmd_cases(args: argparse.Namespace) -> int:
+    """``talairach_avi`` on the failure and synthetic cases: exit status, messages (the last
+    lines), the files left, the transform against the head's run on its recorded input."""
+    ref = read_xfm(xfm_of("ds000005-sub-01", "recorded"))
+    pts = brain_points("ds000005-sub-01")
+    out = {}
+    for name in args.names or CASES:
+        folder = work() / "cases" / name
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+        argv = ["talairach_avi", *_case_inputs(folder, name)]
+        t0 = time.monotonic()
+        done = run(argv, folder, "fs-talairach-cleanroom-cases", timeout=900)
+        sec = round(time.monotonic() - t0, 1)
+        left = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
+        rec = {"argv": argv[1:], "status": done.returncode, "seconds": sec, "files": left}
+        xfm = next((folder / f for f in left if f.endswith(".xfm")), None)
+        if xfm is not None and done.returncode == 0:
+            m = read_xfm(xfm)
+            rec["xfm"] = m[:3].tolist()
+            if name not in ("zeros", "small_32", "atlas_711_2B"):
+                # the same head in the same world: the transform should be the same
+                expect = ref @ np.linalg.inv(WORLD_MOVES.get(name, np.eye(4)))
+                moved = WORLD_MOVES.get(name, np.eye(4)) @ pts
+                rec["vs_recorded"] = measures(expect, m, moved)
+        save(RESULTS / "cases" / f"{name}.txt", " ".join(argv) + "\n" + report(done))
+        for f in left:
+            if f.endswith(".log") and (folder / f).stat().st_size < 400_000:
+                save(RESULTS / "cases" / f"{name}.{Path(f).name}", (folder / f).read_text())
+        out[name] = rec
+        vs = rec.get("vs_recorded", {})
+        print(f"{name:22s} exit {done.returncode} {sec:6.1f} s  files {len(left)}  "
+              f"vs recorded mean {vs.get('disp_mean_mm', float('nan')):.3f} mm")  # fmt: skip
+    path = RESULTS / "cases.json"
+    old = json.loads(path.read_text()) if path.exists() else {}
+    old.update(out)
+    path.write_text(scrub(json.dumps(old, indent=1)) + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------- spread
+
+#: The proposed rule's numbers (the spec's section "The judging rule (PROPOSED)"): the limit is
+#: FreeSurfer's average over its six perturbed runs plus t(0.95, 5) x sqrt(1/6 + 1/7) x sd, as the
+#: mri_ca_register trial's rule B; PLAN.md section 11.3's registration row where that is wider.
+LIMIT_FACTOR = 2.0150 * (1 / 6 + 1 / 7) ** 0.5
+FLOOR = {"disp_mean_mm": 0.2, "disp_p95_mm": 0.5}
+#: recon-all's eTIV: 1948106 / det of the linear part (observed on the six heads' aseg.stats).
+ETIV_K = 1948106.0
+
+
+def brain_points(head: str) -> np.ndarray:
+    """The RAS coordinates (mm, 4 x n) of the recorded ``brainmask.mgz``'s nonzero voxels."""
+    data, vox2ras, _ = read_mgz(subject_mri(head) / "brainmask.mgz")
+    ijk = np.argwhere(data > 0).T.astype(np.float64)
+    return vox2ras @ np.vstack([ijk, np.ones(ijk.shape[1])])
+
+
+def measures(ref: np.ndarray, other: np.ndarray, pts: np.ndarray) -> dict:
+    """How the transform ``other`` differs from ``ref`` (both 4 x 4, head RAS to MNI305 RAS) on
+    the head's brain points: displacement in MNI305 mm (mean, 95th percentile, largest), the
+    relative change of the determinant (eTIV moves by its inverse) and of the translation."""
+    d = np.linalg.norm((other @ pts - ref @ pts)[:3], axis=0)
+    det_ref, det = np.linalg.det(ref[:3, :3]), np.linalg.det(other[:3, :3])
+    return {
+        "disp_mean_mm": float(d.mean()),
+        "disp_p95_mm": float(np.percentile(d, 95)),
+        "disp_max_mm": float(d.max()),
+        "etiv_rel": float(det_ref / det - 1.0),
+        "shift_mm": float(np.linalg.norm(other[:3, 3] - ref[:3, 3])),
+    }
+
+
+def xfm_of(head: str, variant: str) -> Path:
+    return work() / "heads" / head / variant / "mri" / "transforms" / "talairach.auto.xfm"
+
+
+def cmd_spread(args: argparse.Namespace) -> int:
+    """FreeSurfer's own spread per head: each perturbed run (``p1``..``p6``) against the run on the
+    recorded input; the recorded classic and v8 transforms for scale; the proposed limits."""
+    out = {}
+    print(f"{'head':24s} {'mean':>7s} {'p95':>7s} {'max':>7s} {'eTIV%':>7s}  limits mean/p95"
+          "   v8 vs classic mean/p95")  # fmt: skip
+    for head in HEADS:
+        pts = brain_points(head)
+        ref = read_xfm(xfm_of(head, "recorded"))
+        rec = read_xfm(subject_mri(head) / "transforms" / "talairach.auto.xfm")
+        rows = {}
+        for s in args.seeds:
+            if xfm_of(head, f"p{s}").exists():
+                rows[f"p{s}"] = measures(ref, read_xfm(xfm_of(head, f"p{s}")), pts)
+        moves = {}
+        for m in args.moves:
+            f = xfm_of(head, f"m{m}")
+            if f.exists():
+                mv = np.array(json.loads((f.parents[2] / "MOVED.json").read_text())["move"])
+                moves[f"m{m}"] = measures(ref @ np.linalg.inv(mv), read_xfm(f), mv @ pts)
+        v8 = measures(rec, read_xfm(subject_mri(head, "v8") / "transforms" / "talairach.xfm"), pts)
+        same_as_recorded = bool(np.array_equal(ref, rec))
+        def band(runs: dict) -> dict:
+            lim = {}
+            for k in ("disp_mean_mm", "disp_p95_mm", "disp_max_mm", "etiv_rel"):
+                v = np.array([abs(r[k]) for r in runs.values()])
+                if len(v) > 1:
+                    avg, sd = float(v.mean()), float(v.std(ddof=1))
+                    lim[k] = {"average": avg, "sd": sd, "largest": float(v.max()),
+                              "limit": max(avg + LIMIT_FACTOR * sd, FLOOR.get(k, 0.0))}  # fmt: skip
+            return lim
+
+        lim, pose = band(rows), band(moves)
+        out[head] = {"runs": rows, "band": lim, "moves": moves, "pose_band": pose,
+                     "v8_vs_classic": v8, "points": int(pts.shape[1]),
+                     "recorded_input_run_equals_recording": same_as_recorded}  # fmt: skip
+        if pose:
+            print(f"{'  pose band':24s} {pose['disp_mean_mm']['average']:7.4f} "
+                  f"{pose['disp_p95_mm']['average']:7.4f} {pose['disp_max_mm']['average']:7.4f} "
+                  f"{100 * pose['etiv_rel']['average']:7.4f}  sd "
+                  f"{pose['disp_mean_mm']['sd']:.4f}/{pose['disp_p95_mm']['sd']:.4f} largest "
+                  f"{pose['disp_mean_mm']['largest']:.4f}/{pose['disp_p95_mm']['largest']:.4f} "
+                  f"eTIV% largest {100 * pose['etiv_rel']['largest']:.4f}")  # fmt: skip
+        if lim:
+            print(f"{head:24s} {lim['disp_mean_mm']['average']:7.4f} "
+                  f"{lim['disp_p95_mm']['average']:7.4f} {lim['disp_max_mm']['average']:7.4f} "
+                  f"{100 * lim['etiv_rel']['average']:7.4f}  "
+                  f"{lim['disp_mean_mm']['limit']:.4f}/{lim['disp_p95_mm']['limit']:.4f}   "
+                  f"{v8['disp_mean_mm']:.3f}/{v8['disp_p95_mm']:.3f}  same-as-recording "
+                  f"{same_as_recorded}")  # fmt: skip
+    (RESULTS / "spread.json").write_text(json.dumps(out, indent=1) + "\n")
+    return 0
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -430,12 +783,25 @@ def main() -> int:
     p = sub.add_parser("heads")
     p.add_argument("--heads", nargs="*")
     p.add_argument("--seeds", nargs="*", type=int, default=[])
+    p.add_argument("--moves", nargs="*", type=int, default=[])
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--recording", default="classic-1thread", choices=RECORDINGS[:2])
     p.add_argument("--tag", default="main")
     p.set_defaults(fn=cmd_heads)
     p = sub.add_parser("recorded")
     p.set_defaults(fn=cmd_recorded)
+    p = sub.add_parser("cases")
+    p.add_argument("names", nargs="*")
+    p.set_defaults(fn=cmd_cases)
+    p = sub.add_parser("spread")
+    p.add_argument("--seeds", nargs="*", type=int, default=[1, 2, 3, 4, 5, 6])
+    p.add_argument("--moves", nargs="*", type=int, default=[1, 2, 3, 4, 5, 6])
+    p.set_defaults(fn=cmd_spread)
+    p = sub.add_parser("steps")
+    p.add_argument("--head", default="ds000005-sub-01")
+    p.add_argument("--seed", type=int)
+    p.add_argument("--only", type=int, default=0, help="stop after this many steps")
+    p.set_defaults(fn=cmd_steps)
     p = sub.add_parser("trace")
     p.add_argument("--head", default="ds000005-sub-01")
     p.set_defaults(fn=cmd_trace)

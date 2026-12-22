@@ -57,7 +57,7 @@ from larmorx_validation.parity.harness import (
     in_tier,
 )
 
-SUITE = "freesurfer-mri-ca-register"
+SUITE = "freesurfer-mri-ca-register-clean-room"
 INVESTIGATIONS = Path(__file__).resolve().parents[3] / "investigations"
 RESULTS = INVESTIGATIONS / "freesurfer-cleanroom-careg" / "results"
 

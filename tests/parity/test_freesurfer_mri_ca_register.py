@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """``mri_ca_register``'s clean room (crate larmorx-fs-atlas) against FreeSurfer 8.2.0's program: the
-suite ``freesurfer-mri-ca-register``
+suite ``freesurfer-mri-ca-register-clean-room``
 (``validation/src/larmorx_validation/parity/freesurfer_mri_ca_register.py``). The smoke tier holds the
 command lines, one step per registration on a head and the thread counts; the trial (the spec's
 §6.3) is judged in the standard tier."""

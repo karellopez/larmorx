@@ -32,7 +32,7 @@ Its morphs are not FreeSurfer's bit for bit. The registration follows thousands 
 FreeSurfer's own morph moves by several tenths of a millimetre on average when the input's voxels
 change by one unit. So the clean room is judged against that spread, on six heads with seven versions
 of each: how far its morphs are from FreeSurfer's, and how much the labels made from them differ
-([the record](../validation/freesurfer-mri-ca-register.md)). The result is the same bytes at any thread
+([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). The result is the same bytes at any thread
 count and on every processor.
 
 ## `mri_ca_register`

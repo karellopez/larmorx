@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``lx.freesurfer.mri_ca_register`` and its command line on a small synthetic atlas (4³ nodes, 8³
 prior points) and head (16³ voxels of 1 mm). How close its morphs are to FreeSurfer's:
-``docs/validation/freesurfer-mri-ca-register.md``."""
+``docs/validation/freesurfer-mri-ca-register-clean-room.md``."""
 
 from __future__ import annotations
 

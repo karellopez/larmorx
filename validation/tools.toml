@@ -640,12 +640,12 @@ reference = "prelude (FSL 6.0.7.23, fsl-fugue 2603.0); fMRIPrep's calls also aga
 status = "`experimental` ({fsl-prelude-replica.pass} of {fsl-prelude-replica.compared} compared cases bit-identical, fMRIPrep's {fsl-prelude-replica.fmriprep} calls included (in a complex128 image's case the values FSL takes from memory it never wrote, FSL-265, are reported, not compared); {fsl-prelude-replica.both} rejected by both, with the same messages and status)"
 
 [[tool]]
-id = "freesurfer-mri-ca-register"
+id = "freesurfer-mri-ca-register-clean-room"
 title = "FreeSurfer's mri_ca_register (the nonlinear registration to a labelled atlas, from which recon-all labels the subcortical structures)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_ca_register", "lx.freesurfer.mri_ca_register"]
 how = "clean room, `experimental` (2026-12-22: recon-all's call and the options `specs/freesurfer-mri-ca-register.md` states, with every message, exit status and failure case; the options recon-all does not use whose methods the specification does not state end with a message; written from one specification of the whole program and judged on its outputs against FreeSurfer's own spread; FS-271, FS-280, FS-1483 and FS-1486 corrected by default); the replica will be in `larmorx-freesurfer`"
-validation = "[{freesurfer-mri-ca-register.pass} of {freesurfer-mri-ca-register.compared}](record:freesurfer-mri-ca-register) compared cases pass, {freesurfer-mri-ca-register.expected} more are expected divergences: on six heads with seven versions of each, its morphs and the labels made from them are within FreeSurfer's own spread (how far FreeSurfer's move when the head's voxels change by one unit), by the rule decided before the trial; the same bytes at any thread count; FreeSurfer's peak memory"
+validation = "[{freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared}](record:freesurfer-mri-ca-register-clean-room) compared cases pass, {freesurfer-mri-ca-register-clean-room.expected} more are expected divergences: on six heads with seven versions of each, its morphs and the labels made from them are within FreeSurfer's own spread (how far FreeSurfer's move when the head's voxels change by one unit), by the rule decided before the trial; the same bytes at any thread count; FreeSurfer's peak memory"
 
 [[tool]]
 id = "freesurfer-talairach"
@@ -656,10 +656,10 @@ how = "clean room only, `experimental` (2026-12-22: every option, message, exit 
 validation = "[{freesurfer-talairach.pass} of {freesurfer-talairach.compared}](record:freesurfer-talairach) compared cases within the limits decided before it was written, {freesurfer-talairach.both} more rejected by both alike, {freesurfer-talairach.expected} expected divergences: 0.004 to 0.009 mm from FreeSurfer's transform on average over the brain on six heads (FreeSurfer's own change when the input's voxels move by one unit: 0.007 to 0.012 mm); 11 times less processor time at one thread, 59 % of FreeSurfer's peak memory"
 
 [[record]]
-id = "freesurfer-mri-ca-register"
+id = "freesurfer-mri-ca-register-clean-room"
 larmorx = "`lx.freesurfer.mri_ca_register`, `larmorx freesurfer mri_ca_register` (clean room, `crates/larmorx-fs-atlas`)"
 reference = "FreeSurfer 8.2.0's `mri_ca_register` on the same input, its labels made by FreeSurfer's `mri_ca_label` from both morphs (through the oracle cache); the rule of `specs/freesurfer-mri-ca-register.md` §6.3, decided before the trial"
-status = "`experimental` ({freesurfer-mri-ca-register.pass} of {freesurfer-mri-ca-register.compared} compared cases: the trial on six heads with seven versions of each, one step per registration on each head, every command line of the specification, the thread counts; {freesurfer-mri-ca-register.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
+status = "`experimental` ({freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared} compared cases: the trial on six heads with seven versions of each, one step per registration on each head, every command line of the specification, the thread counts; {freesurfer-mri-ca-register-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
 
 [[record]]
 id = "freesurfer-talairach"

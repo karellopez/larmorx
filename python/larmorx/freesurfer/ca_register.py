@@ -12,7 +12,7 @@ is one of the slowest steps of the stream.
 larmorx's is a clean room of the whole program (``crates/larmorx-fs-atlas``, Apache-2.0, written from
 ``specs/freesurfer-mri-ca-register.md``), built for speed. Its morphs are not FreeSurfer's bit for
 bit: they are judged against FreeSurfer's own spread, how far its morphs and the labels made from
-them move when the input's voxels change by one unit (``docs/validation/freesurfer-mri-ca-register.md``).
+them move when the input's voxels change by one unit (``docs/validation/freesurfer-mri-ca-register-clean-room.md``).
 The replica gets its own package, ``larmorx-freesurfer``, later: ``implementation="replica"`` raises
 ``NotImplementedError``.
 

@@ -621,7 +621,7 @@ command = "larmorx freesurfer mri_ca_register"
 python = "lx.freesurfer.mri_ca_register"
 does = "Registers a head to a labelled atlas, node by node, for the labelling of the subcortical structures."
 api = "docs/api/freesurfer-mri-ca-register.md"
-records = { clean-room = ["freesurfer-mri-ca-register"] }
+records = { clean-room = ["freesurfer-mri-ca-register-clean-room"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]
 

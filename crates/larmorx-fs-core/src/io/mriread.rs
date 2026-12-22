@@ -2,8 +2,8 @@
 //! A volume read by its name (§41, §42): `mri_read` (the format after `@`, the frames after `#`,
 //! the formats' readers), `MRIreadHeader`, `MRIreadInfo` and `MRIreadType`, and the check for
 //! infinite and NaN voxels. FS-249 and FS-255. The readers built so far: MGH and MGZ
-//! ([`super::mgh`]) and `.npy` ([`super::npy`]); a name of another format is refused with a message
-//! of larmorx's own.
+//! ([`super::mgh`]), `.npy` ([`super::npy`]) and Bruker studies ([`super::bruker`]); a name of another
+//! format is refused with a message of larmorx's own (a folder without `COR-.info` with FreeSurfer's).
 
 use larmorx_core::cscan::strtol10;
 use larmorx_core::defects::{FS_249, FS_255};

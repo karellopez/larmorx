@@ -11,7 +11,11 @@ big-endian floats (the byte swaps), b12 20,000 gradient rows written (DTIwriteBV
 gradient rows moved to the voxels' space (DTIbvecChangeSpace); part 4: b14 the DICOM probe
 (IsDICOM, IsSiemensDICOM, mri_identify) of a part-10 file of 30,000 elements; part 5: b15
 MatFileWrite of a 512 x 512 float array, b16 MatlabRead2 of 16 MiB of doubles; part 6: b17 mghRead
-of a compressed volume of 256 x 256 x 256 bytes and b18 of a plain one of 160 x 160 x 160 floats. Seeded; written as the batch files b<i>.txt."""
+of a compressed volume of 256 x 256 x 256 bytes and b18 of a plain one of 160 x 160 x 160 floats;
+part 7: b19 brukerRead of a study of 256 x 256 x 128 short voxels; part 8: b20 ImageReduce of a
+2,048 x 2,048 float image and b21 ImageScaleUp by 2 of a 1,024 x 1,024 one; part 9: b22 CTABreadASCII
+of 1,500 entries (a table of the default one's size) and b23 of 10,000, b24 CTABalloc of 2,000
+random colours. Seeded; written as the batch files b<i>.txt."""
 
 import random
 import struct
@@ -107,6 +111,30 @@ def main() -> None:
         file, k = (b"w/a.mgz", f":0:{len(vol)}") if name == "b17" else (b"w/a.mgh", f":{len(vol)}")
         case = ("G" if name == "b17" else "F") + file.hex() + k + "+0:" + vol.hex()
         (out / f"{name}.txt").write_text(f"@120 mgr 1 -1 {xs(file)} {case}\n")
+    # part 7: brukerRead of a study of 256 x 256 x 128 short voxels
+    files = [
+        (b"w/s/method", b""),
+        (b"w/s/acqp", b"##$ACQ_dim=3\n##$ACQ_flip_angle=30\n"),
+        (b"w/s/pdata/1/2dseq", r.randbytes(2 * 256 * 256 * 128)),
+        (b"w/s/pdata/1/d3proc", b"##$IM_SIX=256\n##$IM_SIY=256\n##$IM_SIZ=128\n"),
+        (b"w/s/pdata/1/reco", b"##$RECO_fov=( 3 )\n2 2 2\n##$RECO_wordtype=_16BIT_SGN_INT\n"),
+    ]
+    case = ",".join("D" + d.hex() for d in (b"w/s", b"w/s/pdata", b"w/s/pdata/1"))
+    case += "".join(f",F{n.hex()}:{len(b)}+0:{b.hex()}" for n, b in files)
+    (out / "b19.txt").write_text(f"@120 bkr 1 {xs(b'w/s')} {case}\n")
+    # part 8: ImageReduce of a 2,048 x 2,048 float image, ImageScaleUp by 2 of a 1,024 x 1,024 one
+    pixels = struct.pack(f"<{2048 * 2048}f", *(r.uniform(0, 255) for _ in range(2048 * 2048)))
+    (out / "b20.txt").write_text(f"@120 ird 0 2048,2048,3,1,0,-7,-7,0,0,{xs(pixels)} N\n")
+    small = f"1024,1024,3,1,0,-7,-7,0,0,{xs(pixels[: 4 << 20])}"
+    (out / "b21.txt").write_text(f"@120 isu 0 {small} 2048,2048,3,1,0,-7,-7,0,0,x 40000000\n")
+    # part 9: CTABreadASCII of tables of 1,500 (b22) and 10,000 entries (b23), CTABalloc (b24)
+    for name, n in (("b22", 1500), ("b23", 10_000)):
+        text = "".join(
+            f"{i:<6d}ctx-structure-{i:<28d}{r.randint(0, 255):4d}{r.randint(0, 255):4d}{r.randint(0, 255):4d}   0\n"
+            for i in range(n)
+        )
+        (out / f"{name}.txt").write_text(f"@120 cra 0 {xs(text.encode())} a\n")
+    (out / "b24.txt").write_text("@120 cal 0 7 2000\n")
 
 
 def dcm_el(g: int, e: int, vr: str, val: bytes) -> bytes:

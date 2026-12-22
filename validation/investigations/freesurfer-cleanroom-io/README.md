@@ -1,7 +1,7 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 6)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 9)
 
-larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, written from
-[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §47 alone: C streams and znz files, the readers
+larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, and `src/labels/` for part 9, written from
+[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §74 alone: C streams and znz files, the readers
 and writers of one number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
 zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
 tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
@@ -10,7 +10,8 @@ pulse-sequence names and gradient spaces (part 3); the volume format probe: the 
 `mri_identify` and its format tests, the stem helpers, Bruker's study folders, GE Signa's header test and the
 DICOM format probe on the main package's CTN port (part 4); mosaics and MATLAB's `.mat` files, written and read
 (part 5); MGH and MGZ volumes with the tags after their data, volumes read by their names, FreeSurfer's `.xfm` reader
-and registration files (part 6)) compared with the prebuilt probe of the open folder
+and registration files (part 6); Bruker ParaVision studies (part 7); 2-D images (part 8); text colour tables, their
+lookups, random colours and tissue-type schemas (part 9)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
 
@@ -174,7 +175,72 @@ end that FreeSurfer completes from memory contents (FS-167) and the defects corr
 FS-254, FS-256, FS-257). `.lta` registration files, which no group reaches (§47.5): 40 random arrays of types 0 and
 1 and 10 fixed ones through the probe's `rrr`, the matrices the same bit for bit.
 
+## Results (2026-12-22, relay 2 of the third chain: parts 7, 8 and 9, the groups of the spec's §55.2, §64.2 and §74.2, seeds 7 and 13)
+
+A copy of the probe rebuilt at 13:51 (`9db96aec...`), one loop at a time in each work folder. The columns as above.
+
+Part 7 (§48 to §54, Bruker studies):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| ibsp | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| ibrk | 600 | 600 / 0 / 0 / 0 / 0 / **0** | 600 / 0 / 0 / 0 / 0 / **0** | 600 / 0 / 0 / 0 / 0 / **0** | 600 / 0 / 0 / 0 / 0 / **0** |
+| ibvx | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 300 / 0 / 0 / 0 / 0 / **0** |
+| ibkr | 400 | 359 / 41 / 0 / 0 / 0 / **0** | 248 / 41 / 0 / 7 / 104 / **0** | 348 / 52 / 0 / 0 / 0 / **0** | 237 / 52 / 0 / 8 / 103 / **0** |
+| irules7 | 84 | 84 / 0 / 0 / 0 / 0 / **0** | 74 / 0 / 0 / 0 / 10 / **0** | 84 / 0 / 0 / 0 / 0 / **0** | 74 / 0 / 0 / 0 / 10 / **0** |
+| all | 1,684 | 1,643 / 41 / 0 / 0 / 0 / **0** | 1,522 / 41 / 0 / 7 / 114 / **0** | 1,632 / 52 / 0 / 0 / 0 / **0** | 1,511 / 52 / 0 / 8 / 113 / **0** |
+
+None unexplained in either mode with either seed (nor with seeds 101 and 202, nor on 16 own lines: files of zero bytes,
+folders for files, numbers of every spelling). FreeSurfer did not finish on the studies whose `2dseq` is shorter than
+their volume (FS-403). Seed 101 holds a `d3proc` that asks for 58 GiB: the volume's buffer now takes memory only where
+it is used, as FreeSurfer's does.
+
+Part 8 (§56 to §63, 2-D images):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| iial | 221 | 214 / 7 / 0 / 0 / 0 / **0** | 156 / 7 / 0 / 3 / 55 / **0** | 199 / 22 / 0 / 0 / 0 / **0** | 142 / 22 / 0 / 0 / 57 / **0** |
+| iimg | 600 | 594 / 6 / 0 / 0 / 0 / **0** | 452 / 6 / 0 / 41 / 101 / **0** | 592 / 7 / 0 / 1 / 0 / **0** | 448 / 7 / 0 / 45 / 100 / **0** |
+| iscl | 600 | 581 / 10 / 0 / 9 / 0 / **0** | 245 / 10 / 0 / 53 / 292 / **0** | 591 / 2 / 0 / 7 / 0 / **0** | 247 / 2 / 0 / 66 / 285 / **0** |
+| ired | 400 | 364 / 16 / 0 / 20 / 0 / **0** | 334 / 16 / 0 / 50 / 0 / **0** | 342 / 39 / 0 / 19 / 0 / **0** | 305 / 39 / 0 / 56 / 0 / **0** |
+| irules8 | 129 | 128 / 0 / 0 / 1 / 0 / **0** | 48 / 0 / 0 / 1 / 80 / **0** | 128 / 0 / 0 / 1 / 0 / **0** | 48 / 0 / 0 / 1 / 80 / **0** |
+| all | 1,950 | 1,881 / 39 / 0 / 30 / 0 / **0** | 1,235 / 39 / 0 / 148 / 528 / **0** | 1,852 / 70 / 0 / 28 / 0 / **0** | 1,190 / 70 / 0 / 168 / 522 / **0** |
+
+None unexplained in either mode with either seed (nor with seeds 101, 202 and 303, nor on 723 own lines: every pair of
+formats scaled up and down by six scales, every format in every function that names one, reductions and convolutions
+along each axis). One correction seed 13 found, not in the spec's text: an integer pixel converted to a float is unsigned.
+FreeSurfer did not finish on images given a buffer shorter than their frames (FS-405).
+
+Part 9 (§65 to §73, text colour tables):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| icra | 464 | 432 / 32 / 0 / 0 / 0 / **0** | 288 / 32 / 0 / 81 / 63 / **0** | 426 / 38 / 0 / 0 / 0 / **0** | 283 / 38 / 0 / 83 / 60 / **0** |
+| ictq | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 84 / 0 / 0 / 0 / 216 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 112 / 0 / 0 / 0 / 188 / **0** |
+| ictw | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 208 / 0 / 0 / 0 / 92 / **0** | 300 / 0 / 0 / 0 / 0 / **0** | 228 / 0 / 0 / 0 / 72 / **0** |
+| ictr | 300 | 290 / 10 / 0 / 0 / 0 / **0** | 288 / 10 / 0 / 0 / 2 / **0** | 291 / 9 / 0 / 0 / 0 / **0** | 291 / 9 / 0 / 0 / 0 / **0** |
+| irules9 | 99 | 69 / 25 / 0 / 2 / 2 / **1** | 45 / 25 / 0 / 7 / 21 / **1** | 69 / 25 / 0 / 2 / 2 / **1** | 45 / 25 / 0 / 7 / 21 / **1** |
+| all | 1,463 | 1,391 / 67 / 0 / 2 / 2 / **1** | 913 / 67 / 0 / 88 / 394 / **1** | 1,386 / 72 / 0 / 2 / 2 / **1** | 959 / 72 / 0 / 90 / 341 / **1** |
+
+One line unexplained, the same in all four runs: `irules9`'s `CTABalloc` of 2^20 places, which the probe's 1 GiB of address
+space ends (`could not allocate entry for structure 982407`); the candidate has the memory and gives the table, as the
+spec's §69 says. Every other line is identical or allowed (`icra`, `ictq`, `ictw` and `ictr` with seeds 101, 202, 303 and
+404 too, and on 61 own lines but the tissue-type numbers above 2^24). FreeSurfer did not finish on FS-413's, FS-414's,
+FS-416's and FS-417's crashes.
+
 ## Golden cases, defect tests, speed
+
+- Parts 7 to 9 (relay 2 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`bruk7`: parameter lines, the
+  three files' readers, geometries with NaNs and infinities, studies of both word types and byte orders, the voxels'
+  reader on six types; `img8`: 240 calls of the 13 image functions; `ctab9`: text tables, the default table, random
+  colours, lookups, written tables, schemas and merges); `cargo test -p larmorx-fs-core --test defects_io7 --test
+  defects_io8 --test defects_labels` (8, 10 and 10 tests: every defect of §55.4, §64.4 and §74.4 that shows, in both
+  modes). CPU seconds at one thread on both sides (`cpu.sh`, the best of five, the batch's hexadecimal bytes parsed on
+  both sides): b19 `brukerRead` of 256 x 256 x 128 short voxels 0.26 s against FreeSurfer's 0.63 s; b20 `ImageReduce` of
+  2,048 x 2,048 floats 0.25 s against 0.51 s; b21 `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.09 s against 0.16 s; b23
+  `CTABreadASCII` of 10,000 entries 0.02 s against 0.31 s (the duplicate names in one pass; FreeSurfer compares every
+  pair); wall seconds (`run.sh`, the best of three) of b22, 1,500 entries, 0.007 s against 0.021 s, and b24, `CTABalloc`
+  of 2,000 colours, 0.007 s against 0.016 s.
 
 - Part 5's readers and part 6 (relay 1 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`mat5r`: 220
   version 4, 5 and compressed `.mat` files through every reader; `mgh6`: 160 MGH and MGZ volumes of every type with

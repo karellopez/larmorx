@@ -215,3 +215,15 @@ inputs:
 | The main package's `larmorx_io::xfm` (MINC 1.5.1's permissive port; its public `Dialect`), `larmorx_core::zlib`, `larmorx_core::cscan` | the `.xfm` files' syntax and file search, the compressed streams, the numbers' scanning |
 | The open probe folder (its README's commands of parts 5 and 6, `compare.py`'s generators of part 5's readers, `fs_io_probe.cpp`'s calls of parts 5 and 6) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §39 and §47, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`), the `.lta` matrix's products among them |
 | SciPy's `scipy.io.savemat` (run, not read) | `.mat` files from an independent writer |
+
+## Clean-room implementation from specs/freesurfer-io.md (part 7, §48 to §54; part 8, §56 to §63; part 9, §65 to §73)
+
+`src/io/bruker.rs`, `src/io/image.rs` and `src/labels/` (`ctabtext.rs`, `ctabops.rs`, `schema.rs`) were written by the same
+clean-room implementer of the third chain, under the same restrictions, from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §48 to §74 as of commit `b1899a86`. Their inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §48 to §54, §56 to §63, §65 to §73 | Bruker's parameter lines, files, geometry and voxels; the 2-D images' header, sizes, copies, areas, frames, scalings and pyramid; the text colour tables, their tissue-type lines, random colours, lookups, schemas and merges; FS-221, FS-259, FS-260, FS-401 to FS-410, FS-412 to FS-420 with their corrections and `reproduce` |
+| [`specs/freesurfer-core.md`](../../specs/freesurfer-core.md) §2, §3, §9 to §11 and §15, [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §8 and §18.1, [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §4, and this crate's clean rooms of them | the messages and endings, the random numbers, the strings, the environment record, the matrices' product, the C library's `%d`, `%s` and `%lf`, the volume and its allocation |
+| The open probe folder (its README's commands of parts 7 to 9, `compare.py`'s generators and `fs_io_probe.cpp`'s calls of those parts) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §55, §64 and §74, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |

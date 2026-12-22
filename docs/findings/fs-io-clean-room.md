@@ -1,7 +1,7 @@
 # fs.io's clean room: what black-box runs showed (unrestricted)
 
-The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 3 (`crates/larmorx-fs-core/src/io/`, queue item
-C3.1-25's first three pieces) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §24,
+The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 9 (`crates/larmorx-fs-core/src/io/`, and `src/labels/`
+for part 9) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §74,
 the specs they cite, the C and POSIX standards, RFC 1950 to 1952 and NumPy's description of the `.npy` format, and
 checked only against black boxes: the
 prebuilt probe `fs_io_probe` (FreeSurfer's compiled library, the C library, glibc 2.35, and zlib 1.2.11) run
@@ -366,4 +366,59 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   sides) and of a plain 160 x 160 x 160 volume of floats 0.26 against 0.68. The voxels are read into the volume's own
   buffer and swapped there: no second copy. `tests/golden_io.rs` grows by 6 hashes (`mat5r`, `mgh6`, `reg6`);
   `tests/defects_io5r.rs` and `tests/defects_io6.rs` (9 tests each).
+- **How we know:** *measured* (2026-12-22).
+
+## Part 7 (§48 to §54, Bruker studies): the comparison
+
+- **What:** `src/io/bruker.rs` (`splitParameterValue`, the readers of `d3proc`, `reco` and `acqp`,
+  `buildVoxToRASTransform`, `readBrukerVolume`, `brukerRead`), read by `mri_read` too, against `ibsp` (300 calls), `ibrk`
+  (600), `ibvx` (300), `ibkr` (400) and `irules7` (84) with seeds 7 and 13 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22, relay 2 of the third FreeSurfer clean-room chain).
+
+## Part 7: what the probe showed beyond the spec's text
+
+- **What:** nothing new in part 7's own functions. Beside them: `MRIreadHeader`'s volume keeps the name with the working
+  folder before it (a name without `/`; `MRIreadInfo` and `mri_read` keep the name as given); a folder without
+  `COR-.info` gives `corRead(): can't open file <folder>/COR-.info` with `errno` 0, one `/` between them whether the
+  name ends in one or not.
+- **How we know:** *measured* (own lines through the probe's `mrh`, `mri` and `mrd`: 5 and 6).
+
+## Part 8 (§56 to §63, 2-D images): the comparison
+
+- **What:** `src/io/image.rs` against `iial` (221 calls), `iimg` (600), `iscl` (600), `ired` (400) and `irules8` (129)
+  with seeds 7 and 13 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 8: what the probe showed beyond the spec's text
+
+- **What:** `ImageCopyFrames` converts integer pixels to floats as **unsigned** 32-bit integers, rounded once to
+  nearest (-1 gives 4,294,967,296, -16,777,217 gives 4,278,190,080). A float image of one frame scaled down by a power of
+  two leaves an output of one frame, whatever frames the output had (no defect: FS-408 needs two frames in). `ImageCopy`'s
+  line of the conversions that are gone comes once a frame.
+- **How we know:** *measured* (own lines `icf`, `isd` and `icp`; the first found by `iimg` at seed 13).
+
+## Part 9 (§65 to §73, text colour tables): the comparison
+
+- **What:** `src/labels/` (`ctabtext.rs`, `ctabops.rs`, `schema.rs`) against `icra` (464 calls), `ictq` (300), `ictw` (300),
+  `ictr` (300) and `irules9` (99) with seeds 7 and 13 in both modes: **one line unexplained**, `CTABalloc` of 2^20 places,
+  which FreeSurfer ends for want of memory within the probe's 1 GiB of address space (at its entry 982,407 of 1,048,576) and
+  the clean room makes, as §69 says of a machine that has the memory.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 9: what the probe showed beyond the spec's text
+
+- **What:** tissue-type lines with only negative structure numbers give an empty tissue-type table (0 places), not none;
+  of two lines of one structure the later stays. A tissue-type number above 2^24 gives FreeSurfer a table when the
+  memory allows it (20,000,001 places within 1 GiB) and a crash when not (2^31 - 1); the clean room refuses it as FS-420's
+  sizes (`CTABreadASCIItt(): could not allocate <n> entries`). A merge whose places beyond the table are all empty
+  writes nothing outside it: FS-418 is noted only for an entry there.
+- **How we know:** *measured* (own lines `crt`, `cra` and `cme`).
+
+## Parts 7 to 9: speed and tests
+
+- **What:** FreeSurfer runs none of these on threads. CPU seconds at one thread on both sides (the best of five,
+  `speed/cpu.sh`, the batches' hexadecimal bytes parsed on both sides): `brukerRead` of 256 x 256 x 128 short voxels 0.26
+  against 0.63; `ImageReduce` of 2,048 x 2,048 floats 0.25 against 0.51; `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.09
+  against 0.16; `CTABreadASCII` of 10,000 entries 0.02 against 0.31. `tests/golden_io.rs` grows by 6 hashes (`bruk7`,
+  `img8`, `ctab9`); `tests/defects_io7.rs`, `defects_io8.rs` and `defects_labels.rs` (8, 10 and 10 tests).
 - **How we know:** *measured* (2026-12-22).

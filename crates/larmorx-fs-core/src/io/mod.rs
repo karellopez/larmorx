@@ -17,8 +17,11 @@
 //! files ([`matlab`] the writers, [`matread`] the readers), with the defects §39.4 indexes; and
 //! part 6 (§40 to §47): MGH and MGZ volumes and the tags after their data ([`mgh`]), a volume read
 //! by its name ([`mriread`]), FreeSurfer's `.xfm` reader ([`xfmfile`]) and registration files
-//! ([`register`]), with the defects §47.4 indexes. FreeSurfer runs none of parts 1 to 6 on threads
-//! (§1, §10, §19, §25, §34, §40).
+//! ([`register`]), with the defects §47.4 indexes; and part 7 (§48 to §55): Bruker ParaVision studies
+//! ([`bruker`]), with the defects §55.4 indexes; and part 8 (§56 to §64): FreeSurfer's 2-D images
+//! ([`image`]), with the defects §64.4 indexes. (Part 9, the text colour tables, is
+//! [`crate::labels`].) FreeSurfer runs none of parts 1 to 8 on threads (§1, §10, §19, §25, §34, §40,
+//! §48, §56).
 //!
 //! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
 //! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),

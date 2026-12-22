@@ -29,13 +29,16 @@
 //!   status 1 (`ERROR_UNSUPPORTED`).
 //! - **FS-1667** (`-keep` on volumes that are not cubes: the slices counted by the height),
 //!   **FS-1668** and **FS-1669** (`transform_to_voxels`), **FS-1670** (`-dark` with a negative
-//!   number: passes that never end in practice; an error in both modes).
+//!   number: passes that never end in practice; an error in both modes), **FS-1671** (more than 20
+//!   exclusion masks: FreeSurfer crashes).
 
 use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::cscan::sscanf_f64;
-use larmorx_core::defects::{FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670};
+use larmorx_core::defects::{
+    FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671,
+};
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -78,6 +81,10 @@ pub const HELP_XML: &[u8] = include_bytes!("mri_watershed.help.xml");
 
 /// The status of a process ended by `SIGSEGV`, as a shell reports it.
 const SEGFAULT: i32 = 139;
+/// The most exclusion masks FreeSurfer's table holds (`xmasks[20]`).
+const MAX_XMASKS: usize = 20;
+/// The status of a process ended by `SIGABRT` (the C library's checked copies).
+pub const ABORT: i32 = 134;
 
 /// The settings the options give besides [`StripParms`] (the file-scope variables of
 /// `mri_watershed.cpp`).
@@ -149,7 +156,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
+    let keep = if [SEGFAULT, ABORT].contains(&i32::from(status)) && g.notices.reproduce() {
         cout.kept_by_crash()
     } else {
         cout.buf.len()
@@ -654,7 +661,7 @@ pub fn apply_xmasks(
     xmasks: &[Mri],
 ) -> Result<Option<Mri>, Fatal> {
     let mut outvol = copy_new(g, r, invol)?;
-    if !check_xmasks(r, invol, &outvol, xmasks) {
+    if !check_xmasks(g, r, invol, &outvol, xmasks)? {
         return Ok(None);
     }
     mask_with_xmasks(g, r, &mut outvol, xmasks)?;
@@ -662,13 +669,29 @@ pub fn apply_xmasks(
 }
 
 /// `ApplyXMasks`'s checks: the output's and each mask's dimensions (and frames) against the input.
-fn check_xmasks(r: &mut Run, invol: &Mri, outvol: &Mri, xmasks: &[Mri]) -> bool {
+/// More than 20 masks (FS-1671: past FreeSurfer's table) are all applied; `reproduce`: the crash.
+fn check_xmasks(
+    g: &mut Globals,
+    r: &mut Run,
+    invol: &Mri,
+    outvol: &Mri,
+    xmasks: &[Mri],
+) -> Result<bool, Fatal> {
+    if xmasks.len() > MAX_XMASKS {
+        g.notices.add(
+            &FS_1671,
+            "mri_watershed: more than 20 exclusion masks: FreeSurfer writes past its table and crashes",
+        );
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+    }
     if mri_dim_mismatch(invol, outvol, true) != 0 {
         let _ = writeln!(
             r.out,
             "ERROR: ApplyXMasks(): input/output dimension mismatch"
         );
-        return false;
+        return Ok(false);
     }
     for (n, m) in xmasks.iter().enumerate() {
         if mri_dim_mismatch(invol, m, true) != 0 {
@@ -677,10 +700,10 @@ fn check_xmasks(r: &mut Run, invol: &Mri, outvol: &Mri, xmasks: &[Mri]) -> bool 
                 "ERROR: ApplyXMasks(): dimension mismatch bet input and xmask {}",
                 n + 1
             );
-            return false;
+            return Ok(false);
         }
     }
-    true
+    Ok(true)
 }
 
 /// `ApplyXMasks`'s loop on `vol` (its own output): voxels set to 0 where a mask is 0.5 or more.
@@ -1017,7 +1040,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
         let _ = writeln!(r.out, "Applying XMasks");
         let xmasks = std::mem::take(&mut o.xmasks);
         let copy = copy_new(g, r, &mri_without_skull)?;
-        if check_xmasks(r, &copy, &mri_without_skull, &xmasks) {
+        if check_xmasks(g, r, &copy, &mri_without_skull, &xmasks)? {
             mask_with_xmasks(g, r, &mut mri_without_skull, &xmasks)?;
         }
     }

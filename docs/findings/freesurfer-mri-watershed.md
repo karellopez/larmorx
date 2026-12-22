@@ -5,20 +5,17 @@
 texts in `larmorx_core::defects` (FS-1650, FS-1652 to FS-1659); the unit checks in
 `validation/probes/fs-watershed/`.
 
-## 1. The port's state (relay 1, 2026-12-22)
+## 1. The port's state (relays 1 and 2, 2026-12-22)
 
-Queue items 3.6-02 and most of 3.6-03: `main`, `get_option`, the atlas's maps, `MRI_weight_atlas`,
-the watershed (`Watershed`: `AnalyzeT1Volume`, `Allocation`, `Pre_CharSorting`, `CharSorting`,
-`Analyze`, `PostAnalyze`) and `-wat`'s `Save`. `Template_Deformation` and what it reaches (the rest
-of 3.6-03 to 3.6-06) stop with "is not ported yet"; so does a transform that is not voxel to voxel
-(`GCAreinit`, fs.gca, not in main or the running tracks on 2026-12-22).
-
-Unit checks (`cmp_unit.sh`, FreeSurfer's own program with a hook in place of `Watershed`, its
-state hashed at six points): recon-all's call on the six classic heads the same through
-`PostAnalyze`; `-wat` the same end to end, output volume included, on 8 cases (T1, nu, orig, a
-dimmed nu that `Decision` rescales, the atlas, `-n`, `-t`/`-h`, `-xthresh`); the no-atlas, `-s`,
-`-c`/`-r` cases the same up to the port's stop. `-no_seedpt` with the atlas: the same in
-`reproduce`, different by design in `fix` (FS-1659).
+Queue items 3.6-02 to 3.6-06: the whole program. Unit checks (`cmp_unit.sh`: FreeSurfer's own
+program with hooks, its state hashed at six points of the watershed and nine of the template
+deformation): recon-all's call on the six classic heads the same from the first line to
+`brainmask.auto.mgz`; on ds005454-sub-16 twenty option calls the same (with and without the atlas:
+`-less`, `-more`, `-wat+temp`, `-first_temp`, `-surf`, `-LABEL`, `-useSRAS`, `-brainsurf`,
+`-shk_br_surf`, `-surf_debug`, `-man`, `-dark`, `-c`/`-r`, `-atlas`, nu and a dimmed volume), the surfaces'
+bytes included. What FreeSurfer's program never reaches (FS-1664: a refused shape, `-atlas`'s
+correction, `generateFinalMRI`) is checked against `ws_unit_own`, the same harness with
+`SphereAverageVals` reading the sphere's own values: four calls the same.
 
 ## 2. The basin table
 
@@ -63,13 +60,54 @@ a 16-byte `Cell`): no visible effect, and no type-1 cell is left when `-wat` rea
   options); the 51st `-mask`'s `ErrorExit` has `%s` for `MAX_MASK_VOLUMES` (an `int`).
 - **FS-1659.** `main`'s atlas block toggles `Tregion`, `seedprior` and `preweightemp` (`if (x==0)
   x=1; else x=0;`); the options only ever set them to 0.
-- Not yet decided (relay 2): `seed_coord[30][4]` gains the atlas's seeds after the user's
-  (`FindSeedPrior` adds up to 20 past `-s`'s up to 30: `seed_coord[30]` overlaps `nb_seed_points`,
-  FS-1651 reserved); a `-s` seed in the two-voxel border (counted in `tabdim` but not sorted by
-  `CharSorting`: a `Table` row one short, out of bounds when `tabdim` is a perfect square); `-keep`'s
-  slice loop bounded by `PreEditVol->height` (wrong only for non-cubic volumes); the 21st
-  `-xmask` (`xmasks[20]`); `mask_in_fnames[n]` of `STRLEN` bytes (a name of 1,024 bytes or more:
-  `strcpy` into a static array; the official build's fortify check to be measured).
+- **FS-1660.** `local_params` counts into `int n[6]`, never set. The recorded runs print counts whose
+  regions add up to the whole brain's: the stack held zeros.
+- **FS-1661.** `MRIScomputeCloserLabel` accepts any label below 5, so `AtlasToRegion`'s -1 (outside the
+  prior grid, or a prior without labels) becomes the vertex's `annotation`. Reached in recon-all's
+  recorded run of ds005454-sub-16-classic, whose Talairach registration is wrong (13,608 of 39,306
+  counts have no region there). In the official build (the disassembly of `local_params`; frame
+  offsets from `%rsp`): `CSF_percent` is at 0x100, `int_percent` at 0x3100, `n` at 0xb0, `n2` at 0xa4,
+  `tab` at 0xd0. So `CSF_percent[-1][v]` lies 0x700 below the stack pointer (values below 224: lost;
+  224 and more, never met: other locals), `n[-1]++` adds one unit in the last place to `n2[2]`, which
+  the loop reads again at the next point, and `int_percent[-1]` is `CSF_percent[5]`: the grey matter
+  counts of these vertices go into OTHER's fluid histogram, which OTHER's grey matter analysis then
+  reads. In `MRI_variables`, `CSF_HALF_MAX[-1]` is `CSF_intens[5]`, `CSF_MAX[-1]` `CSF_HALF_MAX[5]`,
+  `TRANSITION_intensity[-1]` `GM_intensity[5]`, `GM_intensity[-1]` `GM_MIN[5]`. `reproduce` does all of
+  this and gives the recorded bytes.
+- **FS-1662.** `CSF_intensity + k`, k from -2, with a CSF value of 0 or 1: `int_percent[i][-1]` and
+  `[-2]` are the table before (entries 255 and 254); `CSF_percent[0][-2]` is `tab[3][5..8]` (the last
+  tuple `FindWM` saw) and four bytes never written, `[-1]` eight bytes never written; `gmnumber[-1]`
+  is `CSF_intensity` with its padding, `[-2]` `TRANSITION_intensity[4]` and `[5]`. The golden head reaches it
+  (its recorded value depends on it).
+- **FS-1663.** `tmp CSF / buff` with `buff` 0: 0/0, and `MAX(0, NaN)` is the NaN (`0 >= NaN` is false),
+  converted to 2^63. Reached on ds004173-sub-603309-classic (one region).
+- **FS-1664.** `SphereAverageVals` adds `sphere->mris->vertices[..].val`: `sphere->mris` is the surface the
+  `Sphere` was copied from, whose `val` nothing sets. The function was `MRISaverageVals(sphere)` before
+  the sphere got a class of its own. `mrisLocalizeErrors` therefore always answers 1:
+  `MRISCorrectSurface`, `generateFinalMRI`, `computeCOG` and `MRISFineSegmentation`'s second validation
+  never run. With the marks averaged: 6.82, 13.06, 3.51, 0.00, 0.00 and 61.18 % of wrong vertices on
+  the six heads (FreeSurfer prints 0.00 for all): the shape is refused on ds005454-sub-16 only, whose
+  strip is wrong anyway; on the five others the output has the same bytes.
+- **FS-1665.** `writeSurface` sets `useRealRAS`, `MRISwrite` stores scanner coordinates, and `MRISread`
+  (8.2.0: `dotkrRasConvert`) turns them into tkregister ones; `label_voxels` then calls
+  `MRISpeelBrain` with `myWorldToVoxel = MRIworldToVoxel`.
+- **FS-1666.** `char fname[512]` with `sprintf` and `strcat` (checked copies in the official build).
+- **FS-1667.** `for (s=0; s < PreEditVol->height; s++)`.
+- **FS-1668.** `mri_buf->c_r = lta->xforms[0].dst.c_r; ... MRIcopyHeader(mri_with_skull, mri_buf);`: the
+  copy undoes the three lines before it.
+- **FS-1669.** `LTA *lta = (LTA *) (parms->transform->xform)` whatever the type.
+- **FS-1670.** `for (iter=0; niter; iter++) { ... niter--; }` from a negative `dark_iter`.
+- **FS-1651.** `seed_coord[30][4]` gains the atlas's seeds after `-s`'s: from 11 seeds of the user's on
+  the table can overflow into `nb_seed_points` itself. The port's table grows, in both modes, noted.
+- Kept and documented (rule C): `found_wm` is tested before the loop that sets it, so every run widens
+  the white matter's bounds by 10, counts the fluid twice and prints `couldn't find WM with original
+  limits - expanding` (the bounds every later step is tuned with); `analyseGM` smooths and clears
+  `gmnumber` again for each region; `brain_params`' second z extent uses the same end as the first;
+  `shrinkstep`'s bounds start from the volume's dimensions and 0; `MRISscaleFields`' variance sum starts
+  from the last variance (`field=var==0;`): one part in 10,242; `MRISFineSegmentation` asks for its last
+  ten passes towards the image's gradient in the pass that ends it (`graditer = 1`): never run.
+- Same answers, not defects: a `-s` seed in the two-voxel border (counted, never sorted: the
+  official program's output is the port's), a 21st `-xmask`, a `-mask` name of 1,100 bytes: see §5.
 
 ## 4. Other facts
 
@@ -81,3 +119,29 @@ a 16-byte `Cell`): no visible effect, and no type-1 cell is left when `-wat` rea
 - No OpenMP in the program's own file; the threads are the library's (to time with the template
   deformation).
 - `Gdiag` stays 0 (the program never calls `DiagInit`): `Analyze`'s progress lines never print.
+
+## 5. The template deformation's sensitivity (measured, relay 2)
+
+`FitShape`'s and `MRISFineSegmentation`'s forces compare bytes with thresholds at every pass, so a
+change in one function's last bit grows. FreeSurfer calls glibc's `tanh` (a `double`, `calcForce2`) and
+`tanhf` (`MRISFineSegmentation`); the port's default takes the correctly rounded ones (the user's
+decision of 2026-10-09), `reproduce` glibc's. That alone, no defect corrected (`which.sh`'s runs):
+
+| head (classic) | voxels that differ | Dice |
+|---|---|---|
+| ds000005-sub-01 | 10,878 of 1,484,280 | 0.9963 |
+| ds000228-sub-pixar008 | 21 of 1,280,441 | 1.0000 |
+| ds002422-sub-02 | 10,507 of 1,768,789 | 0.9970 |
+| ds005003-sub-RS001 | 14,675 of 2,111,985 | 0.9965 |
+
+(ds004173-sub-603309: 21,674 of 1,654,724, 0.9934, of which FS-1663's correction alone 21,243.) So
+0.996 is the numerical spread of FreeSurfer's own result, and an equivalence test of a clean room
+cannot be stricter. Against fMRIPrep's masks of the same heads
+(`validation/probes/fs-watershed/against_fmriprep.py`) FreeSurfer's and the default's have the same Dice
+to 0.001 (0.944, 0.957, 0.954, 0.936 to 0.937, 0.940); on ds005454-sub-16, where the strip fails (0.52),
+FS-1664's correction alone gives 0.514 and the default 0.492: neither is a brain.
+
+## 6. Speed
+
+FreeSurfer's program runs one thread but for the library's loops. Times and memory: the validation
+record.

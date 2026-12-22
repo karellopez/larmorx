@@ -15,6 +15,7 @@
 
 use std::io::Write;
 
+use larmorx_core::defects::FS_1651;
 use larmorx_freesurfer_core::affine::{
     AffineMatrix, AffineVector, affine_mm, affine_mv, float_to_int,
 };
@@ -349,6 +350,13 @@ pub fn find_seed_prior(
     let _ = write!(out, "\n        {} found in the rest of the brain ", n - cbm);
     for s in &seeds[..n] {
         let at = parms.nb_seed_points as usize;
+        if at >= 30 {
+            g.notices.add(
+                &FS_1651,
+                "mri_watershed: more than 30 seed points with the atlas's: FreeSurfer writes the \
+                 last ones past its table",
+            );
+        }
         let c = parms.seed_mut(at);
         c[0] = s[0];
         c[1] = s[1];

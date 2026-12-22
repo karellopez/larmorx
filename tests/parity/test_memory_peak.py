@@ -5740,3 +5740,80 @@ def test_mris_fix_topology_replica_needs_no_more_memory_than_freesurfer(
                 o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
             )
             assert c.same, f"mris_fix_topology {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``mri_watershed`` (queue items 3.6-02 to 3.6-06, track G's relay 2): recon-all's call (the atlas and
+#: its transform) on ds000005 sub-01 (classic) and the watershed alone, one thread; the skull-stripped
+#: volume compared with FreeSurfer's (``reproduce``).
+MRI_WATERSHED_CASES = [("recon-all", ()), ("wat", ("-wat",))]
+
+
+@pytest.mark.parametrize(("name", "options"), MRI_WATERSHED_CASES)
+def test_mri_watershed_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, options):
+    import json
+
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_watershed" if ws else None
+    run, step = "ds000005-sub-01-classic", "0012-mri_watershed"
+    record = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "record" if ws else None
+    if exe is None or not exe.is_file() or not (record / "steps" / f"{step}.json").is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {run} recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    before = json.loads((record / "steps" / f"{step}.json").read_text(encoding="utf-8"))["before"]
+    lta = "transforms/talairach_with_skull.lta"
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for rel in ("T1.mgz", lta):
+                dst = d / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                sha = before[f"mri/{rel}"]
+                shutil.copyfile(record / "blobs" / sha[:2] / sha, dst)
+
+        reset()
+        return reset
+
+    gca = str(ws / FS_HOME / "average" / "RB_all_withskull_2020_01_02.gca")
+    words = ["-T1", *options, *(() if options else ("-brain_atlas", gca, lta)), "T1.mgz", "out.mgz"]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mri_watershed", *words], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mri_watershed"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(f"mri_watershed {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mri_watershed {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            c = fsfiles.compare(
+                o_dir / "out.mgz",
+                r_dir / "out.mgz",
+                fsfiles.Context(any_directory=True),
+                name="out.mgz",
+            )
+            assert c.same, f"mri_watershed {name} ({mode}): {c.verdict} {c.detail}"

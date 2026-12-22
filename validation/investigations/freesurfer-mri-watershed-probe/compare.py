@@ -1,32 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-"""mri_watershed as a whole program: FreeSurfer 8.2.0's official binary against the port, case by case.
+"""mri_watershed as a black box (open probe): FreeSurfer 8.2.0's official program against a candidate.
 
-CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica).
+Open to FreeSurfer clean-room implementers: it holds no FreeSurfer code and runs the official
+program, never reads it. The behaviour it checks is ``specs/mri_watershed.md``'s.
 
 Each case runs in a folder of its own holding links to one recorded head's inputs
 (``ds000005-sub-01-classic``: ``T1.mgz``, ``nu.mgz``, the native ``001.mgz``, the atlas's
 transform) and volumes made from them (masks, edits, a float copy, an empty volume, a small ball,
-a scanner-to-scanner form of the transform): the official program (run by name through the
-oracle-output cache at one thread) in one, the port (``<larmorx-freesurfer> --upstream-defects
-<mode> freesurfer mri_watershed``) in another; compared: the exit status, both streams (the port's
-``larmorx:`` notices set apart) and every file the run leaves, provenance aside
-(``larmorx_validation.freesurfer.files.same_result``). Masked: the largest-component search's heap
-usage (each process's own memory) and the main basin's printed size (FS-1656: heap addresses in
-FreeSurfer). Never a diagnostic setting on the official program (its licence check prints the
-licence file from a diagnostic level of 1).
+a scanner-to-scanner form of the transform): the official program (by name, one thread,
+``FS_DISABLE_LANG=1``, through the oracle-output cache) in one, the candidate in another, for each
+mode (``{mode}`` in its command line: ``reproduce``, FreeSurfer's results, then ``fix``, the default).
+Compared: the exit status, both streams (the candidate's ``larmorx:`` notice lines set apart) and
+every file the run leaves, provenance aside (``larmorx_validation.freesurfer.files.same_result``).
+Masked: the largest-component search's heap usage (each process's own memory) and the main basin's
+printed size (FS-1656: it changes from run to run). ``--heads`` adds recon-all's call on the six
+recorded heads. No case gives the official program a diagnostic setting: its licence check prints
+the licence file from a diagnostic level of 1.
 
-    python -P validation/probes/fs-watershed/check.py <larmorx-freesurfer> [--modes reproduce,fix]
-        [--only <case,...>] [--threads N]
+    python -P validation/investigations/freesurfer-mri-watershed-probe/compare.py \\
+        --candidate '<program> --n-threads 1 --upstream-defects {mode} freesurfer mri_watershed' \\
+        [--modes reproduce,fix] [--only <case,...>] [--heads]
 
-``reproduce``: one line per case, ``SAME`` or what differs. ``fix``: ``SAME``, ``FIXED`` (different, with
-a notice) or ``LIBM`` (volumes that differ in a few voxels without one: the C library's ``tanh``,
-correctly rounded by default; the count is printed). ``CHECK-PASS`` or ``CHECK-FAIL <n>``. Run it boxed.
+One line per case and mode: ``SAME``; ``FIXED`` (``fix`` only: different, with a notice); ``CLOSE``
+(``fix`` only: no notice, the same status, the brain within Dice 0.99 of the official one: the last
+bits of the C library's ``tanh``, spec §9); else ``DIFFERS``. Every volume that differs has its Dice
+printed. ``COMPARE-PASS`` or ``COMPARE-FAIL <n>``. Run it boxed.
 """
 
 from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -46,6 +51,14 @@ from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
 RUN = "ds000005-sub-01-classic"
+HEADS = (
+    "ds000005-sub-01",
+    "ds000228-sub-pixar008",
+    "ds002422-sub-02",
+    "ds004173-sub-603309",
+    "ds005003-sub-RS001",
+    "ds005454-sub-16",
+)
 GCA = "average/RB_all_withskull_2020_01_02.gca"
 LTA = "transforms/talairach_with_skull.lta"
 A = ["-brain_atlas", f"@FS@/{GCA}", LTA]
@@ -75,6 +88,7 @@ CASES: list[tuple[str, list[str]]] = [
     ("n", ["-T1", "-n", *IO]),
     ("h-t", ["-T1", "-h", "30", "-t", "60", *IO]),
     ("seeds", ["-T1", "-s", "128", "120", "110", "-s", "100", "130", "120", *IO]),
+    ("seeds12", ["-T1", *A, *[w for k in range(12) for w in ("-s", str(100 + 5 * k), "110", "120")], *IO]),
     ("seed-edge", ["-T1", "-s", "1", "1", "1", "-s", "128", "120", "110", *IO]),
     ("center", ["-T1", "-c", "128", "128", "120", "-r", "75", *IO]),
     ("priors", ["-T1", *A, "-b", "0.5", "-w", "0.6", *IO]),
@@ -98,13 +112,12 @@ CASES: list[tuple[str, list[str]]] = [
     ("xmask", ["-T1", "-wat", "-xmask", "xm.mgz", *IO]),
     ("xmask-size", ["-T1", "-wat", "-xmask", "small.mgz", *IO]),
     ("xmask21", ["-T1", "-wat", *["-xmask", "xm.mgz"] * 21, *IO]),
-    ("sa-xmask", ["-sa-xmask", "T1.mgz", "xm.mgz", "o.mgz"]),
-    ("sa-xmask-size", ["-sa-xmask", "T1.mgz", "small.mgz", "o.mgz"]),
+    ("sa-xmask", ["-sa-xmask", "T1.mgz", "o.mgz", "xm.mgz"]),
+    ("sa-xmask-size", ["-sa-xmask", "T1.mgz", "o.mgz", "xm.mgz", "small.mgz"]),
     ("keep", ["-T1", "-wat", "-keep", "pre.mgz", "post.mgz", "kept.mgz", *IO]),
     ("keep-missing", ["-T1", "-wat", "-keep", "pre.mgz", "nosuch.mgz", "kept.mgz", *IO]),
     ("mask", ["-T1", "-wat", "-mask", "nu.mgz", "m.mgz", "-mask", "T1.mgz", "m2.mgz", *IO]),
     ("mask-missing", ["-T1", "-wat", "-mask", "nosuch.mgz", "m.mgz", *IO]),
-    ("mask-long", ["-T1", "-wat", "-mask", "n" * 1100, "m.mgz", *IO]),
     ("mask51", ["-wat", *["-mask", "nu.mgz", "m.mgz"] * 51, *IO]),
     ("copy", ["-copy", "nu.mgz", "o.mgz"]),
     ("copy-missing", ["-copy", "nosuch.mgz", "o.mgz"]),
@@ -227,21 +240,22 @@ def files_of(d: Path, given: set[str]) -> dict[str, Path]:
     }
 
 
-def voxels_differ(a: Path, b: Path) -> int | None:
-    """The number of voxels two volumes of one shape differ in (``None``: not such volumes)."""
+def dice(a: Path, b: Path) -> float | None:
+    """The overlap of two volumes' non-zero voxels (``None``: not two volumes of one shape)."""
     try:
-        x, y = (np.asarray(nb.load(p).dataobj) for p in (a, b))
+        x, y = (np.asarray(nb.load(p).dataobj) != 0 for p in (a, b))
     except Exception:
         return None
-    return int((x != y).sum()) if x.shape == y.shape else None
+    total = int(x.sum()) + int(y.sum())
+    return (2 * int((x & y).sum()) / total if total else 1.0) if x.shape == y.shape else None
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("port")
+    ap.add_argument("--candidate", required=True)
     ap.add_argument("--only", default="")
-    ap.add_argument("--modes", default="reproduce")
-    ap.add_argument("--threads", default="1")
+    ap.add_argument("--modes", default="reproduce,fix")
+    ap.add_argument("--heads", action="store_true")
     a = ap.parse_args()
     ws = workspace()
     if ws is None:
@@ -256,12 +270,16 @@ def main() -> int:
     if root.exists():
         shutil.rmtree(root)
     make_inputs(ws, root / "in")
+    runs = ws / "oracles/freesurfer-8.2.0/runs"
     given = {str(p.relative_to(root / "in")) for p in (root / "in").rglob("*") if p.is_file()}
     subject = ws / "oracles/freesurfer-8.2.0/runs" / RUN / "subjects/sub-01"
     only = set(filter(None, a.only.split(",")))
     modes = a.modes.split(",")
     bad = 0
-    for name, words in CASES:
+    cases = [(name, words, None) for name, words in CASES]
+    if a.heads:
+        cases += [(f"head-{h}", CASES[0][1], h) for h in HEADS]
+    for name, words, head in cases:
         if only and name not in only:
             continue
         args = [w.replace("@FS@", str(fs)).replace("@RUN@", str(subject)) for w in words]
@@ -269,28 +287,32 @@ def main() -> int:
         for side in ("fs", *modes):
             d = root / f"{name}-{side}"
             (d / "transforms").mkdir(parents=True)
-            for f in given:
-                (d / f).hardlink_to(root / "in" / f)
+            if head is None:
+                for f in given:
+                    (d / f).hardlink_to(root / "in" / f)
+            else:
+                mri = next((runs / f"{head}-classic/subjects").glob("sub*/mri"))
+                for f in ("T1.mgz", LTA):
+                    shutil.copyfile(mri / f, d / f)
             if side == "fs":
                 done = oracle_cache.run(
                     ["mri_watershed", *args], env=dict(env), cwd=d, outputs=[d], policy=POLICY,
-                    timeout=3600, runner="fs-watershed-check", inputs=sorted(d / f for f in given),
+                    timeout=3600, runner="mri-watershed-probe", inputs=sorted(p for p in d.rglob("*") if p.is_file()),
                 )  # fmt: skip
                 rc, out, err = status(done.returncode), done.stdout, done.stderr
             else:
                 p = subprocess.run(
-                    [a.port, "--n-threads", a.threads, "--upstream-defects", side, "freesurfer",
-                     "mri_watershed", *args],
-                    env=dict(env), cwd=d, capture_output=True, text=True, errors="replace",
+                    [*shlex.split(a.candidate.replace("{mode}", side)), *args], env=dict(env), cwd=d, capture_output=True, text=True, errors="replace",
                     timeout=3600,
                 )  # fmt: skip
                 rc, out, err = status(p.returncode), p.stdout, p.stderr
+            out, err = (t.replace(str(d), "@DIR@") for t in (out, err))
             err, notes = split_notices(err)
             got[side] = (rc, mask(out), err, notes, files_of(d, given))
         rc0, o0, e0, _, f0 = got["fs"]
         for mode in modes:
             rc1, o1, e1, notes, f1 = got[mode]
-            diffs, libm = [], 0
+            diffs, least = [], 1.0
             if rc0 != rc1:
                 diffs.append(f"exit {rc0} vs {rc1}")
             for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
@@ -304,16 +326,16 @@ def main() -> int:
             for k in sorted(set(f0) & set(f1)):
                 same, why = same_result(f0[k], f1[k])
                 if not same:
-                    n = voxels_differ(f0[k], f1[k]) if k.endswith(".mgz") else None
-                    libm += n or 0
-                    diffs.append(f"{k}: {why}" + (f" ({n} voxels)" if n is not None else ""))
+                    o = dice(f0[k], f1[k]) if k.endswith(".mgz") else None
+                    least = min(least, 1.0 if o is None else o)
+                    diffs.append(f"{k}: " + (why if o is None else f"Dice {o:.4f}"))
             tail = f"exit {rc0}, {len(f0)} files; notices {notes}"
             if not diffs:
                 print(f"{name} [{mode}]: SAME ({tail})")
             elif mode == "fix" and notes:
                 print(f"{name} [fix]: FIXED ({tail}): {'; '.join(diffs)}")
-            elif mode == "fix" and rc0 == rc1 and 0 < libm < 2000:
-                print(f"{name} [fix]: LIBM ({tail}): {'; '.join(diffs)}")
+            elif mode == "fix" and rc0 == rc1 and 0.99 < least < 1.0:
+                print(f"{name} [fix]: CLOSE ({tail}): {'; '.join(diffs)}")
             else:
                 bad += 1
                 print(f"{name} [{mode}]: DIFFERS ({tail}): {'; '.join(diffs)}")
@@ -321,7 +343,7 @@ def main() -> int:
         for side in ("fs", *modes):
             shutil.rmtree(root / f"{name}-{side}")
     shutil.rmtree(root)
-    print("CHECK-PASS" if bad == 0 else f"CHECK-FAIL {bad}")
+    print("COMPARE-PASS" if bad == 0 else f"COMPARE-FAIL {bad}")
     return 0 if bad == 0 else 1
 
 

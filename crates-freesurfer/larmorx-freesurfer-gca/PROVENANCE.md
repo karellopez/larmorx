@@ -387,3 +387,9 @@ samples of `write_snapshot` (5173-5230; `mriFillRegion` 5053-5068 through `src/s
 17269-17273) as the new `log_fp` argument; `src/gcam_register.rs`: `GCAMregister`'s caller's log as a boxed writer.
 `tests/careg/probe.rs` `gradient_reference_inputs` (`careg_probe gradin`): the derivatives `mri_ca_register`'s main
 builds for an atlas with gradient inputs (`mri_ca_register.cpp` 650-700), written as volumes.
+
+## Track G's relay 2: an atlas given a volume's geometry (a new file)
+
+| FreeSurfer 8.2.0 | Functions | Module |
+|---|---|---|
+| `utils/gca.cpp` 448-486 | `GCAreinit` (its verbose diagnostic line left out: the program that calls it never sets one) | `src/reinit.rs` |

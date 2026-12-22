@@ -529,7 +529,25 @@ fn localize_errors(
     mean_sse /= n as f64;
     var_sse = var_sse / n as f64 - mean_sse * mean_sse;
     let own = r.own_marks || !g.notices.reproduce();
+    // FreeSurfer's marks never survive: the corrected ones that do are what it loses
+    let kept = |s: &Sphere| s.vertices.iter().filter(|v| v.val > 0.0).count();
+    let mut lost = 0;
+    if !own {
+        let mut corrected = sphere.clone();
+        erode_dilate(&mut corrected, true);
+        lost = kept(&corrected);
+    }
     erode_dilate(sphere, own);
+    if own {
+        lost = kept(sphere);
+    }
+    if lost != 0 {
+        g.notices.add(
+            &FS_1664,
+            "mri_watershed: FreeSurfer's erosion clears every vertex whose shape differs from the \
+             template's (it averages with zeros): the shape is always accepted there",
+        );
+    }
     let (mut wrong2, mut pos, mut neg) = (0i32, 0.0f32, 0.0f32);
     for (k, v) in sphere.vertices.iter_mut().enumerate() {
         if v.val > 0.0 {
@@ -554,13 +572,6 @@ fn localize_errors(
         f(f64::from(validation), 5, 2)
     );
     let refused = f64::from(validation) > 20.0;
-    if wrong != 0 && (wrong2 != 0 || g.notices.reproduce()) {
-        g.notices.add(
-            &FS_1664,
-            "mri_watershed: FreeSurfer's erosion clears every vertex whose shape differs from the \
-             template's (it averages with zeros): the shape is always accepted there",
-        );
-    }
     if !refused {
         return 1;
     }

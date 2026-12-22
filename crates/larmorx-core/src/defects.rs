@@ -3989,6 +3989,8 @@ defects! {
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
     FS_1650 = "FS-1650", "FreeSurfer", true,
         "mri_watershed with a brain radius (estimated, or given with -r) too large for the volume's size: the white matter statistics are taken in a cube that starts outside the volume, and FreeSurfer reads outside it (memory it does not own); larmorx stops with an error by default and in reproduce (mri_watershed Error: the brain radius is too large for the volume's size (use -r), status 1), noted";
+    FS_1651 = "FS-1651", "FreeSurfer", true,
+        "mri_watershed -s with -brain_atlas: the atlas's seeds (up to 20) are added after the user's in a table of 30, so from 11 of the user's on they can be written past it, over the seeds' count and the other parameters; larmorx keeps every seed in both modes, noted";
     FS_1652 = "FS-1652", "FreeSurfer", true,
         "mri_watershed -s with a seed beyond the volume's size (only negative coordinates are refused): FreeSurfer writes outside the volume (memory it does not own); larmorx stops with an error by default and in reproduce (mri_watershed Error: seed point outside the volume, status 1), noted";
     FS_1653 = "FS-1653", "FreeSurfer", true,
@@ -4027,6 +4029,8 @@ defects! {
         "mri_watershed -brain_atlas with a nonlinear morph (.m3z) as the transform: FreeSurfer reads it as a linear transform and crashes; larmorx ends with an error by default, noted; reproduce: the crash's status, 139";
     FS_1670 = "FS-1670", "FreeSurfer", true,
         "mri_watershed -dark with a negative number: the last iterations count down from it and go on for hours; larmorx ends with an error in both modes (rule B), noted";
+    FS_1671 = "FS-1671", "FreeSurfer", true,
+        "mri_watershed with more than 20 exclusion masks (-xmask, or -sa-xmask's): FreeSurfer writes past its table of 20 and crashes when it applies them; larmorx applies them all by default, noted; reproduce: the crash's status, 139";
 }
 
 /// The register entry with ID `id`.

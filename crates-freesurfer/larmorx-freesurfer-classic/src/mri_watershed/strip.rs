@@ -21,7 +21,7 @@ use super::analyze::{analyze, char_sorting};
 use super::atlas::mri_weight_atlas;
 use super::fit::{shrink_outer_skin, shrink_surface, smooth_surface};
 use super::geom::{ToVox, cvt};
-use super::main::{Run, copy_new, error};
+use super::main::{ABORT, Run, copy_new, error};
 use super::postanalyze::{post_analyze, save};
 use super::presort::{allocation, analyze_t1_volume, pre_char_sorting};
 use super::template::{
@@ -270,7 +270,7 @@ fn surface_name(
         );
         if g.notices.reproduce() {
             let _ = writeln!(r.err, "*** buffer overflow detected ***: terminated");
-            return Err(Fatal::Exit(134));
+            return Err(Fatal::Exit(ABORT));
         }
     }
     Ok(name)

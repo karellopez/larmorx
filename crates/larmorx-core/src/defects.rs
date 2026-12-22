@@ -4143,6 +4143,8 @@ defects! {
         "mris_ca_label -ml-annot with an order that is not a number: FreeSurfer goes on with what its memory held; larmorx ends with an error by default (rule B), noted; reproduce: order 0";
     FS_1696 = "FS-1696", "FreeSurfer", true,
         "mris_ca_label with a spherical surface that is not there: FreeSurfer looks for it as GIFTI, takes that failure for a success, with every vertex at the origin, and crashes; larmorx ends with FreeSurfer's own message for a surface it cannot read by default, noted; reproduce: the crash's status, 139";
+    FS_1697 = "FS-1697", "FreeSurfer", true,
+        "mris_ca_label -V with a vertex one of whose labels has no likelihood in the atlas: FreeSurfer reads the means of a class that is not there and crashes; larmorx prints 'none' for them by default, noted; reproduce: the crash's status, 139";
 }
 
 /// The register entry with ID `id`.

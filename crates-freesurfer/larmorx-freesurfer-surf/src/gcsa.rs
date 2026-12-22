@@ -29,7 +29,8 @@
 //! that ends early), FS-1683 (an atlas's sizes past FreeSurfer's tables), FS-1684 (the test for a
 //! singular covariance reads another class's matrix), FS-1685 (the islands' likelihoods cut to
 //! whole numbers), FS-1686 (an atlas without its colour table), FS-1687 (averages asked for the
-//! second or third input: labelled without them), FS-1688 (a vertex too far from the atlas's sphere).
+//! second or third input: labelled without them), FS-1688 (a vertex too far from the atlas's sphere), FS-1697
+//! (a told vertex one of whose labels has no class).
 
 // The loops index as FreeSurfer's C does (one vertex number for several arrays).
 #![allow(clippy::needless_range_loop)]
@@ -38,7 +39,7 @@ use std::io::{BufRead, Read, Write};
 use std::path::Path;
 
 use larmorx_core::defects::{
-    FS_1681, FS_1682, FS_1683, FS_1684, FS_1685, FS_1686, FS_1687, FS_1688,
+    FS_1681, FS_1682, FS_1683, FS_1684, FS_1685, FS_1686, FS_1687, FS_1688, FS_1697,
 };
 use larmorx_core::math;
 use larmorx_freesurfer_core::cscan::{ERANGE, Stream};
@@ -1179,7 +1180,17 @@ pub fn gcsa_label(
                     fmt_f(f64::from(gcsa.cps[c].prior), 2, 4)
                 );
                 if gc == u32::MAX {
-                    // (FreeSurfer reads the means of a NULL class)
+                    g.notices.add(
+                        &FS_1697,
+                        format!(
+                            "vertex {vno}, told step by step: its label {label} has no class (FreeSurfer \
+                             reads the means of one that is not there and crashes)"
+                        ),
+                    );
+                    if g.notices.reproduce() {
+                        return Err(crash());
+                    }
+                    let _ = writeln!(io.out, "none");
                     continue;
                 }
                 let m = &gcsa.gc_nodes[nodes.classifier[node] as usize].gcs[gc as usize].v_means;

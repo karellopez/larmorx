@@ -101,6 +101,7 @@ SMALL: list[tuple[str, list[str]]] = [
     # the options
     ("seed2", ["-seed", "7", *POS, "a1.gcs", OUT]),
     ("vertex0", [*S, "-v", "0", *CORTEX, *ASEG, *POS, "a2.gcs", OUT]),
+    ("vertex0-no-class", [*S, "-v", "0", *POS, "lack.gcs", OUT]),
     ("snapshots", [*S, "-w", "1", "snap", *POS, "a1.gcs", OUT]),
     ("snapshots-3", [*S, "-w", "-3", "snap", *POS, "a1.gcs", OUT]),
     ("snapshots0", [*S, "-w", "0", "snap", *POS, "a1.gcs", OUT]),
@@ -332,6 +333,7 @@ def make_small(ws: Path, d: Path) -> None:
     make_atlas(ws, d / "avg3.gcs", 6, 3, names=usual, navgs3=2)
     make_atlas(ws, d / "nofile.gcs", 7, 2, names=usual, files=("nosuch", "x"))
     make_atlas(ws, d / "few.gcs", 8, 2, names=usual, few=True)
+    make_atlas(ws, d / "lack.gcs", 10, 1, names=usual, odd=1.0)
     make_atlas(ws, d / "wall.gcs", 9, 1, names=[2, 3, 4, 5])
     (d / "badmagic.gcs").write_bytes(b"\1\2\3\4" + (d / "a1.gcs").read_bytes()[4:])
 

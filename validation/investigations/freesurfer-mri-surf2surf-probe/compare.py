@@ -210,6 +210,8 @@ SMALL: list[tuple[str, list[str]]] = [
     ("ico-without-values", ["--srcsubject", "ico", "--trgsubject", "b", "--hemi", "lh", "--sval-xyz", "white", "--tval", "out.mgh"]),
     ("ico-curv", ["--srcsubject", "ico", "--trgsubject", "b", "--hemi", "lh", "--sval", "a/surf/lh.sulc", "--sfmt", "curv", "--tval", "out.mgh"]),
     ("ico-wrong-count", ["--srcsubject", "ico", "--trgsubject", "b", "--hemi", "lh", "--sval", "odd.mgh", "--tval", "out.mgh"]),
+    ("ico-w-missing", ["--srcsubject", "ico", "--trgsubject", "b", "--hemi", "lh", "--sval", "./nosuch.w", "--sfmt", "w", "--tval", "out.mgh"]),
+    ("ico-w-empty", ["--srcsubject", "ico", "--trgsubject", "b", "--hemi", "lh", "--sval", "./empty.w", "--sfmt", "w", "--tval", "out.mgh"]),
     ("mapmethod-unknown", to("--mapmethod", "zz")),
     # the command line
     ("noargs", []),
@@ -225,6 +227,9 @@ SMALL: list[tuple[str, list[str]]] = [
                                         "--reg-diff", "--rms", "--srcicoorder", "--nsmooth-in", "--fwhm", "--label-src", "--tval",
                                         "--frame", "--hemi", "--surfreg", "--mapmethod", "--mul", "--vtxmap", "--prune_thr", "--proj-surf")],
 ]  # fmt: skip
+
+#: Cases whose end depends on what the official program's memory held.
+MEMORY = {"ico-w-empty"}
 
 BIG: list[tuple[str, list[str]]] = [
     ("bbregister", ["--reg", "reg.dat", "--reg-diff", "reg2.dat", "--sval-xyz", "white", "--rms", "rms.dat", "--s", "sub-01", "--hemi", "lh"]),
@@ -384,6 +389,7 @@ def make_small(ws: Path, d: Path) -> None:
     values(d / "odd.mgh", np.zeros(100))
     values(d / "table.mgh", np.rint(one * 3), np.int32)
     w_file(d / "v1.w", one)
+    w_file(d / "empty.w", one[:0])
     (d / "what.xyz").write_text("what\n", encoding="utf-8")
     # a patch: the vertices kept, those on its border negative
     keep = np.flatnonzero(v4[:, 2] > -0.5)
@@ -450,7 +456,7 @@ def drawn(rng: np.random.Generator) -> list[str]:
 
 
 def cases(n: int, seed: int) -> list[Case]:
-    out = [Case(name, words) for name, words in SMALL]
+    out = [Case(name, words, memory=name in MEMORY) for name, words in SMALL]
     out += [Case(f"big-{name}", words, "big") for name, words in BIG]
     out += [
         Case("no-subjects-dir", to(), env={"SUBJECTS_DIR": None}),

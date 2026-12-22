@@ -4198,7 +4198,7 @@ defects! {
     FS_1917 = "FS-1917", "FreeSurfer", true,
         "mri_surf2surf: an output (a .w or curvature file, a surface, an annotation, a patch, the RMS) that cannot be written: FreeSurfer ends with status 0, or crashes (the RMS); larmorx ends with an error by default, noted; reproduce: FreeSurfer's status";
     FS_1918 = "FS-1918", "FreeSurfer", true,
-        "mri_surf2surf with the source subject ico and no order given: without a values file FreeSurfer crashes, and with an empty or cut .w file it reads outside its table; larmorx ends with an error by default, noted; reproduce: the crash's status for the first, an error for the second";
+        "mri_surf2surf with the source subject ico and no order given: without a values file FreeSurfer crashes, and with an empty or cut .w file it reads outside its table; larmorx ends with an error by default, noted; reproduce: the crash's status for the first, for an empty file the memory filled with 0, for a cut one an error";
     FS_1919 = "FS-1919", "FreeSurfer", true,
         "mri_surf2surf --rms-mask with a mask without vertices: FreeSurfer writes a value that is not a number; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's value";
     FS_1920 = "FS-1920", "FreeSurfer", true,

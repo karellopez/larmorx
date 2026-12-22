@@ -74,7 +74,7 @@ Source: `Reading source surface reg <SUBJECTS_DIR>/<subject>/surf/<hemi>.<regist
 (`Source Ico Order = <n>`). Without `--srcicoorder` its order comes from the count of values: `GetNVtxs: <file> <type>`, a volume's
 voxel count or one more than the last vertex a `.w` file names; not an icosahedron's: a line on standard error and `ERROR: number of
 vertices = <n>, does not mach ico`; with `curv`: `ERROR: cannot get nvertices from curv format`. Not read: `<program>: could not read surface
-<file>` (the library's fatal message), status 110.
+<file>` (the library's fatal message), status 255.
 
 The target's is read only when something differs: the subjects, the hemispheres, the registrations' names, or two icosahedra's orders.
 `Reading target surface reg <file>`, `Done`. Else `INFO: trgsubject = srcsubject` and the values stay where they are.

@@ -25,6 +25,7 @@ use crate::aaa::SurfGlobals;
 use crate::coords::Io;
 use crate::mht::Mht;
 use crate::mris::Mris;
+use crate::nearest::VertexGrid;
 use crate::par;
 use crate::props::find_closest_vertex;
 use crate::views::CURRENT_VERTICES;
@@ -119,14 +120,18 @@ pub fn nearest(
     let n = which.map_or(from.nvertices as usize, <[i32]>::len);
     let vno = |k: usize| which.map_or(k as i32, |w| w[k]);
     let pos = s.hash.and_then(|h| h.vertex_positions(s.to));
+    // (the table's answers from small cells of space)
+    let grid = pos.as_ref().map(|_| VertexGrid::new(s.to));
     let one = |g: &mut Globals, io: &mut Io, k: usize| -> Result<Nearest, Fatal> {
         let v = from.vertex(vno(k) as usize);
         let p = [v.x, v.y, v.z];
         let (mut vno, mut dmin) = (-1, 0.0);
         if let Some(h) = s.hash {
-            (vno, dmin) = match &pos {
-                Some(pos) => h.find_closest_vertex_no_xyz_at(g, io.err, s.to, pos, p)?,
-                None => h.find_closest_vertex_no_xyz(g, io.err, s.to, p)?,
+            (vno, dmin) = match (&pos, &grid) {
+                (Some(pos), Some(grid)) => {
+                    grid.closest_in_table(g, io.err, s.to, (h, pos), f64::from(RES), p)?
+                }
+                _ => h.find_closest_vertex_no_xyz(g, io.err, s.to, p)?,
             };
         }
         let brute = vno < 0;
@@ -426,7 +431,7 @@ pub fn surf2surf_nnfr(
         let _ = writeln!(io.out, "surf2surf_nnfr_jac() done");
         let _ = io.out.flush();
     }
-    let header = Some(vals).filter(|_| !jac);
+    let header = (!jac).then_some(vals);
     Ok(Some(Mapped {
         values: row(g, io, nt, vals.nframes, Some(vals), &f.trg)?,
         src_hits: row(g, io, ns, 1, header, &src_hits)?,
@@ -544,7 +549,7 @@ pub fn apply_reg(
     let g6 = |x: f32| {
         larmorx_freesurfer_core::cstd::format_double("%g", f64::from(x)).unwrap_or_default()
     };
-    for t in 0..nt {
+    for (t, trg_hit) in trg_hits.iter_mut().enumerate() {
         if trg.vertex(t).ripflag != 0 {
             continue;
         }
@@ -607,7 +612,7 @@ pub fn apply_reg(
             src_hits[v]
         } else {
             src_hits[v] += 1.0;
-            trg_hits[t] += 1.0;
+            *trg_hit += 1.0;
             1.0
         };
         f.add(v, t, |x| div(x, hits));

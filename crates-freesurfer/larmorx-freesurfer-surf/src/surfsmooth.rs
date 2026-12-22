@@ -77,7 +77,7 @@ pub fn fwhm2niters_subj(
         let _ = writeln!(io.out, "ERROR: could not read {path}");
         return Ok(-1);
     };
-    compute_metric_properties(g, sg, io, &mut surf)?;
+    // (FreeSurfer computes the metric properties once more here: the same values)
     fwhm2niters(g, sg, io, fwhm, &mut surf)
 }
 

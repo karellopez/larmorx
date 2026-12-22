@@ -47,6 +47,7 @@ use larmorx_freesurfer_mri::vol_geom::{VolGeom, extract_i_to_r};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::reverse_face_order;
 use larmorx_freesurfer_surf::distfield::surface_distance;
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::obbtree::{NoArea, ObbTree};
 use larmorx_freesurfer_surf::readwrite;
@@ -373,7 +374,13 @@ fn load_inputs(
             let path = of_subject(format!("{folder}/surf/{hemi}.{root}"));
             let _ = writeln!(r.out, "Loading {path}");
             let dir = r.dir;
-            let Some(s) = readwrite::read(g, sg, &mut r.io(), dir, &path, true)? else {
+            // (the masks need where the vertices are, the edited aseg the whole surface)
+            let read_one = if p.edit_aseg {
+                readwrite::read
+            } else {
+                read_to_look
+            };
+            let Some(s) = read_one(g, sg, &mut r.io(), dir, &path, true)? else {
                 let side = if hemi == "lh" { "left" } else { "right" };
                 return Err(not_read(g, r, &format!("{side} {kind} surface {path}")));
             };

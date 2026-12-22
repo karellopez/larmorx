@@ -56,6 +56,7 @@ use larmorx_freesurfer_surf::curvfile::{read_curvature_file, write_curvature};
 use larmorx_freesurfer_surf::dist::free_dists_but_not_orig;
 use larmorx_freesurfer_surf::labelmap::read_ico_by_order;
 use larmorx_freesurfer_surf::labelsurf::mris_label2mask;
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::mp::compute_metric_properties;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::patchread::read_patch;
@@ -115,6 +116,22 @@ pub fn read_surface(
     readwrite::read(g, sg, &mut r.io(), dir, name, true)
 }
 
+/// `MRISread` for a surface whose positions, normals, faces and neighbours alone are used (fs.surf's `look`),
+/// or with `whole` everything, its metric properties computed again as FreeSurfer does (the same values).
+fn read_registration(
+    g: &mut Globals,
+    r: &mut Run,
+    sg: &mut SurfGlobals,
+    name: &str,
+    whole: bool,
+) -> Result<Option<Mris>, Fatal> {
+    if whole {
+        return read_surface(g, r, sg, name);
+    }
+    let dir = r.dir;
+    read_to_look(g, sg, &mut r.io(), dir, name, true)
+}
+
 /// A writer's answer that FreeSurfer does not look at (FS-1917): by default an error.
 pub fn written(g: &mut Globals, r: &mut Run, status: i32, name: &str) -> Result<(), Fatal> {
     if status == NO_ERROR {
@@ -148,6 +165,9 @@ struct Program {
     /// `SUBJECTS_DIR` and `FREESURFER_HOME`.
     sd: String,
     home: String,
+    /// The registration surfaces read with everything `MRISread` computes: `--conv` needs the vertices'
+    /// distances, the pairs' file (`FS_MRISAPPLYREG_STVPAIR`) the positions it keeps beside.
+    whole: bool,
 }
 
 /// The source's values and what comes with them.
@@ -201,12 +221,14 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         .get("SUBJECTS_DIR")
         .map(|v| v.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let whole = o.conv || (o.new_method && env.get("FS_MRISAPPLYREG_STVPAIR").is_some());
     let mut p = Program {
         o,
         env,
         sg,
         sd,
         home,
+        whole,
     };
     // (the rest of the run sees `--sd`'s folder)
     let env = p.env.clone();
@@ -238,7 +260,9 @@ fn rest(g: &mut Globals, r: &mut Run, p: &mut Program) -> Result<(), Fatal> {
         trg_vol = Some(m.ok_or(Fatal::Exit(1))?.vg.clone());
     }
     let mut src_reg = source_registration(g, r, p)?;
-    compute_metric_properties(g, &mut p.sg, &mut r.io(), &mut src_reg)?;
+    if p.whole {
+        compute_metric_properties(g, &mut p.sg, &mut r.io(), &mut src_reg)?;
+    }
     let _ = writeln!(r.out, "Loading source data");
     let mut s = source_values(g, r, p, &mut src_reg)?;
     prepare(g, r, p, &src_reg, &mut s)?;
@@ -369,7 +393,8 @@ fn source_registration(g: &mut Globals, r: &mut Run, p: &mut Program) -> Result<
         return Err(r.crash());
     }
     let _ = writeln!(r.out, "Reading source surface reg {name}");
-    let s = read_surface(g, r, &mut p.sg, &name)?.ok_or_else(|| no_surface(g, r, &name))?;
+    let s = read_registration(g, r, &mut p.sg, &name, p.whole)?;
+    let s = s.ok_or_else(|| no_surface(g, r, &name))?;
     let k = p.o.cavtx;
     if k > 0 && k < s.nvertices {
         let v = s.vertex(k as usize);
@@ -430,9 +455,8 @@ fn nvtxs_of_w_file(g: &mut Globals, r: &mut Run, name: &str) -> Result<i32, Fata
     let Ok(b) = std::fs::read(resolve(r.dir, name)) else {
         let _ = writeln!(
             r.out,
-            "ERROR: Progname: GetNVtxsFromWFile():\nCould not open {name}\n({}/mri_surf2surf/mri_surf2surf.cpp,2374,{})",
-            larmorx_freesurfer_core::diag::BUILD_ROOT,
-            "Mar 14 2026"
+            "ERROR: Progname: GetNVtxsFromWFile():\nCould not open {name}\n({}/mri_surf2surf/mri_surf2surf.cpp,2367,Mar 14 2026)",
+            larmorx_freesurfer_core::diag::BUILD_ROOT
         );
         return Err(Fatal::Exit(1));
     };
@@ -450,6 +474,10 @@ fn nvtxs_of_w_file(g: &mut Globals, r: &mut Run, name: &str) -> Result<i32, Fata
                 &FS_1918,
                 format!("{NAME}: {name} holds no vertex, or fewer than it says (FreeSurfer reads before its table or past the file's end)"),
             );
+            if g.notices.reproduce() && int3(2) == Some(0) {
+                // (the memory before an empty table, 0 where it was seen)
+                return Ok(1);
+            }
             Err(stop(r, &format!("ERROR: {name} is not a whole .w file")))
         }
     }
@@ -542,14 +570,18 @@ fn surface_values(
     });
     let thickness = in_surf("thickness");
     let _ = writeln!(r.out, "Reading surface file {name}");
-    let mut surf = read_surface(g, r, &mut p.sg, &name)?.ok_or(Fatal::Exit(1))?;
+    let whole = o.use_surf_src == SurfSrc::Area || patch.is_some();
+    let surf = read_registration(g, r, &mut p.sg, &name, whole)?;
+    let mut surf = surf.ok_or(Fatal::Exit(1))?;
     if let Some(name) = patch {
         let _ = writeln!(r.out, "Reading source patch file {name}");
         if read_patch(g, &mut p.sg, &mut r.io(), dir, &mut surf, &name, true)? != 0 {
             return Err(Fatal::Exit(1));
         }
     }
-    compute_metric_properties(g, &mut p.sg, &mut r.io(), &mut surf)?;
+    if whole {
+        compute_metric_properties(g, &mut p.sg, &mut r.io(), &mut surf)?;
+    }
     free_dists_but_not_orig(&mut surf);
     let columns = |g: &mut Globals, r: &mut Run, surf: &Mris, names: &[&str]| {
         // the last one first, to make the frames
@@ -1083,7 +1115,7 @@ fn map(
             text(&o.trgsurfreg)
         );
         let _ = writeln!(r.out, "Reading target surface reg {name}");
-        (read_surface(g, r, &mut p.sg, &name)?, name)
+        (read_registration(g, r, &mut p.sg, &name, p.whole)?, name)
     };
     let Some(mut trg) = surf else {
         return Err(no_surface(g, r, &name));

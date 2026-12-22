@@ -31,6 +31,7 @@ use larmorx_freesurfer_mri::mri::{MRI_FLOAT, Mri};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::mht::Mht;
+use larmorx_freesurfer_surf::mhtfind::VertexPositions;
 use larmorx_freesurfer_surf::mp::compute_metric_properties;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::positions::save_vertex_positions;
@@ -193,7 +194,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         compute_metric_properties(g, &mut sg, &mut r.io(), &mut mris)?;
         let _ = writeln!(r.out, "relabeling {hemi} hypointensities...");
         relabel(g, &mut sg, r, &mut aseg, &mut mris, cortex)?;
-        std::mem::forget(mris);
+        // (`MRISfree`: the next hemisphere needs the memory)
+        drop(mris);
     }
     neighbouring_gray(g, r, &mut aseg)?;
     let Some(output) = output else {
@@ -229,7 +231,7 @@ fn place(
     err: &mut dyn Write,
     aseg: &mut larmorx_freesurfer_mri::vol_geom::VolGeom,
     mris: &Mris,
-    table: &Mht,
+    (table, at): (&Mht, Option<&VertexPositions>),
     [x, y, z]: [i32; 3],
 ) -> Result<Place, Fatal> {
     let mut out = std::io::sink();
@@ -242,8 +244,16 @@ fn place(
         f64::from(y),
         f64::from(z),
     )?;
-    let Some(vno) = table.find_closest_vertex_in_table(g, err, mris, p.map(|c| c as f32), 0)?
-    else {
+    let probe = p.map(|c| c as f32);
+    // (the same search on the positions taken beforehand: `mhtfind`)
+    let vno = match at {
+        Some(at) => {
+            let (vno, _) = table.find_closest_vertex_no_xyz_at(g, err, mris, at, probe)?;
+            usize::try_from(vno).ok()
+        }
+        None => table.find_closest_vertex_in_table(g, err, mris, probe, 0)?,
+    };
+    let Some(vno) = vno else {
         return Ok(Place::Far);
     };
     let v = mris.vertex(vno);
@@ -338,6 +348,8 @@ fn places(
     table: &Mht,
     voxels: &[[i32; 3]],
 ) -> Result<Vec<Place>, Fatal> {
+    let at = table.vertex_positions(mris);
+    let table = (table, at.as_ref());
     let threads = g.threads.max(1).min(voxels.len().max(1));
     if threads > 1 {
         let known = g.notices.as_slice().len();

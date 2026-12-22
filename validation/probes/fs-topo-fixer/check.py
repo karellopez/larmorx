@@ -26,6 +26,12 @@ the port also without ``reproduce`` and checks that the other defects are kept t
     python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> [--only <case,...>]
     python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> --heads [--jobs N]
 
+    python -P validation/probes/fs-topo-fixer/check.py <larmorx-freesurfer> --golden <inputs>
+
+``--golden`` (relay 76): the golden cases of ``tests/mris_topo_fixer_golden.rs`` (``GOLDEN``'s first two;
+the third, ``-minimal -asc -int -errors`` for defect 1, only here) on their
+inputs (written by that test's ``print_digests`` with ``LARMORX_TOPO_FIXER_GOLDEN_DIR=<inputs>``):
+the official program against the port with ``reproduce``, compared as the cases are.
 ``--heads`` (relay 76): recon-all's call (``RECON``) on the six heads' recorded ``orig.nofix`` of both
 hemispheres (the classic stream's, with its ``qsphere.nofix``, ``brain.mgz`` and ``wm.mgz``), one subject
 folder per head and hemisphere, ``N`` cases at once (default 3).
@@ -102,6 +108,8 @@ VOLATILE = [
     (re.compile(r"^topology fixing took [0-9.]+ minutes$", re.M), "topology fixing took X minutes"),
     # the case's own folder in a full path: <name>-fs or <name>-port
     (re.compile(r"/cases/([^/\s]+)-(?:fs|port)/"), r"/cases/\1-X/"),
+    (re.compile(r"/golden/(case\d+)-(?:fs|port)/"), r"/golden/\1-X/"),
+    (re.compile(r"/heads/([^/\s]+)/(?:fs|port)/"), r"/heads/\1/X/"),
 ]  # fmt: skip
 
 
@@ -249,6 +257,35 @@ def run_side(side: str, port: str, d: Path, args: list[str], env: dict[str, str]
     return status(p.returncode), p.stdout, p.stderr
 
 
+RECON_G = [*RECON[:-2], "-seed", "1234"]
+GOLDEN = [
+    [*RECON_G, "golden", "lh"],
+    [*RECON_G, "-int", "-pct", "0", "golden", "lh"],
+    ["-orig_name", "orig.nofix", "-out_name", "orig.premesh", "-minimal", "-asc", "-int", "-errors",
+     "-seed", "7", "golden", "lh", "1"],
+]  # fmt: skip
+
+
+def golden(port: str, ws: Path, env: dict[str, str], inputs: Path) -> int:
+    """The golden cases on their inputs (``--golden``)."""
+    root = ws / "oracles" / "inputs" / "fs-topo-fixer" / "golden"
+    if root.exists():
+        shutil.rmtree(root)
+    given = {str(p.relative_to(inputs)) for p in inputs.rglob("*") if p.is_file()}
+    bad = 0
+    for k, args in enumerate(GOLDEN):
+        got = {}
+        for side in ("fs", "port"):
+            d = root / f"case{k}-{side}"
+            shutil.copytree(inputs, d)
+            rc, out, err = run_side(side, port, d, args, env, "fs-topo-fixer-golden")
+            err, notes = split_notices(err)
+            got[side] = (rc, mask(out), err, notes, files_of(d, given))
+        bad += compare(f"golden case {k}", got)
+    print("GOLDEN-PASS" if bad == 0 else f"GOLDEN-FAIL {bad}")
+    return 0 if bad == 0 else 1
+
+
 def heads(port: str, ws: Path, env: dict[str, str], jobs: int) -> int:
     """recon-all's call on the six heads, both hemispheres (``--heads``)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -300,6 +337,7 @@ def main() -> int:
     ap.add_argument("--only", default="")
     ap.add_argument("--heads", action="store_true")
     ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--golden", type=Path)
     a = ap.parse_args()
     ws = workspace()
     if ws is None:
@@ -312,6 +350,8 @@ def main() -> int:
         raise SystemExit("a diagnostic setting in the environment")
     if a.heads:
         return heads(a.port, ws, env, a.jobs)
+    if a.golden:
+        return golden(a.port, ws, env, a.golden)
     root = ws / "oracles" / "inputs" / "fs-topo-fixer" / "cases"
     if root.exists():
         shutil.rmtree(root)

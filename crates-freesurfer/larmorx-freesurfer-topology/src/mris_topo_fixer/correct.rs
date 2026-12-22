@@ -313,8 +313,7 @@ pub fn increase_euler(
             );
         }
         npatches += 1;
-        let Some((mut w, euler)) =
-            new_work(g, sg, io, fx, &mrip.mris, dp, parms, attempt == 0, 1)?
+        let Some((mut w, euler)) = new_work(g, sg, io, fx, &mrip.mris, dp, parms, attempt == 0, 1)?
         else {
             continue;
         };

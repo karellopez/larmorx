@@ -39,9 +39,7 @@ use larmorx_freesurfer_surf::discrete::{acosf, clear_marks, compute_vertex_pseud
 use larmorx_freesurfer_surf::facenorm::get_face_norm;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::ORIGINAL_VERTICES;
-use larmorx_freesurfer_surf::{
-    mp, mp_slow, nbhd, positions, props5, props11, valcopy, valmarks,
-};
+use larmorx_freesurfer_surf::{mp, mp_slow, nbhd, positions, props5, props11, valcopy, valmarks};
 use larmorx_freesurfer_volume::coords::get_surface_ras_to_voxel_matrix;
 use larmorx_freesurfer_volume::sample::sample_volume;
 
@@ -74,14 +72,12 @@ fn fzero64(x: f64) -> bool {
 fn faces_and_places(mris: &Mris, vno: usize) -> (Vec<i32>, Vec<u8>) {
     let vt = mris.topology(vno);
     let num = usize::from(vt.num);
-    let f = vt
-        .f
-        .as_deref()
-        .map_or_else(Vec::new, |f| f[..num.min(f.len())].to_vec());
-    let n = vt
-        .n
-        .as_deref()
-        .map_or_else(Vec::new, |n| n[..f.len().min(n.len())].to_vec());
+    let f =
+        vt.f.as_deref()
+            .map_or_else(Vec::new, |f| f[..num.min(f.len())].to_vec());
+    let n =
+        vt.n.as_deref()
+            .map_or_else(Vec::new, |n| n[..f.len().min(n.len())].to_vec());
     (f, n)
 }
 
@@ -701,7 +697,10 @@ pub fn compute_initial_fitness(
     parms: &FitParms,
 ) -> Result<(), Fatal> {
     let _ = compute_fitness(g, sg, io, mris, source, maps, dp, statics, parms)?;
-    if let (Some(s), Some(i)) = (dp.mri_defect_sign.as_ref(), dp.mri_defect_initial_sign.as_mut()) {
+    if let (Some(s), Some(i)) = (
+        dp.mri_defect_sign.as_ref(),
+        dp.mri_defect_initial_sign.as_mut(),
+    ) {
         i.data.copy_from_slice(&s.data);
     }
     Ok(())
@@ -768,10 +767,9 @@ fn maximize_likelihood_marked(
             let (nx, ny, nz) = (f64::from(v.nx), f64::from(v.ny), f64::from(v.nz));
             let t = mris.topology(vno);
             let vnum = usize::try_from(t.vnum).unwrap_or(0);
-            let nb: Vec<i32> = t
-                .v
-                .as_deref()
-                .map_or_else(Vec::new, |l| l[..vnum.min(l.len())].to_vec());
+            let nb: Vec<i32> =
+                t.v.as_deref()
+                    .map_or_else(Vec::new, |l| l[..vnum.min(l.len())].to_vec());
             let (mut xm, mut ym, mut zm) = (0f64, 0f64, 0f64);
             for &m in &nb {
                 let vn = mris.vertex(m as usize);

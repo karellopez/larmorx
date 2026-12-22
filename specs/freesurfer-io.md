@@ -4613,9 +4613,9 @@ FS-451. The recorded test `fs_io_official` (4,798 cases: 4,309 identical, 489 co
 ## 97. NIfTI read (`niiRead(name, read_volume)`: `.nii` and `.nii.gz`; `mri_read`'s `NII_FILE`)
 
 The file is opened compressed (zlib's reader, which also reads a plain file as it is) when the
-name's last character is `z`, plain otherwise. With `Gdiag_no` above 0: `niiRead: use_compression =
-<0|1>` on standard output. Messages below are errors (§1) and give no volume; those marked *errno 0*
-clear `errno` first, the others keep it.
+name's last character is `z`, plain otherwise (a `.nii.Z` file is read as it is). With `Gdiag_no` above 0:
+`niiRead: use_compression = <0|1>` on standard output. Messages below are errors (§1) and give no volume; those marked
+*errno 0* clear `errno` first, the others keep it.
 
 - **Opening and the header:** `niiRead(): error opening file <name>` (*errno 0*), `niiRead(): error
   reading header from <name>` (*errno 0*: fewer than 348 bytes). The 348-byte header is read in the
@@ -4760,20 +4760,99 @@ of its own); every message names `<stem>.hdr` (`nifti1Read(): ...`) until the vo
 the magic `ni1\0`; `dim[0]` 2, 3 or 4 (`nifti1Read(): <dim0> dimensions in <hdr>; unsupported`); no
 change of a `dim[4]` of 0 (0 frames: FreeSurfer's empty volume, §93's shape message); an unknown time
 unit with `dim[4] > 1` is an error (`nifti1Read(): unknown time units <t> in <hdr>`, `ERROR_BADFILE`);
-the frames 1 when `dim[0] < 4`, else `dim[4]` (no `dim[5]`); unscaled types 2, 4, 512 (its `INFO`
-line), 8 and 768, 16 only (`nifti1Read(): unsupported datatype <dt> (with scl_slope = 0) in <hdr>`);
-TR from `pixdim[4]` and its unit only when `dim[0]` is 4; the geometry's messages `INFO: using NIfTI-1
+the frames 1 when `dim[0] < 4`, else `dim[4]` (no `dim[5]`); unscaled types 2, 4, 512 (its `INFO` line), 8 and 768, 16
+only (`nifti1Read(): unsupported datatype <dt> (with scl_slope = 0) in <hdr>`), scaled types §97's, doubles and signed
+bytes among them; TR from `pixdim[4]` and its unit only when `dim[0]` is 4; the geometry's messages `INFO: using NIfTI-1
 sform ` and `INFO: using NIfTI-1 qform ` (standard error, a blank before the newline) and the two
 `WARNING` lines on **standard output**; the sform without a copy for a check; no extension, no intent
 change; the units applied without the field of view and the axes' start and end; without
 `read_volume` the volume after the units. The image: `nifti1Read(): error opening file <img>`
-(*errno 0*); rows as §97 (unscaled rows without the `ERROR: Read` line; no double or complex types;
-FS-454 as §97); the ico7 reshape as §97, except that a volume of 0 frames is refused by the reshape:
-`ERROR: mri_reshape: number of elements cannot change` and `  nv1 = 163842, nv1 = 0` on standard
-output, after which FreeSurfer crashes (FS-644: `fix` gives no volume; `reproduce` ends the program
-with status 139).
+(*errno 0*); rows as §97 (unscaled rows without the `ERROR: Read` line, and no unscaled double or complex type; FS-454
+as §97); the ico7 reshape as §97, except that a volume of 0 frames is refused by the reshape:
+`ERROR: mri_reshape: number of elements cannot change` and `  nv1 = 163842, nv1 = 0` on standard output, after which
+FreeSurfer crashes (FS-644: `fix` gives no volume; `reproduce` ends the program with status 139).
 
-## 99. Validation plan (part 15)
+## 99. Validation plan (part 15, black box: NIfTI files and pairs read)
+
+Made ready for the clean room by the spec finisher's relay 40 (2026-12-22). For §97 and §98. The replica's own checks
+(§99.6, the replica author's record) are not part of this plan.
+
+### 99.1 The probe
+
+Part 6's commands (§47.1; the README's "Commands of part 6"), no new one: `mrd` (`mri_read` with the voxels), `mrh`
+(`MRIreadHeader`) and `mri` (`MRIreadInfo`), with type 24 (`niiRead`), 20 (`nifti1Read`) or -1 (the format probe finds a
+`.nii` or `.nii.gz` name), on case files built field by field (a compressed one with the README's `G` entries, whole or
+cut). They can reach the licence check, so the loop never gives them a diagnostic level above 0 and the header printout
+of `Gdiag_no` above 0 is not reached (§99.5).
+
+### 99.2 The groups and their reference hashes
+
+`compare.py refs` as §92.2, on the same build of the probe (§92.1), five passes of these groups alone (2026-12-22, log
+`oracles/logs/fs-io-probe-r40-part15-2026-12-22.log`):
+
+@@TABLE15@@
+
+The crash lines are frame lists on the header alone of a float volume (FS-255) and an ico7 pair without frames (FS-644);
+the memory lines are volumes of a negative extent, whose allocation's end depends on the guard runs' own allocator, and
+two headers cut inside FreeSurfer's extension (FS-167). The calls that end the program are those extents (status 1), a
+negative frame count (254) and an extension tag whose length cannot be allocated (254: tag bytes that are no length,
+§11's skip).
+
+The groups: `inir` (§97: 500 `.nii`, `.NII`, `.nii.gz` and `.nii.Z` files, one in six big-endian: 3 to 5 dimensions
+mostly, -1 to 8 at times, extents 1 to 4, 1 to 3 frames, a fifth dimension -1 to 3, columns in `glmin`, extents of 0 and
+-2 now and then; every data type FreeSurfer reads and RGB, 64-bit integers, complex doubles, 0, 1 and 5; slopes and
+intercepts 0, 1, others and any bits; every unit and invalid ones; slice codes; both forms' codes 0, 1, 2, 4 and -1 with
+quaternions of turns, half turns and any bits and sforms of axis permutations or rotations, now and then moved or of
+any bits; the intent 1006; headers of another size or magic; no extension, another program's before FreeSurfer's or
+alone, odd codes and sizes, FreeSurfer's with §91's tags, a RAS transform that agrees with the header's form or not,
+frames, tables and other tags; voxel offsets right, too small, fractional, negative, huge or NaN; voxels of any bytes
+or special numbers, cut or doubled; `#` frames and `@nii`; `DIAG_INFO`, `FS_SKIP_TAGS`, `TAG_RAS_XFORM_DEBUG` and
+`VOL_GEOM_THRESH` at times; `mrd` 72 %, `mrh` 18 %, `mri` 10 %). `inip` (§98: 300 pairs of the same headers read as type
+20 by the image's name, the header's or the stem's, a file missing at times). `irules15` (fixed: each data type scaled
+and not, in both byte orders, as a file and as a pair; slopes and intercepts at every edge, NaN payloads among them; -1
+to 9 dimensions; extents of 0 and below and past `dim[0]`; `glmin`; the ico7 shapes and other factors of 163,842; each
+unit with one and two frames; slice codes; the forms alone, both and none; 21 quaternions with six values of
+`pixdim[0]`; the RAS transform's difference around the threshold with each switch; extensions of every code, size and
+order in both byte orders; extender bytes; intents in the extension beside 1006; a file cut at each part, plain,
+compressed and as a header; thirteen offsets; the pair's names and missing files).
+
+### 99.3 The comparison
+
+`compare.py compare` as §47.3 (the volume printed in full, `errno`, every message; the numbers cut by the end of the
+file by §100's rule). A difference is allowed in both modes on a line where the candidate noted one of part 2's or part
+6's defects that §18.3 and §47.3 allow, FS-641 or FS-644. @@SELF15@@
+
+The spec finisher read §97 and §98 as a clean-room reader and compared that reading with the probe's lines (outside the
+repository: extents, frames, type, TR, the quaternion's axes and centre, the refusals' texts, the voxels under
+`reproduce`): about 1,100 of these groups' 1,537 lines, none different once §98's scaled types were stated.
+
+### 99.4 The defects of part 15 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-453 | a pair's names built in 1,024 bytes (§98) | the whole names, noted | cut names | not reached (§99.5) |
+| FS-454 | scaled unsigned 32-bit data read twice (§97) | once, as unsigned | the second read's error, or its numbers when the file holds them, noted | compared with `--mode reproduce` |
+| FS-455 | swapped doubles by 4-byte halves (§97) | by 8 bytes, noted | FreeSurfer's, noted | compared with `--mode reproduce` |
+| FS-456 | swapped complex values left as they are (§97) | swapped, noted | FreeSurfer's, noted | compared with `--mode reproduce` |
+| FS-457 | unsigned 32-bit data as signed (§97) | kept, noted | the same | compared |
+| FS-458 | extents past `dim[0]` (§97) | 1, noted | the header's | compared with `--mode reproduce` |
+| FS-459 | a big-endian file's extension codes checked before their swap (§97) | the swapped code | FreeSurfer's: none found | compared with `--mode reproduce` |
+| FS-460 | another program's extension not skipped (§97) | skipped | FreeSurfer's | compared with `--mode reproduce` |
+| FS-641 | extender bytes the file does not have (§97) | 0, noted | the same | memory lines; allowed in both modes |
+| FS-642 | the header's texts printed past their fields (§97) | to the header's end, noted | the same | not reached (§99.5) |
+| FS-643 | a big-endian header's `glmin` (§97) | swapped, noted | as it is | compared with `--mode reproduce` |
+| FS-644 | an ico7 pair without frames (§98) | no volume | the program ends, status 139 | crash lines; allowed in both modes |
+| FS-49, FS-167, FS-192 | numbers cut by the end of the file (§100) | the missing bytes 0, noted | the earlier number's bytes, or 0 where they are memory | §47.3's rule |
+
+### 99.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: the lines of `Gdiag_no`
+above 0 (`niiRead: use_compression`, `hdr.dim`, the header printout, FS-642), names of 1,024 bytes or more (FS-453),
+volumes of more than about 700,000 voxels, the files §93's and §95's writers make read back (a round trip). Golden cases
+for the other platforms are the clean room's own (CLAUDE.md rule 10).
+
+### 99.6 What the replica measured (not part of this plan)
 
 Piece 15's `nrd` (`mri_read` with voxels) and `nrh` (`MRIreadHeader`) after a `Gdiag_no` (-1, 1 or 5)
 and piece 6's arguments (`Gdiag` 0, `DIAG_INFO`, `DIAG_SHOW`; the frame-list switch; the variables

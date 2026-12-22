@@ -184,6 +184,9 @@ BOTH12 = "FS-429"
 BOTH13 = "FS-181,FS-441,FS-444,FS-445,FS-446"
 #: Part 14: the same volumes through the NIfTI writers, and a pair's name of 1,024 bytes or more (FS-451; §93, §95)
 BOTH14 = "FS-181,FS-441"
+#: Part 15: extender bytes the file does not have (FS-641), an ico7 pair of no frames (FS-644, a crash), and the tag
+#: readers' defects of parts 2 and 6 in FreeSurfer's NIfTI extension (§97, §98)
+BOTH15 = BOTH2 + "," + BOTH6 + ",FS-641,FS-644"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -6589,6 +6592,617 @@ class Gen:
             Batch("irules14", "irules14m", alarm10(many), both=BOTH14, guards=False),
         ]
 
+    # -- part 15 (§97, §98): NIfTI files and pairs read
+    #: The data types' sizes in bytes (1 bit: 0); 128 is RGB, 1024 a 64-bit integer, 1792 a double complex
+    NT15: ClassVar[dict[int, int]] = {
+        2: 1, 4: 2, 8: 4, 16: 4, 32: 8, 64: 8, 128: 3, 256: 1, 512: 2, 768: 4, 1024: 8, 1280: 8, 1792: 16, 0: 0, 1: 0, 5: 0,
+    }  # fmt: skip
+
+    @staticmethod
+    def nhdr15(o: str, f: dict) -> bytes:
+        """A NIfTI-1 header of 348 bytes in the byte order ``o`` from its fields; the floats as bits."""
+        d = dict(sizeof=348, dt_text=b"", db=b"", extents=0, serr=0, regular=0x72, dim_info=0, dim=[3, 1, 1, 1, 1, 1, 1, 1], intent=[0, 0, 0],
+                 icode=0, dt=2, bitpix=8, sstart=0, pixdim=[0x3F800000] * 8, vox=to_f32bits(352.0), slope=0, inter=0, send=0, scode=0, units=10,
+                 cal=[0, 0], sdur=0, toff=0, glmax=0, glmin=0, descrip=b"", aux=b"", q=0, s=0, quat=[0] * 6, srow=[0] * 12, iname=b"", magic=b"n+1\0")  # fmt: skip
+        d.update(f)
+        return struct.pack(
+            o + "i10s18sihBB8h3Ihhhh8I3IhBB2III2i80s24shh6I12I16s4s",
+            d["sizeof"], d["dt_text"], d["db"], d["extents"], d["serr"], d["regular"], d["dim_info"], *d["dim"], *d["intent"], d["icode"], d["dt"],
+            d["bitpix"], d["sstart"], *d["pixdim"], d["vox"], d["slope"], d["inter"], d["send"], d["scode"], d["units"], *d["cal"], d["sdur"], d["toff"],
+            d["glmax"], d["glmin"], d["descrip"], d["aux"], d["q"], d["s"], *d["quat"], *d["srow"], d["iname"], d["magic"],
+        )  # fmt: skip
+
+    #: Unit quaternions with rational components: none, a turn about one axis (3-4-5), half turns, a general one
+    QUAT15 = ((0.0, 0.0, 0.0), (0.6, 0.0, 0.0), (0.0, 0.6, 0.0), (0.0, 0.0, 0.6), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
+              (0.0, 0.8, 0.6), (0.5, 0.5, 0.5), (-0.5, 0.5, 0.5), (0.1, 0.7, 0.7), (0.7, 0.7, 0.1), (0.8, 0.8, 0.8))  # fmt: skip
+
+    def geo15(self, r: random.Random) -> tuple[list[float], list[float], list[float]]:
+        """Voxel sizes, direction cosines (x, y, z columns) and a centre."""
+        _, fl = self.geom12(r)
+        return fl[:3], fl[3:12], fl[12:]
+
+    @staticmethod
+    def srow15(ext: list[int], sz: list[float], cos: list[float], cen: list[float]) -> list[float]:
+        """The voxel-to-RAS matrix's three rows from a geometry (FreeSurfer's centre at half the extent)."""
+        out = []
+        for i in range(3):
+            c = [cos[3 * k + i] * sz[k] for k in range(3)]
+            out += [*c, cen[i] - sum(c[k] * ext[k] / 2 for k in range(3))]
+        return out
+
+    def fstags15(
+        self,
+        r: random.Random,
+        nf: int,
+        ext: list[int],
+        geo: tuple[list[float], list[float], list[float]],
+    ) -> bytes:
+        """FreeSurfer's tags in the NIfTI extension's form (§91's order, some left out; other tags now and then)."""
+        tag = lambda t, b: be32(t) + be64(len(b)) + b  # noqa: E731
+        sz, cos, cen = geo
+        b = b""
+        if r.random() < 0.8:
+            b += tag(7, be32(r.choice([0, 1, 9, -1])))
+        if r.random() < 0.8:
+            pe = r.choice([b"ROW\0", b"COL\0", b"UNKNOWN", b"\0"])
+            b += tag(
+                45,
+                fb(self.fbit(r))
+                + fb(self.fbit(r))
+                + r.choice(DBITS).to_bytes(8, "big")
+                + fb(self.fbit(r))
+                + pe,
+            )
+        if r.random() < 0.7:
+            v = [*cos, *cen]
+            if r.random() < 0.3:
+                v[r.randrange(12)] += r.choice([1e-7, 1e-5, 0.01, 1.0])
+            b += tag(8, b"".join(fb(to_f32bits(x)) for x in v))
+            if r.random() < 0.85:
+                sh = (
+                    [0.0] * 3
+                    if r.random() < 0.8
+                    else [r.choice([0.0, 0.01, -0.2]) for _ in range(3)]
+                )
+                b += tag(
+                    9,
+                    b"".join(fb(to_f32bits(x)) for x in sh)
+                    + b"".join(be32(x) for x in ext)
+                    + b"".join(fb(to_f32bits(x)) for x in sz),
+                )
+        if r.random() < 0.2:
+            b += tag(31, r.choice([b"t.xfm\0", b"/no/t.xfm\0", b"\0"]))
+        for t in (33, 44):
+            if r.random() < 0.12:
+                b += tag(t, b"".join(fb(self.fbit(r)) for _ in range(16)))
+        if r.random() < 0.3 and nf > 0:
+            b += tag(42, b"".join(self.frame_bytes(self.frame(r)[1], True) for _ in range(nf)))
+        if r.random() < 0.15:
+            _, v, n, fn, ents = self.ctab(r)
+            if v != 1:
+                b += tag(1, self.ct_bytes(2, n, fn, ents))
+        for _ in range(r.choice([0, 0, 1, 2])):
+            b += tag(3, r.choice([b"mri_convert a b\0", b"\0", b"x\0"]))
+        if r.random() < 0.12:
+            b += self.fst_read(r, True)[0]
+        if r.random() < 0.9:
+            b += tag(-1, b"*")
+        return b
+
+    def ext15(
+        self,
+        r: random.Random,
+        o: str,
+        nf: int,
+        ext: list[int],
+        geo: tuple[list[float], list[float], list[float]],
+    ) -> bytes:
+        """The four extender bytes and the extensions: none, another program's, FreeSurfer's, odd codes and sizes."""
+        k = r.random()
+        if k < 0.3:
+            return b"\0\0\0\0"
+        ex = b"\x01\0\0\0" if r.random() < 0.95 else bytes([r.choice([0, 2, 1]), 0, 0, 1])
+        i32 = lambda v: struct.pack(o + "i", v)  # noqa: E731
+        out = b""
+        if k < 0.42:
+            text = b"<AFNI_attributes/>".ljust(r.choice([24, 40]), b"\0")
+            out += i32(len(text) + 8) + i32(r.choice([4, 6, 2])) + text
+        if k < 0.95:
+            tags = self.fstags15(r, nf, ext, geo)
+            head = (
+                b">"
+                + struct.pack(">H", r.choice([0, 0, 1, 2, 3, 5]))
+                + bytes([r.choice([1, 1, 1, 0, 2])])
+            )
+            n = len(tags) + 12
+            size = n + (-n % 16)
+            body = head + tags + b"\0" * (size - n)
+            if r.random() < 0.08:
+                size = r.choice([0, 8, 12, size + 16, size - 20, -1])
+            out += i32(size) + i32(14 if r.random() < 0.95 else r.choice([13, 16, -2, 12])) + body
+        else:
+            out += i32(r.choice([16, 0, 32])) + i32(r.choice([15, 3, -4, 0, 14])) + b"abcdefgh"
+        return ex + out
+
+    def vox15(self, r: random.Random, o: str, dt: int, n: int) -> bytes:
+        """``n`` numbers of the type in the byte order: any bytes, or special floats and doubles."""
+        size = self.NT15.get(dt, 0)
+        if dt in (16, 32) and r.random() < 0.7:
+            return b"".join(struct.pack(o + "I", self.fbit(r)) for _ in range(n * size // 4))
+        if dt == 64 and r.random() < 0.7:
+            return b"".join(
+                struct.pack(
+                    o + "Q", r.choice(DBITS) if r.random() < 0.3 else f64bits(r.uniform(-300, 300))
+                )
+                for _ in range(n)
+            )
+        return r.randbytes(n * size)
+
+    def nii15(self, r: random.Random, pair: bool = False) -> tuple[bytes, bytes, bytes]:
+        """A header, what follows it before the voxels (a single file's) and the voxels, in one byte order."""
+        o = ">" if r.random() < 1 / 6 else "<"
+        w5 = 1 if pair else 8  # a pair has 2 to 4 dimensions
+        d0 = r.choices([3, 4, 5, 2, 1, 0, -1, 6, 7, 8], weights=[38, 36, w5, 5, 2, 1, 1, 1, 1, 1])[
+            0
+        ]
+        ext = [r.randint(1, 4), r.randint(1, 3), r.choice([1, 1, 2, 3])]
+        nf = r.choice([1, 2, 3]) if d0 >= 4 else 1
+        d5 = r.choice([1, 1, 2, 3, 0, -1]) if d0 >= 5 else 1
+        if d0 in (1, 2) and r.random() < 0.8:
+            ext[d0:] = [1] * (3 - d0)
+        dim = [d0, *ext, nf, d5, 1, 1]
+        f: dict = {}
+        if r.random() < 0.05:
+            dim[1], f["glmin"] = r.choice([-1, 0]), ext[0]
+        if d0 >= 4 and r.random() < 0.06:
+            dim[4] = r.choice([0, 0, -1])
+        if r.random() < 0.05:
+            dim[r.choice([1, 2, 3])] = r.choice([0, -2])
+        if d0 < 4 and r.random() < 0.1:
+            dim[4] = r.choice([0, 2])
+        dt = r.choices(
+            [2, 4, 8, 16, 64, 512, 768, 256, 32, 128, 1024, 1280, 1792, 0, 1, 5],
+            weights=[12, 14, 9, 20, 9, 8, 6, 6, 6, 2, 1, 1, 1, 2, 1, 1],
+        )[0]
+        geo = self.geo15(r)
+        sz, cos, cen = geo
+        q, s = r.choice([1, 1, 0, 2, 4]), r.choice([1, 1, 0, 0, 2, -1])
+        quat = (
+            [to_f32bits(x) for x in (*r.choice(self.QUAT15), *cen)]
+            if r.random() < 0.85
+            else [self.fbit(r) for _ in range(6)]
+        )
+        srow = self.srow15(ext, sz, cos, cen)
+        if r.random() < 0.12:
+            srow[r.randrange(12)] += r.choice([1e-5, 0.1, -3.0])
+        sb = (
+            [to_f32bits(x) for x in srow]
+            if r.random() < 0.94
+            else [self.fbit(r) for _ in range(12)]
+        )
+        pix = [
+            to_f32bits(r.choice([1.0, -1.0, 0.0])),
+            *[to_f32bits(x) for x in sz],
+            to_f32bits(r.choice([2.0, 2000.0, 0.0])),
+            0x3F800000,
+            0,
+            0,
+        ]
+        if r.random() < 0.08:
+            pix[r.randrange(5)] = self.fbit(r)
+        slope, inter = r.choice([(0, 0), (0, 0), (0x3F800000, 0), (0, to_f32bits(5.0)), (to_f32bits(0.5), to_f32bits(-10.0)), (0x3F800000, to_f32bits(3.0)),
+                                 (self.fbit(r), self.fbit(r))])  # fmt: skip
+        f.update(
+            dim=dim,
+            dt=dt,
+            bitpix=8 * self.NT15[dt],
+            pixdim=pix,
+            slope=slope,
+            inter=inter,
+            q=q,
+            s=s,
+            quat=quat,
+            srow=sb,
+        )
+        f["units"] = (
+            10
+            if r.random() < 0.7
+            else r.choice([0, 1, 2, 3, 8, 9, 16, 18, 24, 27, 32, 4, 7, 11, 255])
+        )
+        if r.random() < 0.12:
+            f.update(
+                scode=r.choice([1, 2, 3, 4, 5, 6, 7, 9]),
+                dim_info=r.choice([0, 0x30, 0x10, 0x39]),
+                sdur=r.choice([0, 0x3D800000, 0xBF800000]),
+            )
+        if r.random() < 0.08:
+            f["icode"] = 1006
+        if r.random() < 0.2:
+            f.update(descrip=b"FreeSurfer", aux=b"none", iname=b"n", db=b"d", dt_text=b"t")
+        f["magic"] = (
+            r.choice([b"ni1\0", b"n+1\0"]) if r.random() < 0.05 else b"ni1\0" if pair else b"n+1\0"
+        )
+        if r.random() < 0.02:
+            f["magic"] = r.choice([b"\0\0\0\0", b"n+2\0"])
+        if r.random() < 0.04:
+            f["sizeof"] = r.choice([540, 0])
+        mid = b"" if pair else self.ext15(r, o, nf * max(d5, 1), ext, geo)
+        f["vox"] = to_f32bits(float(0 if pair else 348 + len(mid)))
+        if r.random() < 0.07:
+            f["vox"] = r.choice(
+                [to_f32bits(v) for v in (0.0, 348.0, 352.5, 356.0, -16.0, 1e30, 100000.0)]
+                + [0x7FC00000]
+            )
+        n = (
+            max(0, dim[1] if dim[1] > 0 else f.get("glmin", 0))
+            * max(0, dim[2])
+            * max(0, dim[3])
+            * max(1, dim[4] if d0 >= 4 else 1)
+            * max(d5, 1)
+        )
+        v = self.vox15(r, o, dt, n)
+        k = r.random()
+        if k < 0.06 and v:
+            v = v[: r.randrange(len(v))]
+        elif k < 0.12:
+            v += v[:40]
+        return self.nhdr15(o, f), mid, v
+
+    @staticmethod
+    def pre15(r: random.Random) -> str:
+        s = "+gdiag=10000 " if r.random() < 0.2 else ""
+        k = r.random()
+        if k < 0.05:
+            s += "+env=FS_SKIP_TAGS=1 "
+        elif k < 0.11:
+            s += "+env=TAG_RAS_XFORM_DEBUG=1 "
+        elif k < 0.17:
+            s += "+env=VOL_GEOM_THRESH=0.25 "
+        return s
+
+    @staticmethod
+    def file15(r: random.Random, name: str, data: bytes) -> str:
+        """The case's file, compressed when its name ends in ``z`` (now and then not, or cut); a ``Z`` is not one
+        (the reader takes such a file as it is)."""
+        h = name.encode().hex()
+        if r.random() < {"z": 0.94, "Z": 0.15}.get(name[-1], 0.0):
+            return f"G{h}:{r.choice([0, 0, 0, 0, 0, 0, 0, r.randint(1, 40)])}:{len(data)}+0:{data.hex()}"
+        return f"F{h}:{len(data)}+0:{data.hex()}"
+
+    def inir(self) -> list[Batch]:
+        """§97: ``.nii`` files read whole or as a header: every type, scaling, orientation, unit, dimension count and
+        extension, in both byte orders, plain and compressed, damaged at times."""
+        r = self.rng("inir")
+        L = []
+        for _ in range(500):
+            name = r.choice(
+                [
+                    "w/a.nii",
+                    "w/a.nii",
+                    "w/a.nii",
+                    "w/a.NII",
+                    "w/a.nii.gz",
+                    "w/a.nii.gz",
+                    "w/a.nii.Z",
+                ]
+            )
+            h, mid, v = self.nii15(r)
+            data = h + mid + v
+            if r.random() < 0.04:
+                data = data[: r.randint(0, 420)]
+            t = r.choice([-1, -1, 24]) if name != "w/a.nii.Z" else 24
+            q = name + (r.choice(["#0", "#1", "#0:1", "@nii"]) if r.random() < 0.06 else "")
+            c = r.random()
+            x = f"mrd {t} 1" if c < 0.72 else f"mrh {t} 1" if c < 0.9 else "mri 1"
+            L.append(f"{self.pre15(r)}{x} {xs(q.encode())} {self.file15(r, name, data)}")
+        return [Batch("inir", "inir", alarm10(L), both=BOTH15, slot=SLOT6)]
+
+    def inip(self) -> list[Batch]:
+        """§98: NIfTI-1 pairs read by the names of either file or the stem, whole or as a header."""
+        r = self.rng("inip")
+        L = []
+        for _ in range(300):
+            h, _, v = self.nii15(r, pair=True)
+            if r.random() < 0.03:
+                h = h[: r.randint(0, 347)]
+            files = [
+                f"F{b'w/a.hdr'.hex()}:{len(h)}+0:{h.hex()}",
+                f"F{b'w/a.img'.hex()}:{len(v)}+0:{v.hex()}",
+            ]
+            if r.random() < 0.05:
+                files.pop(r.randrange(2))
+            nm = r.choice(["w/a.img", "w/a.img", "w/a.hdr", "w/a"])
+            c = r.random()
+            # by its own type: without one, an .img name is ANALYZE's to mri_identify when it is no NIfTI pair
+            x = f"mrd 20 1 {xs(nm.encode())}" if c < 0.75 else f"mrh 20 1 {xs(nm.encode())}"
+            L.append(f"{self.pre15(r)}{x} {','.join(files)}")
+        return [Batch("inip", "inip", alarm10(L), both=BOTH15, slot=SLOT6)]
+
+    def irules15(self) -> list[Batch]:
+        """Fixed cases of §97 and §98: each data type scaled and not in both byte orders; every dimension count; extents
+        past it; ``glmin``; the ico7 shapes; every unit; slice codes; each form alone, both and none; quaternions at the
+        edge of their rule; extensions of every code, size and order; the RAS transform's check around its
+        threshold; offsets; files cut at each part; the pair's names and missing files."""
+        L: list[str] = []
+        big = struct.pack
+
+        def add(
+            f: dict,
+            vox: bytes = b"",
+            mid: bytes = b"\0\0\0\0",
+            o: str = "<",
+            pre: str = "",
+            nm: str = "w/a.nii",
+            how: str = "mrd 24 1",
+            pad: int = 0,
+        ) -> None:
+            pair = f.get("magic") == b"ni1\0"
+            f = dict(f)
+            f.setdefault("vox", to_f32bits(0.0 if pair else 348.0 + len(mid)))
+            h = self.nhdr15(o, f)
+            if pair:
+                fs = f"F{b'w/a.hdr'.hex()}:{len(h)}+0:{h.hex()},F{b'w/a.img'.hex()}:{len(vox) + pad}+0:{vox.hex()}"
+            else:
+                d = h + mid + vox
+                fs = f"F{b'w/a.nii'.hex()}:{len(d) + pad}+0:{d.hex()}"
+            L.append(f"{pre}{how} {xs(nm.encode())} {fs}")
+
+        P = {"magic": b"ni1\0"}
+        ph = {"nm": "w/a.img", "how": "mrd 20 1"}
+        one = to_f32bits(1.0)
+        for dt, size in self.NT15.items():
+            for o in "<>":
+                base = {
+                    "dim": [4, 2, 2, 1, 2, 1, 1, 1],
+                    "dt": dt,
+                    "bitpix": 8 * size,
+                    "s": 1,
+                    "srow": [one, 0, 0, 0, 0, one, 0, 0, 0, 0, one, 0],
+                }
+                vox = bytes((37 * i + 5) % 256 for i in range(8 * size))
+                for sc in ((0, 0), (to_f32bits(0.5), to_f32bits(-3.0))):
+                    f = {**base, "slope": sc[0], "inter": sc[1]}
+                    add(f, vox, o=o)
+                    add({**f, **P}, vox, o=o, **ph)
+            add({**base, "slope": 0}, vox, o=o, how="mrh 24 1")
+        fv = b"".join(big("<f", v) for v in (1.5, -0.0, float("nan"), float("inf")))
+        F = {"dt": 16, "bitpix": 32}
+        for sl, it in (
+            (0x3F800000, 0),
+            (0x3F800000, one),
+            (0, one),
+            (0x7FC00000, 0),
+            (0x7FC12345, 0x7FC54321),
+            (0xFF800000, 0x7F800000),
+            (0x00000001, 0x80000000),
+            (0x80000000, 0),
+        ):
+            add({"dim": [3, 4, 1, 1, 1, 1, 1, 1], **F, "slope": sl, "inter": it}, fv)
+            add(
+                {"dim": [3, 4, 1, 1, 1, 1, 1, 1], "dt": 4, "bitpix": 16, "slope": sl, "inter": it},
+                bytes(range(8)),
+            )
+        b8 = bytes(range(1, 121))
+        for d0 in range(-1, 10):
+            for d in (
+                [d0, 2, 3, 2, 2, 1, 1, 1],
+                [d0, 2, 3, 2, 2, 2, 1, 1],
+                [d0, 2, 1, 1, 1, 1, 1, 1],
+            ):
+                add({"dim": d}, b8)
+                add({"dim": d, **P}, b8, **ph)
+        for d in ([1, 2, 0, 0, 1, 1, 1, 1], [2, 2, 2, 0, 1, 1, 1, 1], [1, 2, 2, 2, 1, 1, 1, 1], [3, 2, 2, 2, 0, 1, 1, 1], [4, 2, 2, 2, 0, 1, 1, 1], [4, 2, 2, 2, -1, 1, 1, 1],
+                  [5, 2, 2, 1, 2, 0, 1, 1], [5, 2, 2, 1, 0, 3, 1, 1], [5, 2, 2, 1, 1, -2, 1, 1], [3, 2, -1, 2, 1, 1, 1, 1], [3, 2, 0, 2, 1, 1, 1, 1], [3, 0, 2, 2, 1, 1, 1, 1]):  # fmt: skip
+            add({"dim": d}, b8)
+            add({"dim": d, **P}, b8, **ph)
+        for o in "<>":
+            for d1 in (-1, 0, -32768):
+                add({"dim": [3, d1, 2, 1, 1, 1, 1, 1], "glmin": 3}, b8, o=o)
+                add({"dim": [3, d1, 2, 1, 1, 1, 1, 1], "glmin": 3, **P}, b8, o=o, **ph)
+        # the ico7 surface: 27,307 x 1 x 6, 163,842 in glmin, and other factors (zeros after the first bytes)
+        for d, gl in (
+            ([4, 27307, 1, 6, 1, 1, 1, 1], 0),
+            ([4, 27307, 1, 6, 2, 1, 1, 1], 0),
+            ([4, -1, 1, 1, 1, 1, 1, 1], 163842),
+            ([4, 27307, 6, 1, 1, 1, 1, 1], 0),
+            ([4, 27307, 1, 6, 0, 1, 1, 1], 0),
+        ):
+            for ff, size in (({}, 1), (F, 4), ({"dt": 32, "bitpix": 64}, 8)):
+                n = 163842 * max(d[4], 1) * size
+                add({"dim": d, "glmin": gl, **ff}, b8, pad=n - 120)
+                add({"dim": d, "glmin": gl, **ff, **P}, b8, pad=n - 120, **ph)
+            add({"dim": d, "glmin": gl}, b8, pad=163842 * max(d[4], 1) - 120, how="mrh 24 1")
+        for u in (*range(8), *(2 + 8 * k for k in range(8)), 1 + 16, 3 + 24, 64, 255):
+            for nf in (1, 2):
+                f = {
+                    "dim": [4, 2, 2, 1, nf, 1, 1, 1],
+                    "units": u,
+                    "s": 1,
+                    "srow": [one, 0, 0, one, 0, one, 0, one, 0, 0, one, one],
+                    "pixdim": [one, one, one, one, one, 0, 0, 0],
+                }
+                add(f, b8)
+                add({**f, **P}, b8, **ph)
+        for c in range(0, 9):
+            for di, du in ((0x30, one), (0, one), (0x30, 0)):
+                add({"dim": [3, 2, 2, 1, 1, 1, 1, 1], "scode": c, "dim_info": di, "sdur": du}, b8)
+        S = [to_f32bits(v) for v in (-2, 0, 0, 10, 0, 0, 3, -20, 0, -1.5, 0, 30)]
+        G = {
+            "dim": [3, 2, 2, 2, 1, 1, 1, 1],
+            "pixdim": [one, to_f32bits(2.0), to_f32bits(1.5), to_f32bits(3.0), one, 0, 0, 0],
+        }
+        for q in (0, 1, -3):
+            for s in (0, 1, 2, -1):
+                for p in ("", "+gdiag=10000 "):
+                    add(
+                        {
+                            **G,
+                            "q": q,
+                            "s": s,
+                            "quat": [to_f32bits(v) for v in (0.6, 0, 0, 1, 2, 3)],
+                            "srow": S,
+                        },
+                        b8,
+                        pre=p,
+                    )
+                add(
+                    {
+                        **G,
+                        "q": q,
+                        "s": s,
+                        "quat": [to_f32bits(v) for v in (0.6, 0, 0, 1, 2, 3)],
+                        "srow": S,
+                        **P,
+                    },
+                    b8,
+                    **ph,
+                )
+        near = [0x3F7FFFFF, 0x3F800000, 0x3F800001, 0x3F7FFFFE, 0x3F7FFFFD]
+        for qf in (one, 0, 0x80000000, to_f32bits(-1.0), 0x7FC00000, 0xFFC00000):
+            for b, c, d in (
+                [(to_f32bits(x), to_f32bits(y), to_f32bits(z)) for x, y, z in self.QUAT15]
+                + [(n, 0, 0) for n in near]
+                + [(0x7FC00000, 0, 0), (0xFFC12345, one, 0), (0x7F800000, 0, 0)]
+            ):
+                add(
+                    {
+                        **G,
+                        "q": 1,
+                        "quat": [b, c, d, one, 0, to_f32bits(-7.0)],
+                        "pixdim": [qf, *G["pixdim"][1:]],
+                    },
+                    b8,
+                )
+        # extensions
+        geo = ([1.0, 1.0, 1.0], [-1.0, 0, 0, 0, 0, -1.0, 0, 1.0, 0], [4.0, 5.0, 6.0])
+        sr = [to_f32bits(v) for v in self.srow15([2, 2, 2], *geo)]
+        E = {"dim": [3, 2, 2, 2, 1, 1, 1, 1], "s": 1, "srow": sr, "pixdim": [one] * 5 + [0] * 3}
+        tag = lambda t, b: be32(t) + be64(len(b)) + b  # noqa: E731
+
+        def fs(
+            tags: bytes, it: int = 2, o: str = "<", size: int | None = None, code: int = 14
+        ) -> bytes:
+            n = len(tags) + 12
+            pad = -n % 16
+            return (
+                b"\x01\0\0\0"
+                + big(o + "ii", n + pad if size is None else size, code)
+                + b">"
+                + big(">H", it)
+                + b"\x01"
+                + tags
+                + b"\0" * pad
+            )
+
+        end = tag(-1, b"*")
+        for dv in (0.0, 1e-7, 2e-7, 1e-6, 1e-3, 0.2, 0.3):
+            for pre in (
+                "",
+                "+env=TAG_RAS_XFORM_DEBUG=1 ",
+                "+gdiag=10000 ",
+                "+env=VOL_GEOM_THRESH=0.25 ",
+            ):
+                v = [*geo[1], geo[2][0] + 0.0, *geo[2][1:]]
+                v[0] += dv
+                t = (
+                    tag(8, b"".join(fb(to_f32bits(x)) for x in v))
+                    + tag(9, b"".join(fb(x) for x in (0, 0, 0)) + be32(2) * 3 + fb(one) * 3)
+                    + end
+                )
+                add(E, b8, fs(t), pre=pre)
+        for o in "<>":
+            for sz, code in (
+                (None, 14),
+                (None, 4),
+                (24, 6),
+                (0, 4),
+                (4, 6),
+                (16, 13),
+                (16, 16),
+                (16, -2),
+                (-8, 4),
+                (1000, 4),
+                (32, 0),
+            ):
+                add(E, b8, fs(tag(7, be32(3)) + end, o=o, size=sz, code=code), o=o)
+            two = big(o + "ii", 24, 6) + b"0123456789abcdef"
+            add(E, b8, b"\x01\0\0\0" + two + fs(tag(7, be32(3)) + end, o=o)[4:], o=o)
+            add(E, b8, b"\x01\0\0\0" + two, o=o)
+        for x in (b"\x01\0\0\0", b"\x01\x02\x03\x04", b"\x02\0\0\0", b"\0\x01\0\0", b""):
+            add({**E, "vox": to_f32bits(352.0)}, b"" if not x else b8, x)
+            add({**E, "vox": to_f32bits(352.0), "icode": 1006}, b"" if not x else b8, x)
+        for it in (0, 1, 3, 5, 65535):
+            add({**E, "icode": 1006}, b8, fs(end, it=it), pre="+gdiag=10000 ")
+        sizes = (
+            tag(7, be32(9))
+            + tag(45, fb(one) + fb(one) + bytes(8) + fb(one) + b"ROW\0")
+            + tag(3, b"cmd one\0")
+            + end
+        )
+        whole = (
+            self.nhdr15("<", {**E, "vox": to_f32bits(float(348 + len(fs(sizes))))})
+            + fs(sizes)
+            + b8[:8]
+        )
+        for n in (
+            0,
+            4,
+            40,
+            347,
+            348,
+            350,
+            351,
+            352,
+            354,
+            358,
+            360,
+            363,
+            364,
+            370,
+            376,
+            380,
+            400,
+            len(whole) - 9,
+            len(whole) - 8,
+            len(whole) - 1,
+            len(whole),
+        ):
+            L.append(f"mrd 24 1 {xs(b'w/a.nii')} F{b'w/a.nii'.hex()}:{n}+0:{whole[:n].hex()}")
+            L.append(f"mrh 24 1 {xs(b'w/a.nii')} F{b'w/a.nii'.hex()}:{n}+0:{whole[:n].hex()}")
+            L.append(
+                f"mrd 24 1 {xs(b'w/a.nii.gz')} G{b'w/a.nii.gz'.hex()}:0:{n}+0:{whole[:n].hex()}"
+            )
+        for v in (
+            0.0,
+            100.0,
+            348.0,
+            352.9,
+            356.0,
+            10000.0,
+            -1.0,
+            -400.0,
+            1e19,
+            -1e19,
+            1e30,
+            float("nan"),
+            float("inf"),
+        ):
+            add({**E, "vox": to_f32bits(v)}, b8)
+        for nm in (b"w/none.nii", b"d", b"nr", b"w/none.nii.gz", b"w/none", b"w/none.hdr"):
+            for t in (24, 20):
+                L.append(f"mrd {t} 1 {xs(nm)} -")
+        for nm in ("w/a", "w/a.hdr", "w/a.img", "w/a.IMG", "w/a.img.gz"):
+            for t in (20, -1):
+                add({**G, **P, "s": 1, "srow": S}, b8, nm=nm, how=f"mrd {t} 1")
+        h = self.nhdr15("<", {**G, **P})
+        L.append(f"mrd 20 1 {xs(b'w/a.img')} F{b'w/a.hdr'.hex()}:348+0:{h.hex()}")
+        L.append(f"mrh 20 1 {xs(b'w/a.img')} F{b'w/a.hdr'.hex()}:348+0:{h.hex()}")
+        L.append(f"mrd 20 1 {xs(b'w/a.img')} F{b'w/a.img'.hex()}:8+0:{b8[:8].hex()}")
+        L.append(
+            f"mrd 20 1 {xs(b'w/a.img')} F{b'w/a.hdr'.hex()}:348+0:{h.hex()},F{b'w/a.img'.hex()}:7+0:{b8[:7].hex()}"
+        )
+        return [Batch("irules15", "irules15", alarm10(L), both=BOTH15, slot=SLOT6)]
+
 
 def alarm1(lines: list[str]) -> list[str]:
     """Part 5's lines with an alarm of 1 second (unless a line sets another): a reader
@@ -6793,6 +7407,9 @@ GROUPS = [
     "inii",
     "inif",
     "irules14",
+    "inir",
+    "inip",
+    "irules15",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

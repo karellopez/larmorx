@@ -510,8 +510,7 @@ VmPeak  <kB>`; status 0.
    added (a new edge of the two vertices) unless it crosses an edge of the corrected surface that starts at a kept
    defect vertex or a convex-hull vertex (those vertices in the defect's order, then the hull's; at each, its
    neighbours in order; edges sharing a vertex with it skipped; the crossing test of §4b, on the canonical
-   positions). No `After retessellation of defect` line. With `FREESURFER_intersectDefectEdges_stats` in the
-   environment: not ported yet (a clear message, status 1).
+   positions). No `After retessellation of defect` line.
 2. **Its faces**, once after every defect is done (before the face lists' check of §4e): for each defect, its kept
    vertices then its border vertices (on the corrected surface; one with no place there skipped); at each such vertex
    `a`, for each neighbour `b` in order and each other neighbour `c` in order: a face `(a, b, c)` is added when `b`
@@ -572,6 +571,20 @@ VmPeak  <kB>`; status 0.
    mris->max_vertices || mris->nfaces >= (mris->max_faces - 1))` on both streams and ` break <build>/utils/diag.cpp:85`
    on standard output (FreeSurfer: status 139; larmorx: 1, `reproduce` 139).
 
+8. **The crossing tests' diagnostics** (environment, read at the first test of the run):
+   `FREESURFER_intersectDefectEdges_old` makes §4b's tests one edge after another (the greedy search always does);
+   with `_new` too both run and are checked against each other (§5: FS-1577 when they disagree).
+   `FREESURFER_intersectDefectEdges_stats` (or both) counts the tests (`stats_count`) and shows the 1st, 2nd, 4th,
+   8th, ... (the next shown doubles below 20,000, then grows by 20,000; a shown test grows it again for each line it
+   prints): the one-by-one way prints `<file>:14317 avg_tried:<tried / count %g>, stats_count:<count>` (its edges tried
+   over the run), the arc set's way `<file>:14594 made:<n> revised:<n> reused:<n> addedVertexs:<%g>, addedArcs:<%g>
+   movedArcs:0 movedArcs/revision:<0 / revised %g>  unmovedArcs/revision:<0 / revised %g>  avg_possible:<%g>
+   avg_tried:<%g>  stats_count:<count>` (sets made, revised and reused; vertices and arc places added to the context;
+   the arcs in the set at its last making summed over the tests, per test; the arcs tried until the first crossing,
+   per test; the divisions in `float`, 0 / 0 printing `-nan`), where `<file>` is FreeSurfer's build path of
+   `utils/mrisurf_defect.cpp`; at the 48th counted test a one-by-one crossing prints `<file>:14303 stats_count:48 old
+   found edge vno:<lo> .. vno:<hi>`. All on standard error.
+
 ## 5. Failures, defects and their switches (so far)
 
 `larmorx_core::defects`: FS-1523 (`-sphere_smooth` negative: FreeSurfer smooths for about 2^32 rounds; larmorx: a
@@ -595,8 +608,9 @@ an error), FS-1573 (`-variable 1`: a walk before the start of a neighbour list; 
 (`-variable 1`: the crossing test reads a removed vertex's missing neighbour list: FreeSurfer crashes; larmorx goes on,
 `reproduce` status 139), FS-1575 (`-variable 1`: a face added that its vertices cannot take: the assertion, kept),
 FS-1576 (`-edge_table 1`: the crossing test's arc set revised before it was made: FreeSurfer crashes; larmorx makes it,
-`reproduce` status 139). Not ported yet (a clear `not ported yet` and status 1): `FREESURFER_intersectDefectEdges_stats`
-and `_old` with `_new`, `-mappings`, `-save` and `-movie`, the diagnostic snapshots. The joint
+`reproduce` status 139), FS-1577 (both crossing tests disagree: FreeSurfer's message and its deliberate crash with
+`reproduce`; by default the one-by-one answer). Not ported yet (a clear `not ported yet` and status 1): `-mappings`,
+`-save` and `-movie`, the diagnostic snapshots. The joint
 histogram's range check: `gray/white vals out of [0 255] range (<nint(val2)>, <nint(val)>)` and status 1 when
 `nint(val2)` is negative or above 255, `val2bak` is negative (any negative value) or `nint(val2bak)` is above 255.
 
@@ -618,8 +632,9 @@ histogram's range check: `gray/white vals out of [0 255] range (<nint(val2)>, <n
   without `-ga`): the four outputs and both streams equal to the official program's **(observed: the replica 36 of
   36, see the findings)**; `-ga -variable 1` on four of them: the official build crashes on each (two assertions, two
   segmentation faults).
-- Black-box runs with the environment (`FS_DEBUG_PATCH=1`, `FS_DEBUG_PATCH=0 FS_DEBUG_PATCH_N=2`) on the golden inputs:
-  equal to the official program **(observed)**; `USE_RANDOM_TOPOLOGY_CORRECTION` alone: the official build crashes
+- Black-box runs with the environment (`FS_DEBUG_PATCH=1`, `FS_DEBUG_PATCH=0 FS_DEBUG_PATCH_N=2`,
+  `FREESURFER_intersectDefectEdges_stats` with the genetic and the greedy search, `_old`, `_old` with `_new`) on the
+  golden inputs: equal to the official program **(observed)**; `USE_RANDOM_TOPOLOGY_CORRECTION` alone: the official build crashes
   (status 139) after `best patch # is 0 - total number of generated patches -1` **(observed, 3 of 3)**.
 - Black-box golden runs: a sphere of 98 vertices with a handle (a tube of six triangles between two nearby triangles,
   genus 1) as white (radius 9), inflated (13.5) and sphere (100) surfaces, with 32^3 brain and white-matter volumes:

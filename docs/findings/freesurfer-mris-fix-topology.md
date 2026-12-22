@@ -60,9 +60,12 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   random search above 200,000 edges), `USE_SOME_VERTICES` (`-variable 1`: `possiblyAddEdgesAndFaces`,
   `isVertexInsideFace`, `isDiscarded`, `removeVertex`, `updateVertexTriangle`, `possiblyAddNewFaces`, the faces taken
   back by `mrisRestoreFaceVertexState`).
+- Relay 76 also: `intersectDefectEdges`' statistics (`FREESURFER_intersectDefectEdges_stats`: its function statics,
+  `__FILE__` the build path and `__LINE__` the token's line, 14303, 14317, 14564, 14574, 14594 as the object code
+  passes them; `(float)0 / (float)0` prints `-nan`) and both ways together (`_old` with `_new`: FS-1577).
 - Not yet (each ends with `... is not ported yet`, status 1): `-mappings` (`mrisFindOptimalDefectMapping`),
   `-save`/`-movie` (`savePatch`, the segmentation's, the eliminated vertices', the defect volumes' and the orientation
-  files), `FREESURFER_intersectDefectEdges_stats` and `_old` with `_new`, the `Gdiag & 0x1000000` snapshots.
+  files), the `Gdiag & 0x1000000` snapshots.
 
 ## 2. The checks (relay 72)
 
@@ -162,7 +165,7 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - In `USE_ALL_VERTICES` mode the crossing edge a test returns is never read (only a discarded end would retry it,
   and nothing is discarded in that mode); `retessellateDefect` counts `nadded` and the longest edge for nothing.
 
-## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1576 so far)
+## 4. Defects (FS-1523 to FS-1530, FS-1561 to FS-1577 so far)
 
 - FS-1523: `-sphere_smooth` with a negative count: `MRISsmoothOnSphere`'s `while (niters--)` runs about 2^32 rounds.
   Rule B: a clear error by default; `reproduce` stops with the same error (an endless loop is never run).
@@ -246,6 +249,13 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   edge of an incomplete list (more than `MAX_EDGES` crossings) after that finds `greatArcSet` NULL and `obsoleted`
   set, so it revises a set never made (`insertGreatArc(NULL, ...)`). Class a (a null pointer); larmorx makes the set
   by default, `reproduce` status 139. Not met on the cases run (no defect with an incomplete list).
+- FS-1577 (relay 76): with `_old` and `_new` both set, a disagreement prints `<file>:14564 old stats_count:<n> didn't
+  find, new did` or `<file>:14574 stats_count:<n> old found vno0:<a> vno1:<b>, new did not during ` (then
+  `possiblyIntersectingGreatArcs_Debug`'s dump), or in the callback `callback passed the is_old_firstHit, now it is not
+  hitting` (then `isHit`'s trace, which prints the edge's address with `%p`), and crashes on purpose (`*(int*)(-1) =
+  0`). Class a (a deliberate crash); larmorx keeps the one-by-one answer by default, `reproduce` prints the first line
+  and ends with status 139 (the dumps not reproduced: a D13 gap). Not met on the cases run (the two ways agree on the
+  golden sphere's whole search).
 
 ## 5. Threads
 
@@ -316,6 +326,7 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
   -add`; `-patches 0`; the greedy search with `-noadd` verbose, low verbose, with warnings, `-wi -suffix .g`,
   `-correct_defect 0`, `-int -smooth 1`; the random search with 0, 3, 2 (low verbose) and 1 (no volume term, seed 7)
   reorderings; `-variable 1` short, with `-patches 0`, recon-all's whole search low verbose, and the random search).
-  The environment's cases (`env_cases.py`): `FS_DEBUG_PATCH=1` and `FS_DEBUG_PATCH=0 FS_DEBUG_PATCH_N=2` the same.
+  The environment's cases (`env_cases.py`): `FS_DEBUG_PATCH=1`, `FS_DEBUG_PATCH=0 FS_DEBUG_PATCH_N=2`,
+  `FREESURFER_intersectDefectEdges_stats` (genetic and greedy), `_old`, `_old` with `_new`: the same.
 - `-ga -variable 1` on four recorded steps (`greedy.py --ga --args "-variable 1"`): the official build crashes on all
   four (FS-1574, FS-1575); the port's `reproduce` gives the same statuses and streams.

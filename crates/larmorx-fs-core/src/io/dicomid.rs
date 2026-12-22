@@ -8,7 +8,7 @@
 use larmorx_core::cfmt::Streams;
 use larmorx_core::defects::{FS_221, FS_227, FS_228};
 use larmorx_io::dicom::cond::{
-    DCM_ELEMENTOUTOFORDER, DCM_FILEACCESSERROR, DCM_FILEOPENFAILED, DCM_ILLEGALOPTION,
+    DCM_ELEMENTLENGTHERROR, DCM_ELEMENTOUTOFORDER, DCM_FILEACCESSERROR, DCM_FILEOPENFAILED, DCM_ILLEGALOPTION,
     DCM_NORMAL, DCM_OBJECTCREATEFAILED,
 };
 use larmorx_io::dicom::{
@@ -28,10 +28,20 @@ const MANUFACTURER: dicom::Tag = make_tag(0x0008, 0x0070);
 pub struct FreeSurferCtn;
 
 impl Dialect for FreeSurferCtn {
+    fn message(&self, c: Condition) -> Option<&'static [u8]> {
+        if c == DCM_ELEMENTLENGTHERROR {
+            // FreeSurfer's longer text: 36 blanks after "of" (observed through the open probe)
+            return Some(ELEMENT_LENGTH_TEXT);
+        }
+        dicom::cond::ctn_message(c)
+    }
     fn swap_4byte_in_pairs(&self) -> bool {
         true
     }
 }
+
+/// FreeSurfer's text of CTN's "Data Element ... longer" condition (§32).
+const ELEMENT_LENGTH_TEXT: &[u8] = b"DCM Data Element (%04x %04x) longer (%ld) than remaining length (%ld) of                                    data in stream or file in %s";
 
 /// fs.io's process-wide state.
 #[derive(Debug)]

@@ -347,7 +347,7 @@ impl Process {
     }
 
     /// `is_analyze` (§28): with an extension, 1 for `img` (case-insensitive); without one,
-    /// `<name>.hdr`'s 348 bytes as ANALYZE's header.
+    /// `<name>.hdr`'s 348 bytes as ANALYZE's header: the file's length is the integer at 0.
     pub fn is_analyze(&mut self, name: &[u8]) -> i32 {
         let name = cstr(name);
         if let Some(e) = extension(name) {
@@ -359,8 +359,9 @@ impl Process {
         let Some(b) = self.bytes_at(&hdr, 0, 348) else {
             return 0;
         };
+        let size = std::fs::metadata(path_of(&hdr)).map_or(-1, |m| m.len() as i64);
         let be = |o: usize| i32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
-        i32::from(be(0) == 348 && be(32) == 16384 && b[38] == b'r')
+        i32::from(size == i64::from(be(0)) && be(32) == 16384 && b[38] == b'r')
     }
 
     /// `is_mnc` (§28): extension `mnc`, or `gz` with `.mnc.gz` from the dot before the last one,
@@ -648,6 +649,12 @@ impl Process {
             self.note_long_name(full.len(), BRUKER_BUFFER);
             names[k] = full.clone();
             if self.status(&full).is_none() {
+                if flag {
+                    let mut l = b"ERROR: could not stat ".to_vec();
+                    l.extend_from_slice(&full);
+                    l.extend_from_slice(b".\n");
+                    self.put_err(&l);
+                }
                 return (0, names);
             }
             if flag {

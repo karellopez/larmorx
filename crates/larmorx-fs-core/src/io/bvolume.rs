@@ -70,22 +70,16 @@ fn without_ending(name: &[u8]) -> &[u8] {
     &name[..dot.unwrap_or(name.len())]
 }
 
+/// Whether a name exists; a missing one leaves `errno` (observed).
+fn exists(name: &[u8]) -> bool {
+    std::fs::metadata(path_of(name)).is_ok()
+}
+
 fn general(v: f32) -> String {
     String::from_utf8_lossy(&sprintf_f64(b"%g", widen(v))).into_owned()
 }
 
 impl Process {
-    /// Whether a name exists (`stat`; its failure's `errno`).
-    fn bvolume_exists(&mut self, name: &[u8]) -> bool {
-        match std::fs::metadata(path_of(name)) {
-            Ok(_) => true,
-            Err(e) => {
-                self.errno = super::errno_of(&e);
-                false
-            }
-        }
-    }
-
     fn bvolume_fail(&mut self, before: &str, name: &[u8], after: &str) -> i32 {
         self.errno = 0;
         let b = [before.as_bytes(), name, after.as_bytes()].concat();
@@ -452,12 +446,12 @@ impl Process {
         let n = |k: usize| numbers.get(k).copied().unwrap_or(1);
         let (h, w, nframes) = (n(0), n(1), n(2));
         let first = files.slice(0, files.ext);
-        if !self.bvolume_exists(&first) {
+        if !exists(&first) {
             self.bvolume_fail("can't find file ", &first, "; bailing out on read");
             return Ok(None);
         }
         let mut d = 1;
-        while self.bvolume_exists(&files.slice(d, files.ext)) {
+        while exists(&files.slice(d, files.ext)) {
             d += 1;
         }
         let d = d as i32;
@@ -932,13 +926,13 @@ impl Process {
             let _ = fp.close();
             0
         };
-        let there = self.bvolume_exists(&analyse);
+        let there = exists(&analyse);
         let status = file(self, &analyse, &text, there);
         if status != 0 {
             return Ok(Some(status));
         }
         let register = [folder, b"/register.dat"].concat();
-        let there = self.bvolume_exists(&register);
+        let there = exists(&register);
         let warn = if self.mode().reproduce() { true } else { there };
         if !there {
             self.note(

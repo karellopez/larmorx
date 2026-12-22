@@ -146,6 +146,18 @@ FreeSurfer's behaviour, and a warning names the defect where it changes a result
 - **FS-1736**: with `--atlas`, an atlas on another grid than MNI305's 256³ voxels of 1 mm gives a
   transform scaled by the ratio of the voxel sizes, with exit status 0. The clean room uses the atlas's
   own grid.
+- **FS-1737**: a volume of 32-bit integers or of unsigned 16-bit integers is refused
+  (`ERROR: mpr2mni305 failed`, exit status 1). The clean room registers it.
+- **FS-1738**: with the transform in the current folder (`--xfm t.xfm`), the voxel map is deleted with
+  the intermediate files. The clean room leaves it beside the transform. The Python function always
+  returns it.
+- **FS-1739**: a blank in the name of the image, the transform or the log ends the run with exit
+  status 0 and nothing done. The clean room takes the names as given.
+
+A head's place is its header's. When the header says that the head is turned by more than 45 degrees
+in the scanner, its axes are taken in the order nearest to the conformed one (FS-1730), so a header that
+is wrong by a quarter turn gives a wrong transform, where FreeSurfer's program, which does not look at
+the header, registers the voxels as they are stored.
 
 Two behaviours are kept. A volume that is not a head gives a meaningless transform without a warning
 (FS-1733): recon-all's next step, `talairach_afd`, is the check of a transform. And the result depends
@@ -155,7 +167,7 @@ voxels.
 ## Speed and memory
 
 On one head and one thread, FreeSurfer's program needs 11.7 s of processor time and the clean room
-1.0 s. By the clock FreeSurfer's takes 17.8 s, because its script also waits one second before each of
+1.0 s ([the benchmark](../benchmarks/freesurfer-talairach.md)). By the clock FreeSurfer's takes 17.8 s, because its script also waits one second before each of
 its six registration stages; the waiting is left out of the comparison. FreeSurfer's runs on one thread
 at any setting. The clean room takes 1.07 s by the clock on one thread, 0.51 s on four and 0.29 s on
 eight. The times are medians of five runs in turns on a machine that other jobs were using.

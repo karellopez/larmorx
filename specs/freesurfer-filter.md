@@ -3,10 +3,18 @@
 Written by the replica author of queue items 3.1-42 to 3.1-44 as their spec writer
 (`docs/porting-guide.md` §1): behaviour, maths, conventions, messages and the validation plan, from
 FreeSurfer 8.2.0's source and the official build's outputs, never code or routines. A clean-room
-implementer writes the clean room from this file, black-box runs of the official programs (and of
-the probe `validation/probes/fs-filter/`, a black-box run of FreeSurfer's code),
+implementer writes the clean room from this file's ready sections, black-box runs of the official programs and of
+the open probe (`validation/investigations/freesurfer-filter-probe/`, §41),
 `specs/freesurfer-mri.md` (the structure these functions work on), `specs/freesurfer-volume.md` (the
 voxel functions they call) and the cited standards.
+
+**Made ready for the clean room section by section** by the spec finisher (FreeSurfer's foundations, track E), in the
+order the volume programs need them: **§9, §14, §20, §22 and §39 (what `mri_segment` uses) by its relay 42
+(2026-12-22)**, with the open plan of §41 (its probe, groups and hashes; the sections read through and checked as
+models against the probe's lines). Only the sections named here are ready: the others are the replica author's text,
+and their plans (§7, §16, §18, §21, §25, §27, §29, §31, §34, §36, §38) name the replica's closed probe
+(`validation/probes/fs-filter/`), which a clean room never opens. **Whoever implements it must not open** what
+`specs/freesurfer-io.md`'s header lists.
 
 Status: **parts 1 to 8**, and §32. Part 1 (§1-8): the fast-marching distance maps `MRIextractDistanceMap`
 and `MRIdistanceTransform`. Part 2 (§9-17): the Gaussian kernel, the one-dimensional and separable
@@ -411,7 +419,8 @@ Labels: `MRI_AMBIGUOUS` 128, `MRI_WHITE` 255, `MRI_NOT_WHITE` 1.
 
 **`MRImarkBorderVoxels(src, dst)`**: each voxel `MRI_WHITE` where the source is white and a voxel
 of its 3 x 3 x 3 neighbourhood (the nearest voxel past an edge) is `MRI_NOT_WHITE`, `MRI_NOT_WHITE`
-where it is not white and one is white, else `MRI_AMBIGUOUS`. A uchar source is read and the
+where the source is `MRI_NOT_WHITE` and one is white, else `MRI_AMBIGUOUS` (every voxel of another label, 128 included,
+whatever its neighbours). A uchar source is read and the
 destination written directly (FS-559); another type by `MRIgetVoxVal`, the voxel rounded by `nint`
 and its neighbours truncated (FS-557), written by `MRIsetVoxVal`. Without `dst`, `MRIclone(src)`.
 With `Gdiag & DIAG_SHOW`: `border white:  <n %8d> voxels (<p %2.2f>%)` and `border gray    <n>
@@ -436,15 +445,14 @@ probabilities over the windows 5, 9, 13, 17 decide (`MRI_NOT_WHITE` when the gra
 every voxel's label is written into `dst` (`labeled` itself allowed). Then `  <n %8d> voxels tested
 (<p>%)`, `  <n> voxels changed (<p>%)`, `  <n> multi-scale searches  (<p>%)`. Returns 0.
 
-**`MRIcomputeClassStatistics(T1, labeled, gray_low, gray_hi, ...)`**: histograms of `ceil(max) + 1`
+**`MRIcomputeClassStatistics(T1, labeled, gray_low, gray_hi, ...)`**: the border labels of `labeled`
+(`MRImarkBorderVoxels`, its lines with `DIAG_SHOW`); histograms of `ceil(max) + 1`
 bins of 1 from 0 (`max` the volume's largest value, `MRIvalRange`; the bins then set by `HISTOinit`
-with 0, 0). Over the voxels whose label (truncated) is not `MRI_AMBIGUOUS`: border-white voxels at or
+with 0, 0; a `max` that is NaN or beyond `int` asks for -2147483648 bins and ends the program as `HISTOalloc` does:
+`error: Cannot allocate memory`, `error: HISTOalloc(-2147483648): could not allocate histogram`, status 254
+(**(observed)**)). Over the voxels whose label (truncated) is not `MRI_AMBIGUOUS`: border-white voxels at or
 above `(gray_low + gray_hi) / 2` (single precision) and border-not-white voxels within `[gray_low,
-gray_hi]` (all with a negative `gray_low`) are counted, summed and squared in double, their extremes
-kept (from 100000 and -100000), and counted in bin `nint(v)` (FS-560). The means, `sqrt(Σv²/n -
-mean²)`, the histograms' medians (`HISTOfindMedian`) printed as the modes: `CCS WM (<%2.1f>): <mean>
-+- <std> [<min> --> <max>]` and `CCS GM (<mode>) : ...` (`%2.1f`). Returned: the means and
-deviations (as floats).
+gray_hi]` (with a negative `gray_low` every border voxel of either class) are counted, summed and squared in double, their extremes kept (from 100000 and -100000), and counted in bin `nint(v)` (FS-560). The means, `sqrt(Σv²/n - mean²)`, the histograms' medians (`HISTOfindMedian`) printed as the modes: `CCS WM (<%2.1f>): <mean> +- <std> [<min> --> <max>]` and `CCS GM (<mode>) : ...` (`%2.1f`). Returned: the means and deviations (as floats).
 
 ## 15. The connected components
 
@@ -659,8 +667,11 @@ Class statistics are `MRIsegStats` of `norm` (frame 0) over a mask; printed `wms
 mean=<%g>, std=<%g>, min=<%g>, max=<%g>` and `ctxstats n=...`; a class with no voxel fails with
 `ERROR: could not find any WM voxels` (`CTX voxels`). The histogram limits are the smaller of the
 two minima and the smaller of the two maxima (single-precision comparisons; FS-572), printed
-`hbminmin = <%g>, hbinmax = <%g>`; each class's histogram is `HISTOseg` with bins of 1 over them,
-divided by its sum (`HISTOsumNorm`). The *crossing* is the first bin of the smallest `|(1 -
+`hbminmin = <%g>, hbinmax = <%g>`; each class's histogram is `HISTOseg` (`specs/freesurfer-volume.md` §48) with a width
+of 1 over them, divided by its sum (`HISTOsumNorm`). A bin's **value** is `HISTOinit`'s (`specs/freesurfer-maths.md`
+§5: the limits' range over the count less one, times the bin, plus the lower limit), so the values are a little less
+or more than 1 apart when the limits' range is no whole number, and NaN (`-nan` as printed) for a single bin, while
+the counting uses the width of 1 (**(observed)**). The *crossing* is the first bin of the smallest `|(1 -
 ctxCDF) - wmCDF|` (CDFs: running double sums of the PDFs stored as floats), the threshold that
 bin's value.
 
@@ -668,22 +679,19 @@ bin's value.
   nitersmax = <d> ` (a blank before the newline); `newseg` being `seg` fails with `ERROR: cannot be
   done in-place`. Statistics and threshold from `seg` (`thresh = <%g>`). Then up to `nitersmax`
   passes: `newseg` becomes a copy of the current segmentation (`seg` in the first pass, `newseg`
-  itself later); the class masks of the current segmentation; columns outermost, every class voxel
-  with a face neighbour of the other class (neighbours read with `MRIgetVoxVal`; FS-52, FS-53 at the
-  edges) is a border voxel; a border voxel whose `norm` value is above the threshold and whose label
-  is 3 (42) becomes 2 (41), one at or below it labelled 2 (41) becomes 3 (42). Each pass prints
-  `iter <%2d>/<%2d> nborder = <n>, nrecode = <n>`; a pass that recodes nothing ends them. Returns
-  `newseg` (`NULL` when no pass ran and none was given).
+  itself later; a voxel recoded in a pass is seen with its old label by the others of that pass); the class masks of
+  the current segmentation; columns outermost, every class voxel with a face neighbour of the other class (neighbours
+  read with `MRIgetVoxVal`; FS-52, FS-53 at the edges) is a border voxel; a border voxel whose `norm` value is above
+  the threshold and whose label is 3 (42) becomes 2 (41), one at or below it labelled 2 (41) becomes 3 (42). Each pass
+  prints `iter <%2d>/<%2d> nborder = <n>, nrecode = <n>` (the pass counted from 0, `nitersmax`); a pass that recodes
+  nothing ends them. Returns `newseg` (`NULL` when no pass ran and none was given).
 - **`MRIclassifyAmbiguousNonPar(norm, seg, statseg, Qwm, Qctx, NdilWM, NdilCtx)`**: prints
   `MRIclassifyAmbiguousNonPar(): Qwm=<%g>, Qctx=<%g>, NdilWM=<d>, NdilCtx=<d> `; statistics and
   histograms from `statseg`; writes the two PDFs as text (`HISTOwriteTxt`) to `wm.pdf.dat` and
   `ctx.pdf.dat` in the current directory. `thresh` the crossing; `thresh_low`: from the crossing
   down, the first bin where `ctx / (wm + 1e-6) >= Qctx` (double); `thresh_hi`: from the first bin
   up, the first where `wm / (ctx + 1e-6) >= Qwm` (FS-572); FS-573 where none; printed `thresh =
-  (<%g>,<%g>,<%g>)`. The class masks of `seg`, each dilated (`MRIdilate`; FS-574, FS-575). A new uchar
-  volume of `seg`'s extent and header: 255 where `seg` is white matter, else 1; then 128 where a
-  dilated mask holds the voxel and `thresh_low < norm < thresh_hi`. Prints `nhits = <n>, nrecode =
-  <n>` (voxels in a dilated mask, voxels set to 128).
+  (<%g>,<%g>,<%g>)`: `thresh`, `thresh_low`, `thresh_hi`. The class masks of `seg`, each dilated (`MRIdilate`; FS-574, FS-575). A new uchar volume of `seg`'s extent and header: 255 where `seg` is white matter, else 1; then 128 where a dilated mask holds the voxel and `thresh_low < norm < thresh_hi`. Prints `nhits = <n>, nrecode = <n>` (voxels in a dilated mask, voxels set to 128).
 
 ## 21. Validation plan (part 4)
 
@@ -1475,10 +1483,10 @@ them). With `white_dist = gray_dist = 1000`, `what = MRI_AMBIGUOUS`, `gray_val =
 -1`: a median at or above `gray_hi` with `|dist| < white_dist` sets `white_val`, `white_dist =
 |dist|`; else a median at or below `wm_low` with `|dist| < gray_dist` sets `gray_val`, `gray_dist`.
 At `|dist| < FLT_EPSILON` (the centre): `val` is the median; it makes `what` white (at or above
-`gray_hi`) or not white (at or below `wm_low`), and then (unless `DIAG_WRITE` and `DIAG_VERBOSE`
-are both set) the function returns `what` at once. After the loop (with both diagnostics:
-`med.plt` in the working folder, one line `%2.2f  %2.3f` of `dist`, median per position): when
-`white_dist > len`, the medians above both `white_val` and `wm_low` raise `white_val` (in order,
+`gray_hi`) or not white (at or below `wm_low`), and when it did, the function returns `what` at once (unless
+`DIAG_WRITE` and `DIAG_VERBOSE` are both set); a centre between the two goes on to the end of the curve. After the
+loop (with both diagnostics: `med.plt` in the working folder, one line `%2.2f  %2.3f` of `dist`, median per position):
+when `white_dist > len`, the medians above both `white_val` and `wm_low` raise `white_val` (in order,
 `white_dist = |dist|`), and a `white_dist` below `FLT_EPSILON` makes it white; when `gray_dist >
 len`, `gray_val = 10000` and the medians below both `gray_val` and `gray_hi` lower it (`gray_dist =
 |dist|`), and a `gray_dist` below `FLT_EPSILON` makes it not white. Still ambiguous: white when
@@ -1513,7 +1521,7 @@ not, else kept, and written into the clone. The first `h` slices and rows stay 0
 
 **`MRIcpolvMaxWhiteAtVoxel(mri, x, y, z, w)`**: for each direction in order, the plane's points
 rounded (`nint`) through the index tables, the voxels above 0.5 counted; the last direction with
-the largest count (`>=`; 0 when all are 0).
+the largest count (`>=` from 0 on: 21, the last of all, where every count is 0: **(observed)**).
 
 **`MRIcpolvAllQuadrantsFilled(mri, x, y, z, k, w)`**: along `+e1`, `-e1`, `+e2`, `-e2` of direction
 `k`, `dist` from 0.75 adding 0.75 while `dist <= (w - 1) / 2`, the point `(x + dist e_x, ...)` (or
@@ -1536,7 +1544,7 @@ border images...` (standard error), `binary_strand.mgh`, `strand_border.mgh`; wi
 and destination: every read of "the source" below sees the volume as it is then). Prints
 `MRIthickenThinWMStrands(): thickness=<d>, nsegments=<d>`.
 1. `C`: the volume's islands removed (`MRIremoveIslands(mri, NULL, 3, 24)`) and closed
-   (`MRIclose`).
+   (`MRIclose`, `specs/freesurfer-volume.md` §50: each voxel the largest, then the smallest value of its 3 x 3 x 3).
 2. A clone `thin` (zeros): every voxel of the volume above 0 is searched along the rows (the only
    direction: `(0, 1, 0)`): downwards, `nd` (`float`) from 0 while `nd <= thickness + 1`, the
    sample of `C` at `(x, y - nd, z)` (trilinear: the voxel's value inside, the volume's outside
@@ -1576,8 +1584,88 @@ above; their switches in `specs/mri_segment.md` §6.
 
 ## 40. Validation plan (part 12)
 
+(The open plan of §39 is §41, since the spec finisher's relay 42.)
+
 Through the program: `specs/mri_segment.md` §7 (the open probe
 `validation/investigations/freesurfer-mri-segment-probe/`, the recorded heads, the golden cases).
 Every function of §39 is reached by `mri_segment`'s default path on a recorded head and on the
 probe's small volumes (the thin plate one voxel thick and the two voxels thick one reach the
 thickening, the planar holes and the neighbourhood filter).
+
+## 41. Validation plan: what `mri_segment` uses (black box)
+
+Made ready for the clean room by the spec finisher's relay 42 (2026-12-22): §9 (the Gaussian kernel and the
+convolutions), §14 (the border classification), §20 (the non-parametric classification), §22 (the connected segments)
+and §39 (the planes of least variance, the thin strands, the class statistics by labels), read through as a clean-room
+reader. `mri_segment` itself: `specs/mri_segment.md`, its own open probe. `mri_mask` uses nothing of this module.
+
+### 41.1 The probe
+
+`validation/investigations/freesurfer-filter-probe/` (its README: every command and encoding), the prebuilt
+`<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_filter_probe`: the fs.volume probe with this module's commands
+added (the same volumes, destinations, results and batches). For this part: `g1d`, `cv1`, `cvb`, `cvs`, `cvi`, `cvg`
+(§9), `mbv`, `bcv`, `rcl`, `ccs` (§14), `rwc`, `amb` (§20), `sgm` with its operations (§22), `plv`, `pmd`, `pcv`,
+`pcs`, `isg`, `msk`, `ris`, `pmw`, `paq`, `thk`, `css` (§39). `MRImaxsegment` (`mxs`) is there for `mri_watershed`'s
+part, not compared yet: it prints the process's memory. **Threads:** of this part's functions FreeSurfer runs only
+`MRIconvolve1d`'s loops into a float destination on several threads (over the lines of the volume; no result depends
+on their number); the probe runs one.
+
+### 41.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `@@PROBE@@` (built from larmorx `@@COMMIT@@`), five passes (2026-12-22, log
+`oracles/logs/fs-filter-probe-r42-part1-2026-12-22.log`); they agree:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+@@T@@
+
+(`frules1` holds fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache: @@S@@
+(**(observed)**).
+
+The memory and crash lines: convolutions of a volume that is neither bytes nor floats past the volume's end (FS-545),
+smoothing a volume of several frames with one voxel along an axis (FS-163), volumes without their cached matrices
+(FS-252), a segment's value set outside the table (FS-579), medians over windows of even width and of more than 256
+points (FS-1217, FS-1218) and curves of more than 200 positions (FS-1216). The exits: `ccs` of a volume whose largest
+value is NaN or infinite.
+
+The groups: `fgau` (500: 120 kernels of sigmas 0 to 12 and of any bits with ten maximum lengths; 220 convolutions
+along each axis of volumes of every type of 1 to 7 voxels a side and 1 to 3 frames, by 1 to 11 weights, NaNs among
+them, into new and given volumes of other types; 160 smoothings by a Gaussian or another kernel, in place too). `fbdr`
+(240: labels and intensities of folded balls of 1 to 14 voxels a side, bytes and other types; border labels, one
+voxel's classes with windows of 1 to 13, the reclassification between five pairs of limits, the class statistics).
+`fnpr` (150: segmentations of folded balls with a margin, both sides' labels, whole and fractional intensities, a
+class missing at times; up to 100 passes; four quotients, one to three dilations). `fseg` (260: random blobs of 1 to 9
+voxels a side, five thresholds, up to five of the fourteen operations in turn). `fpol` (260: each function of §39 on
+folded balls and sheets, eight voxels a line, windows 3 to 9). `fthk` (70: sheets of white matter 1 to 4 voxels thick,
+tilted, with holes and a stalk, in a dark or a bright surrounding). `frules1` (fixed: sigmas around the kernel
+length's steps; ramps by even and long kernels; lone voxels of each label; equal, tied, NaN and huge intensities; flat
+classes, single voxels, empty classes; shapes whose labels meet late, from both ends, and a checkerboard past the
+table's 8,000 slots; windows of even, zero, negative and too large width; curves up to 30 voxels long; strands of
+eight thicknesses in four surroundings).
+
+### 41.3 The comparison
+
+`compare.py compare`: a line must be the same as the probe's (the result, both streams), except where FreeSurfer did
+not finish and the candidate did, on a memory line, with `--mode fix` on a line where the candidate noted a defect,
+and in both modes on a line where it noted one of the volume module's FS-52, FS-53, FS-58, FS-163, FS-252 or, by
+group, FS-546, FS-548, FS-549, FS-550 (`fgau`), FS-549, FS-559, FS-560 (`fbdr`), FS-573, FS-575, FS-1231 (`fnpr`),
+FS-579, FS-582 (`fseg`), FS-1216, FS-1217, FS-1218 (`fpol`), any of these (`frules1`). The probe as its own candidate:
+no unexplained difference in either mode (**(observed)**, the same log).
+
+The spec finisher read the sections as a clean-room reader and compared that reading with the probe's lines (a model
+outside the repository, under `reproduce`): @@M@@.
+
+### 41.4 For speed (what may be free)
+
+The results are fixed; how they are found is not. The segments of §22 are the connected regions by faces whatever the
+scan; only their **order** (by the slot each region keeps, §22's rule of labels) and the order of the voxels inside
+each (which the dilations and §39's thickening follow) must come out the same. The planes' variance needs whole-number
+sums for a volume of bytes, so any order of the points gives it; each direction's rounded offsets do not depend on the
+voxel but by the last bits of its coordinates (the text's `float` additions decide the rounding). The border labels,
+islands and class counts are separable window counts.
+
+### 41.5 Beyond the probe
+
+For the clean room's own tests: more than 32,767 segments (FS-577), volumes of more than 32,768 voxels a side
+(FS-581), the diagnostic files of §39 (`med.plt`, `binary_strand.mgh`, ...), a recorded head's `brainmask.mgz` and
+`aseg` in `mri_segment`'s own plan, golden cases for the other platforms.

@@ -19,6 +19,7 @@
 //! replica only (none since tedana's t2smap got its clean-room original) says how to install it.
 #![forbid(unsafe_code)]
 
+pub mod freesurfer;
 pub mod replica;
 
 use std::io::{self, Write};
@@ -141,6 +142,25 @@ pub fn python_program(args: &[String]) -> Option<PythonProgram> {
     })
 }
 
+/// The data that the command `args` (program name first) needs and does not find, which the Python
+/// package's console script fetches before it runs the command (`python/larmorx/cli`): FreeSurfer's
+/// atlases. The standalone program fetches nothing: the tool says what is missing.
+pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
+    let rest = args.get(1..)?;
+    let (globals, k) = parse_globals(rest).ok()?;
+    let (family, tool) = (rest.get(k)?, rest.get(k + 1)?);
+    if family != "freesurfer" || globals.implementation == Some(Implementation::Replica) {
+        return None;
+    }
+    let run = freesurfer::Run {
+        args: &rest[k + 2..],
+        env: freesurfer::environment(&globals.overrides()),
+        dir: None,
+        atlases: None,
+    };
+    freesurfer::data(tool, &run)
+}
+
 /// Exit code for invalid usage (unknown command or option).
 pub const EXIT_USAGE: u8 = 2;
 
@@ -153,6 +173,7 @@ const EXIT_IO_ERROR: u8 = 1;
 pub const FAMILIES: &[(&str, &[&str])] = &[
     ("afni", AFNI_TOOLS),
     ("ants", larmorx_ants::cli::TOOLS),
+    ("freesurfer", freesurfer::TOOLS),
     ("fsl", FSL_TOOLS),
     ("mri", larmorx_mri::cli::TOOLS),
     ("tedana", larmorx_tedana::cli::TOOLS),
@@ -368,6 +389,29 @@ fn run_tool(
     err: &mut dyn Write,
 ) -> Option<u8> {
     let given = globals.overrides();
+    if family == "freesurfer"
+        && let Some(why) = freesurfer::no_replica(tool)
+    {
+        let choice = globals
+            .implementation
+            .or(options.implementation)
+            .map_or_else(Implementation::from_env, Ok);
+        let (code, written) = match choice {
+            Ok(Implementation::Replica) => (
+                replica::EXIT_NOT_FOUND,
+                writeln!(
+                    err,
+                    "error: {family} {tool} has no replica: {why}. larmorx has its clean room: \
+                     leave --implementation out, or use --implementation clean-room"
+                ),
+            ),
+            Err(e) => (e.exit_code(), writeln!(err, "error: {e}")),
+            Ok(_) => (0, Ok(())),
+        };
+        if code != 0 {
+            return Some(if written.is_ok() { code } else { EXIT_IO_ERROR });
+        }
+    }
     if let Some(replica) = replica::lookup(family, tool) {
         let choice = globals
             .implementation
@@ -405,6 +449,7 @@ fn run_tool(
     match family {
         "afni" => larmorx_afni::cli::run_given(tool, args, &given, out, err),
         "ants" => larmorx_ants::cli::run_given(tool, args, options.loader, &given, out, err),
+        "freesurfer" => freesurfer::run_given(tool, args, &given, out, err),
         "fsl" => match tool {
             "mcflirt" => larmorx_mri::cli::run_given("hmc", args, &given, out, err),
             _ => {
@@ -975,6 +1020,39 @@ mod tests {
         assert_eq!(code, 3);
         assert_eq!(out, "args: tedana t2smap -d e1.nii -e 0.014\n");
         assert_eq!(err, "to stderr\n");
+    }
+
+    #[test]
+    fn freesurfer_talairach_avi_has_a_clean_room_only() {
+        let (code, out, _) = run_capture(&["lx", "--help"]);
+        assert_eq!(code, 0);
+        assert!(out.contains("  freesurfer talairach_avi\n"), "{out}");
+        assert!(replica::lookup("freesurfer", "talairach_avi").is_none());
+        let (code, out, err) = run_capture(&["lx", "freesurfer", "talairach_avi", "--version"]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        assert!(out.starts_with("talairach_avi 8.2.0\n"), "{out}");
+        let (code, out, err) = run_capture(&[
+            "lx",
+            "--implementation",
+            "replica",
+            "freesurfer",
+            "talairach_avi",
+            "--version",
+        ]);
+        assert_eq!((code, out.as_str()), (replica::EXIT_NOT_FOUND, ""));
+        assert!(
+            err.starts_with("error: freesurfer talairach_avi has no replica: "),
+            "{err}"
+        );
+        let (code, _, err) = run_capture(&["lx", "freesurfer", "recon-all"]);
+        assert_eq!(code, EXIT_USAGE);
+        assert!(
+            err.starts_with("error: unknown freesurfer tool 'recon-all' (available: "),
+            "{err}"
+        );
+        // only a freesurfer command asks for data
+        let args = ["lx", "fsl", "bet", "in", "out"].map(str::to_owned);
+        assert!(data_needed(&args).is_none());
     }
 
     #[test]

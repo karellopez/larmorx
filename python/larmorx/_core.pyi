@@ -57,6 +57,37 @@ def tedana_t2smap_cleanroom(
     (without the GIL): ``(exit code, standard output, standard error)``. ``env`` stands for the
     process environment (never read or changed); relative names start in ``cwd``."""
 
+#: What a run lacks: what it is, the folder, each file's name, URL, size and SHA-256.
+DataNeeded = tuple[str, str, list[tuple[str, str, int, str]]]
+
+def freesurfer_run(
+    tool: str,
+    args: list[str],
+    env: list[tuple[str, str]],
+    cwd: str | None = None,
+    atlas_dir: str | None = None,
+) -> tuple[int, str, str]:
+    """Run the clean room of FreeSurfer's ``tool`` (``talairach_avi``) with FreeSurfer's arguments in
+    this process (without the GIL): ``(exit code, standard output, standard error)``. ``env``
+    stands for the process environment (never read or changed); relative names start in ``cwd``;
+    ``atlas_dir`` is the folder of the tool's atlases. ``KeyError`` for another tool."""
+
+def freesurfer_data(
+    tool: str,
+    args: list[str],
+    env: list[tuple[str, str]],
+    cwd: str | None = None,
+    atlas_dir: str | None = None,
+) -> DataNeeded | None:
+    """The data that the same run needs and does not find, or ``None``."""
+
+def freesurfer_no_replica(tool: str) -> str | None:
+    """Why FreeSurfer's ``tool`` has a clean room only, or ``None``."""
+
+def cli_data_needed(argv: list[str]) -> DataNeeded | None:
+    """The data that the command line ``argv`` (program name first) needs and does not find in this
+    process's environment, or ``None``."""
+
 def fsl_run_original(
     tool: str,
     args: list[str],

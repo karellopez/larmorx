@@ -13,7 +13,8 @@ case sets a diagnostic level (no ``-V``, ``-diag``, ``DIAG`` or ``DIAG_NO``): th
 any.
 
 ``--greedy``: the greedy search's golden cases (``tests/mris_fix_topology_greedy_golden.rs``), as
-``--golden``'s.
+``--golden``'s. ``--save``: the ``-save``/``-movie`` golden cases
+(``tests/mris_fix_topology_save_golden.rs``).
 ``--extra`` (with ``--compare``): the example's further cases (verbose modes, options, recon-all's
 whole call), compared the same way (their value is not recorded).
 
@@ -45,7 +46,15 @@ from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: 
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 PROGRAM = "mris_fix_topology"
-POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
+# what the program prints of the clock and of its own memory (the golden test masks them too)
+VOLATILE = (
+    r"(?<=topology fixing took )[0-9.]+(?= minutes)",
+    r"(?m)(?<=^FSRUNTIME@ )(.*?)[0-9.]+(?= hours)",
+    r"(?m)(?<=^#VMPC# mris_fix_topology VmPeak ) *[0-9]+",
+)
+POLICY = oracle_cache.Policy(
+    threads=1, family="freesurfer", formats="freesurfer", volatile=VOLATILE
+)
 MANIFEST = REPO / "crates-freesurfer" / "Cargo.toml"
 EXAMPLE = (REPO / "crates-freesurfer" / "target" / "release" / "examples"
            / "fs_fix_topology_golden")  # fmt: skip
@@ -174,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--compare", type=Path, help="the port's larmorx-freesurfer, case by case")
     ap.add_argument("--extra", action="store_true", help="the extra cases (with --compare)")
     ap.add_argument("--greedy", action="store_true", help="the greedy search's golden cases")
+    ap.add_argument("--save", action="store_true", help="the -save/-movie golden cases")
     a = ap.parse_args(argv)
     ws = workspace()
     if ws is None:
@@ -188,7 +198,8 @@ def main(argv: list[str] | None = None) -> int:
         genv[k] = v
     if not (a.golden or a.compare):
         raise SystemExit("use --golden or --compare <larmorx-freesurfer>")
-    which = "extra-cases" if a.extra else "greedy-cases" if a.greedy else "cases"
+    which = ("extra-cases" if a.extra else "greedy-cases" if a.greedy
+             else "save-cases" if a.save else "cases")  # fmt: skip
     return golden(ws, genv, a.compare.resolve() if a.compare else None, which)
 
 

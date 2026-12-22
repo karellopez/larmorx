@@ -4157,6 +4157,32 @@ defects! {
         "mris_ca_label with a spherical surface that is not there: FreeSurfer looks for it as GIFTI, takes that failure for a success, with every vertex at the origin, and crashes; larmorx ends with FreeSurfer's own message for a surface it cannot read by default, noted; reproduce: the crash's status, 139";
     FS_1697 = "FS-1697", "FreeSurfer", true,
         "mris_ca_label -V with a vertex one of whose labels has no likelihood in the atlas: FreeSurfer reads the means of a class that is not there and crashes; larmorx prints 'none' for them by default, noted; reproduce: the crash's status, 139";
+    FS_1698 = "FS-1698", "FreeSurfer", true,
+        "mris_volmask --rh-only: FreeSurfer makes no mask for the right hemisphere and crashes when it writes the result; larmorx makes and writes it by default, noted; reproduce: the crash's status, 139";
+    FS_1699 = "FS-1699", "FreeSurfer", true,
+        "mris_volmask with --lh-only and --rh-only: FreeSurfer goes on with the right hemisphere only, or with --edit_aseg writes the segmentation unchanged; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's choice";
+    FS_1900 = "FS-1900", "FreeSurfer", true,
+        "mris_volmask --label_background with a label above 0: FreeSurfer writes the mask, then takes the background at the first voxel for an error (status 1); larmorx ends with status 0 by default when the first voxel holds the background's label, noted; reproduce: the error";
+    FS_1901 = "FS-1901", "FreeSurfer", true,
+        "mris_volmask: an output that cannot be written: FreeSurfer goes on and ends with status 0; larmorx ends with an error by default, noted; reproduce: status 0";
+    FS_1902 = "FS-1902", "FreeSurfer", true,
+        "mris_volmask: a label that is not a whole number from 0 to 255: FreeSurfer writes the number modulo 256 (0 for a text); larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's label";
+    FS_1903 = "FS-1903", "FreeSurfer", true,
+        "mris_volmask --cap_distance with a number not above 0, or none: FreeSurfer writes a mask without the surfaces; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's mask";
+    FS_1904 = "FS-1904", "FreeSurfer", true,
+        "mris_volmask: an option without its value: FreeSurfer crashes (a number) or prints a library's message about a string made from nothing (a text); larmorx says which option needs a value by default, noted; reproduce: the crash's status, 139, or the message";
+    FS_1905 = "FS-1905", "FreeSurfer", true,
+        "mris_volmask: a surface or a volume that cannot be read: FreeSurfer's own message about it is lost and 'std::exception' printed; larmorx prints the message by default, noted; reproduce: 'std::exception'";
+    FS_1906 = "FS-1906", "FreeSurfer", true,
+        "mris_volmask: an output whose name has 256 bytes or more: FreeSurfer's buffer ends the run (status 134); larmorx writes the file by default, noted; reproduce: the abort's status";
+    FS_1907 = "FS-1907", "FreeSurfer", true,
+        "mris_volmask without a subject: FreeSurfer goes on and looks for files without a name; larmorx says that no subject is given by default, noted; reproduce: FreeSurfer's messages";
+    FS_1908 = "FS-1908", "FreeSurfer", true,
+        "mris_volmask: a voxel for which the surface's first face gives no crossing (a face almost without area): FreeSurfer leaves it at distance 0, outside; larmorx aims at the next face by default, noted; reproduce: distance 0";
+    FS_1909 = "FS-1909", "FreeSurfer", false,
+        "mris_volmask: whether the diagnostic output of --verbose is printed when the option is not given depends on what FreeSurfer's memory held; larmorx prints none in both modes";
+    FS_1910 = "FS-1910", "FreeSurfer", true,
+        "mris_volmask: the message about faces without area names one of the face's vertices twice; larmorx names the three by default, noted; reproduce: FreeSurfer's message";
 }
 
 /// The register entry with ID `id`.

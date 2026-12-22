@@ -16,12 +16,14 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_deform::averages::{Averager, average_gradients};
 use larmorx_freesurfer_deform::corr::{correlation_error, correlation_term};
-use larmorx_freesurfer_deform::linemin::{apply_gradient, sse_as_though_gradient_applied};
+use larmorx_freesurfer_deform::linemin::{
+    apply_gradient, line_minimize, sse_as_though_gradient_applied,
+};
 use larmorx_freesurfer_deform::parms::IntegrationParms;
 use larmorx_freesurfer_deform::project::project_surface;
 use larmorx_freesurfer_deform::sse::{compute_sse, distance_error, spring_energy};
 use larmorx_freesurfer_deform::trial::Mesh;
-use larmorx_freesurfer_deform::{areaterms, dxyz};
+use larmorx_freesurfer_deform::{areaterms, dxyz, trial};
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mrisp::mrisp_read;
@@ -29,6 +31,10 @@ use larmorx_freesurfer_surf::mrisp_make::{BlurTables, Map, blur};
 use larmorx_freesurfer_surf::{
     curvfile, metric, mp, nbhd, positions, project, props7, readwrite, valmarks, views, vpos,
 };
+
+fn parms_for_steps(p: &mut IntegrationParms) {
+    p.integration_type = 0;
+}
 
 fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
     let rounds: usize = a.get(3).map_or(5, |r| r.parse().unwrap());
@@ -147,7 +153,7 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
     for dt in [0.0, 1e-3, 0.1, 1.0, 10.0] {
         let (from_mesh, from_surface) = if dt == 0.0 {
             let k = mesh.as_mut().map(|m| m.sse_here(g, sg, io, mris, &p));
-            let k = k.transpose()?.flatten().map(|k| k.sse);
+            let k = k.transpose()?.flatten();
             (k, compute_sse(g, sg, io, mris, &mut p)?)
         } else {
             let k = mesh.as_mut().map(|m| m.sse_at(g, sg, io, mris, &p, dt));
@@ -157,6 +163,23 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
         let same = from_mesh.map(f64::to_bits) == Some(from_surface.to_bits());
         eprintln!("step {dt}: surface {from_surface:e}, mesh {from_mesh:?}, same bits: {same}");
     }
+    // whole steps, the way an integration takes them
+    parms_for_steps(&mut p);
+    time!("begin", trial::begin(g, sg, io, mris, &mut p)?);
+    for _ in 0..rounds {
+        for (name, n) in [("gradient, 0 averages", 0), ("gradient, 64 averages", 64)] {
+            let t = Instant::now();
+            let done = trial::gradient(g, sg, io, mris, &mut p, n)?;
+            assert!(done, "the mesh does not serve");
+            eprintln!("{name} {:.3} ms", t.elapsed().as_secs_f64() * 1e3);
+        }
+        time!(
+            "line minimization",
+            line_minimize(g, sg, io, None, mris, &mut p)?
+        );
+        time!("settle", trial::settle(g, sg, io, mris, &mut p)?);
+    }
+    time!("end", trial::end(g, sg, io, mris, &mut p)?);
     for (name, mut t) in times {
         t.sort_by(f64::total_cmp);
         eprintln!("{name:24} {:9.3} ms", t[t.len() / 2]);

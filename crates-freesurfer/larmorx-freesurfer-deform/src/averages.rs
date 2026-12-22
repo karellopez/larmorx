@@ -322,6 +322,48 @@ fn mean<const C: usize>(
     }
 }
 
+impl Averager {
+    /// `num` passes over `grad` (one gradient per vertex of the surface, its fourth lane 0);
+    /// `false`, nothing changed, where they are left to [`props7::average_gradients`].
+    pub fn average(
+        &self,
+        g: &Globals,
+        sg: &mut SurfGlobals,
+        io: &Io,
+        grad: &mut [Lane],
+        num: i32,
+    ) -> bool {
+        if num <= 0 {
+            return true;
+        }
+        if g.gdiag_no >= 0 {
+            return false;
+        }
+        if num > 150 && sg.avg_gradients_optimize != Some(true) {
+            let suppress = "FREESURFER_MRISaverageGradients_optimize_suppress";
+            if sg.avg_gradients_optimize == Some(false) || io.env.get(suppress).is_some() {
+                // (its line is told once, there)
+                return false;
+            }
+            sg.avg_gradients_optimize = Some(true);
+        }
+        let mut cur: Vec<Lane> = self.vertex.iter().map(|&v| grad[v as usize]).collect();
+        if g.threads > 1 && self.vertex.len() >= par::MIN_PARALLEL {
+            self.threaded(&mut cur, num as usize, g.threads);
+        } else {
+            cur = self.serial(cur, num as usize);
+        }
+        // (a value that is not a number stays one through every pass)
+        if cur.iter().any(|c| (c[0] + c[1] + c[2]).is_nan()) {
+            return false;
+        }
+        for (c, &v) in cur.iter().zip(&self.vertex) {
+            grad[v as usize] = *c;
+        }
+        true
+    }
+}
+
 /// `MRISaverageGradients(mris, num_avgs)` with the numbering of an integration (`averager`), or
 /// [`props7::average_gradients`] where it does not serve.
 pub fn average_gradients(
@@ -332,45 +374,21 @@ pub fn average_gradients(
     averager: Option<&Averager>,
     num_avgs: i32,
 ) {
-    let Some(a) = averager.filter(|_| num_avgs > 0 && g.gdiag_no < 0) else {
-        props7::average_gradients(g, sg, io, mris, num_avgs);
-        return;
-    };
-    if num_avgs > 150 && sg.avg_gradients_optimize != Some(true) {
-        let suppress = "FREESURFER_MRISaverageGradients_optimize_suppress";
-        if sg.avg_gradients_optimize == Some(false) || io.env.get(suppress).is_some() {
-            // (its line is told once)
-            props7::average_gradients(g, sg, io, mris, num_avgs);
+    if let Some(a) = averager.filter(|_| num_avgs > 0) {
+        let mut grad: Vec<Lane> = (0..usize::try_from(mris.nvertices).unwrap_or(0))
+            .map(|v| {
+                let v = mris.vertex(v);
+                [v.dx, v.dy, v.dz, 0.0]
+            })
+            .collect();
+        if a.average(g, sg, io, &mut grad, num_avgs) {
+            for &v in &a.vertex {
+                let d = grad[v as usize];
+                let v = mris.vertex_mut(v as usize);
+                (v.dx, v.dy, v.dz) = (d[0], d[1], d[2]);
+            }
             return;
         }
-        sg.avg_gradients_optimize = Some(true);
     }
-    let threads = if a.vertex.len() < par::MIN_PARALLEL {
-        1
-    } else {
-        g.threads.max(1)
-    };
-    let ps = par::parts(threads, a.vertex.len());
-    let mut cur: Vec<Lane> = vec![[0.0; 4]; a.vertex.len()];
-    let m = &*mris;
-    par::run_parts(&ps, par::cut(&mut cur, &ps), |lo, hi, out| {
-        for (o, &v) in out.iter_mut().zip(&a.vertex[lo..hi]) {
-            let v = m.vertex(v as usize);
-            *o = [v.dx, v.dy, v.dz, 0.0];
-        }
-    });
-    if threads > 1 {
-        a.threaded(&mut cur, num_avgs as usize, threads);
-    } else {
-        cur = a.serial(cur, num_avgs as usize);
-    }
-    // a value that is not a number stays one through every pass
-    if cur.iter().any(|c| (c[0] + c[1] + c[2]).is_nan()) {
-        props7::average_gradients(g, sg, io, mris, num_avgs);
-        return;
-    }
-    for (c, &v) in cur.iter().zip(&a.vertex) {
-        let v = mris.vertex_mut(v as usize);
-        (v.dx, v.dy, v.dz) = (c[0], c[1], c[2]);
-    }
+    props7::average_gradients(g, sg, io, mris, num_avgs);
 }

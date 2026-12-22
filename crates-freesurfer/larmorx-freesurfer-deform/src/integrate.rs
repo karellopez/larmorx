@@ -155,16 +155,11 @@ pub fn compute_error(
             )?;
         }
     }
-    // (relay 79 of track C: the two sums known since the surface moved, when they are)
-    let known = parms.mesh.as_ref().and_then(|m| m.known);
-    let sse_corr = match known {
-        Some(k) => k.corr,
-        None => crate::corr::correlation_error(g, io, mris, parms)?,
-    };
-    let sse_dist = match known {
-        Some(k) => k.dist,
-        None if f64::from(parms.l_dist).abs() < 1e-15 => 0.0,
-        None => distance_error(g, io, mris, parms)?,
+    let sse_corr = crate::corr::correlation_error(g, io, mris, parms)?;
+    let sse_dist = if f64::from(parms.l_dist).abs() < 1e-15 {
+        0.0
+    } else {
+        distance_error(g, io, mris, parms)?
     };
     let sse_curv = curv::quadratic_curvature_sse(g, io, mris, f64::from(parms.l_curv))?;
     let mut total_neighbors = 0i32;
@@ -397,15 +392,8 @@ pub fn integrate(
     }
     project_surface(g, sg, io, mris)?;
     mp::compute_metric_properties(g, sg, io, mris)?;
-    // relay 73 of track D (speed): the 1-hop lists in one array for the averaging while the
-    // steps change none (released before each return)
-    // relay 79 of track C (speed): the averaging in an order of its own, else over those lists;
-    // the errors from a compact copy where it serves
-    parms.averager = crate::averages::Averager::of(mris).map(Box::new);
-    if parms.averager.is_none() {
-        sg.ring_retain(mris);
-    }
-    parms.mesh = crate::trial::Mesh::of(g, io, mris, parms).map(Box::new);
+    // relay 79 of track C (speed): the steps in compact arrays, where they serve
+    crate::trial::begin(g, sg, io, mris, parms)?;
     let mut sse = compute_sse(g, sg, io, mris, parms)?;
     parms.starting_sse = sse;
     let mut old_sse = sse;
@@ -441,13 +429,15 @@ pub fn integrate(
         if !fzero(f64::from(parms.l_curv)) {
             props6::compute_second_fundamental_form(g, sg, io, dir, mris)?;
         }
-        valmarks::clear_gradient(mris);
-        dxyz::distance_term(g, sg, io, dir, mris, parms)?;
-        let k = sg.neg_area_k;
-        areaterms::angle_area_terms(g, io.out, mris, parms, k);
-        crate::corr::gradient_terms(g, io, mris, parms)?;
-        let averager = parms.averager.as_deref();
-        crate::averages::average_gradients(g, sg, io, mris, averager, n_averages);
+        if !crate::trial::gradient(g, sg, io, mris, parms, n_averages)? {
+            valmarks::clear_gradient(mris);
+            dxyz::distance_term(g, sg, io, dir, mris, parms)?;
+            let k = sg.neg_area_k;
+            areaterms::angle_area_terms(g, io.out, mris, parms, k);
+            crate::corr::gradient_terms(g, io, mris, parms)?;
+            let averager = parms.averager.as_deref();
+            crate::averages::average_gradients(g, sg, io, mris, averager, n_averages);
+        }
         dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));
         dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));
         curv::quadratic_curvature_term(g, io, dir, mris, f64::from(parms.l_curv))?;
@@ -466,9 +456,7 @@ pub fn integrate(
             INTEGRATE_LM_SEARCH => linemin::line_minimize_search(g, sg, io, dir, mris, parms)?,
             _ => linemin::line_minimize(g, sg, io, dir, mris, parms)?,
         };
-        crate::trial::forget(parms);
-        project_surface(g, sg, io, mris)?;
-        mp::compute_metric_properties(g, sg, io, mris)?;
+        crate::trial::settle(g, sg, io, mris, parms)?;
         if g.gdiag_no >= 0 && diag::verbose_on(g) && g.gdiag_no < mris.nvertices {
             let h = mris.vertex(g.gdiag_no as usize).H;
             let _ = writeln!(
@@ -537,9 +525,8 @@ pub fn integrate(
         t += 1;
     }
     let _ = delta_t;
-    sg.ring_release();
     parms.ending_sse = compute_sse(g, sg, io, mris, parms)?;
-    (parms.mesh, parms.averager) = (None, None);
+    crate::trial::end(g, sg, io, mris, parms)?;
     Ok(parms.t - parms.start_t)
 }
 

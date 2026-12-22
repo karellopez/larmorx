@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! The errors along a line, without the surface (relay 79 of track C; speed, for `mris_register`):
-//! `mrisLineMinimize` asks for the error at about eight steps along the gradient, each time moving
-//! the surface, projecting it onto its sphere, computing every metric property (normals, angles,
-//! areas, distances) and putting it back. The error of a registration needs only the faces' areas
-//! and the distances between neighbours, so [`Mesh`] keeps what does not change during an
-//! integration (the faces, the neighbours with their original distances, the curvatures) in
-//! compact arrays and [`Mesh::sse_at`] computes the moved positions, those areas and distances and
-//! the error's terms from them: the same operations in the same order as
-//! [`crate::linemin::sse_as_though_gradient_applied`], the same bits, the surface untouched.
+//! An integration in compact arrays (relay 79 of track C; speed, for `mris_register`).
+//!
+//! `MRISintegrate` with a line minimization asks for the surface's error at about eight steps along
+//! the gradient, each time moving the surface, projecting it onto its sphere, computing every
+//! metric property and putting it back; then it takes the best step, computes the properties
+//! again and the error twice. [`Mesh`] keeps what does not change during an integration
+//! (the faces, the neighbours with their original distances, the curvatures) in compact arrays,
+//! and computes from the positions only what the step reads: along the line the faces' areas,
+//! the distances and the error ([`Mesh::sse_at`]); after the step also the faces' and vertices'
+//! normals ([`settle`]); the gradient's terms and their averaging
+//! ([`gradient`]). The operations and their order are those of the functions they stand for, so
+//! every number is the same, bit for bit; the surface's own properties are computed when the
+//! integration ends or something else asks for them ([`refresh`]).
 //!
 //! It serves a parameterized sphere whose error has the area, distance, spring and correlation
-//! terms of one field only ([`Mesh::of`] gives none otherwise), and it gives no answer (`None`: the
-//! caller moves the surface then) where the full computation would do more than compute: a face
-//! without an area, a vertex whose normal vanishes (FreeSurfer moves it at random), a position at
-//! the origin, a value that is not a number.
+//! terms of one field only ([`Mesh::of`] gives none otherwise), and it gives no answer (the
+//! surface's own functions then run) where these would do more than compute: a face without an
+//! area, a vertex whose normal vanishes (FreeSurfer moves it at random), a position at the
+//! origin, a value that is not a number.
 //!
-//! It also remembers the error of the surface as it stands ([`Known`]), which FreeSurfer computes
-//! three times a step.
-//!
-//! Threads: the positions, areas, distances and samples are computed on the run's threads; every
-//! sum is made in FreeSurfer's order (its reproducible ranges, or one after the other), so the
-//! result is the same at any thread count.
+//! Threads: every array is computed on the run's threads; every sum is made in FreeSurfer's order
+//! (its reproducible ranges, or one after the other), so the result is the same at any thread
+//! count.
 
 use larmorx_core::math::{acos, exp_glibc, log_glibc};
+use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix_ops::fzero;
@@ -34,22 +36,17 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::mrisp_make::Sampler;
-use larmorx_freesurfer_surf::{facenorm, par};
+use larmorx_freesurfer_surf::{dist, facenorm, mp, par, valmarks};
 
-use crate::corr::DEFAULT_STD;
+use crate::averages::Averager;
+use crate::corr::{D_DIST, DEFAULT_STD};
 use crate::parms::{INTEGRATE_LINE_MINIMIZE, IntegrationParms};
 
 /// An area (square millimetres) below which a face's corners are looked at one by one.
 const SMALL_AREA: f32 = 1e-6;
 
-/// The errors of the surface as it stands: the whole (`MRIScomputeSSE`), the distances' and the
-/// correlation's own sums.
-#[derive(Clone, Copy, Debug)]
-pub struct Known {
-    pub sse: f64,
-    pub dist: f64,
-    pub corr: f64,
-}
+/// Three values (x, y, z) at each corner of a face.
+type Corners = [[f32; 3]; 3];
 
 /// What an integration's errors are computed from.
 pub struct Mesh {
@@ -68,8 +65,32 @@ pub struct Mesh {
     pos: Vec<[f32; 4]>,
     area: Vec<f32>,
     value: Vec<f64>,
-    /// `None` when the surface has changed since.
-    pub known: Option<Known>,
+    /// The error of the surface as it stands (`MRIScomputeSSE`); `None` when it has changed
+    /// since.
+    pub known: Option<f64>,
+    /// The rest is for whole steps ([`settle`], [`gradient`]): `None` where a vertex's list of
+    /// faces is not in the faces' order.
+    steps: Option<Steps>,
+}
+
+/// The arrays of whole steps, all of the surface as it stands while `fresh`.
+struct Steps {
+    /// Each vertex's unripped faces (4 times the face, plus the corner), in order.
+    off: Vec<u32>,
+    face: Vec<u32>,
+    /// The faces' unit normals, turned outwards or not as the area's sign says; the vertices'.
+    face_norm: Vec<[f32; 3]>,
+    norm: Vec<[f32; 3]>,
+    /// The distances, as [`Mesh::nbr`].
+    dist: Vec<f32>,
+    /// Room for one vector per corner and for the gradient.
+    corner: Vec<Corners>,
+    grad: Vec<[f32; 4]>,
+    avg_dist: f64,
+    /// These arrays hold for [`Mesh::pos`], and [`Mesh::pos`] is the surface's.
+    fresh: bool,
+    /// The surface's own metric properties are older than its positions.
+    stale: bool,
 }
 
 impl std::fmt::Debug for Mesh {
@@ -82,7 +103,142 @@ impl std::fmt::Debug for Mesh {
 pub fn forget(parms: &mut IntegrationParms) {
     if let Some(m) = parms.mesh.as_mut() {
         m.known = None;
+        if let Some(s) = m.steps.as_mut() {
+            s.fresh = false;
+        }
     }
+}
+
+/// The surface's metric properties computed (`MRIScomputeMetricProperties`) when [`settle`] left
+/// them behind its positions.
+pub fn refresh(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<(), Fatal> {
+    let steps = parms.mesh.as_mut().and_then(|m| m.steps.as_mut());
+    if let Some(s) = steps
+        && std::mem::replace(&mut s.stale, false)
+    {
+        // (counted when the step was taken)
+        sg.mp_calls = sg.mp_calls.wrapping_sub(1);
+        mp::compute_metric_properties(g, sg, io, mris)?;
+    }
+    Ok(())
+}
+
+/// After a step: the surface projected onto its sphere (`mrisProjectSurface`) and its metric
+/// properties computed, in the mesh where it serves (the surface keeps its old ones but for the
+/// areas' sums and the mean distance, until [`refresh`]), else in the surface.
+pub fn settle(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<(), Fatal> {
+    forget(parms);
+    if let Some(mesh) = parms.mesh.as_mut()
+        && mesh.steps.is_some()
+    {
+        mesh.project(mris);
+        parms.mesh = hold(g, sg, io, mris, parms)?;
+        if parms.mesh.as_ref().is_some_and(|m| m.known.is_some()) {
+            sg.mp_calls = sg.mp_calls.wrapping_add(1);
+            return Ok(());
+        }
+        mp::compute_metric_properties(g, sg, io, mris)?;
+        return Ok(());
+    }
+    crate::project::project_surface(g, sg, io, mris)?;
+    mp::compute_metric_properties(g, sg, io, mris)?;
+    Ok(())
+}
+
+/// The mesh made to hold for the surface as it stands (its arrays, its errors: `known`), or
+/// left without where it does not serve.
+fn hold(
+    g: &mut Globals,
+    sg: &SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<Option<Box<Mesh>>, Fatal> {
+    let Some(mut mesh) = parms.mesh.take() else {
+        return Ok(None);
+    };
+    let ok = mesh.properties(g.threads.max(1), sg, mris);
+    if ok {
+        mesh.known = mesh.errors_here(g, sg, io, mris, parms)?;
+    }
+    let ok = ok && mesh.known.is_some();
+    if let Some(s) = mesh.steps.as_mut() {
+        (s.fresh, s.stale) = (ok, ok);
+    }
+    Ok(Some(mesh))
+}
+
+/// An integration begins: the surface's mesh and the numbering of its vertices, where they
+/// serve; its metric properties are those of its positions.
+pub fn begin(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<(), Fatal> {
+    parms.averager = Averager::of(mris).map(Box::new);
+    if parms.averager.is_none() {
+        // relay 73 of track D: the 1-hop lists in one array for the averaging
+        sg.ring_retain(mris);
+    }
+    parms.mesh = Mesh::of(g, io, mris, parms).map(Box::new);
+    if parms.mesh.as_ref().is_some_and(|m| m.steps.is_some()) {
+        parms.mesh = hold(g, sg, io, mris, parms)?;
+        if let Some(s) = parms.mesh.as_mut().and_then(|m| m.steps.as_mut()) {
+            s.stale = false;
+        }
+    }
+    Ok(())
+}
+
+/// An integration ends: the surface's metric properties made those of its positions, the mesh
+/// and the numbering dropped.
+pub fn end(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+) -> Result<(), Fatal> {
+    refresh(g, sg, io, mris, parms)?;
+    (parms.mesh, parms.averager) = (None, None);
+    sg.ring_release();
+    Ok(())
+}
+
+/// The gradient of one step (the distance, nonlinear area, area and correlation terms, then
+/// `averages` passes of averaging), from the mesh; `false` where it does not serve: the
+/// surface's own terms are then to be computed (its properties made anew here).
+pub fn gradient(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    parms: &mut IntegrationParms,
+    averages: i32,
+) -> Result<bool, Fatal> {
+    let Some(mut mesh) = parms.mesh.take() else {
+        return Ok(false);
+    };
+    let done = mesh.gradient(g, sg, io, mris, parms, averages)?;
+    parms.mesh = Some(mesh);
+    if !done {
+        refresh(g, sg, io, mris, parms)?;
+    }
+    Ok(done)
 }
 
 /// `DZERO(d)`.
@@ -121,8 +277,7 @@ impl Mesh {
                 .env
                 .get("FREESURFER_OLD_MRIScomputeMetricProperties")
                 .is_some()
-            || g.gdiag & larmorx_freesurfer_core::diag::DIAG_SHOW != 0
-                && larmorx_freesurfer_core::diag::verbose_on(g)
+            || (g.gdiag & DIAG_SHOW != 0 && diag::verbose_on(g))
         {
             return None;
         }
@@ -191,6 +346,11 @@ impl Mesh {
             rip,
             curv,
             known: None,
+            steps: None,
+        })
+        .map(|mut m| {
+            m.steps = Steps::of(g, mris, &m);
+            m
         })
     }
 
@@ -206,24 +366,20 @@ impl Mesh {
         dt: f64,
     ) -> Result<Option<f64>, Fatal> {
         let r = mris.radius;
+        if let Some(s) = self.steps.as_mut() {
+            s.fresh = false;
+        }
         let ok = self.place(g.threads, mris, |v| {
             let t = |x: f32, d: f32| (f64::from(d) * dt + f64::from(x)) as f32;
-            let p = [t(v.x, v.dx), t(v.y, v.dy), t(v.z, v.dz)].map(f64::from);
-            let dist = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
-            let d = if dist.abs() < f64::from(f32::EPSILON) {
-                0.0
-            } else {
-                1.0 - r / dist
-            };
-            p.map(|c| (c - c * d) as f32)
+            onto([t(v.x, v.dx), t(v.y, v.dy), t(v.z, v.dz)].map(f64::from), r)
         });
         if !ok {
             return Ok(None);
         }
-        Ok(self.sse(g, sg, io, mris, parms)?.map(|k| k.sse))
+        self.sse(g, sg, io, mris, parms)
     }
 
-    /// The errors of the surface as it stands, its metric properties computed since it moved.
+    /// The error of the surface as it stands, its metric properties computed since it moved.
     pub fn sse_here(
         &mut self,
         g: &mut Globals,
@@ -231,7 +387,10 @@ impl Mesh {
         io: &mut Io,
         mris: &Mris,
         parms: &IntegrationParms,
-    ) -> Result<Option<Known>, Fatal> {
+    ) -> Result<Option<f64>, Fatal> {
+        if self.steps.as_ref().is_some_and(|s| s.fresh) {
+            return self.errors_here(g, sg, io, mris, parms);
+        }
         if !self.place(g.threads, mris, |v| [v.x, v.y, v.z]) {
             return Ok(None);
         }
@@ -273,15 +432,39 @@ impl Mesh {
         io: &mut Io,
         mris: &Mris,
         parms: &IntegrationParms,
-    ) -> Result<Option<Known>, Fatal> {
+    ) -> Result<Option<f64>, Fatal> {
         let threads = g.threads.max(1);
         if !self.areas(threads, sg, mris) {
             return Ok(None);
         }
-        // `orig_area / total_area` in `float`: a parameterized sphere's total is the sphere's
-        let total = sphere_area(mris.radius);
-        let scale_f = mris.orig_area / total;
-        let scale = f64::from(scale_f);
+        let spring = !dzero(f64::from(parms.l_spring));
+        let dist = if dzero(f64::from(parms.l_dist)) && !spring {
+            0.0
+        } else {
+            self.distances(threads, f64::from(self.scale(mris).sqrt()), spring)
+        };
+        self.errors(g, sg, io, mris, parms, dist)
+    }
+
+    /// `orig_area / total_area` in `float`: a parameterized sphere's total is the sphere's.
+    fn scale(&self, mris: &Mris) -> f32 {
+        mris.orig_area / sphere_area(mris.radius)
+    }
+
+    /// The error of the areas in [`Mesh::area`], the distances' sum `dist` (with a spring weight
+    /// the squares of each vertex's distances in [`Mesh::value`]) and the correlation at the
+    /// positions.
+    fn errors(
+        &mut self,
+        g: &mut Globals,
+        sg: &SurfGlobals,
+        io: &mut Io,
+        mris: &Mris,
+        parms: &IntegrationParms,
+        dist: f64,
+    ) -> Result<Option<f64>, Fatal> {
+        let threads = g.threads.max(1);
+        let scale = f64::from(self.scale(mris));
         let w = |x: f32| f64::from(x);
         let (mut area, mut neg) = (0.0f64, 0.0f64);
         if !fzero(w(parms.l_angle)) || !fzero(w(parms.l_area)) || !fzero(w(parms.l_parea)) {
@@ -299,14 +482,8 @@ impl Mesh {
         } else {
             self.nonlinear_area(threads, scale, sg.neg_area_k)
         };
-        let spring = !dzero(w(parms.l_spring));
-        let dist = if dzero(w(parms.l_dist)) && !spring {
-            0.0
-        } else {
-            self.distances(threads, f64::from(scale_f.sqrt()), spring)
-        };
         let mut springs = 0.0f64;
-        if spring {
+        if !dzero(w(parms.l_spring)) {
             for (&v, &rip) in self.value.iter().zip(&self.rip) {
                 if !rip {
                     springs += scale * v;
@@ -334,7 +511,7 @@ impl Mesh {
         ] {
             sse += t;
         }
-        Ok((area.is_finite() && !sse.is_nan()).then_some(Known { sse, dist, corr }))
+        Ok((area.is_finite() && !sse.is_nan()).then_some(sse))
     }
 
     /// Each face's area, negative where it points inwards; `false` where the full computation
@@ -405,24 +582,11 @@ impl Mesh {
         let n = self.pos.len();
         let ranges = romp_partials(0, n as i32);
         let (pos, off, nbr, rip) = (&self.pos, &self.off, &self.nbr, &self.rip);
-        let near = f64::from(0.99f32);
         let one = |vno: usize, squares: &mut f64| -> f64 {
-            let [x, y, z, len] = pos[vno];
-            let inv = 1.0 / len;
-            let nrm = [x * inv, y * inv, z * inv].map(f64::from);
+            let v = Sphere::of(pos[vno]);
             let mut v_sse = 0.0f64;
             for &(j, orig) in &nbr[off[vno] as usize..off[vno + 1] as usize] {
-                let [x2, y2, z2, len2] = pos[j as usize];
-                let dot = ((nrm[0] * f64::from(x2) + nrm[1] * f64::from(y2))
-                    + f64::from(z2) * nrm[2]) as f32;
-                let norm = if dot.abs() > len2 { dot.abs() } else { len2 };
-                let c = f64::from(dot / norm);
-                let angle = if c < near {
-                    acos(c) as f32
-                } else {
-                    (2.0 * (1.0 - c)).sqrt() as f32
-                };
-                let d = angle.abs() * len;
+                let d = v.distance(pos[j as usize]);
                 let delta = dist_scale * f64::from(d) - f64::from(orig);
                 v_sse += delta * delta;
                 if spring {
@@ -569,4 +733,603 @@ fn has_normal(sg: &SurfGlobals, mris: &Mris, vno: usize, pos: &[[f32; 4]]) -> bo
         }
     }
     count == 0 || (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]).sqrt() > 0.0
+}
+
+/// `V3_CROSS_PRODUCT`-like products in plain `float`.
+#[inline(always)]
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+#[inline(always)]
+fn minus(a: [f32; 4], b: [f32; 4]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// `mrisNormalize`: a vector of a length above 0 divided by it.
+#[inline(always)]
+fn unit(v: [f32; 3]) -> [f32; 3] {
+    let d = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if d > 0.0 {
+        [v[0] / d, v[1] / d, v[2] / d]
+    } else {
+        v
+    }
+}
+
+/// `V3_NORMALIZE`: a vector times one over its length (1 for a length of 0, `FZERO`).
+#[inline(always)]
+fn normalized(v: [f32; 3]) -> [f32; 3] {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let s = if len < f32::EPSILON { 1.0 } else { 1.0 / len };
+    [v[0] * s, v[1] * s, v[2] * s]
+}
+
+/// A vertex's tangent plane (`mrisComputeTangentPlanes`: its two axes) from its normal.
+#[inline(always)]
+fn tangent_plane(n: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let mut e1 = cross(n, [n[1], n[2], n[0]]);
+    let len = (e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2]).sqrt();
+    if len < 0.001 {
+        e1 = cross(n, [n[1], -n[2], n[0]]);
+    }
+    (normalized(e1), normalized(cross(n, e1)))
+}
+
+impl Steps {
+    fn of(g: &Globals, mris: &Mris, m: &Mesh) -> Option<Steps> {
+        // (what is written or printed in between reads the surface)
+        if g.gdiag & (DIAG_SHOW | DIAG_WRITE) != 0 || g.gdiag_no >= 0 {
+            return None;
+        }
+        // the unripped faces' numbers among them all
+        let nf = usize::try_from(mris.nfaces).ok()?;
+        let mut number = vec![u32::MAX; nf];
+        let mut faces = 0u32;
+        for (fno, n) in number.iter_mut().enumerate() {
+            if mris.face(fno).ripflag == 0 {
+                *n = faces;
+                faces += 1;
+            }
+        }
+        let nv = m.rip.len();
+        let mut off = Vec::with_capacity(nv + 1);
+        let mut face = Vec::with_capacity(3 * m.faces.len());
+        off.push(0u32);
+        for vno in 0..nv {
+            let vt = mris.topology(vno);
+            let first = face.len();
+            let num = usize::from(vt.num);
+            let (fl, nl) = (vt.f.as_deref(), vt.n.as_deref());
+            for k in 0..num {
+                let f = usize::try_from(*fl?.get(k)?).ok()?;
+                let c = u32::from(*nl?.get(k)?);
+                let f = *number.get(f)?;
+                if f == u32::MAX {
+                    continue;
+                }
+                // each face once, in order, at its own corner
+                let entry = 4 * f + c;
+                if c > 2
+                    || m.faces[f as usize][c as usize] != vno as u32
+                    || face[first..].last().is_some_and(|&l| l / 4 >= f)
+                {
+                    return None;
+                }
+                face.push(entry);
+            }
+            off.push(face.len() as u32);
+        }
+        if face.len() != 3 * m.faces.len() {
+            return None;
+        }
+        Some(Steps {
+            off,
+            face,
+            face_norm: vec![[0.0; 3]; m.faces.len()],
+            norm: vec![[0.0; 3]; nv],
+            dist: vec![0.0; m.nbr.len()],
+            corner: vec![[[0.0; 3]; 3]; m.faces.len()],
+            grad: vec![[0.0; 4]; nv],
+            avg_dist: 0.0,
+            fresh: false,
+            stale: false,
+        })
+    }
+
+    /// Each vertex's gradient with the vectors of its corners added, face after face.
+    fn gather(&mut self, threads: usize) {
+        let ps = par::parts(threads, self.grad.len());
+        let (off, face, corner) = (&self.off, &self.face, &self.corner);
+        par::run_parts(&ps, par::cut(&mut self.grad, &ps), |lo, hi, out| {
+            for (o, vno) in out.iter_mut().zip(lo..hi) {
+                let mut s = *o;
+                for &e in &face[off[vno] as usize..off[vno + 1] as usize] {
+                    let c = corner[(e / 4) as usize][(e % 4) as usize];
+                    s[0] += c[0];
+                    s[1] += c[1];
+                    s[2] += c[2];
+                }
+                *o = s;
+            }
+        });
+    }
+}
+
+impl Mesh {
+    /// `mrisProjectSurface` of a parameterized sphere, its positions only
+    /// (`MRISprojectOntoSphere`; the areas' orientation that goes with it is part of the
+    /// properties computed next).
+    fn project(&self, mris: &mut Mris) {
+        let r = mris.radius;
+        dist::free_dists_but_not_orig(mris);
+        for (vno, &rip) in self.rip.iter().enumerate() {
+            if rip {
+                continue;
+            }
+            let v = mris.vertex_mut(vno);
+            let p = [v.x, v.y, v.z].map(f64::from);
+            [v.x, v.y, v.z] = onto(p, r);
+        }
+    }
+
+    /// The properties of the surface as it stands (see [`settle`]); `false` where the full
+    /// computation would do more.
+    fn properties(&mut self, threads: usize, sg: &SurfGlobals, mris: &mut Mris) -> bool {
+        if !self.place(threads, mris, |v| [v.x, v.y, v.z]) {
+            return false;
+        }
+        let Some(mut st) = self.steps.take() else {
+            return false;
+        };
+        st.fresh = self.properties_in(threads, sg, mris, &mut st);
+        let ok = st.fresh;
+        self.steps = Some(st);
+        ok
+    }
+
+    fn properties_in(
+        &mut self,
+        threads: usize,
+        sg: &SurfGlobals,
+        mris: &mut Mris,
+        st: &mut Steps,
+    ) -> bool {
+        // the faces: area, normal, the unit edges' products at each corner
+        let unitize = sg.unitize_normal_face != 0;
+        let (faces, pos) = (&self.faces, &self.pos);
+        let ps = par::parts(threads, faces.len());
+        let views: Vec<_> = par::cut(&mut self.area, &ps)
+            .into_iter()
+            .zip(par::cut(&mut st.face_norm, &ps))
+            .zip(par::cut(&mut st.corner, &ps))
+            .collect();
+        let ok = par::run_parts(&ps, views, |lo, hi, ((area, norm), corner)| {
+            let mut ok = true;
+            for (k, f) in faces[lo..hi].iter().enumerate() {
+                let [p0, p1, p2] = f.map(|v| pos[v as usize]);
+                let (a, b) = (minus(p1, p0), minus(p2, p0));
+                let n = cross(a, b);
+                let len = (n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt();
+                let s = if len < f32::EPSILON { 1.0 } else { 1.0 / len };
+                let nn = [n[0] * s, n[1] * s, n[2] * s];
+                let c = |k: usize| (p0[k] + p1[k]) + p2[k];
+                let dot = c(0) * nn[0] + c(1) * nn[1] + c(2) * nn[2];
+                let own = len * 0.5;
+                ok &= own > 0.0;
+                if dot < 0.0 {
+                    area[k] = -own;
+                    norm[k] = nn.map(|c| -c);
+                } else {
+                    area[k] = own;
+                    norm[k] = nn;
+                }
+                // the edges around the face, each made unit length, and their products at the
+                // corner between them
+                let e = [unit(a), unit(minus(p2, p1)), unit(minus(p0, p2))];
+                let at = |a: [f32; 3], b: [f32; 3]| {
+                    let n = [
+                        a[1] * b[2] - b[1] * a[2],
+                        b[0] * a[2] - a[0] * b[2],
+                        a[0] * b[1] - b[0] * a[1],
+                    ];
+                    if unitize { unit(n) } else { n }
+                };
+                corner[k] = [at(e[2], e[0]), at(e[0], e[1]), at(e[1], e[2])];
+            }
+            ok
+        });
+        if ok.contains(&false) {
+            return false;
+        }
+        // the vertices' normals
+        let vs = par::parts(threads, pos.len());
+        let (off, face, corner, rip) = (&st.off, &st.face, &st.corner, &self.rip);
+        let ok = par::run_parts(&vs, par::cut(&mut st.norm, &vs), |lo, hi, out| {
+            for (o, vno) in out.iter_mut().zip(lo..hi) {
+                if rip[vno] {
+                    continue;
+                }
+                let list = &face[off[vno] as usize..off[vno + 1] as usize];
+                let mut s = [0.0f32; 3];
+                for &e in list {
+                    let c = corner[(e / 4) as usize][(e % 4) as usize];
+                    s[0] += c[0];
+                    s[1] += c[1];
+                    s[2] += c[2];
+                }
+                let d = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
+                if list.is_empty() {
+                    *o = s;
+                } else if d > 0.0 {
+                    *o = [s[0] / d, s[1] / d, s[2] / d];
+                } else {
+                    return false;
+                }
+            }
+            true
+        });
+        if ok.contains(&false) {
+            return false;
+        }
+        // the areas' sums over FreeSurfer's ranges
+        let area = &self.area;
+        let orig = &self.orig_area;
+        let sums = par::map_ranges(threads, &self.face_ranges, area, |area, lo, hi| {
+            let (mut n, mut o) = (0.0f64, 0.0f64);
+            for (&a, &og) in area[lo..hi].iter().zip(&orig[lo..hi]) {
+                // (an area here is never 0)
+                if a < 0.0 {
+                    n += f64::from(-a);
+                    o += f64::from(og);
+                }
+            }
+            (n, o)
+        });
+        let neg: Vec<f64> = sums.iter().map(|s| s.0).collect();
+        let neg_orig: Vec<f64> = sums.iter().map(|s| s.1).collect();
+        // the distances, and their mean
+        let (nbr, noff) = (&self.nbr, &self.off);
+        let ends: Vec<(usize, usize)> = vs
+            .iter()
+            .map(|&(lo, hi)| (noff[lo] as usize, noff[hi] as usize))
+            .collect();
+        par::run_parts(&vs, par::cut(&mut st.dist, &ends), |lo, hi, out| {
+            let first = noff[lo] as usize;
+            for vno in lo..hi {
+                let (a, b) = (noff[vno] as usize, noff[vno + 1] as usize);
+                if a == b {
+                    continue;
+                }
+                let v = Sphere::of(pos[vno]);
+                for (o, &(j, _)) in out[a - first..b - first].iter_mut().zip(&nbr[a..b]) {
+                    *o = v.distance(pos[j as usize]);
+                }
+            }
+        });
+        let ranges = romp_partials(0, pos.len() as i32);
+        let sums = par::map_ranges(threads, &ranges, &st.dist, |dist, lo, hi| {
+            let d = &dist[noff[lo] as usize..noff[hi] as usize];
+            (d.iter().fold(0.0f64, |s, &d| s + f64::from(d)), d.len())
+        });
+        let total: Vec<f64> = sums.iter().map(|s| s.0).collect();
+        let count: Vec<f64> = sums.iter().map(|s| s.1 as f64).collect();
+        let avg = romp_total(0.0, &total) / romp_total(0.0, &count);
+        if avg.is_nan() {
+            return false;
+        }
+        st.avg_dist = avg;
+        mris.neg_area = romp_total(0.0, &neg) as f32;
+        mris.neg_orig_area = romp_total(0.0, &neg_orig) as f32;
+        mris.total_area = sphere_area(mris.radius);
+        mris.avg_vertex_dist = avg;
+        true
+    }
+
+    /// The errors from the arrays of the surface as it stands; `None` when they do not hold.
+    fn errors_here(
+        &mut self,
+        g: &mut Globals,
+        sg: &SurfGlobals,
+        io: &mut Io,
+        mris: &Mris,
+        parms: &IntegrationParms,
+    ) -> Result<Option<f64>, Fatal> {
+        let Some(st) = self.steps.as_ref().filter(|s| s.fresh) else {
+            return Ok(None);
+        };
+        let scale = f64::from(self.scale(mris).sqrt());
+        let (nbr, off, dist) = (&self.nbr, &self.off, &st.dist);
+        let ranges = romp_partials(0, self.pos.len() as i32);
+        let sums = par::map_ranges(g.threads.max(1), &ranges, dist, |dist, lo, hi| {
+            let mut sum = 0.0f64;
+            for vno in lo..hi {
+                let (a, b) = (off[vno] as usize, off[vno + 1] as usize);
+                let mut v_sse = 0.0f64;
+                for (&d, &(_, orig)) in dist[a..b].iter().zip(&nbr[a..b]) {
+                    let delta = scale * f64::from(d) - f64::from(orig);
+                    v_sse += delta * delta;
+                }
+                sum += v_sse;
+            }
+            sum
+        });
+        let sum = romp_total(0.0, &sums);
+        if !dzero(f64::from(parms.l_spring)) {
+            for (vno, value) in self.value.iter_mut().enumerate() {
+                let d = &dist[off[vno] as usize..off[vno + 1] as usize];
+                *value = d.iter().fold(0.0f64, |s, &d| s + f64::from(d * d));
+            }
+        }
+        self.errors(g, sg, io, mris, parms, sum)
+    }
+
+    /// See [`gradient`].
+    fn gradient(
+        &mut self,
+        g: &mut Globals,
+        sg: &mut SurfGlobals,
+        io: &mut Io,
+        mris: &mut Mris,
+        parms: &IntegrationParms,
+        averages: i32,
+    ) -> Result<bool, Fatal> {
+        let Some(mut st) = self.steps.take() else {
+            return Ok(false);
+        };
+        let done = st.fresh && fzero(f64::from(parms.l_angle)) && {
+            let threads = g.threads.max(1);
+            self.distance_pull(threads, mris, parms, &mut st);
+            self.area_pulls(threads, mris, parms, sg.neg_area_k, &mut st);
+            self.correlation_pull(g, io, mris, parms, &mut st)?
+                && !st
+                    .grad
+                    .iter()
+                    .zip(&self.rip)
+                    .any(|(d, &rip)| !rip && !(d[0] + d[1] + d[2]).is_finite())
+        };
+        if done {
+            let averaged = match parms.averager.as_deref() {
+                Some(a) => a.average(g, sg, io, &mut st.grad, averages),
+                None => false,
+            };
+            valmarks::clear_gradient(mris);
+            for (vno, (d, &rip)) in st.grad.iter().zip(&self.rip).enumerate() {
+                if !rip {
+                    let v = mris.vertex_mut(vno);
+                    (v.dx, v.dy, v.dz) = (d[0], d[1], d[2]);
+                }
+            }
+            if !averaged {
+                let a = parms.averager.as_deref();
+                crate::averages::average_gradients(g, sg, io, mris, a, averages);
+            }
+        }
+        self.steps = Some(st);
+        Ok(done)
+    }
+
+    /// `mrisComputeDistanceTerm` ([`crate::dxyz::distance_term`]) into a gradient of 0.
+    fn distance_pull(&self, threads: usize, mris: &Mris, parms: &IntegrationParms, st: &mut Steps) {
+        let l_dist = parms.l_dist;
+        let none = f64::from(l_dist).abs() < 1e-15;
+        let norm = 1.0 / mris.avg_nbrs;
+        let scale = self.scale(mris).sqrt();
+        let (pos, off, nbr) = (&self.pos, &self.off, &self.nbr);
+        let (dist, norms) = (&st.dist, &st.norm);
+        let ps = par::parts(threads, pos.len());
+        par::run_parts(&ps, par::cut(&mut st.grad, &ps), |lo, hi, out| {
+            for (o, vno) in out.iter_mut().zip(lo..hi) {
+                *o = [0.0; 4];
+                let (a, b) = (off[vno] as usize, off[vno + 1] as usize);
+                if none || a == b {
+                    continue;
+                }
+                let p = pos[vno];
+                let mut d = [0.0f32; 3];
+                for (&dt, &(j, orig)) in dist[a..b].iter().zip(&nbr[a..b]) {
+                    let delta = dt - orig / scale;
+                    let y = minus(pos[j as usize], p);
+                    let sq = y[0] * y[0] + y[1] * y[1] + y[2] * y[2];
+                    if f64::from(sq) < 1e-15 {
+                        continue;
+                    }
+                    let len = sq.sqrt();
+                    let s = if len < f32::EPSILON { 1.0 } else { 1.0 / len };
+                    d[0] += y[0] * s * delta;
+                    d[1] += y[1] * s * delta;
+                    d[2] += y[2] * s * delta;
+                }
+                let d = [d[0] * norm, d[1] * norm, d[2] * norm];
+                let n = norms[vno];
+                let nc = -(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]);
+                for k in 0..3 {
+                    o[k] = 0.0 + l_dist * (d[k] + n[k] * nc);
+                }
+            }
+        });
+    }
+
+    /// `mrisComputeNonlinearAreaTerm`, then `mrisComputeAngleAreaTerms`' areas
+    /// ([`crate::areaterms::angle_area_terms`]), added to the gradient.
+    fn area_pulls(
+        &self,
+        threads: usize,
+        mris: &Mris,
+        parms: &IntegrationParms,
+        k: f64,
+        st: &mut Steps,
+    ) {
+        let scale = self.scale(mris);
+        let (faces, pos) = (&self.faces, &self.pos);
+        let (areas, origs) = (&self.area, &self.orig_area);
+        let ps = par::parts(threads, faces.len());
+        let l_nlarea = f64::from(parms.l_nlarea);
+        if !fzero(l_nlarea) {
+            let m = crate::areaterms::max_neg_ratio(k);
+            let scale = f64::from(scale);
+            let norms = &st.face_norm;
+            par::run_parts(&ps, par::cut(&mut st.corner, &ps), |lo, hi, out| {
+                for (o, f) in out.iter_mut().zip(lo..hi) {
+                    let area = scale * f64::from(areas[f]);
+                    let ratio = if area > m {
+                        m
+                    } else if area < -m {
+                        -m
+                    } else {
+                        area
+                    };
+                    let w = l_nlarea / (1.0 + exp_glibc(k * ratio));
+                    let delta = w * (area - f64::from(origs[f]));
+                    let [p0, p1, p2] = faces[f].map(|v| pos[v as usize]);
+                    let axn = cross(minus(p1, p0), norms[f]);
+                    let bxn = cross(minus(p2, p0), norms[f]);
+                    for c in 0..3 {
+                        o[0][c] = (f64::from(-axn[c] + bxn[c]) * delta) as f32;
+                        o[1][c] = (f64::from(bxn[c]) * -delta) as f32;
+                        o[2][c] = (f64::from(axn[c]) * delta) as f32;
+                    }
+                }
+            });
+            st.gather(threads);
+        }
+        let (l_area, l_parea) = (parms.l_area, parms.l_parea);
+        if !fzero(f64::from(l_area)) || !fzero(f64::from(l_parea)) {
+            let (pull, own) = (!fzero(f64::from(l_parea)), !fzero(f64::from(l_area)));
+            let norms = &st.face_norm;
+            par::run_parts(&ps, par::cut(&mut st.corner, &ps), |lo, hi, out| {
+                for (o, f) in out.iter_mut().zip(lo..hi) {
+                    let area = scale * areas[f];
+                    let mut delta = 0.0f32;
+                    if pull {
+                        delta += l_parea * (area - origs[f]);
+                    }
+                    if own && area <= 0.0 {
+                        delta += l_area * (area - origs[f]);
+                    }
+                    let [p0, p1, p2] = faces[f].map(|v| pos[v as usize]);
+                    let axn = cross(minus(p1, p0), norms[f]);
+                    let bxn = cross(minus(p2, p0), norms[f]);
+                    for c in 0..3 {
+                        o[0][c] = (-axn[c] + bxn[c]) * delta;
+                        o[1][c] = bxn[c] * -delta;
+                        o[2][c] = axn[c] * delta;
+                    }
+                }
+            });
+            st.gather(threads);
+        }
+    }
+
+    /// `mrisComputeCorrelationTerm` ([`crate::corr::correlation_term`]) taken from the gradient;
+    /// `false` for a vertex without an angle.
+    fn correlation_pull(
+        &self,
+        g: &mut Globals,
+        io: &mut Io,
+        mris: &Mris,
+        parms: &IntegrationParms,
+        st: &mut Steps,
+    ) -> Result<bool, Fatal> {
+        let l_corr = f64::from(parms.l_corr);
+        if fzero(l_corr) {
+            return Ok(true);
+        }
+        let atan2f = fast_approx_atan2f_choice(g, io.env, io.out);
+        let Some(map) = &parms.mrisp_template else {
+            return Ok(false);
+        };
+        let what = "mrisComputeCorrelationTerm";
+        let s = Sampler::new(g, io, what, &map.0, parms.frame_no, true, atan2f)?;
+        let radius = mris.radius as f32;
+        let d_dist = D_DIST * st.avg_dist;
+        let (pos, rip, curv, norms) = (&self.pos, &self.rip, &self.curv, &st.norm);
+        let ps = par::parts(g.threads.max(1), pos.len());
+        let ok = par::run_parts(&ps, par::cut(&mut st.grad, &ps), |lo, hi, out| {
+            for (o, vno) in out.iter_mut().zip(lo..hi) {
+                if rip[vno] {
+                    continue;
+                }
+                let [x, y, z, _] = pos[vno];
+                let (e1, e2) = tangent_plane(norms[vno]);
+                let step = |e: [f32; 3]| e.map(|c| (f64::from(c) * d_dist) as f32);
+                let (u, w) = (step(e1), step(e2));
+                let at = |d: [f32; 3], sign: f32| {
+                    s.function_val(radius, [x + sign * d[0], y + sign * d[1], z + sign * d[2]])
+                };
+                let Ok((target, var)) = s.function_vals(radius, [x, y, z]) else {
+                    return false;
+                };
+                let (Ok(up), Ok(um), Ok(vp), Ok(vm)) =
+                    (at(u, 1.0), at(u, -1.0), at(w, 1.0), at(w, -1.0))
+                else {
+                    return false;
+                };
+                let mut std = (var as f32).sqrt();
+                if fzero(f64::from(std)) {
+                    std = DEFAULT_STD as f32;
+                }
+                let delta = target - f64::from(curv[vno]);
+                let coef = f64::from((delta * l_corr / f64::from(std)) as f32);
+                let du = (up - um) / (2.0 * d_dist);
+                let dv = (vp - vm) / (2.0 * d_dist);
+                for k in 0..3 {
+                    let t = coef * (du * f64::from(e1[k]) + dv * f64::from(e2[k]));
+                    o[k] = (f64::from(o[k]) - t) as f32;
+                }
+            }
+            true
+        });
+        Ok(!ok.contains(&false))
+    }
+}
+
+/// A position projected onto the sphere of radius `r` about the origin
+/// (`MRISprojectOntoSphere`, in `double`).
+#[inline(always)]
+fn onto(p: [f64; 3], r: f64) -> [f32; 3] {
+    let dist = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+    let d = if dist.abs() < f64::from(f32::EPSILON) {
+        0.0
+    } else {
+        1.0 - r / dist
+    };
+    p.map(|c| (c - c * d) as f32)
+}
+
+/// A vertex as the sphere's distances see it: its unit vector and its length.
+struct Sphere {
+    unit: [f64; 3],
+    len: f32,
+}
+
+impl Sphere {
+    #[inline(always)]
+    fn of([x, y, z, len]: [f32; 4]) -> Sphere {
+        let inv = 1.0 / len;
+        Sphere {
+            unit: [x * inv, y * inv, z * inv].map(f64::from),
+            len,
+        }
+    }
+
+    /// The distance to another vertex: the angle between the two (`XYZApproxAngle_knownLength`)
+    /// times this one's length.
+    #[inline(always)]
+    fn distance(&self, [x, y, z, len]: [f32; 4]) -> f32 {
+        let u = &self.unit;
+        let dot = ((u[0] * f64::from(x) + u[1] * f64::from(y)) + f64::from(z) * u[2]) as f32;
+        let norm = if dot.abs() > len { dot.abs() } else { len };
+        let c = f64::from(dot / norm);
+        let angle = if c < f64::from(0.99f32) {
+            acos(c) as f32
+        } else {
+            (2.0 * (1.0 - c)).sqrt() as f32
+        };
+        angle.abs() * self.len
+    }
 }

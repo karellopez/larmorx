@@ -483,9 +483,9 @@ pub fn compute_sse(
         }
         let known = mesh.known;
         parms.mesh = Some(mesh);
-        if let Some(k) = known {
+        if let Some(sse) = known {
             parms.log_sse_count += 1;
-            return Ok(k.sse);
+            return Ok(sse);
         }
     }
     for (name, w) in [

@@ -19,9 +19,10 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 case compared ([the record](../validation/freesurfer-mri-info.md)). By default it differs only where a
 defect below is corrected.
 
-**Formats.** The command reads `.mgz`, `.mgh` and `.mgh.gz` volumes, warp fields included. For a name of
-another format it ends with exit status 1 and a line that says so; GCA morphs (`.m3z`) are not read yet
-either. The Python function takes any image larmorx reads.
+**Formats.** The command reads `.mgz`, `.mgh` and `.mgh.gz` volumes, warp fields included, and NIfTI files
+(`.nii`, `.nii.gz`, and a pair by its `.hdr` name), with the header FreeSurfer adds to its own. For a name of
+another format, an `.img` one among them, it ends with exit status 1 and a line that says so; GCA morphs
+(`.m3z`) are not read yet either.
 
 ## Python
 
@@ -39,8 +40,9 @@ info.command_lines    # the commands that made the file
 print(info.report)    # what the command prints without options
 ```
 
-It returns an `MriInfo`. The report of an image in memory names the temporary file it was written to. A file
-that cannot be read raises `RuntimeError` with FreeSurfer's message.
+It returns an `MriInfo`. A file that the command reads is read as it is. Any other image larmorx reads (another
+format's file, an image in memory) is first written as a temporary `.mgh` file, its first volume, which the report
+then names. A file that cannot be read raises `RuntimeError` with FreeSurfer's message.
 
 ## Options
 

@@ -59,6 +59,32 @@ def test_other_images(tmp_path: Path) -> None:
     np.testing.assert_allclose(info.vox2ras, affine, atol=1e-6)
 
 
+@pytest.mark.parametrize("name", ["a.nii", "a.nii.gz", "a.img"])
+def test_nifti_files_keep_their_header(tmp_path: Path, name: str) -> None:
+    affine = np.array([[0, 0, 2.0, -5], [-1.0, 0, 0, 4], [0, 1.5, 0, 0], [0, 0, 0, 1]])
+    head = bytearray(352 if name != "a.img" else 348)
+    struct.pack_into("<i", head, 0, 348)
+    struct.pack_into("<8h", head, 40, 4, 2, 3, 4, 2, 1, 1, 1)
+    struct.pack_into("<2h", head, 70, 4, 16)
+    struct.pack_into("<8f", head, 76, 1, 1, 1.5, 2, 2.5, 0, 0, 0)
+    struct.pack_into("<f", head, 108, 352 if name != "a.img" else 0)
+    head[123] = 2 | 8
+    struct.pack_into("<2h", head, 252, 0, 1)
+    struct.pack_into("<12f", head, 280, *affine[:3].ravel())
+    head[344:348] = b"n+1\0" if name != "a.img" else b"ni1\0"
+    voxels = np.arange(48, dtype="<i2").tobytes()
+    if name == "a.img":
+        (tmp_path / "a.hdr").write_bytes(head)
+        head = bytearray()
+    content = bytes(head) + voxels
+    (tmp_path / name).write_bytes(gzip.compress(content) if name.endswith("gz") else content)
+    info = quiet(tmp_path / name)
+    assert (info.shape, info.data_type, info.tr) == ((2, 3, 4, 2), "short", 2500)
+    np.testing.assert_allclose(info.vox2ras, affine, atol=1e-5)
+    named = tmp_path / name.replace(".img", ".hdr")
+    assert info.report.startswith(f"Volume information for {named}\n")
+
+
 def test_failures(tmp_path: Path) -> None:
     (tmp_path / "cut.mgz").write_bytes(b"no volume")
     with (

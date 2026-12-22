@@ -2,12 +2,8 @@
 //! `mri_info --otags`: the tags of a volume saved and printed (`specs/mri_info.md` §3.3).
 
 use larmorx_core::defects::FS_1151;
-use larmorx_fs_core::io::mgh::stored_frame;
-use larmorx_fs_core::io::tags::tag;
-use larmorx_fs_core::io::{FsTags, ZnzFile};
+use larmorx_fs_core::io::ZnzFile;
 use larmorx_fs_core::mri::Mri;
-use larmorx_fs_core::mri::geom::DIAG_INFO;
-use larmorx_fs_core::mri::volume::Frame;
 use larmorx_fs_core::{Process, Stop};
 
 use super::answers::stored;
@@ -104,81 +100,6 @@ fn matrix(
     }
 }
 
-/// `MRITAGwrite` in an `.mgz`'s form (`specs/freesurfer-io.md` §91), until the library has it with
-/// its MGH writer.
-fn write_tags(p: &mut Process, m: &Mri, file: &mut ZnzFile) -> Result<(), Stop> {
-    let info = p.gdiag & DIAG_INFO != 0;
-    let mut io = FsTags {
-        fp: file,
-        nifti: false,
-    };
-    if m.warp_field_format != -1 {
-        let none = Default::default();
-        let parts = m.morph.as_deref().unwrap_or(&none);
-        for shearless in [true, false] {
-            p.fst_write_gcamorph_geom(&mut io, &parts.image, &parts.atlas, shearless)?;
-        }
-        let (field, spacing) = (m.warp_field_format, m.gcamorph_spacing);
-        if info {
-            let mut line = format!(
-                "[DEBUG] MRITAGwrite() TAG_GCAMORPH_META dlen = 12, warpFieldFormat = {field}, gcamorphSpacing = {spacing}, "
-            )
-            .into_bytes();
-            line.extend(doubles("gcamorphExp_k = %.6f\n", &[m.gcamorph_exp_k]));
-            p.put_out(&line);
-        }
-        p.fst_write_gcamorph_meta(&mut io, field, spacing, m.gcamorph_exp_k);
-        if let Some(affine) = &parts.affine {
-            if info {
-                p.put_out(b"[DEBUG] MRITAGwrite() TAG_GCAMORPH_AFFINE\n");
-                p.matrix_print(Some(false), Some(affine), 5);
-            }
-            p.fst_write_matrix(&mut io, affine, tag::GCAMORPH_AFFINE);
-        }
-        if let Some(labels) = &parts.labels {
-            if info {
-                p.put_out(b"[DEBUG] MRITAGwrite() TAG_GCAMORPH_LABELS\n");
-            }
-            let g = &m.geom;
-            p.fst_write_gcamorph_labels(&mut io, g.width, g.height, g.depth, labels);
-        }
-        return Ok(());
-    }
-    let text = |p: &mut Process, io: &mut FsTags<'_>, tag: i32, s: &[u8]| {
-        p.fst_write_tag(io, tag, s, s.len() as i64);
-    };
-    let ended = |s: &[u8]| [s, b"\0"].concat();
-    if !m.transform_fname.is_empty() {
-        text(p, &mut io, tag::MGH_XFORM, &ended(&m.transform_fname));
-    }
-    if let Some(a) = &m.auto_align {
-        p.fst_write_matrix(&mut io, a, tag::AUTO_ALIGN);
-    }
-    match &m.pedir {
-        Some(direction) => text(p, &mut io, tag::PEDIR, &ended(direction)),
-        None => text(p, &mut io, tag::PEDIR, b"UNKNOWN"),
-    }
-    if let Some(a) = &m.orig_ras2vox {
-        p.put_out(b"saving original ras2vox\n");
-        p.fst_write_matrix(&mut io, a, tag::ORIG_RAS2VOX);
-    }
-    let strength = m.field_strength.to_le_bytes();
-    text(p, &mut io, tag::FIELDSTRENGTH, &strength);
-    let frames = m.frames.as_deref().unwrap_or_default();
-    let counts = |f: &Frame| f.label != 0 || f.thresh.is_nan() || f.thresh.abs() >= f32::EPSILON;
-    if m.nframes > 1 || frames.first().is_some_and(counts) {
-        let frames: Vec<_> = frames.iter().map(stored_frame).collect();
-        p.fst_write_mri_frames(&mut io, &frames);
-    }
-    if m.ct.is_some() {
-        p.fst_write_old_colortable(&mut io, m.ct.as_ref());
-    }
-    for line in &m.cmdlines {
-        text(p, &mut io, tag::CMDLINE, &ended(line));
-    }
-    Ok(())
-}
-
 /// The volume's tags written to a new file. One that cannot be made is an error (FS-1151:
 /// FreeSurfer goes on, its writers saying what they say of a file that is not there).
 fn save(p: &mut Process, m: &Mri, name: &[u8], compressed: bool) -> Result<(), Stop> {
@@ -203,7 +124,7 @@ fn save(p: &mut Process, m: &Mri, name: &[u8], compressed: bool) -> Result<(), S
             return Ok(());
         }
     };
-    write_tags(p, m, &mut file)?;
+    p.mri_tag_write(m, &mut file, false)?;
     if let Err(errno) = file.close() {
         p.errno = errno;
     }

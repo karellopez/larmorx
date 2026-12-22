@@ -149,6 +149,78 @@ def folder(files: dict[str, bytes] | None = None) -> Iterator[Path]:
         shutil.rmtree(where)
 
 
+def nifti_files(where: Path) -> None:
+    """NIfTI files in the folder: every voxel type, the two transforms and none, both byte orders,
+    compressed, a pair, times in seconds, five dimensions, cut short, and FreeSurfer's own (its
+    ``mri_convert`` of ``all.mgz`` and of a warp field), whose extension holds the header's tags."""
+    import nibabel as nib
+
+    rng = np.random.default_rng(11)
+    affine = np.eye(4)
+    affine[:3, :3] = np.array(OBLIQUE).T * (1.5, 1.25, 2)
+    affine[:3, 3] = (3.25, -7.5, 11)
+    data = np.round(rng.normal(size=(4, 3, 2, 3)) * 50)
+
+    def save(name: str, kind: str, shape=None, sform=1, qform=1, big=False, **header) -> None:
+        values = data if shape is None else np.resize(data, shape)
+        values = abs(values) if kind.startswith("u") else values
+        h = nib.Nifti1Header(endianness=">" if big else "<")
+        h.set_data_dtype(kind)
+        image = nib.Nifti1Image(values.astype(kind), None, h)
+        image.header.set_sform(affine if sform else None, sform)
+        image.header.set_qform(affine if qform else None, qform)
+        for key, value in header.items():
+            image.header[key] = value
+        pair = name.endswith(".img")
+        nib.save(nib.Nifti1Pair(image.dataobj, None, image.header) if pair else image, where / name)
+
+    for kind in (
+        "uint8",
+        "int8",
+        "int16",
+        "uint16",
+        "int32",
+        "uint32",
+        "int64",
+        "float32",
+        "float64",
+        "complex64",
+    ):
+        save(f"{kind}.nii", kind, (3, 2, 2))
+    save(
+        "plain.nii",
+        "float32",
+        xyzt_units=2 | 8,
+        pixdim=[1, 1.5, 1.25, 2, 2.3, 0, 0, 0],
+        descrip=b"larmorx",
+    )
+    save(
+        "small.nii.gz",
+        "int16",
+        sform=0,
+        xyzt_units=2 | 16,
+        pixdim=[-1, 1.5, 1.25, 2, 2300, 0, 0, 0],
+    )
+    save("only-s.nii", "int16", qform=0, scl_slope=0.5, scl_inter=3)
+    save("none.nii", "int16", sform=0, qform=0)
+    save("big.nii", "int16", big=True)
+    save("micron.nii", "int16", xyzt_units=3)
+    save("five.nii", "float32", (3, 2, 2, 1, 3), intent_code=1007)
+    save("pair.img", "int16", xyzt_units=2 | 8)
+    save("bare.img", "int16")
+    whole = (where / "plain.nii").read_bytes()
+    (where / "short.nii").write_bytes(whole[:200])
+    (where / "novoxels.nii").write_bytes(whole[:380])
+    (where / "isnii.mgz").write_bytes(whole)
+    (where / "isnii").write_bytes(whole)
+    for source, name in (
+        ("all.mgz", "tags.nii"),
+        ("all.mgz", "tags.nii.gz"),
+        ("warp1.mgz", "warp.nii"),
+    ):
+        official("mri_convert", [source, name], where, {})
+
+
 # ---------------------------------------------------------------- the comparison
 
 #: What larmorx says of an answer FreeSurfer takes from memory that is not the volume's.
@@ -273,6 +345,17 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "text.mgz", "all.mgz missing.mgz bare.mgh --dim", "missing.nosuch", "all.mgz@nosuch --dim", "all.mgz@nosuch",
         "all.mgz#x --stats", "all.mgz#7 --stats", "all.mgz/x.mgz", "flat.mgz --tkr2scanner", "flat.mgz --scanner2tkr",
         "flat.mgz --det", "flat.mgz --dump", "FS_SKIP_TAGS=1 all.mgz", "kind99.mgh --stats"]),
+    "nifti": ("NIfTI files, compressed files and pairs, with and without FreeSurfer's extension", [
+        *(f"{k}.nii {a}" for k in ("uint8", "int8", "int16", "uint16", "int32", "uint32", "int64", "float32", "float64",
+          "complex64") for a in ("", "--stats", "--voxel 1 1 1")), "plain.nii small.nii.gz only-s.nii none.nii big.nii",
+        "micron.nii five.nii pair.hdr", "bare.hdr", "bare.img@nifti1", "tags.nii", "tags.nii.gz", "warp.nii", "isnii", "./isnii.x", "isnii.mgz",
+        "plain.nii small.nii.gz only-s.nii none.nii big.nii micron.nii five.nii pair.hdr tags.nii --dump",
+        *(f"plain.nii small.nii.gz none.nii pair.hdr tags.nii.gz {a}" for a in ("--format", "--vox2ras", "--ras_good", "--tr",
+          "--pedir", "--cmds", "--ctab", "--dof", "--autoalign", "--orig_ras2vox", "--entropy", "--voxvolsum", "--conformed")),
+        "only-s.nii --stats", "tags.nii --otags out-t", "warp.nii --otags out-t", "plain.nii --otags out-t.mgz",
+        "tags.nii.gz --stats", "plain.nii#1 --stats", "plain.nii@nii --dim", "pair.img@nifti1 --stats", "short.nii",
+        "novoxels.nii", "novoxels.nii --stats", "missing.nii", "missing.nii.gz --dim", "all.mgz plain.nii --res",
+        "--diag-debug plain.nii", "--diag-debug tags.nii.gz --dim", "FS_SKIP_TAGS=1 tags.nii"]),
     "diagnostics": ("--diag-debug: the library's lines and the report's digits", [
         "--diag-debug all.mgz", "--diag-debug bare.mgh --det", "--diag-debug warp1.mgz", "--diag-debug all.mgz --ctab",
         "--diag-debug all.mgz --ctab --o out-a", "--diag-debug all.mgz --otags out-t", "--diag-debug likewarp.mgz --otags out-t",
@@ -438,6 +521,8 @@ def run_case(case: Case, checks: CheckList) -> None:
     if kind == "lines":
         lines = LINES[what][1]
         with folder() as where:
+            if what == "nifti":
+                nifti_files(where)
             for line in lines:
                 problem, answer = compare(line, where)
                 how[answer] += 1

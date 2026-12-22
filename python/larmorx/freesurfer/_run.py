@@ -98,16 +98,31 @@ def run(
     return out
 
 
-def volume(image: object, folder: str) -> str:
-    """An input as the programs read it: the absolute path of an ``.mgh`` or ``.mgz`` file; any
-    other image (another format's path, an :class:`~larmorx.image.Image`, a nibabel image, ``(array,
-    affine)``) as an ``.mgh`` file written in ``folder``, its first volume."""
+def _nifti_name(path: str) -> str | None:
+    """The name by which FreeSurfer's programs read a NIfTI file: its own, or the header's for the
+    pair of ``.img`` and ``.hdr`` (``None`` for ANALYZE's pair and every other file)."""
+    if path.endswith((".nii", ".nii.gz")):
+        return path
+    stem, extension = os.path.splitext(path)
+    if extension not in (".img", ".hdr") or not os.path.exists(f"{stem}.hdr"):
+        return None
+    with open(f"{stem}.hdr", "rb") as f:
+        return f"{stem}.hdr" if f.read(348)[344:] == b"ni1\0" else None
+
+
+def volume(image: object, folder: str, *, nifti: bool = False) -> str:
+    """An input as the programs read it: the absolute path of an ``.mgh`` or ``.mgz`` file (with
+    ``nifti``: of a NIfTI file too); any other image (another format's path, an
+    :class:`~larmorx.image.Image`, a nibabel image, ``(array, affine)``) as an ``.mgh`` file written
+    in ``folder``, its first volume."""
     if isinstance(image, (str, os.PathLike)):
         path = os.path.abspath(os.fspath(image))
         if not os.path.exists(path):
             raise FileNotFoundError(f"input volume {os.fspath(image)} does not exist")
         if path.lower().endswith((".mgz", ".mgh", ".mgh.gz")):
             return path
+        if nifti and (name := _nifti_name(path)):
+            return name
         from larmorx.io import load
 
         image = load(path)

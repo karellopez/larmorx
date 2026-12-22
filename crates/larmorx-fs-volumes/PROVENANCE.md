@@ -26,7 +26,7 @@ folders. The inputs were:
 | the parser of FreeSurfer's newer programs, as far as this crate's programs use it (`argparse.rs`) | `specs/freesurfer-argparse.md` §1, §2, §5 | 4 |
 | `fs_temp_file` (`fs_temp_file.rs`; its help text as the program prints it, `fs_temp_file.help.txt`) | `specs/fs_temp_file.md` | 4 |
 | `getfullpath`: the name as given (`getfullpath/mod.rs`); the name as FreeSurfer's tcsh script reads it, for `reproduce` (`getfullpath/tcsh.rs`, `getfullpath/pattern.rs`) | `specs/getfullpath.md` | 4 |
-| `mri_info` (`mri_info/`; its usage and help as the program prints them, `usage.txt`, `help.txt`) | `specs/mri_info.md`; `specs/freesurfer-io.md` §91 (the tags' order) | 5 |
+| `mri_info` (`mri_info/`; its usage and help as the program prints them, `usage.txt`, `help.txt`) | `specs/mri_info.md` | 5 |
 | C's `printf` of numbers, `%Lf` included (`text.rs`) | `specs/mri_info.md`'s conventions | 5 |
 | `MRIread` with its removal of the voxels that are not finite, the conformed grid (`input.rs`) | `specs/freesurfer-io.md` §134, §136 | 5 |
 | the names of FreeSurfer's structure labels (`labels.rs`, `label_names.txt`) | the official `mri_info`'s reports of volumes whose frames hold the labels -200 to 20,000 | 5 |

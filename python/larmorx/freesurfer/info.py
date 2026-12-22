@@ -102,7 +102,7 @@ def mri_info(
 ) -> MriInfo:
     """FreeSurfer's ``mri_info``: the header of ``image`` as FreeSurfer reads it.
 
-    ``image`` is the name of an ``.mgz`` or ``.mgh`` file, read as it is (its voxels are not kept);
+    ``image`` is the name of an ``.mgz``, ``.mgh`` or NIfTI file, read as it is (its voxels are not kept);
     anything else larmorx takes as an image (another format's file, an
     :class:`~larmorx.image.Image`, a nibabel image, ``(array, affine)``) is first written as an
     ``.mgh`` file, its first volume.
@@ -113,7 +113,7 @@ def mri_info(
     _defects.check(upstream_defects)
     _run.check_implementation("mri_info", implementation)
     with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
-        name = _run.volume(image, folder)
+        name = _run.volume(image, folder, nifti=True)
         env = _run.environment(upstream_defects)
         facts, code, out, err = _core.freesurfer_header(name, env)
     _run.messages("mri_info", code, out, err)

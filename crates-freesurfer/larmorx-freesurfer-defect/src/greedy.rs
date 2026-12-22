@@ -23,7 +23,11 @@ use larmorx_freesurfer_surf::toprest::add_edge;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{discrete, mp, positions};
 
-use crate::retess::{IntersectStatics, USED_IN_BOTH_TESSELLATION, intersect_defect_edges_old};
+use crate::patch::{ET_OVERLAP_LIST_INCOMPLETE, EdgeTable};
+use crate::retess::{
+    IntersectStatics, USED_IN_BOTH_TESSELLATION, intersect_defect_convex_hull_edges,
+    intersect_defect_edges_old,
+};
 use crate::tessellate::{USED_IN_NEW_TESSELLATION, USED_IN_ORIGINAL_TESSELLATION};
 use crate::types::{DISCARD_VERTEX, Defect, DefectList, Edge};
 
@@ -59,6 +63,57 @@ pub fn retessellate_defect(
         }
         add_edge(g, sg, io, mris_corrected, e.vno1 as usize, e.vno2 as usize);
         e.used = if used != 0 {
+            USED_IN_BOTH_TESSELLATION
+        } else {
+            USED_IN_NEW_TESSELLATION
+        };
+    }
+    Ok(())
+}
+
+/// `mrisRetessellateDefect(mris, mris_corrected, defect, vertex_trans, etable->edges, nedges,
+/// ordering, etable)`, as the genetic search's diagnostic snapshot calls it
+/// ([`crate::save::save_snapshot`]): [`retessellate_defect`] in `ordering`'s order on the edge
+/// table's edges; with the table's overlap lists (`-edge_table`) an edge that crosses a used one
+/// (not only in the original tessellation) is left out, and one whose list is complete is tested
+/// against the convex hull's edges alone.
+#[allow(clippy::too_many_arguments)]
+pub fn retessellate_in_order(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    ist: &mut IntersectStatics,
+    mris_corrected: &mut Mris,
+    defect: &Defect,
+    vertex_trans: &[i32],
+    etable: &mut EdgeTable,
+    ordering: &[i32],
+) -> Result<(), Fatal> {
+    let taken = |used: i16| used != 0 && used != USED_IN_ORIGINAL_TESSELLATION;
+    for &i in ordering {
+        let i = i as usize;
+        let e = etable.edges[i];
+        if taken(e.used) {
+            continue;
+        }
+        let mut every_edge = true;
+        if etable.use_overlap != 0 {
+            let list = &etable.overlapping_edges[i][..etable.noverlap[i] as usize];
+            if list.iter().any(|&j| taken(etable.edges[j as usize].used)) {
+                continue;
+            }
+            every_edge = etable.flags[i] & ET_OVERLAP_LIST_INCOMPLETE != 0;
+        }
+        let crosses = if every_edge {
+            intersect_defect_edges_old(g, io, ist, mris_corrected, defect, &e, vertex_trans)?
+        } else {
+            intersect_defect_convex_hull_edges(mris_corrected, defect, &e, vertex_trans).is_some()
+        };
+        if crosses {
+            continue;
+        }
+        add_edge(g, sg, io, mris_corrected, e.vno1 as usize, e.vno2 as usize);
+        etable.edges[i].used = if e.used != 0 {
             USED_IN_BOTH_TESSELLATION
         } else {
             USED_IN_NEW_TESSELLATION

@@ -30,6 +30,9 @@ use crate::patch::{
 use crate::retess::{
     USED_IN_BOTH_TESSELLATION, detect_defect_faces, orient_defect_faces, retessellate_defect,
 };
+use crate::save::{
+    Saver, save_defect_volumes, save_eliminated, save_patch, save_segmentation, saving,
+};
 use crate::segmentation::{generate_ordering, segment_intersecting_edges};
 use crate::tessellate::{Es, Inputs, USED_IN_NEW_TESSELLATION, tessellate_defect_head};
 use crate::types::{
@@ -266,6 +269,82 @@ pub(crate) fn fitness_of(
     )
 }
 
+/// One of `-save`'s patches: `<folder>/<rest>` and its smoothed and matched forms
+/// ([`save_patch`]).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn save_as(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    st: &mut GaStatics,
+    sv: &Saver,
+    mris_corrected: &mut Mris,
+    inp: &Inputs,
+    defect: &Defect,
+    vertex_trans: &[i32],
+    dp: &mut DefectPatch,
+    setup: &mut crate::optimal::Setup,
+    parms: &TopologyParms,
+    rest: &str,
+) -> Result<(), Fatal> {
+    let name = crate::save::file_name(g, parms, rest);
+    save_patch(
+        g,
+        sg,
+        io,
+        st,
+        sv.dir,
+        inp.mri,
+        mris_corrected,
+        defect,
+        vertex_trans,
+        dp,
+        setup,
+        parms,
+        &name,
+    )
+}
+
+/// With `-movie`, the patch saved again as the next frame `rh.defect_<n>_movie_<k>` (`k` counts
+/// the run's frames from 1, over all defects).
+#[allow(clippy::too_many_arguments)]
+fn save_movie(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    st: &mut GaStatics,
+    sv: &Saver,
+    mris_corrected: &mut Mris,
+    inp: &Inputs,
+    defect: &Defect,
+    vertex_trans: &[i32],
+    dp: &mut DefectPatch,
+    setup: &mut crate::optimal::Setup,
+    parms: &TopologyParms,
+) -> Result<(), Fatal> {
+    if parms.movie == 0 {
+        return Ok(());
+    }
+    let k = st.nmovies;
+    st.nmovies += 1;
+    let rest = format!("rh.defect_{}_movie_{k}", defect.defect_number);
+    save_as(
+        g,
+        sg,
+        io,
+        st,
+        sv,
+        mris_corrected,
+        inp,
+        defect,
+        vertex_trans,
+        dp,
+        setup,
+        parms,
+        &rest,
+    )
+}
+
 /// The search's tally of patches, mutations and crossovers (printed with the highest verbose
 /// mode).
 #[derive(Default)]
@@ -301,6 +380,7 @@ pub fn optimal_retessellation(
     sg: &mut SurfGlobals,
     io: &mut Io,
     st: &mut GaStatics,
+    sv: &mut Saver,
     parms: &mut TopologyParms,
     mris_corrected: &mut Mris,
     inp: &Inputs,
@@ -342,13 +422,6 @@ pub fn optimal_retessellation(
         );
         return Err(Fatal::Exit(1));
     }
-    if parms.save_fname.is_some() {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: the genetic search's -save and -movie files are not ported yet"
-        );
-        return Err(Fatal::Exit(1));
-    }
     let max_patches = l.max_patches as usize;
     if max_patches > MAX_PATCHES {
         g.notices.add(
@@ -373,6 +446,54 @@ pub fn optimal_retessellation(
         h_white,
         h_gray,
     )?;
+    save_defect_volumes(g, io, sv.dir, setup.vols.as_ref(), defect, parms)?;
+    let save = saving(parms, defect);
+    let dno = defect.defect_number;
+    // `-save`'s patch files (`nbests` counts this defect's best patches)
+    let mut nbests = 0i32;
+    macro_rules! keep {
+        ($dp:expr, $($name:tt)+) => {
+            save_as(
+                g,
+                sg,
+                io,
+                st,
+                sv,
+                mris_corrected,
+                inp,
+                defect,
+                vertex_trans,
+                $dp,
+                &mut setup,
+                parms,
+                &format!($($name)+),
+            )?
+        };
+    }
+    macro_rules! keep_best {
+        ($dp:expr) => {{
+            keep!($dp, "rh.defect_{dno}_best_{nbests}");
+            nbests += 1;
+        }};
+    }
+    macro_rules! movie {
+        ($dp:expr) => {
+            save_movie(
+                g,
+                sg,
+                io,
+                st,
+                sv,
+                mris_corrected,
+                inp,
+                defect,
+                vertex_trans,
+                $dp,
+                &mut setup,
+                parms,
+            )?
+        };
+    }
     let mut ctx = DefectContext::default();
     let mode = patch_mode(parms);
     let mut dps1: Vec<DefectPatch> = (0..max_patches)
@@ -399,6 +520,19 @@ pub fn optimal_retessellation(
     } else {
         None
     };
+    if parms.initial_selection != 0 && save {
+        save_segmentation(
+            g,
+            sg,
+            io,
+            sv,
+            mris_corrected,
+            defect,
+            vertex_trans,
+            es,
+            parms,
+        )?;
+    }
     for (i, dp) in dps1.iter_mut().enumerate() {
         if parms.initial_selection != 0 {
             generate_ordering(
@@ -437,11 +571,22 @@ pub fn optimal_retessellation(
             );
         }
         if parms.initial_selection == 0 && i == 0 && g.gdiag & 0x1000000 != 0 {
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the genetic search's surface snapshots (diagnostic 0x1000000) are not ported yet"
-            );
-            return Err(Fatal::Exit(1));
+            crate::save::save_snapshot(
+                g,
+                sg,
+                io,
+                st,
+                sv,
+                mris_corrected,
+                defect,
+                vertex_trans,
+                dp,
+                &mut setup,
+            )?;
+        }
+        if save {
+            keep!(dp, "rh.defect_{dno}_select{i}");
+            movie!(dp);
         }
         if i == 0 {
             setup.rp.best_ordering.copy_from_slice(&dp.ordering);
@@ -470,6 +615,9 @@ pub fn optimal_retessellation(
             }
             best.fitness = fitness;
             best.i = 0;
+            if save {
+                keep_best!(dp);
+            }
             best.nbest += 1;
             if best.nbest == debug_patch_n {
                 stop = true;
@@ -491,6 +639,10 @@ pub fn optimal_retessellation(
             record_best(&mut setup.rp, fitness, dp, defect);
             if low {
                 print_defect_statistics(io, dp, defect);
+            }
+            if save {
+                keep!(dp, "rh.defect_{dno}_best_0_{i}");
+                keep_best!(dp);
             }
             best.nbest += 1;
             if best.nbest == debug_patch_n {
@@ -607,6 +759,13 @@ pub fn optimal_retessellation(
                     }
                     if low {
                         print_defect_statistics(io, dp, defect);
+                    }
+                    if save {
+                        let gm1 = ngenerations - 1;
+                        keep!(&mut cur[r], "rh.defect_{dno}_surf_{gm1}_{r}");
+                        keep!(dp, "rh.defect_{dno}_best_{ngenerations}_{r}m");
+                        keep_best!(dp);
+                        movie!(dp);
                     }
                     st.nmut += 1;
                     best.nbest += 1;
@@ -746,6 +905,16 @@ pub fn optimal_retessellation(
                     if low {
                         print_defect_statistics(io, dp, defect);
                     }
+                    if save {
+                        let gm1 = ngenerations - 1;
+                        let (r1, r2) = (cur[p1].rank, cur[p2].rank);
+                        keep!(&mut cur[p1], "rh.defect_{dno}_surf_{gm1}_{r1}");
+                        keep!(&mut cur[p2], "rh.defect_{dno}_surf_{gm1}_{r2}");
+                        let bi = best.i;
+                        keep!(dp, "rh.defect_{dno}_best_{ngenerations}_{bi}c{r1}_{r2}");
+                        keep_best!(dp);
+                        movie!(dp);
+                    }
                     st.ncross += 1;
                     best.nbest += 1;
                     if best.nbest == debug_patch_n {
@@ -792,6 +961,16 @@ pub fn optimal_retessellation(
                         if low {
                             print_defect_statistics(io, dp, defect);
                         }
+                        if save {
+                            let gm1 = ngenerations - 1;
+                            let (r1, r2) = (cur[p1].rank, cur[p2].rank);
+                            keep!(&mut cur[p1], "rh.defect_{dno}_surf_{gm1}_{r1}");
+                            keep!(&mut cur[p2], "rh.defect_{dno}_surf_{gm1}_{r2}");
+                            let bi = best.i;
+                            keep!(dp, "rh.defect_{dno}_best_{ngenerations}_{bi}cm{r1}_{r2}");
+                            keep_best!(dp);
+                            movie!(dp);
+                        }
                         best.nbest += 1;
                         if best.nbest == debug_patch_n {
                             stop = true;
@@ -836,6 +1015,10 @@ pub fn optimal_retessellation(
             } else {
                 last_euthanasia = -1;
                 nunchanged = 0;
+            }
+            if save {
+                let bi = best.i;
+                keep!(&mut cur[bi], "rh.defect_{dno}_generation_{ngenerations}");
             }
             if parms.vertex_eliminate != 0 {
                 if nunchanged >= max_unchanged {
@@ -903,6 +1086,18 @@ pub fn optimal_retessellation(
     }
 
     // the patch kept (lines 13327-13497)
+    if save {
+        save_eliminated(
+            g,
+            io,
+            sv,
+            mris_corrected,
+            defect,
+            vertex_trans,
+            &setup.rp,
+            parms,
+        )?;
+    }
     let dp = if cur1 {
         &mut dps1[best.i]
     } else {
@@ -1067,7 +1262,7 @@ pub fn tessellate_defect(
     sg: &mut SurfGlobals,
     io: &mut Io,
     st: &mut GaStatics,
-    mris: &Mris,
+    sv: &mut Saver,
     mris_corrected: &mut Mris,
     defect: &mut Defect,
     vertex_trans: &[i32],
@@ -1081,7 +1276,7 @@ pub fn tessellate_defect(
         g,
         sg,
         io,
-        mris,
+        sv.mris,
         mris_corrected,
         defect,
         vertex_trans,
@@ -1105,6 +1300,7 @@ pub fn tessellate_defect(
             sg,
             io,
             st,
+            sv,
             parms,
             mris_corrected,
             inp,
@@ -1121,6 +1317,7 @@ pub fn tessellate_defect(
             sg,
             io,
             st,
+            sv,
             parms,
             mris_corrected,
             inp,

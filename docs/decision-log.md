@@ -2873,3 +2873,35 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   deterministic), so PLAN §11.3's floor decides: per head, the seven runs' mean within 0.2 mm mean and 0.5 mm 95th
   percentile displacement, eTIV within 0.5 % (mean) and 1 % (per run), every run's own checks, the same output at 1, 2,
   3 and 8 threads, all six heads (`specs/freesurfer-talairach.md` §6). Never changed after a result.
+- **The disk** (the user, 2026-12-22: "please make sure that future sessions have a smart control of the disk, so only the
+  necesary information is there and that old build or trash never fills up the disk"): the morning's load of 100 to 180
+  was not the processor but nine worktrees' builds on a slow, nearly full drive; 86 % of every debug test program was
+  debug information. Since then debug builds carry none (`scripts/orchestration/env.sh`, and the workspace's
+  `.cargo/config.toml`), a guard outside the repository removes compiler output nothing has used, sooner when space is
+  short, and never anything else, and the drive's state is read before every launch.
+- **`env.sh` also removes a terminal's own FreeSurfer settings** (`OMP_NUM_THREADS`, `FREESURFER_HOME`, `FS_OVERRIDE`,
+  `SUBJECTS_DIR`, ...): a session opened from such a terminal would have run the originals differently without a sign.
+- **Two tracks had ported the same file** (`utils/mrisp.cpp`, tracks F and G): F's accepted version is kept, G builds on it;
+  a check for the same new file or function in two running branches now runs beside the dry merges.
+- **The Talairach program's place** (the orchestrator, within the user's decision of 2026-11-12): the `freesurfer` command
+  family of the main package, clean room only; its atlas is fetched on first use by the Python side, checked by SHA-256.
+- **Speed is measured on a quiet machine** (the user, 2026-12-22: "Make sure speed measurements are done when machine is
+  not overloaded. You can still do them when machine is busy just to have a first grasp and move on"): a figure taken
+  beside other jobs is a first estimate and is called that; the final figures are measured again with nothing else
+  running (the first such window: after the nine-agent period, from Saturday 2026-12-26 23:00). The porting guide says how.
+- **Defects of the originals stay in this repository's documentation** (the user, 2026-12-22), in the register and
+  `docs/upstream-reports/`; nothing is sent to an upstream project unless the user asks. This settles PIPE-02 and PIPE-03.
+- **The clean-room audit lists a merge only when it holds an edit of its own** (the user, 2026-12-22: "Yes fix it"): with
+  several clean rooms side by side, a merge joins the work of two of them, differs from each side as a whole and was
+  listed although no line was anybody's but theirs (`a7b4ea8b7`: 399 clean-room files, each one side's or the other's).
+  Now git's combined diff decides: no line of the merge's own, not listed; a line slipped into a merge is still caught, with
+  or without a conflict (`validation/tests/test_cleanroom_verdicts.py`).
+- **The clean rooms are the next generation** (the user, 2026-12-22: "clean room versions should use vanguard optimization
+  techniques to speedup perfomance tremendously. They will be the next gen software. that is the point").
+- **One audited helper for the processor's wider instructions** (the user, 2026-12-22, asked whether older processors keep
+  the normal instructions while newer ones get the boost: "Okay, sounds great, if this adaptation is automatic, and user do
+  not have to do anything, that is great"): one file in `larmorx-core` runs a loop in a copy compiled for AVX2 or AVX-512
+  when the processor has them and in the ordinary copy otherwise, chosen by the program itself; no setting, no second
+  download, the same bits from every copy (no fused multiply-add), a test that runs every copy the machine has and
+  compares them. It is the only new `unsafe` code; the clean-room crates keep `#![forbid(unsafe_code)]`. First used and
+  measured on `mri_ca_register`'s clean room, kept where it helps.

@@ -337,7 +337,8 @@ had hidden: `itags` compares it.
 
 No new part of the spec: the reading and writing of voxels (`src/io/pargz.rs`, `quickgz.rs`) on `Process::set_io_threads` threads, 1 by default.
 All 73 groups of parts 1 to 15 again on the probe `9db96aec...`, seeds 7 and 13, both modes (55,000 calls a seed): every count of every group as
-in relay 4 (unexplained: `irules9`'s line, `irules15`'s two and `inip`'s one, above). The groups' volumes are too small for threads (under a
+in relay 4 (unexplained: `irules9`'s line, `irules15`'s two and `inip`'s one, above). At the relay's end, with the amended `compare.py` of parts 30 and
+31: 54,998 calls a seed, `irules15`'s two ANALYZE reads alone unexplained. The groups' volumes are too small for threads (under a
 megabyte); so recon-all's own volumes: the probe's lines for `orig`, `brain`, `T1`, `nu`, `norm`, `wm`, `aseg` and a float volume (62 calls,
 voxels, headers and tags) the same on 1, 4 and 7 threads. `time same`: 260 volumes of the recordings and of fMRIPrep's runs the same on 1, 2, 3
 and 5 threads (all 780 threaded reads without falling back to one), recon-all's 43 written as `.mgz`, `.nii.gz`, `.mgh` and `.nii` the same files

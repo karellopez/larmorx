@@ -212,7 +212,7 @@ impl<'a> Labeler<'a> {
     /// the neighbours' priors and the priors finite and not negative, every node with a voxel
     /// trained, the inputs finite, no label above `MAX_CMA_LABEL`. (With several inputs the
     /// covariances' inverses may print: `false`.)
-    fn quiet(&self, labs: &Labels) -> bool {
+    pub fn quiet(&self, labs: &Labels) -> bool {
         let ok = |p: &f32| p.is_finite() && *p >= 0.0;
         self.gca.ninputs == 1
             && self.gca.nodes.iter().all(|n| {
@@ -237,6 +237,33 @@ impl<'a> Labeler<'a> {
             && self.gca.priors.iter().all(|p| p.priors.iter().all(ok))
             && self.vals.finite()
             && labs.v.iter().all(|&l| l <= MAX_CMA_LABEL)
+    }
+
+    /// A bound on the magnitude of every voxel's posterior (with a coefficient of 1) for labels as
+    /// [`Self::quiet`] wants them; `None` when it does not hold: `10 * BIG_AND_NEGATIVE`, or the
+    /// largest log density term, squared distance, six neighbours' logs and prior's log together.
+    pub fn largest_posterior(&self, labs: &Labels) -> Option<f64> {
+        if !self.quiet(labs) {
+            return None;
+        }
+        let (mut mean, mut var, mut det) = (0.0f64, f64::INFINITY, 0.0f64);
+        for (gc, l) in self
+            .gca
+            .nodes
+            .iter()
+            .flat_map(|n| n.gcs.iter())
+            .zip(&self.neg_log_sqrt_det)
+        {
+            mean = mean.max(f64::from(gc.means[0]).abs());
+            var = var.min(f64::from(gc.covars[0]));
+            det = det.max(l.abs());
+        }
+        let d = self.vals.largest() + mean;
+        // a prior is at least 1e-15 (DZERO) or 0.1 over a count below 2^31, a neighbour's at
+        // least FLT_EPSILON or the same: their logs are between -40 and a float's largest, 89
+        let p = det + 0.5 * d * d / var + 7.0 * 100.0;
+        p.is_finite()
+            .then(|| (2.0 * p).max(-10.0 * BIG_AND_NEGATIVE))
     }
 
     /// `GCAgibbsImageLogPosterior(gca, mri_labels, mri_inputs, transform, prior_factor)`: the

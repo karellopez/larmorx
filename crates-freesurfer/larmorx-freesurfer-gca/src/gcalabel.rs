@@ -329,6 +329,14 @@ impl Values {
         self.v.iter().all(|x| x.is_finite())
     }
 
+    /// The largest magnitude.
+    pub fn largest(&self) -> f64 {
+        self.v
+            .iter()
+            .fold(0.0f32, |m, x| m.max(x.abs()))
+            .into()
+    }
+
     #[inline(always)]
     pub fn at(&self, v: usize) -> &[f32] {
         &self.v[v * self.ninputs..(v + 1) * self.ninputs]
@@ -441,7 +449,7 @@ pub struct Labeler<'a> {
     /// Each node's first class in `neg_log_sqrt_det`.
     first: Vec<u32>,
     /// `-log(sqrt(det))` of every node's classes.
-    neg_log_sqrt_det: Vec<f64>,
+    pub(crate) neg_log_sqrt_det: Vec<f64>,
 }
 
 impl<'a> Labeler<'a> {
@@ -451,7 +459,7 @@ impl<'a> Labeler<'a> {
         map: &'a VoxelMap,
         vals: &'a Values,
     ) -> Result<Labeler<'a>, Fatal> {
-        let libm = Libm::new(io.g.mode());
+        let libm = Libm::quiet(io.g.mode());
         let mut first = Vec::with_capacity(gca.nodes.len());
         let mut nl = Vec::new();
         for n in &gca.nodes {

@@ -38,4 +38,8 @@ pub const PROGRAMS: &[Program] = &[
         name: mri_ca_register::main::NAME,
         run: mri_ca_register::main::run,
     },
+    Program {
+        name: mri_ca_label::main::NAME,
+        run: mri_ca_label::main::run,
+    },
 ];

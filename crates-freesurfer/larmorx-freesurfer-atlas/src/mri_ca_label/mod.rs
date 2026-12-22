@@ -9,4 +9,6 @@
 //! topology rule are fs.gca's (`larmorx_freesurfer_gca::gcalabel`, `gibbs`, `label_topology`).
 
 pub mod edit;
+pub mod main;
 pub mod unlikely;
+pub mod wmsa;

@@ -13,21 +13,35 @@
 //! voxel is visited again only when a change was kept within half a window of it in the round
 //! before (`mri_unchanged`, eroded).
 //!
-//! FreeSurfer evaluates every voxel of both windows at each visit (243 to 1,458 posteriors); a
-//! voxel's posterior depends on its own label and its six neighbours', so the port keeps each
-//! one until one of those changes ([`Posteriors`]) and adds up the same numbers in the same order.
+//! FreeSurfer evaluates every voxel of both windows at each visit (54 to 1,458 posteriors); a
+//! voxel's posterior depends on its own label and its six neighbours', so the port keeps each one
+//! until one of those changes ([`Posteriors`]), and the window's mean grows or not by what the
+//! changed voxels and their neighbours in it gain. Where that gain is further from 0 than the
+//! largest error the roundings of the two sums can make ([`margin`]), its sign is FreeSurfer's
+//! comparison; elsewhere the same numbers are added up in the same order and compared. A window
+//! without a voxel to change is left (FreeSurfer's two sums are then the same number). An atlas or
+//! an input that can print from inside a posterior (values that are not finite, several inputs)
+//! takes FreeSurfer's own steps.
 
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_gca::gcalabel::{Extent, Ggca, Io, Labeler, Labels, NBR_OFFSETS, Nearest};
-use larmorx_freesurfer_gca::gibbs::{Place, erode_marks, voxel_permutation};
+use larmorx_freesurfer_gca::gibbs::{Place, dilate_marks, erode_marks, voxel_permutation};
 use larmorx_freesurfer_volume::cma::is_wmsa;
 
-/// Each voxel's `GCAvoxelGibbsLogPosterior(.., 1)` at the labels as they are (a NaN: not taken yet,
-/// or taken when a neighbour had another label).
+/// Each voxel's `GCAvoxelGibbsLogPosterior(.., 1)` at the labels as they are (a NaN: not taken yet).
 pub struct Posteriors<'a> {
     p: Vec<f64>,
     near: Nearest<'a>,
+}
+
+/// The largest difference the roundings can make between two sums of `n` posteriors of at most
+/// `largest` each, both divided by `n`, and their exact difference: each sum's error is at most
+/// `(n - 1) u` times the sum of the magnitudes (`u` = 2^-53, half `f64::EPSILON`); four times that,
+/// with room for the divisions and the gain's own additions.
+fn margin(n: usize, largest: f64) -> f64 {
+    let n = n as f64;
+    4.0 * (n + 8.0) * f64::EPSILON * n * largest
 }
 
 impl<'a> Posteriors<'a> {
@@ -55,20 +69,41 @@ impl<'a> Posteriors<'a> {
         Ok(p)
     }
 
-    /// The label of `v` changed: its posterior and its neighbours' are to be taken again.
-    fn changed(&mut self, e: Extent, v: usize) {
-        self.p[v] = f64::NAN;
-        let [x, y, z] = e.xyz(v);
-        for (dx, dy, dz) in NBR_OFFSETS {
-            self.p[e.clamped(x + dx, y + dy, z + dz)] = f64::NAN;
+    /// `GCAwindowPosteriorLogProbability` of the voxels `win`: their posteriors added up in order
+    /// over their count.
+    fn mean(
+        &mut self,
+        io: &mut Io,
+        lab: &Labeler<'a>,
+        labs: &Labels,
+        win: &[u32],
+    ) -> Result<f64, Fatal> {
+        let mut total = 0.0f64;
+        for &u in win {
+            total = sse::add64(total, self.at(io, lab, labs, u as usize)?);
+        }
+        Ok(sse::div64(total, win.len() as f64))
+    }
+}
+
+/// A voxel's window clamped into the volume (a voxel at a face as often as it comes), x outermost,
+/// then y, then z.
+fn window(e: Extent, [x, y, z]: [i32; 3], w: i32, out: &mut Vec<u32>) {
+    out.clear();
+    for xk in -w..=w {
+        for yk in -w..=w {
+            for zk in -w..=w {
+                out.push(e.clamped(x + xk, y + yk, z + zk) as u32);
+            }
         }
     }
 }
 
 /// `GCArelabelUnlikely(gca, mri_inputs, transform, mri, mri, mri_independent_posterior,
-/// prior_thresh, whalf)` on `labs`; `independent`: the first labelling. Prints `<n> voxels changed
-/// in iteration <i> of unlikely voxel relabeling` for each round, the last one a round without a
-/// change (or the fifth).
+/// prior_thresh, whalf)` on `labs`; `independent`: the first labelling; `post`: the posteriors kept
+/// (still right after a call before it when no label changed in between). Prints `<n> voxels
+/// changed in iteration <i> of unlikely voxel relabeling` for each round, the last one a round
+/// without a change (or the fifth).
 #[allow(clippy::too_many_arguments)]
 pub fn gca_relabel_unlikely<'a>(
     io: &mut Io,
@@ -81,10 +116,11 @@ pub fn gca_relabel_unlikely<'a>(
     whalf: i32,
     ggca: Ggca,
 ) -> Result<(), Fatal> {
+    // -debug_voxel's report of this step is not ported yet: main ends before it
     let _ = ggca;
     let e = labs.ext;
     let prior_label: Vec<i32> = (0..labs.v.len()).map(|v| lab.max_prior_label(v)).collect();
-    // whether a voxel's label is one the window's search takes
+    // whether a voxel's label is one the window's search takes (find_unlikely_voxels_in_region)
     let unlikely = |labs: &Labels, v: usize| -> bool {
         let l = labs.v[v];
         l != prior_label[v] && !is_wmsa(l) && f64::from(lab.prior_of(v, l)) < prior_thresh
@@ -92,11 +128,19 @@ pub fn gca_relabel_unlikely<'a>(
     let mut flag: Vec<u8> = (0..labs.v.len())
         .map(|v| u8::from(unlikely(labs, v)))
         .collect();
+    // the voxels with a flagged one in their window: the others are left at once (within a call
+    // the flags only go out: a changed voxel is at its most likely label)
+    let mut near_flag = flag.clone();
+    for _ in 0..whalf {
+        dilate_marks(&mut near_flag, e);
+    }
+    let bound = lab.largest_posterior(labs);
+    let limit = bound.map(|b| margin(((2 * whalf.max(0) + 1) as usize).pow(3), b));
     let mut unchanged = vec![0u8; e.n()];
     let mut order = Vec::new();
-    // the window's voxels (a clamped one as often as it comes), and those to change
-    let mut window: Vec<u32> = Vec::new();
-    let mut change: Vec<u32> = Vec::new();
+    let (mut win, mut change): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
+    // the voxels of the window whose posterior the change moves, with their posterior before it
+    let mut moved: Vec<(u32, f64)> = Vec::new();
     for i in 0..5 {
         let mut nchanged = 0i32;
         voxel_permutation(io, place.env, e, &mut order)?;
@@ -109,56 +153,125 @@ pub fn gca_relabel_unlikely<'a>(
             let label = labs.v[v];
             if is_wmsa(label)
                 || (label == prior_label[v] && independent.is_some_and(|p| p.v[v] == label))
+                || near_flag[v] == 0
             {
                 continue;
             }
-            let [x, y, z] = e.xyz(v);
-            window.clear();
-            let mut any = false;
+            let c = e.xyz(v);
+            let inside = c[0] >= whalf
+                && c[1] >= whalf
+                && c[2] >= whalf
+                && c[0] + whalf < e.w
+                && c[1] + whalf < e.h
+                && c[2] + whalf < e.d;
             change.clear();
-            for xk in -whalf..=whalf {
-                for yk in -whalf..=whalf {
-                    for zk in -whalf..=whalf {
-                        let u = e.clamped(x + xk, y + yk, z + zk);
-                        window.push(u as u32);
-                        if flag[u] != 0 {
-                            any = true;
-                            if labs.v[u] == label {
-                                change.push(u as u32);
+            if inside {
+                let nx = 2 * whalf as usize + 1;
+                for z in c[2] - whalf..=c[2] + whalf {
+                    for y in c[1] - whalf..=c[1] + whalf {
+                        let o = e.at(c[0] - whalf, y, z);
+                        for (k, &f) in flag[o..o + nx].iter().enumerate() {
+                            if f != 0 && labs.v[o + k] == label {
+                                change.push((o + k) as u32);
                             }
                         }
                     }
                 }
+            } else {
+                window(e, c, whalf, &mut win);
+                change.extend(
+                    win.iter()
+                        .filter(|&&u| flag[u as usize] != 0 && labs.v[u as usize] == label),
+                );
             }
-            if !any {
+            if change.is_empty() && limit.is_some() {
                 continue;
             }
-            let mean = |io: &mut Io, post: &mut Posteriors<'a>, labs: &Labels| {
-                let mut total = 0.0f64;
-                for &u in &window {
-                    total = sse::add64(total, post.at(io, lab, labs, u as usize)?);
+            let before = match limit {
+                Some(_) => None,
+                // FreeSurfer's own steps: the window's mean before the change
+                None => {
+                    window(e, c, whalf, &mut win);
+                    Some(post.mean(io, lab, labs, &win)?)
                 }
-                Ok::<f64, Fatal>(sse::div64(total, window.len() as f64))
             };
-            let before = mean(io, post, labs)?;
+            moved.clear();
             for &u in &change {
-                let u = u as usize;
-                labs.set(u, prior_label[u]);
-                post.changed(e, u);
+                let p = e.xyz(u as usize);
+                moved.push((u, 0.0));
+                for (dx, dy, dz) in NBR_OFFSETS {
+                    moved.push((e.clamped(p[0] + dx, p[1] + dy, p[2] + dz) as u32, 0.0));
+                }
             }
-            let after = mean(io, post, labs)?;
-            if after <= before {
-                for &u in &change {
-                    let u = u as usize;
-                    labs.v[u] = label;
-                    post.changed(e, u);
+            moved.sort_unstable_by_key(|m| m.0);
+            moved.dedup_by_key(|m| m.0);
+            let in_window = |u: u32| {
+                let p = e.xyz(u as usize);
+                (0..3).all(|k| (p[k] - c[k]).abs() <= whalf)
+            };
+            if limit.is_some() {
+                for m in moved.iter_mut().filter(|m| in_window(m.0)) {
+                    m.1 = post.at(io, lab, labs, m.0 as usize)?;
+                }
+            }
+            for &u in &change {
+                labs.set(u as usize, prior_label[u as usize]);
+            }
+            let keep = if let Some(limit) = limit {
+                let mut gain = 0.0f64;
+                for m in &moved {
+                    post.p[m.0 as usize] = f64::NAN;
+                    if in_window(m.0) {
+                        gain += post.at(io, lab, labs, m.0 as usize)? - m.1;
+                    }
+                }
+                if inside && gain.abs() > limit {
+                    gain > 0.0
+                } else {
+                    // the two sums as FreeSurfer adds them (a window at a face holds voxels twice)
+                    window(e, c, whalf, &mut win);
+                    let after = post.mean(io, lab, labs, &win)?;
+                    let swap = |post: &mut Posteriors, moved: &mut [(u32, f64)]| {
+                        for m in moved.iter_mut().filter(|m| in_window(m.0)) {
+                            std::mem::swap(&mut post.p[m.0 as usize], &mut m.1);
+                        }
+                    };
+                    swap(post, &mut moved);
+                    let before = post.mean(io, lab, labs, &win)?;
+                    swap(post, &mut moved);
+                    // `if (posterior_after <= posterior_before)` undoes the change
+                    !matches!(
+                        after.partial_cmp(&before),
+                        Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+                    )
                 }
             } else {
+                for m in &moved {
+                    post.p[m.0 as usize] = f64::NAN;
+                }
+                let after = post.mean(io, lab, labs, &win)?;
+                !matches!(
+                    after.partial_cmp(&before.expect("the mean before the change")),
+                    Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+                )
+            };
+            if keep {
                 for &u in &change {
                     flag[u as usize] = u8::from(unlikely(labs, u as usize));
                 }
                 unchanged[v] = 0;
                 nchanged += change.len() as i32;
+            } else {
+                for &u in &change {
+                    labs.v[u as usize] = label;
+                }
+                for m in &moved {
+                    post.p[m.0 as usize] = if limit.is_some() && in_window(m.0) {
+                        m.1
+                    } else {
+                        f64::NAN
+                    };
+                }
             }
         }
         let _ = writeln!(

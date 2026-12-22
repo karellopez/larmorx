@@ -460,7 +460,7 @@ impl Process {
         let bytes = match std::fs::read(crate::files::path_of(name)) {
             Ok(b) => b,
             Err(e) => {
-                self.errno = e.raw_os_error().unwrap_or(2);
+                self.errno = crate::io::errno_of(&e);
                 let mut m = b"MatrixReadTxt(".to_vec();
                 m.extend_from_slice(name);
                 m.extend_from_slice(b") - file open failed\n");
@@ -759,7 +759,7 @@ impl Process {
         match std::fs::write(crate::files::path_of(name), &b) {
             Ok(()) => 0,
             Err(e) => {
-                self.errno = e.raw_os_error().unwrap_or(2);
+                self.errno = crate::io::errno_of(&e);
                 let mut msg = b"MatrixWriteTxt(".to_vec();
                 msg.extend_from_slice(name);
                 msg.extend_from_slice(b") - file open failed\n");

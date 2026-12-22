@@ -53,7 +53,7 @@ impl ColorTableReader for OpenOnly {
         match std::fs::read(crate::files::path_of(path)) {
             Ok(b) => Some(b),
             Err(e) => {
-                p.errno = e.raw_os_error().unwrap_or(2);
+                p.errno = crate::io::errno_of(&e);
                 let mut m = b"CTABreadASCII(".to_vec();
                 m.extend_from_slice(path);
                 m.extend_from_slice(b"): could not open file");

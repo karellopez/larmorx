@@ -12,13 +12,67 @@ use crate::maths::Returned;
 use crate::maths::matrix::{MATRIX_REAL, Matrix, real_point_f};
 use crate::mri::geom::VolGeom;
 use crate::mri::lta::lta_type;
-use crate::mri::{Lta, Mri, Region};
+use crate::mri::voxels::Place;
+use crate::mri::{Lta, Mri, Region, types};
 use crate::process::{Process, Stop, codes};
 use crate::sse;
 
 /// A volume's extent.
 fn extent(m: &Mri) -> (i32, i32, i32) {
     (m.geom.width, m.geom.height, m.geom.depth)
+}
+
+/// A row's voxels at or above a threshold (a NaN's or NaN threshold's comparison is false, so they count).
+struct Hits {
+    count: i64,
+    /// The sum of their columns, the first and the last.
+    sum: i64,
+    first: i32,
+    last: i32,
+}
+
+/// [`Hits`] of a row of numbers of `N` bytes; `None` when there are none.
+fn hits<const N: usize>(row: &[u8], thresh: f64, value: impl Fn([u8; N]) -> f32) -> Option<Hits> {
+    let row = row.as_chunks::<N>().0;
+    let below = |b: &[u8; N]| f64::from(value(*b)) < thresh;
+    let (mut count, mut sum) = (0i64, 0i64);
+    for (c, b) in row.iter().enumerate() {
+        let hit = i64::from(!below(b));
+        count += hit;
+        sum += hit * c as i64;
+    }
+    if count == 0 {
+        return None;
+    }
+    let first = row.iter().position(|b| !below(b))?;
+    let last = row.iter().rposition(|b| !below(b))?;
+    Some(Hits {
+        count,
+        sum,
+        first: first as i32,
+        last: last as i32,
+    })
+}
+
+/// The hits of row (`y`, `z`) of a volume's first frame; `Err` for a type or a volume read voxel by voxel.
+fn row_hits(m: &Mri, y: i32, z: i32, thresh: f64) -> Result<Option<Hits>, ()> {
+    let Place::In(at) = m.flat_place(0, y, z, 0) else {
+        return Err(());
+    };
+    let n = m.geom.width as usize * m.bytes_per_vox as usize;
+    let row = m
+        .voxels
+        .as_deref()
+        .and_then(|v| v.get(at as usize..at as usize + n));
+    let row = row.ok_or(())?;
+    Ok(match m.kind {
+        types::UCHAR => hits(row, thresh, |[b]: [u8; 1]| f32::from(b)),
+        types::SHORT => hits(row, thresh, |b| f32::from(i16::from_le_bytes(b))),
+        types::USHRT => hits(row, thresh, |b| f32::from(u16::from_le_bytes(b))),
+        types::INT => hits(row, thresh, |b| i32::from_le_bytes(b) as f32),
+        types::FLOAT => hits(row, thresh, f32::from_le_bytes),
+        _ => return Err(()),
+    })
 }
 
 /// `%g` of a `double`.
@@ -58,18 +112,43 @@ impl Process {
         let mut sum = [0f64; 3];
         let mut lo = [1_000_000i32; 3];
         let mut hi = [0i32; 3];
-        for c in 0..w {
+        // rows in memory order: the sums are of whole numbers, exact in any order
+        let mut by_voxel = w <= 0;
+        'rows: for s in 0..d {
             for r in 0..h {
-                for s in 0..d {
-                    let v = f64::from(self.vf(mask, (c, r, s), 0)?);
-                    if v < thresh {
-                        continue;
-                    }
-                    n += 1;
-                    for (k, x) in [c, r, s].into_iter().enumerate() {
-                        sum[k] = sse::add64(sum[k], f64::from(x));
-                        lo[k] = lo[k].min(x);
-                        hi[k] = hi[k].max(x);
+                let Ok(hits) = row_hits(mask, r, s, thresh) else {
+                    by_voxel = true;
+                    break 'rows;
+                };
+                let Some(x) = hits else {
+                    continue;
+                };
+                n += x.count;
+                let whole = [x.sum, x.count * i64::from(r), x.count * i64::from(s)];
+                for (k, (first, last)) in
+                    [(x.first, x.last), (r, r), (s, s)].into_iter().enumerate()
+                {
+                    sum[k] += whole[k] as f64;
+                    lo[k] = lo[k].min(first);
+                    hi[k] = hi[k].max(last);
+                }
+            }
+        }
+        if by_voxel {
+            // the other types, and a volume without voxels, by the rules of one voxel
+            (n, sum, lo, hi) = (0, [0.0; 3], [1_000_000; 3], [0; 3]);
+            for c in 0..w {
+                for r in 0..h {
+                    for s in 0..d {
+                        if f64::from(self.vf(mask, (c, r, s), 0)?) < thresh {
+                            continue;
+                        }
+                        n += 1;
+                        for (k, x) in [c, r, s].into_iter().enumerate() {
+                            sum[k] = sse::add64(sum[k], f64::from(x));
+                            lo[k] = lo[k].min(x);
+                            hi[k] = hi[k].max(x);
+                        }
                     }
                 }
             }

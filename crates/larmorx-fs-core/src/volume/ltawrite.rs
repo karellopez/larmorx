@@ -34,7 +34,7 @@ pub struct FileOutputs {
 
 impl TransformOutputs for FileOutputs {
     fn create(&mut self, name: &[u8]) -> Result<(), i32> {
-        let f = std::fs::File::create(path_of(name)).map_err(|e| e.raw_os_error().unwrap_or(5))?;
+        let f = std::fs::File::create(path_of(name)).map_err(|e| crate::io::errno_of(&e))?;
         self.file = Some(f);
         Ok(())
     }

@@ -43,7 +43,7 @@ impl Process {
         full
     }
 
-    fn note_long(&mut self, name: &[u8]) {
+    pub(super) fn note_long(&mut self, name: &[u8]) {
         if name.len() >= NAME_BUFFER {
             self.note(
                 &FS_249,
@@ -240,8 +240,9 @@ impl Process {
         } else {
             "NaN"
         };
+        self.errno = 0;
         self.error_printf(
-            codes::BAD_FILE,
+            codes::BAD_PARM,
             format!("nan_inf_check(): {what} at voxel {x}, {y}, {z}, {f}").as_bytes(),
         );
         false
@@ -250,10 +251,27 @@ impl Process {
     /// `mri_read(name, type, volume, start_frame, end_frame)` (§41, §42), the frames given by the
     /// name: the volume (its header only without `volume`), or none after its error.
     pub fn mri_read(&mut self, name: &[u8], kind: i32, volume: bool) -> Result<Option<Mri>, Stop> {
+        self.read_frames(name, kind, volume, -1)
+    }
+
+    /// [`Process::mri_read`], or its frame `frame` when that is not -1 and the name gives none.
+    pub(super) fn read_frames(
+        &mut self,
+        name: &[u8],
+        kind: i32,
+        volume: bool,
+        frame: i32,
+    ) -> Result<Option<Mri>, Stop> {
         let name = cstr(name);
-        let Some(a) = self.asked(name, kind) else {
+        let Some(mut a) = self.asked(name, kind) else {
             return Ok(None);
         };
+        if a.frames.is_none() {
+            let Some(frames) = self.frame_asked(frame) else {
+                return Ok(None);
+            };
+            a.frames = frames;
+        }
         let Some(mut m) = self.read_format(&a, volume)? else {
             return Ok(None);
         };
@@ -264,6 +282,7 @@ impl Process {
         };
         for (word, f) in [("start", first), ("end", last)] {
             if f >= m.nframes {
+                self.errno = 0;
                 self.error_printf(
                     codes::BAD_PARM,
                     format!(
@@ -319,7 +338,9 @@ impl Process {
         Ok(self.nan_inf_check(&m).then_some(out))
     }
 
-    /// `MRIreadHeader(name, type)` (§42).
+    /// `MRIreadHeader(name, type)` (§42). By default an `.mgz`'s scan parameters and tags are taken from its
+    /// compressed end where that gives them, so its voxels are neither decoded nor their checksum checked (with
+    /// `reproduce` they are, as in FreeSurfer).
     pub fn mri_read_header(&mut self, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
         let name = cstr(name);
         let mut kind = kind;

@@ -416,7 +416,8 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: first run), ``mris_remesh`` from relay 71 of track C (its probe's first runs, keyed without it,
 #: run again under the new keys), ``mris_fix_topology`` from relay 72 of track C (no cached run yet:
 #: its probe runs FreeSurfer's functions directly), ``mris_topo_fixer`` from relay 74 of track D (its
-#: probe's first runs, keyed without it, run again under the new keys).
+#: probe's first runs, keyed without it, run again under the new keys), ``mris_register`` from relay
+#: 78 of track C (likewise).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -458,6 +459,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_extract_main_component",
     "mris_fix_topology",
     "mris_inflate",
+    "mris_register",
     "mris_remesh",
     "mris_remove_intersection",
     "mris_smooth",

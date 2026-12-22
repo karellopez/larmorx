@@ -166,7 +166,9 @@ fn floats_at(b: &[u8], at: i64, into: &mut [f32], out: &mut bool) {
 
 /// C's `(int) x` of a float: truncated; `None` beyond the int range or for a NaN.
 fn to_int(x: f32) -> Option<i32> {
-    (x >= -2_147_483_648.0 && x < 2_147_483_648.0).then_some(x as i32)
+    (-2_147_483_648.0..2_147_483_648.0)
+        .contains(&x)
+        .then_some(x as i32)
 }
 
 /// The output places each input place along an axis fills: from the first to the second, excluded.

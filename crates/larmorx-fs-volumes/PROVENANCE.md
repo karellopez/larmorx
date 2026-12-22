@@ -31,5 +31,14 @@ folders. The inputs were:
 | `MRIread` with its removal of the voxels that are not finite, the conformed grid (`input.rs`) | `specs/freesurfer-io.md` §134, §136 | 5 |
 | the names of FreeSurfer's structure labels (`labels.rs`, `label_names.txt`) | the official `mri_info`'s reports of volumes whose frames hold the labels -200 to 20,000 | 5 |
 
+| `lta_convert` (`lta_convert/`; its help as the program prints it) | `specs/lta_convert.md` | 6 |
+| `mri_add_xform_to_header` (`mri_add_xform_to_header.rs`; its help) | `specs/mri_add_xform_to_header.md` | 6 |
+| `mri_make_uchar` (`mri_make_uchar.rs`) | `specs/mri_make_uchar.md` | 6 |
+| `mri_mask` (`mri_mask/`; its help) | `specs/mri_mask.md` | 6 |
+| C++'s reading of numbers and words (`cxx.rs`) | `specs/lta_convert.md` §7 | 6 |
+| a transform file read as the kind a program names, a call's text kept apart (`transform.rs`) | `specs/freesurfer-volume.md` §21, `specs/lta_convert.md` §2 | 6 |
+| the voxels of a volume many at a time (`voxels.rs`) | `specs/freesurfer-mri.md` §5 | 5, 6 |
+| the conformed sizes (`input.rs`) | `specs/freesurfer-io.md` §136 | 6 |
+
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the
 Python functions (`python/larmorx/freesurfer/`) are larmorx's own code, by the same implementers.

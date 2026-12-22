@@ -334,3 +334,9 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
   `FREESURFER_intersectDefectEdges_stats` (genetic and greedy), `_old`, `_old` with `_new`: the same.
 - `-ga -variable 1` on four recorded steps (`greedy.py --ga --args "-variable 1"`): the official build crashes on all
   four (FS-1574, FS-1575); the port's `reproduce` gives the same statuses and streams.
+- The validation record (`docs/validation/freesurfer-mris-fix-topology.{json,md}`, from clean fb3c117b, the program as
+  in batch 166): the 36 recorded steps replayed again on the merged build (batch 165's read): 36 reproduced, messages
+  36 of 36, the default mode 24 of 36 the same surface; memory 430.1 / 428.5 MiB against FreeSurfer's 697.4; speed
+  (recon-all's rh call on ds000005 classic, alternating, 3 rounds, medians, under load 15 to 20 beside four other
+  agents' relays and the clean room's `mri_ca_register` speed run): FreeSurfer 127.7 / 71.9 / 66.4 s, the port 64.7 /
+  56.5 / 51.6 s at 1 / 4 / 8 threads.

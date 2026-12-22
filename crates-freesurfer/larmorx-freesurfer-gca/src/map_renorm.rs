@@ -68,9 +68,8 @@ use larmorx_freesurfer_volume::sample::sample_volume_frame;
 use crate::edit::gca_label_mode;
 use crate::gca::{Gca, gca_node_to_prior, get_prior};
 use crate::gcam::cma_label_to_name;
-use crate::samples::{
-    gca_prior_to_source_voxel, get_node_prior, prior_to_source_matrix, prior_to_template_matrix,
-};
+use crate::p2s::PriorToSource;
+use crate::samples::{get_node_prior, prior_to_source_matrix, prior_to_template_matrix};
 use crate::transform::Transform;
 
 /// A crash's status (SIGSEGV).
@@ -190,7 +189,7 @@ fn sort_ranks(r: &mut [Rank]) {
 }
 
 /// `GCAmapRenormalize(gca, mri, transform)` (see the module) with the transform's prior-to-source
-/// rows (`rows`); `dir`: the folder the diagnostic label's plots go to (`-V <label>`: `h.plt` and
+/// map (`pts`: a voxel-to-voxel transform's rows, or a morph); `dir`: the folder the diagnostic label's plots go to (`-V <label>`: `h.plt` and
 /// `hs.plt` of that label's histogram and its smoothed copy).
 #[allow(clippy::too_many_arguments)]
 pub fn gca_map_renormalize(
@@ -200,7 +199,7 @@ pub fn gca_map_renormalize(
     dir: Option<&Path>,
     gca: &mut Gca,
     mri: &Mri,
-    rows: &[[f32; 4]; 4],
+    pts: &PriorToSource,
 ) -> Result<(), Fatal> {
     let n = MAX_CMA_LABELS as usize;
     // FreeSurfer's arrays persist across the frames; `None`: never written (FS-1353)
@@ -269,8 +268,7 @@ pub fn gca_map_renormalize(
                         if prior < PTHRESH {
                             continue;
                         }
-                        let (code, [x, y, z]) =
-                            gca_prior_to_source_voxel(g, rows, mri, [xp, yp, zp]);
+                        let (code, [x, y, z]) = pts.voxel(g, mri, [xp, yp, zp]);
                         if code != NO_ERROR {
                             continue;
                         }

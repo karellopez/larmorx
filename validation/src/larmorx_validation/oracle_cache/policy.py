@@ -439,6 +439,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_binarize",
     "mri_brainvol_stats",
     "mri_ca_normalize",
+    "mri_ca_label",
     "mri_ca_register",
     "mri_cc",
     "mri_concat",

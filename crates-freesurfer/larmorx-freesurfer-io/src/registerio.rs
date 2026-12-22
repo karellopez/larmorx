@@ -561,7 +561,7 @@ pub fn regio_write_mincxfm(
     w.extend_from_slice(
         format!(
             "% {}\n",
-            larmorx_freesurfer_core::timer::current_date_time(env, true)
+            larmorx_freesurfer_core::timer::current_date_time(g, env, true)
         )
         .as_bytes(),
     );

@@ -1645,7 +1645,7 @@ fn header(g: &mut Globals, r: &mut Run, fp: &mut Vec<u8>, h: &Header) {
     }
     let stamp = |g: &mut Globals, r: &mut Run, name: &str| -> String {
         let _ = g;
-        ver_file_time_stamp(&r.env, r.dir, r.out, name).unwrap_or_else(|| "(null)".to_owned())
+        ver_file_time_stamp(g, &r.env, r.dir, r.out, name).unwrap_or_else(|| "(null)".to_owned())
     };
     if let Some(sv) = &o.seg_vol_file {
         let _ = writeln!(fp, "# SegVolFile {sv} ");

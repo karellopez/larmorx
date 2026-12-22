@@ -362,8 +362,9 @@ fn table_head(
         mris.fname.clone()
     };
     let stamp =
-        ver_file_time_stamp(r.env, dir, r.out, &stamped).unwrap_or_else(|| "(null)".to_owned());
+        ver_file_time_stamp(g, r.env, dir, r.out, &stamped).unwrap_or_else(|| "(null)".to_owned());
     let user = ver_user(g, r.env);
+    let created = ver_cur_time_stamp(g, r.env);
     let text = format!(
         "# Table of FreeSurfer cortical parcellation anatomical statistics \n\
          # \n\
@@ -383,7 +384,7 @@ fn table_head(
          # hemi {}\n\
          # AnnotationFile {}\n\
          # AnnotationFileTimeStamp {stamp}\n",
-        ver_cur_time_stamp(),
+        created,
         g.progname,
         user,
         s.sdir,

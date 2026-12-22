@@ -178,3 +178,9 @@ the label intensities files and the morphs compared.
   volumes' FNV-1a 64 printed; `check.py --set mlvs` runs 21 label / border pairs (`--small`: identical in
   both modes). `time_bigvent.sh` at 1, 4 and 8 threads after the relay's speed work: the port faster at
   every count (the findings, "Speed of -bigventricles (relay 76)").
+- 2026-12-22 (relay 79): `program.py`'s verdicts in one function (`classify`); the cases whose
+  official outcome depends on memory (`MEMORY_IF_CRASH`, FS-1420) count an official hang as "memory"
+  like an abort or a crash, and their official runs stop after 10 minutes (`HANG_LIMIT`; FreeSurfer's
+  runs of them that end take seconds; one hung four hours in the orchestrator's check of relay 78).
+  A hang is never cached (the cache keeps no timed-out run). Its test:
+  `python -P -m pytest -q -p no:cacheprovider validation/probes/fs-careg/test_program.py`.

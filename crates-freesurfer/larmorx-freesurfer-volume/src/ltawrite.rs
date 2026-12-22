@@ -293,7 +293,7 @@ pub fn lta_write_ex(
     s.extend_from_slice(b"\n# created by ");
     s.extend_from_slice(&user);
     s.extend_from_slice(b" on ");
-    s.extend_from_slice(current_date_time(env, true).as_bytes());
+    s.extend_from_slice(current_date_time(g, env, true).as_bytes());
     s.extend_from_slice(b"\n\n");
     let _ = fp.write_all(&s);
     lta_print(g, err, &mut fp, lta)?;

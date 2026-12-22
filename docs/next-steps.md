@@ -304,7 +304,8 @@ reset on, **one agent at a time**, to save usage:
   `mri_brainvol_stats` and `mri_relabel_hypointensities` complete (track F), `mris_register`'s recorded call and most of its
   options (track C); wave 3.6: `mri_watershed` complete (track G: the six heads the same with `reproduce`, about half of
   FreeSurfer's time) with `talairach_afd`, `mri_matrix_multiply`, `fs_temp_dir`, `avi2talxfm` and
-  `extract_talairach_avi_QA.awk`; the clean rooms: `mri_ca_register`'s search stops at the first rise (trial r37 passes),
+  `extract_talairach_avi_QA.awk`, and `mri_ca_label`'s recorded call and most of its
+  options (track A: the six heads the same in both modes; 105 s against 1,558 at one thread); the clean rooms: `mri_ca_register`'s search stops at the first rise (trial r37 passes),
   the library's fs.io parts 7 to 15 (MGH and MGZ written, NIfTI read and written, labels), `fs_temp_file`, `getfullpath` and
   `mri_info`. The speeds are first estimates beside other jobs. **Next:** A the rest of `mri_ca_label`'s options; C
   `mris_register`'s rest; D `mris_place_surface`; F `mris_label2annot`, `mri_surf2volseg`, `mri_cor2label`, `mris_convert`; G

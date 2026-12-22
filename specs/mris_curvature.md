@@ -110,11 +110,12 @@ Last, prints `mris_curvature done.`; status 0.
 
 ## 6. `-param <file>`
 
-FreeSurfer reads the spherical parameterization (`MRISPread`), takes its curvature frame onto the surface (or
-normalized with `-nparam`), normalizes with `-n`, writes `<path>/<name><suffix>.param` (reporting `writing
-parameterized curvature to <file>...` and `done.`) and ends with `mris_curvature done.`. Not ported yet: the port
-reports `mris_curvature: -param <file>: reading a parameterization (MRISPread) is not ported yet` and ends with status
-1 (the reader comes with `mrisp_paint`, queue item 3.5-16).
+The map on the sphere in `<file>` is read (`specs/mrisp_paint.md` §3: a TIFF's pages or a volume's slices as frames; the name is
+used whole; `#<n>` in it makes page `n` of a TIFF the map's first frame) and sampled at the surface's vertices (§3 there): its frame 0, or with
+`-nparam`'s `#<n>` the frame `n`, normalized by the root of the next frame's sample when `-nparam` was given; then normalized
+with `-n` (or `-median`), not averaged. Reports `writing parameterized curvature to <path>/<name><suffix>.param...`, writes it
+(FS-1607), reports `done.`; prints `mris_curvature done.`; no other output is written. A file that cannot be read: FS-1622. The
+map's own refusals: FS-1614 to FS-1616.
 
 ## 7. The `-curvs` family
 
@@ -142,6 +143,8 @@ Status 0. A name of 2,000 bytes or more: FS-1610.
   reports it, status 1.
 - FS-1609: `-curvs`'s size that does not read: FreeSurfer uses memory contents; larmorx reports `mris_curvature:
   <opt>: the neighbourhood size <s> is not a number`, status 1; `reproduce` uses 0, noted.
+- FS-1622: `-param` with a file that cannot be read: FreeSurfer crashes (status 139) after the reader's messages; larmorx
+  reports `mris_curvature: could not read the parameterization <file>`, status 1; `reproduce` the crash.
 - FS-1610: a `-curvs` output name of 2,000 bytes or more: FreeSurfer aborts (status 134); larmorx uses it whole;
   `reproduce` the abort.
 - The library's: FS-04 (unseeded draws: the clock in FreeSurfer, -1 by default in larmorx), FS-221 and FS-249 (long
@@ -167,11 +170,12 @@ recon-all's calls recorded at 4 threads equal the replica's at one)**, and neith
   top cap; recon-all's two calls; `-diff -ratio -contrast -neg -max -min -suffix .s`; `-defect -a 2 -N -median -max
   -MIN`; `-stretch -w` (with `lh.smoothwm` beside); `-mgz -w -thresh 0.9`; `--mgh -w -n -thresh 0`; `-nbrs 3`; `-vnum 4
   6 -seed -7`; `-distance 2.5` (with `lh.sphere` beside); `-p -w -neg` on the patch (with `lh.orig`); `-curvs`, `-k`,
-  `-k1K2` (with an extra argument), `-H` of a missing surface; `-nparam lh.ball#2 -w`; the help forms (no argument,
+  `-k1K2` (with an extra argument), `-H` of a missing surface; `-nparam lh.ball#2 -w`; `-param` on 8 by 16 maps (a TIFF of four
+  float pages, from its page 2 too; an MGH volume normalized with `-nparam -n#4`; a missing file; no value); the help forms (no argument,
   `-?`, `-u`, `--help`, `-help`, `--usage`); `--version` alone and before a surface; `---version`; `-x`; `-`; a
   missing surface; `-w` alone; `-suffix` alone; extra arguments; `-a` after the surface (ignored), `-a`, `-distances
   3` and `-curvs lh.ball` without their values (FS-1608: crashes). Compare the exit status, both streams and each
-  output's bytes. **(observed: 35 of 35 identical for the replica with `reproduce`)**. Unseeded sampled distances are
+  output's bytes. **(observed: 41 of 41 identical for the replica with `reproduce`)**. Unseeded sampled distances are
   not comparable (FS-04: FreeSurfer's clock).
 - Linux-only cases: a suffix through a file (FS-1607, with `-diff` and with `-w`), `-H` names of 1,023 and 2,000 bytes
   made of `./` (FS-1610 at 2,000); FreeSurfer's text for a name without a dot (FS-1605) and a patch name `.patch`

@@ -12,8 +12,8 @@
 //! anything else `unknown option <arg>` on standard error, status 1); no argument left: the help,
 //! status 1. The surface (or with `-p` the hemisphere's `orig` and the patch) read, the
 //! neighbourhood set (`-nbrs`, 2 by default), `-distances`' sampled neighbourhoods, `-distance`'s
-//! neighbours within a distance on the sphere; `-param` (a parameterization: not ported yet); the
-//! second fundamental form (thresholded with `-thresh`), the integrated curvature's line, the
+//! neighbours within a distance on the sphere; with `-param` a map on the sphere sampled at the
+//! vertices and written ([`paint`]) and nothing else; otherwise the second fundamental form (thresholded with `-thresh`), the integrated curvature's line, the
 //! curvature indices and the variation; then each output asked for (`-diff`, `-ratio`,
 //! `-contrast`, `-neg`, `-max`, `-min`, `-stretch`, `-w`: the Gaussian and mean curvatures),
 //! averaged (`-a`), normalized (`-n`, `-median`) and written beside the input (`<path>/<name>
@@ -29,11 +29,12 @@
 //! vertices), FS-1605 (the hemisphere message's name), FS-1606 (a patch name whose first dot is
 //! one of its first two characters), FS-1607 (an output not written: status 0), FS-1608 (an
 //! option without its value), FS-1609 (`-curvs` with a neighbourhood size that does not read),
-//! FS-1610 (`-curvs` with an output name of 2,000 bytes or more).
+//! FS-1610 (`-curvs` with an output name of 2,000 bytes or more), FS-1622 (`-param` with a file
+//! that cannot be read); the map's own FS-1614 to FS-1616 (`larmorx_freesurfer_surf::mrisp`).
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1605, FS_1606, FS_1607, FS_1608, FS_1609, FS_1610};
+use larmorx_core::defects::{FS_1605, FS_1606, FS_1607, FS_1608, FS_1609, FS_1610, FS_1622};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, strtol10};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
@@ -56,6 +57,9 @@ use larmorx_freesurfer_surf::metric::{
 };
 use larmorx_freesurfer_surf::mp::{compute_metric_properties, scale_brain};
 use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::mrisp::{
+    from_parameterization, mrisp_read, normalize_from_parameterization,
+};
 use larmorx_freesurfer_surf::nbhd::set_neighborhood_size_and_dist;
 use larmorx_freesurfer_surf::patchread::read_patch;
 use larmorx_freesurfer_surf::positions::{restore_vertex_positions, save_vertex_positions};
@@ -77,6 +81,7 @@ use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES};
 use larmorx_freesurfer_surf::vpos::{read_canonical_coordinates, read_original_properties};
 
 use super::neighbors::compute_neighbors;
+use crate::stdout::Stdout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_curvature";
@@ -92,12 +97,10 @@ const TMPSTR_ROOM: usize = 2000;
 const SEGFAULT: i32 = 139;
 /// The status of a process ended by `SIGABRT`, as a shell reports it.
 const ABORT: i32 = 134;
-/// glibc's buffer of a standard output that is a pipe or a file: what a crash loses.
-const STDOUT_BUFFER: usize = 4096;
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Vec<u8>,
+    pub out: &'a mut Stdout,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -114,7 +117,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
-    let mut cout: Vec<u8> = Vec::new();
+    let mut cout = Stdout::default();
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
         let mut r = Run {
@@ -133,12 +136,12 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             r.lost || i32::from(status) == SEGFAULT || i32::from(status) == ABORT,
         )
     };
-    let keep = if lost && g.notices.reproduce() {
-        cout.len() / STDOUT_BUFFER * STDOUT_BUFFER
+    let text = if lost && g.notices.reproduce() {
+        cout.before_a_crash()
     } else {
-        cout.len()
+        cout.whole()
     };
-    let _ = out.write_all(&cout[..keep]);
+    let _ = out.write_all(text);
     let _ = out.flush();
     g.notices.print(err);
     status
@@ -153,6 +156,9 @@ struct Options {
     cthresh: f64,
     navgs: i32,
     param_file: Option<String>,
+    /// `-nparam`: the frame after its argument's `#`, and that the map is normalized.
+    param_no: i32,
+    normalize_param: bool,
     normalize: bool,
     diff_flag: bool,
     max_flag: bool,
@@ -178,6 +184,8 @@ impl Default for Options {
             cthresh: -1.0,
             navgs: 0,
             param_file: None,
+            param_no: 0,
+            normalize_param: false,
             normalize: false,
             diff_flag: false,
             max_flag: false,
@@ -355,16 +363,18 @@ fn get_option(
         return Err(curvs(g, r, &option, rest));
     }
     if is(g, "nparam") {
-        // `strchr(argv[2], '#')`: the number after `#` (`atoi`), the argument cut there; the
-        // argument is not taken (`nargs` stays 0); `normalize_param` is set but never used
-        // without `-param`'s file, which never reads it here (`-param` is not ported yet)
+        // `strchr(argv[2], '#')`: the frame after `#` (`atoi`; 0 without one), the argument cut
+        // there; the argument is not taken (`nargs` stays 0: rule C)
         let Some(a) = arg(rest, 2) else {
             return Err(missing(g, r, &rest[0].clone(), "a value"));
         };
+        o.param_no = 0;
         if let Some(p) = a.find('#') {
+            o.param_no = atoi(&a.as_bytes()[p + 1..]);
             let cut = a[..p].to_owned();
             rest[1] = cut;
         }
+        o.normalize_param = true;
         return Ok(0);
     }
     if is(g, "-version") {
@@ -567,6 +577,8 @@ fn write_kind(
 /// <line>` on standard error (FreeSurfer's behaviour, kept).
 fn strlen_name(r: &mut Run, name: String, line: u32) -> String {
     if name.len() >= STRLEN {
+        // (`std::cerr`: the standard output flushed first)
+        let _ = r.out.flush();
         let _ = writeln!(r.err, "main: Truncation on line {line}");
         let mut cut = STRLEN - 1;
         while !name.is_char_boundary(cut) {
@@ -694,6 +706,61 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     Ok(())
 }
 
+/// `-param <file>`: the map read (`MRISPread`), its frame sampled at the vertices (with
+/// `-nparam` over the root of the next frame's sample), normalized with `-n`, written as
+/// `<path>/<name><suffix>.param`. FS-1622: a file that cannot be read crashes FreeSurfer.
+#[allow(clippy::too_many_arguments)]
+fn paint(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    env: &Environment,
+    mris: &mut Mris,
+    param: &str,
+    out: &str,
+) -> Result<(), Fatal> {
+    let dir = r.dir;
+    let mut io = Io {
+        out: &mut *r.out,
+        err: &mut *r.err,
+        env,
+    };
+    let Some(mrisp) = mrisp_read(g, &mut io, dir, param)? else {
+        g.notices.add(
+            &FS_1622,
+            format!("{NAME}: -param {param} could not be read: FreeSurfer goes on without it and crashes (status 139)"),
+        );
+        if g.notices.reproduce() {
+            // the reader's messages (`std::cerr`) flush the standard output
+            let _ = io.out.flush();
+            return Err(Fatal::Exit(SEGFAULT));
+        }
+        let _ = writeln!(
+            io.err,
+            "{NAME}: could not read the parameterization {param}"
+        );
+        return Err(Fatal::Exit(1));
+    };
+    if o.normalize_param {
+        normalize_from_parameterization(g, &mut io, &mrisp, mris, o.param_no)?;
+    } else {
+        from_parameterization(g, &mut io, &mrisp, mris, o.param_no)?;
+    }
+    if o.normalize {
+        normalize_curvature(&mut io, mris, o.which_norm);
+    }
+    let fname = strlen_name(r, out.to_owned(), 197);
+    let _ = writeln!(r.err, "writing parameterized curvature to {fname}...");
+    let mut io = Io {
+        out: &mut *r.out,
+        err: &mut *r.err,
+        env,
+    };
+    write_curv(g, &mut io, dir, mris, &fname, None)?;
+    let _ = writeln!(io.err, "done.");
+    Ok(())
+}
+
 /// `main` from the neighbourhood on.
 #[allow(clippy::too_many_arguments)]
 fn body(
@@ -740,13 +807,15 @@ fn body(
         }
     }
     if let Some(param) = o.param_file.as_deref() {
-        // `MRISPread(param_file)` and the parameterization: the spherical parameterization's
-        // reader is not ported yet (`utils/mrisp.cpp`, with mrisp_paint's item 3.5-16)
-        let _ = writeln!(
-            r.err,
-            "{NAME}: -param {param}: reading a parameterization (MRISPread) is not ported yet"
+        return paint(
+            g,
+            r,
+            o,
+            env,
+            mris,
+            param,
+            &format!("{path}/{name}{suffix}.param"),
         );
-        return Err(Fatal::Exit(1));
     }
     let mut io = Io {
         out: &mut *r.out,

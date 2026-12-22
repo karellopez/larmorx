@@ -15,10 +15,10 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 
 /// Recorded 2026-12-22 by `prog.py --golden` from the official program on Linux x64 (the port's
-/// `reproduce` gave the same): 35 cases.
-const OFFICIAL_SHA256: &str = "7fb1f488b8502a25a727682a57319c7ca13870ae8a71213e0464d81c5a0bad24";
-/// The port's default on Linux x64: the 35 cases and the 4 of `fix_cases`.
-const FIX_SHA256: &str = "8e15293c059cb0d6731d7ca8ad6f35eb640a168b7f7a7048eefd47afa8e99107";
+/// `reproduce` gave the same): 41 cases.
+const OFFICIAL_SHA256: &str = "68e6ca61bc7afa1e7acaa3e9234519c937822029720ff11ed0184cf46edd02cf";
+/// The port's default on Linux x64: the 41 cases and the 4 of `fix_cases`.
+const FIX_SHA256: &str = "7e5a5531f3cacc41f2b48b9988a4b0bb8c6569cd61b50cc02ebfade9a15768b1";
 
 fn reproduce_digest() -> String {
     let dir = tempfile::tempdir().expect("a folder");

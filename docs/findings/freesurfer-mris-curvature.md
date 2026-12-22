@@ -44,23 +44,28 @@ replica is `crates-freesurfer/larmorx-freesurfer-cortex/src/mris_curvature/` on 
 
 ## 3. `-param`
 
-`MRISPread`, `MRISfromParameterization` and `MRISnormalizeFromParameterization` (`utils/mrisp.cpp`) are not ported
-yet; `mrisp_paint` (queue item 3.5-16) brings `MRISPread`. Until then the port stops with a message (status 1).
+`MRISPread`, `MRISfromParameterization` and `MRISnormalizeFromParameterization` are fs.surf's `mrisp.rs` (with `mrisp_paint`,
+queue item 3.5-16; `docs/findings/freesurfer-mrisp-paint.md`). `-param`'s file name goes whole to `MRISPread`: `ImageRead`
+reads a `#<n>` as the first page wanted. **FS-1622**: its `NULL` answer is used.
 
 ## 4. Speed (relay 1)
 
-Recon-all's second call is dominated by `MRISsampleAtEachDistance` (fs.surf's `sampdist.rs`, track D's): the stage
-example `crates-freesurfer/larmorx-freesurfer-cortex/examples/fs_curvature_stages.rs` gives 45 of 48 s there on
-ds000005's `lh.inflated` at one thread (machine load about 110 from the other agents). A stack sampler (gdb; `perf`
-is not allowed to this account) puts about two thirds of the samples in the random draws' angle test
-(`vector3_angle` with its Matrix reads and the correctly rounded `acos`). Back to back on the same file and load:
-FreeSurfer 42.0 s, the port 48.5 s (one thread). FreeSurfer does not thread this step. The proposal (a bit-exact
-shortcut of the angle test) is in track D's NOTES; the file is track D's.
+Recon-all's second call is dominated by `MRISsampleAtEachDistance` (fs.surf's `sampdist.rs`): the stage example
+`crates-freesurfer/larmorx-freesurfer-cortex/examples/fs_curvature_stages.rs` gave 45 of 48 s there on ds000005's
+`lh.inflated` at one thread, FreeSurfer 42.0 s for the whole call (machine load about 110). A stack sampler (gdb; `perf` is not
+allowed to this account) put about two thirds of the samples in the random draws' angle test: `Vector3Angle` with its Matrix
+reads and the correctly rounded `acos`. The test only asks whether the angle is below the smallest one allowed; the arccosine
+falls at least as fast as its argument rises, so a cosine more than 1e-5 above or below the smallest angle's cosine decides it
+(`MinAngle`), and the arccosine is taken only in between. Same answers: two unit tests against
+`Vector3Angle` (angles from the smallest one itself to 2e-5 away, the clamps at 1 and -1, short, infinite and NaN vectors),
+1,008 random samplings against the official build (`validation/probes/fs-curvature/sampling.py`: 1,006 the same, 2 of a defect
+whose cases are not compared), the 72 recorded steps in both modes, the golden cases of `mris_sphere`, `mris_inflate` and this
+program. FreeSurfer does not thread this step. The timings: `docs/validation/freesurfer-mris-curvature.md`.
 
 ## 5. Validation (relay 1, 2026-12-22)
 
 - Replays: the 72 recorded calls (18 runs, both hemispheres, both calls) REPRODUCED in `reproduce`.
-- Golden: 35 cases identical to the official program with `reproduce` (`prog.py --golden --compare`); the default adds
+- Golden: 41 cases identical to the official program with `reproduce` (`prog.py --golden --compare`); the default adds
   four cases (FS-1605, FS-1606, FS-1609, and the sampled distances without a seed, FS-04).
 - Extra (Linux): a suffix through a file with `-diff` (FS-1607) and `-w`; `-H` names of 1,023 and 2,000 bytes
   (FS-1610).

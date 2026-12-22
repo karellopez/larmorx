@@ -6,8 +6,9 @@
 //! a rounder copy with each corner moved to the ball's sphere in quarter steps, `sqrt` being
 //! correctly rounded everywhere; a patch of the ball without its top cap): the same bytes on every
 //! platform. The program run on them (recon-all's two calls, every output kind, the averaging and
-//! normalizations, `-distances`, `-distance`, `-nbrs`, `-p`, `-mgz`, `-suffix`, the `-curvs`
-//! family, the help, the failures), and each output's digest. Shared by the test
+//! normalizations, `-distances`, `-distance`, `-nbrs`, `-p`, `-mgz`, `-suffix`, `-param` on the
+//! maps of `tests/shared/maps.rs`, the `-curvs` family, the help, the failures), and each output's
+//! digest. Shared by the test
 //! `mris_curvature_golden` and the example `fs_curvature_golden`, with which
 //! `validation/probes/fs-curvature/prog.py --golden` runs the official program on the same
 //! inputs.
@@ -19,6 +20,9 @@ use std::path::Path;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use sha2::{Digest, Sha256};
+
+#[path = "../shared/maps.rs"]
+mod maps;
 
 /// The environment of every run (the probe gives the official program the same values): one
 /// thread.
@@ -159,6 +163,21 @@ pub fn cases() -> Vec<Case> {
         c(&["-a"], &[]),
         c(&["-distances", "3"], &[]),
         c(&["-curvs", "lh.ball"], &[]),
+        // a map on the sphere (-param; -nparam's argument stays an argument: here an option)
+        c(&["-param", "map.tif", "lh.round"], &["lh.round.param"]),
+        c(
+            &[
+                "-nparam", "-n#4", "-param", "map.mgh", "-suffix", ".m", "lh.ball",
+            ],
+            &["lh.ball.m.param"],
+        ),
+        c(
+            &["-w", "-nparam", "-w", "-param", "map.tif", "lh.round"],
+            &["lh.round.param", "lh.round.H", "lh.round.K"],
+        ),
+        c(&["-param", "map.tif#2", "lh.ball"], &["lh.ball.param"]),
+        c(&["-param", "missing.tif", "lh.round"], &["lh.round.param"]),
+        c(&["-param"], &[]),
     ]
 }
 
@@ -293,7 +312,7 @@ fn patch_file(v: &[[f32; 3]]) -> Vec<u8> {
 }
 
 /// The inputs [`write_inputs`] writes.
-pub const INPUTS: [&str; 9] = [
+pub const INPUTS: [&str; 11] = [
     "lh.ball",
     "rh.round",
     "lh.round",
@@ -303,6 +322,8 @@ pub const INPUTS: [&str; 9] = [
     "lh.cut.patch",
     "ballsurf",
     ".patch",
+    "map.tif",
+    "map.mgh",
 ];
 
 /// Writes the inputs into `dir` (the same bytes every time).
@@ -323,6 +344,8 @@ pub fn write_inputs(dir: &Path) {
     w("lh.sphere", &triangle_file(&sphere, &f));
     w("lh.cut.patch", &patch_file(&round));
     w(".patch", &patch_file(&round));
+    w("map.tif", &maps::float_tiff(4));
+    w("map.mgh", &maps::mgh(7, None));
 }
 
 /// An output's digest: its bytes, as SHA-256 hex; `absent` for a file the run did not write.
@@ -378,6 +401,10 @@ pub fn run_args(
         &String::from_utf8_lossy(&out),
         &String::from_utf8_lossy(&err),
     );
+    // (a TIFF's messages name the file with the folder the test runs in: the program, started in
+    // it, gives the name alone)
+    let folder = format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR);
+    let text = text.replace(&folder, "");
     (status, text)
 }
 

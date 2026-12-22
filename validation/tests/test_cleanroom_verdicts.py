@@ -6,6 +6,7 @@ judged against a tool's family, a tool's verdict, git's exclusion pathspecs."""
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,10 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
         ("crates/larmorx-tedana/src/curvefit.rs", ("tedana", "t2smap")),
         ("crates/larmorx-fs-core/src/swap.rs", ("FreeSurfer", "fs-core")),
         ("crates/larmorx-fs-atlas/src/lib.rs", ("FreeSurfer", "mri_ca_register")),
+        (
+            "crates/larmorx-fs-classic/src/talairach/search.rs",
+            ("FreeSurfer", "fs-talairach"),
+        ),
         ("crates-gpl/larmorx-gpl-tedana/src/decay.rs", None),
         ("crates/larmorx-core/src/math/sincos_glibc_tables.rs", ("GNU", "sincos_glibc")),
         ("crates/larmorx-core/src/math/sincosf_glibc.rs", None),  # Arm's MIT code, a replica
@@ -344,3 +349,67 @@ def test_git_exclusion_pathspecs_are_not_accesses():
     )
     shown = [rs.locate(a.path, CTX).show() for a in res.accesses]
     assert shown == ["crates"]
+
+
+def test_a_merge_counts_only_with_an_edit_of_its_own(tmp_path):
+    def git(*args, ok=True):
+        who = ["-c", "user.name=a", "-c", "user.email=a@b", "-c", "commit.gpgsign=false"]
+        p = subprocess.run(["git", *who, *args], cwd=tmp_path, capture_output=True, text=True)
+        assert p.returncode == 0 or not ok, p.stderr
+        return p.stdout.strip()
+
+    def write(path, text):
+        f = tmp_path / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+
+    def commit(message):
+        git("add", "-A")
+        git("commit", "-q", "-m", message)
+
+    core, atlas = "crates/larmorx-fs-core/src/a.rs", "crates/larmorx-fs-atlas/src/b.rs"
+    git("init", "-q", "-b", "main")
+    write(core, "".join(f"line {i}\n" for i in range(40)))
+    write(atlas, "one\n")
+    commit("base")
+    # Two clean rooms' work, in two crates and in two places of one file, joined by git alone.
+    git("checkout", "-q", "-b", "side")
+    write(atlas, "one\ntwo\n")
+    write(core, "".join(f"line {i}\n" for i in range(40)) + "the side's\n")
+    commit("side")
+    git("checkout", "-q", "main")
+    write(core, "main's\n" + "".join(f"line {i}\n" for i in range(40)))
+    commit("main")
+    git("merge", "-q", "--no-edit", "side")
+    assert vd.merge_edits(tmp_path) == []
+    joined = git("rev-parse", "HEAD")
+    subjects = {c["subject"] for c in vd.git_commits(tmp_path).values()}
+    assert subjects == {"base", "side", "main"}
+    # A conflict solved with a line of the merger's own is listed, with that line counted.
+    git("checkout", "-q", "-b", "other")
+    write(atlas, "one\nthree\n")
+    commit("other")
+    git("checkout", "-q", "main")
+    write(atlas, "one\nfour\n")
+    commit("main again")
+    git("merge", "-q", "--no-edit", "other", ok=False)
+    write(atlas, "one\nfive\n")
+    commit("merge by hand")
+    (edit,) = vd.merge_edits(tmp_path)
+    assert edit["hash"] == git("rev-parse", "HEAD")
+    assert edit["files"] == [atlas]
+    # An edit slipped into a merge without a conflict is listed too.
+    git("checkout", "-q", "-b", "third")
+    write(core, "third's\n")
+    commit("third")
+    git("checkout", "-q", "main")
+    write("README.md", "x\n")
+    commit("main, outside")
+    git("merge", "-q", "--no-commit", "--no-ff", "third")
+    write(core, "third's\nand the merger's\n")
+    commit("merge with an extra line")
+    subjects = [m["subject"] for m in vd.merge_edits(tmp_path)]
+    assert subjects == ["merge with an extra line", "merge by hand"]
+    commits = vd.git_commits(tmp_path)
+    assert joined not in commits
+    assert {"merge with an extra line", "merge by hand"} <= {c["subject"] for c in commits.values()}

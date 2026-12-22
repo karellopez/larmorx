@@ -1,0 +1,600 @@
+{
+ "name": "freesurfer-mris-fix-topology",
+ "tool": "mris_fix_topology (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "6857267c22d9",
+ "generated": "2026-12-22",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_fix_topology/: the program) on larmorx-freesurfer-defect (utils/mrisurf_defect.cpp: the defects, the corrected surface, the statistics, the genetic, random and greedy searches, -save's files, the end of MRIScorrectTopology), larmorx-freesurfer-surf and larmorx-freesurfer-deform (MRISsmoothOnSphere, mrisAddFace, MRISremoveRippedSurfaceElements, MRISremoveIntersections), the larmorx-freesurfer program; the whole program: every option (-mappings, which always crashes in FreeSurfer 8.2.0, is an error by default: FS-1579)",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_fix_topology) and its recon-all runs' recorded mris_fix_topology steps (oracles/freesurfer-8.2.0/runs/)",
+ "replay": {
+  "reproduce": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-classic-1thread",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-classic-1thread",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-classic-1thread",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-classic-1thread",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-classic-1thread",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-classic-1thread",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 36,
+   "verdicts": {
+    "REPRODUCED": 36
+   },
+   "seconds": {
+    "recorded": 12836.7,
+    "replayed": 10474.3
+   }
+  }
+ },
+ "fix_surfaces": {
+  "steps": 36,
+  "same_as_reproduce": 24,
+  "same_faces_moved": 0,
+  "other_topology": 12
+ },
+ "messages": {
+  "steps": 36,
+  "same": 36
+ },
+ "extra_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 252,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 252,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 0,
+   "verdict": "SAME"
+  }
+ ],
+ "extra_compare_pass": true,
+ "golden_sha256": {
+  "reproduce": "8cabc48aa3771bb54b23f8291e0658e534f31b58d980cb3c4797a1ad141b0613",
+  "fix": "f754d0e3dba621be03cc31cc468b825757e1e0760fc3232c8009752fadb2ac7e",
+  "official": "8cabc48aa3771bb54b23f8291e0658e534f31b58d980cb3c4797a1ad141b0613"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 255,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "other_golden": {
+  "greedy": {
+   "official": "064e85deadcf464b7131f01e67002f2287b3a637b2c6b5a8331c9a9cb7ffd20b",
+   "cases": [
+    {
+     "case": 0,
+     "official_exit": 0,
+     "verdict": "SAME"
+    },
+    {
+     "case": 1,
+     "official_exit": 139,
+     "verdict": "SAME"
+    }
+   ],
+   "compare_pass": true
+  },
+  "save": {
+   "official": "3a9075e89a2a6789ede884f38f27e3d357359167ec78f2324fc08b5a39c9c0bf",
+   "cases": [
+    {
+     "case": 0,
+     "official_exit": 0,
+     "verdict": "SAME"
+    },
+    {
+     "case": 1,
+     "official_exit": 139,
+     "verdict": "SAME"
+    }
+   ],
+   "compare_pass": true
+  }
+ },
+ "default_search": {
+  "steps": 36,
+  "reproduce_same": 36,
+  "fix_outputs_same": 36,
+  "seconds": {
+   "steps": 0,
+   "official": 0,
+   "port": 0
+  }
+ },
+ "save_cases": [
+  {
+   "case": 0,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf -1",
+   "official_exit": 0,
+   "files": 33,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf -1 -movie",
+   "official_exit": 0,
+   "files": 45,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save nosuch -1",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf 0 -select 0",
+   "official_exit": 0,
+   "files": 32,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf 3",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf -1 -smooth 3",
+   "official_exit": 0,
+   "files": 57,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf -1 -verbose_low -movie",
+   "official_exit": 0,
+   "files": 45,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "mode": "reproduce",
+   "options": "-ga -save golden/surf -1 -movie",
+   "official_exit": 0,
+   "files": 285,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "mode": "reproduce",
+   "options": "-ga -save golden/surf -1 -eliminate 0 -verbose",
+   "official_exit": 0,
+   "files": 228,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "mode": "reproduce",
+   "options": "-noadd -save golden/surf -1",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "mode": "reproduce",
+   "options": "-noadd -random 3 -save golden/surf -1",
+   "official_exit": 0,
+   "files": 14,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "mode": "reproduce",
+   "options": "-noadd -random 3 -save golden/surf -1 -verbose_low",
+   "official_exit": 0,
+   "files": 14,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf -1 -unmri 0",
+   "official_exit": 0,
+   "files": 61,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -movie",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "mode": "fix",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf -1 -movie",
+   "official_exit": 0,
+   "files": 45,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -save golden/surf -1 -movie -smooth 3",
+   "official_exit": 0,
+   "files": 77,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -mappings 1",
+   "official_exit": 139,
+   "files": 3,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -mappings 1 -keep 1",
+   "official_exit": 139,
+   "files": 3,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "mode": "reproduce",
+   "options": "-ga -niters 3 -patches 4 -mappings 2 -verbose -save golden/surf -1",
+   "official_exit": 139,
+   "files": 32,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "mode": "reproduce",
+   "options": "-ga -mappings 1",
+   "official_exit": 139,
+   "files": 3,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "mode": "reproduce",
+   "options": "-noadd -random 3 -mappings 1",
+   "official_exit": 139,
+   "files": 3,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "mode": "reproduce",
+   "options": "-noadd -mappings 1",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "mode": "fix",
+   "options": "-noadd -mappings 1",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "mode": "reproduce",
+   "options": "flipped -ga -niters 3 -patches 4 -save golden/surf -1",
+   "official_exit": 0,
+   "files": 37,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "mode": "reproduce",
+   "options": "flipped -noadd -save golden/surf -1",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "mode": "reproduce",
+   "options": "flipped -noadd -random 3 -save nosuch 3",
+   "official_exit": 0,
+   "files": 4,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "mode": "fix",
+   "options": "flipped -noadd -random 3 -save golden/surf 3",
+   "official_exit": 0,
+   "files": 8,
+   "verdict": "SAME"
+  }
+ ],
+ "env_cases": {
+  "compared": 6,
+  "same": 6,
+  "pass": true
+ },
+ "memory": [
+  {
+   "case": "mris_fix_topology ds000005-rh",
+   "mode": "reproduce",
+   "larmorx_mib": 429.2,
+   "freesurfer_mib": 697.5
+  },
+  {
+   "case": "mris_fix_topology ds000005-rh",
+   "mode": "fix",
+   "larmorx_mib": 428.5,
+   "freesurfer_mib": 697.5
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "steps": 1,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic"
+    ],
+    "freesurfer_s": 121.41,
+    "port_s": 68.58,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      121.41,
+      121.41
+     ],
+     "port": [
+      68.58,
+      68.58
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "steps": 1,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic"
+    ],
+    "freesurfer_s": 69.04,
+    "port_s": 57.45,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      69.04,
+      69.04
+     ],
+     "port": [
+      57.45,
+      57.45
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "steps": 1,
+    "rounds": 3,
+    "runs": [
+     "ds000005-sub-01-classic"
+    ],
+    "freesurfer_s": 68.76,
+    "port_s": 60.81,
+    "port_faster_in_every_step": true,
+    "step_medians_s": {
+     "freesurfer": [
+      68.76,
+      68.76
+     ],
+     "port": [
+      60.81,
+      60.81
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "2026-12-22 14:28-14:50, nothing else of track C's: the other agents' relays (track A's and an orchestrator's check's mri_ca_register runs among them) and builds; load 20 to 27"
+ }
+}

@@ -1,0 +1,734 @@
+{
+ "missing_input": {
+  "argv": [
+   "--i",
+   "absent.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 1,
+  "seconds": 21.5,
+  "files": []
+ },
+ "no_xfm": {
+  "argv": [
+   "--i",
+   "in.mgz"
+  ],
+  "status": 1,
+  "seconds": 1.0,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "no_input": {
+  "argv": [
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 1,
+  "seconds": 1.6,
+  "files": []
+ },
+ "unknown_option": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm",
+   "--frobnicate"
+  ],
+  "status": 1,
+  "seconds": 0.6,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "version": {
+  "argv": [
+   "--version"
+  ],
+  "status": 0,
+  "seconds": 0.2,
+  "files": []
+ },
+ "not_an_image": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 1,
+  "seconds": 0.1,
+  "files": [
+   "in.mgz",
+   "transforms/talairach_avi.log"
+  ]
+ },
+ "log_option": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm",
+   "--log",
+   "my.log"
+  ],
+  "status": 0,
+  "seconds": 43.2,
+  "files": [
+   "in.mgz",
+   "my.log",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.094526,
+    0.006521,
+    -0.002784,
+    2.863556
+   ],
+   [
+    -0.047696,
+    1.017984,
+    0.452201,
+    14.215698
+   ],
+   [
+    0.004651,
+    -0.422104,
+    1.189865,
+    3.431778
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.0,
+   "disp_p95_mm": 0.0,
+   "disp_max_mm": 0.0,
+   "etiv_rel": 0.0,
+   "shift_mm": 0.0
+  }
+ },
+ "atlas_711_2B": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm",
+   "--atlas",
+   "711-2B_as_mni_average_305"
+  ],
+  "status": 0,
+  "seconds": 33.8,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2B_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.090236,
+    0.005063,
+    -0.002515,
+    2.909439
+   ],
+   [
+    -0.043656,
+    1.050414,
+    0.450666,
+    15.423912
+   ],
+   [
+    -0.002476,
+    -0.454475,
+    1.19217,
+    2.826202
+   ]
+  ]
+ },
+ "xfm_elsewhere": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "deep/er/out.xfm"
+  ],
+  "status": 0,
+  "seconds": 26.1,
+  "files": [
+   "deep/er/out.xfm",
+   "deep/er/out.xfm.lta",
+   "deep/er/talairach_avi.log",
+   "deep/er/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt",
+   "in.mgz"
+  ],
+  "xfm": [
+   [
+    1.094526,
+    0.006521,
+    -0.002784,
+    2.863556
+   ],
+   [
+    -0.047696,
+    1.017984,
+    0.452201,
+    14.215698
+   ],
+   [
+    0.004651,
+    -0.422104,
+    1.189865,
+    3.431778
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.0,
+   "disp_p95_mm": 0.0,
+   "disp_max_mm": 0.0,
+   "etiv_rel": 0.0,
+   "shift_mm": 0.0
+  }
+ },
+ "zeros": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 1,
+  "seconds": 14.0,
+  "files": [
+   "in.mgz",
+   "talsrcimg.4dfp.hdr",
+   "talsrcimg.4dfp.ifh",
+   "talsrcimg.4dfp.img",
+   "talsrcimg.4dfp.img.rec",
+   "talsrcimg.hdr",
+   "talsrcimg.img",
+   "talsrcimg.mat",
+   "talsrcimg_g11.4dfp.hdr",
+   "talsrcimg_g11.4dfp.ifh",
+   "talsrcimg_g11.4dfp.img",
+   "talsrcimg_g11.4dfp.img.rec",
+   "talsrcimg_to_711-2C_as_mni_average_305_t4",
+   "transforms/talairach_avi.log"
+  ]
+ },
+ "float32": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 27.7,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.094526,
+    0.006521,
+    -0.002784,
+    2.863556
+   ],
+   [
+    -0.047696,
+    1.017984,
+    0.452201,
+    14.215698
+   ],
+   [
+    0.004651,
+    -0.422104,
+    1.189865,
+    3.431778
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.0,
+   "disp_p95_mm": 0.0,
+   "disp_max_mm": 0.0,
+   "etiv_rel": 0.0,
+   "shift_mm": 0.0
+  }
+ },
+ "float32_scaled": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 67.7,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.094354,
+    0.006521,
+    -0.002759,
+    2.861862
+   ],
+   [
+    -0.047508,
+    1.017903,
+    0.452176,
+    14.212151
+   ],
+   [
+    0.004498,
+    -0.422124,
+    1.189852,
+    3.432114
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.009497067285992204,
+   "disp_p95_mm": 0.018215020338567745,
+   "disp_max_mm": 0.022971160168302543,
+   "etiv_rel": 0.00023752425703138513,
+   "shift_mm": 0.003945090746737679
+  }
+ },
+ "short": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 26.2,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.094526,
+    0.006521,
+    -0.002784,
+    2.863556
+   ],
+   [
+    -0.047696,
+    1.017984,
+    0.452201,
+    14.215698
+   ],
+   [
+    0.004651,
+    -0.422104,
+    1.189865,
+    3.431778
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.0,
+   "disp_p95_mm": 0.0,
+   "disp_max_mm": 0.0,
+   "etiv_rel": 0.0,
+   "shift_mm": 0.0
+  }
+ },
+ "two_frames": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 30.6,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.094526,
+    0.006521,
+    -0.002784,
+    2.863556
+   ],
+   [
+    -0.047696,
+    1.017984,
+    0.452201,
+    14.215698
+   ],
+   [
+    0.004651,
+    -0.422104,
+    1.189865,
+    3.431778
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.0,
+   "disp_p95_mm": 0.0,
+   "disp_max_mm": 0.0,
+   "etiv_rel": 0.0,
+   "shift_mm": 0.0
+  }
+ },
+ "ras_order": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 24.8,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    -1.09989,
+    0.002684,
+    -0.00852,
+    -2.188675
+   ],
+   [
+    -0.044609,
+    1.02216,
+    0.44742,
+    14.026962
+   ],
+   [
+    -0.018483,
+    -0.419447,
+    1.192587,
+    3.413864
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 61.234720371687075,
+   "disp_p95_mm": 131.07071056211066,
+   "disp_max_mm": 164.2134915251267,
+   "etiv_rel": -1.992000635016721,
+   "shift_mm": 5.055786809830197
+  }
+ },
+ "voxels_2mm": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 41.7,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.095872,
+    0.007258,
+    -0.002863,
+    2.930603
+   ],
+   [
+    -0.044834,
+    1.018747,
+    0.4511,
+    14.175865
+   ],
+   [
+    0.004326,
+    -0.421565,
+    1.190286,
+    3.437103
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.1290433721356663,
+   "disp_p95_mm": 0.22591284909088702,
+   "disp_max_mm": 0.2988730671819146,
+   "etiv_rel": -0.0016880179956321184,
+   "shift_mm": 0.07816855968354537
+  }
+ },
+ "cropped_256x256x200": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 28.1,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.096108,
+    0.006524,
+    -0.002782,
+    2.867065
+   ],
+   [
+    -0.04242,
+    1.024863,
+    0.451646,
+    14.164051
+   ],
+   [
+    0.003493,
+    -0.420891,
+    1.189349,
+    3.467789
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.3533544714711301,
+   "disp_p95_mm": 0.7591371507242065,
+   "disp_max_mm": 0.9569272000640453,
+   "etiv_rel": -0.006287042459745429,
+   "shift_mm": 0.0630596369399626
+  }
+ },
+ "shifted_30mm": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 22.6,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.094526,
+    0.006521,
+    -0.002784,
+    -29.772186
+   ],
+   [
+    -0.047696,
+    1.017984,
+    0.452201,
+    24.701218
+   ],
+   [
+    0.004651,
+    -0.422104,
+    1.189865,
+    -34.8965
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 4.8969378190387107e-05,
+   "disp_p95_mm": 4.896937819170344e-05,
+   "disp_max_mm": 4.896937819170344e-05,
+   "etiv_rel": 0.0,
+   "shift_mm": 4.8969378189526955e-05
+  }
+ },
+ "rotated_15deg": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 44.4,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    1.094526,
+    0.007019,
+    -0.001001,
+    2.863556
+   ],
+   [
+    -0.047696,
+    0.866255,
+    0.700263,
+    14.215378
+   ],
+   [
+    0.004651,
+    -0.715678,
+    1.040069,
+    3.432663
+   ]
+  ],
+  "vs_recorded": {
+   "disp_mean_mm": 0.0009032703165746246,
+   "disp_p95_mm": 0.0010962601333752273,
+   "disp_max_mm": 0.001214826541671967,
+   "etiv_rel": 8.268458887794594e-06,
+   "shift_mm": 0.0009410765112358588
+  }
+ },
+ "small_32": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 0,
+  "seconds": 24.2,
+  "files": [
+   "in.mgz",
+   "transforms/talairach.auto.xfm",
+   "transforms/talairach.auto.xfm.lta",
+   "transforms/talairach_avi.log",
+   "transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"
+  ],
+  "xfm": [
+   [
+    -0.81193,
+    0.194352,
+    0.199995,
+    0.013863
+   ],
+   [
+    -0.312178,
+    -0.001334,
+    1.044619,
+    -7.82708
+   ],
+   [
+    -0.32056,
+    -1.218495,
+    -0.581466,
+    0.731903
+   ]
+  ]
+ },
+ "i_no_value": {
+  "argv": [
+   "--i"
+  ],
+  "status": 1,
+  "seconds": 56.0,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "xfm_no_value": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm"
+  ],
+  "status": 1,
+  "seconds": 0.1,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "atlas_no_value": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--atlas"
+  ],
+  "status": 1,
+  "seconds": 0.1,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "log_no_value": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--log"
+  ],
+  "status": 1,
+  "seconds": 0.1,
+  "files": [
+   "in.mgz"
+  ]
+ },
+ "unknown_before_input": {
+  "argv": [
+   "--frobnicate",
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm"
+  ],
+  "status": 1,
+  "seconds": 0.0,
+  "files": []
+ },
+ "atlas_missing": {
+  "argv": [
+   "--i",
+   "in.mgz",
+   "--xfm",
+   "transforms/talairach.auto.xfm",
+   "--atlas",
+   "nosuch"
+  ],
+  "status": 1,
+  "seconds": 0.7,
+  "files": [
+   "in.mgz",
+   "talsrcimg.hdr",
+   "talsrcimg.img",
+   "talsrcimg.mat",
+   "transforms/talairach_avi.log"
+  ]
+ }
+}

@@ -6,6 +6,9 @@ defects, with what larmorx does about each, is the register,
 [findings/upstream-defects.md](../findings/upstream-defects.md); a report is written only where
 the defect affects that project's users and the evidence is solid enough to file.
 
+The reports are kept here, as every defect is in the register (the user, 2026-12-22: "The bug should be stored in the
+repository [docs] as we did from the [beginning]"): nothing is sent to a project unless the user asks for it.
+
 A report stays here after it is filed, with the issue's URL added, so the evidence stays with
 the project.
 

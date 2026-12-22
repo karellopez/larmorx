@@ -1,0 +1,5 @@
+talairach_avi --i in.mgz --xfm
+exit 1
+--- standard output
+ERROR: flag --xfm requires one argument
+--- standard error

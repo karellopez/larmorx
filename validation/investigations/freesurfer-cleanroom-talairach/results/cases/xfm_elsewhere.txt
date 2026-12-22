@@ -1,0 +1,8 @@
+talairach_avi --i in.mgz --xfm deep/er/out.xfm
+exit 0
+--- standard output
+mv -f <work>/cases/xfm_elsewhere/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt <work>/cases/xfm_elsewhere/deep/er/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt
+Started at Tue Dec 22 10:01:11 CET 2026
+Ended   at Tue Dec 22 10:01:37 CET 2026
+talairach_avi done
+--- standard error

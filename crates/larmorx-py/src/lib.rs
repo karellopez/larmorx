@@ -12,6 +12,7 @@ mod ants;
 mod ants_filters;
 mod confounds;
 mod defects;
+mod freesurfer;
 mod fsl;
 mod hdf5;
 mod mri;
@@ -112,6 +113,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     afni::register(m)?;
     confounds::register(m)?;
     defects::register(m)?;
+    freesurfer::register(m)?;
     fsl::register(m)?;
     hdf5::register(m)?;
     mri::register(m)?;

@@ -110,6 +110,7 @@ pub mod discrete;
 pub mod dist;
 pub mod edges;
 pub mod facenorm;
+pub mod field_code;
 pub mod formats;
 pub mod gifti;
 
@@ -127,6 +128,7 @@ pub mod mp_slow;
 pub mod mriflood;
 pub mod mris;
 pub mod mris_mp;
+pub mod mrisp;
 pub mod mrisurf;
 pub mod names;
 pub mod nbhd;

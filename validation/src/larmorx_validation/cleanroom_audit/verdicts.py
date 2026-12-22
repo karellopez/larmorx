@@ -66,6 +66,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-tedana",
     "crates/larmorx-fs-core",
     "crates/larmorx-fs-atlas",
+    "crates/larmorx-fs-classic",
     *CORE_FILES,
     *(d.rstrip("/") for d in CORE_DIRS),
 )
@@ -107,6 +108,10 @@ TOOL_NAMES = {
         "FreeSurfer",
         "mri_ca_register",
     ): "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
+    (
+        "FreeSurfer",
+        "fs-talairach",
+    ): "FreeSurfer's talairach_avi and the 4dfp programs it runs (larmorx-fs-classic)",
     ("GNU", "cbrtf_glibc"): "cbrtf with glibc 2.35's bits (larmorx-core)",
     ("GNU", "sincos_glibc"): "sin, cos, sincos with glibc 2.35's bits (larmorx-core)",
     ("GNU", "tanh_glibc"): "tanh with glibc 2.35's bits (larmorx-core, from fdlibm)",
@@ -140,6 +145,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "fs-core")
     if rel == "crates/larmorx-fs-atlas" or rel.startswith("crates/larmorx-fs-atlas/"):
         return ("FreeSurfer", "mri_ca_register")
+    if rel == "crates/larmorx-fs-classic" or rel.startswith("crates/larmorx-fs-classic/"):
+        return ("FreeSurfer", "fs-talairach")
     m = re.match(r"^crates/larmorx-(afni|mri|fsl|tedana)(?:/(.*))?$", rel)
     if not m:
         return None
@@ -248,7 +255,8 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def git_commits(repo: Path, paths=CLEANROOM_PATHS) -> dict[str, dict]:
-    """Every commit of every ref that changed one of the paths, with its files there."""
+    """Every commit of every ref that changed one of the paths, with its files there; of the
+    merges, those with an edit of their own (:func:`merge_edits`)."""
     fmt = SEP + "%H%x1f%P%x1f%aI%x1f%cI%x1f%s"
     txt = _git(repo, "log", "--all", "--format=" + fmt, "--name-status", "--", *paths)
     out: dict[str, dict] = {}
@@ -268,11 +276,14 @@ def git_commits(repo: Path, paths=CLEANROOM_PATHS) -> dict[str, dict]:
             "subject": subject,
             "files": files,
         }
-    return out
+    own = {m["hash"] for m in merge_edits(repo, paths)}
+    return {h: c for h, c in out.items() if len(c["parents"]) < 2 or h in own}
 
 
 def merge_edits(repo: Path, paths=CLEANROOM_PATHS) -> list[dict]:
-    """Merges whose result differs from every parent in the paths: the merger's own edits."""
+    """Merges with the merger's own edits in the paths: lines that are no parent's (git's
+    combined diff). A merge that only joins two branches' clean-room work differs from each
+    parent as a whole, yet holds no such line: it is not listed (the user, 2026-12-22)."""
     txt = _git(
         repo, "log", "--all", "--merges", "--cc", "--format=" + SEP + "%H %cI %s", "--", *paths
     )
@@ -287,6 +298,8 @@ def merge_edits(repo: Path, paths=CLEANROOM_PATHS) -> list[dict]:
             if re.match(r"^[ +-]{2}", x) and x[:2] in ("++", " +", "+ ")
         ]
         removed = [x for x in body.splitlines() if x[:2] in ("--", " -", "- ")]
+        if not files:
+            continue  # every hunk of every file is one parent's: nobody edited anything
         out.append(
             {
                 "hash": h,

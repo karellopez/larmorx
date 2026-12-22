@@ -2,10 +2,10 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! `MRIScorrectTopology` (`utils/mrisurf_defect.cpp` 7825-8972): the topology fixer's driver.
-//! Relay 72 of track C brought its first part (to line 8152): the defects found, segmented,
-//! merged and arbitrated, the gray/white border means, the smoothed original positions, the
-//! curvature and normal-dot distributions and the three defect files; the retessellation and what
-//! follows come in the next parts (`docs/freesurfer/queue.md` 3.4-19 to 3.4-24).
+//! [`correct_topology`] (to line 8152: the defects found, segmented, merged and arbitrated, the
+//! gray/white border means, the smoothed original positions, the curvature and normal-dot
+//! distributions and the three defect files), [`retessellate_defects`] (each defect in turn) and
+//! [`finish_correction`] (the corrected surface finished).
 
 use std::io::Write;
 use std::path::Path;
@@ -51,7 +51,7 @@ pub enum Correction {
     /// `topology_fixing_exit_after_diag` (`-diagonly`): FreeSurfer returns `NULL` after the
     /// three defect files.
     AfterDiag,
-    /// The state after the defect files, for the parts that follow (not ported yet).
+    /// The state after the defect files, for [`retessellate_defects`].
     Segmented(Box<State>),
 }
 
@@ -128,8 +128,8 @@ pub fn corrected_euler(mc: &Mris) -> [i32; 4] {
 
 /// The retessellation of every defect in turn (`MRIScorrectTopology`, lines 8433-8755): with
 /// `correct_defect` only that defect; its distributions ([`defect_distributions`]); its
-/// retessellation ([`crate::search::tessellate_defect`]; `-mappings`' optimal mapping is not
-/// ported yet); outside the greedy search `After retessellation of defect <i> (v0=<vno>), euler
+/// retessellation ([`crate::search::tessellate_defect`]; with `-mappings`, outside the greedy search,
+/// [`crate::mapping`]: an error by default, FreeSurfer's first search and crash with `reproduce`); outside the greedy search `After retessellation of defect <i> (v0=<vno>), euler
 /// #=<x> (<v>,<e>,<f>) : difference with theory (<t>) = <t - x> ` on standard error, the theory
 /// being `3 + <defect number> - <defects>`; after the defect `correct_defect` names, `TERMINATING
 /// PROGRAM AFTER CORRECTED DEFECT` (`ErrorExit`, `ERROR_BADPARM`).
@@ -156,12 +156,12 @@ pub fn retessellate_defects(
             diag_break();
         }
         defect_distributions(g, dir, mris, st, i);
-        if parms.search_mode != GREEDY_SEARCH && parms.optimal_mapping != 0 {
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the optimal mapping of the defects (-mappings) is not ported yet"
-            );
-            return Err(Fatal::Exit(1));
+        // -mappings (FS-1579): the first search on the statuses taken again, then the crash
+        let mapping = parms.search_mode != GREEDY_SEARCH && parms.optimal_mapping != 0;
+        if mapping {
+            crate::mapping::refuse(g, io)?;
+            parms.check_surface_intersection = 1;
+            crate::mapping::first_mapping(g, io, mris, &mut st.dl.defects[i], parms.keep);
         }
         {
             let State {
@@ -184,12 +184,13 @@ pub fn retessellate_defects(
                 mri_gray_white,
                 h_dot,
             };
+            let mut sv = crate::save::Saver { dir, mris };
             crate::search::tessellate_defect(
                 g,
                 sg,
                 io,
                 gst,
-                mris,
+                &mut sv,
                 &mut corrected.mris,
                 &mut dl.defects[i],
                 &corrected.vertex_trans,
@@ -199,6 +200,15 @@ pub fn retessellate_defects(
                 parms,
                 n_threads,
             )?;
+        }
+        if mapping {
+            return Err(crate::mapping::after_first_search(
+                io,
+                &st.corrected.mris,
+                &st.dl.defects[i],
+                i,
+                ndefects,
+            ));
         }
         let mut nums = [0i32; 4];
         if parms.search_mode != GREEDY_SEARCH {
@@ -231,7 +241,7 @@ pub fn retessellate_defects(
     Ok(())
 }
 
-/// The end of `MRIScorrectTopology` (lines 8765-8971, the genetic search's path): with
+/// The end of `MRIScorrectTopology` (lines 8765-8971): with
 /// `DIAG_SAVE_DIAGS` each defect's kept vertices' curvature its number plus 1 on the corrected
 /// surface, written (`writing corrected defect labels to <dir>/<hemi>.fixed.defect_labels.mgz`,
 /// standard output); the face lists checked (`mrisCheckSurface`); with `DIAG_SHOW` and verbose
@@ -244,15 +254,18 @@ pub fn retessellate_defects(
 /// `tessellation finished, orienting corrected surface...`; `<m> mutations (<p>%), <c> crossovers
 /// (<p>%), <k> vertices were eliminated` (or `<k> vertices were eliminated` without any); the
 /// surface rebuilt without its ripped vertices and faces, with the uncorrected surface's
-/// hemisphere and name. The greedy search's faces and orientation and `-save`'s files are not
-/// ported yet (the search refuses them before).
+/// hemisphere and name. The greedy search adds its faces ([`crate::greedy::add_all_defect_faces`])
+/// before the face lists' check and orients them
+/// ([`crate::greedy::orient_retessellated_surface`]) after `tessellation finished, ...`;
+/// With `-save` the end's orientation files ([`crate::save::save_orientation`]) after the greedy
+/// search's orientation.
 #[allow(clippy::too_many_arguments)]
 pub fn finish_correction(
     g: &mut Globals,
     sg: &mut SurfGlobals,
     io: &mut Io,
     dir: Option<&Path>,
-    mris: &Mris,
+    mris: &mut Mris,
     st: State,
     parms: &TopologyParms,
     nsmooth: i32,
@@ -291,11 +304,7 @@ pub fn finish_correction(
         write_curvature(g, io, dir, &mut mc, &fname, None)?;
     }
     if parms.search_mode == GREEDY_SEARCH {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: the greedy retessellation's faces are not ported yet"
-        );
-        return Err(Fatal::Exit(1));
+        crate::greedy::add_all_defect_faces(g, sg, io, &mut mc, &dl, &vertex_trans)?;
     }
     props8::check_surface(&mc, io);
     if g.gdiag & DIAG_SHOW != 0 && g.gdiag & DIAG_VERBOSE != 0 {
@@ -344,6 +353,12 @@ pub fn finish_correction(
         io.err,
         "tessellation finished, orienting corrected surface..."
     );
+    if parms.search_mode == GREEDY_SEARCH {
+        crate::greedy::orient_retessellated_surface(g, sg, io, &mut mc)?;
+    }
+    if parms.save_fname.is_some() {
+        crate::save::save_orientation(g, io, dir, mris, &mut mc, &dl, &vertex_trans, parms)?;
+    }
     let (nmut, ncross, nkilled) = (gst.nmut, gst.ncross, gst.nkilled);
     if nmut + ncross > 0 {
         let pct = |n: i64| {

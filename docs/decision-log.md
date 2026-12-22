@@ -2822,6 +2822,14 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   right: a left-sided difference of the candidate, measured and shown, which the whole-trial rule allows (no
   structure misses on four or more heads). The rule does not judge the sides; the orchestrator may put that pattern to
   the user.
+- **The rule stays as written** (the orchestrator, 2026-12-22, on the clean room's item 238: no rule is changed after
+  a result). Recorded in the spec (§6.3 item 11, "A recorded limitation", track E's relay 38): on
+  ds000228-sub-pixar008 FreeSurfer's ten runs never changed a cerebral fit of `mri_ca_label`'s `-align` (so its rate
+  there is unknown, below about 26 % at 95 %), while one changed fit moves about 2,000 mm³ between the left white
+  matter and cortex against a limit of about 300 mm³; the clean room's passing build changed one in 2 of 7 runs (what
+  chance gives with 0.15), its builds together in 11 of 29, and the replica with one rule-D correction switched on in
+  5 of 7. The whole-trial rule absorbs such a miss as any other; settling it would need about 30 FreeSurfer runs on
+  that head, none planned.
 
 ## 2026-12-20: back to 8 relays a day (the user)
 
@@ -2835,3 +2843,65 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   line stays as a second stop), up to three at once. The relays running at the decision finished; nothing new started
   that day; merges, checks and the site went on (machine work).
 
+
+## 2026-12-22: 16 relays a day, then nine agents at once until Saturday; FreeSurfer's site pages after the replicas (the user)
+
+- The user: "Anthropic gave 2x usage until January 3rd. And we also have a weekly reset that I can use until the 24th
+  ... I think we can do the 16 relay per day, and deploy more agents. You only have to coordinate them well." From
+  the morning: 16 relays per calendar day, five agents at once (the three replica tracks, and the spec writer and the
+  clean room each in a slot of their own instead of taking turns).
+- Asked how to use the exceptional usage for a real push, the orchestrator measured what binds: the week's figure, the
+  machine (32 threads, 124 GiB, the disk) and the merge checks. The user pointed out that the week always ends at the
+  same time (Saturday 23:00) whenever the reset is used, so a reset refills the week only until then. The plan the
+  user chose ("9 agents (Recommended)"): **full capacity until Saturday 2026-12-26 23:00**, with no daily relay cap,
+  launches while the week's figure is at most 85 %, the user pressing the reset when the orchestrator says (near 95 %,
+  before the 24th ends); then about 20 relays a day so that a normal week lasts its seven days; from 2027-01-04 back to
+  8 a day and the pace line. **Nine agents:** the replica tracks A, C, D, two new ones, F (wave 3.5, the final surfaces
+  and statistics, `larmorx-freesurfer-cortex`) and G (wave 3.6's replica programs, `mri_watershed` first,
+  `larmorx-freesurfer-classic`), the spec writer E, and three clean rooms: `mri_ca_register`'s, a new chain continuing
+  FreeSurfer's library clean room (`larmorx-fs-core`, fs.io from part 4), and a new chain for the classic stream's
+  Talairach registration, which by the decision of 2026-11-12 gets a clean room only, written from behaviour and
+  black-box runs (that chain writes its own behaviour spec first and proposes how it is judged; the orchestrator
+  decides the rule before any code). Each agent's memory boxes at most 12 GiB and 4 build threads; a dry merge of
+  every running branch before every launch and batch; shared registries only ever gain lines.
+- **FreeSurfer's reference and evidence pages on the site** (none yet; 45 validation records in this repository): the
+  user chose "After the replicas": a site agent starts once the fMRIPrep-scope replicas are complete, with a pilot of
+  two pages (`mri_normalize`, `mris_sphere`) for the user's review first, then the rest, then each new program's page
+  at its merge, and `mri_ca_register`'s clean-room trial on a page of its own.
+- **The Talairach clean room's judging rule** (the orchestrator, 2026-12-22, within PLAN.md §11.3): FreeSurfer's own
+  spread for the step is tiny (at most 0.012 mm mean displacement over 108 changed-input runs; the step is
+  deterministic), so PLAN §11.3's floor decides: per head, the seven runs' mean within 0.2 mm mean and 0.5 mm 95th
+  percentile displacement, eTIV within 0.5 % (mean) and 1 % (per run), every run's own checks, the same output at 1, 2,
+  3 and 8 threads, all six heads (`specs/freesurfer-talairach.md` §6). Never changed after a result.
+- **The disk** (the user, 2026-12-22: "please make sure that future sessions have a smart control of the disk, so only the
+  necesary information is there and that old build or trash never fills up the disk"): the morning's load of 100 to 180
+  was not the processor but nine worktrees' builds on a slow, nearly full drive; 86 % of every debug test program was
+  debug information. Since then debug builds carry none (`scripts/orchestration/env.sh`, and the workspace's
+  `.cargo/config.toml`), a guard outside the repository removes compiler output nothing has used, sooner when space is
+  short, and never anything else, and the drive's state is read before every launch.
+- **`env.sh` also removes a terminal's own FreeSurfer settings** (`OMP_NUM_THREADS`, `FREESURFER_HOME`, `FS_OVERRIDE`,
+  `SUBJECTS_DIR`, ...): a session opened from such a terminal would have run the originals differently without a sign.
+- **Two tracks had ported the same file** (`utils/mrisp.cpp`, tracks F and G): F's accepted version is kept, G builds on it;
+  a check for the same new file or function in two running branches now runs beside the dry merges.
+- **The Talairach program's place** (the orchestrator, within the user's decision of 2026-11-12): the `freesurfer` command
+  family of the main package, clean room only; its atlas is fetched on first use by the Python side, checked by SHA-256.
+- **Speed is measured on a quiet machine** (the user, 2026-12-22: "Make sure speed measurements are done when machine is
+  not overloaded. You can still do them when machine is busy just to have a first grasp and move on"): a figure taken
+  beside other jobs is a first estimate and is called that; the final figures are measured again with nothing else
+  running (the first such window: after the nine-agent period, from Saturday 2026-12-26 23:00). The porting guide says how.
+- **Defects of the originals stay in this repository's documentation** (the user, 2026-12-22), in the register and
+  `docs/upstream-reports/`; nothing is sent to an upstream project unless the user asks. This settles PIPE-02 and PIPE-03.
+- **The clean-room audit lists a merge only when it holds an edit of its own** (the user, 2026-12-22: "Yes fix it"): with
+  several clean rooms side by side, a merge joins the work of two of them, differs from each side as a whole and was
+  listed although no line was anybody's but theirs (`a7b4ea8b7`: 399 clean-room files, each one side's or the other's).
+  Now git's combined diff decides: no line of the merge's own, not listed; a line slipped into a merge is still caught, with
+  or without a conflict (`validation/tests/test_cleanroom_verdicts.py`).
+- **The clean rooms are the next generation** (the user, 2026-12-22: "clean room versions should use vanguard optimization
+  techniques to speedup perfomance tremendously. They will be the next gen software. that is the point").
+- **One audited helper for the processor's wider instructions** (the user, 2026-12-22, asked whether older processors keep
+  the normal instructions while newer ones get the boost: "Okay, sounds great, if this adaptation is automatic, and user do
+  not have to do anything, that is great"): one file in `larmorx-core` runs a loop in a copy compiled for AVX2 or AVX-512
+  when the processor has them and in the ordinary copy otherwise, chosen by the program itself; no setting, no second
+  download, the same bits from every copy (no fused multiply-add), a test that runs every copy the machine has and
+  compares them. It is the only new `unsafe` code; the clean-room crates keep `#![forbid(unsafe_code)]`. First used and
+  measured on `mri_ca_register`'s clean room, kept where it helps.

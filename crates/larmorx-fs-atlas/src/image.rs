@@ -66,6 +66,19 @@ impl Image {
         }
     }
 
+    /// The image for the samplers alone: without its single-precision voxels when it has its bytes.
+    pub fn for_sampling(mut self) -> Image {
+        if self.is_bytes() {
+            self.data = Vec::new();
+        }
+        self
+    }
+
+    /// Whether the samplers read bytes.
+    pub fn is_bytes(&self) -> bool {
+        self.bytes.is_some()
+    }
+
     /// Whether `(x, y, z)` is unambiguously outside (the nearest integer, ties to even, outside
     /// `[0, extent)`, or a NaN coordinate).
     #[inline]

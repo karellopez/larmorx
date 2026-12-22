@@ -6,6 +6,7 @@
 //! over x-slabs, each slab's partial sums kept apart and added in slab order, so the result is the
 //! same for any thread count (rule 5).
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -118,7 +119,9 @@ pub struct Reg<'a> {
     pub label_energy: f64,
     gauss: Gaussians,
     pub image: &'a Image,
-    pub blurred: Image,
+    pub blurred: Arc<Image>,
+    /// The input's blurs made so far, by their width ([`crate::descent::blur_input`]).
+    pub(crate) blurs: Vec<(f64, Arc<Image>)>,
     pub counters: Counters,
     /// The atlas the label term reads (its classes as renormalised), and the term's state.
     pub atlas: Option<Atlas>,
@@ -281,7 +284,8 @@ impl<'a> Reg<'a> {
             label_energy: 0.0,
             gauss,
             image,
-            blurred: image.clone(),
+            blurred: Arc::new(image.clone().for_sampling()),
+            blurs: Vec::new(),
             counters: Counters::default(),
             atlas: None,
             label_term: Default::default(),

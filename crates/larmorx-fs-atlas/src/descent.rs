@@ -2,6 +2,7 @@
 //! The descent (spec §4.6), the searched step and the unfolding (§4.7), and one registration's
 //! schedule of levels and blurs (§4.5).
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use larmorx_fs_core::Process;
@@ -778,7 +779,16 @@ pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
 /// A sub-level's blur of the input (§4.5 step 3): stored in the input's type. A 16-bit unsigned
 /// input (FS-1486): blurred as the other integer types by default (rule A); FreeSurfer's three
 /// refusals and the input unblurred under `reproduce`.
-pub fn blur_input(p: &mut Process, image: &Image, sigma: f64, kind: i32) -> Image {
+///
+/// Every registration's levels blur the same input with the same two widths (2 and 0.5 voxels by
+/// default), so the blurs that are bytes are `kept` (FREE: relay 38).
+pub fn blur_input(
+    p: &mut Process,
+    image: &Image,
+    sigma: f64,
+    kind: i32,
+    kept: &mut Vec<(f64, Arc<Image>)>,
+) -> Arc<Image> {
     if kind == crate::mgh::kind::USHRT {
         if p.mode().reproduce() {
             unsupported_ushort(p);
@@ -786,14 +796,21 @@ pub fn blur_input(p: &mut Process, image: &Image, sigma: f64, kind: i32) -> Imag
                 &larmorx_core::defects::FS_1486,
                 "a 16-bit unsigned input is not blurred (FreeSurfer's convolution refuses the type)",
             );
-            return image.clone();
+            return Arc::new(image.clone().for_sampling());
         }
         p.note(
             &larmorx_core::defects::FS_1486,
             "a 16-bit unsigned input blurred as the other integer types (FreeSurfer leaves it unblurred)",
         );
     }
-    blur(image, sigma, kind)
+    if let Some((_, blurred)) = kept.iter().find(|k| k.0 == sigma) {
+        return blurred.clone();
+    }
+    let blurred = Arc::new(blur(image, sigma, kind).for_sampling());
+    if blurred.is_bytes() {
+        kept.push((sigma, blurred.clone()));
+    }
+    blurred
 }
 
 /// FS-1486 under `reproduce`: the three passes' C-style errors of a blur refused for a 16-bit
@@ -928,7 +945,7 @@ fn register_pass(
             line(p, "");
             if sigma.abs() < 1e-15 {
                 // `-S 0`: no blur and no line; the descent reads the input itself
-                reg.blurred = image.clone();
+                reg.blurred = Arc::new(image.clone().for_sampling());
             } else {
                 line(
                     p,
@@ -937,7 +954,7 @@ fn register_pass(
                         f("%2.3f", sigma)
                     ),
                 );
-                reg.blurred = blur_input(p, image, sigma, s.input_kind);
+                reg.blurred = blur_input(p, image, sigma, s.input_kind, &mut reg.blurs);
             }
             if let Some(n) =
                 crate::diag::text("LARMORX_CAREG_BENCH").and_then(|v| v.parse::<usize>().ok())

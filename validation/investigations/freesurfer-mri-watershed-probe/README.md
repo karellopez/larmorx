@@ -25,4 +25,4 @@ scripts/orchestration/boxed.sh 12 python -P \
 How close is close: the fits compare bytes with thresholds at every pass, so one function's last bit
 moves the surface by a fraction of a millimetre. FreeSurfer's own program with a correctly rounded
 `tanh` in place of the C library's differs from itself in 21 to 14,675 voxels of 1.3 to 2.1 million
-(Dice 0.9963 to 1.0000) on five of the six heads (spec §9).
+(Dice 0.9963 to 1.0000) on four of the six heads (spec §9).

@@ -67,7 +67,7 @@ fn e4(x: f64) -> String {
 
 /// `printDefectStatistics(dp)` (lines 6743-6765): the patch's Euler number and counts, then its
 /// terms and their change from the first patch's (`%2.4f`), on standard error.
-fn print_defect_statistics(io: &mut Io, dp: &DefectPatch, defect: &Defect) {
+pub(crate) fn print_defect_statistics(io: &mut Io, dp: &DefectPatch, defect: &Defect) {
     let tp = &dp.tp;
     let _ = writeln!(
         io.err,
@@ -232,7 +232,7 @@ fn record_best(rp: &mut RandomPatch, fitness: f64, dp: &DefectPatch, defect: &De
 
 /// One patch's fitness in the search ([`defect_patch_fitness`] without a watch).
 #[allow(clippy::too_many_arguments)]
-fn fitness_of(
+pub(crate) fn fitness_of(
     g: &mut Globals,
     sg: &mut SurfGlobals,
     io: &mut Io,
@@ -279,7 +279,8 @@ struct Tally {
 }
 
 /// `mrisComputeOptimalRetessellation_wkr(...)` (lines 12180-13500): the search's head
-/// ([`ga_head`]: with `max_patches` 0, `FS_DEBUG_PATCH`'s single patch, not ported yet) and setup
+/// ([`ga_head`]: with `max_patches` 0 (`-patches 0`, or `FS_DEBUG_PATCH` naming another
+/// defect), the single patch in the table's order, [`crate::random::tessellate_patch`]) and setup
 /// ([`ga_setup`]); the first `max_patches` patches (with `initial_selection` the clustered orders
 /// of [`generate_ordering`], else the table's order and mutated copies of it), each scored
 /// ([`defect_patch_fitness`]); then generations while the best fitness changed (`FEQUAL`) within
@@ -313,11 +314,18 @@ pub fn optimal_retessellation(
 ) -> Result<(), Fatal> {
     let nedges = et.len();
     let Some(l) = ga_head(g, io, st, parms, nedges as i32) else {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: FS_DEBUG_PATCH's single patch of another defect (tessellatePatch) is not ported yet"
+        return crate::random::tessellate_patch(
+            g,
+            sg,
+            io,
+            st,
+            parms,
+            mris_corrected,
+            inp.mri,
+            defect,
+            vertex_trans,
+            et,
         );
-        return Err(Fatal::Exit(1));
     };
     if l.max_patches < 0 {
         g.notices.add(
@@ -948,6 +956,7 @@ pub fn optimal_retessellation(
         vertex_trans,
         dp,
         &mut setup.etable,
+        &setup.dvs,
     )?;
     detect_defect_faces(g, sg, io, mris_corrected, defect, dp)?;
     orient_defect_faces(mris_corrected, dp);
@@ -1050,7 +1059,8 @@ fn mean_sigma(dps: &[DefectPatch], max_patches: usize, clamp: bool) -> (f64, f64
 /// `mrisTessellateDefect(...)`'s search (lines 11543-11612), after its head
 /// ([`tessellate_defect_head`]): `USE_GA_TOPOLOGY_CORRECTION` (then
 /// `USE_RANDOM_TOPOLOGY_CORRECTION`) in the environment sets the search mode for good; the genetic
-/// search ([`optimal_retessellation`]); the random and greedy searches are not ported yet.
+/// search ([`optimal_retessellation`]), the random one ([`crate::random::random_retessellation`]),
+/// the greedy one ([`crate::greedy::retessellate_defect`]).
 #[allow(clippy::too_many_arguments)]
 pub fn tessellate_defect(
     g: &mut Globals,
@@ -1106,20 +1116,33 @@ pub fn tessellate_defect(
             h_gray,
             n_threads,
         ),
-        RANDOM_SEARCH => {
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the random search (USE_RANDOM_TOPOLOGY_CORRECTION) is not ported yet"
-            );
-            Err(Fatal::Exit(1))
-        }
+        RANDOM_SEARCH => crate::random::random_retessellation(
+            g,
+            sg,
+            io,
+            st,
+            parms,
+            mris_corrected,
+            inp,
+            defect,
+            vertex_trans,
+            &t.et,
+            h_white,
+            h_gray,
+            n_threads,
+        ),
         _ => {
             parms.search_mode = GREEDY_SEARCH;
-            let _ = writeln!(
-                io.err,
-                "mris_fix_topology: the greedy retessellation (without -ga) is not ported yet"
-            );
-            Err(Fatal::Exit(1))
+            crate::greedy::retessellate_defect(
+                g,
+                sg,
+                io,
+                &mut st.ist,
+                mris_corrected,
+                defect,
+                vertex_trans,
+                &mut t.et,
+            )
         }
     }
 }

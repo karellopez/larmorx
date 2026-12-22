@@ -82,9 +82,15 @@ pub struct Limits {
 
 /// The weights' environment variables (`FS_QCURV`, `FS_CURV`, `FS_MRI`, `FS_UNMRI`), read at the
 /// first search: each sets its weight and prints `setting <name> = <value>` (`%2.3f`, standard
-/// error). FreeSurfer prints the weight in force before the setting (FS-1561: 1.000 at the first
-/// search); larmorx prints the value set by default (`reproduce`: 1.000), noted when they differ.
-fn weights_from_environment(g: &mut Globals, io: &mut Io, parms: &mut TopologyParms) {
+/// error; the random search's on standard output: `on_stdout`). FreeSurfer prints the weight in
+/// force before the setting (FS-1561: 1.000 at the first search); larmorx prints the value set by
+/// default (`reproduce`: 1.000), noted when they differ.
+pub(crate) fn weights_from_environment(
+    g: &mut Globals,
+    io: &mut Io,
+    parms: &mut TopologyParms,
+    on_stdout: bool,
+) {
     use larmorx_freesurfer_core::cstd::fmt_f;
     let names: [(&str, &str); 4] = [
         ("FS_QCURV", "qcurv"),
@@ -112,7 +118,12 @@ fn weights_from_environment(g: &mut Globals, io: &mut Io, parms: &mut TopologyPa
             );
         }
         let shown = if g.notices.reproduce() { before } else { v };
-        let _ = writeln!(io.err, "setting {name} = {}", fmt_f(shown, 2, 3));
+        let line = format!("setting {name} = {}", fmt_f(shown, 2, 3));
+        let _ = if on_stdout {
+            writeln!(io.out, "{line}")
+        } else {
+            writeln!(io.err, "{line}")
+        };
     }
 }
 
@@ -133,7 +144,7 @@ pub fn ga_head(
     nedges: i32,
 ) -> Option<Limits> {
     if st.first_time {
-        weights_from_environment(g, io, parms);
+        weights_from_environment(g, io, parms, false);
         st.first_time = false;
     }
     let mut l = Limits {

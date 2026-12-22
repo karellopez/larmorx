@@ -193,3 +193,15 @@ Probed on the official build (relay 74's exploration on fsaverage4's `lh.inflate
   crashes (signal 11) right after `available threads`; with one more environment variable the length moves (2,466
   crashed too), and at 20,000 bytes it aborts with `*** stack smashing detected ***` instead. Depending on the
   environment and the arguments, the port reproduces the shorter names' outcome and notes the rest.
+
+## 11. The library's fixed job-to-thread mapping at program level (relay 75)
+
+Relay 74 gave every fs.surf parallel loop a fixed job-to-thread mapping (`par::run_all` through rayon's `broadcast`,
+as OpenMP's static schedule). Measured on whole programs (relay 75, `validation/probes/fs-speed/time_steps.py --steps
+mris_sphere mris_inflate mris_inflate:3 --runs ds000005-sub-01-classic --threads 1 4 8 --rounds 3`, the port built at
+5627be22; both sides alternating in one boxed loop; the other tracks' work beside it: load 10 to 60;
+`validation/probes/fs-speed/time-sphere-inflate-r75.{log,json}`), medians of 3 rounds, FreeSurfer / port, at 1 / 4 / 8
+threads: the quick sphere (step 0035) 91.2 / 79.7, 56.3 / 40.3, 47.3 / 31.7 s; mris_inflate's first call (0033) 13.9 /
+12.3, 8.5 / 6.2, 8.0 / 4.4 s; its second call (0054) 13.6 / 11.1, 9.4 / 6.2, 9.2 / 4.9 s. The port is faster at every
+count; every exit as recorded. (Absolute times are above relay 73's quiet-machine figures because of the load; the
+ratios hold.)

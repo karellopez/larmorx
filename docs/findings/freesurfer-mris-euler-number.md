@@ -85,6 +85,12 @@ the port is still 4 % and 6 % slower: FreeSurfer's read gains about 70 ms a call
 distances are threaded in both). The read is fs.surf's (track D's): the speed rule's next item for the library
 (track C's relay 71 first, with track D).
 
+Re-timed 2026-12-22 (track C's relay 76) on batch 165's read (track D's relay 74: the normals and distances on the
+kept pool of threads), build 8ca4f5d6, recon-all's 8 recorded calls, alternating, under load 15 to 20 (four other
+agents' relays, the clean room's `mri_ca_register` speed run among them): FreeSurfer **4.08 / 3.44 / 3.31 s**, the
+port **3.53 / 3.20 / 3.13 s** at 1 / 4 / 8 threads: the port is now faster at every count (in total; at one thread in
+every call). The record was re-made from clean fb3c117b (the same program).
+
 Memory (`tests/parity/test_memory_peak.py`, one thread): ds000005 lh 138.0 MiB against FreeSurfer's 134.4, ds004173
 lh 136.3 to 136.6 against 133.2, ds004173 lh with `-p` 136.2 to 136.4 against 132.6 (both modes; the rule's allowance
 is 10 % plus 8 MiB).

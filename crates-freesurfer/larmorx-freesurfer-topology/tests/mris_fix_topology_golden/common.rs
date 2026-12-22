@@ -93,12 +93,49 @@ pub fn cases() -> Vec<Case> {
     ]
 }
 
+/// The greedy search's cases (`tests/mris_fix_topology_greedy_golden.rs`), the program without
+/// `-ga`: the greedy retessellation with `-noadd`; then the default, whose division of the long
+/// edges (12, 6, 3 and 1.5 mm) needs more vertices than the corrected surface has room for (half
+/// as many again as it keeps): FreeSurfer's assertion ends it (status 139 with `reproduce`).
+pub fn greedy_cases() -> Vec<Case> {
+    let call = |extra: &[&'static str]| -> Vec<&'static str> {
+        let mut v = vec![
+            "-threads",
+            "1",
+            "-mgz",
+            "-sdir",
+            ".",
+            "-sphere",
+            "qsphere.nofix",
+            "-inflated",
+            "inflated.nofix",
+            "-orig",
+            "orig.nofix",
+            "-out",
+            "orig.premesh",
+            "-seed",
+            "1234",
+        ];
+        v.extend_from_slice(extra);
+        v.extend_from_slice(&["golden", "lh"]);
+        v
+    };
+    vec![c(&call(&["-noadd"]), &OUTS), c(&call(&[]), &OUTS)]
+}
+
 /// Further cases `prog.py --extra` compares with the official program (not in the golden digest:
 /// each runs a whole search): the verbose modes (`-verbose`, `-verbose_low`, `-warnings`,
 /// `-errors`), `-intersect 1`, `-correct_defect 0`, `-wi` with a suffix, `-int`, recon-all's whole
 /// call (the generations to the end, the vertex elimination), 3 patches, no elimination, the first
 /// patches by mutation (`-select 0`), no volume term (`-unmri 0`), another seed, 2 unchanged
-/// generations, smoothing type 1 without matching, `-diagonly`.
+/// generations, smoothing type 1 without matching, `-diagonly`, the long edges divided after the
+/// genetic search (`-add`: the division's assertion, as in [`greedy_cases`]), no patch (`-patches
+/// 0`: the table's order alone), the retessellation with some of the defect's vertices (`-variable
+/// 1`: short, without patches, recon-all's whole search); the greedy search (no
+/// `-ga`, with `-noadd`) verbose, with warnings, with `-wi` and a suffix, `-correct_defect 0`,
+/// `-int` with smoothing type 1, `-verbose_low`; the random search (`-random <n>`, with `-noadd`)
+/// with 0, 3, 2 (low verbose mode; `-variable 1`) and 1 (no volume term, another seed)
+/// reorderings.
 pub fn extra_cases() -> Vec<Case> {
     let base: Vec<&'static str> = vec![
         "-threads",
@@ -128,6 +165,20 @@ pub fn extra_cases() -> Vec<Case> {
         v.extend_from_slice(&["golden", "lh"]);
         v
     };
+    let greedy = |extra: &[&'static str]| -> Vec<&'static str> {
+        let mut v: Vec<&'static str> = base.iter().copied().filter(|w| *w != "-ga").collect();
+        v.push("-noadd");
+        v.extend_from_slice(extra);
+        v.extend_from_slice(&["golden", "lh"]);
+        v
+    };
+    let wig = [
+        "golden/surf/lh.orig.premesh.g",
+        "golden/surf/lh.inflated.nofix.g",
+        "golden/surf/lh.defect_labels",
+        "golden/surf/lh.defect_borders",
+        "golden/surf/lh.defect_chull",
+    ];
     let wi = [
         "golden/surf/lh.orig.premesh.x",
         "golden/surf/lh.inflated.nofix.x",
@@ -154,6 +205,25 @@ pub fn extra_cases() -> Vec<Case> {
         c(&with(&["-generations", "2"], true), &OUTS),
         c(&with(&["-smooth", "1", "-match", "0"], false), &OUTS),
         c(&with(&["-diagonly"], false), &OUTS),
+        c(&with(&["-add"], false), &OUTS),
+        c(&with(&["-patches", "0"], false), &OUTS),
+        c(&with(&["-variable", "1"], false), &OUTS),
+        c(&with(&["-variable", "1", "-patches", "0"], false), &OUTS),
+        c(&with(&["-variable", "1", "-verbose_low"], true), &OUTS),
+        c(&greedy(&["-verbose"]), &OUTS),
+        c(&greedy(&["-warnings"]), &OUTS),
+        c(&greedy(&["-wi", "-suffix", ".g"]), &wig),
+        c(&greedy(&["-correct_defect", "0"]), &OUTS),
+        c(&greedy(&["-int", "-smooth", "1"]), &OUTS),
+        c(&greedy(&["-verbose_low"]), &OUTS),
+        c(&greedy(&["-random", "0"]), &OUTS),
+        c(&greedy(&["-random", "3"]), &OUTS),
+        c(&greedy(&["-random", "2", "-verbose_low"]), &OUTS),
+        c(&greedy(&["-random", "2", "-variable", "1"]), &OUTS),
+        c(
+            &greedy(&["-random", "1", "-unmri", "0", "-seed", "7"]),
+            &OUTS,
+        ),
     ]
 }
 
@@ -433,8 +503,18 @@ pub fn run_args(
 /// `threads`, the cases without their `-threads 1` (the run's count instead: the outputs' command
 /// lines differ from the recorded call's), the first case alone.
 pub fn cases_digest(dir: &Path, mode: UpstreamDefects, threads: Option<usize>) -> String {
+    digest_of(&cases(), dir, mode, threads)
+}
+
+/// [`cases_digest`] of other cases (the greedy search's: [`greedy_cases`]).
+pub fn digest_of(
+    cases: &[Case],
+    dir: &Path,
+    mode: UpstreamDefects,
+    threads: Option<usize>,
+) -> String {
     let mut h = Sha256::new();
-    for (k, case) in cases().iter().enumerate() {
+    for (k, case) in cases.iter().enumerate() {
         let mut args = case.args.clone();
         if threads.is_some() {
             if k > 0 {

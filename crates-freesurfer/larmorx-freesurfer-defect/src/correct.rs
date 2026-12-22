@@ -231,7 +231,7 @@ pub fn retessellate_defects(
     Ok(())
 }
 
-/// The end of `MRIScorrectTopology` (lines 8765-8971, the genetic search's path): with
+/// The end of `MRIScorrectTopology` (lines 8765-8971): with
 /// `DIAG_SAVE_DIAGS` each defect's kept vertices' curvature its number plus 1 on the corrected
 /// surface, written (`writing corrected defect labels to <dir>/<hemi>.fixed.defect_labels.mgz`,
 /// standard output); the face lists checked (`mrisCheckSurface`); with `DIAG_SHOW` and verbose
@@ -244,8 +244,10 @@ pub fn retessellate_defects(
 /// `tessellation finished, orienting corrected surface...`; `<m> mutations (<p>%), <c> crossovers
 /// (<p>%), <k> vertices were eliminated` (or `<k> vertices were eliminated` without any); the
 /// surface rebuilt without its ripped vertices and faces, with the uncorrected surface's
-/// hemisphere and name. The greedy search's faces and orientation and `-save`'s files are not
-/// ported yet (the search refuses them before).
+/// hemisphere and name. The greedy search adds its faces ([`crate::greedy::add_all_defect_faces`])
+/// before the face lists' check and orients them
+/// ([`crate::greedy::orient_retessellated_surface`]) after `tessellation finished, ...`;
+/// `-save`'s files are not ported yet.
 #[allow(clippy::too_many_arguments)]
 pub fn finish_correction(
     g: &mut Globals,
@@ -291,11 +293,7 @@ pub fn finish_correction(
         write_curvature(g, io, dir, &mut mc, &fname, None)?;
     }
     if parms.search_mode == GREEDY_SEARCH {
-        let _ = writeln!(
-            io.err,
-            "mris_fix_topology: the greedy retessellation's faces are not ported yet"
-        );
-        return Err(Fatal::Exit(1));
+        crate::greedy::add_all_defect_faces(g, sg, io, &mut mc, &dl, &vertex_trans)?;
     }
     props8::check_surface(&mc, io);
     if g.gdiag & DIAG_SHOW != 0 && g.gdiag & DIAG_VERBOSE != 0 {
@@ -344,6 +342,17 @@ pub fn finish_correction(
         io.err,
         "tessellation finished, orienting corrected surface..."
     );
+    if parms.search_mode == GREEDY_SEARCH {
+        crate::greedy::orient_retessellated_surface(g, sg, io, &mut mc)?;
+    }
+    if parms.save_fname.is_some() {
+        // the genetic search refuses `-save` before; the other searches reach the files here
+        let _ = writeln!(
+            io.err,
+            "mris_fix_topology: -save's orientation files (orientation_changes, new_sphere, borders) are not ported yet"
+        );
+        return Err(Fatal::Exit(1));
+    }
     let (nmut, ncross, nkilled) = (gst.nmut, gst.ncross, gst.nkilled);
     if nmut + ncross > 0 {
         let pct = |n: i64| {

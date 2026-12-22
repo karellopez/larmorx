@@ -19,5 +19,6 @@ larmorx-freesurfer-surf.workspace = true
 larmorx-freesurfer-volume.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 sha2.workspace = true
 tempfile.workspace = true

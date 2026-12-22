@@ -235,6 +235,7 @@ dependencies = [
 name = "larmorx-freesurfer-cortex"
 version = "0.1.0-rc.1"
 dependencies = [
+ "flate2",
  "larmorx-core",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-defect",

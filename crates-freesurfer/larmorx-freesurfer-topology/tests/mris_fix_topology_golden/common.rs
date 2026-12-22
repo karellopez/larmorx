@@ -212,7 +212,10 @@ pub fn extra_cases() -> Vec<Case> {
         c(&greedy(&["-random", "0"]), &OUTS),
         c(&greedy(&["-random", "3"]), &OUTS),
         c(&greedy(&["-random", "2", "-verbose_low"]), &OUTS),
-        c(&greedy(&["-random", "1", "-unmri", "0", "-seed", "7"]), &OUTS),
+        c(
+            &greedy(&["-random", "1", "-unmri", "0", "-seed", "7"]),
+            &OUTS,
+        ),
     ]
 }
 

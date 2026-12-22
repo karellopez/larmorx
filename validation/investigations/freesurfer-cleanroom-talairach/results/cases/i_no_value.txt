@@ -1,0 +1,5 @@
+talairach_avi --i
+exit 1
+--- standard output
+ERROR: flag --i requires one argument
+--- standard error

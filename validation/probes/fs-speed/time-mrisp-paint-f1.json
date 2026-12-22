@@ -1,0 +1,98 @@
+{
+ "1": {
+  "calls": 8,
+  "rounds": 5,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh recorded": 0.9490046380087733,
+    "ds000005-sub-01-classic rh recorded": 0.9176979979965836,
+    "ds000228-sub-pixar008-v8 lh recorded": 0.8786962658632547,
+    "ds000228-sub-pixar008-v8 rh recorded": 0.8472774750553071,
+    "ds004173-sub-603309-classic lh recorded": 0.8208174470346421,
+    "ds004173-sub-603309-classic rh recorded": 0.951009209966287,
+    "ds005454-sub-16-v8 lh recorded": 0.7409723859746009,
+    "ds005454-sub-16-v8 rh recorded": 0.8878419899847358
+   },
+   "port": {
+    "ds000005-sub-01-classic lh recorded": 0.8564460100606084,
+    "ds000005-sub-01-classic rh recorded": 0.871765601914376,
+    "ds000228-sub-pixar008-v8 lh recorded": 0.8526994991116226,
+    "ds000228-sub-pixar008-v8 rh recorded": 0.8381244570482522,
+    "ds004173-sub-603309-classic lh recorded": 0.8685106600169092,
+    "ds004173-sub-603309-classic rh recorded": 0.847119193058461,
+    "ds005454-sub-16-v8 lh recorded": 0.7157954880967736,
+    "ds005454-sub-16-v8 rh recorded": 0.8385912361554801
+   }
+  },
+  "total": {
+   "freesurfer": 6.993317409884185,
+   "port": 6.689052145462483
+  },
+  "port_faster_every_call": false,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 8,
+  "rounds": 5,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh recorded": 0.7529426410328597,
+    "ds000005-sub-01-classic rh recorded": 0.7546935079153627,
+    "ds000228-sub-pixar008-v8 lh recorded": 0.7120603979565203,
+    "ds000228-sub-pixar008-v8 rh recorded": 0.7816913709975779,
+    "ds004173-sub-603309-classic lh recorded": 0.760824291035533,
+    "ds004173-sub-603309-classic rh recorded": 0.7717524010222405,
+    "ds005454-sub-16-v8 lh recorded": 0.7074316481593996,
+    "ds005454-sub-16-v8 rh recorded": 0.711472794180736
+   },
+   "port": {
+    "ds000005-sub-01-classic lh recorded": 0.6570101249963045,
+    "ds000005-sub-01-classic rh recorded": 0.6973456360865384,
+    "ds000228-sub-pixar008-v8 lh recorded": 0.7320527380798012,
+    "ds000228-sub-pixar008-v8 rh recorded": 0.6956849021371454,
+    "ds004173-sub-603309-classic lh recorded": 0.7404981779400259,
+    "ds004173-sub-603309-classic rh recorded": 0.749306189129129,
+    "ds005454-sub-16-v8 lh recorded": 0.7150699950288981,
+    "ds005454-sub-16-v8 rh recorded": 0.7132491401862353
+   }
+  },
+  "total": {
+   "freesurfer": 5.95286905230023,
+   "port": 5.700216903584078
+  },
+  "port_faster_every_call": false,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 8,
+  "rounds": 5,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh recorded": 0.8085704788099974,
+    "ds000005-sub-01-classic rh recorded": 0.72041798196733,
+    "ds000228-sub-pixar008-v8 lh recorded": 0.711625138996169,
+    "ds000228-sub-pixar008-v8 rh recorded": 0.7204273079987615,
+    "ds004173-sub-603309-classic lh recorded": 0.7180754342116416,
+    "ds004173-sub-603309-classic rh recorded": 0.6483468220103532,
+    "ds005454-sub-16-v8 lh recorded": 0.7196512899827212,
+    "ds005454-sub-16-v8 rh recorded": 0.6976490060333163
+   },
+   "port": {
+    "ds000005-sub-01-classic lh recorded": 0.6871384470723569,
+    "ds000005-sub-01-classic rh recorded": 0.700986840063706,
+    "ds000228-sub-pixar008-v8 lh recorded": 0.6703723140526563,
+    "ds000228-sub-pixar008-v8 rh recorded": 0.7327039469964802,
+    "ds004173-sub-603309-classic lh recorded": 0.6205726668704301,
+    "ds004173-sub-603309-classic rh recorded": 0.6405830029398203,
+    "ds005454-sub-16-v8 lh recorded": 0.7261970469262451,
+    "ds005454-sub-16-v8 rh recorded": 0.7646100150886923
+   }
+  },
+  "total": {
+   "freesurfer": 5.74476346001029,
+   "port": 5.543164280010387
+  },
+  "port_faster_every_call": false,
+  "exits_ok": true
+ }
+}

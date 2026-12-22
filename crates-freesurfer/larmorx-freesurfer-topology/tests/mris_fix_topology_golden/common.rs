@@ -34,6 +34,7 @@ const Q: i32 = 4;
 pub const ENV: [(&str, &str); 2] = [("OMP_NUM_THREADS", "1"), ("USER", "golden")];
 
 /// One case: its arguments and the files it may write.
+#[derive(Clone)]
 pub struct Case {
     pub args: Vec<String>,
     pub outputs: Vec<String>,
@@ -122,6 +123,114 @@ pub fn greedy_cases() -> Vec<Case> {
     };
     vec![c(&call(&["-noadd"]), &OUTS), c(&call(&[]), &OUTS)]
 }
+
+/// `-save`'s files of the genetic search's save case (in `golden/surf`; the official run's list).
+const SAVE_GA: &str = "gray_0.mgh rh.annotation0.annot rh.defect_0_best_0 rh.defect_0_best_0s \
+     rh.defect_0_best_0sm rh.defect_0_best_0sm_c rh.defect_0_best_1 rh.defect_0_best_1_1c0_1 \
+     rh.defect_0_best_1_1c0_1s rh.defect_0_best_1_1c0_1sm rh.defect_0_best_1_1c0_1sm_c \
+     rh.defect_0_best_1s rh.defect_0_best_1sm rh.defect_0_best_1sm_c rh.defect_0_generation_0 \
+     rh.defect_0_generation_0s rh.defect_0_generation_0sm rh.defect_0_generation_0sm_c \
+     rh.defect_0_generation_1 rh.defect_0_generation_1s rh.defect_0_generation_1sm \
+     rh.defect_0_generation_1sm_c rh.defect_0_generation_2 rh.defect_0_generation_2s \
+     rh.defect_0_generation_2sm rh.defect_0_generation_2sm_c rh.defect_0_movie_1 \
+     rh.defect_0_movie_1s rh.defect_0_movie_1sm rh.defect_0_movie_1sm_c rh.defect_0_movie_2 \
+     rh.defect_0_movie_2s rh.defect_0_movie_2sm rh.defect_0_movie_2sm_c rh.defect_0_movie_3 \
+     rh.defect_0_movie_3s rh.defect_0_movie_3sm rh.defect_0_movie_3sm_c rh.defect_0_movie_4 \
+     rh.defect_0_movie_4s rh.defect_0_movie_4sm rh.defect_0_movie_4sm_c rh.defect_0_movie_5 \
+     rh.defect_0_movie_5s rh.defect_0_movie_5sm rh.defect_0_movie_5sm_c rh.defect_0_select0 \
+     rh.defect_0_select0s rh.defect_0_select0sm rh.defect_0_select0sm_c rh.defect_0_select1 \
+     rh.defect_0_select1s rh.defect_0_select1sm rh.defect_0_select1sm_c rh.defect_0_select2 \
+     rh.defect_0_select2s rh.defect_0_select2sm rh.defect_0_select2sm_c rh.defect_0_select3 \
+     rh.defect_0_select3s rh.defect_0_select3sm rh.defect_0_select3sm_c rh.defect_0_surf_0_0 \
+     rh.defect_0_surf_0_0s rh.defect_0_surf_0_0sm rh.defect_0_surf_0_0sm_c \
+     rh.defect_0_surf_0_1 rh.defect_0_surf_0_1s rh.defect_0_surf_0_1sm \
+     rh.defect_0_surf_0_1sm_c rh.eliminated_0 rh.rp_fitness_0 white_0.mgh";
+
+/// The cases of `-save <folder> <defect>`, `-movie` and `-mappings`
+/// (`tests/mris_fix_topology_save_golden.rs`; two, since every run of a debug build takes seconds
+/// before its search): recon-all's call with 4 patches for 3 generations, every defect's files
+/// saved in the subject's `surf` folder with the movie frames and `-smooth 3`'s curvature files (77
+/// files: the patches' three surfaces at each selection, best patch, generation, crossover and
+/// frame, the edge clusters' annotation, the white and gray volumes, the eliminated vertices and
+/// fitnesses); the random search (`-noadd -random 3`) saving into a folder that does not exist
+/// (every write fails with its message and the program goes on) with `-mappings 1` (FS-1579:
+/// FreeSurfer's first search, then status 139). `save_cases.py` compares many more with the
+/// official program.
+pub fn save_cases() -> Vec<Case> {
+    let call = |extra: &[&'static str]| -> Vec<&'static str> {
+        let mut v = vec![
+            "-threads",
+            "1",
+            "-mgz",
+            "-sdir",
+            ".",
+            "-sphere",
+            "qsphere.nofix",
+            "-inflated",
+            "inflated.nofix",
+            "-orig",
+            "orig.nofix",
+            "-out",
+            "orig.premesh",
+            "-seed",
+            "1234",
+        ];
+        v.extend_from_slice(extra);
+        v.extend_from_slice(&["golden", "lh"]);
+        v
+    };
+    let mut cases = vec![
+        c(
+            &call(&[
+                "-ga",
+                "-niters",
+                "3",
+                "-patches",
+                "4",
+                "-save",
+                "golden/surf",
+                "-1",
+                "-movie",
+                "-smooth",
+                "3",
+            ]),
+            &[],
+        ),
+        c(
+            &call(&[
+                "-noadd",
+                "-random",
+                "3",
+                "-save",
+                "nosuch",
+                "-1",
+                "-mappings",
+                "1",
+            ]),
+            &OUTS,
+        ),
+    ];
+    cases[0].outputs = OUTS.iter().map(|w| (*w).to_owned()).collect();
+    cases[0].outputs.extend(
+        SAVE_GA
+            .split_whitespace()
+            .map(|f| format!("golden/surf/{f}")),
+    );
+    cases
+}
+
+/// The genetic search with its first patches in the table's order (`-select 0`), 2 patches for one
+/// generation: the call the diagnostic snapshot (`DIAG=0x1000000`) is checked on.
+pub fn snapshot_case() -> Case {
+    let args = "-threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig \
+                orig.nofix -out orig.premesh -seed 1234 -ga -niters 1 -patches 2 -select 0 golden lh";
+    let mut outs: Vec<&str> = OUTS.to_vec();
+    outs.push(SNAPSHOT);
+    c(&args.split_whitespace().collect::<Vec<_>>(), &outs)
+}
+
+/// The snapshot's file: the sphere's name with the defect and the snapshot's number.
+pub const SNAPSHOT: &str = "golden/surf/lh.qsphere.nofix_defect0_000";
 
 /// Further cases `prog.py --extra` compares with the official program (not in the golden digest:
 /// each runs a whole search): the verbose modes (`-verbose`, `-verbose_low`, `-warnings`,
@@ -477,6 +586,18 @@ pub fn run_args(
     mode: UpstreamDefects,
     threads: usize,
 ) -> (u8, String) {
+    run_with(dir, args, outs, mode, threads, &ENV)
+}
+
+/// [`run_args`] with the environment `env`.
+pub fn run_with(
+    dir: &Path,
+    args: &[String],
+    outs: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+    env: &[(&str, &str)],
+) -> (u8, String) {
     for name in outs.iter().map(String::as_str).chain(OUTS) {
         let _ = std::fs::remove_file(dir.join(name));
     }
@@ -484,7 +605,7 @@ pub fn run_args(
     let settings = Settings {
         threads,
         mode,
-        env: Environment::from_pairs(ENV),
+        env: Environment::from_pairs(env.iter().copied()),
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());

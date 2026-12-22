@@ -1,0 +1,24 @@
+# Wave 3.5's programs: the official programs against the port
+
+**Closed to FreeSurfer clean-room implementers** (it runs the replica).
+
+One harness (`harness.py`: the golden cases' official value, the calls on the recorded runs, the Linux-only cases, the timings)
+and one short module per program: `mrisp_paint.py` (queue item 3.5-16). `record.py` makes a program's validation record from
+their outputs. The earlier programs of the wave have folders of their own (`fs-autodet-gwstats`, `fs-curvature`,
+`fs-jacobian`), with the same commands.
+
+Every official run but the timings goes through the oracle-output cache (one thread unless said; `FS_DISABLE_LANG=1`; never
+`DIAG`, `DIAG_NO` or the diagnostic vertex: the harness refuses them).
+
+```
+B=<larmorx-freesurfer>; P=validation/probes/fs-cortex/<program>.py
+scripts/orchestration/boxed.sh 12 python -P $P --golden --compare $B > golden.log
+scripts/orchestration/boxed.sh 12 python -P $P --real $B > real.log
+scripts/orchestration/boxed.sh 12 python -P $P --extra $B > extra.log
+scripts/orchestration/boxed.sh 12 python -P $P --time $B --json times.json
+LARMORX_FREESURFER_BIN=$B scripts/orchestration/boxed.sh 12 python -m pytest -s \
+  tests/parity/test_memory_peak.py -k <program> > memory.log
+python -P validation/probes/fs-cortex/record.py <program> --replays replays.txt --real real.log --golden-log golden.log \
+  --extra extra.log --memory memory.log --times times.json --golden <reproduce sha> --golden-fix <fix sha> \
+  --beside "<what else ran>"
+```

@@ -1,0 +1,11 @@
+{
+ "logs": 136,
+ "stages": 516,
+ "iterations": 3360,
+ "left_rule_fails": 0,
+ "rscale_rule_fails": 0,
+ "growth_rule_fails": 0,
+ "early_end_fails": 0,
+ "largest_move_of_an_early_end": 0.009875000000000116,
+ "smallest_largest_move_going_on": 0.010083333333333333
+}

@@ -6,13 +6,17 @@ CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe resul
 Reads the replays of recon-all's ``mris_fix_topology`` steps with ``reproduce`` (the replay tool's
 first output line per step), the default mode's surfaces against ``reproduce``'s
 (``surfdiff.py``'s lines), the messages against recon-all.log (``cmplog.py``'s lines),
-``prog.py --compare``'s output (the golden cases, official against the port) and ``--extra``'s, the memory figures of
+``prog.py --compare``'s output (the golden cases, official against the port), ``--extra``'s,
+``--greedy``'s and ``--save``'s, ``greedy.py``'s output (the default search on the recorded steps'
+inputs), ``save_cases.py``'s and ``env_cases.py``'s, the memory figures of
 ``tests/parity/test_memory_peak.py`` (its printed lines), the timings of
 ``validation/probes/fs-speed/time_steps.py`` (its ``--json``) and the golden values, and writes the
 record with the commit it was made from (a clean one: a record stamped ``-dirty`` is redone).
 
     python -P validation/probes/fs-fix-topology/record.py --replay-reproduce <out> \\
         --fix-surfaces <out> --logs <out> --golden-log <compare.log> --extra-log <extra.log> \\
+        --greedy-golden-log <compare.log> --save-golden-log <compare.log> \\
+        --greedy-log <greedy.py's> --save-log <save_cases.py's> --env-log <env_cases.py's> \\
         --memory <memory.log> --times <times.json> --golden <sha> --golden-fix <sha> \\
         --beside "<what else ran during the timings>"
 """
@@ -38,6 +42,13 @@ STEP = re.compile(
     re.M,
 )
 CASE = re.compile(r"^case (\d+): exit (\d+), .*?(SAME|DIFF)", re.M)
+SAVE = re.compile(r"^case (\d+) \[(\w+)\] (.*?): exit (\d+), (\d+) files (SAME|DIFF)", re.M)
+GREEDY = re.compile(
+    r"^(\S+) (\d+) ([lr]h) \[.*?\]: official exit (\d+); reproduce exit (\d+), streams (\w+), "
+    r"outputs (\S+) \(([\d.]+) s\)(?:; fix exit (\d+), outputs (\S+) \(([\d.]+) s\))?; "
+    r"official (?:([\d.]+) s|(.*))$",
+    re.M,
+)
 
 
 def commit() -> str:
@@ -66,6 +77,36 @@ def replays(path: Path) -> dict:
         "seconds": {
             "recorded": round(sum(float(r[7]) for r in rows), 1),
             "replayed": round(sum(float(r[8]) for r in rows), 1),
+        },
+    }
+
+
+def golden(path: Path) -> dict:
+    """``prog.py --golden --compare``'s output: the official program's value and the cases."""
+    text = path.read_text(encoding="utf-8")
+    m = re.search(r"golden OFFICIAL_SHA256 ([0-9a-f]{64})", text)
+    return {
+        "official": m[1] if m else "",
+        "cases": [
+            {"case": int(c[0]), "official_exit": int(c[1]), "verdict": c[2]}
+            for c in CASE.findall(text)
+        ],
+        "compare_pass": "COMPARE-PASS" in text,
+    }
+
+
+def default_search(path: Path) -> dict:
+    """``greedy.py --fix``'s lines: the default (greedy) search on the recorded steps' inputs."""
+    rows = [m.groups() for m in GREEDY.finditer(path.read_text(encoding="utf-8"))]
+    timed = [r for r in rows if r[11]]
+    return {
+        "steps": len(rows),
+        "reproduce_same": sum(r[3] == r[4] and r[5] == "SAME" and set(r[6]) == {"="} for r in rows),
+        "fix_outputs_same": sum(r[9] is not None and set(r[9]) == {"="} for r in rows),
+        "seconds": {
+            "steps": len(timed),
+            "official": round(sum(float(r[11]) for r in timed), 1),
+            "port": round(sum(float(r[7]) for r in timed), 1),
         },
     }
 
@@ -103,6 +144,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--logs", type=Path, required=True)
     ap.add_argument("--golden-log", type=Path, required=True)
     ap.add_argument("--extra-log", type=Path, required=True)
+    ap.add_argument("--greedy-golden-log", type=Path, required=True)
+    ap.add_argument("--save-golden-log", type=Path, required=True)
+    ap.add_argument("--greedy-log", type=Path, required=True)
+    ap.add_argument("--save-log", type=Path, required=True)
+    ap.add_argument("--env-log", type=Path, required=True)
     ap.add_argument("--memory", type=Path, required=True)
     ap.add_argument("--times", type=Path, required=True)
     ap.add_argument("--golden", required=True)
@@ -127,14 +173,21 @@ def main(argv: list[str] | None = None) -> int:
         {"case": int(c[0]), "official_exit": int(c[1]), "verdict": c[2]}
         for c in CASE.findall(extra_text)
     ]
-    m = re.search(r"golden OFFICIAL_SHA256 ([0-9a-f]{64})", a.golden_log.read_text("utf-8"))
-    official = m[1] if m else ""
-    golden_text = a.golden_log.read_text(encoding="utf-8")
-    cases = [
-        {"case": int(c[0]), "official_exit": int(c[1]), "verdict": c[2]}
-        for c in CASE.findall(golden_text)
-    ]
-    compare = "COMPARE-PASS" in golden_text
+    main_golden = golden(a.golden_log)
+    official, cases = main_golden["official"], main_golden["cases"]
+    others = {"greedy": golden(a.greedy_golden_log), "save": golden(a.save_golden_log)}
+    default = default_search(a.greedy_log)
+    saved = [
+        {"case": int(c[0]), "mode": c[1], "options": c[2], "official_exit": int(c[3]),
+         "files": int(c[4]), "verdict": c[5]}
+        for c in SAVE.findall(a.save_log.read_text(encoding="utf-8"))
+    ]  # fmt: skip
+    env_text = a.env_log.read_text(encoding="utf-8")
+    env = {
+        "compared": len(re.findall(r": (?:SAME|DIFF)$", env_text, re.M)),
+        "same": len(re.findall(r": SAME$", env_text, re.M)),
+        "pass": "ENV-PASS" in env_text,
+    }
     memory = []
     pat = re.compile(
         r"(mris_fix_topology \S+) \((\w+)\): larmorx ([\d.]+) MiB, FreeSurfer ([\d.]+)"
@@ -158,10 +211,12 @@ def main(argv: list[str] | None = None) -> int:
         "platform": f"{platform.system()} {platform.machine()}",
         "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_fix_topology/: the "
         "program) on larmorx-freesurfer-defect (utils/mrisurf_defect.cpp: the defects, the corrected "
-        "surface, the statistics, the genetic search, the end of MRIScorrectTopology), "
+        "surface, the statistics, the genetic, random and greedy searches, -save's files, the end of "
+        "MRIScorrectTopology), "
         "larmorx-freesurfer-surf and larmorx-freesurfer-deform (MRISsmoothOnSphere, mrisAddFace, "
         "MRISremoveRippedSurfaceElements, MRISremoveIntersections), the larmorx-freesurfer program; "
-        "the genetic search's path (-ga, recon-all's call) whole",
+        "the whole program: every option (-mappings, which always crashes in FreeSurfer 8.2.0, is "
+        "an error by default: FS-1579)",
         "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_fix_topology) "
         "and its recon-all runs' recorded mris_fix_topology steps (oracles/freesurfer-8.2.0/runs/)",
         "replay": rep,
@@ -171,19 +226,29 @@ def main(argv: list[str] | None = None) -> int:
         "extra_compare_pass": "COMPARE-PASS" in extra_text,
         "golden_sha256": {"reproduce": a.golden, "fix": a.golden_fix, "official": official},
         "golden_cases": cases,
-        "golden_compare_pass": compare,
+        "golden_compare_pass": main_golden["compare_pass"],
+        "other_golden": others,
+        "default_search": default,
+        "save_cases": saved,
+        "env_cases": env,
         "memory": memory,
         "speed": {"rows": times, "beside": a.beside},
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    sec = default["seconds"]
+    timed = (
+        f"; the port {sec['port']:.1f} s against FreeSurfer's {sec['official']:.1f} s on the "
+        f"{sec['steps']} steps whose official run was not served by the oracle-output cache"
+        if sec["steps"]
+        else " (the official runs served by the oracle-output cache: not timed)"
+    )
     lines = [
         "# Validation: FreeSurfer's `mris_fix_topology` (replica)",
         "",
         f"Status `experimental`. Generated {payload['generated']} on {payload['platform']} from "
         f"commit `{stamp}` with `validation/probes/fs-fix-topology/record.py` (queue items "
-        "3.4-09 and 3.4-18 to 3.4-24; the genetic search's path whole: the greedy and random "
-        "searches, `-add`, `-mappings`, `-save` not ported yet).",
+        "3.4-09 and 3.4-18 to 3.4-24: the whole program).",
         "",
         f"- **Replica:** {payload['replica']} (`larmorx-freesurfer [--upstream-defects "
         "reproduce|fix] freesurfer mris_fix_topology ...`).",
@@ -214,6 +279,13 @@ def main(argv: list[str] | None = None) -> int:
         f"{fix['same_faces_moved']} the same faces with vertices moved, {fix['other_topology']} "
         "another retessellation (the genetic search's path follows the last bit of a fitness).",
         "",
+        "The program's default (no `-ga`: the greedy search, then `-add`'s division of long "
+        "edges), which recon-all never calls, on the same steps' rebuilt inputs (`greedy.py`, "
+        "the official program against the port, one thread): "
+        f"**{default['reproduce_same']} of {default['steps']}** the same with `reproduce` (exit "
+        "status, messages and the four outputs), the outputs the same in the default mode too on "
+        f"{default['fix_outputs_same']}{timed}.",
+        "",
         "## Golden cases",
         "",
         "`crates-freesurfer/larmorx-freesurfer-topology/tests/mris_fix_topology_golden.rs`: "
@@ -228,9 +300,30 @@ def main(argv: list[str] | None = None) -> int:
         f"The default `{a.golden_fix}`. Further cases (`prog.py --extra --compare`: the verbose "
         "modes, `-intersect 1`, `-correct_defect 0`, `-wi -suffix .x`, `-int`, recon-all's whole "
         "call, `-patches 3`, `-eliminate 0`, `-select 0`, `-unmri 0`, `-seed 7`, `-generations 2`, "
-        "`-smooth 1 -match 0`, `-diagonly`): "
+        "`-smooth 1 -match 0`, `-diagonly`, the greedy and random searches, `-variable 1`, "
+        "`-patches 0`): "
         f"{sum(c['verdict'] == 'SAME' for c in extra)} of {len(extra)} the same as the official "
         "program.",
+        "",
+        "Two more golden tests on the same inputs: `mris_fix_topology_greedy_golden.rs` (the greedy "
+        f"search; the official program's value `{others['greedy']['official']}`, "
+        f"{sum(c['verdict'] == 'SAME' for c in others['greedy']['cases'])} of "
+        f"{len(others['greedy']['cases'])} cases the same) and `mris_fix_topology_save_golden.rs` "
+        f"(`-save`, `-movie`, `-mappings`; `{others['save']['official']}`, "
+        f"{sum(c['verdict'] == 'SAME' for c in others['save']['cases'])} of "
+        f"{len(others['save']['cases'])}).",
+        "",
+        "`-save`, `-movie` and `-mappings` case by case (`save_cases.py`, every file either side "
+        "writes compared): "
+        f"{sum(c['verdict'] == 'SAME' for c in saved)} of {len(saved)} cases the same "
+        f"({sum(c['files'] for c in saved)} files, up to "
+        f"{max((c['files'] for c in saved), default=0)} in one run; the end's orientation files on "
+        "inputs with a face turned inside out; `-mappings` with FreeSurfer's status 139). The "
+        "environment's switches (`env_cases.py`: `FS_DEBUG_PATCH`, "
+        "`FREESURFER_intersectDefectEdges_stats`, `_old`, `_new`): "
+        f"{env['same']} of {env['compared']} the same. The genetic search's diagnostic snapshot "
+        "(bit 0x1000000) has the port's own test only: no official program runs with a diagnostic "
+        "level, since its licence check would print the licence file.",
         "",
         "## Memory",
         "",

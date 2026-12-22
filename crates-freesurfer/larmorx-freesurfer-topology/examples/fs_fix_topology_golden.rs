@@ -27,10 +27,11 @@ fn main() {
                 println!("{k}={v}");
             }
         }
-        (Some(which @ ("cases" | "extra-cases" | "greedy-cases")), 2) => {
+        (Some(which @ ("cases" | "extra-cases" | "greedy-cases" | "save-cases")), 2) => {
             let cases = match which {
                 "cases" => common::cases(),
                 "greedy-cases" => common::greedy_cases(),
+                "save-cases" => common::save_cases(),
                 _ => common::extra_cases(),
             };
             for (k, c) in cases.iter().enumerate() {
@@ -50,7 +51,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: fs_fix_topology_golden inputs <dir> | digest <file> | mask <out> <err> | env | cases | extra-cases | greedy-cases | digests <dir>"
+                "usage: fs_fix_topology_golden inputs <dir> | digest <file> | mask <out> <err> | env | cases | extra-cases | greedy-cases | save-cases | digests <dir>"
             );
             std::process::exit(2);
         }

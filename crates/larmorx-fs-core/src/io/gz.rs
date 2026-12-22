@@ -14,7 +14,7 @@
 //! when it has one, the CRC-32 and the length of the data.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use larmorx_core::zlib::{
     self, DEF_MEM_LEVEL, Deflate, Inflate, MAX_WBITS, Z_BUF_ERROR, Z_DATA_ERROR,
@@ -328,6 +328,22 @@ struct Reader {
 }
 
 impl Reader {
+    /// `gzrewind`: the file from its start again, no error kept; `false` when it cannot seek.
+    fn rewind(&mut self) -> bool {
+        let Src::File(f) = &mut self.src else {
+            return false;
+        };
+        if f.seek(SeekFrom::Start(0)).is_err() {
+            return false;
+        }
+        (self.next_in, self.avail_in, self.x_next, self.x_have) = (0, 0, 0, 0);
+        self.how = How::Look;
+        (self.gzip_seen, self.eof, self.past) = (false, false, false);
+        self.err = Err::Ok;
+        self.member.reset();
+        true
+    }
+
     /// `gz_load`: reads until `buf` is full or the file ends (`eof`); a failure is `Z_ERRNO`.
     fn load(&mut self, buf: &mut [u8]) -> Result<usize, ()> {
         let mut have = 0;
@@ -761,6 +777,41 @@ impl GzFile {
             Ok(()) => buf.len() as i32,
             Err(()) => 0,
         }
+    }
+
+    /// `gzseek(file, to, SEEK_SET)` on a file being read: `false` for a place before the start or
+    /// after an error. The bytes before the place are read and dropped; a place past the end is
+    /// taken (the reads there find nothing).
+    pub fn seek_to(&mut self, to: i64) -> bool {
+        let Inner::Read(r) = &mut self.inner else {
+            return false;
+        };
+        if r.err.serious() {
+            return false;
+        }
+        // zlib counts from where it is, in 64 bits: the lowest number wraps to a place far past
+        // the end
+        let mut ahead = to.wrapping_sub(self.pos as i64);
+        if ahead < 0 {
+            ahead = to;
+            if to < 0 || !r.rewind() {
+                return false;
+            }
+        }
+        let mut left = ahead as u64;
+        let mut piece = vec![0u8; (WANT << 1).min(left as usize)];
+        while left > 0 {
+            let n = left.min(piece.len() as u64) as usize;
+            let mut copied = 0;
+            let _ = r.read(&mut piece[..n], &mut copied);
+            left -= copied as u64;
+            if copied < n {
+                break;
+            }
+        }
+        r.past = false;
+        self.pos = to as u64;
+        true
     }
 
     /// Whether a read or a write failed.

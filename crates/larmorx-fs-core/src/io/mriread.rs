@@ -151,6 +151,7 @@ impl Process {
             if kind == ftype::UNKNOWN {
                 let mut m = b"mri_read(): couldn't determine type of file ".to_vec();
                 m.extend_from_slice(&file);
+                self.errno = 0;
                 self.error_printf(codes::BAD_PARM, &m);
                 return None;
             }
@@ -167,6 +168,8 @@ impl Process {
         match a.kind {
             ftype::MGH => self.mgh_read(&a.file, volume, -1),
             ftype::BRUKER => self.bruker_read(&a.file, volume),
+            ftype::NII => self.nii_read(&a.file, volume),
+            ftype::NIFTI1 => self.nifti1_read(&a.file, volume),
             ftype::COR if self.no_cor_info(&a.file) => Ok(None),
             k => {
                 let mut m = b"mri_read(): larmorx does not read ".to_vec();
@@ -238,7 +241,7 @@ impl Process {
         };
         self.error_printf(
             codes::BAD_FILE,
-            format!("nan_inf_check(): {what} at voxel {x}, {y}, {z}, {f}\n").as_bytes(),
+            format!("nan_inf_check(): {what} at voxel {x}, {y}, {z}, {f}").as_bytes(),
         );
         false
     }

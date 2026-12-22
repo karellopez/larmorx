@@ -47,6 +47,8 @@ pub mod mosaic;
 pub mod mriread;
 pub mod mriwrite;
 pub mod names;
+pub mod niiheader;
+pub mod niiread;
 pub mod npy;
 pub mod numbers;
 pub mod register;

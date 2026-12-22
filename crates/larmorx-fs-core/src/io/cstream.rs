@@ -239,11 +239,57 @@ impl CFile {
         }
     }
 
+    /// One read of a file whose buffer is empty into `out`; nothing when the buffer holds bytes or
+    /// the stream does not read.
+    fn read_past_buffer(&mut self, out: &mut [u8]) -> Option<Result<usize, i32>> {
+        let Kind::File {
+            file,
+            start,
+            end,
+            wbuf,
+            readable: true,
+            ..
+        } = &mut self.kind
+        else {
+            return None;
+        };
+        if *start < *end || !wbuf.is_empty() {
+            return None;
+        }
+        loop {
+            match file.read(out) {
+                Ok(n) => return Some(Ok(n)),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Some(Err(errno_of(&e))),
+            }
+        }
+    }
+
     /// Reads up to `out.len()` bytes: the bytes got, and the failure's `errno` when a read
     /// failed. The end of the file sets the end-of-file flag, a failure the error flag.
     pub fn read_bytes(&mut self, out: &mut [u8]) -> (usize, Option<i32>) {
         let mut got = 0;
         while got < out.len() {
+            // a large read past the buffer's bytes goes straight into the caller's memory
+            if out.len() - got >= BUFFER
+                && let Some(r) = self.read_past_buffer(&mut out[got..])
+            {
+                match r {
+                    Ok(0) => {
+                        self.eof = true;
+                        break;
+                    }
+                    Ok(n) => {
+                        got += n;
+                        continue;
+                    }
+                    Err(e) => {
+                        self.error = true;
+                        self.pos += got as u64;
+                        return (got, Some(e));
+                    }
+                }
+            }
             match self.fill() {
                 Ok(0) => {
                     self.eof = true;

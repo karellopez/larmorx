@@ -89,6 +89,17 @@ impl ZnzFile {
         }
     }
 
+    /// `znzseek(file, to, SEEK_SET)`: `false` when the place cannot be reached (before the start).
+    pub fn seek_to(&mut self, to: i64) -> bool {
+        match self {
+            ZnzFile::Plain(f) => match u64::try_from(to) {
+                Ok(to) => f.reposition(to, false).is_ok(),
+                Err(_) => false,
+            },
+            ZnzFile::Compressed(g) => g.seek_to(to),
+        }
+    }
+
     /// `znzeof`.
     pub fn eof(&self) -> bool {
         match self {

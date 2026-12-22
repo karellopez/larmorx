@@ -93,7 +93,10 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Ok(()) => 0,
             Err(f) => f.status(),
         };
-        (status, r.lost || i32::from(status) == SEGFAULT || status == 134)
+        (
+            status,
+            r.lost || i32::from(status) == SEGFAULT || status == 134,
+        )
     };
     let keep = if lost && g.notices.reproduce() {
         cout.len() / STDOUT_BUFFER * STDOUT_BUFFER
@@ -121,7 +124,12 @@ fn print_usage(g: &mut Globals, r: &mut Run) {
 
 /// `get_option(argc, argv)` on `rest` (`argv[1]` and what follows): the arguments it takes after
 /// its own.
-fn get_option(g: &mut Globals, r: &mut Run, o: &mut Options, rest: &[String]) -> Result<usize, Fatal> {
+fn get_option(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &mut Options,
+    rest: &[String],
+) -> Result<usize, Fatal> {
     let option = rest[0][1..].to_owned();
     let is = |g: &mut Globals, n: &str| stricmp(g, &option, n) == 0;
     if is(g, "-help") || is(g, "-usage") {
@@ -307,7 +315,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     store_metric_properties(&mut mris);
     save_vertex_positions(g, &mut io, &mut mris, ORIGINAL_VERTICES)?;
     if read_vertex_positions(g, &mut sg, &mut io, r.dir, &mut mris, &mapped_surf)? != NO_ERROR {
-        let m = format!("{}: could not read target surface {mapped_surf}", g.progname);
+        let m = format!(
+            "{}: could not read target surface {mapped_surf}",
+            g.progname
+        );
         log::error_exit(g, io.err, ERROR_BADPARM, &m)?;
         unreachable!("ErrorExit ends the program")
     }

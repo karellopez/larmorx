@@ -51,7 +51,9 @@ use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::curvfile::write_curvature;
 use larmorx_freesurfer_surf::discrete::compute_second_fundamental_form_discrete;
-use larmorx_freesurfer_surf::metric::{NORM_MEAN, NORM_MEDIAN, normalize_curvature, store_metric_properties};
+use larmorx_freesurfer_surf::metric::{
+    NORM_MEAN, NORM_MEDIAN, normalize_curvature, store_metric_properties,
+};
 use larmorx_freesurfer_surf::mp::{compute_metric_properties, scale_brain};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nbhd::set_neighborhood_size_and_dist;
@@ -126,7 +128,10 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Ok(()) => 0,
             Err(f) => f.status(),
         };
-        (status, r.lost || i32::from(status) == SEGFAULT || i32::from(status) == ABORT)
+        (
+            status,
+            r.lost || i32::from(status) == SEGFAULT || i32::from(status) == ABORT,
+        )
     };
     let keep = if lost && g.notices.reproduce() {
         cout.len() / STDOUT_BUFFER * STDOUT_BUFFER
@@ -269,7 +274,11 @@ fn get_option(
     if is(g, "distance") {
         let a = num(g, r, rest, 2, &rest[0].clone())?;
         o.max_mm = atof(a.as_bytes()) as f32;
-        let _ = writeln!(r.err, "sampling neighbors out to {} mm", larmorx_core::cfmt::f(f64::from(o.max_mm), 6));
+        let _ = writeln!(
+            r.err,
+            "sampling neighbors out to {} mm",
+            larmorx_core::cfmt::f(f64::from(o.max_mm), 6)
+        );
         return Ok(1);
     }
     if is(g, "diff") {
@@ -278,7 +287,11 @@ fn get_option(
     }
     if is(g, "mgh") || is(g, "-mgh") || is(g, "mgz") || is(g, "-mgz") {
         o.output_type = ".mgz";
-        let _ = writeln!(r.out, "appending {} to output files to change type", o.output_type);
+        let _ = writeln!(
+            r.out,
+            "appending {} to output files to change type",
+            o.output_type
+        );
         return Ok(0);
     }
     if is(g, "ratio") || is(g, "defect") {
@@ -291,7 +304,11 @@ fn get_option(
     }
     if is(g, "suffix") {
         o.suffix = string_arg(rest, 2);
-        let _ = writeln!(r.out, "appending suffix {} to output names", shown(o.suffix.as_deref()));
+        let _ = writeln!(
+            r.out,
+            "appending suffix {} to output names",
+            shown(o.suffix.as_deref())
+        );
         return Ok(1);
     }
     if is(g, "neg") {
@@ -327,7 +344,11 @@ fn get_option(
     }
     if is(g, "param") {
         o.param_file = string_arg(rest, 2);
-        let _ = writeln!(r.err, "using parameterization file {}", shown(o.param_file.as_deref()));
+        let _ = writeln!(
+            r.err,
+            "using parameterization file {}",
+            shown(o.param_file.as_deref())
+        );
         return Ok(1);
     }
     if is(g, "curvs") || is(g, "H") || is(g, "K") || is(g, "k1") || is(g, "k2") || is(g, "k1k2") {
@@ -404,7 +425,11 @@ fn scan_d(g: &mut Globals, s: &str) -> Option<i32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.d(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// The `-curvs` branch (and `-H`, `-K`, `-k1`, `-k2`, `-k1k2`): `<surf> <nbrhdsize> <base>`; the
@@ -421,7 +446,12 @@ fn curvs(g: &mut Globals, r: &mut Run, option: &str, rest: &[String]) -> Fatal {
 fn curvs_inner(g: &mut Globals, r: &mut Run, option: &str, rest: &[String]) -> Result<(), Fatal> {
     let opt = rest[0].clone();
     let Some(sname) = arg(rest, 2) else {
-        return Err(missing(g, r, &opt, "a surface, a neighbourhood size and a base name"));
+        return Err(missing(
+            g,
+            r,
+            &opt,
+            "a surface, a neighbourhood size and a base name",
+        ));
     };
     let mut sg = SurfGlobals::default();
     let env = r.env.clone();
@@ -447,7 +477,10 @@ fn curvs_inner(g: &mut Globals, r: &mut Run, option: &str, rest: &[String]) -> R
                 format!("{NAME}: {opt}'s neighbourhood size '{size}' is not a number: FreeSurfer uses a value its stack held"),
             );
             if !g.notices.reproduce() {
-                let _ = writeln!(r.err, "{NAME}: {opt}: the neighbourhood size {size} is not a number");
+                let _ = writeln!(
+                    r.err,
+                    "{NAME}: {opt}: the neighbourhood size {size} is not a number"
+                );
                 return Err(Fatal::Exit(1));
             }
             0
@@ -510,7 +543,9 @@ fn write_kind(
             format!("{NAME}: an output name of {} bytes, 2,000 or more, is used whole (FreeSurfer aborts)", name.len()),
         );
         if g.notices.reproduce() {
-            let _ = io.err.write_all(b"*** buffer overflow detected ***: terminated\n");
+            let _ = io
+                .err
+                .write_all(b"*** buffer overflow detected ***: terminated\n");
             return Err(Fatal::Exit(ABORT));
         }
     }
@@ -597,7 +632,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &FS_1605,
             format!("{NAME}: the message for '{in_fname}' (no dot in its name) names a buffer never set in FreeSurfer: memory contents"),
         );
-        let shown = if g.notices.reproduce() { "" } else { in_fname.as_str() };
+        let shown = if g.notices.reproduce() {
+            ""
+        } else {
+            in_fname.as_str()
+        };
         let msg = format!("{}: could not scan hemisphere from '{shown}'", g.progname);
         log::error_exit(g, r.err, ERROR_BADPARM, &msg)?;
         unreachable!("ErrorExit ends the program")
@@ -796,7 +835,10 @@ fn body(
             let vt = mris.topology(vno);
             let fl = vt.f.as_ref().map(|f| f.as_slice()).unwrap_or(&[]);
             let num = usize::from(vt.num).min(fl.len());
-            if fl[..num].iter().any(|&fno| mris.face(fno as usize).area < 0.0) {
+            if fl[..num]
+                .iter()
+                .any(|&fno| mris.face(fno as usize).area < 0.0)
+            {
                 list.push_str(&format!("{vno}\n"));
             }
         }

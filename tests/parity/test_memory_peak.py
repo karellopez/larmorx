@@ -5900,3 +5900,84 @@ def test_mris_curvature_replica_needs_no_more_memory_than_freesurfer(tmp_path, n
             assert got == rec["outputs"][f"surf/{surf}.{kind}"], (
                 f"mris_curvature {name} ({mode}): {surf}.{kind} differs"
             )
+
+
+#: ``mris_jacobian`` (queue item 3.5-15, track F's relay 1): recon-all's call (``../surf/lh.white.preaparc
+#: ../surf/lh.sphere.reg ../surf/lh.jacobian_white`` in the subject's ``scripts`` folder) on two classic
+#: recordings, one thread.
+MRIS_JACOBIAN_CASES = [
+    ("ds000005", "ds000005-sub-01-classic"),
+    ("ds004173", "ds004173-sub-603309-classic"),
+]
+
+
+@pytest.mark.parametrize(("name", "run"), MRIS_JACOBIAN_CASES)
+def test_mris_jacobian_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, run):
+    import hashlib
+    import json
+
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_jacobian" if ws else None
+    record = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "record" if ws else None
+    steps = sorted(record.glob("steps/*-mris_jacobian.json")) if record else []
+    if exe is None or not exe.is_file() or not steps:
+        pytest.skip(f"FreeSurfer 8.2.0 or the {name} recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    rec = json.loads(steps[0].read_text(encoding="utf-8"))
+    words = rec["argv"][1:]
+    inputs = [w[len("../") :] for w in words[:2]]
+    out = words[2][len("../") :]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            (d / "scripts").mkdir(parents=True)
+            for rel in inputs:
+                dst = d / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                sha = rec["before"][rel]
+                shutil.copyfile(record / "blobs" / sha[:2] / sha, dst)
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_jacobian", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir / "scripts",
+        (),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_jacobian"]
+        code, mib = _peak([*cmd, *words], env, r_dir / "scripts")
+        assert code == 0
+        print(f"mris_jacobian {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mris_jacobian {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        got = hashlib.sha256((r_dir / out).read_bytes()).hexdigest()
+        assert got == rec["outputs"][out], f"mris_jacobian {name} ({mode}): the curvature differs"

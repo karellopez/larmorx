@@ -42,34 +42,96 @@ fn c(args: &[&str], outputs: &[&str]) -> Case {
 pub fn cases() -> Vec<Case> {
     vec![
         // recon-all's two calls
-        c(&["-w", "-seed", "1234", "lh.ball"], &["lh.ball.K", "lh.ball.H"]),
         c(
-            &["-seed", "1234", "-thresh", ".999", "-n", "-a", "5", "-w", "-distances", "10", "10", "rh.round"],
+            &["-w", "-seed", "1234", "lh.ball"],
+            &["lh.ball.K", "lh.ball.H"],
+        ),
+        c(
+            &[
+                "-seed",
+                "1234",
+                "-thresh",
+                ".999",
+                "-n",
+                "-a",
+                "5",
+                "-w",
+                "-distances",
+                "10",
+                "10",
+                "rh.round",
+            ],
             &["rh.round.K", "rh.round.H"],
         ),
         // every other output kind, the suffix
         c(
-            &["-diff", "-ratio", "-contrast", "-neg", "-max", "-min", "-suffix", ".s", "lh.round"],
-            &["lh.round.s.diff", "lh.round.s.ratio", "lh.round.s.contrast", "lh.round.s.neg", "lh.round.s.max", "lh.round.s.min"],
+            &[
+                "-diff",
+                "-ratio",
+                "-contrast",
+                "-neg",
+                "-max",
+                "-min",
+                "-suffix",
+                ".s",
+                "lh.round",
+            ],
+            &[
+                "lh.round.s.diff",
+                "lh.round.s.ratio",
+                "lh.round.s.contrast",
+                "lh.round.s.neg",
+                "lh.round.s.max",
+                "lh.round.s.min",
+            ],
         ),
         c(
-            &["-defect", "-a", "2", "-N", "-median", "-max", "-MIN", "lh.ball"],
+            &[
+                "-defect", "-a", "2", "-N", "-median", "-max", "-MIN", "lh.ball",
+            ],
             &["lh.ball.ratio", "lh.ball.max", "lh.ball.min"],
         ),
-        c(&["-stretch", "-w", "lh.round"], &["lh.round.stretch", "lh.round.K", "lh.round.H"]),
+        c(
+            &["-stretch", "-w", "lh.round"],
+            &["lh.round.stretch", "lh.round.K", "lh.round.H"],
+        ),
         // the volume outputs, the thresholds
-        c(&["-mgz", "-w", "-thresh", "0.9", "lh.round"], &["lh.round.K.mgz", "lh.round.H.mgz"]),
-        c(&["--mgh", "-w", "-n", "-thresh", "0", "lh.ball"], &["lh.ball.K.mgz", "lh.ball.H.mgz"]),
+        c(
+            &["-mgz", "-w", "-thresh", "0.9", "lh.round"],
+            &["lh.round.K.mgz", "lh.round.H.mgz"],
+        ),
+        c(
+            &["--mgh", "-w", "-n", "-thresh", "0", "lh.ball"],
+            &["lh.ball.K.mgz", "lh.ball.H.mgz"],
+        ),
         // the neighbourhoods
-        c(&["-nbrs", "3", "-w", "lh.round"], &["lh.round.K", "lh.round.H"]),
-        c(&["-vnum", "4", "6", "-seed", "-7", "-w", "lh.ball"], &["lh.ball.K", "lh.ball.H"]),
-        c(&["-distance", "2.5", "-w", "lh.round"], &["lh.round.K", "lh.round.H"]),
+        c(
+            &["-nbrs", "3", "-w", "lh.round"],
+            &["lh.round.K", "lh.round.H"],
+        ),
+        c(
+            &["-vnum", "4", "6", "-seed", "-7", "-w", "lh.ball"],
+            &["lh.ball.K", "lh.ball.H"],
+        ),
+        c(
+            &["-distance", "2.5", "-w", "lh.round"],
+            &["lh.round.K", "lh.round.H"],
+        ),
         // a patch beside its hemisphere's orig
-        c(&["-p", "-w", "-neg", "lh.cut.patch"], &["lh.cut.patch.K", "lh.cut.patch.H", "lh.cut.patch.neg"]),
+        c(
+            &["-p", "-w", "-neg", "lh.cut.patch"],
+            &["lh.cut.patch.K", "lh.cut.patch.H", "lh.cut.patch.neg"],
+        ),
         // the curvatures as volumes
-        c(&["-curvs", "lh.round", "2", "cv"], &["cv.H.mgz", "cv.K.mgz", "cv.k1.mgz", "cv.k2.mgz"]),
+        c(
+            &["-curvs", "lh.round", "2", "cv"],
+            &["cv.H.mgz", "cv.K.mgz", "cv.k1.mgz", "cv.k2.mgz"],
+        ),
         c(&["-k", "lh.ball", "1", "kk"], &["kk.K.mgz"]),
-        c(&["-k1K2", "lh.round", "3", "k12", "more"], &["k12.k1.mgz", "k12.k2.mgz"]),
+        c(
+            &["-k1K2", "lh.round", "3", "k12", "more"],
+            &["k12.k1.mgz", "k12.k2.mgz"],
+        ),
         c(&["-H", "lh.missing", "2", "x"], &["x.H.mgz"]),
         // -nparam cuts its argument at '#' and does not take it
         c(&["-nparam", "lh.ball#2", "-w"], &["lh.ball.K", "lh.ball.H"]),
@@ -88,7 +150,10 @@ pub fn cases() -> Vec<Case> {
         c(&["-w", "lh.missing"], &[]),
         c(&["-w"], &[]),
         c(&["-suffix"], &[]),
-        c(&["-w", "lh.ball", "extra", "args"], &["lh.ball.K", "lh.ball.H"]),
+        c(
+            &["-w", "lh.ball", "extra", "args"],
+            &["lh.ball.K", "lh.ball.H"],
+        ),
         // options without their values (FS-1608: a crash)
         c(&["-w", "lh.ball", "-a"], &[]),
         c(&["-a"], &[]),
@@ -104,7 +169,10 @@ pub fn cases() -> Vec<Case> {
 pub fn fix_cases() -> Vec<Case> {
     vec![
         c(&["-w", "ballsurf"], &[]),
-        c(&["-vnum", "4", "6", "-w", "lh.ball"], &["lh.ball.K", "lh.ball.H"]),
+        c(
+            &["-vnum", "4", "6", "-w", "lh.ball"],
+            &["lh.ball.K", "lh.ball.H"],
+        ),
         c(&["-p", "-w", ".patch"], &[]),
         c(&["-curvs", "lh.ball", "abc", "z"], &["z.H.mgz"]),
     ]
@@ -226,8 +294,15 @@ fn patch_file(v: &[[f32; 3]]) -> Vec<u8> {
 
 /// The inputs [`write_inputs`] writes.
 pub const INPUTS: [&str; 9] = [
-    "lh.ball", "rh.round", "lh.round", "lh.orig", "lh.smoothwm", "lh.sphere", "lh.cut.patch",
-    "ballsurf", ".patch",
+    "lh.ball",
+    "rh.round",
+    "lh.round",
+    "lh.orig",
+    "lh.smoothwm",
+    "lh.sphere",
+    "lh.cut.patch",
+    "ballsurf",
+    ".patch",
 ];
 
 /// Writes the inputs into `dir` (the same bytes every time).
@@ -297,9 +372,8 @@ pub fn run_args(
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = larmorx_freesurfer_cortex::mris_curvature::main::run(
-        args, &settings, &mut out, &mut err,
-    );
+    let status =
+        larmorx_freesurfer_cortex::mris_curvature::main::run(args, &settings, &mut out, &mut err);
     let text = mask(
         &String::from_utf8_lossy(&out),
         &String::from_utf8_lossy(&err),

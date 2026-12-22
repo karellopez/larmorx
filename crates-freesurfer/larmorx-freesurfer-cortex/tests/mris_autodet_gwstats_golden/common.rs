@@ -51,27 +51,69 @@ pub fn cases() -> Vec<Case> {
         c(&base("o1.dat", "t1.mgh", "wm.mgh", "lh.cube"), &["o1.dat"]),
         c(&base("o2.dat", "t1.mgh", "wm.mgh", "rh.bumpy"), &["o2.dat"]),
         // a name without a hemisphere: hemicode -1
-        c(&base("o3.dat", "t1.mgh", "wm.mgh", "cube.surf"), &["o3.dat"]),
+        c(
+            &base("o3.dat", "t1.mgh", "wm.mgh", "cube.surf"),
+            &["o3.dat"],
+        ),
         // both hemispheres (the modes averaged, hemicode 3), one of each
         c(
-            &["--o", "o4.dat", "--i", "t1.mgh", "--wm", "wm.mgh", "--surfs", "lh.cube", "rh.bumpy"],
+            &[
+                "--o", "o4.dat", "--i", "t1.mgh", "--wm", "wm.mgh", "--surfs", "lh.cube",
+                "rh.bumpy",
+            ],
             &["o4.dat"],
         ),
         c(
-            &["--o", "o5.dat", "--i", "t1.mgh", "--wm", "wm.mgh", "--lh-surf", "lh.bumpy"],
+            &[
+                "--o",
+                "o5.dat",
+                "--i",
+                "t1.mgh",
+                "--wm",
+                "wm.mgh",
+                "--lh-surf",
+                "lh.bumpy",
+            ],
             &["o5.dat"],
         ),
         c(
-            &["--rh-surf", "rh.bumpy", "--o", "o6.dat", "--wm", "wm.mgh", "--i", "t1.mgh"],
+            &[
+                "--rh-surf",
+                "rh.bumpy",
+                "--o",
+                "o6.dat",
+                "--wm",
+                "wm.mgh",
+                "--i",
+                "t1.mgh",
+            ],
             &["o6.dat"],
         ),
         // the overrides, each set
         c(
             &[
-                "--o", "o7.dat", "--i", "t1.mgh", "--wm", "wm.mgh", "--surf", "lh.cube",
-                "--min_border_white", "80.5", "--max_border_white", "100", "--min_gray_at_white_border",
-                "1e1", "--max_gray", "90x", "--max_gray_at_csf_border", "70", "--min_gray_at_csf_border",
-                "35.25", "--max_csf", "abc",
+                "--o",
+                "o7.dat",
+                "--i",
+                "t1.mgh",
+                "--wm",
+                "wm.mgh",
+                "--surf",
+                "lh.cube",
+                "--min_border_white",
+                "80.5",
+                "--max_border_white",
+                "100",
+                "--min_gray_at_white_border",
+                "1e1",
+                "--max_gray",
+                "90x",
+                "--max_gray_at_csf_border",
+                "70",
+                "--min_gray_at_csf_border",
+                "35.25",
+                "--max_csf",
+                "abc",
             ],
             &["o7.dat"],
         ),
@@ -83,25 +125,72 @@ pub fn cases() -> Vec<Case> {
             &["o8.dat"],
         ),
         // a float T1 (the white matter brighter than 110 is clipped all the same)
-        c(&base("o9.dat", "t1f.mgh", "wm.mgh", "lh.bumpy"), &["o9.dat"]),
+        c(
+            &base("o9.dat", "t1f.mgh", "wm.mgh", "lh.bumpy"),
+            &["o9.dat"],
+        ),
         // a T1 whose sampled values are all 0 except none: the histograms' peaks not found
-        c(&base("o10.dat", "zero.mgh", "wm.mgh", "lh.cube"), &["o10.dat"]),
+        c(
+            &base("o10.dat", "zero.mgh", "wm.mgh", "lh.cube"),
+            &["o10.dat"],
+        ),
         // the threads, debug, a repeated --surf (the last one wins), --nocheckopts
         c(
             &[
-                "--threads", "2", "--debug", "--o", "o11.dat", "--i", "t1.mgh", "--wm", "wm.mgh",
-                "--surf", "rh.cube", "--surf", "lh.cube", "--NTHREADS", "abc", "--nocheckopts",
+                "--threads",
+                "2",
+                "--debug",
+                "--o",
+                "o11.dat",
+                "--i",
+                "t1.mgh",
+                "--wm",
+                "wm.mgh",
+                "--surf",
+                "rh.cube",
+                "--surf",
+                "lh.cube",
+                "--NTHREADS",
+                "abc",
+                "--nocheckopts",
             ],
             &["o11.dat"],
         ),
         // the subject's files (--sd prints and sets SUBJECTS_DIR)
-        c(&["--sd", ".", "--s", "subj", "--o", "o12.dat"], &["o12.dat"]),
         c(
-            &["--s", "subj", "--sd", ".", "--o", "o13.dat", "--i", "t1.mgh", "--rh-surf", "rh.cube"],
+            &["--sd", ".", "--s", "subj", "--o", "o12.dat"],
+            &["o12.dat"],
+        ),
+        c(
+            &[
+                "--s",
+                "subj",
+                "--sd",
+                ".",
+                "--o",
+                "o13.dat",
+                "--i",
+                "t1.mgh",
+                "--rh-surf",
+                "rh.cube",
+            ],
             &["o13.dat"],
         ),
         // --checkopts: the checks only
-        c(&["--checkopts", "--o", "o14.dat", "--i", "x", "--wm", "y", "--surf", "z"], &["o14.dat"]),
+        c(
+            &[
+                "--checkopts",
+                "--o",
+                "o14.dat",
+                "--i",
+                "x",
+                "--wm",
+                "y",
+                "--surf",
+                "z",
+            ],
+            &["o14.dat"],
+        ),
         // the help, the version, no argument
         c(&[], &[]),
         c(&["--help"], &[]),
@@ -114,8 +203,36 @@ pub fn cases() -> Vec<Case> {
         c(&["--o", "x.dat"], &[]),
         c(&["--o", "x.dat", "--i", "t1.mgh"], &[]),
         c(&["--o", "x.dat", "--i", "t1.mgh", "--wm", "wm.mgh"], &[]),
-        c(&["--o", "x.dat", "--i", "t1.mgh", "--wm", "wm.mgh", "--surf", "a", "--lh-surf", "b"], &[]),
-        c(&["--o", "x.dat", "--i", "t1.mgh", "--wm", "wm.mgh", "--rh-surf", "b", "--surf", "a"], &[]),
+        c(
+            &[
+                "--o",
+                "x.dat",
+                "--i",
+                "t1.mgh",
+                "--wm",
+                "wm.mgh",
+                "--surf",
+                "a",
+                "--lh-surf",
+                "b",
+            ],
+            &[],
+        ),
+        c(
+            &[
+                "--o",
+                "x.dat",
+                "--i",
+                "t1.mgh",
+                "--wm",
+                "wm.mgh",
+                "--rh-surf",
+                "b",
+                "--surf",
+                "a",
+            ],
+            &[],
+        ),
         c(&["--s", "subj", "--o", "x.dat", "--surf", "lh.cube"], &[]),
         // the options' errors
         c(&["--o"], &[]),
@@ -126,17 +243,39 @@ pub fn cases() -> Vec<Case> {
         c(&["--O", "x.dat"], &[]),
         c(&["-"], &[]),
         // the inputs that do not read
-        c(&base("x.dat", "missing.mgh", "wm.mgh", "lh.cube"), &["x.dat"]),
-        c(&base("x.dat", "t1.mgh", "missing.mgh", "lh.cube"), &["x.dat"]),
+        c(
+            &base("x.dat", "missing.mgh", "wm.mgh", "lh.cube"),
+            &["x.dat"],
+        ),
+        c(
+            &base("x.dat", "t1.mgh", "missing.mgh", "lh.cube"),
+            &["x.dat"],
+        ),
         c(&base("x.dat", "t1.mgh", "wm.mgh", "lh.missing"), &["x.dat"]),
         // NaN voxels (the MGH reader makes them 0, with a warning)
-        c(&base("o16.dat", "nan.mgh", "wm.mgh", "lh.bumpy"), &["o16.dat"]),
         c(
-            &["--o", "x.dat", "--i", "t1.mgh", "--wm", "wm.mgh", "--surfs", "lh.cube", "rh.missing"],
+            &base("o16.dat", "nan.mgh", "wm.mgh", "lh.bumpy"),
+            &["o16.dat"],
+        ),
+        c(
+            &[
+                "--o",
+                "x.dat",
+                "--i",
+                "t1.mgh",
+                "--wm",
+                "wm.mgh",
+                "--surfs",
+                "lh.cube",
+                "rh.missing",
+            ],
             &["x.dat"],
         ),
         // an output that cannot be opened (FS-1603: status 0 in FreeSurfer)
-        c(&base("nodir/x.dat", "t1.mgh", "wm.mgh", "lh.cube"), &["nodir/x.dat"]),
+        c(
+            &base("nodir/x.dat", "t1.mgh", "wm.mgh", "lh.cube"),
+            &["nodir/x.dat"],
+        ),
     ]
 }
 
@@ -144,7 +283,10 @@ pub fn cases() -> Vec<Case> {
 /// default only: a float T1 whose voxels are all above 10000 (the range's minimum stays at
 /// 10000, so the white matter clipped to 110 samples below it).
 pub fn fix_cases() -> Vec<Case> {
-    vec![c(&base("f1.dat", "high.mgh", "wm.mgh", "lh.cube"), &["f1.dat"])]
+    vec![c(
+        &base("f1.dat", "high.mgh", "wm.mgh", "lh.cube"),
+        &["f1.dat"],
+    )]
 }
 
 /// The volumes' side.
@@ -231,7 +373,11 @@ fn crc32(data: &[u8]) -> u32 {
     for &x in data {
         crc ^= u32::from(x);
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
@@ -379,14 +525,22 @@ pub fn write_inputs(dir: &Path) {
     w(
         "t1f.mgh",
         &mgh(3, &|c, r, s| {
-            let q = if hash(c, r, s, 5) % 3 == 0 { 0.25f32 } else { 0.0 };
+            let q = if hash(c, r, s, 5) % 3 == 0 {
+                0.25f32
+            } else {
+                0.0
+            };
             (t1_value(c, r, s) as f32 + q).to_be_bytes().to_vec()
         }),
     );
     w("zero.mgh", &mgh(0, &|_, _, _| vec![0u8]));
     w(
         "high.mgh",
-        &mgh(3, &|c, r, s| (20_000.0f32 + t1_value(c, r, s) as f32).to_be_bytes().to_vec()),
+        &mgh(3, &|c, r, s| {
+            (20_000.0f32 + t1_value(c, r, s) as f32)
+                .to_be_bytes()
+                .to_vec()
+        }),
     );
     // NaN voxels made from their bits: a quiet NaN in the gray shell's every 7th voxel
     w(

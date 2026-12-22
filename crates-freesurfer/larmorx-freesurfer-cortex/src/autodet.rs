@@ -26,9 +26,7 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sub, sub64};
 use larmorx_freesurfer_core::utils::nint;
-use larmorx_freesurfer_filter::classify::{
-    MRI_NOT_WHITE, MRI_WHITE, mri_compute_class_statistics,
-};
+use larmorx_freesurfer_filter::classify::{MRI_NOT_WHITE, MRI_WHITE, mri_compute_class_statistics};
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
@@ -452,8 +450,15 @@ impl AutoDetGwStats {
             "computing class statistics... low=30, hi={}",
             f6(f64::from(self.ad_white_matter_mean))
         );
-        let cs =
-            mri_compute_class_statistics(g, io.out, io.err, t1, &tmp, 30.0, self.ad_white_matter_mean)?;
+        let cs = mri_compute_class_statistics(
+            g,
+            io.out,
+            io.err,
+            t1,
+            &tmp,
+            30.0,
+            self.ad_white_matter_mean,
+        )?;
         self.white_mean = cs.mean_wm;
         self.white_std = cs.sigma_wm;
         self.gray_mean = cs.mean_gm;
@@ -515,8 +520,7 @@ impl AutoDetGwStats {
                             div64(f64::from(add(self.lh_white_mode, self.rh_white_mode)), 2.0)
                                 as f32;
                         self.gray_mode =
-                            div64(f64::from(add(self.lh_gray_mode, self.rh_gray_mode)), 2.0)
-                                as f32;
+                            div64(f64::from(add(self.lh_gray_mode, self.rh_gray_mode)), 2.0) as f32;
                         self.hemicode = 3;
                     }
                 }
@@ -545,8 +549,10 @@ impl AutoDetGwStats {
             // `gray_mean - MAX(.5, (variablesigma - 1.0)) * gray_std` in double
             let s = sub64(f64::from(self.variablesigma), 1.0);
             let s = if 0.5 > s { 0.5 } else { s };
-            self.max_csf =
-                sub64(f64::from(self.gray_mean), mul64(s, f64::from(self.gray_std))) as f32;
+            self.max_csf = sub64(
+                f64::from(self.gray_mean),
+                mul64(s, f64::from(self.gray_std)),
+            ) as f32;
         }
         if !self.min_border_white_set {
             self.min_border_white = self.gray_mean;
@@ -559,9 +565,11 @@ impl AutoDetGwStats {
         );
         let sd = self.max_scale_down;
         let below = |v: f32, c: f32| f64::from(v) < mul64(sd, f64::from(c));
-        if below(self.min_gray_at_white_border, self.min_gray_at_white_border_const) {
-            self.min_gray_at_white_border =
-                floor_value(g, sd, self.min_gray_at_white_border_const);
+        if below(
+            self.min_gray_at_white_border,
+            self.min_gray_at_white_border_const,
+        ) {
+            self.min_gray_at_white_border = floor_value(g, sd, self.min_gray_at_white_border_const);
         }
         if below(self.max_border_white, self.max_border_white_const) {
             self.max_border_white = floor_value(g, sd, self.max_border_white_const);
@@ -614,10 +622,16 @@ impl AutoDetGwStats {
         if below(self.max_gray, self.max_gray_const) {
             self.max_gray = floor_value(g, sd, self.max_gray_const);
         }
-        if below(self.max_gray_at_csf_border, self.max_gray_at_csf_border_const) {
+        if below(
+            self.max_gray_at_csf_border,
+            self.max_gray_at_csf_border_const,
+        ) {
             self.max_gray_at_csf_border = floor_value(g, sd, self.max_gray_at_csf_border_const);
         }
-        if below(self.min_gray_at_csf_border, self.min_gray_at_csf_border_const) {
+        if below(
+            self.min_gray_at_csf_border,
+            self.min_gray_at_csf_border_const,
+        ) {
             self.min_gray_at_csf_border = floor_value(g, sd, self.min_gray_at_csf_border_const);
         }
         let mut text = String::new();
@@ -716,8 +730,14 @@ impl AutoDetGwStats {
         l("MAX_BORDER_WHITE ", f(self.max_border_white_const));
         l("MAX_GRAY ", f(self.max_gray_const));
         l("MID_GRAY ", f(self.mid_gray));
-        l("MIN_GRAY_AT_CSF_BORDER ", f(self.min_gray_at_csf_border_const));
-        l("MAX_GRAY_AT_CSF_BORDER ", f(self.max_gray_at_csf_border_const));
+        l(
+            "MIN_GRAY_AT_CSF_BORDER ",
+            f(self.min_gray_at_csf_border_const),
+        );
+        l(
+            "MAX_GRAY_AT_CSF_BORDER ",
+            f(self.max_gray_at_csf_border_const),
+        );
         l("MIN_CSF ", f(self.min_csf_const));
         l("adMAX_CSF ", f(self.ad_max_csf));
         l("white_mean ", f(self.white_mean));
@@ -728,7 +748,10 @@ impl AutoDetGwStats {
         l("gray_std ", f(self.gray_std));
         l("min_border_white ", f(self.min_border_white));
         l("max_border_white ", f(self.max_border_white));
-        l("min_gray_at_white_border ", f(self.min_gray_at_white_border));
+        l(
+            "min_gray_at_white_border ",
+            f(self.min_gray_at_white_border),
+        );
         l("max_gray ", f(self.max_gray));
         l("min_gray_at_csf_border ", f(self.min_gray_at_csf_border));
         l("max_gray_at_csf_border ", f(self.max_gray_at_csf_border));

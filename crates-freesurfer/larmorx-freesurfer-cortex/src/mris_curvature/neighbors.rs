@@ -5,7 +5,6 @@
 //! -distance`'s neighbourhoods: every vertex's neighbours within a distance on the canonical
 //! (sphere) coordinates, grown ring by ring.
 
-
 use larmorx_core::defects::FS_1604;
 use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag::diag_break;

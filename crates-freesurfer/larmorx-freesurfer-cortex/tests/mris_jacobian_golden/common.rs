@@ -44,11 +44,22 @@ pub fn cases() -> Vec<Case> {
         c(&["lh.ball", "lh.round", "o1.jac"], &["o1.jac"]),
         c(&["-log", "lh.ball", "lh.sphere", "o2.jac"], &["o2.jac"]),
         c(&["-invert", "lh.sphere", "lh.ball", "o3.jac"], &["o3.jac"]),
-        c(&["-noscale", "-LOG", "-Invert", "lh.round", "lh.ball", "o4.jac"], &["o4.jac"]),
-        c(&["-n", "lh.ball", "lh.sphere", "o5.jac", "more"], &["o5.jac"]),
+        c(
+            &[
+                "-noscale", "-LOG", "-Invert", "lh.round", "lh.ball", "o4.jac",
+            ],
+            &["o4.jac"],
+        ),
+        c(
+            &["-n", "lh.ball", "lh.sphere", "o5.jac", "more"],
+            &["o5.jac"],
+        ),
         // a NaN corner: mapped, FreeSurfer crashes (FS-1613); read as a surface, refused
         c(&["lh.ball", "lh.nan", "o6.jac"], &["o6.jac"]),
-        c(&["-log", "-invert", "lh.nan", "lh.ball", "o7.jac"], &["o7.jac"]),
+        c(
+            &["-log", "-invert", "lh.nan", "lh.ball", "o7.jac"],
+            &["o7.jac"],
+        ),
         // the help, the version, the errors
         c(&[], &[]),
         c(&["-?"], &[]),
@@ -189,7 +200,11 @@ pub fn write_inputs(dir: &Path) {
     nan[7] = [f32::from_bits(0x7fc0_0000); 3];
     w("lh.nan", &triangle_file(&nan, &f));
     // a surface of another size: the first 12 corners and the faces among them
-    let small: Vec<[i32; 3]> = f.iter().copied().filter(|t| t.iter().all(|&k| k < 12)).collect();
+    let small: Vec<[i32; 3]> = f
+        .iter()
+        .copied()
+        .filter(|t| t.iter().all(|&k| k < 12))
+        .collect();
     w("lh.small", &triangle_file(&ball[..12], &small));
 }
 
@@ -237,9 +252,8 @@ pub fn run_args(
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = larmorx_freesurfer_cortex::mris_jacobian::main::run(
-        args, &settings, &mut out, &mut err,
-    );
+    let status =
+        larmorx_freesurfer_cortex::mris_jacobian::main::run(args, &settings, &mut out, &mut err);
     let text = mask(
         &String::from_utf8_lossy(&out),
         &String::from_utf8_lossy(&err),

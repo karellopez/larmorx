@@ -187,7 +187,11 @@ fn scan_d(g: &mut Globals, s: &str) -> Option<i32> {
     let mut b = Bytes::new(s.as_bytes());
     let mut sc = Scanf::new(&mut b);
     let v = sc.d(&mut g.errno, true);
-    if sc.finish(&mut g.errno) == 1 { v } else { None }
+    if sc.finish(&mut g.errno) == 1 {
+        v
+    } else {
+        None
+    }
 }
 
 /// `parse_commandline(argc, argv)` on the arguments after the program's name.
@@ -403,7 +407,11 @@ fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<(), Fa
         .map_or_else(|| "(null)".to_owned(), |v| v.to_string_lossy().into_owned());
     if let Some(subject) = o.subject.clone() {
         if o.involpath.is_none() {
-            o.involpath = Some(tmpstr(g, r, format!("{sd}/{subject}/mri/brain.finalsurfs.mgz"))?);
+            o.involpath = Some(tmpstr(
+                g,
+                r,
+                format!("{sd}/{subject}/mri/brain.finalsurfs.mgz"),
+            )?);
         }
         if o.wmvolpath.is_none() {
             o.wmvolpath = Some(tmpstr(g, r, format!("{sd}/{subject}/mri/wm.mgz"))?);
@@ -483,7 +491,12 @@ fn read_surface(
 /// `AutoDetGWStats::Write(fname)`: the statistics into `fname` (`fopen(fname, "w")`). FS-1603: a
 /// file that cannot be opened is passed over by FreeSurfer, which ends with status 0; by default
 /// `ERROR: could not open <file> for writing: <reason>` on standard error and status 1.
-fn write_stats(g: &mut Globals, r: &mut Run, adgws: &AutoDetGwStats, fname: &str) -> Result<(), Fatal> {
+fn write_stats(
+    g: &mut Globals,
+    r: &mut Run,
+    adgws: &AutoDetGwStats,
+    fname: &str,
+) -> Result<(), Fatal> {
     let opened = std::fs::OpenOptions::new()
         .write(true)
         .create(true)

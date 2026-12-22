@@ -23,10 +23,13 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/mris_curvature/neighbors.rs` | `mris_curvature/mris_curvature.cpp` 637-726 (`MRIScomputeNeighbors`) | the list grown in a `Vec` (FreeSurfer's stack array of 5,000), the same order; FS-1604 |
 | `src/mris_curvature/mris_curvature.help.xml` | `mris_curvature/mris_curvature.help.xml` | copied as it is (the help's text) |
 | `examples/fs_curvature_stages.rs` | (no FreeSurfer code) | the stage times of recon-all's second call, for the speed work |
+| `src/mris_jacobian/main.rs` | `mris_jacobian/mris_jacobian.cpp` 1-306 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`, `compute_area_ratios`, `log_ratios`, `invert_ratios`) (queue item 3.5-15, relay 1 of track F) | the options, the surface read, the metric properties stored, the mapped positions read (fs.surf's `MRISreadVertexPositions`), the area ratios in `float`, `-log` with glibc's `log10f` (`larmorx_core::math::log10f_glibc`), `-invert`, the curvature writer; FS-1611 to FS-1613 |
+| `src/mris_jacobian/mris_jacobian.help.xml` | `mris_jacobian/mris_jacobian.help.xml` | copied as it is (the help's text) |
 
 ## Changes from the originals
 
 - The class modes' outside samples are left out (FS-1600, both modes); the working folder's line, `--s`'s paths and
   an output that cannot be opened follow D13 (FS-1601 to FS-1603).
 - `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
+- `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

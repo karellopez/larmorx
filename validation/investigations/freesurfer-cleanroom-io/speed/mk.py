@@ -135,6 +135,35 @@ def main() -> None:
         )
         (out / f"{name}.txt").write_text(f"@120 cra 0 {xs(text.encode())} a\n")
     (out / "b24.txt").write_text("@120 cal 0 7 2000\n")
+    # parts 13 and 14: a volume of 88 x 88 x 88 floats written ten times as MGH (b25), MGZ (b26), NIfTI plain (b27)
+    # and compressed (b28), half of its voxels random bits
+    noise = xs(r.randbytes(2 * 88**3))
+    for name, call, file in (
+        ("b25", "mgw -1 -1", b"w/a.mgh"),
+        ("b26", "mgw -1 -1", b"w/a.mgz"),
+        ("b27", "mwx 24 -1", b"w/a.nii"),
+        ("b28", "mwx 24 -1", b"w/a.nii.gz"),
+    ):
+        line = f"@120 {call} {xs(file)} - V88/88/88/1/3/9/-/- vox:0:{noise}\n"
+        (out / f"{name}.txt").write_text(line * 10)
+    # part 15: niiRead of 256 x 256 x 128 shorts, unscaled (b29) and scaled (b30), and compressed (b31)
+    voxels = struct.pack(
+        f"<{256 * 256 * 128}h", *(r.randint(0, 900) for _ in range(256 * 256 * 128))
+    )
+    for name, slope in (("b29", 0.0), ("b30", 0.5), ("b31", 0.0)):
+        h = bytearray(348)
+        struct.pack_into("<i", h, 0, 348)
+        struct.pack_into("<8h", h, 40, 3, 256, 256, 128, 1, 1, 1, 1)
+        struct.pack_into("<2h", h, 70, 4, 16)
+        struct.pack_into("<11f", h, 76, 1, 1, 1, 1, 2, 1, 1, 1, 352, slope, 3)
+        h[123] = 10
+        h[344:348] = b"n+1\0"
+        data = bytes(h) + bytes(4) + voxels
+        file, k = (
+            (b"w/a.nii.gz", f":0:{len(data)}") if name == "b31" else (b"w/a.nii", f":{len(data)}")
+        )
+        case = ("G" if name == "b31" else "F") + file.hex() + k + "+0:" + data.hex()
+        (out / f"{name}.txt").write_text(f"@120 mrd 24 1 {xs(file)} {case}\n")
 
 
 def dcm_el(g: int, e: int, vr: str, val: bytes) -> bytes:

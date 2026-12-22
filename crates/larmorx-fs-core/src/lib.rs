@@ -18,13 +18,14 @@
 //! resampling by whole factors and changes of type, the frame-range samplers, the trilinear kernel
 //! and splatting, derivatives, gradients and neighbour counts, linear transforms of a volume,
 //! resampling onto a template's grid and replacing a value), and its file helpers (`io`,
-//! `specs/freesurfer-io.md` parts 1 to 8: C streams and znz files, the readers and writers of one
+//! `specs/freesurfer-io.md` parts 1 to 8 and 13 to 15: C streams and znz files, the readers and writers of one
 //! number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
 //! zeroed allocation; the tags, binary colour tables and `FStagsIO`; NumPy `.npy` volumes, two
 //! GIFTI helpers and the diffusion files, names and gradient spaces; the volume format probe:
 //! `mri_identify`, its format tests and the stem helpers, and the DICOM format probe; mosaics and
 //! MATLAB's `.mat` files; MGH and MGZ volumes with their tags, a volume read by its name, `.xfm`
-//! transforms and registration files; Bruker studies; 2-D images), and its colour tables (`labels`,
+//! transforms and registration files; Bruker studies; 2-D images; volumes written by name, by type
+//! and by frame, as MGH and MGZ; NIfTI files and pairs read and written), and its colour tables (`labels`,
 //! the same spec's part 9: text tables, random colours, lookups, tissue-type schemas).
 //!
 //! No global state: a program run owns one [`Process`], which holds what FreeSurfer keeps

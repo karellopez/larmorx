@@ -1,7 +1,7 @@
-# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 9)
+# fs.io's clean room against FreeSurfer 8.2.0, as a black box (parts 1 to 9 and 13 to 15, volumes written by name)
 
 larmorx's clean room of FreeSurfer's file helpers (`crates/larmorx-fs-core/src/io/`, and `src/labels/` for part 9, written from
-[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §74 alone: C streams and znz files, the readers
+[`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) §1 to §74, §84, §88 and §90 to §99 alone: C streams and znz files, the readers
 and writers of one number, the file names and tests, the tab-separated tables, the byte swaps of a buffer and the
 zeroed allocation (part 1); the tags on C streams and znz files, the matrix tags, the binary colour tables, the
 tag lengths, a volume geometry's stored form and the tags of an `.mgz` and of FreeSurfer's NIfTI extension,
@@ -11,7 +11,9 @@ pulse-sequence names and gradient spaces (part 3); the volume format probe: the 
 DICOM format probe on the main package's CTN port (part 4); mosaics and MATLAB's `.mat` files, written and read
 (part 5); MGH and MGZ volumes with the tags after their data, volumes read by their names, FreeSurfer's `.xfm` reader
 and registration files (part 6); Bruker ParaVision studies (part 7); 2-D images (part 8); text colour tables, their
-lookups, random colours and tissue-type schemas (part 9)) compared with the prebuilt probe of the open folder
+lookups, random colours and tissue-type schemas (part 9); volumes written by their names and by type, one frame of them
+(§84 and §88 of parts 11 and 12), MGH and MGZ volumes written with their tags (part 13), NIfTI files and pairs written
+(part 14) and read (part 15)) compared with the prebuilt probe of the open folder
 [`../freesurfer-io-probe/`](../freesurfer-io-probe/README.md) (FreeSurfer 8.2.0's library as the official build
 compiles it, with the fs.maths probe's guard allocator). The probe is only run, never built.
 
@@ -228,7 +230,78 @@ spec's §69 says. Every other line is identical or allowed (`icra`, `ictq`, `ict
 404 too, and on 61 own lines but the tissue-type numbers above 2^24). FreeSurfer did not finish on FS-413's, FS-414's,
 FS-416's and FS-417's crashes.
 
+## Results (2026-12-22, relay 3 of the third chain: parts 13, 14 and 15, and §84 and §88, seeds 7 and 13)
+
+The same probe (`9db96aec...`), one loop at a time in each work folder. The columns as above.
+
+MGH and MGZ volumes written (§90, §91), and volumes written by name, by type and by frame (§84, §88; `imwrw` and `imwfw`
+through the MGH writer):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| imgw | 500 | 469 / 30 / 0 / 1 / 0 / **0** | 104 / 30 / 0 / 1 / 365 / **0** | 483 / 17 / 0 / 0 / 0 / **0** | 148 / 17 / 0 / 0 / 335 / **0** |
+| itgw | 300 | 287 / 10 / 0 / 3 / 0 / **0** | 254 / 10 / 0 / 3 / 33 / **0** | 286 / 11 / 0 / 3 / 0 / **0** | 247 / 11 / 0 / 3 / 39 / **0** |
+| irules13 | 360 | 339 / 19 / 0 / 2 / 0 / **0** | 233 / 19 / 0 / 2 / 106 / **0** | 339 / 19 / 0 / 2 / 0 / **0** | 233 / 19 / 0 / 2 / 106 / **0** |
+| imwr | 400 | 400 / 0 / 0 / 0 / 0 / **0** | 0 / 0 / 0 / 0 / 400 / **0** | 400 / 0 / 0 / 0 / 0 / **0** | 0 / 0 / 0 / 0 / 400 / **0** |
+| imwrw | 200 | 200 / 0 / 0 / 0 / 0 / **0** | 135 / 0 / 0 / 0 / 65 / **0** | 200 / 0 / 0 / 0 / 0 / **0** | 148 / 0 / 0 / 0 / 52 / **0** |
+| imwf | 200 | 200 / 0 / 0 / 0 / 0 / **0** | 0 / 0 / 0 / 0 / 200 / **0** | 200 / 0 / 0 / 0 / 0 / **0** | 0 / 0 / 0 / 0 / 200 / **0** |
+| imwfw | 150 | 150 / 0 / 0 / 0 / 0 / **0** | 62 / 0 / 0 / 0 / 88 / **0** | 150 / 0 / 0 / 0 / 0 / **0** | 57 / 0 / 0 / 0 / 93 / **0** |
+| all | 2,110 | 2,045 / 59 / 0 / 6 / 0 / **0** | 788 / 59 / 0 / 6 / 1,257 / **0** | 2,058 / 47 / 0 / 5 / 0 / **0** | 833 / 47 / 0 / 5 / 1,225 / **0** |
+
+None unexplained in either mode with either seed (nor with seeds 101 and 202). Of part 11's and part 12's fixed groups,
+`irules11`'s 49 calls of `MRIwrite` and `MRIwriteType` (47 identical, FS-432's two ended by FreeSurfer) and `irules12`'s 14
+of `MRIwriteFrame` show no difference either; their other calls (point sets, labels) belong to §85 and §87, not built yet. FreeSurfer did
+not finish on volumes without voxels (FS-58), 3 x 3 matrix tags (FS-181), frames the volume does not have (FS-444) and the
+voxel block of volumes without slices (FS-445). A full disk (`/dev/full`), plain and compressed, fails at the same row and
+with the same count of bytes as FreeSurfer's.
+
+NIfTI files and pairs written (§93, §95):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| inii | 400 | 383 / 15 / 0 / 2 / 0 / **0** | 212 / 15 / 0 / 2 / 171 / **0** | 385 / 15 / 0 / 0 / 0 / **0** | 176 / 15 / 0 / 0 / 209 / **0** |
+| inif | 250 | 241 / 9 / 0 / 0 / 0 / **0** | 134 / 9 / 0 / 0 / 107 / **0** | 243 / 7 / 0 / 0 / 0 / **0** | 141 / 7 / 0 / 0 / 102 / **0** |
+| irules14 | 287 | 265 / 21 / 0 / 1 / 0 / **0** | 201 / 21 / 0 / 1 / 64 / **0** | 265 / 21 / 0 / 1 / 0 / **0** | 201 / 21 / 0 / 1 / 64 / **0** |
+| all | 937 | 889 / 45 / 0 / 3 / 0 / **0** | 547 / 45 / 0 / 3 / 342 / **0** | 893 / 43 / 0 / 1 / 0 / **0** | 518 / 43 / 0 / 1 / 375 / **0** |
+
+None unexplained in either mode with either seed (nor with seeds 101, 202 and 303, nor on 56 own lines of direction cosines
+with NaNs of distinct payloads, which show the order of the quaternion's terms).
+
+NIfTI files and pairs read (§97, §98):
+
+| Group | Calls | reproduce, seed 7 | fix, seed 7 | reproduce, seed 13 | fix, seed 13 |
+|---|---|---|---|---|---|
+| inir | 500 | 497 / 2 / 0 / 0 / 1 / **0** | 237 / 2 / 0 / 0 / 261 / **0** | 496 / 1 / 0 / 1 / 2 / **0** | 229 / 1 / 0 / 1 / 269 / **0** |
+| inip | 300 | 300 / 0 / 0 / 0 / 0 / **0** | 155 / 0 / 0 / 0 / 145 / **0** | 299 / 0 / 0 / 0 / 0 / **1** | 141 / 0 / 0 / 0 / 159 / **0** |
+| irules15 | 737 | 730 / 2 / 0 / 2 / 1 / **2** | 459 / 2 / 0 / 2 / 274 / **0** | 730 / 2 / 0 / 2 / 1 / **2** | 459 / 2 / 0 / 2 / 274 / **0** |
+| all | 1,537 | 1,527 / 4 / 0 / 2 / 2 / **2** | 851 / 4 / 0 / 2 / 680 / **0** | 1,525 / 3 / 0 / 3 / 3 / **3** | 829 / 3 / 0 / 3 / 702 / **0** |
+
+`irules15`'s two unexplained lines under `reproduce` are its two ANALYZE reads (`w/a.img` and `w/a.IMG` without a type; §101,
+not built yet: the clean room refuses them with its own message, noted FS-01, so `fix` counts them as corrected). `inip`'s
+line at seed 13 under `reproduce` (and one of `inir` at seed 202, none at seeds 101 and 303) is a big-endian header whose columns
+come unswapped from `glmin` (FS-643): 50 million columns and more, which the probe's 1 GiB of address space ends and the
+clean room's memory holds. 384 own lines of quaternions, voxel sizes and offsets with NaNs of distinct payloads: identical.
+
+Every group of parts 1 to 9 again after these parts changed the streams' writers, seeds 7 and 13: as before (one line
+unexplained, `irules9`'s, above); and part 6's new group `ireglta` (202 `.lta` registration files): none unexplained with
+either seed. Of the fs.volume groups, `vmri2`, `vltaread`, `vtal`, `vlta54`, `vrules25`, `vconf` and `vgcopy` (seed 7, both
+modes): none unexplained.
+
 ## Golden cases, defect tests, speed
+
+- Parts 13 to 15 with §84 and §88 (relay 3 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`mgh13`: 180
+  calls of the MGH writer, its tags alone, `MRIwrite`, `MRIwriteType` and `MRIwriteFrame`; `nii14`: 110 NIfTI files and pairs
+  written; `nii15`: 200 read, of every data type in both byte orders, with extensions); the same 490 lines on the probe:
+  478 identical, 12 FreeSurfer's crashes. `cargo test -p larmorx-fs-core --test defects_io13 --test defects_io15` (16 and
+  16 tests: every defect of §86.4, §89.4, §92.4, §94.4 and §99.4 that these functions show, in both modes, files read back,
+  volumes of more than 700,000 voxels, the ico7 surface's shape, more columns than 16 bits hold, a full disk, names past
+  FreeSurfer's buffers, a debugging level's lines). CPU seconds at one thread on both sides (`cpu.sh`, the best of five, the
+  batch's hexadecimal bytes parsed on both sides), ten times a volume of 88 x 88 x 88 floats, half of it random: b25 `.mgh`
+  0.36 s against FreeSurfer's 0.93 s; b26 `.mgz` 0.66 against 1.32; b27 `.nii` 0.33 against 0.85; b28 `.nii.gz` 0.68 against
+  1.24; and `niiRead` of 256 x 256 x 128 shorts: b29 0.35 against 0.76, b30 scaled 0.42 against 0.79, b31 compressed (the
+  case's own compression included on both sides) 1.36 against 1.67. Peak memory of the whole call: b25 42 MiB against 51,
+  b29 163 MiB against 256.
+
 
 - Parts 7 to 9 (relay 2 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`bruk7`: parameter lines, the
   three files' readers, geometries with NaNs and infinities, studies of both word types and byte orders, the voxels'

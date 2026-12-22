@@ -227,3 +227,16 @@ clean-room implementer of the third chain, under the same restrictions, from
 | [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §48 to §54, §56 to §63, §65 to §73 | Bruker's parameter lines, files, geometry and voxels; the 2-D images' header, sizes, copies, areas, frames, scalings and pyramid; the text colour tables, their tissue-type lines, random colours, lookups, schemas and merges; FS-221, FS-259, FS-260, FS-401 to FS-410, FS-412 to FS-420 with their corrections and `reproduce` |
 | [`specs/freesurfer-core.md`](../../specs/freesurfer-core.md) §2, §3, §9 to §11 and §15, [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §8 and §18.1, [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §4, and this crate's clean rooms of them | the messages and endings, the random numbers, the strings, the environment record, the matrices' product, the C library's `%d`, `%s` and `%lf`, the volume and its allocation |
 | The open probe folder (its README's commands of parts 7 to 9, `compare.py`'s generators and `fs_io_probe.cpp`'s calls of those parts) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §55, §64 and §74, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
+
+## Clean-room implementation from specs/freesurfer-io.md (part 11's §84, part 12's §88, part 13, §90 and §91, part 14, §93 and §95, part 15, §97 and §98)
+
+`src/io/mghwrite.rs`, `src/io/mriwrite.rs`, `src/io/niiheader.rs`, `src/io/niiread.rs` and `src/io/niiwrite.rs` were written by the
+same clean-room implementer of the third chain, under the same restrictions, from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §84, §86, §88 to §99 as of commit `1bdf1688`. Their inputs:
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §84, §88, §90, §91, §93, §95, §97, §98 | `MRIwrite`'s formats, names of several volumes and b-values, `MRIwriteFrame`; `mghWrite`'s header, voxels, voxel block and scan parameters, the tags after them; the NIfTI header's fields as FreeSurfer fills and reads them, both forms' arithmetic, FreeSurfer's header extension, the units, the voxels of every type; FS-58, FS-181, FS-432, FS-438 to FS-449, FS-451 to FS-460 and FS-641 to FS-644 with their corrections and `reproduce` |
+| [`specs/freesurfer-mri.md`](../../specs/freesurfer-mri.md) §3 to §6 and §11, [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §39, and this crate's clean rooms of them | the volume, its header copy and voxel access, the voxel-to-RAS matrices and their checks, `mri_reshape` |
+| The NIfTI-1 format's own header layout (the public standard) | the 348 bytes' fields and places |
+| The open probe folder (its README's commands of parts 11 to 13, `compare.py`'s generators and `fs_io_probe.cpp`'s calls of parts 11 to 15) and black-box runs of the prebuilt probes `fs_io_probe` and `fs_volume_probe` | the comparisons of the spec's §86, §89, §92, §94 and §99, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |

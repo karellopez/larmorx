@@ -1,8 +1,9 @@
 # fs.io's clean room: what black-box runs showed (unrestricted)
 
-The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 9 (`crates/larmorx-fs-core/src/io/`, and `src/labels/`
-for part 9) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §74,
-the specs they cite, the C and POSIX standards, RFC 1950 to 1952 and NumPy's description of the `.npy` format, and
+The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 9 and 13 to 15, with part 11's §84 and part 12's §88
+(`crates/larmorx-fs-core/src/io/`, and `src/labels/` for part 9), was written from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §74, §84, §88 and §90 to §99,
+the specs they cite, the C and POSIX standards, RFC 1950 to 1952, NumPy's description of the `.npy` format and NIfTI-1's header layout, and
 checked only against black boxes: the
 prebuilt probe `fs_io_probe` (FreeSurfer's compiled library, the C library, glibc 2.35, and zlib 1.2.11) run
 through the open folder
@@ -422,4 +423,74 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   against 0.17; `CTABreadASCII` of 10,000 entries 0.02 against 0.31. No step
   holds a second copy of a volume or an image FreeSurfer holds once. `tests/golden_io.rs` grows by 6 hashes (`bruk7`,
   `img8`, `ctab9`); `tests/defects_io7.rs`, `defects_io8.rs` and `defects_labels.rs` (8, 10 and 10 tests).
+- **How we know:** *measured* (2026-12-22).
+
+## Parts 13, 11 and 12 (§90, §91, §84, §88: volumes written): the comparison
+
+- **What:** `src/io/mghwrite.rs` and `src/io/mriwrite.rs` against `imgw` (500 calls), `itgw` (300), `irules13` (360), `imwr`
+  (400), `imwrw` (200), `imwf` (200) and `imwfw` (150) with seeds 7 and 13 in both modes: **none unexplained**. §85 (point-set
+  files) and §87 (a label's coordinates) are not built yet.
+- **How we know:** *validated* (2026-12-22).
+
+## Parts 13, 11 and 12: what the probe showed beyond the spec's text
+
+- **What:** `mghWrite`'s debugging line prints the flip angle as the volume holds it, a double (1e300 is printed whole), though
+  the file takes it rounded to a float (infinity there). The order at the start is: the name's extension, the opening, then the
+  intent (a file that does not open leaves the volume's intent and version as they were).
+- **How we know:** *measured* (`irules13`, `imgw`).
+- **What:** a C stream that writes to a full disk keeps what fits in its 4,096 bytes and tries again at each later write; zlib's
+  `gzFile` hands its output on only when 8,192 bytes of it are full. The crate's streams (`cstream.rs`, `gz.rs`) now do the
+  same, so every writer's answer on a full disk is FreeSurfer's without counting bytes.
+- **How we know:** *measured* (`irules13` and `irules14`, `/dev/full`, plain and compressed).
+
+## Part 14 (§93, §95: NIfTI written): the comparison
+
+- **What:** `src/io/niiwrite.rs` and `src/io/niiheader.rs` against `inii` (400 calls), `inif` (250) and `irules14` (287) with seeds
+  7 and 13 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 14: what the probe showed beyond the spec's text
+
+- **What:** the sums of the header's quaternion put the element below the diagonal first: `R21 + R12` and `R32 + R23` in every branch
+  that has them, `R13 + R31` (the element above the diagonal) for the third pair. It shows only in the payload of a NaN when both
+  are NaNs.
+- **How we know:** *measured* (56 own lines, each element a NaN of its own payload, in the four branches).
+- **What:** the warp map's `[INFO] niiWrite()` line comes before the bad orientation's warning.
+- **How we know:** *measured* (`inii`, seeds 101 and 202).
+- **What:** the ico7 surface's 64-bit voxels are copied into the written shape as 32-bit integers at each voxel's index **within its
+  row** (FS-481 with `reproduce`): each of the six slices holds the source's next 27,307 32-bit numbers. fs.volume's
+  `mri_reshape` had taken the copy as one run of bytes, which is right for one row only; it is corrected (160 of 160 own
+  lines of 64-bit volumes on the fs.volume probe, 79 before).
+- **How we know:** *measured* (`irules14`'s two lines, `reshape` lines of the fs.volume probe's generator, seeds 1 to 40).
+
+## Part 15 (§97, §98: NIfTI read): the comparison
+
+- **What:** `src/io/niiread.rs` against `inir` (500 calls), `inip` (300) and `irules15` (737) with seeds 7 and 13 in both modes: none
+  unexplained but `irules15`'s two ANALYZE reads (§101, not built yet) and one line of `inip` at seed 13 that asks for 67 million
+  columns (FS-643 with `reproduce`), which the probe's 1 GiB of address space ends.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 15: what the probe showed beyond the spec's text
+
+- **What:** the extension's intent is an unsigned 16-bit number (`ff ff` is 65,535, the version 16,776,961). FreeSurfer's tags are read
+  once whatever the extension's size leaves (4 bytes left still give a first tag); the 12 bytes a tag needs are asked for from
+  the second tag on. The displacement vectors' default (intent code 1006) applies only when the extender says no extension: one
+  that is not FreeSurfer's, or not valid, leaves the volume's intent. A pair's sform prints its `[DEBUG] niftiSformToMri()
+  sform:` too.
+- **How we know:** *measured* (`irules15`, `inir`, `inip`).
+- **What:** a voxel offset that is not a number becomes the lowest 64-bit integer: a plain file refuses it, a compressed one takes it as a
+  place past its end (zlib counts from where it is, in 64 bits, and wraps), so its first row reads 0 numbers.
+- **How we know:** *measured* (`inir` at seed 7).
+- **What:** `nan_inf_check`'s message (§42) has no newline of its own, and `errno` is 0 when `mri_read` cannot tell a file's type: part 6's
+  build had a newline too many and kept `errno`; both corrected.
+- **How we know:** *measured* (`inir`, `irules15`).
+
+## Parts 13 to 15: speed and tests
+
+- **What:** FreeSurfer runs none of these on threads. CPU seconds at one thread on both sides (the best of five, `speed/cpu.sh`, the
+  batches' hexadecimal bytes parsed on both sides): ten volumes of 88 x 88 x 88 floats written as `.mgh` 0.36 against 0.93, `.mgz`
+  0.66 against 1.32, `.nii` 0.33 against 0.85, `.nii.gz` 0.68 against 1.24; a `.nii` of 256 x 256 x 128 shorts read 0.35 against
+  0.76, scaled 0.42 against 0.79, compressed 1.36 against 1.67. The voxels are read into the volume's own memory; a writer or a scaled
+  reader holds one slice beside it. `tests/golden_io.rs` grows by 6 hashes (`mgh13`, `nii14`, `nii15`), their 490 lines
+  identical on the probe but 12 where FreeSurfer crashes; `tests/defects_io13.rs` and `defects_io15.rs` (16 and 16 tests).
 - **How we know:** *measured* (2026-12-22).

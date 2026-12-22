@@ -208,8 +208,10 @@ impl Process {
         m.fov = if across > down { across } else { down };
         m.geom.fname = name.to_vec();
         if !volume {
-            // a header read alone has no frame records (observed)
-            m.frames = None;
+            // the frame records of a header read alone hold no matrices (observed)
+            for f in m.frames.iter_mut().flatten() {
+                f.m_ras2vox = None;
+            }
             return Ok(Some(m));
         }
         if !self.bvolume_voxels(&mut m, &files) {

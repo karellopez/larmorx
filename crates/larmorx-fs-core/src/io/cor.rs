@@ -531,7 +531,7 @@ impl Process {
                 return Ok(self.cor_fail(bad, t, &file, " for writing"));
             };
             let at = k as usize * h * step;
-            let Some(rows) = voxels.get(at..at + (h * step).max(w)) else {
+            let Some(rows) = voxels.get(at..at + (h * step).max(w * h.min(1))) else {
                 // past the last frame's slices
                 self.flush();
                 return Err(Stop::Exit(139));

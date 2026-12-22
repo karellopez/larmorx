@@ -16,8 +16,8 @@ use std::io::Write;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::histo::Histogram;
+use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_defect::topofit as tf;
 use larmorx_freesurfer_defect::topofix;
 use larmorx_freesurfer_defect::types::Tp;

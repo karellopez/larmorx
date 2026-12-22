@@ -2,7 +2,10 @@
 //! A C stream (`FILE *`) as ISO C 7.21 and §1 describe it: `fread` of a member the file cannot
 //! complete returns 0 for it but keeps the bytes it got in the caller's memory; the end-of-file
 //! flag is set by a read that finds no more bytes (a read that ends exactly at the end does not
-//! set it); a directory opens for reading (on every platform here) and its reads fail with
+//! set it); a write goes through a buffer of 4,096 bytes (the block of the file systems the originals
+//! were measured on): what fits is kept, a full buffer goes out when more bytes come, then whole
+//! blocks straight from the caller, so a full disk shows at the write that needs it and the count of
+//! bytes taken before it is C's (§90); a directory opens for reading (on every platform here) and its reads fail with
 //! `EISDIR`, setting the error flag; a write to a stream opened for reading (or a read of one
 //! opened for writing) fails with `EBADF`, setting the error flag.
 
@@ -13,8 +16,10 @@ use super::errno::{EBADF, EINVAL, EISDIR};
 use super::errno_of;
 use crate::files::path_of;
 
-/// The size of a stream's buffers (glibc's for a regular file).
+/// The size of a stream's read buffer.
 const BUFFER: usize = 8192;
+/// The size of a stream's write buffer: a block of the file system.
+const BLOCK: usize = 4096;
 
 /// What the stream reads from or writes to.
 enum Kind {
@@ -26,6 +31,8 @@ enum Kind {
         start: usize,
         end: usize,
         wbuf: Vec<u8>,
+        /// Whether the write buffer exists (a stream makes it at the first write that needs it).
+        wstarted: bool,
         readable: bool,
         writable: bool,
     },
@@ -65,6 +72,54 @@ fn parse_mode(mode: &[u8]) -> Option<Mode> {
     })
 }
 
+/// `bytes` passed to the file: the count that went out and the failure's `errno`.
+fn write_out(file: &mut File, bytes: &[u8]) -> (usize, Option<i32>) {
+    let mut n = 0;
+    while n < bytes.len() {
+        match file.write(&bytes[n..]) {
+            Ok(0) => return (n, Some(super::errno::EIO)),
+            Ok(k) => n += k,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return (n, Some(errno_of(&e))),
+        }
+    }
+    (n, None)
+}
+
+/// A write through the stream's buffer: what fits is kept; with more bytes the buffer goes out,
+/// then the whole blocks of the rest, and the last part is kept. A failure gives the bytes taken
+/// before it and its `errno`.
+fn put_buffered(
+    file: &mut File,
+    wbuf: &mut Vec<u8>,
+    started: &mut bool,
+    bytes: &[u8],
+) -> Result<(), (usize, i32)> {
+    let room = if *started { BLOCK - wbuf.len() } else { 0 };
+    let kept = room.min(bytes.len());
+    wbuf.extend_from_slice(&bytes[..kept]);
+    let rest = &bytes[kept..];
+    if rest.is_empty() {
+        return Ok(());
+    }
+    if !*started {
+        wbuf.reserve_exact(BLOCK);
+        *started = true;
+    }
+    let (n, e) = write_out(file, wbuf);
+    wbuf.drain(..n);
+    if let Some(e) = e {
+        return Err((kept, e));
+    }
+    let whole = rest.len() - rest.len() % BLOCK;
+    let (n, e) = write_out(file, &rest[..whole]);
+    if let Some(e) = e {
+        return Err((kept + n, e));
+    }
+    wbuf.extend_from_slice(&rest[whole..]);
+    Ok(())
+}
+
 impl CFile {
     /// `fopen(name, mode)`: the stream, or the failure's `errno` (Linux's numbers: 2 for a missing
     /// file, 13 for a refused one, 20 for a file used as a directory, 36 for a name too long; 22
@@ -97,6 +152,7 @@ impl CFile {
             start: 0,
             end: 0,
             wbuf: Vec::new(),
+            wstarted: false,
             readable: m.read,
             writable: m.write,
         }))
@@ -114,6 +170,12 @@ impl CFile {
     /// `feof`.
     pub fn feof(&self) -> bool {
         self.eof
+    }
+
+    /// A read the system refused: the error flag set, the end not met.
+    pub(super) fn refuse(&mut self) {
+        self.error = true;
+        self.eof = false;
     }
 
     /// `ferror`.
@@ -136,8 +198,12 @@ impl CFile {
         if let Kind::File { file, wbuf, .. } = &mut self.kind
             && !wbuf.is_empty()
         {
-            file.write_all(wbuf).map_err(|e| errno_of(&e))?;
-            wbuf.clear();
+            let (n, e) = write_out(file, wbuf);
+            // what could not go out stays: the next write tries again
+            wbuf.drain(..n);
+            if let Some(e) = e {
+                return Err(e);
+            }
         }
         Ok(())
     }
@@ -179,11 +245,57 @@ impl CFile {
         }
     }
 
+    /// One read of a file whose buffer is empty into `out`; nothing when the buffer holds bytes or
+    /// the stream does not read.
+    fn read_past_buffer(&mut self, out: &mut [u8]) -> Option<Result<usize, i32>> {
+        let Kind::File {
+            file,
+            start,
+            end,
+            wbuf,
+            readable: true,
+            ..
+        } = &mut self.kind
+        else {
+            return None;
+        };
+        if *start < *end || !wbuf.is_empty() {
+            return None;
+        }
+        loop {
+            match file.read(out) {
+                Ok(n) => return Some(Ok(n)),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Some(Err(errno_of(&e))),
+            }
+        }
+    }
+
     /// Reads up to `out.len()` bytes: the bytes got, and the failure's `errno` when a read
     /// failed. The end of the file sets the end-of-file flag, a failure the error flag.
     pub fn read_bytes(&mut self, out: &mut [u8]) -> (usize, Option<i32>) {
         let mut got = 0;
         while got < out.len() {
+            // a large read past the buffer's bytes goes straight into the caller's memory
+            if out.len() - got >= BUFFER
+                && let Some(r) = self.read_past_buffer(&mut out[got..])
+            {
+                match r {
+                    Ok(0) => {
+                        self.eof = true;
+                        break;
+                    }
+                    Ok(n) => {
+                        got += n;
+                        continue;
+                    }
+                    Err(e) => {
+                        self.error = true;
+                        self.pos += got as u64;
+                        return (got, Some(e));
+                    }
+                }
+            }
             match self.fill() {
                 Ok(0) => {
                     self.eof = true;
@@ -295,11 +407,12 @@ impl CFile {
                 start,
                 end,
                 wbuf,
+                wstarted,
                 writable,
                 ..
             } => {
                 if !*writable {
-                    Err(EBADF)
+                    Err((0, EBADF))
                 } else {
                     // the read buffer's unread bytes given back to the file first
                     let back = (*end - *start) as i64;
@@ -311,30 +424,22 @@ impl CFile {
                     *start = 0;
                     *end = 0;
                     match moved {
-                        Err(e) => Err(errno_of(&e)),
-                        Ok(()) => {
-                            wbuf.extend_from_slice(bytes);
-                            if wbuf.len() >= BUFFER {
-                                let r = file.write_all(wbuf).map_err(|e| errno_of(&e));
-                                wbuf.clear();
-                                r
-                            } else {
-                                Ok(())
-                            }
-                        }
+                        Err(e) => Err((0, errno_of(&e))),
+                        Ok(()) => put_buffered(file, wbuf, wstarted, bytes),
                     }
                 }
             }
-            Kind::Dir => Err(EBADF),
+            Kind::Dir => Err((0, EBADF)),
         };
         match r {
             Ok(()) => {
                 self.pos += bytes.len() as u64;
                 (bytes.len(), None)
             }
-            Err(e) => {
+            Err((n, e)) => {
                 self.error = true;
-                (0, Some(e))
+                self.pos += n as u64;
+                (n, Some(e))
             }
         }
     }

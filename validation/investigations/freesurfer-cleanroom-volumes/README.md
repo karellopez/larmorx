@@ -1,0 +1,28 @@
+# FreeSurfer's volume programs: the clean rooms' questions to the official programs
+
+Tools of the clean-room implementers of `crates/larmorx-fs-volumes`. They run FreeSurfer 8.2.0's programs
+(`<workspace>/oracles/freesurfer-8.2.0`) and never open them. The checks that decide a program are the parity
+suites (`python -m larmorx_validation parity freesurfer-file-names`); what is here asks a question outside them.
+
+| Script | What it shows | How to run it |
+|---|---|---|
+| `names.py` | what FreeSurfer's `getfullpath` answers to any name, in a folder whose files have blanks, patterns and backslashes in their names, and larmorx's two answers beside it; `random` compares seeded names made of such pieces | `scripts/orchestration/boxed.sh 2 python -P validation/investigations/freesurfer-cleanroom-volumes/names.py show 'a b' '~/x'` |
+| `labels.py` | the names of FreeSurfer's structure labels, as the official `mri_info` prints them for volumes whose frames hold every label from -200 to 20,000: 328 names, `crates/larmorx-fs-volumes/src/label_names.txt` | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/labels.py` |
+| `info_time.py` | the time of `mri_info` beside FreeSurfer's (`results/info-time.json`) | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/info_time.py <head>/mri target/release/larmorx` |
+
+**What `names.py` added to `specs/getfullpath.md`** (observed 2026-12-22, about 15,000 names; the suite holds one
+name of each rule):
+
+- A value of `set` is matched against the files by itself and may become several words, all kept in the variable
+  (`d1/*`: every match); only the words split at blanks become other assignments. `(` alone starts a list that ends at
+  `)` alone (`set: Missing ')'.` without one).
+- `name[n]=value` takes a number only: a range or `*` is a `Subscript error`, no digits are 0 (out of range), `(` as
+  its value a `Syntax Error`; the variable's existence is asked before the value is read, several matches become one
+  word with blanks.
+- A leading `^` makes each piece that is a pattern name the files it does not match.
+- `~user` ends at `/` or `:`; `~:x` is the home folder followed by `:x`.
+- The test `if(! -e $dirname)` finds an existing folder whatever its name; when it does not exist and its name is an
+  operator (`%`, `<...`, `>...`, `==`, `!`, `(`, `^`, `+`, `-`, ...), `if: Missing file name.`. A second word that is
+  an operator is one: after it nothing is 0 or the value itself (`&&`, `==`, `=~`, `<`, `<=`, `&`, `*`: false; `!=`,
+  `!~`: true; the others keep the test's value).
+- `dirname --` + `=x`: the ambiguity message; with `-z` only the first name is read.

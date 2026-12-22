@@ -125,17 +125,26 @@ fn a_number_cut_by_the_end_of_the_file_in_the_tag_starts() {
         assert_eq!(p.tag_read_start(&mut fp, &mut len), 30);
         assert_eq!(len, if mode.reproduce() { 29 } else { -1 });
         assert!(noted(&p, "FS-49"));
-        // a number cut at the call's start is memory contents: 0 and the notice says so
+        // the end of the file met in the tag's number: no tag, and nothing that a correction changed
         let h = d.file("c.bin", &[0, 0]);
         let (mut p, _, _) = proc(mode);
         let mut z = ZnzFile::open(&h, b"rb", false).expect("opens");
+        let mut fp = CFile::open(&h, b"rb").expect("opens");
         let mut len = -7777;
         assert_eq!(p.znz_tag_read_start(&mut z, &mut len, 0), 0);
+        assert_eq!(p.tag_read_start(&mut fp, &mut len), 0);
+        assert_eq!(len, -7777);
+        assert!(p.notices().as_slice().is_empty());
+        // a number cut at a call's start is memory contents: 0 and the notice says so
+        let mut z = ZnzFile::open(&h, b"rb", false).expect("opens");
+        assert_eq!(p.znzread_int(&mut z), 0);
         let n = detail(&p, "FS-167").expect("noted");
-        assert!(
-            n.contains("memory contents") && !n.contains("as in FreeSurfer"),
-            "{n}"
-        );
+        assert!(n.contains("memory contents"), "{n}");
+        // a tag's data to the end of the file by a negative length: the system refuses the read
+        let mut fp = CFile::open(&h, b"rb").expect("opens");
+        let mut b = [9u8; 4];
+        assert_eq!(p.tag_read(&mut fp, &mut b, -1), 0);
+        assert_eq!((b, fp.ferror(), p.errno), ([0, 0, 9, 9], true, 14));
     }
 }
 

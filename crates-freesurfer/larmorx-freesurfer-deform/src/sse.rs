@@ -10,8 +10,8 @@
 //! [`spring_energy`], [`tangential_spring_energy`].
 //!
 //! A term whose weight is 0 is 0 (FreeSurfer computes only the weighted ones). The terms no ported
-//! caller can weigh (the repulsion, thickness, intensity, correlation, curvature, sphere and
-//! volume terms) are refused with an error naming them.
+//! caller can weigh (the repulsion, thickness, intensity, curvature, sphere and volume terms) are
+//! refused with an error naming them; the correlation terms are [`crate::corr`]'s (relay 78 of track C).
 
 use std::io::Write;
 
@@ -469,7 +469,6 @@ pub fn compute_sse(
         ("l_thick_spring", parms.l_thick_spring),
         ("l_lap", parms.l_lap),
         ("l_nlspring", parms.l_nlspring),
-        ("l_corr", parms.l_corr + parms.l_pcorr),
         ("l_intensity", parms.l_intensity),
         ("l_location", parms.l_location),
         ("l_targetpointset", parms.l_targetpointset),
@@ -554,7 +553,8 @@ pub fn compute_sse(
     // `l_curv_scaled`: the curvature weight times CURV_SCALE (1000), in double
     let l_curv_scaled = mul64(f64::from(parms.l_curv), CURV_SCALE);
     // the weighted terms in SSE_TERMS' order (the others are 0)
-    let terms: [(&str, f64); 9] = [
+    let [sse_corr, sse_fields] = crate::corr::weighted_errors(g, io, mris, parms)?;
+    let terms: [(&str, f64); 11] = [
         ("sse_area", mul64(f64::from(parms.l_parea), area)),
         ("sse_neg_area", mul64(f64::from(parms.l_area), neg_area)),
         ("sse_nl_area", mul64(f64::from(parms.l_nlarea), sse_nl_area)),
@@ -566,7 +566,9 @@ pub fn compute_sse(
             mul64(f64::from(parms.l_tspring), sse_tspring),
         ),
         ("sse_curv", mul64(l_curv_scaled, sse_curv)),
+        ("sse_corr", sse_corr),
         ("sse_sphere", mul64(f64::from(parms.l_sphere), sse_sphere)),
+        ("sse_vectorCorrelationError", sse_fields),
     ];
     let mut sse = 0.0f64;
     for &(_, t) in &terms {

@@ -301,3 +301,26 @@ Restricted (FreeSurfer's internals). Behaviour: `specs/freesurfer-argparse.md` Â
   per open element, innermost first) are not reproduced: only malformed texts reach them, and no
   program's help text is malformed. Following libxml2's error recovery exactly would mean porting most
   of `parser.c` (13,000 lines); a follow-up if a reachable path ever needs it.
+
+## The time zone's first read sets errno (relay 79 of track A, 2026-12-22)
+
+- glibc 2.35 reads the process's zone at its first `localtime`, `localtime_r`, `gmtime`, `gmtime_r`,
+  `ctime`, `mktime`, `strftime` with `%Z` or `tzset`, and when the zone's file cannot be read that
+  call leaves `errno` at the reason (ENOENT for `TZ=UTC0`, EISDIR, EACCES, ENAMETOOLONG); a readable
+  file, a zone or not, leaves `errno` alone, and so do the later calls (observed, black box:
+  `validation/investigations/glibc-zone-errno/`). FreeSurfer's library makes such calls in
+  `currentDateTime` (`localtime`: `LTAwrite`'s and the other writers' date lines), `VERfileTimeStamp`
+  (`localtime`, after a `stat` whose failure sets `errno` too), `VERcurTimeStamp` and `getAllInfo`
+  (`gmtime_r`; `getAllInfo`'s `getpwuid` then sets `errno` to 0, but the zone has been read, so a
+  later date leaves `errno` alone); `slprints` and `gw_utils`' `nowstr` also call `localtime` but
+  no program the port has reaches them.
+- Found by relay 78 on `mri_ca_register -align -bigventricles` (the probe's `TZ=UTC0`): the array's
+  LTA header was the run's first date, and the ventricles' first error message printed "error: No
+  such file or directory". The port modelled no errno for dates: its `Globals` now keeps whether the
+  zone was read (`zone_read`), `ctime::read_zone` sets `errno` at the first read, and the date
+  functions (`timer::current_date_time`, `version::ver_file_time_stamp`,
+  `version::ver_cur_time_stamp`, `version::get_all_info`) take the globals. On Windows, with `TZ`
+  unset, no `errno` (no `/etc/localtime`; the system's zone is always present there, as that file is
+  on Linux), so every platform gives Linux's output.
+- Not a defect of FreeSurfer's: the C library's documented `errno` contract (a successful call may
+  set it); reproduced in both modes.

@@ -3,29 +3,37 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.3 (mri_ca_register, the whole program)",
- "commit": "ced9fea1b446",
- "date": "2026-12-21",
+ "commit": "759a19749f46",
+ "date": "2026-12-22",
  "platform": "Linux x86_64",
  "program": [
   {
-   "cases": 135,
+   "cases": 150,
    "threads": 1,
-   "official_ok": 135,
-   "reproduce_identical": 133,
+   "official_ok": 150,
+   "reproduce_identical": 141,
    "fix_identical": 80,
    "not_ported": 0,
-   "fix_noted": 53,
-   "memory": 2
+   "fix_noted": 61,
+   "memory": 9,
+   "grad_reference": 3,
+   "grad_reference_identical": 3,
+   "warp_reference": 3,
+   "warp_reference_identical": 3
   },
   {
-   "cases": 135,
+   "cases": 150,
    "threads": 4,
-   "official_ok": 135,
-   "reproduce_identical": 133,
+   "official_ok": 150,
+   "reproduce_identical": 141,
    "fix_identical": 80,
    "not_ported": 0,
-   "fix_noted": 53,
-   "memory": 2
+   "fix_noted": 61,
+   "memory": 9,
+   "grad_reference": 3,
+   "grad_reference_identical": 3,
+   "warp_reference": 3,
+   "warp_reference_identical": 3
   }
  ],
  "sets": [
@@ -200,25 +208,25 @@
   {
    "case": "recon-all-short",
    "mode": "reproduce",
-   "larmorx_mib": 1212.1,
+   "larmorx_mib": 1211.4,
    "freesurfer_mib": 1277.3
   },
   {
    "case": "recon-all-short",
    "mode": "fix",
-   "larmorx_mib": 1213.4,
+   "larmorx_mib": 1210.9,
    "freesurfer_mib": 1277.3
   },
   {
    "case": "align-short",
    "mode": "reproduce",
-   "larmorx_mib": 1271.8,
+   "larmorx_mib": 1270.8,
    "freesurfer_mib": 1290.7
   },
   {
    "case": "align-short",
    "mode": "fix",
-   "larmorx_mib": 1272.5,
+   "larmorx_mib": 1273.0,
    "freesurfer_mib": 1290.7
   }
  ],
@@ -441,5 +449,5 @@
    }
   }
  ],
- "memory_speed_measured": "runs, replays and memory at ced9fea1 (relay 78; its Rust code that of 66c392fb); speed on ds000005 (classic): recon-all's call in reproduce at 8 and 4 threads with relay 70's build, at 1 thread relay 71's (130968e8), the default (fix) relay 72's build 316d5ce3 of 731061ff; with -bigventricles relay 76's build, with -align relay 77's (e6c6faac), one round each; every timed pair gave the same outputs; each figure FreeSurfer and the port alternating in one boxed loop, the same thread count on both sides"
+ "memory_speed_measured": "runs, replays and memory at 759a1974 (relay 79); speed on ds000005 (classic): recon-all's call in reproduce at 8 and 4 threads with relay 70's build, at 1 thread relay 71's (130968e8), the default (fix) relay 72's build 316d5ce3 of 731061ff; with -bigventricles relay 76's build, with -align relay 77's (e6c6faac), one round each; every timed pair gave the same outputs; each figure FreeSurfer and the port alternating in one boxed loop, the same thread count on both sides"
 }

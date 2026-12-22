@@ -5,7 +5,7 @@
 // Only calls of FreeSurfer's functions by name and the digests (FNV-1a of the values defined at
 // that step). With --identify, the defects' identification of the library (see identify()); with
 // --cut, the class's loop cuts (see cut()); with --patch, a defect's patch cut and put back (see
-// patch()).
+// patch()); with --fit, the fitness of a defect's patches (see fit()).
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -14,7 +14,10 @@
 
 #include "fastloop.h"
 #include "loop.h"
+#include "histo.h"
+#include "mri.h"
 #include "mrisurf.h"
+#include "mrisurf_defect.h"
 #include "mris_topology.h"
 #include "patchdisk.h"
 #include "surface.h"
@@ -32,6 +35,7 @@ static void fnv(const void *p, size_t n) {
 }
 static void hd(double x) { fnv(&x, 8); }
 static void hi(int x) { fnv(&x, 4); }
+static void hf(float x) { fnv(&x, 4); }
 
 // a surface's connectivity alone (no positions: a disk's vertices have none)
 static unsigned long long topo_digest(Surface *s) {
@@ -340,7 +344,238 @@ static int patch(const char *surf, const char *sphere) {
   return 0;
 }
 
+// a histogram's bins and counts
+static unsigned long long histo_digest(HISTOGRAM *g) {
+  h = 0xcbf29ce484222325ULL;
+  hi(g->nbins);
+  for (int k = 0; k < g->nbins; k++) {
+    hf(g->bins[k]);
+    hf(g->counts[k]);
+  }
+  return (unsigned long long)h;
+}
+
+// a volume's extent, with `geom` its start and voxel size (the float defect volumes keep
+// MRIalloc's, which nothing reads), and its values (slice, row, column)
+static unsigned long long vol_digest(MRI *m, bool geom = false) {
+  h = 0xcbf29ce484222325ULL;
+  if (!m) return (unsigned long long)h;
+  hi(m->width);
+  hi(m->height);
+  hi(m->depth);
+  if (geom) {
+    hf(m->xstart);
+    hf(m->ystart);
+    hf(m->zstart);
+    hf(m->xsize);
+  }
+  for (int z = 0; z < m->depth; z++)
+    for (int y = 0; y < m->height; y++)
+      for (int x = 0; x < m->width; x++) hf(MRIgetVoxVal(m, x, y, z, 0));
+  return (unsigned long long)h;
+}
+
+// a patch's lists and terms
+static unsigned long long tp_digest(TP *tp) {
+  h = 0xcbf29ce484222325ULL;
+  hi(tp->ninside);
+  hi(tp->nvertices);
+  for (int k = 0; k < tp->nvertices; k++) hi(tp->vertices[k]);
+  hi(tp->nfaces);
+  hf(tp->face_ll);
+  hf(tp->vertex_ll);
+  hf(tp->curv_ll);
+  hf(tp->qcurv_ll);
+  hf(tp->unmri_ll);
+  hf(tp->fll);
+  hf(tp->vll);
+  hf(tp->cll);
+  hf(tp->qcll);
+  return (unsigned long long)h;
+}
+
+// the vertices' values the statistics set
+static unsigned long long vals_digest(MRIS *m) {
+  h = 0xcbf29ce484222325ULL;
+  for (int n = 0; n < m->nvertices; n++) {
+    VERTEX *v = &m->vertices[n];
+    hf(v->val);
+    hf(v->val2);
+    hf(v->val2bak);
+    hf(v->curv);
+    hf(v->K);
+    hf(v->H);
+    hf(v->k1);
+    hf(v->k2);
+  }
+  return (unsigned long long)h;
+}
+
+static unsigned long long bits64(double x) {
+  unsigned long long u;
+  memcpy(&u, &x, 8);
+  return u;
+}
+
+// topo_unit --fit <surface> <sphere> <brain> <wm>: the program's way to its defects (as --patch,
+// with the program's parameters and its two volumes), MRISinitTopoFixParameters, then for every
+// defect: MRISinitDefectParameters (the defect's statistics and volumes), the patch extracted and
+// set up as MRIScorrectPatchTopology does, MRIScomputeInitialFitness; for each loop one cut
+// (CutPatch as --patch), the cut patch's MRIScomputeFitness, its vertices matched to the
+// intensities (MRISmarkPatchVertices, 3 MRISexpandMarked, MRISmarkBorderVertices,
+// MRISdefectMatch) and MRIScomputeFitness again, MRISprintInfo; the matched patch kept; MRISaddMRIP
+static int fit(const char *surf, const char *sphere, const char *brain, const char *wm) {
+  MRIS *mris = MRISreadOverAlloc(surf, 1.1);
+  if (!mris) return 1;
+  MRISsaveVertexPositions(mris, ORIGINAL_VERTICES);
+  if (MRISreadVertexPositions(mris, sphere) != NO_ERROR) return 1;
+  MRIScenterSphere(mris);
+  MRISsaveVertexPositions(mris, CANONICAL_VERTICES);
+  TOPOFIX_PARMS parms;
+  memset(&parms, 0, sizeof(parms));
+  MRISidentifyDefects(mris, &parms);
+  MRISrestoreVertexPositions(mris, ORIGINAL_VERTICES);
+  MRISsaveVertexPositions(mris, CANONICAL_VERTICES);
+  parms.verbose = 1;
+  parms.match = 1;
+  parms.nminattempts = 10;
+  parms.l_curv = 4.0;
+  parms.l_unmri = 1.0;
+  parms.volume_resolution = 3;
+  parms.nattempts_percent = 0.15;
+  parms.minimal_loop_percent = 0.4;
+  parms.no_self_intersections = 1;
+  parms.contrast = -2;
+  parms.mri = MRIread(brain);
+  parms.mri_wm = MRIread(wm);
+  if (!parms.mri || !parms.mri_wm) return 1;
+  DEFECT_LIST *dl = (DEFECT_LIST *)parms.defect_list;
+  for (int n = 0; n < mris->nvertices; n++) mris->vertices[n].marked2 = 0;
+  for (int i = 0; i < dl->ndefects; i++) {
+    DEFECT *d = &dl->defects[i];
+    for (int n = 0; n < d->nvertices; n++) mris->vertices[d->vertices[n]].marked2 = i + 1;
+    for (int n = 0; n < d->nborder; n++) mris->vertices[d->border[n]].marked2 = i + 1;
+  }
+  MRIS *mc = MRISduplicateOver(mris);
+  mc->type = MRIS_TRIANGULAR_SURFACE;
+  MRISfree(&mris);
+  MRISsaveVertexPositions(mc, ORIGINAL_VERTICES);
+  MRIScomputeMetricProperties(mc);
+  fflush(stdout);
+  MRISinitTopoFixParameters(mc, &parms);
+  fflush(stderr);
+  printf("init %d contrast %d gw %016llx k1 %016llx k2 %016llx dot %016llx k1k2 %016llx\n", dl->ndefects,
+         parms.contrast, vol_digest(parms.mri_gray_white, true), histo_digest(parms.h_k1), histo_digest(parms.h_k2),
+         histo_digest(parms.h_dot), vol_digest(parms.mri_k1_k2, true));
+  printf("surface %016llx vals %016llx\n", mris_digest(mc), vals_digest(mc));
+  PatchDisk *disk = new PatchDisk[4];
+  for (int n = 0; n < 4; n++) disk[n].Create(n);
+  setRandomSeed(1234);
+  for (int i = 0; i < dl->ndefects; i++) {
+    DEFECT *d = &dl->defects[i];
+    for (int n = 0; n < mc->nvertices; n++) mc->vertices[n].marked2 = 0;
+    for (int n = 0; n < d->nvertices; n++) mc->vertices[d->vertices[n]].marked2 = i + 1;
+    for (int n = 0; n < d->nborder; n++) mc->vertices[d->border[n]].marked2 = i + 1;
+    parms.defect_number = i + 1;
+    int euler = MRISgetEuler(mc, i + 1);
+    if (euler == 1) {
+      printf("defect %d euler 1\n", i + 1);
+      continue;
+    }
+    fflush(stdout);
+    MRISinitDefectParameters(mc, &parms);
+    fflush(stderr);
+    DP *dp = (DP *)parms.dp;
+    if (!dp) {
+      printf("defect %d euler %d empty\n", i + 1, euler);
+      continue;
+    }
+    DEFECT *df = dp->defect;
+    printf("defect %d euler %d stats %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x\n", i + 1, euler,
+           bits(df->white_mean), bits(df->white_sigma), bits(df->white_mean_ll), bits(df->gray_mean),
+           bits(df->gray_sigma), bits(df->gray_mean_ll), bits(df->k1_mean), bits(df->k1_var), bits(df->k2_mean),
+           bits(df->k2_var));
+    printf("  histo %016llx %016llx %016llx %016llx\n", histo_digest(parms.h_white), histo_digest(parms.h_gray),
+           histo_digest(parms.h_border), histo_digest(parms.h_grad));
+    printf("  volumes %016llx %016llx %016llx %016llx\n", vol_digest(dp->mri_defect, true),
+           vol_digest(dp->mri_defect_white), vol_digest(dp->mri_defect_gray), vol_digest(dp->mri_defect_wm));
+    fflush(stdout);
+    MRIP *mrip = MRIPextractFromMRIS(mc, i + 1);
+    fflush(stderr);
+    parms.mrip = mrip;
+    if (!mrip) {
+      printf("  none\n");
+      TOPOFIXfreeDP(&parms);
+      continue;
+    }
+    MRISclearFaceMarks(mc);
+    MRISclearMarks(mc);
+    MRIScomputeTriangleProperties(mc);
+    MRIS *pm = mrip->mris;
+    parms.max_face = pm->nfaces;
+    MRIScomputeNormals(pm);
+    MRIScomputeTriangleProperties(pm);
+    MRISsaveVertexPositions(pm, ORIGINAL_VERTICES);
+    MRISinitDefectPatch(pm, &parms);
+    fflush(stdout);
+    MRIScomputeInitialFitness(pm, &parms);
+    fflush(stderr);
+    printf("  initial tp %016llx sign %016llx\n", tp_digest(&dp->tp), vol_digest(dp->mri_defect_initial_sign));
+    int nloops = (1 - MRISgetEuler(pm)) / 2;
+    for (int l = 0; l < nloops; l++) {
+      pm = mrip->mris;
+      Surface *s = MRIStoSurface(pm);
+      s->disk = disk;
+      s->GetEuler();
+      fflush(stdout);
+      int r = s->CutPatch(l == 0 ? -2 : -1, parms.max_face, 10, 1);
+      std::cout.flush();
+      printf("  cut %d %d euler %d\n", l, r, s->euler);
+      if (r < 0) {
+        delete s;
+        break;
+      }
+      MRIS *w = SurfaceToMRIS(s);
+      delete s;
+      MRIScopyHeader(pm, w);
+      MRISsaveVertexPositions(w, INFLATED_VERTICES);
+      parms.mris_defect = w;
+      MRISinitDefectPatch(w, &parms);
+      fflush(stdout);
+      double f1 = MRIScomputeFitness(w, &parms, 1);
+      fflush(stderr);
+      printf("  fit %016llx tp %016llx sign %016llx\n", bits64(f1), tp_digest(&dp->tp),
+             vol_digest(dp->mri_defect_sign));
+      MRISmarkPatchVertices(w, &parms, pm->nvertices);
+      for (int n = 0; n < 3; n++) MRISexpandMarked(w);
+      MRISmarkBorderVertices(w, &parms, 0);
+      fflush(stdout);
+      MRISdefectMatch(w, &parms);
+      fflush(stderr);
+      printf("  match %016llx\n", mris_digest(w));
+      fflush(stdout);
+      double f2 = MRIScomputeFitness(w, &parms, 1);
+      fflush(stderr);
+      printf("  fit2 %016llx tp %016llx sign %016llx\n", bits64(f2), tp_digest(&dp->tp),
+             vol_digest(dp->mri_defect_sign));
+      fflush(stdout);
+      MRISprintInfo(&parms);
+      fflush(stderr);
+      MRIS *best = MRISduplicateOver(w, 1);
+      MRISfree(&w);
+      MRISfree(&mrip->mris);
+      mrip->mris = best;
+    }
+    MRISaddMRIP(mc, mrip);
+    printf("added %d euler %d %016llx\n", i + 1, MRISgetEuler(mc), mris_digest(mc));
+    MRIPfree(&mrip);
+    TOPOFIXfreeDP(&parms);
+  }
+  return 0;
+}
+
 int main(int argc, char *argv[]) {
+  if (argc == 6 && !strcmp(argv[1], "--fit")) return fit(argv[2], argv[3], argv[4], argv[5]);
   if (argc == 4 && !strcmp(argv[1], "--identify")) return identify(argv[2], argv[3]);
   if (argc == 4 && !strcmp(argv[1], "--patch")) return patch(argv[2], argv[3]);
   if (argc == 3 && !strcmp(argv[1], "--cut")) return cut(argv[2]);

@@ -2,13 +2,14 @@
 //! A volume read by its name (§41, §42): `mri_read` (the format after `@`, the frames after `#`,
 //! the formats' readers), `MRIreadHeader`, `MRIreadInfo` and `MRIreadType`, and the check for
 //! infinite and NaN voxels. FS-249 and FS-255. The readers built so far: MGH and MGZ
-//! ([`super::mgh`]) and `.npy` ([`super::npy`]); a name of another format is refused with a message
-//! of larmorx's own.
+//! ([`super::mgh`]), NIfTI files and pairs ([`super::niiread`]), `.npy` ([`super::npy`]) and Bruker
+//! studies ([`super::bruker`]); a name of another format is refused with a message of larmorx's own (a folder without `COR-.info` with FreeSurfer's).
 
 use larmorx_core::cscan::strtol10;
 use larmorx_core::defects::{FS_249, FS_255};
 
 use super::format::{cstr, ftype, type_to_string};
+use crate::files::{has_folder, is_separator};
 use crate::maths::Returned;
 use crate::mri::{Mri, sizeof, types};
 use crate::process::{Process, Stop, codes};
@@ -31,7 +32,7 @@ impl Process {
 
     /// A name with the working directory and `/` before it when it holds no `/` (§41).
     fn with_folder(&mut self, name: &[u8]) -> Vec<u8> {
-        if name.contains(&b'/') {
+        if has_folder(name) {
             return name.to_vec();
         }
         let mut full = std::env::current_dir()
@@ -151,6 +152,7 @@ impl Process {
             if kind == ftype::UNKNOWN {
                 let mut m = b"mri_read(): couldn't determine type of file ".to_vec();
                 m.extend_from_slice(&file);
+                self.errno = 0;
                 self.error_printf(codes::BAD_PARM, &m);
                 return None;
             }
@@ -166,6 +168,10 @@ impl Process {
     fn read_format(&mut self, a: &Asked, volume: bool) -> Result<Option<Mri>, Stop> {
         match a.kind {
             ftype::MGH => self.mgh_read(&a.file, volume, -1),
+            ftype::BRUKER => self.bruker_read(&a.file, volume),
+            ftype::NII => self.nii_read(&a.file, volume),
+            ftype::NIFTI1 => self.nifti1_read(&a.file, volume),
+            ftype::COR if self.no_cor_info(&a.file) => Ok(None),
             k => {
                 let mut m = b"mri_read(): larmorx does not read ".to_vec();
                 m.extend_from_slice(type_to_string(k));
@@ -176,6 +182,27 @@ impl Process {
                 Ok(None)
             }
         }
+    }
+
+    /// A folder taken for a COR volume whose `COR-.info` does not open: the reader's error (§42),
+    /// `errno` 0 (observed). The rest of the COR reader is not built yet.
+    fn no_cor_info(&mut self, folder: &[u8]) -> bool {
+        if !std::fs::metadata(crate::files::path_of(folder)).is_ok_and(|m| m.is_dir()) {
+            return false;
+        }
+        let mut info = folder.to_vec();
+        if !info.last().is_some_and(|&b| is_separator(b)) {
+            info.push(b'/');
+        }
+        info.extend_from_slice(b"COR-.info");
+        if super::CFile::open(&info, b"r").is_ok() {
+            return false;
+        }
+        self.errno = 0;
+        let mut m = b"corRead(): can't open file ".to_vec();
+        m.extend_from_slice(&info);
+        self.error_printf(codes::BAD_FILE, &m);
+        true
     }
 
     /// `nan_inf_check(mri)` (§42): whether a float volume holds no infinite and no NaN voxel (the
@@ -215,7 +242,7 @@ impl Process {
         };
         self.error_printf(
             codes::BAD_FILE,
-            format!("nan_inf_check(): {what} at voxel {x}, {y}, {z}, {f}\n").as_bytes(),
+            format!("nan_inf_check(): {what} at voxel {x}, {y}, {z}, {f}").as_bytes(),
         );
         false
     }
@@ -296,9 +323,9 @@ impl Process {
     pub fn mri_read_header(&mut self, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
         let name = cstr(name);
         let mut kind = kind;
+        let full = self.with_folder(name);
+        self.note_long(&full);
         if kind == ftype::UNKNOWN {
-            let full = self.with_folder(name);
-            self.note_long(&full);
             kind = self.mri_identify(&full);
             if kind == ftype::UNKNOWN {
                 let mut b = b"ERROR: could not ".to_vec();
@@ -315,7 +342,19 @@ impl Process {
                 return Ok(None);
             }
         }
-        self.mri_read(name, kind, false)
+        self.mri_read(&full, kind, false)
+    }
+
+    /// [`Process::mri_read_header`] of what an MGH file holds before its data: the extent, the type, the
+    /// geometry and the degrees of freedom. The scan parameters and the tags, which come after the data,
+    /// keep the allocation's values, so nothing but the file's first bytes is read (an `.mgz` gives them
+    /// in a tenth of a millisecond, where the parameters need all its data decoded). Every other format's
+    /// header is read as [`Process::mri_read_header`] does. larmorx's own; FreeSurfer has no such call.
+    pub fn mri_read_header_alone(&mut self, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
+        self.io.header_alone = true;
+        let m = self.mri_read_header(name, kind);
+        self.io.header_alone = false;
+        m
     }
 
     /// Whether a name exists (`stat`; `errno` set when it does not).

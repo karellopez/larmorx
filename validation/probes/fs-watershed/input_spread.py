@@ -66,7 +66,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("program", type=Path)
     ap.add_argument("--seeds", default="1,2,3")
-    ap.add_argument("--kinds", default="one", help="one, edge, hundred, permille, percent")
+    ap.add_argument(
+        "--kinds",
+        default="one",
+        help="one, edge, hundred, permille, percent; empty: the default only",
+    )
     ap.add_argument("--heads", default=",".join(HEADS))
     ap.add_argument("--reference", action="store_true")
     ap.add_argument("--json", type=Path)
@@ -137,7 +141,7 @@ def main() -> int:
         flat = raw[284 : 284 + x.size]
         if bytes(flat) != x.tobytes(order="F"):
             raise SystemExit(f"{head}: the voxels are not at byte 284")
-        for kind in a.kinds.split(","):
+        for kind in filter(None, a.kinds.split(",")):
             for seed in (int(s) for s in a.seeds.split(",")):
                 rng = np.random.default_rng([seed, HEADS.index(head)])
                 new = x.copy()

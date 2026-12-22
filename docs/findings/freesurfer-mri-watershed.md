@@ -161,7 +161,7 @@ its byte would have to cross a threshold where a vertex looks. A hundred voxels 
 brain on 13 of 18 draws, to Dice 0.9950 to 0.9962 on ds000005-sub-01, where the default is at
 0.9963; one voxel in a thousand, or in a hundred, moves it further than the default does on the five
 heads whose strip works (Dice 0.9846 to 0.9979). On ds005454-sub-16 it moves to 0.946 to 0.962; the
-default, with FS-1661 and FS-1664 corrected there when this was measured, was at 0.9283.
+default, with FS-1661 corrected there, is at 0.9495 (0.9283 while FS-1664 was corrected too).
 So on those five heads the default is outside the spread of one voxel and inside that of rounding
 noise.
 Whether it keeps the correctly rounded functions is the user's decision (asked 2026-12-22).

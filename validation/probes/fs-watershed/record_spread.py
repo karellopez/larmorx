@@ -86,8 +86,9 @@ def main() -> int:
         "",
         "One voxel never moves it: a changed byte counts only where it crosses a threshold the surface looks at, "
         "while the last bit of `tanh` reaches every vertex at every pass. A hundred voxels (of about 2 to 5 million "
-        "inside a head) move it on most draws; one voxel in a thousand moves it further than the default does on every "
-        "head but ds005454-sub-16, where the default corrects two defects. "
+        "inside a head) move it on most draws; one voxel in a thousand moves it further than the default does on the "
+        "five heads whose strip works. On ds005454-sub-16, whose strip fails and where FS-1661 is corrected, the default "
+        "is as far from FreeSurfer's brain as one voxel in a hundred takes it. "
         f"The port with `reproduce` gives FreeSurfer's brain on {same} of the {runs} changed volumes.",
         "",
         "## Each correction alone",

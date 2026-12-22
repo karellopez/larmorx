@@ -1,0 +1,122 @@
+{
+ "1": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh aparc": 3.485937197925523,
+    "ds000005-sub-01-classic lh th3": 4.324114538030699,
+    "ds000005-sub-01-classic lh aparc-pial": 3.1567133290227503,
+    "ds000005-sub-01-classic rh aparc": 3.216359107987955,
+    "ds000005-sub-01-classic rh th3": 4.32206351403147,
+    "ds000005-sub-01-classic rh aparc-pial": 3.1325931928586215,
+    "ds000228-sub-pixar008-v8 lh aparc": 2.9621434900909662,
+    "ds000228-sub-pixar008-v8 lh th3": 4.261821314925328,
+    "ds000228-sub-pixar008-v8 lh aparc-pial": 3.0384155488573015,
+    "ds000228-sub-pixar008-v8 rh aparc": 3.5426377090625465,
+    "ds000228-sub-pixar008-v8 rh th3": 4.32594556408003,
+    "ds000228-sub-pixar008-v8 rh aparc-pial": 2.7697139310184866
+   },
+   "port": {
+    "ds000005-sub-01-classic lh aparc": 2.072878825943917,
+    "ds000005-sub-01-classic lh th3": 3.8559440488461405,
+    "ds000005-sub-01-classic lh aparc-pial": 2.296603321097791,
+    "ds000005-sub-01-classic rh aparc": 2.320297935977578,
+    "ds000005-sub-01-classic rh th3": 3.554965232964605,
+    "ds000005-sub-01-classic rh aparc-pial": 2.1680751729290932,
+    "ds000228-sub-pixar008-v8 lh aparc": 2.088007483165711,
+    "ds000228-sub-pixar008-v8 lh th3": 3.626448039896786,
+    "ds000228-sub-pixar008-v8 lh aparc-pial": 1.9462314951233566,
+    "ds000228-sub-pixar008-v8 rh aparc": 2.4062503408640623,
+    "ds000228-sub-pixar008-v8 rh th3": 3.3618949379306287,
+    "ds000228-sub-pixar008-v8 rh aparc-pial": 1.925758371129632
+   }
+  },
+  "total": {
+   "freesurfer": 42.53845843789168,
+   "port": 31.623355205869302
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh aparc": 2.869343019090593,
+    "ds000005-sub-01-classic lh th3": 3.759348646039143,
+    "ds000005-sub-01-classic lh aparc-pial": 2.9806096381507814,
+    "ds000005-sub-01-classic rh aparc": 2.6806446958798915,
+    "ds000005-sub-01-classic rh th3": 3.595875774975866,
+    "ds000005-sub-01-classic rh aparc-pial": 2.5859502060338855,
+    "ds000228-sub-pixar008-v8 lh aparc": 2.503470294876024,
+    "ds000228-sub-pixar008-v8 lh th3": 3.695479159010574,
+    "ds000228-sub-pixar008-v8 lh aparc-pial": 2.8828846248798072,
+    "ds000228-sub-pixar008-v8 rh aparc": 2.707267357967794,
+    "ds000228-sub-pixar008-v8 rh th3": 4.097598918015137,
+    "ds000228-sub-pixar008-v8 rh aparc-pial": 2.756357060978189
+   },
+   "port": {
+    "ds000005-sub-01-classic lh aparc": 1.786731492029503,
+    "ds000005-sub-01-classic lh th3": 3.323697661049664,
+    "ds000005-sub-01-classic lh aparc-pial": 1.9598172779660672,
+    "ds000005-sub-01-classic rh aparc": 1.748219117987901,
+    "ds000005-sub-01-classic rh th3": 3.1598404650576413,
+    "ds000005-sub-01-classic rh aparc-pial": 1.6618789420463145,
+    "ds000228-sub-pixar008-v8 lh aparc": 1.6681741471402347,
+    "ds000228-sub-pixar008-v8 lh th3": 3.230934773106128,
+    "ds000228-sub-pixar008-v8 lh aparc-pial": 1.729451287072152,
+    "ds000228-sub-pixar008-v8 rh aparc": 1.818960117874667,
+    "ds000228-sub-pixar008-v8 rh th3": 3.289343130076304,
+    "ds000228-sub-pixar008-v8 rh aparc-pial": 1.7301744038704783
+   }
+  },
+  "total": {
+   "freesurfer": 37.11482939589769,
+   "port": 27.107222815277055
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh aparc": 3.0891368188895285,
+    "ds000005-sub-01-classic lh th3": 3.617651851847768,
+    "ds000005-sub-01-classic lh aparc-pial": 2.4239088520407677,
+    "ds000005-sub-01-classic rh aparc": 2.5049525699578226,
+    "ds000005-sub-01-classic rh th3": 3.909919305006042,
+    "ds000005-sub-01-classic rh aparc-pial": 3.0083883409388363,
+    "ds000228-sub-pixar008-v8 lh aparc": 2.7381749069318175,
+    "ds000228-sub-pixar008-v8 lh th3": 3.957384957000613,
+    "ds000228-sub-pixar008-v8 lh aparc-pial": 2.7915032079908997,
+    "ds000228-sub-pixar008-v8 rh aparc": 2.6895387950353324,
+    "ds000228-sub-pixar008-v8 rh th3": 3.6655661570839584,
+    "ds000228-sub-pixar008-v8 rh aparc-pial": 2.4499306711368263
+   },
+   "port": {
+    "ds000005-sub-01-classic lh aparc": 1.8193170728627592,
+    "ds000005-sub-01-classic lh th3": 2.8980396611150354,
+    "ds000005-sub-01-classic lh aparc-pial": 1.7065901830792427,
+    "ds000005-sub-01-classic rh aparc": 1.713909975020215,
+    "ds000005-sub-01-classic rh th3": 2.9759125278797,
+    "ds000005-sub-01-classic rh aparc-pial": 1.7492203100118786,
+    "ds000228-sub-pixar008-v8 lh aparc": 1.8181627828162163,
+    "ds000228-sub-pixar008-v8 lh th3": 3.1137630180455744,
+    "ds000228-sub-pixar008-v8 lh aparc-pial": 1.7943709909450263,
+    "ds000228-sub-pixar008-v8 rh aparc": 1.8101455150172114,
+    "ds000228-sub-pixar008-v8 rh th3": 3.0303214620798826,
+    "ds000228-sub-pixar008-v8 rh aparc-pial": 1.6910765531938523
+   }
+  },
+  "total": {
+   "freesurfer": 36.84605643386021,
+   "port": 26.120830052066594
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ }
+}

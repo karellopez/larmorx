@@ -33,6 +33,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -104,6 +105,33 @@ def curvature_values(p: Path) -> np.ndarray:
     return np.frombuffer(b[15:], ">f4").astype(np.float64)
 
 
+def values(p: Path) -> np.ndarray:
+    """The numbers of an output: a curvature file's values, or every number of a text's lines (the
+    volatile ones, a time or the machine's name, left out by ``Spec.digest``'s caller)."""
+    b = p.read_bytes()
+    if b[:3] == b"\xff\xff\xff":
+        return curvature_values(p)
+    text = "\n".join(x for x in b.decode("utf-8", "replace").splitlines()
+                     if not x.startswith(VOLATILE))  # fmt: skip
+    words = re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?:e[-+]\d+)?(?![\w.])", text)
+    return np.array([float(w) for w in words])
+
+
+#: The lines of a statistics table that differ in every run.
+VOLATILE = ("# CreationTime", "# sysname", "# hostname", "# machine", "# user", "# cmdline",
+            "# SUBJECTS_DIR", "# AnnotationFileTimeStamp")  # fmt: skip
+
+
+def text_digest(p: Path) -> str:
+    """The SHA-256 of a statistics table without the lines of :data:`VOLATILE` but their names."""
+    b = p.read_bytes()
+    if b[:3] == b"\xff\xff\xff":
+        return hashlib.sha256(b).hexdigest()
+    lines = [next((v for v in VOLATILE if x.startswith(v)), x)
+             for x in b.decode("utf-8", "replace").splitlines()]  # fmt: skip
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
 def steps(record: Path, program: str) -> list[dict]:
     """The recorded steps of ``program``, in order."""
     return [json.loads(p.read_text(encoding="utf-8"))
@@ -117,6 +145,12 @@ def status(code: int) -> int:
 
 def plain(err: str) -> str:
     return "".join(x for x in err.splitlines(True) if not x.startswith("larmorx: "))
+
+
+def untimed(out: str) -> str:
+    """Standard output without the lines that give a time."""
+    times = ("Time ", "exec_time_sec ")
+    return "".join(x for x in out.splitlines(True) if not x.startswith(times))
 
 
 def fresh(d: Path) -> Path:
@@ -239,11 +273,17 @@ class Harness:
             else:
                 shutil.copyfile(record / "blobs" / src[:2] / src, dst)
 
+    def as_recorded(self, record: Path, p: Path, sha: str) -> bool:
+        """Whether an official output is the recorded file, by the program's digest."""
+        blob = record / "blobs" / sha[:2] / sha
+        return p.exists() and self.spec.digest(p) == self.spec.digest(blob)
+
     def real(self, port: Path, threads: int) -> int:
         policy = dataclasses.replace(POLICY, threads=threads) if threads != 1 else POLICY
         work = self.root / f"real-t{threads}"
         bad = total = fix_same = recorded = recorded_same = 0
         largest = (0.0, 0.0)
+        relative = 0.0
         runs = [p for p in sorted(self.runs.iterdir()) if (p / "record" / "steps").is_dir()]
         for n, run_dir in enumerate(runs):
             record = run_dir / "record"
@@ -260,25 +300,36 @@ class Harness:
                         rc, so, se = self.port(port, side, threads, call.args, e, d / call.cwd)
                     digests = {o: self.spec.digest(d / o) if (d / o).exists() else "absent"
                                for o in call.outputs}  # fmt: skip
-                    got[side] = (rc, so, plain(se), digests)
+                    got[side] = (rc, untimed(so), plain(se), digests)
                 total += 1
                 ok = got["official"] == got["reproduce"]
                 fix = got["official"] == got["fix"]
                 bad += not ok
                 fix_same += fix
                 how = "the same" if fix else "differs"
-                if not fix and self.spec.values and got["official"][:3] == got["fix"][:3]:
+                if not fix and all(got["official"][k] == got["fix"][k] for k in (0, 1, 3)):
+                    how = "the same files, other messages"
+                elif not fix and self.spec.values and got["official"][0] == got["fix"][0]:
                     diff, scale = 0.0, 0.0
                     for o in call.outputs:
                         x, y = (self.spec.values(where / side / o) for side in ("official", "fix"))
-                        diff = max(diff, float(np.nanmax(np.abs(x - y))))
-                        scale = max(scale, float(np.nanmax(np.abs(x))))
+                        if x.shape != y.shape:
+                            diff = float("inf")
+                            continue
+                        if not x.size:
+                            continue
+                        d, top = (float(np.nanmax(np.abs(v))) for v in (x - y, x))
+                        diff, scale = max(diff, d), max(scale, top)
+                        if call.recorded and top:
+                            relative = max(relative, d / top)
                     how = f"within {diff:.2g} of values up to {scale:.2g}"
-                    largest = max(largest, (diff, scale))
+                    if call.recorded:
+                        largest = max(largest, (diff, scale))
                 rec = ""
                 if call.recorded:
                     recorded += 1
-                    same = all(got["official"][3].get(o) == s for o, s in call.recorded.items())
+                    same = all(self.as_recorded(record, where / "official" / o, s)
+                               for o, s in call.recorded.items())  # fmt: skip
                     recorded_same += same
                     rec = f"; == the run's file {same}"
                 print(f"{run_dir.name} {call.form}: {'SAME' if ok else 'DIFF'} (exit "
@@ -290,7 +341,8 @@ class Harness:
               f"{recorded_same} of {recorded}")  # fmt: skip
         if largest[0]:
             print(
-                f"the default's largest difference {largest[0]:.3g} (values up to {largest[1]:.3g})"
+                f"the default's largest difference {largest[0]:.3g} (values up to {largest[1]:.3g}; "
+                f"at most {relative:.2g} of a file's largest; the recorded calls)"
             )
         ok = bad == 0 and recorded_same == recorded
         print("REAL-PASS" if ok else "REAL-FAIL")
@@ -310,7 +362,7 @@ class Harness:
                     rc, so, se = self.official(args, self.env, d, "extra")
                 else:
                     rc, so, se = self.port(port, side, 1, args, self.env, d)
-                got[side] = (rc, *(x.replace(str(d), "<folder>") for x in (so, plain(se))))
+                got[side] = (rc, *(x.replace(str(d), "<folder>") for x in (untimed(so), plain(se))))
                 print(f"{name} {side}: exit {rc}", flush=True)
             same = got["official"] == got["reproduce"]
             bad += not same

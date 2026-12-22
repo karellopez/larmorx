@@ -75,10 +75,43 @@ ABOUT = {
         "of unit voxels, a rounder copy), curvature files (eighths, one with a NaN, one with an "
         "infinity, one too short) and labels (a part, one vertex, none, a point without a vertex): "
         "every option, the histograms, the filters, the files written, the failures",
-        "default": "",
+        "default": "The default's correctly rounded functions of the C library in the discrete "
+        "curvatures (GLIBC-07) change the last bits",
         "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic left "
         "hemispheres",
         "threads": "whose surface read and metric properties have OpenMP loops",
+    },
+    "mris_anatomical_stats": {
+        "item": "3.5-20",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_anatomical_stats/: the "
+        "program) on larmorx-freesurfer-surf (surfvol, brainvol, MRISread, the metric properties, the "
+        "second fundamental form, annotations), larmorx-freesurfer-volume (the cached statistics, the "
+        "intracranial volume) and larmorx-freesurfer-io, the larmorx-freesurfer program",
+        "call": "`mris_anatomical_stats -no-th3 -mgz [-cortex ../label/<hemi>.cortex.label] -f "
+        "../stats/<hemi>.<atlas>.stats -b -a ../label/<hemi>.<atlas>.annot -c ../label/<table>.ctab "
+        "<subject> <hemi> <surface>`, twelve a run",
+        "forms": "the vertices' own volumes of the whole surface, the cortex's label with a smoothed "
+        "thickness and the log, and the brain volume statistics counted again on every third",
+        "cases": "subjects whose surfaces are made with exact arithmetic (a ball, 1.25 and 1.5 times "
+        "larger), with thickness files, annotations, labels and small volumes: every option, the "
+        "failures of every file",
+        "default": "",
+        "memory": "recon-all's first call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read and metric properties have OpenMP loops",
+    },
+    "mri_brainvol_stats": {
+        "item": "3.5-03",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_brainvol_stats/: the "
+        "program) on larmorx-freesurfer-surf (brainvol: ComputeBrainVolumeStats2; surfvol; MRISread) "
+        "and larmorx-freesurfer-volume, the larmorx-freesurfer program",
+        "call": "`mri_brainvol_stats --subject <subject>`",
+        "forms": "no other",
+        "cases": "small subjects (the ball's surfaces, volumes of 16 by 12 by 10 voxels of 1 and of "
+        "1.5 mm^3 with every kind of label) and one without each file: the call, the parser's answers, "
+        "the failures",
+        "default": "",
+        "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose counting, surface read and metric properties have OpenMP loops",
     },
 }
 

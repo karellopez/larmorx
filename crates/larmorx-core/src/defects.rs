@@ -4089,6 +4089,16 @@ defects! {
         "mris_anatomical_stats -a with an annotation file that holds no colour table reports an error for every vertex and crashes or ends without a result; larmorx ends with the program's own message for it (no color table loaded) and status 251 by default (reproduce: FreeSurfer's end)";
     FS_1642 = "FS-1642", "FreeSurfer", true,
         "mris_anatomical_stats ends with status 0 when -c's colour table cannot be written; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
+    FS_1643 = "FS-1643", "FreeSurfer", true,
+        "mri_relabel_hypointensities without its output argument relabels the segmentation and then crashes (signal 11) or writes it nowhere; larmorx ends with the usage and status 1 by default (reproduce: FreeSurfer's run and end)";
+    FS_1644 = "FS-1644", "FreeSurfer", true,
+        "mri_relabel_hypointensities ends with status 0 when its output cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0)";
+    FS_1645 = "FS-1645", "FreeSurfer", true,
+        "mri_relabel_hypointensities -debug_voxel without its three numbers at the end of the arguments reads a NULL argument and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1646 = "FS-1646", "FreeSurfer", true,
+        "mri_relabel_hypointensities with a surface's name of 1,024 bytes or more aborts (a checked buffer of 1,024 bytes); larmorx keeps the whole name by default (reproduce: the abort)";
+    FS_1647 = "FS-1647", "FreeSurfer", true,
+        "mri_relabel_hypointensities means to make a hypointensity of a cortex voxel deep inside the white surface, without a vertex near it, and never does (its distance, negative inside, is asked to be above 1); larmorx does by default when the voxel is more than 1 mm inside (reproduce: left as cortex)";
 }
 
 /// The register entry with ID `id`.

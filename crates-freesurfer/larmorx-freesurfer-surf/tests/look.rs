@@ -102,7 +102,8 @@ fn a_surface_read_to_look_at_is_mrisreads() {
         ("lh.twice", file(&v, &twice)),
         ("lh.points", file(&points, &f)),
         ("lh.short", file(&v, &f)[..300].to_vec()),
-        ("lh.text", b"not a surface\n".to_vec()),
+        // (the old format's start, without its vertices: a text's first bytes would be millions)
+        ("lh.old", vec![0, 0, 3, 0, 0, 1]),
     ];
     for (name, b) in &surfaces {
         std::fs::write(dir.join(name), b).expect("the file");

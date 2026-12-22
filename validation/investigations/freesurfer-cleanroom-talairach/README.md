@@ -21,10 +21,13 @@ $B $P trace                # strace of one run: programs started, files read  ->
 $P recorded                # the recordings' transforms side by side (no run) -> results/recorded.json
 $B $P heads --repeat 2 --tag determinism       # the six heads, two runs each -> results/heads-determinism.json
 $B $P heads --seeds 1 2 3 4 5 6 --tag band     # the six perturbed inputs per head -> results/heads-band.json
+$B $P heads --moves 1 2 3 4 5 6 --tag pose     # the header moved (rigid)      -> results/heads-pose.json
+$B $P heads --shifts 1 2 3 4 5 6 --tag fov     # the field of view shifted     -> results/heads-fov.json
 $B $P spread               # FreeSurfer's own spread and the PROPOSED limits  -> results/spread.json
 $B $P steps --head ds000005-sub-01             # the chain program by program  -> results/steps/
 $B $P cases                # failures and synthetic inputs                    -> results/cases/, cases.json
 $B $P analyse              # the steps' files read as data (formats, maths)   -> results/analyse.json
+$B $P qa                   # recon-all's QA of the log, on cut-down logs     -> results/qa.json
 ```
 
 ## What each shows
@@ -35,7 +38,9 @@ $B $P analyse              # the steps' files read as data (formats, maths)   ->
 | `trace` | `strace -f -e trace=execve,openat`: the programs a run starts in order with their arguments, the data files it reads (the atlases) and writes |
 | `recorded` | the recorded heads' `talairach.auto.xfm` of the classic stream at 4 and 1 threads (identical: the input `orig_nu.mgz` has the same voxels) and the v8 stream's `talairach.xfm` (another method: `mri_synthmorph`) |
 | `heads` | `talairach_avi` as recon-all calls it on each head's `orig_nu.mgz` (copied from the classic 1-thread recording) and on six copies with every nonzero voxel moved by ±1 with probability 1/8 each (seeds 1..6, the mri_ca_register trial's design); `--repeat 2`: a second run in the same folder, never cached, its files' SHA-256 against the first (determinism); elapsed and CPU seconds |
-| `spread` | each perturbed run's transform against the run on the recorded input: displacement of the brain's voxels (recorded `brainmask.mgz`) in MNI305 mm (mean, 95th percentile, largest), the eTIV's relative change (eTIV = 1948106 / det, observed), the PROPOSED limits |
+| `heads --moves`, `--shifts` | the header moved by a seeded rigid motion (±3°, ±3 mm; the voxels unchanged: the transform should follow exactly), and the voxels shifted by −8..8 whole voxels inside the grid with the header compensating (the same head in the same place, another field of view) |
+| `qa` | `extract_talairach_avi_QA.awk` and `tal_QC_AZS` (recon-all's QA, run as black boxes) on a run's log and on cut-down copies: which lines they read |
+| `spread` | each band's runs (input, header, field of view) against the run on the recorded input, and `talairach_afd` on every transform: displacement of the brain's voxels (recorded `brainmask.mgz`) in MNI305 mm (mean, 95th percentile, largest), the eTIV's relative change (eTIV = 1948106 / det, observed), the PROPOSED limits |
 | `steps` | the chain run program by program, every intermediate file kept (`snap/<n>-<label>/` in the work folder), the final transform against `talairach_avi`'s |
 | `cases` | missing, unreadable and unknown arguments, `--log`, `--atlas`, an output in a new folder, zeros, float and short voxels, two frames, another voxel order, 2 mm voxels, a cropped volume, a head moved or rotated in the scanner's space, a 32³ random volume |
 | `analyse` | the intermediate files read as data: the Analyze and 4dfp headers and voxel orders, the blur against a Gaussian of the documented half frequency, the t4 file after each registration call, how `compute_vox2vox`'s matrix and the `.xfm` follow from the t4 and the images' geometries |

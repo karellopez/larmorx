@@ -2183,8 +2183,10 @@ code; a folder opens and its first read fails (`EISDIR`); a read that succeeds l
   type 1, `S` a geometry's scanner and `T` its tkregister voxel-to-RAS matrix (`specs/freesurfer-volume.md` §4's
   `vg_i_to_r` and `TkrVox2RASfromVolGeom`), the inverses and products `specs/freesurfer-maths.md`'s (each result in
   single precision, multiplied in this order); another type:
-  `ERROR: TransformLTA2RegDat(): type = <t>, must be 1 or 0 or 14` (standard output), no matrix, and still 0. The
-  group `ireglta` (§47.2) reaches it.
+  `ERROR: TransformLTA2RegDat(): type = <t>, must be 1 or 0 or 14` (standard output), no matrix, and still 0. A matrix
+  that has no inverse (`V`, `S_dst` or `T_dst`: a singular transform, a voxel size of 0) ends the program at the
+  product that needs it (`specs/freesurfer-maths.md`'s product with a missing matrix, status 252). The group `ireglta`
+  (§47.2) reaches it.
 - Otherwise the file (`regio_read_register(): <errno's text>` and `Could not open <name>` on standard
   error, 1): the subject (`%s`), the in-plane and between-plane resolutions and the intensity
   (`%f` each), sixteen `%f` row by row into a new 4 x 4 matrix (C's `fscanf`, as `larmorx_core::cscan` scans; each failure:
@@ -2237,15 +2239,17 @@ re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice witho
 | `itag6` | 44, 45 | 400 | 14 | 46 | 0 | `ed63c452097a1d679e1303bfd6282f9bd9c5be7ae616f61d5ed2c04e9cfab28a` |
 | `ixfm` | 45 | 300 | 0 | 0 | 0 | `fa421d909a0ef853eca896b3d6386010956ec28a482e13405ccef78499d87060` |
 | `ireg` | 46 | 300 | 0 | 0 | 0 | `2ce7adb909ab555b86c4e5825245c796bf8314e8c5342849a70d549f0798d65a` |
+@@LTAROW@@
 | `irules6` | 41 to 46 | 194 | 8 | 10 | 0 | `baeb6a0d101d52c063cfcb599b02b92ec790437b5191c5d54cd06fba0ac7e84f` |
 | all | | 1,694 | 101 | 110 | 0 | |
 
 With `--seed 13`, without the cache, the same day: `imgh` `564a7b6e...` (86 memory or crash, 67 exits), `itag6`
-`69e6c5e2...` (8, 30), `ixfm` `e3e100b1...` (0), `ireg` `d80468f6...` (0), `irules6` as above (**(observed)**). The
-exits are the programs' ends: status 254 where an allocation fails (a tag length taken from bytes that are no length,
-a size beyond the probe's 1 GiB of address space: §11's skip, §43's sizes, FS-178), status 1 where the volume's
-allocation refuses a type of no known size (§43, FS-55). No line reaches the licence check (no `FREESURFER_HOME`
-message in any line, **(observed)**).
+`69e6c5e2...` (8, 30), `ixfm` `e3e100b1...` (0), `ireg` `d80468f6...` (0), `irules6` as above (**(observed)**).
+`ireglta` was added by relay 40 (2026-12-22, the probe rebuilt for parts 13 and 14: §92.1; the total above counts the
+1,694 calls of the other groups; its log is §92.2's). The exits are the programs' ends: status 254 where an allocation
+fails (a tag length taken from bytes that are no length, a size beyond the probe's 1 GiB of address space: §11's skip,
+§43's sizes, FS-178), status 1 where the volume's allocation refuses a type of no known size (§43, FS-55). No line
+reaches the licence check (no `FREESURFER_HOME` message in any line, **(observed)**).
 
 The groups are the README's: `imgh` (§41 to §44: 500 MGH files, extents 1 to 4 (0, -1 or 300 at times), 0 to 3
 frames, every type FreeSurfer names and 99, versions 0, 1, 2, 257, 513 and -1, the RAS flag 1, 0, -1 or 2, voxel sizes
@@ -2262,7 +2266,12 @@ that exists (a valid, cut, singular or damaged `.xfm`, or one of another type), 
 (tags 10 and 15) and labels, other numbers and 0; cut at times), `ixfm` (§45: 300 `.xfm` files: one linear transform,
 two, inverted, singular, all-zero rows, other types, numbers that do not convert, damaged headers, cut; names with
 and without `.xfm`, missing, a folder), `ireg` (§46: 300 `register.dat` files of 0 to 21 values with special numbers
-and every method word, missing files) and the fixed cases of `irules6` (§41's names with `mrd` and `mrh` at both
+and every method word, missing files), `ireglta` (§46's first case: 202 `.lta` files, most of type 0, 1 or 14 and some
+of 2, 12 and -1; rotations and axis permutations with offsets and small scales, or any small numbers, one in seven
+singular; geometries valid or not, now and then of a voxel size 0 or without directions; subjects and scales of every
+form; no transform, two, geometries missing, files cut anywhere; `.lta`, `.LTA` and `.Lta` names, missing files; the
+memory lines are arrays without transforms, FS-258, the exits (status 252) matrices without an inverse) and the fixed
+cases of `irules6` (§41's names with `mrd` and `mrh` at both
 switch settings: frames and formats in both orders, every frame error, an empty name, a missing file, the unreadable
 file, a name ending in `/`, a name without a folder; each type read by `mgr` with and without its voxels and frame
 0; a file cut at each field of the header, plain and compressed; names of other extensions; a folder and an
@@ -2319,10 +2328,9 @@ count of 3, a table in the candidate's run and `Duplicate structure 3` in the re
 
 Not reached by the probe, to be tested by the clean room's own tests against this part's text: names whose length
 near FreeSurfer's limits comes from the working directory (FS-249, FS-254's folders: a line's result would depend on
-where the loop runs), `FS_MGZIO_TIMING`'s times, `.lta` registration files (§46's first case, the LTA reader of
-`specs/freesurfer-volume.md` §21), other formats' readers that `mri_read` dispatches to (their parts), volumes beyond
-the probe's 1 GiB of address space, other platforms' `errno` values and messages (Linux's are the reference). Golden
-cases for the other platforms are the clean room's own (CLAUDE.md rule 10).
+where the loop runs), `FS_MGZIO_TIMING`'s times, other formats' readers that `mri_read` dispatches to (their parts),
+volumes beyond the probe's 1 GiB of address space, other platforms' `errno` values and messages (Linux's are the
+reference). Golden cases for the other platforms are the clean room's own (CLAUDE.md rule 10).
 
 ### 47.6 What the replica measured (not part of this plan)
 
@@ -4234,8 +4242,10 @@ of that name).
   written so far fits in it; the first byte row, or voxel-block slice, that takes the bytes written past 4,096 fails
   (3,812 of its bytes went into the buffer after the 284 of the header: `wrote only 3812 bytes`), the numbers of the
   other types never do, and a file that fits whole fails only at the close: 0, `errno` 28. A compressed file fails at
-  the first write after its compressed bytes pass zlib's own output buffer (8,192 bytes); one that fits in it gives 0,
-  `errno` 28. A port that writes through another buffer gives these answers by counting the bytes.
+  the first of these writes after zlib has handed on some of its compressed bytes (40,000 bytes that do not compress
+  fail, `wrote only 0 bytes` from the voxel block; 20,000 do not: which row fails depends on the deflate
+  implementation), and otherwise only at the close: 0, `errno` 28. A port that writes through another buffer gives
+  these answers by counting the bytes.
 - **Messages:** `FS_MGZIO_TIMING` set: `INFO: Environment variable FS_MGZIO_TIMING set` first and
   `Total time (mghWrite) = <s>.<ns, 9 digits> seconds` (+ ` (USEVOXELBUF)`) after the voxels. With `Gdiag` bit
   `DIAG_INFO`: `[DEBUG] mghWrite() intent (user) = <intent>, mri->intent (new) = <i>, mri->version
@@ -4394,14 +4404,15 @@ tests (`tests/fs_io_official.rs`: 4,799 cases, 4,327 identical, 472 counted; `fs
 
 ## 93. NIfTI written (`niiWrite(mri, name, intent)`, `.nii` and `.nii.gz`)
 
-The file is compressed (gzip) when the name's last character is `z`. With `Gdiag_no` above 0:
-`niiWrite: use_compression = <0|1>` on standard output.
+The file is compressed (gzip) when the name's last character is `z` (an empty name does not open, whichever way). With
+`Gdiag_no` above 0: `niiWrite: use_compression = <0|1>` on standard output.
 
 - **The ico7 surface:** a volume of 163,842 x 1 x 1 is written as 27,307 x 1 x 6 (a new volume with
   the volume's header and pulse parameters; uchar, short, unsigned short, float, int and long voxels
   copied in the same order, the other types' zeros; a volume made without voxels of those types:
   FS-58, the program ends). Everything below (the header, the intent's change) uses that new volume;
-  the caller's volume is not changed.
+  the caller's volume is not changed. A volume of that shape without frames crashes FreeSurfer; both modes write it as
+  any other volume without frames (FS-441).
 - **Limits:** more than 32,768 rows, slices or frames: `NIFTI FORMAT ERROR: nrows <n> in volume
   exceeds 32768`, `NIFTI FORMAT ERROR: nslices <n> ...`, `NIFTI FORMAT ERROR:  nframes <n> ...` (two
   blanks) on standard output and the program ends with status 1. FS-449: exactly 32,768 passes and is
@@ -4420,8 +4431,9 @@ The file is compressed (gzip) when the name's last character is `z`. With `Gdiag
   volume's intent 3): `intent_code` 1006 (displacement vectors), `dim[0]` 5, `dim[4]` 1, `dim[5]` the
   frames, `[INFO] niiWrite(): MGZ_INTENT_WARPMAP => NIFTI_INTENT_DISPVECT, intent_code = 1006,
   dimensions = {<dim[0]>, ..., <dim[7]>}`; a warp-field format other than 3 (RAS displacements) is
-  converted first (`[INFO] niiWrite(): convert displacement from <f> to 3`; not in larmorx yet: a
-  message and -1).
+  converted first (`[INFO] niiWrite(): convert displacement from <f> to 3`): the conversion of warp fields is a later
+  part's (fs.deform's); until it is built, a clean room refuses such a volume with a clear message of its own (FREE
+  wording) and -1, and no group reaches it.
 - **The quaternion** (`qform_code` 1), from the direction cosines `R` (columns x, y, z), in `float`
   arithmetic with the constants and square roots in `double`: `det(R)` (as `R11 (R22 R33 - R32 R23) -
   R12 (R21 R33 - R31 R23) + R13 (R21 R32 - R31 R22)`, each product and difference rounded to float in
@@ -4438,31 +4450,105 @@ The file is compressed (gzip) when the name's last character is `z`. With `Gdiag
   times 0.25 in double, divided by the float in double, stored as float. The offsets: the fourth
   column of the voxel-to-RAS matrix (`specs/freesurfer-mri.md`'s `MRIxfmCRS2XYZ` with base 0, no
   shear). **The affine** (`sform_code` 1): its first three rows. The magic `n+1\0`.
-- **The file** (`niiWrite(): error opening file <name>`, `ERROR_BADFILE`, -5, `errno` 0, when it does
-  not open): the extension's length is the tags' (§91's in the extension's form: each tag with its
-  number and 64-bit length; §14's lengths) plus 12, rounded up to a multiple of 16; `vox_offset` grows
+- **The file** (`niiWrite(): error opening file <name>`, `ERROR_BADFILE`, -5, `errno` 0, when it does not open; every
+  error below is -5 with `errno` 0 too): the extension's length is the tags' (§91's in the extension's form: each tag
+  with its number and 64-bit length; §14's lengths) plus 12, rounded up to a multiple of 16; `vox_offset` grows
   by it (float). The header (`niiWrite(): error writing header to <name>` when it does not write),
   the four bytes `1 0 0 0` (`niiWrite(): error writing data to <name>`), the extension's size and code
-  14 (32-bit, little-endian), `>`, the intent (16 bits, big-endian) and the version's low byte (an
-  `intent` other than -1 becomes the volume's intent, truncated to 16 bits, and its version
-  `(intent << 8) | 1` first), the tags (§91 with `niftiheaderext`), zeros to the length; then the
+  14 (32-bit, little-endian), `>`, the intent (16 bits, big-endian) and the version's low byte: an `intent` other than
+  -1 is first cut to its low 16 bits as an unsigned number (-7 becomes 65,529) and becomes the volume's intent, and the
+  volume's version `(intent << 8) | 1`; with -1 the intent written is the version's bits 8 to 23, whatever the volume's
+  intent (**(observed)**: a volume of intent 5 and version 513 writes `3e 00 02 01`); the tags (§91 with
+  `niftiheaderext`), zeros to the length. The zeros' count comes from the lengths, not from the bytes written: where a
+  tag writes fewer bytes than its length says, the extension is that much shorter than declared and the voxels start
+  before `vox_offset` (a morph geometry's name of more than 512 bytes, FS-193: by default the lengths are the stored
+  bytes', so the file is right; and, in both modes, a colour table of a version other than 1 and 2, whose tag and
+  length are written and whose table is not, §16: no program makes one); then the
   voxels as the volume stores them (little-endian), frame by frame, slice by slice, row by row (a row
   that does not write: `niiWrite(): error writing data to <name>`, -5, the file closed). A volume made
   without voxels (any row to write): FS-58, the program ends. FS-447: a long volume declares 32-bit
   numbers and FreeSurfer writes the first half of each row's bytes; `fix` writes each value as a
-  32-bit number, clamped to its range (notice when clamped), `reproduce` FreeSurfer's bytes. FS-448:
-  the close's failure is ignored (status 0); `fix` gives `niiWrite(): error writing data to <name>`
-  (-5). With `DIAG_INFO`: `[DEBUG] __getMRITAGlength(): dlen = 0     ` and a line `[DEBUG]
-  __getMRITAGlength(): +<len %-6lld>, dlen = <%-6lld> (TAG = <%-2d>)` per tag; `[DEBUG] niiWrite():
-  mgztaglen = <l>, esize = <e>` (before the rounding), `[DEBUG] niiWrite(): updated vox_offset = <v>
-  (mgztaglen = <l>, esize = <e>)`; the extension header's three lines (`[DEBUG]
-  __writeFSniiextensionHeader(): intent (user) = ..., mri->intent (orig) = ..., mri->version (orig) =
+  32-bit number, clamped to its range (notice when clamped), `reproduce` FreeSurfer's bytes. FS-448: the close's
+  failure is ignored (status 0); `fix` gives `niiWrite(): error writing data to <name>` (-5). A full disk shows as §90
+  says (a plain file: at the first row past 4,096 bytes written, the header, the extension and the rows together).
+  With `DIAG_INFO`, once the file is open: `[DEBUG] __getMRITAGlength(): dlen = 0     ` and a line
+  `[DEBUG] __getMRITAGlength(): +<len %-6lld>, dlen = <%-6lld> (TAG = <%-2d>)` per tag;
+  `[DEBUG] niiWrite(): mgztaglen = <l>, esize = <e>` (before the rounding),
+  `[DEBUG] niiWrite(): updated vox_offset = <v> (mgztaglen = <l>, esize = <e>)`; the extension header's four lines
+  (`[DEBUG] __writeFSniiextensionHeader(): intent (user) = ..., mri->intent (orig) = ..., mri->version (orig) =
   ...`, `... intent swapped byte order (<lo> <hi>) => (<hi> <lo>)`, `... intent = <i>, mgh version = <v>,
   mri->intent (new) = ..., mri->version (new) = ...`, `... <four bytes %02x>`); the tags' lines (§16,
   §91); `[DEBUG] niiWrite(): mgztaglen = <l>, esize = <e>, reminder = <r>` and `[DEBUG] niiWrite(): write
   freesurfer header-extension, mgztaglen = <l>, esize = <e>, ecode = 14`. The status is 0.
 
-## 94. Validation plan (NIfTI)
+## 94. Validation plan (part 14, black box: NIfTI files and pairs)
+
+Made ready for the clean room by the spec finisher's relay 40 (2026-12-22). For §93 and §95. The replica's own checks
+(§94.6 and §96, the replica author's record) are not part of this plan.
+
+### 94.1 The probe
+
+Part 13's command `mwx` (`MRIwriteType` with a type; the probe folder's README, "Commands of part 13"): type 24 is
+`niiWrite`, type 20 `nifti1Write`, reached through §84's checks (an existing folder's refusal, `errno` 2 for a new
+name). The result line holds the volume's intent, version and voxels after the call and every file of the case folder (a
+gzip file as the bytes it decompresses to; more than 65,536 bytes as a hash). `mwx` sets FreeSurfer's own
+`SURFER_SIDEDOOR` for its call; the loop never gives it a diagnostic level above 0 (§92.1), so `niiWrite:
+use_compression` (§93) is not reached.
+
+### 94.2 The groups and their reference hashes
+
+`compare.py refs` as §92.2, the same runs:
+
+@@TABLE14@@
+
+The crash lines are volumes without voxels (FS-58), matrix tags of 3 x 3 (FS-181), the ico7 shape without frames
+(FS-441) and the pair's names of 1,024 bytes or more (FS-451, `CRASH 6`); the memory lines are volumes of no frames
+(FS-441). The calls that end the program are those above 32,768 rows, slices or frames (exit 1).
+
+The groups: `inii` (§93: 400 `mwx 24` calls on `imgw`'s volumes with plausible geometries (one in ten with a cosine
+moved by 0.001 to 0.3), b-values beside the volume one line in seven, a warp map (the volume's intent 3) only with
+displacements in RAS; intents -1, 0, 1, 2, 4, 5, 65,539 and -7; `DIAG_INFO` one line in five; names `.nii`, `.nii.gz`,
+`.NII`, `.nii.gz.nii`, `w/az`, no extension, an existing folder, a missing folder, the read-only folder). `inif` (§95:
+250 `mwx 20` calls on the same volumes: names `.img`, `.hdr`, none, `.IMG`, `.b.img.gz`, `.hdr` alone, `.img.hdr`,
+`.nii`, a missing folder, a folder in the image's or the header's place). `irules14` (fixed, both writers: each type
+with and without voxels and compressed; types only a field can give; an extent of 0 in each place; the ico7 shape in
+each type, of two frames, without voxels and without frames; 32,767, 32,768 and 32,769 rows, slices, frames and
+columns, 163,841 columns; the 48 axis permutations with signs; directions all 0, two axes equal, half length, NaN,
+infinite, `1e-20` and one axis turned; the tags that change the extension's length with intents -1, 3 and 65,539 and
+`DIAG_INFO`; the warp map; a full disk; the pair's names of 1,019 to 1,027 bytes in four nested folders; odd names).
+The 32,768 slices or frames run without the guard runs (the guard allocator, which gives each allocation its own
+pages, runs out of the probe's address space).
+
+### 94.3 The comparison
+
+`compare.py compare` as §92.3; a difference is allowed in both modes on a line where the candidate noted FS-181 or
+FS-441. Every other line is compared in both modes: the result, `errno`, `Gerror`, the volume's intent and version and
+its voxels after the call, every message byte for byte and every file byte for byte (the description holds the official
+build's date). @@SELF14@@
+
+### 94.4 The defects of part 14 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-01 | the C-style errors' NUL byte (§93, §95) | `specs/freesurfer-core.md`'s rule | FreeSurfer's | compared with `--mode reproduce` |
+| FS-58 | a volume without voxels written (§93, §95) | the program ends with a message | the same | crash lines; allowed in both modes |
+| FS-181 | a matrix tag of fewer than four rows or columns (§12, §91) | 0 outside the matrix, noted | the same | crash lines; allowed in both modes |
+| FS-193 | the lengths count a morph geometry's name past the 512 bytes stored (§14, §93) | the stored bytes | the whole name: the voxels start before `vox_offset` | compared with `--mode reproduce` |
+| FS-441 | a volume without frames (§91, §93) | no frames tag, noted | the same | memory and crash lines; allowed in both modes |
+| FS-447 | a long volume declared as 32-bit numbers (§93, §95) | each value as a 32-bit number, clamped (noted) | the first half of each row's bytes | compared with `--mode reproduce` |
+| FS-448 | a `.nii` that could not be written in full gives 0 (§93) | an error, -5, noted | 0, noted | compared with `--mode reproduce` (`/dev/full`) |
+| FS-449 | exactly 32,768 rows, slices or frames stored as -32,768 (§93, §95) | the program ends, status 1 | FreeSurfer's header, noted | compared with `--mode reproduce` |
+| FS-451 | a pair's names built in 1,024 bytes (§95) | the whole names, noted | cut names, or the abort's line and an abort, noted | cut names compared with `--mode reproduce`; the aborts are `CRASH 6` lines, allowed |
+| FS-452 | a pair that could not be written in full gives 0 (§95) | an error, -5, noted | 0, noted | compared with `--mode reproduce` (`/dev/full`) |
+
+### 94.5 Beyond the probe
+
+Not reached by the probe, to be tested by the clean room's own tests against this part's text: `niiWrite:
+use_compression` (a diagnostic level above 0), warp maps of the other formats (their conversion is a later part's), the
+files read back (part 15's readers), a file that cannot be opened for the pair's image after its header was written by
+another cause than a folder. Golden cases for the other platforms are the clean room's own (CLAUDE.md rule 10).
+
+### 94.6 What the replica measured (not part of this plan)
 
 Piece 14's `mgw` through `MRIwrite` with the names `.nii`, `.nii.gz`, `.NII` and `o.nii.mgz.nii`
 (§92's volumes; read back with `mghRead`'s refusal until part 15, with `mri_read` since), with the ico7 shape (one case in 16 of
@@ -4479,7 +4565,8 @@ VARY); `fix` differs only with notices (FS-447, FS-449 among them). The recorded
 As §93 for the ico7 surface (a volume of 163,842 x 1 x 1 written as 27,307 x 1 x 6; FS-58), the
 limits (the same messages on standard output and status 1; FS-449), the header's dimensions, voxel
 sizes, TR, units, description, quaternion and affine (§93's steps, their messages included), with
-these differences: no compression; no warp-map intent and no header extension; `vox_offset` 0; the
+these differences: no compression; no warp-map intent and no header extension (the `intent` given is not used: the
+volume keeps its own); `vox_offset` 0; the
 magic `ni1\0`; the types uchar 2/8, int and long 8/32 (FS-447), float 16/32, short 4/16, unsigned short
 512/16; a bitmap or tensor volume: `nifti1Write(): data type MRI_BITMAP unsupported` / `MRI_TENSOR
 unsupported` (`ERROR_UNSUPPORTED`, -3), any other type (complex and RGB volumes included)
@@ -4488,7 +4575,8 @@ unsupported` (`ERROR_UNSUPPORTED`, -3), any other type (complex and RGB volumes 
 
 - **The names:** the stem is the name without a final `.img` or `.hdr` (exactly these four characters
   after the last dot of the whole name: `o.IMG` and `a.img.gz` keep theirs, `w/.hdr` gives the stem
-  `w/`). The header goes to `<stem>.hdr`, the voxels to `<stem>.img`. FS-451: FreeSurfer builds the
+  `w/`). The header goes to `<stem>.hdr`, the voxels to `<stem>.img` (an empty name gives
+  `.hdr` and `.img`). FS-451: FreeSurfer builds the
   names in 1,024-byte buffers. A stem of 1,020 to 1,023 bytes (a name without `.img` or `.hdr`) gives
   names cut to their first 1,023 bytes, with `nifti1Write: Truncation of hdr_fname` and `nifti1Write:
   Truncation of img_fname` on standard error: a stem of 1,021 bytes writes `<stem>.h` and `<stem>.i`,
@@ -4506,9 +4594,10 @@ unsupported` (`ERROR_UNSUPPORTED`, -3), any other type (complex and RGB volumes 
   write): FS-58, the program ends after both files were opened (the header written, the image
   empty). FS-447 as §93. FS-452: neither close is checked (a full disk: status 0); `fix` gives
   `nifti1Write(): error writing header to <hdr name>` for the header's close and `nifti1Write(): error
-  writing data to <img name>` for the image's (-5). The status is 0.
+  writing data to <img name>` for the image's (-5). The status is 0. A full disk shows as §90 says, each file with
+  its own buffer: the header's 348 bytes only at its close.
 
-## 96. Validation plan (NIfTI-1 pairs)
+## 96. What the replica measured for NIfTI-1 pairs (the open plan is §94)
 
 Piece 14's `mgw` with `MRIwriteType(name, NIFTI1_FILE, intent)` (`how` 2) and the names `w/o.img`,
 `w/o.hdr`, `w/o`, `w/O.IMG`, `w/a.b.img.gz`, `w/.hdr` and `w/no/o.img` (a missing folder), §94's

@@ -8,7 +8,7 @@ use larmorx_core::defects::FS_842;
 use super::format::cstr;
 use crate::mri::{Mri, VolGeom};
 use crate::process::{Process, codes};
-use crate::sse::{narrow, widen};
+use crate::sse::{mul32, narrow, widen};
 
 /// The command lines a volume of FreeSurfer's holds.
 const MAX_CMDS: usize = 1000;
@@ -17,7 +17,7 @@ const CONFORMED: i32 = 256;
 
 /// The physical extents (in single precision) and the longest of them.
 fn extents(g: &VolGeom) -> ([f64; 3], f64) {
-    let e = |size: f32, n: i32| f64::from(size * n as f32);
+    let e = |size: f32, n: i32| widen(mul32(size, n as f32));
     let [w, h, d] = [
         e(g.xsize, g.width),
         e(g.ysize, g.height),
@@ -41,7 +41,7 @@ impl Process {
             && [g.width, g.height, g.depth] == [CONFORMED; 3]
             && [g.xsize, g.ysize, g.zsize]
                 .into_iter()
-                .all(|s| self.nint(f64::from(s * 10_000.0)) == 10_000)
+                .all(|s| self.nint(widen(mul32(s, 10_000.0))) == 10_000)
     }
 
     /// `MRIfindMinSize(geometry, &width)`: the smallest voxel size, and the width a cube of such voxels needs

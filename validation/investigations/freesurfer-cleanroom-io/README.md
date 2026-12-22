@@ -375,7 +375,9 @@ codes in earlier parts (corrected: `docs/findings/fs-io-clean-room.md`).
   passes over a volume in the processor's vectors, on `set_io_threads` threads.
 - **The volume programs' requests** (relay 5): `mri_crop_to_fov` in memory order, 460 ms before and 9 to 21 ms now for a 256 cubed volume;
   `mri_extract_into` by rows and without its two copies of the volumes, 2 to 12 ms (first estimates, one thread); the groups of fs.volume that show
-  them as before (`../freesurfer-cleanroom-volume/README.md`).
+  them as before (`../freesurfer-cleanroom-volume/README.md`, "Seed 13"). A tag whose length no memory holds (2^40 bytes or more) now ends the
+  program as FreeSurfer's does: `itags`, `ifst`, `itag6`, `imgh`, `irules2` and `irules6` with seeds 7 and 13 none unexplained; two golden hashes changed
+  (`mgh6`: seven lines, on the probe six the same and one of FS-256's crashes).
 - **Voxels on several threads** (relay 5 of the third chain): `cargo test -p larmorx-fs-core --test io_threads` (4 tests: every voxel type in the four
   formats, NIfTI data of nine types in both byte orders, scaled or not, files cut, damaged, joined or continued, a full disk: volumes, files,
   messages, `errno` and notices as on one thread) and the unit tests of `pargz.rs`, `gz.rs` and `quickgz.rs` (streams of nine levels,

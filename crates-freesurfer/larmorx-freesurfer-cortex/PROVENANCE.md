@@ -39,6 +39,9 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/mri_surf2volseg/options.rs`, `mri_surf2volseg.help.xml` | the same 176-447; `mri_aparc2aseg/mri_surf2volseg.help.xml` as it is | the command line, its checks, the help |
 | `src/mri_surf2volseg/relabel.rs` | the same 486-888 (`RelabelSegVox`, `RelabelSegVoxWithRibbon`, `RelabelSegVoxWithSurf`, `GetClosestVertexNo`, `GetNearestVertexWithAnnot`, `CRS2SurfRAS`) | a voxel's label, the closest vertices through fs.surf's `nearest`; FS-1951 to FS-1954 |
 | `src/mri_cor2label/main.rs`, `options.rs`, `usage.txt`, `help.txt` | `mri_cor2label/mri_cor2label.cpp` 1-673 (queue item 3.5-05, relay 3 of track F) | the whole program; FS-1955 to FS-1961 |
+| `src/mris_convert/main.rs` | `mris_convert/mris_convert.cpp` 1-762 (`main` and the converters), 1240-1330 (the paint files, `MRISwriteVertexNeighborsAscii`) (queue item 3.5-22, relay 3 of track F) | the program; FS-1963 to FS-1969, FS-1971 |
+| `src/mris_convert/options.rs`, `mris_convert.help.xml` | the same 767-1232; `mris_convert/mris_convert.help.xml` as it is | the command line, what goes together, the help; FS-1962 |
+| `src/mris_convert/direct.rs` | the same (the options of `get_option` that end the program), 1332-1411 (`computeAngles`); `utils/mrisutils.cpp` 2423-2480 (`ComputeMRISvolumeTH3`) | `--volume`, `--area`, `--angle` and the others; FS-1962, FS-1970 |
 | `src/cmdline.rs` | (no FreeSurfer code) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
 | `src/program.rs` | (no FreeSurfer code) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
@@ -55,5 +58,6 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mri_relabel_hypointensities`: FS-1643 to FS-1647 follow D13; the distances to the surface are computed only when they decide a voxel.
 - `mris_label2annot`: FS-1648, FS-1649 and FS-1940 to FS-1946 follow D13 (`label2annotation`, which nothing calls, left out).
 - `mri_surf2volseg`: FS-1947 to FS-1954 follow D13; the closest vertices found by small cells (the same vertices and distances); the columns' numbers printed in their order.
+- `mris_convert`: FS-1962 to FS-1971 follow D13; a surface only written again is read without its areas and distances.
 - `mri_cor2label`: FS-1955 to FS-1961 follow D13; the label has the places it needs, not one for each voxel.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

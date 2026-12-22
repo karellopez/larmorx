@@ -90,7 +90,7 @@ SPEC = Spec(
     ],
     digest=lambda p: hashlib.sha256(contents(p)).hexdigest(),
     values=voxels,
-)
+)  # fmt: skip
 
 if __name__ == "__main__":
     raise SystemExit(main(SPEC))

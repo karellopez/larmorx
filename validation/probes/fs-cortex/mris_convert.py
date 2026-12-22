@@ -61,7 +61,8 @@ def calls(record: Path, n: int) -> list[Call]:
                             recorded=recorded or {}))  # fmt: skip
 
         name = f"{subject}/surf/{hemi}.volume"
-        recorded = {name: s for k, s in volumes.items() if k == f"surf/{hemi}.volume"}
+        volume = volumes.get(f"surf/{hemi}.volume")
+        recorded = {name: volume} if volume else {}
         call("volume", ["--volume", subject, hemi, f"../surf/{hemi}.volume"], [name],
              files(white, pial, f"label/{hemi}.cortex.label"), recorded=recorded)  # fmt: skip
         call("gifti", [f"../{white}", f"{hemi}.o.gii"], [f"{cwd}/{hemi}.o.gii"], files(white))

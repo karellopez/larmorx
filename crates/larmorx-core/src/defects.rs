@@ -4170,7 +4170,7 @@ defects! {
     FS_1966 = "FS-1966", "FreeSurfer", true,
         "mris_convert --parcstats takes a line without a name and a number (an empty one too) with what the line before gave, or memory contents for the first; larmorx passes over it by default (reproduce: the line before)";
     FS_1967 = "FS-1967", "FreeSurfer", true,
-        "mris_convert --splitgifti crashes (signal 11) for a GIFTI file without a surface that can be read; larmorx ends with the message of a surface that cannot be read and status 254 by default (reproduce: status 139)";
+        "mris_convert --splitgifti crashes (signal 11) for a GIFTI file without a surface that can be read; larmorx ends with the message of a surface that cannot be read and status 255 by default (reproduce: status 139)";
     FS_1968 = "FS-1968", "FreeSurfer", true,
         "mris_convert -p with a patch's name of 100 bytes or more writes outside a buffer, and with no two letters before the name's first dot reads memory before the name for the hemisphere; larmorx keeps the name and takes the letters there are (both modes)";
     FS_1969 = "FS-1969", "FreeSurfer", true,

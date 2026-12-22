@@ -58,6 +58,8 @@ pub fn print_hires(g: &mut Globals, r: &mut Run, m: &Matrix) {
     let mut none = std::io::sink();
     matrix_print(g, Some(&mut sink), &mut none, r.err, Some(m), 5);
     let _ = r.out.write_all(&sink);
+    // `MatrixPrintHires` ends with `fflush(stdout)`: a crash after it keeps the matrix
+    let _ = r.out.flush();
 }
 
 /// `openLogFile(parms)`: with `DIAG_WRITE` and no log open, `<base_name>.log` created (the first

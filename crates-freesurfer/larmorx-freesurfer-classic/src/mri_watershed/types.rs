@@ -14,6 +14,9 @@
 use larmorx_freesurfer_gca::gca::Gca;
 use larmorx_freesurfer_gca::transform::Transform;
 use larmorx_freesurfer_mri::mri::Mri;
+use larmorx_freesurfer_surf::mris::Mris;
+
+use super::validate::{Fields, Sphere};
 
 /// `WM_CONST`: the white matter's value in a T1 volume.
 pub const WM_CONST: i32 = 110;
@@ -230,9 +233,24 @@ pub struct MriVariables {
     pub validation: i32,
     pub verbose_mode: i32,
     pub dark_iter: i32,
+    /// `mris`: the surface.
+    pub mris: Option<Mris>,
+    /// `sphere`, `mris_curv`, `mris_var_curv`, `mris_dCOG`, `mris_var_dCOG` ([`Fields`]).
+    pub sphere: Sphere,
+    pub fields: Fields,
 }
 
 impl MriVariables {
+    /// The surface (set by `read_geometry`).
+    pub fn mris(&self) -> &Mris {
+        self.mris.as_ref().expect("the surface")
+    }
+
+    /// The surface, to change.
+    pub fn mris_mut(&mut self) -> &mut Mris {
+        self.mris.as_mut().expect("the surface")
+    }
+
     /// `init_variables(mri_with_skull)`: the input's dimensions, everything else 0 (`calloc`),
     /// `dark_iter` 10.
     pub fn new(mri_with_skull: &Mri) -> MriVariables {

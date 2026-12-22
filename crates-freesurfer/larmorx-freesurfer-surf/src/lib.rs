@@ -92,6 +92,8 @@
 //!   `MRISreadPatch` (FS-1006..FS-1010); [`sampled`]: the surface deformation's sampled energies
 //!   with `MRISsampleFaceCoordsCanonical` (FS-1011, FS-1012); [`overlap`]: the ray along a normal
 //!   through the face table's faces and the faces overlapping a face.
+//! - [`mrisp`] (relay 2 of track G, taken early for `mri_watershed`): the spherical
+//!   parameterizations read, sampled at a direction and spread over a surface.
 #![forbid(unsafe_code)]
 
 pub mod aaa;
@@ -127,6 +129,7 @@ pub mod mp_slow;
 pub mod mriflood;
 pub mod mris;
 pub mod mris_mp;
+pub mod mrisp;
 pub mod mrisurf;
 pub mod names;
 pub mod nbhd;

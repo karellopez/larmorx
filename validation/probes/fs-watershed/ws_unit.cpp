@@ -4,6 +4,7 @@
 // place of Watershed) with a hook that prints the skull strip's state at fixed points as
 // "UNIT <stage>" lines on standard output (digests: FNV-1a 64 of the bits), the program's own
 // messages between them. The port's example fs_watershed_unit prints the same lines.
+// ws_unit_surf prints the template deformation's state the same way ("UNIT S <stage>").
 // Closed to FreeSurfer clean-room implementers (it holds FreeSurfer's calls in their order).
 #include <cstdint>
 #include <cstring>
@@ -175,6 +176,62 @@ static int ws_unit_hook(STRIP_PARMS *parms, MRI_variables *MRI_var) {
   unit::shallow = true;
   unit::dump("post", 0, parms, MRI_var);
   return 0;
+}
+
+// the template deformation's state at the stage `stage` (build_unit.sh inserts the calls)
+static void ws_unit_surf(const char *stage, STRIP_PARMS *parms, MRI_variables *v) {
+  using namespace unit;
+  MRIS *m = v->mris;
+  printf("\nUNIT S %s nv=%d", stage, m->nvertices);
+  start();
+  for (int k = 0; k < m->nvertices; k++) {
+    val(fbits(m->vertices[k].x)); val(fbits(m->vertices[k].y)); val(fbits(m->vertices[k].z));
+  }
+  printf(" xyz=%016llx", (unsigned long long)h);
+  start();
+  for (int k = 0; k < m->nvertices; k++) {
+    val(fbits(m->vertices[k].nx)); val(fbits(m->vertices[k].ny)); val(fbits(m->vertices[k].nz));
+  }
+  printf(" n=%016llx", (unsigned long long)h);
+  start();
+  if (!strcmp(stage, "local") || !strcmp(stage, "fit2"))
+    for (int k = 0; k < m->nvertices; k++) val((int32_t)m->vertices[k].annotation);
+  printf(" annot=%016llx", (unsigned long long)h);
+  printf(" src=%016llx\n", (unsigned long long)vol_u8(v->mri_src));
+  printf("UNIT S cog %016llx %016llx %016llx rad=%016llx CSF=%d WM=%d,%d val=%d\n",
+         (unsigned long long)dbits(v->xCOG), (unsigned long long)dbits(v->yCOG),
+         (unsigned long long)dbits(v->zCOG), (unsigned long long)dbits(v->rad_Brain),
+         v->CSF_intensity, v->WM_MIN, v->WM_MAX, v->validation);
+  for (int j = 0; j < 6; j++)
+    printf("UNIT S region %d %d %d %d %d %d %d %d\n", j, v->CSF_intens[j], v->CSF_HALF_MAX[j],
+           v->CSF_MAX[j], v->CSF_MIN[j], v->GM_MIN[j], v->GM_intensity[j], v->TRANSITION_intensity[j]);
+  start();
+  for (int k = 0; k < 256; k++) val((uint64_t)v->gmnumber[k]);
+  printf("UNIT S gmnumber=%016llx\n", (unsigned long long)h);
+  if (v->sphere) {
+    Sphere *s = v->sphere;
+    start();
+    for (int k = 0; k < s->nvertices; k++) { val(fbits(s->vertices[k].val)); val(fbits(s->vertices[k].curv)); }
+    printf("UNIT S sphere=%016llx", (unsigned long long)h);
+    start();
+    for (int k = 0; k < s->nvertices; k++) {
+      val((int32_t)s->vertices[k].marked);
+      val(fbits(s->vertices[k].x)); val(fbits(s->vertices[k].y)); val(fbits(s->vertices[k].z));
+      val(fbits(s->vertices[k].odx)); val(fbits(s->vertices[k].odz)); val(fbits(s->vertices[k].mean));
+    }
+    printf(" values=%016llx\n", (unsigned long long)h);
+  }
+  MRIS *f[4] = {v->mris_curv, v->mris_var_curv, v->mris_dCOG, v->mris_var_dCOG};
+  if (f[0]) {
+    printf("UNIT S fields");
+    for (int n = 0; n < 4; n++) {
+      start();
+      for (int k = 0; k < f[n]->nvertices; k++) val(fbits(f[n]->vertices[k].curv));
+      printf(" %016llx", (unsigned long long)h);
+    }
+    printf("\n");
+  }
+  fflush(stdout);
 }
 
 int main(int argc, char *argv[]) { return ws_orig_main(argc, argv); }

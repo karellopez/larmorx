@@ -13,13 +13,16 @@
 # both wrote (their voxels and geometry, compare_mgz.py). The heap usage line of the
 # largest-component search (each process's own data size) and the main basin's printed size
 # (FS-1656: heap addresses in FreeSurfer) are masked. SAME or the differing lines.
+# WS_UNIT=ws_unit_own takes the harness whose sphere averages its own marks (with WS_OWN_MARKS=1 for
+# the port); WS_KEEP=<folder> keeps the masked outputs. LARMORX_UPSTREAM_DEFECTS=reproduce for the
+# port's values to be FreeSurfer's (the C library's tanh, and the defects).
 # Run it boxed; one thread each.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 ws=$(cd "$here/../../../.." && pwd)
 case "$here" in */larmorx/.claude/worktrees/*) ws=${here%%/larmorx/.claude/worktrees/*} ;; esac
 fsh=$ws/oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0
-unit=$ws/oracles/freesurfer-8.2.0-probes/fs-watershed/ws_unit
+unit=$ws/oracles/freesurfer-8.2.0-probes/fs-watershed/${WS_UNIT:-ws_unit}
 py=$ws/.venv/bin/python
 port=$1; shift
 runs=()
@@ -30,8 +33,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/ws-unit.XXXXXX")
 bad=0
 mask() {
   sed -E -e 's/heap usage = [0-9]+ Kbytes/heap usage = N Kbytes/' \
-    -e 's/main basin size= *[0-9]+ voxels/main basin size=N voxels/' \
-    -e 's/^( +)= [0-9]+ mmm3 = [0-9.]+ cm3/\1= N mmm3 = N cm3/' "$1"
+    -e '/main basin size=/{s/size= *[0-9]+ voxels/size=N voxels/;n;s/= *[0-9]+ mmm3 = *[0-9.]+ cm3/= N mmm3 = N cm3/;}' "$1"
 }
 for run in "${runs[@]}"; do
   subj=$(ls -d "$ws/oracles/freesurfer-8.2.0/runs/$run/subjects/"*/ | grep -v fsaverage | head -1)
@@ -74,6 +76,9 @@ nb.save(nb.MGHImage(a, i.affine, i.header), sys.argv[2])' "$d/nu.mgz" "$d/dim.mg
     fi
   else
     bad=$((bad + 1)); echo "$run: DIFFERS"; diff "$d/fs.m" "$d/port.m" | head -8
+  fi
+  if [ -n "${WS_KEEP:-}" ]; then
+    mkdir -p "$WS_KEEP/$run"; cp "$d"/fs.m "$d"/port.m "$d"/*.err "$WS_KEEP/$run/"
   fi
   rm -rf "$d/fs" "$d/port"
 done

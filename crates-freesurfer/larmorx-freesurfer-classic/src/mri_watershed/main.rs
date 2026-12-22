@@ -107,7 +107,15 @@ pub struct Run<'a, 'b> {
     pub dir: Option<&'b std::path::Path>,
     /// The unit checks' view of the skull strip's state at fixed points (`None` in the program).
     pub hook: Option<UnitHook>,
+    /// Their view of the template deformation's stages.
+    pub surf_hook: Option<SurfHook>,
+    /// The sphere's own marks averaged whatever the mode (FS-1664; the unit checks of what
+    /// FreeSurfer never reaches).
+    pub own_marks: bool,
 }
+
+/// A unit check's view of a stage of the template deformation.
+pub type SurfHook = fn(&mut dyn Write, &str, &StripParms, &MriVariables);
 
 /// A unit check's view of the state (`examples/fs_watershed_unit.rs`): the stream, the point's
 /// name, the step's result, the parameters, the variables and the input volume.
@@ -128,6 +136,8 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             env: &settings.env,
             dir: settings.dir.as_deref(),
             hook: None,
+            surf_hook: None,
+            own_marks: false,
         };
         match main(&mut g, &mut r, args) {
             Ok(code) => code,

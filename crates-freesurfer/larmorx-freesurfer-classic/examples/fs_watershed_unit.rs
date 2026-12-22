@@ -6,7 +6,9 @@
 //! (`validation/probes/fs-watershed/ws_unit.cpp`: `UNIT <stage>` lines, FNV-1a 64 digests of the
 //! bits) among the program's own standard output. The run stops where the port does; the exit
 //! status and the port's stop go to standard error.
-//! `LARMORX_UPSTREAM_DEFECTS=reproduce` picks the reproduce mode.
+//! `LARMORX_UPSTREAM_DEFECTS=reproduce` picks the reproduce mode; `WS_OWN_MARKS` set averages
+//! the sphere's own marks in that mode too (the harness `ws_unit_own`); `WS_THREADS` the thread
+//! count (1 without it).
 
 use std::io::Write;
 
@@ -225,6 +227,107 @@ fn dump(out: &mut dyn Write, stage: &str, ret: i32, p: &StripParms, v: &MriVaria
     let _ = out.flush();
 }
 
+/// The template deformation's state at a stage (`ws_unit_surf`).
+fn dump_surf(out: &mut dyn Write, stage: &str, _p: &StripParms, v: &MriVariables) {
+    let m = v.mris();
+    let vs = &m.vertices.as_deref().expect("vertices")[..m.nvertices as usize];
+    let hash = |f: &dyn Fn(&mut Fnv)| {
+        let mut h = Fnv::new();
+        f(&mut h);
+        h.0
+    };
+    let xyz = hash(&|h| {
+        for x in vs {
+            for c in [x.x, x.y, x.z] {
+                h.u32(c.to_bits());
+            }
+        }
+    });
+    let n = hash(&|h| {
+        for x in vs {
+            for c in [x.nx, x.ny, x.nz] {
+                h.u32(c.to_bits());
+            }
+        }
+    });
+    let annot = hash(&|h| {
+        if stage == "local" || stage == "fit2" {
+            for x in vs {
+                h.u32(x.annotation as u32);
+            }
+        }
+    });
+    let _ = writeln!(
+        out,
+        "\nUNIT S {stage} nv={} xyz={xyz:016x} n={n:016x} annot={annot:016x} src={:016x}",
+        m.nvertices,
+        vol_u8(v.src())
+    );
+    let _ = writeln!(
+        out,
+        "UNIT S cog {:016x} {:016x} {:016x} rad={:016x} CSF={} WM={},{} val={}",
+        v.x_cog.to_bits(),
+        v.y_cog.to_bits(),
+        v.z_cog.to_bits(),
+        v.rad_brain.to_bits(),
+        v.csf_intensity,
+        v.wm_min,
+        v.wm_max,
+        v.validation
+    );
+    for j in 0..6 {
+        let _ = writeln!(
+            out,
+            "UNIT S region {j} {} {} {} {} {} {} {}",
+            v.csf_intens[j],
+            v.csf_half_max[j],
+            v.csf_max[j],
+            v.csf_min[j],
+            v.gm_min[j],
+            v.gm_intensity[j],
+            v.transition_intensity[j]
+        );
+    }
+    let gm = hash(&|h| {
+        for &c in &v.gmnumber {
+            h.u64(c);
+        }
+    });
+    let _ = writeln!(out, "UNIT S gmnumber={gm:016x}");
+    let s = &v.sphere.vertices;
+    if !s.is_empty() {
+        let marks = hash(&|h| {
+            for x in s {
+                h.u32(x.val.to_bits());
+                h.u32(x.curv.to_bits());
+            }
+        });
+        let values = hash(&|h| {
+            for x in s {
+                h.u32(x.marked as u32);
+                for c in [x.x, x.y, x.z, x.odx, x.odz, x.mean] {
+                    h.u32(c.to_bits());
+                }
+            }
+        });
+        let _ = writeln!(out, "UNIT S sphere={marks:016x} values={values:016x}");
+    }
+    let f = &v.fields;
+    if !f.curv.is_empty() {
+        let _ = write!(out, "UNIT S fields");
+        for t in [&f.curv, &f.var_curv, &f.dcog, &f.var_dcog] {
+            let x = hash(&|h| {
+                for c in t {
+                    h.u32(c.to_bits());
+                }
+            });
+            let _ = write!(out, " {x:016x}");
+        }
+        let _ = writeln!(out);
+    }
+    let _ = out.flush();
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = match std::env::var("LARMORX_UPSTREAM_DEFECTS").as_deref() {
@@ -232,7 +335,10 @@ fn main() {
         _ => UpstreamDefects::Fix,
     };
     let mut g = Globals::new(mode);
-    g.threads = 1;
+    g.threads = std::env::var("WS_THREADS")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(1);
     let mut cout = Cout::new(&g);
     let env = Environment::of_process();
     let mut err = std::io::stderr();
@@ -244,6 +350,8 @@ fn main() {
             env: &env,
             dir: None,
             hook: Some(dump),
+            surf_hook: Some(dump_surf),
+            own_marks: std::env::var_os("WS_OWN_MARKS").is_some(),
         };
         match ws_main(&mut g, &mut r, &args) {
             Ok(code) => i32::from(code),

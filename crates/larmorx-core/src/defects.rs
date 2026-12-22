@@ -4005,6 +4005,20 @@ defects! {
         "mri_watershed on a volume whose brain lies near an edge, or a volume wider than 256 voxels: the search for a complementary main basin, the border search of -wat (with coordinates kept in bytes) and its growth can reach voxels outside the volume, which FreeSurfer reads and writes (memory it does not own); larmorx passes over those voxels in both modes, noted";
     FS_1659 = "FS-1659", "FreeSurfer", true,
         "mri_watershed -no_ta, -no_seedpt and -no_wta never change anything: with -brain_atlas the program turns the template's region parameters, the atlas's seed points and the template's weighting on whatever these options said, and without an atlas they are off anyway; larmorx turns the feature off with the atlas when its option is given by default (rule A), noted; reproduce: no effect";
+    FS_1660 = "FS-1660", "FreeSurfer", true,
+        "mri_watershed: the counts it prints after the cerebrospinal fluid's values (nb = <n>) start from memory FreeSurfer never wrote: 0 in every recorded run, but not defined; larmorx counts from 0 in both modes, not noted";
+    FS_1661 = "FS-1661", "FreeSurfer", true,
+        "mri_watershed with -brain_atlas where the atlas does not cover the head's surface (a wrong registration): a vertex near which the first point has no atlas label is given no region, and FreeSurfer then counts its intensities and reads its bounds outside its tables; the brain it finds changes; larmorx by default looks further inside for a region, as FreeSurfer does past unnamed labels (rule A), noted; reproduce: what FreeSurfer's official program computes";
+    FS_1662 = "FS-1662", "FreeSurfer", true,
+        "mri_watershed: when the cerebrospinal fluid's value is 0 or 1 FreeSurfer reads the histogram values around it from before its tables; larmorx counts them as 0 by default (rule A), noted; reproduce: the values the official program finds there where they are defined, else 0";
+    FS_1663 = "FS-1663", "FreeSurfer", true,
+        "mri_watershed: a brain region without cerebrospinal fluid around the fluid's value makes the correction of its grey matter histogram a division of 0 by 0: every count becomes 2^63 and the region's grey matter bounds come from that; larmorx leaves such a histogram as it is by default (rule A), noted; reproduce: FreeSurfer's bounds";
+    FS_1664 = "FS-1664", "FreeSurfer", true,
+        "mri_watershed checks the brain surface's shape against a template, but its erosion of the wrong vertices averages them with zeros and clears them all (0.00% of inaccurate vertices after it, whatever came before): a wrong shape is always accepted, and -atlas never corrects one; larmorx erodes and dilates the marks themselves by default (rule A), so a shape with more than a fifth of wrong vertices is reported, corrected with -atlas, and fitted with the stricter force FreeSurfer has for it, noted; reproduce: always accepted";
+    FS_1665 = "FS-1665", "FreeSurfer", true,
+        "mri_watershed -LABEL without -useSRAS on a volume whose centre is not at the scanner's origin: the surfaces are written in scanner coordinates, read back in tkregister coordinates and used as if they were still in scanner coordinates: every label is shifted by the volume's centre; larmorx uses the read coordinates as what they are by default (rule A), noted; reproduce: FreeSurfer's shifted labels";
+    FS_1666 = "FS-1666", "FreeSurfer", true,
+        "mri_watershed -brainsurf, -surf, -shk_br_surf or -LABEL with a surface name that reaches 512 bytes with its ending: FreeSurfer writes it into 512 bytes and is stopped (buffer overflow detected, status 134) after the skull strip, without an output; larmorx writes the surfaces by default, noted; reproduce: the stop";
 }
 
 /// The register entry with ID `id`.

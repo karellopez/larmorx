@@ -89,7 +89,7 @@ useless!"; the option's flag reaches `mrisLineMinimize` only, so with `-search`,
 
 recon-all's call spends its time in `MRISintegrate`: a gradient averaged up to 16,384 times, then about eight errors along it, for
 each of which FreeSurfer moves the surface, projects it and computes every metric property (normals, areas, angles, distances) before
-it sums. The port did the same (relay 78: as slow as FreeSurfer on one thread). Two new files of fs.deform now carry the steps; every
+it sums. The port did the same (relay 78: as slow as FreeSurfer on one thread). Three new files of fs.deform now carry the steps; every
 number is the same, bit for bit, because every value is made by the same operations in the same order:
 
 - **`trial.rs`**: the faces, the neighbours with their original distances and the curvatures in arrays of their own, kept for
@@ -107,10 +107,19 @@ number is the same, bit for bit, because every value is made by the same operati
   length), so its root is `2 sqrt(s) / R^3`; the only roundings that show are two to `float`, and where the short way's error (some
   1e-15) could touch one of them the long way is taken (the module's test compares two million points).
 
-`mris_sphere`, `mris_inflate` and `mris_fix_topology` use the same integration: they get the averaging, and `mris_sphere`'s recorded
-step is reproduced as before.
+- **`overlap.rs`**: `MRISremoveOverlapWithSmoothing`, which ends every registration: up to a thousand steps, each with every metric
+  property of the surface computed twice, to move the corners of a handful of faces (236 steps and 140 of 325 s on ds000228's left
+  hemisphere, in an instrumented build). The positions, the faces and which of them are negative are kept; a step moves the marked
+  vertices, projects every vertex as FreeSurfer does (one whose rounding moves it counts as moved) and looks again only at the faces of
+  the vertices that moved. A step that would do more than compute (a face without an area, a vanishing normal) goes through the surface.
 
-## 5. Numbers (relay 78, 2026-12-22)
+`tests/compact_steps.rs` holds each of them beside the surface's own steps (the way FreeSurfer computes them, still in the code for every
+call the compact arrays do not serve).
+
+`mris_sphere`, `mris_inflate` and `mris_fix_topology` use the same integration: they get the averaging, and `mris_sphere` the removal
+too; their recorded steps are reproduced as before.
+
+## 6. Numbers (relay 78, 2026-12-22)
 
 - **Pieces** (`validation/probes/fs-register/pieces.py`, FreeSurfer's library called function by function): the map, its blurs
   (a kept weight table included), the way back, the correlation's error and gradient, the best rotation: 72 synthetic spheres

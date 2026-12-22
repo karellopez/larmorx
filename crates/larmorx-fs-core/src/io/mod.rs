@@ -10,7 +10,10 @@
 //! ([`slots`]), with the defects §18.4 indexes; and part 3 (§19 to §24): NumPy `.npy` files read
 //! as volumes ([`npy`]), two helpers over gifticlib's GIFTI structures ([`gii`], on the main
 //! package's `larmorx_io::gifti`), the diffusion files, names and gradient spaces ([`dti`]), with
-//! the defects §24.4 indexes. FreeSurfer runs none of parts 1 to 3 on threads (§1, §10, §19).
+//! the defects §24.4 indexes; and part 4 (§25 to §33): the volume format probe, the formats'
+//! numbers and words, `mri_identify` and its format tests, the stem helpers, Bruker's study
+//! folders, GE Signa's header test ([`format`]) and the DICOM format probe ([`dicomid`]), with the
+//! defects §33.4 indexes. FreeSurfer runs none of parts 1 to 4 on threads (§1, §10, §19, §25).
 //!
 //! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
 //! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),
@@ -20,7 +23,9 @@
 
 pub mod cstream;
 pub mod ctabbin;
+pub mod dicomid;
 pub mod dti;
+pub mod format;
 pub mod fstags;
 pub mod gii;
 pub mod gz;
@@ -34,6 +39,8 @@ pub mod tsv;
 pub mod znz;
 
 pub use cstream::CFile;
+pub use dicomid::{FreeSurferCtn, IoState};
+pub use format::ftype;
 pub use fstags::{FsTags, NameField, ScanParams, StoredFrame, StoredGeom};
 pub use gz::GzFile;
 pub use slots::Slots;

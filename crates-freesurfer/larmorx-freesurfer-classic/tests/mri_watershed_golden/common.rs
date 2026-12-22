@@ -429,15 +429,16 @@ pub fn digest(path: &Path) -> String {
 }
 
 /// The two streams as the golden hash takes them: standard output, then standard error without
-/// larmorx's notices; the number after `heap usage = ` (each process's own memory) and the main
+/// larmorx's notices; the process's memory (the `heap usage = ` line on Linux, `getting memoryused
+/// failed`, without a new line, on standard error where it cannot be read) and the main
 /// basin's size (FS-1656: heap addresses in FreeSurfer) left out.
 pub fn mask(out: &str, err: &str) -> String {
     let mut t = String::new();
     let mut size = false;
     for l in out.split_inclusive('\n') {
-        if let Some(k) = l.find("heap usage = ") {
-            t.push_str(&l[..k]);
-            t.push_str("heap usage\n");
+        if l.contains("heap usage = ") {
+            // printed only where the process's memory can be read (Linux)
+            continue;
         } else if let Some(k) = l.find("main basin size=") {
             t.push_str(&l[..k]);
             t.push_str("main basin size\n");
@@ -451,6 +452,7 @@ pub fn mask(out: &str, err: &str) -> String {
         size = false;
     }
     t.push_str("--\n");
+    let err = err.replace("getting memoryused failed", "");
     for l in err.split_inclusive('\n') {
         // the missing input's whole path is the folder's
         if let Some(k) = l.find("nosuch.mgz") {

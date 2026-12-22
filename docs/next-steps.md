@@ -2667,8 +2667,8 @@ results and `cbrtf_glibc`'s alike.
 
 Decided 2026-10-23 (decision log): the four rules for questionable behaviours (A correct, B error, C keep and document, D measure first), applied without asking from now on; the 24 open questions by those rules.
 
-- **Upstream reports:** PIPE-02 and PIPE-03 are drafts in `docs/upstream-reports/`, now with
-  PIPE-03's real-data numbers, ready to file (from the user's GitHub account).
+- **Upstream reports (settled by the user, 2026-12-22: kept in the repository, not sent):** PIPE-02 and PIPE-03 stay
+  drafts in `docs/upstream-reports/`, PIPE-03 with its real-data numbers.
 - **For the user's information, FSL-22** (2026-10-26; decision log): `reproduce` now sorts NaN
   border values in libstdc++'s order, from an emulation written from the SGI STL (HP/SGI
   permissive notice) with no libstdc++ text; the orchestrator accepted that licensing reading

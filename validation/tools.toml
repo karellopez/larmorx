@@ -643,7 +643,6 @@ status = "`experimental` ({fsl-prelude-replica.pass} of {fsl-prelude-replica.com
 id = "freesurfer-talairach"
 title = "FreeSurfer's talairach_avi (the affine transform to MNI305, recon-all's Talairach step)"
 eco = "freesurfer"
-page = ""
 use = ["larmorx freesurfer talairach_avi", "lx.freesurfer.talairach_avi"]
 how = "clean room only, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/freesurfer-talairach.md`; no replica: Washington University's 4dfp tools, which FreeSurfer's program runs, forbid reproducing their source; FreeSurfer's atlas downloaded once and checked; FS-1730 to FS-1732 and FS-1736 corrected by default)"
 validation = "[{freesurfer-talairach.pass} of {freesurfer-talairach.compared}](record:freesurfer-talairach) compared cases within the limits decided before it was written, {freesurfer-talairach.both} more rejected by both alike, {freesurfer-talairach.expected} expected divergences: 0.004 to 0.009 mm from FreeSurfer's transform on average over the brain on six heads (FreeSurfer's own change when the input's voxels move by one unit: 0.007 to 0.012 mm); 11 times less processor time at one thread, 59 % of FreeSurfer's peak memory"

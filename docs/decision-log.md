@@ -2885,3 +2885,16 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   a check for the same new file or function in two running branches now runs beside the dry merges.
 - **The Talairach program's place** (the orchestrator, within the user's decision of 2026-11-12): the `freesurfer` command
   family of the main package, clean room only; its atlas is fetched on first use by the Python side, checked by SHA-256.
+- **Speed is measured on a quiet machine** (the user, 2026-12-22: "Make sure speed measurements are done when machine is
+  not overloaded. You can still do them when machine is busy just to have a first grasp and move on"): a figure taken
+  beside other jobs is a first estimate and is called that; the final figures are measured again with nothing else
+  running (the first such window: after the nine-agent period, from Saturday 2026-12-26 23:00). The porting guide says how.
+- **Defects of the originals stay in this repository's documentation** (the user, 2026-12-22), in the register and
+  `docs/upstream-reports/`; nothing is sent to an upstream project unless the user asks. This settles PIPE-02 and PIPE-03.
+- **The clean-room audit lists a merge only when it holds an edit of its own** (the user, 2026-12-22: "Yes fix it"): with
+  several clean rooms side by side, a merge joins the work of two of them, differs from each side as a whole and was
+  listed although no line was anybody's but theirs (`a7b4ea8b7`: 399 clean-room files, each one side's or the other's).
+  Now git's combined diff decides: no line of the merge's own, not listed; a line slipped into a merge is still caught, with
+  or without a conflict (`validation/tests/test_cleanroom_verdicts.py`).
+- **The clean rooms are the next generation** (the user, 2026-12-22: "clean room versions should use vanguard optimization
+  techniques to speedup perfomance tremendously. They will be the next gen software. that is the point").

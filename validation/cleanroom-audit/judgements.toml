@@ -414,6 +414,15 @@ shown = "one line of validation/investigations/replica-side/README.md (2026-10-3
 nature = "a note on running the parity tests in parallel; nothing on FreeSurfer or on the Talairach step"
 judgement = "no contamination: no algorithmic content of any program; the search should have excluded the closed folders (judged by the orchestrator from the call and its whole output, batch 167, 2026-12-22)"
 
+[[access]]
+agent = "a4d330e3f9623740b"
+line = 137
+time = "2026-12-22T14:59:11Z"
+declared = "no"
+shown = "nothing of FreeSurfer's: the call wrote the implementer's own file (`src/io/mriwrite.rs`), copied the prebuilt probe `fs_io_probe` and its memory guard into its scratch folder to run them there as black boxes, and printed the first 12 characters of the copy's SHA-256, the names of the crate's own test modules and its own compiler warnings"
+nature = "a copy of a program that clean rooms may run; its contents were not printed"
+judgement = "no slip: running the probe is allowed, and nothing in it was read (judged by the orchestrator from the call and its whole output, batch 168, 2026-12-22)"
+
 [[edit]]
 agent = "orchestrator"
 commit = "0feafe98f"

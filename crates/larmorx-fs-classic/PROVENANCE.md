@@ -17,7 +17,7 @@ preparation's tools), nor other agents' scratch folders. The inputs were:
 
 | Input | What it gave |
 |---|---|
-| [`specs/freesurfer-talairach.md`](../../specs/freesurfer-talairach.md) | the command line, files, messages, the method and its numbers, the judging rule, the defects FS-1730 to FS-1734 |
+| [`specs/freesurfer-talairach.md`](../../specs/freesurfer-talairach.md) | the command line, files, messages, the method and its numbers, the judging rule, the defects FS-1730 to FS-1734 and FS-1736 |
 | Black-box runs of FreeSurfer 8.2.0's programs, their logs and output files, and the recorded heads' volumes and transforms, through [`validation/investigations/freesurfer-cleanroom-talairach/`](../../validation/investigations/freesurfer-cleanroom-talairach/README.md) | everything the spec marks **(observed)**: the frame, the blur, the similarity and its lattices, the local search and its schedule, the `.xfm`, the log's lines |
 | The atlases as data (`711-2C_as_mni_average_305`, its mask, `mni305.cor.mgz`'s geometry), which FreeSurfer distributes and larmorx fetches, never ships | the target image |
 | Public documents: the programs' own usage texts, Buckner et al. 2004 (NeuroImage 23:724-738), the Analyze 7.5 and NIfTI-1 formats, MINC's `.xfm` text form, FreeSurfer's public description of the MGH format | the blur's half frequency and formula, the eTIV's scale, the files' layouts |
@@ -30,7 +30,12 @@ preparation's tools), nor other agents' scratch folders. The inputs were:
 | the first frame and geometry of an MGH or MGZ volume (`mgh.rs`; until `larmorx-fs-core`'s general reader is published) | §3.1 | 2 |
 | matrices and the registration's frame (`talairach/mat.rs`) | §4.2 | 2 |
 | the blur (`talairach/blur.rs`): three passes of the transfer function's direct kernel over the image's nonzero box, each axis a ring with the third's fading planes | §4.3 | 2 |
-| the atlases found, checked by SHA-256, and only their lattice points kept (`talairach/atlas.rs`) | §3.2, §4.4, §4.5 | 2 |
+| the atlases found, checked by SHA-256, and only their lattice points kept (`talairach/atlas.rs`); an atlas on another grid (FS-1736), what a first use has to fetch | §3.2, §4.4, §4.5 | 2, 3 |
 | the cosine, the intensity ratio and the rank over a lattice (`talairach/similarity.rs`) | §4.5 | 2 |
-| the translation grids, the rigid and affine searches, their log lines and the final report (`talairach/search.rs`) | §4.5, §5 | 2 |
+| the translation grids, the rigid and affine searches, their log lines and the final report (`talairach/search.rs`); the lattice's extent for any grid of the head | §4.5, §5 | 2, 3 |
 | the volume's axes in the conformed order (FS-1730), the voxel map, the `.xfm`, the `.lta`, the messages and the log (`talairach/program.rs`), the command line and help (`talairach/cli.rs`, `talairach/help.rs`) | §2, §3.4, §4.6, §5, §8 | 2 |
+
+The command `larmorx freesurfer talairach_avi` (`crates/larmorx-cli/src/freesurfer.rs`), its binding
+(`crates/larmorx-py/src/freesurfer.rs`), the Python function and the download of the atlases
+(`python/larmorx/freesurfer/`, `python/larmorx/_fetch.py`) are larmorx's own code, by the same implementers (relay 3,
+2026-12-22).

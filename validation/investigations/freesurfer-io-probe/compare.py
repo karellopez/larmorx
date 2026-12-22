@@ -5495,6 +5495,17 @@ class Gen:
                 f"lrd null {xs(b'w/a.label')} null {self._sized(lab('F', 'w/a.label', 0, {0: text}))}"
             )
         L.append(f"lrd {xs(b'bert')} {xs(b'lh.a')} null -")
+        # a subject's talairach.xfm whose first linear transform reads and whose second does not: no
+        # forward transform, the first one's inverse (§77 step 5)
+        xfm2 = (b"MNI Transform File\nTransform_Type = Linear;\nLinear_Transform =\n 2 0 0 1\n 0 2 0 2\n 0 0 2 3;\n"
+                b"Transform_Type = Linear;\nLinear_Transform =\n 1 0 0 x")  # fmt: skip
+        sub = [lab("D", "w/s"), lab("D", "w/s/b"), lab("D", "w/s/b/label"), lab("D", "w/s/b/mri"),
+               lab("D", "w/s/b/mri/transforms")]  # fmt: skip
+        sub.append(
+            self._sized(lab("F", "w/s/b/label/a.label", 0, {0: b"#!ascii label\n1\n1 0 0 0 0\n"}))
+        )
+        sub.append(self._sized(lab("F", "w/s/b/mri/transforms/talairach.xfm", 0, {0: xfm2})))
+        L.append(f"lrd {xs(b'b')} {xs(b'a')} fx{b'w/s'.hex()} {','.join(sub)}")
         L.append(f"lrd null {xs(b'w/' + b'n' * 1100 + b'.label')} null -")
         L.append(f"lrd null {xs(b'w/missing')} {sd} -")
         L.append(f"lrd null {xs(b'd')} null -")

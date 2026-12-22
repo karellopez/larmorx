@@ -4540,3 +4540,37 @@ signature = ["notice: PD-01"]
 status = "explained"
 defect = "PD-01"
 explanation = "Trial 2026-11-12-confounds-trial: 167 cases (155 ExpandModel, 12 fMRIPrep's FramewiseDisplacement) and the probes' SpikeRegressors without concatenate: PD-01 names the table read's correction, whose values change, while the step's output may not show it (the expansion writes the columns its formula takes, the displacement's sums of differences round a value read one bit off to the same number, the thresholded flags do not move). The runner counts PD-01 as a condition notice in these steps; a follow-up names it per step where its output changes (relay 3a-iii)."
+
+# ---------------------------------------------------------------- talairach_avi's clean room (2026-12-22)
+
+[[difference]]
+tool = "freesurfer-talairach"
+implementation = "clean-room"
+signature = ["reproduce: exit status", "reproduce: standard output"]
+status = "register"
+defect = "FS-1737"
+explanation = "First try 2026-12-22 (six of 16 cases): FreeSurfer's program refuses volumes of 32-bit and of unsigned 16-bit integers (its Analyze reader: unrecognized data type), and one with a blank in a name ends with exit status 0 and nothing made (FS-1739). Both corrected by default (rule A), reproduced on request. Three more cases of that try were the descriptor's own: float and 16-bit volumes written in the wrong byte order."
+link = "validation/difftest/cases/freesurfer-talairach/fs1737-int32.json"
+
+[[difference]]
+tool = "freesurfer-talairach"
+implementation = "clean-room"
+signature = ["reproduce: files left"]
+status = "register"
+defect = "FS-1738"
+explanation = "First try 2026-12-22: with the transform in the current folder FreeSurfer's program deletes the voxel map with its intermediate files. Left beside the transform by default (rule A), reproduced on request."
+link = "validation/difftest/cases/freesurfer-talairach/fs1738-current-folder.json"
+
+[[difference]]
+tool = "freesurfer-talairach"
+implementation = "clean-room"
+signature = ["fix: the same transform", "fix, FreeSurfer's of the head as it reads it: Nth percentile (mm)", "fix, FreeSurfer's of the head as it reads it: eTIV (relative)"]
+status = "harness"
+explanation = "Second try 2026-12-22 (five of 75 cases): the descriptor turned the header by more than 45 degrees, which is another voxel order (FS-1730): the clean room takes the axes in the order the header gives, FreeSurfer's program the voxels as stored. The descriptor draws turns below 45 degrees now; docs/api/freesurfer-talairach.md says it."
+
+[[difference]]
+tool = "freesurfer-talairach"
+implementation = "clean-room"
+signature = ["fix: a head is registered"]
+status = "harness"
+explanation = "Second try 2026-12-22 (three of 75 cases): the descriptor asked for a log in a folder that does not exist, where both programs end with exit status 1. It names a folder that exists now."

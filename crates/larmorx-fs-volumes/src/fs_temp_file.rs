@@ -57,12 +57,17 @@ pub fn make(
     }
     if let Some(base) = base {
         if !directory_is_writable(base) {
+            let fix = process.mode().fix();
+            let what = if fix {
+                "an error, where FreeSurfer makes it in another folder without a message"
+            } else {
+                "made in another folder"
+            };
             process.note(
                 &FS_1171,
-                "--base names no folder a file can be made in: an error, where FreeSurfer makes \
-                 the file in another folder without a message",
+                format!("no file can be made in --base's folder: {what}"),
             );
-            if process.mode().fix() {
+            if fix {
                 let message = [b"Can not write to temporary directory ", base].concat();
                 process.fatal(1, &message)?;
             }

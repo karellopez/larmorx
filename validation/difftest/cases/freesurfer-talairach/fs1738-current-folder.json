@@ -1,0 +1,133 @@
+{
+ "defect": "FS-1738",
+ "description": "the transform in the current folder (FS-1738)",
+ "expect": "divergence",
+ "found": {
+  "detail": "reproduce: standard output: 'mv -f <path>\\nStarted at <date>\\nEnded   at <date>\\ntalairach_avi done\\n' / 'Started at <date>\\nEnded   at <date>\\ntalairach_avi done\\n'; reproduce: files left: \"['in.mgh', 't.xfm', 't.xfm.lta', 'talairach_avi.log', 'talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt']\" / \"['in.mgh', 't.xfm', 't.xfm.lta', 'talairach_avi.log']\"; fix: standard output: 'mv -f <path>\\nStarted at <date>\\nEnded   at <date>\\ntalairach_avi done\\n' / 'Started at <date>\\nEnded   at <date>\\ntalairach_avi done\\n'; fix: files left: \"['in.mgh', 't.xfm', 't.xfm.lta', 'talairach_avi.log', 'talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt']\" / \"['in.mgh', 't.xfm', 't.xfm.lta', 'talairach_avi.log']\"",
+  "n": 3,
+  "seed": "fs-talairach-trial",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "dropped --atlas (--atlas 711-2B_as_mni_average_305)"
+  ],
+  "signature": [
+   "fix: files left",
+   "fix: standard output",
+   "reproduce: files left",
+   "reproduce: standard output"
+  ]
+ },
+ "id": "fs1738-current-folder",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "FS-1738 corrected: the voxel map left beside a transform in the current folder",
+ "recipe": {
+  "extra": {
+   "scan": {
+    "dtype": "uint8",
+    "failure": "",
+    "file": "in.mgh",
+    "frames": 1,
+    "head": "ds000005-sub-01",
+    "high": [
+     0,
+     0,
+     0
+    ],
+    "low": [
+     0,
+     0,
+     0
+    ],
+    "move": null,
+    "noise": 0,
+    "order": "LIA",
+    "scale": 1.0,
+    "seed": 1367863570,
+    "step": [
+     1,
+     1,
+     1
+    ],
+    "threads": 1
+   }
+  },
+  "features": {
+   "--atlas": true,
+   "--log": false,
+   "atlas": "711-2B_as_mni_average_305",
+   "cut high x": 14,
+   "cut low x": 8,
+   "cut low z": 22,
+   "cut x": true,
+   "cut y": false,
+   "cut z": true,
+   "cut' x": true,
+   "cut' y": false,
+   "cut' z": false,
+   "dtype": "uint8",
+   "extreme": false,
+   "failure": "",
+   "file": "in.mgh",
+   "frames": 1,
+   "head": "ds002422-sub-02",
+   "moved": true,
+   "noise": 1,
+   "order": "LIA",
+   "rot b": 2,
+   "rot c": 1,
+   "rot d": 0,
+   "rot scale": 4,
+   "shift0": -12.0,
+   "shift1": -6.0,
+   "shift2": -10.25,
+   "shuffled": false,
+   "step x": 2,
+   "step y": 1,
+   "step z": 1,
+   "threads": 3,
+   "turn": "small",
+   "xfm": "t.xfm"
+  },
+  "groups": [
+   {
+    "args": [
+     "--i",
+     "in.mgh"
+    ],
+    "name": "--i",
+    "optional": false
+   },
+   {
+    "args": [
+     "--xfm",
+     "t.xfm"
+    ],
+    "name": "--xfm",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 3,
+  "options": [
+   "--atlas",
+   "dtype uint8",
+   "head ds002422-sub-02",
+   "order LIA"
+  ],
+  "seed": "fs-talairach-trial",
+  "tool": "freesurfer-talairach"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "freesurfer-talairach",
+ "tier": "standard",
+ "tool": "freesurfer-talairach"
+}

@@ -380,10 +380,7 @@ impl Process {
                         "is_mnc of a name whose only dot is its first: no byte before the name read (the answer is the same)",
                     );
                 }
-                let from = name[..last]
-                    .iter()
-                    .rposition(|&b| b == b'.')
-                    .unwrap_or(0);
+                let from = name[..last].iter().rposition(|&b| b == b'.').unwrap_or(0);
                 if name[from..].eq_ignore_ascii_case(b".mnc.gz") {
                     return 1;
                 }
@@ -571,14 +568,7 @@ impl Process {
         let ialloc = int_at(self, 2250);
         let fl = |w: usize| signa_float([h[2 * w], h[2 * w + 1], h[2 * w + 2], h[2 * w + 3]]);
         let (tr, te, ti) = (fl(2642), fl(2646), fl(2648));
-        let (sx, ex, sy, ey, sz, ez) = (
-            fl(2612),
-            fl(2614),
-            fl(2616),
-            fl(2618),
-            fl(2620),
-            fl(2622),
-        );
+        let (sx, ex, sy, ey, sz, ez) = (fl(2612), fl(2614), fl(2616), fl(2618), fl(2620), fl(2622));
         let psiz = fl(2699);
         let fov = fl(2199);
         let ok = 2 < x
@@ -923,8 +913,7 @@ impl Process {
                     return by_ext;
                 }
                 BRUKER | COR | BSHORT | BFLOAT | SIEMENS_DICOM | DICOM | GENESIS | SIGNA
-                | GE_LX | SDT | MINC | NII | NIFTI1 | SIEMENS | BRIK | OTL | GDF | XIMG
-                | NRRD => {
+                | GE_LX | SDT | MINC | NII | NIFTI1 | SIEMENS | BRIK | OTL | GDF | XIMG | NRRD => {
                     if self.format_test(by_ext, &fname) {
                         return by_ext;
                     }

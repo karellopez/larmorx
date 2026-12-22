@@ -143,10 +143,22 @@ fn dicom(manuf: Option<(&str, &[u8], Option<u32>)>) -> Vec<u8> {
     }
     ds.extend(el(0x0010, 0x0010, "PN", b"A^B ", None));
     let mut meta = el(0x0002, 0x0001, "OB", b"\0\x01", None);
-    meta.extend(el(0x0002, 0x0002, "UI", b"1.2.840.10008.5.1.4.1.1.4\0", None));
+    meta.extend(el(
+        0x0002,
+        0x0002,
+        "UI",
+        b"1.2.840.10008.5.1.4.1.1.4\0",
+        None,
+    ));
     meta.extend(el(0x0002, 0x0003, "UI", b"1.2.3.4\0", None));
     meta.extend(el(0x0002, 0x0010, "UI", b"1.2.840.10008.1.2.1\0", None));
-    let glen = el(0x0002, 0x0000, "UL", &(meta.len() as u32).to_le_bytes(), None);
+    let glen = el(
+        0x0002,
+        0x0000,
+        "UL",
+        &(meta.len() as u32).to_le_bytes(),
+        None,
+    );
     let mut b = vec![0u8; 128];
     b.extend_from_slice(b"DICM");
     b.extend(glen);
@@ -191,8 +203,7 @@ fn fs221_long_names_used_whole() {
         // Bruker's full names from 512 bytes: the folder's name is long, its files absent
         let (mut p, _, _) = proc(mode);
         let base = d.0.join("b".repeat(200));
-        std::fs::create_dir_all(base.join("x".repeat(200)).join("y".repeat(100)))
-            .expect("folders");
+        std::fs::create_dir_all(base.join("x".repeat(200)).join("y".repeat(100))).expect("folders");
         let full = base.join("x".repeat(200)).join("y".repeat(100));
         let name = full.to_string_lossy().into_owned().into_bytes();
         let (r, names) = p.check_bruker_files(&name, false);
@@ -270,9 +281,18 @@ fn fs225_signa_integers() {
 fn fs226_extension_without_dot() {
     let (mut p, _, _) = proc(Fix);
     assert_eq!(p.id_extension_from_name(b"brainnii"), None);
-    assert_eq!(p.id_extension_from_name(b"brain.nii"), Some(b"nii".to_vec()));
-    assert_eq!(p.id_extension_from_name(b"xx.nii.gz"), Some(b"nii.gz".to_vec()));
-    assert_eq!(p.id_extension_from_name(b"a_000.bfloat"), Some(b"bfloat".to_vec()));
+    assert_eq!(
+        p.id_extension_from_name(b"brain.nii"),
+        Some(b"nii".to_vec())
+    );
+    assert_eq!(
+        p.id_extension_from_name(b"xx.nii.gz"),
+        Some(b"nii.gz".to_vec())
+    );
+    assert_eq!(
+        p.id_extension_from_name(b"a_000.bfloat"),
+        Some(b"bfloat".to_vec())
+    );
     assert!(noted(&p, "FS-226"));
     let (mut p, _, _) = proc(Reproduce);
     assert_eq!(p.id_extension_from_name(b"brainnii"), Some(b"nii".to_vec()));
@@ -376,9 +396,7 @@ fn identify_in_a_folder_with_a_dot() {
 fn bruker_messages() {
     let d = Dir::new("bruker");
     let b = d.0.join("b");
-    for f in ["pdata/1"] {
-        std::fs::create_dir_all(b.join(f)).expect("folders");
-    }
+    std::fs::create_dir_all(b.join("pdata/1")).expect("folders");
     for f in [
         "method",
         "acqp",

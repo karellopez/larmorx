@@ -53,7 +53,7 @@ impl Line {
 // ---- encodings ------------------------------------------------------------------------------------
 
 /// A matrix: `null`, or `m<rows>/<cols>/<bits>...`.
-fn getmat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
+pub(super) fn getmat(p: &mut Process, t: &str) -> Result<Option<Matrix>, Stop> {
     if t == "null" {
         return Ok(None);
     }

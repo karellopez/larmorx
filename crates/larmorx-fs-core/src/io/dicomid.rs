@@ -8,8 +8,8 @@
 use larmorx_core::cfmt::Streams;
 use larmorx_core::defects::{FS_221, FS_227, FS_228};
 use larmorx_io::dicom::cond::{
-    DCM_ELEMENTLENGTHERROR, DCM_ELEMENTOUTOFORDER, DCM_FILEACCESSERROR, DCM_FILEOPENFAILED, DCM_ILLEGALOPTION,
-    DCM_NORMAL, DCM_OBJECTCREATEFAILED,
+    DCM_ELEMENTLENGTHERROR, DCM_ELEMENTOUTOFORDER, DCM_FILEACCESSERROR, DCM_FILEOPENFAILED,
+    DCM_ILLEGALOPTION, DCM_NORMAL, DCM_OBJECTCREATEFAILED,
 };
 use larmorx_io::dicom::{
     self, CondStack, Condition, DcmObject, Dialect, Element, Vr, make_tag, opt,
@@ -272,7 +272,9 @@ impl Process {
         let warn = |p: &mut Process| {
             let mut l = b"WARNING: searching dicom file ".to_vec();
             l.extend_from_slice(&name);
-            l.extend_from_slice(b" for Manufacturer tag 0x8, 0x70\nWARNING: the result could be a mess.\n");
+            l.extend_from_slice(
+                b" for Manufacturer tag 0x8, 0x70\nWARNING: the result could be a mess.\n",
+            );
             p.put_out(&l);
         };
         let element = match found {
@@ -292,7 +294,15 @@ impl Process {
                 ..element.clone()
             };
             self.with_ctn(|st, c, n| {
-                dicom::get_element_value(object.as_ref(), &asked, &mut ctx, &FreeSurferCtn, st, c, n)
+                dicom::get_element_value(
+                    object.as_ref(),
+                    &asked,
+                    &mut ctx,
+                    &FreeSurferCtn,
+                    st,
+                    c,
+                    n,
+                )
             });
             self.ctn_close(&mut object);
             warn(self);
@@ -357,7 +367,15 @@ impl Process {
         }
         let mut ctx = 0u32;
         let read = self.with_ctn(|st, c, n| {
-            dicom::get_element_value(object.as_ref(), &element, &mut ctx, &FreeSurferCtn, st, c, n)
+            dicom::get_element_value(
+                object.as_ref(),
+                &element,
+                &mut ctx,
+                &FreeSurferCtn,
+                st,
+                c,
+                n,
+            )
         });
         self.ctn_close(&mut object);
         self.ctn_clear();

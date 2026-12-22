@@ -29,6 +29,8 @@ pub mod format;
 pub mod fstags;
 pub mod gii;
 pub mod gz;
+pub mod matlab;
+pub mod mosaic;
 pub mod names;
 pub mod npy;
 pub mod numbers;

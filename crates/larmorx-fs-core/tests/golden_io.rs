@@ -1454,12 +1454,15 @@ fn ident4(g: &mut G) -> Vec<String> {
             format!(
                 "isx {}",
                 g.pick(&[
-                    "cor", "brik", "siemens", "genesis", "gelx", "analyze", "mnc", "mgh",
-                    "bshort", "sdt", "nifti1", "nii", "nrrd", "curv", "signa", "bruker",
+                    "cor", "brik", "siemens", "genesis", "gelx", "analyze", "mnc", "mgh", "bshort",
+                    "sdt", "nifti1", "nii", "nrrd", "curv", "signa", "bruker",
                 ])
             )
         };
-        v.push(format!("{cmd} {} {case}", io_cmd::hexbytes(name.as_bytes())));
+        v.push(format!(
+            "{cmd} {} {case}",
+            io_cmd::hexbytes(name.as_bytes())
+        ));
     }
     for _ in 0..60 {
         let h = g.pick(&[
@@ -1468,7 +1471,16 @@ fn ident4(g: &mut G) -> Vec<String> {
         let s = format!(
             "{}{}",
             g.pick(&["w/a", "a", "ab", "brainnii", "x.w", "w/a_000"]),
-            g.pick(&["", ".nii", ".nii.gz", ".mgz", ".bhdr", ".w", "_000.bfloat", "nii"])
+            g.pick(&[
+                "",
+                ".nii",
+                ".nii.gz",
+                ".mgz",
+                ".bhdr",
+                ".w",
+                "_000.bfloat",
+                "nii"
+            ])
         );
         let mut ents = Vec::new();
         for suf in [".nii", ".mgh", "_000.bshort", "_000.bfloat", ".w"] {

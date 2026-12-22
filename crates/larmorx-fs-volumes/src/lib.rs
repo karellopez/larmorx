@@ -10,11 +10,16 @@
 //! |---|---|---|
 //! | `fs_temp_file` | `specs/fs_temp_file.md` | [`fs_temp_file`] |
 //! | `getfullpath` | `specs/getfullpath.md` | [`getfullpath`] |
+//! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 #![forbid(unsafe_code)]
 
 pub mod argparse;
 pub mod fs_temp_file;
 pub mod getfullpath;
+pub mod input;
+pub mod labels;
+pub mod mri_info;
+pub mod text;
 
 use std::io::Write;
 
@@ -29,6 +34,7 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 pub const PROGRAMS: &[(&str, Body)] = &[
     ("fs_temp_file", fs_temp_file::program),
     ("getfullpath", getfullpath::program),
+    ("mri_info", mri_info::program),
 ];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this

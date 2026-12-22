@@ -73,6 +73,13 @@ def freesurfer_run(
     relative names start in ``cwd`` (``talairach_avi`` only; ``None``: the current folder);
     ``atlas_dir`` is the folder of the tool's atlases. ``KeyError`` for another tool."""
 
+def freesurfer_header(
+    name: str, env: list[tuple[str, str]]
+) -> tuple[dict[str, Any] | None, int, str, str]:
+    """FreeSurfer's ``mri_info`` of the volume ``name`` as numbers: ``(facts, exit code, standard
+    output, standard error)``, the facts by name (``None`` for a volume that cannot be read), the
+    output its report."""
+
 def freesurfer_data(
     tool: str,
     args: list[str],

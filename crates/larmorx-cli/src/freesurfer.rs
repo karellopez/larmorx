@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex};
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, UpstreamDefects};
 use larmorx_fs_classic::talairach;
-use larmorx_fs_core::Environment;
 use larmorx_fs_core::env::os_bytes;
+use larmorx_fs_core::{Environment, Process};
+use larmorx_fs_volumes::mri_info;
 
 /// A run: the tool's arguments, the environment it reads (never the process's own) and the folder
 /// relative names start in (`None`: the process's current one).
@@ -51,6 +52,7 @@ const fn volumes(tool: &'static str) -> CleanRoom {
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("fs_temp_file"),
     volumes("getfullpath"),
+    volumes("mri_info"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -73,7 +75,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
 ];
 
 /// The family's tools.
-pub const TOOLS: &[&str] = &["fs_temp_file", "getfullpath", "talairach_avi"];
+pub const TOOLS: &[&str] = &["fs_temp_file", "getfullpath", "mri_info", "talairach_avi"];
 
 /// Files to fetch before a run, each checked by its size and SHA-256.
 #[derive(Clone, Debug)]
@@ -102,18 +104,52 @@ pub fn data(tool: &str, run: &Run) -> Option<Data> {
     (clean_room(tool)?.data)(run)
 }
 
+/// D13's mode in an environment, or the exit status after the message for a wrong one.
+fn mode(env: &Environment, err: &mut dyn Write) -> Result<UpstreamDefects, u8> {
+    let value = env.get(defects::ENV).map(String::from_utf8_lossy);
+    UpstreamDefects::from_value(value.as_deref().map(std::ffi::OsStr::new)).map_err(|e| {
+        let _ = writeln!(err, "larmorx: {e}");
+        defects::EXIT_BAD_MODE
+    })
+}
+
+/// `mri_info`'s facts about the volume `name` with its report on `out`: the facts (none for a
+/// volume that cannot be read) and the exit status.
+pub fn header(
+    name: &str,
+    env: &Environment,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> (Option<mri_info::Header>, u8) {
+    let mode = match mode(env, err) {
+        Ok(m) => m,
+        Err(status) => return (None, status),
+    };
+    let (o, e) = (Buffer::default(), Buffer::default());
+    let mut process = Process::new(env.clone(), mode, Box::new(o.clone()), Box::new(e.clone()));
+    process.progname = b"mri_info".to_vec();
+    let found = mri_info::header(&mut process, name.as_bytes());
+    let notices = process.take_notices();
+    notices.print(process.err());
+    process.flush();
+    let written = out
+        .write_all(&o.take())
+        .and_then(|()| err.write_all(&e.take()));
+    match (found, written) {
+        (Ok(Some(h)), Ok(())) => (Some(h), 0),
+        (Err(stop), _) => (None, u8::try_from(stop.status()).unwrap_or(1)),
+        _ => (None, 1),
+    }
+}
+
 /// Runs the clean room of `tool`: its exit status, `None` for a tool the family does not have.
 /// D13's mode and the thread count are the environment's (`LARMORX_UPSTREAM_DEFECTS`,
 /// `OMP_NUM_THREADS`).
 pub fn run(tool: &str, run: &Run, out: &mut dyn Write, err: &mut dyn Write) -> Option<u8> {
     let program = clean_room(tool)?;
-    let value = run.env.get(defects::ENV).map(String::from_utf8_lossy);
-    let mode = match UpstreamDefects::from_value(value.as_deref().map(std::ffi::OsStr::new)) {
+    let mode = match mode(&run.env, err) {
         Ok(m) => m,
-        Err(e) => {
-            let _ = writeln!(err, "larmorx: {e}");
-            return Some(defects::EXIT_BAD_MODE);
-        }
+        Err(status) => return Some(status),
     };
     // the program owns its streams; what it writes is passed on when it ends (it prints its last
     // lines only then, and its progress goes to its log file)

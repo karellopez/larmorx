@@ -10620,3 +10620,89 @@ def _(ctx: Context) -> dict[str, Any]:
         os.environ["FS_TMPDIR"] = "tmp"
         names = (lx.freesurfer.fs_temp_file(".lta", base="one"), lx.freesurfer.fs_temp_file(scratch=True))  # fmt: skip
         return {"names": "\n".join(f"{masked(n)} {os.path.getsize(n)}" for n in names)}
+
+
+# ---- ``mri_info``'s clean room (``specs/mri_info.md``)
+
+
+def _fs_volume(path: Path, data: np.ndarray, kind: int, *, tags: bytes = b"") -> None:
+    """``data`` as an MGH file of oblique slices, compressed for ``.mgz``: FreeSurfer's public
+    description of the format, the tags after the scan parameters."""
+    head = struct.pack(
+        ">7ih", 1, *data.shape[:3], data.shape[3] if data.ndim > 3 else 1, kind, 3, 1
+    )
+    cosines = (-0.75, 0.5, 0.25, 0.25, -0.125, -0.875, 0, 0.9375, -0.25)
+    head += struct.pack(">15f", 1.5, 1, 0.75, *cosines, 3.25, -7.5, 11)
+    big = data.astype(data.dtype.newbyteorder(">")).tobytes(order="F")
+    content = head.ljust(284, b"\0") + big + struct.pack(">5f", 2300, 0.125, 2.5, 900, 0) + tags
+    path.write_bytes(gzip.compress(content, 1, mtime=0) if path.suffix == ".mgz" else content)
+
+
+def _fs_volumes(folder: Path) -> None:
+    """``a.mgz`` (floats, two frames, one of them with a voxel that is no number, tags) and
+    ``b.mgh`` (16-bit integers)."""
+    rng = np.random.default_rng(7)
+    data = (rng.integers(-3000, 3000, (5, 4, 3, 2)) / 16).astype(np.float32)
+    data[1, 2, 0, 1] = np.nan
+    matrix = b"Matrix" + b"".join(b" %10.6f" % (v / 8) for v in range(16))
+    tags = b"".join(struct.pack(">iq", t, len(b)) + b for t, b in (
+        (31, b"transforms/none.xfm\0"), (33, matrix.ljust(1600, b"\0")), (41, b"COL\0"),
+        (43, struct.pack("<f", 3)), (3, b"mri_convert a b \0"), (3, b"mri_mask c \0"),
+    ))  # fmt: skip
+    _fs_volume(folder / "a.mgz", data, 3, tags=tags)
+    _fs_volume(folder / "b.mgh", rng.integers(-99, 99, (3, 4, 5)).astype(np.int16), 4)
+
+
+@case("cli.freesurfer.mri_info", covers=("cli:freesurfer mri_info",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_info``: the report, every answer, the voxels' ones, the usage, the
+    help, wrong lines, ``--o``'s file, ``--ysize`` in both modes (FS-1146)."""
+    out: dict[str, Any] = {}
+    reproduce = ["--upstream-defects", "reproduce"]
+    answers = [
+        "--dump", "--tr", "--is-1mm-iso", "--conformed", "--conformed-to-min", "--type", "--ti",
+        "--pedir", "--cres", "--rres", "--sres", "--voxvol", "--dim", "--res", "--min-res",
+        "--dof", "--nframes", "--mid-frame", "--cdc", "--rdc", "--sdc", "--cras", "--center",
+        "--p0", "--det", "--vox2ras", "--ras_good", "--ras2vox", "--vox2ras-tkr",
+        "--ras2vox-tkr", "--tkr2scanner", "--scanner2tkr", "--vox2ras-fsl", "--ori",
+        "--slicedirection", "--autoalign", "--orig_ras2vox", "--ctab", "--voxvolsum",
+        "--entropy", "--stats", "--cmds", "--format",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        _fs_volumes(ctx.dir)
+        lines = [
+            ([], ["a.mgz", "b.mgh"]), ([], []), ([], ["--help"]), ([], ["--Version"]), ([], ["--dim"]),
+            ([], ["file"]), ([], ["b.mgh", "--voxel", "1", "2", "3"]), ([], ["--voxel", "1"]),
+            ([], ["a.mgz", "--zero-cras", "--o", "out"]), ([], ["a.mgz", "--dim", "--o", "no/such"]),
+            ([], ["a.mgz", "--ysize"]), (reproduce, ["a.mgz", "--ysize"]),
+        ]  # fmt: skip
+        for k, (globals_, argv) in enumerate(
+            [*lines, *(([], ["a.mgz", "b.mgh", a]) for a in answers)]
+        ):
+            code, text, err = _core.cli_main(["larmorx", *globals_, "freesurfer", "mri_info", *argv], [], None)  # fmt: skip
+            err = "".join(
+                s for s in err.splitlines(True) if not re.match("larmorx: .* FS-(76|167) ", s)
+            )
+            out.update(_status_outputs(f"{k}", (code, text, err)))
+        out["file"] = Path("out").read_text()
+    return out
+
+
+@case("py.freesurfer.mri_info", covers=("lx.freesurfer.mri_info",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_info`` of a file and of an image in memory: the numbers."""
+    _fs_volumes(ctx.dir)
+    grid = np.arange(24, dtype=np.uint8).reshape(2, 3, 4)
+    affine = np.array([[0, 0, 2.0, -5], [-1.0, 0, 0, 4], [0, 1.5, 0, 0], [0, 0, 0, 1]])
+    out: dict[str, Any] = {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for name, image in (("file", ctx.dir / "a.mgz"), ("memory", (grid, affine))):
+            info = lx.freesurfer.mri_info(image)
+            for key in ("vox2ras", "vox2ras_tkr"):
+                out[f"{name}.{key}"] = getattr(info, key)
+            texts = {
+                k: v for k, v in vars(info).items() if k not in ("vox2ras", "vox2ras_tkr", "report")
+            }
+            out[f"{name}.text"] = json.dumps(texts, sort_keys=True)
+    return out

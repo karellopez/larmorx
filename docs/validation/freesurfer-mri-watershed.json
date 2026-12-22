@@ -3,7 +3,7 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.6-02 to 3.6-06 (mri_watershed, the whole program)",
- "commit": "f9c0b314bf6a",
+ "commit": "8f229317e821",
  "date": "2026-12-22",
  "platform": "Linux x86_64",
  "recorded_steps": [
@@ -102,9 +102,9 @@
     "SAME": 85
    },
    "fix": {
-    "FIXED": 51,
-    "SAME": 33,
-    "CLOSE": 1
+    "FIXED": 35,
+    "CLOSE": 17,
+    "SAME": 33
    }
   },
   "passed": true,
@@ -114,12 +114,12 @@
    "ds002422-sub-02": 0.997,
    "ds004173-sub-603309": 0.9934,
    "ds005003-sub-RS001": 0.9965,
-   "ds005454-sub-16": 0.9283
+   "ds005454-sub-16": 0.9495
   },
   "causes": {
    "head-ds005454-sub-16": {
-    "default": 0.9283,
-    "with_c_library_functions": 0.9265
+    "default": 0.9495,
+    "with_c_library_functions": 0.9493
    },
    "label": {
     "default": 0.9502,
@@ -130,8 +130,8 @@
     "with_c_library_functions": 0.9872
    },
    "native-atlas": {
-    "default": 0.9876,
-    "with_c_library_functions": 0.9876
+    "default": 0.9901,
+    "with_c_library_functions": 0.9901
    },
    "float": {
     "default": 0.9902,
@@ -280,25 +280,25 @@
   {
    "case": "recon-all",
    "mode": "reproduce",
-   "larmorx_mib": 630.7,
-   "freesurfer_mib": 806.5
+   "larmorx_mib": 631.1,
+   "freesurfer_mib": 806.8
   },
   {
    "case": "recon-all",
    "mode": "fix",
-   "larmorx_mib": 630.5,
-   "freesurfer_mib": 806.5
+   "larmorx_mib": 630.3,
+   "freesurfer_mib": 806.8
   },
   {
    "case": "wat",
    "mode": "reproduce",
-   "larmorx_mib": 294.1,
+   "larmorx_mib": 294.7,
    "freesurfer_mib": 355.0
   },
   {
    "case": "wat",
    "mode": "fix",
-   "larmorx_mib": 293.9,
+   "larmorx_mib": 294.0,
    "freesurfer_mib": 355.0
   }
  ],
@@ -408,7 +408,7 @@
  },
  "speed_load": " (measured with the build of commit 0116b1e93b8a, load average 28 to 43 from other work on the machine; the exchange of the shared sphere map's code since then did not slow it: 12.2 s against 13.7 s, alternating)",
  "input_spread": {
-  "commit": "75942e778e70",
+  "commit": "f19bf7271fa6",
   "runs": 90,
   "port_reproduces": 90,
   "heads": {
@@ -869,8 +869,8 @@
    },
    "ds005454-sub-16": {
     "default": {
-     "dice": 0.9283,
-     "voxels": 364165
+     "dice": 0.9495,
+     "voxels": 248928
     },
     "one": [
      {
@@ -961,8 +961,485 @@
   }
  },
  "corrections_alone": {
-  "commit": "75942e778e70",
+  "commit": "f19bf7271fa6",
   "rows": [
+   {
+    "head": "ds000005-sub-01",
+    "mask": "FreeSurfer",
+    "voxels": 1484280,
+    "notices": [],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9534823332519882,
+     "more": 81615,
+     "less": 55249
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9534214116318004,
+     "more": 81615,
+     "less": 55437
+    }
+   },
+   {
+    "head": "ds000005-sub-01",
+    "mask": "reproduce",
+    "voxels": 1484280,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9534823332519882,
+     "more": 81615,
+     "less": 55249
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9534214116318004,
+     "more": 81615,
+     "less": 55437
+    }
+   },
+   {
+    "head": "ds000005-sub-01",
+    "mask": "FS-1661 alone",
+    "voxels": 1484280,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9534823332519882,
+     "more": 81615,
+     "less": 55249
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9534214116318004,
+     "more": 81615,
+     "less": 55437
+    }
+   },
+   {
+    "head": "ds000005-sub-01",
+    "mask": "FS-1663 alone",
+    "voxels": 1484280,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9534823332519882,
+     "more": 81615,
+     "less": 55249
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9534214116318004,
+     "more": 81615,
+     "less": 55437
+    }
+   },
+   {
+    "head": "ds000005-sub-01",
+    "mask": "FS-1664 alone",
+    "voxels": 1484280,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9534823332519882,
+     "more": 81615,
+     "less": 55249
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9534214116318004,
+     "more": 81615,
+     "less": 55437
+    }
+   },
+   {
+    "head": "ds000005-sub-01",
+    "mask": "the three",
+    "voxels": 1484280,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9534823332519882,
+     "more": 81615,
+     "less": 55249
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9534214116318004,
+     "more": 81615,
+     "less": 55437
+    }
+   },
+   {
+    "head": "ds000005-sub-01",
+    "mask": "the default",
+    "voxels": 1483566,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 0.9963347154805202,
+     "more": 5082,
+     "less": 5796
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9530086895032432,
+     "more": 81938,
+     "less": 56286
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9529477833664438,
+     "more": 81938,
+     "less": 56474
+    }
+   },
+   {
+    "head": "ds000228-sub-pixar008",
+    "mask": "FreeSurfer",
+    "voxels": 1280441,
+    "notices": [],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9719640059502619,
+     "more": 64151,
+     "less": 6016
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9672951658304925,
+     "more": 64151,
+     "less": 18096
+    }
+   },
+   {
+    "head": "ds000228-sub-pixar008",
+    "mask": "reproduce",
+    "voxels": 1280441,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9719640059502619,
+     "more": 64151,
+     "less": 6016
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9672951658304925,
+     "more": 64151,
+     "less": 18096
+    }
+   },
+   {
+    "head": "ds000228-sub-pixar008",
+    "mask": "FS-1661 alone",
+    "voxels": 1280441,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9719640059502619,
+     "more": 64151,
+     "less": 6016
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9672951658304925,
+     "more": 64151,
+     "less": 18096
+    }
+   },
+   {
+    "head": "ds000228-sub-pixar008",
+    "mask": "FS-1663 alone",
+    "voxels": 1280441,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9719640059502619,
+     "more": 64151,
+     "less": 6016
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9672951658304925,
+     "more": 64151,
+     "less": 18096
+    }
+   },
+   {
+    "head": "ds000228-sub-pixar008",
+    "mask": "FS-1664 alone",
+    "voxels": 1280441,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9719640059502619,
+     "more": 64151,
+     "less": 6016
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9672951658304925,
+     "more": 64151,
+     "less": 18096
+    }
+   },
+   {
+    "head": "ds000228-sub-pixar008",
+    "mask": "the three",
+    "voxels": 1280441,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9719640059502619,
+     "more": 64151,
+     "less": 6016
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9672951658304925,
+     "more": 64151,
+     "less": 18096
+    }
+   },
+   {
+    "head": "ds000228-sub-pixar008",
+    "mask": "the default",
+    "voxels": 1280450,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 0.9999917997290787,
+     "more": 15,
+     "less": 6
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9719597116139168,
+     "more": 64161,
+     "less": 6017
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9672909088306355,
+     "more": 64161,
+     "less": 18097
+    }
+   },
+   {
+    "head": "ds002422-sub-02",
+    "mask": "FreeSurfer",
+    "voxels": 1768789,
+    "notices": [],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9578118316991197,
+     "more": 98210,
+     "less": 48956
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9578035944746434,
+     "more": 98210,
+     "less": 48986
+    }
+   },
+   {
+    "head": "ds002422-sub-02",
+    "mask": "reproduce",
+    "voxels": 1768789,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9578118316991197,
+     "more": 98210,
+     "less": 48956
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9578035944746434,
+     "more": 98210,
+     "less": 48986
+    }
+   },
+   {
+    "head": "ds002422-sub-02",
+    "mask": "FS-1661 alone",
+    "voxels": 1768789,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9578118316991197,
+     "more": 98210,
+     "less": 48956
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9578035944746434,
+     "more": 98210,
+     "less": 48986
+    }
+   },
+   {
+    "head": "ds002422-sub-02",
+    "mask": "FS-1663 alone",
+    "voxels": 1768789,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9578118316991197,
+     "more": 98210,
+     "less": 48956
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9578035944746434,
+     "more": 98210,
+     "less": 48986
+    }
+   },
+   {
+    "head": "ds002422-sub-02",
+    "mask": "FS-1664 alone",
+    "voxels": 1768789,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9578118316991197,
+     "more": 98210,
+     "less": 48956
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9578035944746434,
+     "more": 98210,
+     "less": 48986
+    }
+   },
+   {
+    "head": "ds002422-sub-02",
+    "mask": "the three",
+    "voxels": 1768789,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9578118316991197,
+     "more": 98210,
+     "less": 48956
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.9578035944746434,
+     "more": 98210,
+     "less": 48986
+    }
+   },
+   {
+    "head": "ds002422-sub-02",
+    "mask": "the default",
+    "voxels": 1769898,
+    "notices": [
+     "FS-1656"
+    ],
+    "against_freesurfer": {
+     "dice": 0.9970308196232105,
+     "more": 5808,
+     "less": 4699
+    },
+    "against_v8_brainmask": {
+     "dice": 0.9578106242475497,
+     "more": 98790,
+     "less": 48427
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.957802389651359,
+     "more": 98790,
+     "less": 48457
+    }
+   },
    {
     "head": "ds004173-sub-603309",
     "mask": "FreeSurfer",
@@ -1129,672 +1606,6 @@
     }
    },
    {
-    "head": "ds005454-sub-16",
-    "mask": "FreeSurfer",
-    "voxels": 2411242,
-    "notices": [],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.52821762403985,
-     "more": 1422089,
-     "less": 344853
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.52821762403985,
-     "more": 1422089,
-     "less": 344853
-    }
-   },
-   {
-    "head": "ds005454-sub-16",
-    "mask": "reproduce",
-    "voxels": 2411242,
-    "notices": [
-     "FS-1656",
-     "FS-1661",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.52821762403985,
-     "more": 1422089,
-     "less": 344853
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.52821762403985,
-     "more": 1422089,
-     "less": 344853
-    }
-   },
-   {
-    "head": "ds005454-sub-16",
-    "mask": "FS-1661 alone",
-    "voxels": 2516661,
-    "notices": [
-     "FS-1656",
-     "FS-1661",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 0.9493157637234336,
-     "more": 177593,
-     "less": 72174
-    },
-    "against_v8_brainmask": {
-     "dice": 0.5154042143867543,
-     "more": 1524336,
-     "less": 341681
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.5154042143867543,
-     "more": 1524336,
-     "less": 341681
-    }
-   },
-   {
-    "head": "ds005454-sub-16",
-    "mask": "FS-1663 alone",
-    "voxels": 2411242,
-    "notices": [
-     "FS-1656",
-     "FS-1661",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.52821762403985,
-     "more": 1422089,
-     "less": 344853
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.52821762403985,
-     "more": 1422089,
-     "less": 344853
-    }
-   },
-   {
-    "head": "ds005454-sub-16",
-    "mask": "FS-1664 alone",
-    "voxels": 2477045,
-    "notices": [
-     "FS-1656",
-     "FS-1661",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 0.9592955569098132,
-     "more": 132389,
-     "less": 66586
-    },
-    "against_v8_brainmask": {
-     "dice": 0.5214939395982893,
-     "more": 1483325,
-     "less": 340286
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.5214939395982893,
-     "more": 1483325,
-     "less": 340286
-    }
-   },
-   {
-    "head": "ds005454-sub-16",
-    "mask": "the three",
-    "voxels": 2674104,
-    "notices": [
-     "FS-1656",
-     "FS-1661",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 0.9264573148021786,
-     "more": 318426,
-     "less": 55564
-    },
-    "against_v8_brainmask": {
-     "dice": 0.4997023534783227,
-     "more": 1672673,
-     "less": 332575
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.4997023534783227,
-     "more": 1672673,
-     "less": 332575
-    }
-   },
-   {
-    "head": "ds005454-sub-16",
-    "mask": "the default",
-    "voxels": 2670141,
-    "notices": [
-     "FS-1656",
-     "FS-1661",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 0.9283334871628453,
-     "more": 311532,
-     "less": 52633
-    },
-    "against_v8_brainmask": {
-     "dice": 0.5013946790664778,
-     "more": 1666312,
-     "less": 330177
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.5013946790664778,
-     "more": 1666312,
-     "less": 330177
-    }
-   },
-   {
-    "head": "ds000005-sub-01",
-    "mask": "FreeSurfer",
-    "voxels": 1484280,
-    "notices": [],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9534823332519882,
-     "more": 81615,
-     "less": 55249
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9534214116318004,
-     "more": 81615,
-     "less": 55437
-    }
-   },
-   {
-    "head": "ds000005-sub-01",
-    "mask": "reproduce",
-    "voxels": 1484280,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9534823332519882,
-     "more": 81615,
-     "less": 55249
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9534214116318004,
-     "more": 81615,
-     "less": 55437
-    }
-   },
-   {
-    "head": "ds000005-sub-01",
-    "mask": "FS-1661 alone",
-    "voxels": 1484280,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9534823332519882,
-     "more": 81615,
-     "less": 55249
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9534214116318004,
-     "more": 81615,
-     "less": 55437
-    }
-   },
-   {
-    "head": "ds000005-sub-01",
-    "mask": "FS-1663 alone",
-    "voxels": 1484280,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9534823332519882,
-     "more": 81615,
-     "less": 55249
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9534214116318004,
-     "more": 81615,
-     "less": 55437
-    }
-   },
-   {
-    "head": "ds000005-sub-01",
-    "mask": "FS-1664 alone",
-    "voxels": 1484280,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9534823332519882,
-     "more": 81615,
-     "less": 55249
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9534214116318004,
-     "more": 81615,
-     "less": 55437
-    }
-   },
-   {
-    "head": "ds000005-sub-01",
-    "mask": "the three",
-    "voxels": 1484280,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9534823332519882,
-     "more": 81615,
-     "less": 55249
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9534214116318004,
-     "more": 81615,
-     "less": 55437
-    }
-   },
-   {
-    "head": "ds000005-sub-01",
-    "mask": "the default",
-    "voxels": 1483566,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 0.9963347154805202,
-     "more": 5082,
-     "less": 5796
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9530086895032432,
-     "more": 81938,
-     "less": 56286
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9529477833664438,
-     "more": 81938,
-     "less": 56474
-    }
-   },
-   {
-    "head": "ds000228-sub-pixar008",
-    "mask": "FreeSurfer",
-    "voxels": 1280441,
-    "notices": [],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9719640059502619,
-     "more": 64151,
-     "less": 6016
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9672951658304925,
-     "more": 64151,
-     "less": 18096
-    }
-   },
-   {
-    "head": "ds000228-sub-pixar008",
-    "mask": "reproduce",
-    "voxels": 1280441,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9719640059502619,
-     "more": 64151,
-     "less": 6016
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9672951658304925,
-     "more": 64151,
-     "less": 18096
-    }
-   },
-   {
-    "head": "ds000228-sub-pixar008",
-    "mask": "FS-1661 alone",
-    "voxels": 1280441,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9719640059502619,
-     "more": 64151,
-     "less": 6016
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9672951658304925,
-     "more": 64151,
-     "less": 18096
-    }
-   },
-   {
-    "head": "ds000228-sub-pixar008",
-    "mask": "FS-1663 alone",
-    "voxels": 1280441,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9719640059502619,
-     "more": 64151,
-     "less": 6016
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9672951658304925,
-     "more": 64151,
-     "less": 18096
-    }
-   },
-   {
-    "head": "ds000228-sub-pixar008",
-    "mask": "FS-1664 alone",
-    "voxels": 1280441,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9719640059502619,
-     "more": 64151,
-     "less": 6016
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9672951658304925,
-     "more": 64151,
-     "less": 18096
-    }
-   },
-   {
-    "head": "ds000228-sub-pixar008",
-    "mask": "the three",
-    "voxels": 1280441,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9719640059502619,
-     "more": 64151,
-     "less": 6016
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9672951658304925,
-     "more": 64151,
-     "less": 18096
-    }
-   },
-   {
-    "head": "ds000228-sub-pixar008",
-    "mask": "the default",
-    "voxels": 1280450,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 0.9999917997290787,
-     "more": 15,
-     "less": 6
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9719597116139168,
-     "more": 64161,
-     "less": 6017
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9672909088306355,
-     "more": 64161,
-     "less": 18097
-    }
-   },
-   {
-    "head": "ds002422-sub-02",
-    "mask": "FreeSurfer",
-    "voxels": 1768789,
-    "notices": [],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9578118316991197,
-     "more": 98210,
-     "less": 48956
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9578035944746434,
-     "more": 98210,
-     "less": 48986
-    }
-   },
-   {
-    "head": "ds002422-sub-02",
-    "mask": "reproduce",
-    "voxels": 1768789,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9578118316991197,
-     "more": 98210,
-     "less": 48956
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9578035944746434,
-     "more": 98210,
-     "less": 48986
-    }
-   },
-   {
-    "head": "ds002422-sub-02",
-    "mask": "FS-1661 alone",
-    "voxels": 1768789,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9578118316991197,
-     "more": 98210,
-     "less": 48956
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9578035944746434,
-     "more": 98210,
-     "less": 48986
-    }
-   },
-   {
-    "head": "ds002422-sub-02",
-    "mask": "FS-1663 alone",
-    "voxels": 1768789,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9578118316991197,
-     "more": 98210,
-     "less": 48956
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9578035944746434,
-     "more": 98210,
-     "less": 48986
-    }
-   },
-   {
-    "head": "ds002422-sub-02",
-    "mask": "FS-1664 alone",
-    "voxels": 1768789,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9578118316991197,
-     "more": 98210,
-     "less": 48956
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9578035944746434,
-     "more": 98210,
-     "less": 48986
-    }
-   },
-   {
-    "head": "ds002422-sub-02",
-    "mask": "the three",
-    "voxels": 1768789,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 1.0,
-     "more": 0,
-     "less": 0
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9578118316991197,
-     "more": 98210,
-     "less": 48956
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.9578035944746434,
-     "more": 98210,
-     "less": 48986
-    }
-   },
-   {
-    "head": "ds002422-sub-02",
-    "mask": "the default",
-    "voxels": 1769898,
-    "notices": [
-     "FS-1656",
-     "FS-1664"
-    ],
-    "against_freesurfer": {
-     "dice": 0.9970308196232105,
-     "more": 5808,
-     "less": 4699
-    },
-    "against_v8_brainmask": {
-     "dice": 0.9578106242475497,
-     "more": 98790,
-     "less": 48427
-    },
-    "against_v8_synthstrip": {
-     "dice": 0.957802389651359,
-     "more": 98790,
-     "less": 48457
-    }
-   },
-   {
     "head": "ds005003-sub-RS001",
     "mask": "FreeSurfer",
     "voxels": 2111985,
@@ -1951,6 +1762,171 @@
      "dice": 0.9421579910384119,
      "more": 211013,
      "less": 22444
+    }
+   },
+   {
+    "head": "ds005454-sub-16",
+    "mask": "FreeSurfer",
+    "voxels": 2411242,
+    "notices": [],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.52821762403985,
+     "more": 1422089,
+     "less": 344853
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.52821762403985,
+     "more": 1422089,
+     "less": 344853
+    }
+   },
+   {
+    "head": "ds005454-sub-16",
+    "mask": "reproduce",
+    "voxels": 2411242,
+    "notices": [
+     "FS-1656",
+     "FS-1661"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.52821762403985,
+     "more": 1422089,
+     "less": 344853
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.52821762403985,
+     "more": 1422089,
+     "less": 344853
+    }
+   },
+   {
+    "head": "ds005454-sub-16",
+    "mask": "FS-1661 alone",
+    "voxels": 2516661,
+    "notices": [
+     "FS-1656",
+     "FS-1661"
+    ],
+    "against_freesurfer": {
+     "dice": 0.9493157637234336,
+     "more": 177593,
+     "less": 72174
+    },
+    "against_v8_brainmask": {
+     "dice": 0.5154042143867543,
+     "more": 1524336,
+     "less": 341681
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.5154042143867543,
+     "more": 1524336,
+     "less": 341681
+    }
+   },
+   {
+    "head": "ds005454-sub-16",
+    "mask": "FS-1663 alone",
+    "voxels": 2411242,
+    "notices": [
+     "FS-1656",
+     "FS-1661"
+    ],
+    "against_freesurfer": {
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
+    },
+    "against_v8_brainmask": {
+     "dice": 0.52821762403985,
+     "more": 1422089,
+     "less": 344853
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.52821762403985,
+     "more": 1422089,
+     "less": 344853
+    }
+   },
+   {
+    "head": "ds005454-sub-16",
+    "mask": "FS-1664 alone",
+    "voxels": 2477045,
+    "notices": [
+     "FS-1656",
+     "FS-1661"
+    ],
+    "against_freesurfer": {
+     "dice": 0.9592955569098132,
+     "more": 132389,
+     "less": 66586
+    },
+    "against_v8_brainmask": {
+     "dice": 0.5214939395982893,
+     "more": 1483325,
+     "less": 340286
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.5214939395982893,
+     "more": 1483325,
+     "less": 340286
+    }
+   },
+   {
+    "head": "ds005454-sub-16",
+    "mask": "the three",
+    "voxels": 2674104,
+    "notices": [
+     "FS-1656",
+     "FS-1661"
+    ],
+    "against_freesurfer": {
+     "dice": 0.9264573148021786,
+     "more": 318426,
+     "less": 55564
+    },
+    "against_v8_brainmask": {
+     "dice": 0.4997023534783227,
+     "more": 1672673,
+     "less": 332575
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.4997023534783227,
+     "more": 1672673,
+     "less": 332575
+    }
+   },
+   {
+    "head": "ds005454-sub-16",
+    "mask": "the default",
+    "voxels": 2521136,
+    "notices": [
+     "FS-1656",
+     "FS-1661"
+    ],
+    "against_freesurfer": {
+     "dice": 0.9495318485322901,
+     "more": 179411,
+     "less": 69517
+    },
+    "against_v8_brainmask": {
+     "dice": 0.5164800674008895,
+     "more": 1525584,
+     "less": 338454
+    },
+    "against_v8_synthstrip": {
+     "dice": 0.5164800674008895,
+     "more": 1525584,
+     "less": 338454
     }
    }
   ]

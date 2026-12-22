@@ -142,7 +142,8 @@ def main() -> int:
         "## The whole program against the official one",
         "",
         "The open probe `validation/investigations/freesurfer-mris-ca-label-probe/compare.py --random 300` (its README): every "
-        "option, message and failure, and 300 small atlases drawn at random; the exit status, both streams and every "
+        "option, message and failure, and 300 small atlases drawn at random; the exit status, both streams (but of three "
+        "cases that print what FreeSurfer's memory held, with `reproduce`) and every "
         f"file: `reproduce` {rep.get('SAME', 0)} the same, {rep.get('DIFFERS', 0)} different; `fix` {fix.get('SAME', 0)} the same, "
         f"{fix.get('FIXED', 0)} different with a notice, {fix.get('DIFFERS', 0)} without one"
         + (" (COMPARE-PASS)." if "COMPARE-PASS" in log else "."),

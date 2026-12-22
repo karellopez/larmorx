@@ -48,3 +48,18 @@ Kept (no switch).
   `ErrorPrintf` prints `Numerical result out of range`: a property of the arithmetic, not of the language settings
   (`FS_DISABLE_LANG=1` on both sides); modelled.
 
+## 4. What decides a label besides the data
+
+The relabelling's result depends on the order of its vertices, which the seed gives. Measured on the 36
+annotations of the classic stream (`validation/probes/fs-ca-label/spread.py`): the official program with
+another seed than recon-all's 1234 labels 0.41 to 2.35 % of the vertices differently (381 to 3,839 of 119,164 to
+166,573). FS-1685's correction changes 0 to 45 of them, none on 24 of the 36 (the recorded steps of both streams:
+48 of 72 the same bytes by default). The default's other
+difference from FreeSurfer, the correctly rounded `exp` and `log`, was not measured apart; on those 48 steps it
+changes nothing.
+
+## 5. Speed
+
+The port takes 0.34 to 0.36 of FreeSurfer's time at 1, 4 and 8 threads (a first estimate under load; the
+validation record). FreeSurfer's own threads help it little: the relabelling runs on one. In the port the
+searches of section 1 and the library's loops use the run's threads; the rest is one thread's.

@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_watershed` (replica)
 
-Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `f9c0b314bf6a` with `validation/probes/fs-watershed/record.py` (queue items 3.6-02 to 3.6-06: the whole program).
+Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `8f229317e821` with `validation/probes/fs-watershed/record.py` (queue items 3.6-02 to 3.6-06: the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-classic (src/mri_watershed/), with the spherical parameterizations of larmorx-freesurfer-surf (`mrisp`, `mrisp_val`); the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_watershed ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_watershed), one thread, and recon-all's recorded calls on the six FreeSurfer reference heads (classic stream).
@@ -10,7 +10,7 @@ Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `f9c0b31
 The skull strip of the classic stream (`-T1 -brain_atlas RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz`), replayed (`larmorx_validation freesurfer-replay`); the output volume and the exit status compared:
 
 - `reproduce`: 6 of 6 byte for byte (the provenance aside).
-- `fix` (the default): 0 of 6: the correctly rounded `tanh` in place of the C library's moves the surface by fractions of a millimetre, and FS-1661, FS-1663 and FS-1664 are corrected; the brain's overlap with FreeSurfer's (Dice): ds000005-sub-01 0.9963, ds000228-sub-pixar008 1.0000, ds002422-sub-02 0.9970, ds004173-sub-603309 0.9934, ds005003-sub-RS001 0.9965, ds005454-sub-16 0.9283. FreeSurfer's strip of ds005454-sub-16 fails (its atlas registration is wrong there): `docs/findings/freesurfer-mri-watershed.md` section 5.
+- `fix` (the default): 0 of 6: the correctly rounded `tanh` in place of the C library's moves the surface by fractions of a millimetre, and FS-1661 and FS-1663 are corrected; the brain's overlap with FreeSurfer's (Dice): ds000005-sub-01 0.9963, ds000228-sub-pixar008 1.0000, ds002422-sub-02 0.9970, ds004173-sub-603309 0.9934, ds005003-sub-RS001 0.9965, ds005454-sub-16 0.9495. FreeSurfer's strip of ds005454-sub-16 fails (its atlas registration is wrong there): `docs/findings/freesurfer-mri-watershed.md` section 5.
 
 ## Step by step
 
@@ -18,16 +18,16 @@ The skull strip of the classic stream (`-T1 -brain_atlas RB_all_withskull_2020_0
 
 ## The whole program against the official one
 
-The open probe `validation/investigations/freesurfer-mri-watershed-probe/compare.py --heads` (its README): the exit status, both streams and every file, case by case: `reproduce` 85 the same, 0 different; `fix` 33 the same, 51 different with a notice, 1 within Dice 0.99 without one, 0 other (COMPARE-PASS).
+The open probe `validation/investigations/freesurfer-mri-watershed-probe/compare.py --heads` (its README): the exit status, both streams and every file, case by case: `reproduce` 85 the same, 0 different; `fix` 33 the same, 35 different with a notice, 17 within Dice 0.99 without one, 0 other (COMPARE-PASS).
 
 The brains of the default mode that differ from FreeSurfer's, and the same with the C library's `tanh`, `tanhf` and `atan2f` kept (a build made for this comparison: `tanh_spread.sh`'s header): where that gives FreeSurfer's brain (1), as in 31 of the 38, the last bit of these functions is the only cause; elsewhere what is left is the defects' corrections. The least Dice from the last bit alone: 0.9902.
 
 | case | Dice, the default | Dice, the C library's three functions kept |
 |---|---|---|
-| `head-ds005454-sub-16` | 0.9283 | 0.9265 |
+| `head-ds005454-sub-16` | 0.9495 | 0.9493 |
 | `label` | 0.9502 | 0.9503 |
 | `ras` | 0.9873 | 0.9872 |
-| `native-atlas` | 0.9876 | 0.9876 |
+| `native-atlas` | 0.9901 | 0.9901 |
 | `float` | 0.9902 | 1 |
 | `no-wta` | 0.9909 | 0.9906 |
 | `atlas-alone` | 0.9929 | 1 |
@@ -65,7 +65,7 @@ The brains of the default mode that differ from FreeSurfer's, and the same with 
 
 ## How far FreeSurfer's own brain moves
 
-`validation/probes/fs-watershed/input_spread.py`: recon-all's call in the official program, one thread, on `T1.mgz` with some voxels inside the head one unit higher (or lower), three draws each: the Dice of FreeSurfer's brain with its own on the unchanged volume, beside the default's on the unchanged volume (probe at commit `75942e778e70`, the program of the rest of this record).
+`validation/probes/fs-watershed/input_spread.py`: recon-all's call in the official program, one thread, on `T1.mgz` with some voxels inside the head one unit higher (or lower), three draws each: the Dice of FreeSurfer's brain with its own on the unchanged volume, beside the default's on the unchanged volume (probe at commit `f19bf7271fa6`, the program of the rest of this record).
 
 | head | the default | FreeSurfer, 1 voxel | FreeSurfer, 1 voxel at the brain's edge | FreeSurfer, 100 voxels | FreeSurfer, 1 in 1,000 | FreeSurfer, 1 in 100 |
 |---|---|---|---|---|---|---|
@@ -74,9 +74,9 @@ The brains of the default mode that differ from FreeSurfer's, and the same with 
 | ds002422-sub-02 | 0.9970 | 1.0000 | 1.0000 | 0.9883 to 1.0000 | 0.9925 to 0.9928 | 0.9846 to 0.9933 |
 | ds004173-sub-603309 | 0.9934 | 1.0000 | 1.0000 | 0.9940 to 1.0000 | 0.9922 to 0.9925 | 0.9916 to 0.9922 |
 | ds005003-sub-RS001 | 0.9965 | 1.0000 | 1.0000 | 0.9951 to 1.0000 | 0.9926 to 0.9930 | 0.9878 to 0.9935 |
-| ds005454-sub-16 | 0.9283 | 1.0000 | 1.0000 | 0.9538 to 1.0000 | 0.9505 to 0.9612 | 0.9464 to 0.9620 |
+| ds005454-sub-16 | 0.9495 | 1.0000 | 1.0000 | 0.9538 to 1.0000 | 0.9505 to 0.9612 | 0.9464 to 0.9620 |
 
-One voxel never moves it: a changed byte counts only where it crosses a threshold the surface looks at, while the last bit of `tanh` reaches every vertex at every pass. A hundred voxels (of about 2 to 5 million inside a head) move it on most draws; one voxel in a thousand moves it further than the default does on every head but ds005454-sub-16, where the default corrects two defects. The port with `reproduce` gives FreeSurfer's brain on 90 of the 90 changed volumes.
+One voxel never moves it: a changed byte counts only where it crosses a threshold the surface looks at, while the last bit of `tanh` reaches every vertex at every pass. A hundred voxels (of about 2 to 5 million inside a head) move it on most draws; one voxel in a thousand moves it further than the default does on the five heads whose strip works. On ds005454-sub-16, whose strip fails and where FS-1661 is corrected, the default is as far from FreeSurfer's brain as one voxel in a hundred takes it. The port with `reproduce` gives FreeSurfer's brain on 90 of the 90 changed volumes.
 
 ## Each correction alone
 
@@ -95,7 +95,7 @@ One voxel never moves it: a changed byte counts only where it crosses a threshol
 | ds005454-sub-16 | FS-1663 alone | 1.0000 | 0.5282 |
 | ds005454-sub-16 | FS-1664 alone | 0.9593 | 0.5215 |
 | ds005454-sub-16 | the three | 0.9265 | 0.4997 |
-| ds005454-sub-16 | the default | 0.9283 | 0.5014 |
+| ds005454-sub-16 | the default | 0.9495 | 0.5165 |
 
 On the other heads none of the three changes a voxel.
 
@@ -107,10 +107,10 @@ On the other heads none of the three changes a voxel.
 
 `tests/parity/test_memory_peak.py` (`MRI_WATERSHED_CASES`, ds000005, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `recon-all` (reproduce): larmorx 630.7 MiB, FreeSurfer 806.5 MiB.
-- `recon-all` (fix): larmorx 630.5 MiB, FreeSurfer 806.5 MiB.
-- `wat` (reproduce): larmorx 294.1 MiB, FreeSurfer 355.0 MiB.
-- `wat` (fix): larmorx 293.9 MiB, FreeSurfer 355.0 MiB.
+- `recon-all` (reproduce): larmorx 631.1 MiB, FreeSurfer 806.8 MiB.
+- `recon-all` (fix): larmorx 630.3 MiB, FreeSurfer 806.8 MiB.
+- `wat` (reproduce): larmorx 294.7 MiB, FreeSurfer 355.0 MiB.
+- `wat` (fix): larmorx 294.0 MiB, FreeSurfer 355.0 MiB.
 
 ## Speed
 

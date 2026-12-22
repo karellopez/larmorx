@@ -174,7 +174,9 @@ brain mask of the same head (another method):
 - FS-1661 reaches ds005454-sub-16 only, whose strip fails in FreeSurfer too: 0.5282 without it, 0.5154
   with it. No gain, but FreeSurfer reads and writes outside its tables there, which the default never
   does (D13): the correction stays.
-- FS-1664 reaches ds005454-sub-16 only: 0.5282 without it, 0.5215 with it. No gain on any head: rule C, the
+- FS-1664 reaches ds005454-sub-16 only: 0.5282 without it, 0.5215 with it (and, among the open probe's option
+  cases, the native volume with the atlas: Dice 0.9876 with FreeSurfer's brain, 0.9901 without it). No gain on
+  any head: rule C, the
   default keeps FreeSurfer's behaviour (the orchestrator, 2026-12-22; until then it was corrected).
 
 ## 6. Speed

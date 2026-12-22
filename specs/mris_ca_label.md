@@ -203,6 +203,8 @@ library's FS-978 and FS-979 (the mode filter's table), FS-04 (no seed). Each wit
   <subject> lh ../surf/lh.sphere.reg <atlas> ../label/lh.aparc.annot`, three atlases, both hemispheres, on the six
   reference heads and both streams (`larmorx_validation freesurfer-replay`): 72 steps. The random order decides
   a few labels: with the same random numbers the annotation is the same.
-- The spread to judge a different design by: the official program with other seeds (`-seed`).
+- The spread to judge a different design by: the official program with other seeds (`-seed`) labels 0.4 to 0.9 %
+  of the vertices differently for `aparc` and `aparc.DKTatlas`, 1.6 to 2.4 % for `aparc.a2009s` (six heads, three
+  seeds, observed).
 - Where the time goes in FreeSurfer: every likelihood searches the two spheres and inverts a covariance again; none
   of it changes during the run (§3.4). The passes of §5.2 depend on their order, the rest does not.

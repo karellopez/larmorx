@@ -2905,3 +2905,12 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   download, the same bits from every copy (no fused multiply-add), a test that runs every copy the machine has and
   compares them. It is the only new `unsafe` code; the clean-room crates keep `#![forbid(unsafe_code)]`. First used and
   measured on `mri_ca_register`'s clean room, kept where it helps.
+- **`mri_em_register`'s clean room is judged against FreeSurfer's own spread** (the orchestrator, 2026-12-22, within the user's
+  decision of 2026-12-10 on program-level clean rooms, before any candidate exists): one unit of noise in the input moves
+  FreeSurfer's transform by 1.34 mm on average in the brain (72 runs, six heads, both of recon-all's calls; up to 7.5 mm),
+  to maxima that are equally good; the thread count changes nothing. The rule (`specs/freesurfer-mri-em-register.md` §6.3): 84
+  runs, each against FreeSurfer's on the same input: the average at most 1.70 mm (95th percentile 3.13 mm), a wide limit for
+  each head and call, the criterion on average no worse than FreeSurfer's by more than 0.005, the search-independent numbers
+  equal, and the next programs' brain mask, normalised volume and labels within pooled limits. An average above half of
+  FreeSurfer's own has to be explained in the report. FreeSurfer's own random draws for the thinned samples are a must
+  (others move the result by 2.9 to 4.5 mm). Never changed after a result.

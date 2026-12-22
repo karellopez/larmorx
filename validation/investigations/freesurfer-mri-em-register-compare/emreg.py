@@ -603,7 +603,7 @@ LABEL_CHAINS = {
 }
 LABEL_HEADS = ("ds000005-sub-01", "ds005003-sub-RS001")
 LABEL_T = 2.3534
-LABEL_LIMITS: dict[str, float] = {}
+LABEL_LIMITS: dict[str, float] = {"dice_mean": 0.900, "agree": 0.990}
 
 
 def label_run(head: str, variant: str) -> dict | None:

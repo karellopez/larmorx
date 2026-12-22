@@ -395,6 +395,13 @@ MEMORY_IF_CRASH = {
     "mapren-align-bigvent-grad": "FS-1420",
     "mapren-align-bigvent-noreinit-W": "FS-1420",
 }
+#: relay 79: the official outcomes counted as "memory" on a ``MEMORY_IF_CRASH`` case: an abort, a
+#: crash, or a hang (the orchestrator's check of relay 78: FreeSurfer's run of
+#: mapren-align-bigvent-grad at 4 threads ran one thread at 100 % CPU until the 4-hour limit)
+MEMORY_OUTCOMES = ("CRASH 6", "CRASH 11", "TIMEOUT")
+#: relay 79: the time limit (seconds) of a ``MEMORY_IF_CRASH`` case's official run; FreeSurfer's
+#: runs of them that end take seconds, so one hang no longer costs four hours
+HANG_LIMIT = 600
 MEMORY_CASES = {
     "renorm-lin-edge": "FS-53",
     "renorm-lin-in": "FS-53",
@@ -1041,7 +1048,7 @@ def licence_guard(d: Path, blobs: list[bytes]) -> None:
 
 
 def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
-                 extra: dict[str, str] | None = None) -> dict:  # fmt: skip
+                 extra: dict[str, str] | None = None, timeout: float = 4 * 3600) -> dict:  # fmt: skip
     exe = ws / FS_HOME / "bin" / "mri_ca_register"
     env = {"PATH": f"{exe.parent}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C",
            "OMP_NUM_THREADS": "1", "FS_DISABLE_LANG": "1", "USER": "larmorx", "TZ": "UTC0",
@@ -1073,7 +1080,7 @@ def run_official(ws: Path, d: Path, args: list[str], files: dict[str, Path],
             formats="freesurfer",
             volatile=tuple(t.pattern for t, _ in TIMES),
         ),
-        timeout=4 * 3600,
+        timeout=timeout,
         runner="fs-careg-program",
         inputs=[d / k for k in files],
     )
@@ -1113,6 +1120,32 @@ def run_port(d: Path, args: list[str], files: dict[str, Path], mode: str, thread
         "files": written(d, set(files), "-histo-norm" in args),
         "notes": sorted({n.split()[3] for n in notes if len(n.split()) > 3}),
     }
+
+
+def classify(
+    name: str, off: dict, port: dict, mode: str, diff: str | None
+) -> tuple[str, str | None]:
+    """A case's verdict in ``mode`` and the count it adds (``None``: none): "not ported" where the
+    port says so; "memory" where the official run depends on memory contents (``MEMORY_CASES``
+    always, ``MEMORY_IF_CRASH`` when FreeSurfer aborted, crashed or hung) and the port notes that
+    defect; otherwise identical, noted (``fix`` with a defect noted) or the first difference."""
+    if diff and "is not ported yet" in port["stderr"]:
+        return "not ported", "not_ported" if mode == "reproduce" else None
+    count = "memory" if mode == "reproduce" else None
+    if (
+        diff
+        and off["status"] in MEMORY_OUTCOMES
+        and MEMORY_IF_CRASH.get(name, "-") in port["notes"]
+    ):
+        return f"memory ({MEMORY_IF_CRASH[name]}: FreeSurfer {off['status']})", count
+    if diff and MEMORY_CASES.get(name, "-") in port["notes"]:
+        return f"memory ({MEMORY_CASES[name]})", count
+    if diff is None:
+        notes = f" (notes {','.join(port['notes'])})" if port["notes"] else ""
+        return "identical" + notes, f"{mode}_identical"
+    if mode == "fix" and port["notes"]:
+        return f"noted: {diff}", "fix_noted"
+    return diff, None
 
 
 def first_difference(a: dict, b: dict) -> str | None:
@@ -1230,39 +1263,18 @@ def main(argv: list[str] | None = None) -> int:
     for name, args, files, extra in cases:
         counts["cases"] += 1
         d = prepare(root, f"{name}-official", files)
-        off = run_official(ws, d, args, files, extra)
+        off = run_official(ws, d, args, files, extra,
+                           HANG_LIMIT if name in MEMORY_IF_CRASH else 4 * 3600)  # fmt: skip
         counts["official_ok"] += 1
         row = {"case": name, "args": args, "official": off["status"]}
         for mode in ("reproduce", "fix"):
             d = prepare(root, f"{name}-{mode}-t{a.threads}", files)
             port = run_port(d, args, files, mode, a.threads, extra)
             diff = first_difference(off, port)
-            if diff and "is not ported yet" in port["stderr"]:
-                row[mode] = "not ported"
-                if mode == "reproduce":
-                    counts["not_ported"] += 1
-                continue
-            crashed = off["status"] in ("CRASH 6", "CRASH 11")
-            if diff and crashed and MEMORY_IF_CRASH.get(name, "-") in port["notes"]:
-                row[mode] = f"memory ({MEMORY_IF_CRASH[name]}: FreeSurfer {off['status']})"
-                if mode == "reproduce":
-                    counts["memory"] += 1
-                continue
-            if diff and MEMORY_CASES.get(name, "-") in port["notes"]:
-                row[mode] = f"memory ({MEMORY_CASES[name]})"
-                if mode == "reproduce":
-                    counts["memory"] += 1
-                continue
-            if diff is None:
-                counts[f"{mode}_identical"] += 1
-                row[mode] = "identical" + (
-                    f" (notes {','.join(port['notes'])})" if port["notes"] else ""
-                )
-            elif mode == "fix" and port["notes"]:
-                counts["fix_noted"] += 1
-                row[mode] = f"noted: {diff}"
-            else:
-                row[mode] = diff
+            row[mode], count = classify(name, off, port, mode, diff)
+            if count is not None:
+                counts[count] += 1
+            if row[mode] == diff:
                 print(f"DIFF {name} {mode}: {diff}")
         results.append(row)
         print(f"case {name}: official {off['status']}, reproduce {row['reproduce']}, "

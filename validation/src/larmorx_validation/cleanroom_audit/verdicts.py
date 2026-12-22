@@ -361,7 +361,8 @@ def git_commands(manifest: list[dict]) -> list[dict]:
                         continue
                     cmd = str((b.get("input") or {}).get("command", ""))
                     if GIT_MAKE.search(cmd) and r.get("timestamp"):
-                        rec = {"key": key, "line": n, "ts": r["timestamp"], "command": cmd[:4000]}
+                        # whole: a commit at the end of a long script names its maker too
+                        rec = {"key": key, "line": n, "ts": r["timestamp"], "command": cmd}
                         rec["result"] = ""
                         out.append(rec)
                         pending[b.get("id", "")] = rec

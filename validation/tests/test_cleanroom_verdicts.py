@@ -6,6 +6,7 @@ judged against a tool's family, a tool's verdict, git's exclusion pathspecs."""
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -414,3 +415,14 @@ def test_a_merge_counts_only_with_an_edit_of_its_own(tmp_path):
     commits = vd.git_commits(tmp_path)
     assert joined not in commits
     assert {"merge with an extra line", "merge by hand"} <= {c["subject"] for c in commits.values()}
+
+
+def test_a_commit_at_the_end_of_a_long_command_is_read(tmp_path):
+    # 2026-12-22: a script of 4,377 characters whose commit stood at 4,245 left its commit without a maker.
+    command = "echo x\n" * 2000 + 'git commit -q -m "the last line"'
+    use = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": command}}
+    line = {"timestamp": "2026-12-22T18:35:02.000Z", "message": {"content": [use]}}
+    f = tmp_path / "agent-a1.jsonl"
+    f.write_text(json.dumps(line) + "\n", encoding="utf-8")
+    (got,) = vd.git_commands([{"key": "s/agent-a1", "bytes": 1, "path": str(f)}])
+    assert "the last line" in got["command"]

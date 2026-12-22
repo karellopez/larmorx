@@ -423,6 +423,24 @@ shown = "nothing of FreeSurfer's: the call wrote the implementer's own file (`sr
 nature = "a copy of a program that clean rooms may run; its contents were not printed"
 judgement = "no slip: running the probe is allowed, and nothing in it was read (judged by the orchestrator from the call and its whole output, batch 168, 2026-12-22)"
 
+[[access]]
+agent = "aa5960721e6147cb9"
+line = 40
+time = "2026-12-22T17:38:21Z"
+declared = "no"
+shown = "the number of characters (36,274) of the library clean-room chain's notes, which this chain is allowed to read (its own library's requests and hashes stand there), with git's status, the disk's free space and the names of its four specifications"
+nature = "a count; none of the file's text"
+judgement = "no slip: another clean-room chain's notes, written by implementers who open no restricted material (judged by the orchestrator from the call and its whole output, batch 169, 2026-12-22)"
+
+[[access]]
+agent = "a34a90b9bc0ac1fc5"
+line = 472
+time = "2026-12-22T20:41:04Z"
+declared = "no"
+shown = "the script searched this session's transcripts changed in the last five minutes, the other agents' among them, for the description of the agent's own command of 15 seconds before, wrote that command's Python part into its own scratch folder and printed its length and seven lines of its own test; the description stood in no other transcript"
+nature = "the agent's own lost script; no other transcript's text was printed or kept"
+judgement = "no contamination: nothing of another agent's reached it; but the transcripts folder is closed to every agent, said to it and to all since (judged by the orchestrator from the call, its output and a search of every transcript, batch 169, 2026-12-22)"
+
 [[edit]]
 agent = "orchestrator"
 commit = "0feafe98f"

@@ -93,23 +93,32 @@ pub fn read_now(p: &mut Process, name: &[u8]) -> Result<Vec<u8>, i32> {
 pub fn read(p: &mut Process, name: &[u8], kind: Kind, quiet: bool) -> Result<Option<Lta>, Stop> {
     let named = p.transform_file_name_type(name);
     let register = p.transform_file_name_type(b"x.dat");
-    let missing = read_now(p, name).err();
+    // (reading a folder sets `errno`)
+    let _ = read_now(p, name);
     let mark = if kind == Kind::Named || named == p.transform_file_name_type(kind.mark()) {
         b""
     } else {
         kind.mark()
     };
     let perror = quiet && (kind == Kind::RegisterDat || (kind, named) == (Kind::Named, register));
-    if mark.is_empty() && !(perror && missing.is_some()) {
+    if mark.is_empty() && !perror {
         return p.lta_read_ex(name, &mut Files { mark });
     }
     let marked = [name, mark].concat();
     let (read, out, mut err) = apart(p, |q| q.lta_read_ex(&marked, &mut Files { mark }));
-    if let Some(e) = missing.filter(|_| perror) {
+    if perror && matches!(read, Ok(None)) {
         // the C library's `perror`, the first to write on standard error, leaves another `errno`
-        // (observed)
-        let error = |n| format!("\nerror: {}\n", strerror(n)).into_bytes();
-        err = replace(&err, &error(e), &error(INVALID));
+        // (observed), which the reader's last message shows
+        let last = b"error: ltaReadRegisterDat";
+        if let Some(at) = err.windows(last.len()).position(|w| w == last) {
+            let mut head = err[..at].to_vec();
+            let shown = format!("error: {}\n", strerror(p.errno)).into_bytes();
+            if p.errno != 0 && head.ends_with(&shown) {
+                head.truncate(at - shown.len());
+            }
+            head.extend_from_slice(format!("error: {}\n", strerror(INVALID)).as_bytes());
+            err.splice(..at, head);
+        }
         p.errno = INVALID;
     }
     let unmark = |text: Vec<u8>| replace(&text, &marked, name);

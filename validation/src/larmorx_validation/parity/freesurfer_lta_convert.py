@@ -38,7 +38,7 @@ SUITE = "freesurfer-lta-convert"
 PROGRAM = "lta_convert"
 #: The defects by which FreeSurfer answers from memory that is not the file's, or crashes where the
 #: library's clean room ends with an error in both modes.
-MEMORY = ("FS-308", "FS-309", "FS-310", "FS-504", "FS-508", "FS-178")
+MEMORY = ("FS-308", "FS-309", "FS-310", "FS-504", "FS-508", "FS-178", "FS-1165")
 
 # ---------------------------------------------------------------- the files
 
@@ -63,6 +63,7 @@ def volumes(rng: np.random.Generator) -> dict[str, bytes]:
         "zero.mgz": small((4, 5, 6), voxel=(0, 1, 1)), "big.mgz": small((30, 20, 24), axes=AXIAL, voxel=(12, 9, 10)),
         "fine.mgz": small((8, 12, 16), voxel=(0.5, 0.6, 0.75)), "cut.mgz": ax[:100], "noext": ax, "a.b/c": ax, "trail.": ax,
         "U.MGZ": ax, "text.mgz": b"hello\n",
+        **{f"names-{n}.mgz": small((3, 4, 5), tags=[mgh.tag(31, f"{n}.xfm\0".encode())]) for n in ("damaged", "wrong", "plain", "missing")},
     }  # fmt: skip
 
 
@@ -220,7 +221,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--invox vox.txt", f"--invox dir {VOLS}", "--inlta ras.lta --src zero.mgz --outvox o.txt"]),
     "volumes": ("the volumes' names and what is in them", [
         *(f"--inlta ras.lta --src {n} --outlta o.lta" for n in ("ob.mgz", "noras.mgz", "zero.mgz", "cut.mgz", "text.mgz", "noext", "a.b/c", "trail.", "U.MGZ", "missing.mgz",
-          "dir", "nr.txt", "./ax.mgz", "sub/../ax.mgz")),
+          "dir", "nr.txt", "./ax.mgz", "sub/../ax.mgz", *(f"names-{n}.mgz" for n in ("damaged", "wrong", "plain", "missing")))),
+        "--inlta ras.lta --src names-missing.mgz --outlta no/such", "--inlta nosrc.lta --trg names-missing.mgz --outlta o.lta --ltavox2vox",
         *(f"--inxfm plain.xfm --src {n} --trg {n} --outlta o.lta --ltavox2vox" for n in ("ob.mgz", "noras.mgz", "zero.mgz", "cut.mgz", "diag.mgz"))]),
     "outputs": ("every output from three kinds of input, and those that cannot be written", [
         *(f"FSLOUTPUTTYPE=NIFTI_GZ {i} {VOLS} {o} o{e}" for i in ("--initk itk.txt", "--inlta ras.lta", "--inmni plain.xfm") for o in OUTPUTS for e in ("", ".lta", ".xfm", ".dat")),
@@ -242,7 +244,7 @@ RANDOM = {"smoke": (150, 1), "standard": (3000, 2)}
 
 def draw(rng: np.random.Generator) -> str:
     """A line: an input, its volumes, options of the geometry, switches, one to three outputs."""
-    names = list(transforms())
+    names = [n for n in transforms() if n != "itk-nan.txt"]  # (FreeSurfer never ends on it)
     usual = {"--inlta": [n for n in names if n.endswith((".lta", ".xfm"))], "--infsl": ["shift.mat", "turn.fslmat"], "--inmni": ["plain.xfm", "inv.xfm", "other"],
              "--inreg": ["good.dat", "tk.dat", "reg.txt"], "--inniftyreg": [n for n in names if n.startswith("nr")], "--inniftyreg2d": ["nr2.txt", "nr.txt"],
              "--initk": [n for n in names if n.startswith("itk")], "--invox": [n for n in names if n.startswith("vox") and n.endswith("txt")]}  # fmt: skip

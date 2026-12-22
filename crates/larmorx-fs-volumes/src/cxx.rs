@@ -13,6 +13,8 @@ pub struct Stream<'a> {
     ended: bool,
     /// A read failed: every later one takes nothing.
     failed: bool,
+    /// A number was beyond a `float`'s range or lost below it: C sets `errno` to `ERANGE`.
+    out_of_range: bool,
 }
 
 impl<'a> Stream<'a> {
@@ -22,6 +24,7 @@ impl<'a> Stream<'a> {
             at: 0,
             ended: false,
             failed: false,
+            out_of_range: false,
         }
     }
 
@@ -33,6 +36,12 @@ impl<'a> Stream<'a> {
     /// `fail()`.
     pub fn failed(&self) -> bool {
         self.failed
+    }
+
+    /// The `errno` the numbers read leave, when they leave one.
+    pub fn errno(&self) -> Option<i32> {
+        const OUT_OF_RANGE: i32 = 34;
+        self.out_of_range.then_some(OUT_OF_RANGE)
     }
 
     /// Whether nothing but white space and lines that start with `#` is left.
@@ -82,6 +91,12 @@ impl<'a> Stream<'a> {
             self.at += 1;
         }
         let read = number.parse::<f32>();
+        if let (Ok(v), Ok(exact)) = (&read, number.parse::<f64>()) {
+            let mantissa = number.split('e').next().unwrap_or_default();
+            let zero = !mantissa.bytes().any(|c| (b'1'..=b'9').contains(&c));
+            let small = v.abs() < f32::MIN_POSITIVE && f64::from(*v) != exact;
+            self.out_of_range |= v.is_infinite() || (small || *v == 0.0) && !zero;
+        }
         self.failed = !read.as_ref().is_ok_and(|v| v.is_finite());
         *to = read.map_or(0.0, |v| v.clamp(-f32::MAX, f32::MAX));
         !self.failed

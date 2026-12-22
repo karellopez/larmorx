@@ -10680,9 +10680,6 @@ def _(ctx: Context) -> dict[str, Any]:
             [*lines, *(([], ["a.mgz", "b.mgh", a]) for a in answers)]
         ):
             code, text, err = _core.cli_main(["larmorx", *globals_, "freesurfer", "mri_info", *argv], [], None)  # fmt: skip
-            err = "".join(
-                s for s in err.splitlines(True) if not re.match("larmorx: .* FS-(76|167) ", s)
-            )
             out.update(_status_outputs(f"{k}", (code, text, err)))
         out["file"] = Path("out").read_text()
     return out

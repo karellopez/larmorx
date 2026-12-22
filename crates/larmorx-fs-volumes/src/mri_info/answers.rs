@@ -167,6 +167,25 @@ impl Asked {
             .any(|&a| self.has(a))
     }
 
+    /// Whether every answer is in the first bytes of the file: none of the scan parameters, the
+    /// tags or the voxels.
+    pub(super) fn needs_geometry_only(self) -> bool {
+        let more = [
+            Ask::Dump,
+            Ask::Tr,
+            Ask::Te,
+            Ask::Ti,
+            Ask::Fa,
+            Ask::Fad,
+            Ask::Pedir,
+            Ask::AutoAlign,
+            Ask::OrigRasToVox,
+            Ask::ColourTable,
+            Ask::Commands,
+        ];
+        self.any() && !self.needs_voxels() && !more.iter().any(|&a| self.has(a))
+    }
+
     /// The first of `of` that was asked.
     fn first(self, of: &[Ask]) -> Option<Ask> {
         of.iter().copied().find(|&a| self.has(a))

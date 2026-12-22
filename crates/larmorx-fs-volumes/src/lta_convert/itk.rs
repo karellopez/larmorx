@@ -24,6 +24,8 @@ pub(super) struct Read {
     /// What is printed on the way.
     pub said: Vec<u8>,
     pub end: Result<[[f32; 4]; 4], Trouble>,
+    /// The `errno` its numbers leave.
+    pub errno: Option<i32>,
 }
 
 const PARAMETERS: &str = "Parameters:";
@@ -63,7 +65,8 @@ pub(super) fn parse(text: &[u8], plane: Option<[usize; 2]>, theirs: bool) -> Rea
         ],
     };
     let end = reader.sections(&mut said).map(|()| reader.matrix);
-    Read { said, end }
+    let errno = reader.stream.errno();
+    Read { said, end, errno }
 }
 
 impl Reader<'_> {

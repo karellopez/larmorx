@@ -27,8 +27,11 @@ from pathlib import Path
 
 from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official
 
-#: Notices that change nothing in an answer, or only the byte 0 of an error line.
-NO_CHANGE = ("FS-01", "FS-76", "FS-167")
+#: Notices that change only the byte 0 of an error line.
+NO_CHANGE = ("FS-01",)
+#: What FreeSurfer says of a transform that a volume's tags name and that cannot be read. By default
+#: larmorx does not read the tags where a program uses the volume's geometry only.
+UNSAID = re.compile(r"input_transform[^\n]*\n(error: [^\n]*\n)*error: error loading transform from [^\n]*\n")
 Files = dict[str, bytes]
 
 
@@ -163,9 +166,9 @@ def compare(
         named = corrected and r.default[0][0] != 0
         if code is None:
             return ("" if named else f"default: {r.default[0]}"), "FreeSurfer never ends"
-        if met := [d for d in reproduced if d in memory]:
-            return "", f"FreeSurfer crashes ({met[0]}, an error in both modes)"
         if r.reproduce[0][0] != 128 - code:
+            if met := [d for d in reproduced if d in memory]:
+                return "", f"FreeSurfer crashes ({met[0]}, an error in both modes)"
             return f"reproduce: status {r.reproduce[0][0]} / {code}, {r.reproduce[0][2]!r}", ""
         if not corrected:
             return f"default at FreeSurfer's crash: {r.default[0]} {r.named}", ""
@@ -175,8 +178,11 @@ def compare(
             return "", f"memory contents ({met[0]})"
         return "reproduce: " + first_difference(r.reproduce, r.theirs), ""
     (code, out, err), files = r.theirs
-    if r.default == ((code, out, err.replace("\0", "")), files):
+    err = err.replace("\0", "")
+    if r.default == ((code, out, err), files):
         return "", "the same"
+    if r.default == ((code, out, UNSAID.sub("", err)), files):
+        return "", "the same but for a message on the volume's own transform"
     return ("", corrected[0]) if corrected else ("default: " + first_difference(r.default, r.theirs), "")
 
 

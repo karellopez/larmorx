@@ -13,6 +13,7 @@ use larmorx_fs_core::{Process, Stop};
 use super::itk::{self, Trouble};
 use super::{CRASHED, Input, Options, inverted, stop};
 use crate::cxx::Stream;
+use crate::input::read_geometry;
 use crate::transform::{self, Kind, inverse, product};
 
 /// The transform the options name.
@@ -36,7 +37,7 @@ pub(super) fn read(p: &mut Process, o: &Options) -> Result<Lta, Stop> {
 /// The header of the source's or the target's volume; its reader's message with the reader's
 /// name `who` when there is none.
 fn header(p: &mut Process, name: &[u8], who: &str, side: &str) -> Result<VolGeom, Stop> {
-    match p.mri_read_header(name, ftype::UNKNOWN)? {
+    match read_geometry(p, name, ftype::UNKNOWN)? {
         Some(m) => Ok(m.geom),
         None => {
             let what = format!("ERROR {who}: cannot read {side} MRI");
@@ -161,7 +162,13 @@ fn minc(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
 
 /// Rows of numbers read until the file's end was met, into the columns named: whether every number
 /// asked for was read (one that was not keeps its column's number of the row before).
-fn rows(text: &[u8], m: &mut [[f32; 4]; 4], count: usize, columns: &[usize]) -> bool {
+fn rows(
+    p: &mut Process,
+    text: &[u8],
+    m: &mut [[f32; 4]; 4],
+    count: usize,
+    columns: &[usize],
+) -> bool {
     let mut stream = Stream::new(text);
     let (mut numbers, mut whole) = ([0.0; 4], true);
     for row in m.iter_mut().take(count) {
@@ -173,6 +180,7 @@ fn rows(text: &[u8], m: &mut [[f32; 4]; 4], count: usize, columns: &[usize]) -> 
             row[c] = *v;
         }
     }
+    p.errno = stream.errno().unwrap_or(p.errno);
     whole
 }
 
@@ -209,9 +217,9 @@ fn niftyreg(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
     };
     let mut m = IDENTITY;
     let whole = if o.flat {
-        rows(&text, &mut m, 2, &[0, 1, 3])
+        rows(p, &text, &mut m, 2, &[0, 1, 3])
     } else {
-        rows(&text, &mut m, 4, &[0, 1, 2, 3])
+        rows(p, &text, &mut m, 4, &[0, 1, 2, 3])
     };
     all_read(p, whole, WHO, name)?;
     let matrix = inverse(p, Some(&matrix(&m)))?;
@@ -228,7 +236,7 @@ fn voxels(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
         return Err(stop(p, &[b"readVOX error opening ", name]));
     };
     let mut m = [[0.0; 4]; 4];
-    let whole = rows(&text, &mut m, 4, &[0, 1, 2, 3]);
+    let whole = rows(p, &text, &mut m, 4, &[0, 1, 2, 3]);
     all_read(p, whole, WHO, name)?;
     // (the array's own matrix, the identity, stays where there is no inverse)
     let mut lta = array(p, Some(matrix(&IDENTITY)), &volumes)?;
@@ -250,7 +258,7 @@ fn voxels(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
 fn itk(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
     const WHO: &str = "readITK";
     let volume = |p: &mut Process, side: &str, name: &[u8]| {
-        let read = p.mri_read_header(name, ftype::UNKNOWN)?;
+        let read = read_geometry(p, name, ftype::UNKNOWN)?;
         read.map(|m| m.geom).ok_or_else(|| {
             let what = format!("ERROR readITK: cannot read {side} MRI ");
             stop(p, &[what.as_bytes(), name])
@@ -293,6 +301,7 @@ fn itk(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
         _ => {}
     }
     let read = if p.mode().fix() { ours } else { theirs };
+    p.errno = read.errno.unwrap_or(p.errno);
     p.put_out(&read.said);
     let m = match read.end {
         Ok(m) => m,

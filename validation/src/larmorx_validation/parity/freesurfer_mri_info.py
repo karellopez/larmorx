@@ -225,9 +225,6 @@ def nifti_files(where: Path) -> None:
 
 #: What larmorx says of an answer FreeSurfer takes from memory that is not the volume's.
 MEMORY = re.compile(r"FS-178 |outside the volume|FreeSurfer crashes|ends at once")
-#: The notices of a file that ends where FreeSurfer's own do: nothing changes with them (a file cut
-#: short, whose name says so, is another matter: FS-167).
-NO_CHANGE = ("FS-76", "FS-167")
 
 
 def files_written(where: Path) -> dict[str, bytes]:
@@ -294,8 +291,6 @@ def compare(line: str, where: Path) -> tuple[str, str]:
     if default == ((code, out, err.replace("\0", "")), files):
         return "", "the same"
     defects = [n.split()[3] for n in named]
-    if "cut" not in line:
-        defects = [d for d in defects if d not in NO_CHANGE]
     return ("", defects[0]) if defects else ("default: " + first_difference(default, theirs), "")
 
 
@@ -405,6 +400,16 @@ def not_reproduced(where: Path) -> list[str]:
             check(mine == theirs, f"{line}: {first_difference(mine, theirs)}")
         elif defect in ("FS-1150", "FS-1152"):
             check(theirs[0][0] < 0 and mine[0][0] == 1, f"{line}: {mine[0]} / {theirs[0]}")
+    # a volume that names a transform that cannot be read: by default not looked at for an answer
+    # that needs the geometry only
+    (where / "bad.xfm").write_text("no transform\n")
+    named_bad = mgh.mgh(np.zeros((3, 4, 5)), kind=mgh.UCHAR, tags=[mgh.tag(31, b"bad.xfm\0")])
+    mgh.write(where / "named.mgz", named_bad)
+    for line, quiet in (("named.mgz --dim", True), ("named.mgz --dim --tr", False), ("named.mgz", False)):
+        theirs, mine, default, _, _ = runs(line, where)
+        err = "" if quiet else theirs[0][2].replace("\0", "")
+        check(mine == theirs and "bad.xfm" in theirs[0][2], f"{line}: {first_difference(mine, theirs)}")
+        check(default == ((*theirs[0][:2], err), theirs[1]), f"{line}: {default} / {theirs}")
     many = " ".join(["bare.mgh"] * 101)
     _, mine, default, said, _ = runs(f"{many} --dim", where)
     check(mine == default and mine[0][1] == "3   4   5   1  \n" * 101 and "FS-1149" in "".join(said),

@@ -26,7 +26,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::{Process, Stop};
 
-use crate::input::Reader;
+use crate::input::{Reader, read_geometry};
 use answers::{Ask, Asked};
 pub use header::{Header, header};
 
@@ -207,6 +207,12 @@ fn input(
     if kind != ftype::MORPH {
         let read = if o.asked.needs_voxels() {
             reader.read(p, name, kind)?
+        } else if o.asked.needs_geometry_only() && o.tags.is_none() {
+            match read_geometry(p, name, kind)? {
+                // (the report of a warp field needs its tags)
+                Some(m) if m.intent == INTENT_WARP => p.mri_read_header(name, kind)?,
+                read => read,
+            }
         } else {
             p.mri_read_header(name, kind)?
         };

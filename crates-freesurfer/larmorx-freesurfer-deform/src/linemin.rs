@@ -154,6 +154,7 @@ pub fn line_minimize(
         let name = format!("{}{:04}.dat", file_name(&parms.base_name), parms.t + 1);
         let _ = std::fs::File::create(path(&name));
     }
+    crate::trial::new_line(parms);
     let (mut max_delta, mut sum_sq, mut sum_delta) = (0.0f64, 0.0f64, 0.0f64);
     let mut n = 0i32;
     for vno in 0..nverts(mris) {

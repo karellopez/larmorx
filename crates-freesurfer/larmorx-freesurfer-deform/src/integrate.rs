@@ -390,10 +390,15 @@ pub fn integrate(
         let e = larmorx_freesurfer_core::cstd::format_double("%2.3e", tol).unwrap_or_default();
         let _ = writeln!(io.out, "integrating with navgs={n_averages} and tol={e}");
     }
-    project_surface(g, sg, io, mris)?;
-    mp::compute_metric_properties(g, sg, io, mris)?;
-    // relay 79 of track C (speed): the steps in compact arrays, where they serve
-    crate::trial::begin(g, sg, io, mris, parms)?;
+    if parms.averager.is_some() {
+        // (relay 79 of track C: the epoch's compact arrays, kept from the integration before)
+        crate::trial::settle(g, sg, io, mris, parms)?;
+    } else {
+        project_surface(g, sg, io, mris)?;
+        mp::compute_metric_properties(g, sg, io, mris)?;
+        // relay 79 of track C (speed): the steps in compact arrays, where they serve
+        crate::trial::begin(g, sg, io, mris, parms)?;
+    }
     let mut sse = compute_sse(g, sg, io, mris, parms)?;
     parms.starting_sse = sse;
     let mut old_sse = sse;
@@ -526,7 +531,9 @@ pub fn integrate(
     }
     let _ = delta_t;
     parms.ending_sse = compute_sse(g, sg, io, mris, parms)?;
-    crate::trial::end(g, sg, io, mris, parms)?;
+    if !parms.keep_mesh {
+        crate::trial::end(g, sg, io, mris, parms)?;
+    }
     Ok(parms.t - parms.start_t)
 }
 
@@ -585,6 +592,7 @@ pub fn integration_epoch(
     let old_averages = parms.n_averages;
     let mut total_steps = 0i32;
     let mut n_averages = base_averages;
+    parms.keep_mesh = true;
     loop {
         parms.n_averages = n_averages;
         let mut steps = integrate(g, sg, io, dir, mris, parms, n_averages)?;
@@ -626,6 +634,8 @@ pub fn integration_epoch(
         }
         n_averages /= 4;
     }
+    parms.keep_mesh = false;
+    crate::trial::end(g, sg, io, mris, parms)?;
     parms.n_averages = old_averages;
     Ok(total_steps)
 }

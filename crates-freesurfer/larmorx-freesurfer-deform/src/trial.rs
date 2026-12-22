@@ -25,6 +25,8 @@
 //! (its reproducible ranges, or one after the other), so the result is the same at any thread
 //! count.
 
+use std::sync::Arc;
+
 use larmorx_core::math::{acos, exp_glibc, log_glibc};
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -35,7 +37,7 @@ use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mp::{romp_partials, romp_total};
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::mrisp_make::Sampler;
+use larmorx_freesurfer_surf::mrisp_make::{PairSampler, Sampler};
 use larmorx_freesurfer_surf::{dist, facenorm, mp, par, valmarks};
 
 use crate::averages::Averager;
@@ -60,11 +62,16 @@ pub struct Mesh {
     nbr: Vec<(u32, f32)>,
     rip: Vec<bool>,
     curv: Vec<f32>,
+    sampler: Option<Arc<PairSampler>>,
     /// The room of a computation: the positions with their lengths, the faces' areas, a value per
     /// vertex.
     pos: Vec<[f32; 4]>,
     area: Vec<f32>,
     value: Vec<f64>,
+    /// The positions and the gradients a line begins with, once `line` is set.
+    from: Vec<[f32; 4]>,
+    along: Vec<[f32; 4]>,
+    line: bool,
     /// The error of the surface as it stands (`MRIScomputeSSE`); `None` when it has changed
     /// since.
     pub known: Option<f64>,
@@ -106,6 +113,13 @@ pub fn forget(parms: &mut IntegrationParms) {
         if let Some(s) = m.steps.as_mut() {
             s.fresh = false;
         }
+    }
+}
+
+/// A line begins: the surface's positions and gradient are read anew.
+pub fn new_line(parms: &mut IntegrationParms) {
+    if let Some(m) = parms.mesh.as_mut() {
+        m.new_line();
     }
 }
 
@@ -247,6 +261,11 @@ fn dzero(d: f64) -> bool {
 }
 
 impl Mesh {
+    /// See [`new_line`].
+    pub fn new_line(&mut self) {
+        self.line = false;
+    }
+
     /// The mesh of a surface about to be integrated with `parms`; `None` where the errors need
     /// more than it holds.
     pub fn of(g: &mut Globals, io: &Io, mris: &mut Mris, parms: &IntegrationParms) -> Option<Mesh> {
@@ -338,6 +357,9 @@ impl Mesh {
             area: vec![0.0; faces.len()],
             pos: vec![[0.0; 4]; nv],
             value: vec![0.0; nv],
+            from: Vec::new(),
+            along: Vec::new(),
+            line: false,
             faces,
             orig_area,
             face_ranges,
@@ -345,6 +367,7 @@ impl Mesh {
             nbr,
             rip,
             curv,
+            sampler: None,
             known: None,
             steps: None,
         })
@@ -365,14 +388,47 @@ impl Mesh {
         parms: &IntegrationParms,
         dt: f64,
     ) -> Result<Option<f64>, Fatal> {
-        let r = mris.radius;
+        let (r, threads) = (mris.radius, g.threads.max(1));
         if let Some(s) = self.steps.as_mut() {
             s.fresh = false;
         }
-        let ok = self.place(g.threads, mris, |v| {
-            let t = |x: f32, d: f32| (f64::from(d) * dt + f64::from(x)) as f32;
-            onto([t(v.x, v.dx), t(v.y, v.dy), t(v.z, v.dz)].map(f64::from), r)
-        });
+        if !self.line {
+            let n = self.rip.len();
+            self.from.resize(n, [0.0; 4]);
+            self.along.resize(n, [0.0; 4]);
+            let ps = par::parts(threads, n);
+            let views: Vec<_> = par::cut(&mut self.from, &ps)
+                .into_iter()
+                .zip(par::cut(&mut self.along, &ps))
+                .collect();
+            par::run_parts(&ps, views, |lo, _, (from, along)| {
+                for (k, (p, d)) in from.iter_mut().zip(along).enumerate() {
+                    let v = mris.vertex(lo + k);
+                    *p = [v.x, v.y, v.z, 0.0];
+                    *d = [v.dx, v.dy, v.dz, 0.0];
+                }
+            });
+            self.line = true;
+        }
+        let ps = par::parts(threads, self.pos.len());
+        let (from, along, rip) = (&self.from, &self.along, &self.rip);
+        let ok = par::run_parts(&ps, par::cut(&mut self.pos, &ps), |lo, _, out| {
+            let mut ok = true;
+            for (k, o) in out.iter_mut().enumerate() {
+                let (x, d, rip) = (&from[lo + k], &along[lo + k], rip[lo + k]);
+                let at = |k: usize| (f64::from(d[k]) * dt + f64::from(x[k])) as f32;
+                let p = if rip {
+                    [x[0], x[1], x[2]]
+                } else {
+                    onto([at(0), at(1), at(2)].map(f64::from), r)
+                };
+                *o = with_length(p);
+                ok &= rip || o[3] >= f32::EPSILON;
+            }
+            ok
+        })
+        .into_iter()
+        .all(|ok| ok);
         if !ok {
             return Ok(None);
         }
@@ -391,20 +447,15 @@ impl Mesh {
         if self.steps.as_ref().is_some_and(|s| s.fresh) {
             return self.errors_here(g, sg, io, mris, parms);
         }
-        if !self.place(g.threads, mris, |v| [v.x, v.y, v.z]) {
+        if !self.place(g.threads, mris) {
             return Ok(None);
         }
         self.sse(g, sg, io, mris, parms)
     }
 
-    /// The positions `at` gives (a ripped vertex's own) with their lengths; `false` when one has
+    /// The surface's positions with their lengths; `false` when an unripped vertex's has
     /// no length or is not a number.
-    fn place(
-        &mut self,
-        threads: usize,
-        mris: &Mris,
-        at: impl Fn(&larmorx_freesurfer_surf::mris::Vertex) -> [f32; 3] + Sync,
-    ) -> bool {
+    fn place(&mut self, threads: usize, mris: &Mris) -> bool {
         let n = self.pos.len();
         let ps = par::parts(threads.max(1), n);
         let verts = &mris.vertices.as_deref().unwrap_or(&[])[..n];
@@ -412,11 +463,8 @@ impl Mesh {
         par::run_parts(&ps, par::cut(&mut self.pos, &ps), |lo, hi, out| {
             let mut ok = true;
             for ((o, v), &rip) in out.iter_mut().zip(&verts[lo..hi]).zip(&rip[lo..hi]) {
-                let [x, y, z] = if rip { [v.x, v.y, v.z] } else { at(v) };
-                let p = [x, y, z].map(f64::from);
-                let len = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() as f32;
-                ok &= rip || len >= f32::EPSILON;
-                *o = [x, y, z, len];
+                *o = with_length([v.x, v.y, v.z]);
+                ok &= rip || o[3] >= f32::EPSILON;
             }
             ok
         })
@@ -641,6 +689,27 @@ impl Mesh {
         romp_total(0.0, &sums)
     }
 
+    /// The sampler of the template's mean and variance, made at its first use (the template does
+    /// not change during an integration).
+    fn sampler(
+        &mut self,
+        g: &mut Globals,
+        io: &mut Io,
+        radius: f64,
+        parms: &IntegrationParms,
+    ) -> Result<Option<Arc<PairSampler>>, Fatal> {
+        if self.sampler.is_none() {
+            let atan2f = fast_approx_atan2f_choice(g, io.env, io.out);
+            let Some(map) = &parms.mrisp_template else {
+                return Ok(None);
+            };
+            let what = "mrisComputeCorrelationError";
+            let s = Sampler::new(g, io, what, &map.0, parms.frame_no, true, atan2f)?;
+            self.sampler = PairSampler::of(s, radius as f32).map(Arc::new);
+        }
+        Ok(self.sampler.clone())
+    }
+
     /// `mrisComputeCorrelationError` ([`crate::corr::correlation_error`]) at the positions; `None`
     /// for a vertex without an angle.
     fn correlation(
@@ -650,13 +719,9 @@ impl Mesh {
         mris: &Mris,
         parms: &IntegrationParms,
     ) -> Result<Option<f64>, Fatal> {
-        let atan2f = fast_approx_atan2f_choice(g, io.env, io.out);
-        let Some(map) = &parms.mrisp_template else {
+        let Some(s) = self.sampler(g, io, mris.radius, parms)? else {
             return Ok(None);
         };
-        let what = "mrisComputeCorrelationError";
-        let s = Sampler::new(g, io, what, &map.0, parms.frame_no, true, atan2f)?;
-        let radius = mris.radius as f32;
         let ps = par::parts(g.threads.max(1), self.pos.len());
         let (pos, rip, curv) = (&self.pos, &self.rip, &self.curv);
         let ok = par::run_parts(&ps, par::cut(&mut self.value, &ps), |lo, hi, out| {
@@ -665,7 +730,7 @@ impl Mesh {
                     continue;
                 }
                 let [x, y, z, _] = pos[vno];
-                let Ok((target, var)) = s.function_vals(radius, [x, y, z]) else {
+                let Ok((target, var)) = s.function_vals([x, y, z]) else {
                     return false;
                 };
                 let mut std = var.sqrt();
@@ -880,7 +945,7 @@ impl Mesh {
     /// The properties of the surface as it stands (see [`settle`]); `false` where the full
     /// computation would do more.
     fn properties(&mut self, threads: usize, sg: &SurfGlobals, mris: &mut Mris) -> bool {
-        if !self.place(threads, mris, |v| [v.x, v.y, v.z]) {
+        if !self.place(threads, mris) {
             return false;
         }
         let Some(mut st) = self.steps.take() else {
@@ -1228,7 +1293,7 @@ impl Mesh {
     /// `mrisComputeCorrelationTerm` ([`crate::corr::correlation_term`]) taken from the gradient;
     /// `false` for a vertex without an angle.
     fn correlation_pull(
-        &self,
+        &mut self,
         g: &mut Globals,
         io: &mut Io,
         mris: &Mris,
@@ -1239,13 +1304,9 @@ impl Mesh {
         if fzero(l_corr) {
             return Ok(true);
         }
-        let atan2f = fast_approx_atan2f_choice(g, io.env, io.out);
-        let Some(map) = &parms.mrisp_template else {
+        let Some(s) = self.sampler(g, io, mris.radius, parms)? else {
             return Ok(false);
         };
-        let what = "mrisComputeCorrelationTerm";
-        let s = Sampler::new(g, io, what, &map.0, parms.frame_no, true, atan2f)?;
-        let radius = mris.radius as f32;
         let d_dist = D_DIST * st.avg_dist;
         let (pos, rip, curv, norms) = (&self.pos, &self.rip, &self.curv, &st.norm);
         let ps = par::parts(g.threads.max(1), pos.len());
@@ -1259,9 +1320,9 @@ impl Mesh {
                 let step = |e: [f32; 3]| e.map(|c| (f64::from(c) * d_dist) as f32);
                 let (u, w) = (step(e1), step(e2));
                 let at = |d: [f32; 3], sign: f32| {
-                    s.function_val(radius, [x + sign * d[0], y + sign * d[1], z + sign * d[2]])
+                    s.function_val([x + sign * d[0], y + sign * d[1], z + sign * d[2]])
                 };
-                let Ok((target, var)) = s.function_vals(radius, [x, y, z]) else {
+                let Ok((target, var)) = s.function_vals([x, y, z]) else {
                     return false;
                 };
                 let (Ok(up), Ok(um), Ok(vp), Ok(vm)) =
@@ -1286,6 +1347,18 @@ impl Mesh {
         });
         Ok(!ok.contains(&false))
     }
+}
+
+/// A position with its length (`XYZ_NORMALIZED_LOAD`: in `double`, stored as `float`).
+#[inline(always)]
+fn with_length([x, y, z]: [f32; 3]) -> [f32; 4] {
+    let p = [x, y, z].map(f64::from);
+    [
+        x,
+        y,
+        z,
+        (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() as f32,
+    ]
 }
 
 /// A position projected onto the sphere of radius `r` about the origin

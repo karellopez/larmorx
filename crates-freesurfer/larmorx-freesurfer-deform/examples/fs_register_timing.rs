@@ -156,7 +156,10 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
             let k = k.transpose()?.flatten();
             (k, compute_sse(g, sg, io, mris, &mut p)?)
         } else {
-            let k = mesh.as_mut().map(|m| m.sse_at(g, sg, io, mris, &p, dt));
+            let k = mesh.as_mut().map(|m| {
+                m.new_line();
+                m.sse_at(g, sg, io, mris, &p, dt)
+            });
             let s = sse_as_though_gradient_applied(g, sg, io, mris, dt, &mut p)?;
             (k.transpose()?.flatten(), s)
         };
@@ -171,7 +174,11 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
             let t = Instant::now();
             let done = trial::gradient(g, sg, io, mris, &mut p, n)?;
             assert!(done, "the mesh does not serve");
-            eprintln!("{name} {:.3} ms", t.elapsed().as_secs_f64() * 1e3);
+            let s = t.elapsed().as_secs_f64() * 1e3;
+            match times.iter_mut().find(|x| x.0 == name) {
+                Some(x) => x.1.push(s),
+                None => times.push((name, vec![s])),
+            }
         }
         time!(
             "line minimization",
@@ -182,7 +189,11 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
     time!("end", trial::end(g, sg, io, mris, &mut p)?);
     for (name, mut t) in times {
         t.sort_by(f64::total_cmp);
-        eprintln!("{name:24} {:9.3} ms", t[t.len() / 2]);
+        eprintln!(
+            "{name:24} median {:9.3} least {:9.3} ms",
+            t[t.len() / 2],
+            t[0]
+        );
     }
     Ok(())
 }

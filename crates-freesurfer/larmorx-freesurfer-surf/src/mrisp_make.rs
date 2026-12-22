@@ -660,13 +660,85 @@ fn blur_frame(t: &BlurTables, (uw, vw): (usize, usize), frame: &[u8], threads: u
 /// A frame of a map and the one after it, to be sampled at positions
 /// (`MRISPfunctionVal_radiusR`).
 pub struct Sampler<'a> {
-    cols: i32,
-    rows: i32,
+    grid: Grid,
     lo: &'a [u8],
     /// Frame `fno + 1`, when the map has it.
     hi: Option<&'a [u8]>,
+}
+
+/// The map's sizes and the arctangents a sample uses.
+struct Grid {
+    cols: i32,
+    rows: i32,
     use_atan2f: bool,
     libm: Libm,
+}
+
+/// A frame of a map and the one after it side by side in memory of their own, for many samples of
+/// both (relay 79 of track C; speed: a sample's four pixels then lie in two pieces of memory
+/// instead of four). The values are [`Sampler`]'s.
+pub struct PairSampler {
+    grid: Grid,
+    pairs: Vec<[f32; 2]>,
+    sphere: Sphere,
+}
+
+/// The sphere positions are projected onto ([`onto_sphere`]) with the inverses of its radius's
+/// powers.
+struct Sphere {
+    r: f64,
+    inv2: f64,
+    inv3: f64,
+    inv4: f64,
+    r6: f64,
+}
+
+impl Sphere {
+    fn new(r: f64) -> Sphere {
+        let r2 = r * r;
+        Sphere {
+            r,
+            inv2: 1.0 / r2,
+            inv3: 1.0 / (r2 * r),
+            inv4: 1.0 / (r2 * r2),
+            r6: r2 * r2 * r2,
+        }
+    }
+
+    /// [`onto_sphere`]'s values with one division for its thirteen (speed). FreeSurfer solves
+    /// `f d^2 + g d + h = 0` with `f = s / r^6`, `g = 2 s / r^4`, `h = s / r^2 - 1` (`s` the
+    /// squared length), so the discriminant is `4 s / r^6` and its root `2 sqrt(s) / r^3`: these
+    /// are computed directly, in `double`, with an error far below what the two roundings to
+    /// `float` that follow can see (the root's, then the coordinates'). Where a value lies so near
+    /// the middle between two `float`s that the error could matter, or the position is far from the
+    /// sphere, [`onto_sphere`] itself is used: the result is always its.
+    #[inline(always)]
+    fn onto(&self, p: [f32; 3]) -> (f64, [f32; 3]) {
+        let [x, y, z] = p;
+        let len = f64::from((x * x + y * y + z * z).sqrt());
+        if (len - self.r).abs() < f64::from(f32::EPSILON) {
+            return (len, p);
+        }
+        // `x` rounded to `float` when an error of `e` cannot change it
+        let round = |x: f64, e: f64| {
+            let (a, b) = ((x - e) as f32, (x + e) as f32);
+            (a, a == b)
+        };
+        let s = (f64::from(x * x) + f64::from(y * y)) + f64::from(z * z);
+        let q = s * self.inv2;
+        let root = 2.0 * s.sqrt() * self.inv3;
+        let (root, sure) = round(root, root * 1e-13);
+        let d = (f64::from(root) - 2.0 * s * self.inv4) * (0.5 * self.r6 / s) * self.inv2;
+        let to = |c: f32| {
+            let c = f64::from(c);
+            round(c + d * c, c.abs() * 1e-13)
+        };
+        let ((x, a), (y, b), (z, c)) = (to(x), to(y), to(z));
+        if q > 0.5 && q < 2.0 && sure && a && b && c {
+            return (self.r, [x, y, z]);
+        }
+        onto_sphere(self.r, p)
+    }
 }
 
 /// A sample whose angles are not numbers ([`no_angle`] tells it).
@@ -705,15 +777,75 @@ impl<'a> Sampler<'a> {
         };
         let image = mrisp.ip.image.as_ref().expect("need_frame");
         Ok(Sampler {
-            cols: mrisp.ip.cols,
-            rows: mrisp.ip.rows,
+            grid: Grid {
+                cols: mrisp.ip.cols,
+                rows: mrisp.ip.rows,
+                use_atan2f,
+                libm: Libm::quiet(g.mode()),
+            },
             lo: &image[lo],
             hi: hi.map(|r| &image[r]),
-            use_atan2f,
-            libm: Libm::quiet(g.mode()),
         })
     }
 
+    #[inline]
+    fn value(frame: &[u8], (o, w): &([usize; 4], [f32; 4])) -> f64 {
+        f64::from(
+            w[0] * px(frame, o[0])
+                + w[1] * px(frame, o[1])
+                + w[2] * px(frame, o[2])
+                + w[3] * px(frame, o[3]),
+        )
+    }
+
+    /// `MRISPfunctionVal_radiusR(mrisp, out, r, x, y, z, fno, true, alphas, ...)`: for each angle
+    /// of `alphas` the two frames' values in the direction of the position (on the sphere of radius
+    /// `r`) turned by minus the angle around z.
+    #[inline]
+    pub fn radius_r(
+        &self,
+        r: f32,
+        p: [f32; 3],
+        alphas: &[f32],
+        out: &mut [(f64, f64)],
+    ) -> Result<(), NoAngle> {
+        let c = self.grid.column(r, p)?;
+        let hi = self.hi.unwrap_or(self.lo);
+        for (o, &alpha) in out.iter_mut().zip(alphas) {
+            let cell = self.grid.cell(&c, alpha);
+            *o = (Self::value(self.lo, &cell), Self::value(hi, &cell));
+        }
+        Ok(())
+    }
+
+    /// `MRISPfunctionValTraceable`'s projection onto the sphere of radius `desired`
+    /// ([`onto_sphere`]), with the radius used.
+    #[inline]
+    fn projected(desired: f32, p: [f32; 3]) -> (f32, [f32; 3]) {
+        let (r, p) = onto_sphere(f64::from(desired), p);
+        (r as f32, p)
+    }
+
+    /// `MRISPfunctionVal(mrisp, desired_radius, x, y, z, fno)`: the frame's value in the
+    /// position's direction.
+    #[inline]
+    pub fn function_val(&self, desired: f32, p: [f32; 3]) -> Result<f64, NoAngle> {
+        let (r, p) = Self::projected(desired, p);
+        let c = self.grid.column(r, p)?;
+        Ok(Self::value(self.lo, &self.grid.cell(&c, 0.0)))
+    }
+
+    /// [`Self::function_val`] of the frame and of the next one at the same position.
+    #[inline]
+    pub fn function_vals(&self, desired: f32, p: [f32; 3]) -> Result<(f64, f64), NoAngle> {
+        let (r, p) = Self::projected(desired, p);
+        let mut out = [(0.0, 0.0)];
+        self.radius_r(r, p, &[0.0], &mut out)?;
+        Ok(out[0])
+    }
+}
+
+impl Grid {
     /// The part of a sample that does not depend on the rotation around z.
     #[inline]
     fn column(&self, r: f32, [x, y, z]: [f32; 3]) -> Result<Column, NoAngle> {
@@ -727,7 +859,7 @@ impl<'a> Sampler<'a> {
         if note || !uf.is_finite() || !theta.is_finite() {
             return Err(NoAngle);
         }
-        let (u0, u1) = (uf.floor() as i32, uf.ceil() as i32);
+        let (u0, u1) = around(uf);
         let du = uf - u0 as f32;
         let half = self.rows / 2;
         let fold = |u: i32| {
@@ -760,7 +892,7 @@ impl<'a> Sampler<'a> {
             theta = (f64::from(theta) - 2.0 * PI) as f32;
         }
         let vf = (f64::from(self.rows as f32 * theta) / (2.0 * PI)) as f32;
-        let (v0, v1) = (vf.floor() as i32, vf.ceil() as i32);
+        let (v0, v1) = around(vf);
         let dv = vf - v0 as f32;
         let row = |v: i32, off: i32| {
             let mut w = if v >= self.rows { v - self.rows } else { v };
@@ -786,62 +918,59 @@ impl<'a> Sampler<'a> {
             ],
         )
     }
+}
 
-    #[inline]
-    fn value(frame: &[u8], (o, w): &([usize; 4], [f32; 4])) -> f64 {
-        f64::from(
-            w[0] * px(frame, o[0])
-                + w[1] * px(frame, o[1])
-                + w[2] * px(frame, o[2])
-                + w[3] * px(frame, o[3]),
-        )
+impl PairSampler {
+    /// The two frames of a sampler copied, for positions on a sphere of radius `desired`; `None`
+    /// when it has one frame only.
+    pub fn of(s: Sampler, desired: f32) -> Option<PairSampler> {
+        let hi = s.hi?.as_chunks::<4>().0;
+        let lo = s.lo.as_chunks::<4>().0;
+        let pairs = lo
+            .iter()
+            .zip(hi)
+            .map(|(&a, &b)| [f32::from_le_bytes(a), f32::from_le_bytes(b)])
+            .collect();
+        Some(PairSampler {
+            grid: s.grid,
+            pairs,
+            sphere: Sphere::new(f64::from(desired)),
+        })
     }
 
-    /// `MRISPfunctionVal_radiusR(mrisp, out, r, x, y, z, fno, true, alphas, ...)`: for each angle
-    /// of `alphas` the two frames' values in the direction of the position (on the sphere of radius
-    /// `r`) turned by minus the angle around z.
     #[inline]
-    pub fn radius_r(
-        &self,
-        r: f32,
-        p: [f32; 3],
-        alphas: &[f32],
-        out: &mut [(f64, f64)],
-    ) -> Result<(), NoAngle> {
-        let c = self.column(r, p)?;
-        let hi = self.hi.unwrap_or(self.lo);
-        for (o, &alpha) in out.iter_mut().zip(alphas) {
-            let cell = self.cell(&c, alpha);
-            *o = (Self::value(self.lo, &cell), Self::value(hi, &cell));
-        }
-        Ok(())
+    fn cell(&self, p: [f32; 3]) -> Result<([usize; 4], [f32; 4]), NoAngle> {
+        let (r, p) = self.sphere.onto(p);
+        let c = self.grid.column(r as f32, p)?;
+        Ok(self.grid.cell(&c, 0.0))
     }
 
-    /// `MRISPfunctionValTraceable`'s projection onto the sphere of radius `desired`
-    /// ([`onto_sphere`]), with the radius used.
+    /// [`Sampler::function_val`].
     #[inline]
-    fn projected(desired: f32, p: [f32; 3]) -> (f32, [f32; 3]) {
-        let (r, p) = onto_sphere(f64::from(desired), p);
-        (r as f32, p)
+    pub fn function_val(&self, p: [f32; 3]) -> Result<f64, NoAngle> {
+        let (o, w) = self.cell(p)?;
+        let v = o.map(|o| self.pairs[o][0]);
+        Ok(f64::from(
+            w[0] * v[0] + w[1] * v[1] + w[2] * v[2] + w[3] * v[3],
+        ))
     }
 
-    /// `MRISPfunctionVal(mrisp, desired_radius, x, y, z, fno)`: the frame's value in the
-    /// position's direction.
+    /// [`Sampler::function_vals`].
     #[inline]
-    pub fn function_val(&self, desired: f32, p: [f32; 3]) -> Result<f64, NoAngle> {
-        let (r, p) = Self::projected(desired, p);
-        let c = self.column(r, p)?;
-        Ok(Self::value(self.lo, &self.cell(&c, 0.0)))
+    pub fn function_vals(&self, p: [f32; 3]) -> Result<(f64, f64), NoAngle> {
+        let (o, w) = self.cell(p)?;
+        let v = o.map(|o| self.pairs[o]);
+        let at =
+            |k: usize| f64::from(w[0] * v[0][k] + w[1] * v[1][k] + w[2] * v[2][k] + w[3] * v[3][k]);
+        Ok((at(0), at(1)))
     }
+}
 
-    /// [`Self::function_val`] of the frame and of the next one at the same position.
-    #[inline]
-    pub fn function_vals(&self, desired: f32, p: [f32; 3]) -> Result<(f64, f64), NoAngle> {
-        let (r, p) = Self::projected(desired, p);
-        let mut out = [(0.0, 0.0)];
-        self.radius_r(r, p, &[0.0], &mut out)?;
-        Ok(out[0])
-    }
+/// The whole numbers around a coordinate that is not below 0: `floor` and `ceil` as `int`s.
+#[inline(always)]
+pub(crate) fn around(f: f32) -> (i32, i32) {
+    let lo = f as i32;
+    (lo, lo + i32::from(f > lo as f32))
 }
 
 /// The projection of a sampled position onto the sphere of radius `desired` (through `double`),
@@ -910,5 +1039,51 @@ pub fn nonmax_suppress(
     match bad {
         Some(vno) => Err(no_angle(g, io, what, vno)),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The short way onto the sphere gives [`onto_sphere`]'s bits, near the sphere, far from it,
+    /// and at the origin.
+    #[test]
+    fn the_short_way_onto_the_sphere() {
+        let mut state = 88172645463325252u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let n = if cfg!(debug_assertions) {
+            40_000
+        } else {
+            2_000_000
+        };
+        for k in 0..n {
+            let r = [100.0, 1.0, 37.5, 99.99999][k % 4];
+            let mut u = || (next() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0;
+            let v = [u(), u(), u()];
+            let len = v.iter().map(|c| c * c).sum::<f64>().sqrt();
+            let off = match k % 5 {
+                0 => 1.0,
+                1 => 1.0 + 1e-6 * u(),
+                2 => 1.0 + 1e-3 * u(),
+                3 => 1.0 + 0.2 * u(),
+                _ => 3.0 * u(),
+            };
+            let p = v.map(|c| (c / len * r * off) as f32);
+            let s = Sphere::new(r);
+            let (a, b) = (s.onto(p), onto_sphere(r, p));
+            assert_eq!(a.0.to_bits(), b.0.to_bits(), "{p:?}");
+            assert_eq!(a.1.map(f32::to_bits), b.1.map(f32::to_bits), "{p:?} {r}");
+        }
+        let (a, b) = (
+            Sphere::new(100.0).onto([0.0; 3]),
+            onto_sphere(100.0, [0.0; 3]),
+        );
+        assert_eq!(a.1.map(f32::to_bits), b.1.map(f32::to_bits));
     }
 }

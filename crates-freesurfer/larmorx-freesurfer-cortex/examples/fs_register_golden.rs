@@ -24,19 +24,24 @@ fn main() {
                 println!("{k}={v}");
             }
         }
-        (Some(which @ ("cases" | "extra-cases")), 2) => {
-            let cases = if which == "cases" {
-                common::cases()
-            } else {
-                common::extra_cases()
+        (Some(which @ ("cases" | "extra-cases" | "write-cases")), 2) => {
+            let cases = match which {
+                "cases" => common::cases(),
+                "extra-cases" => common::extra_cases(),
+                _ => common::write_cases(),
             };
             for (k, c) in cases.iter().enumerate() {
-                println!("{k}\t{}\t{}", c.args.join(" "), c.outputs.join(" "));
+                println!(
+                    "{k}\t{}\t{}\t{}",
+                    c.args.join(" "),
+                    c.outputs.join(" "),
+                    c.env.join(" ")
+                );
             }
         }
         _ => {
             eprintln!(
-                "usage: fs_register_golden inputs <dir> | digest <file> | mask <out> <err> | env | cases | extra-cases"
+                "usage: fs_register_golden inputs <dir> | digest <file> | mask <out> <err> | env | cases | extra-cases | write-cases"
             );
             std::process::exit(2);
         }

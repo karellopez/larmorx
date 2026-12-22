@@ -19,16 +19,18 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use sha2::{Digest, Sha256};
 
-/// One case: the arguments and the files it writes.
+/// One case: the arguments, the files it writes and the environment's variables it adds.
 pub struct Case {
     pub args: Vec<String>,
     pub outputs: Vec<&'static str>,
+    pub env: Vec<&'static str>,
 }
 
 fn case(args: &str, outputs: &[&'static str]) -> Case {
     Case {
         args: args.split_whitespace().map(str::to_owned).collect(),
         outputs: outputs.to_vec(),
+        env: Vec::new(),
     }
 }
 
@@ -38,8 +40,11 @@ pub const ENV: [(&str, &str); 1] = [("OMP_NUM_THREADS", "1")];
 /// The golden cases, small enough for a debug build: the sulcal depth alone at one width (FS-1581:
 /// four in `reproduce`) with the rigid search, the first 16,384 averages and the removal of
 /// negative faces; the smoothed white surface's computed curvature with the medians and a jacobian
-/// file; the messages of a missing input and of an unknown option. (recon-all's own call is in the
-/// recorded heads' replay and in [`extra_cases`].)
+/// file; the messages of a missing input and of an unknown option; then the other registrations
+/// (relay 79): two fields of an atlas, one with a polar weight; an overlay (FreeSurfer ends with an
+/// error: FS-1763), registered by the default; a transform's rotation, a Laplacian and steps that
+/// turn no triangle over. (recon-all's own call is in the recorded heads' replay and in
+/// [`extra_cases`].)
 pub fn cases() -> Vec<Case> {
     vec![
         case(
@@ -52,6 +57,18 @@ pub fn cases() -> Vec<Case> {
         ),
         case("-curv lh.nosuch t.mgh lh.r2", &[]),
         case("-z lh.sphere t.mgh lh.r3", &[]),
+        case(
+            "-dist 0 -sigma 2 -a 4 -n 1 -min_degrees 8 -max_degrees 32 -nangles 4 -addframe 1 1 1 0 -addframe 14 2 0.5 0.5 lh.sphere t.mgh lh.r4",
+            &["lh.r4"],
+        ),
+        case(
+            "-sigma 2 -a 4 -n 1 -min_degrees 8 -max_degrees 16 -nangles 4 -overlay ov 3 p/surf/lh.sphere t3.mgh lh.r5",
+            &["lh.r5"],
+        ),
+        case(
+            "-nsurfaces 2 -sigma 0.5 -a 4 -n 2 -norot -topology -lap 0.5 -reg tk.lta lh.sphere t.mgh lh.r6",
+            &["lh.r6"],
+        ),
     ]
 }
 
@@ -115,6 +132,87 @@ pub fn extra_cases() -> Vec<Case> {
     ] {
         v.push(case(&format!("{t} {o} lh.sphere s2/lh.sphere lh.r0"), r));
     }
+    // relay 79: the other registrations and FreeSurfer's variables
+    let mut more = |args: &str, env: &[&'static str]| {
+        let mut c = case(args, r);
+        c.env = env.to_vec();
+        v.push(c);
+    };
+    let (t, p) = ("-a 4 -n 2", "p/surf/lh.sphere");
+    for o in [
+        "-vsmooth -topology",
+        "-topology",
+        "-lap 1",
+        "-reg tk.lta",
+        "-reg ras.lta",
+        "-reg flip.lta",
+        "-reg nosuch.lta",
+        "-addframe 1 1 1 0",
+        "-init -addframe 1 1 1 0",
+        "-addframe 1 1 1 0 -addframe 2 2 0.5 0",
+        "-addframe 1 1 1 0 -addframe 1 2 1 0",
+        "-addframe 40 1 1 0",
+        "-addframe 1 1 0 0",
+        "-overlay ov 3",
+        "-dist 0 -addframe 1 1 1 0",
+        "-dist 0 -addframe 0 0 1 0",
+        "-dist 0 -addframe 1 1 1 0 -addframe 14 2 0.5 0",
+        "-dist 0 -init -addframe 1 1 1 0",
+        "-dist 0 -addframe 1 1 0 1",
+        "-dist 0 -addframe 1 1 0.5 0.5",
+        "-dist 0 -sigma 2 -addframe 3 1 1 0 -addframe 1 2 1 0",
+        "-dist 0 -sigma 2 -norot -addframe 1 1 1 0 -addframe 5 0 -3 0",
+        "-dist 0 -sigma 2 -annot p/surf/aparc.annot -addframe 1 1 1 0",
+        "-dist 0 -sigma 2 -annot aparc.annot -addframe 1 1 1 0",
+    ] {
+        more(&format!("{t} {o} {p} t.mgh lh.r0"), &[]);
+    }
+    for (o, atlas) in [
+        ("-overlay ov 3", "t3.mgh"),
+        ("-overlay-dir other -overlay ov 3", "t3.mgh"),
+        ("-overlay nosuch 3", "t3.mgh"),
+        ("-init -overlay ov 3", "t3.mgh"),
+        ("-ocorr 0.5 -overlay ov 3 -distance od 2", "t6.mgh"),
+        ("-distance ov 3", "t3one.mgh"),
+        ("-1 -overlay ov 3", "p/surf/lh.sphere"),
+    ] {
+        more(&format!("-dist 0 -sigma 2 {t} {o} {p} {atlas} lh.r0"), &[]);
+    }
+    more(&format!("-dist 0 {t} -overlay ov 3 {p} t3.mgh lh.r0"), &[]);
+    for l in ["tk", "tkb", "same", "other"] {
+        more(&format!("{t} -reg {l}.lta g/lh.sphere t.mgh lh.r0"), &[]);
+    }
+    for o in ["-topology", "-lap 0.5 -sigma 1"] {
+        more(&format!("-a 16 -n 6 -norot {o} {p} t.mgh lh.r0"), &[]);
+    }
+    for a in ["-addframe 1 1", "-overlay x", "-reg", "-L x"] {
+        more(a, &[]);
+    }
+    let old = "FREESURFER_MRISrigidBodyAlignGlobal_useOld=1";
+    let wide = "-min_degrees 8 -max_degrees 32 -nangles 4";
+    more(&format!("{t} {wide} {p} t.mgh lh.r0"), &[old]);
+    more(
+        &format!("{t} {wide} {p} t.mgh lh.r0"),
+        &[old, "FREESURFER_MRISrigidBodyAlignGlobal_useNew=1"],
+    );
+    more(
+        &format!("{t} -sigma 2 -sigma 2.05 {p} t.mgh lh.r0"),
+        &["FREESUREFER_MRISPblur_old=1"],
+    );
+    for o in ["", "-dist 0 -addframe 1 1 1 0"] {
+        more(
+            &format!("{t} -sigma 1 {o} {p} t.mgh lh.r0"),
+            &["NO_SPHERE=1"],
+        );
+    }
+    more(
+        &format!("{t} -sigma 2 -lap 1 {p} t.mgh lh.r0"),
+        &["FREESURFER_logSSE=1"],
+    );
+    more(
+        &format!("{t} -sigma 2 {p} t.mgh lh.r0"),
+        &["MRIS_REGISTER_NEW_BEHAVIOR=1"],
+    );
     for a in [
         "",
         "--help",
@@ -140,6 +238,22 @@ pub fn extra_cases() -> Vec<Case> {
         v.push(case(a, r));
     }
     v
+}
+
+/// Cases with `-w` (the diagnostic files), compared by `prog.py --writes`, every file they leave
+/// among them: the outputs beside the surface.
+pub fn write_cases() -> Vec<Case> {
+    let t = "p/surf/lh.sphere t.mgh p/surf/lh.r0";
+    [
+        "-a 4 -n 2 -w 1".to_owned(),
+        "-a 4 -n 2 -w 0 -sigma 2".to_owned(),
+        "-a 4 -n 2 -w 1 -dist 0 -sigma 2 -addframe 1 1 1 0 -addframe 14 0 1 0".to_owned(),
+        "-a 256 -n 2 -w 2 -inflated -sigma 2".to_owned(),
+        "-a 4 -n 1 -w 1 -norot -topology -sigma 2".to_owned(),
+    ]
+    .iter()
+    .map(|o| case(&format!("{o} {t}"), &["p/surf/lh.r0"]))
+    .collect()
 }
 
 struct Lcg(u64);
@@ -285,12 +399,12 @@ fn annot_file(v: &[[f64; 3]]) -> Vec<u8> {
     b
 }
 
-/// The template: 32 columns (from pole to pole), 64 rows (around), nine frames of `float` (for
-/// each of three surfaces a mean, a variance and a count of 20) as an MGH volume: the means
+/// The template: 32 columns (from pole to pole), 64 rows (around), `d` frames of `float` (for
+/// each surface a mean, a variance and the count of `subjects`) as an MGH volume: the means
 /// bilinear between random values on a grid of 8 pixels, the variances from 0 (where the mean's
 /// grid value is low) to about 1.
-fn template_file(seed: u64) -> Vec<u8> {
-    let (w, h, d) = (32usize, 64usize, 9usize);
+fn template_file(seed: u64, d: usize, subjects: f64) -> Vec<u8> {
+    let (w, h) = (32usize, 64usize);
     let mut b = Vec::new();
     for n in [1i32, w as i32, h as i32, d as i32, 1, 3, 0] {
         b.extend_from_slice(&n.to_be_bytes());
@@ -317,7 +431,7 @@ fn template_file(seed: u64) -> Vec<u8> {
                 let val = match frame % 3 {
                     0 => 2.0 * val,
                     1 => (val + 0.75).max(0.0),
-                    _ => 20.0,
+                    _ => subjects,
                 };
                 b.extend_from_slice(&(val as f32).to_be_bytes());
             }
@@ -381,12 +495,93 @@ fn write_subject(dir: &Path, seed: u64) {
     write("lh.inflated.H", curv_file(&h, f.len()));
 }
 
+/// A volume geometry of an `.lta` or of a surface's tag: a coronal volume of 1 mm.
+fn geometry(name: &str, size: [i32; 3], c: [i32; 3]) -> String {
+    format!(
+        "valid = 1  # volume info valid\nfilename = {name}\nvolume = {} {} {}\nvoxelsize = 1.0 1.0 1.0\nxras   = -1.0 0.0 0.0\nyras   = 0.0 0.0 -1.0\nzras   = 0.0 1.0 0.0\ncras   = {}.0 {}.0 {}.0\n",
+        size[0], size[1], size[2], c[0], c[1], c[2]
+    )
+}
+
+/// A transform file: a turn (its sines and cosines 0.28, 0.96 and 0.6, 0.8) and a shift, `flip`
+/// for a mirror image, between two geometries.
+fn transform(kind: i32, flip: bool, src: &str, dst: &str) -> String {
+    let (c, s, c2, s2) = (0.96f64, 0.28f64, 0.8f64, -0.6f64);
+    let mut m = [
+        [c, -s, 0.0, 5.0],
+        [s * c2, c * c2, -s2, -3.0],
+        [s * s2, c * s2, c2, 2.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    if flip {
+        for row in &mut m[..3] {
+            row[0] = -row[0];
+        }
+    }
+    let rows: String = m
+        .iter()
+        .map(|r| r.iter().map(|x| format!("{x:.9} ")).collect::<String>() + "\n")
+        .collect();
+    format!(
+        "type      = {kind}\nnxforms   = 1\nmean      = 0.0000 0.0000 0.0000\nsigma     = 1.0000\n1 4 4\n{rows}src volume info\n{src}dst volume info\n{dst}subject golden\nfscale 0.150000\n"
+    )
+}
+
+/// The inputs of the several fields' and the transforms' cases: a subject in `p/surf` with
+/// overlays in `p/label` and `p/other`, transforms, a sphere with a volume geometry in `g`.
+fn write_more(dir: &Path) {
+    let make = |d: &str| std::fs::create_dir_all(dir.join(d)).expect("a folder");
+    let copy = |from: &str, to: &str| {
+        std::fs::copy(dir.join(from), dir.join(to)).expect("an input");
+    };
+    let text = |name: &str, t: String| std::fs::write(dir.join(name), t).expect("an input");
+    for d in ["p/surf", "p/label", "p/other", "g"] {
+        make(d);
+    }
+    for f in [
+        "sphere",
+        "start",
+        "smoothwm",
+        "inflated",
+        "sulc",
+        "inflated.H",
+    ] {
+        for d in ["p/surf", "g"] {
+            copy(&format!("lh.{f}"), &format!("{d}/lh.{f}"));
+        }
+    }
+    copy("lh.sulc", "p/label/lh.ov");
+    copy("lh.inflated.H", "p/label/lh.od");
+    copy("lh.inflated.H", "p/other/lh.ov");
+    let a = geometry("a.mgz", [256; 3], [0; 3]);
+    let b = geometry("b.mgz", [128, 200, 180], [3, -4, 5]);
+    let c = geometry("c.mgz", [256; 3], [9; 3]);
+    text("tk.lta", transform(14, false, &a, &b));
+    text("tkb.lta", transform(14, false, &b, &a));
+    text("ras.lta", transform(1, false, &a, &b));
+    text("flip.lta", transform(1, true, &a, &b));
+    text("same.lta", transform(14, false, &a, &a));
+    text("other.lta", transform(14, false, &b, &c));
+    let mut sphere = std::fs::read(dir.join("lh.sphere")).expect("an input");
+    sphere.extend_from_slice(&20i32.to_be_bytes()); // TAG_OLD_SURF_GEOM
+    sphere.extend_from_slice(a.as_bytes());
+    std::fs::write(dir.join("g/lh.sphere"), sphere).expect("an input");
+}
+
 /// Writes the inputs into `dir`.
 pub fn write_inputs(dir: &Path) {
     std::fs::create_dir_all(dir.join("s2")).expect("a folder");
     write_subject(dir, 1234);
     write_subject(&dir.join("s2"), 99);
-    std::fs::write(dir.join("t.mgh"), template_file(7)).expect("an input");
+    for (name, d, subjects) in [
+        ("t.mgh", 9, 20.0),
+        ("t3.mgh", 3, 20.0),
+        ("t6.mgh", 6, 20.0),
+        ("t3one.mgh", 3, 1.0),
+    ] {
+        std::fs::write(dir.join(name), template_file(7, d, subjects)).expect("an input");
+    }
+    write_more(dir);
     let v = icosahedron().0;
     std::fs::write(dir.join("aparc.annot"), annot_file(&v)).expect("an input");
     let kept: Vec<usize> = (0..v.len()).filter(|&k| v[k][2] > -0.7).collect();
@@ -488,7 +683,10 @@ pub fn run_case(dir: &Path, c: &Case, mode: UpstreamDefects, threads: Option<usi
     let settings = Settings {
         threads: threads.unwrap_or(1),
         mode,
-        env: Environment::from_pairs(ENV),
+        env: Environment::from_pairs(
+            ENV.into_iter()
+                .chain(c.env.iter().filter_map(|e| e.split_once('='))),
+        ),
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());

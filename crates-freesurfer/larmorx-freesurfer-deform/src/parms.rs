@@ -176,6 +176,8 @@ pub struct IntegrationParms {
     pub mesh: Option<Box<crate::trial::Mesh>>,
     /// An integration's numbering of the vertices for the gradient's averaging (as `mesh`).
     pub averager: Option<Box<crate::averages::Averager>>,
+    /// The two stay from one integration to the next (the rounds of an epoch).
+    pub keep_mesh: bool,
 }
 
 /// `mrisLogIntegrationParms(fp, mris, parms)` into `fp`: `tol=<%2.1e>, sigma=<%2.1f>,

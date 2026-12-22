@@ -522,7 +522,6 @@ impl Reg<'_> {
             };
             let was_searched = searched;
             let g = self.gradient(w, averages);
-            copy_par(&mut saved, &self.pos);
             let (mut dt, use_last) = if searched {
                 let dt = self.searched_step(&g, w, base, averages, s.noneg, known);
                 (dt, false)
@@ -532,6 +531,10 @@ impl Reg<'_> {
                 (mom_dt, have_last)
             };
             let pt = crate::prof::start();
+            // the positions before the step become the saved ones (FREE: their buffers swapped
+            // rather than copied; the step writes every position)
+            std::mem::swap(&mut saved, &mut self.pos);
+            self.pos.resize(n, [0.0; 3]);
             self.take_step(
                 &saved,
                 &g,
@@ -785,33 +788,30 @@ pub(crate) fn experiment(name: &str) -> bool {
 
 /// The node set grown by one node in every direction (26 neighbours).
 fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
+    // each node gathers its 3 x 3 x 3 neighbourhood inside the grid (the same set as the nodes
+    // scattering to theirs; FREE: slab by slab on threads)
     let [nx, ny, nz] = dims;
-    let mut out = set.to_vec();
-    for x in 0..nx {
-        for y in 0..ny {
-            for z in 0..nz {
-                if !set[(x * ny + y) * nz + z] {
-                    continue;
-                }
-                for dx in -1i64..=1 {
-                    for dy in -1i64..=1 {
-                        for dz in -1i64..=1 {
-                            let (a, b, c) = (x as i64 + dx, y as i64 + dy, z as i64 + dz);
-                            if a >= 0
-                                && b >= 0
-                                && c >= 0
-                                && a < nx as i64
-                                && b < ny as i64
-                                && c < nz as i64
-                            {
-                                out[(a as usize * ny + b as usize) * nz + c as usize] = true;
+    let mut out = vec![false; set.len()];
+    out.par_chunks_mut((ny * nz).max(1))
+        .enumerate()
+        .for_each(|(x, slab)| {
+            for y in 0..ny {
+                for z in 0..nz {
+                    let mut hit = false;
+                    'n: for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
+                        for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
+                            for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
+                                if set[(a * ny + b) * nz + c] {
+                                    hit = true;
+                                    break 'n;
+                                }
                             }
                         }
                     }
+                    slab[y * nz + z] = hit;
                 }
             }
-        }
-    }
+        });
     out
 }
 
@@ -1230,6 +1230,43 @@ mod tests {
     /// pushed through its neighbours: inside the grid, and next to its edge (where the mask
     /// dilated once more reaches nodes without parallelepipeds); no negative node is left, the
     /// lines' forms, and the SHA-256 of the positions and the lines (golden).
+    /// The gathering dilation gives the scattering one's set (relay 37).
+    #[test]
+    fn dilate_same_set() {
+        let dims = [7usize, 5, 6];
+        let n = dims[0] * dims[1] * dims[2];
+        let mut z = 99u64;
+        for _ in 0..50 {
+            let set: Vec<bool> = (0..n)
+                .map(|_| {
+                    z ^= z << 13;
+                    z ^= z >> 7;
+                    z ^= z << 17;
+                    z % 9 == 0
+                })
+                .collect();
+            let [nx, ny, nz] = dims;
+            let mut want = set.clone();
+            for x in 0..nx {
+                for y in 0..ny {
+                    for zz in 0..nz {
+                        if !set[(x * ny + y) * nz + zz] {
+                            continue;
+                        }
+                        for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
+                            for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
+                                for c in zz.saturating_sub(1)..=(zz + 1).min(nz - 1) {
+                                    want[(a * ny + b) * nz + c] = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert_eq!(super::dilate(&set, dims), want);
+        }
+    }
+
     #[test]
     fn unfolding_rounds() {
         let image = Image::new([16, 16, 16], [1.0; 3], vec![0.0; 4096]);

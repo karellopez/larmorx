@@ -283,6 +283,7 @@ class Harness:
         work = self.root / f"real-t{threads}"
         bad = total = fix_same = recorded = recorded_same = 0
         largest = (0.0, 0.0)
+        relative = 0.0
         runs = [p for p in sorted(self.runs.iterdir()) if (p / "record" / "steps").is_dir()]
         for n, run_dir in enumerate(runs):
             record = run_dir / "record"
@@ -317,8 +318,10 @@ class Harness:
                             continue
                         if not x.size:
                             continue
-                        diff = max(diff, float(np.nanmax(np.abs(x - y))))
-                        scale = max(scale, float(np.nanmax(np.abs(x))))
+                        d, top = (float(np.nanmax(np.abs(v))) for v in (x - y, x))
+                        diff, scale = max(diff, d), max(scale, top)
+                        if call.recorded and top:
+                            relative = max(relative, d / top)
                     how = f"within {diff:.2g} of values up to {scale:.2g}"
                     if call.recorded:
                         largest = max(largest, (diff, scale))
@@ -339,7 +342,7 @@ class Harness:
         if largest[0]:
             print(
                 f"the default's largest difference {largest[0]:.3g} (values up to {largest[1]:.3g}; "
-                "the recorded calls)"
+                f"at most {relative:.2g} of a file's largest; the recorded calls)"
             )
         ok = bad == 0 and recorded_same == recorded
         print("REAL-PASS" if ok else "REAL-FAIL")

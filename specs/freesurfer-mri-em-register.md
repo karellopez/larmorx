@@ -28,7 +28,7 @@ the options spec was corrected in relay 41 where the check of §6.5 showed an er
 | §1 Where it runs, §2 The command line, §3 The files | READY |
 | §4 The method | READY: §4.2 to §4.6 checked by a model written from this text (§6.5) |
 | §5 Standard output and the log | READY |
-| §6 The validation plan and FreeSurfer's measured spread | the tool and the spread READY; **the judging rule (§6.3) is PROPOSED: the orchestrator decides it; no candidate is judged before** |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the tool, the spread, **the judging rule (§6.3), decided 2026-12-22** (item 5's label limit waits for the last runs of §6.4) |
 | §7 The speed plan, §8 Defects, §9 Open items | READY |
 
 ## 1. Where it runs
@@ -699,7 +699,9 @@ For a transform `L'` against FreeSurfer's `L` **on the same input**:
   absolute difference in the brain); and, on two heads, `mri_ca_register` and `mri_ca_label` after it, the labels
   against those FreeSurfer's transform gives (`specs/freesurfer-mri-ca-register.md` §6.2's measures).
 
-### 6.3 The judging rule: PROPOSED (relay 41; the orchestrator decides it before any candidate exists)
+### 6.3 The judging rule: DECIDED (2026-12-22, the orchestrator, before any candidate existed)
+
+Proposed by relay 41 with §6.4's figures, decided as proposed on the same day; no part of it changes after a result.
 
 **A candidate runs once per head, call and input: six heads, both calls, seven inputs** (the recorded one and §6.4's
 `p1` to `p6`): 84 runs, at one thread count that the report names. Each is measured (§6.2) against **FreeSurfer's run
@@ -723,6 +725,9 @@ on the same input**. The trial is judged once, as a whole; every figure is shown
    most **16.0 cm³**; the brain call's normalised volume: average absolute difference at most **0.65** units.
    (FreeSurfer's 0.991, 9.4 and 0.54 with the margin of 2.) And on two heads the labels of the whole chain within a
    limit set from §6.4's four chains before any candidate exists.
+
+**A duty to report, not a part of the verdict**: when item 2's average mean displacement is above **0.67 mm** (half of
+FreeSurfer's own), the report says where the candidate's path parts from FreeSurfer's.
 
 **Why pooled** and not pair by pair as the trial's displacement limits: a pair's six runs are a mixture of "the same"
 and "another maximum", so its average and deviation from six runs say little, while the average over twelve pairs is
@@ -825,7 +830,8 @@ python -P $T cli --candidate '<the candidate program>'
 
 The candidate is given recon-all's arguments (§1) after its own, in a folder holding the call's inputs and an empty
 `transforms`. `trial` runs it on seven inputs per head and call (the recorded one and §6.4's six changed ones) and
-prints every measure beside FreeSurfer's spread; it gives no verdict while §6.3 is PROPOSED.
+prints every measure beside FreeSurfer's spread and, once every run exists, §6.3's verdict item by item (item 5's
+masks and volumes after `downstream` on the candidate's variants, its labels after `labels`).
 
 ### 6.7 The command line
 
@@ -884,7 +890,6 @@ The others of the options spec (its §8) belong to options recon-all does not us
 
 ## 9. Open items (after relay 41)
 
-- **The judging rule (§6.3) is PROPOSED**: the orchestrator decides it. No candidate exists.
 - The labels after FreeSurfer's four changed transforms (§6.4) are still running; their figures and item 5's limit for
   the labels come with the spec writer's next relay, before any candidate.
 - A better search as an option (D11): FreeSurfer's path misses higher maxima (§6.4: ds004173-sub-603309's skull call

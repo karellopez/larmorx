@@ -378,6 +378,13 @@ tangent planes and second fundamental form. The weights are the program's option
    `-asc` `.asc` added (the name cut as in §2, `n` 470 and 464); `\n\n`; `topology fixing took <minutes, %2.1f>
    minutes`; status 0.
 
+## 12. Coverage
+
+§1 to §6 describe every path the program can reach. The official program also holds an older way of correcting a patch
+(all of its loops cut one after the other in the program's own geometry) and of taking a list of faces out as a surface
+of its own; it never runs them, and they are not described. The extra output of `-V` and `-verbose` above the levels §1
+names was never compared with the official program (a diagnostic level is never given to it).
+
 ## 13. The defects (`larmorx_core::defects`)
 
 - **FS-1541** an option that takes a value, given last without it: the numeric ones (`-mri`, `-curv`, `-qcurv`,

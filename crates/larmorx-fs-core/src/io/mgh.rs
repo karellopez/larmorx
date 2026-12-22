@@ -210,7 +210,7 @@ impl Process {
         let mut m = b"mghRead(".to_vec();
         m.extend_from_slice(name);
         m.extend_from_slice(format!(", {frame}): {what}").as_bytes());
-        self.error_printf(codes::BAD_FILE, &m);
+        self.error_printf(codes::BAD_PARM, &m);
     }
 
     /// `n` bytes of a file read and dropped, or passed over in a plain file (§43); a negative

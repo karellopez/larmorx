@@ -37,6 +37,7 @@
 
 mod blocks;
 pub mod bruker;
+pub mod conformed;
 pub mod cstream;
 pub mod ctabbin;
 pub mod dicomid;
@@ -69,6 +70,7 @@ pub mod swapbuf;
 pub mod tags;
 mod tailgz;
 pub mod tsv;
+pub mod whole;
 pub mod xfmfile;
 pub mod znz;
 

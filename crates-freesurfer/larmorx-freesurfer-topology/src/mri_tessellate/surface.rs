@@ -424,6 +424,8 @@ pub fn write_binary_surface(
     let mut so = Vec::new();
     matrix_print(g, Some(&mut so), out, err, Some(&m), 5);
     let _ = out.write_all(&so);
+    // `MatrixPrint`'s `fflush(stdout)` comes after the matrix it printed
+    let _ = out.flush();
     let mut vv = Matrix::real(4, 1);
     let mut vw = Matrix::real(4, 1);
     for c in &t.vertices {

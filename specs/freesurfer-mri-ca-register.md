@@ -919,16 +919,42 @@ Momentum cleared; `r*` := the RMS at the current positions, `dt*` := 0. Then **r
    1.1), and a new round follows only while `dt*` equals `b` (within 1e-15), i.e. the best is the round's first
    candidate: `b := b / 100` (no round when `b` is then below 1e-15), scanning `b, 4b, ...` while `dt ≤ B` as above,
    `r*` and `dt*` carried over. (So after 1.1 no new round follows, and a best of 0 ends the rounds.)
-3. **The refinement** around `dt*` (also when it is 0): `0.8 dt*`, `0.6 dt*`, `1.2 dt*`, `1.4 dt*` in this order,
-   each applied, its RMS taken, undone, and kept (`r* := r`, `dt* :=` it) when `r < r*` and no node is negative or the
-   folding rule is 0 or below. Then the parabola `r = α dt² + 2β dt + γ` is fitted by least squares through five
-   pairs: `(dt*, r*)` as they stood before the refinement and the four tried (each with its RMS, kept or not).
-   FreeSurfer solves the 3 × 3 normal equations in single precision with the closed-form inverse
-   (`specs/freesurfer-maths.md` §8.8's inverse of 2 to 4 rows: no fit when its determinant is 0, as when `dt*` is 0). When `α` is finite and
-   `|α| ≥ FLT_EPSILON` (2⁻²³), `dt = −β / α` is tried and kept on the same condition.
+3. **The refinement** around `d = dt*` (also when it is 0): the sizes `d − 0.2 d`, `d − 0.4 d`, `d + 0.2 d`, `d + 0.4
+   d` in this order (each formed in double precision as written, 0.2 and 0.4 the nearest doubles: `0.8 d` and the like
+   can differ from them in the last bit; relay 38), each applied, its RMS taken, undone, and kept (`r* := r`, `dt* :=`
+   it) when `r < r*` and no node is negative or the folding rule is 0 or below. Then the parabola `r = α dt² + 2β dt +
+   γ` is fitted by least squares through five pairs `(t₁, r₁)` to `(t₅, r₅)`: `(d, r*)` as they stood before the
+   refinement, then the four sizes in the order tried, each with its RMS (kept or not).
+
+   **The fit's arithmetic** (MUST; relay 38, the clean room's item 236, from FreeSurfer's source and the replica's
+   step search, identical to FreeSurfer's function on the recorded heads' inputs). It decides the path: the vertex is
+   often extrapolated (the five sizes within `0.6 d` to `1.4 d`, the vertex beyond them), where the normal equations
+   are ill-conditioned in single precision and the order of the float operations moves the vertex by several percent
+   (the clean room measured 2.39 to 2.77 for one step's pairs under plausible formulations; with an exact parabola
+   whose vertex is 5, sampled at 1.2 to 2.8, FreeSurfer's fit gives 5.6211 and the pseudo-inverse's order 5.6314,
+   **observed**, `parabola.py --demo` below). Every number below is a **float** (single precision), every product and
+   sum rounded to float as `specs/freesurfer-maths.md` §8.1 states, the sums from 0 in the order given:
+   1. **The design and the values**: row `i` of `X` (5 × 3) is `(float)(tᵢ · tᵢ)`, `(float)(2 · tᵢ)`, 1, each product
+      formed in double and rounded once; `yᵢ = (float) rᵢ`.
+   2. `M = Xᵀ X` (3 × 3): `M(j, k)` = the sum over `i` = 1 to 5 of `X(i, j) · X(i, k)`.
+   3. `M⁻¹`: `specs/freesurfer-maths.md` §8.8's inverse of 3 rows (VNL's closed-form inverse in float). **No fit**
+      when its determinant is 0 (as when `d` is 0: five equal rows) or an element of the inverse is not finite.
+   4. `v = Xᵀ y` (3): `v(j)` = the sum over `i` = 1 to 5 of `X(i, j) · yᵢ`.
+   5. `p = M⁻¹ v` (3): `p(j)` = the sum over `k` = 1 to 3 of `M⁻¹(j, k) · v(k)`. **Not** `(M⁻¹ Xᵀ) y` (the
+      pseudo-inverse formed first, then its product with the values): that rounds differently.
+   6. `α = p(1)`, `β = p(2)` (widened to double exactly). When `α` is finite and `|α| ≥ FLT_EPSILON` (2⁻²³; a negative
+      `α` included: the vertex is then the parabola's highest point, tried all the same), the size `−β / α` (in
+      double) is tried and kept on the same condition as the four.
+
+   The basis `(t², t, 1)` with the vertex `−β′ / (2α′)` gives the same vertex (a doubling is exact in float, so every
+   intermediate is the one above times a power of 2). `validation/investigations/freesurfer-mri-ca-register-compare/
+   parabola.py` runs FreeSurfer's own float matrix functions (the maths probe's transpose, product and inverse) in
+   this order on any five pairs and prints `α`, `β` and the vertex, beside the pseudo-inverse's order: a clean room
+   checks its fit on its own pairs against it (`--dt d --rms r* r₂ r₃ r₄ r₅`).
 
 The step's size is `dt*` (0 when nothing lowered the RMS: the step then moves nothing, and its change `c` comes from
-the label energy of the new gradient alone, §4.8).
+the label energy of the new gradient, §4.8, and from the search's own last-bit drift: "A searched step that finds
+nothing" below).
 
 **The momentum steps** (the other half of "both" integration): their size is fixed at the switch from searched
 steps (§4.7's last paragraph): the searched step's `dt` as it ended (after any halving of §4.6 step 4), or `(√a + 1)
@@ -947,7 +973,8 @@ Re-checked against FreeSurfer's source (MUST; relay 30, the clean room's item 20
   `Δ_last` is cleared at the start of each descent, by the search (so a searched step moves `dt* · g`), at every
   switch, and by a fold retry; an undone step is always followed by the descent's end or a switch, which clears it.
   The unfolding's corrections are not part of `Δ_last` (only the step's own move is). FREE: FreeSurfer keeps `Δ` per
-  node in single precision and forms `dt · g + 0.9 · Δ_last` in single precision (`0.9` as the nearest float).
+  node in single precision and forms `dt · g + 0.9 · Δ_last` in single precision (`dt` rounded to float first, `0.9`
+  as the nearest float).
 - **The change** `c = 100 (rms_last − rms) / rms_last` is measured against the RMS just before the step: `rms_last`
   is the RMS as the previous step ended (with that step's label distances; after an undone step, the RMS recomputed
   at the restored positions), `rms` the RMS after this step with the label distances of this step's own gradient. The
@@ -1061,6 +1088,27 @@ second event without a good step in between ends the descent; **an undone step a
 with the end mark at 1, so the next event without a good step ends the descent** (the rule the clean room's relay 27
 used switched once more there, which lengthens its descents); a good step clears the end mark. The total of steps
 equals the gradients computed (629 on ds000005-sub-01's recorded run: its `Calls to gcamComputeGradient` line, §5).
+
+**A searched step that finds nothing** (relay 38, the clean room's item 237; from FreeSurfer's source; FREE as said at
+the end). FreeSurfer's search applies each trial to the node positions (double precision) and subtracts it again
+(single-precision moves, "Subtracting the move" above), so after the search a node can lie a unit in its last place
+away from where the search started; the step starts from where the search left the nodes (its saved positions, the
+ones an undo restores, are those). When the search finds nothing (`dt*` 0) the step moves nothing from there, and its
+RMS is the RMS at those positions: where no label term enters (registration 4, recon-all's `λ_L` 0) it differs from
+`rms_last` only by that drift, so `c` is 0 or a few last bits of either sign (`|c|` far below `FLT_EPSILON`). By the
+exact rule: `c ≤ 0`: undone, `e := 1`, an event with `G` false, `e := 2`: **the descent ends after one step**; `c >
+0`: not improving (`|c| < FLT_EPSILON`, item 1), not undone, a small step that reaches the allowance (`s` 1 of 1), an
+event with `G` false, `e := 1`, a **switch** to momentum steps of `(√a + 1) dt₀` (`dt*` being 0); the momentum step
+(its own gradient at the same positions; the scan found every size it tried worse) raises the RMS: undone (with its
+unfolding's lines if it left folds), `e := 1`, an event, `e := 2`: **the descent ends after two steps** (a descent of
+exactly two steps there means this momentum step was undone). Either way no node moves beyond the drift, the next
+`init RMS` prints the same value, and nothing that follows depends on which: only the step count (§5's empty lines,
+the `Calls to gcamComputeGradient` count, §6.7's counts) differs. **Observed** (the clean room's relay 36, 42
+FreeSurfer runs): registration 4's first descent of level 1 (averages 1, σ 2) takes two such steps in 21 of the 42
+runs (also at levels 5 and 4 a few times). In registrations 1 to 3 a null step's `c` comes mainly from the label
+term's energy (the label distances of the new gradient, §4.8). FREE: a clean room that evaluates its trials without
+moving the nodes (or moves them back exactly) has `c` = 0 there and always ends after one step; one that adds and
+subtracts as FreeSurfer does gets FreeSurfer's mix; the trial does not judge step counts (§6.7).
 
 **Re-checked against FreeSurfer's source** (MUST; relay 31, the clean room's item 207):
 
@@ -1857,6 +1905,34 @@ the user's decision of the same evening) (MUST: this rule, exactly):
     head), and the per-side figures are printed for the clean room to find its cause. The whole-trial rule does not
     judge the sides (no part of it looks at them; the line by side is printed for information).
 
+    **A recorded limitation: `mri_ca_label`'s cerebral fits on ds000228-sub-pixar008** (relay 38, the clean room's
+    item 238; the orchestrator's decision of 2026-12-22: **the rule stays as written**, no rule is changed after a
+    result). The labels items 4 and 10 judge are `mri_ca_label`'s on each run's morph; with `-align` it fits each
+    structure's intensity scale and prints the fits (`<Name> (<label>): linear fit = <scale> x + <offset> ...`, two
+    passes). A cerebral fit takes one of a few values two hundredths apart, and one changed fit moves the boundary of
+    the white matter and the cortex over a whole hemisphere: on ds000228-sub-pixar008 a left cortex fit of 1.12 in
+    place of 1.10 adds about 2,000 mm³ to the left white matter (in about 800 small pieces, the clean room's item
+    235), where FreeSurfer's six differences give that structure a limit of about 300 mm³ (item 10). **(Observed**,
+    relay 38, the four cerebral labels' fit lines (2, 3, 41, 42; both passes) of every run's `label.log`, each against
+    FreeSurfer's run on the recorded inputs**)**: FreeSurfer's runs with recon-all's settings change such a fit on
+    ds000005-sub-01 in 0 of 9 (`p1` to `p6`, `aff1`, `aff2`, and `t8` where it was run), **ds000228-sub-pixar008 0 of
+    9** (its run without the length limit, §6.8, neither), ds002422-sub-02 3 of 8, ds004173-sub-603309 7 of 8,
+    ds005003-sub-RS001 6 of 8, ds005454-sub-16 7 of 8; the clean room's runs on ds000228-sub-pixar008 change one in 2
+    of 7 (`r36`, the build that passed the trial; `p4` the left cortex 1.12 then 0.99, `p6` the right cortex 1.13 then
+    0.99), 4 of 7 (`r35b`), 1 of 7 (`r33b`), 2 of 4 (`r32e`), 2 of 4 (`r31a`), and the replica with FS-1482's
+    correction switched on (§8, a small systematic change of the renormalisation's scales, measured by track A) in 5
+    of 7. So **FreeSurfer's own rate of such a change on this head is unknown**: none in its ten runs bounds it below
+    about 26 % (95 %: `1 − 0.05^(1/10)` = 0.259). `r36`'s 2 of 7 against FreeSurfer's 0 of 10 is what chance gives
+    with 0.15 (one-sided, the counts' exact conditional probability); the clean room's builds together, 11 of 29, with
+    0.02, and the replica's corrected variant alone, 5 of 7, with 0.003: the fits on this head turn over under small
+    systematic changes of the morph more readily than under FreeSurfer's own perturbations, and whether a candidate's
+    flips there are FreeSurfer's chance or a small difference of its morph, invisible in the morphs' node means (the
+    clean room's item 235: no systematic difference found on any head), ten runs cannot tell. The cerebral white
+    matter and cortex volume checks on this head (2, 3, 41, 42) therefore count such a flip as a miss; the whole-trial
+    rule absorbs it as it absorbs any miss (at most 11 per head, none on four or more heads), and the figure stays
+    printed. Settling it would need many more FreeSurfer runs on this head (about 30 in all without a change would
+    bound the rate below 10 %); none is planned.
+
 `compare.py trial` (§6.5) applies this rule; `trial --freesurfer` is its self-check on FreeSurfer's own runs (§6.4:
 what it compares and why it must pass). **What the rule means for a candidate exactly as good as FreeSurfer**: one
 whose seven runs, each against FreeSurfer's run on the same inputs, scatter as FreeSurfer's six perturbed runs do
@@ -2391,7 +2467,7 @@ and 181.9 s (10.0 times). FreeSurfer gains 2.1 times from one to four threads an
 | FS-1484 | `-scale_smoothness 0`: after each pass but the last, the distance weight is divided by 16 (twice by 4) while the smoothness and elastic weights are divided by 4, and at the registration's end the distance weight is not restored with the others, so each later registration starts from the reduced weight (§4.11; only with `-DIST`, whose weight is otherwise 0) | rule D: kept in both modes until measured | the same |
 | FS-1486 | a 16-bit unsigned input is never blurred: the Gaussian convolution into the input's own type refuses the type in each of its three passes (three C-style errors `MRIconvolve1d: unsupported dst pixel format 10` on standard error per blur) and leaves the input as it was: §4.5 step 3's blurs give the unblurred input and `-B` does nothing (§4.11) | blurred as the other integer inputs are: each pass rounded to the nearest integer and stored as an unsigned 16-bit value, without the messages (rule A) | FreeSurfer's: the input unblurred, the three lines per blur |
 
-## 9. Open items (after relay 37 of the spec writer)
+## 9. Open items (after relay 38 of the spec writer)
 
 - Relay 31 corrected an error of this spec (`-MAX_GRAD` was "no effect"; it is §4.7 step 5's length limit), relay 32
   another (the barrier's original volumes were said to be recomputed at each reset; they never are, §4.4, §4.5 step
@@ -2445,3 +2521,10 @@ and 181.9 s (10.0 times). FreeSurfer gains 2.1 times from one to four threads an
   10.4 % of the left checks, 5.1 % of the right: a left-sided difference of the candidate, allowed by the whole-trial
   rule, whose cause is the clean room's to find (item 11, "left and right").
 - Each step's own numbers (its `dt`, RMS and change) are not observable from FreeSurfer's normal output: its per-step report and log file need its diagnostic settings (`-W`, `-write_grad`), which black-box runs here never set (the licence rule). §6.7's step counts per descent are the observable instead.
+- Relay 38 (the clean room's items 236 to 238): §4.7 item 3 states the parabola's float arithmetic as MUST
+  (`M⁻¹ (Xᵀ y)`, not the pseudo-inverse's `(M⁻¹ Xᵀ) y`; the rows `(float)(t²)`, `(float)(2t)`, 1; the four sizes
+  `d ∓ 0.2 d`, `d ∓ 0.4 d` in double) with `parabola.py`, FreeSurfer's own matrix functions in that order; §4.7 "A
+  searched step that finds nothing" states why FreeSurfer's null steps in registration 4 end their descent after one
+  or two steps (the search's last-bit drift; nothing moves either way; FREE); §6.3 item 11 records `mri_ca_label`'s
+  cerebral fits on ds000228-sub-pixar008 as a limitation (FreeSurfer's rate of changing them there is unknown: none in
+  ten runs); the whole-trial rule is unchanged.

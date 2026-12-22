@@ -12,15 +12,19 @@
 
 pub mod correct;
 pub mod corrected;
+pub mod divide;
 pub mod dvs;
 pub mod fitness;
 pub mod greatarc;
+pub mod greedy;
 pub mod optimal;
 pub mod patch;
+pub mod random;
 pub mod retess;
 pub mod search;
 pub mod segment;
 pub mod segmentation;
+pub mod somevertices;
 pub mod stats;
 pub mod tessellate;
 pub mod topofit;

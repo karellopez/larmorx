@@ -562,6 +562,8 @@ fn print_matrix(g: &mut Globals, r: &mut Run, m: &Matrix) {
     let mut none: Vec<u8> = Vec::new();
     matrix_print(g, Some(&mut sink), &mut none, r.err, Some(m), 5);
     let _ = r.out.write_all(&sink);
+    // `MatrixPrint` ends with `fflush(stdout)`: a crash after it keeps the matrix
+    let _ = r.out.flush();
 }
 
 /// The volume mapping: the source-to-target matrix (`--xfm`'s first transform; `--reg`'s

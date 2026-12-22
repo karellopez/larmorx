@@ -596,7 +596,8 @@ in `*pval`; when a sampler fails before setting it, `*pval` keeps the caller's v
   the NaN with all bits set, `ffffffffffffffff`, at such points in all four runs, the stack zeroed or
   filled before the call included: bytes the probe's own earlier work leaves on the stack, not a
   value FreeSurfer defines; §69.3 lets those lines differ in both modes.) Types as the trilinear; another gives `MRIcubicSampleVolume:
-  unsupported type <t>` at the first point (`*pval` unchanged).
+  unsupported type <t>` at the first point (`*pval` unchanged), or `MRIcubicSampleVolumeFrame: unsupported type
+  <t>` from the function of a frame (item 376).
 - **Windowed sinc** (`MRIsincSampleVolume(mri, x, y, z, hw)`, `SAMPLE_SINC` with `hw` 5;
   `MRIsincSampleVolumeFrame`): no whole-coordinate shortcut; unambiguously outside gives
   `outside_val`; coordinates clamped as the trilinear's. On each axis the voxels `j` from `max(ceil(c)

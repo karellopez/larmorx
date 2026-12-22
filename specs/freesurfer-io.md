@@ -578,8 +578,9 @@ written as a tag with a length (**(observed)**: 0, 5).
   `reproduce` the low bits. FS-178: FreeSurfer needs memory for the whole length before reading, so a length beyond
   the machine's memory ends it even when the file holds a few bytes. Both modes read what the file holds without
   holding the whole length (a note where the length was larger than what the file held). A negative length ends the
-  program in either mode; with `reproduce` so does one of 2^47 bytes and more, which no machine grants (relay 42: the
-  same status 254 and message with 4 and 64 GiB **(observed)**, by the clean room, on `mri_info` of a damaged volume).
+  program in either mode, and so does one of 2^40 bytes and more, which the system refuses on every machine (item 368:
+  the same status 254 and message with 4 and 64 GiB **(observed)**, by the volume programs' clean room, on `mri_info` of
+  damaged volumes), with FS-177's number.
 - **`TAGread(fp, buf, len)`**: `len` bytes into the caller's buffer (a negative length, as C's
   unsigned size, or one of 2^47 bytes and more, leaves the stream's error flag set and `errno` 14, `EFAULT`: the system refuses the read,
   and only the bytes the stream's own buffer held reach the caller; a length between the file's rest and 2^47 gives what
@@ -953,7 +954,7 @@ in either mode, 3,329 lines identical and 32 different only on memory lines (`it
 | FS-49, FS-167 | a number cut by the end of the file (§17.1) | 0 for the missing bytes | §17.1's bytes, else 0 | compared where the notice says `as in FreeSurfer`, else allowed |
 | FS-176 | 64-bit lengths written (§11, §4) | exact | rounded to 53 bits | compared |
 | FS-177 | a skip's message (§11) | the length | its low 32 bits | compared |
-| FS-178 | a skip or the frames' rest longer than the machine's memory (§11, §17) | what the file holds | the same | allowed in both modes |
+| FS-178 | a skip or the frames' rest longer than the machine's memory (§11, §17) | what the file holds; from 2^40 bytes the end, status 254 | the same | allowed in both modes |
 | FS-179 | a matrix text's first word too long (§12) | read whole | the same | crash lines; compared where FreeSurfer finishes |
 | FS-180 | a matrix text without NUL (§12) | ended at the bytes read | the same | allowed in both modes |
 | FS-181 | a matrix smaller than 4 x 4 written (§12, §16) | 0 outside it | the same | allowed in both modes (memory or crash) |
@@ -2032,7 +2033,8 @@ frames the volume is returned. With frames:
   uchar, short, unsigned short, int, long and float (other types' voxels stay 0), then the check
   of the whole first volume.
 
-The check (`nan_inf_check`; its message has no newline of its own, item 348): a float volume with an infinite or NaN voxel (the first found with x
+The check (`nan_inf_check`; its message has no newline of its own, item 348; `ERROR_BADPARM`, `errno` set to 0 before
+it): a float volume with an infinite or NaN voxel (the first found with x
 the outermost loop, then y, z, and the frame innermost) gives `nan_inf_check(): Inf at voxel
 <x>, <y>, <z>, <f>` or `NaN at voxel ...` (an error) and no volume.
 
@@ -2056,7 +2058,9 @@ The file: `.mgz` and `.mgh.gz` are gzip-compressed (the name's last extension `m
 or `mgh.gz` anywhere in it), `.mgh` plain; any other name: `mghRead(<name>, <frame>): could not
 open file.` + newline + `Filename extension must be .mgh, .mgh.gz or .mgz` (with `errno`'s text
 first when it is set); a file that does not open: `mghRead(<name>, <frame>): could not open file`, `errno` set to 0
-before it (so no `errno` line, and 0 after it).
+before it (so no `errno` line, and 0 after it). Every error of this reader before the voxels has the code
+`ERROR_BADPARM` (-4), but `error loading transform from <name>` `ERROR_BADFILE` (-5) (**(observed)**, item 365: `Gerror`
+after `MRIread`).
 All numbers are big-endian. The header: the version (`mghRead(<name>, <frame>): read error` when
 its four bytes are not all there), width, height, depth, frames, type and degrees of freedom
 (`int`s), the RAS flag (`short`), and when the flag is above 0 fifteen floats (the voxel sizes x, y,
@@ -6821,8 +6825,11 @@ compressed data, the crash past 109 inputs and the defaults: the fs.gca unit tes
 frame.
 
 1. **The name.** A name holding a `*` is replaced by the first path the C library's `glob` finds for it (sorted in
-   byte order; no match, or a name without `*`: the name as given). A name that matches leaves `errno` 0 (item 3's warning
-   after it has no line of `errno`: observed by the volume programs' clean room, relay 41). Only a `*` makes a name a
+   byte order; no match, or a name without `*`: the name as given). A name that matches leaves `errno` 0 when the `*`
+   is in its last part, or when every folder the pattern goes through has the name asked for; `w/*/a.mgh` leaves 2
+   (`ENOENT`) when one of the folders has no `a.mgh`, wherever it stands in the order, or when one of the matches of
+   `w/*` is a link to nothing; a plain file among them changes nothing (**(observed)**, item 366, 21 patterns). Item
+   3's warning shows that `errno`; the errors of item 2 set it to 0 first. Only a `*` makes a name a
    pattern: `w/?.mgh` is a file's name, while in `w/?a*` the `?`, a set `[...]` and a backslash are glob's. The
    pattern is the whole name, its `#` and `@` suffixes included, so `w/*#0` finds only a file so named. The matches
    may be folders or links to nothing (**(observed)**). A name, or a match, of 1,024 bytes or more: FS-249 (used
@@ -6850,7 +6857,8 @@ frame.
    replaced); its error text ends with a newline of its own (`...` + `\n`), its code is `ERROR_BADPARM`. Nothing else
    changes; no status. On a volume of another program: the volume itself is changed, or, when a new one is asked for,
    a copy of it (`specs/freesurfer-mri.md` §13; of a complex volume with its FS-161), the given one left as it was
-   (the message then names the given volume).
+   (the message then names the given volume). The copy is what is looked at and counted: the voxels that FS-161 leaves
+   out of a copy under `reproduce` are not counted (item 367).
 4. **Threads (FS-841).** FreeSurfer walks x on its OpenMP threads (one per core unless `OMP_NUM_THREADS` says
    otherwise): the count and the voxels' new values do not depend on them; the voxel the line names, and how many
    such lines are printed (each thread may print one before the others see the first), do when the non-finite voxels

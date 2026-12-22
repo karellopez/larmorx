@@ -4145,6 +4145,20 @@ defects! {
         "mri_surf2volseg --label-wm followed by --no-hypo-as-wm makes the white matter hypointensities unknown (0) instead of leaving them; larmorx leaves them by default (reproduce: made unknown)";
     FS_1954 = "FS-1954", "FreeSurfer", true,
         "mri_surf2volseg --debug prints memory contents as the new angle of a voxel of the right hemisphere when no vertex has it on its right side, and as the hemisphere, surface and distance of a voxel that needs no search; larmorx prints nan and the last search's values (0 at first)";
+    FS_1955 = "FS-1955", "FreeSurfer", true,
+        "mri_cor2label --surf-path goes on by as many arguments as the option before it took: right only after an option of one value; after --stat its surface is an unknown option, after --m or --surf the next argument is lost, as the first option it is read for ever; larmorx goes on after its value by default (reproduce: as FreeSurfer; the endless case ends with status 1)";
+    FS_1956 = "FS-1956", "FreeSurfer", true,
+        "mri_cor2label --surf without its hemisphere at the end of the arguments looks for a surface without a name, and --surf-path without its value crashes (signal 11); larmorx ends with the option's message and status 255 by default (reproduce: FreeSurfer's end)";
+    FS_1957 = "FS-1957", "FreeSurfer", true,
+        "mri_cor2label --ring and --m without a surface are ignored, where --dilate, --erode and --remove-holes-islands are refused; larmorx refuses them too, status 1, by default (reproduce: ignored)";
+    FS_1958 = "FS-1958", "FreeSurfer", true,
+        "mri_cor2label crashes (signal 11) when its input cannot be read, after the reader's message; larmorx ends with status 1 by default (reproduce: status 139)";
+    FS_1959 = "FS-1959", "FreeSurfer", true,
+        "mri_cor2label --opt with a step that is not above 0 never ends, and with a map smaller than the input reads outside its memory; larmorx ends with a message and status 1 (the step in both modes; reproduce: 0 outside the map)";
+    FS_1960 = "FS-1960", "FreeSurfer", true,
+        "mri_cor2label ends with status 0 when its label or its binary overlay (--m) cannot be written, after the writer's messages; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
+    FS_1961 = "FS-1961", "FreeSurfer", true,
+        "mri_cor2label with a surface's name of 2,000 bytes or more aborts (a checked buffer); larmorx keeps the whole name by default (reproduce: the abort)";
 }
 
 /// The register entry with ID `id`.

@@ -159,8 +159,14 @@ impl VertexGrid {
                 break;
             }
             let along = |k: usize| (c[k] - r).max(0)..=(c[k] + r).min(self.dims[k] - 1);
+            // (the same bound along one axis)
+            let off = |n: i64| ((n.abs() - 1) as f64 * self.cell - ROUNDING).max(0.0);
             for x in along(0) {
                 for y in along(1) {
+                    let (dx, dy) = (off(x - c[0]), off(y - c[1]));
+                    if dx * dx + dy * dy > best.distance * best.distance {
+                        continue;
+                    }
                     let wall = (x - c[0]).abs() == r || (y - c[1]).abs() == r;
                     let mut row = |z: i64| {
                         let i = self.index([x, y, z]);
@@ -183,6 +189,18 @@ impl VertexGrid {
         }
     }
 
+    /// The distance of a point to the box of the vertices, at least (0 inside it).
+    fn beyond(&self, p: [f64; 3]) -> f64 {
+        let square: f64 = (0..3)
+            .map(|k| {
+                let high = self.low[k] + self.dims[k] as f64 * self.cell;
+                let d = (self.low[k] - p[k]).max(p[k] - high).max(0.0);
+                d * d
+            })
+            .sum();
+        (square.sqrt() - ROUNDING).max(0.0)
+    }
+
     /// `MHTfindClosestVertexNoXYZ(table, mris, x, y, z, &min_dist)` for a table of the same
     /// surface's current positions made with the resolution `res`, whose vertices were ripped after
     /// or before (`at`: its positions): `(vertex, distance)`, `(-1, 1000)` when none lies within
@@ -202,6 +220,9 @@ impl VertexGrid {
         // (far inside the table's 2,000 buckets along each axis)
         let inside = |x: f64| x.abs() < 900.0 * res;
         if self.finite && inside(self.reach) && probe.iter().all(|&x| inside(x)) {
+            if self.places.is_empty() || self.beyond(probe) > res + margin {
+                return Ok((-1, 1000.0));
+            }
             // the search's own square, the least one kept
             let mut square = f64::INFINITY;
             let mut best = Best {

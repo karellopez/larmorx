@@ -60,6 +60,8 @@ pub struct Worker {
     pub err: Vec<u8>,
     pub text: String,
     pub ndotcheck: i32,
+    /// The first column with a voxel whose vertex's annotation is looked up without a colour table.
+    pub untabled: i32,
     hemi: i32,
     surftype: i32,
     dmin: f64,
@@ -72,6 +74,7 @@ impl Worker {
             err: Vec::new(),
             text: String::new(),
             ndotcheck: 0,
+            untabled: i32::MAX,
             hemi: 0,
             surftype: 0,
             dmin: 0.0,
@@ -345,6 +348,9 @@ impl Scene<'_> {
             return Ok(0);
         };
         keep(w, &found);
+        if surface.mris.ct.is_none() {
+            w.untabled = w.untabled.min(crs[0]);
+        }
         let mut id = surface.ids[vno];
         let annot = surface.mris.vertex(vno).annotation;
         if o.debug {

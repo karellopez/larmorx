@@ -66,12 +66,28 @@ def calls(record: Path, n: int, atlases: bool | None = None) -> list[Call]:
     return out
 
 
+SURFACES = [w for h in ("lh", "rh") for w in (f"--{h}-white", f"{h}.white", f"--{h}-pial", f"{h}.pial",
+                                              f"--{h}-cortex-mask", f"{h}.cortex.label")]  # fmt: skip
+
 SPEC = Spec(
     program=PROGRAM,
     calls=calls,
     time_calls=lambda record: calls(record, 1, True),
     time_runs=["ds005454-sub-16-classic"],
-    extra=[],
+    extra=[
+        ("missing-segmentation", ["--o", "o.mgh", "--ctab", "t.txt", "--i", "missing.mgh",
+                                  "--fix-presurf-with-ribbon", "ribbon.mgh", *SURFACES]),
+        ("missing-segmentation-with-src", ["--o", "o.mgh", "--ctab", "t.txt", "--i", "missing.mgh",
+                                           "--src", "float.mgh", "--fix-presurf-with-ribbon",
+                                           "ribbon.mgh", *SURFACES]),
+        ("missing-ribbon", ["--o", "o.mgh", "--ctab", "t.txt", "--i", "aseg.mgh",
+                            "--fix-presurf-with-ribbon", "missing.mgh", *SURFACES]),
+        ("missing-src", ["--src", "missing.mgh"]),
+        ("hashres-0", ["--o", "o.mgh", "--ctab", "t.txt", "--i", "aseg.mgh", "--hashres", "0",
+                       "--fix-presurf-with-ribbon", "ribbon.mgh", *SURFACES]),
+        ("hashres-negative", ["--o", "o.mgh", "--ctab", "t.txt", "--i", "aseg.mgh", "--hashres",
+                              "-4", "--fix-presurf-with-ribbon", "ribbon.mgh", *SURFACES]),
+    ],
     digest=lambda p: hashlib.sha256(contents(p)).hexdigest(),
     values=voxels,
 )

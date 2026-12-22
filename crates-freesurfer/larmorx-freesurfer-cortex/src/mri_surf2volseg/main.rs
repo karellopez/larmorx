@@ -28,7 +28,7 @@ use larmorx_freesurfer_io::annotation::{AnnotationTables, annotation_to_index};
 use larmorx_freesurfer_io::colortab::{ctab_find_annotation, ctab_read_default};
 use larmorx_freesurfer_io::label::label_read;
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
-use larmorx_freesurfer_mri::mri::{MRI_INT, Mri, mri_alloc, mri_copy_header};
+use larmorx_freesurfer_mri::mri::{MRI_INT, MRI_UCHAR, Mri, mri_alloc, mri_copy_header};
 use larmorx_freesurfer_mri::tkreg::xfm_crs2xyz_tkreg;
 use larmorx_freesurfer_mri::voxel::{FrameReader, mri_set_vox_val};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
@@ -96,7 +96,7 @@ fn whole(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal> {
         vox2ras: loaded.vox2ras,
     };
     if let Some(at) = o.test {
-        return test(g, r, &scene, &loaded, at);
+        return test(g, r, &scene, &mut loaded, at);
     }
     relabel_volume(g, r, &scene, &mut loaded)?;
     let status = mri_write(
@@ -137,6 +137,17 @@ struct Loaded {
     given: bool,
     vox2ras: [[f32; 4]; 4],
     hemis: [Option<[Surface; 2]>; 2],
+    /// [`Simple::said`].
+    said: (Vec<u8>, Vec<u8>),
+}
+
+impl Loaded {
+    /// What reading FreeSurfer's own table of annotations says, once.
+    fn tell(&mut self, r: &mut Run) {
+        let (out, err) = std::mem::take(&mut self.said);
+        let _ = r.out.write_all(&out);
+        let _ = r.err.write_all(&err);
+    }
 }
 
 /// `LoadData()`.
@@ -159,6 +170,8 @@ fn load(
                 format!("{NAME}: the segmentation {} cannot be read", o.input),
             );
             if g.notices.reproduce() {
+                // (the reader's message, through `std::cerr`, wrote the standard output out)
+                let _ = r.out.flush();
                 return Err(r.crash());
             }
         }
@@ -204,9 +217,10 @@ fn load(
         }
     }
     let mut hemis = [None, None];
+    let mut simple = Simple::default();
     for (h, side) in o.sides.iter().enumerate() {
         if side.wanted {
-            hemis[h] = Some(load_side(g, r, o, side, ["lh", "rh"][h])?);
+            hemis[h] = Some(load_side(g, r, o, side, ["lh", "rh"][h], &mut simple)?);
         }
     }
     let _ = writeln!(r.out, "Done loading");
@@ -218,6 +232,7 @@ fn load(
         given,
         vox2ras,
         hemis,
+        said: simple.said,
     })
 }
 
@@ -231,6 +246,14 @@ fn unfit(g: &mut Globals, r: &mut Run, text: &str) -> Result<(), Fatal> {
     Err(fail(r, &format!("ERROR: {text}")))
 }
 
+/// FreeSurfer's own table of annotations (`annotation_to_index`), for an annotation file without a
+/// colour table, and what reading it says: FreeSurfer reads it at the first voxel that needs it.
+#[derive(Default)]
+struct Simple {
+    table: AnnotationTables,
+    said: (Vec<u8>, Vec<u8>),
+}
+
 /// A hemisphere's white and pial surfaces: read, their tables of vertices made, the vertices of
 /// the cortex's label marked and the others left out (`RipUnknown`), the annotation read.
 fn load_side(
@@ -239,6 +262,7 @@ fn load_side(
     o: &Options,
     side: &Side,
     hemi: &str,
+    simple: &mut Simple,
 ) -> Result<[Surface; 2], Fatal> {
     let dir = r.dir;
     let mut sg = SurfGlobals::default();
@@ -305,14 +329,21 @@ fn load_side(
         }
     }
     let mut made = Vec::with_capacity(2);
-    let mut annotations = AnnotationTables::default();
     for (mris, table) in surfaces.into_iter().zip(tables) {
         let ids = if o.fix_presurf {
             Vec::new()
         } else {
             places(&mris, |annot| match &mris.ct {
                 Some(ct) => ctab_find_annotation(ct, annot),
-                None => annotation_to_index(g, r.env, r.out, r.err, dir, &mut annotations, annot),
+                None => annotation_to_index(
+                    g,
+                    r.env,
+                    &mut simple.said.0,
+                    &mut simple.said.1,
+                    dir,
+                    &mut simple.table,
+                    annot,
+                ),
             })
         };
         let at = table.vertex_positions(&mris).ok_or(Fatal::Exit(1))?;
@@ -339,7 +370,7 @@ fn test(
     g: &mut Globals,
     r: &mut Run,
     scene: &Scene,
-    loaded: &Loaded,
+    loaded: &mut Loaded,
     at: [i32; 3],
 ) -> Result<(), Fatal> {
     let _ = writeln!(
@@ -354,6 +385,9 @@ fn test(
     let vol = label_at(loaded.input.frame_reader(0).as_ref(), at);
     let ribbon = loaded.ribbon.as_ref().and_then(|m| m.frame_reader(0));
     let done = scene.relabel(&mut w, at, vol, label_at(ribbon.as_ref(), at));
+    if w.untabled < i32::MAX {
+        loaded.tell(r);
+    }
     let _ = r.out.write_all(w.text.as_bytes());
     let _ = r.err.write_all(&w.err);
     *g = w.g;
@@ -363,13 +397,12 @@ fn test(
 }
 
 /// A slice labelled: its new labels (row by row), the voxels whose label changed, the searches made
-/// again for them, the thread's state.
+/// again for them.
 struct Slice {
+    s: i32,
     labels: Vec<i32>,
     changed: i64,
     ndotcheck: i32,
-    w: Worker,
-    done: Result<(), Fatal>,
 }
 
 /// `RelabelSegVol()`: every voxel labelled, slice by slice on the run's threads (with `--debug` on
@@ -386,8 +419,6 @@ fn relabel_volume(
         loaded.input.vg.height,
         loaded.input.vg.depth,
     );
-    let input = &loaded.input;
-    let ribbon = loaded.ribbon.as_ref();
     let (mut changed, mut checks) = (0i64, 0i32);
     let number = |r: &mut Run, c: i32| {
         let _ = write!(r.out, "{c:3} ");
@@ -403,9 +434,12 @@ fn relabel_volume(
             for y in 0..h {
                 for s in 0..d {
                     let at = [c, y, s];
-                    let vol = label_at(input.frame_reader(0).as_ref(), at);
-                    let rib = ribbon.and_then(|m| m.frame_reader(0));
+                    let vol = label_at(loaded.input.frame_reader(0).as_ref(), at);
+                    let rib = loaded.ribbon.as_ref().and_then(|m| m.frame_reader(0));
                     let new = scene.relabel(&mut worker, at, vol, label_at(rib.as_ref(), at));
+                    if worker.untabled == c {
+                        loaded.tell(r);
+                    }
                     let _ = r.out.write_all(worker.text.as_bytes());
                     let _ = r.err.write_all(&worker.err);
                     worker.text.clear();
@@ -423,71 +457,89 @@ fn relabel_volume(
         }
         *g = worker.g;
     } else {
-        (0..w).for_each(|c| number(r, c));
+        let input = &loaded.input;
+        let ribbon = loaded.ribbon.as_ref();
         let threads = g.threads.max(1);
         let known = g.notices.as_slice().len();
-        let slice = |(s, own): (i32, Globals)| {
-            let mut worker = Worker::new(own);
-            let mut labels = Vec::with_capacity((w * h).max(0) as usize);
-            let (mut changed, mut checks) = (0i64, 0i32);
-            let input = input.frame_reader(0);
-            let ribbon = ribbon.and_then(|m| m.frame_reader(0));
-            let mut done = Ok(());
-            'slice: for y in 0..h {
-                for c in 0..w {
-                    let at = [c, y, s];
-                    let vol = label_at(input.as_ref(), at);
-                    let rib = label_at(ribbon.as_ref(), at);
-                    match scene.relabel(&mut worker, at, vol, rib) {
-                        Ok(new) => {
-                            labels.push(new);
-                            if new != vol {
-                                changed += 1;
-                                checks = checks.wrapping_add(worker.ndotcheck);
-                            }
+        let slice = |w1: &mut Worker, s: i32| -> Result<Slice, Fatal> {
+            let mut one = Slice {
+                s,
+                labels: slice_labels(Some(input), w, h, s),
+                changed: 0,
+                ndotcheck: 0,
+            };
+            let ribs = slice_labels(ribbon, w, h, s);
+            for (k, label) in one.labels.iter_mut().enumerate() {
+                let (vol, rib) = (*label, ribs[k]);
+                if vol == 0 && rib == 0 {
+                    // (background, in every mode: kept)
+                    continue;
+                }
+                let at = [k as i32 % w, k as i32 / w, s];
+                *label = scene.relabel(w1, at, vol, rib)?;
+                if *label != vol {
+                    one.changed += 1;
+                    one.ndotcheck = one.ndotcheck.wrapping_add(w1.ndotcheck);
+                }
+            }
+            Ok(one)
+        };
+        // each thread with its own state (a copy of the run's costs more than a slice); a batch's
+        // slices dealt to the threads in turn, then stored
+        let mut workers: Vec<Worker> = (0..threads).map(|_| Worker::new(g.clone())).collect();
+        let mut end = Ok(());
+        for from in (0..d).step_by(BATCH * threads) {
+            let to = (from + (BATCH * threads) as i32).min(d);
+            let items: Vec<(i32, Worker)> = (from..).zip(workers.drain(..)).collect();
+            let made = team::map(threads, items, |(first, mut own)| {
+                let slices: Vec<_> = (first..to)
+                    .step_by(threads)
+                    .map(|s| slice(&mut own, s))
+                    .collect();
+                (own, slices)
+            });
+            for (mut own, slices) in made {
+                let _ = r.err.write_all(&own.err);
+                own.err.clear();
+                workers.push(own);
+                for one in slices {
+                    match one {
+                        Ok(one) => {
+                            changed += one.changed;
+                            checks = checks.wrapping_add(one.ndotcheck);
+                            store_slice(
+                                g,
+                                r.err,
+                                input,
+                                &mut loaded.output,
+                                loaded.given,
+                                one.s,
+                                &one.labels,
+                            )?;
                         }
-                        Err(e) => {
-                            done = Err(e);
-                            break 'slice;
-                        }
+                        Err(e) => end = Err(e),
                     }
                 }
             }
-            Slice {
-                labels,
-                changed,
-                ndotcheck: checks,
-                w: worker,
-                done,
-            }
-        };
-        let all: Vec<i32> = (0..d).collect();
-        let mut told = g.clone();
-        for batch in all.chunks(BATCH * threads) {
-            let items = batch.iter().map(|&s| (s, told.clone())).collect();
-            let made = team::map(threads, items, &slice);
-            for (&s, one) in batch.iter().zip(made) {
-                let _ = r.err.write_all(&one.w.err);
-                told.notices
-                    .extend(one.w.g.notices.as_slice()[known..].iter().cloned());
-                if let Err(e) = one.done {
-                    *g = told;
-                    return Err(e);
-                }
-                changed += one.changed;
-                checks = checks.wrapping_add(one.ndotcheck);
-                store_slice(
-                    &mut told,
-                    r.err,
-                    input,
-                    &mut loaded.output,
-                    loaded.given,
-                    s,
-                    &one.labels,
-                )?;
+            if end.is_err() {
+                break;
             }
         }
-        *g = told;
+        // (in the order of the defects' numbers, the same for any thread count)
+        let mut told: Vec<_> = workers
+            .iter()
+            .flat_map(|w| w.g.notices.as_slice()[known..].iter().cloned())
+            .collect();
+        told.sort_by_key(|n| n.defect.id);
+        g.notices.extend(told);
+        let untabled = workers.iter().map(|w| w.untabled).min();
+        for c in 0..w {
+            number(r, c);
+            if untabled == Some(c) {
+                loaded.tell(r);
+            }
+        }
+        end?;
     }
     let shown = if changed != 0 {
         g.notices.add(
@@ -500,6 +552,45 @@ fn relabel_volume(
     };
     let _ = write!(r.out, "\nnrelabeled = {shown}\nndotcheck = {checks}\n");
     Ok(())
+}
+
+/// The labels of a slice of `w` columns and `h` rows, row by row, as [`label_at`] gives each (0
+/// without a volume).
+fn slice_labels(m: Option<&Mri>, w: i32, h: i32, s: i32) -> Vec<i32> {
+    let n = (w * h).max(0) as usize;
+    let Some(m) = m else {
+        return vec![0; n];
+    };
+    // (the usual types of a segmentation, read in one piece)
+    if (m.vg.width, m.vg.height) == (w, h)
+        && (0..m.vg.depth).contains(&s)
+        && let Some(b) = &m.chunk
+    {
+        let k = s as usize * n;
+        match m.mtype {
+            MRI_UCHAR => {
+                if let Some(b) = b.get(k..k + n) {
+                    return b.iter().map(|&x| i32::from(x)).collect();
+                }
+            }
+            MRI_INT => {
+                if let Some(b) = b.get(4 * k..4 * (k + n)) {
+                    let int = |x: &[u8]| i32::from_le_bytes([x[0], x[1], x[2], x[3]]);
+                    // (through the `float` MRIgetVoxVal gives)
+                    return b
+                        .chunks_exact(4)
+                        .map(|x| double_to_int_x86(f64::from(int(x) as f32)))
+                        .collect();
+                }
+            }
+            _ => {}
+        }
+    }
+    let reader = m.frame_reader(0);
+    (0..h)
+        .flat_map(|r| (0..w).map(move |c| [c, r, s]))
+        .map(|at| label_at(reader.as_ref(), at))
+        .collect()
 }
 
 /// `MRIsetVoxVal(outvolseg, c, r, s, 0, newsegid)`, a voxel outside the volume left out (FS-1949).

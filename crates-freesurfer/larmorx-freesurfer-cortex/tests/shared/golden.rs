@@ -42,7 +42,8 @@ pub struct Golden {
     /// The environment only the port's runs in the test get (the official program has its own).
     pub port_env: &'static [(&'static str, &'static str)],
     /// The beginnings of the lines that differ in every run (a time, the machine): only the
-    /// beginning is hashed, in the streams and in the outputs.
+    /// beginning is hashed, in the streams and in the outputs; with a `*` first, what such a line
+    /// holds anywhere (only that is hashed).
     pub volatile: &'static [&'static str],
     /// Writes the inputs into a folder (the same bytes every time).
     pub inputs: fn(&Path),
@@ -96,7 +97,11 @@ fn digest(path: &Path, volatile: &[&str]) -> String {
 fn steady(text: &str, volatile: &[&str]) -> String {
     let mut t = String::with_capacity(text.len());
     for l in text.split_inclusive('\n') {
-        match volatile.iter().find(|v| l.starts_with(**v)) {
+        let is = |v: &&&str| match v.strip_prefix('*') {
+            Some(part) => l.contains(part),
+            None => l.starts_with(**v),
+        };
+        match volatile.iter().find(is) {
             Some(v) => {
                 t.push_str(v);
                 t.push('\n');

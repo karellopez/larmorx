@@ -3885,6 +3885,14 @@ defects! {
         "mris_place_surface --fit goes on without the input surface or the volume when one does not read, and crashes (status 139); larmorx ends with status 1 after the reader's messages by default (reproduce: status 139)";
     FS_1869 = "FS-1869", "FreeSurfer", true,
         "mris_place_surface --fit never reads the target surface it is given: the location's force pulls each vertex back to where it started; kept in both modes (an unfinished option of FreeSurfer's), noted";
+    FS_1870 = "FS-1870", "FreeSurfer", true,
+        "mris_place_surface --tps with a file that is not JSON, or whose points, coordinates or vox2ras are not what they must be, ends with an uncaught exception (an abort, status 134), for the coordinates only at the first positioning; larmorx ends with an error naming what is wrong and status 1 by default (reproduce: status 134)";
+    FS_1871 = "FS-1871", "FreeSurfer", true,
+        "mris_place_surface --tps pulls the neighbours of the vertex nearest to each point; when another vertex becomes the nearest one while the surface moves, FreeSurfer goes on pulling the neighbours of the first one; larmorx those of the vertex nearest now by default (reproduce: as FreeSurfer), noted";
+    FS_1872 = "FS-1872", "FreeSurfer", true,
+        "mris_place_surface --tps crashes (status 139) with a weight below 0, and when it writes --tps-vector for points in the surface's own coordinates (tkreg) or --tps-mask, --tps-vector or --tps-patch with a weight of 0; larmorx writes these files by default and refuses a weight below 0 (reproduce: status 139)";
+    FS_1873 = "FS-1873", "FreeSurfer", true,
+        "mris_place_surface --tps with a point farther than 10 m from every vertex (or a surface with every vertex frozen) pulls the vertex -1, in memory it does not own, and aborts in the end (status 134); larmorx ends with an error by default (status 1; reproduce: status 134 at the first positioning)";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

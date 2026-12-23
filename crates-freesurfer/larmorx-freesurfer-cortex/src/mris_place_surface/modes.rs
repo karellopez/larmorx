@@ -329,6 +329,7 @@ pub fn fit(
             volume,
             &mut fp,
             a,
+            None,
             &mut r.trace,
         )?;
         let mut io = io!();

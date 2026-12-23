@@ -47,6 +47,7 @@ use larmorx_freesurfer_deform::border::{
 use larmorx_freesurfer_deform::intersect::remove_intersections;
 use larmorx_freesurfer_deform::position::{PlaceArgs, Trace, position_surface};
 use larmorx_freesurfer_deform::shrink::shrink_faces;
+use larmorx_freesurfer_deform::tps::SurfacePointSet;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_io::label::label_read;
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
@@ -106,6 +107,8 @@ pub struct Run<'a, 'p> {
     pub dir: Option<&'a std::path::Path>,
     /// A crash (`reproduce`) that loses the standard output not yet written out.
     pub lost: bool,
+    /// `--tps-debug` given: the point set's last lines at the process's end.
+    pub farewell: bool,
     /// The unit probe's hook (`None`: the program).
     pub probe: Option<Probe<'p>>,
     /// The positioning's view for the probes.
@@ -153,6 +156,7 @@ pub fn run_probed<'p>(
             env: settings.env.clone(),
             dir: settings.dir.as_deref(),
             lost: false,
+            farewell: false,
             probe,
             trace,
             start: std::time::Instant::now(),
@@ -162,6 +166,9 @@ pub fn run_probed<'p>(
             Err(f) => f.status(),
         };
         let crash = i32::from(status) == SEGFAULT || i32::from(status) == ABORT;
+        if r.farewell && !crash {
+            SurfacePointSet::farewell(r.out);
+        }
         (status, r.lost || crash)
     };
     let text = if lost && g.notices.reproduce() {
@@ -665,6 +672,16 @@ fn place(
         );
     }
 
+    if let Some(t) = o.tps.as_mut() {
+        t.debug = o.tps_debug;
+        let w = o.parms.p.l_targetpointset;
+        if (w.is_nan() || w < 0.0) && !g.notices.reproduce() {
+            t.crash(g, false)?;
+            let _ = writeln!(r.err, "ERROR: --tps: the weight {} is not above 0", gf(w));
+            return Err(Fatal::Exit(1));
+        }
+    }
+
     let _ = writeln!(r.out, "n_averages {}", o.n_averages);
     r.start = std::time::Instant::now();
     // `involCBV` once `--cover-seg` has replaced it
@@ -775,6 +792,7 @@ fn place(
                         l_spring_nzr: o.parms.l_spring_nzr,
                         l_spring_nzr_len: o.parms.l_spring_nzr_len,
                     },
+                    o.tps.as_mut(),
                     &mut r.trace,
                 )?,
             }
@@ -853,6 +871,37 @@ fn finish(g: &mut Globals, r: &mut Run, o: &mut Options, surf: &mut Mris) -> Res
         let stl = name.to_ascii_lowercase().ends_with(".stl");
         if (e != 0) != stl {
             failed.push(name);
+        }
+    }
+    if let Some(t) = o.tps.as_mut() {
+        let mut io = io!(r, &env);
+        for (name, targets) in [(&o.tps_targets, true), (&o.tps_vertices, false)] {
+            if let Some(name) = name {
+                let ps = if targets {
+                    t.targets()
+                } else {
+                    t.vertices(surf)
+                };
+                if std::fs::write(resolve(dir, name), ps.save_bytes()).is_err() {
+                    failed.push(name.clone());
+                }
+            }
+        }
+        if let Some(name) = &o.tps_mask {
+            let mut m = t.mask(g, &mut io, surf)?;
+            if mri_write(g, io.out, io.err, &env, dir, &mut m, name, None, -1)? != 0 {
+                failed.push(name.clone());
+            }
+        }
+        if let Some(name) = &o.tps_vector
+            && !t.write_tracks(g, &mut io, dir, surf, name, 10)?
+        {
+            failed.push(name.clone());
+        }
+        if let Some(name) = &o.tps_patch
+            && !t.write_as_patch(g, &mut io, dir, surf, name, 3)?
+        {
+            failed.push(name.clone());
         }
     }
     let _ = writeln!(

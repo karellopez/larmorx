@@ -24,10 +24,13 @@ use larmorx_freesurfer_core::romp::run_threads;
 use larmorx_freesurfer_core::version::get_version;
 use larmorx_freesurfer_deform::border::CbvOptions;
 use larmorx_freesurfer_deform::parms::{INTEGRATE_MOMENTUM, IntegrationParms, NO_PROJECTION};
+use larmorx_freesurfer_deform::tps::SurfacePointSet;
+use larmorx_freesurfer_io::fio::fio_file_exists_readable;
 use larmorx_freesurfer_io::label::{Label, label_read};
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
+use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::ripmidline::{GRAY_CSF, GRAY_WHITE};
 
 use super::main::{HELP_XML, NAME, Run, buffer_name};
@@ -115,8 +118,14 @@ pub struct Options {
     pub target_surface_file: Option<String>,
     pub smooth_after_rip: bool,
     pub cbv_zero: bool,
-    /// `--tps`' eight arguments.
-    pub tps: Option<Vec<String>>,
+    /// `TargetPointSet`, once `--tps` has read it, and its five files.
+    pub tps: Option<SurfacePointSet>,
+    pub tps_debug: bool,
+    pub tps_targets: Option<String>,
+    pub tps_vertices: Option<String>,
+    pub tps_mask: Option<String>,
+    pub tps_vector: Option<String>,
+    pub tps_patch: Option<String>,
     pub outvolpath: Option<String>,
     pub restore255: bool,
     pub outvolonly: bool,
@@ -221,6 +230,12 @@ impl Options {
             smooth_after_rip: false,
             cbv_zero: false,
             tps: None,
+            tps_debug: false,
+            tps_targets: None,
+            tps_vertices: None,
+            tps_mask: None,
+            tps_vector: None,
+            tps_patch: None,
             outvolpath: None,
             restore255: false,
             outvolonly: false,
@@ -521,17 +536,61 @@ pub fn parse_commandline(
                 if rest.len() < 8 {
                     return Err(cmd_arg_n_err(r.err, option, 8));
                 }
-                o.tps = Some(rest[..8].to_vec());
-                return Err(not_ported(r, "--tps"));
+                scan!(scan_f, 0, o.parms.p.l_targetpointset);
+                let _ = writeln!(r.out, "loading point set {}", rest[1]);
+                if fio_file_exists_readable(g, r.dir, &rest[1]) == 0 {
+                    let _ = writeln!(
+                        r.out,
+                        "ERROR: {} does not exist or is not readable",
+                        rest[1]
+                    );
+                    return Err(Fatal::Exit(1));
+                }
+                let env = r.env.clone();
+                let mut io = Io {
+                    out: &mut *r.out,
+                    err: &mut *r.err,
+                    env: &env,
+                };
+                let (mut t, npoints) = SurfacePointSet::read(g, &mut io, r.dir, &rest[1])?;
+                scan!(scan_d, 2, t.nhops);
+                scan!(scan_d, 3, t.fill_holes);
+                scan!(scan_d, 4, t.prune_by_angle);
+                scan!(scan_lf, 5, t.angle_deg_thresh);
+                scan!(scan_d, 6, t.prune_by_dist);
+                scan!(scan_lf, 7, t.dist_mm_thresh);
+                let _ = writeln!(
+                    r.out,
+                    "TargetPointSet w={}, npoints={npoints}, nhops={}, fill={} angle={} angleth={} dist={} distth={}",
+                    cfmt::g(f64::from(o.parms.p.l_targetpointset), 6),
+                    t.nhops,
+                    t.fill_holes,
+                    t.prune_by_angle,
+                    fmt_f(t.angle_deg_thresh, 0, 6),
+                    t.prune_by_dist,
+                    fmt_f(t.dist_mm_thresh, 0, 6)
+                );
+                o.tps = Some(t);
+                used = 8;
             }
-            "--tps-debug" => {}
+            "--tps-debug" => {
+                o.tps_debug = true;
+                r.farewell = true;
+            }
             "--tps-targetpointset"
             | "--tps-vertexpointset"
             | "--tps-mask"
             | "--tps-vector"
             | "--tps-patch" => {
-                // (their files are written only with --tps)
+                // (written only with --tps)
                 need!(1);
+                set(match low.as_str() {
+                    "--tps-targetpointset" => &mut o.tps_targets,
+                    "--tps-vertexpointset" => &mut o.tps_vertices,
+                    "--tps-mask" => &mut o.tps_mask,
+                    "--tps-vector" => &mut o.tps_vector,
+                    _ => &mut o.tps_patch,
+                });
             }
             "--location-mov-len" => {
                 let a = rest.first().ok_or_else(|| missing(g, r, option))?;

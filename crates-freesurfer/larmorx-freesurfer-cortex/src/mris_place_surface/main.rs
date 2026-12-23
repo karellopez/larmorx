@@ -65,7 +65,7 @@ use larmorx_freesurfer_surf::positions::{restore_vertex_positions, save_vertex_p
 use larmorx_freesurfer_surf::props8;
 use larmorx_freesurfer_surf::props10::{
     mris_corner_metric, mris_corners, mris_edge_metric, mris_edge_stats, mris_edges,
-    mris_face_metric, mris_pretty_print_surf_quality_stats,
+    mris_face_metric_on, mris_pretty_print_surf_quality_stats,
 };
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::ripmidline::{GRAY_CSF, GRAY_WHITE};
@@ -410,7 +410,7 @@ fn read_surface(
     set_vals(surf_ref, -1.0);
     set_val2(surf_ref, 0.0);
     clear_mark2s(surf_ref);
-    mris_face_metric(sg, &mut io, surf_ref);
+    mris_face_metric_on(g.threads, sg, &mut io, surf_ref);
     mris_edge_metric(g, sg, &mut io, surf_ref)?;
     mris_corner_metric(g, &mut io, surf_ref)?;
     let mut text = Vec::new();

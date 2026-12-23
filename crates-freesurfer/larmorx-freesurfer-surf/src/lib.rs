@@ -94,6 +94,7 @@
 //!   through the face table's faces and the faces overlapping a face.
 //! - [`resample`], [`surfsmooth`] (relay 4 of track G, for `mri_surf2surf`): values taken to another surface by
 //!   the registrations' nearest vertices; averages with the neighbours and a Gaussian on the sphere.
+//! - [`x87pairs`]: the edges' and faces' `long double` numbers in pairs of `double`s (relays 80 and 81 of track D).
 //! - [`geomtools`], [`distfield`], [`obbtree`], [`ribbonseg`] (relay 4 of track G, for `mris_volmask`): a point's
 //!   distance to a triangle, a volume's distances to a surface, whether a point is inside it, a
 //!   segmentation's cortex set from the surfaces.
@@ -202,3 +203,4 @@ pub mod valrest;
 pub mod vals;
 pub mod views;
 pub mod vpos;
+pub mod x87pairs;

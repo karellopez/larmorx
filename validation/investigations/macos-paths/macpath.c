@@ -10,7 +10,11 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <stdio.h>
-#define LONG(p) ((p) && strlen(p) >= 1024)
+struct statx;
+// The name read through a volatile: newer C headers declare these functions' names as never NULL, and the compiler then drops the
+// test for it; Rust's standard library asks statx with a NULL name whether it exists (2026-12-23: every test program crashed).
+static int is_long(const char *name) { const char *volatile p = name; const char *q = p; return q && strlen(q) >= 1024; }
+#define LONG(p) is_long(p)
 #define NEXT(f) ((__typeof__(&f))dlsym(RTLD_NEXT, #f))
 #define REFUSE(p, r) do { if (LONG(p)) { errno = ENAMETOOLONG; return r; } } while (0)
 static mode_t mode_of(int flags, va_list a) { return (flags & (O_CREAT | O_TMPFILE)) ? va_arg(a, mode_t) : 0; }

@@ -16,25 +16,36 @@ Variants of the inputs:
   next larger or smaller 32-bit number (seed ``k``), the recorded image;
 - ``steps``: the recorded files with ``STEPS`` before recon-all's arguments: the labels after each step of the method as
   volumes beside the output (the spec's section 6.3) and the renormalised atlas; the labels are the recorded ones;
+- ``o<k>``: the recorded files, FreeSurfer's rules with other random orders of the visits (the spec's sections 4.6 and 4.10): the
+  program has no option for its seed, so these labels come from the spec writer's model of the text, which gives
+  FreeSurfer's labels bit for bit with FreeSurfer's own orders (``../freesurfer-mri-ca-label-spec-check/``, closed);
 - ``p<k>``: the recorded image with the morph FreeSurfer's ``mri_ca_register`` gives for the image ``n<k>``: runs of that
   program's own comparison tool, read where it left them.
 
 Commands: ``heads``, ``queue``, ``job`` (one run), ``band`` (every finished run and pair measured: ``band.json`` with
-``--write``), ``tables``.
+``--write``), ``tables``, ``limits`` (the judging rule's), ``chance`` (how often a program as good as FreeSurfer passes),
+``candidate`` (one run), ``trial`` (the rule), ``forms``, ``cli`` (short command lines), ``speed``.
 
     python -P calabel.py job --head ds005454-sub-16 --variant n1
+    python -P calabel.py candidate --head ds005454-sub-16 --input recorded --tag <tag> --candidate '<program>' --threads 4
+    python -P calabel.py trial --tag <tag> --candidate '<program>' --threads 4
 """
 
 from __future__ import annotations
 
 import argparse
+import difflib
 import gzip
 import itertools
 import json
+import math
+import os
 import re
+import shlex
 import shutil
 import statistics
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -45,7 +56,17 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "freesurfer-mri-ca-register-compare"))
 
 import compare as careg  # noqa: E402
-from compare import HEADS, official_env, perturb_mgz, read_mgz, subject_mri, unzip, ws  # noqa: E402
+from compare import (  # noqa: E402
+    HEADS,
+    NUMBER,
+    fs_home,
+    official_env,
+    perturb_mgz,
+    read_mgz,
+    subject_mri,
+    unzip,
+    ws,
+)
 from larmorx_validation import oracle_cache  # noqa: E402
 
 BAND_FILE = HERE / "band.json"
@@ -212,7 +233,7 @@ def band(args: argparse.Namespace) -> int:
 
 def tables(_args: argparse.Namespace) -> int:
     data = json.loads(BAND_FILE.read_text())
-    kinds = {"b": "one last bit in the morph", "n": "one unit of noise in the image",
+    kinds = {"o": "none: other orders of the visits", "b": "one last bit in the morph", "n": "one unit of noise in the image",
              "p": "FreeSurfer's morph for that noise"}  # fmt: skip
     print(
         "| head | changed input | runs, pairs | voxels that agree | mean Dice | least Dice | volume change, % |"
@@ -226,6 +247,270 @@ def tables(_args: argparse.Namespace) -> int:
             own = sum("~" not in name for name in h["runs"] if name[0] == k)
             mean = [statistics.mean(r[q] for r in rs) for q in ("agree", "dice_mean", "volume_abs")]
             print(f"| {head} | {text} | {own}, {len(rs)} | {mean[0]:.4f} | {mean[1]:.4f} | {min(r['dice_min'] for r in rs):.3f} | {mean[2]:.2f} |")  # fmt: skip
+    return 0
+
+
+# ---------------------------------------------------------------- a candidate
+
+
+def cand_variant(tag: str, given: str) -> str:
+    return f"cand-{tag}-{given}"
+
+
+def run_candidate(head: str, given: str, tag: str, command: str, threads: int) -> bool:
+    """The candidate on FreeSurfer's inputs of the variant ``given``, recon-all's arguments after its own."""
+    home = work(head, cand_variant(tag, given))
+    if (home / "DONE.json").is_file():
+        return True
+    src, mri = subject_mri(head) if given == "recorded" else work(head, given) / "mri", home / "mri"
+    if home.exists():
+        shutil.rmtree(home)
+    (mri / "transforms").mkdir(parents=True)
+    for name in ("norm.mgz", "transforms/talairach.m3z"):
+        shutil.copyfile(src / name, mri / name)
+    argv = [*shlex.split(command), *careg.fill(careg.LABEL_ARGS)]
+    env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
+    t0 = time.monotonic()
+    p = subprocess.run(argv, cwd=mri, env=env, capture_output=True, text=True, errors="replace")
+    row = {"head": head, "variant": home.name, "status": p.returncode, "seconds": round(time.monotonic() - t0, 1),
+           "threads": threads, "command": command}  # fmt: skip
+    (home / "run.log").write_text(p.stdout + p.stderr)
+    print(json.dumps(row), flush=True)
+    if p.returncode != 0 or not (mri / OUT).is_file():
+        return False
+    (home / "DONE.json").write_text(json.dumps(row) + "\n")
+    return True
+
+
+def one(head: str, tag: str, given: str) -> dict | None:
+    """A candidate's run against FreeSurfer's on the same input."""
+    mine, theirs = labels_of(head, cand_variant(tag, given)), labels_of(head, given)
+    if mine is None or theirs is None:
+        return None
+    reference = read_mgz(subject_mri(head) / OUT)[0].astype(np.int32)
+    a, b = (read_mgz(p)[0].astype(np.int32) for p in (theirs, mine))
+    r = measures(a, b, judged(reference))
+    r["same"] = r["changed"] == 0
+    r["header"] = unzip(theirs)[:284] == unzip(mine)[:284]
+    r["intensities"] = intensities_apart(theirs.parent / INTENSITIES, mine.parent / INTENSITIES)
+    print(f"{head} {given}: agree {r['agree']:.5f}, {r['changed']} voxels, Dice mean {r['dice_mean']:.4f} least {r['dice_min']:.4f}, "
+          f"volume {r['volume_abs']:.2f} %; header {'the same' if r['header'] else 'DIFFERS'}; intensities {r['intensities']}; "
+          f"forms {forms_text(head, cand_variant(tag, given), given)}", flush=True)  # fmt: skip
+    return r
+
+
+def intensities_apart(a: Path, b: Path) -> str:
+    if not (a.is_file() and b.is_file()):
+        return "-"
+    x, y = careg.read_intensities(a), careg.read_intensities(b)
+    if set(x) != set(y):
+        return "other labels"
+    return f"{max(abs(p - q) for k in x for p, q in zip(x[k], y[k], strict=False)):.3g} apart"
+
+
+def candidate(args: argparse.Namespace) -> int:
+    ok = run_candidate(args.head, args.input, args.tag, args.candidate, args.threads)
+    r = one(args.head, args.tag, args.input) if ok else None
+    return 0 if r else 1
+
+
+# ---------------------------------------------------------------- the rule (the spec's section 7.3)
+
+#: The averaged measures, whether less or more is better.
+POOLED = (("agree", "more"), ("dice_mean", "more"), ("volume_abs", "less"))
+#: The inputs of a trial, a run on each per head.
+TRIAL = ("recorded", "n1", "n2")
+#: FreeSurfer's own runs that the limits are taken from: the same input, other orders of the visits.
+OWN = ("o1", "o2", "o3")
+#: One-sided margins of the averages, 99 %, and of a single structure's (as many as there are structures at once).
+Z = 2.3263
+#: What FreeSurfer's six pairs of its four runs a head count for in a margin (``chance``: at least 98 % per measure).
+COUNT = 0.5
+
+
+def own_pairs(head: str) -> list[dict]:
+    runs = json.loads(BAND_FILE.read_text())[head]["runs"]
+    return [r for k, r in runs.items() if set(k.split("~")) <= set(OWN)]
+
+
+def limits_of() -> dict[str, dict]:
+    """Per averaged measure FreeSurfer's own average over the heads' pairs, the margin and the limit."""
+    out = {}
+    per = {h: own_pairs(h) for h in HEADS}
+    for name, better in POOLED:
+        v = [[r[name] for r in rs] for rs in per.values()]
+        mean = statistics.mean(statistics.mean(x) for x in v)
+        var = sum(statistics.variance(x) for x in v) * (1 / COUNT + 1 / len(TRIAL)) / len(v) ** 2
+        margin = Z * math.sqrt(var)
+        out[name] = {"mean": mean, "margin": margin, "limit": mean + (margin if better == "less" else -margin),
+                     "least": min(map(min, v)), "largest": max(map(max, v))}  # fmt: skip
+    return out
+
+
+def limits(_args: argparse.Namespace) -> int:
+    for name, q in limits_of().items():
+        print(
+            f"{name}: FreeSurfer with other orders {q['mean']:.5f} ({q['least']:.5f} to {q['largest']:.5f}), margin {q['margin']:.5f}, limit {q['limit']:.5f}"
+        )
+    return 0
+
+
+def verdict(whole: bool, what: str, good: bool, text: str) -> bool:
+    print(f"  {('pass' if good else 'FAIL') if whole else '-':4s} {what}: {text}")
+    return good or not whole
+
+
+def trial(args: argparse.Namespace) -> int:
+    rows = []
+    for head in args.heads.split(","):
+        for given in TRIAL:
+            if args.candidate and not run_candidate(
+                head, given, args.tag, args.candidate, args.threads
+            ):
+                print(f"{head} {given}: no labels")
+            r = one(head, args.tag, given)
+            if r:
+                rows.append((head, given, r))
+    whole = len(rows) == len(HEADS) * len(TRIAL)
+    print(f"{len(rows)} runs" + ("" if whole else " (not the whole trial: no verdict)"))
+    if not rows:
+        return 1
+    if all(r["same"] for _, _, r in rows):
+        print("  every label volume is FreeSurfer's, voxel for voxel")
+    ok = verdict(whole, "the header", all(r["header"] for _, _, r in rows), "")
+    for name, q in limits_of().items():
+        mean = statistics.mean(r[name] for _, _, r in rows)
+        good = mean <= q["limit"] if name == "volume_abs" else mean >= q["limit"]
+        ok &= verdict(whole, f"{name}, average", good, f"{mean:.5f}, limit {q['limit']:.5f} (FreeSurfer's own {q['mean']:.5f})")  # fmt: skip
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------- the lines printed, short command lines, speed
+
+#: The lines whose number follows the search for labels, or the machine.
+FREE_LINES = re.compile(r"^(sysname|hostname|machine|setenv|cd |mri_ca_label |<n> voxels changed in iteration| !!!!!!!!! ventricle segment"
+                        r"|mri_ca_label (utimesec|stimesec|ru_)|pass <n>|FSRUNTIME|mri_ca_label took)")  # fmt: skip
+
+
+def line_forms(text: str) -> list[str]:
+    out = []
+    for line in text.splitlines():
+        f = NUMBER.sub("<n>", re.sub(r"/\S+", "<path>", line.rstrip()))
+        if f and not FREE_LINES.match(f):
+            out.append(f)
+    return out
+
+
+def forms_text(head: str, variant: str, against: str, show: int = 0) -> str:
+    if against == "recorded":  # the program's own output in recon-all's log
+        lines = (
+            (subject_mri(head).parent / "scripts" / "recon-all.log")
+            .read_text(errors="replace")
+            .splitlines()
+        )
+        start = next(
+            i
+            for i, x in enumerate(lines)
+            if x.startswith("== Number of threads available to for OpenMP")
+        )
+        end = next(i for i in range(start, len(lines)) if lines[i].startswith("mri_ca_label done"))
+        a = "\n".join(lines[start : end + 1])
+    else:
+        a = (work(head, against) / "run.log").read_text(errors="replace")
+    b = (work(head, variant) / "run.log").read_text(errors="replace")
+    a, b = (x[max(x.find("== Number of threads"), 0) :] for x in (a, b))
+    x, y = line_forms(a), line_forms(b)
+    ops = [
+        o
+        for o in difflib.SequenceMatcher(a=x, b=y, autojunk=False).get_opcodes()
+        if o[0] != "equal"
+    ]
+    text = "the same" if not ops else f"{len(ops)} differences"
+    for tag, i1, i2, j1, j2 in ops[:show]:
+        text += f"\n    {tag}: {x[i1:i2][:3]} -> {y[j1:j2][:3]}"
+    return text
+
+
+def forms(args: argparse.Namespace) -> int:
+    for v in args.variants.split(","):
+        print(args.head, v, forms_text(args.head, v, args.against, args.show))
+    return 0
+
+
+def cli_cases() -> list[tuple[str, list[str]]]:
+    """Short command lines: the ends before and at the reading of the files."""
+    good = ["norm.mgz", "transforms/talairach.m3z", "{atlas}", "out.mgz"]
+    return [
+        ("no-arguments", []), ("one-argument", good[:1]), ("three-arguments", good[:3]), ("help", ["--help"]),
+        ("usage", ["--usage"]), ("question", ["-?"]), ("letter-u", ["-u"]), ("version", ["--version"]),
+        ("unknown", ["-zzz", *good]), ("align-alone", ["-align"]), ("options-alone", ["-prior", "0.5", "-relabel_unlikely", "9", ".3"]),
+        ("any-case", ["-PRIOR", "0.25", "-Threads", "2"]), ("no-atlas", [*good[:2], "none.gca", "out.mgz"]),
+        ("not-an-atlas", [*good[:2], "norm.mgz", "out.mgz"]), ("no-input", ["none.mgz", *good[1:]]),
+        ("no-transform", [good[0], "none.m3z", *good[2:]]), ("two-inputs", [good[0], *good]),
+        ("letter-l", ["-l", "a", "b", *good]), ("messages", ["-nogibbs", "-lh", "-nowmsa", "-novar", "-a", "3", "-n", "7", "-e", "1", "-bigventricles"]),
+    ]  # fmt: skip
+
+
+def cli(args: argparse.Namespace) -> int:
+    d = ws() / "oracles" / "inputs" / "fs-ca-label-compare" / "cli"
+    (d / "transforms").mkdir(parents=True, exist_ok=True)
+    src = subject_mri("ds005454-sub-16")
+    for name in ("norm.mgz", "transforms/talairach.m3z"):
+        if not (d / name).is_file():
+            shutil.copyfile(src / name, d / name)
+    differ = 0
+    for name, argv in cli_cases():
+        if args.only and name not in args.only.split(","):
+            continue
+        argv = careg.fill(argv)
+        done = oracle_cache.run(["mri_ca_label", *argv], env=official_env(1, d), cwd=d, outputs=[d], policy=policy(1),
+                                timeout=900, runner="fs-ca-label-cli", inputs=[d / "norm.mgz", d / "transforms" / "talairach.m3z"])  # fmt: skip
+        text = f"{name}: status {done.returncode}"
+        if args.show:
+            for label, t in (("out", done.stdout), ("err", done.stderr)):
+                text += "".join(f"\n    {label}| {x}" for x in t.splitlines()[-args.show :])
+        if args.candidate:
+            c = subprocess.run([*shlex.split(args.candidate), *argv], cwd=d, capture_output=True, text=True, errors="replace", timeout=900)  # fmt: skip
+            streams = [
+                line_forms(a) == line_forms(b)
+                for a, b in ((done.stdout, c.stdout), (done.stderr, c.stderr))
+            ]
+            differ += not (c.returncode == done.returncode and all(streams))
+            text += f"; the candidate: status {c.returncode}, standard output {'the same' if streams[0] else 'DIFFERS'}, " \
+                    f"standard error {'the same' if streams[1] else 'DIFFERS'}"  # fmt: skip
+        print(text, flush=True)
+    return 1 if differ else 0
+
+
+def speed(args: argparse.Namespace) -> int:
+    """FreeSurfer's program (never served from the cache) and the candidate in turns on the recorded files."""
+    src = subject_mri(args.head)
+    for n in (int(x) for x in args.threads.split(",")):
+        times: dict[str, list[float]] = {"FreeSurfer": [], "candidate": []}
+        for _ in range(args.repeats):
+            for who in times:
+                d = work(args.head, f"speed-{who}") / "mri"
+                (d / "transforms").mkdir(parents=True, exist_ok=True)
+                for name in ("norm.mgz", "transforms/talairach.m3z"):
+                    shutil.copyfile(src / name, d / name)
+                env = official_env(n, d.parent)
+                first = (
+                    [str(fs_home() / "bin" / "mri_ca_label")]
+                    if who == "FreeSurfer"
+                    else shlex.split(args.candidate)
+                )
+                t0 = time.monotonic()
+                p = subprocess.run(
+                    [*first, *careg.fill(careg.LABEL_ARGS)], cwd=d, env=env, capture_output=True
+                )
+                times[who].append(time.monotonic() - t0)
+                if p.returncode:
+                    raise SystemExit(f"{who}: status {p.returncode}")
+        a, b = (statistics.median(v) for v in times.values())
+        print(
+            f"{args.head} {n} threads: FreeSurfer {a:.1f} s, the candidate {b:.1f} s ({a / b:.1f} times faster)",
+            flush=True,
+        )
     return 0
 
 
@@ -256,10 +541,39 @@ def main() -> int:
     j.set_defaults(run=job)
     b = s.add_parser("band")
     b.add_argument("--heads", default=",".join(HEADS))
-    b.add_argument("--variants", default="n1,n2,n3,b1,p1,p2,p3,p4,p5,p6")
+    b.add_argument("--variants", default="o1,o2,o3,b1,n1,n2,n3,p1,p2,p3,p4,p5,p6")
     b.add_argument("--write", action="store_true")
     b.set_defaults(run=band)
     s.add_parser("tables").set_defaults(run=tables)
+    s.add_parser("limits").set_defaults(run=limits)
+    c = s.add_parser("candidate")
+    c.add_argument("--head", required=True, choices=list(HEADS))
+    c.add_argument("--input", default="recorded")
+    t = s.add_parser("trial")
+    t.add_argument("--heads", default=",".join(HEADS))
+    for x, needed in ((c, True), (t, False)):
+        x.add_argument("--tag", required=True)
+        x.add_argument("--candidate", required=needed)
+        x.add_argument("--threads", type=int, default=4)
+    c.set_defaults(run=candidate)
+    t.set_defaults(run=trial)
+    f = s.add_parser("forms")
+    f.add_argument("--head", required=True, choices=list(HEADS))
+    f.add_argument("--variants", required=True)
+    f.add_argument("--against", default="recorded")
+    f.add_argument("--show", type=int, default=0)
+    f.set_defaults(run=forms)
+    i = s.add_parser("cli")
+    i.add_argument("--candidate")
+    i.add_argument("--only")
+    i.add_argument("--show", type=int, default=0)
+    i.set_defaults(run=cli)
+    v = s.add_parser("speed")
+    v.add_argument("--head", required=True, choices=list(HEADS))
+    v.add_argument("--threads", default="1,4,8")
+    v.add_argument("--repeats", type=int, default=3)
+    v.add_argument("--candidate", required=True)
+    v.set_defaults(run=speed)
     args = p.parse_args()
     return args.run(args)
 

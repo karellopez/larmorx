@@ -334,6 +334,15 @@ reset on, **one agent at a time**, to save usage:
   classic stream run with larmorx's programs in FreeSurfer's own script, compared file by file (the first test of all of them together); D the rest of `mris_place_surface`;
   F `rca-surfreg`, `mri_volsynth`, DICOM; G `mris_expand`; the clean rooms: `mri_em_register`, `mri_segstats` and `mri_concat`, fs.filter; the register's backlog (703 defects of the code's
   table without a row) by a helper.
+- **Batch 172 (2026-12-23):** wave 3.7: `recon-all` runs every step of both streams (track A: 482 chosen real runs with stand-ins for the programs, 2,500 random ones, the 18 recorded runs played whole, 3,474 calls: no
+  difference with `reproduce` but 3 runs under FreeSurfer's own race, FS-1833). **The whole classic stream with larmorx's programs (48 of the 62) gives FreeSurfer's files on ds000005 and ds000228** (track C,
+  `validation/investigations/freesurfer-whole-stream/`), a first estimate 1.46 h against 2.83 and 1.64 against 2.52; by default ds000005's result lies about as far from FreeSurfer's as FreeSurfer's own spread. Wave 3.5:
+  `mris_register` complete (`-L`), `mris_expand` (track G, sMRIPrep's midthickness: 594 to 37 s at 4 threads), `rca-surfreg`, `mri_volsynth` and mri_segstats' brain volumes without their cache (track F), `mris_place_surface`'s
+  options but `--mm-refine` (track D). Clean rooms: `mri_em_register` whole (FreeSurfer's transform to the last digit in 84 of 84 runs, 353 to 5 s at 1 thread), `mri_segstats` (136 to 0.3 s) and `mri_concat`, fs.filter; the
+  specifications of `mri_em_register` and `mri_ca_label` with their judging rules. Trial r40 of `mri_ca_register`'s clean room passed (its record comes next). Every speed is a first estimate on a busy machine.
+  **Next:** `-long` and `-base`, `-restart`, one shared standard output so that recon-all's log grows (3.7-06); FreeSurfer's rounding by default with an option in `mri_watershed`, `mris_fix_topology` and `mris_register`, the
+  package `larmorx-nc-tkregister2`; `--mm-refine` and a head with a real T2w; random-testing descriptors for the FreeSurfer programs (one of them has one); the clean rooms of `mri_ca_label`, `mri_normalize` and
+  `mri_segment`, and the library's surfaces (`larmorx-fs-surf`).
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.

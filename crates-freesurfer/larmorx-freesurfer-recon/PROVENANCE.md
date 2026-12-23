@@ -34,18 +34,20 @@ rule 3: each ported file is audited for third-party code first). None of the fil
 | 402-471, 6033-8198 | the arguments: the options added by files, the parameters, every flag (a table made by the same tool; FS-1809, FS-1812 to FS-1814, FS-1816, FS-1817, FS-1820) | `src/recon_all/parse.rs`, `flags.rs`, `special.rs`, `getxopts.rs` |
 | 8222-8806 | `check_params` (FS-1810, FS-1811, FS-1815) | `src/recon_all/check_params.rs` |
 | 473-1189 | the subject's folders and records, `-superclean`, `-clean-*`, the points, `-show-edits` (FS-1818, FS-1819) | `src/recon_all/start.rs`, `system.rs` |
+| 1238-1610 | the first steps: the inputs, `-motioncor` (FS-1821) | `src/recon_all/first_steps.rs`, `engine.rs` |
 | 1874-1889 | the links that stand for `mri_em_register`'s transforms | `src/recon_all/steps.rs` |
 | 5897-6028 | the end, the error exit | `src/recon_all/finish.rs` |
 | 8810-10128 | the usage and the help, copied unchanged | `src/recon_all/recon-all.usage.txt`, `recon-all.help.txt` |
 | `distribution/etc/recon-config.yaml`, `global-expert-options.v8.txt` | copied unchanged, for an installation without them | `src/recon_all/` |
 
-Not yet: the steps (1190-5896).
+Not yet: the longitudinal stream's start (1195-1232, 1339-1356) and the steps from 1611 to 5896.
 
 `src/registry.rs`, `src/runner.rs` and `src/common.rs` are larmorx's own.
 
 ## Changes from the originals
 
-- Every correction is a defect of `larmorx_core::defects` with its `reproduce` switch: FS-1805 to FS-1820.
-- The programs of a step run in recon-all's own process (`src/runner.rs`), so no shell is needed.
+- Every correction is a defect of `larmorx_core::defects` with its `reproduce` switch: FS-1805 to FS-1821.
+- The programs of a step run in recon-all's own process (`src/runner.rs`), so no shell is needed; the script's
+  waits of one and two seconds between files are left out (the times differ anyway).
 - There is no script to list (`ls -l $0`) or to copy (`scripts/recon-all.local-copy` holds one line that says so).
 - Python's tracebacks (`rca-config`, `rca-config2csh`) are their last line.

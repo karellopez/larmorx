@@ -2,7 +2,7 @@
 
 **Closed to FreeSurfer clean-room implementers** (written from FreeSurfer 8.2.0's `scripts/recon-all` and
 its helpers; `docs/porting-guide.md` §1). The behaviour is in `specs/recon-all.md`. Queue items 3.7-01 and 3.7-07
-to 3.7-13 (track A, relay 81); the steps (3.7-02 to 3.7-06) are not ported yet.
+to 3.7-13, and the first steps of 3.7-02 (track A, relay 81); the other steps are not ported yet.
 
 ## How it was compared
 
@@ -38,9 +38,19 @@ settings before the arguments. 31 blocks have a function of their own.
 | FS-1818 | relative names | the steps change folder; only `-i`, `-T2`, `-FLAIR`, `-xmask`, `-expert`, `-emregmask`, `-notify`, `-waitfor` are made absolute |
 | FS-1819 | `-superclean` of an empty `mri` | `set cmd = (rm -v .../mri/* ...)` matches nothing |
 | FS-1820 | `-umask 99` ends with status 0 | tcsh's own error for the built-in `umask` ends the script with 0 |
+| FS-1821 | `if: Expression Syntax.` on an unreadable input | lines 1262 and 1427: `mri_info`'s message, several words, stands where a number should |
 
 FS-1274 (a subject whose name holds `-help` or `-version`: `sub-version2` makes recon-all print its build stamp and
 end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here they reach the subject's name.
+
+## The steps so far
+
+- Every step has the same parts, now functions of `engine.rs`: the title with its date (`title`), the folder (`folder`), whether it is
+  needed (`needs_update`), the command with its expert options into the log and `recon-all.cmd` (`command`, `expert`), its run under
+  `fs_time` with its output in the log as it comes and the error exit (`go`), the record in `touch/` (`touched`).
+- With two or more `-i`, `recon-all -dontrun` can never pass its first step in FreeSurfer (FS-1821): a comparison of the longer calls with
+  several inputs needs `mri/orig/00N.mgz` made before.
+- `rawavg2orig.lta`, the links of `-no-emreg` and the `Restart:` block stand outside every step's condition: they run in every call.
 
 ## Kept as FreeSurfer does (rule C)
 

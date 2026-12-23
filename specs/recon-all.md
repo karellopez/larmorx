@@ -1,6 +1,6 @@
 # `recon-all`, its helpers and `mri_seg_diff`: behaviour (FreeSurfer 8.2.0)
 
-Status: the calls, the checks and the records (this document's sections 1 to 6); **the steps are not specified
+Status: the calls, the checks, the records and the first steps (sections 1 to 7); **the steps after `orig.mgz` are not specified
 yet** (each program of a step has its own spec). Behaviour only, from the public command line, the documentation
 and black-box runs. Program level: a clean room makes its own design and is judged on what a caller sees.
 
@@ -26,7 +26,7 @@ folder's>`.
 - The public help (`recon-all -help`) lists the flags. A flag of a step (`-fill`, `-nofill`) turns that step on or off;
   a flag of a group (`-all`, `-autorecon1`, `-autorecon2`, `-autorecon2-cp`, `-autorecon2-wm`, `-autorecon3`,
   `-autorecon-hemi <h>`, `-autorecon-pial`, ...) turns a set of steps on, some of them off. Which steps: the open
-  comparison of section 7 gives every flag's effect as the set of steps the official program then prints.
+  comparison of section 8 gives every flag's effect as the set of steps the official program then prints.
 - `-i`, `-T2`, `-FLAIR`, `-xmask` name files: `ERROR: cannot find <x>` and the error exit when missing; made full names
   (the folder's physical name). `-i` refuses a folder.
 - `-s`, `-subjid`, `-base`, `-tp`, `-long`: a subject's name, without its folder and its last `/`.
@@ -88,14 +88,31 @@ records are made).
   name (or `-flag=value`); a value may not start with a dash unless it is a negative number or holds a blank.
 - `mri_seg_diff --seg1 <a> --seg2 <b> --diff <d>`: `b`'s label where the two differ, 256 elsewhere (32-bit whole numbers, `b`'s
   grid); no file when they are equal, unless `--diff-force`. `--seg <a> --diff-in <d> --merged <m>`: `a`, with `d` where it is
-  not 256. The first frame counts.
+  not 256. The first frame counts. Options without regard to case: `--debug`, `--checkopts` (checks and ends, status 0),
+  `--nocheckopts`, `--help` and `--version` (status 1). An unknown option: status 255; a missing or contradictory one, an unreadable
+  volume, `SUBJECTS_DIR` not set: status 1.
 
 ## 6. The error exit
 
 The system's line, `recon-all -s <subject> exited with ERRORS at <date>` between empty lines (log and status), where the
 log is, `recon-all.error`, `1` in the done file, `IsRunning` removed; status 1.
 
-## 7. How to check a clean room
+## 7. The first steps
+
+A step starts with a rule and `#@# <name> <date>` (log, status, commands), prints its folder and its command, and ends the run through
+the error exit when its command fails. It is left out when its result is newer than its sources, unless `-force-update`.
+
+1. Each `-i`: `mri_convert <image> mri/orig/001.mgz`, `002.mgz`, ... in the order given. Different numbers of voxels: `ERROR: inputs have
+   mismatched dimensions!` and both sizes, the error exit.
+2. `-T2`, `-FLAIR`: `mri_convert --no_scale 1 <image> mri/orig/T2raw.mgz` (`FLAIRraw.mgz`); `-xmask`: `mri/orig/rawmask.mgz`.
+3. `-motioncor`: the runs `mri/orig/[0-9][0-9][0-9].mgz` (else those in `mri/`), of one volume each. One run is copied to `mri/rawavg.mgz`; several
+   are averaged by `mri_robust_template --mov <runs> --average 1 --template <rawavg> --satit --inittp 1 --fixtp --noit --iscale
+   --iscaleout <run>-iscale.txt ... --subsample 200 --lta <run>.lta ...`. Then `mri_convert <rawavg> mri/orig.mgz --conform` (`--cw256` with `-cw256`,
+   kept for later runs; `--conform_min` with `-cm`, `-hires`; `-rt cubic` with `-cubic`; `--conform-dc`), and `mri_add_xform_to_header -c
+   mri/transforms/talairach.xfm`. A field of view above 256 mm: the error exit, with the advice to use `-cw256`.
+4. Whenever there is an average: `lta_convert --inlta identity.nofile --src <rawavg> --trg <orig> --outlta mri/rawavg2orig.lta --subject <s>`.
+
+## 8. How to check a clean room
 
 Black box, without the replica's probes: run the official `recon-all -dontrun` and the clean room's on an empty subject folder,
 for every flag of the help, and compare the commands printed (dates, process numbers and the system's lines apart); the
@@ -103,6 +120,6 @@ records of section 4 file by file; each refusal of section 3. sMRIPrep's calls: 
 -noFLAIRpial -i <T1w> -openmp <n>`, `-gcareg`, `-autorecon2-volonly`, `-autorecon-hemi <h> -noparcstats -noparcstats2
 -noparcstats3 -nohyporelabel -nobalabels`, `-cortribbon -parallel`, `-autorecon-hemi <h> -nohyporelabel`, `-autorecon3`.
 
-## 8. Corrected by default
+## 9. Corrected by default
 
-FS-1805 to FS-1820 (`larmorx.upstream_defects()`): each with a notice; `reproduce` gives the original's result.
+FS-1805 to FS-1821 (`larmorx.upstream_defects()`): each with a notice; `reproduce` gives the original's result.

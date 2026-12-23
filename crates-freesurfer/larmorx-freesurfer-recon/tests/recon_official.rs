@@ -61,11 +61,36 @@ fn check(cases: Vec<Case>, run: Run, d: &Digests) {
     );
 }
 
-const HELPERS: Digests = Digests {};
-const RECORDS: Digests = Digests {};
-const CALLS: Digests = Digests {};
-const FLAGS: Digests = Digests {};
-const RANDOM: Digests = Digests {};
+const HELPERS: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const RECORDS: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const CALLS: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const FLAGS: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const RANDOM: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
 
 #[test]
 fn helpers() {

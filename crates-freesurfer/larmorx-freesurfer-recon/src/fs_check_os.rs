@@ -155,7 +155,7 @@ fn check(sh: &mut Sh, subjects: &str, verbose: bool) -> Flow {
         let (_, text) = sh.cat(&list);
         let _ = sh.out.write_all(&text);
     }
-    if words_of(sh, &list).iter().any(|w| *w == now) {
+    if words_of(sh, &list).contains(&now) {
         if verbose {
             sh.say(&format!("Exiting with 0 because found a match to {now}"));
         }

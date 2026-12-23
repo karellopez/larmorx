@@ -636,7 +636,7 @@ impl Recon<'_, '_> {
     }
 
     /// `mv -f <files> <trash>` with its line and messages in the log.
-    fn to_trash(&mut self, from: &str, dir: &str) -> Flow {
+    fn trash(&mut self, from: &str, dir: &str) -> Flow {
         let line = format!("mv -f {from} {dir}/trash");
         self.v.put(
             "cmd",
@@ -707,7 +707,7 @@ impl Recon<'_, '_> {
         ] {
             if self.v.on(switch) {
                 for f in files {
-                    self.to_trash(&format!("{dir}/{f}"), dir)?;
+                    self.trash(&format!("{dir}/{f}"), dir)?;
                 }
             }
         }
@@ -721,7 +721,7 @@ impl Recon<'_, '_> {
                 format!("{dir}/mri/transforms/{name}raw.auto.lta"),
             ] {
                 if self.sh.exists(&f) {
-                    self.to_trash(&f, dir)?;
+                    self.trash(&f, dir)?;
                 }
             }
         }

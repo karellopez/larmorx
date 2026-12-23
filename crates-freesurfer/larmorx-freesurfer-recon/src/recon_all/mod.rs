@@ -12,7 +12,10 @@
 //! before it writes anything and names the steps; with `-dontrun` it goes on and leaves their lines out,
 //! with a note.
 //!
-//! Defects (`larmorx_core::defects`): FS-1809 to FS-1819 (the arguments and the records), FS-1274,
+//! Threads: recon-all's own (`-openmp <n>`, `-parallel`: 4, else 1, as FreeSurfer), whatever larmorx's
+//! `--n-threads` says; the results do not depend on them.
+//!
+//! Defects (`larmorx_core::defects`): FS-1809 to FS-1821 (the arguments and the records), FS-1274,
 //! FS-1277, FS-1278 (every script's).
 
 mod check_params;
@@ -156,6 +159,12 @@ impl<'s, 'a> Recon<'s, 'a> {
         self.sh.env.set("FS_RECON_VERSION", version);
         self.defaults()?;
         self.parse()?;
+        // the programs of the steps get the call's own thread count (-openmp, -parallel; 1 without)
+        let threads = self.sh.var("OMP_NUM_THREADS");
+        self.sh.threads = threads
+            .and_then(|t| t.parse().ok())
+            .filter(|&t| t > 0)
+            .unwrap_or(1);
         if self.v.on("DoSBatch") {
             return self.submit();
         }

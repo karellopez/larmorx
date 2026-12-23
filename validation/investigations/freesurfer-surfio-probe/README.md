@@ -1,9 +1,10 @@
 # FreeSurfer 8.2.0's surfaces, as a black box
 
-The probe behind the **(observed)** marks and the open validation plans (§170 to §172) of
+The probe behind the **(observed)** marks and the open validation plans (§170 to §173) of
 [`specs/freesurfer-surfio.md`](../../../specs/freesurfer-surfio.md): a surface read (`MRISread`, `MRISfastRead`), its positions alone,
 written (`MRISwrite`), and the type a name gives (§170); what a read computes (neighbours, distances, normals, areas) and the steps the
-surface programs repeat (§171); curvatures, values, annotations and GIFTI surfaces (§172). **Open to the clean-room implementers of that spec**: the files here hold only calls of
+surface programs repeat (§171); curvatures, values, annotations and GIFTI surfaces (§172); sampled neighbours, the second fundamental form and what is made of it, the
+table of faces or vertices and its searches (§173). **Open to the clean-room implementers of that spec**: the files here hold only calls of
 FreeSurfer's functions by name, the reading and printing of their arguments, results and the structures' fields, and a
 comparison loop; no FreeSurfer code, nothing written from its source. The implementer runs the prebuilt probe and the loop; building
 the probe reads the unit oracle's build tree, which is closed to FreeSurfer's clean-room implementers, so they never build it.
@@ -31,7 +32,7 @@ PYTHONPATH=validation/src scripts/orchestration/boxed.sh 4 python -P $C compare 
   --scratch <scratch>/surfio --mode reproduce   # then --mode fix
 ```
 
-One scratch folder per run (the probe writes files into its working folder). A pass takes about a minute. The group `sreal` reads the
+One scratch folder per run (the probe writes files into its working folder). A pass takes about ten minutes the first time, most of them `screal` and `streal` (the recorded heads: `--groups` leaves them out). The groups `sreal`, `smreal`, `svreal`, `screal` and `streal` read the
 recorded heads' surfaces (`<workspace>/oracles/freesurfer-8.2.0/runs/...-classic-1thread/`), copied into the scratch folder: never written there.
 
 In the two streams the working folder's own absolute path is written `<work>` (some readers' messages hold it): a candidate does the same.
@@ -100,10 +101,49 @@ string of little-endian floats x y z per vertex; floats and doubles as everywher
 | `sphere d` | `MRISprojectOntoSphere(surface, d)` |
 | `meanr`, `negf`, `zeroneg` | `MRISaverageRadius` (printed); `MRIScountNegativeTriangles` (printed); `MRISzeroNegativeAreas` |
 
+### OPS: curvatures and sampled neighbours (§173)
+
+| Step | What it does |
+|---|---|
+| `curvs` | prints CURVATURES: `Kmin Kmax Hmin Hmax` (floats), `Ktotal` (double), `min_curv max_curv`, then one string of little-endian floats each: `K H k1 k2` per vertex, `curv`, the tangents `e1x e1y e1z e2x e2y e2z`, the normals |
+| `lists` | prints LISTS: the surface's mark `vtotalsMightBeTooBig`, `avg_nbrs`, then one string each: every vertex's count of neighbours in use, their numbers, their original distances (where it has any) |
+| `seed i` | `setRandomSeed` (a run without it draws from the clock: no line does that) |
+| `sampled n k` | `MRISsampleAtEachDistance(surface, n, k)` |
+| `samplec n c0 .. cn` | `MRISsampleDistances(surface, c, n)`: `c1` to `cn` vertices wanted at each distance (`c0` is not read) |
+| `planes` | `mrisComputeTangentPlanes` |
+| `fund`, `fundt d`, `fundv v n` | `MRIScomputeSecondFundamentalForm`; `...Thresholded(surface, d)`; `...AtVertex(surface, v, its own list, n)` (at most its neighbours in use) |
+| `discrete i` | `MRIScomputeSecondFundamentalFormDiscrete(surface, i)` |
+| `hmean`, `snorm n` | `MRIScomputeMeanCurvature`; `MRISsmoothSurfaceNormals(surface, n)` |
+| `use w` | the curvature `w` made the vertices': `gauss`, `mean`, `principal`, `k1`, `k2`, `difference`, `max`, `min`, `stretch`, `negative`, `ratio`, `contrast`, `areas` (`MRISuseGaussianCurvature`, ..., `MRISuseAreaErrors`) |
+| `indices`, `variation`, `cstat`, `maxr` | `MRIScomputeCurvatureIndices` (its status, two doubles from -1); `MRIStotalVariation` and `MRIStotalVariationDifference`; `MRIScomputeAverageCurvature` (the mean, the deviation); `MRISmaxRadius` |
+| `curv p` | every vertex's curvature set (one string of floats) |
+| `curvavg n`, `curvmed n`, `curvlow n`, `curvhigh n` | `MRISaverageCurvatures`, `MRISmedianFilterCurvature`, `MRISminFilterCurvatures`, `MRISmaxFilterCurvatures` |
+| `curvnorm i`, `curvzero`, `curvhist f`, `curvscale f` | `MRISnormalizeCurvature(surface, i)`; `MRISzeroMeanCurvature`; `MRIShistoThresholdCurvature(surface, f)`; `MRISscaleCurvature(surface, f)` |
+| `marks`, `markneg i`, `ripneg` | every vertex's mark (32-bit integers); `MRISmarkNegativeVertices(surface, i)`; `MRISripNegativeVertices` |
+
+### OPS: the table of faces or vertices (§173)
+
+One table at a time; a step that needs one ends the call without it. Points are three floats, or three doubles where said.
+
+| Step | What it does |
+|---|---|
+| `table i w f` | the earlier table freed; `MHTcreateFaceTable_Resolution(surface, w, f)`, or with `i` 1 `MHTcreateVertexTable_Resolution`; prints 1 or `null` |
+| `bucket p` | the numbers listed at a point: `null` (no bucket), or their count and the numbers in order (32-bit) |
+| `unlist v`, `list v` | `MHTremoveAllFaces`, `MHTaddAllFaces` of a vertex |
+| `nearv P d i` | `MHTfindClosestVertexGeneric` (`P` and the largest distance doubles, `i` shells): its value, the vertex, the distance (double) |
+| `nearf P d i j` | `MHTfindClosestFaceNoGeneric(..., d, i, j, ...)`: the face, the distance |
+| `near1 p`, `nearset p`, `nearany p i` | `MHTfindClosestVertexNoXYZ` (the vertex, the distance as a float); `MHTfindClosestSetVertexNo`; `MHTfindVnoOfClosestVertexInTable(..., i)` |
+| `brute p w` | `MHTBruteForceClosestFace(surface, p, w)`: the face, the distance (no table needed) |
+| `hits f`, `hitall` | `MHTdoesFaceIntersect` of a face, of every face (a byte each) |
+| `step v p` | `MHTisVectorFilled(table, v, p)` |
+| `selfhit f`, `markhits i` | `MHTtestIsMRISselfIntersecting(surface, f)`; `mrisMarkIntersections(surface, i)` (no table needed; the marks: `marks`) |
+| `over f` | `mrisFindAllOverlappingFaces(surface, table, f, list)`: the count and the faces (the crossings are tested on the canonical positions: `save 3` first) |
+| `tri 18 d` | `tri_tri_intersect` of two triangles, three doubles a corner |
+
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at a diagnostic level above 0 once it finds the file. Of the commands here
-`ard`, `awr`, `crd`, `cvv`, `cvw`, `cwr`, `smp`, `spo`, `srd`, `srf`, `srr`, `srw`, `swr` and `vrd` can reach it (`licence_reach.py` of the fs.volume probe, after each build): every line passes it
+`ard`, `awr`, `crd`, `cvv`, `cvw`, `cwr`, `smp`, `spo`, `srd`, `srf`, `srr`, `srw`, `swr` and `vrd` can reach it (`licence_reach.py` of the fs.volume probe, after each build; of `smp`'s steps, `sampled`, `samplec` and `zeroneg`): every line passes it
 by its own switch (`SURFER_SIDEDOOR`), and the loop refuses a level above 0 on them and any line that sets `FREESURFER_HOME`,
 `FS_LICENSE` or `DIAG_NO`. LARMORX has no such check: the switch means nothing to a candidate.
 

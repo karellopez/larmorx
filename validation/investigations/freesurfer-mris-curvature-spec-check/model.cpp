@@ -4,7 +4,7 @@
 // CLOSED to the clean room (README.md). Plain loops, one thread. The random numbers, the small matrices' decompositions, the angle of two vectors
 // and the histogram's peak are fs.core's and fs.maths' (compared there): FreeSurfer's own functions are called for them, by name.
 //   model smooth <n> <input surface> <output positions>
-//   model curvature <white|inflated> <input surface> <output K> <output H>
+//   model curvature <white|inflated> <input surface> <output K> <output H> [seed]
 //   model lists <hops> <n> <k> <input surface>          the sampled lists' hashes, as fs_surfio_probe's `lists` prints them
 // The outputs are raw little-endian floats.
 #include <cmath>
@@ -33,6 +33,7 @@ static std::vector<int> n1, n2, n3, use;
 static std::vector<std::vector<f32>> dist, dist0;
 static std::vector<f32> curv, K, H, k1, k2;
 static int nv, nf;
+static long draws, tests;  // the sampling's random numbers and angles
 static int32_t be(const unsigned char *b) { return (int32_t)((uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]); }
 static f32 bef(const unsigned char *b) { int32_t i = be(b); f32 f; memcpy(&f, &i, 4); return f; }
 static V3 unit(V3 v) { f32 l = sqrtf((v.x * v.x + v.y * v.y) + v.z * v.z); return l > 0 ? V3{v.x / l, v.y / l, v.z / l} : v; }
@@ -171,7 +172,7 @@ static void sample(int m, const std::vector<int> &count, int known)
       for (int k = 0; k < want; k++) {
         int tries = 0, i;
         for (;;) {
-          do i = nint(randomNumber(0.0, (f64)found - 1)); while (gone[i]);
+          do i = nint(randomNumber(0.0, (f64)found - 1)), draws++; while (gone[i]);
           int w = all[from + i];
           V3 a = p[w] - p[v];
           bool near = false;
@@ -181,6 +182,7 @@ static void sample(int m, const std::vector<int> &count, int known)
             VECTOR_LOAD(va, a.x, a.y, a.z);
             VECTOR_LOAD(vb, b.x, b.y, b.z);
             f32 g = (f32)Vector3Angle(va, vb);
+            tests++;
             if (g < least) { near = true; break; }
           }
           if (++tries > found) { least = least * 0.75f; tries = 0; }
@@ -409,12 +411,13 @@ int main(int argc, char **argv)
     write(argv[4], p.data(), 12 * (size_t)nv);
     return 0;
   }
-  if (what == "curvature" && argc == 6) {
+  if (what == "curvature" && argc >= 6) {
     bool inflated = std::string(argv[2]) == "inflated";
     if (!read_surface(argv[3])) return 1;
-    setRandomSeed(1234);
+    setRandomSeed(argc > 6 ? atol(argv[6]) : 1234);
     use = n2;
     if (inflated) sample(10, std::vector<int>(11, 10), 3);
+    if (inflated) fprintf(stderr, "%ld draws, %ld angles\n", draws, tests);
     fundamental(inflated ? 0.999 : -1);
     fprintf(stderr, "total integrated curvature = %2.3f*4pi (%2.3f)\n", (f32)(Ktotal / (4 * M_PI)), (f32)Ktotal);
     for (int i = 0; i < 2; i++) {

@@ -2853,7 +2853,7 @@ too), `DZERO(x)` is `|x| < 1e-15`; a NaN is never zero by either.
   `MRISuseCurvatureDifference`: curvature `|k1 - k2|`; `...Max`: `k1` when `|k1| > |k2|`, else `k2`,
   and `kmin = %2.2f, kmax = %2.2f` on standard output; `...Min`: `k2` when `|k1| > |k2|`, else
   `k1`; `...Stretch`: the largest of 0 and `dist[n] s - dist_orig[n]` over the first `vtotal`
-  neighbours, `s = sqrt(orig_area / total_area)` in `float` (glibc's `sqrtf`: `errno` `EDOM` for a
+  neighbours (a surface without original distances crashes FreeSurfer, **(observed)**: its caller stores the metric properties first, §28), `s = sqrt(orig_area / total_area)` in `float` (glibc's `sqrtf`: `errno` `EDOM` for a
   negative ratio); all four keep the unripped extremes from 100000 (min) and -100000 (max) in
   `min_curv`, `max_curv`. `MRISuseNegCurvature`: 1 for an unripped vertex with a face of negative
   area, else 0; extremes 0 and 1.
@@ -5277,11 +5277,13 @@ ends with status 1; the `VDIAG` pair prints `vn <w> is <d> mm from v <v> at ring
 Then, in place, each ring vertex's `d` the smaller of it and, over its neighbours of mark `r`, their
 `d` plus their straight distance (divided as before). A ring asked for (count above 0) with no more
 vertices than asked is appended whole (each with its `d` as the original distance; the room checked:
-an assertion, line 3844); else `count` vertices drawn: an index `nint(randomNumber(0, found - 1))`
+an assertion, line 3844): **also a ring the list holds already**, whose vertices then stand in it twice (rings 1 to 3 after a read, when they are
+asked for: `mris_curvature -distances 10 10`; **(observed)**); else `count` vertices drawn: an index `nint(randomNumber(0, found - 1))`
 (drawn again while it names one taken), kept unless its angle with one taken from this ring
 (`Vector3Angle` of the two vertices' `float` offsets from the vertex, as a `float`) is below
-`0.9 * 2 pi / count` (as a `float`); after `found + 1` tries the angle shrinks by a quarter, and an
-angle below `FLT_EPSILON` keeps the draw (the room: line 3889). With `Gdiag_no` the vertex and the
+`0.9 * 2 pi / count` (as a `float`; the offsets current positions, `Vector3Angle` `specs/freesurfer-maths.md` §8.5's). Every kept index counts as a try, the one that is
+taken too; when the tries for one of the `count` vertices pass `found`, the angle is multiplied by 0.75 (`float`) and the tries start again from 0 (they also do for the next vertex; the
+angle stays small for the rest of the ring), and an angle below `FLT_EPSILON` then keeps the draw (the room: line 3889). With `Gdiag_no` the vertex and the
 verbose bit: `v<n>` (the walk's count and vertices) and `vn<n>` (the neighbours in use) written in
 the work folder, every vertex's `curv` its `d` and §122's `MRISwriteCurvature` of `lh.dist`
 (`rh.dist`). The walked vertices' marks and `d` 0. **140.2** Then each vertex's immediate neighbours

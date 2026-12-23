@@ -986,7 +986,7 @@ class Gen(vol.Gen23):
         L.append(self.smp(w, [f"pos {self.pts([(math.nan, 0.0, 0.0), *w[0][1:]])}", "seed 1", "sampled 5 4", "lists"]))  # fmt: skip
         # the progress lines (fewer than ten vertices: FS-974)
         for q in (w, OCTA):
-            L.append(f"+gdiag=20 {self.smp(q, ['seed 1234', 'sampled 5 4', 'lists'])}")
+            L.append(f"+gdiag=4000 {self.smp(q, ['seed 1234', 'sampled 5 4', 'lists'])}")
         # curvatures of simple shapes: a sphere, an ellipsoid, a plane, a cylinder's half, points on a line, one point, not finite
         ball: list[V3] = [(20.0 * p[0], 20.0 * p[1], 20.0 * p[2]) for p in o66[0]]
         shapes: list[list[V3]] = [ball, w[0], [(p[0], p[1], 0.0) for p in w[0]], [(p[0], p[1], math.sqrt(max(0.0, 400.0 - p[0] ** 2))) for p in w[0]],

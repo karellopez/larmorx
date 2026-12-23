@@ -17,6 +17,11 @@
 //! Every sum keeps FreeSurfer's order and single precision: the results are its own bits, for any
 //! number of threads and on any processor.
 
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use larmorx_core::parallel::with_threads;
 use larmorx_core::wide::{self, Kernel};
 
 use crate::bits::{Bits, share};
@@ -26,6 +31,8 @@ const LANES: usize = 16;
 const TILE: usize = 64;
 /// What a read of [`LANES`] voxels beside the last one may touch.
 const PAD: usize = 64;
+/// The layers of the diagram that go through the slices together.
+const LAYERS: usize = 8;
 /// The rows of the last axis that one task takes.
 const ROWS: usize = 4;
 
@@ -99,6 +106,17 @@ impl Span {
     }
 }
 
+impl Span {
+    /// The voxels of a row's word `k` that lie in it.
+    fn word(self, k: usize) -> u64 {
+        let [a, b] = [self.from, self.to].map(|x| x.clamp(64 * k, 64 * k + 64));
+        match b - a {
+            0 => 0,
+            n => u64::MAX >> (64 - n) << (a - 64 * k),
+        }
+    }
+}
+
 /// The field's memory and what stays the same from pass to pass.
 pub(super) struct Field {
     size: [usize; 3],
@@ -108,10 +126,20 @@ pub(super) struct Field {
     /// Their box: columns, rows, slices.
     spans: [Span; 3],
     kernel: Vec<f32>,
-    /// The diagram, then the first two axes of its smoothing.
+    slices: Vec<RwLock<Slice>>,
+}
+
+/// One slice of the field.
+#[derive(Default)]
+struct Slice {
+    /// The diagram, then the first two axes of its smoothing ([`PAD`] more values than voxels).
     values: Vec<f32>,
-    /// Whether the diagram has reached a voxel.
+    /// Whether the diagram has reached a voxel, as a number and as a set.
     reached: Vec<u8>,
+    all: Vec<u64>,
+    /// The voxels of the last two layers, a layer of an even number first, and whether it has any.
+    shells: [Vec<u64>; 2],
+    busy: [bool; 2],
 }
 
 impl Field {
@@ -140,8 +168,7 @@ impl Field {
             support,
             spans,
             kernel,
-            values: Vec::new(),
-            reached: Vec::new(),
+            slices: (0..size[2]).map(|_| RwLock::default()).collect(),
         })
     }
 
@@ -156,99 +183,72 @@ impl Field {
         self.smooth_and_divide(volume, control, rule);
     }
 
-    /// The Voronoi diagram of the control points, in [`Field::values`].
+    /// The Voronoi diagram of the control points, in the slices' values.
     fn diagram(&mut self, volume: &Voxels, control: &Bits) {
-        let [w, h, d] = self.size;
-        let n = w * h * d;
-        self.values.clear();
-        self.values.resize(n + PAD, 0.0);
-        self.reached.clear();
-        self.reached.resize(n + PAD, 0);
-        let slabs = if self.threads <= 1 {
-            1
-        } else {
-            4 * self.threads
-        };
-        let deep = d.div_ceil(slabs);
+        let [w, h, _] = self.size;
         let row = control.words_of_row();
+        let slices = self.slices.iter_mut().enumerate().collect();
+        share(
+            self.threads,
+            slices,
+            |(z, s): (usize, &mut RwLock<Slice>)| {
+                let s = s.get_mut().unwrap_or_else(PoisonError::into_inner);
+                s.start(
+                    &volume[w * h * z..][..w * h],
+                    &control.words()[row * h * z..][..row * h],
+                    w,
+                );
+            },
+        );
         // the box to fill
         let reach = self.kernel.len() / 2;
         let spans: [Span; 3] = std::array::from_fn(|k| self.spans[k].wider(reach, self.size[k]));
-        let mask: Vec<u64> = (0..row)
-            .map(|k| {
-                let [a, b] = [spans[0].from, spans[0].to].map(|x| x.clamp(64 * k, 64 * k + 64));
-                if a == b {
-                    0
-                } else {
-                    u64::MAX >> (64 - (b - a)) << (a - 64 * k)
-                }
-            })
-            .collect();
-        let mut left: usize = spans.iter().map(|s| s.to - s.from).product();
-        let last = u64::MAX >> ((64 - w % 64) % 64);
-        let mut slabs: Vec<Slab> = (0..d)
-            .step_by(deep)
-            .map(|from| Slab {
-                from,
-                next: vec![0; row * h * deep.min(d - from)],
-                out: Vec::new(),
-                edge: Vec::new(),
-                count: 0,
-                words: vec![0; row * h],
-            })
-            .collect();
-        for (k, &bits) in control.words().iter().enumerate().filter(|(_, b)| **b != 0) {
-            let from = k / row * w + k % row * 64;
-            let mut bits = bits;
-            while bits != 0 {
-                let i = from + bits.trailing_zeros() as usize;
-                self.values[i] = f32::from_le_bytes(volume[i]);
-                self.reached[i] = 1;
-                bits &= bits - 1;
-            }
-        }
-        let mut layers = Layers {
+        let of = Layers {
             size: self.size,
             row,
-            last,
-            mask,
+            last: u64::MAX >> ((64 - w % 64) % 64),
+            mask: (0..row).map(|k| spans[0].word(k)).collect(),
             spans: [spans[1], spans[2]],
-            all: control.words().to_vec(),
-            shell: control.words().to_vec(),
-            busy: control.words().chunks(row * h).map(any).collect(),
+            slices: &self.slices,
         };
-        left -= layers.within(0, &layers.all);
-        while left > 0 {
-            let (values, reached) = (&self.values, &self.reached);
-            let of = &layers;
-            let tasks: Vec<&mut Slab> = slabs.iter_mut().collect();
-            share(self.threads, tasks, |s| s.look(of, values, reached));
-            let found: usize = slabs.iter().map(|s| s.count).sum();
-            if found == usize::MIN && slabs.iter().all(|s| !any(&s.next)) {
-                break;
+        let all: usize = spans.iter().map(|s| s.to - s.from).product();
+        let words = control.words().chunks(row * h).enumerate();
+        let given: usize = words.map(|(z, words)| of.within(z, words)).sum();
+        let left = AtomicUsize::new(all - given);
+        // blocks of layers, each through all the slices; the next one follows a few slices behind
+        let most = self
+            .size
+            .iter()
+            .max()
+            .copied()
+            .unwrap_or(0)
+            .div_ceil(LAYERS);
+        let done: Vec<AtomicUsize> = (0..most).map(|_| AtomicUsize::new(0)).collect();
+        let workers = self.threads.clamp(1, most.max(1));
+        let work = |first: usize| {
+            for block in (first..most).step_by(workers) {
+                if left.load(Relaxed) == 0 {
+                    // (whoever waits for this block has nothing to do either)
+                    done[block].store(usize::MAX, Release);
+                    continue;
+                }
+                let before = block.checked_sub(1).map(|b| &done[b]);
+                of.sweep(block * LAYERS, before, &done[block], &left);
             }
-            left -= found;
-            let words = row * h * deep;
-            let tasks = slabs
-                .iter_mut()
-                .zip(self.values.chunks_mut(w * h * deep))
-                .zip(self.reached.chunks_mut(w * h * deep))
-                .zip(layers.all.chunks_mut(words))
-                .zip(layers.shell.chunks_mut(words))
-                .zip(layers.busy.chunks_mut(deep));
-            let tasks: Vec<_> = tasks.collect();
-            share(
-                self.threads,
-                tasks,
-                |(((((s, values), reached), all), shell), busy)| {
-                    s.keep([w, h, d], row, values, reached);
-                    all.iter_mut().zip(&s.next).for_each(|(a, n)| *a |= n);
-                    shell.copy_from_slice(&s.next);
-                    for (b, s) in busy.iter_mut().zip(shell.chunks(row * h)) {
-                        *b = any(s);
-                    }
-                },
-            );
+        };
+        let work = &work;
+        if workers == 1 {
+            return work(0);
+        }
+        let shared = with_threads(workers, || {
+            rayon::scope(|s| (0..workers).for_each(|k| s.spawn(move |_| work(k))));
+        });
+        if shared.is_err() {
+            // (no threads to be had: the blocks one after the other)
+            (0..most).for_each(|block| {
+                let before = block.checked_sub(1).map(|b| &done[b]);
+                of.sweep(block * LAYERS, before, &done[block], &left);
+            });
         }
     }
 
@@ -264,9 +264,11 @@ impl Field {
             rows: self.spans[1],
             kernel: &self.kernel,
         };
-        let box_of = &mut self.values[w * h * slices.from..w * h * slices.to];
-        let tasks: Vec<&mut [f32]> = box_of.chunks_mut(w * h).collect();
-        share(self.threads, tasks, |slice| wide::run(Slice(&work, slice)));
+        let tasks = self.slices[slices.from..slices.to].iter_mut().collect();
+        share(self.threads, tasks, |slice: &mut RwLock<Slice>| {
+            let slice = slice.get_mut().unwrap_or_else(PoisonError::into_inner);
+            wide::run(InSlice(&work, &mut slice.values[..w * h]));
+        });
     }
 
     /// The last axis, and the division.
@@ -282,10 +284,13 @@ impl Field {
                 task.push(part);
             }
         }
+        let read: Vec<_> = self.slices.iter().map(reading).collect();
+        let values: Vec<&[f32]> = read.iter().map(|s| &s.values[..]).collect();
         let tasks: Vec<_> = tasks.into_iter().enumerate().collect();
         share(self.threads, tasks, |(k, rows_of)| {
             wide::run(Columns {
                 field: self,
+                slices: &values,
                 control,
                 first: rows.from + k * ROWS,
                 rows: rows_of,
@@ -299,8 +304,49 @@ fn any(words: &[u64]) -> bool {
     words.iter().fold(0, |a, w| a | w) != 0
 }
 
-/// The diagram's layers as sets of voxels.
-struct Layers {
+fn reading(slice: &RwLock<Slice>) -> RwLockReadGuard<'_, Slice> {
+    slice.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn writing(slice: &RwLock<Slice>) -> RwLockWriteGuard<'_, Slice> {
+    slice.write().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Slice {
+    /// The control points of a slice of the volume, and nothing else reached.
+    fn start(&mut self, volume: &Voxels, control: &[u64], w: usize) {
+        let n = volume.len() + PAD;
+        self.values.clear();
+        self.values.resize(n, 0.0);
+        self.reached.clear();
+        self.reached.resize(n, 0);
+        let row = w.div_ceil(64);
+        for (k, &bits) in control.iter().enumerate().filter(|(_, b)| **b != 0) {
+            let from = k / row * w + k % row * 64;
+            let mut bits = bits;
+            while bits != 0 {
+                let i = from + bits.trailing_zeros() as usize;
+                self.values[i] = f32::from_le_bytes(volume[i]);
+                self.reached[i] = 1;
+                bits &= bits - 1;
+            }
+        }
+        let [even, odd] = &mut self.shells;
+        for set in [&mut self.all, even, odd] {
+            set.clear();
+            set.extend_from_slice(control);
+        }
+        self.busy = [any(control), false];
+    }
+}
+
+/// The diagram's layers: sets of voxels, slice by slice.
+///
+/// A layer needs the one before it in the slice before, its own and the next one. So the layers go
+/// through the slices together, [`LAYERS`] at a time, each two slices behind the one before: what
+/// they touch stays in the cache. A layer's values are written into a slice once the next slice's
+/// are made, for no voxel may see its own layer.
+struct Layers<'a> {
     size: [usize; 3],
     /// Words of a row.
     row: usize,
@@ -309,45 +355,209 @@ struct Layers {
     /// The voxels of a row that lie in the box to fill, and its rows and slices.
     mask: Vec<u64>,
     spans: [Span; 2],
-    /// The voxels reached.
-    all: Vec<u64>,
-    /// Those of the last layer.
-    shell: Vec<u64>,
-    /// The slices with voxels of the last layer.
-    busy: Vec<bool>,
+    slices: &'a [RwLock<Slice>],
 }
 
-impl Layers {
-    /// How many voxels of `words`, whole slices from `z` on, lie in the box to fill.
-    fn within(&self, z: usize, words: &[u64]) -> usize {
-        let slice = self.row * self.size[1];
-        let [rows, slices] = self.spans;
-        let mut n = 0;
-        for (k, s) in words.chunks(slice).enumerate() {
-            if !(slices.from..slices.to).contains(&(z + k)) {
-                continue;
-            }
-            for r in s[self.row * rows.from..self.row * rows.to].chunks(self.row) {
-                let bits = r.iter().zip(&self.mask).map(|(r, m)| (r & m).count_ones());
-                n += bits.sum::<u32>() as usize;
-            }
-        }
-        n
+/// A task's memory: a layer's voxels in one slice and their values.
+#[derive(Default)]
+struct Room {
+    next: Vec<u64>,
+    words: Vec<u64>,
+    zeros: Vec<u64>,
+}
+
+/// The values of a layer in one slice.
+#[derive(Default)]
+struct Made {
+    /// [`LANES`] at a time from the first voxel of each group.
+    groups: Vec<[f32; LANES]>,
+    /// The voxels on the volume's sides.
+    edge: Vec<(usize, f32)>,
+    any: bool,
+}
+
+/// Marks a block as done when its work ends, in whatever way (another one may wait for it).
+struct Ends<'a>(&'a AtomicUsize);
+
+impl Drop for Ends<'_> {
+    fn drop(&mut self) {
+        self.0.store(usize::MAX, Release);
     }
 }
 
-/// Slices of the diagram that one task works on.
-struct Slab {
-    from: usize,
-    /// The voxels of the layer being made.
-    next: Vec<u64>,
-    /// Their values, [`LANES`] at a time from the first voxel of each group.
-    out: Vec<[f32; LANES]>,
-    /// The voxels on the volume's sides.
-    edge: Vec<(usize, f32)>,
-    /// How many of them lie in the box to fill.
-    count: usize,
-    words: Vec<u64>,
+impl Layers<'_> {
+    /// How many voxels of a slice's set lie in the box to fill.
+    fn within(&self, z: usize, words: &[u64]) -> usize {
+        let [rows, slices] = self.spans;
+        if !(slices.from..slices.to).contains(&z) {
+            return 0;
+        }
+        let rows = words[self.row * rows.from..self.row * rows.to].chunks(self.row);
+        rows.map(|r| {
+            let bits = r.iter().zip(&self.mask).map(|(r, m)| (r & m).count_ones());
+            bits.sum::<u32>() as usize
+        })
+        .sum()
+    }
+
+    /// The [`LAYERS`] layers after `first`, through all the slices: behind the block `before`, telling
+    /// in `done` how many slices have them all, and in `left` how many voxels of the box have none.
+    fn sweep(
+        &self,
+        first: usize,
+        before: Option<&AtomicUsize>,
+        done: &AtomicUsize,
+        left: &AtomicUsize,
+    ) {
+        let _ends = Ends(done);
+        let d = self.size[2];
+        let mut room = Room::default();
+        let words = self.row * self.size[1];
+        for set in [&mut room.next, &mut room.words, &mut room.zeros] {
+            set.resize(words, 0);
+        }
+        // a layer's values in the last slice it was made in
+        let mut waiting: [Made; LAYERS] = std::array::from_fn(|_| Made::default());
+        let mut spare = Made::default();
+        for step in 0..d + 2 * LAYERS {
+            if let Some(before) = before {
+                let needed = (step + 2).min(d);
+                while before.load(Acquire) < needed {
+                    std::thread::yield_now();
+                }
+            }
+            for (k, waiting) in waiting.iter_mut().enumerate() {
+                let Some(z) = step.checked_sub(2 * k).filter(|&z| z <= d) else {
+                    continue;
+                };
+                spare.any = false;
+                if z < d && left.load(Relaxed) > 0 {
+                    let found = self.make(first + k + 1, z, &mut room, &mut spare);
+                    if found > 0 {
+                        left.fetch_sub(found, Relaxed);
+                    }
+                } else if z < d {
+                    writing(&self.slices[z]).busy[(first + k + 1) % 2] = false;
+                }
+                if waiting.any {
+                    let parity = (first + k + 1) % 2;
+                    self.keep(z - 1, parity, waiting);
+                }
+                std::mem::swap(waiting, &mut spare);
+            }
+            let whole = (step + 2).saturating_sub(2 * LAYERS);
+            done.store(whole.min(d), Release);
+        }
+    }
+
+    /// A layer in one slice: its voxels, put into the slice's sets, and their values, which wait. How
+    /// many lie in the box to fill.
+    fn make(&self, layer: usize, z: usize, room: &mut Room, made: &mut Made) -> usize {
+        let ([w, h, d], row) = (self.size, self.row);
+        (made.groups.clear(), made.edge.clear());
+        let last = (layer + 1) % 2;
+        let around = [z.checked_sub(1), Some(z), Some(z + 1).filter(|&z| z < d)];
+        let near = around.map(|z| z.map(|z| reading(&self.slices[z])));
+        let sets = near.each_ref().map(|s| match s {
+            Some(s) if s.busy[last] => &s.shells[last][..],
+            _ => &room.zeros[..],
+        });
+        let own = near[1].as_ref().expect("a slice is beside itself");
+        let some = near.iter().flatten().any(|s| s.busy[last]);
+        made.any = some
+            && wide::run(Beside {
+                near: sets,
+                all: &own.all,
+                row,
+                last: self.last,
+                words: &mut room.words,
+                to: &mut room.next,
+            });
+        if made.any {
+            // (a side of the volume: the nearest slice again)
+            let values = [0, 1, 2].map(|k| &near[k].as_ref().unwrap_or(own).values[..]);
+            let reached = [0, 1, 2].map(|k| &near[k].as_ref().unwrap_or(own).reached[..]);
+            for y in 0..h {
+                let bits = &mut room.next[row * y..row * (y + 1)];
+                if !any(bits) {
+                    continue;
+                }
+                let mut on_side = |x: usize| {
+                    let mean = mean_on_side([w, h], values, reached, [x, y]);
+                    made.edge.push((w * y + x, mean));
+                };
+                if z == 0 || z + 1 == d || y == 0 || y + 1 == h {
+                    for (k, &bits) in bits.iter().enumerate() {
+                        let mut bits = bits;
+                        while bits != 0 {
+                            on_side(64 * k + bits.trailing_zeros() as usize);
+                            bits &= bits - 1;
+                        }
+                    }
+                    continue;
+                }
+                let (first, end) = (bits[0] & 1, 1u64 << ((w - 1) % 64));
+                let last = bits[row - 1] & end;
+                if first != 0 {
+                    on_side(0);
+                }
+                if last != 0 {
+                    on_side(w - 1);
+                }
+                bits[0] &= !1;
+                bits[row - 1] &= !end;
+                wide::run(Means {
+                    values,
+                    reached,
+                    base: w * y,
+                    w,
+                    bits,
+                    out: &mut made.groups,
+                });
+                bits[0] |= first;
+                bits[row - 1] |= last;
+            }
+        }
+        drop(near);
+        let mut slice = writing(&self.slices[z]);
+        let slice = &mut *slice;
+        slice.busy[layer % 2] = made.any;
+        if !made.any {
+            return 0;
+        }
+        slice.shells[layer % 2].copy_from_slice(&room.next);
+        slice
+            .all
+            .iter_mut()
+            .zip(&room.next)
+            .for_each(|(a, n)| *a |= n);
+        self.within(z, &room.next)
+    }
+
+    /// The values of a layer (its set is the one of `parity`) put into the diagram of a slice.
+    fn keep(&self, z: usize, parity: usize, made: &Made) {
+        let mut slice = writing(&self.slices[z]);
+        let Slice {
+            values,
+            reached,
+            shells,
+            ..
+        } = &mut *slice;
+        for &(i, v) in &made.edge {
+            (values[i], reached[i]) = (v, 1);
+        }
+        if made.groups.is_empty() {
+            return;
+        }
+        wide::run(Kept {
+            w: self.size[0],
+            row: self.row,
+            next: &shells[parity],
+            out: &made.groups,
+            values,
+            reached,
+        });
+    }
 }
 
 /// The layer that follows the last one, in one slice; whether it has a voxel.
@@ -408,12 +618,12 @@ impl Kernel for Beside<'_> {
 
 /// The values of a layer's voxels in one row that is not on a side.
 struct Means<'a> {
-    values: &'a [f32],
-    reached: &'a [u8],
+    /// The slice before, its own and the next one.
+    values: [&'a [f32]; 3],
+    reached: [&'a [u8]; 3],
     /// The row's first voxel.
     base: usize,
-    /// From a row to the next, from a slice to the next.
-    steps: [usize; 2],
+    w: usize,
     bits: &'a [u64],
     out: &'a mut Vec<[f32; LANES]>,
 }
@@ -422,28 +632,26 @@ impl Kernel for Means<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let [row, slice] = self.steps;
         for (k, &bits) in self.bits.iter().enumerate() {
             let mut bits = bits;
             while bits != 0 {
                 let b = bits.trailing_zeros() as usize;
                 bits &= !((((1u128 << LANES) - 1) << b) as u64);
-                // the first neighbour of the first voxel
-                let first = self.base + 64 * k + b - 1 - row - slice;
+                // the first neighbour of the first voxel in its slice
+                let first = self.base + 64 * k + b - 1 - self.w;
                 let mut sum = [0f32; LANES];
                 let mut count = [0u8; 2 * LANES];
-                for dz in 0..3 {
+                for (values, reached) in self.values.iter().zip(&self.reached) {
                     for dy in 0..3 {
-                        let at = first + dz * slice + dy * row;
-                        let v: &[f32; LANES + 2] = self.values[at..at + LANES + 2]
-                            .try_into()
-                            .expect("a row's part");
+                        let at = first + dy * self.w;
+                        let v: &[f32; LANES + 2] =
+                            values[at..at + LANES + 2].try_into().expect("a row's part");
                         for dx in 0..3 {
                             for i in 0..LANES {
                                 sum[i] += v[i + dx];
                             }
                         }
-                        let r: &[u8; 2 * LANES] = self.reached[at..at + 2 * LANES]
+                        let r: &[u8; 2 * LANES] = reached[at..at + 2 * LANES]
                             .try_into()
                             .expect("a row's part");
                         for i in 0..2 * LANES {
@@ -462,107 +670,9 @@ impl Kernel for Means<'_> {
     }
 }
 
-impl Slab {
-    /// The next layer in these slices, and its values.
-    fn look(&mut self, of: &Layers, values: &[f32], reached: &[u8]) {
-        let ([w, h, d], row) = (of.size, of.row);
-        let slice = row * h;
-        (self.out.clear(), self.edge.clear());
-        let none: &[u64] = &[];
-        let zeros = vec![0u64; slice];
-        for (k, next) in self.next.chunks_mut(slice).enumerate() {
-            let z = self.from + k;
-            let around = [z.wrapping_sub(1), z, z + 1];
-            let near = around.map(|z| match of.busy.get(z) {
-                Some(true) => &of.shell[slice * z..slice * (z + 1)],
-                _ => none,
-            });
-            let found = near.iter().any(|s| !s.is_empty())
-                && wide::run(Beside {
-                    near: near.map(|s| if s.is_empty() { &zeros[..] } else { s }),
-                    all: &of.all[slice * z..slice * (z + 1)],
-                    row,
-                    last: of.last,
-                    words: &mut self.words,
-                    to: next,
-                });
-            if !found {
-                next.fill(0);
-                continue;
-            }
-            for y in 0..h {
-                let bits = &mut next[row * y..row * (y + 1)];
-                if !any(bits) {
-                    continue;
-                }
-                let base = w * (h * z + y);
-                let side = z == 0 || z + 1 == d || y == 0 || y + 1 == h;
-                let mut on_side = |x: usize| {
-                    let mean = mean_on_side(of.size, values, reached, [x, y, z]);
-                    self.edge.push((base + x, mean));
-                };
-                if side {
-                    for (k, &bits) in bits.iter().enumerate() {
-                        let mut bits = bits;
-                        while bits != 0 {
-                            on_side(64 * k + bits.trailing_zeros() as usize);
-                            bits &= bits - 1;
-                        }
-                    }
-                    continue;
-                }
-                let (first, end) = (bits[0] & 1, 1u64 << ((w - 1) % 64));
-                let last = bits[row - 1] & end;
-                if first != 0 {
-                    on_side(0);
-                }
-                if last != 0 {
-                    on_side(w - 1);
-                }
-                bits[0] &= !1;
-                bits[row - 1] &= !end;
-                wide::run(Means {
-                    values,
-                    reached,
-                    base,
-                    steps: [w, w * h],
-                    bits,
-                    out: &mut self.out,
-                });
-                bits[0] |= first;
-                bits[row - 1] |= last;
-            }
-        }
-        self.count = of.within(self.from, &self.next);
-    }
-
-    /// The layer's values put into the diagram (`values` and `reached` begin with this slab).
-    fn keep(&mut self, [w, h, d]: [usize; 3], row: usize, values: &mut [f32], reached: &mut [u8]) {
-        let start = self.from * w * h;
-        for &(i, v) in &self.edge {
-            (values[i - start], reached[i - start]) = (v, 1);
-        }
-        wide::run(Kept {
-            w,
-            h,
-            d,
-            from: self.from,
-            row,
-            next: &self.next,
-            out: &self.out,
-            values,
-            reached,
-        });
-    }
-}
-
-/// [`Slab::keep`] of the voxels that are not on a side.
+/// [`Layers::keep`] of the voxels that are not on a side.
 struct Kept<'a> {
     w: usize,
-    h: usize,
-    d: usize,
-    /// The slab's first slice.
-    from: usize,
     row: usize,
     next: &'a [u64],
     out: &'a [[f32; LANES]],
@@ -574,16 +684,13 @@ impl Kernel for Kept<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let (w, h, row) = (self.w, self.h, self.row);
+        let (w, row) = (self.w, self.row);
+        let h = self.next.len() / row;
         let mut out = self.out.iter();
         let end = 1u64 << ((w - 1) % 64);
-        for (r, bits) in self.next.chunks(row).enumerate() {
-            // (what lies on a side of the volume has no group)
-            let (y, z) = (r % h, self.from + r / h);
-            if y == 0 || y + 1 == h || z == 0 || z + 1 == self.d {
-                continue;
-            }
-            for (k, &bits) in bits.iter().enumerate() {
+        // (what lies on a side of the volume has no group)
+        for y in 1..h - 1 {
+            for (k, &bits) in self.next[row * y..row * (y + 1)].iter().enumerate() {
                 let mut bits = bits;
                 if k == 0 {
                     bits &= !1;
@@ -595,7 +702,7 @@ impl Kernel for Kept<'_> {
                     let b = bits.trailing_zeros() as usize;
                     let on = (bits >> b) as u32 & ((1 << LANES) - 1);
                     bits &= !((((1u128 << LANES) - 1) << b) as u64);
-                    let at = w * r + 64 * k + b;
+                    let at = w * y + 64 * k + b;
                     let Some(mean) = out.next() else { return };
                     let v: &mut [f32; LANES] = (&mut self.values[at..at + LANES])
                         .try_into()
@@ -620,21 +727,20 @@ impl Kernel for Kept<'_> {
 }
 
 /// The mean of the reached neighbours of a voxel on the volume's sides, whose places are kept inside
-/// it.
+/// it: `values` and `reached` of the slice before, its own and the next one.
 fn mean_on_side(
-    [w, h, d]: [usize; 3],
-    values: &[f32],
-    reached: &[u8],
-    [x, y, z]: [usize; 3],
+    [w, h]: [usize; 2],
+    values: [&[f32]; 3],
+    reached: [&[u8]; 3],
+    [x, y]: [usize; 2],
 ) -> f32 {
     let around = |c: usize, n: usize| [c.saturating_sub(1), c, (c + 1).min(n - 1)];
     let (mut sum, mut count) = (0f32, 0u32);
-    for z in around(z, d) {
+    for (values, reached) in values.iter().zip(&reached) {
         for y in around(y, h) {
             for x in around(x, w) {
-                let i = (z * h + y) * w + x;
-                sum += values[i];
-                count += u32::from(reached[i]);
+                sum += values[y * w + x];
+                count += u32::from(reached[y * w + x]);
             }
         }
     }
@@ -663,13 +769,13 @@ struct Slices<'a> {
     kernel: &'a [f32],
 }
 
-struct Slice<'a, 'b>(&'a Slices<'b>, &'a mut [f32]);
+struct InSlice<'a, 'b>(&'a Slices<'b>, &'a mut [f32]);
 
-impl Kernel for Slice<'_, '_> {
+impl Kernel for InSlice<'_, '_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let Slice(of, slice) = self;
+        let InSlice(of, slice) = self;
         let (w, h, kernel) = (of.w, of.h, of.kernel);
         let reach = kernel.len() / 2;
         let read = of.rows.wider(reach, h);
@@ -710,6 +816,8 @@ impl Kernel for Slice<'_, '_> {
 /// The last axis and the division, for a few rows of every slice.
 struct Columns<'a, R: Rule> {
     field: &'a Field,
+    /// The slices' values.
+    slices: &'a [&'a [f32]],
     control: &'a Bits,
     /// The first row.
     first: usize,
@@ -723,7 +831,7 @@ impl<R: Rule> Kernel for Columns<'_, R> {
     #[inline(always)]
     fn run<const BYTES: usize>(mut self) {
         let field = self.field;
-        let [w, h, d] = field.size;
+        let [w, _, d] = field.size;
         let kernel = &field.kernel[..];
         let reach = kernel.len() / 2;
         let slices = field.spans[2];
@@ -747,7 +855,7 @@ impl<R: Rule> Kernel for Columns<'_, R> {
                 };
                 let needed = some.wider(reach, d);
                 for z in needed.from..needed.to {
-                    let from = &field.values[(z * h + y) * w + x..];
+                    let from = &self.slices[z][y * w + x..];
                     old[z - read.from] = *from.first_chunk::<TILE>().expect("the padding");
                 }
                 for z in some.from..some.to {

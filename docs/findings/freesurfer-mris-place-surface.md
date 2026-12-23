@@ -247,6 +247,8 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   | white.preaparc `--hinge 5` | 439 s | 30 s | 14 |
   | white.preaparc `--spring_nzr 1` | 330 s | 32 s | 10 |
   | pial `--hinge 2 --spring_nzr .5` | 435 s | 45 s | 10 |
-  | pial `--mmvol` T2 (a T2 made from the T1: no recorded head has one) | 2,224 s | PORTT2 s | TIMEST2 |
+  | pial `--mmvol` T2 (a T2 made from the T1: no recorded head has one) | 2,224 s | 47 s | 47 |
+  | pial `--mmvol` FLAIR (made the same way) | 2,113 s | 64 s | 33 |
+  | white.preaparc `--tps` with seven points | 288 s | 40 s | 7 |
 
-  The same T2 call's virtual memory at its peak: 1.79 GiB against FreeSurfer's 2.17.
+  The two `--mmvol` calls' virtual memory at its peak: 1.79 and 2.03 GiB against FreeSurfer's 2.17 and 2.21.

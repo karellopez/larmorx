@@ -10,9 +10,10 @@
 //! moves by one. The sums are in single precision in FreeSurfer's order, which the rounding to a
 //! prior point can show.
 //!
-//! The work is by slices and rows: a slice takes the nodes just below and just above it, merged in
-//! the nodes' order; a row's sums run many voxels at a time (the additions of one voxel in their
-//! order), and three index volumes side by side.
+//! **How it is laid out.** While voxels are filled one here and one there, a voxel's three indices and
+//! its count lie together ([`Cell`]): the sums over what is around it are additions of four numbers at
+//! once. For the last means, which touch every voxel of the volume at every pass, the three volumes lie
+//! apart and a row's sums run sixteen voxels at a time.
 
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
@@ -51,20 +52,32 @@ fn nint(v: f32) -> i32 {
     (if v >= 0.0 { v + 0.5 } else { v - 0.5 }) as i32
 }
 
+/// A voxel while the volumes are filled: its three indices, and 1 where it has them (all 0 where it
+/// has none).
+type Cell = [f32; 4];
+
 /// The index volumes: each voxel the node coordinates of the morph there.
 pub fn indices(m: &MorphFile, img: [usize; 3]) -> Three {
     let mut marks = crate::diag::Marks::new("LARMORX_CALABEL_TIMES");
-    let (mut value, control) = spread(m, img);
+    let mut cells = spread(m, img);
     marks.mark("map: spread");
+    let control: Vec<u8> = cells
+        .par_iter()
+        .with_min_len(4096)
+        .map(|c| c[3] as u8)
+        .collect();
     let Some(mut region) = bounds(&control, img) else {
-        return value; // no node in the image
+        return std::array::from_fn(|_| vec![0.0; cells.len()]); // no node in the image
     };
-    let mut now = near_means(&value, &control, img, widened(region, 2, img));
+    let mut now = near_means(&cells, &control, img, widened(region, 2, img));
     marks.mark("map: means of the near controls");
-    layers(&mut value, &control, img);
+    layers(&mut cells, &control, img);
     marks.mark("map: layers");
     // from here on `value` is FreeSurfer's work copy, `now` its destination: the layers' value where
     // no control was near
+    let mut value: Three =
+        std::array::from_fn(|a| cells.par_iter().with_min_len(4096).map(|c| c[a]).collect());
+    drop(cells);
     let slice = img[0] * img[1];
     let mut change = [0.0f32; 3];
     for a in 0..3 {
@@ -83,6 +96,7 @@ pub fn indices(m: &MorphFile, img: [usize; 3]) -> Three {
             })
             .reduce(|| 0.0, f32::max);
     }
+    marks.mark("map: both copies");
     // each volume is filled on its own, so each has its own count of passes
     let mut left = [50; 3];
     let mut first = true;
@@ -91,11 +105,7 @@ pub fn indices(m: &MorphFile, img: [usize; 3]) -> Three {
             if left[a] == 0 {
                 continue;
             }
-            let moved = if !first && region == whole(img) {
-                whole_pass(&now[a], &mut value[a], &control, img)
-            } else {
-                pass(&now[a], &mut value[a], &control, img, region, first)
-            };
+            let moved = pass(&now[a], &mut value[a], &control, img, region, first);
             std::mem::swap(&mut now[a], &mut value[a]);
             if first {
                 // the first means outside the region are undone with this pass
@@ -117,10 +127,6 @@ pub fn indices(m: &MorphFile, img: [usize; 3]) -> Three {
 
 /// First and last voxels on each axis.
 type Region = [[usize; 2]; 3];
-
-fn whole(img: [usize; 3]) -> Region {
-    img.map(|n| [0, n - 1])
-}
 
 fn widened(r: Region, by: usize, img: [usize; 3]) -> Region {
     [0, 1, 2].map(|a| [r[a][0].saturating_sub(by), (r[a][1] + by).min(img[a] - 1)])
@@ -152,9 +158,8 @@ fn bounds(control: &[u8], img: [usize; 3]) -> Option<Region> {
         .reduce(|a, b| [0, 1, 2].map(|k| [a[k][0].min(b[k][0]), a[k][1].max(b[k][1])]))
 }
 
-/// The nodes spread over the image, and which voxels are controls. The volumes hold the controls'
-/// values, 0 elsewhere.
-fn spread(m: &MorphFile, img: [usize; 3]) -> (Three, Vec<u8>) {
+/// The nodes spread over the image: the controls' cells, 0 elsewhere.
+fn spread(m: &MorphFile, img: [usize; 3]) -> Vec<Cell> {
     let [w, h, d] = img;
     let [nx, ny, nz] = m.dims;
     let at = |i: usize, j: usize, k: usize| (i * ny + j) * nz + k;
@@ -178,385 +183,323 @@ fn spread(m: &MorphFile, img: [usize; 3]) -> (Three, Vec<u8>) {
             by
         })
         .collect();
-    let mut value: Three = std::array::from_fn(|_| vec![0.0f32; w * h * d]);
-    let mut control = vec![0u8; w * h * d];
-    let [vx, vy, vz] = &mut value;
-    let slice = w * h;
-    vx.par_chunks_mut(slice)
-        .zip(vy.par_chunks_mut(slice))
-        .zip(vz.par_chunks_mut(slice))
-        .zip(control.par_chunks_mut(slice))
+    let mut cells = vec![[0.0f32; 4]; w * h * d];
+    cells
+        .par_chunks_mut(w * h)
         .enumerate()
-        .for_each_init(
-            || vec![[0.0f32; 4]; slice],
-            |sum, (s, (((vx, vy), vz), control))| {
-                sum.fill([0.0; 4]);
-                // the nodes whose lower corner lies in this slice, and those of the slice before
-                // (their upper corner), in the nodes' order: list by list of `lists`
-                for of_k in &lists {
-                    let here = &of_k[s];
-                    let before: &[u32] = if s > 0 { &of_k[s - 1] } else { &[] };
-                    let (mut a, mut b) = (0, 0);
-                    while a < here.len() || b < before.len() {
-                        let upper = a == here.len() || (b < before.len() && before[b] < here[a]);
-                        let id = if upper {
-                            b += 1;
-                            before[b - 1]
-                        } else {
-                            a += 1;
-                            here[a - 1]
-                        } as usize;
-                        let (i, j, k) = (id % nx, (id / nx) % ny, id / (nx * ny));
-                        let p = m.pos[at(i, j, k)];
-                        let (x, y, z) = (low(p[0], w), low(p[1], h), low(p[2], d));
-                        let (x0, y0) = (x as usize, y as usize);
-                        let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
-                        let (dx, dy) = (x - x0 as f64, y - y0 as f64);
-                        let dz = z - (z as usize) as f64;
-                        // at the last slice both corners are this one: the upper has no weight
-                        let wz = if upper { dz } else { 1.0 - dz };
-                        if wz == 0.0 {
-                            continue;
-                        }
-                        let v = [i as f64, j as f64, k as f64, 1.0];
-                        for (xx, wx) in [(x0, 1.0 - dx), (x1, dx)] {
-                            for (yy, wy) in [(y0, 1.0 - dy), (y1, dy)] {
-                                let weight = wx * wy * wz;
-                                let to = &mut sum[xx + w * yy];
-                                for c in 0..4 {
-                                    to[c] = (f64::from(to[c]) + weight * v[c]) as f32;
-                                }
+        .for_each(|(s, sum)| {
+            // the nodes whose lower corner lies in this slice, and those of the slice before
+            // (their upper corner), in the nodes' order: list by list of `lists`
+            for of_k in &lists {
+                let here = &of_k[s];
+                let before: &[u32] = if s > 0 { &of_k[s - 1] } else { &[] };
+                let (mut a, mut b) = (0, 0);
+                while a < here.len() || b < before.len() {
+                    let upper = a == here.len() || (b < before.len() && before[b] < here[a]);
+                    let id = if upper {
+                        b += 1;
+                        before[b - 1]
+                    } else {
+                        a += 1;
+                        here[a - 1]
+                    } as usize;
+                    let (i, j, k) = (id % nx, (id / nx) % ny, id / (nx * ny));
+                    let p = m.pos[at(i, j, k)];
+                    let (x, y, z) = (low(p[0], w), low(p[1], h), low(p[2], d));
+                    let (x0, y0) = (x as usize, y as usize);
+                    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+                    let (dx, dy) = (x - x0 as f64, y - y0 as f64);
+                    let dz = z - (z as usize) as f64;
+                    // at the last slice both corners are this one: the upper has no weight
+                    let wz = if upper { dz } else { 1.0 - dz };
+                    if wz == 0.0 {
+                        continue;
+                    }
+                    let v = [i as f64, j as f64, k as f64, 1.0];
+                    for (xx, wx) in [(x0, 1.0 - dx), (x1, dx)] {
+                        for (yy, wy) in [(y0, 1.0 - dy), (y1, dy)] {
+                            let weight = wx * wy * wz;
+                            let to = &mut sum[xx + w * yy];
+                            for c in 0..4 {
+                                to[c] = (f64::from(to[c]) + weight * v[c]) as f32;
                             }
                         }
                     }
                 }
-                for (o, s) in sum.iter().enumerate() {
-                    if s[3] > 0.0 && f64::from(s[3]) >= 0.1 {
-                        control[o] = 1;
-                        vx[o] = s[0] / s[3];
-                        vy[o] = s[1] / s[3];
-                        vz[o] = s[2] / s[3];
-                    }
-                }
-            },
-        );
-    (value, control)
-}
-
-/// `out[x]`: the sum over `rows` and the voxels within `reach` of `x` (held inside the row), the
-/// rows in their order, a row's voxels from the left, each addition rounded.
-struct Around<'a, T> {
-    rows: &'a [&'a [T]],
-    reach: usize,
-    out: &'a mut [T],
-}
-
-impl<T: Copy + Default + Sum> Kernel for Around<'_, T> {
-    type Out = ();
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        match self.reach {
-            1 => self.of::<3>(),
-            _ => self.of::<5>(),
-        }
-    }
-}
-
-/// Addition as [`Around`] makes it.
-trait Sum {
-    fn plus(self, other: Self) -> Self;
-}
-impl Sum for f32 {
-    #[inline(always)]
-    fn plus(self, other: f32) -> f32 {
-        self + other
-    }
-}
-impl Sum for u8 {
-    #[inline(always)]
-    fn plus(self, other: u8) -> u8 {
-        self.wrapping_add(other)
-    }
-}
-
-impl<T: Copy + Default + Sum> Around<'_, T> {
-    #[inline(always)]
-    fn of<const WIDE: usize>(self) {
-        let reach = WIDE / 2;
-        let n = self.out.len();
-        let mut x = 0;
-        while x < n {
-            if x < reach || x + LANES + reach > n {
-                let mut s = T::default();
-                for r in self.rows {
-                    for d in 0..WIDE {
-                        s = s.plus(r[(x + d).saturating_sub(reach).min(n - 1)]);
-                    }
-                }
-                self.out[x] = s;
-                x += 1;
-                continue;
             }
-            let mut s = [T::default(); LANES];
-            for r in self.rows {
-                let r = &r[x - reach..x + LANES + reach];
-                for d in 0..WIDE {
-                    let r: &[T] = &r[d..d + LANES];
-                    for l in 0..LANES {
-                        s[l] = s[l].plus(r[l]);
-                    }
-                }
-            }
-            self.out[x..x + LANES].copy_from_slice(&s);
-            x += LANES;
-        }
-    }
-}
-
-/// The rows within `reach` of row (`y`, `z`), slice by slice (held inside the volume).
-fn rows_around<'a, T>(
-    v: &'a [T],
-    [w, h, d]: [usize; 3],
-    y: usize,
-    z: usize,
-    reach: usize,
-    rows: &mut Vec<&'a [T]>,
-) {
-    rows.clear();
-    for dz in 0..=2 * reach {
-        let zz = (z + dz).saturating_sub(reach).min(d - 1);
-        for dy in 0..=2 * reach {
-            let yy = (y + dy).saturating_sub(reach).min(h - 1);
-            let o = w * (yy + h * zz);
-            rows.push(&v[o..o + w]);
-        }
-    }
-}
-
-/// Of a row, the voxels in `asked` get in `out` the mean of the voxels within `reach` of them that
-/// have a value: `rows` hold 0 for one that has none, `has` says which have; NaN where none has.
-/// Voxels are taken [`LANES`] at a time, and only where one of them is asked for.
-struct Means<'a> {
-    rows: [&'a [&'a [f32]]; 3],
-    has: &'a [&'a [u8]],
-    asked: &'a [u8],
-    reach: usize,
-    out: [&'a mut [f32]; 3],
-}
-
-impl Kernel for Means<'_> {
-    type Out = ();
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        match self.reach {
-            1 => self.of::<3>(),
-            _ => self.of::<5>(),
-        }
-    }
-}
-
-/// The sum over the rows and the `WIDE` voxels around each of the lanes from `x`.
-#[inline(always)]
-fn lanes_around<T: Copy + Default + Sum, const WIDE: usize>(rows: &[&[T]], x: usize) -> [T; LANES] {
-    let mut s = [T::default(); LANES];
-    for r in rows {
-        let r = &r[x - WIDE / 2..x + LANES + WIDE / 2];
-        for d in 0..WIDE {
-            let r: &[T] = &r[d..d + LANES];
-            for l in 0..LANES {
-                s[l] = s[l].plus(r[l]);
-            }
-        }
-    }
-    s
-}
-
-/// The same for one voxel, the voxels around it held inside the row.
-#[inline(always)]
-fn one_around<T: Copy + Default + Sum, const WIDE: usize>(rows: &[&[T]], x: usize) -> T {
-    let mut s = T::default();
-    for r in rows {
-        for d in 0..WIDE {
-            s = s.plus(r[(x + d).saturating_sub(WIDE / 2).min(r.len() - 1)]);
-        }
-    }
-    s
-}
-
-impl Means<'_> {
-    #[inline(always)]
-    fn of<const WIDE: usize>(self) {
-        let n = self.asked.len();
-        let mut out = self.out;
-        let mut x = 0;
-        while x < n {
-            if x < WIDE / 2 || x + LANES + WIDE / 2 > n {
-                if self.asked[x] != 0 {
-                    let count = f32::from(one_around::<u8, WIDE>(self.has, x));
-                    for (rows, out) in self.rows.into_iter().zip(&mut out) {
-                        out[x] = one_around::<f32, WIDE>(rows, x) / count;
-                    }
-                }
-                x += 1;
-                continue;
-            }
-            let asked = &self.asked[x..x + LANES];
-            if asked.iter().fold(0, |a, &b| a | b) == 0 {
-                x += LANES;
-                continue;
-            }
-            let count = lanes_around::<u8, WIDE>(self.has, x);
-            let none = count.iter().fold(0, |a, &b| a | b) == 0;
-            for (rows, out) in self.rows.into_iter().zip(&mut out) {
-                let s = if none {
-                    [0.0; LANES]
+            for s in sum {
+                let n = s[3];
+                *s = if n > 0.0 && f64::from(n) >= 0.1 {
+                    [s[0] / n, s[1] / n, s[2] / n, 1.0]
                 } else {
-                    lanes_around::<f32, WIDE>(rows, x)
+                    [0.0; 4]
                 };
-                let out = &mut out[x..x + LANES];
-                for l in 0..LANES {
-                    let mean = s[l] / f32::from(count[l]);
-                    out[l] = if asked[l] != 0 { mean } else { out[l] };
+            }
+        });
+    cells
+}
+
+/// The voxels asked for of a row (their places in it): the sum over what is within `reach` of each,
+/// slice by slice, row by row, from the left, each addition rounded; places held inside the volume.
+struct Sums<'a> {
+    cells: &'a [Cell],
+    img: [usize; 3],
+    /// The row's y and z.
+    at: [usize; 2],
+    asked: &'a [u32],
+    reach: usize,
+    out: &'a mut Vec<Cell>,
+}
+
+impl Kernel for Sums<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        match self.reach {
+            1 => self.of::<3>(),
+            _ => self.of::<5>(),
+        }
+    }
+}
+
+impl Sums<'_> {
+    #[inline(always)]
+    fn of<const WIDE: usize>(self) {
+        let [w, h, d] = self.img;
+        let reach = WIDE / 2;
+        let held = |v: usize, k: usize, n: usize| (v + k).saturating_sub(reach).min(n - 1);
+        let rows: [[&[Cell]; WIDE]; WIDE] = std::array::from_fn(|dz| {
+            std::array::from_fn(|dy| {
+                let o = w * (held(self.at[0], dy, h) + h * held(self.at[1], dz, d));
+                &self.cells[o..o + w]
+            })
+        });
+        // (the additions of one voxel wait for each other: four voxels side by side do not)
+        const AT_ONCE: usize = 4;
+        let inside = |x: u32| x as usize >= reach && x as usize + reach < w;
+        let mut asked = self.asked;
+        while let Some((&x, rest)) = asked.split_first() {
+            if let Some(four) = asked.first_chunk::<AT_ONCE>()
+                && four.iter().all(|&x| inside(x))
+            {
+                let mut s = [[0.0f32; 4]; AT_ONCE];
+                for r in rows.iter().flatten() {
+                    let near = four.map(|x| &r[x as usize - reach..x as usize - reach + WIDE]);
+                    for k in 0..WIDE {
+                        for (s, near) in s.iter_mut().zip(near) {
+                            for a in 0..4 {
+                                s[a] += near[k][a];
+                            }
+                        }
+                    }
+                }
+                self.out.extend_from_slice(&s);
+                asked = &asked[AT_ONCE..];
+                continue;
+            }
+            let mut s = [0.0f32; 4];
+            for r in rows.iter().flatten() {
+                for k in 0..WIDE {
+                    let c = &r[held(x as usize, k, w)];
+                    for a in 0..4 {
+                        s[a] += c[a];
+                    }
                 }
             }
-            x += LANES;
+            self.out.push(s);
+            asked = rest;
         }
     }
 }
 
 /// The volumes a filling starts from: a control's value, for another voxel of the region the mean of
 /// the controls within two voxels of it, NaN where there is none.
-fn near_means(value: &Three, control: &[u8], img: [usize; 3], region: Region) -> Three {
+fn near_means(cells: &[Cell], control: &[u8], img: [usize; 3], region: Region) -> Three {
+    /// The rows of a strip, which is taken through all slices before the next one.
+    const ROWS: usize = 32;
     let [w, h, _] = img;
-    let mut out: Three = std::array::from_fn(|_| vec![0.0f32; value[0].len()]);
-    let [ox, oy, oz] = &mut out;
     let slice = w * h;
-    ox.par_chunks_mut(slice)
-        .zip(oy.par_chunks_mut(slice))
-        .zip(oz.par_chunks_mut(slice))
+    let mut out: Three = std::array::from_fn(|_| vec![0.0f32; cells.len()]);
+    let [ox, oy, oz] = &mut out;
+    let mut parts: Vec<_> = ox
+        .chunks_mut(slice)
+        .zip(oy.chunks_mut(slice))
+        .zip(oz.chunks_mut(slice))
         .enumerate()
-        .for_each(|(z, ((ox, oy), oz))| {
-            let mut asked = vec![0u8; w];
-            let mut has = Vec::with_capacity(25);
-            let mut rows: [Vec<&[f32]>; 3] = std::array::from_fn(|_| Vec::with_capacity(25));
-            for y in 0..h {
-                let at = w * y..w * (y + 1);
-                let held = &control[slice * z..][at.clone()];
-                for (out, value) in [&mut *ox, oy, oz].into_iter().zip(value) {
-                    let own = &value[slice * z..][at.clone()];
-                    for ((o, &v), &h) in out[at.clone()].iter_mut().zip(own).zip(held) {
-                        *o = if h != 0 { v } else { f32::NAN };
-                    }
+        .flat_map(|(z, ((ox, oy), oz))| {
+            ox.chunks_mut(w * ROWS)
+                .zip(oy.chunks_mut(w * ROWS))
+                .zip(oz.chunks_mut(w * ROWS))
+                .enumerate()
+                .map(move |(strip, ((ox, oy), oz))| (strip, z, [ox, oy, oz]))
+        })
+        .collect();
+    parts.sort_by_key(|p| (p.0, p.1));
+    let bits: Vec<u64> = control.par_chunks(w).flat_map_iter(row_bits).collect();
+    parts.into_par_iter().for_each(|(strip, z, out)| {
+        let (mut asked, mut sums) = (Vec::new(), Vec::new());
+        let mut near = vec![0u64; w.div_ceil(64)];
+        for row in 0..out[0].len() / w {
+            let y = strip * ROWS + row;
+            let first = w * (h * z + y);
+            let held = &control[first..first + w];
+            let own = &cells[first..first + w];
+            asked.clear();
+            sums.clear();
+            bits_around(&bits, img, [y, z], 2, &mut near);
+            for (x, (c, &h)) in own.iter().zip(held).enumerate() {
+                let v = if h != 0 { *c } else { [f32::NAN; 4] };
+                for a in 0..3 {
+                    out[a][w * row + x] = v[a];
                 }
-                if !(region[1][0]..=region[1][1]).contains(&y)
-                    || !(region[2][0]..=region[2][1]).contains(&z)
+                if h == 0
+                    && [x, y, z]
+                        .iter()
+                        .zip(region)
+                        .all(|(&v, r)| r[0] <= v && v <= r[1])
                 {
-                    continue;
+                    asked.push(x as u32);
                 }
-                for (x, (a, &h)) in asked.iter_mut().zip(held).enumerate() {
-                    *a = u8::from(h == 0) & u8::from(region[0][0] <= x && x <= region[0][1]);
-                }
-                rows_around(control, img, y, z, 2, &mut has);
-                for (rows, value) in rows.iter_mut().zip(value) {
-                    rows_around(value, img, y, z, 2, rows);
-                }
-                wide::run(Means {
-                    rows: [&rows[0], &rows[1], &rows[2]],
-                    has: &has,
-                    asked: &asked,
-                    reach: 2,
-                    out: [&mut ox[at.clone()], &mut oy[at.clone()], &mut oz[at]],
-                });
             }
-        });
+            wide::run(Sums {
+                cells,
+                img,
+                at: [y, z],
+                asked: &asked,
+                reach: 2,
+                out: &mut sums,
+            });
+            for (&x, s) in asked.iter().zip(&sums) {
+                for a in 0..3 {
+                    // (NaN where no control is near)
+                    out[a][w * row + x as usize] = s[a] / s[3];
+                }
+            }
+        }
+    });
     out
 }
 
-/// Up to [`LANES`] voxels of a row that a layer has filled.
-struct Filled {
-    at: u32,
-    asked: [u8; LANES],
-    value: [[f32; LANES]; 3],
-}
-
 /// The voxels that are no controls filled outward: each layer the voxels beside what is filled, each
-/// the mean of the filled ones around it. Which they are is found from one bit a voxel, a row's 64 at
-/// a time.
-fn layers(value: &mut Three, control: &[u8], img: [usize; 3]) {
-    /// The slices found before they are written: a slice is written once the one after it is found.
-    const TOGETHER: usize = 32;
+/// the mean of the filled ones around it. Which they are is found from one bit a voxel, only around the
+/// rows that the layer before has filled something in.
+fn layers(cells: &mut [Cell], control: &[u8], img: [usize; 3]) {
     let [w, h, d] = img;
-    let slice = w * h;
     let words = w.div_ceil(64);
-    let mut filled = control.to_vec();
-    let mut bits: Vec<u64> = filled.par_chunks(w).flat_map_iter(row_bits).collect();
-    let mut open: Vec<usize> = filled
-        .par_chunks(slice)
-        .map(|s| s.iter().filter(|&&c| c == 0).count())
-        .collect();
-    while open.iter().any(|&n| n > 0) {
-        let left: usize = open.iter().sum();
-        let mut held: Option<(usize, Vec<Filled>)> = None;
-        let mut from = 0;
-        let bits_before = bits.clone();
-        while from < d {
-            let to = (from + TOGETHER).min(d);
-            let mut found: Vec<(usize, Vec<Filled>)> = (from..to)
-                .into_par_iter()
-                .map(|z| {
-                    let made = if open[z] > 0 {
-                        layer_of(value, &filled, &bits_before, img, z)
-                    } else {
-                        Vec::new()
-                    };
-                    (z, made)
-                })
-                .collect();
-            let last = found.pop();
-            let ready = held.take().into_iter().chain(found);
-            let ready: Vec<(usize, Vec<Filled>)> = if to == d {
-                ready.chain(last).collect()
-            } else {
-                held = last;
-                ready.collect()
-            };
-            // (the slices ready are one after the other)
-            let first = ready.first().map_or(from, |r| r.0);
-            let part = first * slice..(first + ready.len()) * slice;
-            let [vx, vy, vz] = &mut *value;
-            vx[part.clone()]
-                .par_chunks_mut(slice)
-                .zip(vy[part.clone()].par_chunks_mut(slice))
-                .zip(vz[part.clone()].par_chunks_mut(slice))
-                .zip(filled[part].par_chunks_mut(slice))
-                .zip(bits[first * h * words..].par_chunks_mut(h * words))
-                .zip(&mut open[first..])
-                .zip(ready)
-                .for_each(|((((((vx, vy), vz), filled), bits), open), (_, of))| {
-                    for f in of {
-                        let at = f.at as usize;
-                        let n = LANES.min(w - at % w);
-                        for (v, new) in [&mut *vx, vy, vz].into_iter().zip(&f.value) {
-                            for ((v, &new), &asked) in
-                                v[at..at + n].iter_mut().zip(new).zip(&f.asked)
-                            {
-                                *v = if asked != 0 { new } else { *v };
-                            }
-                        }
-                        let word = &mut bits[at / w * words + at % w / 64];
-                        for (k, (c, &asked)) in
-                            filled[at..at + n].iter_mut().zip(&f.asked).enumerate()
-                        {
-                            *c |= asked;
-                            *word |= u64::from(asked) << (at % w % 64 + k);
-                            *open -= usize::from(asked);
+    // the voxels filled, those of the last layer, those of the next; the rows that hold some of them
+    let mut filled: Vec<u64> = control.par_chunks(w).flat_map_iter(row_bits).collect();
+    let mut last = filled.clone();
+    let mut next = vec![0u64; filled.len()];
+    let mut rows: Vec<u32> = (0..(h * d) as u32).collect();
+    let mut noted = vec![false; h * d];
+    // a row's bits past its end count as filled
+    if w % 64 != 0 {
+        for row in filled.chunks_exact_mut(words) {
+            row[words - 1] |= u64::MAX << (w % 64);
+        }
+    }
+    loop {
+        let mut beside: Vec<u32> = Vec::new();
+        for &r in &rows {
+            let (y, z) = (r as usize % h, r as usize / h);
+            let own = &last[words * r as usize..][..words];
+            if own.iter().all(|&b| b == 0) {
+                continue;
+            }
+            for zz in z.saturating_sub(1)..=(z + 1).min(d - 1) {
+                for yy in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                    let q = zz * h + yy;
+                    let mut any = 0;
+                    for k in 0..words {
+                        let left = if k > 0 { own[k - 1] >> 63 } else { 0 };
+                        let right = own.get(k + 1).map_or(0, |b| b << 63);
+                        let near = own[k] | own[k] << 1 | own[k] >> 1 | left | right;
+                        let new = near & !filled[words * q + k];
+                        next[words * q + k] |= new;
+                        any |= new;
+                    }
+                    if any != 0 && !noted[q] {
+                        noted[q] = true;
+                        beside.push(q as u32);
+                    }
+                }
+            }
+        }
+        if beside.is_empty() {
+            return;
+        }
+        beside.sort_unstable();
+        // the layer's means, from what was filled before it
+        let made: Vec<(Vec<u32>, Vec<Cell>)> = beside
+            .par_chunks(64)
+            .map(|rows| {
+                let (mut asked, mut sums, mut places) = (Vec::new(), Vec::new(), Vec::new());
+                for &r in rows {
+                    let r = r as usize;
+                    asked.clear();
+                    for (k, &bits) in next[words * r..][..words].iter().enumerate() {
+                        let mut bits = bits;
+                        while bits != 0 {
+                            asked.push(64 * k as u32 + bits.trailing_zeros());
+                            bits &= bits - 1;
                         }
                     }
-                });
-            from = to;
+                    wide::run(Sums {
+                        cells,
+                        img,
+                        at: [r % h, r / h],
+                        asked: &asked,
+                        reach: 1,
+                        out: &mut sums,
+                    });
+                    places.extend(asked.iter().map(|x| (w * r) as u32 + x));
+                }
+                for s in &mut sums {
+                    let n = s[3];
+                    *s = [s[0] / n, s[1] / n, s[2] / n, 1.0];
+                }
+                (places, sums)
+            })
+            .collect();
+        for (places, sums) in made {
+            for (o, s) in places.into_iter().zip(sums) {
+                cells[o as usize] = s;
+            }
         }
-        if open.iter().sum::<usize>() == left {
-            return; // nothing is filled beside what is left
+        for &r in &rows {
+            last[words * r as usize..][..words].fill(0);
+        }
+        for &r in &beside {
+            noted[r as usize] = false;
+            for k in words * r as usize..words * (r as usize + 1) {
+                last[k] = next[k];
+                filled[k] |= next[k];
+                next[k] = 0;
+            }
+        }
+        rows = beside;
+    }
+}
+
+/// The voxels of a row (its y and z) within `reach` of one whose bit is set.
+fn bits_around(bits: &[u64], img: [usize; 3], at: [usize; 2], reach: usize, near: &mut [u64]) {
+    let [_, h, d] = img;
+    let words = near.len();
+    near.fill(0);
+    for z in at[1].saturating_sub(reach)..=(at[1] + reach).min(d - 1) {
+        for y in at[0].saturating_sub(reach)..=(at[0] + reach).min(h - 1) {
+            for (n, &b) in near.iter_mut().zip(&bits[words * (h * z + y)..]) {
+                *n |= b;
+            }
+        }
+    }
+    for _ in 0..reach {
+        let mut before = 0;
+        for k in 0..words {
+            let own = near[k];
+            let after = near.get(k + 1).map_or(0, |b| b << 63);
+            near[k] = own | own << 1 | own >> 1 | before >> 63 | after;
+            before = own;
         }
     }
 }
@@ -570,93 +513,33 @@ fn row_bits(row: &[u8]) -> impl Iterator<Item = u64> + '_ {
     })
 }
 
-/// What a layer fills in slice `z`.
-fn layer_of(value: &Three, filled: &[u8], bits: &[u64], img: [usize; 3], z: usize) -> Vec<Filled> {
-    let [w, h, d] = img;
-    let words = w.div_ceil(64);
-    let mut made = Vec::new();
-    let mut asked = vec![0u8; w];
-    let mut out: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0f32; w]);
-    let mut has = Vec::with_capacity(9);
-    let mut rows: [Vec<&[f32]>; 3] = std::array::from_fn(|_| Vec::with_capacity(9));
-    let mut near = vec![0u64; words];
-    for y in 0..h {
-        let own = &bits[words * (h * z + y)..][..words];
-        if own.iter().all(|&b| b == u64::MAX) {
-            continue;
-        }
-        near.fill(0);
-        for z in z.saturating_sub(1)..=(z + 1).min(d - 1) {
-            for y in y.saturating_sub(1)..=(y + 1).min(h - 1) {
-                for (n, &b) in near.iter_mut().zip(&bits[words * (h * z + y)..]) {
-                    *n |= b;
-                }
-            }
-        }
-        let mut any = 0;
-        asked.fill(0);
-        for k in 0..words {
-            let left = if k > 0 { near[k - 1] >> 63 } else { 0 };
-            let right = near.get(k + 1).map_or(0, |n| n << 63);
-            let beside = (near[k] | near[k] << 1 | near[k] >> 1 | left | right) & !own[k];
-            any |= beside;
-            let mut beside = beside;
-            while beside != 0 {
-                let x = 64 * k + beside.trailing_zeros() as usize;
-                if x < w {
-                    asked[x] = 1;
-                }
-                beside &= beside - 1;
-            }
-        }
-        if any == 0 {
-            continue;
-        }
-        rows_around(filled, img, y, z, 1, &mut has);
-        for (rows, value) in rows.iter_mut().zip(value) {
-            rows_around(value, img, y, z, 1, rows);
-        }
-        let [a, b, c] = &mut out;
-        wide::run(Means {
-            rows: [&rows[0], &rows[1], &rows[2]],
-            has: &has,
-            asked: &asked,
-            reach: 1,
-            out: [a, b, c],
-        });
-        for (k, part) in asked.chunks(LANES).enumerate() {
-            if part.iter().all(|&a| a == 0) {
-                continue;
-            }
-            let mut f = Filled {
-                at: (w * y + LANES * k) as u32,
-                asked: [0; LANES],
-                value: [[0.0; LANES]; 3],
-            };
-            f.asked[..part.len()].copy_from_slice(part);
-            for (v, out) in f.value.iter_mut().zip(&out) {
-                v[..part.len()].copy_from_slice(&out[LANES * k..][..part.len()]);
-            }
-            made.push(f);
-        }
-    }
-    made
-}
-
-/// A pass after the first over the whole volume (every row of [`Pass`]); the largest change.
-fn whole_pass(now: &[f32], next: &mut [f32], control: &[u8], img: [usize; 3]) -> f32 {
+/// One pass of the soap bubble: the voxels of the region that are no controls take the mean of the
+/// 27 of `now` around them, in `next`; the largest change, against what `next` held in the first
+/// pass, against `now` later. (Outside the region, and at the controls, both hold the same.)
+fn pass(
+    now: &[f32],
+    next: &mut [f32],
+    control: &[u8],
+    img: [usize; 3],
+    region: Region,
+    first: bool,
+) -> f32 {
     let [w, h, d] = img;
     next.par_chunks_mut(w * h)
         .enumerate()
+        .skip(region[2][0])
+        .take(region[2][1] + 1 - region[2][0])
         .map(|(z, next)| {
             let zs = [z.saturating_sub(1), z, (z + 1).min(d - 1)];
             let mut most = 0.0f32;
-            for (y, next) in next.chunks_exact_mut(w).enumerate() {
+            for y in region[1][0]..=region[1][1] {
                 let ys = [y.saturating_sub(1), y, (y + 1).min(h - 1)];
                 most = most.max(wide::run(Pass {
                     rows: std::array::from_fn(|s| &now[w * (h * zs[s / 3] + ys[s % 3])..][..w]),
                     control: &control[w * (h * z + y)..][..w],
-                    next,
+                    next: &mut next[w * y..][..w],
+                    across: region[0],
+                    first,
                 }));
             }
             most
@@ -664,12 +547,15 @@ fn whole_pass(now: &[f32], next: &mut [f32], control: &[u8], img: [usize; 3]) ->
         .reduce(|| 0.0, f32::max)
 }
 
-/// A row of a pass over the whole volume.
+/// A row of a pass.
 struct Pass<'a> {
     /// The nine rows around it, slice by slice; the fifth is its own.
     rows: [&'a [f32]; 9],
     control: &'a [u8],
     next: &'a mut [f32],
+    /// Its first and last voxel in the region.
+    across: [usize; 2],
+    first: bool,
 }
 
 impl Kernel for Pass<'_> {
@@ -677,26 +563,34 @@ impl Kernel for Pass<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) -> f32 {
         let n = self.next.len();
+        let [from, to] = self.across;
         let mut most = [0.0f32; LANES];
-        let mut x = 0;
-        while x < n {
-            if x == 0 || x + LANES + 1 > n {
-                let mut s = 0.0f32;
-                for r in self.rows {
-                    for q in [x.saturating_sub(1), x, (x + 1).min(n - 1)] {
-                        s += r[q];
-                    }
+        // the voxels taken together: those whose neighbours are all in the row, when they are enough
+        let (low, high) = (from.max(1), (to + 1).min(n - 1));
+        let together = if low + LANES <= high { low..high } else { 0..0 };
+        for x in (from..=to).filter(|x| !together.contains(x)) {
+            let mut s = 0.0f32;
+            for r in self.rows {
+                for q in [x.saturating_sub(1), x, (x + 1).min(n - 1)] {
+                    s += r[q];
                 }
-                let (old, mean) = (self.rows[4][x], s / 27.0);
-                if self.control[x] == 0 {
-                    self.next[x] = mean;
-                    most[0] = most[0].max((mean - old).abs());
-                } else {
-                    self.next[x] = old;
-                }
-                x += 1;
-                continue;
             }
+            if self.control[x] == 0 {
+                let old = if self.first {
+                    self.next[x]
+                } else {
+                    self.rows[4][x]
+                };
+                let new = s / 27.0;
+                self.next[x] = new;
+                most[0] = most[0].max((new - old).abs());
+            }
+        }
+        let mut done = together.start;
+        while done < together.end {
+            // the last ones begin earlier, over some that are done: those keep what they have
+            let x = done.min(together.end - LANES);
+            let again = done - x;
             let mut s = [0.0f32; LANES];
             for r in self.rows {
                 let r = &r[x - 1..x + LANES + 1];
@@ -707,97 +601,18 @@ impl Kernel for Pass<'_> {
                     }
                 }
             }
-            let old = &self.rows[4][x..x + LANES];
+            let own = &self.rows[4][x..x + LANES];
             let held = &self.control[x..x + LANES];
             let next = &mut self.next[x..x + LANES];
             for l in 0..LANES {
-                let new = if held[l] != 0 { old[l] } else { s[l] / 27.0 };
+                let old = if self.first { next[l] } else { own[l] };
+                let keeps = (held[l] != 0) | (l < again);
+                let new = if keeps { next[l] } else { s[l] / 27.0 };
                 next[l] = new;
-                let change = (new - old[l]).abs();
+                let change = if keeps { 0.0 } else { (new - old).abs() };
                 most[l] = if change > most[l] { change } else { most[l] };
             }
-            x += LANES;
-        }
-        most.into_iter().fold(0.0, f32::max)
-    }
-}
-
-/// One pass of the soap bubble: the voxels of the region that are no controls take the mean of the
-/// 27 of `now` around them, in `next`; the largest change, against what `next` held in the first
-/// pass, against `now` later.
-fn pass(
-    now: &[f32],
-    next: &mut [f32],
-    control: &[u8],
-    img: [usize; 3],
-    region: Region,
-    first: bool,
-) -> f32 {
-    let [w, h, _] = img;
-    let slice = w * h;
-    next.par_chunks_mut(slice)
-        .enumerate()
-        .map(|(z, next)| {
-            let mut most = 0.0f32;
-            if !(region[2][0]..=region[2][1]).contains(&z) {
-                return most;
-            }
-            let mut sum = vec![0.0f32; w];
-            let mut rows = Vec::with_capacity(9);
-            for y in region[1][0]..=region[1][1] {
-                rows_around(now, img, y, z, 1, &mut rows);
-                wide::run(Around {
-                    rows: &rows,
-                    reach: 1,
-                    out: &mut sum,
-                });
-                let o = w * y;
-                let across = region[0][0]..region[0][1] + 1;
-                let old: &[f32] = if first {
-                    &[]
-                } else {
-                    &now[slice * z + o..][..w]
-                };
-                most = most.max(wide::run(Settle {
-                    sum: &sum[across.clone()],
-                    control: &control[slice * z + o..][across.clone()],
-                    old: old.get(across.clone()),
-                    next: &mut next[o..][across],
-                }));
-            }
-            most
-        })
-        .reduce(|| 0.0, f32::max)
-}
-
-/// The end of a row of [`pass`].
-struct Settle<'a> {
-    sum: &'a [f32],
-    control: &'a [u8],
-    old: Option<&'a [f32]>,
-    next: &'a mut [f32],
-}
-
-impl Kernel for Settle<'_> {
-    type Out = f32;
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) -> f32 {
-        let n = self.next.len();
-        let (sum, control) = (&self.sum[..n], &self.control[..n]);
-        let mut most = [0.0f32; LANES];
-        for x in 0..n {
-            let mean = sum[x] / 27.0;
-            let old = match self.old {
-                Some(old) => old[x],
-                None => self.next[x],
-            };
-            let held = control[x] != 0;
-            // (a control has the same value in both volumes)
-            self.next[x] = if held { self.next[x] } else { mean };
-            // in double in FreeSurfer, kept in single: the two differ in the last place alone
-            let change = if held { 0.0 } else { (mean - old).abs() };
-            let l = x % LANES;
-            most[l] = if change > most[l] { change } else { most[l] };
+            done = x + LANES;
         }
         most.into_iter().fold(0.0, f32::max)
     }

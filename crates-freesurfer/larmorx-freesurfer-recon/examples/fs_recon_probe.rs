@@ -53,7 +53,8 @@ fn main() {
     let read = |p: &str| std::fs::read(p).expect("a file");
     match a[..] {
         ["cases", name] => {
-            for (k, c) in set(name).iter().enumerate() {
+            let all = set(name);
+            for (k, c) in all.iter().enumerate() {
                 let args: Vec<String> = c.args.iter().map(|s| json(s)).collect();
                 let env: Vec<String> = cases::env_of(c, Path::new("<D>"))
                     .iter()
@@ -61,7 +62,7 @@ fn main() {
                     .collect();
                 println!(
                     "{{\"k\": {k}, \"quick\": {}, \"portable\": {}, \"recorded\": {}, \"prog\": {}, \"args\": [{}], \"env\": {{{}}}}}",
-                    cases::quick(k),
+                    cases::quick(k, all.len()),
                     cases::portable(c),
                     !cases::outside(c),
                     json(c.prog),
@@ -119,8 +120,9 @@ fn main() {
                 } else {
                     cases::run_case
                 };
-            for (k, c) in set(name).iter().enumerate() {
-                if cases::quick(k) && cases::portable(c) && !cases::outside(c) {
+            let all = set(name);
+            for (k, c) in all.iter().enumerate() {
+                if cases::quick(k, all.len()) && cases::portable(c) && !cases::outside(c) {
                     println!("@@@ {name} {k} {}\n{}", c.args.join(" "), run(c, mode).0);
                 }
             }

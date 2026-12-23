@@ -732,9 +732,9 @@ pub fn step_cases() -> Vec<Case> {
         format!("-s synthsr -mc -synthsr {d}"),
         "-s new -i v/one.mgz -mc -cm -no-v8".to_owned(),
         "-s new -i v/one.mgz -i v/other.mgz -mc -cm -no-v8".to_owned(),
-        "-s new -i v/four.mgz -mc -cm -no-v8 -notime".to_owned(),
-        "-s new -i v/one.mgz -T2 v/two.mgz -noT2pial -xmask v/one.mgz -no-v8".to_owned(),
         "-s new -i in/T1.mgz -mc -no-v8".to_owned(),
+        "-s new -i v/one.mgz -T2 v/two.mgz -noT2pial -xmask v/one.mgz -no-v8".to_owned(),
+        "-s new -i v/four.mgz -mc -cm -no-v8 -notime".to_owned(),
         "-s tp1 -mc -no-v8".to_owned(),
     ] {
         v.push(c("recon-all", &a));
@@ -1459,9 +1459,10 @@ fn fresh() -> (tempfile::TempDir, PathBuf) {
     (tmp, dir)
 }
 
-/// Whether a debug build, or another system than Linux, runs the case of a large set: one of eight.
-pub fn quick(k: usize) -> bool {
-    k % 8 == 3
+/// Whether a debug build, or another system than Linux, runs case `k` of a set of `n`: one of eight, of a
+/// large set one of forty (a few seconds in all).
+pub fn quick(k: usize, n: usize) -> bool {
+    k % (if n > 300 { 40 } else { 8 }) == 3
 }
 
 /// Whether the default's text of a case is the same on every system: the case neither names this

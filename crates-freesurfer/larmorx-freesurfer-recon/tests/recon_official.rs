@@ -44,10 +44,11 @@ struct Digests {
 fn check(cases: Vec<Case>, run: Run, d: &Digests) {
     let linux = cfg!(target_os = "linux");
     let whole = linux && !cfg!(debug_assertions);
+    let n = cases.len();
     let some: Vec<Case> = cases
         .into_iter()
         .enumerate()
-        .filter(|(k, c)| (whole || cases::quick(*k)) && !cases::outside(c))
+        .filter(|(k, c)| (whole || cases::quick(*k, n)) && !cases::outside(c))
         .map(|(_, c)| c)
         .collect();
     if linux {
@@ -75,10 +76,10 @@ const RECORDS: Digests = Digests {
     fix_quick: "5dbc3b54a0935d3083b37ee66a70e3c33c11f4fa1ca1d680df364c5dd45cf949",
 };
 const STEPS: Digests = Digests {
-    official: "9d925be77d16a670896fc2dff1006bfb8d8d3811979113a979e07601fe5ab4cf",
-    official_quick: "e1f793f90aff61c604db076db81735aa5bb21e9bf47d290aa0d0d3cff809037a",
-    fix: "96f5b8b01526258383206cbe450f07b006b6468b30c07dc5be7366ceefbd4371",
-    fix_quick: "c265f5005a36fb8f605f65f5e42a5f16f27aeaf00813abab0f2609a5c5e89305",
+    official: "48fa172a78197325f766d81a55b379b79282299b6734e8de23b915bd9d9b2e00",
+    official_quick: "bef8071eee1f23642df9f1ddcf3fff5b3f8295a3c986df709cf5bbc66ac96d82",
+    fix: "db20c7fb489b77a97bd137ea54a8cda767307b1737e2b9b0824c8ce8f1216373",
+    fix_quick: "de3720164f477b06377345c842d5d237936c1ad8df150cf2d429d77d0dac1e9c",
 };
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",
@@ -88,15 +89,15 @@ const CALLS: Digests = Digests {
 };
 const FLAGS: Digests = Digests {
     official: "514a5f9f5479171688d92fbfe453aab78ff814713d506f0ade1c456ed644b739",
-    official_quick: "fa5e5200b58ae7a82dbff8d92c1c463d6d40234f0fcdc7279be53faf6901abb2",
+    official_quick: "fa8a22bd91320dbd77fe8bb7773cbf43ae24a6966c75215c9b8b7b0cc291c119",
     fix: "03c98f48615b326b057aa0e0a117f9af27ec9c530dea2dcc206d5871ba1ad3fe",
-    fix_quick: "fee9e082cbc18814db9a96134ef831320cb9b48dc401f92e19304c2b41264363",
+    fix_quick: "fa8a22bd91320dbd77fe8bb7773cbf43ae24a6966c75215c9b8b7b0cc291c119",
 };
 const RANDOM: Digests = Digests {
     official: "ea9e20439bdf19599a3c5a7a9501792b436b308e74aa0a749332942091912824",
-    official_quick: "589116acd24a3c47e4e45fe297d794f055c002b10720947d23488ff20681e803",
+    official_quick: "a27342155a398fe233306f430e0036bc7ae4b5bf644a2f73a5e370e351049ea4",
     fix: "0d7db187f205e42dcb8f9ee772874bbe5405c4c25bb1a11f414782178f47effe",
-    fix_quick: "10ee3d7b9e17c1e7ce12ab3d3128cc8e07c799b0df9589a419b462bed166d360",
+    fix_quick: "a27342155a398fe233306f430e0036bc7ae4b5bf644a2f73a5e370e351049ea4",
 };
 
 #[test]

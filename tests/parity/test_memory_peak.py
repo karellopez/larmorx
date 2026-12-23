@@ -6487,6 +6487,17 @@ def test_mris_ca_label_replica_needs_no_more_memory_than_freesurfer(tmp_path, at
             assert (o_dir / "out.annot").read_bytes() == (r_dir / "out.annot").read_bytes()
 
 
+#: What mri_segreg and bbregister read of the subject, and what their messages say of the run itself.
+_BBR_FILES = (
+    "surf/lh.white", "surf/rh.white", "surf/lh.thickness", "surf/rh.thickness", "label/lh.cortex.label",
+    "label/rh.cortex.label", "mri/orig.mgz", "mri/brainmask.mgz", "mri/aparc+aseg.mgz",
+)  # fmt: skip
+_BBR_TIMES = (
+    r"OptimizationTime \S+ sec", r"Search time \S+ sec", r"SynthSeed \d+", r"(?m) +[\d.]+$", r"OptTime\w+ +[^\n]*",
+    r"tmp\.bbregister\.\d+", r"BBR-Run-Time-Sec \d+", r"(?m)^(?:Started at|Ended   at) .*$",
+    r"(?m)^\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \w+ \d{4}$",
+)  # fmt: skip
+
 #: Wave 3.5's programs from track G's relay 4 on (queue items 3.5-19, ...), on ds000005 sub-01 (classic), one thread: the
 #: program, its words, the subject's files it needs (in ``s/``) and the files it writes, compared with FreeSurfer's
 #: (``reproduce``); ``{fs}`` is FreeSurfer's home.
@@ -6506,6 +6517,20 @@ FREESURFER_CORTEX_CASES = {
         ("surf/lh.sphere.reg", "surf/lh.white", "surf/lh.thickness", "label/lh.cortex.label"),
         ("out.mgh",),
         (),
+    ),
+    "mri_segreg": (
+        "mri_segreg",
+        "--mov s/mri/brainmask.mgz --regheader s --out-reg out.dat --T1 --brute -1 1 1 --nsub 4 --nmax 1 --tol1d 1e-2",
+        _BBR_FILES,
+        ("out.dat",),
+        _BBR_TIMES,
+    ),
+    "bbregister": (
+        "bbregister",
+        "--s s --mov s/mri/brainmask.mgz --init-coreg --T1 --reg out.dat --tol 1e-3 --tol1d 1e-2 --nmax 1 --nsub 4",
+        _BBR_FILES,
+        ("out.dat",),
+        _BBR_TIMES,
     ),
 }
 

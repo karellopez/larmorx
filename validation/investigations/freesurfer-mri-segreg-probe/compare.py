@@ -56,7 +56,21 @@ NAMES = ["unknown", "middletemporal", "fusiform", "precentral"]
 
 def at(*words: str, mov: str = "func.mgz", reg: str = "reg.dat", out: str = "out.dat") -> list[str]:
     """A call: the volume, the registration it starts from, the registration it writes; few iterations."""
-    return ["--mov", mov, "--init-reg", reg, "--out-reg", out, "--tol", "1e-3", "--tol1d", "1e-2", "--nmax", "2", *words]
+    return [
+        "--mov",
+        mov,
+        "--init-reg",
+        reg,
+        "--out-reg",
+        out,
+        "--tol",
+        "1e-3",
+        "--tol1d",
+        "1e-2",
+        "--nmax",
+        "2",
+        *words,
+    ]
 
 
 FAST = ["--nsub", "20"]
@@ -313,7 +327,11 @@ PASS2 = ["--mov", "template.mgh", "--init-reg", "reg.dat", "--out-reg", "out.dat
          "--tol", "1e-8", "--tol1d", "1e-3", "--c0", "0", "--mincost", "out.dat.mincost", "--dof", "6", "--nmax", "36", "--param",
          "out.dat.param", "--surf", "white", "--brute", "-0.1", "0.1", "0.1", "--cur-reg", "reg.curopt.dat", "--gm-proj-frac", "0.5",
          "--nsub", "1", "--gm-gt-wm", "0.5", "--initcost", "bbregister.initcost"]  # fmt: skip
-BIG: list[tuple[str, list[str]]] = [("pass1", PASS1), ("pass2", PASS2), ("pass2-dof9", [*PASS2, "--dof", "9"])]
+BIG: list[tuple[str, list[str]]] = [
+    ("pass1", PASS1),
+    ("pass2", PASS2),
+    ("pass2-dof9", [*PASS2, "--dof", "9"]),
+]
 
 
 def ball(order: int, ws: Path) -> tuple[np.ndarray, np.ndarray]:
@@ -367,23 +385,39 @@ def surfaces(d: Path, name: str, v: np.ndarray, f: np.ndarray, hemis=("lh", "rh"
     for hemi in hemis:
         r = radius(v, hemi)
         white = v * r[:, None] + CENTRES[hemi]
-        nb.freesurfer.write_geometry(surf / f"{hemi}.white", white, f, create_stamp="made", volume_info=INFO)
+        nb.freesurfer.write_geometry(
+            surf / f"{hemi}.white", white, f, create_stamp="made", volume_info=INFO
+        )
         orig = v * (r + 0.4)[:, None] + CENTRES[hemi]
-        nb.freesurfer.write_geometry(surf / f"{hemi}.orig", orig, f, create_stamp="made", volume_info=INFO)
+        nb.freesurfer.write_geometry(
+            surf / f"{hemi}.orig", orig, f, create_stamp="made", volume_info=INFO
+        )
         if thickness:
-            nb.freesurfer.write_morph_data(surf / f"{hemi}.thickness", thick(v).astype(np.float32), fnum=len(f))
+            nb.freesurfer.write_morph_data(
+                surf / f"{hemi}.thickness", thick(v).astype(np.float32), fnum=len(f)
+            )
         if label:
-            write_label(lab / f"{hemi}.cortex.label", np.flatnonzero(v[:, 0] * (1 if hemi == "rh" else -1) > -0.8), white)
+            write_label(
+                lab / f"{hemi}.cortex.label",
+                np.flatnonzero(v[:, 0] * (1 if hemi == "rh" else -1) > -0.8),
+                white,
+            )
         if annot:
             part = (v[:, 2] > 0.3).astype(int) + 2 * (v[:, 1] > 0)
-            table = np.array([[25, 5, 25, 0], [160, 100, 50, 0], [180, 220, 140, 0], [60, 20, 220, 0]])
-            nb.freesurfer.write_annot(lab / f"{hemi}.aparc.annot", part, table, NAMES, fill_ctab=True)
+            table = np.array(
+                [[25, 5, 25, 0], [160, 100, 50, 0], [180, 220, 140, 0], [60, 20, 220, 0]]
+            )
+            nb.freesurfer.write_annot(
+                lab / f"{hemi}.aparc.annot", part, table, NAMES, fill_ctab=True
+            )
 
 
 def write_label(path: Path, inside: np.ndarray, white: np.ndarray) -> None:
     path.write_text(
         f"#!ascii label  , from subject a vox2ras=TkReg\n{len(inside)}\n"
-        + "".join("{} {:.3f} {:.3f} {:.3f} 0.0\n".format(i, *white[i % len(white)]) for i in inside),
+        + "".join(
+            "{} {:.3f} {:.3f} {:.3f} 0.0\n".format(i, *white[i % len(white)]) for i in inside
+        ),
         encoding="utf-8",
     )
 
@@ -396,7 +430,9 @@ def register(path: Path, subject: str, m: np.ndarray) -> None:
 def tkreg(size, voxel) -> np.ndarray:
     """Voxels to tkregister's coordinates."""
     (c, r, s), (x, y, z) = size, voxel
-    return np.array([[-x, 0, 0, c * x / 2], [0, 0, z, -s * z / 2], [0, -y, 0, r * y / 2], [0, 0, 0, 1]])
+    return np.array(
+        [[-x, 0, 0, c * x / 2], [0, 0, z, -s * z / 2], [0, -y, 0, r * y / 2], [0, 0, 0, 1]]
+    )
 
 
 def affine(size, voxel, centre) -> np.ndarray:
@@ -407,7 +443,9 @@ def affine(size, voxel, centre) -> np.ndarray:
 
 def tissue(true: np.ndarray, dark: float, cortex: float, outside: float) -> np.ndarray:
     """A functional volume: the values inside the white surfaces, in a shell of 3 mm around them and outside."""
-    ijk = np.stack(np.meshgrid(*[np.arange(n) for n in SIZE], indexing="ij"), axis=-1).reshape(-1, 3)
+    ijk = np.stack(np.meshgrid(*[np.arange(n) for n in SIZE], indexing="ij"), axis=-1).reshape(
+        -1, 3
+    )
     ras = np.c_[ijk, np.ones(len(ijk))] @ (np.linalg.inv(true) @ tkreg(SIZE, VOXEL)).T
     val = np.full(len(ijk), outside)
     for hemi, centre in CENTRES.items():
@@ -422,7 +460,9 @@ def tissue(true: np.ndarray, dark: float, cortex: float, outside: float) -> np.n
     return val.reshape(SIZE)
 
 
-def volume(path: Path, data: np.ndarray, dtype=np.float32, size=SIZE, voxel=VOXEL, centre=(3.0, -4.0, 5.0)) -> None:
+def volume(
+    path: Path, data: np.ndarray, dtype=np.float32, size=SIZE, voxel=VOXEL, centre=(3.0, -4.0, 5.0)
+) -> None:
     kind = nb.Nifti1Image if path.name.endswith(".nii.gz") else nb.MGHImage
     nb.save(kind(data.astype(dtype), affine(size, voxel, centre)), path)
 
@@ -443,8 +483,16 @@ def make_small(ws: Path, d: Path) -> None:
     surfaces(d / "sub", "s", v, f)
     for name in ("a", "c", "d", "e", "sub/s"):
         (d / name / "mri").mkdir()
-        nb.save(nb.MGHImage(np.ones((64, 64, 64), np.uint8), affine((64, 64, 64), (2, 2, 2), (1, -2, 3))), d / name / "mri/orig.mgz")
-    nb.save(nb.MGHImage(np.ones((20, 24, 28), np.int16), affine((20, 24, 28), (5, 4, 4), (0, 1, 2))), d / "targ.mgz")
+        nb.save(
+            nb.MGHImage(
+                np.ones((64, 64, 64), np.uint8), affine((64, 64, 64), (2, 2, 2), (1, -2, 3))
+            ),
+            d / name / "mri/orig.mgz",
+        )
+    nb.save(
+        nb.MGHImage(np.ones((20, 24, 28), np.int16), affine((20, 24, 28), (5, 4, 4), (0, 1, 2))),
+        d / "targ.mgz",
+    )
     func = tissue(TRUE, 100, 110, 120) + np.random.default_rng(5).normal(size=SIZE) * 1.5
     volume(d / "func.mgz", func)
     volume(d / "func.nii.gz", func)
@@ -469,11 +517,25 @@ def make_small(ws: Path, d: Path) -> None:
     register(d / "reg.dat", "a", START)
     register(d / "other.dat", "z", START)
     register(d / "sd.dat", "s", START)
-    lta(d / "reg.lta", START, "a", ("func.mgz", SIZE, VOXEL, (3.0, -4.0, 5.0)), ("orig.mgz", (64, 64, 64), (2, 2, 2), (1, -2, 3)), 14)
+    lta(
+        d / "reg.lta",
+        START,
+        "a",
+        ("func.mgz", SIZE, VOXEL, (3.0, -4.0, 5.0)),
+        ("orig.mgz", (64, 64, 64), (2, 2, 2), (1, -2, 3)),
+        14,
+    )
     slip = np.eye(4)
     slip[:3, :3] = turn(np.array([0.01, -0.02, 0.015]))
     slip[:3, 3] = (0.6, -0.4, 0.3)
-    lta(d / "vsm.lta", slip, "a", ("vsm.mgz", SIZE, VOXEL, (3.0, -4.0, 5.0)), ("func.mgz", SIZE, VOXEL, (3.0, -4.0, 5.0)), 0)
+    lta(
+        d / "vsm.lta",
+        slip,
+        "a",
+        ("vsm.mgz", SIZE, VOXEL, (3.0, -4.0, 5.0)),
+        ("func.mgz", SIZE, VOXEL, (3.0, -4.0, 5.0)),
+        0,
+    )
     keep = np.flatnonzero((v[:, 1] > -0.2) & (v[:, 0] < 0.9))
     white = v * 22
     write_label(d / "part.label", keep, white)
@@ -519,7 +581,12 @@ def make_big(ws: Path, d: Path) -> None:
     zooms = bold.header.get_zooms()[:3]
     nb.save(nb.MGHImage(np.asarray(bold.dataobj, np.float32), bold.affine), d / "template.mgh")
     # the scanners' coordinates taken as they are (tkregister's --regheader), then moved
-    head = tkreg(bold.shape[:3], zooms) @ np.linalg.inv(bold.affine) @ anat.affine @ np.linalg.inv(tkreg(anat.shape, (1, 1, 1)))
+    head = (
+        tkreg(bold.shape[:3], zooms)
+        @ np.linalg.inv(bold.affine)
+        @ anat.affine
+        @ np.linalg.inv(tkreg(anat.shape, (1, 1, 1)))
+    )
     register(d / "reg.dat", "sub-01", rigid((1.0, -1.0, 0.5), (1.0, -0.5, 1.0)) @ head)
 
 
@@ -529,7 +596,11 @@ def drawn(rng: np.random.Generator) -> list[str]:
     pick = lambda *x: str(x[rng.integers(len(x))])  # noqa: E731
     number = lambda lo, hi: f"{rng.uniform(lo, hi):.3f}"  # noqa: E731
     t1 = chance(0.25)
-    mov = "t1.mgz" if t1 else pick("func.mgz", "int.mgz", "three.mgz", "hole.mgz", "byte.mgz", "func.nii.gz")
+    mov = (
+        "t1.mgz"
+        if t1
+        else pick("func.mgz", "int.mgz", "three.mgz", "hole.mgz", "byte.mgz", "func.nii.gz")
+    )
     words = ["--mov", mov, "--init-reg", pick("reg.dat", "reg.lta"), "--out-reg", pick("out.dat", "out.lta"),
              "--nmax", pick(1, 2, 3), "--tol", pick("1e-2", "1e-4"), "--tol1d", pick("1e-2", "1e-3"), "--nsub", pick(3, 7, 20)]  # fmt: skip
     words += ["--T1"] if t1 else []
@@ -543,7 +614,13 @@ def drawn(rng: np.random.Generator) -> list[str]:
         ("--param", 0.2, lambda: "p.txt"), ("--rms", 0.2, lambda: "r.txt"), ("--surf-cost", 0.15, lambda: "cost"),
     ):  # fmt: skip
         words += [option, value()] if chance(p) else []
-    for option, p in (("--lh-only", 0.2), ("--rh-only", 0.15), ("--no-cortex-label", 0.3), ("--include-zero-voxels", 0.3), ("--abs", 0.1)):
+    for option, p in (
+        ("--lh-only", 0.2),
+        ("--rh-only", 0.15),
+        ("--no-cortex-label", 0.3),
+        ("--include-zero-voxels", 0.3),
+        ("--abs", 0.1),
+    ):
         words += [option] if chance(p) else []
     if chance(0.3) and "--rh-only" not in words:
         words += ["--mask"]

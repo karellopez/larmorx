@@ -44,7 +44,9 @@ class Case:
     """One call: ``words`` (``@DIR@`` the case's folder, ``@FS@`` FreeSurfer's home), run in a copy of the
     inputs ``inputs``. ``memory``: the official program prints or writes what its memory held (its run is
     not cached and only the exit status is compared with ``reproduce``). ``env``: more variables (``None``: one
-    taken away). ``prepare``: changes the copy before the run."""
+    taken away). ``prepare``: changes the copy before the run. ``unordered``: a script that puts a program's two
+    streams into one pipe, where error messages overtake what the program has not written out yet: the lines
+    of standard output and of the logs are compared whatever their order."""
 
     name: str
     words: Sequence[str]
@@ -52,6 +54,7 @@ class Case:
     memory: bool = False
     env: dict[str, str | None] = dataclasses.field(default_factory=dict)
     prepare: Callable[[Path], None] | None = None
+    unordered: bool = False
 
 
 def _unmasked(text: str) -> str:
@@ -113,8 +116,16 @@ def files_of(d: Path, given: dict[str, str]) -> list[str]:
 def _mask_text(path: Path, mask: Callable[[str], str]) -> None:
     """A text file rewritten without what the probe masks (a binary file stays as it is)."""
     data = path.read_bytes()
+    if path.name.endswith(".log"):
+        # (FreeSurfer's messages end in a byte 0)
+        data = data.replace(b"\0", b"")
     if b"\0" not in data:
         path.write_bytes(mask(data.decode("utf-8", "replace")).encode())
+
+
+def _sort_text(path: Path) -> None:
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    path.write_text("".join(sorted(lines)), encoding="utf-8")
 
 
 def _differences(case: Case, mode: str, a, b, probe: Probe) -> list[str]:
@@ -123,8 +134,10 @@ def _differences(case: Case, mode: str, a, b, probe: Probe) -> list[str]:
     if case.memory and mode == "reproduce":
         return diffs
     for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
-        if x != y:
-            xl, yl = x.splitlines(), y.splitlines()
+        xl, yl = x.splitlines(), y.splitlines()
+        if case.unordered and tag == "stdout":
+            xl, yl = sorted(xl), sorted(yl)
+        if xl != yl or (x != y and not case.unordered):
             n = next(
                 (i for i, (p, q) in enumerate(zip(xl, yl, strict=False)) if p != q),
                 min(len(xl), len(yl)),
@@ -136,6 +149,9 @@ def _differences(case: Case, mode: str, a, b, probe: Probe) -> list[str]:
         if probe.mask_files is not None:
             _mask_text(f0[k], probe.mask_files)
             _mask_text(f1[k], probe.mask_files)
+        if case.unordered and k.endswith(".log"):
+            _sort_text(f0[k])
+            _sort_text(f1[k])
         same, why = same_result(f0[k], f1[k])
         if not same:
             diffs.append(f"{k}: {probe.what_differs(k, f0[k], f1[k]) or why}")

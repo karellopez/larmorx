@@ -23,6 +23,7 @@
 //! Defects (`larmorx_core::defects`; `docs/findings/freesurfer-bbregister.md`): FS-2054 to FS-2056; FS-1274,
 //! FS-1277, FS-1278 as in the other scripts.
 
+use std::cell::RefCell;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
@@ -108,7 +109,8 @@ fn is_lta(sh: &mut Sh, file: &str) -> bool {
         return false;
     };
     let args = ["--inlta", file, "--outlta", &format!("{folder}/x.lta")].map(str::to_owned);
-    let (status, _) = quietly(sh, "lta_convert", &args);
+    let nobody = &mut std::io::sink();
+    let status = with(sh, "lta_convert", &args, nobody, &mut std::io::sink());
     let _ = std::fs::remove_dir_all(sh.path(&folder));
     status == 0
 }
@@ -143,8 +145,8 @@ fn is_ported(prog: &str) -> bool {
     tables().into_iter().flatten().any(|p| p.name == prog)
 }
 
-/// A ported program whose streams nobody reads: its status and standard output.
-fn quietly(sh: &Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+/// A ported program with these streams, in the script's folder and environment: its status.
+fn with(sh: &Sh, prog: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut env = sh.env.clone();
     env.set("PWD", sh.cwd.as_os_str());
     let settings = Settings {
@@ -153,12 +155,22 @@ fn quietly(sh: &Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
         env,
         dir: Some(PathBuf::from(sh.pwd())),
     };
-    let mut out = Vec::new();
     let p = tables().into_iter().flatten().find(|p| p.name == prog);
-    let status = p.map_or(1, |p| {
-        (p.run)(args, &settings, &mut out, &mut std::io::sink())
-    });
-    (status, out)
+    p.map_or(1, |p| (p.run)(args, &settings, out, err))
+}
+
+/// One of the two ends of a pipe that holds its text in the order it is written.
+struct Both<'a>(&'a RefCell<Vec<u8>>);
+
+impl Write for Both<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// A program of another licence or that is not ported, in a process of its own: its status and its output, with
@@ -289,13 +301,24 @@ impl Script {
         let (prog, args) = (cmd.0[0].clone(), &cmd.0[1..]);
         let (status, text) = if !is_ported(&prog) {
             outside(sh, &prog, args, merged)
+        } else if merged && prog == "mri_robust_register" {
+            // (its C++ streams follow each other in the pipe as they are written)
+            let pipe = RefCell::new(Vec::new());
+            let status = with(sh, &prog, args, &mut Both(&pipe), &mut Both(&pipe));
+            let (notes, text): (Vec<_>, Vec<_>) = pipe
+                .into_inner()
+                .split_inclusive(|&b| b == b'\n')
+                .map(<[u8]>::to_vec)
+                .partition(|l| l.starts_with(b"larmorx: "));
+            let _ = sh.err.write_all(&notes.concat());
+            (status, text.concat())
         } else if merged {
             sh.run_merged_in(&tables(), &prog, args)
         } else {
-            let mut e = Vec::new();
-            let (s, out) = with_errors(sh, &prog, args, &mut e);
-            let _ = sh.err.write_all(&e);
-            (s, out)
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let status = with(sh, &prog, args, &mut out, &mut err);
+            let _ = sh.err.write_all(&err);
+            (status, out)
         };
         let t = sh.tee(&self.lf, &text);
         if status >= 128 {
@@ -314,22 +337,6 @@ impl Script {
     fn tmp(&self, name: &str) -> String {
         format!("{}/{name}", self.tmpdir)
     }
-}
-
-/// A ported program with its standard error kept apart.
-fn with_errors(sh: &Sh, prog: &str, args: &[String], err: &mut Vec<u8>) -> (u8, Vec<u8>) {
-    let mut env = sh.env.clone();
-    env.set("PWD", sh.cwd.as_os_str());
-    let settings = Settings {
-        threads: sh.threads,
-        mode: sh.g.notices.mode(),
-        env,
-        dir: Some(PathBuf::from(sh.pwd())),
-    };
-    let mut out = Vec::new();
-    let p = tables().into_iter().flatten().find(|p| p.name == prog);
-    let status = p.map_or(1, |p| (p.run)(args, &settings, &mut out, err));
-    (status, out)
 }
 
 /// `cp from to` (GNU cp): its message and status 1 when it fails.
@@ -939,8 +946,8 @@ fn cost_fail(sh: &mut Sh, s: &Script, threshold: &str) -> Flow {
     Err(1)
 }
 
-/// `bc`'s message for a text it does not read, and tcsh's for the empty answer.
+/// `bc`'s message for a text it does not read; its empty answer is no failure to tcsh.
 fn bc_error(sh: &mut Sh) -> Flow {
     let _ = writeln!(sh.err, "(standard_in) 1: syntax error");
-    sh.stop("if: Empty if.")
+    Ok(())
 }

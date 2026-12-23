@@ -4336,7 +4336,7 @@ defects! {
     FS_2055 = "FS-2055", "FreeSurfer", true,
         "bbregister --cost-fail with --init-best: FreeSurfer ends with 'MinCostFile: Undefined variable.' and status 1 after the registration is written, whatever its cost; larmorx compares the cost of the registration kept by default (rule A), noted; reproduce: FreeSurfer's end";
     FS_2056 = "FS-2056", "FreeSurfer", true,
-        "bbregister --cost-fail with a threshold bc does not read (1e-3, +1): FreeSurfer prints bc's syntax error and ends with tcsh's and status 1 after the registration is written; larmorx reads the number by default (rule A), noted; reproduce: FreeSurfer's end";
+        "bbregister --cost-fail with a threshold bc does not read (1e-3, +1): FreeSurfer prints bc's syntax error and never fails, whatever the cost; larmorx reads the number by default (rule A), noted; reproduce: FreeSurfer's end";
     FS_1978 = "FS-1978", "FreeSurfer", true,
         "mri_vol2surf --interp sinc on a volume of several frames gives every frame the first one's values; corrected: each frame sampled";
     FS_1979 = "FS-1979", "FreeSurfer", true,

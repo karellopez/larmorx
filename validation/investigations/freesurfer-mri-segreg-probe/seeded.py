@@ -61,15 +61,25 @@ def main() -> int:
     bad = 0
     for name, extra in CALLS.items():
         words = [*compare.at("--nsub", "4"), *extra]
-        p = oracle_cache.run(["mri_segreg", *words], env=env, cwd=root, outputs=[root], policy=policy, timeout=600)
-        first = [clean(p.stdout), *(clean((root / n).read_text()) for n in ("out.dat", "out.dat.sum"))]
+        p = oracle_cache.run(
+            ["mri_segreg", *words], env=env, cwd=root, outputs=[root], policy=policy, timeout=600
+        )
+        first = [
+            clean(p.stdout),
+            *(clean((root / n).read_text()) for n in ("out.dat", "out.dat.sum")),
+        ]
         seed = re.search(r"SynthSeed (\d+)", p.stdout).group(1)
         q = subprocess.run([*shlex.split(a.candidate), *words, "--seed", seed], env=env, cwd=root, capture_output=True,
                            text=True, timeout=600)  # fmt: skip
-        second = [clean(q.stdout), *(clean((root / n).read_text()) for n in ("out.dat", "out.dat.sum"))]
+        second = [
+            clean(q.stdout),
+            *(clean((root / n).read_text()) for n in ("out.dat", "out.dat.sum")),
+        ]
         same = p.returncode == q.returncode == 0 and first == second
         bad += not same
-        print(f"{name}: {'SAME' if same else 'DIFFERS'} (seed {seed}; {split_notices(q.stderr)[1]})")
+        print(
+            f"{name}: {'SAME' if same else 'DIFFERS'} (seed {seed}; {split_notices(q.stderr)[1]})"
+        )
         if not same:
             for x, y in zip(first, second, strict=True):
                 pairs = zip(x.splitlines(), y.splitlines(), strict=False)

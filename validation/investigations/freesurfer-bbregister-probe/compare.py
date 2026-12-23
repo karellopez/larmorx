@@ -175,6 +175,9 @@ SMALL: list[tuple[str, list[str]]] = [
                                         "--gm-proj-frac", "--tmp", "--threads", "--cost-fail", "--surf", "--sd", "--nsub", "--rms")],
 ]  # fmt: skip
 
+#: A program says something on standard error before it has written its standard output out.
+UNORDERED = {"template-out", "vsm-all", "surf-missing"}
+
 BIG: list[tuple[str, list[str]]] = [
     ("fmriprep-lta", ["--s", "sub-01", "--mov", "bold.nii.gz", "--t2", "--6", "--reg", "bbregister.dat", "--lta", "bbregister.lta",
                       "--initcost", "bbregister.initcost", "--init-reg", "coreg.lta"]),
@@ -187,7 +190,9 @@ def anatomy(path: Path, seg: bool = False) -> None:
     """The made subject's anatomical volume: bright inside the surfaces, darker around them, 0 far away; or its
     segmentation."""
     size, voxel = (64, 64, 64), (2.0, 2.0, 2.0)
-    ijk = np.stack(np.meshgrid(*[np.arange(n) for n in size], indexing="ij"), axis=-1).reshape(-1, 3)
+    ijk = np.stack(np.meshgrid(*[np.arange(n) for n in size], indexing="ij"), axis=-1).reshape(
+        -1, 3
+    )
     ras = np.c_[ijk, np.ones(len(ijk))] @ segreg.tkreg(size, voxel).T
     val = np.zeros(len(ijk))
     for hemi, centre in segreg.CENTRES.items():
@@ -195,11 +200,22 @@ def anatomy(path: Path, seg: bool = False) -> None:
         n = np.linalg.norm(p, axis=1)
         far = n - segreg.radius(p / np.maximum(n, 1e-6)[:, None], hemi)
         here = far < 8
-        kind = np.select([far < 0, far < 3, far < 6], [2 if hemi == "lh" else 41, 3 if hemi == "lh" else 42, 24], 0)
-        soft = 110 / (1 + np.exp(far / 0.8)) + 75 * (1 / (1 + np.exp((far - 3) / 0.8)) - 1 / (1 + np.exp(far / 0.8)))
+        kind = np.select(
+            [far < 0, far < 3, far < 6],
+            [2 if hemi == "lh" else 41, 3 if hemi == "lh" else 42, 24],
+            0,
+        )
+        soft = 110 / (1 + np.exp(far / 0.8)) + 75 * (
+            1 / (1 + np.exp((far - 3) / 0.8)) - 1 / (1 + np.exp(far / 0.8))
+        )
         val = np.where(here, kind if seg else soft, val)
     data = val.reshape(size)
-    nb.save(nb.MGHImage(data.astype(np.int16 if seg else np.uint8), segreg.affine(size, voxel, (1, -2, 3))), path)
+    nb.save(
+        nb.MGHImage(
+            data.astype(np.int16 if seg else np.uint8), segreg.affine(size, voxel, (1, -2, 3))
+        ),
+        path,
+    )
 
 
 def make_small(ws: Path, d: Path) -> None:
@@ -207,6 +223,9 @@ def make_small(ws: Path, d: Path) -> None:
     for s in ("a", "sub/s"):
         anatomy(d / s / "mri/brainmask.mgz")
         anatomy(d / s / "mri/orig.mgz")
+        for h in ("lh", "rh"):
+            # (what mri_surf2surf reads for --rms)
+            shutil.copyfile(d / s / f"surf/{h}.orig", d / s / f"surf/{h}.sphere.reg")
     shutil.copytree(d / "a", d / "m")
     anatomy(d / "m/mri/aparc+aseg.mgz", seg=True)
     (d / "sub.d").mkdir()
@@ -249,7 +268,8 @@ def geometry(name: str, img) -> str:
 #: Times, dates, process numbers.
 CLOCK = (
     *segreg.TIMES,
-    (r"(tmp\.bbregister|islta|init\.reg)\.\d+", r"\1.PID"),
+    (r"(tmp\.bbregister|islta|init\.reg|reg0|spmregister)\.\d+", r"\1.PID"),
+    (r"(OptTime\w+) .*", r"\1 T"),
     (r"(?m)^(Started at|Ended   at|#I# \w+) .*$", r"\1 T"),
     (r"(BBR-Run-Time-Sec) \d+", r"\1 T"),
     (r"(?m)^\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \w+ \d{4}$", "DATE"),
@@ -263,7 +283,7 @@ def mask(text: str) -> str:
 
 
 def cases(n: int, seed: int) -> list[Case]:
-    out = [Case(name, words) for name, words in SMALL]
+    out = [Case(name, words, unordered=name in UNORDERED) for name, words in SMALL]
     out += [Case(f"big-{name}", words, "big") for name, words in BIG]
     out += [Case("tolerance", at(), env={"BBR_TEST_TOLERANCE": "1e-2"}),
             Case("fs-threads", at(start=COREG), env={"FS_OMP_NUM_THREADS": "2"}),

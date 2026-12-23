@@ -1,0 +1,122 @@
+{
+ "1": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh volume": 2.628512689843774,
+    "ds000005-sub-01-classic lh gifti": 1.6529615679755807,
+    "ds000005-sub-01-classic lh overlay": 1.4653720350470394,
+    "ds000005-sub-01-classic rh volume": 2.3242841891478747,
+    "ds000005-sub-01-classic rh gifti": 1.6223510601557791,
+    "ds000005-sub-01-classic rh overlay": 1.2049988189246505,
+    "ds000228-sub-pixar008-v8 lh volume": 2.702745951944962,
+    "ds000228-sub-pixar008-v8 lh gifti": 1.7001745458692312,
+    "ds000228-sub-pixar008-v8 lh overlay": 1.2138050361536443,
+    "ds000228-sub-pixar008-v8 rh volume": 2.783152764895931,
+    "ds000228-sub-pixar008-v8 rh gifti": 1.5122793610207736,
+    "ds000228-sub-pixar008-v8 rh overlay": 1.5044133230112493
+   },
+   "port": {
+    "ds000005-sub-01-classic lh volume": 1.3849013838917017,
+    "ds000005-sub-01-classic lh gifti": 1.130618667928502,
+    "ds000005-sub-01-classic lh overlay": 0.5597460740245879,
+    "ds000005-sub-01-classic rh volume": 1.2474214280955493,
+    "ds000005-sub-01-classic rh gifti": 0.932454711990431,
+    "ds000005-sub-01-classic rh overlay": 0.5626277478877455,
+    "ds000228-sub-pixar008-v8 lh volume": 1.2793406590353698,
+    "ds000228-sub-pixar008-v8 lh gifti": 0.8956571440212429,
+    "ds000228-sub-pixar008-v8 lh overlay": 0.48777863197028637,
+    "ds000228-sub-pixar008-v8 rh volume": 1.2608251189813018,
+    "ds000228-sub-pixar008-v8 rh gifti": 1.0040778571274132,
+    "ds000228-sub-pixar008-v8 rh overlay": 0.5827145369257778
+   }
+  },
+  "total": {
+   "freesurfer": 22.31505134399049,
+   "port": 11.328163961879909
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh volume": 3.0802497339900583,
+    "ds000005-sub-01-classic lh gifti": 2.610888245049864,
+    "ds000005-sub-01-classic lh overlay": 1.696971661876887,
+    "ds000005-sub-01-classic rh volume": 2.8354866800364107,
+    "ds000005-sub-01-classic rh gifti": 1.8297210400924087,
+    "ds000005-sub-01-classic rh overlay": 1.2510347010102123,
+    "ds000228-sub-pixar008-v8 lh volume": 3.539532084017992,
+    "ds000228-sub-pixar008-v8 lh gifti": 2.040597713086754,
+    "ds000228-sub-pixar008-v8 lh overlay": 1.309380398131907,
+    "ds000228-sub-pixar008-v8 rh volume": 3.7936429888941348,
+    "ds000228-sub-pixar008-v8 rh gifti": 1.8133048659656197,
+    "ds000228-sub-pixar008-v8 rh overlay": 1.4655958260409534
+   },
+   "port": {
+    "ds000005-sub-01-classic lh volume": 1.5242328632157296,
+    "ds000005-sub-01-classic lh gifti": 1.3635600348934531,
+    "ds000005-sub-01-classic lh overlay": 0.5862441689241678,
+    "ds000005-sub-01-classic rh volume": 1.5566824527923018,
+    "ds000005-sub-01-classic rh gifti": 1.0944960510823876,
+    "ds000005-sub-01-classic rh overlay": 0.6626776189077646,
+    "ds000228-sub-pixar008-v8 lh volume": 1.6492658900097013,
+    "ds000228-sub-pixar008-v8 lh gifti": 1.3548800540156662,
+    "ds000228-sub-pixar008-v8 lh overlay": 0.7037454040255398,
+    "ds000228-sub-pixar008-v8 rh volume": 1.6589520000852644,
+    "ds000228-sub-pixar008-v8 rh gifti": 1.162896275985986,
+    "ds000228-sub-pixar008-v8 rh overlay": 0.5288715099450201
+   }
+  },
+  "total": {
+   "freesurfer": 27.266405938193202,
+   "port": 13.846504323882982
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh volume": 2.162746715126559,
+    "ds000005-sub-01-classic lh gifti": 1.3777214330621064,
+    "ds000005-sub-01-classic lh overlay": 0.992889016168192,
+    "ds000005-sub-01-classic rh volume": 2.027199517004192,
+    "ds000005-sub-01-classic rh gifti": 1.3703506889287382,
+    "ds000005-sub-01-classic rh overlay": 0.8989460058510303,
+    "ds000228-sub-pixar008-v8 lh volume": 2.0782253481447697,
+    "ds000228-sub-pixar008-v8 lh gifti": 1.2110689890105277,
+    "ds000228-sub-pixar008-v8 lh overlay": 0.8294858108274639,
+    "ds000228-sub-pixar008-v8 rh volume": 2.177144014975056,
+    "ds000228-sub-pixar008-v8 rh gifti": 1.3519856510683894,
+    "ds000228-sub-pixar008-v8 rh overlay": 0.9932000439148396
+   },
+   "port": {
+    "ds000005-sub-01-classic lh volume": 1.1398839331232011,
+    "ds000005-sub-01-classic lh gifti": 0.8070019928272814,
+    "ds000005-sub-01-classic lh overlay": 0.4815196408890188,
+    "ds000005-sub-01-classic rh volume": 1.0512358469422907,
+    "ds000005-sub-01-classic rh gifti": 0.8415523669682443,
+    "ds000005-sub-01-classic rh overlay": 0.41415526485070586,
+    "ds000228-sub-pixar008-v8 lh volume": 0.9855708200484514,
+    "ds000228-sub-pixar008-v8 lh gifti": 0.8019787131343037,
+    "ds000228-sub-pixar008-v8 lh overlay": 0.43935806793160737,
+    "ds000228-sub-pixar008-v8 rh volume": 1.1244935891591012,
+    "ds000228-sub-pixar008-v8 rh gifti": 0.8051819638349116,
+    "ds000228-sub-pixar008-v8 rh overlay": 0.4355935270432383
+   }
+  },
+  "total": {
+   "freesurfer": 17.470963234081864,
+   "port": 9.327525726752356
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ }
+}

@@ -6262,6 +6262,14 @@ CORTEX_CASES = [
     ("mri_brainvol_stats", "ds004173", "ds004173-sub-603309-classic"),
     ("mri_relabel_hypointensities", "ds000005", "ds000005-sub-01-classic"),
     ("mri_relabel_hypointensities", "ds004173", "ds004173-sub-603309-classic"),
+    ("mris_label2annot", "ds000005", "ds000005-sub-01-classic"),
+    ("mris_label2annot", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_surf2volseg", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_surf2volseg", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_cor2label", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_cor2label", "ds004173", "ds004173-sub-603309-classic"),
+    ("mris_convert", "ds000005", "ds000005-sub-01-classic"),
+    ("mris_convert", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 

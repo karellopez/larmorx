@@ -45,7 +45,7 @@ pub(super) fn points(p: &mut Process, words: &[Vec<u8>]) -> Result<Stop, Stop> {
     }
     p.put_out(&[b"Writing output ", &output[..], b"\n"].concat());
     let status = p.mri_write(&mut m, output, -1)?;
-    Ok(Stop::Exit(status))
+    Ok(Stop::Exit(status & 0xff))
 }
 
 /// `-fillonly`: one side's fill of the volume.

@@ -308,11 +308,10 @@ fn one(p: &mut Process, o: &mut Options, name: &[u8], after: &After<'_>) -> Resu
             return Ok(1);
         }
         b"auto-man" => {
-            if after.words.len() < 2 {
+            if after.words.is_empty() {
                 after.all(p, 3)?;
             }
             let names = after.or_null(p, 3)?;
-            let names: Vec<Vec<u8>> = names.iter().map(|n| shown(n).to_vec()).collect();
             o.edits = Some(edits(p, &names)?);
             return Ok(3);
         }
@@ -438,7 +437,9 @@ fn transform_of(p: &mut Process, name: &Option<Vec<u8>>) -> Result<Lta, Stop> {
     // (`errno` as the program's start leaves it)
     p.errno = NO_SUCH_FILE;
     let Some(lta) = transform::read(p, file, Kind::Named, false)? else {
-        p.errno = NO_SUCH_FILE;
+        if p.errno == 0 {
+            p.errno = NO_SUCH_FILE;
+        }
         let text = [b"ERROR: cound not load lta from ", file, b".\n"].concat();
         p.error_exit(codes::BAD_PARM, &text)?;
         return Err(Stop::Exit(1));
@@ -454,13 +455,15 @@ fn transform_of(p: &mut Process, name: &Option<Vec<u8>>) -> Result<Lta, Stop> {
 }
 
 /// `-auto-man`'s volumes, and where they differ.
-fn edits(p: &mut Process, names: &[Vec<u8>]) -> Result<Edits, Stop> {
+fn edits(p: &mut Process, names: &[Option<Vec<u8>>]) -> Result<Edits, Stop> {
     let mut reader = Reader::default();
     let mut read = |p: &mut Process, k: usize| -> Result<Mri, Stop> {
-        reader.read_named(p, &names[k])?.ok_or(Stop::Exit(1))
+        // (FreeSurfer crashes on a name that is not there: FS-1292)
+        let name = names[k].as_ref().ok_or(CRASHED)?;
+        reader.read_named(p, name)?.ok_or(Stop::Exit(1))
     };
     let (auto, by_hand) = (read(p, 0)?, read(p, 1)?);
-    let all = names[..3].join(&b' ');
+    let all = [0, 1, 2].map(|k| shown(&names[k])).join(&b' ');
     p.put_out(&[b"Using auto-man ", &all[..], b"\n"].concat());
     let threshold = f64::from(f32::MIN_POSITIVE);
     let list = p.mri_diff2vect(Some(&auto), Some(&by_hand), threshold, None)?;
@@ -468,6 +471,6 @@ fn edits(p: &mut Process, names: &[Vec<u8>]) -> Result<Edits, Stop> {
     p.put_out(format!("ndiff {}\n", list.len()).as_bytes());
     Ok(Edits {
         list,
-        name: names[2].clone(),
+        name: shown(&names[2]).to_vec(),
     })
 }

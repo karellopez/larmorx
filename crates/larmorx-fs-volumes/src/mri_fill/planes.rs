@@ -290,7 +290,9 @@ pub(super) fn find(
     }
     if i32::from(byte(volume, voxel)) < ON {
         p.put_out(b"find_cutting_plane:seed point not in structure! Searching neighborhood...\n");
-        let from = (place[0], place[1], place[2]);
+        // (the nearest to the rounded voxel)
+        let [x, y, z] = given.map(f64::from);
+        let from = (x, y, z);
         p.mri_find_nearest_nonzero_location(volume, 9, from, Some(&mut voxel))?;
     }
     let mut file = match statistics {

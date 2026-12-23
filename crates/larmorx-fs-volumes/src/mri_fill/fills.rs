@@ -564,12 +564,17 @@ pub(super) fn brainstem(
     let VolOut::New(mut plane) = made else {
         return Err(super::alone::no_volume(p, "the pons' slice"));
     };
-    if closed && let VolOut::New(made) = p.mri_close(&mut plane, Dst::New)? {
-        plane = made;
-    }
+    // (the closed slice says where the brainstem begins; its contour is followed in the slice itself)
+    let shut = match closed {
+        true => match p.mri_close(&mut plane, Dst::New)? {
+            VolOut::New(made) => Some(made),
+            _ => None,
+        },
+        false => None,
+    };
     // (a plane's columns are the slices, from the back to the front)
     let (w, h) = (plane.geom.width, plane.geom.height);
-    let on = |z: i32, y: i32| byte(&plane, [z, y, 0]) != 0;
+    let on = |z: i32, y: i32| byte(shut.as_ref().unwrap_or(&plane), [z, y, 0]) != 0;
     let run_at = |y: i32| -> Option<[i32; 2]> {
         let mut z = w - 1;
         while z >= 0 {
@@ -608,14 +613,7 @@ pub(super) fn brainstem(
     };
     let middle = (back + front) / 2;
     let mut n = 0;
-    let made = p.mri_fill_fg(
-        &mut plane.clone(),
-        Dst::New,
-        [middle, y0, 0],
-        ON,
-        127,
-        &mut n,
-    )?;
+    let made = p.mri_fill_fg(&mut plane, Dst::New, [middle, y0, 0], ON, 127, &mut n)?;
     let VolOut::New(blob) = made else {
         return Err(super::alone::no_volume(p, "the brainstem"));
     };

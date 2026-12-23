@@ -16,7 +16,7 @@ mod sides;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_53, FS_1294, FS_1299};
+use larmorx_core::defects::{FS_53, FS_1291, FS_1294, FS_1299};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, Mri, types};
@@ -137,18 +137,16 @@ impl Job {
         output: &[u8],
         start: Instant,
     ) -> Result<i32, Stop> {
-        let mut found = [None; 2];
-        for side in 0..2 {
-            if self.o.find[side] {
-                found[side] = Some(fills::seed_with_all_neighbours(p, &m, side)?);
-            }
-        }
-        for (seed, found) in self.o.seeds.iter_mut().zip(found) {
-            if let Some(at) = found {
-                *seed = Seed::Voxel(at);
-            }
-        }
+        // (one is searched; only `-fillonly` starts from it)
+        let find = self.o.find.iter().position(|&f| f);
+        let found = match find {
+            Some(side) => Some((side, fills::seed_with_all_neighbours(p, &m, side)?)),
+            None => None,
+        };
         if self.o.fill_only {
+            if let Some((side, at)) = found {
+                self.o.seeds[side] = Seed::Voxel(at);
+            }
             return alone::fill_only(p, &self.o, &m, output);
         }
         // §2.3: the labels of a fill wait aside
@@ -219,8 +217,13 @@ impl Job {
         saved.into_iter().for_each(|(k, v)| voxels[k] = v);
         p.put_err(b"done.\n");
         let seeds = self.seeds(p, &m, world)?;
+        let mut sides = None;
         let mut filled = match &mut seg {
-            Some(seg) => sides::fill(p, &self.o, &mut m, seg, self.threads)?,
+            Some(seg) => {
+                let (filled, of) = sides::fill(p, &self.o, &mut m, seg, self.threads)?;
+                sides = Some(of);
+                filled
+            }
             None => fills::both(p, &self.o, &mut m, seeds)?,
         };
         drop(seg);
@@ -234,7 +237,7 @@ impl Job {
         let minutes = start.elapsed().as_secs_f64() / 60.0;
         p.put_err(&doubles("filling took %2.1f minutes\n", &[minutes]));
         if self.o.only == [false; 2] {
-            self.check(p, &filled, world[0])?;
+            self.check(p, &filled, sides, world[0])?;
         }
         Ok(written(p, status))
     }
@@ -507,13 +510,14 @@ impl Job {
 
     /// §3.2.3: the plane where the segmentation's two white matters meet.
     fn callosum_of(&mut self, p: &mut Process, m: &Mri, seg: &mut Mri) -> Result<Cut, Stop> {
-        let between = self.between(p, seg)?;
+        // (a midline voxel is white matter; the plane keeps the others between white matter too)
+        let [between, middle] = self.between(p, seg)?;
         let e = between.size;
         let place = |k: usize| {
             let k = k as i32;
             [k % e[0], k / e[0] % e[1], k / e[0] / e[1]]
         };
-        let mut list: Vec<[i32; 3]> = between.places().map(place).collect();
+        let mut list: Vec<[i32; 3]> = middle.places().map(place).collect();
         self.make(p, m, list.iter().copied())?;
         let volume = &self.space().volume;
         let on = |at: [i32; 3]| i32::from(byte(volume, at)) >= ON;
@@ -564,7 +568,7 @@ impl Job {
 
     /// The Talairach volume's voxels of white matter between two of white matter, one of another
     /// label, by the segmentation's nearest voxels.
-    fn between(&mut self, p: &mut Process, seg: &mut Mri) -> Result<Bits, Stop> {
+    fn between(&mut self, p: &mut Process, seg: &mut Mri) -> Result<[Bits; 2], Stop> {
         let s = self.space();
         let e = extents(&s.volume);
         let to = p.mtal_voxel_from_voxel(seg, Some(&s.lta))?;
@@ -583,20 +587,25 @@ impl Job {
             whole = Some(made);
         }
         let source = whole.as_ref().unwrap_or(seg);
+        if extents(source) != e {
+            p.note(&FS_1291, "the segmentation's own voxels alone");
+        }
         let (whites, within) = sides::whites(p, source, self.threads)?;
         let grid = extents(source);
-        let mut out = Bits::none(e);
-        let words = out.words_of_row();
+        let [mut any, mut middle] = [Bits::none(e), Bits::none(e)];
+        let words = any.words_of_row();
         let rows = e[1].max(1) as usize;
-        let slices: Vec<_> = out
+        let slices: Vec<_> = any
             .words_mut()
             .chunks_mut(words * rows)
+            .zip(middle.words_mut().chunks_mut(words * rows))
             .enumerate()
             .collect();
-        share(self.threads, slices, |(z, to)| {
+        share(self.threads, slices, |(z, (to, middle))| {
             let mut row = vec![0u8; e[0].max(0) as usize];
-            for (y, to) in to.chunks_mut(words).enumerate() {
-                let any = match &moved {
+            let lines = to.chunks_mut(words).zip(middle.chunks_mut(words));
+            for (y, (to, middle)) in lines.enumerate() {
+                let there = match &moved {
                     Some(m) => m.nearest_row(&whites, grid, within, [y as i32, z as i32], &mut row),
                     None => {
                         let at = (z * rows + y) * row.len();
@@ -605,12 +614,12 @@ impl Job {
                         true
                     }
                 };
-                if any {
-                    between_whites(&row, to);
+                if there {
+                    between_whites(&row, to, middle);
                 }
             }
         });
-        Ok(out)
+        Ok([any, middle])
     }
 
     /// §3.3: the pons' plane.
@@ -648,8 +657,8 @@ impl Job {
             world = fills::brainstem(p, &mut masked, cc, true)?;
             found = planes::find(p, &mut self.space().volume, world, which, false, stats)?;
             if found.is_none() {
-                let mut own = m.clone();
-                found = planes::find(p, &mut own, [-2.0, -15.0, -17.0], which, false, stats)?;
+                world = [-2.0, -15.0, -17.0];
+                found = planes::find(p, &mut masked, world, which, false, stats)?;
             }
         }
         let _ = cc_voxel;
@@ -743,31 +752,35 @@ impl Job {
         Ok(())
     }
 
-    /// §5: whether each side lies on its side of the callosum.
-    fn check(&mut self, p: &mut Process, filled: &Mri, middle: f64) -> Result<(), Stop> {
-        let [right, left] = self.o.values;
+    /// §5: whether each side lies on its side of the callosum. (With a segmentation the sides are those
+    /// of the fill's last step, whatever values they got.)
+    fn check(
+        &mut self,
+        p: &mut Process,
+        filled: &Mri,
+        sides: Option<[Bits; 2]>,
+        middle: f64,
+    ) -> Result<(), Stop> {
         let m = p.mtalairach_from_voxel(filled, Some(&self.space().lta))?;
         let Some(m) = m else {
             return Ok(());
         };
-        let e = extents(filled).map(|n| n as usize);
+        let e = extents(filled);
+        let sides = sides.unwrap_or_else(|| {
+            let voxels = filled.voxels.as_deref().unwrap_or_default();
+            let voxels = &voxels[..filled.vox_per_vol as usize];
+            self.o
+                .values
+                .map(|value| Bits::of(e, voxels, |v| i32::from(v) == value))
+        });
         let row = [1, 2, 3, 4].map(|c| m.at(1, c));
-        let voxels = filled.voxels.as_deref().unwrap_or_default();
-        let (mut wrong, mut all) = ([0i32; 2], [0i32; 2]);
-        for (k, line) in voxels[..e.iter().product()].chunks(e[0].max(1)).enumerate() {
-            if line.iter().all(|&v| v == 0) {
-                continue;
-            }
-            let (y, z) = ((k % e[1]) as f32, (k / e[1]) as f32);
-            for (x, &v) in line.iter().enumerate() {
-                let side = match i32::from(v) {
-                    v if v == right => 0,
-                    v if v == left => 1,
-                    _ => continue,
-                };
+        let [mut wrong, mut all] = [[0i32; 2]; 2];
+        for (side, voxels) in sides.iter().enumerate() {
+            for k in voxels.places() {
+                let k = k as i32;
+                let [x, y, z] = [k % e[0], k / e[0] % e[1], k / e[0] / e[1]].map(|n| n as f32);
+                let at = f64::from(row[0] * x + row[1] * y + row[2] * z + row[3]);
                 all[side] += 1;
-                let at = row[0] * x as f32 + row[1] * y + row[2] * z + row[3];
-                let at = f64::from(at);
                 wrong[side] += i32::from(if side == 0 { at < middle } else { at > middle });
             }
         }
@@ -785,9 +798,9 @@ impl Job {
     }
 }
 
-/// The voxels of a row between two of white matter, one of them of another label. (0: no white
-/// matter.)
-fn between_whites(row: &[u8], to: &mut [u64]) {
+/// The voxels of a row between two of white matter, one of them of another label, whatever the voxel
+/// itself is; and those that are white matter too. (0: no white matter.)
+fn between_whites(row: &[u8], to: &mut [u64], white: &mut [u64]) {
     let last = row.len().saturating_sub(1);
     // (labels come in runs: only a run's ends have another label beside them)
     let mut at = 0;
@@ -795,12 +808,11 @@ fn between_whites(row: &[u8], to: &mut [u64]) {
         let own = row[at];
         let end = row[at..].iter().position(|&v| v != own);
         let end = end.map_or(last, |n| at + n - 1);
-        if own != 0 {
-            for x in [at, end] {
-                let (left, right) = (row[x.saturating_sub(1)], row[(x + 1).min(last)]);
-                if (left != own || right != own) && left != 0 && right != 0 {
-                    to[x / 64] |= 1 << (x % 64);
-                }
+        for x in [at, end] {
+            let (left, right) = (row[x.saturating_sub(1)], row[(x + 1).min(last)]);
+            if (left != own || right != own) && left != 0 && right != 0 {
+                to[x / 64] |= 1 << (x % 64);
+                white[x / 64] |= u64::from(own != 0) << (x % 64);
             }
         }
         at = end + 1;

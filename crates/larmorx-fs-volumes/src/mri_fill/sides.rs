@@ -173,7 +173,8 @@ pub(super) fn erase(
         return Ok(());
     }
     let labels = Reading::of(p, seg, 0)?;
-    let to = m.voxels.as_deref_mut().ok_or(CRASHED)?;
+    let count = m.vox_per_vol as usize;
+    let to = &mut m.voxels.as_deref_mut().ok_or(CRASHED)?[..count];
     crate::voxels::in_pieces(threads, to, |start, piece| {
         let mut values = [0f32; PIECE];
         let values = &mut values[..piece.len()];
@@ -278,7 +279,7 @@ pub(super) fn fill(
     m: &mut Mri,
     seg: &mut Mri,
     threads: usize,
-) -> Result<Mri, Stop> {
+) -> Result<(Mri, [Bits; 2]), Stop> {
     p.put_out(b"compute mri_fill using aseg\nErasing Brain Stem and Cerebellum ...\n");
     let e = extents(m);
     if extents(seg) != e {
@@ -327,7 +328,7 @@ pub(super) fn fill(
     if whole {
         p.put_out(b"Building Voronoi diagram ...\n");
         let control = Bits::of(e, &class, |c| c & (Class::LEFT | Class::RIGHT) != 0);
-        let voxels = m.voxels.as_deref().ok_or(CRASHED)?;
+        let voxels = &m.voxels.as_deref().ok_or(CRASHED)?[..count];
         // the white matter outside the structures
         let mut asked = Bits::of(e, voxels, |v| i32::from(v) >= ON && v != EDITED_ON);
         asked.join(&Bits::of(e, &class, |c| c & Class::DARK != 0));
@@ -369,6 +370,7 @@ pub(super) fn fill(
     drop(values);
     p.put_out(b"Find the largest connected component for each hemisphere ...\n");
     let mut out = p.mri_clone_new(m)?;
+    let mut filled = [Bits::none(e), Bits::none(e)];
     for (side, volume) in sides.iter_mut().enumerate() {
         if o.only[1 - side] {
             continue;
@@ -376,14 +378,15 @@ pub(super) fn fill(
         p.largest_component_18(volume, threads)?;
         p.remove_holes(volume, threads)?;
         let to = out.voxels.as_deref_mut().ok_or(CRASHED)?;
-        let from = volume.voxels.as_deref().ok_or(CRASHED)?;
-        for (v, on) in to.iter_mut().zip(from) {
-            if *on != 0 {
-                *v = o.values[side] as u8;
-            }
-        }
+        filled[side] = Bits::of(e, volume.voxels.as_deref().ok_or(CRASHED)?, |v| v != 0);
+        filled[side]
+            .places()
+            .for_each(|k| to[k] = o.values[side] as u8);
     }
-    Ok(out)
+    // (a voxel of both is the left's)
+    let [right, left] = &mut filled;
+    right.leave_out(left);
+    Ok((out, filled))
 }
 
 /// The side with more cerebral white matter and cortex around a voxel, the window as wide as it needs.

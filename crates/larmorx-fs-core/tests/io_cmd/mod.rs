@@ -713,12 +713,13 @@ fn text(b: &[u8]) -> String {
     }
 }
 
-/// One line of a batch (its prefixes `@<seconds>`, `+gdiagno=`, `+gdiag=`, `+env=`, then the
+/// One line of a batch (its prefixes `@<seconds>`, `+gdiagno=`, `+gdiag=`, `+env=`, `+zpi=`, `+zpo=`, then the
 /// command) in `mode`: its result line.
 pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> String {
     let mut first = 0;
     let mut gdiag = 0u64;
     let mut gdiag_no = None;
+    let (mut zpi, mut zpo) = (None, None);
     let mut envs: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     while first < toks.len() {
         let t = &toks[first];
@@ -727,6 +728,10 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
             gdiag = u64::from_str_radix(h, 16).unwrap_or(0);
         } else if let Some(n) = t.strip_prefix("+gdiagno=") {
             gdiag_no = Some(strtoll(n) as i32);
+        } else if let Some(n) = t.strip_prefix("+zpi=") {
+            zpi = Some(strtoll(n) as i32);
+        } else if let Some(n) = t.strip_prefix("+zpo=") {
+            zpo = Some(strtoll(n) as i32);
         } else if let Some(e) = t.strip_prefix("+env=") {
             if let Some((name, value)) = e.split_once('=') {
                 envs.push((name.as_bytes().to_vec(), value.as_bytes().to_vec()));
@@ -753,6 +758,12 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
     for (name, value) in &envs {
         p.env.set(name, value);
     }
+    if let Some(n) = zpi {
+        p.set_zero_pad_input(n);
+    }
+    if let Some(n) = zpo {
+        p.set_zero_pad_output(n);
+    }
     p.errno = 0;
     let mut l = Line {
         toks: toks[first..].to_vec(),
@@ -760,6 +771,9 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
         r: String::new(),
     };
     let r = call(&mut p, &mut l);
+    if zpo.is_some() && r.is_ok() {
+        l.puti(i64::from(p.zero_pad_output()));
+    }
     p.flush();
     let res = match r {
         Ok(()) if !l.r.is_empty() => l.result(),

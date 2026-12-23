@@ -110,3 +110,8 @@ scripts/orchestration/boxed.sh 4 python -P validation/investigations/freesurfer-
   --probe <workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_maths_probe \
   --candidate <target>/release/fs-maths-candidate --scratch <scratch>/speed
 ```
+
+## Other seeds (2026-12-23)
+
+Every group with the seeds 7, 13 and 101 in both modes, 28,740 (seed 7), 28,778 (13) and 28,730 (101) calls: none unexplained. What the
+other seeds corrected and how they ran: [`../freesurfer-cleanroom-seeds/`](../freesurfer-cleanroom-seeds/README.md).

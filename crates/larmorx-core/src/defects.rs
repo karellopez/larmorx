@@ -4479,6 +4479,8 @@ defects! {
         "mri_surf2surf --conv with a number of averages instead of a width: FreeSurfer's Gaussian has no width and its values are not numbers; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's values";
     FS_1924 = "FS-1924", "FreeSurfer", true,
         "mri_surf2surf --rms without a registration of a surface's positions and without --tval: FreeSurfer computes no RMS and ends with a message about a file type; larmorx says what is missing by default, noted; reproduce: FreeSurfer's messages";
+    FS_1720 = "FS-1720", "FreeSurfer", true,
+        "a version 4 .mat file whose name length is -1 (a damaged header): FreeSurfer allocates no memory for the name and reads up to 4,076 bytes of the file into it, so a file with more than a few bytes left crashes or aborts; larmorx refuses the file in both modes with the message FreeSurfer gives for a shorter one (only read <n> bytes of name (4294967295 specified)), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,

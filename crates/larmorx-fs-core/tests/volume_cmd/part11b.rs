@@ -7,7 +7,7 @@ use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::volume::ltaconv::{ComposeInto, Composed};
-use larmorx_fs_core::volume::ltaread::TransformInputs;
+use larmorx_fs_core::volume::ltaread::{Found, TransformInputs};
 use larmorx_fs_core::volume::ltawrite::TransformOutputs;
 use larmorx_fs_core::volume::vlist::VoxelList;
 use larmorx_fs_core::{Process, Stop};
@@ -208,20 +208,64 @@ impl TransformInputs for Subjects {
         }
     }
 
-    fn volume_geometry(&mut self, _p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
-        if self.files.iter().any(|(n, _)| n.as_slice() == name) {
+    fn volume_geometry(&mut self, _p: &mut Process, name: &[u8]) -> Result<Found, Stop> {
+        Ok(if self.files.iter().any(|(n, _)| n.as_slice() == name) {
             Ok(None)
         } else {
             Err(2)
+        })
+    }
+
+    /// The header read from a file of its own, whose folder no output keeps ([`without_root`]).
+    fn volume_header(
+        &mut self,
+        p: &mut Process,
+        name: &[u8],
+        kind: i32,
+    ) -> Result<Option<Mri>, Stop> {
+        let at = [&root()[..], name].concat();
+        let path = path_of(&at);
+        match self.files.iter().find(|(n, _)| n.as_slice() == name) {
+            Some((_, b)) => {
+                std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
+                std::fs::write(&path, b).expect("the file");
+            }
+            None => std::fs::create_dir_all(&path).expect("the folder"),
         }
+        let m = p.mri_read_header(&at, kind);
+        rmtree(&path_of(&root()));
+        m
     }
 
     fn is_dir(&mut self, name: &[u8]) -> bool {
         self.dirs.iter().any(|d| d.as_slice() == name)
     }
 
-    fn opens(&mut self, name: &[u8]) -> bool {
-        self.files.iter().any(|(n, _)| n.as_slice() == name)
+    fn opens(&mut self, name: &[u8]) -> Result<(), i32> {
+        let found = self.files.iter().any(|(n, _)| n.as_slice() == name);
+        if found { Ok(()) } else { Err(2) }
+    }
+}
+
+/// This thread's folder for the headers of [`Subjects`], with a `/` at its end.
+fn root() -> Vec<u8> {
+    let id = format!("{:?}", std::thread::current().id());
+    let id: String = id.chars().filter(char::is_ascii_digit).collect();
+    let name = format!("larmorx-devxfm-{}-{id}", std::process::id());
+    let mut b = std::env::temp_dir()
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+        .into_bytes();
+    b.push(b'/');
+    b
+}
+
+/// An output without that folder's name.
+pub(super) fn without_root(b: &mut Vec<u8>) {
+    let r = root();
+    while let Some(at) = b.windows(r.len()).position(|w| w == r) {
+        b.drain(at..at + r.len());
     }
 }
 

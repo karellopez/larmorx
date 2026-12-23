@@ -1031,8 +1031,7 @@ fn fs477_fs478_the_difference_lists() {
 /// modes (FreeSurfer crashes), noted.
 #[test]
 fn fs479_a_transform_file_of_no_transform() {
-    use larmorx_fs_core::mri::VolGeom;
-    use larmorx_fs_core::volume::ltaread::TransformInputs;
+    use larmorx_fs_core::volume::ltaread::{Found, TransformInputs};
     struct One(Vec<u8>);
     impl TransformInputs for One {
         fn read_file(&mut self, _name: &[u8]) -> Result<Vec<u8>, i32> {
@@ -1042,8 +1041,8 @@ fn fs479_a_transform_file_of_no_transform() {
             &mut self,
             _p: &mut Process,
             _name: &[u8],
-        ) -> Result<Option<VolGeom>, i32> {
-            Err(2)
+        ) -> Result<Found, larmorx_fs_core::Stop> {
+            Ok(Err(2))
         }
     }
     #[derive(Clone, Default)]

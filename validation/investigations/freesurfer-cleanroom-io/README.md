@@ -368,7 +368,97 @@ in the guard runs; the memory line is the 1,001st command line (FS-842). `mrr` p
 read again through it, 1,422 lines of `imgh`, `irules6`, `inir`, `inip` and `irules15` and their 898 NIfTI pairs by type, showed three wrong
 codes in earlier parts (corrected: `docs/findings/fs-io-clean-room.md`).
 
+## Results (2026-12-23, relay 6 of the third chain: ANALYZE, COR, bshort and bfloat volumes, GCA morphs)
+
+Every group of the loop (89 groups, 33,334 calls a seed) again with the seeds 7, 13 and 101 (on two, two and three threads) in both modes.
+Counts: identical / FreeSurfer did not finish / neither finished / memory / defect corrected / unexplained.
+
+| Seed | reproduce | fix |
+|---|---|---|
+| 7 | 30,568 / 1,116 / 0 / 963 / 632 / **55** | 21,206 / 1,272 / 0 / 1,685 / 9,171 / **0** |
+| 13 | 30,575 / 1,141 / 0 / 931 / 621 / **66** | 21,065 / 1,293 / 0 / 1,691 / 9,285 / **0** |
+| 101 | 30,551 / 1,073 / 0 / 1,016 / 623 / **71** | 21,136 / 1,226 / 0 / 1,763 / 9,209 / **0** |
+
+The unexplained lines are the morphs' frames below and one line of `imat4` with the seed 101: a version 4 `.mat` file whose name length is -1. It is
+corrected (FS-1720, `../../../docs/findings/fs-io-clean-room.md`) and has a fixed group of its own, `ioseeds` (`seed_lines.txt` beside the open loop, 7 calls), which every seed runs; after the
+correction `ioseeds`, `imat4`, `imat5`, `imatz` and `irules5` have none with the three seeds in both modes. `irules15`'s two ANALYZE reads, open
+since relay 3, are identical.
+
+**Part 16 (§101, §102, ANALYZE):**
+
+| Group | Calls | Seed | reproduce | fix |
+|---|---|---|---|---|
+| iana | 600 | 7 | 559 / 37 / 0 / 4 / 0 / **0** | 403 / 37 / 0 / 39 / 121 / **0** |
+|  | 600 | 13 | 565 / 24 / 0 / 11 / 0 / **0** | 390 / 24 / 0 / 57 / 129 / **0** |
+|  | 600 | 101 | 575 / 17 / 0 / 8 / 0 / **0** | 405 / 17 / 0 / 54 / 124 / **0** |
+| ianw | 400 | 7 | 384 / 16 / 0 / 0 / 0 / **0** | 244 / 16 / 0 / 0 / 140 / **0** |
+|  | 400 | 13 | 390 / 10 / 0 / 0 / 0 / **0** | 222 / 10 / 0 / 0 / 168 / **0** |
+|  | 400 | 101 | 390 / 10 / 0 / 0 / 0 / **0** | 241 / 10 / 0 / 0 / 149 / **0** |
+| irules16 | 627 | 7 | 590 / 33 / 0 / 4 / 0 / **0** | 465 / 40 / 0 / 30 / 92 / **0** |
+|  | 627 | 13 | 590 / 33 / 0 / 4 / 0 / **0** | 465 / 40 / 0 / 30 / 92 / **0** |
+|  | 627 | 101 | 590 / 33 / 0 / 4 / 0 / **0** | 465 / 40 / 0 / 30 / 92 / **0** |
+| all | 1,627 | 7 | 1,533 / 86 / 0 / 8 / 0 / **0** | 1,112 / 93 / 0 / 69 / 353 / **0** |
+|  | 1,627 | 13 | 1,545 / 67 / 0 / 15 / 0 / **0** | 1,077 / 74 / 0 / 87 / 389 / **0** |
+|  | 1,627 | 101 | 1,555 / 60 / 0 / 12 / 0 / **0** | 1,111 / 67 / 0 / 84 / 365 / **0** |
+
+**Part 19 (§104, §105, COR, bshort and bfloat volumes):**
+
+| Group | Calls | Seed | reproduce | fix |
+|---|---|---|---|---|
+| icor | 360 | 7 | 357 / 0 / 0 / 0 / 3 / **0** | 225 / 0 / 0 / 2 / 133 / **0** |
+|  | 360 | 13 | 357 / 0 / 0 / 0 / 3 / **0** | 219 / 0 / 0 / 5 / 136 / **0** |
+|  | 360 | 101 | 352 / 0 / 0 / 0 / 8 / **0** | 228 / 0 / 0 / 0 / 132 / **0** |
+| ibvl | 360 | 7 | 359 / 0 / 0 / 1 / 0 / **0** | 296 / 0 / 0 / 2 / 62 / **0** |
+|  | 360 | 13 | 358 / 0 / 0 / 2 / 0 / **0** | 272 / 0 / 0 / 5 / 83 / **0** |
+|  | 360 | 101 | 358 / 0 / 0 / 2 / 0 / **0** | 291 / 0 / 0 / 2 / 67 / **0** |
+| iwcb | 400 | 7 | 349 / 51 / 0 / 0 / 0 / **0** | 68 / 51 / 0 / 16 / 265 / **0** |
+|  | 400 | 13 | 352 / 48 / 0 / 0 / 0 / **0** | 84 / 48 / 0 / 9 / 259 / **0** |
+|  | 400 | 101 | 358 / 42 / 0 / 0 / 0 / **0** | 79 / 42 / 0 / 8 / 271 / **0** |
+| irules19 | 661 | 7 | 650 / 3 / 0 / 8 / 0 / **0** | 421 / 3 / 0 / 14 / 223 / **0** |
+|  | 661 | 13 | 650 / 3 / 0 / 8 / 0 / **0** | 421 / 3 / 0 / 14 / 223 / **0** |
+|  | 661 | 101 | 650 / 3 / 0 / 8 / 0 / **0** | 421 / 3 / 0 / 14 / 223 / **0** |
+| all | 1,781 | 7 | 1,715 / 54 / 0 / 9 / 3 / **0** | 1,010 / 54 / 0 / 34 / 683 / **0** |
+|  | 1,781 | 13 | 1,717 / 51 / 0 / 10 / 3 / **0** | 996 / 51 / 0 / 33 / 701 / **0** |
+|  | 1,781 | 101 | 1,718 / 45 / 0 / 10 / 8 / **0** | 1,019 / 45 / 0 / 24 / 693 / **0** |
+
+**Part 33 (§142, GCA morphs read as volumes):**
+
+| Group | Calls | Seed | reproduce | fix |
+|---|---|---|---|---|
+| im3z | 400 | 7 | 326 / 0 / 0 / 5 / 49 / **20** | 257 / 0 / 0 / 5 / 138 / **0** |
+|  | 400 | 13 | 321 / 0 / 0 / 2 / 51 / **26** | 255 / 0 / 0 / 2 / 143 / **0** |
+|  | 400 | 101 | 302 / 0 / 0 / 5 / 57 / **36** | 241 / 0 / 0 / 5 / 154 / **0** |
+| iwrp | 200 | 7 | 187 / 0 / 0 / 1 / 0 / **12** | 158 / 0 / 0 / 1 / 41 / **0** |
+|  | 200 | 13 | 182 / 0 / 0 / 0 / 1 / **17** | 150 / 0 / 0 / 1 / 49 / **0** |
+|  | 200 | 101 | 187 / 0 / 0 / 1 / 1 / **11** | 155 / 0 / 0 / 1 / 44 / **0** |
+| irules33 | 483 | 7 | 438 / 0 / 0 / 14 / 8 / **23** | 356 / 0 / 0 / 14 / 113 / **0** |
+|  | 483 | 13 | 438 / 0 / 0 / 14 / 8 / **23** | 356 / 0 / 0 / 14 / 113 / **0** |
+|  | 483 | 101 | 438 / 0 / 0 / 14 / 8 / **23** | 356 / 0 / 0 / 14 / 113 / **0** |
+| all | 1,083 | 7 | 951 / 0 / 0 / 20 / 57 / **55** | 771 / 0 / 0 / 20 / 292 / **0** |
+|  | 1,083 | 13 | 941 / 0 / 0 / 16 / 60 / **66** | 761 / 0 / 0 / 17 / 305 / **0** |
+|  | 1,083 | 101 | 927 / 0 / 0 / 20 / 66 / **70** | 752 / 0 / 0 / 20 / 311 / **0** |
+
+The unexplained lines of part 33 are the frames 7, 8 and 9 (a node's coordinates carried onto the image: they need fs.filter's Voronoi diagram and soap
+bubble, `specs/freesurfer-filter.md` §24), refused with a message of larmorx's own until then (in `fix` the refusal's C-style error is counted as FS-01's
+correction), and one line of `irules33` where FreeSurfer stops at its licence check, which larmorx does not make. The golden groups `ana16`, `cor19` and
+`morph33` (460 lines) were compared with the probe as well: no other difference but FreeSurfer's crashes and one line of memory contents.
+
+A recorded head's `talairach.m3z` (128 nodes a side): the displacements and the fields 3, 16, 19 and 24 are FreeSurfer's, bit for bit, on 1, 4 and 8 threads.
+
 ## Golden cases, defect tests, speed
+
+- **ANALYZE, COR, bvolumes, morphs** (relay 6 of the third chain): `golden_io` grows by 6 SHA-256 over 3 groups (`ana16`, `cor19`, `morph33`);
+  `defects_io16` (8 tests), `defects_io19` (6) and `defects_io33` (5): each defect in both modes, the lines of a diagnostic level above 0, `register.dat`,
+  a full disk, a grid no memory holds, damaged compressed data, every field of a morph on 1, 3 and 4 threads. First estimates (the best of three runs beside other
+  work, a load of 18 to 43 on 32 threads; the whole call with the probe's hash of the voxels; FreeSurfer uses one thread):
+
+  | Read | FreeSurfer's library, 1 thread | larmorx, 1 thread | 8 threads | peak memory, both |
+  |---|---|---|---|---|
+  | a head's `talairach.m3z` | 3.14 s | 0.57 s | 0.35 s | 556 and 150 MiB |
+  | the same, one field (`#16`, the Jacobian) | 3.16 s | 0.48 s | 0.42 s | 539 and 150 MiB |
+  | ANALYZE, 256 cubed, big-endian shorts | 0.10 s | 0.06 s | 0.07 s | 36 and 36 MiB |
+  | the same with a scale factor | 1.06 s | 0.16 s | 0.18 s | 100 and 100 MiB |
+  | a COR folder of 256 slices | 0.07 s | 0.03 s | 0.03 s | 19 and 20 MiB |
 
 - **Parts 30 and 31, the labels' names** (relay 5 of the third chain): `golden_io` grows by 2 SHA-256 over 1 group (`read30`: 246 calls, on the probe
   245 identical and one of FS-1489's crashes); `cargo test -p larmorx-fs-core --test defects_io30` (7 tests: the four defects in both modes, the first
@@ -376,7 +466,7 @@ codes in earlier parts (corrected: `docs/findings/fs-io-clean-room.md`).
   passes over a volume in the processor's vectors, on `set_io_threads` threads.
 - **The volume programs' requests** (relay 5): `mri_crop_to_fov` in memory order, 460 ms before and 9 to 21 ms now for a 256 cubed volume;
   `mri_extract_into` by rows and without its two copies of the volumes, 2 to 12 ms (first estimates, one thread); the groups of fs.volume that show
-  them as before (`../freesurfer-cleanroom-volume/README.md`, "Seed 13"). A tag whose length no memory holds (2^40 bytes or more) now ends the
+  them as before (`../freesurfer-cleanroom-seeds/README.md`). A tag whose length no memory holds (2^40 bytes or more) now ends the
   program as FreeSurfer's does: `itags`, `ifst`, `itag6`, `imgh`, `irules2` and `irules6` with seeds 7 and 13 none unexplained; two golden hashes changed
   (`mgh6`: seven lines, on the probe six the same and one of FS-256's crashes).
 - **Voxels on several threads** (relay 5 of the third chain): `cargo test -p larmorx-fs-core --test io_threads` (4 tests: every voxel type in the four

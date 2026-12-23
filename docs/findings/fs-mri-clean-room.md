@@ -79,3 +79,10 @@ them (`1f748c3e`, `023bbf8a`, with the fixed batches `matrices-shear` and `tkreg
   (float, int) 0.2-0.8 ms a call against 2.3-4.4 ms in the probe (5 to 18 times faster: the
   first frame scanned row by row, each row's first and last voxel above the threshold);
   `MRIfixTkReg` 0.04-0.05 ms against 0.11-0.14 ms (2 to 3.7 times).
+
+## Other seeds (2026-12-23)
+
+- **`MRIcopy` into a volume without voxels** ends the program only where a voxel would be written: into a volume of a type without a value (bitmap,
+  tensor, double complex) from a volume of another type FreeSurfer writes nothing and goes on, with or without voxels (*validated*: every pair of the 11
+  source and 6 destination types, 66 calls: 38 identical, 28 crashes).
+- **FS-60** (`copyxfm`): the memory of a transform already freed may read the same in the probe's four runs; such lines are allowed.

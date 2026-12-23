@@ -26,11 +26,25 @@ impl Process {
             return 2 * (half as i32) + 1;
         }
         if !whole {
-            let how = if reproduce { "-2147483648, as FreeSurfer's" } else { "saturated" };
-            self.note(&FS_17, format!("a slice thickness whose window is beyond the int range: {how}"));
+            let how = if reproduce {
+                "-2147483648, as FreeSurfer's"
+            } else {
+                "saturated"
+            };
+            self.note(
+                &FS_17,
+                format!("a slice thickness whose window is beyond the int range: {how}"),
+            );
         } else {
-            let how = if reproduce { "wraps, as FreeSurfer's" } else { "covers the volume" };
-            self.note(&FS_603, format!("a slice thickness whose window doubles past the int range: it {how}"));
+            let how = if reproduce {
+                "wraps, as FreeSurfer's"
+            } else {
+                "covers the volume"
+            };
+            self.note(
+                &FS_603,
+                format!("a slice thickness whose window doubles past the int range: it {how}"),
+            );
         }
         if reproduce {
             let i = if whole { half as i32 } else { i32::MIN };
@@ -46,7 +60,12 @@ impl Process {
     }
 
     /// `MRInormFindHighSignalLowStdControlPoints(src, ctrl)`: the control points as 0 and 1, into `ctrl` or a new volume.
-    pub fn mri_norm_find_high_signal_points(&mut self, src: &mut Mri, ctrl: Option<&mut Mri>, threads: usize) -> Result<Option<Mri>, Stop> {
+    pub fn mri_norm_find_high_signal_points(
+        &mut self,
+        src: &mut Mri,
+        ctrl: Option<&mut Mri>,
+        threads: usize,
+    ) -> Result<Option<Mri>, Stop> {
         let mut made = None;
         let c = match ctrl {
             Some(c) => c,
@@ -71,7 +90,9 @@ impl Process {
         {
             let s = Values::of(self, &std, 0)?;
             let n: usize = extents(&std).iter().product();
-            let below: Vec<usize> = (0..n).filter(|&i| s.get(i) > -1.0 && s.get(i) < 1.0).collect();
+            let below: Vec<usize> = (0..n)
+                .filter(|&i| s.get(i) > -1.0 && s.get(i) < 1.0)
+                .collect();
             let v = super::F32::all_mut_of(&mut ratio);
             for i in below {
                 v[i] = [0; 4];
@@ -90,7 +111,13 @@ impl Process {
         }
         let b = b.max(0);
         let bin = |i: i32| h.bins.get(i.max(0) as usize).copied().unwrap_or(0.0);
-        self.put_out(format!("using SNR threshold {} at bin {b}\n", text("%2.3f", bin(b).into())).as_bytes());
+        self.put_out(
+            format!(
+                "using SNR threshold {} at bin {b}\n",
+                text("%2.3f", bin(b).into())
+            )
+            .as_bytes(),
+        );
         if writes {
             self.histo_plot(&h, b"h.plt");
             self.mri_write(&mut ratio, b"rb.mgz", -1)?;
@@ -109,20 +136,45 @@ impl Process {
         for s in [s1, s2] {
             self.mri_segment_to_image(&mut ratio, Dst::Given(c), &seg, s)?;
         }
-        let count = |s: i32| seg.segments.get(s.max(0) as usize).filter(|_| s >= 0).map_or(0, |s| s.voxels.len());
-        let centroid = |s: i32| seg.segments.get(s.max(0) as usize).filter(|_| s >= 0).map_or([0.0; 3], |s: &Segment| s.centroid);
+        let count = |s: i32| {
+            seg.segments
+                .get(s.max(0) as usize)
+                .filter(|_| s >= 0)
+                .map_or(0, |s| s.voxels.len())
+        };
+        let centroid = |s: i32| {
+            seg.segments
+                .get(s.max(0) as usize)
+                .filter(|_| s >= 0)
+                .map_or([0.0; 3], |s: &Segment| s.centroid)
+        };
         let mut n1 = count(s1);
         if n1 > 1 << 24 && n1 as f32 as usize != n1 {
             let reproduce = self.mode().reproduce();
-            let how = if reproduce { "rounded, as FreeSurfer's" } else { "exact" };
-            self.note(&FS_602, format!("the largest segment's voxels above 16,777,216: the number printed is {how}"));
+            let how = if reproduce {
+                "rounded, as FreeSurfer's"
+            } else {
+                "exact"
+            };
+            self.note(
+                &FS_602,
+                format!(
+                    "the largest segment's voxels above 16,777,216: the number printed is {how}"
+                ),
+            );
             if reproduce {
                 n1 = n1 as f32 as usize;
             }
         }
         let c3 = |s: i32| centroid(s).map(|v| text("%2.0f", v.into())).join(", ");
         self.put_out(
-            format!("using segments {s1} and {s2} with {n1} and {} voxels, centroids ({}) and ({})\n", count(s2), c3(s1), c3(s2)).as_bytes(),
+            format!(
+                "using segments {s1} and {s2} with {n1} and {} voxels, centroids ({}) and ({})\n",
+                count(s2),
+                c3(s1),
+                c3(s2)
+            )
+            .as_bytes(),
         );
         let n = extents(src);
         let mut v = self.take_control(c, n)?;
@@ -135,24 +187,40 @@ impl Process {
         }
         let g = self.gvoxel;
         if g[0] >= 0 {
-            let not = if self.mri_get_vox_val(c, g[0], g[1], g[2], 0, 0)? > 0.0 { "" } else { "NOT " };
-            self.put_out(format!("({}, {}, {}) is {not}an control point\n", g[0], g[1], g[2]).as_bytes());
+            let not = if self.mri_get_vox_val(c, g[0], g[1], g[2], 0, 0)? > 0.0 {
+                ""
+            } else {
+                "NOT "
+            };
+            self.put_out(
+                format!("({}, {}, {}) is {not}an control point\n", g[0], g[1], g[2]).as_bytes(),
+            );
         }
         Ok(made)
     }
 
     /// `MRInormalizeHighSignalLowStd(src, norm, bias_sigma, wm_target)`: `norm` none, the source itself or the caller's.
-    pub fn mri_normalize_high_signal(&mut self, src: &mut Mri, norm: Dst, bias_sigma: f32, target: f32, threads: usize) -> Result<VolOut, Stop> {
+    pub fn mri_normalize_high_signal(
+        &mut self,
+        src: &mut Mri,
+        norm: Dst,
+        bias_sigma: f32,
+        target: f32,
+        threads: usize,
+    ) -> Result<VolOut, Stop> {
         let mut v = Vols::new(src, None, norm);
         self.clone_dst(&mut v)?;
-        let Some(mut c) = self.mri_norm_find_high_signal_points(v.vol_mut(0), None, threads)? else {
+        let Some(mut c) = self.mri_norm_find_high_signal_points(v.vol_mut(0), None, threads)?
+        else {
             return Ok(VolOut::Nothing);
         };
         self.mri_norm_add_file_points(&mut c, FILED, Some(v.a()))?;
         for b in c.voxels.as_deref_mut().unwrap_or(&mut []) {
             *b = u8::from(*b >= 1);
         }
-        let Some(mut bias) = self.mri_build_bias_image(v.vol_mut(0), &mut c, bias_sigma, threads)? else {
+        let Some(mut bias) =
+            self.mri_build_bias_image(v.vol_mut(0), &mut c, bias_sigma, threads)?
+        else {
             return Ok(VolOut::Nothing);
         };
         let [w, h, d] = extents(v.a()).map(|e| e as i32);
@@ -162,7 +230,11 @@ impl Process {
                 for x in 0..w {
                     let s = self.mri_get_vox_val(v.a(), x, y, z, 0, 0)?;
                     let b = self.mri_get_vox_val(&bias, x, y, z, 0, 0)?;
-                    let mut n = if b == 0.0 { s } else { sse::div32(sse::mul32(s, target), b) };
+                    let mut n = if b == 0.0 {
+                        s
+                    } else {
+                        sse::div32(sse::mul32(s, target), b)
+                    };
                     if bytes && n > 255.0 {
                         n = 255.0;
                     }

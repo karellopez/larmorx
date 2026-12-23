@@ -57,7 +57,8 @@ impl Field<'_> {
     fn moved(&self, i: usize, d: [i32; 3]) -> usize {
         let [w, h, _] = self.n;
         let at = [i % w, i / w % h, i / w / h];
-        let c: [usize; 3] = std::array::from_fn(|k| (at[k] as i32 + d[k]).clamp(0, self.n[k] as i32 - 1) as usize);
+        let c: [usize; 3] =
+            std::array::from_fn(|k| (at[k] as i32 + d[k]).clamp(0, self.n[k] as i32 - 1) as usize);
         (c[2] * h + c[1]) * w + c[0]
     }
 
@@ -89,13 +90,26 @@ impl Field<'_> {
     }
 
     /// The passes: `open` tells the voxels that may become control points. The number added.
-    fn grow(&self, control: &mut [u8], open: impl Fn(usize) -> bool, how: Grow, mut pass: impl FnMut(i32)) -> i32 {
+    fn grow(
+        &self,
+        control: &mut [u8],
+        open: impl Fn(usize) -> bool,
+        how: Grow,
+        mut pass: impl FnMut(i32),
+    ) -> i32 {
         let steps: Vec<[i32; 3]> = (0..27)
             .map(|k: i32| [k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1])
-            .filter(|d| *d != [0; 3] && (how == Grow::Around || d[0].abs() + d[1].abs() + d[2].abs() == 1))
+            .filter(|d| {
+                *d != [0; 3] && (how == Grow::Around || d[0].abs() + d[1].abs() + d[2].abs() == 1)
+            })
             .collect();
         let mut asked = vec![false; control.len()];
-        let mut from: Vec<usize> = control.iter().enumerate().filter(|(_, c)| **c > 0).map(|(i, _)| i).collect();
+        let mut from: Vec<usize> = control
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| **c > 0)
+            .map(|(i, _)| i)
+            .collect();
         let mut total = 0;
         loop {
             let mut list = Vec::new();
@@ -130,8 +144,14 @@ impl Process {
     /// `MRInormFillHistograms(mri, mni)`: each window's histogram, the darkest and the brightest bins emptied.
     pub fn mri_norm_fill_histograms(&mut self, m: &Mri, mni: &mut NormInfo) -> Result<i32, Stop> {
         if mni.windows_above.saturating_add(mni.windows_below) > 80 {
-            self.note(&FS_591, "more than 80 windows: refused (FreeSurfer writes outside its arrays)");
-            self.error_exit(codes::BAD_PARM, b"MRInormFillHistograms: more than 80 windows")?;
+            self.note(
+                &FS_591,
+                "more than 80 windows: refused (FreeSurfer writes outside its arrays)",
+            );
+            self.error_exit(
+                codes::BAD_PARM,
+                b"MRInormFillHistograms: more than 80 windows",
+            )?;
             return Ok(codes::BAD_PARM);
         }
         let old = std::mem::take(&mut mni.histograms);
@@ -155,7 +175,12 @@ impl Process {
     }
 
     /// `MRInormalize(src, dst, mni)`: the one-dimensional normalisation, along the rows.
-    pub fn mri_normalize_1d(&mut self, src: &mut Mri, dst: Dst, mni: Option<&mut NormInfo>) -> Result<VolOut, Stop> {
+    pub fn mri_normalize_1d(
+        &mut self,
+        src: &mut Mri,
+        dst: Dst,
+        mni: Option<&mut NormInfo>,
+    ) -> Result<VolOut, Stop> {
         let mut own = NormInfo::default();
         let mni = match mni {
             Some(m) => m,
@@ -182,7 +207,14 @@ impl Process {
         if self.gdiag & DIAG_SHOW != 0 {
             self.put_err(format!("normalization found {n} peaks:\n").as_bytes());
             for i in 0..n as usize {
-                self.put_err(format!("{i}: {} --> {}\n", text("%2.1f", inputs[i].into()), text("%2.3f", outputs[i].into())).as_bytes());
+                self.put_err(
+                    format!(
+                        "{i}: {} --> {}\n",
+                        text("%2.1f", inputs[i].into()),
+                        text("%2.3f", outputs[i].into())
+                    )
+                    .as_bytes(),
+                );
             }
         }
         self.mri_spline_normalize(src, dst, None, &inputs, &outputs, n)
@@ -213,7 +245,9 @@ impl Process {
             }
         }
         let mut wm = self.bin_value(&h, best);
-        self.put_out(format!("white matter peak found at {}\n", text("%2.0f", wm.into())).as_bytes());
+        self.put_out(
+            format!("white matter peak found at {}\n", text("%2.0f", wm.into())).as_bytes(),
+        );
         let mut h = self.mri_histogram(src, 0)?;
         let plots = self.gdiag & (DIAG_WRITE | DIAG_VERBOSE) == DIAG_WRITE | DIAG_VERBOSE;
         if plots {
@@ -226,24 +260,37 @@ impl Process {
             }
         }
         let Returned::New(hs) = self.histo_smooth(&mut h, Output::New, 2.0)? else {
-            return Ok(Levels { csf_threshold: 0.0, wm, gm: 0.0, csf: 0.0 });
+            return Ok(Levels {
+                csf_threshold: 0.0,
+                wm,
+                gm: 0.0,
+                csf: 0.0,
+            });
         };
         if plots {
             self.histo_plot(&h, b"h.plt");
             self.histo_plot(&hs, b"hs.plt");
         }
         let bs = hs.bin_size;
-        let (from, to) = (self.to_int(sse::widen(sse::sub32(wm, 20.0))), self.to_int(sse::widen(sse::add32(wm, 20.0))));
+        let (from, to) = (
+            self.to_int(sse::widen(sse::sub32(wm, 20.0))),
+            self.to_int(sse::widen(sse::add32(wm, 20.0))),
+        );
         let wp = self.histo_find_highest_peak_in_region(&hs, from, to);
         wm = self.bin_value(&hs, wp);
-        self.put_out(format!("white matter peak found at {}\n", text("%2.0f", wm.into())).as_bytes());
+        self.put_out(
+            format!("white matter peak found at {}\n", text("%2.0f", wm.into())).as_bytes(),
+        );
         let below = |b: i32, k: f32| sse::widen(sse::sub32(b as f32, sse::mul32(k, bs)));
         let at = self.nint(below(wp, 5.0));
         self.histo_find_previous_valley(&hs, at);
         let peak_from = |p: &mut Process, v: f64| {
             let b = p.to_int(v);
             if b == i32::MIN {
-                p.note(&FS_597, "a peak search from below the int range: none (FreeSurfer crashes)");
+                p.note(
+                    &FS_597,
+                    "a peak search from below the int range: none (FreeSurfer crashes)",
+                );
                 return -1;
             }
             p.histo_find_previous_peak(&hs, b, 10)
@@ -272,22 +319,49 @@ impl Process {
         }
         let (gm, valley) = (self.bin_value(&hs, gp), self.bin_value(&hs, gv));
         self.put_out(
-            format!("gm peak at {} ({gp}), valley at {} ({gv})\n", text("%2.0f", gm.into()), text("%2.0f", valley.into())).as_bytes(),
+            format!(
+                "gm peak at {} ({gp}), valley at {} ({gv})\n",
+                text("%2.0f", gm.into()),
+                text("%2.0f", valley.into())
+            )
+            .as_bytes(),
         );
         let t = gp.wrapping_mul(2).wrapping_add(cp) / 3;
         let (csf, csf_threshold) = (self.bin_value(&hs, cp), self.bin_value(&hs, t));
         self.put_out(
-            format!("csf peak at {}, setting threshold to {}\n", text("%2.0f", csf.into()), text("%2.0f", csf_threshold.into())).as_bytes(),
+            format!(
+                "csf peak at {}, setting threshold to {}\n",
+                text("%2.0f", csf.into()),
+                text("%2.0f", csf_threshold.into())
+            )
+            .as_bytes(),
         );
-        Ok(Levels { csf_threshold, wm, gm, csf })
+        Ok(Levels {
+            csf_threshold,
+            wm,
+            gm,
+            csf,
+        })
     }
 
     /// The window search on bytes in the units of the program's calls: the new points' number.
     #[allow(clippy::too_many_arguments)]
-    fn window_search(&mut self, src: &Mri, wm: f32, above: f32, below: f32, half_mm: f32, control: &mut [u8], left_out: Option<&[bool]>, threads: usize) -> Result<i32, Stop> {
+    fn window_search(
+        &mut self,
+        src: &Mri,
+        wm: f32,
+        above: f32,
+        below: f32,
+        half_mm: f32,
+        control: &mut [u8],
+        left_out: Option<&[bool]>,
+        threads: usize,
+    ) -> Result<i32, Stop> {
         let half = self.nint(sse::widen(sse::div32(half_mm, src.geom.xsize)));
         let limits = [sse::sub32(wm, below).floor(), sse::add32(wm, above).floor()];
-        Ok(self.window_points(src, limits, half.into(), control, left_out, threads)?.unwrap_or(0))
+        Ok(self
+            .window_points(src, limits, half.into(), control, left_out, threads)?
+            .unwrap_or(0))
     }
 
     /// The line about the diagnostic voxel after a step.
@@ -298,7 +372,9 @@ impl Process {
         }
         if let Some(on) = at_voxel(control, n, self.gvoxel) {
             let not = if on > 0 { "" } else { "NOT " };
-            self.put_out(format!("after {step} - ({x}, {y}, {z}) is {not}a control point\n").as_bytes());
+            self.put_out(
+                format!("after {step} - ({x}, {y}, {z}) is {not}a control point\n").as_bytes(),
+            );
         }
     }
 
@@ -316,7 +392,11 @@ impl Process {
         left_out: Option<&Mri>,
         threads: usize,
     ) -> Result<Option<Option<Mri>>, Stop> {
-        let target = if wm_target == 0.0 { WHITE_MATTER } else { wm_target };
+        let target = if wm_target == 0.0 {
+            WHITE_MATTER
+        } else {
+            wm_target
+        };
         let n = extents(src);
         let mut made = None;
         let c = match ctrl {
@@ -331,7 +411,16 @@ impl Process {
         // the first search
         for p in 0..=10 {
             let wider = 5.0 * f64::from(p);
-            let found = self.window_search(src, target, (1.5 * a - wider) as f32, (1.5 * b + wider) as f32, 3.0, &mut v, marks, threads)?;
+            let found = self.window_search(
+                src,
+                target,
+                (1.5 * a - wider) as f32,
+                (1.5 * b + wider) as f32,
+                3.0,
+                &mut v,
+                marks,
+                threads,
+            )?;
             let last = p == 10;
             if found >= ENOUGH && !last {
                 break;
@@ -339,11 +428,18 @@ impl Process {
             if last {
                 let reproduce = self.mode().reproduce();
                 if found >= ENOUGH {
-                    let how = if reproduce { "given up, as FreeSurfer does" } else { "kept" };
+                    let how = if reproduce {
+                        "given up, as FreeSurfer does"
+                    } else {
+                        "kept"
+                    };
                     self.note(&FS_599, format!("the eleventh pass of the first control-point search found enough: {how}"));
                 }
                 if found < ENOUGH || reproduce {
-                    self.error_printf(codes::UNSUPPORTED, b"MRInormFindControlPoints: could not find enough control points");
+                    self.error_printf(
+                        codes::UNSUPPORTED,
+                        b"MRInormFindControlPoints: could not find enough control points",
+                    );
                     return Ok(None);
                 }
             }
@@ -356,7 +452,10 @@ impl Process {
         let mut p = 0;
         loop {
             let wider = 5.0 * f64::from(p);
-            let (up, down) = ((1.5 * a + wider).ceil() as f32, (1.5 * b + wider).ceil() as f32);
+            let (up, down) = (
+                (1.5 * a + wider).ceil() as f32,
+                (1.5 * b + wider).ceil() as f32,
+            );
             count = self.window_search(src, target, up, down, 3.0, &mut v, marks, threads)?;
             if count >= ENOUGH {
                 break;
@@ -366,7 +465,10 @@ impl Process {
             let covers = !(target - down > lo.max(-1e9)) && !(target + up < hi.min(1e9));
             if covers || p > 100_000 {
                 self.note(&FS_598, "fewer than 10 voxels can become control points: an error (FreeSurfer's search never ends)");
-                self.error_exit(codes::BAD_PARM, b"MRInormFindControlPoints: fewer than 10 voxels can become control points")?;
+                self.error_exit(
+                    codes::BAD_PARM,
+                    b"MRInormFindControlPoints: fewer than 10 voxels can become control points",
+                )?;
                 return Ok(None);
             }
             p += 1;
@@ -374,8 +476,21 @@ impl Process {
         self.told_after("7x7x7", &v, n);
         let low = (f64::from(target) - (f64::from(sse::sub32(l.wm, l.gm)) / 3.0).floor()) as f32;
         let widest = f64::from(target) - 1.5 * b;
-        let low = if widest >= f64::from(low) { widest as f32 } else { low };
-        count += self.window_search(src, target, above.ceil(), sse::sub32(target, low).ceil(), 2.0, &mut v, marks, threads)?;
+        let low = if widest >= f64::from(low) {
+            widest as f32
+        } else {
+            low
+        };
+        count += self.window_search(
+            src,
+            target,
+            above.ceil(),
+            sse::sub32(target, low).ceil(),
+            2.0,
+            &mut v,
+            marks,
+            threads,
+        )?;
         self.told_after("5x5x5", &v, n);
         // the points grow where the intensities go on slowly
         let q = sse::div32(sse::sub32(l.wm, l.gm), 4.0);
@@ -396,14 +511,24 @@ impl Process {
                 })
                 .collect();
             spread(&mut bad, n, half, threads);
-            let f = Field { v: &values, n, low, hi, wm: target, q };
+            let f = Field {
+                v: &values,
+                n,
+                low,
+                hi,
+                wm: target,
+                q,
+            };
             let open = |i: usize| {
                 let v0 = values.get(i);
                 v0 >= low && v0 <= hi && bad[i] == 0 && !marks.is_some_and(|m| m[i])
             };
             let side = 2 * half + 1;
             count += f.grow(&mut v, open, Grow::Faces, |k| {
-                lines.push(format!("{k} contiguous {side}x{side}x{side} control points added above {}\n", text("%2.0f", low.into())));
+                lines.push(format!(
+                    "{k} contiguous {side}x{side}x{side} control points added above {}\n",
+                    text("%2.0f", low.into())
+                ));
             });
         }
         if shown {
@@ -414,13 +539,23 @@ impl Process {
         low = if low >= other { low } else { other };
         lines.clear();
         if which >= 2 {
-            let f = Field { v: &values, n, low, hi, wm: target, q };
+            let f = Field {
+                v: &values,
+                n,
+                low,
+                hi,
+                wm: target,
+                q,
+            };
             let open = |i: usize| {
                 let v0 = values.get(i);
                 v0 >= low && v0 <= hi && !marks.is_some_and(|m| m[i])
             };
             count += f.grow(&mut v, open, Grow::Around, |k| {
-                lines.push(format!("{k} contiguous 6-connected control points added above threshold {}\n", text("%2.0f", low.into())));
+                lines.push(format!(
+                    "{k} contiguous 6-connected control points added above threshold {}\n",
+                    text("%2.0f", low.into())
+                ));
             });
         }
         drop(values);
@@ -439,7 +574,16 @@ impl Process {
             let on = self.mri_get_vox_val(c, g[0], g[1], g[2], 0, 0)? > 0.0;
             let t1 = self.mri_get_vox_val(src, g[0], g[1], g[2], 0, 0)?;
             let not = if on { "" } else { " NOT" };
-            self.put_out(format!("({}, {}, {}) is{not} a control point (T1={})\n", g[0], g[1], g[2], text("%2.0f", t1.into())).as_bytes());
+            self.put_out(
+                format!(
+                    "({}, {}, {}) is{not} a control point (T1={})\n",
+                    g[0],
+                    g[1],
+                    g[2],
+                    text("%2.0f", t1.into())
+                )
+                .as_bytes(),
+            );
         }
         Ok(Some(made))
     }
@@ -461,7 +605,11 @@ impl Process {
         left_out: Option<&Mri>,
         threads: usize,
     ) -> Result<VolOut, Stop> {
-        let target = if wm_target == 0.0 { WHITE_MATTER } else { wm_target };
+        let target = if wm_target == 0.0 {
+            WHITE_MATTER
+        } else {
+            wm_target
+        };
         let mut v = Vols::new(src, orig, norm);
         let Some(mut copy) = self.mri_change_type(v.a(), types::FLOAT, 0.0, 255.0, 1)? else {
             return Ok(VolOut::Nothing);
@@ -482,7 +630,9 @@ impl Process {
             }
             c
         } else {
-            match self.mri_norm_find_control_points(&mut copy, target, above, below, None, 2, left_out, threads)? {
+            match self.mri_norm_find_control_points(
+                &mut copy, target, above, below, None, 2, left_out, threads,
+            )? {
                 Some(Some(c)) => c,
                 _ => {
                     self.error_exit(codes::UNSUPPORTED, b"MRInormFindControlPoints failed")?;
@@ -495,10 +645,15 @@ impl Process {
             *b = u8::from(*b >= 1);
         }
         if prune {
-            let orig = if v.has_b() { v.vol_mut(1) } else { v.vol_mut(0) };
+            let orig = if v.has_b() {
+                v.vol_mut(1)
+            } else {
+                v.vol_mut(0)
+            };
             self.remove_gray_matter_points(&mut c, orig, target, above, below, threads)?;
         }
-        let Some(mut bias) = self.mri_build_bias_image(&mut copy, &mut c, bias_sigma, threads)? else {
+        let Some(mut bias) = self.mri_build_bias_image(&mut copy, &mut c, bias_sigma, threads)?
+        else {
             return Ok(VolOut::Nothing);
         };
         self.write_bias(&mut bias)?;
@@ -517,14 +672,25 @@ impl Process {
         for i in 0..n[0] * n[1] * n[2] {
             let at = [i % n[0], i / n[0] % n[1], i / n[0] / n[1]].map(|c| c as i32);
             let (s, b) = (from.get(i), by.get(i));
-            let mut new = if b.abs() < f32::EPSILON { s } else { sse::div32(sse::mul32(target, s), b) };
+            let mut new = if b.abs() < f32::EPSILON {
+                s
+            } else {
+                sse::div32(sse::mul32(target, s), b)
+            };
             if bytes && new > 255.0 {
                 new = 255.0;
             }
             if at == self.gvoxel {
                 let to = self.nint(sse::widen(new));
                 let [x, y, z] = at;
-                self.put_out(format!("bias at ({x}, {y}, {z}) = {}, T1 {} --> {to}\n", text("%2.1f", b.into()), text("%2.0f", s.into())).as_bytes());
+                self.put_out(
+                    format!(
+                        "bias at ({x}, {y}, {z}) = {}, T1 {} --> {to}\n",
+                        text("%2.1f", b.into()),
+                        text("%2.0f", s.into())
+                    )
+                    .as_bytes(),
+                );
             }
             self.mri_set_vox_val(v.d_mut(), at[0], at[1], at[2], 0, new, 0)?;
         }
@@ -536,17 +702,38 @@ impl Process {
     }
 
     /// The grey matter pruning of [`Process::mri_3d_normalize`]: `c` holds 0 and 1.
-    fn remove_gray_matter_points(&mut self, c: &mut Mri, src: &mut Mri, target: f32, above: f32, below: f32, threads: usize) -> Result<(), Stop> {
+    fn remove_gray_matter_points(
+        &mut self,
+        c: &mut Mri,
+        src: &mut Mri,
+        target: f32,
+        above: f32,
+        below: f32,
+        threads: usize,
+    ) -> Result<(), Stop> {
         let n = extents(src);
         let [w, h, d] = n;
         let place = |p: [i32; 3]| (p[2] as usize * h + p[1] as usize) * w + p[0] as usize;
         let mut control = self.take_control(c, n)?;
         let l = self.tissue_levels(src, &control)?;
-        self.put_out(format!("using csf threshold {} for control point removal\n", text("%2.0f", l.csf_threshold.into())).as_bytes());
+        self.put_out(
+            format!(
+                "using csf threshold {} for control point removal\n",
+                text("%2.0f", l.csf_threshold.into())
+            )
+            .as_bytes(),
+        );
         // the points two erosions in
         let mut inside = self.new_with_header(src, types::UCHAR, 1)?;
         inside.voxels = Some(control.clone());
-        let ones = |m: &Mri| m.voxels.as_deref().unwrap_or(&[]).iter().filter(|&&b| b == 1).count();
+        let ones = |m: &Mri| {
+            m.voxels
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .filter(|&&b| b == 1)
+                .count()
+        };
         for k in 0..2 {
             let left = ones(&inside);
             self.put_out(format!("after {k} erosions, {left} voxels remaining\n").as_bytes());
@@ -577,7 +764,15 @@ impl Process {
             _ => inside,
         };
         if ones(&points) < 100 {
-            self.mri_norm_gently_find_points(src, target, above, below, Some(&mut points), None, threads)?;
+            self.mri_norm_gently_find_points(
+                src,
+                target,
+                above,
+                below,
+                Some(&mut points),
+                None,
+                threads,
+            )?;
         }
         let Some(half) = self.half_width(f64::from(sse::div32(4.0, src.geom.xsize).ceil()))? else {
             return Ok(());
@@ -587,7 +782,9 @@ impl Process {
         let k = self.norm.prunings;
         let writes = self.gdiag & (DIAG_WRITE | DIAG_VERBOSE) == DIAG_WRITE | DIAG_VERBOSE;
         if writes {
-            self.put_out(format!("writing control point and src files for call {k}...\n").as_bytes());
+            self.put_out(
+                format!("writing control point and src files for call {k}...\n").as_bytes(),
+            );
             let mut m = self.new_with_header(src, types::UCHAR, 1)?;
             let mut o = vec![0u8; control.len()];
             for &i in &outside {
@@ -611,7 +808,14 @@ impl Process {
                 let i = place(g);
                 let not = |b: bool| if b { "" } else { "NOT " };
                 let within = points.voxels.as_deref().is_some_and(|p| p[i] > 0);
-                self.put_out(format!("{at} is a control point, is {}inside, is {}outside\n", not(within), not(outside.contains(&i))).as_bytes());
+                self.put_out(
+                    format!(
+                        "{at} is a control point, is {}inside, is {}outside\n",
+                        not(within),
+                        not(outside.contains(&i))
+                    )
+                    .as_bytes(),
+                );
             }
         }
         // how often a brighter voxel lies near one, in white matter
@@ -639,7 +843,14 @@ impl Process {
         drop(points);
         let spread = f64::from(sse::div32(sse::sub32(l.wm, l.gm), 10.0));
         let low = sse::add32(sse::div32(sse::add32(l.wm, l.gm), 2.0), 10.0);
-        self.put_out(format!("wm standard deviation = {} ({pairs} DOFs), low wm thresh={}\n", text("%2.1f", spread), text("%2.3f", low.into())).as_bytes());
+        self.put_out(
+            format!(
+                "wm standard deviation = {} ({pairs} DOFs), low wm thresh={}\n",
+                text("%2.1f", spread),
+                text("%2.3f", low.into())
+            )
+            .as_bytes(),
+        );
         // the outer points one by one, columns outermost
         let mut outside = outside;
         outside.sort_unstable_by_key(|&i| (i % w, i / w % h, i / w / h));
@@ -651,11 +862,24 @@ impl Process {
             let told = at == self.gvoxel;
             let name = format!("({}, {}, {})", at[0], at[1], at[2]);
             if told {
-                self.put_out(format!("{name}={}, is ctrl - checking for nbhd vals > {}\n", text("%2.0f", v0.into()), text("%2.0f", hi.into())).as_bytes());
+                self.put_out(
+                    format!(
+                        "{name}={}, is ctrl - checking for nbhd vals > {}\n",
+                        text("%2.0f", v0.into()),
+                        text("%2.0f", hi.into())
+                    )
+                    .as_bytes(),
+                );
             }
             if self.csf_in_window(src, at, CSF_NEAR, l.csf_threshold)? {
                 if told {
-                    self.put_out(format!("removing voxel {name} due to csf proximity (< {} mm)\n", text("%2.0f", CSF_NEAR.into())).as_bytes());
+                    self.put_out(
+                        format!(
+                            "removing voxel {name} due to csf proximity (< {} mm)\n",
+                            text("%2.0f", CSF_NEAR.into())
+                        )
+                        .as_bytes(),
+                    );
                 }
                 control[i] = 0;
                 near += 1;
@@ -669,7 +893,11 @@ impl Process {
             'window: for dx in -half..=half {
                 for dy in -half..=half {
                     for dz in -half..=half {
-                        let q = [(at[0] + dx).clamp(0, w as i32 - 1), (at[1] + dy).clamp(0, h as i32 - 1), (at[2] + dz).clamp(0, d as i32 - 1)];
+                        let q = [
+                            (at[0] + dx).clamp(0, w as i32 - 1),
+                            (at[1] + dy).clamp(0, h as i32 - 1),
+                            (at[2] + dz).clamp(0, d as i32 - 1),
+                        ];
                         if control[place(q)] == 0 {
                             continue;
                         }
@@ -680,8 +908,21 @@ impl Process {
                         }
                         gone = self.csf_in_window(src, at, CSF_FAR, l.csf_threshold)?;
                         if told {
-                            let how = if gone { "removing" } else { "retaining due to lack of CSF proximity" };
-                            self.put_out(format!("found nbhd val {} at ({}, {}, {}) -> {how}\n", text("%2.0f", v.into()), q[0], q[1], q[2]).as_bytes());
+                            let how = if gone {
+                                "removing"
+                            } else {
+                                "retaining due to lack of CSF proximity"
+                            };
+                            self.put_out(
+                                format!(
+                                    "found nbhd val {} at ({}, {}, {}) -> {how}\n",
+                                    text("%2.0f", v.into()),
+                                    q[0],
+                                    q[1],
+                                    q[2]
+                                )
+                                .as_bytes(),
+                            );
                         }
                         if gone {
                             control[i] = 0;
@@ -695,7 +936,9 @@ impl Process {
             }
             if told {
                 let not = if gone { "" } else { "NOT " };
-                self.put_out(format!("{examined} voxels examined, {name} {not}removed\n").as_bytes());
+                self.put_out(
+                    format!("{examined} voxels examined, {name} {not}removed\n").as_bytes(),
+                );
             }
         }
         // the file's points stay

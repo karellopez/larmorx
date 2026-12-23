@@ -8,16 +8,18 @@
 //! window's volume.
 
 use larmorx_core::cscan::sscanf_f32;
-use larmorx_core::cubic_spline::{open_splint, open_spline};
-use larmorx_core::defects::{FS_17, FS_587, FS_588, FS_589, FS_590, FS_591, FS_592, FS_593, FS_594, FS_595, FS_600};
+use larmorx_core::cubic_spline::{open_spline, open_splint};
+use larmorx_core::defects::{
+    FS_17, FS_587, FS_588, FS_589, FS_590, FS_591, FS_592, FS_593, FS_594, FS_595, FS_600,
+};
 
 use super::{Elem, F32, Values, each, extents, frame_mut, plain};
 use crate::clib::atof;
 use crate::clib::printf::sprintf_f64;
 use crate::labels::label::{Label, coords};
 use crate::maths::histo::Histogram;
-use crate::maths::{Output, Returned};
 use crate::maths::matrix::{MATRIX_REAL, Matrix};
+use crate::maths::{Output, Returned};
 use crate::mri::lta::lta_type;
 use crate::mri::{Mri, Region, types};
 use crate::process::{Process, Stop, codes};
@@ -87,27 +89,33 @@ pub(crate) fn spread(bits: &mut [u8], [w, h, d]: [usize; 3], half: usize, thread
         }
     };
     let slice = w * h;
-    each(threads, bits.chunks_mut(slice).collect(), |s: &mut [u8]| {
-        let mut t = vec![0u8; w];
-        for r in s.chunks_mut(w) {
-            if !r.contains(&1) {
-                continue;
+    each(
+        threads,
+        bits.chunks_mut(slice).collect(),
+        |s: &mut [u8]| {
+            let mut t = vec![0u8; w];
+            for r in s.chunks_mut(w) {
+                if !r.contains(&1) {
+                    continue;
+                }
+                t.copy_from_slice(r);
+                for k in 1..=half.min(w - 1) {
+                    join(&mut r[k..], &t[..w - k]);
+                    join(&mut r[..w - k], &t[k..]);
+                }
             }
-            t.copy_from_slice(r);
-            for k in 1..=half.min(w - 1) {
-                join(&mut r[k..], &t[..w - k]);
-                join(&mut r[..w - k], &t[k..]);
+            let old = s.to_vec();
+            for k in 1..=half.min(h - 1) {
+                join(&mut s[k * w..], &old[..(h - k) * w]);
+                join(&mut s[..(h - k) * w], &old[k * w..]);
             }
-        }
-        let old = s.to_vec();
-        for k in 1..=half.min(h - 1) {
-            join(&mut s[k * w..], &old[..(h - k) * w]);
-            join(&mut s[..(h - k) * w], &old[k * w..]);
-        }
-    });
+        },
+    );
     // from slice to slice, a few rows at a time
     const ROWS: usize = 8;
-    let mut tiles: Vec<Vec<&mut [u8]>> = (0..h.div_ceil(ROWS)).map(|_| Vec::with_capacity(d)).collect();
+    let mut tiles: Vec<Vec<&mut [u8]>> = (0..h.div_ceil(ROWS))
+        .map(|_| Vec::with_capacity(d))
+        .collect();
     for s in bits.chunks_mut(slice) {
         for (t, r) in tiles.iter_mut().zip(s.chunks_mut(ROWS * w)) {
             t.push(r);
@@ -166,8 +174,15 @@ impl Process {
     fn control_bytes(&mut self, c: &Mri) -> bool {
         let reproduce = self.mode().reproduce();
         if c.kind != types::UCHAR {
-            let how = if reproduce { "its bytes, as FreeSurfer's" } else { "its values" };
-            self.note(&FS_587, format!("a control volume that is not of bytes: {how}"));
+            let how = if reproduce {
+                "its bytes, as FreeSurfer's"
+            } else {
+                "its values"
+            };
+            self.note(
+                &FS_587,
+                format!("a control volume that is not of bytes: {how}"),
+            );
         }
         reproduce || c.kind == types::UCHAR
     }
@@ -187,20 +202,35 @@ impl Process {
     }
 
     /// The bytes back into the control volume.
-    pub(crate) fn put_control(&mut self, c: &mut Mri, n: [usize; 3], v: Vec<u8>) -> Result<(), Stop> {
+    pub(crate) fn put_control(
+        &mut self,
+        c: &mut Mri,
+        n: [usize; 3],
+        v: Vec<u8>,
+    ) -> Result<(), Stop> {
         if c.voxels.is_none() {
             c.voxels = Some(v);
             return Ok(());
         }
         let bytes = self.control_bytes(c);
         for (i, &b) in v.iter().enumerate() {
-            let at = [(i % n[0]) as i64, (i / n[0] % n[1]) as i64, (i / n[0] / n[1]) as i64];
+            let at = [
+                (i % n[0]) as i64,
+                (i / n[0] % n[1]) as i64,
+                (i / n[0] / n[1]) as i64,
+            ];
             self.set_control(c, at, b, bytes)?;
         }
         Ok(())
     }
 
-    fn set_control(&mut self, c: &mut Mri, [x, y, z]: [i64; 3], b: u8, bytes: bool) -> Result<(), Stop> {
+    fn set_control(
+        &mut self,
+        c: &mut Mri,
+        [x, y, z]: [i64; 3],
+        b: u8,
+        bytes: bool,
+    ) -> Result<(), Stop> {
         let e = extents(c).map(|e| e as i64);
         if x >= e[0] || y >= e[1] || z >= e[2] {
             return Ok(());
@@ -215,13 +245,19 @@ impl Process {
     }
 
     /// Which voxels a volume marks (its values above 0), voxel by voxel of extent `n`.
-    pub(crate) fn marks_above_0(&mut self, m: Option<&Mri>, n: [usize; 3]) -> Result<Option<Vec<bool>>, Stop> {
+    pub(crate) fn marks_above_0(
+        &mut self,
+        m: Option<&Mri>,
+        n: [usize; 3],
+    ) -> Result<Option<Vec<bool>>, Stop> {
         let Some(m) = m else {
             return Ok(None);
         };
         if extents(m) == n {
             let v = Values::of(self, m, 0)?;
-            return Ok(Some((0..n[0] * n[1] * n[2]).map(|i| v.get(i) > 0.0).collect()));
+            return Ok(Some(
+                (0..n[0] * n[1] * n[2]).map(|i| v.get(i) > 0.0).collect(),
+            ));
         }
         let mut out = Vec::new();
         for z in 0..n[2] as i32 {
@@ -240,8 +276,14 @@ impl Process {
             // (a negative half-width: the window holds nothing, every voxel passes)
             return Ok(Some(half.max(0.0) as usize));
         }
-        self.note(&FS_589, "a window wider than FreeSurfer's index tables: refused");
-        self.error_exit(codes::BAD_PARM, b"the window of a control-point search is too wide")?;
+        self.note(
+            &FS_589,
+            "a window wider than FreeSurfer's index tables: refused",
+        );
+        self.error_exit(
+            codes::BAD_PARM,
+            b"the window of a control-point search is too wide",
+        )?;
         Ok(None)
     }
 
@@ -293,17 +335,30 @@ impl Process {
         if !short {
             self.put_out(format!("Starting OpenSpline(): npoints = {n}\n").as_bytes());
         }
-        let (t, y) = (&inputs[..n.min(inputs.len())], &outputs[..n.min(outputs.len())]);
+        let (t, y) = (
+            &inputs[..n.min(inputs.len())],
+            &outputs[..n.min(outputs.len())],
+        );
         let mut notices = larmorx_core::defects::Notices::default();
         let Ok(ypp) = open_spline(t, y, 0.0, 0.0, &mut notices) else {
-            self.error_printf(codes::BAD_PARM, b"MRIsplineNormalize: no spline through these points");
+            self.error_printf(
+                codes::BAD_PARM,
+                b"MRIsplineNormalize: no spline through these points",
+            );
             return Ok(VolOut::Nothing);
         };
         let [w, h, d] = extents(v.a());
         let as_shorts = short && v.d().kind != types::SHORT && self.mode().reproduce();
         if short && v.d().kind != types::SHORT {
-            let how = if as_shorts { "its memory as FreeSurfer's" } else { "its values" };
-            self.note(&FS_587, format!("a 16-bit spline normalisation into a volume of another type: {how}"));
+            let how = if as_shorts {
+                "its memory as FreeSurfer's"
+            } else {
+                "its values"
+            };
+            self.note(
+                &FS_587,
+                format!("a 16-bit spline normalisation into a volume of another type: {how}"),
+            );
         }
         let mut picture = field;
         if let Some(p) = &mut picture {
@@ -319,10 +374,18 @@ impl Process {
                     let (x, y, z) = (x as i32, row as i32, z as i32);
                     let old = self.mri_get_vox_val(v.a(), x, y, z, 0, 0)?;
                     let draw = self.random_number(0.0, noise)?;
-                    let new = self.nint(sse::add64(sse::widen(sse::mul32(old, frac)), draw)).clamp(0, 255);
+                    let new = self
+                        .nint(sse::add64(sse::widen(sse::mul32(old, frac)), draw))
+                        .clamp(0, 255);
                     if as_shorts {
-                        let place = self.row_place(v.d(), 2 * i64::from(x), y.into(), z.into(), 0, 2);
-                        self.direct_write(v.d_mut(), place, &(new as i16).to_le_bytes(), "MRIsplineNormalize");
+                        let place =
+                            self.row_place(v.d(), 2 * i64::from(x), y.into(), z.into(), 0, 2);
+                        self.direct_write(
+                            v.d_mut(),
+                            place,
+                            &(new as i16).to_le_bytes(),
+                            "MRIsplineNormalize",
+                        );
                     } else {
                         self.mri_set_vox_val(v.d_mut(), x, y, z, 0, new as f32, 0)?;
                     }
@@ -359,11 +422,16 @@ impl Process {
         p.set(4, 1, 1.0);
         let to = self.mvoxel_from_talairach(m, Some(&lta))?;
         let q = match to {
-            Some(to) => self.matrix_multiply(Some(&to), Some(&p), None)?.new_object(),
+            Some(to) => self
+                .matrix_multiply(Some(&to), Some(&p), None)?
+                .new_object(),
             None => None,
         };
         let Some(q) = q else {
-            self.error_printf(codes::BAD_PARM, b"MRInormComputeWindows: could not find Talairach origin");
+            self.error_printf(
+                codes::BAD_PARM,
+                b"MRInormComputeWindows: could not find Talairach origin",
+            );
             return Ok(None);
         };
         Ok(Some([1, 2, 3].map(|r| self.nint(sse::widen(q.at(r, 1))))))
@@ -371,20 +439,40 @@ impl Process {
 
     /// `MRInormInit(mri, mni, above, below, wsize, wm, sigma)`: the windows around the Talairach origin; its value.
     #[allow(clippy::too_many_arguments)]
-    pub fn mri_norm_init(&mut self, m: &Mri, mni: &mut NormInfo, above: i32, below: i32, wsize: i32, wm: i32, sigma: f32) -> Result<i32, Stop> {
+    pub fn mri_norm_init(
+        &mut self,
+        m: &Mri,
+        mni: &mut NormInfo,
+        above: i32,
+        below: i32,
+        wsize: i32,
+        wm: i32,
+        sigma: f32,
+    ) -> Result<i32, Stop> {
         let above = if above == 0 { 14 } else { above };
         let below = if below == 0 { 9 } else { below };
-        let wsize = if wsize == 0 { self.nint(sse::widen(sse::div32(10.0, m.geom.ysize))) } else { wsize };
+        let wsize = if wsize == 0 {
+            self.nint(sse::widen(sse::div32(10.0, m.geom.ysize)))
+        } else {
+            wsize
+        };
         let count = above.wrapping_add(below);
         if !(0..=MOST_WINDOWS).contains(&count) {
-            self.note(&FS_591, "more than 80 windows: refused (FreeSurfer writes outside its arrays)");
+            self.note(
+                &FS_591,
+                "more than 80 windows: refused (FreeSurfer writes outside its arrays)",
+            );
             self.error_exit(codes::BAD_PARM, b"MRInormInit: more than 80 windows")?;
             return Ok(codes::BAD_PARM);
         }
         mni.windows_above = above;
         mni.windows_below = below;
         mni.white_matter = if wm == 0 { WHITE_MATTER as i32 } else { wm };
-        mni.sigma = if sigma.abs() < f32::EPSILON { 2.0 } else { sigma };
+        mni.sigma = if sigma.abs() < f32::EPSILON {
+            2.0
+        } else {
+            sigma
+        };
         let transform = m.transform.as_ref().map(|t| *t.effective());
         let [x0, y0, z0] = match transform {
             Some(t) => match self.talairach_origin(m, &t)? {
@@ -392,11 +480,17 @@ impl Process {
                 None => return Ok(codes::BAD_PARM),
             },
             None => {
-                self.put_out(b"no Talairach xform detected - using skull bounding box to determine origin\n");
+                self.put_out(
+                    b"no Talairach xform detected - using skull bounding box to determine origin\n",
+                );
                 let mut b = Region::default();
                 self.mri_find_approximate_skull_bounding_box(m, 50, &mut b)?;
                 let y = sse::add32(b.y as f32, sse::div32(75.0, m.geom.ysize));
-                [b.x.wrapping_add(b.dx / 2), self.to_int(sse::widen(y)), b.z.wrapping_add(b.dz / 2)]
+                [
+                    b.x.wrapping_add(b.dx / 2),
+                    self.to_int(sse::widen(y)),
+                    b.z.wrapping_add(b.dz / 2),
+                ]
             }
         };
         let step = self.nint(f64::from(wsize as f32 / 2.0));
@@ -415,7 +509,12 @@ impl Process {
     }
 
     /// `MRInormFindPeaks(mni, inputs, outputs)`: the peaks' positions and factors, and how many are kept.
-    pub fn mri_norm_find_peaks(&mut self, mni: &mut NormInfo, inputs: &mut Vec<f32>, outputs: &mut Vec<f32>) -> Result<i32, Stop> {
+    pub fn mri_norm_find_peaks(
+        &mut self,
+        mni: &mut NormInfo,
+        inputs: &mut Vec<f32>,
+        outputs: &mut Vec<f32>,
+    ) -> Result<i32, Stop> {
         inputs.clear();
         outputs.clear();
         let mut smoothed: Option<Histogram> = None;
@@ -433,7 +532,13 @@ impl Process {
             let Some(s) = &smoothed else {
                 continue;
             };
-            let peak = self.histo_find_last_peak_in_region(s, PEAK_WINDOW, PEAK_PART, FIRST_BIN, h.nbins.wrapping_sub(FIRST_BIN));
+            let peak = self.histo_find_last_peak_in_region(
+                s,
+                PEAK_WINDOW,
+                PEAK_PART,
+                FIRST_BIN,
+                h.nbins.wrapping_sub(FIRST_BIN),
+            );
             if peak < 0 {
                 continue;
             }
@@ -454,22 +559,42 @@ impl Process {
 
     /// `MRInormCheckPeaks(mni, inputs, outputs, n)`: the peaks whose values change slowly enough from the start's, moved to the front; their
     /// number.
-    pub fn mri_norm_check_peaks(&mut self, mni: &NormInfo, inputs: &mut [f32], outputs: &mut [f32], n: i32) -> Result<i32, Stop> {
+    pub fn mri_norm_check_peaks(
+        &mut self,
+        mni: &NormInfo,
+        inputs: &mut [f32],
+        outputs: &mut [f32],
+        n: i32,
+    ) -> Result<i32, Stop> {
         let (above, below) = (mni.windows_above, mni.windows_below);
         if n < above.wrapping_add(below) / 3 {
             return Ok(0);
         }
         if above < 7 {
             self.note(&FS_591, "fewer than 7 windows above the origin: refused (FreeSurfer reads before its arrays)");
-            self.error_exit(codes::BAD_PARM, b"MRInormCheckPeaks: fewer than 7 windows above the origin")?;
+            self.error_exit(
+                codes::BAD_PARM,
+                b"MRInormCheckPeaks: fewer than 7 windows above the origin",
+            )?;
             return Ok(0);
         }
-        let most = if mni.max_gradient.abs() < f32::EPSILON { 1.0 } else { mni.max_gradient };
+        let most = if mni.max_gradient.abs() < f32::EPSILON {
+            1.0
+        } else {
+            mni.max_gradient
+        };
         let mut at = [above - 7, above - 4, above - 1];
         if at.iter().any(|&i| i >= n) {
             let reproduce = self.mode().reproduce();
-            let how = if reproduce { "the entries there, as FreeSurfer's" } else { "the last peak" };
-            self.note(&FS_590, format!("a starting peak past the peaks found: {how}"));
+            let how = if reproduce {
+                "the entries there, as FreeSurfer's"
+            } else {
+                "the last peak"
+            };
+            self.note(
+                &FS_590,
+                format!("a starting peak past the peaks found: {how}"),
+            );
             if reproduce {
                 self.note(&FS_600, "peak entries FreeSurfer never wrote read as 0");
             } else {
@@ -576,7 +701,9 @@ impl Process {
         };
         let marks = self.marks_above_0(left_out, n)?;
         let mut v = self.take_control(c, n)?;
-        let count = self.window_points(src, limits, half.into(), &mut v, marks.as_deref(), threads)?.unwrap_or(0);
+        let count = self
+            .window_points(src, limits, half.into(), &mut v, marks.as_deref(), threads)?
+            .unwrap_or(0);
         self.put_control(c, n, v)?;
         if self.gdiag != 0 && !debug.is_empty() {
             let k = 2 * half + 1;
@@ -629,12 +756,21 @@ impl Process {
         let marks = self.marks_above_0(left_out, n)?;
         let mut v = self.take_control(c, n)?;
         let (wide, narrow) = (
-            [f64::from(wm) - 1.5 * f64::from(below), f64::from(wm) + 1.5 * f64::from(above)],
-            [f64::from(sse::sub32(wm, below)), f64::from(sse::add32(wm, above))],
+            [
+                f64::from(wm) - 1.5 * f64::from(below),
+                f64::from(wm) + 1.5 * f64::from(above),
+            ],
+            [
+                f64::from(sse::sub32(wm, below)),
+                f64::from(sse::add32(wm, above)),
+            ],
         );
         let xsize = src.geom.xsize;
         let halves = [3.0f32, 2.0].map(|mm| f64::from(sse::div32(mm, xsize).ceil()));
-        for (pass, (limits, half)) in [(wide, halves[0]), (narrow, halves[1])].into_iter().enumerate() {
+        for (pass, (limits, half)) in [(wide, halves[0]), (narrow, halves[1])]
+            .into_iter()
+            .enumerate()
+        {
             let Some(half) = self.half_width(half)? else {
                 return Ok(made);
             };
@@ -642,7 +778,8 @@ impl Process {
             let mut bad = self.outside_limits(src, limits[0], limits[1])?;
             spread(&mut bad, n, half, threads);
             for (i, (c, &bad)) in v.iter_mut().zip(&bad).enumerate() {
-                let skipped = if pass == 0 { *c == 1 || marks.as_ref().is_some_and(|m| m[i]) } else { *c != 0 };
+                let kept = if pass == 0 { *c == 1 } else { *c != 0 };
+                let skipped = kept || marks.as_ref().is_some_and(|m| m[i]);
                 if skipped || (pass == 1 && bad != 0) {
                     continue;
                 }
@@ -667,9 +804,22 @@ impl Process {
             return whole.map(|v| v as f32);
         }
         let reproduce = self.mode().reproduce();
-        let how = if reproduce { "wrapped modulo 256, as FreeSurfer's" } else { "the numbers themselves" };
-        self.note(&FS_592, format!("a gentle search's threshold outside 0 to 255: {how}"));
-        whole.map(|v| if reproduce { f32::from(v as u8) } else { v as f32 })
+        let how = if reproduce {
+            "wrapped modulo 256, as FreeSurfer's"
+        } else {
+            "the numbers themselves"
+        };
+        self.note(
+            &FS_592,
+            format!("a gentle search's threshold outside 0 to 255: {how}"),
+        );
+        whole.map(|v| {
+            if reproduce {
+                f32::from(v as u8)
+            } else {
+                v as f32
+            }
+        })
     }
 
     /// `MRI3dUseFileControlPoints(mri, fname)`: the run's control points from a file; their number.
@@ -694,37 +844,71 @@ impl Process {
                 }
             }
             if threshold > 0.0 {
-                self.put_out(format!("thresholding control points at <{}>\n", text("%2.1f", threshold.into())).as_bytes());
+                self.put_out(
+                    format!(
+                        "thresholding control points at <{}>\n",
+                        text("%2.1f", threshold.into())
+                    )
+                    .as_bytes(),
+                );
             }
         }
         if flag == 0 {
             let mut unlikely = Vec::new();
             for (i, p) in points.iter().enumerate() {
-                let (_, q) = self.surface_point(&mut m.geom, SurfacePoint::SurfaceToVoxel, p[0], p[1], p[2])?;
+                let (_, q) = self.surface_point(
+                    &mut m.geom,
+                    SurfacePoint::SurfaceToVoxel,
+                    p[0],
+                    p[1],
+                    p[2],
+                )?;
                 let at = q.map(|c| self.nint(c));
                 let v = self.mri_get_vox_val(m, at[0], at[1], at[2], 0, 0)?;
                 if v <= threshold {
                     let t = q.map(|c| self.to_int(c));
                     let shown = self.mri_get_vox_val(m, t[0], t[1], t[2], 0, 0)?;
                     let [x, y, z] = q.map(|c| text("%2.1f", c));
-                    self.put_out(format!("unlikely control point {i} - ({x}, {y}, {z}) = {}\n", text("%2.0f", shown.into())).as_bytes());
+                    self.put_out(
+                        format!(
+                            "unlikely control point {i} - ({x}, {y}, {z}) = {}\n",
+                            text("%2.0f", shown.into())
+                        )
+                        .as_bytes(),
+                    );
                     unlikely.push(i);
                 }
             }
             if !unlikely.is_empty() && self.env.is_set("FS_THRESH_CTRL") {
-                self.put_out(format!("FS_THRESH_CTRL detected in env - deleting {} control points\n", unlikely.len()).as_bytes());
-                let how = if reproduce { "the point after each removed one stays, as FreeSurfer's" } else { "every one removed" };
+                self.put_out(
+                    format!(
+                        "FS_THRESH_CTRL detected in env - deleting {} control points\n",
+                        unlikely.len()
+                    )
+                    .as_bytes(),
+                );
+                let how = if reproduce {
+                    "the point after each removed one stays, as FreeSurfer's"
+                } else {
+                    "every one removed"
+                };
                 let mut after = false;
                 let mut kept = Vec::new();
                 for (i, p) in points.iter().enumerate() {
                     let goes = unlikely.contains(&i);
                     if goes && after && reproduce {
-                        self.note(&FS_594, format!("control points below the threshold: {how}"));
+                        self.note(
+                            &FS_594,
+                            format!("control points below the threshold: {how}"),
+                        );
                         after = false;
                         kept.push(*p);
                     } else if goes {
                         if after {
-                            self.note(&FS_594, format!("control points below the threshold: {how}"));
+                            self.note(
+                                &FS_594,
+                                format!("control points below the threshold: {how}"),
+                            );
                         }
                         after = true;
                     } else {
@@ -739,10 +923,14 @@ impl Process {
         let mut found = Vec::with_capacity(points.len());
         for p in &points {
             let q = match flag {
-                0 => self.surface_point(&mut m.geom, SurfacePoint::SurfaceToVoxel, p[0], p[1], p[2])?.1,
+                0 => {
+                    self.surface_point(&mut m.geom, SurfacePoint::SurfaceToVoxel, p[0], p[1], p[2])?
+                        .1
+                }
                 1 => self.world_to_voxel(&mut m.geom, p[0], p[1], p[2])?,
                 other => {
-                    let msg = format!("MRI3dUseFileControlPoints has bad useRealRAS flag {other}\n");
+                    let msg =
+                        format!("MRI3dUseFileControlPoints has bad useRealRAS flag {other}\n");
                     self.error_exit(codes::BAD_PARM, msg.as_bytes())?;
                     return Ok(0);
                 }
@@ -753,7 +941,7 @@ impl Process {
         Ok(self.norm.points.len() as i32)
     }
 
-    /// `MRI3dUseLabelControlPoints(mri, label)`: the run's control points from a label; their number.
+    /// `MRI3dUseLabelControlPoints(mri, label)`: the run's control points from a label; 0.
     pub fn mri_3d_use_label_points(&mut self, m: &mut Mri, label: &Label) -> Result<i32, Stop> {
         let made;
         let l = if label.coords == coords::VOXEL {
@@ -763,20 +951,31 @@ impl Process {
             &made
         };
         let points: Vec<[f32; 3]> = l.points().iter().map(|p| [p.x, p.y, p.z]).collect();
-        self.norm.points = points.into_iter().map(|p| p.map(|c| self.nint(sse::widen(c)))).collect();
+        self.norm.points = points
+            .into_iter()
+            .map(|p| p.map(|c| self.nint(sse::widen(c))))
+            .collect();
         let n = self.norm.points.len() as i32;
         self.put_out(format!("read in {n} label control points\n").as_bytes());
-        Ok(n)
+        Ok(codes::NONE)
     }
 
     /// `MRInormAddFileControlPoints(ctrl, value, mri)`: the run's control points into the control volume; how many were 0 there.
-    pub fn mri_norm_add_file_points(&mut self, c: &mut Mri, value: i32, m: Option<&Mri>) -> Result<i32, Stop> {
+    pub fn mri_norm_add_file_points(
+        &mut self,
+        c: &mut Mri,
+        value: i32,
+        m: Option<&Mri>,
+    ) -> Result<i32, Stop> {
         let e = [c.geom.width, c.geom.height, c.geom.depth];
         let (mut count, mut rejected) = (0, 0);
         for (i, p) in self.norm.points.clone().into_iter().enumerate() {
             let [x, y, z] = p;
             if (0..3).any(|k| p[k] < 0 || p[k] >= e[k]) {
-                self.put_out(format!("control point {i} @ ({x}, {y}, {z}) not in volume, skipping!!!!!\n").as_bytes());
+                self.put_out(
+                    format!("control point {i} @ ({x}, {y}, {z}) not in volume, skipping!!!!!\n")
+                        .as_bytes(),
+                );
                 rejected += 1;
                 continue;
             }
@@ -784,7 +983,10 @@ impl Process {
                 let v = self.mri_get_vox_val(m, x, y, z, 0, 0)?;
                 if v <= 0.0 {
                     let v = self.to_int(sse::widen(v));
-                    self.put_out(format!("control point {i} @ ({x}, {y}, {z}), MRI={v}, skipping!!!!!\n").as_bytes());
+                    self.put_out(
+                        format!("control point {i} @ ({x}, {y}, {z}), MRI={v}, skipping!!!!!\n")
+                            .as_bytes(),
+                    );
                     rejected += 1;
                     continue;
                 }
@@ -796,21 +998,42 @@ impl Process {
         }
         if rejected > 0 {
             self.note(&FS_595, "the rejected control points' message prints their number (FreeSurfer's is one it was not given)");
-            self.error_printf(codes::BAD_PARM, format!("!!!!! {rejected} control points rejected for being out of bounds !!!!!!\n").as_bytes());
+            self.error_printf(
+                codes::BAD_PARM,
+                format!(
+                    "!!!!! {rejected} control points rejected for being out of bounds !!!!!!\n"
+                )
+                .as_bytes(),
+            );
             if !self.norm.size_reported {
                 self.norm.size_reported = true;
-                self.put_out(format!("volume size ({}, {}, {})\n", e[0], e[1], e[2]).as_bytes());
+                self.error_printf(
+                    codes::BAD_PARM,
+                    format!("volume size ({}, {}, {})\n", e[0], e[1], e[2]).as_bytes(),
+                );
             }
         }
         Ok(count)
     }
 
     /// `MRIbuildBiasImage(src, ctrl, bias, sigma)`: the bias field of the control points, a new volume.
-    pub fn mri_build_bias_image(&mut self, src: &mut Mri, ctrl: &mut Mri, sigma: f32, threads: usize) -> Result<Option<Mri>, Stop> {
+    pub fn mri_build_bias_image(
+        &mut self,
+        src: &mut Mri,
+        ctrl: &mut Mri,
+        sigma: f32,
+        threads: usize,
+    ) -> Result<Option<Mri>, Stop> {
         self.put_out(b"building Voronoi diagram...\n");
         let mut bias = self.mri_clone_new(src)?;
         self.mri_voronoi_diagram(src, ctrl, Dst::Given(&mut bias), threads)?;
-        self.put_out(format!("performing soap bubble smoothing, sigma = {}...\n", text("%g", sigma.into())).as_bytes());
+        self.put_out(
+            format!(
+                "performing soap bubble smoothing, sigma = {}...\n",
+                text("%g", sigma.into())
+            )
+            .as_bytes(),
+        );
         let k = self.mri_gaussian_1d(sigma, -1)?;
         self.mri_convolve_gaussian(&mut bias, Dst::Src, &k, threads)?;
         // the control points take the source's values back
@@ -819,13 +1042,22 @@ impl Process {
         if src.kind == bias.kind && plain(src, 0) && plain(&bias, 0) {
             let size = src.bytes_per_vox as usize;
             let from = super::frame(src, 0);
-            for ((o, v), _) in frame_mut(&mut bias, 0).chunks_exact_mut(size).zip(from.chunks_exact(size)).zip(&marks).filter(|(_, m)| **m) {
+            for ((o, v), _) in frame_mut(&mut bias, 0)
+                .chunks_exact_mut(size)
+                .zip(from.chunks_exact(size))
+                .zip(&marks)
+                .filter(|(_, m)| **m)
+            {
                 o.copy_from_slice(v);
             }
             return Ok(Some(bias));
         }
         for (i, _) in marks.iter().enumerate().filter(|(_, m)| **m) {
-            let (x, y, z) = ((i % n[0]) as i32, (i / n[0] % n[1]) as i32, (i / n[0] / n[1]) as i32);
+            let (x, y, z) = (
+                (i % n[0]) as i32,
+                (i / n[0] % n[1]) as i32,
+                (i / n[0] / n[1]) as i32,
+            );
             let v = self.mri_get_vox_val(src, x, y, z, 0, 0)?;
             self.mri_set_vox_val(&mut bias, x, y, z, 0, v, 0)?;
         }
@@ -863,24 +1095,37 @@ impl Process {
                     let size = extents(v.a());
                     let b = c.voxels.clone().unwrap_or_default();
                     for (i, _) in b.iter().enumerate().filter(|(_, b)| **b > 0) {
-                        let at = [i % size[0], i / size[0] % size[1], i / size[0] / size[1]].map(|c| c as i32);
-                        sum += sse::widen(self.mri_get_vox_val(v.a(), at[0], at[1], at[2], 0, 0)?);
+                        let at = [i % size[0], i / size[0] % size[1], i / size[0] / size[1]]
+                            .map(|c| c as i32);
+                        sum +=
+                            sse::widen(self.mri_get_vox_val(v.a(), at[0], at[1], at[2], 0, 0)?);
                         counted += 1;
                     }
-                    let mean = if counted > 0 { sum / f64::from(counted) } else { 0.0 };
+                    let mean = if counted > 0 {
+                        sum / f64::from(counted)
+                    } else {
+                        0.0
+                    };
                     if counted == 0 || mean.abs() < f64::from(f32::EPSILON) {
                         if !v.d_is_a() {
                             let (a, d) = v.a_and_d();
                             self.mri_copy(a, Some(d))?;
                         }
-                        let msg = format!("MRI3dGentleNormalize: mean = {}, nctrl = {n}, norm failed", text("%2.1f", mean));
+                        let msg = format!(
+                            "MRI3dGentleNormalize: mean = {}, nctrl = {n}, norm failed",
+                            text("%2.1f", mean)
+                        );
                         self.error_printf(codes::BAD_PARM, msg.as_bytes());
                         return Ok(v.out());
                     }
                     let scale = (f64::from(wm) / mean) as f32;
                     self.put_err(
-                        format!("only using {n} control points from file, mean {}, scaling by {}...\n", text("%2.1f", mean), text("%2.2f", scale.into()))
-                            .as_bytes(),
+                        format!(
+                            "only using {n} control points from file, mean {}, scaling by {}...\n",
+                            text("%2.1f", mean),
+                            text("%2.2f", scale.into())
+                        )
+                        .as_bytes(),
                     );
                     self.mri_scalar_mul(v.vol_mut(0), Dst::Src, scale)?;
                     if self.env.is_set("WRITE_CONTROL_POINTS") {
@@ -888,7 +1133,15 @@ impl Process {
                     }
                     c
                 } else {
-                    match self.mri_norm_gently_find_points(v.vol_mut(0), wm, above, below, None, left_out, threads)? {
+                    match self.mri_norm_gently_find_points(
+                        v.vol_mut(0),
+                        wm,
+                        above,
+                        below,
+                        None,
+                        left_out,
+                        threads,
+                    )? {
                         Some(c) => c,
                         None => return Ok(VolOut::Nothing),
                     }
@@ -899,7 +1152,9 @@ impl Process {
                         *b = u8::from(*b >= 1);
                     }
                 }
-                let Some(mut b) = self.mri_build_bias_image(v.vol_mut(0), &mut c, sigma, threads)? else {
+                let Some(mut b) =
+                    self.mri_build_bias_image(v.vol_mut(0), &mut c, sigma, threads)?
+                else {
                     return Ok(VolOut::Nothing);
                 };
                 self.write_bias(&mut b)?;
@@ -914,7 +1169,11 @@ impl Process {
                     let s = self.mri_get_vox_val(v.a(), x, y, z, 0, 0)?;
                     let b = self.mri_get_vox_val(bias, x, y, z, 0, 0)?;
                     let (s, b) = (self.to_int(sse::widen(s)), self.to_int(sse::widen(b)));
-                    let mut n = if b == 0 { s as f32 } else { sse::div32(sse::mul32(s as f32, wm), b as f32) };
+                    let mut n = if b == 0 {
+                        s as f32
+                    } else {
+                        sse::div32(sse::mul32(s as f32, wm), b as f32)
+                    };
                     if bytes && n > 255.0 {
                         n = 255.0;
                     }
@@ -949,7 +1208,13 @@ impl Process {
     }
 
     /// `csf_in_window(mri, x0, y0, z0, max_dist, csf)`: whether a voxel at or below `csf` lies within `max_dist` mm.
-    pub fn csf_in_window(&mut self, m: &Mri, at: [i32; 3], most: f32, csf: f32) -> Result<bool, Stop> {
+    pub fn csf_in_window(
+        &mut self,
+        m: &Mri,
+        at: [i32; 3],
+        most: f32,
+        csf: f32,
+    ) -> Result<bool, Stop> {
         let half = self.nint(sse::widen(sse::div32(most, m.geom.xsize)));
         let e = [m.geom.width, m.geom.height, m.geom.depth];
         for dx in -half..=half {
@@ -977,7 +1242,13 @@ impl Process {
 
     /// `MRIapplyBiasCorrectionSameGeometry(in, bias, out, target)`: each voxel times the target over the bias there; `out` may be the input or
     /// the bias.
-    pub fn mri_apply_bias_correction(&mut self, m: &mut Mri, bias: &mut Mri, out: Dst, target: f32) -> Result<VolOut, Stop> {
+    pub fn mri_apply_bias_correction(
+        &mut self,
+        m: &mut Mri,
+        bias: &mut Mri,
+        out: Dst,
+        target: f32,
+    ) -> Result<VolOut, Stop> {
         let mut v = Vols::new(m, Some(bias), out);
         self.clone_dst(&mut v)?;
         let n = extents(v.a());
@@ -989,7 +1260,13 @@ impl Process {
                 Some(b) => sse::widen(b),
                 None => {
                     let mut b = 0.0;
-                    self.mri_sample_volume(v.b(), at[0].into(), at[1].into(), at[2].into(), &mut b)?;
+                    self.mri_sample_volume(
+                        v.b(),
+                        at[0].into(),
+                        at[1].into(),
+                        at[2].into(),
+                        &mut b,
+                    )?;
                     b
                 }
             };
@@ -997,7 +1274,10 @@ impl Process {
                 Some(a) => a,
                 None => self.mri_get_vox_val(v.a(), at[0], at[1], at[2], 0, 0)?,
             };
-            let new = sse::narrow(sse::mul64(sse::div64(f64::from(target), b), sse::widen(old)));
+            let new = sse::narrow(sse::mul64(
+                sse::div64(f64::from(target), b),
+                sse::widen(old),
+            ));
             if fast {
                 F32::all_mut(frame_mut(v.d_mut(), 0))[i] = new.to_le_bytes();
             } else {

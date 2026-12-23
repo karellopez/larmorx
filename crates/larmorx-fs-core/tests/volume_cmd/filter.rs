@@ -410,7 +410,11 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
         // -- §26, §28, §30
         "nin" | "nrm" => {
             let mut a = getb(p, l)?;
-            let mut d = if c == "nrm" { getd(p, l, false)? } else { D::New };
+            let mut d = if c == "nrm" {
+                getd(p, l, false)?
+            } else {
+                D::New
+            };
             let n = [l.geti(), l.geti(), l.geti(), l.geti()];
             let sigma = l.getf();
             let mut m = NormInfo::default();
@@ -436,12 +440,33 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
             getcp(p, l, &mut a)?;
             let (wm, hi, lo) = (l.getf(), l.getf(), l.getf());
             let mut k = null_or_b(p, l)?;
-            let which = if c == "fcp" { (l.geti(), l.geti()).0 } else { 0 };
+            let which = if c == "fcp" {
+                (l.geti(), l.geti()).0
+            } else {
+                0
+            };
             let nk = null_or_b(p, l)?;
             let r = if c == "fcp" {
-                p.mri_norm_find_control_points(&mut a, wm, hi, lo, k.as_mut(), which, nk.as_ref(), threads())?
+                p.mri_norm_find_control_points(
+                    &mut a,
+                    wm,
+                    hi,
+                    lo,
+                    k.as_mut(),
+                    which,
+                    nk.as_ref(),
+                    threads(),
+                )?
             } else {
-                Some(p.mri_norm_gently_find_points(&mut a, wm, hi, lo, k.as_mut(), nk.as_ref(), threads())?)
+                Some(p.mri_norm_gently_find_points(
+                    &mut a,
+                    wm,
+                    hi,
+                    lo,
+                    k.as_mut(),
+                    nk.as_ref(),
+                    threads(),
+                )?)
             };
             putmade(l, r, k, &a);
         }
@@ -468,7 +493,11 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
         }
         "n3d" => {
             let mut o = getb(p, l)?;
-            let mut a = if l.take("orig") { None } else { Some(getb(p, l)?) };
+            let mut a = if l.take("orig") {
+                None
+            } else {
+                Some(getb(p, l)?)
+            };
             getcp(p, l, a.as_mut().unwrap_or(&mut o))?;
             let wm = l.getf();
             let mut d = getd(p, l, true)?;
@@ -478,8 +507,32 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
             l.geti();
             let nk = null_or_b(p, l)?;
             let r = match a.as_mut() {
-                Some(a) => p.mri_3d_normalize(Some(&mut o), a, wm, dst(&mut d), hi, lo, only, prune, sigma, nk.as_ref(), threads())?,
-                None => p.mri_3d_normalize(None, &mut o, wm, dst(&mut d), hi, lo, only, prune, sigma, nk.as_ref(), threads())?,
+                Some(a) => p.mri_3d_normalize(
+                    Some(&mut o),
+                    a,
+                    wm,
+                    dst(&mut d),
+                    hi,
+                    lo,
+                    only,
+                    prune,
+                    sigma,
+                    nk.as_ref(),
+                    threads(),
+                )?,
+                None => p.mri_3d_normalize(
+                    None,
+                    &mut o,
+                    wm,
+                    dst(&mut d),
+                    hi,
+                    lo,
+                    only,
+                    prune,
+                    sigma,
+                    nk.as_ref(),
+                    threads(),
+                )?,
             };
             match &a {
                 Some(a) => putres(l, r, a, Some(&o), &d),
@@ -496,7 +549,18 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
             let only = l.geti() != 0;
             let sigma = l.getf();
             let nk = null_or_b(p, l)?;
-            let r = p.mri_3d_gentle_normalize(&mut a, b.as_mut(), wm, dst(&mut d), hi, lo, only, sigma, nk.as_ref(), threads())?;
+            let r = p.mri_3d_gentle_normalize(
+                &mut a,
+                b.as_mut(),
+                wm,
+                dst(&mut d),
+                hi,
+                lo,
+                only,
+                sigma,
+                nk.as_ref(),
+                threads(),
+            )?;
             putres(l, r, &a, None, &d);
             if !matches!(d, D::Src) {
                 putv(l, Some(&a));
@@ -529,7 +593,11 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
 
 /// `null` or a B.
 fn null_or_b(p: &mut Process, l: &mut Line) -> Result<Option<Mri>, Stop> {
-    Ok(if l.take("null") { None } else { Some(getb(p, l)?) })
+    Ok(if l.take("null") {
+        None
+    } else {
+        Some(getb(p, l)?)
+    })
 }
 
 /// A control-point search's result: the volume it made, the given one, or none.
@@ -559,7 +627,10 @@ fn getcp(p: &mut Process, l: &mut Line, m: &mut Mri) -> Result<(), Stop> {
             l.out("nofile");
         } else {
             let key = b"written by";
-            let end = b.windows(key.len()).position(|w| w == key).unwrap_or(b.len());
+            let end = b
+                .windows(key.len())
+                .position(|w| w == key)
+                .unwrap_or(b.len());
             l.out(super::hexbytes(&b[..end]));
         }
         let _ = std::fs::remove_file("ctrl.dat");
@@ -568,8 +639,20 @@ fn getcp(p: &mut Process, l: &mut Line, m: &mut Mri) -> Result<(), Stop> {
     }
     l.take("l");
     let n = l.geti();
-    let places = (0..n).map(|_| LabelPoint { x: l.getf(), y: l.getf(), z: l.getf(), ..LabelPoint::default() }).collect();
-    let label = Label { places, n_points: n, coords: coords::VOXEL, ..Label::default() };
+    let places = (0..n)
+        .map(|_| LabelPoint {
+            x: l.getf(),
+            y: l.getf(),
+            z: l.getf(),
+            ..LabelPoint::default()
+        })
+        .collect();
+    let label = Label {
+        places,
+        n_points: n,
+        coords: coords::VOXEL,
+        ..Label::default()
+    };
     let n = p.mri_3d_use_label_points(m, &label)?;
     l.puti(n.into());
     Ok(())

@@ -2117,7 +2117,7 @@ defects! {
         "mri_segment -seg with an aseg whose dimensions differ from the input's reads the two volumes at each other's voxels (other voxels, memory outside them): larmorx ends with an error in both modes";
     FS_1223 = "FS-1223", "FreeSurfer", true,
         "mri_segment -min-wm-mask with a mask whose dimensions differ from the input's labels the input's voxels in the mask (past its voxels when it is smaller: memory corruption): larmorx ends with an error in both modes";
-    FS_1224 = "FS-1224", "FreeSurfer", true,
+    FS_1224 = "FS-1224", "FreeSurfer", false,
         "mri_segment -min-wm-mask does not change the segmentation: FreeSurfer sets every voxel of the mask to 1 and then writes its first labels over it, so the mask's contents are never used (kept: the option has no effect, as in FreeSurfer)";
     FS_1225 = "FS-1225", "FreeSurfer", true,
         "mri_segment -min-wm-mask with a mask that is not a volume of bytes reads and writes the labels written into it byte by byte (other voxels' bytes): larmorx does not use the mask by default (it has no effect, FS-1224); with reproduce the labels are read and written as FreeSurfer does";
@@ -2127,13 +2127,13 @@ defects! {
         "mri_segment -fillv on a volume in which it finds no ventricle (no segment of 100 voxels or more over 7 slices or more) crashes (signal 11): larmorx adds no ventricle";
     FS_1228 = "FS-1228", "FreeSurfer", true,
         "mri_segment -fillbg or -fillv on a volume whose slices are not coronal uses Talairach coordinates it never computed (memory contents), after the message MRIvoxelToTalairachVoxel: unsupported slice direction: larmorx refuses such a volume by default; with reproduce the coordinates are 0";
-    FS_1229 = "FS-1229", "FreeSurfer", true,
+    FS_1229 = "FS-1229", "FreeSurfer", false,
         "mri_segment --VERSION (its own version option, in any case other than --version) prints the placeholder Version: ##version## on standard error and ends: kept";
-    FS_1230 = "FS-1230", "FreeSurfer", true,
+    FS_1230 = "FS-1230", "FreeSurfer", false,
         "mri_segment -thickenonly (or -thicken with a value above 1) does not thicken: it writes the input with its one-dimensional strands removed (the thickening is switched off in FreeSurfer): kept";
     FS_1231 = "FS-1231", "FreeSurfer", true,
         "mri_segment -seg whose relabelled aseg holds no white matter (it prints ERROR: could not find any WM voxels) goes on with the white matter's statistics 0 and the cortex's taken from memory it never set: larmorx ends with an error by default; with reproduce the cortex's are 0 too";
-    FS_1232 = "FS-1232", "FreeSurfer", true,
+    FS_1232 = "FS-1232", "FreeSurfer", false,
         "mri_segment -wm_low_factor f sets the bottom of the white matter range to (1 - f) gray_mean + f white_mean without -seg but to f gray_mean + (1 - f) white_mean (its help's formula) with -seg: kept";
     FS_1233 = "FS-1233", "FreeSurfer", true,
         "finding bright voxels outside the white matter (MRIfindBrightNonWM) with a T1 or white-matter volume that is not of bytes (mris_make_surfaces' T1, mris_place_surface's --invol and --wm) reads both, and writes and dilates its labels, as the bytes of the volumes' rows: the labels land on other voxels or are lost (a float T1 never shows a bright voxel); larmorx takes the T1's values as bytes (FS-802) and the white matter's values, and writes the labels (100, 130) in the T1's type";
@@ -2153,21 +2153,21 @@ defects! {
         "mri_pretess -debug_voxel given as its last arguments, without its three values, reads past its arguments and crashes (exit status 139; what it printed to a file or pipe is lost): larmorx prints that the option needs its values and the help, exit status 1";
     FS_1282 = "FS-1282", "FreeSurfer", true,
         "mri_pretess given a label number outside 0 to 255 (the segmentation is read as bytes) finds no voxel of it, writes the segmentation unchanged and prints the share of modified voxels as -nan, except -1, which it takes as wm: larmorx ends with an error (exit status 1) by default";
-    FS_1283 = "FS-1283", "FreeSurfer", true,
+    FS_1283 = "FS-1283", "FreeSurfer", false,
         "mri_pretess on a segmentation without a voxel of the label prints the share of modified voxels as -nan (0 out of 0): kept";
-    FS_1284 = "FS-1284", "FreeSurfer", true,
+    FS_1284 = "FS-1284", "FreeSurfer", false,
         "mri_pretess changes a segmentation that is not of bytes to bytes before it starts (its values rounded and clamped to 0 to 255; above 255 the warning about forced scaling) and writes its output as bytes, so the labels above 255 of an int or float segmentation are lost: kept";
     FS_1285 = "FS-1285", "FreeSurfer", true,
         "mri_pretess ends with exit status 0 when its output cannot be written (a folder that does not exist): larmorx ends with 1";
-    FS_1286 = "FS-1286", "FreeSurfer", true,
+    FS_1286 = "FS-1286", "FreeSurfer", false,
         "mri_pretess's (and mri_fill -topofix's) removal of the background's corner configurations does not require the voxel next to the first background voxel along z to be of the label (it looks at the neighbour along x twice), so it also fills a configuration whose two background voxels are joined at an edge, choosing between them by other voxels' intensities than the edge removal would: kept";
     FS_1287 = "FS-1287", "FreeSurfer", true,
         "mri_fill -topofix prints 'removing component' for each component of the background (but the largest) that touches only one hemisphere's label but leaves it as it is, and its count of removed components includes the kept ones (those touching both): larmorx fills such a component with that label and counts only the filled ones";
     FS_1288 = "FS-1288", "FreeSurfer", true,
         "mri_fill -topofix prints the left hemisphere's total of modified voxels with the right hemisphere's added to it: larmorx prints the left's own";
-    FS_1289 = "FS-1289", "FreeSurfer", true,
+    FS_1289 = "FS-1289", "FreeSurfer", false,
         "mri_fill -topofix's counts of configurations it could not resolve without the other hemisphere's voxels (pbm) are almost always 0: an edge or background configuration is counted only when the label is the other hemisphere's, a corner direction reports its last configuration's flag (kept from the previous pass when a pass finds none): kept";
-    FS_1290 = "FS-1290", "FreeSurfer", true,
+    FS_1290 = "FS-1290", "FreeSurfer", false,
         "mri_fill -topofix corrects each hemisphere's volume for both labels, so each of its two calls prints the share of modified voxels of the hemisphere that is not in it as -nan (0 out of 0): kept";
     FS_1291 = "FS-1291", "FreeSurfer", true,
         "mri_fill reads and writes voxels past the end or the start of an image's rows (a seed's face neighbours at the border, the degenerate locations' diagonal checks of the last columns): FreeSurfer uses the neighbouring row's voxel there; larmorx reads the row's border voxel and writes nothing";
@@ -3171,9 +3171,9 @@ defects! {
         "MatlabWrite of a complex matrix writes its real and imaginary parts interleaved as the first half of a real matrix";
     FS_248 = "FS-248", "FreeSurfer", true,
         "ReadMatlabFileContents of a file of more than 1,000 variables writes past its lists (a crash or corruption)";
-    FS_250 = "FS-250", "FreeSurfer", true,
+    FS_250 = "FS-250", "FreeSurfer", false,
         "MatFileRead goes on after a header it could not read, with the sizes read so far (or 0)";
-    FS_251 = "FS-251", "FreeSurfer", true,
+    FS_251 = "FS-251", "FreeSurfer", false,
         "the .mat readers take a byte 0xff for the end of the file: a version 5 file with 0xff in its first four bytes is refused, a version 4 variable whose first byte is 0xff ends the reading";
     FS_252 = "FS-252", "FreeSurfer", true,
         "MRIcopyHeader crashes when the source volume's voxel-to-RAS matrix has not been computed (FreeSurfer's own volumes always have it)";

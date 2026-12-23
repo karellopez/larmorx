@@ -1820,7 +1820,7 @@ seven voxels under every sign, neighbourhood and four size limits; masks; island
 
 The comparison as §41.3; a difference is allowed in both modes on a line where the candidate noted FS-17, FS-52, FS-53,
 FS-58, FS-163, FS-252, FS-570, FS-571, FS-579 or FS-582. The probe as its own candidate: all 769 lines identical in either
-mode. Read as a clean-room reader, §19 gives every line with a plain header (604, by a model outside the repository; it found
+mode. Read as a clean-room reader, §19 gives every line it covers (628, by a model outside the repository; it found
 the rule of a voxel size that is NaN), and §22's largest segment is the scan of the truncated values less the segments
 below one hundredth of the largest (126 lines, FreeSurfer's two functions against each other). **Beyond the probe**: whole
 heads (256 voxels a side) in time and memory: FreeSurfer keeps three integers and three floats per member and grows a

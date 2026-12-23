@@ -423,6 +423,7 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: ``extract_talairach_avi_QA.awk`` from relay 2 of track G (from their probe's first runs),
 #: ``mris_register`` from relay 78 of track C (as track F's), ``mris_ca_label`` from relay 3 of track G and
 #: ``mris_volmask`` and ``mri_surf2surf`` from its relay 4 (likewise).
+#: ``mri_segreg`` and ``bbregister`` from its relay 5 (likewise).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -464,6 +465,8 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_segment",
     "mri_segstats",
     "mri_surf2surf",
+    "mri_segreg",
+    "bbregister",
     "mri_tessellate",
     "mri_vol2vol",
     "mris_anatomical_stats",

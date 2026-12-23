@@ -49,7 +49,7 @@ pub struct Run<'a, 'b> {
 /// standard error. Standard output is written when the run ends; a crash (`reproduce`, status 139)
 /// loses it, as FreeSurfer's unflushed buffer.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     let mut cout: Vec<u8> = Vec::new();

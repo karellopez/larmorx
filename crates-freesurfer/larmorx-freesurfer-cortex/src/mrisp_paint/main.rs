@@ -105,7 +105,7 @@ impl Run<'_, '_> {
 /// Standard output is written when the run ends; a crash (`reproduce`) loses what FreeSurfer had
 /// not written out (all but its full 4,096-byte buffers).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);

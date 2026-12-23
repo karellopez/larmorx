@@ -33,7 +33,7 @@ pub fn run_main(
     err: &mut dyn Write,
     main: fn(&mut Globals, &mut Run, &[String]) -> Result<u8, Fatal>,
 ) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     let mut buf = Vec::new();
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);

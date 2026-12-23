@@ -103,7 +103,7 @@ pub struct Run<'a, 'b> {
 /// name), the settings, the two streams; the exit status. The notices of the run follow on
 /// standard error (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let mut cout = Cout::new(&g);
     let status = {
@@ -482,6 +482,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         shrink: (shrink as u32).max(1),
         threads: port_threads,
         mode: g.notices.mode(),
+        glibc: g.original_rounding(),
         correct_zeros: false,
     };
     let corrected = match n4_correct(g, &input, mask_image.as_ref(), &settings)? {

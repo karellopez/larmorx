@@ -109,7 +109,7 @@ pub struct Run<'a, 'b> {
 /// Standard output is passed on as the C library would write it; a crash or an abort
 /// (`reproduce`) loses what FreeSurfer had not written out.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of_original_rounding(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     let streams = crate::cstdout::streams(&g, out);

@@ -61,7 +61,6 @@ use larmorx_core::defects::{
     FS_1043, FS_1044, FS_1045, FS_1046, FS_1047, FS_1048, FS_1049, FS_1050, FS_1051, FS_1052,
     FS_1053,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::affine::{
     AffineMatrix, float_to_int, get_affine_matrix, set_affine_matrix,
 };
@@ -156,7 +155,7 @@ const CLOSE_ENOUGH: f64 = 5e-3;
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     // the threads of the loops FreeSurfer runs on OpenMP's (the reader's MRIremoveNaNs, ...;
     // relay 61 of track A): the results never depend on them
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
@@ -2235,7 +2234,7 @@ fn half_cos_bias_in_place(
             f64::from(x)
         }
     };
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     for s in 0..d.vg.depth {
         let arg = div64(
             mul64(std::f64::consts::PI, f64::from(s)),

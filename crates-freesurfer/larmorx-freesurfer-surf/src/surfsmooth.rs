@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use larmorx_core::math::{self, Libm};
+use larmorx_core::math::{self};
 use larmorx_freesurfer_core::cstd::{format_double, note_glibc07};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -27,7 +27,7 @@ use crate::resample::{store, values_of};
 
 /// `sqrt(log(256.0))`, the width of a Gaussian at half its height over its standard deviation.
 pub fn fwhm_per_std(g: &mut Globals) -> f64 {
-    let libm = Libm::new(g.notices.mode());
+    let libm = g.libm();
     let x = libm.log(256.0).sqrt();
     note_glibc07(g, &libm, "log");
     x
@@ -216,7 +216,7 @@ pub fn gaussian_smooth(
     }
     let gf = |x: f64| format_double("%g", x).unwrap_or_default();
     compute_metric_properties(g, sg, io, surf)?;
-    let libm = Libm::new(g.notices.mode());
+    let libm = g.libm();
     let n = surf.nvertices as usize;
     let v0 = surf.vertex(0);
     // the sum in float, kept as a double

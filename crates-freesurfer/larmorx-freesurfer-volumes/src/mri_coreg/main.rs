@@ -36,7 +36,6 @@ use std::path::Path;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1315, FS_1322, FS_1323, FS_1324, FS_1325};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cname::STRLEN;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::fsenv::fsenv_getenv;
@@ -94,7 +93,7 @@ pub struct Run<'a, 'b> {
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let status = run_with(
         &mut g,
@@ -364,7 +363,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         };
         apply_mask(g, r, &mut ref_vol, &m)?;
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     if c.smooth_ref != 0 {
         let k = libm.log(256.0).sqrt();
         let std = [c.fwhmc / k, c.fwhmr / k, c.fwhms / k];

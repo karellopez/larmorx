@@ -29,6 +29,7 @@ use std::process::ExitCode;
 pub use larmorx_ants::cli::{FileLoader, TransformLoader};
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::math::Rounding;
 
 use replica::Implementation;
 
@@ -46,10 +47,14 @@ pub struct Globals {
     pub implementation: Option<Implementation>,
     /// `--upstream-defects fix|reproduce` (D13); replaces `LARMORX_UPSTREAM_DEFECTS`.
     pub upstream_defects: Option<UpstreamDefects>,
+    /// `--rounding auto` ([`larmorx_core::math::Rounding`]); replaces `LARMORX_ROUNDING`.
+    /// FreeSurfer's exact replicas, which larmorx-freesurfer runs, take `exact` and `original`
+    /// too; here the parser refuses them.
+    pub rounding: Option<Rounding>,
 }
 
 /// larmorx's own options, in the order `--help` lists them ([`larmorx_core::cli::OPTIONS`]).
-pub const GLOBAL_OPTIONS: [&str; 3] = larmorx_core::cli::OPTIONS;
+pub const GLOBAL_OPTIONS: [&str; 4] = larmorx_core::cli::OPTIONS;
 
 impl Globals {
     /// What the tools' command lines receive: the thread count and D13's mode.
@@ -57,6 +62,7 @@ impl Globals {
         Overrides {
             n_threads: self.n_threads,
             upstream_defects: self.upstream_defects,
+            rounding: self.rounding,
         }
     }
 
@@ -84,6 +90,7 @@ pub fn parse_globals(args: &[String]) -> Result<(Globals, usize), String> {
             n_threads: given.n_threads,
             implementation: given.implementation,
             upstream_defects: given.upstream_defects,
+            rounding: given.rounding,
         },
         k,
     ))

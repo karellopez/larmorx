@@ -60,7 +60,7 @@ const ABORT: i32 = 134;
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let mut cout = Cout::new(&g);
     let status = {
@@ -137,7 +137,7 @@ pub fn main(
         };
         let mut p = AdaptiveNlmParameters::denoise_image(3, rician);
         p.upstream_defects = g.notices.mode();
-        p.glibc_math = g.notices.reproduce();
+        p.glibc_math = g.original_rounding();
         let result = adaptive_non_local_means(
             VolumeRef::new(&image.data, &image.grid.size, &image.grid.spacing),
             None,

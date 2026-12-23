@@ -149,7 +149,7 @@ pub struct Run<'a, 'b> {
 /// what FreeSurfer had not written out (all but its full 4,096-byte buffers); a failed assertion
 /// keeps it (FreeSurfer flushes it first).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     let mut cout: Vec<u8> = Vec::new();

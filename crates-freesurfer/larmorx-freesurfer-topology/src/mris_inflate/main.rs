@@ -198,7 +198,7 @@ pub struct Run<'a, 'b> {
 /// build's aborts (`reproduce`: status 134) lose what FreeSurfer had not written out (all but what
 /// its `fflush(stdout)` calls wrote and the full 4,096-byte buffers since).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     let mut cout = Stdout::default();

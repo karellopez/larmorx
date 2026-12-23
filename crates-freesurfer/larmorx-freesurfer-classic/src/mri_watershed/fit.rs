@@ -243,7 +243,7 @@ impl<'a> Force2<'a> {
             std::array::from_fn(|i| if i == 0 { before } else { t[i - 1] })
         };
         Force2 {
-            libm: Libm::quiet(g.mode()),
+            libm: g.libm_quiet(),
             map: *map,
             src: v.src().chunk.as_deref().expect("voxels"),
             direction,

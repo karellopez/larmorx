@@ -265,7 +265,7 @@ pub struct Run<'a, 'b> {
 /// Standard output is written when the run ends; the program's own crashes and the official
 /// build's aborts (`reproduce`: status 134) lose what FreeSurfer had not written out.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     // `/proc/self/comm` as FreeSurfer's program gets it (the unseeded generator's message)

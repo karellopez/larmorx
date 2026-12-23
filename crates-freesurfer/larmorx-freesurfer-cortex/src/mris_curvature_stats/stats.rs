@@ -113,7 +113,7 @@ pub fn prepare(g: &mut Globals, mris: &mut Mris, o: &Options, kind: MapKind) {
         MapKind::C => use_principal_curvature_function(g, mris, &curvedness),
         MapKind::BE => use_principal_curvature_function(g, mris, &bending_energy),
         MapKind::SI => {
-            let libm = Libm::new(g.notices.mode());
+            let libm = g.libm();
             let e = use_principal_curvature_function(g, mris, &|k1, k2| shape_index(&libm, k1, k2));
             note_glibc07(g, &libm, "atanf");
             e

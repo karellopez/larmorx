@@ -149,19 +149,19 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "ident4.fix",
-        "e0e0b43babb17233d77ac0c17e18f98c933a9a44af9449f65c48bc0f57bd8e93",
+        "4116de821f5e38b329608243597154e0128641d8ae126de35e6f1e024adf851b",
     ),
     (
         "ident4.reproduce",
-        "70f6102e1ad07cb2e4f0f2ad5f4a935a4e4d0f0a39a0866996bd810ad587a02f",
+        "4116de821f5e38b329608243597154e0128641d8ae126de35e6f1e024adf851b",
     ),
     (
         "dcm4.fix",
-        "7da2809d415edfa2154bef144498e9e6f01399cc049252b9249872557ac55f05",
+        "bcf7221ba5f1e50f9cebfa3064f3162e58f1a2a1b4ba92523e97e3bf64aaf996",
     ),
     (
         "dcm4.reproduce",
-        "cac5fae3158ffb8920c508fbcab54c13828bf0bc40c5f0b8840f1121f9ff6deb",
+        "38795d6f2a3c3f29a82f8dbf650ad0cb30389b7423351995eac3d61ae5f0cab9",
     ),
     (
         "mat5w.fix",

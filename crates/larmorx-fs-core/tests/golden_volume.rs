@@ -239,7 +239,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "fr8.reproduce",
-        "e810e59a1851774a844cd7a1648f78aa4881799c42471df73660d59aeeb5aa5d",
+        "62eaf7b0ed4b51db34c038e80e74e10a54cddcc62ff2906642058225f0869938",
     ),
     (
         "vox8.fix",

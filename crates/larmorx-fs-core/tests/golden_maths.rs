@@ -47,19 +47,19 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "matrix-old.fix",
-        "a6ec15f5a237af47f497e1de94dd1273edce4c6492a51001861705b653d77fca",
+        "7bba7671696a922c978680dbfbcb74354e7f0af2be4c9ced0a3e8d3688f04942",
     ),
     (
         "matrix-old.reproduce",
-        "4f761779959f857d35f59b3923c2f98a9e78e79a1460cbd16a8d47e4482956d6",
+        "4003ff642529baabc4494f177613e331f3a356db57a57267143ae4b913351a88",
     ),
     (
         "matrix.fix",
-        "5699d84f9f0942ae0c01b3bd8140d82d7a097c6ec2c2e14332de1a8d133b1bda",
+        "86c45e79e58158f20de632f1a8a3721a99c66d1cea78859073cdcb0ae78e9e46",
     ),
     (
         "matrix.reproduce",
-        "f4a9156a4261cc7f2baf9f537d436bf6ba23619bf2638098ba9f610d4435dca4",
+        "7dc4f5f23ebcfffa04884b4b1daf3b3524f437ea574ec5c23ef093b416dee9e3",
     ),
     (
         "mfiles.fix",

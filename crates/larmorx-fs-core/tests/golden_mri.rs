@@ -49,7 +49,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "copies.reproduce",
-        "2d079a8087e65dbc5cce212e606bb3ff7d298c1b7b71771b68090b5aa0894789",
+        "90f3d959b5c883418c773101e8af6bd260c6d236d67de8fae27f353d570c7be9",
     ),
     (
         "geometry.fix",

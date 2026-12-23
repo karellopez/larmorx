@@ -21,5 +21,6 @@ scripts/orchestration/boxed.sh 6 python -P \
     --candidate '<program> --n-threads 1 --upstream-defects {mode} freesurfer mris_expand'
 ```
 
-One probe at a time: both scripts empty their own folder of `oracles/inputs/` when they start. Two calls the official
-program does not end (more than 25 minutes: `-navgs 0 0` with a share of the thickness; `-t 0`) are not among the cases.
+One probe at a time: both scripts empty their own folder of `oracles/inputs/` when they start. Three calls the official
+program does not end (more than 25 minutes: `-navgs 0 0` with a share of the thickness; `-t 0`; `-n 2 -a 2` with a distance)
+are not among the cases.

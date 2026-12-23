@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_segreg` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `2b79174ba0c1` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-25 (mri_segreg, the whole program)).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `6112c4a896fc` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-25 (mri_segreg, the whole program)).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (`src/mri_segreg/`) on larmorx-freesurfer-surf's `vol2surf` and larmorx-freesurfer-core's `numerics`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_segreg ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_segreg).
@@ -17,12 +17,12 @@ The open probe `validation/investigations/freesurfer-mri-segreg-probe/compare.py
 
 `tests/parity/test_memory_peak.py` (`FREESURFER_CORTEX_CASES`, ds000005 sub-01, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `mri_segreg` (reproduce): larmorx 140.9 MiB, FreeSurfer 617.4 MiB.
-- `mri_segreg` (fix): larmorx 140.6 MiB, FreeSurfer 617.4 MiB.
+- `mri_segreg` (reproduce): larmorx 141.6 MiB, FreeSurfer 618.5 MiB.
+- `mri_segreg` (fix): larmorx 141.3 MiB, FreeSurfer 618.5 MiB.
 
 ## Speed
 
-Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate, two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later). FreeSurfer's program runs on one thread.
+Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate (the program as of 2b79174b, the evaluation unchanged since), two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later). FreeSurfer's program runs on one thread.
 
 | call | 1 thread | 4 threads | 8 threads |
 |---|---|---|---|

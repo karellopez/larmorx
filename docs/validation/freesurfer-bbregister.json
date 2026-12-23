@@ -3,7 +3,7 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.5-34 (bbregister, the whole script)",
- "commit": "6925f9c42847",
+ "commit": "6112c4a896fc",
  "date": "2026-12-23",
  "platform": "Linux x86_64",
  "recorded_steps": [],
@@ -38,14 +38,14 @@
   {
    "case": "bbregister",
    "mode": "reproduce",
-   "larmorx_mib": 142.8,
-   "freesurfer_mib": 618.3
+   "larmorx_mib": 143.5,
+   "freesurfer_mib": 618.8
   },
   {
    "case": "bbregister",
    "mode": "fix",
-   "larmorx_mib": 143.0,
-   "freesurfer_mib": 618.3
+   "larmorx_mib": 143.5,
+   "freesurfer_mib": 618.8
   }
  ],
  "heads": [],
@@ -85,5 +85,5 @@
    }
   }
  },
- "speed_load": "a first estimate, two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later)"
+ "speed_load": "a first estimate (the program as of 2b79174b, the evaluation unchanged since), two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later)"
 }

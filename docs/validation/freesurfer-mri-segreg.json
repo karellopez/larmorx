@@ -3,7 +3,7 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.5-25 (mri_segreg, the whole program)",
- "commit": "2b79174ba0c1",
+ "commit": "6112c4a896fc",
  "date": "2026-12-23",
  "platform": "Linux x86_64",
  "recorded_steps": [],
@@ -51,14 +51,14 @@
   {
    "case": "mri_segreg",
    "mode": "reproduce",
-   "larmorx_mib": 140.9,
-   "freesurfer_mib": 617.4
+   "larmorx_mib": 141.6,
+   "freesurfer_mib": 618.5
   },
   {
    "case": "mri_segreg",
    "mode": "fix",
-   "larmorx_mib": 140.6,
-   "freesurfer_mib": 617.4
+   "larmorx_mib": 141.3,
+   "freesurfer_mib": 618.5
   }
  ],
  "heads": [
@@ -346,5 +346,5 @@
    }
   }
  },
- "speed_load": "a first estimate, two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later)"
+ "speed_load": "a first estimate (the program as of 2b79174b, the evaluation unchanged since), two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later)"
 }

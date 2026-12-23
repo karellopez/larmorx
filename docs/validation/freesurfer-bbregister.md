@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `bbregister` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `6925f9c42847` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-34 (bbregister, the whole script)).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `6112c4a896fc` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-34 (bbregister, the whole script)).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (`src/bbregister/`) on larmorx-freesurfer-volumes' `script`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer bbregister ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/bbregister).
@@ -17,12 +17,12 @@ The open probe `validation/investigations/freesurfer-bbregister-probe/compare.py
 
 `tests/parity/test_memory_peak.py` (`FREESURFER_CORTEX_CASES`, ds000005 sub-01, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `bbregister` (reproduce): larmorx 142.8 MiB, FreeSurfer 618.3 MiB.
-- `bbregister` (fix): larmorx 143.0 MiB, FreeSurfer 618.3 MiB.
+- `bbregister` (reproduce): larmorx 143.5 MiB, FreeSurfer 618.8 MiB.
+- `bbregister` (fix): larmorx 143.5 MiB, FreeSurfer 618.8 MiB.
 
 ## Speed
 
-Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate, two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later). FreeSurfer's script runs its programs on `FS_OMP_NUM_THREADS` threads, of which only `mri_coreg` has any use; larmorx's `mri_segreg` runs on them too.
+Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate (the program as of 2b79174b, the evaluation unchanged since), two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later). FreeSurfer's script runs its programs on `FS_OMP_NUM_THREADS` threads, of which only `mri_coreg` has any use; larmorx's `mri_segreg` runs on them too.
 
 | call | 1 thread | 4 threads | 8 threads |
 |---|---|---|---|

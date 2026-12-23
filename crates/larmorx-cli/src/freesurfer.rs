@@ -57,6 +57,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("lta_convert"),
     volumes("mri_add_xform_to_header"),
     volumes("mri_binarize"),
+    volumes("mri_edit_wm_with_aseg"),
     volumes("mri_info"),
     volumes("mri_make_uchar"),
     volumes("mri_mask"),

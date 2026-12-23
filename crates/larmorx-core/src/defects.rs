@@ -4213,6 +4213,8 @@ defects! {
         "talairach_avi --xfm with a transform in the current folder deletes its voxel map (talsrcimg_to_<atlas>_t4_vox2vox.txt) with its intermediate files instead of leaving it beside the transform as for any other folder; corrected: the voxel map is left";
     FS_1739 = "FS-1739", "FreeSurfer", true,
         "talairach_avi reads its --i, --xfm and --log values again as shell words: a name with a blank ends the run with set: Variable name must contain alphanumeric characters. and exit status 0, nothing registered and no file made; a pattern is matched against the files; corrected: the names as given";
+    FS_1740 = "FS-1740", "FreeSurfer", true,
+        "mri_edit_wm_with_aseg's search for paths from the hippocampus, amygdala and inferior lateral ventricle to cortex never ends on some segmentations of the left hemisphere that are not of bytes: its marks are written as bytes and read as values (FS-1234), so a sweep marks the same voxels again and again; larmorx ends that search without a path, in both modes";
 }
 
 /// The register entry with ID `id`.

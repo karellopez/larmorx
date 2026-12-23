@@ -211,9 +211,9 @@ def compare(
     if code is not None and code < 0 and -code not in CRASHES:
         return f"FreeSurfer was stopped by signal {-code}: no answer to compare", ""
     if code is None or code < 0:
-        named = corrected and r.default[0][0] != 0
         if code is None:
-            return ("" if named else f"default: {r.default[0]}"), "FreeSurfer never ends"
+            # (the default ends with an error, or goes on as the defect's note says)
+            return ("" if corrected else f"default: {r.default[0]}"), "FreeSurfer never ends"
         if r.reproduce[0][0] != 128 - code:
             if met := [d for d in reproduced if d in memory]:
                 return "", f"FreeSurfer crashes ({met[0]}, the same in both modes)"

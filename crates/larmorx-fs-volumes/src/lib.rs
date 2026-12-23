@@ -15,6 +15,7 @@
 //! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
 //! | `mri_add_xform_to_header` | `specs/mri_add_xform_to_header.md` | [`mri_add_xform_to_header`] |
 //! | `mri_binarize` | `specs/mri_binarize.md` | [`mri_binarize`] |
+//! | `mri_edit_wm_with_aseg` | `specs/mri_edit_wm_with_aseg.md` | [`mri_edit_wm_with_aseg`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 //! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
@@ -24,6 +25,7 @@
 pub mod ants_denoise;
 pub mod ants_n4;
 pub mod argparse;
+pub mod bits;
 pub mod clusters;
 pub mod cxx;
 pub mod fs_temp_file;
@@ -34,6 +36,7 @@ pub mod labels;
 pub mod lta_convert;
 pub mod mri_add_xform_to_header;
 pub mod mri_binarize;
+pub mod mri_edit_wm_with_aseg;
 pub mod mri_info;
 pub mod mri_make_uchar;
 pub mod mri_mask;
@@ -45,6 +48,7 @@ pub mod voxels;
 use std::io::Write;
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
 
 /// A program's body: its arguments, the program's name first, to its exit status (or the call that
@@ -60,6 +64,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("lta_convert", lta_convert::program),
     ("mri_add_xform_to_header", mri_add_xform_to_header::program),
     ("mri_binarize", mri_binarize::program),
+    ("mri_edit_wm_with_aseg", mri_edit_wm_with_aseg::program),
     ("mri_info", mri_info::program),
     ("mri_make_uchar", mri_make_uchar::program),
     ("mri_mask", mri_mask::program),
@@ -81,6 +86,7 @@ pub fn run(
     argv.extend_from_slice(args);
     let mut process = Process::new(env, mode, out, err);
     process.progname = argv[0].clone();
+    process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));
     let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
     let notices = process.take_notices();
     notices.print(process.err());

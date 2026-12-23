@@ -276,6 +276,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         let what = "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)";
         return Err(not_ported(r, what));
     }
+    if o.parms.l_hinge > 0.0 || o.parms.l_spring_nzr > 0.0 {
+        let what = "the forces between edges and faces (--hinge, --spring_nzr)";
+        return Err(not_ported(r, what));
+    }
 
     if o.adgwsinfile.is_none() {
         let (subject, hemi) = (o.subject.clone(), o.hemi.clone());

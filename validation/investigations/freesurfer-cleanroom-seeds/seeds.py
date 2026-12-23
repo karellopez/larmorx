@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Other seeds, and other numbers, for the comparison loops of fs.maths, fs.mri and fs.volume.
 
     seeds.py run <module> <seed> <groups|all>        compare.py in both modes (fs.core's too)

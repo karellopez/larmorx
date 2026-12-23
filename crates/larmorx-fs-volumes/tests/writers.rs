@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
-//! `freesurfer-pretess`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -475,4 +475,66 @@ fn a_mask_of_a_range_or_of_labels() {
         (1, "ERROR: cannot specify threshold and match values\n")
     );
     assert_eq!(run("--i @seg.mgh --min", Fix).0, 255);
+}
+
+#[test]
+fn white_matter_edited_by_the_labels() {
+    let f = Folder::new();
+    let sizes = [30, 26, 24];
+    // a left hemisphere: white matter in cortex, a ventricle, a hippocampus with the amygdala in front of
+    // it over unknown voxels, cerebellum below
+    let labels = |[x, y, z]: [usize; 3]| match (x, y, z) {
+        (4..=6, 13..=15, 4..=14) => 17,
+        (4..=6, 13..=15, 15..=18) => 18,
+        (8..=10, 5..=7, 5..=15) => 4,
+        (3..=8, 16..=17, 3..=19) => 0,
+        (3..=20, 21..=23, 2..=8) => 7,
+        (2..=20, 3..=20, 2..=20) => 2,
+        (1..=22, 2..=24, 1..=22) => 3,
+        _ => 0,
+    };
+    f.volume("aseg.mgh", sizes, |v| labels(v) as u8);
+    f.volume("wm.mgh", sizes, |v| match labels(v) {
+        2 | 7 => 110,
+        3 if v == [22, 20, 20] => 255,
+        _ => 0,
+    });
+    f.volume("t1.mgh", sizes, |[x, y, z]| (100 + x + y + z) as u8);
+    let line = "-keep-in @wm.mgh @t1.mgh @aseg.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_edit_wm_with_aseg", line, Fix);
+    assert_eq!(status, 0, "{err}");
+    let v = f.voxels("o.mgh", 30 * 26 * 24);
+    let at = |[x, y, z]: [usize; 3]| v[x + 30 * (y + 26 * z)];
+    // the ventricle filled, the cerebellum away from the cortex out, white matter and an edit as they were
+    assert_eq!([at([9, 6, 10]), at([10, 22, 5])], [250, 0]);
+    assert_eq!([at([15, 10, 10]), at([22, 20, 20])], [110, 255]);
+    let counts = |out: &str| {
+        let n = out.split("SEG EDIT: ").nth(1)?;
+        let mut words = n.split(' ');
+        Some((
+            words.next()?.parse::<i32>().ok()?,
+            words.nth(3)?.parse::<i32>().ok()?,
+        ))
+    };
+    assert!(
+        counts(&out).is_some_and(|(on, off)| on >= 99 && off > 0),
+        "{out}"
+    );
+    // the junction of the amygdala and the cortex: none here
+    let (status, out, _) = f.run(
+        "mri_edit_wm_with_aseg",
+        "-sa-fix-acj @aseg.mgh 9 8 @t1.mgh @o.mgh",
+        Fix,
+    );
+    assert_eq!(status, 0);
+    assert!(
+        out.contains("nhits = 0\n") && out.contains("MRIfixEntoWM(): 9 8 Level=3\n"),
+        "{out}"
+    );
+    // an output that cannot be written (FS-1240), an option without its values (FS-1239)
+    let line = "@wm.mgh @t1.mgh @aseg.mgh @no/o.mgh";
+    assert_eq!(f.run("mri_edit_wm_with_aseg", line, Fix).0, 1);
+    assert_eq!(f.run("mri_edit_wm_with_aseg", line, Reproduce).0, 0);
+    assert_eq!(f.run("mri_edit_wm_with_aseg", "-fix-acj", Fix).0, 1);
+    assert_eq!(f.run("mri_edit_wm_with_aseg", "-fix-acj", Reproduce).0, 139);
 }

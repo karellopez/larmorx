@@ -10,6 +10,8 @@
   cropped, as bytes with white matter near 110, with a transform's name in its header.
 - :func:`mri_binarize`: a volume as a mask, by a range of intensities or by labels.
 - :func:`mri_pretess`: a segmentation whose voxels are joined by faces.
+- :func:`mri_edit_wm_with_aseg`: the white matter edited by the subcortical labels;
+  :func:`mri_fix_entorhinal_wm`, :func:`mri_fix_amygdala_junction`: two of its edits alone.
 - :func:`ants_n4_bias_field_correction_fs`, :func:`ants_denoise_image_fs`: a volume without its slow
   variation of intensity (N4), and denoised.
 - :func:`lta_convert`: a linear transform from one program's file to another's.
@@ -27,6 +29,9 @@ from larmorx.freesurfer.talairach import TalairachResult, talairach_avi
 from larmorx.freesurfer.transforms import LinearTransform, lta_convert
 from larmorx.freesurfer.volumes import (
     mri_add_xform_to_header,
+    mri_edit_wm_with_aseg,
+    mri_fix_amygdala_junction,
+    mri_fix_entorhinal_wm,
     mri_make_uchar,
     mri_mask,
     mri_pretess,
@@ -43,6 +48,9 @@ __all__ = [
     "lta_convert",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_edit_wm_with_aseg",
+    "mri_fix_amygdala_junction",
+    "mri_fix_entorhinal_wm",
     "mri_info",
     "mri_make_uchar",
     "mri_mask",

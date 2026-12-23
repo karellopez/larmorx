@@ -351,10 +351,11 @@ impl<'a> Edits<'a> {
                 format!("changing label {at} to wm (gm lateral to inf-lat-vent)\n")
             });
         };
-        self.fill_cortex(p, table(self, [lateral, 0, 0]));
-        let to = table(self, [lateral, 1, 0]);
-        if self.fill_cortex(p, to) {
-            say(self, p, to);
+        for by in [[lateral, 0, 0], [lateral, 1, 0]] {
+            let to = table(self, by);
+            if self.fill_cortex(p, to) {
+                say(self, p, to);
+            }
         }
         if self.white.on_within(at, UP, 3) {
             return;

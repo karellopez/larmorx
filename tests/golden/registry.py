@@ -10916,6 +10916,69 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"file": file.data, "memory": memory.data, "affine": memory.affine}
 
 
+def _fs_edit_inputs(folder: Path) -> None:
+    """A small head for ``mri_edit_wm_with_aseg``: two hemispheres of boxes with the structures of the
+    medial temporal lobe, a white matter with holes, intensities, entorhinal labels, lesions."""
+    rng = np.random.default_rng(8)
+    shape = (30, 26, 24)
+    left = np.zeros((15, *shape[1:]), int)  # columns from the middle outwards
+    for label, x, y, z in [
+        (3, (0, 14), (1, 25), (1, 23)), (2, (1, 12), (3, 22), (3, 21)), (7, (0, 9), (21, 25), (1, 8)), (4, (1, 4), (4, 9), (5, 17)), (31, (2, 4), (8, 10), (6, 9)), (10, (0, 4), (10, 12), (4, 14)),
+        (12, (5, 9), (5, 10), (8, 18)), (28, (0, 3), (12, 14), (6, 12)), (78, (9, 11), (4, 7), (4, 8)), (0, (2, 13), (16, 20), (2, 20)), (3, (4, 9), (16, 19), (3, 13)), (17, (3, 8), (13, 16), (4, 15)),
+        (5, (7, 9), (12, 15), (4, 14)), (18, (3, 9), (12, 16), (14, 19)),
+    ]:  # fmt: skip
+        left[slice(*x), slice(*y), slice(*z)] = label
+    pair = {0: 0, 2: 41, 3: 42, 4: 43, 5: 44, 7: 46, 10: 49, 12: 51, 17: 53, 18: 54, 28: 60, 31: 63, 78: 79}  # fmt: skip
+    right = np.vectorize(pair.get)(np.roll(left, 1, 2))[::-1]
+    labels = np.concatenate([right, left])
+    labels = np.where(rng.random(shape) < 0.01, 0, labels)
+    white = np.isin(labels, (2, 41, 28, 60, 7, 46)) & (rng.random(shape) < 0.8)
+    wm = np.where(white | (rng.random(shape) < 0.05), 110, 0)
+    wm = np.where(rng.random(shape) < 0.02, rng.choice([255, 1], shape), wm)
+    t1 = np.where(white, 110, 60) + rng.integers(-30, 31, shape)
+    names = rng.choice([0, 0, 3006, 3201, 4006, 4201, 77, 99], shape)
+    for name, v, kind, dtype in [
+        ("aseg.mgh", labels, 1, np.int32), ("aseg8.mgh", labels, 0, np.uint8), ("wm.mgh", wm, 0, np.uint8), ("t1.mgh", t1, 0, np.uint8), ("ento.mgh", names, 1, np.int32),
+    ]:  # fmt: skip
+        _fs_volume(folder / name, v.astype(dtype), kind)
+
+
+@case("cli.freesurfer.mri_edit_wm_with_aseg", covers=("cli:freesurfer mri_edit_wm_with_aseg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_edit_wm_with_aseg``: recon-all's calls and every option, the labels as
+    ``int`` and as bytes, both modes (FS-1237 to FS-1240), messages."""
+    _fs_edit_inputs(ctx.dir)
+    v = "wm.mgh t1.mgh aseg.mgh out.mgh"
+    return _fs_lines(ctx, "mri_edit_wm_with_aseg", [
+        f"-keep-in {v}", f"!{v}", "wm.mgh t1.mgh aseg8.mgh out.mgh", f"-keep-in -fix-ento-wm ento.mgh 3 255 127 -fix-acj aseg.mgh 200 100 -fill-seg-wm -fix-scm-ha 1 {v}", f"-lh -fcd -fillven 0 -wmsa ento.mgh {v}",
+        f"-keep-hailvcp 90 80 {v}", "-label-acj aseg.mgh out.mgh", "-fix-scm-ha-only aseg.mgh wm.mgh 1 out.mgh", "-sa-fix-ento-wm ento.mgh 2 255 255 t1.mgh out.mgh", "-sa-fix-acj aseg8.mgh 255 255 t1.mgh out.mgh",
+        "", "-foo", "-fix-acj aseg.mgh 1", "!-fillven", "wm.mgh t1.mgh aseg.mgh no/out.mgh", "aseg.mgh t1.mgh aseg.mgh out.mgh",
+    ])  # fmt: skip
+
+
+@case(
+    "py.freesurfer.mri_edit_wm_with_aseg",
+    covers=(
+        "lx.freesurfer.mri_edit_wm_with_aseg",
+        "lx.freesurfer.mri_fix_amygdala_junction",
+        "lx.freesurfer.mri_fix_entorhinal_wm",
+    ),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_edit_wm_with_aseg`` of files and of an image in memory, and two edits alone."""
+    _fs_edit_inputs(ctx.dir)
+    wm, t1, aseg, ento = (ctx.dir / f"{n}.mgh" for n in ("wm", "t1", "aseg", "ento"))
+    files = lx.freesurfer.mri_edit_wm_with_aseg(wm, t1, aseg, keep_edits="input")
+    every = lx.freesurfer.mri_edit_wm_with_aseg(
+        (files.data, files.affine), t1, ctx.dir / "aseg8.mgh", fill_ventricles=False,
+        keep_dysplasia=True, fill_white_matter=True, hemisphere="right", subcortical_dilations=2,
+        entorhinal=(ento, 1, 20, 30), amygdala_junction=(aseg, 40, 50), medial_structures=(60, 70), lesions=ento,
+    )  # fmt: skip
+    junction = lx.freesurfer.mri_fix_amygdala_junction(t1, aseg, 255, 254)
+    entorhinal = lx.freesurfer.mri_fix_entorhinal_wm(t1, ento, 3, 255, 254)
+    return {"files": files.data, "every": every.data, "junction": junction.data, "entorhinal": entorhinal.data}  # fmt: skip
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the

@@ -136,7 +136,8 @@ reading stopped at the end of the stream, the stream stays there.
 - `valid`: `%d` into `valid`.
 - `filename`: a third word of at most 1,023 bytes (a longer word is cut there, the rest of it
   skipped); when there is a third word it becomes the name (copied with its NUL; the name's bytes
-  after it stay); a line without a third word leaves the name.
+  after it stay); a line without a third word leaves the name. The conversion asks for one word more after the name (unused), so a line that ends
+  behind the name meets its end there (`errno` below).
 - `volume`: `%d %d %d` into `width`, `height`, `depth`.
 - `voxelsize`, `xras`, `yras`, `zras`, `cras`: `%f %f %f` into the three floats.
 
@@ -1887,7 +1888,9 @@ probe's `pvlab`.)
 - Voxels in the order x, y, z (outermost first). A voxel's label is `(int)` of `mri`'s frame 0 (FS-12's rule), and it
   is on the border when `(int)` of the border volume's frame 0 at the same place is non-zero (so 0.5 is not). A
   voxel neither of `label` nor on the border is skipped; with `segborder`, a border voxel of another label is
-  skipped unless one of its frames 1.. (in order; the first that does) equals `label` (compared as `float`s). A
+  skipped unless one of its frames 1.. (in order; the first that does) equals `label` (compared as `float`s; the frames of `MRIsegBorder`'s
+  that no neighbour filled hold 0, so with `label` 0 every border voxel with an unfilled frame passes, though none of its six neighbours is 0: kept,
+  both modes). A
   voxel of `label` not on the border adds `vox_vol` (`volume + vox_vol`).
 - A border voxel: `MRIcomputeLabelNbhd` (section 35, the order of its sums included) with half-width 1 gives the
   counts of each label in `[0, maxlabels)` over its 3 x 3 x 3 window (the small counts); then with half-width 7 the

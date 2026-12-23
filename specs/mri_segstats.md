@@ -44,7 +44,7 @@ Outputs: `--sum f` (or `--o f`): the summary table (§4). `--avgwf f`: the wavef
 `--avgwfvol f`: the waveforms as a volume; the three set "frame averages". `--ctab-out f`: the
 reported entries as a colour table. Flags: `--debug`, `--dontrun` (no counting: each id's count is
 its index in the list), `--nonempty`/`--non-empty` (the default: empty ids removed), `--empty`
-(kept), `--no-cached` (§3.5), `--newprint` (the default) and `--no-newprint` (§4.2), `--snr`,
+(kept), `--avgwf-remove-mean` (§5), `--no-cached` (§3.5), `--newprint` (the default) and `--no-newprint` (§4.2), `--snr`,
 `--abs`, `--sqr`, `--sqrt`, `--acc`/`--accumulate` (the mean times the count), `--segborder` (the
 default) and `--no-segborder` (§3.8), `--etiv`, `--etiv-only`, `--old-etiv-only`,
 `--brain-vol-from-seg`, `--subcortgray`, `--supratent`, `--totalgray`, `--surf-ctx-vol`,
@@ -108,7 +108,7 @@ Run where they stand (options before them have taken effect), they end the progr
 ### 1.3 The replacement file
 
 `--replace-file f`: a file that does not open prints `ERROR: could not open <f> <errno>` and the
-error's text, status 1. Each line (pieces of at most 999 bytes, counted from 0 with the comment
+error's text, status 1 (a folder's name opens, and holds no line). Each line (pieces of at most 999 bytes, counted from 0 with the comment
 lines) not starting with `#` must hold exactly two words separated by blanks (spaces or tabs: a
 line's first word may not start with a new line or carriage return), else `ERROR: line <n> in <f>
 has the wrong format (has <k> elements, expecting 2)`, status 1 (an empty line has 0 elements);
@@ -121,8 +121,8 @@ replacement items from <f>`. FS-1108: FreeSurfer counts replacements given befor
 After the options, in order, each printing `ERROR: <message>` and ending with status 1: no
 `--seg`, `--annot`, `--slabel`, `--etiv-only`, `--old-etiv-only` or `--seg-from-input`: `must specify
 a segmentation volume`; `--seg-from-input` without `--in`: `must specify an input volume with
---seg-from-input`; no `--sum`, frame-average table, `--avgwfvol`, `--etiv-only` or
-`--old-etiv-only`: `must specify an output table file`; frame averages without `--in`: `cannot do
+--seg-from-input`; no `--sum`, `--avgwf`, `--sumwf`, `--avgwfvol`, `--etiv-only` or
+`--old-etiv-only`: `must specify an output table file` (`--sfavg` alone does not count as an output); frame averages without `--in`: `cannot do
 frame average without input volume`; `--etiv` without `--subject`: `need subject with --etiv`;
 `--supratent` without `--surf-ctx-vol`: `need --surf-ctx-vol  with --supratent` (two spaces); a
 colour table and `--ctab-gca`: `cannot specify ctab and gca`; `--surf-ctx-vol` without a subject:
@@ -151,7 +151,8 @@ volumes) `ERROR: loading <name>`, status 1.
 
 With a subject (`--subject`, `--annot`, `--slabel`, `--qa-stats`): `SUBJECTS_DIR` must be set
 (`ERROR: SUBJECTS_DIR not defined in environment` on standard error, status 1). Names built from
-it below are `<SUBJECTS_DIR>/<subject>/...`, with `(null)` for each that is unset. With `--etiv`,
+it below are `<SUBJECTS_DIR>/<subject>/...`, with `(null)` for each that is unset. `SUBJECTS_DIR` is read only here, or given by `--sd`:
+without a subject every such name begins `(null)/(null)/`, whatever the environment holds. With `--etiv`,
 `--etiv-only` or `--old-etiv-only`: eTIV (`MRIestimateTIV`, scale 1948.106) of `--talxfm`'s file or
 `mri/transforms/talairach.xfm`; with `--old-etiv-only` instead `mri/transforms/
 talairach_with_skull.lta` with scale 2150; printed `atlas_icv (eTIV) = <(int) eTIV> mm^3    (det:
@@ -180,7 +181,8 @@ The segmentation, the first that applies:
   replaced by the first matching replacement's target (`MRIreplaceList`, a new `int` volume);
   with `--seg-erode n` (not 0) `Eroding seg <n> times` and `MRIerodeSegmentation(seg, n, 0)`; with
   `--vox c r s` `Replacing seg with a single voxel at <c> <r> <s>` and the segmentation 1 at that
-  voxel, 0 elsewhere (frame 0).
+  voxel, 0 elsewhere (frame 0; a voxel outside the volume: 0 everywhere). `--seg-erode` below 0 never ends in FreeSurfer (its memory
+  grows until it is full): FS-493, an error in both modes.
 - `--annot subject hemi annot`: `Constructing seg from annotation`; the surface
   `surf/<hemi>.<surf>` read (status 1 when it does not); the annotation `annot` itself when it
   opens for reading, else `label/<hemi>.<annot>.annot`, printed as an empty line and `Reading
@@ -234,6 +236,7 @@ between, `;` after each row), the voxel-to-voxel matrix of the registration from
 to the input (`MRIvoxToVoxFromTkRegMtx`, the identity's for `--regheader`) as `Input Volume
 vox2vox:` and the matrix, `Allocating <frames> frames`, `Vol2Vol`, and the input resampled onto
 the segmentation's grid with the nearest neighbour (`MRIvol2VolVSM`; its failure: status 1).
+The resampled input has the **segmentation's** voxel type, so an `int` or `uchar` segmentation cuts its values (FS-1741).
 Extents unlike the segmentation's: `ERROR: dimension mismatch between input volume and seg`,
 `  input <w> <h> <d>`, `  seg   <w> <h> <d>`, status 1. Then `--mul`/`--div` (`Multiplying input
 by <%lf>`: each voxel times the factor in `double`), `--abs` (`Computing absolute value of
@@ -330,10 +333,11 @@ official files show); with `--snr` `SNR` (`Intensity SNR`, `none`), even without
 line; each row `%3d %3d  %8d %10.1f  ` (index from 1, id, count, volume), the name (`%-30s `, or
 `Seg%04d ` without a colour table), with an input the mean, deviation, minimum, maximum and range
 as `%10.4f ` and with `--snr` the ratio. `Using PrintSegStat` on standard output. With
-`--no-newprint` (`Not using PrintSegStat`): the same first four descriptions, StructName's only
+`--no-newprint` (`Not using PrintSegStat`): the same first four descriptions, StructName's description only
 with a colour table, the intensity columns', no SNR description; `# NRows`, `# NTableCols`; `#
-ColHeaders  Index SegId NVoxels Volume_mm3 ` (or the surface's), `StructName `, with an input the
-five headers and two blanks, with `--snr` `<name>SNR `; the rows as above.
+ColHeaders  Index SegId NVoxels Volume_mm3 ` (or the surface's), `StructName ` (with or without a colour table), with an input
+`<name>Mean <name>StdDev <name>Min <name>Max <name>Range` and two blanks, then with `--snr` `<name>SNR ` (no SNR without an input,
+in the rows either); the rows as above.
 
 `--ctab-out f`: each reported row `%d %-30s %3d %3d %3d 0` (id, name, colour); FS-1111 when it does
 not open.
@@ -344,7 +348,7 @@ With frame averages: `Computing spatial average of each frame`; for each reporte
 `--debug` its index `%3d`, a new line after every 20th) the input's mean of each frame over the id's
 voxels (`MRIsegFrameAvg`, `double`), times the voxel count with `--sumwf`; the mean over the
 frames (`double`, divided by the frame count); `--avgwf-remove-mean` subtracts it from each frame;
-`--avgwf-norm-mean x` multiplies each by `x / mean`. An empty line. `--sfavg f`: `Writing to <f>`,
+`--avgwf-norm-mean x` multiplies each by `x / mean` (0: none, the waveforms as they are). An empty line. `--sfavg f`: `Writing to <f>`,
 the means `%g` a line each (FS-1111 when it does not open), and on standard output `<index> <%g>`
 each. The table (`--avgwf`, `--sumwf`): `Writing to <f>`, a row per frame with `%11.5f ` per id.
 `--avgwfvol f`: no ids: `ERROR: no voxels found in segmentation`, status 1; else `Writing to
@@ -370,8 +374,8 @@ and the squared deviations summed from `1e-10` (`double`). The mean is the sum o
 deviation `sqrt(sum / 2)` (2 even for a skipped hemisphere). Printed: `<subject> nc <%3d>, nWMErase
 <%3d>, nWMFill <%3d>, nBMErase <%3d>, nBMClone <%3d>, nASegChanges <%3d>, lhholes <%4d>, rhholes
 <%4d>, MaskVolToETIV <%7.5f>`, `wmstats: ` and the five statistics `%6.2f` (mean, deviation, minimum,
-maximum, range), `cnrstats: <%6.3f> <%6.3f> <%6.3f>`; `outfile` gets `%s %3d    %4d %4d    %4d %4d
-%4d  %4d %4d %4d   %7.5f %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f %6.3f %6.3f %6.3f` (subject, the counts,
+maximum, range), `cnrstats: <%6.3f> <%6.3f> <%6.3f>`; `outfile` gets (three blanks before the changed labels' count)
+`%s %3d    %4d %4d    %4d %4d   %4d  %4d %4d %4d   %7.5f %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f %6.3f %6.3f %6.3f` (subject, the counts,
 holes, total holes, the ratio, the five statistics and mean / deviation, the contrast's three); status
 0 (FS-1111 when it does not open).
 

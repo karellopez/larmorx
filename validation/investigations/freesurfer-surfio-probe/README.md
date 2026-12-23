@@ -153,4 +153,7 @@ by its own switch (`SURFER_SIDEDOOR`), and the loop refuses a level above 0 on t
   43 memory or crash lines, 92 exits) in five passes at seed 7 that agree on every group (the cache refreshed, twice from it, twice
   without it); seed 13 without the cache; the probe as its own candidate: every line identical in either mode (log
   `oracles/logs/fs-surfio-probe-r44-2026-12-23.log`; the spec's §170.2). A pass takes 80 to 95 seconds beside other jobs.
+- Relay 46 (2026-12-23), two more builds (`f5ebc294...`, `705a1245...`): the spec's §171.2 and §172.2.
+- Relay 47 (2026-12-23), the build from `34f90798b` (`77110e46...`; a second build gave the same bytes): ten more groups (1,726 calls, 41 memory or crash lines, 20 exits), five passes that agree, the 22 older groups unchanged; the probe as its own candidate: no
+  unexplained line in either mode (log `oracles/logs/fs-surfio-probe-r47b-2026-12-23.log`; the spec's §173.2). A pass of the new groups without the cache takes 13 to 17 minutes beside other jobs. The groups `stnear` and `sthits` run without the guard allocator: a table of many lists runs into its limit of memory maps.
 - `licence_reach.py` on this build: the list above.

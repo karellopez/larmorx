@@ -6583,7 +6583,24 @@ normals, the mean curvature, the largest radius, negative faces), §103 (the sec
 
 ### 173.2 The groups and their reference hashes
 
-@@TABLE@@
+`compare.py refs` on the probe `77110e46...` (built from larmorx `34f90798b`), five passes (2026-12-23: the cache refreshed, twice from it, twice without it; log
+`oracles/logs/fs-surfio-probe-r47b-2026-12-23.log`); they agree, and the groups of §170 to §172 keep their hashes on this build:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `scsamp` | 140 | 200 | 0 | 0 | 0 | `d618122198edbcc4f4aa9c69626bdf9d60f536396a6bbe457f665aa3f780a250` |
+| `scfund` | 94, 97, 102, 103 | 240 | 11 | 0 | 0 | `dd5f88429b530a1b93b9d2ffd76ca7a39b908ab0650a53c4015c91a4445af3df` |
+| `scdisc` | 99, 102.3 | 140 | 5 | 0 | 0 | `1848312c6818ac9ff8c7a6135c7ce84a976ef9729e638e67a9a0f018424ef878` |
+| `sccurv` | 22, 94, 102.6, 116, 139.1, 139.2 | 240 | 3 | 0 | 0 | `40c174c4ce5aa5152d01b41cc9e1c260c7d178ba07ef2843e40e0896cbc3d670` |
+| `scrules` | all of part A | 197 | 20 | 3 | 0 | `29c55eda1d836651a949ea268c8f531e095a86ed66d806a39dda73b46b53c809` |
+| `screal` | 94, 97, 99, 103, 116, 140 | 8 | 0 | 0 | 0 | `7e08175c40e6e9a90189049e12aebea8350b25297fa60fdb26c08600dfca890b` |
+| `stnear` | 136.1, 136.2, 148 | 240 | 0 | 0 | 0 | `df983115d05f833a24baebbe6a8b984bd09baed60960e377a04b5b45f0f94b50` |
+| `sthits` | 136.1 to 136.6, 158.11 | 240 | 0 | 0 | 0 | `185002a693b763d447dad26363c1c40421f2791c5f5f6999ed4b7b8fc7704545` |
+| `strules` | all of part B | 205 | 2 | 17 | 0 | `0907820f65bb93a805e0ac8beddfad76db39a2d7c173ce68dcc00025aa9b84ab` |
+| `streal` | 136, 148, 158.11 | 16 | 0 | 0 | 0 | `878481ca65eb2ff47e0b541357846ccdc78ba39f6dc4e08008a63e47c5a01ede` |
+| all | | 1,726 | 41 | 20 | 0 | |
+
+With `--seed 13`, without the cache: `scsamp` `9800a9f4...` (0 memory or crash lines), `scfund` `f8de3f4d...` (12 memory or crash lines), `scdisc` `d993e702...` (7 memory or crash lines), `sccurv` `629f6d57...` (2 memory or crash lines), `stnear` `0eaa85e1...` (0 memory or crash lines), `sthits` `0219ee2e...` (0 memory or crash lines) (**(observed)**; the other groups are fixed cases, the same at every seed).
 
 The groups: `scsamp` (200: surfaces of 4 to 130 vertices, one to three rings known, seeds of both signs, one count for every distance or a count for each, a vertex ripped now and then; the lists, then new positions on a sphere and the distance error). `scfund` (240: closed surfaces and open sheets, some with folds; the fit with and without a threshold, at one vertex,
 the mean curvature; the thirteen choices, the indices, the variation). `scdisc` (140: both discrete forms with the marks they leave). `sccurv` (240: one to three edits of given curvatures, NaN and infinite ones among them). `scrules` (197, fixed: every size to start from, more rings than there are, the limits of the counts, a surface at one point, all ripped but one; a ball, an ellipsoid, a

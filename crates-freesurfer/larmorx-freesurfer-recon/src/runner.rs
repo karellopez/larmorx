@@ -6,10 +6,11 @@
 //! data ([`APART`]).
 
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use larmorx_freesurfer_volumes::script::Sh;
 
+use crate::common::external;
 use crate::registry;
 
 /// The programs that run apart, with the command that has each: another package's program
@@ -45,15 +46,11 @@ fn apart(
     args: &[String],
     sink: &mut dyn FnMut(&[u8]),
 ) -> u8 {
-    let env = sh.env.iter().map(|(k, v)| (k.clone(), v.clone()));
     let started = std::io::pipe().and_then(|(from, to)| {
-        let child = Command::new(with[0])
+        let child = external(sh, with[0])
             .args(&with[1..])
             .arg(prog)
             .args(args)
-            .current_dir(sh.pwd())
-            .env_clear()
-            .envs(env)
             .stdin(Stdio::null())
             .stdout(to.try_clone()?)
             .stderr(to)

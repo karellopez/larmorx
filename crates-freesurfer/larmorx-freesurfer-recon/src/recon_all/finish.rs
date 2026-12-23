@@ -5,19 +5,19 @@
 //! file, the mail, the usage record; and its error exit.
 
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use larmorx_freesurfer_core::ctime;
-use larmorx_freesurfer_volumes::script::{Flow, run_time_hours};
+use larmorx_freesurfer_volumes::script::{Flow, run_time_with};
 
 use super::Recon;
-use crate::common::{raw, words_of, write_file};
+use crate::common::{external, raw, words_of, write_file};
 
 impl Recon<'_, '_> {
     /// `echo text | mail -s subject user`.
     fn mail(&mut self, subject: &str, text: &str) {
         for user in self.v.words("mailuser").to_vec() {
-            let sent = Command::new("mail")
+            let sent = external(self.sh, "mail")
                 .args(["-s", subject, &user])
                 .stdin(Stdio::piped())
                 .spawn();
@@ -42,8 +42,7 @@ impl Recon<'_, '_> {
         self.log("LF", "");
         let end = self.sh.date();
         self.v.one("EndTime", end.as_str());
-        let hours = run_time_hours(ctime::now() - self.started);
-        let hours = hours.trim().to_owned();
+        let hours = run_time_with(ctime::now() - self.started, 3600, 3);
         self.v.one("tRunHours", hours.as_str());
         let start = self.v.text("StartTime");
         self.log("LF", &format!("Started at {start} "));

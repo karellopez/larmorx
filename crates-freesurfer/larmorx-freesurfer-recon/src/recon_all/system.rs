@@ -7,6 +7,8 @@
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_volumes::script::Sh;
 
+use crate::common::external;
+
 /// tcsh's names of the limits, the kernel's (`/proc/self/limits`), and their units.
 const LIMITS: &[(&str, &str, u64)] = &[
     ("cputime", "Max cpu time", 0),
@@ -52,12 +54,12 @@ pub fn limits() -> String {
 }
 
 /// `/usr/bin/free --human`, where the system has it.
-pub fn memory() -> Option<String> {
+pub fn memory(sh: &Sh) -> Option<String> {
     let free = "/usr/bin/free";
     if !std::path::Path::new(free).exists() {
         return None;
     }
-    let out = std::process::Command::new(free).arg("--human").output();
+    let out = external(sh, free).arg("--human").output();
     out.ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
 }
@@ -69,7 +71,7 @@ pub fn nu_correct_version(sh: &mut Sh) -> String {
         let _ = writeln!(sh.err, "{line}");
         return String::new();
     }
-    let out = std::process::Command::new(line).arg("-version").output();
+    let out = external(sh, &line).arg("-version").output();
     out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default()
 }
@@ -79,8 +81,7 @@ pub fn list(sh: &mut Sh, file: &str) {
     if !cfg!(unix) {
         return;
     }
-    let mut c = std::process::Command::new("ls");
-    let out = c.arg("-l").arg(sh.path(file)).output();
+    let out = external(sh, "ls").arg("-l").arg(sh.path(file)).output();
     if let Ok(o) = out {
         let _ = sh.out.write_all(&o.stdout);
     }

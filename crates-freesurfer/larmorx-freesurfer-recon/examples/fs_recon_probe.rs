@@ -6,6 +6,7 @@
 //!     fs_recon_probe cases <set>              one JSON object per line: k, prog, args, env
 //!     fs_recon_probe inputs <set> <k> <dir>   writes the case's fixture into <dir>
 //!     fs_recon_probe outcome <dir> <status> <out> <err> <uname>   a run's canonical text
+//!     fs_recon_probe port <set> <k> <mode>    the text of the recorded test's run of a case
 //!     fs_recon_probe notices <err>            the defects a port's run names (and UNMODELLED)
 //!
 //!     fs_recon_probe variables <set> <k> <dir> <mode>   recon-all's variables after its checks
@@ -96,6 +97,15 @@ fn main() {
             print!("{}", cases::variables_text(&dump, Path::new(dir)));
         }
         ["mask", file, dir, uname] => print!("{}", cases::mask(&read(file), Path::new(dir), uname)),
+        ["port", name, k, mode] => {
+            let k: usize = k.parse().expect("a number");
+            let mode = if mode == "fix" {
+                larmorx_core::defects::UpstreamDefects::Fix
+            } else {
+                larmorx_core::defects::UpstreamDefects::Reproduce
+            };
+            print!("{}", cases::run_case(&set(name)[k], mode).0);
+        }
         ["notices", err] => println!("{}", cases::notices(&read(err)).join(" ")),
         _ => {
             eprintln!(

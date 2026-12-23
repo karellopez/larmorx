@@ -409,7 +409,7 @@ impl Recon<'_, '_> {
     /// flag (FS-1809).
     fn group(&mut self) -> Flow {
         let g = self.take()?;
-        let out = std::process::Command::new("id").arg("-gn").output();
+        let out = crate::common::external(self.sh, "id").arg("-gn").output();
         let now = match &out {
             Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_owned(),
             Err(_) => String::new(),

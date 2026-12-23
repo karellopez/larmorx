@@ -244,7 +244,10 @@ impl<'s, 'a> Recon<'s, 'a> {
         cmd.extend(self.input.iter().cloned());
         cmd.push("-no-sbatch".to_owned());
         self.sh.echo(&cmd);
-        match std::process::Command::new(&cmd[0]).args(&cmd[1..]).output() {
+        match crate::common::external(self.sh, &cmd[0])
+            .args(&cmd[1..])
+            .output()
+        {
             Ok(o) => {
                 let _ = self.sh.out.write_all(&o.stdout);
                 let _ = self.sh.err.write_all(&o.stderr);

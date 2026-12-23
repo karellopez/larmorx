@@ -408,7 +408,7 @@ impl Recon<'_, '_> {
             self.log_text("LF", &r);
         }
         self.append("LF", &super::system::limits())?;
-        if let Some(free) = super::system::memory() {
+        if let Some(free) = super::system::memory(self.sh) {
             self.append("LF", &format!("\n{free}\n"))?;
         }
         for (name, before) in [("PBS_JOBID", "pbsjob"), ("SLURM_JOB_ID", "SLURM_JOB_ID")] {

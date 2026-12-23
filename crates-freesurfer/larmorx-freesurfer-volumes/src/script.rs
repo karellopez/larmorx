@@ -1217,22 +1217,31 @@ pub fn run_time_hours(seconds: i64) -> String {
 
 /// [`run_time_hours`] for `bc -l`'s `<seconds>/<per>` (`per` above 0; 3600 for hours).
 pub fn run_time_in(seconds: i64, per: u128) -> String {
+    run_time_with(seconds, per, 2)
+}
+
+/// [`run_time_in`] with `places` decimals (1 to 9; `printf %6.3f`: 3).
+pub fn run_time_with(seconds: i64, per: u128, places: u32) -> String {
     let neg = seconds < 0;
     let s = seconds.unsigned_abs() as u128;
     // the value in units of 1e-20 of `per` seconds, truncated as bc's scale 20
     let units = s * 100_000_000_000_000_000_000u128 / per;
     // printf rounds the long double nearest to it: ties of two places only when the hundredths'
-    // rest is exactly half (5e17 units), decided by the long double's side of the decimal
-    let hundredths = units / 1_000_000_000_000_000_000;
-    let rest = units % 1_000_000_000_000_000_000;
-    let half = 500_000_000_000_000_000;
+    // rest is exactly half (5e17 units; so for other places), decided by the long double's side of
+    // the decimal
+    let step = 10u128.pow(20 - places);
+    let hundredths = units / step;
+    let rest = units % step;
+    let half = step / 2;
     let up = match rest.cmp(&half) {
         std::cmp::Ordering::Greater => true,
         std::cmp::Ordering::Less => false,
         std::cmp::Ordering::Equal => long_double_above(units, 20),
     };
     let h = hundredths + u128::from(up);
-    let text = format!("{}.{:02}", h / 100, h % 100);
+    let one = 10u128.pow(places);
+    let width = places as usize;
+    let text = format!("{}.{:0width$}", h / one, h % one);
     if neg { format!("-{text}") } else { text }
 }
 
@@ -1399,6 +1408,29 @@ mod tests {
             (3600, "1.00"),
         ] {
             assert_eq!(run_time_hours(secs), h, "{secs} s");
+        }
+    }
+
+    /// Three places, recon-all's (`printf %6.3f` of coreutils 8.32).
+    #[test]
+    fn hours_with_three_places() {
+        for (secs, h) in [
+            (0, "0.000"),
+            (1, "0.000"),
+            (2, "0.001"),
+            (9, "0.002"),
+            (27, "0.007"),
+            (45, "0.013"),
+            (63, "0.018"),
+            (81, "0.023"),
+            (99, "0.027"),
+            (7533, "2.092"),
+            (17999, "5.000"),
+            (10260, "2.850"),
+            (86409, "24.003"),
+            (999999, "277.777"),
+        ] {
+            assert_eq!(run_time_with(secs, 3600, 3), h, "{secs} s");
         }
     }
 

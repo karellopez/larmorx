@@ -136,6 +136,16 @@ pub fn cp(sh: &mut Sh, from: &str, to: &str) -> u8 {
     1
 }
 
+/// A program of the system's (`id`, `free`, `ls`, `mail`), as the script would start it: its environment
+/// and its folder.
+pub fn external(sh: &Sh, prog: &str) -> std::process::Command {
+    let mut c = std::process::Command::new(prog);
+    c.current_dir(sh.pwd())
+        .env_clear()
+        .envs(sh.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+    c
+}
+
 /// `/tmp`, or where the system keeps temporary files when it has no such folder (Windows).
 pub fn tmp_dir(sh: &Sh) -> String {
     if cfg!(windows) {

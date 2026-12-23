@@ -1343,7 +1343,8 @@ fn record(name: &str, t: &str) -> String {
                 let k = l.split(' ').next().unwrap_or("");
                 lines.push(match k {
                     "HOST" | "PROCESSID" | "PROCESSOR" | "OS" if l != k => format!("{k} <x>"),
-                    "RUNTIME_HOURS" | "#@#%#" => l.rsplit_once(' ').map_or(l, |x| x.0).to_owned(),
+                    // (the number's form is compared, not its digits)
+                    "RUNTIME_HOURS" | "#@#%#" => l.replace(|c: char| c.is_ascii_digit(), "n"),
                     _ => l.to_owned(),
                 });
             }
@@ -1382,7 +1383,7 @@ fn content(p: &Path, dir: &Path, uname: &str) -> String {
         return "the script\n".to_owned();
     }
     let t = mask(&std::fs::read(p).unwrap_or_default(), dir, uname);
-    if name.contains("scripts") || name.contains("my.") {
+    if name.contains("scripts") || t.contains("program versions used") {
         record(&name, &t)
     } else {
         t

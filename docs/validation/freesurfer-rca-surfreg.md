@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `rca-surfreg` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `f2b7b33b5437` with `validation/probes/fs-cortex/record.py` (queue item 3.5-31; the whole program).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `9332bfc8b588` with `validation/probes/fs-cortex/record.py` (queue item 3.5-31; the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/rca_surfreg.rs: the script) on the shell model of larmorx-freesurfer-volumes, `mris_register` and `fsr-getxopts` in the same process, the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer rca-surfreg ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/rca-surfreg) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/).
@@ -16,7 +16,7 @@ The default differs through `mris_register` alone: the last bits of its correctl
 
 ## Golden cases
 
-`crates-freesurfer/larmorx-freesurfer-cortex/tests/rca_surfreg_golden.rs`: 46 cases on a small subject (`mris_register`'s spheres of 482 vertices), one registered already, one whose folder is elsewhere: every option with the registrations not run (`-dontrun`), the failures; the default's cases run them with a quick schedule, which FreeSurfer's script cannot take (FS-2138); on every platform: `reproduce` `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad`; the official program's value on the same inputs (one thread): `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad` (the same); case by case: 46 of 46 the same. The default (with the cases FreeSurfer cannot be compared on) `29cafa97a7ea5feca0eea750cbe327fbf41eba3ae17ec11bf9e0c34b654c6a57`.
+`crates-freesurfer/larmorx-freesurfer-cortex/tests/rca_surfreg_golden.rs`: 46 cases on a small subject (`mris_register`'s spheres of 482 vertices), one registered already, one whose folder is elsewhere: every option with the registrations not run (`-dontrun`), the failures; the default's cases run them with a quick schedule, which FreeSurfer's script cannot take (FS-2138); on every platform: `reproduce` `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad`; the official program's value on the same inputs (one thread): `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad` (the same); case by case: 46 of 46 the same. The default (with the cases FreeSurfer cannot be compared on) `798114981b35434c6f68b19b975d3d0845441b8d13bcefef7a71b7286fe6174b`.
 
 ## Linux-only cases
 

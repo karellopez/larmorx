@@ -2,7 +2,7 @@
  "name": "freesurfer-rca-surfreg",
  "tool": "rca-surfreg (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "f2b7b33b5437",
+ "larmorx_commit": "9332bfc8b588",
  "generated": "2026-12-23",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/rca_surfreg.rs: the script) on the shell model of larmorx-freesurfer-volumes, `mris_register` and `fsr-getxopts` in the same process, the larmorx-freesurfer program",
@@ -35,7 +35,7 @@
  },
  "golden_sha256": {
   "reproduce": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad",
-  "fix": "29cafa97a7ea5feca0eea750cbe327fbf41eba3ae17ec11bf9e0c34b654c6a57",
+  "fix": "798114981b35434c6f68b19b975d3d0845441b8d13bcefef7a71b7286fe6174b",
   "official": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad"
  },
  "golden_cases": [

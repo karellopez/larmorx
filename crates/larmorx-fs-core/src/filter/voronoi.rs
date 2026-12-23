@@ -105,17 +105,33 @@ impl Kernel for Near5<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
+        const T: usize = 32;
         let w = self.sum.len();
-        for (v, c) in self.rows {
-            for dx in 0..5 {
-                let (v, c) = (&v[dx..dx + w], &c[dx..dx + w]);
-                for i in 0..w {
-                    let on = c[i] == MARKED;
-                    // (a term of +0 changes no sum that began at +0)
-                    self.sum[i] += if on { f32::from_le_bytes(v[i]) } else { 0.0 };
-                    self.count[i] += if on { 1.0 } else { 0.0 };
+        let mut x = 0;
+        while x < w {
+            let n = T.min(w - x);
+            let (mut sum, mut count) = ([0f32; T], [0i32; T]);
+            for (v, c) in self.rows {
+                let (v, c) = (&v[x..x + n + 4], &c[x..x + n + 4]);
+                if !c.contains(&MARKED) {
+                    continue;
+                }
+                for dx in 0..5 {
+                    for i in 0..n {
+                        let on = i32::from(c[i + dx] == MARKED);
+                        // (a term of +0 changes no sum that began at +0)
+                        sum[i] += f32::from_bits(
+                            u32::from_le_bytes(v[i + dx]) & on.wrapping_neg() as u32,
+                        );
+                        count[i] += on;
+                    }
                 }
             }
+            self.sum[x..x + n].copy_from_slice(&sum[..n]);
+            for (o, c) in self.count[x..x + n].iter_mut().zip(count) {
+                *o = c as f32;
+            }
+            x += n;
         }
     }
 }
@@ -1015,10 +1031,17 @@ fn bubble_float(
             let m = x1 - x0;
             let (mut sum, mut count) = (vec![0f32; m], vec![0f32; m]);
             let mut wide_rows: Vec<(Vec<[u8; 4]>, Vec<u8>)> = vec![Default::default(); 25];
+            let inside = x0 >= 2 && x1 + 2 <= w;
+            let mut at = [0; 25];
             for y in area[1].clone() {
                 let mut any = false;
                 for (k, (values, marks)) in wide_rows.iter_mut().enumerate() {
                     let row = (near(z, k / 5, 2, n[2]) * h + near(y, k % 5, 2, h)) * w;
+                    at[k] = row;
+                    if inside {
+                        any |= control[row + x0 - 2..row + x1 + 2].contains(&MARKED);
+                        continue;
+                    }
                     wider(&control[row..row + w], x0, x1, 2, marks);
                     wider(&work[row..row + w], x0, x1, 2, values);
                     any |= marks.contains(&MARKED);
@@ -1026,10 +1049,14 @@ fn bubble_float(
                 if !any {
                     continue;
                 }
-                sum.fill(0.0);
-                count.fill(0.0);
-                let rows: Vec<(&[[u8; 4]], &[u8])> =
-                    wide_rows.iter().map(|(v, c)| (&v[..], &c[..])).collect();
+                let rows: [(&[[u8; 4]], &[u8]); 25] = std::array::from_fn(|k| {
+                    if inside {
+                        let r = at[k] + x0 - 2..at[k] + x1 + 2;
+                        (&work[r.clone()], &control[r])
+                    } else {
+                        (&wide_rows[k].0[..], &wide_rows[k].1[..])
+                    }
+                });
                 wide::run(Near5 {
                     rows: &rows,
                     sum: &mut sum,

@@ -42,7 +42,18 @@ impl Kernel for Windows<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        const T: usize = 32;
+        // (as many sums at once as stay in the processor's registers)
+        if BYTES >= 64 {
+            self.tiled::<64>()
+        } else {
+            self.tiled::<32>()
+        }
+    }
+}
+
+impl Windows<'_> {
+    #[inline(always)]
+    fn tiled<const T: usize>(self) {
         let w = self.out.len();
         let count = (self.rows.len() * self.side) as f32;
         let mut x = 0;

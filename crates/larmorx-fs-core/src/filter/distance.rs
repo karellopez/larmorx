@@ -25,9 +25,14 @@ const EDOM: i32 = 33;
 /// `1e-6f`.
 const SLACK: f32 = 1e-6;
 
-/// One pass of the march over a volume.
+/// One pass of the march over a volume. The values of the voxels that wait in the queue are kept together, in slots used again: the queue's
+/// comparisons read them all the time, and in the volume they would lie anywhere. A waiting voxel's own place holds its slot's number.
 struct March<'a> {
     v: &'a mut [[u8; 4]],
+    slot: Vec<f32>,
+    /// The voxel of each slot.
+    voxel: Vec<u32>,
+    free: Vec<u32>,
     state: Vec<u8>,
     n: [usize; 3],
     /// The pass outside (1) or inside (-1) the label.
@@ -42,9 +47,14 @@ struct March<'a> {
 }
 
 impl March<'_> {
+    /// The value of a voxel that is not far.
     #[inline(always)]
     fn value(&self, i: usize) -> f32 {
-        f32::from_le_bytes(self.v[i])
+        if self.state[i] == TRIAL {
+            self.slot[u32::from_le_bytes(self.v[i]) as usize]
+        } else {
+            f32::from_le_bytes(self.v[i])
+        }
     }
 
     #[inline(always)]
@@ -162,10 +172,10 @@ impl March<'_> {
         self.signed(add32(a, 1.0))
     }
 
-    /// Whether `a` leaves the queue after `b`.
+    /// Whether slot `a` leaves the queue after `b`.
     #[inline(always)]
     fn less(&self, a: u32, b: u32) -> bool {
-        self.signed(self.value(a as usize)) > self.signed(self.value(b as usize))
+        self.signed(self.slot[a as usize]) > self.signed(self.slot[b as usize])
     }
 
     fn up(&mut self, mut hole: usize, v: u32) {
@@ -231,6 +241,26 @@ impl March<'_> {
             }
         }
         (out, n)
+    }
+
+    /// A far voxel becomes a trial one, with its value and a slot in the queue.
+    fn wait(&mut self, i: usize) {
+        let v = self.trial(i);
+        let t = match self.free.pop() {
+            Some(t) => {
+                self.slot[t as usize] = v;
+                self.voxel[t as usize] = i as u32;
+                t
+            }
+            None => {
+                self.slot.push(v);
+                self.voxel.push(i as u32);
+                self.slot.len() as u32 - 1
+            }
+        };
+        self.state[i] = TRIAL;
+        self.v[i] = t.to_le_bytes();
+        self.push(t);
     }
 
     fn make_alive(&mut self, i: usize, alive: &mut Vec<u32>) {
@@ -306,33 +336,34 @@ impl March<'_> {
             let (to, n) = self.neighbours(i as usize);
             for &i in &to[..n] {
                 if self.state[i] == FAR {
-                    self.state[i] = TRIAL;
-                    let v = self.trial(i);
-                    self.set(i, v);
-                    self.push(i as u32);
+                    self.wait(i);
                 }
             }
         }
         while let Some(&t) = self.heap.first() {
-            if self.signed(self.value(t as usize)) >= self.signed(self.limit) {
-                for i in std::mem::take(&mut self.heap) {
-                    self.state[i as usize] = FAR;
-                    self.v[i as usize] = limit;
+            let value = self.slot[t as usize];
+            if self.signed(value) >= self.signed(self.limit) {
+                for t in std::mem::take(&mut self.heap) {
+                    let i = self.voxel[t as usize] as usize;
+                    self.state[i] = FAR;
+                    self.v[i] = limit;
                 }
                 break;
             }
             self.pop();
-            self.state[t as usize] = ALIVE;
-            let (to, n) = self.neighbours(t as usize);
+            let i = self.voxel[t as usize] as usize;
+            self.state[i] = ALIVE;
+            self.set(i, value);
+            self.free.push(t);
+            let (to, n) = self.neighbours(i);
             for &i in &to[..n] {
-                let state = self.state[i];
-                if state == FAR || state == TRIAL {
-                    self.state[i] = TRIAL;
-                    let v = self.trial(i);
-                    self.set(i, v);
-                    if state == FAR {
-                        self.push(i as u32);
+                match self.state[i] {
+                    FAR => self.wait(i),
+                    TRIAL => {
+                        let v = self.trial(i);
+                        self.slot[u32::from_le_bytes(self.v[i]) as usize] = v;
                     }
+                    _ => {}
                 }
             }
         }
@@ -475,6 +506,9 @@ impl Process {
                     limit: if inward { -max } else { max },
                     next_voxel: reproduce,
                     heap: Vec::new(),
+                    slot: Vec::new(),
+                    voxel: Vec::new(),
+                    free: Vec::new(),
                     domain: false,
                     single: [false; 2],
                 };

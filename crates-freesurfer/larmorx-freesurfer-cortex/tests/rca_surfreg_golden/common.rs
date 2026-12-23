@@ -35,6 +35,7 @@ pub const GOLDEN: Golden = Golden {
         "*VmPeak",
         "FSRUNTIME@",
         "registration took",
+        "*elapsed since starting",
         "*host=",
         "cd ",
         "cwd ",
@@ -47,6 +48,8 @@ pub const GOLDEN: Golden = Golden {
         "!ls: cannot access",
         "*/bin/rca-surfreg",
         "*/average",
+        // (the default's, in the installation's folder: the correction of FS-2136 and FS-2137)
+        "*home/etc/global-expert-options",
     ],
     inputs: write_inputs,
     cases,

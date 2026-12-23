@@ -320,7 +320,12 @@ impl Golden {
                     "fix" => UpstreamDefects::Fix,
                     _ => UpstreamDefects::Reproduce,
                 };
-                let c = (self.cases)().swap_remove(k);
+                // (the default's own cases after the others)
+                let c = (self.cases)()
+                    .into_iter()
+                    .chain((self.fix_cases)())
+                    .nth(k)
+                    .expect("a case");
                 let (status, text) = self.run_case(Path::new(&a[2]), &c, mode);
                 println!("case {k} {status}\n{text}");
                 for name in &c.outputs {

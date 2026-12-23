@@ -15,7 +15,7 @@ use common::GOLDEN;
 /// Recorded by `rca_surfreg.py --golden` from the official program on Linux x64.
 const OFFICIAL_SHA256: &str = "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "b6375e313b9507874279d9075e11133184bea08dd25ad1eabbe11525ad018c63";
+const FIX_SHA256: &str = "29cafa97a7ea5feca0eea750cbe327fbf41eba3ae17ec11bf9e0c34b654c6a57";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

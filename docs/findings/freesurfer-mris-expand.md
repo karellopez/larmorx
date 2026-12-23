@@ -20,7 +20,8 @@ projection into every face of 8 to 729 voxels, and samples 49 lines a vertex ane
   normals are computed because `MRIScomputeMetricProperties` moves a vertex that has none; the vertices in space-filling order (track D's `Layout`,
   `Stepper`). A vertex whose step does not change its coordinates is left out of the crossing test: refused or not, it stays.
 
-What is left at one thread: 14 s for the functional, 0.5 s a step, nearly all in the crossing test.
+What is left at one thread (busy machine): some 15 s for the functional, 0.4 s a step, nearly all in the crossing test. The figures at 1, 4 and 8 threads are in the
+record; FreeSurfer's surface is the same on 1 and on 4 threads.
 
 ## 2. What is computed and not used
 

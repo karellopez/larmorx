@@ -3,12 +3,12 @@
 //! by its first character upper-cased as a single letter; each prints its message as it is read
 //! and takes a fixed count of arguments as they come.
 
-use larmorx_fs_core::Process;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::env::os_bytes;
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::volume::ltaread::{FileSystem, TransformInputs};
+use larmorx_fs_core::{Process, Stop};
 
 use crate::mgh::Place;
 use crate::names::label_name;
@@ -949,7 +949,11 @@ impl TransformInputs for From<'_> {
         FileSystem.read_file(&os_bytes(self.0.path(name).as_os_str()))
     }
 
-    fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
+    fn volume_geometry(
+        &mut self,
+        p: &mut Process,
+        name: &[u8],
+    ) -> Result<Result<Option<VolGeom>, i32>, Stop> {
         FileSystem.volume_geometry(p, &os_bytes(self.0.path(name).as_os_str()))
     }
 
@@ -957,7 +961,7 @@ impl TransformInputs for From<'_> {
         FileSystem.is_dir(&os_bytes(self.0.path(name).as_os_str()))
     }
 
-    fn opens(&mut self, name: &[u8]) -> bool {
+    fn opens(&mut self, name: &[u8]) -> Result<(), i32> {
         FileSystem.opens(&os_bytes(self.0.path(name).as_os_str()))
     }
 }

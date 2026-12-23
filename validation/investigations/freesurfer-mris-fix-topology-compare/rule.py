@@ -136,49 +136,55 @@ class Run:
         self.defects = range(1, c.count + 1)
         p = c.xyz[c.patch].astype(float)
         area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
-        self.points = {d: c.points(d) for d in self.defects}
         self.inner, self.largest = [], []
         for d in self.defects:
             k = c.defect == d
             v = np.unique(c.patch[k])
             self.inner.append(int((v >= c.outside).sum()))
             self.largest.append(round(float(area[k].max()), 3) if k.any() else 0.0)
-        self.area = [round(float(self.points[d][1].sum()), 2) for d in self.defects]
         self.white = None
         if (made / f"{h}.white.preaparc").is_file():
-            start = sp.read_surface(made / f"{h}.orig")[0]
-            xyz, faces = sp.read_surface(made / f"{h}.white.preaparc")
-            self.white = Skin(xyz, faces)
-            self.region = {}
-            for d in self.defects:
-                q = self.points[d][0]
-                self.region[d] = np.flatnonzero(cKDTree(q).query(start, distance_upper_bound=AROUND)[0] < AROUND) if len(q) else np.zeros(0, int)  # fmt: skip
+            self.start = sp.read_surface(made / f"{h}.orig")[0]
+            self.white = Skin(*sp.read_surface(made / f"{h}.white.preaparc"))
+
+    def open(self, d: int) -> None:
+        """The patch ``d`` as points: a tenth of a millimetre apart, to be found (a tree), and three tenths apart, to ask from; the white surface near it."""
+        q = self.cut.points(d)[0]
+        self.asking = self.cut.points(d, 0.3)
+        self.tree = cKDTree(q) if len(q) else None
+        self.region = np.zeros(0, int)
+        if self.white and self.tree:
+            self.region = np.flatnonzero(self.tree.query(self.start, distance_upper_bound=AROUND)[0] < AROUND)  # fmt: skip
 
 
-def patches_apart(a: Run, b: Run, d: int) -> list[float] | None:
-    (p, w), (q, x) = a.points[d], b.points[d]
+def patches_apart(a: Run, b: Run) -> list[float] | None:
+    (p, w), (q, x) = a.asking, b.asking
     if not len(p) or not len(q):
         return None
-    r = np.concatenate([cKDTree(q).query(p)[0], cKDTree(p).query(q)[0]])
+    r = np.concatenate([b.tree.query(p)[0], a.tree.query(q)[0]])  # type: ignore[union-attr]
     s = np.concatenate([w / w.sum(), x / x.sum()]) / 2
     o = np.argsort(r)
     return [round(float((r * s).sum()), 4), round(float(r[o][np.searchsorted(np.cumsum(s[o]), 0.95)]), 4)]  # fmt: skip
 
 
-def whites_apart(a: Run, b: Run, d: int) -> list[float] | None:
-    r = [y.white.distance(x.white.xyz[x.region[d]]) for x, y in ((a, b), (b, a))]
-    if not len(r[0]) or not len(r[1]):
+def whites_apart(a: Run, b: Run) -> list[float] | None:
+    if not a.white or not b.white or not len(a.region) or not len(b.region):
         return None
+    r = [y.white.distance(x.white.xyz[x.region]) for x, y in ((a, b), (b, a))]
     return [round(float((r[0].mean() + r[1].mean()) / 2), 4), round(float(max(np.percentile(q, 95) for q in r)), 4)]  # fmt: skip
 
 
-def pair(a: Run, b: Run) -> list[list[float] | None]:
-    """Per defect: the patches' mean distance and the one 95 % stay within, then the white surfaces' (mm)."""
-    out: list[list[float] | None] = []
-    for d in a.defects:
-        p = patches_apart(a, b, d)
-        w = whites_apart(a, b, d) if a.white and b.white else None
-        out.append([*p, *w] if p and w else None)
+def pairs(runs: dict[str, Run], want: list[tuple[str, str]]) -> dict[str, list[list[float] | None]]:
+    """For each pair of runs, per defect: the patches' mean distance and the one 95 % stay within, then the white surfaces' (mm)."""
+    out: dict[str, list[list[float] | None]] = {f"{a}~{b}": [] for a, b in want}
+    for d in next(
+        iter(runs.values())
+    ).defects:  # one defect at a time: a large one is millions of points
+        for run in runs.values():
+            run.open(d)
+        for a, b in want:
+            p, w = patches_apart(runs[a], runs[b]), whites_apart(runs[a], runs[b])
+            out[f"{a}~{b}"].append([*p, *w] if p and w else None)
     return out
 
 
@@ -221,8 +227,7 @@ def measure(args: argparse.Namespace) -> int:
                     it["runs"][name] = describe(head, h, v, who, run)
             if "vertices" not in it:
                 it["vertices"] = [d["vertices"] for d in tp.spoken(tp.folder(head, h, own[0], args.own_who) / "run.log")]  # fmt: skip
-            for a, b in want:
-                it["pairs"][f"{a}~{b}"] = pair(runs[a], runs[b])
+            it["pairs"] |= pairs(runs, want)
             file.write_text(json.dumps(got, separators=(",", ":"), sort_keys=True) + "\n")
             print(f"{key}: {len(own)} of FreeSurfer's runs, {len(want)} pairs", flush=True)
     return 0
@@ -320,6 +325,8 @@ def split(t: Table, rng: np.random.Generator, take: int) -> dict[str, np.ndarray
 
 #: what the clean room's patches may be coarser by (their mesh is made even afterwards: the white surfaces decide)
 COARSER = {"inner": 0.95, "largest": 1.10}
+#: how much farther than FreeSurfer's own patches lie from each other: a guard only, the white surfaces decide
+FARTHER = 1.25
 
 
 def limits_of(t: Table, theirs: int, runs: int, rng: np.random.Generator) -> dict[str, dict]:
@@ -340,15 +347,18 @@ def limits_of(t: Table, theirs: int, runs: int, rng: np.random.Generator) -> dic
         elif name in COARSER:
             own, limit = 1.0, COARSER[name]
         elif name == "lowest":
-            m = np.mean([len(o) for o in t.own])
-            own = float(np.mean([np.mean([o[k][0] < min(x[0] for j, x in enumerate(o) if j != k) - 1e-3 for k in range(len(o))]) for o in t.own])) * m / (m + 1)  # fmt: skip
+            m = np.mean(
+                [len(o) for o in t.own]
+            )  # one of m runs below the others: from that, one new run below ``theirs``
+            below = [np.mean([o[k][0] < min(x[0] for j, x in enumerate(o) if j != k) - 1e-3 for k in range(len(o))]) for o in t.own]  # fmt: skip
+            own = float(np.mean(below)) * m / (theirs + 1)
             # a share of ``runs`` draws against the lowest of ``theirs``: exact for draws from one distribution
             q = 1 / (theirs + 1)
             spread = (q - 2 / ((theirs + 1) * (theirs + 2))) / runs + 2 / ((theirs + 1) * (theirs + 2)) - q**2  # fmt: skip
             limit = own + Z * np.sqrt(spread / n)
         else:
             own = float(np.nanmean([np.nanmean(b[..., ("patch", "patch 95 %", "white", "white 95 %").index(name)]) for b in t.between])) if name != "lost" else float(np.nanmean(split(t, rng, 1)["lost, own"]))  # fmt: skip
-            limit = own + Z * se
+            limit = own * FARTHER if name.startswith("patch") else own + Z * se
         out[name] = {"own": own, "limit": float(limit), "se": se}
     return out
 

@@ -8,6 +8,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::options::Options;
 use super::{CRASHED, ON, alone, extents};
+use crate::bits::Bits;
 use crate::voxels::Reading;
 
 /// The corpus callosum's labels.
@@ -17,6 +18,8 @@ const WHITE: [i32; 2] = [41, 2];
 const CORTEX: [i32; 2] = [42, 3];
 /// How far a label's distance is known, mm.
 const REACH: f32 = 100.0;
+/// How far the distances go at first, voxels.
+const FIRST_REACH: f32 = 8.0;
 /// The structures of each side: right, left.
 const OF_SIDE: [&[i32]; 2] = [
     &[
@@ -30,34 +33,117 @@ const OF_SIDE: [&[i32]; 2] = [
 ];
 /// The brainstem and the cerebellum.
 const BELOW: [i32; 5] = [16, 7, 8, 46, 47];
+/// Voxels edited by hand: into the white matter, and out of it.
+const EDITED_ON: u8 = 255;
+const EDITED_OFF: i32 = 1;
 /// Lesions and white matter that is dark in the image: filled whatever the input says.
 const DARK: [i32; 8] = [25, 57, 77, 78, 79, 87, 88, 89];
 
 /// Each voxel of the corpus callosum gets the white matter label of the nearer side.
-pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri) -> Result<(), Stop> {
-    let mut distance = |p: &mut Process, seg: &mut Mri, label: i32| -> Result<Mri, Stop> {
-        match p.mri_distance_transform(seg, Dst::New, label, REACH, 1, None)? {
-            VolOut::New(m) => Ok(m),
-            _ => Err(alone::no_volume(p, "the distance to a side")),
-        }
-    };
-    let left = distance(p, seg, WHITE[1])?;
-    let right = distance(p, seg, WHITE[0])?;
-    let [w, h, d] = extents(seg);
-    for z in 0..d {
-        for y in 0..h {
-            for x in 0..w {
-                let label = p.mri_get_vox_val(seg, x, y, z, 0, 0)? as i32;
-                if CALLOSUM.contains(&label) {
-                    let l = p.mri_get_vox_val(&left, x, y, z, 0, 0)?;
-                    let r = p.mri_get_vox_val(&right, x, y, z, 0, 0)?;
-                    let side = usize::from(l < r);
-                    p.mri_set_vox_val(seg, x, y, z, 0, WHITE[side] as f32, 0)?;
-                }
-            }
+///
+/// FreeSurfer's distances to both sides go on over the whole volume; here they end once each voxel of
+/// the callosum is reached by one of them. (A distance depends on the smaller ones alone. The marches
+/// still start from all of a side's surface: their order among equal distances, which FreeSurfer's
+/// arithmetic keeps, depends on it.)
+pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> Result<(), Stop> {
+    let e = extents(seg);
+    let mut voxels: Vec<(usize, i32)> = Vec::new();
+    {
+        let labels = Reading::of(p, seg, 0)?;
+        let mut row = vec![0f32; e[0].max(0) as usize];
+        for k in 0..(e[1] * e[2]).max(0) as usize {
+            labels.read(k * row.len(), &mut row);
+            let found = row.iter().enumerate();
+            let found = found.filter(|(_, v)| **v > 250.0 && CALLOSUM.contains(&(**v as i32)));
+            voxels.extend(found.map(|(x, v)| (k * row.len() + x, *v as i32)));
         }
     }
+    let most = REACH / seg.geom.xsize;
+    let mut reach = FIRST_REACH.min(most);
+    let sides = loop {
+        let mut far = |p: &mut Process, label: i32| -> Result<Vec<f32>, Stop> {
+            // (the voxels outside the label)
+            let made = p.mri_extract_distance_map(seg, Dst::New, label, reach, 1, None)?;
+            let VolOut::New(made) = made else {
+                return Err(alone::no_volume(p, "the distance to a side"));
+            };
+            let v = made.voxels.as_deref().ok_or(CRASHED)?.as_chunks::<4>().0;
+            let of = |&(k, _): &(usize, i32)| f32::from_le_bytes(v[k]);
+            Ok(voxels.iter().map(of).collect())
+        };
+        let _ = threads;
+        let [right, left] = [far(p, WHITE[0])?, far(p, WHITE[1])?];
+        let pairs = || right.iter().zip(&left);
+        if reach >= most || pairs().all(|(r, l)| r.min(*l) < reach) {
+            break pairs().map(|(r, l)| usize::from(l < r)).collect::<Vec<_>>();
+        }
+        reach = (2.0 * reach).min(most);
+    };
+    for ((k, _), side) in voxels.into_iter().zip(sides) {
+        let k = k as i32;
+        let [x, y, z] = [k % e[0], k / e[0] % e[1], k / e[0] / e[1]];
+        p.mri_set_vox_val(seg, x, y, z, 0, WHITE[side] as f32, 0)?;
+    }
     Ok(())
+}
+
+/// The nearest structures' fill values at the voxels asked for (`MRIbuildVoronoiDiagram` on bytes): each
+/// layer of voxels around the structures takes the mean of its neighbours in the layers before, cut to a
+/// whole number. Only the voxels that a voxel asked for depends on are computed.
+fn spread(values: &mut [u8], control: &Bits, asked: &Bits, threads: usize) {
+    let e = control.size;
+    let mut reached = control.clone();
+    let mut layers: Vec<Bits> = Vec::new();
+    while !asked.is_within(&reached) {
+        let next = reached.near(1);
+        if next == reached {
+            break;
+        }
+        let mut layer = next.clone();
+        layer.leave_out(&reached);
+        layers.push(layer);
+        reached = next;
+    }
+    // from the last layer back: the voxels asked for, and the neighbours of those in the next layer
+    let mut wanted: Option<Bits> = None;
+    for layer in layers.iter_mut().rev() {
+        let mut of_layer = asked.clone();
+        if let Some(next) = &wanted {
+            of_layer.join(&next.near(1));
+        }
+        layer.meet(&of_layer);
+        wanted = Some(layer.clone());
+    }
+    let mut marked = control.clone();
+    let [w, h] = [e[0] as usize, e[1] as usize];
+    for layer in &layers {
+        let places: Vec<usize> = layer.places().collect();
+        let mut made = vec![0u8; places.len()];
+        let from = &*values;
+        crate::voxels::in_pieces(threads, &mut made, |start, piece| {
+            for (v, &k) in piece.iter_mut().zip(&places[start..]) {
+                let [x, y, z] = [k % w, k / w % h, k / w / h].map(|n| n as i32);
+                let (mut sum, mut n) = (0u32, 0u32);
+                // (at the volume's sides its nearest voxels count again)
+                for dz in -1..=1 {
+                    for dy in -1..=1 {
+                        let (y, z) = ((y + dy).clamp(0, e[1] - 1), (z + dz).clamp(0, e[2] - 1));
+                        let bits = marked.three(x, y, z);
+                        let row = ((z * e[1] + y) * e[0]) as usize;
+                        for (k, x) in (x - 1..=x + 1).enumerate() {
+                            if bits >> k & 1 != 0 {
+                                sum += u32::from(from[row + x.clamp(0, e[0] - 1) as usize]);
+                                n += 1;
+                            }
+                        }
+                    }
+                }
+                *v = (sum as f32 / n.max(1) as f32) as u8;
+            }
+        });
+        places.iter().zip(made).for_each(|(&k, v)| values[k] = v);
+        marked.join(layer);
+    }
 }
 
 /// What a voxel's label says of it.
@@ -140,12 +226,14 @@ pub(super) fn fill(
     let whole = o.only == [false; 2];
     if whole {
         p.put_out(b"Building Voronoi diagram ...\n");
-        let mut control = crate::voxels::like(p, m, types::UCHAR, 1)?;
-        let marks = control.voxels.as_deref_mut().ok_or(CRASHED)?;
-        for (v, c) in marks.iter_mut().zip(&class) {
-            *v = u8::from(c & (Class::LEFT | Class::RIGHT) != 0);
-        }
-        p.mri_voronoi_diagram(&mut values, &mut control, Dst::Src, threads)?;
+        let control = Bits::of(e, &class, |c| c & (Class::LEFT | Class::RIGHT) != 0);
+        let voxels = m.voxels.as_deref().ok_or(CRASHED)?;
+        // the white matter outside the structures
+        let mut asked = Bits::of(e, voxels, |v| i32::from(v) >= ON && v != EDITED_ON);
+        asked.join(&Bits::of(e, &class, |c| c & Class::DARK != 0));
+        asked.leave_out(&control);
+        let to = values.voxels.as_deref_mut().ok_or(CRASHED)?;
+        spread(to, &control, &asked, threads);
         p.put_out(b"Using the Voronoi diagram for ");
     }
     p.put_out(b"separating WM into two hemispheres ...\n");
@@ -162,8 +250,8 @@ pub(super) fn fill(
     for k in 0..count {
         let v = i32::from(voxels[k]);
         let side = match v {
-            1 => continue,
-            255 => {
+            EDITED_OFF => continue,
+            _ if v == i32::from(EDITED_ON) => {
                 let k = k as i32;
                 let at = [k % e[0], k / e[0] % e[1], k / e[0] / e[1]];
                 let side = side_around(p, seg, at, reach)?;

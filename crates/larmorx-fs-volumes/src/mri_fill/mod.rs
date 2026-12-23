@@ -9,6 +9,7 @@
 
 mod alone;
 mod fills;
+mod moved;
 mod options;
 mod planes;
 mod sides;
@@ -16,6 +17,7 @@ mod sides;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_1294, FS_1299};
+use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, Mri, types};
 use larmorx_fs_core::process::codes;
@@ -25,8 +27,11 @@ use larmorx_fs_core::volume::talairach::TalPoint;
 use larmorx_fs_core::volume::{Dst, VolOut, cma};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::bits::Bits;
 use crate::input::Reader;
 use crate::text::doubles;
+use crate::voxels::Reading;
+use moved::Moved;
 use options::{Options, PlaneSeed, Seed};
 use planes::{Cut, Which, byte, nearest};
 
@@ -38,6 +43,9 @@ const CRASHED: Stop = Stop::Exit(139);
 const ON: i32 = 5;
 /// The labels of the fill, which a volume can hold already.
 const LABELS: [u8; 5] = [200, 210, 220, 230, 240];
+/// The Talairach volume: at least so bright is white matter, which gets this value.
+const THRESHOLD: f32 = 54.0;
+const WHITE: f32 = 110.0;
 /// The brainstem.
 const BRAINSTEM: i32 = 16;
 
@@ -105,6 +113,8 @@ fn inside(m: &Mri, at: [i32; 3]) -> bool {
 struct Space {
     volume: Mri,
     lta: Lta,
+    /// How to find its voxels one by one, while the volume does not hold them all.
+    moved: Option<Moved>,
 }
 
 struct Job {
@@ -147,13 +157,28 @@ impl Job {
             .collect();
         p.put_err(b"done.\nsearching for cutting planes...");
         self.make_space(p, &m)?;
-        self.fill_space(p, &mut m)?;
+        let quick = self.o.segmentation.is_some() && self.o.callosum == PlaneSeed::default();
+        if quick {
+            self.ready_space(p, &mut m)?;
+        } else {
+            self.fill_space(p, &mut m)?;
+        }
         let mut seg = match self.o.segmentation.clone() {
             Some(name) => Some(self.segmentation(p, name.as_deref().unwrap_or(b"(null)"))?),
             None => None,
         };
         let callosum = self.callosum(p, &mut m, seg.as_mut())?;
-        let plane = self.back(p, &callosum.volume, &m)?;
+        let mut plane = None;
+        let cuts = match quick {
+            true => self.cuts(p, &callosum.volume, &m, &saved)?,
+            false => {
+                let made = self.back(p, &callosum.volume, &m)?;
+                let v = made.voxels.as_deref().unwrap_or_default();
+                let cuts = saved.iter().map(|&(k, _)| v[k] != 0).collect();
+                plane = Some(made);
+                cuts
+            }
+        };
         let at = callosum.at.map(f64::from);
         let world = self.world_of(p, at)?;
         p.put_out(&doubles(
@@ -161,31 +186,27 @@ impl Job {
             &world,
         ));
         self.log(["CC:  ", "CC"], callosum.at, world);
-        let mut planes = vec![plane];
-        match seg.as_mut() {
-            Some(seg) => {
-                p.put_out(b"Erasing brainstem...");
-                let made = p.mri_set_label_values(&mut m, seg, Dst::Src, BRAINSTEM, 0.0)?;
-                if let VolOut::New(made) = made {
-                    m = made;
-                }
-                p.put_out(b"done.\n");
+        let mut saved: Vec<(usize, u8)> = saved
+            .into_iter()
+            .zip(cuts)
+            .filter_map(|(v, cut)| (!cut).then_some(v))
+            .collect();
+        if seg.is_some() {
+            p.put_out(b"Erasing brainstem...");
+        } else if let Some(callosum_plane) = plane {
+            let pons = self.pons(p, &m, &callosum_plane, world, callosum.at)?;
+            saved.retain(|&(k, _)| pons.voxels.as_deref().is_none_or(|v| v[k] == 0));
+            self.cut(&mut m, &[callosum_plane, pons]);
+        }
+        if let Some(seg) = &mut seg {
+            let made = p.mri_set_label_values(&mut m, seg, Dst::Src, BRAINSTEM, 0.0)?;
+            if let VolOut::New(made) = made {
+                m = made;
             }
-            None => {
-                let pons = self.pons(p, &m, &planes[0], world, callosum.at)?;
-                planes.push(pons);
-            }
+            p.put_out(b"done.\n");
         }
         self.o.log = None;
         self.o.places = None;
-        self.cut(&mut m, &planes, seg.is_some());
-        let mut saved = saved;
-        saved.retain(|&(k, _)| {
-            planes
-                .iter()
-                .all(|c| c.voxels.as_deref().is_none_or(|v| v[k] == 0))
-        });
-        drop(planes);
         if self.o.plane_value != 0 {
             p.put_err(b"writing out image with cutting planes to 'planes.mgz'.\n");
             let status = p.mri_write(&mut m, b"planes.mgz", -1)?;
@@ -252,7 +273,11 @@ impl Job {
                 lta
             }
         };
-        self.space = Some(Space { volume, lta });
+        self.space = Some(Space {
+            volume,
+            lta,
+            moved: None,
+        });
         Ok(())
     }
 
@@ -263,8 +288,42 @@ impl Job {
     /// §2.6: the volume in the Talairach space, 110 where it is white matter.
     fn fill_space(&mut self, p: &mut Process, m: &mut Mri) -> Result<(), Stop> {
         let s = self.space();
+        s.moved = None;
         p.mri_to_talairach_ex(m, Dst::Given(&mut s.volume), Some(&s.lta))?;
-        p.mri_binarize(&mut s.volume, Dst::Src, 54.0, 0.0, 110.0)?;
+        p.mri_binarize(&mut s.volume, Dst::Src, THRESHOLD, 0.0, WHITE)?;
+        Ok(())
+    }
+
+    /// The same for a segmentation's steps, which ask for few of its voxels: they are made then.
+    fn ready_space(&mut self, p: &mut Process, m: &mut Mri) -> Result<(), Stop> {
+        let s = self.space();
+        let to = p.mtal_voxel_from_voxel(m, Some(&s.lta))?;
+        s.moved = Moved::new(p, m, to.as_ref())?;
+        if s.moved.is_none() {
+            return self.fill_space(p, m);
+        }
+        tell_matrix(p, "voxel to talairach voxel transform\n", to.as_ref());
+        Ok(())
+    }
+
+    /// Makes voxels of the Talairach volume that it does not hold yet.
+    fn make(
+        &mut self,
+        p: &mut Process,
+        m: &Mri,
+        voxels: impl Iterator<Item = [i32; 3]>,
+    ) -> Result<(), Stop> {
+        let s = self.space();
+        let Some(moved) = &s.moved else {
+            return Ok(());
+        };
+        let [w, h, _] = extents(&s.volume);
+        let to = s.volume.voxels.as_deref_mut().ok_or(CRASHED)?;
+        for at in voxels {
+            let v = f32::from(moved.byte(p, m, at)?);
+            let k = ((at[2] * h + at[1]) * w + at[0]) as usize;
+            to[k] = if v < THRESHOLD { 0 } else { WHITE as u8 };
+        }
         Ok(())
     }
 
@@ -276,6 +335,32 @@ impl Job {
         p.mri_from_talairach_ex(&mut cut, Some(&mut plane), Some(&s.lta))?;
         p.mri_binarize(&mut plane, Dst::Src, 1.0, 0.0, 1.0)?;
         Ok(plane)
+    }
+
+    /// Which of some voxels of the input a volume of the Talairach space cuts.
+    fn cuts(
+        &mut self,
+        p: &mut Process,
+        cut: &Mri,
+        m: &Mri,
+        voxels: &[(usize, u8)],
+    ) -> Result<Vec<bool>, Stop> {
+        let to = p.mvoxel_from_tal_voxel(m, Some(&self.space().lta))?;
+        let Some(moved) = Moved::new(p, cut, to.as_ref())? else {
+            let plane = self.back(p, cut, m)?;
+            let at = |k: usize| plane.voxels.as_deref().is_some_and(|v| v[k] != 0);
+            return Ok(voxels.iter().map(|&(k, _)| at(k)).collect());
+        };
+        tell_matrix(p, "talairach voxel to voxel transform\n", to.as_ref());
+        let [w, h, _] = extents(m);
+        let at = |k: usize| {
+            let k = k as i32;
+            [k % w, k / w % h, k / w / h]
+        };
+        voxels
+            .iter()
+            .map(|&(k, _)| Ok(moved.byte(p, cut, at(k))? >= 1))
+            .collect()
     }
 
     /// A voxel of the Talairach volume in its coordinates.
@@ -315,7 +400,7 @@ impl Job {
         };
         if p.mri_label_in_volume(&seg, 253)? != 0 {
             p.put_out(b"removing CC from segmentation\n");
-            sides::give_callosum(p, &mut seg)?;
+            sides::give_callosum(p, &mut seg, self.threads)?;
         }
         Ok(seg)
     }
@@ -336,11 +421,8 @@ impl Job {
                 return Ok(cut);
             }
         }
-        let has_segmentation = seg.is_some();
-        if let Some(seg) = seg
-            && let Some(cut) = self.callosum_of(p, seg)?
-        {
-            return Ok(cut);
+        if let Some(seg) = seg {
+            return self.callosum_of(p, m, seg);
         }
         let volume = &mut self.space().volume;
         if let Some(world) = planes::callosum_seed(p, volume)?
@@ -348,7 +430,7 @@ impl Job {
         {
             return Ok(cut);
         }
-        match planes::find(p, volume, [0.0, 0.0, 27.0], which, has_segmentation, stats)? {
+        match planes::find(p, volume, [0.0, 0.0, 27.0], which, false, stats)? {
             Some(cut) => Ok(cut),
             None => Err(failed(
                 p,
@@ -422,53 +504,29 @@ impl Job {
     }
 
     /// §3.2.3: the plane where the segmentation's two white matters meet.
-    fn callosum_of(&mut self, p: &mut Process, seg: &mut Mri) -> Result<Option<Cut>, Stop> {
-        let s = self.space();
-        let mut moved = crate::voxels::like(p, &s.volume, seg.kind, 1)?;
-        p.mri_to_talairach_ex_interp(
-            seg,
-            Dst::Given(&mut moved),
-            Some(&s.lta),
-            sample_type::NEAREST,
-        )?;
-        let labels = moved;
-        let e = extents(&labels);
-        // (each voxel's label, and whether it lies between the two sides)
-        let label =
-            |p: &mut Process, at: [i32; 3]| p.mri_get_vox_val(&labels, at[0], at[1], at[2], 0, 0);
-        let mut between = vec![false; labels.vox_per_vol as usize];
-        let mut list = Vec::new();
-        let white = |v: f32| cma::is_wm(f64::from(v));
-        for z in 0..e[2] {
-            for y in 0..e[1] {
-                for x in 0..e[0] {
-                    let own = label(p, [x, y, z])?;
-                    if !white(own) {
-                        continue;
-                    }
-                    let left = label(p, [(x - 1).max(0), y, z])?;
-                    let right = label(p, [(x + 1).min(e[0] - 1), y, z])?;
-                    if white(left) && white(right) && (left != own || right != own) {
-                        between[((z * e[1] + y) * e[0] + x) as usize] = true;
-                        list.push([x, y, z]);
-                    }
-                }
-            }
-        }
-        let is_between = |[x, y, z]: [i32; 3]| {
-            inside(&labels, [x, y, z]) && between[((z * e[1] + y) * e[0] + x) as usize]
+    fn callosum_of(&mut self, p: &mut Process, m: &Mri, seg: &mut Mri) -> Result<Cut, Stop> {
+        let between = self.between(p, seg)?;
+        let e = between.size;
+        let place = |k: usize| {
+            let k = k as i32;
+            [k % e[0], k / e[0] % e[1], k / e[0] / e[1]]
         };
+        let mut list: Vec<[i32; 3]> = between.places().map(place).collect();
+        self.make(p, m, list.iter().copied())?;
+        let volume = &self.space().volume;
+        let on = |at: [i32; 3]| i32::from(byte(volume, at)) >= ON;
+        list.retain(|&at| on(at));
+        let mut bright = Bits::none(e);
+        list.iter().for_each(|&at| bright.set(at));
         list.sort_unstable();
-        let mut best: Option<([i32; 3], i32)> = None;
+        let mut best: Option<([i32; 3], u32)> = None;
         for at in list {
-            if i32::from(byte(&s.volume, at)) < ON {
-                continue;
-            }
+            // (at the volume's sides its nearest voxels count again)
             let window = (-5..=5).flat_map(|b| (-5..=5).map(move |c| [0, b, c]));
             let n = window
                 .map(|d| [0, 1, 2].map(|k| (at[k] + d[k]).clamp(0, e[k] - 1)))
-                .filter(|&q| i32::from(byte(&s.volume, q)) >= ON && is_between(q))
-                .count() as i32;
+                .filter(|&q| bright.has(q))
+                .count() as u32;
             if best.is_none_or(|(_, most)| n > most) {
                 best = Some((at, n));
             }
@@ -482,19 +540,69 @@ impl Job {
         let line =
             format!("segmentation indicates cc at ({x},  {y},  {z}) --> (%2.1f, %2.1f, %2.1f)\n");
         p.put_out(&doubles(&line, &world));
+        // (the plane through the seed is all that is looked at)
+        let slice = (0..e[2]).flat_map(|z| (0..e[1]).map(move |y| [x, y, z]));
+        self.make(p, m, slice)?;
         let stats = self.o.statistics;
         let volume = &mut self.space().volume;
-        let Some(mut cut) = planes::find(p, volume, world, Which::Callosum, true, stats)? else {
-            return Ok(None);
-        };
+        // (a plane through a given point is always there)
+        let cut = planes::find(p, volume, world, Which::Callosum, true, stats)?;
+        let mut cut = cut.ok_or(CRASHED)?;
         if let Some(v) = cut.volume.voxels.as_deref_mut() {
-            for (v, keep) in v.iter_mut().zip(&between) {
-                if !keep {
-                    *v = 0;
+            for z in 0..e[2] {
+                for y in 0..e[1] {
+                    if !between.has([x, y, z]) {
+                        v[((z * e[1] + y) * e[0] + x) as usize] = 0;
+                    }
                 }
             }
         }
-        Ok(Some(cut))
+        Ok(cut)
+    }
+
+    /// The Talairach volume's voxels of white matter between two of white matter, one of another
+    /// label, by the segmentation's nearest voxels.
+    fn between(&mut self, p: &mut Process, seg: &mut Mri) -> Result<Bits, Stop> {
+        let s = self.space();
+        let e = extents(&s.volume);
+        let to = p.mtal_voxel_from_voxel(seg, Some(&s.lta))?;
+        let moved = Moved::new(p, seg, to.as_ref())?;
+        let mut whole = None;
+        if moved.is_some() {
+            tell_matrix(p, "voxel to talairach voxel transform\n", to.as_ref());
+        } else {
+            let mut made = crate::voxels::like(p, &s.volume, seg.kind, 1)?;
+            p.mri_to_talairach_ex_interp(
+                seg,
+                Dst::Given(&mut made),
+                Some(&s.lta),
+                sample_type::NEAREST,
+            )?;
+            whole = Some(made);
+        }
+        let values = Reading::of(p, whole.as_ref().unwrap_or(seg), 0)?;
+        let mut out = Bits::none(e);
+        let mut row = vec![0f32; e[0].max(0) as usize];
+        let white = |v: f32| cma::is_wm(f64::from(v));
+        for z in 0..e[2] {
+            for y in 0..e[1] {
+                match &moved {
+                    Some(moved) => moved.nearest_row(p, seg, &values, [y, z], &mut row)?,
+                    None => values.read(((z * e[1] + y) * e[0]) as usize, &mut row),
+                }
+                let last = row.len().saturating_sub(1);
+                for (x, &own) in row.iter().enumerate() {
+                    if own == 0.0 || !white(own) {
+                        continue;
+                    }
+                    let (left, right) = (row[x.saturating_sub(1)], row[(x + 1).min(last)]);
+                    if (left != own || right != own) && white(left) && white(right) {
+                        out.set([x as i32, y, z]);
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// §3.3: the pons' plane.
@@ -548,10 +656,7 @@ impl Job {
     }
 
     /// §3.4: the planes taken out of the input.
-    fn cut(&self, m: &mut Mri, planes: &[Mri], segmented: bool) {
-        if segmented {
-            return;
-        }
+    fn cut(&self, m: &mut Mri, planes: &[Mri]) {
         let value = self.o.plane_value as u8;
         let count = m.vox_per_vol as usize;
         let Some(voxels) = m.voxels.as_deref_mut() else {
@@ -670,6 +775,12 @@ impl Job {
         }
         Ok(())
     }
+}
+
+/// A transform between voxels as the resamplings print it.
+fn tell_matrix(p: &mut Process, what: &str, m: Option<&Matrix>) {
+    p.put_err(what.as_bytes());
+    p.matrix_print(Some(true), m, 5);
 }
 
 /// The exit status after a write (FS-1299).

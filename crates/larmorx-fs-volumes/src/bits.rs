@@ -200,6 +200,20 @@ impl Bits {
         words.for_each(|(a, b)| *a |= b);
     }
 
+    /// The voxels of the other set taken out.
+    pub fn leave_out(&mut self, other: &Bits) {
+        let pairs = self.words.iter_mut().zip(&other.words);
+        pairs.for_each(|(a, b)| *a &= !b);
+    }
+
+    /// Whether every voxel is in the other set too.
+    pub fn is_within(&self, other: &Bits) -> bool {
+        self.words
+            .iter()
+            .zip(&other.words)
+            .all(|(a, b)| a & !b == 0)
+    }
+
     /// The voxels of both sets.
     pub fn meet(&mut self, other: &Bits) {
         let words = self.words.iter_mut().zip(&other.words);

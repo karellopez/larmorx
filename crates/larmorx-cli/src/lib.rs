@@ -588,7 +588,8 @@ pub fn main() -> ExitCode {
         args,
         &options,
         &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
+        // (not locked: a panic in one of a tool's threads must be able to say so)
+        &mut io::stderr(),
     ))
 }
 

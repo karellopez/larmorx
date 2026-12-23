@@ -236,7 +236,8 @@ fn main() -> ExitCode {
     // (on a terminal each line at once, as the C library)
     let terminal = io::IsTerminal::is_terminal(&io::stdout());
     ExitCode::from(larmorx_freesurfer_core::cstdout::by_lines(terminal, || {
-        run(args, &mut io::stdout().lock(), &mut io::stderr().lock())
+        // (not locked: a panic in one of a tool's threads must be able to say so)
+        run(args, &mut io::stdout().lock(), &mut io::stderr())
     }))
 }
 

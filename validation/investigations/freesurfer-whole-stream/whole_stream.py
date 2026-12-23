@@ -72,14 +72,14 @@ exec {official} "$@"
 """
 
 
-def wrapper(src: Path, build: str | None, defects: str, options: list[str]) -> tuple[str, str]:
+def wrapper(src: Path, build: str | None, mode: str, options: list[str]) -> tuple[str, str]:
     """The script that stands for ``bin/<name>``, and whose program it starts."""
     # by its bare name, as recon-all starts it: some programs print the name they were started by
     name, official = src.name, f"-a {src.name} {quoted(str(src))}"
     if build is None:
         text = WRAPPER.format(calls=CALLS, owner="freesurfer", name=name, command=official)
         return text, "freesurfer"
-    command = f"{quoted(build)} --upstream-defects {defects} freesurfer {name}"
+    command = f"{quoted(build)} {mode} freesurfer {name}"
     if options:
         text = WRAPPER_IN_PART.format(
             calls=CALLS, name=name, command=command, official=official, options=" | ".join(options)
@@ -142,13 +142,14 @@ def make_tree(args: argparse.Namespace) -> int:
         name, _, options = text.partition("=")
         in_part[name] = options.split(",")
     counts = {"larmorx": 0, "larmorx in part": 0, "freesurfer": 0, "links": 0}
+    mode = f"--upstream-defects {args.defects} --rounding {args.rounding}"
     for src in sorted(fs.joinpath("bin").iterdir()):
         dst = home / "bin" / src.name
         if src.name in LINKED or not is_program(src):
             dst.symlink_to(src)
             counts["links"] += 1
             continue
-        text, owner = wrapper(src, own.get(src.name), args.defects, in_part.get(src.name, []))
+        text, owner = wrapper(src, own.get(src.name), mode, in_part.get(src.name, []))
         dst.write_text(text)
         dst.chmod(0o755)
         counts[owner] += 1
@@ -161,6 +162,7 @@ def make_tree(args: argparse.Namespace) -> int:
             {
                 "official": str(fs),
                 "defects": args.defects,
+                "rounding": args.rounding,
                 "builds": builds,
                 "note": args.note,
                 "larmorx": sorted(n for n in own if n not in unknown),
@@ -224,7 +226,8 @@ def run_head(args: argparse.Namespace) -> int:
         f"T1w: {t1}",
         f"T1w sha256: {sha}",
         f"freesurfer: {(official_home() / 'build-stamp.txt').read_text().strip()}",
-        f"tree: {tree} (defects: {treeinfo['defects']}; {treeinfo['note']})",
+        f"tree: {tree} (defects: {treeinfo['defects']}; rounding: {treeinfo.get('rounding', 'auto')}; "
+        f"{treeinfo['note']})",
         *(f"larmorx build: {p} sha256 {h}" for p, h in treeinfo["builds"].items()),
         f"compared with: {rec.name}",
         f"threads: {threads} (-openmp, -itkthreads)",
@@ -657,6 +660,8 @@ def main() -> int:
         help="larmorx's program only when the first argument is one of these",
     )
     t.add_argument("--defects", choices=("fix", "reproduce"), required=True)
+    t.add_argument("--rounding", choices=("auto", "exact", "original"), default="auto",
+                   help="larmorx's --rounding of every program")  # fmt: skip
     t.add_argument("--note", default="", help="which commits the builds are")
     t.set_defaults(run=make_tree)  # fmt: skip
     r = sub.add_parser("run", help="one head's recon-all in a tree, recorded")

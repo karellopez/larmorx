@@ -12,7 +12,10 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CRATES = [*(ROOT / "crates-freesurfer").glob("*/src"), ROOT / "crates-nc/larmorx-nc-tkregister2/src"]
+CRATES = [
+    *(ROOT / "crates-freesurfer").glob("*/src"),
+    ROOT / "crates-nc/larmorx-nc-tkregister2/src",
+]
 
 #: What a site must not write, and what it writes instead.
 WRONG = {

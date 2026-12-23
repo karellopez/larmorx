@@ -46,7 +46,7 @@ or copied, and no diagnostic variable is set. The recorded subjects are only rea
 
 ## Results
 
-### `reproduce`: every file FreeSurfer's (2026-12-23)
+### `reproduce`: every file FreeSurfer's, on all six recorded heads (2026-12-23)
 
 The classic stream (`-no-v8`) at 4 threads, main at batch 170 (bc44e207c):
 
@@ -54,21 +54,28 @@ The classic stream (`-no-v8`) at 4 threads, main at batch 170 (bc44e207c):
 |---|---|---|---|---|---|---|
 | ds000005 sub-01 (an adult) | 192 of 192 | 352 | 215 | 133 | 3 | none |
 | ds000228 sub-pixar008 (a child of 3.5 years) | 192 of 192 | 352 | 215 | 133 | 3 | none |
+| ds002422 sub-02 (1.5 T) | 192 of 192 | 352 | 215 | 133 | 3 | none |
+| ds004173 sub-603309 (strong motion) | 192 of 192 | 352 | 215 | 133 | 3 | none |
+| ds005003 sub-RS001 (a glioma) | 192 of 192 | 352 | 215 | 133 | 3 | none |
+| ds005454 sub-16 (its atlas registration fails, in FreeSurfer and here alike) | 192 of 192 | 352 | 215 | 133 | 3 | none |
 
 The remaining file of each head, `defect2seg`'s `surface.defects.mgz`, has the same voxels; its table of colours changes from
-run to run in FreeSurfer too. The step-by-step tables: [ds000005](results/ds000005-reproduce.md), [ds000228](results/ds000228-reproduce.md).
+run to run in FreeSurfer too. The step-by-step tables: [ds000005](results/ds000005-reproduce.md), [ds000228](results/ds000228-reproduce.md),
+[ds002422](results/ds002422-reproduce.md), [ds004173](results/ds004173-reproduce.md), [ds005003](results/ds005003-reproduce.md),
+[ds005454](results/ds005454-reproduce.md).
 
 - **Whose programs.** Of the 62 programs the stream starts for its steps (the ones its scripts start included), 48 are larmorx's.
   FreeSurfer's own: the script `talairach_avi` and what it starts (Washington University's `analyzeto4dfp`, `gauss_4dfp`, `ifh2hdr`
   and `imgreg_4dfp`, of which larmorx has a clean room only; `mpr2mni305`, `compute_vox2vox`), the scripts `label-cortex`, `rca-surfreg`,
   `vertexvol`, `pctsurfcon`, `UpdateNeeded` and `fsr-getxopts`, and `mri_vol2surf`. On ds000005 the six placements of the
-  surfaces ran FreeSurfer's `mris_place_surface`; on ds000228 larmorx's (track D's build c63d0ee53).
-- **Messages.** Of the 195 programs that ended under `fs_time`, 192 printed FreeSurfer's lines; the other three
+  surfaces ran FreeSurfer's `mris_place_surface`; on the other five heads larmorx's (track D's build c63d0ee53).
+- **Messages.** On each head, of the 195 programs that ended under `fs_time`, 192 printed FreeSurfer's lines; the other three
   (`mri_convert --conform`, `mri_nu_correct.mni`, `mri_watershed`) print a number FreeSurfer reads from memory it never set, which changes from
   run to run. In twelve of the 192 a line of standard error stands at another place among those of standard output.
 - **FreeSurfer's own runs** at 1 and at 4 threads hold the same files on both heads (`compare` of the two recordings): the
   classic stream does not depend on the thread count.
-- **Time**, a first estimate (other work ran on the machine both times; these runs at loads of 20 to 50 on 32 threads): ds000005 1.46 h against FreeSurfer's 2.83, ds000228 1.64 h against 2.52. In the tables five programs take longer
+- **Time**, a first estimate (other work ran on the machine both times; these runs at loads of 20 to 50 on 32 threads): ds000005 1.46 h against FreeSurfer's 2.83, ds000228 1.64 h against 2.52,
+  ds002422 1.03 against 3.51, ds004173 1.25 against 2.72, ds005003 1.19 against 3.04, ds005454 1.15 against 2.24. In the tables of the first two five programs take longer
   than the recording's (`mri_fill`, `seg2cc`, `mris_inflate`, `mris_sphere -q`, `mri_label2label`); run side by side with FreeSurfer's in turns none
   does (ds000005, load 32 to 39: `mri_fill` 58 against 66 s, `mri_cc` 29 against 31, `mris_inflate` 16 against 20 at 4 threads,
   `mri_label2label` 4.3 against 5.3; `mris_sphere -q` 39 against 55 at 4 threads on 2026-12-22, `validation/probes/fs-speed/time-sphere-inflate-r75.log`).

@@ -168,6 +168,17 @@ impl Golden {
     /// Runs `case` in `dir` (emptied, the inputs written again there) with
     /// `mode`: the exit status and the two streams (masked by [`mask`]).
     pub fn run_case(&self, dir: &Path, case: &Case, mode: UpstreamDefects) -> (u8, String) {
+        self.run_case_on(dir, case, mode, 1)
+    }
+
+    /// [`Golden::run_case`] on `threads` threads.
+    pub fn run_case_on(
+        &self,
+        dir: &Path,
+        case: &Case,
+        mode: UpstreamDefects,
+        threads: usize,
+    ) -> (u8, String) {
         // (what an earlier case wrote is not there, as in the official program's folders)
         for e in std::fs::read_dir(dir).expect("a folder").flatten() {
             let p = e.path();
@@ -193,7 +204,7 @@ impl Golden {
             }
         }
         let settings = Settings {
-            threads: 1,
+            threads,
             mode,
             env,
             dir: Some(dir.to_path_buf()),
@@ -211,9 +222,20 @@ impl Golden {
     /// The digest of `cases` run in `dir` with `mode`: each case's status, masked streams (without
     /// their last new lines, as the probe takes the official's) and outputs' digests.
     pub fn cases_digest(&self, dir: &Path, cases: &[Case], mode: UpstreamDefects) -> String {
+        self.cases_digest_on(dir, cases, mode, 1)
+    }
+
+    /// [`Golden::cases_digest`] on `threads` threads.
+    pub fn cases_digest_on(
+        &self,
+        dir: &Path,
+        cases: &[Case],
+        mode: UpstreamDefects,
+        threads: usize,
+    ) -> String {
         let mut h = Sha256::new();
         for (k, case) in cases.iter().enumerate() {
-            let (status, text) = self.run_case(dir, case, mode);
+            let (status, text) = self.run_case_on(dir, case, mode, threads);
             h.update(format!(
                 "case {k} {status}\n{}\n",
                 text.trim_end_matches('\n')
@@ -232,6 +254,17 @@ impl Golden {
     pub fn reproduce_digest(&self) -> String {
         let dir = tempfile::tempdir().expect("a folder");
         self.cases_digest(dir.path(), &(self.cases)(), UpstreamDefects::Reproduce)
+    }
+
+    /// `reproduce`'s value on `threads` threads: the same.
+    pub fn reproduce_digest_on(&self, threads: usize) -> String {
+        let dir = tempfile::tempdir().expect("a folder");
+        self.cases_digest_on(
+            dir.path(),
+            &(self.cases)(),
+            UpstreamDefects::Reproduce,
+            threads,
+        )
     }
 
     /// The default's value, the `fix_cases` after the cases.

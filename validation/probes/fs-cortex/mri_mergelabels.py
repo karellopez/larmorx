@@ -30,6 +30,7 @@ SPEC = Spec(
     time_runs=["ds000005-sub-01-classic", "ds000228-sub-pixar008-v8"],
     extra=[
         ("folder-stack", ["-i", "stack.label", "-i", "a.label", "-o", "./out.label"]),
+        ("backslashes", ["-i", "slash.label", "-i", "a.label", "-o", "/dev/stdout"]),
         ("missing-folder", ["-i", "a.label", "-i", "b.label", "-o", "a.label/x/y"]),
     ],
     script=True,

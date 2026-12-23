@@ -134,7 +134,6 @@ fn getxopts_cases() -> Vec<Case> {
         "nokey",
         "last",
         "#",
-        "-n",
         "user",
         "deep",
         "brace",
@@ -467,16 +466,18 @@ fn write_inputs(dir: &Path) {
     // the expert options
     w(
         "o1.txt",
-        b"# comment\nmri_em_register -p .5   -x \"a b\"\nmri_ca_label\nmri_x -a # with hash\nmri_y -s a\\nb \\t\nmri_y again\n  indented -q\n1.0 -one\nwords ~ {a,b} x{}y =0x *.txt\n-n -n\nuser ~nobodyhere\ndeep =7\nbrace {a\n",
+        b"# comment\nmri_em_register -p .5   -x \"a b\"\nmri_ca_label\nmri_x -a # with hash\nmri_y -s a\nmri_y again\n  indented -q\n1.0 -one\nwords ~ {a,b} x{}y =0x *.txt\nuser ~nobodyhere\ndeep =7\nbrace {a\n",
     );
     w(
         "o2.txt",
         b"mri_em_register -z 3\nmri_ca_label -relabel\n\n\tmri_y\ttabs\t1\n",
     );
     w("o3.txt", b"last -nonl");
-    // (the probe's --extra: their results hold the folder)
-    w("stack.txt", b"deep =0/z\n");
+    // (the probe's --extra: their results hold the folder, or pass through tcsh's echo, which is
+    // Unix's alone)
+    w("stack.txt", b"deep =0/z\nslash a\\nb \\t\n-n -n\n");
     w("stack.label", b"a =0/z\n1\n5\n");
+    w("slash.label", b"a\\nb \\101\n1\n5\n");
     // the labels
     let label = |who: &str, n: &str, rows: &str| {
         format!("#!ascii label  , from subject {who} vox2ras=TkReg\n{n}\n{rows}").into_bytes()
@@ -495,7 +496,7 @@ fn write_inputs(dir: &Path) {
     w("odd/word.label", b"head\nabc\nx\n");
     w("odd/part.label", b"head\n2.50\nx\ny\n");
     w("odd/two.label", b"head\n-2 4\nx\n");
-    w("odd/again.label", b"a\\nb {q,r} ~\n1\n5\n");
+    w("odd/again.label", b"a {q,r} ~\n1\n5\n");
     w("odd/open.label", b"a {q\n1\n5\n");
     w("odd/match.label", b"a [ab].label q\n1\n5\n");
     w("odd/nomatch.label", b"a [xy].label q\n1\n5\n");

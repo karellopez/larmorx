@@ -18,14 +18,14 @@ const SCRIPTS: [(&str, &Golden, &str, &str); 5] = [
     (
         "fsr-getxopts",
         &FSR_GETXOPTS,
-        "f0a39be695cc3c010cdcf2cb4e186c4478c00bb06b3159c8f2697beeb2871a32",
-        "c6c00cc81d1db16dd390842c6cf1007d7e38b2b23a9cea9618eeed38ea196324",
+        "dca5b5cddb2daa5f9abe87688e9ed6262466c87fecd2bc717cf47ed90d6edf37",
+        "e395b9b559c0ac2d4a35b15a006d885b68f202a25b397fab25e60302bd67accd",
     ),
     (
         "mri_mergelabels",
         &MRI_MERGELABELS,
-        "6ce999a29ceea20f5113f79dd50678b2bd62fcd1a1d3b2f3be64341197e9d0f1",
-        "661a2e1f42f68339794d8480e3e3bcb899502af2a334914fc63e74a8660c7c1b",
+        "526676c7dca982764307eb83b122df6cc02084204e04ae8f9de3f76c98860ff6",
+        "ab0c5514785815412f544ab983571540a161add3f9f6af7449eb4cf4ba37387a",
     ),
     (
         "vertexvol",

@@ -22,6 +22,11 @@ fn reproduce_gives_the_official_outputs() {
 }
 
 #[test]
+fn four_threads_give_the_same() {
+    assert_eq!(GOLDEN.reproduce_digest_on(4), OFFICIAL_SHA256);
+}
+
+#[test]
 fn fix_gives_the_recorded_outputs() {
     assert_eq!(GOLDEN.fix_digest(), FIX_SHA256);
 }

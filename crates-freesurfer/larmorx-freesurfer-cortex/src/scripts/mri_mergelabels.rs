@@ -282,17 +282,20 @@ fn as_freesurfer(sh: &mut Sh, inputs: &[String], output: &str) -> Flow {
     head.extend_from_slice(sum.map_or_else(String::new, |n| n.text()).as_bytes());
     head.push(b'\n');
     write_all(sh, output, &head)?;
-    let mut size = head;
+    let mut whole = true;
     for name in inputs {
         let l = split(&read(sh, name, "tail"));
-        if joined(&size) && !l.rest.is_empty() {
+        if !whole && !l.rest.is_empty() {
             sh.notice(
                 &FS_1973,
                 format!("{NAME}: '{name}' starts at the end of the last label's last line, as in FreeSurfer"),
             );
         }
-        size.extend_from_slice(&l.rest);
-        write_all(sh, output, &size)?;
+        whole = !joined(&l.rest) || (whole && l.rest.is_empty());
+        let mut to = std::fs::File::options();
+        if let Ok(mut f) = to.append(true).open(sh.path(output)) {
+            let _ = f.write_all(&l.rest);
+        }
     }
     Ok(())
 }

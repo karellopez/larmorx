@@ -27,7 +27,6 @@ FILES = [
     "surf/{h}.thickness",
     "label/{h}.cortex.label",
     "label/{h}.aparc.annot",
-    "stats/{h}.aparc.stats",
 ]
 CWD = "subj/scripts"
 #: Lines of a statistics table that differ in every run, beside :data:`harness.VOLATILE`'s.
@@ -56,6 +55,8 @@ def calls(record: Path, n: int) -> list[Call]:
         args, hemi = list(step["argv"][1:]), hemisphere(step["argv"])
         args[args.index("--s") + 1] = "subj"
         names = [x.format(h=hemi) for x in FILES if x.format(h=hemi) in before]
+        # (any file of the statistics' folder: the script writes there)
+        names.append(next(x for x in sorted(before) if x.startswith("stats/")))
         # (the script's log holds the date, the folder, its process number)
         made = {k: v for k, v in step["outputs"].items() if ".log" not in k}
         out.append(Call(f"{hemi} call", args, {f"subj/{x}": before[x] for x in names},

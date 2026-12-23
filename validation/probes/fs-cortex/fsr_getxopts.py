@@ -30,6 +30,8 @@ SPEC = Spec(
     time_runs=["ds000005-sub-01-classic", "ds000228-sub-pixar008-v8"],
     extra=[
         ("folder-stack", ["deep", "stack.txt"]),
+        ("backslashes", ["slash", "stack.txt"]),
+        ("no-new-line", ["-n", "stack.txt"]),
     ],
     script=True,
 )  # fmt: skip

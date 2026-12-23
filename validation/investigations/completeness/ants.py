@@ -369,7 +369,8 @@ def command(program: str, dim: int, a: str, b: str, mask: str, ext: str) -> list
         "DenoiseImage": ["-d", d, "-i", a, "-o", out, "-r", "1"],
         "Atropos": [
             *("-d", d, "-a", a, "-x", mask),
-            *("-i", "KMeans[2]", "-c", "[1,0]", "-o", out),
+            # (without -r 0 Atropos seeds its random numbers from the clock)
+            *("-i", "KMeans[2]", "-c", "[1,0]", "-r", "0", "-o", out),
         ],
         "antsAI": [
             *("-d", d, "-m", f"Mattes[{a},{b},16]", "-t", "Rigid[0.1]", "-s", "[180,0.1]"),
@@ -411,14 +412,24 @@ class Runner:
     """Runs a command line with the oracle and with larmorx, in folders of its own."""
 
     def __init__(self, oracle: Path, larmorx: Path, scratch: Path) -> None:
-        self.oracle, self.larmorx, self.scratch, self.n = oracle, larmorx, scratch, 0
+        self.oracle, self.larmorx, self.scratch = oracle, larmorx, scratch
+        self.crmath = workspace() / "oracles/core-math-preload/libcrmath.so"
 
-    def pair(self, job: int, program: str, args: list[str]) -> tuple[Run, Run]:
+    def pair(self, job: int, program: str, args: list[str]) -> tuple[Run, str, str]:
+        """The original's run, and the state and detail of the comparison. Where only the last
+        bit of glibc's functions differs, the original runs again with correctly rounded ones
+        (``scripts/build_crmath_preload.sh``)."""
         out = self.scratch / f"job{job}" / "out"
-        a = run([str(self.oracle / program), *args], out, THREADS)
+        original = [str(self.oracle / program), *args]
+        a = run(original, out, THREADS)
         env = {**THREADS, "LARMORX_UPSTREAM_DEFECTS": "reproduce"}
         b = run([str(self.larmorx), "ants", program, *args], out, env)
-        return a, b
+        s, detail = state(a, b)
+        if s == "differs" and a.wrote and self.crmath.is_file():
+            rounded = run(original, out, {**THREADS, "LD_PRELOAD": str(self.crmath)})
+            if rounded.files == b.files:
+                s, detail = "same", "with correctly rounded maths preloaded into the original"
+        return a, s, detail
 
 
 def image_kind_rows(r: Runner, images: Path, pool: ThreadPoolExecutor) -> list[Row]:
@@ -444,8 +455,7 @@ def image_kind_rows(r: Runner, images: Path, pool: ThreadPoolExecutor) -> list[R
                     jobs.append((program, f"-e {e} ({name}), -d {dim}", [*args, "-e", str(e)]))
     results = pool.map(lambda j: r.pair(j[0], j[1][0], j[1][2]), enumerate(jobs))
     rows = []
-    for (program, item, _), (a, b) in zip(jobs, results, strict=True):
-        s, detail = state(a, b)
+    for (program, item, _), (a, s, detail) in zip(jobs, results, strict=True):
         rows.append(
             Row(program, "dimensions and image kinds", item, _did(a), s, detail),
         )
@@ -492,13 +502,14 @@ def format_rows(
                     )
                 )
     results = list(pool.map(lambda j: r.pair(1000 + j[0], j[1][0], j[1][4]), enumerate(jobs)))
-    for (program, item, _ext, _dim, _), (a, b) in zip(jobs, results, strict=True):
-        s, detail = state(a, b)
+    for (program, item, _ext, _dim, _), (a, s, detail) in zip(jobs, results, strict=True):
         rows.append(Row(program, "formats written", item, _did(a), s, detail))
     # The files the original wrote, read back by every program.
     made: list[tuple[str, str, int, Path]] = []
     folder = images / "formats"
-    for k, ((program, _item, ext, dim, args), (a, _)) in enumerate(zip(jobs, results, strict=True)):
+    for k, ((program, _item, ext, dim, args), (a, *_)) in enumerate(
+        zip(jobs, results, strict=True)
+    ):
         io = _item.split()[0]
         if not a.wrote:
             continue
@@ -522,8 +533,7 @@ def format_rows(
             args = command(program, dim, str(path), str(path), mask, ".nii.gz")
             jobs2.append((program, f"{io} `{ext}`, {dim}D", args))
     results = list(pool.map(lambda j: r.pair(5000 + j[0], j[1][0], j[1][2]), enumerate(jobs2)))
-    for (program, item, _), (a, b) in zip(jobs2, results, strict=True):
-        s, detail = state(a, b)
+    for (program, item, _), (a, s, detail) in zip(jobs2, results, strict=True):
         rows.append(Row(program, "formats read", item, _did(a), s, detail))
     return rows
 

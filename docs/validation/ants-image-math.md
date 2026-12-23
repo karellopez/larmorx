@@ -1,54 +1,125 @@
 # Parity: ImageMath
 
-**All cases agree.** 334 cases on the `standard` tier: 310 pass, 24 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 647 cases on the `standard` tier: 582 pass, 65 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** `larmorx ants ImageMath` / `lx.ants.image_math` and the typed `lx.ants` wrappers (crates larmorx-ants, larmorx-image)
 - **Reference:** ImageMath from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`
-- **Test data:** larmorx-testdata `b0999a9e0c31`, tier `standard`
-- **Generated:** 2026-10-24 on Linux x86_64, with `python -m larmorx_validation parity ants-image-math --tier standard`
+- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity ants-image-math --tier standard`
+- **Original programs:** 647 runs: 601 from the oracle cache, 46 run (1 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Bit-identical: 303 of 308 passing cases** produce exactly the values ANTs writes; 308 of 308 also write exactly its header bytes.
-Not bit-identical (each within its declared tolerance; the cause is in the case's reason): `arithmetic/^-image`, `arithmetic/^-scalar-2`, `arithmetic/^-scalar-0.37`, `grayscale-morphology/GD-signed-zeros`, `grayscale-morphology/GC-signed-zeros`.
+**Bit-identical: 544 of 550 passing cases** produce exactly the values ANTs writes; 550 of 550 also write exactly its header bytes.
+Not bit-identical (each within its declared tolerance; the cause is in the case's reason): `arithmetic/^-image`, `arithmetic/^-scalar-2`, `arithmetic/^-scalar-0.37`, `grayscale-morphology/GD-signed-zeros`, `grayscale-morphology/GC-signed-zeros`, `dimensions/^-4d`.
 Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduces the rest: exit code, header, type, shape, affine): `fill-holes/hole-first-slice-0.5`.
 - **D13 fix pass** (larmorx's default, `upstream_defects="fix"`; the comparison above runs `reproduce`): the corrections met
+  - ANTS-04: 12 case(s) named it, 0 with changed values (largest difference 0), 12 with other changes (exit N -> N): `neighborhood-stats/unknown`, `correlation-update/one-image`, `majority-voting/one-image`, `extract-slice/beyond`, `extract-slice/negative`, `stack/other-grid`, `stack/other-direction`, `translate/one-number` …
   - ANTS-05: 4 case(s) named it, 0 with changed values (largest difference 0), 4 with other changes (exit N -> N; outputs not written): `arithmetic/operand-no-operand`, `arithmetic/operand-exponent-only`, `arithmetic/operand-lone-minus`, `arithmetic/operand-huge`
   - ANTS-06: 4 case(s) named it, 4 with changed values (largest difference 1.84e+19): `extract-contours/negative-values`, `extract-contours/int32-large`, `extract-contours/float-labels-known`, `extract-contours/float-labels-faces-known`
-  - ANTS-08: 3 case(s) named it, 3 with changed values (largest difference 3.49e+11): `arithmetic//-image`, `arithmetic//-scalar--2`, `arithmetic/real-divide-T1w`
-  - ANTS-09: 5 case(s) named it, 5 with changed values (largest difference 1.51e+07): `arithmetic/total-scalar`, `arithmetic/total-image`, `arithmetic/mean-scalar`, `arithmetic/mean-image`, `arithmetic/real-total-boldref`
-  - ANTS-10: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `arithmetic/vtotal`
+  - ANTS-07: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `series-mask/other-size`
+  - ANTS-08: 5 case(s) named it, 5 with changed values (largest difference 3.49e+11): `arithmetic//-image`, `arithmetic//-scalar--2`, `arithmetic/real-divide-T1w`, `dimensions//-2d`, `dimensions//-4d`
+  - ANTS-09: 9 case(s) named it, 9 with changed values (largest difference 1.51e+07): `arithmetic/total-scalar`, `arithmetic/total-image`, `arithmetic/mean-scalar`, `arithmetic/mean-image`, `arithmetic/real-total-boldref`, `dimensions/total-2d`, `dimensions/total-4d`, `dimensions/mean-2d` …
+  - ANTS-10: 3 case(s) named it, 0 with changed values (largest difference 0), 3 with other changes (exit N -> N; outputs not written): `arithmetic/vtotal`, `dimensions/vtotal-2d`, `dimensions/vtotal-4d`
   - ANTS-12: 1 case(s) named it, 1 with changed values (largest difference 11.1): `truncate/first-voxel-max`
-  - ANTS-14: 1 case(s) named it, 1 with changed values (largest difference inf): `G/huge-variance`
+  - ANTS-14: 2 case(s) named it, 2 with changed values (largest difference inf): `G/huge-variance`, `corrupt/large-variance`
   - ANTS-15: 3 case(s) named it, 0 with changed values (largest difference 0), 3 with other changes (exit N -> N; outputs not written): `G/no-sigma`, `G/wrong-length`, `G/trailing-x`
   - ANTS-16: 12 case(s) named it, 11 with changed values (largest difference 2.1e+04), 1 with other changes (exit N -> N; outputs written): `laplacian/phantom`, `laplacian/flag-ignored`, `laplacian/negative-sigma`, `laplacian/leading-point`, `laplacian/tiny`, `laplacian/constant`, `laplacian/outliers`, `laplacian/negative-pixdim` …
+  - ANTS-164: 10 case(s) named it, 0 with changed values (largest difference 0), 10 with other changes (exit N -> N; stdout): `min-max-mean/head`, `min-max-mean/2d`, `min-max-mean/4d`, `min-max-mean/zeros`, `where/value`, `where/mask-tolerance`, `where/2d`, `where/4d` …
+  - ANTS-165: 2 case(s) named it, 0 with changed values (largest difference 0), 2 with other changes (exit N -> N): `set-or-get-pixel/outside`, `set-or-get-pixel/negative`
+  - ANTS-167: 11 case(s) named it, 11 with changed values (largest difference 0.682): `p-value/dof-1`, `p-value/dof-2`, `p-value/dof-7`, `p-value/dof-19`, `p-value/dof-20`, `p-value/dof-21`, `p-value/dof-120`, `p-value/dof-100000` …
+  - ANTS-168: 1 case(s) named it, 0 with changed values (largest difference 0): `majority-voting/fraction-nii`
+  - ANTS-169: 2 case(s) named it, 0 with changed values (largest difference 0), 2 with other changes (exit N -> N; outputs written): `average-labels/three`, `average-labels/2d`
   - ANTS-17: 8 case(s) named it, 8 with changed values (largest difference 2): `binary-morphology/ME-labels`, `binary-morphology/ME-value-2`, `binary-morphology/ME-fractional`, `binary-morphology/ME-dim2`, `binary-morphology/ME-labels-known`, `binary-morphology/ME-value-0.3-known`, `binary-morphology/MO-value-0`, `binary-morphology/MO-value-0-known`
+  - ANTS-171: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `p-value/dof-0`
+  - ANTS-172: 6 case(s) named it, 0 with changed values (largest difference 0), 6 with other changes (stdout; text of o.txt): `pearson/pair`, `pearson/masked`, `pearson/constant`, `pearson/larger-second`, `pearson/probability-maps`, `count-voxel-difference/mask`
+  - ANTS-173: 2 case(s) named it, 0 with changed values (largest difference 0), 2 with other changes (exit N -> N; outputs not written): `window/empty-window`, `window/reversed`
+  - ANTS-174: 4 case(s) named it, 0 with changed values (largest difference 0), 4 with other changes (header qoffset_x, qoffset_y, qoffset_z, srow_x, srow_y, srow_z; header qoffset_z, srow_z; header quatern_d, qoffset_y, srow_x, srow_y): `simplified-header/oblique`, `simplified-header/45-degrees`, `simplified-header/sagittal`, `simplified-header/4d`
+  - ANTS-175: 1 case(s) named it, 1 with changed values (largest difference 99.3): `shift-slices/negative`
+  - ANTS-176: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `mresample/number`
+  - ANTS-177: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs written): `image-to-file/no-mask`
+  - ANTS-178: 1 case(s) named it, 1 with changed values (largest difference 180): `tile/different-sizes`
+  - ANTS-179: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `project/unknown`
+  - ANTS-180: 6 case(s) named it, 6 with changed values (largest difference 30.2): `series-subtraction/mean`, `average-over-dimension/axis-0`, `average-over-dimension/axis-1`, `average-over-dimension/axis-2`, `average-over-dimension/axis-3`, `average-over-dimension/3d-input`
+  - ANTS-181: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `series-assemble/smaller-second`
+  - ANTS-182: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `pcasl/nothing`
+  - ANTS-183: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs not written): `series-subset/none`
+  - ANTS-184: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs written): `series-split/five`
+  - ANTS-185: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (header quatern_d, qoffset_y, srow_x, srow_y): `simplified-header/45-degrees`
+  - ANTS-186: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (exit N -> N; outputs written): `majority-voting/negative-label`
   - ANTS-19: 2 case(s) named it, 1 with changed values (largest difference 1): `fill-holes/param-0.99`, `fill-holes/hole-first-slice-0.5`
   - ANTS-20: 3 case(s) named it, 3 with changed values (largest difference 1): `largest-component/min-size-above-all`, `largest-component/empty`, `largest-component/min-size-negative`
   - ANTS-22: 5 case(s) named it, 5 with changed values (largest difference inf), 5 with other changes (header dim): `pad-image/pad-fraction`, `pad-image/depad-fraction`, `pad-image/pad-fraction-known`, `pad-image/depad-fraction-known`, `pad-image/depad-to-one`
   - ANTS-23: 6 case(s) named it, 6 with changed values (largest difference 1.84e+19): `extract-contours/fractional`, `extract-contours/negative-values`, `extract-contours/int32-large`, `extract-contours/dim2`, `extract-contours/float-labels-known`, `extract-contours/float-labels-faces-known`
   - ITK-02: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (header quatern_b, quatern_c, quatern_d, srow_x, srow_y, srow_z): `arithmetic/dim3-of-4d`
-- **Corrections against a result known independently** (D13 correction: the known result): 7 of 7 cases give exactly it: `binary-morphology/ME-labels-known` (the eroded foreground: 0 of 16000 values differ from it); `binary-morphology/ME-value-0.3-known` (the eroded foreground: 0 of 16000 values differ from it); `binary-morphology/MO-value-0-known` (the opening of the zeros: 0 of 32768 values differ from it); `pad-image/pad-fraction-known` (2 voxel(s) on each side: 0 of 50688 values differ from it; origin off by 9.7e-07 mm); `pad-image/depad-fraction-known` (-2 voxel(s) on each side: 0 of 24192 values differ from it; origin off by 8.3e-07 mm); `extract-contours/float-labels-known` (the contours of the values: 0 of 7680 values differ from it); `extract-contours/float-labels-faces-known` (the contours of the values: 0 of 7680 values differ from it)
+  - ITK-118: 13 case(s) named it, 0 with changed values (largest difference 0), 13 with other changes (header qoffset_x, qoffset_y, qoffset_z, srow_x, srow_y, srow_z; header qoffset_x, qoffset_y, srow_x, srow_y; header qoffset_y, srow_y; header qoffset_z, srow_z; header toffset): `project/sum-0`, `project/maximum-0`, `project/minimum-0`, `project/sum-1`, `project/maximum-1`, `project/minimum-1`, `project/sum-2`, `project/maximum-2` …
+  - ITK-119: 4 case(s) named it, 0 with changed values (largest difference 0), 4 with other changes (header quatern_b, quatern_c, quatern_d, srow_x, srow_y, srow_z; header quatern_d, srow_x, srow_y): `stack2/3d`, `stack2/different-sizes`, `stack2/4d`, `stack2/2d`
+- **Corrections against a result known independently** (D13 correction: the known result): 31 of 31 cases give exactly it: `binary-morphology/ME-labels-known` (the eroded foreground: 0 of 16000 values differ from it); `binary-morphology/ME-value-0.3-known` (the eroded foreground: 0 of 16000 values differ from it); `binary-morphology/MO-value-0-known` (the opening of the zeros: 0 of 32768 values differ from it); `pad-image/pad-fraction-known` (2 voxel(s) on each side: 0 of 50688 values differ from it; origin off by 9.7e-07 mm); `pad-image/depad-fraction-known` (-2 voxel(s) on each side: 0 of 24192 values differ from it; origin off by 8.3e-07 mm); `extract-contours/float-labels-known` (the contours of the values: 0 of 7680 values differ from it); `extract-contours/float-labels-faces-known` (the contours of the values: 0 of 7680 values differ from it); `p-value/dof-1` (SciPy's p-values, 1 degrees of freedom: at most 3.0e-08 of its largest value away); `p-value/dof-2` (SciPy's p-values, 2 degrees of freedom: at most 3.2e-08 of its largest value away); `p-value/dof-7` (SciPy's p-values, 7 degrees of freedom: at most 3.0e-08 of its largest value away); `p-value/dof-19` (SciPy's p-values, 19 degrees of freedom: at most 3.4e-08 of its largest value away); `p-value/dof-20` (SciPy's p-values, 20 degrees of freedom: at most 3.1e-08 of its largest value away); `p-value/dof-21` (SciPy's p-values, 21 degrees of freedom: at most 3.1e-08 of its largest value away); `p-value/dof-120` (SciPy's p-values, 120 degrees of freedom: at most 5.8e-08 of its largest value away); `p-value/dof-100000` (SciPy's p-values, 100000 degrees of freedom: at most 2.1e-06 of its largest value away); `average-labels/three` (the share with label 1: at most 2.0e-08 of its largest value away); `project/sum-0` (the origin is 9.1e-07 mm from the middle of the projected axis); `project/maximum-0` (the origin is 9.1e-07 mm from the middle of the projected axis); `project/minimum-0` (the origin is 9.1e-07 mm from the middle of the projected axis); `project/sum-1` (the origin is 1.4e-06 mm from the middle of the projected axis); `project/maximum-1` (the origin is 1.4e-06 mm from the middle of the projected axis); `project/minimum-1` (the origin is 1.4e-06 mm from the middle of the projected axis); `project/sum-2` (the origin is 4.8e-07 mm from the middle of the projected axis); `project/maximum-2` (the origin is 4.8e-07 mm from the middle of the projected axis); `project/minimum-2` (the origin is 4.8e-07 mm from the middle of the projected axis); `shift-slices/negative` (NumPy's roll: 0 of 22400 values differ from it); `series-split/five` (the even and the odd volumes, each with twice the repetition time); `average-over-dimension/axis-0` (NumPy's mean along axis 0: at most 1.8e-07 of its largest value away); `average-over-dimension/axis-1` (NumPy's mean along axis 1: at most 2.0e-07 of its largest value away); `average-over-dimension/axis-2` (NumPy's mean along axis 2: at most 1.6e-07 of its largest value away); `average-over-dimension/axis-3` (NumPy's mean along axis 3: at most 1.2e-07 of its largest value away)
 
 | Category | Cases | Pass | Both error | Expected divergence | Bit-identical | Most values differing |
 |---|---|---|---|---|---|---|
 | G | 15 | 15 | 0 | 0 | 15 | 0 |
 | arithmetic | 58 | 58 | 0 | 0 | 55 | 35 |
+| average-labels | 3 | 1 | 2 | 0 | 0 | – |
+| average-over-dimension | 8 | 5 | 3 | 0 | 5 | 0 |
 | binary-morphology | 41 | 40 | 1 | 0 | 40 | 0 |
+| byte | 8 | 8 | 0 | 0 | 8 | 0 |
+| center | 5 | 5 | 0 | 0 | 5 | 0 |
+| coordinates | 3 | 3 | 0 | 0 | 3 | 0 |
+| correlation-update | 8 | 7 | 1 | 0 | 7 | 0 |
+| corrupt | 6 | 6 | 0 | 0 | 6 | 0 |
+| count-voxel-difference | 5 | 4 | 1 | 0 | 0 | – |
 | danielsson | 13 | 13 | 0 | 0 | 13 | 0 |
-| dispatch | 10 | 2 | 8 | 0 | 1 | 0 |
+| dimensions | 36 | 36 | 0 | 0 | 35 | 14 |
+| dispatch | 11 | 2 | 9 | 0 | 1 | 0 |
 | extract-contours | 12 | 11 | 1 | 0 | 11 | 0 |
+| extract-slice | 9 | 6 | 3 | 0 | 6 | 0 |
 | fill-holes | 17 | 17 | 0 | 0 | 16 | 0 |
+| finite | 4 | 4 | 0 | 0 | 4 | 0 |
+| flatten | 6 | 6 | 0 | 0 | 6 | 0 |
 | grad | 9 | 8 | 1 | 0 | 8 | 0 |
 | grayscale-morphology | 30 | 30 | 0 | 0 | 28 | 832 |
+| histogram-match | 10 | 10 | 0 | 0 | 10 | 0 |
+| image-to-file | 5 | 4 | 1 | 0 | 0 | – |
 | laplacian | 20 | 18 | 2 | 0 | 18 | 0 |
 | largest-component | 16 | 15 | 1 | 0 | 15 | 0 |
+| majority-voting | 9 | 7 | 2 | 0 | 7 | 0 |
+| make-image | 4 | 3 | 1 | 0 | 3 | 0 |
 | maurer | 13 | 13 | 0 | 0 | 13 | 0 |
+| min-max-mean | 4 | 3 | 1 | 0 | 0 | – |
+| most-likely | 7 | 6 | 1 | 0 | 6 | 0 |
+| mresample | 5 | 5 | 0 | 0 | 5 | 0 |
+| neighborhood-stats | 25 | 23 | 2 | 0 | 23 | 0 |
 | normalize | 11 | 11 | 0 | 0 | 11 | 0 |
+| nvols | 1 | 1 | 0 | 0 | 0 | – |
+| p-value | 12 | 12 | 0 | 0 | 12 | 0 |
 | pad-image | 19 | 16 | 3 | 0 | 16 | 0 |
+| pcasl | 1 | 1 | 0 | 0 | 0 | – |
+| pearson | 9 | 9 | 0 | 0 | 0 | – |
+| project | 15 | 14 | 1 | 0 | 13 | 0 |
 | replace-voxel-value | 5 | 4 | 1 | 0 | 4 | 0 |
+| replicate | 6 | 3 | 3 | 0 | 3 | 0 |
 | rescale | 10 | 8 | 2 | 0 | 8 | 0 |
+| series-assemble | 5 | 3 | 2 | 0 | 3 | 0 |
+| series-disassemble | 2 | 2 | 0 | 0 | 2 | 0 |
+| series-mask | 4 | 3 | 1 | 0 | 3 | 0 |
+| series-split | 1 | 0 | 1 | 0 | 0 | – |
+| series-subset | 3 | 3 | 0 | 0 | 2 | 0 |
+| series-subtraction | 4 | 3 | 1 | 0 | 3 | 0 |
+| set-or-get-pixel | 9 | 6 | 3 | 0 | 5 | 0 |
+| set-time-spacing | 6 | 4 | 2 | 0 | 4 | 0 |
+| shift-slices | 6 | 6 | 0 | 0 | 6 | 0 |
+| sigmoid | 7 | 7 | 0 | 0 | 7 | 0 |
+| simplified-header | 6 | 6 | 0 | 0 | 6 | 0 |
+| stack | 6 | 4 | 2 | 0 | 4 | 0 |
+| stack2 | 5 | 4 | 1 | 0 | 4 | 0 |
 | threshold-at-mean | 6 | 5 | 1 | 0 | 5 | 0 |
+| tile | 5 | 3 | 2 | 0 | 3 | 0 |
+| translate | 8 | 6 | 2 | 0 | 6 | 0 |
+| tri-planar | 6 | 6 | 0 | 0 | 6 | 0 |
 | truncate | 21 | 20 | 1 | 0 | 20 | 0 |
 | unsharp | 8 | 6 | 2 | 0 | 6 | 0 |
+| vector-to-image | 3 | 3 | 0 | 0 | 3 | 0 |
+| where | 4 | 4 | 0 | 0 | 0 | – |
+| window | 8 | 7 | 1 | 0 | 7 | 0 |
 
 ## Thresholds
 
@@ -67,23 +138,68 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 |---|---|---|---|---|---|
 | G | 15 | 15 | 0 | 0 | 0 |
 | arithmetic | 58 | 58 | 0 | 0 | 0 |
+| average-labels | 3 | 1 | 2 | 0 | 0 |
+| average-over-dimension | 8 | 5 | 3 | 0 | 0 |
 | binary-morphology | 41 | 40 | 1 | 0 | 0 |
+| byte | 8 | 8 | 0 | 0 | 0 |
+| center | 5 | 5 | 0 | 0 | 0 |
+| coordinates | 3 | 3 | 0 | 0 | 0 |
+| correlation-update | 8 | 7 | 1 | 0 | 0 |
+| corrupt | 6 | 6 | 0 | 0 | 0 |
+| count-voxel-difference | 5 | 4 | 1 | 0 | 0 |
 | danielsson | 13 | 13 | 0 | 0 | 0 |
-| dispatch | 10 | 2 | 8 | 0 | 0 |
+| dimensions | 36 | 36 | 0 | 0 | 0 |
+| dispatch | 11 | 2 | 9 | 0 | 0 |
 | extract-contours | 12 | 11 | 1 | 0 | 0 |
+| extract-slice | 9 | 6 | 3 | 0 | 0 |
 | fill-holes | 17 | 17 | 0 | 0 | 0 |
+| finite | 4 | 4 | 0 | 0 | 0 |
+| flatten | 6 | 6 | 0 | 0 | 0 |
 | grad | 9 | 8 | 1 | 0 | 0 |
 | grayscale-morphology | 30 | 30 | 0 | 0 | 0 |
+| histogram-match | 10 | 10 | 0 | 0 | 0 |
+| image-to-file | 5 | 4 | 1 | 0 | 0 |
 | laplacian | 20 | 18 | 2 | 0 | 0 |
 | largest-component | 16 | 15 | 1 | 0 | 0 |
+| majority-voting | 9 | 7 | 2 | 0 | 0 |
+| make-image | 4 | 3 | 1 | 0 | 0 |
 | maurer | 13 | 13 | 0 | 0 | 0 |
+| min-max-mean | 4 | 3 | 1 | 0 | 0 |
+| most-likely | 7 | 6 | 1 | 0 | 0 |
+| mresample | 5 | 5 | 0 | 0 | 0 |
+| neighborhood-stats | 25 | 23 | 2 | 0 | 0 |
 | normalize | 11 | 11 | 0 | 0 | 0 |
+| nvols | 1 | 1 | 0 | 0 | 0 |
+| p-value | 12 | 12 | 0 | 0 | 0 |
 | pad-image | 19 | 16 | 3 | 0 | 0 |
+| pcasl | 1 | 1 | 0 | 0 | 0 |
+| pearson | 9 | 9 | 0 | 0 | 0 |
+| project | 15 | 14 | 1 | 0 | 0 |
 | replace-voxel-value | 5 | 4 | 1 | 0 | 0 |
+| replicate | 6 | 3 | 3 | 0 | 0 |
 | rescale | 10 | 8 | 2 | 0 | 0 |
+| series-assemble | 5 | 3 | 2 | 0 | 0 |
+| series-disassemble | 2 | 2 | 0 | 0 | 0 |
+| series-mask | 4 | 3 | 1 | 0 | 0 |
+| series-split | 1 | 0 | 1 | 0 | 0 |
+| series-subset | 3 | 3 | 0 | 0 | 0 |
+| series-subtraction | 4 | 3 | 1 | 0 | 0 |
+| set-or-get-pixel | 9 | 6 | 3 | 0 | 0 |
+| set-time-spacing | 6 | 4 | 2 | 0 | 0 |
+| shift-slices | 6 | 6 | 0 | 0 | 0 |
+| sigmoid | 7 | 7 | 0 | 0 | 0 |
+| simplified-header | 6 | 6 | 0 | 0 | 0 |
+| stack | 6 | 4 | 2 | 0 | 0 |
+| stack2 | 5 | 4 | 1 | 0 | 0 |
 | threshold-at-mean | 6 | 5 | 1 | 0 | 0 |
+| tile | 5 | 3 | 2 | 0 | 0 |
+| translate | 8 | 6 | 2 | 0 | 0 |
+| tri-planar | 6 | 6 | 0 | 0 | 0 |
 | truncate | 21 | 20 | 1 | 0 | 0 |
 | unsharp | 8 | 6 | 2 | 0 | 0 |
+| vector-to-image | 3 | 3 | 0 | 0 | 0 |
+| where | 4 | 4 | 0 | 0 | 0 |
+| window | 8 | 7 | 1 | 0 | 0 |
 
 ## Rejected by both
 
@@ -98,12 +214,12 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 | `dispatch/missing-input` | a missing input file: ANTs prints 'does not exist' and crashes; larmorx exits 1 | ANTs killed by signal 11: file <tmp>/none.nii.gz does not exist .; larmorx exit 1: larmorx: cannot read image '<tmp>/none.nii.gz' (ANTs crashes here: it uses t… |
 | `dispatch/missing-operand-image` | an operand that is neither a number nor a readable image (ANTs crashes) | ANTs killed by signal 11: file <tmp>/none.nii.gz does not exist .; larmorx exit 1: larmorx: '<tmp>/none.nii.gz' is neither a number nor a readable image (ANTs … |
 | `truncate/bins-not-a-number` | bins 'many': std::stoi throws (ANTs aborts) | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: TruncateImageIntensity: the number of bins 'many' is not a number (ANTs aborts: std::stoi throw… |
-| `rescale/reversed` | minimum above maximum: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: RescaleIntensityImageFilter(0x5a727b8c12f0): Minimum output value cannot be greater than Maximum output value.; larmorx exi… |
+| `rescale/reversed` | minimum above maximum: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: RescaleIntensityImageFilter(0x5e8044fbb2f0): Minimum output value cannot be greater than Maximum output value.; larmorx exi… |
 | `rescale/too-few-arguments` | no maximum: ANTs throws std::exception | ANTs killed by signal 6: what(): std::exception; larmorx exit 1: larmorx: RescaleImage needs an input image, a minimum and a maximum (ANTs aborts: it throws st… |
 | `laplacian/leading-point` | sigma '.5': std::stoi throws (ANTs aborts) | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: Laplacian: '.5' is not a number (ANTs aborts: std::stoi throws) |
-| `laplacian/thin` | an axis of 3 voxels: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x5d5f8e9fe440): The number of pixels along direction 2 is less than 4. This filter requires a… |
+| `laplacian/thin` | an axis of 3 voxels: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x6306aeca3440): The number of pixels along direction 2 is less than 4. This filter requires a… |
 | `grad/bad-flag` | a normalize flag that is not a number: std::stoi throws | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: Grad: 'yes' is not a number (ANTs aborts: std::stoi throws) |
-| `unsharp/negative-threshold` | a negative threshold: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: UnsharpMaskImageFilter(0x599ee1038280): Threshold must be non-negative!; larmorx exit 1: larmorx: UnsharpMask: Threshold mu… |
+| `unsharp/negative-threshold` | a negative threshold: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: UnsharpMaskImageFilter(0x5e9350f36280): Threshold must be non-negative!; larmorx exit 1: larmorx: UnsharpMask: Threshold mu… |
 | `unsharp/bad-amount` | an amount that is not a number: std::stof throws | ANTs killed by signal 6: what(): stof; larmorx exit 1: larmorx: UnsharpMask: 'abc' is not a number (ANTs aborts: std::stof throws) |
 | `binary-morphology/MD-radius-negative` | MD -1: a radius near 2^64; ANTs aborts (std::bad_alloc), larmorx refuses | ANTs killed by signal 6: what(): std::bad_alloc; larmorx exit 1: larmorx: MD: a radius of -1 is not supported (ANTs converts it to a radius near 2^64 and canno… |
 | `pad-image/depad-to-zero` | PadImage -14: an axis of 0 voxels; ANTs crashes (munmap_chunk), larmorx refuses | ANTs killed by signal 6: malloc_consolidate(): invalid chunk size; larmorx exit 1: larmorx: PadImage: padding by -14 gives an axis of 0 voxels (ANTs cannot all… |
@@ -111,24 +227,65 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 | `pad-image/no-pad` | no pad argument: ANTs reads argv[5] (null) and crashes | ANTs killed by signal 11: ; larmorx exit 1: larmorx: ImageMath PadImage needs at least 2 operand(s) (ANTs reads past the arguments here) |
 | `largest-component/min-size-not-a-number` | minimum size 'big': std::stoi throws (ANTs aborts) | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: GetLargestComponent: the minimum size 'big' is not a number (ANTs aborts: std::stoi throws) |
 | `extract-contours/flag-not-a-number` | a flag that is not a number: std::stoi throws (ANTs aborts) | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: ExtractContours: 'yes' is not a number (ANTs aborts: std::stoi throws) |
-| `threshold-at-mean/above-maximum` | fraction 100: the lower threshold exceeds the maximum; ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x59b2c29014e0): Lower threshold cannot be greater than upper threshold.; larmorx exit 1: larmor… |
+| `threshold-at-mean/above-maximum` | fraction 100: the lower threshold exceeds the maximum; ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x56722a34a4e0): Lower threshold cannot be greater than upper threshold.; larmorx exit 1: larmor… |
 | `replace-voxel-value/missing-value` | no replacement value: ANTs reads argv[7] (null) and crashes | ANTs killed by signal 11: ; larmorx exit 1: larmorx: ImageMath ReplaceVoxelValue needs at least 4 operand(s) (ANTs reads past the arguments here) |
+| `window/three-numbers` | three numbers: ANTs throws std::exception | ANTs killed by signal 6: what(): std::exception; larmorx exit 1: larmorx: WindowImage needs an input image and four numbers (ANTs aborts: it throws std::except… |
+| `neighborhood-stats/unknown` | statistic 9: 'Unrecognized option', exit 0 and nothing written | ANTs exit 0: Unrecognized option: 9; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath NeighborhoodStats failed and wrote noth… |
+| `neighborhood-stats/no-radius` | no radius: ANTs reads past the arguments | ANTs killed by signal 6: what(): basic_string: construction from null is not valid; larmorx exit 1: larmorx: ImageMath NeighborhoodStats needs at least 3 opera… |
+| `correlation-update/one-image` | one image: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath CorrelationUpdate failed and wrote nothing, and exits 0 as AN… |
+| `count-voxel-difference/no-mask` | no mask: ANTs uses a null image | ANTs killed by signal 11: ; larmorx exit 1: larmorx: CountVoxelDifference needs two images and a mask (ANTs crashes here: it uses the null image) |
+| `min-max-mean/zeros` | an image of zeros: ITK throws (a total mass of 0) | ANTs killed by signal 6: ITK ERROR: ImageMomentsCalculator(0x59479bf34c60): Compute(): Total Mass of the image was zero. Aborting here to prevent division by z… |
+| `set-or-get-pixel/outside` | a voxel outside the image: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-165 (ImageMath) reproduced: the voxel [300, 4, 5] is outside the image: nothing is done, as in ANT… |
+| `set-or-get-pixel/negative` | a negative index | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-165 (ImageMath) reproduced: the voxel [-1, 4, 5] is outside the image: nothing is done, as in ANTs… |
+| `set-or-get-pixel/4d` | it exists in 2D and 3D only | ANTs exit 1: Operation SetOrGetPixel not found or not supported for dimension 4; larmorx exit 1: Operation SetOrGetPixel not found or not supported for dimensi… |
+| `majority-voting/one-image` | one image: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath MajorityVoting failed and wrote nothing, and exits 0 as ANTs … |
+| `majority-voting/negative-label` | a negative label | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ANTS-186 (ImageMath) reproduced: a negative label: refused (ANTs' result depends on memory… |
+| `most-likely/no-image` | a threshold alone: ITK cannot write an empty image | ANTs killed by signal 6: Size: [0, 0, 0]; larmorx exit 1: larmorx: MostLikely needs a threshold and at least one image (ANTs aborts: ITK cannot write an empty … |
+| `average-labels/three` | label images: ANTs crashes at the first label | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ANTS-169 (ImageMath) reproduced: AverageLabels stops at the first label, as in ANTs [LARMO… |
+| `average-labels/2d` | 2D images | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ANTS-169 (ImageMath) reproduced: AverageLabels stops at the first label, as in ANTs [LARMO… |
+| `values/missing-input` | a missing image | ANTs killed by signal 6: ITK ERROR: RescaleIntensityImageFilter(0x590303ff0b20): Input Primary is required but not set.; larmorx exit 1: larmorx: cannot read i… |
+| `extract-slice/sagittal` | a sagittal volume: the slice's direction is singular, ITK throws | ANTs killed by signal 6: ITK ERROR: ExtractImageFilter(0x57dbc06cb8a0): Invalid submatrix extracted for collapsed direction.; larmorx exit 1: larmorx: ExtractS… |
+| `extract-slice/beyond` | a slice beyond the last: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath ExtractSlice failed and wrote nothing, and exits 0 as ANTs do… |
+| `extract-slice/negative` | slice -1 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath ExtractSlice failed and wrote nothing, and exits 0 as ANTs do… |
+| `set-time-spacing/zero` | a spacing of 0: ITK throws | ANTs killed by signal 6: Refusing to change spacing from [1.5, 1.2, 2, 2] to [1.5, 1.2, 2, 0]; larmorx exit 1: larmorx: SetTimeSpacing: Zero-valued spacing is … |
+| `set-time-spacing/negative` | a negative spacing: ITK throws | ANTs killed by signal 6: Refusing to change spacing from [1.5, 1.2, 2, 2] to [1.5, 1.2, 2, -2]; larmorx exit 1: larmorx: SetTimeSpacing: Negative spacing is no… |
+| `make-image/missing-size` | two sizes in 3D: the third is 0 | ANTs killed by signal 6: Size: [10, 11, 0]; larmorx exit 1: larmorx: MakeImage: sizes [10, 11, 0]: it needs 3 positive sizes (ANTs aborts: it cannot allocate o… |
+| `stack/other-grid` | another grid: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath stack failed and wrote nothing, and exits 0 as ANTs does [LAR… |
+| `stack/other-direction` | another direction: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath stack failed and wrote nothing, and exits 0 as ANTs does [LAR… |
+| `stack2/one-image` | one image: ANTs reads past its arguments | ANTs killed by signal 6: what(): basic_string: construction from null is not valid; larmorx exit 1: larmorx: ImageMath stack2 needs at least 2 operand(s) (ANTs… |
+| `tile/no-columns` | 0 columns | ANTs killed by signal 8: bigimage 5 size [32, 40]; larmorx exit 1: larmorx: TileImages: 0 columns (ANTs crashes: it needs at least 1) |
+| `tile/no-image` | no image | ANTs killed by signal 11: file ImageMath does not exist .; larmorx exit 1: larmorx: TileImages needs at least one image (ANTs crashes here: it uses the null im… |
+| `project/no-axis` | axis 3 of a 3D image: ITK throws | ANTs killed by signal 6: ITK ERROR: SumProjectionImageFilter(0x64050039f2c0): Invalid ProjectionDimension. ProjectionDimension is 3 but input ImageDimension is… |
+| `translate/two-numbers` | two numbers in 3D: ANTs reads past its arguments | ANTs killed by signal 11: ; larmorx exit 1: larmorx: ImageMath Translate needs at least 4 operand(s) (ANTs reads past the arguments here) |
+| `translate/one-number` | one number in 3D: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath Translate failed and wrote nothing, and exits 0 as ANTs does … |
+| `replicate/two-numbers` | no origin: ANTs reads past its arguments | ANTs killed by signal 11: ; larmorx exit 1: larmorx: ImageMath ReplicateImage needs at least 4 operand(s) (ANTs reads past the arguments here) |
+| `replicate/one-number` | one number: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath ReplicateImage failed and wrote nothing, and exits 0 as ANTs … |
+| `replicate/zero-spacing` | a spacing of 0: ITK throws | ANTs killed by signal 6: Refusing to change spacing from [1, 1, 1, 1] to [1.5, 1.2, 2, 0]; larmorx exit 1: larmorx: ReplicateImage: Zero-valued spacing is not … |
+| `image-to-file/no-mask` | without its optional mask ANTs crashes | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ANTS-177 (ImageMath) reproduced: ConvertImageToFile stops without a mask, as in ANTs [LARM… |
+| `series-mask/no-mask` | no mask: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath TimeSeriesMask failed and wrote nothing, and exits 0 as ANTs … |
+| `series-assemble/zero-spacing` | a TR of 0: ITK throws | ANTs killed by signal 6: Refusing to change spacing from [1, 1, 1, 1] to [1.5, 1.2, 2, 0]; larmorx exit 1: larmorx: TimeSeriesAssemble: Zero-valued spacing is … |
+| `series-assemble/no-volume` | no volume: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath TimeSeriesAssemble failed and wrote nothing, and exits 0 as A… |
+| `series-subtraction/one-volume` | one volume: no pair | ANTs killed by signal 6: Size: [8, 9, 7, 0]; larmorx exit 1: larmorx: TimeSeriesSimpleSubtraction: a series of one volume has no pair (ANTs aborts: ITK cannot … |
+| `series-split/five` | five volumes: ANTs aborts for every series | ANTs killed by signal 6: ITK ERROR: SplitAlternatingTimeSeriesImageFilter(0x5ffb5a31bcd0): Subclass should override this method!!! If old behavior is desired i… |
+| `average-over-dimension/no-axis` | no axis: nothing is written, exit 0 | ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath AverageOverDimension failed and wrote nothing, and exits 0 as… |
+| `average-over-dimension/axis-9` | axis 9: the filter throws | ANTs killed by signal 6: ITK ERROR: AverageOverDimensionImageFilter(0x62a91049a290): Averaging dimension is larger than input image dimension; larmorx exit 1: … |
+| `average-over-dimension/singular` | the mean of a sagittal series along z: a singular block | ANTs killed by signal 6: ITK ERROR: AverageOverDimensionImageFilter(0x57e4caffc290): Invalid submatrix extracted for collapsed direction.; larmorx exit 1: larm… |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.0.1 (f312142c42f4) |
-| larmorx-testdata | b0999a9e0c31 |
-| Python | 3.12.10 |
-| Platform | Linux x86_64 (Linux-6.8.0-124-generic-x86_64-with-glibc2.35) |
-| CPU | Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz, 12 logical CPUs |
+| larmorx | 0.1.0rc1 (2f0f6c60b81b) |
+| larmorx-testdata | 52e371aab0ac |
+| Python | 3.12.16 |
+| Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
+| CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
 | numpy | 2.3.5 |
 | nibabel | 5.4.2 |
 
 ## Notes
 
-Both programs get the same arguments and files; ANTs runs as its own binary and larmorx in-process through its Python console entry point, both with `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=4`, larmorx with ANTs' defects reproduced (`LARMORX_UPSTREAM_DEFECTS=reproduce`; its default corrects them, and the D13 fix pass reports what that changes). Outputs are read with nibabel (values as stored, before `scl_slope`) and the headers from their raw bytes. Inputs named `gen:<name>` are built by `larmorx_validation.parity.ants_inputs`. Real images come from `larmorx-testdata` (OpenNeuro ds000005, its fMRIPrep derivatives, TemplateFlow).
+Both programs get the same arguments and files; ANTs runs as its own binary and larmorx in-process through its Python console entry point, both with `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=4`, larmorx with ANTs' defects reproduced (`LARMORX_UPSTREAM_DEFECTS=reproduce`; its default corrects them, and the D13 fix pass reports what that changes). Outputs are read with nibabel (values as stored, before `scl_slope`) and the headers from their raw bytes. Inputs named `gen:<name>` are built by `larmorx_validation.parity.ants_inputs`. Real images come from `larmorx-testdata` (OpenNeuro ds000005, its fMRIPrep derivatives, TemplateFlow); the panel tier's from the data panel (`larmorx_testdata.panel()`) and the fMRIPrep 25.2.6 oracle runs.
 
 ## All cases
 
@@ -468,3 +625,316 @@ Both programs get the same arguments and files; ANTs runs as its own binary and 
 | `replace-voxel-value/empty-range` | pass | 9/9 | low above high: nothing changes (a new image without descrip) |
 | `replace-voxel-value/missing-value` | both-error | 1/1 | no replacement value: ANTs reads argv[7] (null) and crashes |
 | `replace-voxel-value/dim2` | pass | 9/9 | ImageMath 2 |
+| `byte/head` | pass | 9/9 | the head's range stretched to 0-255, truncated |
+| `byte/int16-scaled` | pass | 9/9 | a scaled int16 image |
+| `byte/outliers` | pass | 9/9 | negative values and values up to 1e6 |
+| `byte/constant` | pass | 9/9 | a constant image: every voxel 0 |
+| `byte/zeros` | pass | 9/9 | an image of zeros |
+| `byte/2d` | pass | 9/9 | a 2D image |
+| `byte/4d` | pass | 9/9 | a 4D series |
+| `byte/t1w` | pass | 9/9 | a raw T1w |
+| `window/head` | pass | 9/9 | 20-90 mapped to 0-1 |
+| `window/int32` | pass | 9/9 | large int32 values |
+| `window/empty-window` | pass | 9/9 | a window of one value: values equal to it are NaN (0 / 0) |
+| `window/2d` | pass | 9/9 | a 2D image |
+| `window/4d` | pass | 9/9 | a 4D series |
+| `window/reversed` | pass | 9/9 | a window minimum above its maximum |
+| `window/reversed-output` | pass | 9/9 | an output minimum above its maximum: the contrast turned round |
+| `window/three-numbers` | both-error | 1/1 | three numbers: ANTs throws std::exception |
+| `sigmoid/defaults` | pass | 9/9 | alpha 1, beta 0 |
+| `sigmoid/alpha-beta` | pass | 9/9 | alpha 12.5, beta 55 |
+| `sigmoid/negative-alpha` | pass | 9/9 | a negative alpha: a falling sigmoid |
+| `sigmoid/zero-alpha` | pass | 9/9 | alpha 0: 0, 1 and NaN where the value is beta |
+| `sigmoid/2d` | pass | 9/9 | a 2D image |
+| `sigmoid/4d` | pass | 9/9 | a 4D series |
+| `sigmoid/t1w` | pass | 9/9 | a preprocessed T1w |
+| `flatten/half` | pass | 9/9 | values above half the maximum |
+| `flatten/default` | pass | 9/9 | no fraction: 1, the image itself |
+| `flatten/outliers` | pass | 9/9 | outliers, a tenth of the maximum |
+| `flatten/negative-fraction` | pass | 9/9 | a negative fraction |
+| `flatten/2d` | pass | 9/9 | a 2D image |
+| `flatten/4d` | pass | 9/9 | a 4D series |
+| `finite/outliers` | pass | 9/9 | NaN and -inf (ITK's NIfTI reader makes them 0 first) |
+| `finite/replacement` | pass | 9/9 | a replacement value, which ANTs ignores |
+| `finite/2d` | pass | 9/9 | a 2D image |
+| `finite/4d` | pass | 9/9 | a 4D series |
+| `corrupt/defaults` | pass | 9/9 | noise 1, smoothing 1 (rand() is never seeded: the same noise in every run) |
+| `corrupt/noise-only` | pass | 9/9 | noise 25, no smoothing: the image read is written |
+| `corrupt/smoothing` | pass | 9/9 | noise 10, a variance of 2.5 voxels squared |
+| `corrupt/large-variance` | pass | 9/9 | a variance of 800 voxels squared: ITK's kernel is NaN (ANTS-14) |
+| `corrupt/2d` | pass | 9/9 | a 2D image |
+| `corrupt/4d` | pass | 9/9 | a 4D series, smoothed along time too |
+| `p-value/dof-1` | pass | 10/10 | t values from -45 to 45, 1 degrees of freedom |
+| `p-value/dof-2` | pass | 10/10 | t values from -45 to 45, 2 degrees of freedom |
+| `p-value/dof-7` | pass | 10/10 | t values from -45 to 45, 7 degrees of freedom |
+| `p-value/dof-19` | pass | 10/10 | t values from -45 to 45, 19 degrees of freedom |
+| `p-value/dof-20` | pass | 10/10 | t values from -45 to 45, 20 degrees of freedom |
+| `p-value/dof-21` | pass | 10/10 | t values from -45 to 45, 21 degrees of freedom |
+| `p-value/dof-120` | pass | 10/10 | t values from -45 to 45, 120 degrees of freedom |
+| `p-value/dof-100000` | pass | 10/10 | t values from -45 to 45, 100000 degrees of freedom |
+| `p-value/default` | pass | 9/9 | no degrees of freedom given: 1 |
+| `p-value/dof-0` | pass | 9/9 | 0 degrees of freedom: a step (refused by default) |
+| `p-value/2d` | pass | 9/9 | a 2D image |
+| `p-value/4d` | pass | 9/9 | a 4D series |
+| `histogram-match/defaults` | pass | 9/9 | 255 bins, 64 points |
+| `histogram-match/bins-points` | pass | 9/9 | 32 bins, 5 points |
+| `histogram-match/at-mean` | pass | 9/9 | only values above the mean |
+| `histogram-match/other-grid` | pass | 9/9 | a reference of another size |
+| `histogram-match/constant-source` | pass | 9/9 | a constant source |
+| `histogram-match/constant-reference` | pass | 9/9 | a constant reference |
+| `histogram-match/no-points` | pass | 9/9 | 0 match points |
+| `histogram-match/2d` | pass | 9/9 | 2D images |
+| `histogram-match/4d` | pass | 9/9 | 4D series |
+| `histogram-match/t1w` | pass | 9/9 | a raw T1w to a preprocessed one |
+| `neighborhood-stats/mean` | pass | 9/9 | the mean in a radius of 1 |
+| `neighborhood-stats/mean-tissues` | pass | 9/9 | the mean of labels in a radius of 2 |
+| `neighborhood-stats/minimum` | pass | 9/9 | the minimum in a radius of 1 |
+| `neighborhood-stats/minimum-tissues` | pass | 9/9 | the minimum of labels in a radius of 2 |
+| `neighborhood-stats/maximum` | pass | 9/9 | the maximum in a radius of 1 |
+| `neighborhood-stats/maximum-tissues` | pass | 9/9 | the maximum of labels in a radius of 2 |
+| `neighborhood-stats/variance` | pass | 9/9 | the variance in a radius of 1 |
+| `neighborhood-stats/variance-tissues` | pass | 9/9 | the variance of labels in a radius of 2 |
+| `neighborhood-stats/sigma` | pass | 9/9 | the sigma in a radius of 1 |
+| `neighborhood-stats/sigma-tissues` | pass | 9/9 | the sigma of labels in a radius of 2 |
+| `neighborhood-stats/skewness` | pass | 9/9 | the skewness in a radius of 1 |
+| `neighborhood-stats/skewness-tissues` | pass | 9/9 | the skewness of labels in a radius of 2 |
+| `neighborhood-stats/kurtosis` | pass | 9/9 | the kurtosis in a radius of 1 |
+| `neighborhood-stats/kurtosis-tissues` | pass | 9/9 | the kurtosis of labels in a radius of 2 |
+| `neighborhood-stats/entropy` | pass | 9/9 | the entropy in a radius of 1 |
+| `neighborhood-stats/entropy-tissues` | pass | 9/9 | the entropy of labels in a radius of 2 |
+| `neighborhood-stats/radius-0` | pass | 9/9 | radius 0: the variance of one value is NaN |
+| `neighborhood-stats/radius-0-skewness` | pass | 9/9 | radius 0: skewness 0 |
+| `neighborhood-stats/constant` | pass | 9/9 | a constant image: kurtosis 0 |
+| `neighborhood-stats/large-radius` | pass | 9/9 | a radius of 5 on a 4-voxel cube |
+| `neighborhood-stats/2d` | pass | 9/9 | a 2D image |
+| `neighborhood-stats/4d` | pass | 9/9 | a 4D series: neighbours along time too |
+| `neighborhood-stats/unknown` | both-error | 1/1 | statistic 9: 'Unrecognized option', exit 0 and nothing written |
+| `neighborhood-stats/no-radius` | both-error | 1/1 | no radius: ANTs reads past the arguments |
+| `neighborhood-stats/boldref` | pass | 9/9 | entropy of a boldref in a radius of 2 |
+| `correlation-update/defaults` | pass | 9/9 | radius 2 |
+| `correlation-update/radius-1` | pass | 9/9 | radius 1, an operand with zeros |
+| `correlation-update/radius-0` | pass | 9/9 | radius 0: 0 everywhere |
+| `correlation-update/too-large` | pass | 9/9 | a radius larger than the image: nothing changes |
+| `correlation-update/larger-second` | pass | 9/9 | a larger second image, read at the first's indices |
+| `correlation-update/2d` | pass | 9/9 | 2D images |
+| `correlation-update/4d` | pass | 9/9 | 4D series |
+| `correlation-update/one-image` | both-error | 1/1 | one image: nothing is written, exit 0 |
+| `pearson/pair` | pass | 3/3 | two images |
+| `pearson/masked` | pass | 3/3 | inside a mask |
+| `pearson/itself` | pass | 3/3 | an image and itself |
+| `pearson/empty-mask` | pass | 3/3 | an empty mask: -nan |
+| `pearson/constant` | pass | 3/3 | a constant image |
+| `pearson/larger-second` | pass | 3/3 | a larger second image |
+| `pearson/2d` | pass | 3/3 | 2D images |
+| `pearson/4d` | pass | 3/3 | 4D series |
+| `pearson/probability-maps` | pass | 3/3 | real grey- and white-matter maps |
+| `count-voxel-difference/mask` | pass | 3/3 | inside a mask |
+| `count-voxel-difference/empty-mask` | pass | 3/3 | an empty mask: zeros |
+| `count-voxel-difference/2d` | pass | 3/3 | 2D images |
+| `count-voxel-difference/4d` | pass | 3/3 | 4D series |
+| `count-voxel-difference/no-mask` | both-error | 1/1 | no mask: ANTs uses a null image |
+| `min-max-mean/head` | pass | 3/3 | computed and not printed |
+| `min-max-mean/2d` | pass | 3/3 | a 2D image |
+| `min-max-mean/4d` | pass | 3/3 | a 4D series |
+| `min-max-mean/zeros` | both-error | 1/1 | an image of zeros: ITK throws (a total mass of 0) |
+| `where/value` | pass | 3/3 | the voxels of value 3 |
+| `where/mask-tolerance` | pass | 3/3 | inside a mask, within 0.5 |
+| `where/2d` | pass | 3/3 | a 2D image |
+| `where/4d` | pass | 3/3 | a 4D series |
+| `set-or-get-pixel/set` | pass | 9/9 | one voxel set |
+| `set-or-get-pixel/set-2d` | pass | 9/9 | one voxel set in 2D |
+| `set-or-get-pixel/fractional-index` | pass | 9/9 | a fractional index is truncated |
+| `set-or-get-pixel/physical` | pass | 9/9 | a position in mm (an oblique grid) |
+| `set-or-get-pixel/physical-2d` | pass | 9/9 | a position in mm in 2D |
+| `set-or-get-pixel/get` | pass | 3/3 | Get prints nothing |
+| `set-or-get-pixel/outside` | both-error | 1/1 | a voxel outside the image: nothing is written, exit 0 |
+| `set-or-get-pixel/negative` | both-error | 1/1 | a negative index |
+| `set-or-get-pixel/4d` | both-error | 1/1 | it exists in 2D and 3D only |
+| `majority-voting/three` | pass | 9/9 | three label images |
+| `majority-voting/ties` | pass | 9/9 | two images: every disagreement is a tie |
+| `majority-voting/four` | pass | 9/9 | four images |
+| `majority-voting/2d` | pass | 9/9 | 2D images |
+| `majority-voting/4d` | pass | 9/9 | 4D images |
+| `majority-voting/fraction` | pass | 16/16 | a fraction of 0.9: other voxels 0, marked in a second image |
+| `majority-voting/one-image` | both-error | 1/1 | one image: nothing is written, exit 0 |
+| `majority-voting/negative-label` | both-error | 1/1 | a negative label |
+| `majority-voting/fraction-nii` | pass | 9/9 | a fraction with an uncompressed output: ANTs names the mask ou_Maskt.nii |
+| `most-likely/three` | pass | 9/9 | three probability maps above 0.2 |
+| `most-likely/zero-threshold` | pass | 9/9 | a threshold of 0 |
+| `most-likely/negative-threshold` | pass | 9/9 | a negative threshold: values must still be above 0 |
+| `most-likely/2d` | pass | 9/9 | 2D images |
+| `most-likely/4d` | pass | 9/9 | 4D images |
+| `most-likely/tissues` | pass | 9/9 | real tissue maps |
+| `most-likely/no-image` | both-error | 1/1 | a threshold alone: ITK cannot write an empty image |
+| `average-labels/three` | both-error | 2/2 | label images: ANTs crashes at the first label |
+| `average-labels/no-label` | pass | 3/3 | images without a label: nothing to write |
+| `average-labels/2d` | both-error | 1/1 | 2D images |
+| `values/missing-input` | both-error | 1/1 | a missing image |
+| `mresample/larger-to-head` | pass | 9/9 | an image of another size stretched over the head's extent |
+| `mresample/same-grid` | pass | 9/9 | an image of the same size |
+| `mresample/tiny-to-series` | pass | 9/9 | 4D: a series resampled to itself (ITK's floor, ITK-01) |
+| `mresample/2d` | pass | 9/9 | 2D images |
+| `mresample/number` | pass | 9/9 | a number: an image of zeros |
+| `extract-slice/first` | pass | 9/9 | slice 0 of an oblique volume |
+| `extract-slice/middle` | pass | 9/9 | slice 13 |
+| `extract-slice/volume` | pass | 9/9 | a volume of a 4D series |
+| `extract-slice/row` | pass | 9/9 | a row of a 2D image: a 1D image |
+| `extract-slice/las` | pass | 9/9 | a left-handed grid |
+| `extract-slice/sagittal` | both-error | 1/1 | a sagittal volume: the slice's direction is singular, ITK throws |
+| `extract-slice/beyond` | both-error | 1/1 | a slice beyond the last: nothing is written, exit 0 |
+| `extract-slice/negative` | both-error | 1/1 | slice -1 |
+| `extract-slice/bold` | pass | 9/9 | a volume of a real BOLD series |
+| `set-time-spacing/series` | pass | 9/9 | a TR of 0.8 s |
+| `set-time-spacing/default` | pass | 9/9 | no spacing: 1 |
+| `set-time-spacing/3d` | pass | 9/9 | 3D: the slice thickness |
+| `set-time-spacing/2d` | pass | 9/9 | a 2D image |
+| `set-time-spacing/zero` | both-error | 1/1 | a spacing of 0: ITK throws |
+| `set-time-spacing/negative` | both-error | 1/1 | a negative spacing: ITK throws |
+| `simplified-header/oblique` | pass | 9/9 | an oblique head: the nearest axes, the origin at two decimals |
+| `simplified-header/45-degrees` | pass | 9/9 | a rotation of 45 degrees: four elements round to 1 or -1, no direction |
+| `simplified-header/negative-pixdim` | pass | 9/9 | a flipped axis |
+| `simplified-header/sagittal` | pass | 9/9 | a sagittal volume |
+| `simplified-header/4d` | pass | 9/9 | a 4D series |
+| `simplified-header/2d` | pass | 9/9 | a 2D image |
+| `coordinates/head` | pass | 23/23 | the coordinates of a 3D image, one image per axis |
+| `coordinates/series` | pass | 30/30 | the coordinates of a 4D image, one image per axis |
+| `coordinates/slice` | pass | 16/16 | the coordinates of a 2D image, one image per axis |
+| `make-image/3d` | pass | 9/9 | 10 x 11 x 12 zeros |
+| `make-image/2d` | pass | 9/9 | 10 x 11 zeros |
+| `make-image/4d` | pass | 9/9 | 4D zeros |
+| `make-image/missing-size` | both-error | 1/1 | two sizes in 3D: the third is 0 |
+| `stack/3d` | pass | 9/9 | three volumes along z |
+| `stack/4d` | pass | 9/9 | two series of different lengths |
+| `stack/2d` | pass | 9/9 | two 2D images |
+| `stack/one` | pass | 9/9 | one image |
+| `stack/other-grid` | both-error | 1/1 | another grid: nothing is written, exit 0 |
+| `stack/other-direction` | both-error | 1/1 | another direction: nothing is written, exit 0 |
+| `stack2/3d` | pass | 9/9 | two volumes: the output's direction is the identity |
+| `stack2/different-sizes` | pass | 9/9 | a larger second image: each at the start of the axes |
+| `stack2/4d` | pass | 9/9 | two series |
+| `stack2/2d` | pass | 9/9 | two 2D images of different sizes |
+| `stack2/one-image` | both-error | 1/1 | one image: ANTs reads past its arguments |
+| `tile/same-size` | pass | 10/10 | five images in two columns |
+| `tile/different-sizes` | pass | 10/10 | images of different sizes: tiles by the last one's |
+| `tile/largest-last` | pass | 10/10 | the largest image last |
+| `tile/no-columns` | both-error | 1/1 | 0 columns |
+| `tile/no-image` | both-error | 1/1 | no image |
+| `tri-planar/defaults` | pass | 9/9 | the middle slices, a tenth of the grey levels cut at each end |
+| `tri-planar/options` | pass | 9/9 | 0.02 and 0.3 cut, slices 10, 11 and 12 |
+| `tri-planar/slices-outside` | pass | 9/9 | slices beyond the image: an empty panel |
+| `tri-planar/crossed-clamps` | pass | 9/9 | clamps that cross |
+| `tri-planar/4d` | pass | 9/9 | a series: its last volume |
+| `tri-planar/template` | pass | 9/9 | the MNI template at 2 mm |
+| `project/sum-0` | pass | 10/10 | the sum along axis 0 |
+| `project/maximum-0` | pass | 10/10 | the maximum along axis 0 |
+| `project/minimum-0` | pass | 10/10 | the minimum along axis 0 |
+| `project/sum-1` | pass | 10/10 | the sum along axis 1 |
+| `project/maximum-1` | pass | 10/10 | the maximum along axis 1 |
+| `project/minimum-1` | pass | 10/10 | the minimum along axis 1 |
+| `project/sum-2` | pass | 10/10 | the sum along axis 2 |
+| `project/maximum-2` | pass | 10/10 | the maximum along axis 2 |
+| `project/minimum-2` | pass | 10/10 | the minimum along axis 2 |
+| `project/4d` | pass | 9/9 | the maximum over time |
+| `project/2d` | pass | 9/9 | the sum of a 2D image's rows |
+| `project/negative-values` | pass | 9/9 | the maximum of negative values |
+| `project/unknown` | pass | 3/3 | projection 3: nothing is written, exit 0 |
+| `project/no-axis` | both-error | 1/1 | axis 3 of a 3D image: ITK throws |
+| `project/t1w` | pass | 9/9 | the maximum of a raw T1w along z |
+| `translate/3d` | pass | 9/9 | 3.7, -2.2 and 5 mm on an oblique grid |
+| `translate/zero` | pass | 9/9 | no translation |
+| `translate/axis-aligned` | pass | 9/9 | along one axis of an aligned grid |
+| `translate/2d` | pass | 9/9 | a 2D image |
+| `translate/4d` | pass | 9/9 | a 4D series, in time too |
+| `translate/beyond` | pass | 9/9 | beyond the image: zeros |
+| `translate/two-numbers` | both-error | 1/1 | two numbers in 3D: ANTs reads past its arguments |
+| `translate/one-number` | both-error | 1/1 | one number in 3D: nothing is written, exit 0 |
+| `center/head` | pass | 9/9 | a head centred on a larger grid |
+| `center/finer` | pass | 9/9 | onto a finer grid: gaps between the voxels |
+| `center/2d` | pass | 9/9 | 2D images |
+| `center/4d` | pass | 9/9 | 4D series |
+| `center/empty` | pass | 9/9 | an image of zeros has no centre: zeros |
+| `replicate/3d` | pass | 9/9 | a volume 4 times, a TR of 2.5 s |
+| `replicate/2d` | pass | 9/9 | a 2D image to 3D |
+| `replicate/4d` | pass | 9/9 | a series to 5D |
+| `replicate/two-numbers` | both-error | 1/1 | no origin: ANTs reads past its arguments |
+| `replicate/one-number` | both-error | 1/1 | one number: nothing is written, exit 0 |
+| `replicate/zero-spacing` | both-error | 1/1 | a spacing of 0: ITK throws |
+| `shift-slices/default` | pass | 9/9 | one volume later |
+| `shift-slices/axis` | pass | 9/9 | 7 voxels along y |
+| `shift-slices/more-than-once` | pass | 9/9 | a shift longer than the axis |
+| `shift-slices/negative` | pass | 10/10 | -1: ANTs shifts by 4294967295 modulo the axis |
+| `shift-slices/negative-power-of-two` | pass | 9/9 | -1 on an axis of 32: the same either way |
+| `shift-slices/2d` | pass | 9/9 | a 2D image |
+| `vector-to-image/mask` | pass | 9/9 | a 2D image's values in a mask |
+| `vector-to-image/2d` | pass | 9/9 | 2D |
+| `vector-to-image/4d` | pass | 9/9 | 4D |
+| `image-to-file/mask` | pass | 3/3 | the values in a mask |
+| `image-to-file/outliers` | pass | 3/3 | large, negative and small values |
+| `image-to-file/2d` | pass | 3/3 | 2D |
+| `image-to-file/4d` | pass | 3/3 | 4D |
+| `image-to-file/no-mask` | both-error | 1/1 | without its optional mask ANTs crashes |
+| `nvols/series` | pass | 3/3 | the number of volumes, which ANTs does not print |
+| `pcasl/nothing` | pass | 3/3 | an operation whose call is commented out |
+| `series-mask/mask` | pass | 9/9 | a mask of fractions and zeros |
+| `series-mask/other-size` | pass | 9/9 | a mask of 4 x 4 x 4 voxels: only the voxels they share |
+| `series-mask/no-mask` | both-error | 1/1 | no mask: nothing is written, exit 0 |
+| `series-mask/bold` | pass | 9/9 | a real BOLD series in its brain mask |
+| `series-assemble/three` | pass | 9/9 | three volumes, a TR of 2.2 s, from 0.7 s |
+| `series-assemble/one` | pass | 9/9 | one volume |
+| `series-assemble/smaller-second` | pass | 9/9 | a second volume of 4 x 4 x 4 voxels: zeros around it |
+| `series-assemble/zero-spacing` | both-error | 1/1 | a TR of 0: ITK throws |
+| `series-assemble/no-volume` | both-error | 1/1 | no volume: nothing is written, exit 0 |
+| `series-disassemble/series` | pass | 37/37 | five volumes |
+| `series-disassemble/sagittal` | pass | 16/16 | sagittal volumes: a regular block of the direction |
+| `series-subset/three-of-five` | pass | 23/23 | volumes 0, 1 and 3 of 5 |
+| `series-subset/more-than-there-are` | pass | 37/37 | 9 of 5: every volume |
+| `series-subset/none` | pass | 3/3 | 0 volumes: nothing is written, exit 0 |
+| `series-subtraction/pairs` | pass | 9/9 | five volumes: two pairs, the last volume left out |
+| `series-subtraction/mean` | pass | 9/9 | the mean of the pairs, which ANTs divides by 3 |
+| `series-subtraction/mean-0` | pass | 9/9 | a mean flag of 0 |
+| `series-subtraction/one-volume` | both-error | 1/1 | one volume: no pair |
+| `series-split/five` | both-error | 2/2 | five volumes: ANTs aborts for every series |
+| `average-over-dimension/axis-0` | pass | 10/10 | the mean along axis 0, which ANTs divides by one too many |
+| `average-over-dimension/axis-1` | pass | 10/10 | the mean along axis 1, which ANTs divides by one too many |
+| `average-over-dimension/axis-2` | pass | 10/10 | the mean along axis 2, which ANTs divides by one too many |
+| `average-over-dimension/axis-3` | pass | 10/10 | the mean along axis 3, which ANTs divides by one too many |
+| `average-over-dimension/no-axis` | both-error | 1/1 | no axis: nothing is written, exit 0 |
+| `average-over-dimension/axis-9` | both-error | 1/1 | axis 9: the filter throws |
+| `average-over-dimension/singular` | both-error | 1/1 | the mean of a sagittal series along z: a singular block |
+| `average-over-dimension/3d-input` | pass | 9/9 | a 3D image read as one volume |
+| `dimensions/+-2d` | pass | 9/9 | + in 2D |
+| `dimensions/+-4d` | pass | 9/9 | + in 4D |
+| `dimensions/--2d` | pass | 9/9 | - in 2D |
+| `dimensions/--4d` | pass | 9/9 | - in 4D |
+| `dimensions//-2d` | pass | 9/9 | / in 2D |
+| `dimensions//-4d` | pass | 9/9 | / in 4D |
+| `dimensions/^-2d` | pass | 9/9 | ^ in 2D |
+| `dimensions/^-4d` | pass | 9/9 | ^ in 4D |
+| `dimensions/exp-2d` | pass | 9/9 | exp in 2D |
+| `dimensions/exp-4d` | pass | 9/9 | exp in 4D |
+| `dimensions/max-2d` | pass | 9/9 | max in 2D |
+| `dimensions/max-4d` | pass | 9/9 | max in 4D |
+| `dimensions/abs-2d` | pass | 9/9 | abs in 2D |
+| `dimensions/abs-4d` | pass | 9/9 | abs in 4D |
+| `dimensions/addtozero-2d` | pass | 9/9 | addtozero in 2D |
+| `dimensions/addtozero-4d` | pass | 9/9 | addtozero in 4D |
+| `dimensions/overadd-2d` | pass | 9/9 | overadd in 2D |
+| `dimensions/overadd-4d` | pass | 9/9 | overadd in 4D |
+| `dimensions/total-2d` | pass | 10/10 | total in 2D |
+| `dimensions/total-4d` | pass | 10/10 | total in 4D |
+| `dimensions/mean-2d` | pass | 10/10 | mean in 2D |
+| `dimensions/mean-4d` | pass | 10/10 | mean in 4D |
+| `dimensions/vtotal-2d` | pass | 9/9 | vtotal in 2D |
+| `dimensions/vtotal-4d` | pass | 9/9 | vtotal in 4D |
+| `dimensions/Decision-2d` | pass | 9/9 | Decision in 2D |
+| `dimensions/Decision-4d` | pass | 9/9 | Decision in 4D |
+| `dimensions/Neg-2d` | pass | 9/9 | Neg in 2D |
+| `dimensions/Neg-4d` | pass | 9/9 | Neg in 4D |
+| `dimensions/Normalize-2d` | pass | 9/9 | Normalize in 2D |
+| `dimensions/Normalize-4d` | pass | 9/9 | Normalize in 4D |
+| `dimensions/ThresholdAtMean-2d` | pass | 9/9 | ThresholdAtMean in 2D |
+| `dimensions/ThresholdAtMean-4d` | pass | 9/9 | ThresholdAtMean in 4D |
+| `dimensions/RescaleImage-2d` | pass | 9/9 | RescaleImage in 2D |
+| `dimensions/RescaleImage-4d` | pass | 9/9 | RescaleImage in 4D |
+| `dimensions/ReplaceVoxelValue-2d` | pass | 9/9 | ReplaceVoxelValue in 2D |
+| `dimensions/ReplaceVoxelValue-4d` | pass | 9/9 | ReplaceVoxelValue in 4D |

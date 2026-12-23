@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Rule D's measurement of mris_fix_topology's four kept behaviours (FS-1563, FS-1564, FS-1567, FS-1568): does correcting
+them make the genetic search find better patches?
+
+CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs a build of the replica).
+
+recon-all's recorded ``mris_fix_topology`` calls (every head of the classic and v8 recordings, both hemispheres) run with a
+measuring build of the port (``crates-freesurfer/larmorx-freesurfer-defect/tools/rule_d_patch.py``; ``reproduce``, one
+thread), which prints the fitness of the patch each defect's search ends with. The variants: FreeSurfer's behaviour with the
+recorded seed and two others (the search's own spread), each correction alone, the four together with the three seeds. One
+line of JSON per run in ``--out``; a run found there is not made again, so the measurement can be stopped and continued.
+
+    nice -n 19 scripts/orchestration/boxed.sh 10 python -P validation/probes/fs-fix-topology/rule_d.py \\
+        --port <measuring build> --work <folder> --out rule_d.jsonl --jobs 3
+    python -P validation/probes/fs-fix-topology/rule_d.py --out rule_d.jsonl --report
+
+The report: for every variant, over the defects both it and the base (seed 1234) corrected, how many patches are better,
+worse and the same, the median and mean difference of the fitness (a log-likelihood: higher is better), and the time.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import greedy  # noqa: E402
+import prog  # noqa: E402
+
+ALL = "1563,1564,1567,1568"
+#: (the corrections, the seed)
+VARIANTS = [
+    ("", 1234), (ALL, 1234), ("1563", 1234), ("1564", 1234), ("1567", 1234), ("1568", 1234),
+    ("", 1235), (ALL, 1235), ("", 1236), (ALL, 1236),
+]  # fmt: skip
+RULED = re.compile(r"^RULED defect (\d+) fitness (\S+) vertices (-?\d+)$", re.M)
+LOCK = threading.Lock()
+
+
+def steps(ws: Path) -> list[tuple[str, str]]:
+    """Every recorded mris_fix_topology step of the runs at four threads."""
+    out = []
+    for run in sorted((ws / "oracles" / "freesurfer-8.2.0" / "runs").iterdir()):
+        if run.name.endswith(("-classic", "-v8")):
+            r = subprocess.run(
+                [sys.executable, "-m", "larmorx_validation", "freesurfer-replay", "steps", run.name],
+                check=True, capture_output=True, text=True,
+            )  # fmt: skip
+            words = (x.split() for x in r.stdout.splitlines() if " mris_fix_topology " in x)
+            out += [(run.name, w[0]) for w in words]
+    return out
+
+
+def inputs(run: str, step: str, work: Path) -> tuple[Path, list[str], str, str]:
+    """The step's inputs (kept in ``work``), its words, its subject and hemisphere."""
+    kept = work / f"{run}-{step}"
+    words = kept / "command.json"
+    if not words.is_file():
+        shutil.rmtree(kept, ignore_errors=True)
+        rebuilt = work / f"rebuilt-{run}-{step}"
+        shutil.rmtree(rebuilt, ignore_errors=True)
+        cmd = greedy.rebuild(run, step, rebuilt)
+        greedy.case_inputs(rebuilt / "subjects", cmd[-2], cmd[-1], kept)
+        shutil.rmtree(rebuilt)
+        words.write_text(json.dumps(cmd), encoding="utf-8")
+    cmd = json.loads(words.read_text(encoding="utf-8"))
+    return kept, cmd[1:-2], cmd[-2], cmd[-1]
+
+
+def one(a: argparse.Namespace, env: dict, run: str, step: str, rules: str, seed: int) -> None:
+    with LOCK:
+        kept, words, subject, hemi = inputs(run, step, a.work)
+    d = a.work / f"run-{run}-{step}-{rules.replace(',', '+') or 'base'}-{seed}"
+    shutil.rmtree(d, ignore_errors=True)
+    shutil.copytree(kept, d)
+    words = list(words)
+    words[words.index("-seed") + 1] = str(seed)
+    cmd = [str(a.port), "--n-threads", "1", "--upstream-defects", "reproduce", "freesurfer",
+           prog.PROGRAM, "-sdir", ".", *words, subject, hemi]  # fmt: skip
+    t0 = time.monotonic()
+    r = subprocess.run(cmd, env={**env, "LARMORX_RULE_D": rules}, cwd=d, capture_output=True,
+                       text=True, timeout=14400)  # fmt: skip
+    out = d / subject / "surf" / f"{hemi}.orig.premesh"
+    row = {
+        "run": run, "step": step, "hemi": hemi, "rules": rules, "seed": seed,
+        "status": r.returncode, "seconds": round(time.monotonic() - t0, 1),
+        "defects": {n: [float(f), int(v)] for n, f, v in RULED.findall(r.stderr + r.stdout)},
+        "surface": hashlib.sha256(out.read_bytes()).hexdigest() if out.is_file() else "",
+    }  # fmt: skip
+    shutil.rmtree(d)
+    with LOCK, a.out.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+def report(rows: list[dict]) -> None:
+    held = {(r["run"], r["step"], r["rules"], r["seed"]): r for r in rows if r["status"] == 0}
+    print(f"{len(rows)} runs, {len(rows) - len(held)} not ended with status 0")
+    for rules, seed in VARIANTS[1:]:
+        better = worse = same = 0
+        diffs, ratio, hemis = [], [], 0
+        for (run, step, x, s), r in held.items():
+            base = held.get((run, step, "", 1234))
+            if (x, s) != (rules, seed) or base is None:
+                continue
+            hemis += 1
+            ratio.append(r["seconds"] / base["seconds"])
+            for n in base["defects"].keys() & r["defects"].keys():
+                e = r["defects"][n][0] - base["defects"][n][0]
+                diffs.append(e)
+                better += e > 0
+                worse += e < 0
+                same += e == 0
+        if diffs:
+            print(f"{rules or 'FreeSurfer'} seed {seed}: {hemis} hemispheres, {len(diffs)} defects: better {better}, "
+                  f"worse {worse}, same {same}; fitness median {statistics.median(diffs):+.4g}, mean "
+                  f"{statistics.fmean(diffs):+.4g}; time {statistics.median(ratio):.2f} of the base's")  # fmt: skip
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--port", type=Path)
+    ap.add_argument("--work", type=Path)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--report", action="store_true")
+    a = ap.parse_args(argv)
+    rows = []
+    if a.out.is_file():
+        rows = [json.loads(x) for x in a.out.read_text(encoding="utf-8").splitlines()]
+    if a.report:
+        report(rows)
+        return 0
+    ws = prog.workspace()
+    if ws is None or a.port is None or a.work is None:
+        raise SystemExit("a workspace with oracles/, --port and --work are needed")
+    a.work.mkdir(parents=True, exist_ok=True)
+    a.work, a.port, a.out = a.work.resolve(), a.port.resolve(), a.out.resolve()
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "USER": "measure"}
+    env.update(prog.freesurfer_env())
+    done = {(r["run"], r["step"], r["rules"], r["seed"]) for r in rows}
+    todo = [(run, step, x, s) for x, s in VARIANTS for run, step in steps(ws)
+            if (run, step, x, s) not in done]  # fmt: skip
+    print(f"{len(todo)} runs to make", flush=True)
+    with ThreadPoolExecutor(a.jobs) as pool:
+        for f in [pool.submit(one, a, env, *t) for t in todo]:
+            f.result()
+    print("RULE-D-DONE", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

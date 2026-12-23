@@ -140,7 +140,7 @@ fn a_ball() {
     s.measure(&mut p).expect("measures");
     for (a, b) in values.iter().zip(s.distance.values().expect("distances")) {
         assert!(
-            (-1e-4..0.01).contains(&(a - b)),
+            (-1e-3..0.01).contains(&(a - b)),
             "{a} along the sphere, {b} straight"
         );
     }

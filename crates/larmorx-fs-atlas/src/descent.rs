@@ -2,6 +2,7 @@
 //! The descent (spec §4.6), the searched step and the unfolding (§4.7), and one registration's
 //! schedule of levels and blurs (§4.5).
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use larmorx_fs_core::Process;
@@ -188,135 +189,6 @@ impl Reg<'_> {
         dt_best
     }
 
-    /// Local unfolding (§4.7, relay 30's exact rounds): the mask (the negative volumes, dilated
-    /// `h` times), the area-invalid nodes near it to their valid neighbours' mean, then the mask's
-    /// nodes and every node with a volume below 0 to the 3 x 3 x 3 mean (clipped to the grid) of
-    /// the positions as they stood, all at once. Returns whether no negative node is left.
-    fn unfold(&mut self, p: &mut Process, spacing: i32) -> bool {
-        let mut n = self.negative_count(&self.pos);
-        if n == 0 {
-            return true;
-        }
-        line(p, format!("iter 0, gcam->neg = {n}"));
-        let [nx, ny, nz] = self.dims;
-        let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
-        let mut h = (spacing - 2).max(0);
-        let mut fewest = n;
-        let mut stale = 0;
-        let mut rounds = 0usize;
-        let mut copy: Vec<P3> = Vec::with_capacity(self.pos.len());
-        loop {
-            let before = n;
-            // 1. the mask, and the nodes with a volume below 0 (whatever their originals)
-            let (mut mask, below): (Vec<bool>, Vec<bool>) = (0..self.pos.len())
-                .into_par_iter()
-                .with_min_len(4096)
-                .map(|i| {
-                    let (a1, a2) =
-                        self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
-                    (
-                        (!a1.is_nan() && a1 <= 0.0 && self.a1o[i] > 0.0)
-                            || (!a2.is_nan() && a2 <= 0.0 && self.a2o[i] > 0.0),
-                        a1 < 0.0 || a2 < 0.0,
-                    )
-                })
-                .unzip();
-            for _ in 0..h {
-                mask = dilate(&mask, self.dims);
-            }
-            // 2. the area-invalid nodes (neither volume) inside the mask dilated once more
-            let near = dilate(&mask, self.dims);
-            for i in 0..self.pos.len() {
-                if !near[i] || !self.area_invalid(i) {
-                    continue;
-                }
-                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                let mut sum = [0.0f64; 3];
-                let mut cnt = 0usize;
-                for dx in -1i64..=1 {
-                    for dy in -1i64..=1 {
-                        for dz in -1i64..=1 {
-                            let (a, b, c) = (x as i64 + dx, y as i64 + dy, z as i64 + dz);
-                            if (dx, dy, dz) == (0, 0, 0)
-                                || a < 0
-                                || b < 0
-                                || c < 0
-                                || a >= nx as i64
-                                || b >= ny as i64
-                                || c >= nz as i64
-                            {
-                                continue;
-                            }
-                            let q = idx(a as usize, b as usize, c as usize);
-                            if self.area_invalid(q) {
-                                continue;
-                            }
-                            for k in 0..3 {
-                                sum[k] += self.pos[q][k];
-                            }
-                            cnt += 1;
-                        }
-                    }
-                }
-                if cnt > 0 {
-                    self.pos[i] = sum.map(|v| v / cnt as f64);
-                }
-            }
-            // 3. the means, from a copy
-            copy_par(&mut copy, &self.pos);
-            let src = &copy;
-            self.pos
-                .par_iter_mut()
-                .enumerate()
-                .with_min_len(4096)
-                .filter(|(i, _)| mask[*i] || below[*i])
-                .for_each(|(i, o)| {
-                    let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                    let mut sum = [0.0f64; 3];
-                    let mut cnt = 0usize;
-                    for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
-                        for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
-                            for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
-                                let q = src[idx(a, b, c)];
-                                for k in 0..3 {
-                                    sum[k] += q[k];
-                                }
-                                cnt += 1;
-                            }
-                        }
-                    }
-                    *o = sum.map(|v| v / cnt as f64);
-                });
-            // 4. the count again; 5. progress
-            n = self.negative_count(&self.pos);
-            rounds += 1;
-            if n < fewest {
-                fewest = n;
-                stale = 0;
-            } else {
-                stale += 1;
-                if stale >= 6 {
-                    h += 1;
-                    if h > 15 {
-                        h = 1;
-                    }
-                    fewest = n + 1;
-                    stale = 0;
-                }
-            }
-            // 6. another round while nodes remain (past 1,000 rounds only while the count falls)
-            if n == 0 || (rounds >= 1000 && n >= before) {
-                break;
-            }
-        }
-        let printed = if n == 0 { rounds - 1 } else { rounds };
-        line(
-            p,
-            format!("after {printed} iterations, nbhd size={h}, neg = {n}"),
-        );
-        n == 0
-    }
-
     /// The fold descent (§4.7, after an unfolding that leaves negative nodes; relay 31's exact
     /// rounds): rounds of a searched step on the Jacobian term alone (no averaging, the length
     /// limit, folds allowed in the search, the centre 0.1 in round 1 and `fold_dt` later: 0 there
@@ -450,11 +322,6 @@ impl Reg<'_> {
         })
     }
 
-    /// Whether node `i` has neither parallelepiped (§4.4.1: area-invalid).
-    fn area_invalid(&self, i: usize) -> bool {
-        self.a1o[i].is_nan() && self.a2o[i].is_nan()
-    }
-
     /// The positions `saved + delta` with `delta = dt g + momentum m` (`m` the last move, when
     /// there is one), into `self.pos`; the move into `delta`.
     fn take_step(
@@ -485,7 +352,7 @@ impl Reg<'_> {
     /// One descent at a fixed blur and averages (§4.6), with relay 29's exact rule for the
     /// switches and the end (§4.7).
     pub fn descent(&mut self, p: &mut Process, s: &RegSettings, w: &Weights, averages: i32) {
-        self.label_node.iter_mut().for_each(|v| *v = false);
+        self.clear_label_nodes();
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
         let pd = crate::prof::start();
@@ -555,20 +422,21 @@ impl Reg<'_> {
                 &mut delta,
             );
             let mut retries = -1i32;
-            if s.noneg == 1 && self.negative_count(&self.pos) > 0 {
+            if s.noneg == 1 && self.folds(&self.pos, None) {
                 // §4.6 step 4: retried without momentum at the same size, then halved up to 51 times
+                // (FREE: a size's folds looked for along the line, the step taken at the last one)
                 let mut ok = false;
                 for h in 0..=51 {
                     retries = h;
                     if h > 0 {
                         dt *= 0.5;
                     }
-                    self.take_step(&saved, &g, dt, None, &mut delta);
-                    if self.negative_count(&self.pos) == 0 {
+                    if !self.folds(&saved, Some((&g, dt))) {
                         ok = true;
                         break;
                     }
                 }
+                self.take_step(&saved, &g, dt, None, &mut delta);
                 if !ok {
                     // the saved positions back; the last move stays the last retry's (§4.7,
                     // "Taking a move back")
@@ -771,14 +639,14 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
 /// error (a diagnostic outside FreeSurfer's output, relay 36).
 pub(crate) fn trace_search() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE_SEARCH").is_some_and(|v| !v.is_empty()))
+    *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE_SEARCH"))
 }
 
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
 pub(crate) fn trace() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| std::env::var_os("LARMORX_CAREG_TRACE").is_some_and(|v| !v.is_empty()))
+    *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE"))
 }
 
 /// Whether the experiment `LARMORX_CAREG_X=<name>[,...]` is asked for (a diagnostic outside
@@ -786,41 +654,12 @@ pub(crate) fn trace() -> bool {
 pub(crate) fn experiment(name: &str) -> bool {
     static X: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     X.get_or_init(|| {
-        std::env::var("LARMORX_CAREG_X")
+        crate::diag::text("LARMORX_CAREG_X")
             .map(|v| v.split(',').map(str::to_owned).collect())
             .unwrap_or_default()
     })
     .iter()
     .any(|v| v == name)
-}
-
-/// The node set grown by one node in every direction (26 neighbours).
-fn dilate(set: &[bool], dims: [usize; 3]) -> Vec<bool> {
-    // each node gathers its 3 x 3 x 3 neighbourhood inside the grid (the same set as the nodes
-    // scattering to theirs; FREE: slab by slab on threads)
-    let [nx, ny, nz] = dims;
-    let mut out = vec![false; set.len()];
-    out.par_chunks_mut((ny * nz).max(1))
-        .enumerate()
-        .for_each(|(x, slab)| {
-            for y in 0..ny {
-                for z in 0..nz {
-                    let mut hit = false;
-                    'n: for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
-                        for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
-                            for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
-                                if set[(a * ny + b) * nz + c] {
-                                    hit = true;
-                                    break 'n;
-                                }
-                            }
-                        }
-                    }
-                    slab[y * nz + z] = hit;
-                }
-            }
-        });
-    out
 }
 
 /// The refinement's four sizes around the round's best `d` (§4.7, "The searched step", item 3), in
@@ -900,14 +739,15 @@ fn parabola_fit(pairs: &[(f64, f64)], pseudo_inverse_first: bool) -> Option<(f32
 /// the level of averages 1, then after the reset, then at the file's current positions; printed
 /// on standard error, and the program ends.
 pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
-    let Some(v) = std::env::var_os("LARMORX_CAREG_EVAL") else {
+    let Some(v) = crate::diag::switch("LARMORX_CAREG_EVAL") else {
         return;
     };
-    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes()) else {
+    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes(), &Default::default())
+    else {
         eprintln!("eval: the morph does not read");
         std::process::exit(2);
     };
-    reg.label_node.iter_mut().for_each(|v| *v = false);
+    reg.clear_label_nodes();
     reg.label_energy = 0.0;
     let show = |reg: &mut Reg, what: &str, w: &Weights| {
         let pos = std::mem::take(&mut reg.pos);
@@ -939,7 +779,16 @@ pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
 /// A sub-level's blur of the input (§4.5 step 3): stored in the input's type. A 16-bit unsigned
 /// input (FS-1486): blurred as the other integer types by default (rule A); FreeSurfer's three
 /// refusals and the input unblurred under `reproduce`.
-pub fn blur_input(p: &mut Process, image: &Image, sigma: f64, kind: i32) -> Image {
+///
+/// Every registration's levels blur the same input with the same two widths (2 and 0.5 voxels by
+/// default), so the blurs that are bytes are `kept` (FREE: relay 38).
+pub fn blur_input(
+    p: &mut Process,
+    image: &Image,
+    sigma: f64,
+    kind: i32,
+    kept: &mut Vec<(f64, Arc<Image>)>,
+) -> Arc<Image> {
     if kind == crate::mgh::kind::USHRT {
         if p.mode().reproduce() {
             unsupported_ushort(p);
@@ -947,14 +796,21 @@ pub fn blur_input(p: &mut Process, image: &Image, sigma: f64, kind: i32) -> Imag
                 &larmorx_core::defects::FS_1486,
                 "a 16-bit unsigned input is not blurred (FreeSurfer's convolution refuses the type)",
             );
-            return image.clone();
+            return Arc::new(image.clone().for_sampling());
         }
         p.note(
             &larmorx_core::defects::FS_1486,
             "a 16-bit unsigned input blurred as the other integer types (FreeSurfer leaves it unblurred)",
         );
     }
-    blur(image, sigma, kind)
+    if let Some((_, blurred)) = kept.iter().find(|k| k.0 == sigma) {
+        return blurred.clone();
+    }
+    let blurred = Arc::new(blur(image, sigma, kind).for_sampling());
+    if blurred.is_bytes() {
+        kept.push((sigma, blurred.clone()));
+    }
+    blurred
 }
 
 /// FS-1486 under `reproduce`: the three passes' C-style errors of a blur refused for a 16-bit
@@ -1089,7 +945,7 @@ fn register_pass(
             line(p, "");
             if sigma.abs() < 1e-15 {
                 // `-S 0`: no blur and no line; the descent reads the input itself
-                reg.blurred = image.clone();
+                reg.blurred = Arc::new(image.clone().for_sampling());
             } else {
                 line(
                     p,
@@ -1098,11 +954,10 @@ fn register_pass(
                         f("%2.3f", sigma)
                     ),
                 );
-                reg.blurred = blur_input(p, image, sigma, s.input_kind);
+                reg.blurred = blur_input(p, image, sigma, s.input_kind, &mut reg.blurs);
             }
-            if let Some(n) = std::env::var("LARMORX_CAREG_BENCH")
-                .ok()
-                .and_then(|v| v.parse::<usize>().ok())
+            if let Some(n) =
+                crate::diag::text("LARMORX_CAREG_BENCH").and_then(|v| v.parse::<usize>().ok())
             {
                 // a diagnostic outside FreeSurfer's behaviour: the parts' times, then the end
                 reg.bench(&w, a, n);
@@ -1371,43 +1226,6 @@ mod tests {
     /// pushed through its neighbours: inside the grid, and next to its edge (where the mask
     /// dilated once more reaches nodes without parallelepipeds); no negative node is left, the
     /// lines' forms, and the SHA-256 of the positions and the lines (golden).
-    /// The gathering dilation gives the scattering one's set (relay 37).
-    #[test]
-    fn dilate_same_set() {
-        let dims = [7usize, 5, 6];
-        let n = dims[0] * dims[1] * dims[2];
-        let mut z = 99u64;
-        for _ in 0..50 {
-            let set: Vec<bool> = (0..n)
-                .map(|_| {
-                    z ^= z << 13;
-                    z ^= z >> 7;
-                    z ^= z << 17;
-                    z.is_multiple_of(9)
-                })
-                .collect();
-            let [nx, ny, nz] = dims;
-            let mut want = set.clone();
-            for x in 0..nx {
-                for y in 0..ny {
-                    for zz in 0..nz {
-                        if !set[(x * ny + y) * nz + zz] {
-                            continue;
-                        }
-                        for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
-                            for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
-                                for c in zz.saturating_sub(1)..=(zz + 1).min(nz - 1) {
-                                    want[(a * ny + b) * nz + c] = true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            assert_eq!(super::dilate(&set, dims), want);
-        }
-    }
-
     #[test]
     fn unfolding_rounds() {
         let image = Image::new([16, 16, 16], [1.0; 3], vec![0.0; 4096]);

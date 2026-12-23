@@ -1,0 +1,244 @@
+{
+ "tool": "mri_ca_label",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.6-07 to 3.6-10 (mri_ca_label, the whole program)",
+ "commit": "26c62a33eb61",
+ "date": "2026-12-23",
+ "platform": "Linux x86_64",
+ "program": [
+  {
+   "cases": 188,
+   "official_ok": 126,
+   "reproduce_identical": 188,
+   "fix_identical": 124,
+   "fix_noted": 64,
+   "threads": 1,
+   "official_crash": 28,
+   "official_error": 34
+  },
+  {
+   "cases": 188,
+   "official_ok": 126,
+   "reproduce_identical": 188,
+   "fix_identical": 124,
+   "fix_noted": 64,
+   "threads": 4,
+   "official_crash": 28,
+   "official_error": 34
+  }
+ ],
+ "sets": [
+  {
+   "set": "aseg",
+   "threads": 1,
+   "compared": 6,
+   "identical": 3,
+   "results": {
+    "ds000005-sub-01-classic-1thread": {
+     "reproduce": "identical",
+     "fix": "line 284: 'post c180a96eb356713f' != 'post c180a96eb3566526'; standard output: 2 of 315 lines differ, by first word: post 1, topn 1"
+    },
+    "ds000228-sub-pixar008-classic-1thread": {
+     "reproduce": "identical",
+     "fix": "line 287: 'post c1809f7ba2a90f0e' != 'post c1809f7ba2a90a05'; standard output: 2 of 319 lines differ, by first word: post 1, topn 1"
+    },
+    "ds005003-sub-RS001-classic-1thread": {
+     "reproduce": "identical",
+     "fix": "line 288: 'post c181a0c80a355709' != 'post c181a0c80a355638'; standard output: 2 of 323 lines differ, by first word: post 1, topn 1"
+    }
+   }
+  },
+  {
+   "set": "options",
+   "threads": 1,
+   "compared": 2,
+   "identical": 1,
+   "results": {
+    "ds000005-sub-01-classic-1thread": {
+     "reproduce": "identical",
+     "fix": "line 8: 'topn 2672fe26c35b7beb' != 'topn 685f849412e4fb8f'; standard output: 10 of 46 lines differ, by first word: topn 1, iter 1, labels 4, 0 1, fixed 1, 235739 1, 91316 1"
+    }
+   }
+  },
+  {
+   "set": "options2",
+   "threads": 1,
+   "compared": 2,
+   "identical": 1,
+   "results": {
+    "ds000228-sub-pixar008-classic-1thread": {
+     "reproduce": "identical",
+     "fix": "line 1: 'error: mri_ca_label: could not compute inverse covariance for Left_WM_hypointensities (78)\\x00' != 'error: mri_ca_label: could not compute inverse covariance for Left_WM_hypointensities (78)'"
+    }
+   }
+  },
+  {
+   "set": "temporal",
+   "threads": 1,
+   "compared": 1,
+   "identical": 1,
+   "results": {
+    "ds000005-sub-01-classic-1thread": {
+     "fix": "identical"
+    }
+   }
+  }
+ ],
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0016-mri_ca_label",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  }
+ ],
+ "labels_changed_by_default": {
+  "ds000005-sub-01-classic-1thread": 0,
+  "ds000228-sub-pixar008-classic-1thread": 0,
+  "ds002422-sub-02-classic-1thread": 0,
+  "ds004173-sub-603309-classic-1thread": 0,
+  "ds005003-sub-RS001-classic-1thread": 0,
+  "ds005454-sub-16-classic-1thread": 0
+ },
+ "memory": [
+  {
+   "case": "recon-all-short",
+   "mode": "reproduce",
+   "larmorx_mib": 1739.2,
+   "freesurfer_mib": 1756.1
+  },
+  {
+   "case": "recon-all-short",
+   "mode": "fix",
+   "larmorx_mib": 1745.0,
+   "freesurfer_mib": 1756.1
+  }
+ ],
+ "speed": [
+  {
+   "threads": 1,
+   "mode": "reproduce",
+   "runs": 1,
+   "official_s": [
+    1558.25
+   ],
+   "port_s": [
+    104.84
+   ],
+   "official_median_s": 1558.2,
+   "port_median_s": 104.8,
+   "official_peak_mib": 2045.4,
+   "port_peak_mib": 1738.1
+  },
+  {
+   "threads": 4,
+   "mode": "reproduce",
+   "runs": 1,
+   "official_s": [
+    1757.82
+   ],
+   "port_s": [
+    122.16
+   ],
+   "official_median_s": 1757.8,
+   "port_median_s": 122.2,
+   "official_peak_mib": 2078.2,
+   "port_peak_mib": 1757.0
+  },
+  {
+   "threads": 8,
+   "mode": "reproduce",
+   "runs": 1,
+   "official_s": [
+    1944.34
+   ],
+   "port_s": [
+    112.65
+   ],
+   "official_median_s": 1944.3,
+   "port_median_s": 112.7,
+   "official_peak_mib": 2044.5,
+   "port_peak_mib": 1757.0
+  }
+ ],
+ "speed_measured": "first figures of build 4b6df8b7, one run each beside other agents' work (load 22 to 41 on 32 threads), to be taken again on a quiet machine"
+}

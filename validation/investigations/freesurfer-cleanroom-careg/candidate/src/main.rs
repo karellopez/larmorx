@@ -17,6 +17,7 @@ fn main() {
         mode: UpstreamDefects::Fix,
         threads: None,
         stage: Stage::Full,
+        place: Default::default(),
     };
     while args.len() > 2 && args[1].starts_with(b"--") {
         let v = String::from_utf8_lossy(&args[2]).into_owned();

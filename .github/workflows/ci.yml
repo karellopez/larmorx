@@ -18,6 +18,10 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Test programs without debug information. With it, building the root workspace's tests on 4 processors peaks at 15.8 GiB
+  # and 14 GB of disk (measured 2026-12-23), and a runner has 16 GiB: twice the linux-aarch64 machine was shut down while
+  # linking. Without it: 4.2 GiB, 2.5 GB, 40 % less time. A panic still names its file and line.
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   lint:

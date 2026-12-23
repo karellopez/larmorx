@@ -6,27 +6,15 @@ use larmorx_core::defects::FS_1171;
 use larmorx_fs_core::temp::directory_is_writable;
 use larmorx_fs_core::{Process, Stop};
 
-use crate::argparse::{Flag, Parsed, parse};
+use crate::argparse::{Flag, Kind, Parsed, Takes, parse};
 
 /// The variable that names the temporary folder before any other.
 const FOLDER: &[u8] = b"FS_TMPDIR";
 
 const FLAGS: [Flag; 3] = [
-    Flag {
-        short: Some(b"-s"),
-        name: b"--suffix",
-        value: true,
-    },
-    Flag {
-        short: Some(b"-b"),
-        name: b"--base",
-        value: true,
-    },
-    Flag {
-        short: None,
-        name: b"--scratch",
-        value: false,
-    },
+    Flag::new(Some(b"-s"), b"--suffix", Takes::One(Kind::Text)),
+    Flag::new(Some(b"-b"), b"--base", Takes::One(Kind::Text)),
+    Flag::new(None, b"--scratch", Takes::No),
 ];
 
 /// The command line.
@@ -35,9 +23,8 @@ pub(crate) fn program(process: &mut Process, argv: &[Vec<u8>]) -> Result<i32, St
     let Parsed::Run(given) = parse(process, argv, &FLAGS, help)? else {
         return Ok(0);
     };
-    let [suffix, base, scratch] = <[_; 3]>::try_from(given).unwrap_or_default();
-    let suffix = suffix.unwrap_or_default();
-    let file = make(process, &suffix, base.as_deref(), scratch.is_some())?;
+    let suffix = given.text(0).unwrap_or_default();
+    let file = make(process, suffix, given.text(1), given.has(2))?;
     process.put_out(&[&file[..], b"\n"].concat());
     Ok(0)
 }

@@ -175,6 +175,10 @@ pub struct VoxelMap {
     node: Vec<u32>,
     /// The atlas laid out for the posteriors' lookups (one input).
     pub(crate) flat: Option<Flat>,
+    /// The voxel the steps report on (`-debug_voxel`; none by default).
+    pub ggca: Ggca,
+    /// `USE_PARTIAL_VOLUME_STUFF` in the environment: [`Labeler::label`] tries mixtures of labels.
+    pub partial_volume: bool,
 }
 
 impl VoxelMap {
@@ -187,6 +191,8 @@ impl VoxelMap {
         mri: &Mri,
     ) -> Result<VoxelMap, Fatal> {
         let ext = Extent::of(mri);
+        let ggca = Ggca::default();
+        let partial_volume = env.get("USE_PARTIAL_VOLUME_STUFF").is_some();
         let tal = template_to_prior_matrix(gca);
         let (ph, pd) = (gca.prior_height, gca.prior_depth);
         let mut node = Vec::with_capacity(gca.priors.len());
@@ -210,6 +216,8 @@ impl VoxelMap {
                 prior,
                 node,
                 flat,
+                ggca,
+                partial_volume,
             });
         }
         if !transform.is_morph() {
@@ -232,6 +240,8 @@ impl VoxelMap {
                 prior,
                 node,
                 flat,
+                ggca,
+                partial_volume,
             });
         }
         let gcam = transform.gcam();
@@ -260,6 +270,8 @@ impl VoxelMap {
                 prior,
                 node,
                 flat,
+                ggca,
+                partial_volume,
             });
         }
         let jobs: Vec<(usize, Globals, &mut [i32])> = prior
@@ -283,6 +295,8 @@ impl VoxelMap {
             prior,
             node,
             flat,
+            ggca,
+            partial_volume,
         })
     }
 
@@ -465,8 +479,8 @@ type Redo<T> = (usize, Vec<T>);
 
 /// An atlas class and what its densities need of its covariance.
 #[derive(Clone, Copy)]
-struct Class<'a> {
-    gc: &'a Gc1d,
+pub(crate) struct Class<'a> {
+    pub(crate) gc: &'a Gc1d,
     /// `-log(sqrt(det))`.
     neg_log_sqrt_det: f64,
 }
@@ -687,13 +701,13 @@ impl<'a> Labeler<'a> {
 
     /// The node of index `ni` (an empty one outside the grid).
     #[inline(always)]
-    fn node(&self, ni: usize) -> Option<&'a GcaNode> {
+    pub(crate) fn node(&self, ni: usize) -> Option<&'a GcaNode> {
         self.gca.nodes.get(ni)
     }
 
     /// `GCAfindGC` of the node of index `ni`.
     #[inline(always)]
-    fn find_class(&self, ni: usize, label: i32) -> Option<Class<'a>> {
+    pub(crate) fn find_class(&self, ni: usize, label: i32) -> Option<Class<'a>> {
         let node = self.node(ni)?;
         let nl = (node.nlabels.max(0) as usize)
             .min(node.labels.len())
@@ -749,14 +763,14 @@ impl<'a> Labeler<'a> {
 
     /// `GCAcomputeConditionalLogDensity(gc, vals, ninputs, label)`.
     #[inline(always)]
-    fn log_density(&self, io: &mut Io, c: &Class, vals: &[f32]) -> Result<f64, Fatal> {
+    pub(crate) fn log_density(&self, io: &mut Io, c: &Class, vals: &[f32]) -> Result<f64, Fatal> {
         let dist = gca_mah_dist(io.g, io.out, io.err, c.gc, vals, self.gca.ninputs)?;
         Ok(sse::sub64(c.neg_log_sqrt_det, sse::mul64(0.5, dist)))
     }
 
     /// `GCAcomputeConditionalDensity(gc, vals, ninputs, label)` (its `exp`'s underflow sets
     /// `errno`).
-    fn density(&self, io: &mut Io, gc: &Gc1d, vals: &[f32]) -> Result<f64, Fatal> {
+    pub(crate) fn density(&self, io: &mut Io, gc: &Gc1d, vals: &[f32]) -> Result<f64, Fatal> {
         let ni = self.gca.ninputs;
         let dist = gca_mah_dist(io.g, io.out, io.err, gc, vals, ni)?;
         let det = covariance_determinant(io.g, io.out, io.err, &gc.covars, ni)?;
@@ -786,6 +800,26 @@ impl<'a> Labeler<'a> {
         }
     }
 
+    /// The label of `GCAcomputeVoxelLikelihoods`' largest density (above 0; the first of equal ones):
+    /// the voxel's values in every class of its node; -1 where every density is 0.
+    pub fn likeliest_label(&self, io: &mut Io, v: usize) -> Result<i32, Fatal> {
+        let ni = self.map.node_index(v);
+        let Some(node) = self.node(ni) else {
+            return Ok(-1);
+        };
+        let nl = (node.nlabels.max(0) as usize)
+            .min(node.labels.len())
+            .min(node.gcs.len());
+        let (mut best, mut max_p) = (-1, 0.0f64);
+        for n in 0..nl {
+            let p = self.density(io, &node.gcs[n], self.vals.at(v))?;
+            if p > max_p {
+                (best, max_p) = (i32::from(node.labels[n]), p);
+            }
+        }
+        Ok(best)
+    }
+
     /// `GCAlabelProbability(mri_inputs, gca, transform, x, y, z, label)`: the density of the
     /// voxel's values in the node's class of `label` (the nearest valid one where the node has
     /// none or an untrained one), as a `float`; 0 without a class.
@@ -811,6 +845,18 @@ impl<'a> Labeler<'a> {
     #[inline(always)]
     pub fn node_has(&self, v: usize, label: i32) -> bool {
         self.find_class(self.map.node_index(v), label).is_some()
+    }
+
+    /// `GCAfindSourceGC(gca, mri, transform, x, y, z, label)`: the class of `label` at the voxel's
+    /// node.
+    #[inline(always)]
+    pub fn source_class(&self, v: usize, label: i32) -> Option<&'a Gc1d> {
+        self.find_class(self.map.node_index(v), label).map(|c| c.gc)
+    }
+
+    /// The first input's mean of that class.
+    pub fn class_mean(&self, v: usize, label: i32) -> Option<f32> {
+        self.source_class(v, label).map(|gc| gc.means[0])
     }
 
     /// `GCAlabelExists` (`GCAisPossible` without the neighbours): whether the voxel's prior has
@@ -996,7 +1042,7 @@ impl<'a> Labeler<'a> {
 
     /// `log(0.1f / (float)gcan->total_training)`.
     #[inline(always)]
-    fn unseen(&self, _io: &mut Io, total_training: i32) -> f32 {
+    pub(crate) fn unseen(&self, _io: &mut Io, total_training: i32) -> f32 {
         self.libm.logf(sse::div(0.1, total_training as f32))
     }
 
@@ -1017,6 +1063,10 @@ impl<'a> Labeler<'a> {
     pub fn label(&self, io: &mut Io, labs: &mut Labels) -> Result<(), Fatal> {
         let plane = self.ext().w as usize * self.ext().h as usize;
         let kept = labs.clone_type();
+        if self.map.partial_volume {
+            let _ = writeln!(io.out, "using partial volume calculations in labeling...");
+        }
+        let debug = self.debug_voxel();
         self.slabs(io, plane, &mut labs.v, |s, io, z0, part| {
             let mut near = Nearest::default();
             for (k, dst) in part.iter_mut().enumerate() {
@@ -1049,6 +1099,12 @@ impl<'a> Labeler<'a> {
                         max_p = p;
                         label = l;
                     }
+                }
+                if s.map.partial_volume {
+                    label = s.partial_volume_label(io, v, label, max_p)?;
+                }
+                if debug == Some(v) {
+                    s.report_labelled(io, v, label, max_p)?;
                 }
                 *dst = kept.kept(label);
             }
@@ -1130,7 +1186,7 @@ impl<'a> Labeler<'a> {
     ) -> Result<(), Fatal> {
         let (mut total, mut new_gray, mut new_wm) = (0i32, 0i32, 0i32);
         loop {
-            let nchanged = self.cortical_pass(labs, &mut new_gray, &mut new_wm);
+            let nchanged = self.cortical_pass(io, labs, &mut new_gray, &mut new_wm)?;
             total += nchanged;
             if nchanged == 0 {
                 break;
@@ -1153,16 +1209,18 @@ impl<'a> Labeler<'a> {
     }
 
     /// One pass of [`Self::relabel_cortical_gray_and_white`] (each voxel on its own).
-    fn cortical_pass(&self, labs: &mut Labels, new_gray: &mut i32, new_wm: &mut i32) -> i32 {
+    fn cortical_pass(
+        &self,
+        io: &mut Io,
+        labs: &mut Labels,
+        new_gray: &mut i32,
+        new_wm: &mut i32,
+    ) -> Result<i32, Fatal> {
+        let debug = self.debug_voxel();
         let ninputs = self.gca.ninputs.max(0) as usize;
-        // GCAmahDistIdentityCovariance, its square root as a `float`
+        // the square root as a `float`
         let dist = |gc: &Gc1d, vals: &[f32]| -> f32 {
-            let mut t = 0.0f32;
-            for (&m, &x) in gc.means.iter().zip(vals).take(ninputs) {
-                let d = sse::sub(m, x);
-                t = sse::add(t, sse::mul(d, d));
-            }
-            sse::sqrt64(f64::from(t)) as f32
+            sse::sqrt64(f64::from(mah_dist_identity(gc, vals, ninputs))) as f32
         };
         let mut nchanged = 0;
         for v in 0..labs.v.len() {
@@ -1193,6 +1251,10 @@ impl<'a> Labeler<'a> {
                 label = wm;
             }
             if label != labs.v[v] && self.label_exists(v, label) {
+                let asked = self.map.ggca.label;
+                if debug == Some(v) && (asked < 0 || label == asked) {
+                    self.report_cortical(io, v, label, [gray_dist, wm_dist], [g.gc, w.gc])?;
+                }
                 if label == gray {
                     *new_gray += 1;
                 } else {
@@ -1202,8 +1264,57 @@ impl<'a> Labeler<'a> {
                 labs.set(v, label);
             }
         }
-        nchanged
+        Ok(nchanged)
     }
+
+    /// The lines of `GCArelabel_cortical_gray_and_white` about the voxel to report on.
+    fn report_cortical(
+        &self,
+        io: &mut Io,
+        v: usize,
+        label: i32,
+        dists: [f32; 2],
+        classes: [&Gc1d; 2],
+    ) -> Result<(), Fatal> {
+        let cf = |f: &str, x: f32| {
+            larmorx_freesurfer_core::cstd::format_double(f, f64::from(x)).unwrap_or_default()
+        };
+        let [x, y, z] = self.ext().xyz(v);
+        let _ = write!(
+            io.out,
+            "relabel_cortical_gray_and_white: voxel({x},{y},{z}), inputs="
+        );
+        for &x in self.vals.at(v) {
+            let _ = write!(io.out, "{} ", cf("%2.1f", x));
+        }
+        let _ = write!(
+            io.out,
+            "label={} ({label})\n gray_dist = {}, wm_dist = {}\n",
+            crate::gcam::cma_label_to_name(label),
+            cf("%.2f", dists[0]),
+            cf("%.2f", dists[1])
+        );
+        for (gc, name) in classes.into_iter().zip(["gray", "wm"]) {
+            let m = crate::covar::load_mean_vector(io.g, io.out, io.err, gc, self.gca.ninputs)?;
+            let _ = write!(io.out, "v_means for {name} = ");
+            if let Some(m) = &m {
+                crate::label_debug::print_matrix(io, m);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `GCAmahDistIdentityCovariance(gc, vals, ninputs)`: the squared distance of `vals` from the
+/// class's means (`VectorDot`'s `float` sum).
+#[inline(always)]
+pub fn mah_dist_identity(gc: &Gc1d, vals: &[f32], ninputs: usize) -> f32 {
+    let mut t = 0.0f32;
+    for (&m, &x) in gc.means.iter().zip(vals).take(ninputs) {
+        let d = sse::sub(m, x);
+        t = sse::add(t, sse::mul(d, d));
+    }
+    t
 }
 
 impl Labels {

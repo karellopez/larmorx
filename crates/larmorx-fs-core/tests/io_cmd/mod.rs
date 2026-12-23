@@ -12,6 +12,7 @@ mod part10;
 mod part11;
 mod part2;
 mod part3;
+mod part30;
 mod part4;
 mod part5;
 mod part6;
@@ -691,6 +692,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             .or_else(|| part9::call9(p, l, &c))
             .or_else(|| part10::call10(p, l, &c))
             .or_else(|| part11::call11(p, l, &c))
+            .or_else(|| part30::call30(p, l, &c))
         {
             Some(r) => r?,
             None => return Err(bad(p, "unknown command")),
@@ -737,6 +739,13 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
     let (o, e) = (Buf::default(), Buf::default());
     let mut p = Process::new(env.clone(), mode, Box::new(o.clone()), Box::new(e.clone()));
     p.progname = b"fs_io_probe".to_vec();
+    // the threads a volume's voxels are read and written on: the lines are the same for every count
+    if let Some(n) = std::env::var("LARMORX_IO_THREADS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        p.set_io_threads(n);
+    }
     p.gdiag = gdiag;
     if let Some(n) = gdiag_no {
         p.gdiag_no = n;

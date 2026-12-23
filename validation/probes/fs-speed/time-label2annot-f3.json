@@ -1,0 +1,122 @@
+{
+ "1": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh mpm-vpnl": 1.3758607381023467,
+    "ds000005-sub-01-classic lh BA_exvivo": 1.5317932579200715,
+    "ds000005-sub-01-classic lh BA_exvivo-thresh": 1.644316211109981,
+    "ds000005-sub-01-classic rh mpm-vpnl": 1.9081307279411703,
+    "ds000005-sub-01-classic rh BA_exvivo": 1.7880402291193604,
+    "ds000005-sub-01-classic rh BA_exvivo-thresh": 1.7078992421738803,
+    "ds000228-sub-pixar008-v8 lh mpm-vpnl": 1.8842945899814367,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo": 1.9324821741320193,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo-thresh": 1.645941365044564,
+    "ds000228-sub-pixar008-v8 rh mpm-vpnl": 1.9782765600830317,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo": 1.9138557501137257,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo-thresh": 2.2669223661068827
+   },
+   "port": {
+    "ds000005-sub-01-classic lh mpm-vpnl": 0.7122825840488076,
+    "ds000005-sub-01-classic lh BA_exvivo": 0.770868310937658,
+    "ds000005-sub-01-classic lh BA_exvivo-thresh": 0.7918267559725791,
+    "ds000005-sub-01-classic rh mpm-vpnl": 0.6213579960167408,
+    "ds000005-sub-01-classic rh BA_exvivo": 0.7779721929691732,
+    "ds000005-sub-01-classic rh BA_exvivo-thresh": 0.8400946711190045,
+    "ds000228-sub-pixar008-v8 lh mpm-vpnl": 1.0112290121614933,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo": 1.0247964279260486,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo-thresh": 0.7911846800707281,
+    "ds000228-sub-pixar008-v8 rh mpm-vpnl": 0.6454183510504663,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo": 0.6175502678379416,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo-thresh": 0.9547553169541061
+   }
+  },
+  "total": {
+   "freesurfer": 21.57781321182847,
+   "port": 9.559336567064747
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh mpm-vpnl": 1.682231524027884,
+    "ds000005-sub-01-classic lh BA_exvivo": 1.8975619180127978,
+    "ds000005-sub-01-classic lh BA_exvivo-thresh": 1.6846228910144418,
+    "ds000005-sub-01-classic rh mpm-vpnl": 1.7909799781627953,
+    "ds000005-sub-01-classic rh BA_exvivo": 1.327173677040264,
+    "ds000005-sub-01-classic rh BA_exvivo-thresh": 1.5999843110330403,
+    "ds000228-sub-pixar008-v8 lh mpm-vpnl": 1.6118658380582929,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo": 1.8918815210927278,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo-thresh": 1.5931572790723294,
+    "ds000228-sub-pixar008-v8 rh mpm-vpnl": 1.752554293954745,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo": 1.4309311918914318,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo-thresh": 1.6789493670221418
+   },
+   "port": {
+    "ds000005-sub-01-classic lh mpm-vpnl": 0.8636723540257663,
+    "ds000005-sub-01-classic lh BA_exvivo": 0.795487224124372,
+    "ds000005-sub-01-classic lh BA_exvivo-thresh": 0.602691737934947,
+    "ds000005-sub-01-classic rh mpm-vpnl": 0.6838316831272095,
+    "ds000005-sub-01-classic rh BA_exvivo": 0.7656097251456231,
+    "ds000005-sub-01-classic rh BA_exvivo-thresh": 0.6972890691831708,
+    "ds000228-sub-pixar008-v8 lh mpm-vpnl": 0.532140219816938,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo": 0.8470471010077745,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo-thresh": 0.6850261830259115,
+    "ds000228-sub-pixar008-v8 rh mpm-vpnl": 0.7082768778782338,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo": 0.6240667658858001,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo-thresh": 0.7667617711704224
+   }
+  },
+  "total": {
+   "freesurfer": 19.941893790382892,
+   "port": 8.571900712326169
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 12,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh mpm-vpnl": 1.6946119770873338,
+    "ds000005-sub-01-classic lh BA_exvivo": 1.4911448988132179,
+    "ds000005-sub-01-classic lh BA_exvivo-thresh": 1.4419068039860576,
+    "ds000005-sub-01-classic rh mpm-vpnl": 1.41305640200153,
+    "ds000005-sub-01-classic rh BA_exvivo": 1.4002840721514076,
+    "ds000005-sub-01-classic rh BA_exvivo-thresh": 1.3749268939718604,
+    "ds000228-sub-pixar008-v8 lh mpm-vpnl": 1.4208700240124017,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo": 1.6309147558640689,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo-thresh": 1.3240922540426254,
+    "ds000228-sub-pixar008-v8 rh mpm-vpnl": 1.3407128530088812,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo": 1.483947014901787,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo-thresh": 1.48067209799774
+   },
+   "port": {
+    "ds000005-sub-01-classic lh mpm-vpnl": 0.6675213789567351,
+    "ds000005-sub-01-classic lh BA_exvivo": 0.7665769830346107,
+    "ds000005-sub-01-classic lh BA_exvivo-thresh": 0.8525786669924855,
+    "ds000005-sub-01-classic rh mpm-vpnl": 0.7083187489770353,
+    "ds000005-sub-01-classic rh BA_exvivo": 0.8830024600028992,
+    "ds000005-sub-01-classic rh BA_exvivo-thresh": 0.5789601490832865,
+    "ds000228-sub-pixar008-v8 lh mpm-vpnl": 0.6104462549556047,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo": 0.6371408840641379,
+    "ds000228-sub-pixar008-v8 lh BA_exvivo-thresh": 0.5996752120554447,
+    "ds000228-sub-pixar008-v8 rh mpm-vpnl": 0.7143081550020725,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo": 0.7173368791118264,
+    "ds000228-sub-pixar008-v8 rh BA_exvivo-thresh": 0.6399765741080046
+   }
+  },
+  "total": {
+   "freesurfer": 17.49714004783891,
+   "port": 8.375842346344143
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ }
+}

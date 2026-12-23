@@ -31,7 +31,7 @@ static NS: [AtomicU64; PARTS.len()] = [const { AtomicU64::new(0) }; PARTS.len()]
 /// Whether the profile is on.
 #[inline]
 pub fn on() -> bool {
-    *ON.get_or_init(|| std::env::var_os("LARMORX_CAREG_PROFILE").is_some_and(|v| !v.is_empty()))
+    *ON.get_or_init(|| crate::diag::on("LARMORX_CAREG_PROFILE"))
 }
 
 /// The start of a timed part (`None` when the profile is off).

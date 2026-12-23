@@ -3,6 +3,7 @@
 //! one number, the atlas's white matter mode over the input's white matter peak in a box around a
 //! hemisphere's middle.
 
+use larmorx_core::defects::FS_1385;
 use larmorx_fs_core::maths::histo::Histogram;
 use larmorx_fs_core::maths::{Output, Returned};
 use larmorx_fs_core::mri::types;

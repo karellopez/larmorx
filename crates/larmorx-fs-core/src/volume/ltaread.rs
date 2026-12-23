@@ -213,8 +213,10 @@ fn read_file(p: &mut Process, inputs: &mut dyn TransformInputs, name: &[u8]) -> 
     match inputs.read_file(name) {
         Ok(b) => Some(CStream::new(b)),
         Err(e) => {
-            p.errno = e;
-            None
+            // a folder opens, and its first read fails: an empty file to the readers (observed)
+            let folder = inputs.is_dir(name);
+            p.errno = if folder { crate::io::errno::EISDIR } else { e };
+            folder.then(|| CStream::new(Vec::new()))
         }
     }
 }

@@ -81,6 +81,14 @@ impl Line {
         self.toks.get(self.pos).is_some_and(|t| t == s)
     }
 
+    /// `@<path>`, a file of the machine, taken.
+    #[allow(dead_code)]
+    pub fn peek_file(&mut self) -> Option<String> {
+        let name = self.toks.get(self.pos)?.strip_prefix('@')?.to_owned();
+        self.pos += 1;
+        Some(name)
+    }
+
     pub fn take(&mut self, s: &str) -> bool {
         if self.peek(s) {
             self.pos += 1;

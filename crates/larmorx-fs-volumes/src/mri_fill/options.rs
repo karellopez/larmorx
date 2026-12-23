@@ -17,6 +17,8 @@ use crate::input::Reader;
 use crate::text::doubles;
 use crate::transform::{self, Kind};
 
+/// C's `ENOENT`.
+const NO_SUCH_FILE: i32 = 2;
 /// C's `EFAULT`.
 const BAD_ADDRESS: i32 = 14;
 
@@ -211,7 +213,7 @@ fn one(p: &mut Process, o: &mut Options, name: &[u8], after: &After<'_>) -> Resu
             o.find[side] = true;
             let short = ["rh", "lh"][side];
             let text = format!("finding any {short} seed point that has all 27 nbrs on\n");
-            p.put_out(text.as_bytes());
+            p.put_err(text.as_bytes());
         }
         b"debug_voxel" => {
             let [x, y, z] = after.wholes(p)?;
@@ -420,8 +422,11 @@ fn transform_of(p: &mut Process, name: &Option<Vec<u8>>) -> Result<Lta, Stop> {
         .concat();
         p.error_exit(codes::BAD_PARM, &text)?;
     }
+    // (`errno` as the program's start leaves it)
+    p.errno = NO_SUCH_FILE;
     let Some(lta) = transform::read(p, file, Kind::Named, false)? else {
-        let text = [b"ERROR: cound not load lta from ", file, b"."].concat();
+        p.errno = NO_SUCH_FILE;
+        let text = [b"ERROR: cound not load lta from ", file, b".\n"].concat();
         p.error_exit(codes::BAD_PARM, &text)?;
         return Err(Stop::Exit(1));
     };

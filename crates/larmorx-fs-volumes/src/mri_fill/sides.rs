@@ -166,7 +166,8 @@ pub(super) fn fill(
             255 => {
                 let k = k as i32;
                 let at = [k % e[0], k / e[0] % e[1], k / e[0] / e[1]];
-                side_around(p, seg, at, reach)?
+                let side = side_around(p, seg, at, reach)?;
+                usize::from(i32::from(o.values[side] as u8) != right)
             }
             v if v < ON && class[k] & Class::DARK == 0 => continue,
             _ => usize::from(i32::from(near[k]) != right),

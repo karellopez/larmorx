@@ -538,7 +538,7 @@ impl Job {
         let Some(cut) = found else {
             return Err(failed(p, codes::BAD_PARM, b"could not find pons"));
         };
-        let world = self.world_of(p, cut.at.map(f64::from))?;
+        // (the point the search began from, beside the voxel of the plane found)
         self.log(["PONS:", "PONS"], cut.at, world);
         let mut plane = self.back(p, &cut.volume, m)?;
         p.mri_dilate(&mut plane, Dst::Src)?;
@@ -630,7 +630,7 @@ impl Job {
 
     /// §5: whether each side lies on its side of the callosum.
     fn check(&mut self, p: &mut Process, filled: &Mri, middle: f64) -> Result<(), Stop> {
-        let [right, left] = self.o.values.map(|v| v as u8);
+        let [right, left] = self.o.values;
         let m = p.mtalairach_from_voxel(filled, Some(&self.space().lta))?;
         let Some(m) = m else {
             return Ok(());
@@ -640,12 +640,12 @@ impl Job {
         let voxels = filled.voxels.as_deref().unwrap_or_default();
         let (mut wrong, mut all) = ([0i32; 2], [0i32; 2]);
         for (k, line) in voxels[..e.iter().product()].chunks(e[0].max(1)).enumerate() {
-            if line.iter().all(|&v| v != right && v != left) {
+            if line.iter().all(|&v| v == 0) {
                 continue;
             }
             let (y, z) = ((k % e[1]) as f32, (k / e[1]) as f32);
             for (x, &v) in line.iter().enumerate() {
-                let side = match v {
+                let side = match i32::from(v) {
                     v if v == right => 0,
                     v if v == left => 1,
                     _ => continue,

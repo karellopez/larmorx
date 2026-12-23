@@ -48,11 +48,11 @@ impl Which {
         }
     }
 
-    /// The axis that the plane's normal follows.
+    /// The coordinate (left to right, or foot to head) that the planes beside a plane differ in.
     fn axis(self) -> usize {
         match self {
             Which::Callosum => 0,
-            Which::Pons => 1,
+            Which::Pons => 2,
         }
     }
 
@@ -281,7 +281,8 @@ pub(super) fn find(
 ) -> Result<Option<Cut>, Stop> {
     let [x, y, z] = world;
     let place = p.world_to_voxel(&mut volume.geom, x, y, z)?;
-    let mut voxel = nearest(p, place);
+    let given = nearest(p, place);
+    let mut voxel = given;
     if i32::from(byte(volume, voxel)) < ON {
         p.put_out(b"find_cutting_plane:seed point not in structure! Searching neighborhood...\n");
         let from = (place[0], place[1], place[2]);
@@ -306,14 +307,15 @@ pub(super) fn find(
     };
     p.put_err(need);
     if seeded {
-        let [x, y, z] = voxel;
+        // (the plane is cut where the nearest voxel lies, and put where the seed was)
+        let [x, y, z] = given;
         let line = format!("using seed ({x}, {y}, {z}), TAL = (%2.1f, %2.1f, %2.1f)\n");
         p.put_err(&doubles(&line, &world));
         let cut = cut_of(&first, which);
-        return Ok(Some(volume_of(p, &s, &cut, voxel)?));
+        return Ok(Some(volume_of(p, &s, &cut, given)?));
     }
     let middle = if fits {
-        Some((slice, centre(&first.plane)))
+        Some((slice, centre(&first.blob)))
     } else {
         near(p, &mut s, voxel)?
     };
@@ -345,7 +347,7 @@ fn near(
             let section = s.section(p, slice, point)?;
             if s.fits(&section) {
                 s.tell(p, &section);
-                return Ok(Some((slice, centre(&section.plane))));
+                return Ok(Some((slice, centre(&section.blob))));
             }
         }
         offset += s.scale.step;
@@ -375,12 +377,15 @@ fn best(
     let [least, most] = s.scale.area;
     let mut found = None;
     let mut smallest;
+    // (the first and the last slice are looked at by neither)
+    let inner = sections
+        .iter()
+        .enumerate()
+        .skip(1)
+        .take(sections.len().saturating_sub(2));
     if s.which == Which::Pons {
         smallest = s.scale.beyond;
-        for (k, (_, section)) in sections.iter().enumerate() {
-            if k == 0 || k + 1 == sections.len() {
-                continue;
-            }
+        for (k, (_, section)) in inner {
             let a = section.area;
             let line = format!("area[{k}]={a}, min_area0 = {smallest}, max_area = {most}\n");
             p.put_err(line.as_bytes());
@@ -391,7 +396,7 @@ fn best(
     } else {
         let g = &sections[0].1.plane.geom;
         smallest = g.width.wrapping_mul(g.height);
-        for (k, (_, section)) in sections.iter().enumerate() {
+        for (k, (_, section)) in inner {
             if !s.right_size(section) {
                 continue;
             }
@@ -491,7 +496,7 @@ pub(super) fn callosum_seed(p: &mut Process, volume: &mut Mri) -> Result<Option<
     };
     let (mut smallest, mut found) = (10000, None);
     let slices = s.scale.slices;
-    for k in 0..slices {
+    for k in 1..slices - 1 {
         let at = world[0] + f64::from(k - half);
         let place = p.world_to_voxel(&mut s.volume.geom, at, world[1], world[2])?;
         let place = nearest(p, place);

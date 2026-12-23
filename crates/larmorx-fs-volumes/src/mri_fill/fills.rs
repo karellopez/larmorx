@@ -82,8 +82,8 @@ pub(super) fn seed_with_all_neighbours(
             }
         }
     }
-    let what = format!("could not find {} seed point", ["rh", "lh"][side]);
-    p.error_exit(codes::BAD_PARM, what.as_bytes())?;
+    let _ = side;
+    p.error_exit(codes::BAD_PARM, b"could not find rh seed point")?;
     Err(Stop::Exit(1))
 }
 
@@ -222,6 +222,7 @@ pub(super) fn fill_side(
     m: &Mri,
     seed: [i32; 3],
     value: i32,
+    so_far: Option<Mri>,
 ) -> Result<Mri, Stop> {
     if o.threshold >= 27 || value as u8 == 0 {
         p.note(&FS_1296, "an error");
@@ -233,7 +234,11 @@ pub(super) fn fill_side(
     let mut region = Region::default();
     p.mri_bounding_box(m, ON, &mut region)?;
     let mut last = m.voxels.as_deref().ok_or(CRASHED)?[..m.vox_per_vol as usize].to_vec();
-    let mut out = p.mri_clone_new(m)?;
+    // (a side filled again goes on from its fill)
+    let mut out = match so_far {
+        Some(fill) => fill,
+        None => p.mri_clone_new(m)?,
+    };
     let passes = [
         (seed, value, ON),
         ([1, 1, 1], BACKGROUND, -ON),
@@ -282,8 +287,8 @@ pub(super) fn both(
         if o.only[1 - side] {
             continue;
         }
-        p.put_err(format!("filling {} hemisphere...", names[side]).as_bytes());
-        fills[side] = Some(fill_side(p, o, m, seeds[side], o.values[side])?);
+        p.put_err(format!("filling {} hemisphere...\n", names[side]).as_bytes());
+        fills[side] = Some(fill_side(p, o, m, seeds[side], o.values[side], None)?);
     }
     for side in [1, 0] {
         if let Some(fill) = &mut fills[side] {
@@ -300,9 +305,10 @@ pub(super) fn both(
         return Err(CRASHED);
     }
     for side in [1, 0] {
-        if let Some(fill) = &mut fills[side] {
-            p.put_err(format!("refilling {} hemisphere...", names[side]).as_bytes());
-            *fill = fill_side(p, o, fill, seeds[side], o.values[side])?;
+        if let Some(fill) = fills[side].take() {
+            p.put_err(format!("refilling {} hemisphere...\n", names[side]).as_bytes());
+            let again = fill_side(p, o, m, seeds[side], o.values[side], Some(fill))?;
+            fills[side] = Some(again);
         } else {
             p.note(&FS_1301, "the side left out is not refilled");
         }
@@ -502,11 +508,11 @@ fn join(
             }
         }
         if filled == 0 {
-            if most == 0 || left_over == 0 {
+            p.put_err(format!("{least}:  {left_over} ambiguous voxels remaining\n").as_bytes());
+            if left_over == 0 {
                 break;
             }
             least = most.min(least);
-            p.put_err(format!("{least}:  {left_over} ambiguous voxels remaining\n").as_bytes());
         }
     }
     let _ = o;
@@ -639,7 +645,7 @@ pub(super) fn brainstem(
     while z >= 0 && byte(&blob, [z, y, 0]) != 0 && front - z < thickest {
         z -= 1;
     }
-    let middle = (front + z + 1) / 2;
+    let middle = z + 1 + (front - z) / 2;
     p.voxel_to_world(&mut m.geom, f64::from(x), f64::from(y), f64::from(middle))
 }
 

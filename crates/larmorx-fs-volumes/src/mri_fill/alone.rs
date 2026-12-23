@@ -66,7 +66,7 @@ pub(super) fn fill_only(p: &mut Process, o: &Options, m: &Mri, output: &[u8]) ->
         p.put_err(text.as_bytes());
         return Err(Stop::Exit(1));
     }
-    let mut filled = fills::fill_side(p, o, m, seed, o.values[side])?;
+    let mut filled = fills::fill_side(p, o, m, seed, o.values[side], None)?;
     let status = p.mri_write(&mut filled, output, -1)?;
     Ok(written(p, status))
 }

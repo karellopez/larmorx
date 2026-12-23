@@ -176,9 +176,6 @@ SMALL: list[tuple[str, list[str]]] = [
                                         "--gm-proj-frac", "--tmp", "--threads", "--cost-fail", "--surf", "--sd", "--nsub", "--rms")],
 ]  # fmt: skip
 
-#: A program says something on standard error before it has written its standard output out.
-UNORDERED = {"template-out", "vsm-all", "surf-missing"}
-
 BIG: list[tuple[str, list[str]]] = [
     ("fmriprep-lta", ["--s", "sub-01", "--mov", "bold.nii.gz", "--t2", "--6", "--reg", "bbregister.dat", "--lta", "bbregister.lta",
                       "--initcost", "bbregister.initcost", "--init-reg", "coreg.lta"]),
@@ -285,7 +282,7 @@ def mask(text: str) -> str:
 
 
 def cases(n: int, seed: int) -> list[Case]:
-    out = [Case(name, words, unordered=name in UNORDERED) for name, words in SMALL]
+    out = [Case(name, words) for name, words in SMALL]
     out += [Case(f"big-{name}", words, "big") for name, words in BIG]
     out += [Case("tolerance", at(), env={"BBR_TEST_TOLERANCE": "1e-2"}),
             Case("fs-threads", at(start=COREG), env={"FS_OMP_NUM_THREADS": "2"}),

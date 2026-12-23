@@ -12,7 +12,7 @@ impl Inflation {
         (self.shape.sphere_error(RADIUS) / self.shape.vertices() as f64).sqrt()
     }
 
-    pub fn to_sphere(&mut self, p: &mut Process) -> Result<(), Stop> {
+    pub fn make_sphere(&mut self, p: &mut Process) -> Result<(), Stop> {
         let radius = f64::from(RADIUS);
         p.put_out(b"Entering MRISinflateToSphere()\n");
         self.shape.measure(p)?;
@@ -32,7 +32,7 @@ impl Inflation {
         }
         let near = |off: f64, tolerance: f64| 100.0 * off / radius < tolerance;
         while averages >= 0 {
-            let dt = f64::from(((averages as f32).sqrt() + 1.0) as f32) * self.dt;
+            let dt = f64::from((averages as f32).sqrt() + 1.0) * self.dt;
             let last = self.done.saturating_add(self.steps);
             for t in self.done..last {
                 let mut d = still(&self.shape);

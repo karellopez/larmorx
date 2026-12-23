@@ -150,19 +150,24 @@ pub(crate) fn parse<'a>(
                 }
                 p.put_err(&[b"base name = ", v, b"\n"].concat());
             }
-            b"rusage" => match rest.split_first() {
-                Some((v, more)) => {
+            b"rusage" => {
+                if let Some((v, more)) = rest.split_first() {
                     rest = more;
                     o.usage = Some(v.clone());
                 }
-                None => {}
-            },
+            }
             b"explode" => {
                 let v = atof(value(p)?);
                 o.explode = Some(v);
                 p.put_out(format!("exploding with stress threshold {}\n", three(v)).as_bytes());
             }
             b"sulc" => {
+                if after.is_empty() && p.mode().reproduce() {
+                    // (printed by the C library; the names after the options are missing then too)
+                    p.note(&FS_1305, "FreeSurfer's name of none");
+                    p.put_err(b"sulc name = (null)\n");
+                    break;
+                }
                 o.sulc = value(p)?.to_vec();
                 p.put_err(&[b"sulc name = ", &o.sulc[..], b"\n"].concat());
             }

@@ -104,7 +104,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         if o.weights.sphere.abs() < f64::from(f32::EPSILON) || o.explode.is_some() {
             run.inflate(p)?;
         } else {
-            run.to_sphere(p)?;
+            run.make_sphere(p)?;
         }
         (run.shape, run.depth, None)
     };
@@ -140,7 +140,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     p.print_rusage(b"mris_inflate ");
     if let Some(file) = &o.usage {
-        p.write_rusage(b"mris_inflate ", file);
+        p.write_rusage(b"", file);
     }
     let minutes = started.elapsed().as_secs_f64() / 60.0;
     p.put_err(format!("inflation took {} minutes\n", text("%2.1f", minutes)).as_bytes());

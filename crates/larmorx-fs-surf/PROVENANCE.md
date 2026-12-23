@@ -39,3 +39,6 @@ passes at once) is larmorx's own design, chosen by measuring layouts; nothing of
 | `src/measure.rs` | §16 (the box), §38 to §43 |
 | `src/moves.rs` | §16, §19 to §21, §25, §26, §28, §90, §152.2 |
 | `src/average.rs` | §18, §104.1 |
+| `src/terms.rs`, `src/energy.rs` (relay 10) | [`specs/mris_inflate.md`](../../specs/mris_inflate.md) §4, §5; [`specs/mris_smooth.md`](../../specs/mris_smooth.md) §5; §22 (the zero mean), §94's tangent planes |
+| `src/values.rs` (relay 10) | §80, §122.1 |
+| `src/patches.rs`, `src/around.rs` (relay 10) | the design: a surface in patches, sixteen vertices side by side, all that a step asks of the neighbours in one pass; the arithmetic of §40, §41 and of `specs/mris_inflate.md` §4 |

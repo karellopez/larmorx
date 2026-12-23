@@ -6,6 +6,9 @@ so they are distributed under the **FSL Licence** (`LICENSE`): **non-commercial 
 without financial return, with the licence's conditions passed on to every receiver, and with
 all original and amended source code included. "nc" stands for non-commercial.
 
+One crate here is not FSL's: `larmorx-nc-tkregister2`, FreeSurfer's `tkregister2_cmdl` under CorTechs'
+non-commercial agreement, a program of its own ([below](#the-second-program-larmorx-nc-tkregister2)).
+
 The rest of larmorx is Apache-2.0. Why this directory is separate, and how the two tracks
 relate, is in [docs/licensing.md](../docs/licensing.md):
 
@@ -32,6 +35,7 @@ relate, is in [docs/licensing.md](../docs/licensing.md):
 | `larmorx-nc-bet` | the BET replicas (brain extraction): `bet` (its variations `-R`, `-F`, `-Z`), `bet2` and `betsurf` of fsl-bet2 2111.9 (FSL 6.0.7.23; first made for 2111.8, FSL 6.0.7.17), every option, message, exit status and output file; with `-S`, `-B`, `-A`, `-A2` (FLIRT, standard_space_roi, FAST, fslmaths, fslstats and betsurf in its process). Provenance: `larmorx-nc-bet/PROVENANCE.md` |
 | `larmorx-nc-fugue` | the PRELUDE replica (phase unwrapping): `prelude` of fsl-fugue 2603.0 (FSL 6.0.7.23), every option, message, exit status and output file, with newimage's complex reader in the core. Provenance: `larmorx-nc-fugue/PROVENANCE.md` |
 | `larmorx-nc-cli` | the `larmorx-nc` command line: `larmorx-nc [--n-threads N] [--upstream-defects fix\|reproduce] [--implementation replica] fsl <program> <the original's arguments>` (`larmorx-nc --help` lists the programs; each option wins over the variable it replaces, `OMP_NUM_THREADS`, `LARMORX_UPSTREAM_DEFECTS`; topup's own `--nthr` wins when it is given) |
+| `larmorx-nc-tkregister2` | FreeSurfer 8.2.0's `tkregister2_cmdl`, **a program of its own under its own terms** (`LicenseRef-FreeSurfer-CorTechs`): it links FreeSurfer's library crates (`../crates-freesurfer/`) and no FSL code, and no other crate here links it. Provenance: `larmorx-nc-tkregister2/PROVENANCE.md` |
 | `larmorx-nc-core/tools/glibc-float-verify` | compares the glibc float functions (`sinf`, `cosf`, `sincosf`, `logf`, `atanf`; `atan2f` on seeded random pairs) with the platform's C library on all 2^32 inputs, and the C library with correctly rounded maths at mcflirt's arguments (Linux x86-64) |
 | `larmorx-nc-core/tools/libm-verify` | compares glibc's `pow`, `exp` and `tanh` and the x87 `long double` operations of FSL's NIfTI layer with this machine's C library and x87 unit, on BET's arguments and random operands (Linux x86-64) |
 | `larmorx-nc-core/tools/affine-trace-replay` | replays mcflirt's own `decompose_aff` calls, traced by `validation/probes/fsl-mcflirt-affine-trace`, through the replica, parameter by parameter |
@@ -42,6 +46,28 @@ relate, is in [docs/licensing.md](../docs/licensing.md):
 The core crate grows with the FSL replicas (FLIRT, FAST and topup next): add what they need
 to it, one translation of each FSL library, with the FSL files it comes from in `fsl-source/`
 and `scripts/fsl_source.py`.
+
+## The second program: `larmorx-nc-tkregister2`
+
+FreeSurfer's `tkregister2_cmdl` reads, computes and converts the registration between two volumes
+(fMRIPrep's `bbregister` runs it for its header registration and its last conversions). Its source file
+is the only one FreeSurfer distributes under the FreeSurfer/CorTechs Software License Agreement, so
+its port is a program apart, with its own licence and notices:
+
+```bash
+larmorx-nc-tkregister2 freesurfer tkregister2_cmdl --s bert --mov f.nii.gz --regheader --reg register.dat
+larmorx-nc-tkregister2 --license    # the agreement
+```
+
+This product includes FreeSurfer developed by CorTechs Labs, Inc. and The General Hospital Corporation.
+Its terms (`larmorx-nc-tkregister2/LICENSE`): use, reproduction, derivative works, display and distribution
+for non-commercial internal research and educational purposes by not-for-profit entities only, not in
+research sponsored by a commercial entity; no use in the evaluation or treatment of a patient; no
+warranty. It links the FreeSurfer library crates (the FreeSurfer Software License), never FSL's code
+(`larmorx-nc-tkregister2/tests/notices.rs` checks both programs' graphs in `Cargo.lock`). Every option and
+message is the original's; its defects are corrected by default (FS-1770 to FS-1789) and reproduced
+with `--upstream-defects reproduce`. Behaviour: `specs/tkregister2_cmdl.md`; validation:
+`docs/validation/freesurfer-tkregister2.md`, `validation/probes/fs-tkregister2/`.
 
 ## Building and testing
 

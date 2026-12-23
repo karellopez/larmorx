@@ -50,7 +50,8 @@ pub struct Golden {
     pub run: Entry,
     /// The environment of every run (the probe gives the official program the same values).
     pub env: &'static [(&'static str, &'static str)],
-    /// The environment only the port's runs in the test get (the official program has its own).
+    /// The environment only the port's runs in the test get (the official program has its own);
+    /// `<case>` is the case's folder.
     pub port_env: &'static [(&'static str, &'static str)],
     /// The beginnings of the lines that differ in every run (a time, the machine): only the
     /// beginning is hashed, in the streams and in the outputs; with a `*` first, what such a line
@@ -175,7 +176,13 @@ impl Golden {
             };
         }
         (self.inputs)(dir);
-        let mut env = Environment::from_pairs(self.env.iter().chain(self.port_env).copied());
+        let folder = dir.to_string_lossy();
+        let mut env = Environment::from_pairs(
+            self.env
+                .iter()
+                .chain(self.port_env)
+                .map(|(k, v)| (*k, v.replace("<case>", &folder))),
+        );
         for change in &case.env {
             match (change.strip_prefix('-'), change.split_once('=')) {
                 (Some(name), _) => env.remove(name),

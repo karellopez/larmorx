@@ -1,0 +1,26 @@
+# FreeSurfer 8.2.0's `label-cortex`, `pctsurfcon`, `vertexvol`, `mri_mergelabels`, `fsr-getxopts`: findings of the replicas (track F)
+
+**Closed to FreeSurfer clean-room implementers** (it names the scripts' internals; the behaviour is in `specs/<script>.md`).
+
+The scripts are tcsh (`scripts/`, 515, 394, 228, 171 and 80 lines); the replicas are `crates-freesurfer/larmorx-freesurfer-cortex/src/scripts/`
+on the shell model of `larmorx-freesurfer-volumes` (`script.rs`, `csh.rs`). Measured on Ubuntu 22.04 (tcsh 6.21, mawk 1.3.4, bc 1.07).
+
+- **FS-1995**: tcsh reads every variable of a one-line `if` before it looks at the condition: `if($UseV8) set V8XoptsFile = $FREESURFER/...`
+  ends the script when `FREESURFER` is not set, v8 or not. recon-all sets it.
+- **FS-1996**: `` set xopts = `fsr-getxopts ...` `` keeps the error message, which is on standard output; the status is not read.
+- **FS-1972**: `` set PWDCMD = `getpwdcmd` ``: the program is not in the 8.2.0 distribution; every v8 `label-cortex.log` holds the message.
+- **FS-1973** to **FS-1975**: `tail -n +3 $inlabel >> $outlabel`, `echo "$nlabelsum + $nlabel" | bc -l`, `echo "$firstline" > $outlabel` before the
+  `tail`s. `bc` takes a lower-case word for a variable, 0.
+- `` `head -n 1 $inputlist[1]` ``: the command's text holds a `[`, so its answer is matched against the files (`a [ab].label` in a label's first
+  line becomes the files' names; compared).
+- **FS-1976**: `cd $subjdir/surf`, then `mris_convert --volume $subject` with the same `SUBJECTS_DIR`. **FS-1977**: `$outfile$FS_GII`, where
+  `$outfile` already ends in `$FS_GII`.
+- `label-cortex` without `--o`: `$outdir` is an empty list in `check_params`, the first check looks at `/lh.cortex.label` (rule C: kept: the steps
+  look again at the right file, only the short message is missed).
+- `fscalc` inside `label-cortex`: `mris_calc`'s standard error goes into the log directly, its standard output through `fscalc`'s own `tee`: their
+  order changes from run to run in FreeSurfer. The port writes one order.
+- The order of the two streams of a compiled program in a log is the C library's: standard output waits in a 4,096-byte buffer until the program
+  flushes it (`MatrixPrint` does, `fflush`, a message through `std::cerr`). The crate's programs now give their output so
+  (`src/stdout.rs`, `Stdout::beside`): before, `mri_cor2label`'s `Scanning the volume` came before its matrix in the log.
+
+Validation: `docs/validation/freesurfer-{label-cortex,pctsurfcon,vertexvol,mri-mergelabels,fsr-getxopts}.md`.

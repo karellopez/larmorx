@@ -30,7 +30,7 @@ const ENV: &[(&str, &str)] = &[
     ("FREESURFER", "own"),
     ("TZ", "UTC0"),
 ];
-const PORT_ENV: &[(&str, &str)] = &[("FREESURFER_HOME", "home")];
+const PORT_ENV: &[(&str, &str)] = &[("FREESURFER_HOME", "<case>/home")];
 /// What the scripts and the programs they run say of the machine, the folder and the time.
 const VOLATILE: &[&str] = &[
     "=uname",
@@ -52,6 +52,7 @@ const VOLATILE: &[&str] = &[
     "!ls: cannot access",
     "*/bin/label-cortex",
     "*/bin/pctsurfcon",
+    "*/bin/fscalc",
     // (vertexvol's and label-cortex's first folder)
     "*/subj/surf",
     "*/nest/surf",
@@ -470,6 +471,9 @@ fn write_inputs(dir: &Path) {
         b"mri_em_register -z 3\nmri_ca_label -relabel\n\n\tmri_y\ttabs\t1\n",
     );
     w("o3.txt", b"last -nonl");
+    // (the probe's --extra: their results hold the folder)
+    w("stack.txt", b"deep =0/z\n");
+    w("stack.label", b"a =0/z\n1\n5\n");
     // the labels
     let label = |who: &str, n: &str, rows: &str| {
         format!("#!ascii label  , from subject {who} vox2ras=TkReg\n{n}\n{rows}").into_bytes()
@@ -495,6 +499,10 @@ fn write_inputs(dir: &Path) {
     std::fs::create_dir_all(dir.join("empty")).expect("a folder");
     // the port's installation, and the folder FREESURFER names
     w("home/sources.csh", b"# nothing\n");
+    w(
+        "home/FreeSurferColorLUT.txt",
+        b"0  Unknown  0 0 0 0\n2  Left-Cerebral-White-Matter  245 245 245 0\n",
+    );
     w(
         "home/build-stamp.txt",
         b"freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45\n",

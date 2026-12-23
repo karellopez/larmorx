@@ -187,16 +187,17 @@ struct Growing<'a> {
 }
 
 impl Growing<'_> {
-    /// The metric properties at the columns' positions, as far as the step reads them.
+    /// The metric properties at the columns' positions, as far as the step reads them (`area`: the
+    /// surface's area too), or the surface's own with `whole`.
     fn metric(
         &mut self,
         g: &mut Globals,
         sg: &mut SurfGlobals,
         io: &mut Io,
         mris: &mut Mris,
-        area: bool,
+        (area, whole): (bool, bool),
     ) -> Result<(), Fatal> {
-        if !self.whole {
+        if !whole {
             let (lay, pos, rip) = (&self.lay, &self.m.pos, &self.m.rip);
             let unit = sg.unitize_normal_face != 0;
             if normals(lay, pos, rip, unit, &mut self.nrm, g.threads) {
@@ -926,6 +927,9 @@ pub fn grow_surface(
                 log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
             }
             let area = w(parms.l_spring);
+            // (the last step of a surface: what is written with it, its centre in a GIFTI file, is the
+            // metric properties')
+            let last_round = avgs == 0 || avgs / 2 < parms.min_averages;
             for n in parms.start_t..end.max(parms.start_t) {
                 let _ = write!(
                     io.out,
@@ -938,7 +942,8 @@ pub fn grow_surface(
                     let _ = writeln!(io.out);
                 }
                 let _ = io.out.flush();
-                s.metric(g, sg, io, mris, area)?;
+                let whole = s.whole || (last_round && n + 1 == end);
+                s.metric(g, sg, io, mris, (area, whole))?;
                 let spacing = mean_spacing(&s.cols(), &s.lay, g.threads) as f32;
                 stepper.set_resolution(spacing);
                 stepper.begin();

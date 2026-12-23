@@ -23,6 +23,7 @@ members = [
     "larmorx-nc-fugue",
     "larmorx-nc-core/tools/libm-verify",
     "larmorx-nc-cli",
+    "larmorx-nc-tkregister2",
 ]
 
 [workspace.package]
@@ -45,6 +46,13 @@ larmorx-nc-fast = { path = "larmorx-nc-fast", version = "0.1.0-rc.1" }
 larmorx-nc-topup = { path = "larmorx-nc-topup", version = "0.1.0-rc.1" }
 larmorx-nc-avwutils = { path = "larmorx-nc-avwutils", version = "0.1.0-rc.1" }
 larmorx-nc-fugue = { path = "larmorx-nc-fugue", version = "0.1.0-rc.1" }
+# FreeSurfer's library crates, for larmorx-nc-tkregister2 ALONE (CorTechs' tkregister2_cmdl, a program
+# of its own: docs/freesurfer/third-party.md, P-11): no FSL crate may depend on them.
+larmorx-freesurfer-core = { path = "../crates-freesurfer/larmorx-freesurfer-core", version = "0.1.0-rc.1" }
+larmorx-freesurfer-mri = { path = "../crates-freesurfer/larmorx-freesurfer-mri", version = "0.1.0-rc.1" }
+larmorx-freesurfer-io = { path = "../crates-freesurfer/larmorx-freesurfer-io", version = "0.1.0-rc.1" }
+larmorx-freesurfer-volume = { path = "../crates-freesurfer/larmorx-freesurfer-volume", version = "0.1.0-rc.1" }
+larmorx-freesurfer-gca = { path = "../crates-freesurfer/larmorx-freesurfer-gca", version = "0.1.0-rc.1" }
 # zlib-rs: the pure-Rust zlib implementation (no C zlib), as the root workspace.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 # znzlib 2511.3 (FSL 6.0.7.23) also reads and writes zstd and bzip2: ruzstd (pure-Rust zstd) and

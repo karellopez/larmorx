@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: LicenseRef-FreeSurfer-CorTechs
+# FreeSurfer's tkregister2_cmdl, whose own file is under the FreeSurfer/CorTechs Software License
+# Agreement (LICENSE: non-commercial internal research and education by not-for-profit entities), as
+# a program of its own (the user, 2026-11-12; docs/freesurfer/third-party.md, P-11). It builds
+# FreeSurfer's library crates (crates-freesurfer/, FreeSurfer's licence) and larmorx-core by path, and
+# NO other larmorx-nc crate: FSL's code never enters this program, nor this program's code larmorx-nc's
+# (tests/notices.rs checks both graphs in Cargo.lock).
+[package]
+name = "larmorx-nc-tkregister2"
+description = "FreeSurfer 8.2.0's tkregister2_cmdl, ported to Rust bit for bit, a program of its own (FreeSurfer/CorTechs Software License Agreement: non-commercial internal research and education by not-for-profit entities)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "LicenseRef-FreeSurfer-CorTechs"
+repository.workspace = true
+autobins = false
+
+[lib]
+name = "larmorx_nc_tkregister2"
+path = "src/lib.rs"
+
+[[bin]]
+name = "larmorx-nc-tkregister2"
+path = "src/main.rs"
+
+[dependencies]
+larmorx-core.workspace = true
+larmorx-freesurfer-core.workspace = true
+larmorx-freesurfer-mri.workspace = true
+larmorx-freesurfer-io.workspace = true
+larmorx-freesurfer-volume.workspace = true
+larmorx-freesurfer-gca.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+sha2.workspace = true
+tempfile.workspace = true

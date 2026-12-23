@@ -41,9 +41,9 @@ WHITE = (2, 41, 28, 60, 7, 46, 251, 254, 186, 187)
 
 
 def mask(text: str) -> str:
-    """The time taken, the time stamp of ``--all-info`` and the process' name (a line of FreeSurfer's
-    library begins with it) hidden."""
-    text = re.sub(r"(?m)^\S+ (supposed to be reproducible)", r"* \1", text)
+    """The time taken and the time stamp of ``--all-info`` hidden; and FreeSurfer's line on random colours that
+    ``-fix-acj`` draws and keeps nowhere (it begins with the process' name; larmorx draws none by default)."""
+    text = re.sub(r"(?m)^\S+ supposed to be reproducible but seed not set\n", "", text)
     text = re.sub(r"(auto filling took )\d+\.\d\d", r"\1*", text)
     return re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
 
@@ -58,6 +58,14 @@ def blocks(rng: np.random.Generator, shape: tuple[int, ...]) -> np.ndarray:
     for a, s in enumerate(size):
         grid = np.repeat(grid, s, a)
     return grid[tuple(slice(n) for n in shape)]
+
+
+def inner(labels: np.ndarray) -> np.ndarray:
+    """The labels without those of two voxels at each border (FreeSurfer reads outside the volume there)."""
+    out = np.zeros_like(labels)
+    middle = (slice(2, -2),) * 3
+    out[middle] = labels[middle]
+    return out
 
 
 def head(rng: np.random.Generator, shape: tuple[int, ...]) -> np.ndarray:
@@ -130,7 +138,7 @@ def fill(where: Path) -> None:
     (where / "dir").mkdir()
     labels = head(rng, SHAPE)
     wm, brain = white_of(rng, labels), brain_of(rng, labels)
-    mixed = blocks(rng, SHAPE)
+    mixed = inner(blocks(rng, SHAPE))
     part = labels + np.where(rng.random(SHAPE) < 0.2, rng.choice([0.4, 0.6, -0.3], SHAPE), 0.0)
     odd = labels.astype(float)
     odd[rng.random(SHAPE) < 0.02] = np.nan
@@ -194,18 +202,21 @@ RANDOM = {"smoke": (40, 1), "standard": (1200, 2)}
 def draw(rng: np.random.Generator, where: Path) -> str:
     """A segmentation, a white matter and intensities in the folder, and a line with them."""
     if rng.random() < 0.6:
-        shape = (int(2 * rng.integers(13, 40)), int(rng.integers(22, 44)), int(rng.integers(18, 40)))
+        shape = (
+            int(2 * rng.integers(13, 40)),
+            int(rng.integers(22, 44)),
+            int(rng.integers(18, 40)),
+        )
         labels = head(rng, shape)
     else:
         shape = tuple(int(n) for n in rng.integers(1, [70 if rng.random() < 0.3 else 30, 40, 30]))
         labels = blocks(rng, shape)
-        if rng.random() < 0.5:  # (the structures away from the borders)
-            for a in range(3):
-                edge = np.minimum(np.arange(shape[a]), np.arange(shape[a])[::-1]) < 2
-                labels = np.where(np.moveaxis(np.broadcast_to(edge, np.moveaxis(labels, a, -1).shape), -1, a), 0, labels)  # fmt: skip
+        labels = inner(labels) if rng.random() < 0.8 else labels
     kind = int(rng.choice([mgh.UCHAR, mgh.INT, mgh.FLOAT, mgh.SHORT], p=[0.55, 0.25, 0.15, 0.05]))
     if kind == mgh.FLOAT and rng.random() < 0.5:  # (values between the labels)
-        labels = labels + np.where(rng.random(shape) < 0.2, rng.choice([0.4, 0.6, -0.3], shape), 0.0)
+        labels = labels + np.where(
+            rng.random(shape) < 0.2, rng.choice([0.4, 0.6, -0.3], shape), 0.0
+        )
     mgh.write(where / "r.mgz", mgh.mgh(labels, kind=kind))
     mgh.write(where / "rwm.mgz", mgh.mgh(white_of(rng, labels), kind=mgh.UCHAR))
     mgh.write(where / "rt1.mgz", mgh.mgh(brain_of(rng, labels), kind=mgh.UCHAR))

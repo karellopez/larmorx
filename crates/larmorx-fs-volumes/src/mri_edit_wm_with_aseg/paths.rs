@@ -6,7 +6,9 @@
 //! (FS-1234): with recon-all's segmentations the marks land in other voxels and no path is found.
 //! [`Marks`] does the same with the rows that hold the structures alone.
 
-use larmorx_core::defects::FS_1740;
+use std::ops::RangeInclusive;
+
+use larmorx_core::defects::{FS_1236, FS_1740};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::geom::DIAG_SHOW;
 use larmorx_fs_core::mri::types;
@@ -98,12 +100,24 @@ impl Marks {
         }
     }
 
+    /// The columns of a row's first and last byte that is not 0.
+    fn bytes_of_row(&self, y: i32, z: i32) -> Option<[i32; 2]> {
+        let row = &self.data[self.row(y, z)?..][..self.width as usize * self.unit];
+        let first = row.iter().position(|&b| b != 0)?;
+        let last = row.iter().rposition(|&b| b != 0)?;
+        Some([first as i32, last as i32])
+    }
+
     /// The box of the voxels above 1: the first and last column, row and slice.
     fn bounds(&self) -> Option<[[i32; 2]; 3]> {
         let mut found: Option<[[i32; 2]; 3]> = None;
         for z in self.from[1]..self.from[1] + self.count[1] {
             for y in self.from[0]..self.from[0] + self.count[0] {
-                for x in 0..self.width {
+                let Some(bytes) = self.bytes_of_row(y, z) else {
+                    continue;
+                };
+                let [first, last] = bytes.map(|b| b / self.unit as i32);
+                for x in first..=last {
                     let at = [x, y, z];
                     if self.value(at) > 1.0 {
                         let bounds = found.get_or_insert(at.map(|n| [n, n]));
@@ -116,21 +130,6 @@ impl Marks {
         }
         found
     }
-}
-
-/// The first and last row and slice of a set.
-fn rows_of(set: &Bits) -> Option<[[i32; 2]; 2]> {
-    let [_, h, _] = set.size;
-    let mut found: Option<[[i32; 2]; 2]> = None;
-    let rows = set.words().chunks(set.words_of_row());
-    for (r, _) in rows.enumerate().filter(|(_, w)| w.iter().any(|&w| w != 0)) {
-        let at = [r as i32 % h, r as i32 / h];
-        let bounds = found.get_or_insert(at.map(|n| [n, n]));
-        for (b, n) in bounds.iter_mut().zip(at) {
-            *b = [b[0].min(n), b[1].max(n)];
-        }
-    }
-    found
 }
 
 /// One hemisphere's search.
@@ -157,18 +156,24 @@ pub fn close(
     white: &mut White,
 ) {
     let mut count = 0usize;
-    let extents = labels.size == white.bytes.size;
-    for right in [0, 1] {
-        let known = matches!(
-            kind,
-            types::UCHAR | types::SHORT | types::USHRT | types::INT | types::FLOAT
-        );
-        if !(known && extents) {
-            continue;
+    let known = matches!(
+        kind,
+        types::UCHAR | types::SHORT | types::USHRT | types::INT | types::FLOAT
+    );
+    if labels.size == white.bytes.size && known {
+        let structures = [0, 1].map(|i| [HIPPOCAMPUS[i], AMYGDALA[i], INF_VENTRICLE[i]]);
+        let inner = [0, 1].map(|i| [HIPPOCAMPUS[i], AMYGDALA[i]]);
+        let structures: [Bits; 2] = labels.exact_sets([&structures[0], &structures[1]]);
+        let [amygdala, left, right] = labels.sets([&AMYGDALA, &inner[0], &inner[1]]);
+        let trims = [&left, &right].map(|inner| (&amygdala, inner));
+        for right in [0, 1] {
+            let of = (&structures[right], trims[right]);
+            if let Some(mut search) = Search::new(labels, t1, right, (kind, unit), of) {
+                count += (0..MOST).take_while(|_| search.path(p, white)).count();
+            }
         }
-        if let Some(mut search) = Search::new(labels, t1, right, (kind, unit)) {
-            count += (0..MOST).take_while(|_| search.path(p, white)).count();
-        }
+    } else if kind == types::UCHAR {
+        p.note(&FS_1236, "no path is looked for");
     }
     let line =
         format!("{count} voxels added to wm to prevent paths from MTL structures to cortex\n");
@@ -181,11 +186,10 @@ impl<'a> Search<'a> {
         t1: &'a Bytes<'a>,
         right: usize,
         (kind, unit): (i32, usize),
+        (structures, trims): (&Bits, (&Bits, &Bits)),
     ) -> Option<Self> {
-        let structures = [HIPPOCAMPUS[right], AMYGDALA[right], INF_VENTRICLE[right]];
-        let [set]: [Bits; 1] = labels.exact_sets([&structures]);
-        let set = set.near(5);
-        let [ys, zs] = rows_of(&set)?;
+        let set = structures.near(5);
+        let [ys, zs] = set.rows()?;
         let [from, count] = [[ys[0], zs[0]], [ys[1] - ys[0] + 1, zs[1] - zs[0] + 1]];
         let mut region = Marks::new(kind, unit, labels.size[0], from, count);
         region.mark(&set);
@@ -199,13 +203,14 @@ impl<'a> Search<'a> {
             inner: Vec::new(),
             marked: Vec::new(),
         };
-        search.trim();
+        search.trim(trims);
         let mut bounds = search.region.bounds()?;
         for (a, b) in bounds.iter_mut().enumerate() {
             *b = [b[0].max(1), b[1].min(labels.size[a] - 2)];
         }
         search.box_of_region = bounds;
         let [columns, rows, slices] = bounds;
+        let structures = [HIPPOCAMPUS[right], AMYGDALA[right], INF_VENTRICLE[right]];
         for z in slices[0]..=slices[1] {
             for y in rows[0]..=rows[1] {
                 let row = (columns[0]..=columns[1]).map(|x| [x, y, z]);
@@ -217,19 +222,25 @@ impl<'a> Search<'a> {
         Some(search)
     }
 
-    /// The rows and slices of the region.
-    fn each_row(&self) -> impl Iterator<Item = [i32; 2]> + use<> {
+    /// The region's rows with the first and the last column whose byte is marked: what the trims, which
+    /// write bytes, can take away.
+    fn each_row(&self) -> Vec<([i32; 2], RangeInclusive<i32>)> {
         let ([y, z], [rows, slices]) = (self.region.from, self.region.count);
-        (z..z + slices).flat_map(move |z| (y..y + rows).map(move |y| [y, z]))
+        let each = (z..z + slices).flat_map(move |z| (y..y + rows).map(move |y| [y, z]));
+        let marked = each.filter_map(|[y, z]| {
+            let [first, last] = self.region.bytes_of_row(y, z)?;
+            let last = last.min(self.labels.size[0] - 1);
+            (first <= last).then_some(([y, z], first..=last))
+        });
+        marked.collect()
     }
 
     /// The region without what FreeSurfer takes out of it.
-    fn trim(&mut self) {
+    fn trim(&mut self, (amygdala, inner): (&Bits, &Bits)) {
         let labels = self.labels;
         let [w, h, d] = labels.size;
         let right = self.right;
         // the amygdala's upper front
-        let [amygdala]: [Bits; 1] = labels.sets([&AMYGDALA]);
         for k in amygdala.places() {
             let k = k as i32;
             let at = [k % w, k / w % h, k / w / h];
@@ -249,26 +260,19 @@ impl<'a> Search<'a> {
             }
         }
         // the columns of the hippocampus and the amygdala in each slice
-        let inner = [HIPPOCAMPUS[right], AMYGDALA[right]];
-        let codes = labels.codes();
-        let plane = (w * h) as usize;
-        let columns: Vec<[i32; 2]> = (0..d as usize)
+        let columns: Vec<[i32; 2]> = (0..d)
             .map(|z| {
-                let rows = codes[z * plane..][..plane].chunks_exact(w as usize);
-                rows.fold([w - 1, 0], |[low, high], row| {
-                    let first = row.iter().position(|l| inner.contains(l));
-                    let last = row.iter().rposition(|l| inner.contains(l));
-                    match (first, last) {
-                        (Some(a), Some(b)) => [low.min(a as i32), high.max(b as i32)],
-                        _ => [low, high],
-                    }
+                let rows = (0..h).filter_map(|y| inner.columns(y, z));
+                rows.fold([w - 1, 0], |all, row| {
+                    [all[0].min(row[0]), all[1].max(row[1])]
                 })
             })
             .collect();
+        let inner = [HIPPOCAMPUS[right], AMYGDALA[right]];
         let cortex = CORTEX[right];
-        for [y, z] in self.each_row() {
+        for ([y, z], marked) in self.each_row() {
             let [low, high] = columns[z as usize];
-            for x in 0..w {
+            for x in marked {
                 let label = labels.near([x, y, z]);
                 let medial = |least: i32, most: i32| if right == 0 { x < least } else { x > most };
                 let out = if label == UNKNOWN {
@@ -282,7 +286,7 @@ impl<'a> Search<'a> {
                 }
             }
         }
-        for [y, z] in self.each_row() {
+        for ([y, z], marked) in self.each_row() {
             let [low, high] = columns[z as usize];
             let middle = (low + high) / 2;
             let lateral = if right == 0 {
@@ -290,6 +294,7 @@ impl<'a> Search<'a> {
             } else {
                 middle..=high
             };
+            let lateral = *lateral.start().max(marked.start())..=*lateral.end().min(marked.end());
             for at in lateral.map(|x| [x, y, z]) {
                 if labels.near(at) == UNKNOWN && labels.steps(at, DOWN, 6, |l| l >= 5) >= 6 {
                     self.region.put_byte(at, 0);
@@ -297,8 +302,8 @@ impl<'a> Search<'a> {
             }
         }
         // the cortex of either side behind its amygdala
-        for [y, z] in self.each_row() {
-            for at in (0..w).map(|x| [x, y, z]) {
+        for ([y, z], marked) in self.each_row() {
+            for at in marked.map(|x| [x, y, z]) {
                 let Some(side) = CORTEX.iter().position(|&l| l == labels.near(at)) else {
                     continue;
                 };
@@ -414,7 +419,7 @@ impl<'a> Search<'a> {
         {
             return Next::Nothing;
         }
-        let label = self.labels.near(to);
+        let label = self.labels.near_exact(to);
         if CORTEX.contains(&label) {
             return Next::End;
         }
@@ -494,6 +499,14 @@ impl<'a> Search<'a> {
     /// marks voxels but changes nothing would be followed by the same one without end.
     fn sweeps(&mut self, p: &mut Process, white: &White, medial: i32) -> Option<[i32; 3]> {
         let [columns, rows, slices] = self.looked_at(medial);
+        // (most often no mark is where a sweep looks)
+        let unit = self.filled.unit as i32;
+        let read = |&[x, y, z]: &[i32; 3]| {
+            columns[0] <= x / unit && self.is_marked(&self.region, [x / unit, y, z])
+        };
+        if !self.marked.iter().any(read) {
+            return None;
+        }
         loop {
             let (mut count, mut changed) = (0, false);
             for x in columns[0]..=columns[1] {

@@ -243,13 +243,13 @@ fn parse<'a>(p: &mut Process, args: &'a [Vec<u8>]) -> Result<(Options, &'a [Vec<
             }
             b"LABEL-ACJ" => {
                 let labels = needed(p, given.text(0)?)?;
-                let junction = Junction::of(p, &labels)?;
+                let junction = Junction::of(p, &labels, true)?;
                 let mut m = junction.volume(p, &labels)?;
                 return Err(written(p, &mut m, given.text(1)?)?);
             }
             b"FIX-ACJ" | b"SA-FIX-ACJ" => {
                 let labels = needed(p, given.text(0)?)?;
-                let junction = Junction::of(p, &labels)?;
+                let junction = Junction::of(p, &labels, false)?;
                 drop(labels);
                 junction_sides = given.sides(1, junction_sides)?;
                 p.put_out(&doubles("Fixing ACJ %g %g\n", &junction_sides));

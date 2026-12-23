@@ -3,7 +3,7 @@
 //! (`specs/mri_edit_wm_with_aseg.md` §3.10).
 
 use larmorx_core::defects::FS_52;
-use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::bits::{Bits, Step, plus};
@@ -43,22 +43,33 @@ pub struct Labels {
 
 impl Labels {
     pub fn of(p: &mut Process, m: &Mri) -> Result<Labels, Stop> {
-        let from = Reading::of(p, m, 0)?;
         let g = &m.geom;
+        let size = [g.width, g.height, g.depth];
+        if let Some(codes) = whole_labels(m) {
+            return Ok(Labels {
+                size,
+                codes,
+                exact: None,
+            });
+        }
+        let from = Reading::of(p, m, 0)?;
         let count = m.vox_per_vol as usize;
         let mut codes = vec![0u8; count];
         let mut whole = true;
-        let mut values = [0f32; 1024];
+        let (mut values, mut labels) = ([0f32; 1024], [0i32; 1024]);
         let mut far = Vec::new();
         for (piece, codes) in codes.chunks_mut(1024).enumerate() {
             let values = &mut values[..codes.len()];
             from.read(piece * 1024, values);
-            let (mut inside, mut exact) = (true, true);
-            for (code, &v) in codes.iter_mut().zip(values.iter()) {
-                let label = v as i32;
+            let labels = &mut labels[..codes.len()];
+            for (label, &v) in labels.iter_mut().zip(values.iter()) {
+                *label = v as i32;
+            }
+            let pairs = || labels.iter().zip(values.iter());
+            let exact = pairs().fold(true, |all, (&l, &v)| all & (l as f32 == v));
+            let inside = values.iter().fold(true, |all, v| all & (v.abs() < 2e9));
+            for (code, &label) in codes.iter_mut().zip(labels.iter()) {
                 *code = byte_of(label);
-                exact &= label as f32 == v;
-                inside &= v.abs() < 2e9;
             }
             if !(inside && exact) {
                 whole = false;
@@ -84,11 +95,7 @@ impl Labels {
             let zero = values.iter().map(|&v| p.nint(f64::from(v)) == 0).collect();
             Some((codes, zero))
         };
-        Ok(Labels {
-            size: [g.width, g.height, g.depth],
-            codes,
-            exact,
-        })
+        Ok(Labels { size, codes, exact })
     }
 
     fn place(&self, [x, y, z]: [i32; 3]) -> usize {
@@ -107,7 +114,7 @@ impl Labels {
     }
 
     /// [`Labels::near`] for a value that is a label exactly.
-    fn near_exact(&self, at: [i32; 3]) -> u8 {
+    pub fn near_exact(&self, at: [i32; 3]) -> u8 {
         let codes = self.exact.as_ref().map_or(&self.codes, |(codes, _)| codes);
         codes[self.place(self.inside(at))]
     }
@@ -131,22 +138,33 @@ impl Labels {
         &self.codes
     }
 
-    /// How many voxels of the window around a voxel have a value that rounds to 0.
-    pub fn unknown_in_window(&self, at: [i32; 3], reach: i32) -> usize {
+    /// Whether at most one voxel of the window around a voxel has a value that does not round to 0.
+    pub fn almost_all_unknown(&self, at: [i32; 3], reach: i32) -> bool {
         let steps = || -reach..=reach;
+        let [first, last] = [-reach, reach].map(|by| self.inside(plus(at, [by; 3])));
+        let whole = (0..3).all(|a| last[a] - first[a] == 2 * reach);
+        let known = |k: usize| match &self.exact {
+            None => self.codes[k] != UNKNOWN,
+            Some((_, zero)) => !zero[k],
+        };
         let mut count = 0;
         for dz in steps() {
             for dy in steps() {
-                for dx in steps() {
-                    let k = self.place(self.inside(plus(at, [dx, dy, dz])));
-                    count += usize::from(match &self.exact {
-                        None => self.codes[k] == UNKNOWN,
-                        Some((_, zero)) => zero[k],
-                    });
+                let row = |dx| self.place(self.inside(plus(at, [dx, dy, dz])));
+                count += if whole {
+                    let from = row(-reach);
+                    (from..=from + 2 * reach as usize)
+                        .filter(|&k| known(k))
+                        .count()
+                } else {
+                    steps().filter(|&dx| known(row(dx))).count()
+                };
+                if count > 1 {
+                    return false;
                 }
             }
         }
-        count
+        true
     }
 
     /// The voxels of each group of labels.
@@ -222,14 +240,42 @@ pub fn note_outside(p: &mut Process) {
     p.note(&FS_52, "a label outside the segmentation is unknown");
 }
 
-fn byte_of(label: i32) -> u8 {
-    if label < 0 {
-        NEGATIVE
-    } else if label > 255 {
-        OTHER
-    } else {
-        label as u8
+/// The labels of a volume of `int`, all far from what a `float` cannot hold.
+fn whole_labels(m: &Mri) -> Option<Vec<u8>> {
+    let count = m.vox_per_vol as usize;
+    let bytes = m.voxels.as_deref()?.get(..4 * count)?;
+    if m.kind != types::INT {
+        return None;
     }
+    let mut codes = vec![0; count];
+    for (codes, bytes) in codes.chunks_mut(1024).zip(bytes.chunks(4096)) {
+        let labels = bytes.as_chunks::<4>().0;
+        let mut far = false;
+        for (code, label) in codes.iter_mut().zip(labels) {
+            let label = i32::from_le_bytes(*label);
+            far |= label.wrapping_add(1 << 24) as u32 > 1 << 25;
+            *code = byte_of(label);
+        }
+        if far {
+            return None;
+        }
+    }
+    Some(codes)
+}
+
+fn byte_of(label: i32) -> u8 {
+    // (without a branch: many labels at a time)
+    let known = label.clamp(0, 256) as u16;
+    let known = if known == 256 {
+        u16::from(OTHER)
+    } else {
+        known
+    };
+    (if label < 0 {
+        u16::from(NEGATIVE)
+    } else {
+        known
+    }) as u8
 }
 
 fn membership<const N: usize>(groups: [&[u8]; N]) -> [u32; 256] {

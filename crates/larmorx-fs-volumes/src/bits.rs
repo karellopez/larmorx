@@ -29,6 +29,9 @@ impl Bits {
         let (width, row) = (size[0].max(1) as usize, out[0].row);
         for (r, line) in bytes.chunks(width).enumerate() {
             for (k, part) in line.chunks(64).enumerate() {
+                if part.iter().fold(0, |any, v| any | v) == 0 {
+                    continue;
+                }
                 let mut at = 0;
                 while let Some(skip) = part[at..].iter().position(|&v| v != 0) {
                     // a run of voxels of one value
@@ -67,8 +70,8 @@ impl Bits {
         let [w, h, d] = self.size.map(|n| n.max(0) as usize);
         let row = self.row;
         let last = u64::MAX >> ((64 - w % 64) % 64);
-        // along the rows and the columns, then along the slices
-        let mut plane = Bits::none(self.size);
+        // along the rows and the columns of a slice, then along the slices
+        let mut plane = vec![0u64; row * h];
         let mut out = Bits::none(self.size);
         let (mut line, mut before) = (vec![0u64; row], vec![0u64; row]);
         for z in 0..d {
@@ -90,31 +93,52 @@ impl Bits {
                     line[row - 1] &= last;
                 }
                 for to in y.saturating_sub(reach)..(y + reach + 1).min(h) {
-                    let to = row * (to + h * z);
-                    let words = plane.words[to..to + row].iter_mut();
+                    let words = plane[row * to..][..row].iter_mut();
                     words.zip(&line).for_each(|(w, v)| *w |= v);
                 }
             }
             if !any {
                 continue;
             }
-            let from = &plane.words[row * h * z..][..row * h];
             for to in z.saturating_sub(reach)..(z + reach + 1).min(d) {
                 let words = out.words[row * h * to..][..row * h].iter_mut();
-                words.zip(from).for_each(|(w, v)| *w |= v);
+                words.zip(&plane).for_each(|(w, v)| *w |= v);
             }
+            plane.fill(0);
         }
         out
+    }
+
+    /// The first and last voxel of the set in a row.
+    pub fn columns(&self, y: i32, z: i32) -> Option<[i32; 2]> {
+        let row = &self.words[self.row_at(y, z)..][..self.row];
+        let first = row.iter().position(|&w| w != 0)?;
+        let last = row.iter().rposition(|&w| w != 0)?;
+        let first = 64 * first as i32 + row[first].trailing_zeros() as i32;
+        Some([
+            first,
+            64 * last as i32 + 63 - row[last].leading_zeros() as i32,
+        ])
+    }
+
+    /// The first and last row and slice with a voxel of the set.
+    pub fn rows(&self) -> Option<[[i32; 2]; 2]> {
+        let h = self.size[1];
+        let mut found: Option<[[i32; 2]; 2]> = None;
+        let rows = self.words.chunks(self.row).enumerate();
+        for (r, _) in rows.filter(|(_, w)| w.iter().any(|&w| w != 0)) {
+            let at = [r as i32 % h, r as i32 / h];
+            let bounds = found.get_or_insert(at.map(|n| [n, n]));
+            for (b, n) in bounds.iter_mut().zip(at) {
+                *b = [b[0].min(n), b[1].max(n)];
+            }
+        }
+        found
     }
 
     /// Words of a row.
     pub fn words_of_row(&self) -> usize {
         self.row
-    }
-
-    /// The set's words, row after row.
-    pub fn words(&self) -> &[u64] {
-        &self.words
     }
 
     /// The `k`th 64 voxels of a row, each bit that of the voxel `dx` columns on; none outside the volume.

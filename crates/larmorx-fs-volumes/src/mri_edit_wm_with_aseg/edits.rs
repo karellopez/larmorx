@@ -92,9 +92,18 @@ impl Sets {
             &deep,
             &medial,
         ]);
-        let exact: [Bits; 4] = labels.exact_sets([&cl, &cr, &INF_VENTRICLE, &WHITE]);
-        let [hippo_l, hippo_r, amygdala_l, amygdala_r] = labels.exact_sets([&hl, &hr, &al, &ar]);
-        let [near_l, near_r, near_inf_ventricle, near_white] = exact.map(|set| set.near(1));
+        // (the same sets, unless some values are no whole numbers)
+        let [
+            exact_cortex_l,
+            exact_cortex_r,
+            exact_inf,
+            exact_white,
+            hippo_l,
+            hippo_r,
+            amygdala_l,
+            amygdala_r,
+        ] = labels.exact_sets([&cl, &cr, &INF_VENTRICLE, &WHITE, &hl, &hr, &al, &ar]);
+        let near = |set: Bits| set.near(1);
         Sets {
             named,
             cortex: [cortex_l, cortex_r],
@@ -108,9 +117,9 @@ impl Sets {
             choroid,
             deep,
             medial,
-            near_cortex: [near_l, near_r],
-            near_inf_ventricle,
-            near_white,
+            near_cortex: [exact_cortex_l, exact_cortex_r].map(near),
+            near_inf_ventricle: near(exact_inf),
+            near_white: near(exact_white),
         }
     }
 }
@@ -132,6 +141,8 @@ pub struct Edits<'a> {
     sets: Sets,
     /// What the passes turned on that the sweeps after them start from.
     filled: Bits,
+    /// The rows and slices where a pass may act: near a label, or where the white matter is on.
+    rows: [[i32; 2]; 2],
     on: i32,
     off: i32,
 }
@@ -139,10 +150,18 @@ pub struct Edits<'a> {
 impl<'a> Edits<'a> {
     pub fn new(labels: &'a Labels, t1: &'a Bytes<'a>, white: White<'a>, rules: Rules) -> Self {
         let filled = Bits::none(white.bytes.size);
+        let sets = Sets::of(labels, rules);
+        let mut rows = [[i32::MAX, i32::MIN]; 2];
+        for bounds in [sets.named.rows(), white.on.rows()].into_iter().flatten() {
+            for (all, [first, last]) in rows.iter_mut().zip(bounds) {
+                *all = [all[0].min(first - 1), all[1].max(last + 1)];
+            }
+        }
         Edits {
             labels,
             t1,
-            sets: Sets::of(labels, rules),
+            sets,
+            rows,
             white,
             rules,
             filled,
@@ -193,8 +212,12 @@ impl<'a> Edits<'a> {
                 y
             }
         };
-        for z in walk.slices {
+        let [near_rows, near_slices] = self.rows.map(|[first, last]| first..=last);
+        for z in walk.slices.filter(|z| near_slices.contains(z)) {
             for y in walk.rows.clone().map(rows) {
+                if !near_rows.contains(&y) {
+                    continue;
+                }
                 for (k, &column) in columns.iter().enumerate() {
                     let mut left = column;
                     while left != 0 {
@@ -277,7 +300,7 @@ impl<'a> Edits<'a> {
         };
         self.walk(p, walk, among, |e, p, at| match e.labels.at(p, at) {
             UNKNOWN => {
-                if e.labels.unknown_in_window(at, 2) >= 124 {
+                if e.labels.almost_all_unknown(at, 2) {
                     e.turn_off(p, at);
                 }
             }
@@ -590,7 +613,7 @@ impl<'a> Edits<'a> {
             if e.labels.at(p, at) != UNKNOWN {
                 return e.close_diagonal(p, at, FORWARD, true);
             }
-            let left = e.labels.at(p, plus(at, [-1, -1, 0])) == HIPPOCAMPUS[0];
+            let left = e.labels.is_exactly(HIPPOCAMPUS[0], plus(at, [-1, -1, 0]));
             let (right, dx) = if left { (0, -1) } else { (1, 1) };
             let gap = e.labels.steps(at, [dx, 0, 0], 10, |l| l == UNKNOWN);
             if gap <= 9 && !e.white.is_on(p, plus(at, [dx * gap, 0, 0]))
@@ -649,8 +672,10 @@ impl<'a> Edits<'a> {
             let count = if AMYGDALA.contains(&label) { 3 } else { 1 };
             for by in to.into_iter().take(count) {
                 let to = plus(at, by);
-                self.labels.at(p, to);
-                let cortex = CORTEX.iter().any(|&l| self.labels.is_exactly(l, to));
+                let label = self.labels.at(p, to);
+                // (the voxel above counts by its label, the two others by their value)
+                let cortex =
+                    CORTEX.contains(&label) && (by[0] == 0 || self.labels.is_exactly(label, to));
                 if cortex && !self.white.is_on(p, to) {
                     self.white.put(p, to, FILLED);
                 }

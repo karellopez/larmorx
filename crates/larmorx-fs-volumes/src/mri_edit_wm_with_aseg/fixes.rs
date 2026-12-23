@@ -222,8 +222,14 @@ pub struct Junction {
 }
 
 impl Junction {
-    pub fn of(p: &mut Process, segmentation: &Mri) -> Result<Junction, Stop> {
-        let mut colours = p.ctab_alloc(JUNCTION[1] + 1)?;
+    /// `shown`: whether the volume of the labels is written. FreeSurfer draws colours for them in any case;
+    /// by default they are drawn only where they are kept.
+    pub fn of(p: &mut Process, segmentation: &Mri, shown: bool) -> Result<Junction, Stop> {
+        let mut colours = if shown || p.mode().reproduce() {
+            p.ctab_alloc(JUNCTION[1] + 1)?
+        } else {
+            None
+        };
         for (l, entry) in colours
             .iter_mut()
             .flat_map(|c| c.entries.iter_mut().enumerate())

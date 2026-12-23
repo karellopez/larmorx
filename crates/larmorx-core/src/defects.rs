@@ -4207,6 +4207,8 @@ defects! {
         "extract_talairach_avi_QA.awk (recon-all's Talairach quality number) on a machine whose language writes decimals with a comma: the system's awk reads every number up to its point and prints 0,00000; larmorx reads and prints the numbers with a point in both modes, noted";
     FS_1680 = "FS-1680", "FreeSurfer", true,
         "talairach_afd with a training file (-afd) that holds more numbers than it should: FreeSurfer writes the extra ones past its tables and crashes or aborts for the covariance's and the probabilities' file; larmorx ends with the message FreeSurfer has for a wrong count by default, noted; reproduce: the crash's or the abort's status";
+    FS_1720 = "FS-1720", "FreeSurfer", true,
+        "a version 4 .mat file whose name length is -1 (a damaged header): FreeSurfer allocates no memory for the name and reads up to 4,076 bytes of the file into it, so a file with more than a few bytes left crashes or aborts; larmorx refuses the file in both modes with the message FreeSurfer gives for a shorter one (only read <n> bytes of name (4294967295 specified)), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,

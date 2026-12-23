@@ -23,7 +23,9 @@
 //! frame ([`mriwrite`], §84 and §88), as MGH and MGZ with their tags ([`mghwrite`], part 13, §90 to
 //! §92); and NIfTI files and pairs written ([`niiwrite`], part 14, §93 to §96) and read
 //! ([`niiread`], part 15, §97 to §99; the header's fields in [`niiheader`]), with the defects §86.4,
-//! §89.4, §92.4, §94.4 and §99.4 index. The rest of the
+//! §89.4, §92.4, §94.4 and §99.4 index; ANALYZE pairs and series ([`analyze`], [`analyzewrite`],
+//! part 16, §101 and §102), COR folders ([`cor`], §104), bshort and bfloat volumes ([`bvolume`], §105; part
+//! 19), volumes read whole ([`conformed`] with [`mriread`], parts 30 and 31) and GCA morphs read as volumes (`gcamorph`, part 33, §142). The rest of the
 //! registration files ([`regfile`], §75) is here too; the text colour tables, labels and point sets
 //! (parts 9 to 12) are [`crate::labels`].
 //! FreeSurfer runs none of these parts on threads (§1, §10, §19, §25, §34, §40, §48, §56, §84, §88,

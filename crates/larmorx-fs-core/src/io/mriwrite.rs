@@ -2,7 +2,9 @@
 //! A volume written by its name (§84: `MRIwrite`, one volume or several, `MRIwriteType`) and one
 //! frame of it (§88: `MRIwriteFrame`), with the b-values and gradients beside the file. FS-432 and
 //! FS-438. The writers built so far: MGH and MGZ ([`super::mghwrite`]), NIfTI files and pairs
-//! ([`super::niiwrite`]); a name or a type of another format is refused with a message of larmorx's own.
+//! ([`super::niiwrite`]), ANALYZE pairs and series ([`super::analyzewrite`]), COR folders
+//! ([`super::cor`]), bshort and bfloat volumes ([`super::bvolume`]); a name or a type of another format is
+//! refused with a message of larmorx's own.
 
 use larmorx_core::defects::{FS_432, FS_438};
 

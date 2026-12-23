@@ -619,6 +619,16 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
 - **Memory and speed:** FreeSurfer keeps 264 bytes a node and computes every volume at least six times; larmorx keeps 40 and computes them once
   (first estimates beside other jobs, one thread each: 3.1 s and 556 MiB in FreeSurfer's library, 0.44 to 0.6 s and 150 MiB in larmorx; 0.35 s on 8 threads).
 
+## A `.mat` file whose name length is -1 (FS-1720)
+
+- **What:** a version 4 `.mat` file with the name length -1 (a damaged header) makes FreeSurfer allocate no byte for the name (`length + 1` is 0) and ask the system
+  for a read of 2^64 - 1 bytes, which it refuses (`errno` 14, `Bad address`). What the stream's buffer already held of the file, up to 4,076 bytes, is written into the
+  memory that was not allocated. With 24 bytes or fewer left in the file FreeSurfer then gives `matfile: only read <n> bytes of name (4294967295 specified)` and no matrix;
+  with more it crashes or aborts. A length of -2 and below ends the program at the allocation, as the specification says.
+- **What larmorx does:** both modes give the short file's error and no matrix, whatever the file's length; a notice where FreeSurfer's memory would have been damaged.
+- **How we know:** *validated* (one line of `imat4` with the seed 101; the fixed group `ioseeds`; 13 hand lines). Version 5's name lengths of -1, -2, -8, -9,
+  2^30 and 2^31 - 1 crash FreeSurfer, and larmorx reads on.
+
 ## A file that is no Signa file gives no notice
 
 - **What:** `mri_identify` tests a file it does not know by its name for GE's Signa header. FS-224 (a file left open) and FS-225 (integers read by one byte) were

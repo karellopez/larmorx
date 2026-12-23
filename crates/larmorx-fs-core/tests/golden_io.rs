@@ -280,6 +280,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "52819bdd80faa6215c6802f125aa3c9ebeacee41e79279cfab6f12515fcba226",
     ),
     (
+        "other-seeds.fix",
+        "f28caf6c08d55bbc545bba86e047434764457f5e5b2aa3fda5ed8f45dbaee9bd",
+    ),
+    (
+        "other-seeds.reproduce",
+        "a13da0c436612b01a3210278cc1202914ce2587fe46eae42a0481aa39ad164b9",
+    ),
+    (
         "morph33.reproduce",
         "189573523983ede20adbf35ec3ad157eecded4fae32e5a0906ed595d5146e65f",
     ),
@@ -2996,6 +3004,14 @@ fn ana16(g: &mut G) -> Vec<String> {
     v
 }
 
+/// The lines that other seeds of the open loop showed (its `ioseeds`).
+fn other_seeds(_: &mut G) -> Vec<String> {
+    include_str!("../../../validation/investigations/freesurfer-io-probe/seed_lines.txt")
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
 /// §104 and §105: COR folders and bshort and bfloat volumes, with and without their geometry files, read and
 /// written.
 fn cor19(g: &mut G) -> Vec<String> {
@@ -3638,7 +3654,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 32] = [
+    let groups: [(&str, Make); 33] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -3671,6 +3687,7 @@ fn io_cases() {
         ("ana16", ana16),
         ("cor19", cor19),
         ("morph33", morph33),
+        ("other-seeds", other_seeds),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

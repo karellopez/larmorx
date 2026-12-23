@@ -70,3 +70,6 @@ After the corrections: `nan` leaves no line of fs.maths (about 21,900 lines a se
 101), one line a seed or none of fs.mri (about 490 a seed, seeds 7, 13 and 101: a line the sweep itself writes wrongly, a list where a number belongs) and
 only memory defects of fs.volume (5,536, 5,674 and 5,511 lines: FS-266, FS-890, FS-964); `args` none of fs.maths (986), fs.mri (1,301) and fs.volume
 (4,699, but FS-517's); `geometry` none of fs.volume (9,991, but one memory defect, FS-163).
+
+fs.io ran its 89 groups with the same three seeds: one line of 33,334 a seed differed that no seed before had shown (a `.mat` file whose name length is
+-1), corrected, with its own fixed group `ioseeds`: `../freesurfer-cleanroom-io/README.md`.

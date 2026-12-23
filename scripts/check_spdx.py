@@ -15,7 +15,9 @@ names its licence on one of its first lines (after a shebang):
 - `crates-gpl/`: the expression must start with `GPL-3.0-or-later`; in tedana's replica
   (`crates-gpl/larmorx-gpl-tedana/`, translated from tedana's LGPL-2.1-only code under its
   section 3) it is `GPL-3.0-only`.
-- `crates-nc/`: the expression must contain `LicenseRef-FSL`.
+- `crates-nc/`: the expression must contain `LicenseRef-FSL`; in CorTechs' program
+  (`crates-nc/larmorx-nc-tkregister2/`, a program of its own that holds no FSL code: P-11) it is
+  `LicenseRef-FreeSurfer-CorTechs`, allowed nowhere else.
 - `crates-freesurfer/`: the expression must contain `LicenseRef-FreeSurfer` (FreeSurfer's licence,
   since 2026-11-12).
 
@@ -128,6 +130,11 @@ MCW = "Medical College of Wisconsin"
 TEDANA_REPLICA = "crates-gpl/larmorx-gpl-tedana/"
 
 
+#: FreeSurfer's tkregister2_cmdl, under the FreeSurfer/CorTechs agreement: never with FSL's licence.
+CORTECHS_REPLICA = "crates-nc/larmorx-nc-tkregister2/"
+CORTECHS = "LicenseRef-FreeSurfer-CorTechs"
+
+
 def family(rel: Path) -> str | None:
     top = rel.parts[0]
     if top in APACHE_DIRS:
@@ -161,6 +168,18 @@ def problem(fam: str, expr: str | None) -> str | None:
         return f"'{expr}' does not name LicenseRef-FSL"
     if fam == "freesurfer" and "LicenseRef-FreeSurfer" not in expr:
         return f"'{expr}' does not name LicenseRef-FreeSurfer"
+    return None
+
+
+def cortechs_problem(rel: str, expr: str | None) -> str | None:
+    """CorTechs' terms on every file of their one program, and on no other file."""
+    if expr is None:
+        return None
+    inside = rel.startswith(CORTECHS_REPLICA)
+    if inside and expr != CORTECHS:
+        return f"'{expr}' is not {CORTECHS}"
+    if not inside and "CorTechs" in expr:
+        return f"'{expr}': CorTechs' code belongs in {CORTECHS_REPLICA}"
     return None
 
 
@@ -209,8 +228,11 @@ def main() -> int:
             expr = header(path)
         if fam == "gpl" and rel.as_posix().startswith(TEDANA_REPLICA):
             msg = None if expr == "GPL-3.0-only" else f"'{expr}' is not GPL-3.0-only"
+        elif fam == "nc" and expr is not None and rel.as_posix().startswith(CORTECHS_REPLICA):
+            msg = None  # cortechs_problem below
         else:
             msg = problem(fam, expr)
+        msg = msg or cortechs_problem(rel.as_posix(), expr)
         if msg is None and rel.as_posix() in MIXED and expr != MIXED[rel.as_posix()]:
             msg = f"'{expr}' should be '{MIXED[rel.as_posix()]}'"
         if msg is None and fam == "apache":

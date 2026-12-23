@@ -12,7 +12,7 @@ line), the timings (lines ``threads <n> round <k>: FreeSurfer <s> s <u> user <m>
 a record stamped ``-dirty`` is redone).
 
     python -P validation/probes/fs-register/record.py --replay <log> --pieces <log> --golden-log <log> \\
-        --extra-log <log> --writes-log <log> --distance <jsonl> --memory <log> --times <log> \\
+        --extra-log <log> --held-log <log> --writes-log <log> --distance <jsonl> --memory <log> --times <log> \\
         --golden <sha> --golden-fix <sha> --beside "<what else ran during the timings>"
 """
 
@@ -68,7 +68,7 @@ def same(rows: list[dict]) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("replay", "pieces", "golden-log", "extra-log", "writes-log", "distance", "memory",
-                 "times"):  # fmt: skip
+                 "times", "held-log"):  # fmt: skip
         ap.add_argument(f"--{name}", type=Path, required=True)
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
@@ -91,6 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     m = re.search(r"golden OFFICIAL_SHA256 ([0-9a-f]{64})", golden_text)
     official = m[1] if m else ""
     golden, extra = cases(golden_text), cases(read(a.extra_log))
+    held = cases(read(a.held_log))
     writes = [
         {"case": int(c[0]), "official_exit": int(c[1]), "files": int(c[2]), "verdict": c[3]}
         for c in WRITE.findall(read(a.writes_log))
@@ -125,8 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         "platform": f"{platform.system()} {platform.machine()}",
         "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_register/: the program) on "
         "larmorx-freesurfer-deform (register, rigid, corr, fields, integrate, trial, averages, overlap) "
-        "and larmorx-freesurfer-surf (mrisp, mrisp_make, mrisp_fields); every option but -L, which "
-        "waits for the classifier's reader",
+        "and larmorx-freesurfer-surf (mrisp, mrisp_make, mrisp_fields); every option",
         "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_register), its "
         "library, and its recon-all runs' recorded calls (oracles/freesurfer-8.2.0/runs/)",
         "calls": calls,
@@ -135,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         "golden_sha256": {"reproduce": a.golden, "fix": a.golden_fix, "official": official},
         "golden_cases": golden,
         "extra_cases": extra,
+        "held_cases": held,
         "write_cases": writes,
         "default_distance": distance,
         "memory": [
@@ -179,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         f"- every option, the several fields' registrations, FreeSurfer's variables and the failures "
         f"(`--extra`): {same(extra)}; the others are FreeSurfer's own crashes from memory it does not "
         "own (long-range distances, FS-1760; `-vsmooth`'s end, FS-1761, after the same surface);",
+        f"- a label held in place by a classifier (`-L`, `--held`): {same(held)};",
         f"- `-w`, every file left compared (`--writes`): {same(writes)} "
         f"({sum(w['files'] for w in writes)} files).",
         "",

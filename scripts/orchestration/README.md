@@ -30,6 +30,7 @@ repository), `LARMORX_VENV` (default: `<workspace>/.venv`), cargo first on the p
 | `archive_transcripts.py --part <name> [--agent ID]... [--notes F]... [--worktree NAME]... [--scratch NAME]... [--dry-run]` | copies every transcript file Claude Code holds that the archive lacks (same path and content) into `<workspace>/archive/<date>-session-transcripts-<part>/main-machine/` with `SHA256SUMS`, `README.txt` and `part-<name>.json`; exit 1 when an agent of the part has no transcript (run with `python -P`) |
 | `watch_ci.py <sha>`, `watch_pages.py <sha>` | wait for the six-platform CI run, or the site's deployment |
 | `upstream_watch.py [--out DIR] [--offline] [--only NAME...]` | the upstream watch: the newest release of every upstream of `UPSTREAM.md` (git tags, PyPI, AFNI's `AFNI.version`, FSL's release manifest) and, for a newer one, which files of the crates' `PROVENANCE.md` it changed (licence-only changes marked), from `<workspace>/tags/` or `~/fsl-<version>/src`; Markdown and JSON in `<workspace>/oracles/logs/upstream-watch/`. `difftest-nightly.sh` runs it once a week |
+| `merge/` | joining the agents' branches: the conflicts of the shared lists resolved entry by entry, with a proof that nothing was lost (its README) |
 
 ## Merging an agent's part
 

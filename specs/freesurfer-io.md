@@ -1732,8 +1732,11 @@ line `MatlabRead: reading header`, then a second error `MatlabRead: readHeader r
   (the imaginary flag is not); then, swapped or not, `after swap, type = <type>\n` and `MatReadHeader:
   nitems = 20, namelen=<length+1>\n` (`DIAG_VERBOSE`; **(observed)**: a little-endian double file prints
   `type = 0`, `after swap, type = 0` and `MatReadHeader: nitems = 20, namelen=7` for a name field of 6). The name: `length + 1` bytes are allocated (a negative
-  count: the exit `matReadHeader: couldn't allocate <length+1> bytes for name` with
-  `ERROR_NO_MEMORY`, no new line), `length` read (`matfile: only read <n> bytes of name (<length>
+  count, a length of -2 and below: the exit `matReadHeader: couldn't allocate <length+1> bytes for name` with
+  `ERROR_NO_MEMORY`, no new line; **a length of -1** allocates nothing and asks the system for 2^64 - 1 bytes, which it refuses
+  (`errno` 14): what the stream's buffer holds of the file, up to 4,076 bytes, is written past the allocation. With 24 bytes or fewer left in the
+  file FreeSurfer gives `matfile: only read <n> bytes of name (4294967295 specified)\n` and `NULL`, with more it crashes or
+  aborts; both modes give that message and `NULL`, FS-1720), `length` read (`matfile: only read <n> bytes of name (<length>
   specified)\n` and `NULL` when fewer); `MATFILE5: <rows> x <cols>, imag <flag>, name '<name>'\n`
   (`DIAG_VERBOSE`).
 - Version 5, FreeSurfer: the byte-order letter at 126 (`I`: this machine's order); the element type
@@ -1868,6 +1871,9 @@ re-run, `LARMORX_ORACLE_CACHE_MODE=refresh`, then from it twice) and twice witho
 | `imatz` | 37 | 300 | 171 (its 23 to 29 timeouts among them) | 43 | 23 to 29 | `2f09d56f072c246cf8ebc014b5ed84dceb93be0c636c0515c14fd8930737ab27` |
 | `irules5` | 35 to 38 | 457 | 131 | 2 | 40 | `f7e56f682f39578077fdf32858ac2a36a17dc88ced1d56f53c42f2952defaa13` |
 | all | | 2,560 | 604 | 125 | 75 to 81 | |
+
+**A fixed group since the library's clean room (its relay 6)**: `ioseeds`, the seven lines of `seed_lines.txt` in the probe's folder, a name length
+of -1 (FS-1720): 7 calls, 1 memory line, 1 exit, `586cde4ad4ffc90c8db9f39e7f82d6a89173c4f545f027b700a7ae135bd6e3f8` at every seed.
 
 **`imat4` and `imatz` since relay 34** (2026-12-16, compare.py commit 6afcface; the probe unchanged, `f9d21822...`;
 log `oracles/logs/fs-io-probe-r34-alarm-refs-2026-12-16.log`): with the alarm of 1 second their hashes varied from
@@ -5072,7 +5078,8 @@ environment variable `SPM_START_FRAME`.
   space skipped, an optional sign, decimal digits; the number as a 64-bit `long` saturating at its
   limits, then its low 32 bits: `99999999999` gives 1,215,752,191), and `Using env var
   SPM_START_FRAME = <n>` on standard output each time it is asked (once for a single pair, twice for
-  a series). FS-645: a value that does not start with a number leaves FreeSurfer's start frame as
+  a series), before anything else of the reading, the error of an `.img` name with a padding included. FS-645: a value that does not
+  start with a number leaves FreeSurfer's start frame as
   whatever its memory held; larmorx uses 1 in both modes (noted).
 - **The files** (the name as `mri_read` passes it: the working directory before a name without `/`,
   the text after `@` and `#` removed): a name whose last four characters are `.img` (exactly) is one
@@ -5116,7 +5123,8 @@ environment variable `SPM_START_FRAME`.
 - **`ATROPHY_SIMULATOR`:** set and a float type (16 or 64): `adjusting analyze type to uchar to
   correct simulator bug` on standard output, and the volume is read as unsigned char, one byte a voxel
   (the file's bytes as they come).
-- **The header dump** (`Gdiag_no` above 0), on standard output, one field a line: `Header Key`, `
+- **The header dump** (`Gdiag_no` above 0; after the type is refused, so never for a refused one, and after `ATROPHY_SIMULATOR`'s
+  line: item 393), on standard output, one field a line: `Header Key`, `
   sizeof_hdr    <d>`, `  data_type     <s>`, `  db_name       <s>`, `  extents       <d>`, `
   session_error <d>`, `  regular       <c>`, `  hkey_un0      <c>` (the raw byte, NUL included),
   `Image Dimension ` (a blank at the end), `  dim <d> <d> <d> <d> <d> <d> <d> <d> ` (eight, a blank
@@ -5130,12 +5138,12 @@ environment variable `SPM_START_FRAME`.
   voxel file's (a series' start frame's, compared with all the frames' bytes: a series of two frames or more thus
   always takes its first file's own count) length (`lstat`: a link's own length) is not
   `columns x rows x slices x frames x bytes` (that product in 32-bit arithmetic, wrapping) takes `length / bytes`
-  (truncated to 32 bits) as its rows (one column) or columns (one row), with `INFO: <img> really has <n> rows/cols` on
+  (truncated to 32 bits) as its rows (one column) or columns (one row), with `INFO: <img> really has <n> rows/cols` (these two words whichever was corrected) on
   standard output. The volume is allocated with or without voxels (fs.mri's allocation and its messages). Voxel sizes
   `|pixdim[1]|`, `|pixdim[2]|`, `|pixdim[3]|` (the sign bit cleared: a NaN keeps its payload, quiet or
   signalling); TR `1000 x pixdim[4]` in `float`.
 - **The voxel-to-RAS matrix** (`T`, 4 x 4, `float`), unless the code is 2 (a series of NIfTI-1 pairs):
-  1. a `.mat` file that opens (a folder opens): read by MATLAB's reader (§37's `MatlabRead`, its messages; with
+  1. (a `.mat` file that is not there leaves `errno` as it was) a `.mat` file that opens (a folder opens): read by MATLAB's reader (§37's `MatlabRead`, its messages; with
      `Gdiag_no` above 0 its `Using MatlabRead2()` line). Refused:
      `WARNING: analyzeRead(): matfile <mat> exists but could not read ... ` and
      `  may not be matlab4 mat file ... proceeding without it.` on standard output, and step 2. Read: `T` is that
@@ -5181,7 +5189,7 @@ environment variable `SPM_START_FRAME`.
   volume), then a seek to `(int) vox_offset` from the start (FS-656: a NaN or an offset outside the
   int range gives FreeSurfer the lowest int, whose seek fails with `EINVAL` (22, in `errno`) and the
   reading starts at byte 0; `fix` clamps (NaN 0) and noted; a negative offset's seek fails the same
-  way). A series opens each frame's `<stem><start + f>.img` the same way (its failure as above). Rows of
+  way). A series opens each frame's `<stem><start + f>.img` the same way, each from the same offset (its failure as above). Rows of
   `columns` voxels, frame by frame, slice by slice, row by row, `bytes` each: a short row prints on
   standard output `ERROR: premature end of file` (when at the end of the file), `ERROR: <strerror of
   errno> (<errno>)` (`errno` as it then is: `Success (0)`, a previous failure's, or the read's own),
@@ -5206,7 +5214,7 @@ environment variable `SPM_START_FRAME`.
 ## 102. ANALYZE written (`analyzeWrite`, `analyzeWriteFrame`, `analyzeWriteSeries`, `analyzeWrite4D`; `MRIwriteType`'s ANALYZE 2 and ANALYZE 4D 16)
 
 `MRIwriteType` as ANALYZE (2; `mri_convert --out_type spm` or `analyze`): a name ending in the four
-characters `.img` writes the volume's first frame there (`analyzeWriteFrame(name, 0)`); any other name
+characters `.img` (and longer than them: `.img` alone is a series' stem, `.img001.img`) writes the volume's first frame there (`analyzeWriteFrame(name, 0)`); any other name
 writes the series `<name><f + 1>.img`, `f` from 0, zero-padded to `N_Zero_Pad_Output` digits (a
 process-wide setting, -1 at the start; below 0 it is set to 3 and stays 3), each frame with
 `analyzeWriteFrame`, stopping at the first error (status 0 for a volume without frames: nothing
@@ -5513,14 +5521,15 @@ short or float` on standard error (another type the same message with it), no vo
   %*d")`: fewer than three numbers prints `bvolumeRead(): could not read file`, `ERROR_BADFILE`, and
   FreeSurfer's frame count is then memory contents: FS-662, 1 here); a frame count that cannot be
   allocated ends the program: `get_b_info: could not allocate <n> frames` (`ERROR_NOMEMORY`). The rows
-  and columns of `_000.hdr` are not used; `imnr1` is 0.
+  and columns of `_000.hdr` are not used; `imnr1` is 0. (Of either way: a header read alone gives frame records without their
+  `m_ras2vox` matrix.)
 - Without it: with `DIAG_SHOW` and `DIAG_VERBOSE`, a framed message on standard error (`Could not find
   the direction cosine information.` / `Will use the CORONAL orientation.` / `If not suitable, please
   provide the information in <folder>/<stem>.bhdr file` between lines of 65 dashes);
   `<folder>/<stem>_000.hdr` (`can't find file <name> (last resort);bailing out on read`) gives rows,
   columns and frames (fewer than three: `get_b_info(): could not read file`, FS-662's memory contents);
   `<folder>/<stem>_000.<ext>` must exist (`can't find file <name>; bailing out on read`); the slices
-  are counted while `<stem>_<nnn>.<ext>` exists from 000 on; 1 mm voxels, the coronal axes, centre 0,
+  are counted while `<stem>_<nnn>.<ext>` exists from 000 on (the count leaves `errno` as it was); 1 mm voxels, the coronal axes, centre 0,
   `ras_good_flag` 0, `imnr1` the slices.
 - Both: `imnr0` 1; the end coordinates `extent x size / 2` (the product in `float`), the starts their
   negatives; `fov` the larger of `xend - xstart` and `yend - ystart` (the second when either is NaN);
@@ -7269,7 +7278,7 @@ NaN and infinity as for any one-frame read (`nan_inf_check`, §42); without a fr
    valid, name `unknown`).
 5. **After the reading.** When `det` is above 0, every node's three original areas become `spacing³ / det` (the cube
    in 32-bit `int`: FS-853; the quotient in `double`, stored as `float`) and `setting orig areas to linear transform
-   determinant scaled <a>` (`%2.2f`; standard output). Then the *original properties* (6), the *metric properties*
+   determinant scaled <a>` (`%2.2f`, the `double` quotient; standard output). Then the *original properties* (6), the *metric properties*
    (7) once more, and each node's original position saved.
 6. **The original properties**: the current positions saved, the original positions made current, the metric
    properties computed, computed again and *stored* (where `det` is within `FLT_EPSILON` of 0, each node's original
@@ -7299,7 +7308,8 @@ NaN and infinity as for any one-frame read (`nan_inf_check`, §42); without a fr
    valid; the original properties (6); type voxels. With `Gdiag & DIAG_SHOW` and `DIAG_VERBOSE`: `ras 2 vox matrix:`
    and the matrix.
 9. **The volume.** Without a frame: three `float` frames over the morph's grid (its width, height, depth), the
-   atlas geometry's direction cosines and centre, voxel sizes the atlas's times the spacing (`float`), each voxel the
+   atlas geometry's direction cosines and centre, voxel sizes the atlas's times the spacing (`float`; set as `MRIsetResolution`,
+   `specs/freesurfer-volume.md` §25, sets them: the axes' ends, `thick` and `ps` follow), each voxel the
    node's displacement `x - origx`, `y - origy`, `z - origz` (`double`, stored as `float`). With a frame `f` (printed
    after the reading's own lines: `reading 'frame' # <f> from gcam (see gcamorph.h for definitions)`): the field `f`
    over the same grid, one `float` frame: 0, 1, 2 the gradient (0 after reading); 3 the label; 4, 5, 6 the original
@@ -8047,6 +8057,15 @@ Three commands (`../validation/investigations/freesurfer-io-probe/README.md`, "C
 `tal` makes a transform, `gcw` reads a morph and writes it again. The writer of type 29 is part 13's `mwx`, by name part
 11's `mwr`. FreeSurfer runs with one thread. No line inverts a morph without its geometries (its image is then 256
 voxels a side).
+
+The probe was rebuilt once for these parts and for parts 32 and 40 (from commit bc15f71f, sha256 `21ca7868...`); the 89
+older groups were checked on it (seed 7: the cache refreshed, once without it, the probe as its own candidate; the same log):
+81 of their hashes are the ones recorded before. The new ones: `iread` `20cbf1ed...` (0 memory or crash), `izread`
+`ec648d93...` (79), `irules1` `cfc5afcb...` (51), `ifst` `3bb6f93d...` (16), `imat4` `e17029b0...` (101), `irules5`
+`a5e6d4f8...` (163), `irules9` `c1283cba...` (32) and `irules15` `f8944d23...` (6). Besides memory lines, 90 lines moved
+(`dump_diff.py`: 76 of `iread`, 12 of `irules1`, one each of `irules9` and `irules15`), each a number that the file's end cuts
+or a structure's number from memory (§17.1; FS-49, FS-167): the calls added to the probe moved what FreeSurfer's reads find
+there. No line is unexplained with `--mode reproduce`.
 
 ### 159.2 The groups and their reference hashes
 

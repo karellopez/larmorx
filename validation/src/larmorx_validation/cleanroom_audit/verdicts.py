@@ -111,6 +111,10 @@ TOOL_NAMES = {
     ): "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
     (
         "FreeSurfer",
+        "mri_em_register",
+    ): "FreeSurfer's mri_em_register, a program-level clean room (larmorx-fs-atlas, src/em)",
+    (
+        "FreeSurfer",
         "fs-talairach",
     ): "FreeSurfer's talairach_avi and the 4dfp programs it runs (larmorx-fs-classic)",
     ("FreeSurfer", "fs-volumes"): "FreeSurfer's volume programs (larmorx-fs-volumes)",
@@ -145,6 +149,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
             return tool
     if rel == "crates/larmorx-fs-core" or rel.startswith("crates/larmorx-fs-core/"):
         return ("FreeSurfer", "fs-core")
+    if rel.startswith(("crates/larmorx-fs-atlas/src/em/", "crates/larmorx-fs-atlas/tests/em_")):
+        return ("FreeSurfer", "mri_em_register")
     if rel == "crates/larmorx-fs-atlas" or rel.startswith("crates/larmorx-fs-atlas/"):
         return ("FreeSurfer", "mri_ca_register")
     if rel == "crates/larmorx-fs-classic" or rel.startswith("crates/larmorx-fs-classic/"):
@@ -387,7 +393,10 @@ def attribute(
     """Each commit's maker: ``printed`` (the hash printed, from two minutes before the commit's
     date to thirty after it, by an agent that ran a commit command within ten minutes of that
     date), ``subject`` (a commit command carrying its subject,
-    from thirty minutes before the commit to fifteen after),
+    from thirty minutes before the commit to fifteen after), ``subject, printed by another`` (the
+    hash was printed by an agent none of whose commit commands carries the subject, while exactly
+    one other agent's does, from thirty minutes before the commit to a minute after its date: a
+    quiet commit that a merge printed later; batches 170 and 171, the user, 2026-12-23),
     ``time`` (a commit command within two minutes by an agent that edited one of its files in the
     three hours before), ``printed-only`` (the first print within thirty minutes), or None.
 
@@ -436,11 +445,25 @@ def attribute(
                         v = (t - cd, k)
                         cands.append((0, abs(t - cd), key, v))
             cands.sort(key=lambda x: (x[0], x[1]))
+        subj = _norm(c["subject"])[:50]
         if cands and cands[0][0] == 0:
             d, cmd = cands[0][3]
             res.update(maker=cands[0][2], how="printed", delta_s=round(d), line=cmd["line"])
+            if len(subj) >= 20:
+                # whose commit commands carry the subject: the nearest of each agent's
+                carry = {}
+                for key, lst in cmds.items():
+                    for t, k in lst:
+                        d = t - cd
+                        if not -1800 <= d <= 60 or subj not in _norm(k["command"]):
+                            continue
+                        if key not in carry or abs(d) < abs(carry[key][0]):
+                            carry[key] = (d, k["line"])
+                if len(carry) == 1 and res["maker"] not in carry:
+                    (key, (d, line)), *_ = carry.items()
+                    how = "subject, printed by another"
+                    res.update(maker=key, how=how, delta_s=round(d), line=line)
         else:
-            subj = _norm(c["subject"])[:50]
             best = None
             for key, lst in cmds.items():
                 for t, k in lst:

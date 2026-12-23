@@ -6,8 +6,8 @@
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::env::os_bytes;
-use larmorx_fs_core::mri::geom::VolGeom;
-use larmorx_fs_core::volume::ltaread::{FileSystem, TransformInputs};
+use larmorx_fs_core::mri::volume::Mri;
+use larmorx_fs_core::volume::ltaread::{FileSystem, Found, TransformInputs};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::mgh::Place;
@@ -942,19 +942,24 @@ fn needs_more(p: &mut Process, arg: &[u8]) -> Parsed {
 }
 
 /// The transform's file (and the volumes it names) read from a call's folder.
-struct From<'a>(&'a Place);
+pub(crate) struct From<'a>(pub(crate) &'a Place);
 
 impl TransformInputs for From<'_> {
     fn read_file(&mut self, name: &[u8]) -> Result<Vec<u8>, i32> {
         FileSystem.read_file(&os_bytes(self.0.path(name).as_os_str()))
     }
 
-    fn volume_geometry(
+    fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Found, Stop> {
+        FileSystem.volume_geometry(p, &os_bytes(self.0.path(name).as_os_str()))
+    }
+
+    fn volume_header(
         &mut self,
         p: &mut Process,
         name: &[u8],
-    ) -> Result<Result<Option<VolGeom>, i32>, Stop> {
-        FileSystem.volume_geometry(p, &os_bytes(self.0.path(name).as_os_str()))
+        kind: i32,
+    ) -> Result<Option<Mri>, Stop> {
+        FileSystem.volume_header(p, &os_bytes(self.0.path(name).as_os_str()), kind)
     }
 
     fn is_dir(&mut self, name: &[u8]) -> bool {
@@ -1006,7 +1011,7 @@ fn read_transform(p: &mut Process, name: &[u8], place: &Place) -> Result<[[f32; 
 }
 
 /// C's `sscanf(s, "%d", &n)`: the number read (its low 32 bits), `None` when nothing is read.
-fn scan_int(s: &[u8]) -> Option<i32> {
+pub(crate) fn scan_int(s: &[u8]) -> Option<i32> {
     let (v, used) = larmorx_core::cscan::strtol10(s);
     (used > 0).then_some(v as i32)
 }

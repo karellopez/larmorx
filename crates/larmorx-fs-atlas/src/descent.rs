@@ -2,7 +2,9 @@
 //! The descent (spec §4.6), the searched step and the unfolding (§4.7), and one registration's
 //! schedule of levels and blurs (§4.5).
 
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use larmorx_fs_core::Process;
@@ -12,7 +14,7 @@ use rayon::prelude::*;
 use crate::reg::dot;
 
 use crate::image::{Image, blur};
-use crate::reg::{P3, Reg, Weights};
+use crate::reg::{D3, Energy, P3, Reg, Weights, along};
 
 fn f(fmt: &str, v: f64) -> String {
     String::from_utf8_lossy(&sprintf_f64(fmt.as_bytes(), v)).into_owned()
@@ -75,16 +77,17 @@ impl Reg<'_> {
     /// The searched step (§4.7, relay 29's exact rounds): candidates `b, 4b, 16b, ...` up to `B`
     /// with `b = f d / 2560`, `B = f d 25600` (`f = sqrt(a) + 1`, `d` the centre), new rounds at a
     /// hundredth while the best is a round's first candidate, then the refinement and the
-    /// parabola's vertex; 0 when nothing lowers the RMS.
+    /// parabola's vertex; 0 when nothing lowers the RMS. With the size, the energy found there (its
+    /// smoothness from the line's sums).
     fn searched_step(
         &mut self,
-        g: &[P3],
+        g: &[D3],
         w: &Weights,
         centre: f64,
         averages: i32,
         rule: i32,
         known: Option<(f64, usize)>,
-    ) -> f64 {
+    ) -> (f64, Energy) {
         // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
         let pt = crate::prof::start();
         let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
@@ -103,6 +106,7 @@ impl Reg<'_> {
         let pt = crate::prof::start();
         let mut r_best = self.rms(&e0);
         let mut dt_best = 0.0f64;
+        let mut e_best = e0;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
         let mut b = fac * centre / 2560.0;
         let mut big = fac * centre * 25600.0;
@@ -112,17 +116,49 @@ impl Reg<'_> {
         // (the RMS along the line rises past its minimum; LARMORX_CAREG_X=FULLSEARCH tries every
         // candidate up to `B` as before)
         let stop_at_rise = !experiment("FULLSEARCH");
-        loop {
+        // FREE (relay 39): the first round's best is looked for from the previous search's on, one
+        // candidate up or down at a time, instead of from the smallest candidate: along the line the
+        // RMS falls to one minimum and rises, so both find the same one (432 of 432 searches of two whole
+        // runs), this one with about half the candidates. When the way leads down to the round's first
+        // candidate, or to nothing below the current RMS, the round is made as written, with the
+        // energies already known.
+        let mut tried: Vec<Option<Energy>> = Vec::new();
+        let found = if stop_at_rise && !experiment("NOBRACKET") {
+            let last = (0..)
+                .take_while(|&k| b * 4f64.powi(k) <= big)
+                .last()
+                .unwrap_or(0) as usize;
+            tried.resize(last + 1, None);
+            let guess = self.search_from;
+            bracket(guess, last, |k| {
+                let dt = b * 4f64.powi(k as i32);
+                let e = *tried[k].get_or_insert_with(|| self.try_size(g, dt, w, sm(dt)));
+                if e.negative > 0 && rule == 1 {
+                    f64::INFINITY
+                } else {
+                    self.rms(&e)
+                }
+            })
+            .filter(|&(k, r)| k > 0 && r < r_best)
+        } else {
+            None
+        };
+        if let Some((k, r)) = found {
+            self.search_from = k;
+            (r_best, dt_best) = (r, b * 4f64.powi(k as i32));
+            e_best = tried[k].expect("the energy the walk ended at");
+        }
+        while found.is_none() {
             round += 1;
             let mut dt = b;
             let mut r_prev = f64::INFINITY;
+            let mut known = std::mem::take(&mut tried).into_iter();
             while dt <= big {
-                let e = self.energy_line(g, dt, w, sm(dt));
-                let r = self.rms(&e);
-                let neg = e.negative > 0;
-                if trace_search() {
-                    eprintln!("trace try {dt:.6e} rms {r:.9} neg {}", e.negative);
-                }
+                let e = match known.next().flatten() {
+                    Some(e) => e,
+                    None => self.try_size(g, dt, w, sm(dt)),
+                };
+                let (r, neg) = (self.rms(&e), e.negative > 0);
                 // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
                 // (the same positions, so the same energy; FS-1481)
                 while neg && close(dt, b) {
@@ -132,8 +168,7 @@ impl Reg<'_> {
                     break;
                 }
                 if r < r_best {
-                    r_best = r;
-                    dt_best = dt;
+                    (r_best, dt_best, e_best) = (r, dt, e);
                 }
                 if close(dt_best, big) {
                     big *= 10.0;
@@ -159,7 +194,7 @@ impl Reg<'_> {
         if dt_best == 0.0 {
             // the refinement around 0 tries the current positions only, and no parabola is fitted
             crate::prof::add(6, pt);
-            return 0.0;
+            return (0.0, e0);
         }
         let (star, r_star) = (dt_best, r_best);
         let mut pairs = [(star, r_star); 5];
@@ -167,26 +202,35 @@ impl Reg<'_> {
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
-                eprintln!("trace refine {t:.6e} rms {r:.9} neg {}", e.negative);
+                eprintln!("trace refine {t:.6e} rms {r:.15} neg {}", e.negative);
             }
             pairs[j + 1] = (t, r);
             if r < r_best && (e.negative == 0 || rule <= 0) {
-                r_best = r;
-                dt_best = t;
+                (r_best, dt_best, e_best) = (r, t, e);
             }
         }
         if let Some(t) = parabola_minimum(&pairs) {
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
-                eprintln!("trace vertex {t:.6e} rms {r:.9} neg {}", e.negative);
+                eprintln!("trace vertex {t:.12e} rms {r:.15} neg {}", e.negative);
             }
             if r < r_best && (e.negative == 0 || rule <= 0) {
-                dt_best = t;
+                (dt_best, e_best) = (t, e);
             }
         }
         crate::prof::add(6, pt);
-        dt_best
+        (dt_best, e_best)
+    }
+
+    /// The energy at `pos + dt g` (a candidate of the step search).
+    fn try_size(&mut self, g: &[D3], dt: f64, w: &Weights, smooth: Option<f64>) -> Energy {
+        let e = self.energy_line(g, dt, w, smooth);
+        if trace_search() {
+            let r = self.rms(&e);
+            eprintln!("trace try {dt:.6e} rms {r:.15} neg {}", e.negative);
+        }
+        e
     }
 
     /// The fold descent (§4.7, after an unfolding that leaves negative nodes; relay 31's exact
@@ -202,7 +246,7 @@ impl Reg<'_> {
         p: &mut Process,
         w: &Weights,
         fold_dt: f64,
-        last: &mut [P3],
+        last: &mut [D3],
     ) -> bool {
         let wj = Weights {
             l_ll: 0.0,
@@ -245,7 +289,7 @@ impl Reg<'_> {
             } else {
                 fold_dt
             };
-            let dt = self.searched_step(&g, &wj, centre, 0, 0, None);
+            let (dt, _) = self.searched_step(&g, &wj, centre, 0, 0, None);
             let gp = &g;
             self.pos
                 .par_iter_mut()
@@ -253,10 +297,8 @@ impl Reg<'_> {
                 .enumerate()
                 .with_min_len(4096)
                 .for_each(|(i, (o, d))| {
-                    for a in 0..3 {
-                        d[a] = dt * gp[i][a];
-                        o[a] += d[a];
-                    }
+                    *d = gp[i].map(|v| dt as f32 * v);
+                    *o = along(*o, *d, 1.0);
                 });
             let new_neg = self.negative_count(&self.pos);
             let new_rms = rms_at(self);
@@ -327,10 +369,10 @@ impl Reg<'_> {
     fn take_step(
         &mut self,
         saved: &[P3],
-        g: &[P3],
+        g: &[D3],
         dt: f64,
-        last: Option<(&[P3], f64)>,
-        delta: &mut Vec<P3>,
+        last: Option<(&[D3], f64)>,
+        delta: &mut Vec<D3>,
     ) {
         delta.resize(saved.len(), [0.0; 3]);
         self.pos
@@ -339,13 +381,13 @@ impl Reg<'_> {
             .enumerate()
             .with_min_len(4096)
             .for_each(|(i, (o, d))| {
-                for a in 0..3 {
-                    d[a] = dt * g[i][a];
-                    if let Some((m, k)) = last {
-                        d[a] += k * m[i][a];
+                *d = g[i].map(|v| dt as f32 * v);
+                if let Some((m, k)) = last {
+                    for a in 0..3 {
+                        d[a] += k as f32 * m[i][a];
                     }
-                    o[a] = saved[i][a] + d[a];
                 }
+                *o = along(saved[i], *d, 1.0);
             });
     }
 
@@ -397,9 +439,13 @@ impl Reg<'_> {
             };
             let was_searched = searched;
             let g = self.gradient(w, averages);
+            // a searched step's energy is known but for the last bits of its smoothness (FREE)
+            let mut there = None;
             let (mut dt, use_last) = if searched {
-                let dt = self.searched_step(&g, w, base, averages, s.noneg, known);
-                (dt, false)
+                let (dt, e) = self.searched_step(&g, w, base, averages, s.noneg, known);
+                let given = given_size();
+                there = given.is_none().then_some(e);
+                (given.unwrap_or(dt), false)
             } else if fixed {
                 (base, have_last)
             } else {
@@ -421,8 +467,21 @@ impl Reg<'_> {
                 },
                 &mut delta,
             );
+            crate::prof::add(7, pt);
+            let pt = crate::prof::start();
+            // the energy where the step leads (FREE: before its folds are looked for, relay 39): it counts
+            // the negative nodes, and without one there is nothing to retry or unfold
+            let pos = std::mem::take(&mut self.pos);
+            let e = match there {
+                Some(e) => self.energy_smoothness(&pos, w, e),
+                None => self.energy(&pos, w),
+            };
+            self.pos = pos;
+            let mut after = (e.negative == 0 || s.noneg < 0).then_some(e);
+            crate::prof::add(9, pt);
+            let pt = crate::prof::start();
             let mut retries = -1i32;
-            if s.noneg == 1 && self.folds(&self.pos, None) {
+            if after.is_none() && s.noneg == 1 {
                 // §4.6 step 4: retried without momentum at the same size, then halved up to 51 times
                 // (FREE: a size's folds looked for along the line, the step taken at the last one)
                 let mut ok = false;
@@ -491,7 +550,8 @@ impl Reg<'_> {
                 have_last = false;
             }
             let pt = crate::prof::start();
-            if s.noneg >= 0
+            if after.is_none()
+                && s.noneg >= 0
                 && !self.unfold(p, s.spacing)
                 && !self.fold_descent(p, w, s.fold_dt, &mut last)
             {
@@ -503,9 +563,13 @@ impl Reg<'_> {
             }
             crate::prof::add(8, pt);
             let pt = crate::prof::start();
-            let pos = std::mem::take(&mut self.pos);
-            let e = self.energy(&pos, w);
-            self.pos = pos;
+            let e = after.take().unwrap_or_else(|| {
+                let pos = std::mem::take(&mut self.pos);
+                let e = self.energy(&pos, w);
+                self.pos = pos;
+                e
+            });
+            let before = known;
             known = Some((e.jacobian, e.negative));
             let new_rms = self.rms(&e);
             let mut c = if rms_last.abs() < f64::from(f32::EPSILON) {
@@ -526,15 +590,17 @@ impl Reg<'_> {
                         .with_min_len(4096)
                         .for_each(|(o, d)| {
                             for a in 0..3 {
-                                o[a] -= d[a];
+                                o[a] -= f64::from(d[a]);
                             }
                         });
                 } else {
                     copy_par(&mut self.pos, &saved);
                 }
                 end_mark = 1;
+                // (the positions are the step's first again: their barrier's sum and negative nodes)
+                let again = before.filter(|_| !experiment("UNDOSUB"));
                 let pos = std::mem::take(&mut self.pos);
-                let e = self.energy(&pos, w);
+                let e = self.energy_known(&pos, w, None, again);
                 self.pos = pos;
                 known = Some((e.jacobian, e.negative));
                 step_rms = self.rms(&e);
@@ -579,7 +645,8 @@ impl Reg<'_> {
                 let (mv, gp) = last
                     .par_iter()
                     .zip(g.par_iter())
-                    .map(|(d, q)| (dot(*d, *d).sqrt(), dt.abs() * dot(*q, *q).sqrt()))
+                    .map(|(d, q)| (d.map(f64::from), q.map(f64::from)))
+                    .map(|(d, q)| (dot(d, d).sqrt(), dt.abs() * dot(q, q).sqrt()))
                     .reduce(|| (0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
                 eprintln!(
                     "trace move {:.6e} grad {:.6e}",
@@ -587,7 +654,7 @@ impl Reg<'_> {
                     gp / n as f64
                 );
                 eprintln!(
-                    "trace step {} kind {} dt {:.6e} retries {} folds {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
+                    "trace step {} kind {} dt {:.12e} retries {} folds {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
                     _step,
                     if was_searched { "s" } else { "m" },
                     dt,
@@ -601,6 +668,9 @@ impl Reg<'_> {
                     good,
                     ended
                 );
+            }
+            if let Some(folder) = crate::diag::switch("LARMORX_CAREG_DUMP_STEPS") {
+                dump_positions(Path::new(&folder), &self.pos);
             }
             self.recycle(g);
             c_prev = c;
@@ -635,24 +705,49 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
         .for_each(|(d, s)| d.copy_from_slice(s));
 }
 
+/// A diagnostic (`LARMORX_CAREG_STEP_SIZES=<size>,<size>,...`, relay 39): the run's searched steps
+/// take these sizes in turn instead of their search's (`-` or past the end: the search's own), to
+/// follow another run's path (FreeSurfer's, whose sizes `tools/step_sizes.py` finds) step by step.
+fn given_size() -> Option<f64> {
+    static SIZES: OnceLock<Vec<Option<f64>>> = OnceLock::new();
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let sizes = SIZES.get_or_init(|| {
+        crate::diag::text("LARMORX_CAREG_STEP_SIZES")
+            .map(|v| v.split(',').map(|s| s.parse().ok()).collect())
+            .unwrap_or_default()
+    });
+    sizes.get(NEXT.fetch_add(1, Ordering::Relaxed)).copied()?
+}
+
+/// A diagnostic (`LARMORX_CAREG_DUMP_STEPS=<folder>`, relay 39): the positions after each step of the
+/// run, `<folder>/step-<k>.f64` (k from 1, little-endian doubles in node order).
+fn dump_positions(folder: &Path, pos: &[P3]) {
+    static STEP: AtomicUsize = AtomicUsize::new(0);
+    let k = STEP.fetch_add(1, Ordering::Relaxed) + 1;
+    let bytes: Vec<u8> = pos.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+    if let Err(e) = std::fs::write(folder.join(format!("step-{k}.f64")), bytes) {
+        eprintln!("step {k}: {e}");
+    }
+}
+
 /// Whether `LARMORX_CAREG_TRACE_SEARCH` asks for a line per trial of the step search on standard
 /// error (a diagnostic outside FreeSurfer's output, relay 36).
 pub(crate) fn trace_search() -> bool {
-    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static T: OnceLock<bool> = OnceLock::new();
     *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE_SEARCH"))
 }
 
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
 pub(crate) fn trace() -> bool {
-    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static T: OnceLock<bool> = OnceLock::new();
     *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE"))
 }
 
 /// Whether the experiment `LARMORX_CAREG_X=<name>[,...]` is asked for (a diagnostic outside
 /// FreeSurfer's behaviour).
 pub(crate) fn experiment(name: &str) -> bool {
-    static X: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    static X: OnceLock<Vec<String>> = OnceLock::new();
     X.get_or_init(|| {
         crate::diag::text("LARMORX_CAREG_X")
             .map(|v| v.split(',').map(str::to_owned).collect())
@@ -660,6 +755,36 @@ pub(crate) fn experiment(name: &str) -> bool {
     })
     .iter()
     .any(|v| v == name)
+}
+
+/// The place of the minimum of `f` over `0..=last` with its value, walking from `from` to the lower
+/// neighbour until neither is lower (of equal values the first), where `f` falls to one minimum and
+/// rises; `None` when it finds no finite value.
+fn bracket(from: usize, last: usize, mut f: impl FnMut(usize) -> f64) -> Option<(usize, f64)> {
+    let mut start = from.min(last);
+    let mut v = f(start);
+    while v == f64::INFINITY && start > 0 {
+        start -= 1;
+        v = f(start);
+    }
+    let mut k = start;
+    while k < last {
+        let up = f(k + 1);
+        if up >= v || up.is_nan() {
+            break;
+        }
+        (k, v) = (k + 1, up);
+    }
+    if k == start {
+        while k > 0 {
+            let down = f(k - 1);
+            if down > v || down.is_nan() {
+                break;
+            }
+            (k, v) = (k - 1, down);
+        }
+    }
+    v.is_finite().then_some((k, v))
 }
 
 /// The refinement's four sizes around the round's best `d` (§4.7, "The searched step", item 3), in
@@ -980,6 +1105,35 @@ fn register_pass(
 
 #[cfg(test)]
 mod tests {
+    /// The walk to the minimum from every start finds the scan's first minimum, whatever the values past a
+    /// fold (infinite), with each candidate asked for once.
+    #[test]
+    fn bracket_finds_the_minimum() {
+        for (values, want) in [
+            (vec![9.0, 8.0, 7.0, 5.0, 6.0, 8.0], 3),
+            (vec![9.0, 8.0, 7.0, 5.0, 5.0, 8.0], 3),
+            (vec![1.0, 2.0, 3.0], 0),
+            (vec![3.0, 2.0, 1.0], 2),
+            (vec![3.0, 2.0, 2.5, f64::INFINITY, f64::INFINITY], 1),
+            (vec![4.0], 0),
+        ] {
+            for from in 0..8 {
+                let mut asked = vec![0; values.len()];
+                let got = super::bracket(from, values.len() - 1, |k| {
+                    asked[k] += 1;
+                    values[k]
+                });
+                let start = from.min(values.len() - 1);
+                // from the right of two equal values the walk goes on to the left one
+                assert_eq!(got, Some((want, values[want])), "{values:?} from {start}");
+                assert!(asked.iter().all(|&n| n <= 2), "{asked:?}");
+            }
+        }
+        let none = super::bracket(2, 3, |_| f64::INFINITY);
+        assert_eq!(none, None);
+        assert_eq!(super::bracket(1, 3, |_| f64::NAN), None);
+    }
+
     /// The parabola's fit in FreeSurfer's order (§4.7, "The fit's arithmetic"): the pairs of eight
     /// searched steps of ds004173-sub-603309 (`d` and the five RMS values, a trace's digits) and
     /// the spec's exact parabola with its vertex at 5; `alpha`, `beta` and the vertex are what
@@ -1386,7 +1540,7 @@ mod fold_tests {
         for i in 0..216 {
             for a in 0..3 {
                 let d = reg.pos[i][a] - start[i][a];
-                assert!((d - last[i][a]).abs() <= 1e-12 * (1.0 + d.abs()));
+                assert!((d - f64::from(last[i][a])).abs() <= 1e-12 * (1.0 + d.abs()));
                 moved += usize::from(last[i][a] != 0.0);
             }
         }
@@ -1410,9 +1564,9 @@ mod fold_tests {
             .iter()
             .map(|v| format!("{v:02x}"))
             .collect();
-        // recorded on Linux x64 (relay 37, the parabola's fit in FreeSurfer's order): 40 negative
+        // recorded on Linux x64 (relay 39, the barrier in single precision): 40 negative
         // nodes removed in one round
-        let want = "508e51213ffa1cdba5b042d0c203ff5fa797f5dd41b323388fd637e85b4e22da";
+        let want = "c395207875c08ca740b3514f7809f6dbe239e657f4819b057f7c8d92a8f1dbd8";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

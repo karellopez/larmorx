@@ -35,7 +35,7 @@ $B speed --head <head> --hemi lh --calls full,quick --threads 1,4,8 --candidate 
 - **A candidate** is given recon-all's arguments after its own, in the run's `scripts` folder. `trial` runs it on
   the recorded inputs with three seeds (full call: `-seed` 1234, 1, 2) and on three inputs (quick call: `recorded`, `e1`, `e2`), 72 runs, compares each with FreeSurfer's run
   with the same arguments and input, and prints the rule of the spec's §6.3 item by item once every run is there.
-- Run it in a memory box; `job` needs up to 2 GiB. No command sets a diagnostic level: the official program's licence
+- Run it in a memory box; give `job` 3 GiB (`mris_ca_label` takes 2.5 GB on the largest surface: a box that kills it is not an answer of FreeSurfer). No command sets a diagnostic level: the official program's licence
   check would print the licence file.
 
 Results: `band.json`; the spec's §6.4 holds the tables and what they show.

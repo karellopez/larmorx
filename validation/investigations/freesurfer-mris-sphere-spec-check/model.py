@@ -53,7 +53,9 @@ def long_range(mesh: Mesh, y: np.ndarray, normal: np.ndarray, draws: str, seed: 
     out_i, out_j, out_d = [], [], []
     a = np.zeros(3)
     a[0] = 1.0
-    e1 = np.cross(normal, np.where(np.abs(normal[:, :1]) > 0.9, [[0.0, 1.0, 0.0]], [[1.0, 0.0, 0.0]]))
+    e1 = np.cross(
+        normal, np.where(np.abs(normal[:, :1]) > 0.9, [[0.0, 1.0, 0.0]], [[1.0, 0.0, 0.0]])
+    )
     e1 /= np.sqrt((e1**2).sum(1))[:, None]
     e2 = np.cross(normal, e1)
     chunk = 256
@@ -68,7 +70,7 @@ def long_range(mesh: Mesh, y: np.ndarray, normal: np.ndarray, draws: str, seed: 
             nb = mesh.table[at]
             ok = nb >= 0
             r2 = np.repeat(row, ok.sum(1))
-            v2, u2 = nb[ok], np.repeat(at, ok.sum(1))
+            v2 = nb[ok]
             new = mark[r2, v2] == 0
             key = np.unique(r2[new] * n + v2[new])
             row, at = key // n, key % n
@@ -79,7 +81,9 @@ def long_range(mesh: Mesh, y: np.ndarray, normal: np.ndarray, draws: str, seed: 
             rr = np.broadcast_to(row[:, None], nb.shape)
             m = np.where(ok, mark[rr, np.where(ok, nb, 0)], 0)
             w = np.sqrt(((y[at][:, None] - y[np.where(ok, nb, 0)]) ** 2).sum(-1)) / (SHORT if ring > 1 else 1.0)  # fmt: skip
-            before = np.where(ok & (m > 0) & (m < ring + 1), w + dist[rr, np.where(ok, nb, 0)], np.inf)
+            before = np.where(
+                ok & (m > 0) & (m < ring + 1), w + dist[rr, np.where(ok, nb, 0)], np.inf
+            )
             d = before.min(1)
             if ring <= 2:
                 d = np.sqrt(((y[at] - y[src[row]]) ** 2).sum(1))
@@ -170,7 +174,9 @@ def apart(row: np.ndarray, offset: np.ndarray, groups: int, rng: np.random.Gener
 class Problem:
     """The energy, its gradient and the descent of the spec's section 4."""
 
-    def __init__(self, mesh: Mesh, area0: np.ndarray, total0: float, pairs: tuple, say=print) -> None:
+    def __init__(
+        self, mesh: Mesh, area0: np.ndarray, total0: float, pairs: tuple, say=print
+    ) -> None:
         self.m, self.a0, self.total0 = mesh, area0, total0
         self.i, self.j, self.d0 = pairs
         self.nbrs = len(self.i) / mesh.n
@@ -314,7 +320,9 @@ class Problem:
                 p, s = self.integrate(p, a, 10, tol, False)
                 p, s = self.integrate(p, a, steps, tol, True)
             a //= 4
-        self.say(f"  epoch: {self.t} steps, {self.evals} energies, sse {s:.6g}, folded {(self.area < 0).sum()}")
+        self.say(
+            f"  epoch: {self.t} steps, {self.evals} energies, sse {s:.6g}, folded {(self.area < 0).sum()}"
+        )
         return p
 
     def unfold_negative(self, p: np.ndarray, averages: int, steps: int, tol: float, how: str) -> np.ndarray:  # fmt: skip
@@ -360,9 +368,8 @@ def smooth_folds(m: Mesh, p: np.ndarray, say, limit: int = 1000) -> np.ndarray:
             best, best_at = count, step
         elif (step - best_at) % 10 == 0 and dt > 0.01:
             dt *= 0.95
-        if (step - best_at > 50 and step - changed > 25) or same >= 27:
-            if wide == 0:
-                wide, dt, changed, same = 1, 0.99, step, 0
+        if ((step - best_at > 50 and step - changed > 25) or same >= 27) and wide == 0:
+            wide, dt, changed, same = 1, 0.99, step, 0
         same = same + 1 if count == before else 0
         before = count
         mark = np.zeros(m.n, dtype=bool)
@@ -386,7 +393,9 @@ def inflate(m: Mesh, x: np.ndarray, area0: float, steps: int = 300) -> np.ndarra
         cross = np.cross(b - a, c - a)
         length = np.sqrt((cross**2).sum(1))
         unit = cross / np.where(length == 0, 1, length)[:, None]
-        normal = np.stack([np.bincount(f.ravel(), np.repeat(unit[:, q], 3), minlength=m.n) for q in range(3)], 1)
+        normal = np.stack(
+            [np.bincount(f.ravel(), np.repeat(unit[:, q], 3), minlength=m.n) for q in range(3)], 1
+        )
         normal /= np.maximum(np.sqrt((normal**2).sum(1)), 1e-30)[:, None]
         centre = (x.max(0) + x.min(0)) / 2
         o = x - centre
@@ -418,7 +427,9 @@ def run_quick(x: np.ndarray, faces: np.ndarray, say=print) -> np.ndarray:
     say(f"  inflated: radial error {inflate.radial:.3f}")
     x = x / 2
     p = Problem.project(x - (x.max(0) + x.min(0)) / 2)
-    q = Problem(m, area0, float(area0.sum()), (np.zeros(0, int), np.zeros(0, int), np.zeros(0)), say)
+    q = Problem(
+        m, area0, float(area0.sum()), (np.zeros(0, int), np.zeros(0, int), np.zeros(0)), say
+    )
     q.nbrs, q.wn = 1.0, 1.0
     tol = 0.1 * 1024 / np.sqrt(129)
     for k in (10.0, 40.0, 160.0, 640.0):
@@ -437,7 +448,9 @@ def full(head: str, hemi: str, draws: str, seed: int, say=print) -> np.ndarray:
     return run(x, y, faces, draws, seed, say)
 
 
-def run(x: np.ndarray, y: np.ndarray, faces: np.ndarray, draws: str, seed: int, say=print) -> np.ndarray:
+def run(
+    x: np.ndarray, y: np.ndarray, faces: np.ndarray, draws: str, seed: int, say=print
+) -> np.ndarray:
     t0 = time.time()
     m = Mesh(faces, len(x))
     total0 = float(tool.face_areas(x, faces)[0].sum())

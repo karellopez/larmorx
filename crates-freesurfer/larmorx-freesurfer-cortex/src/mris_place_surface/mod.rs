@@ -16,13 +16,16 @@
 //! - [`rip`]: `RIP_MNGR`, the vertices that must not move, and the medial wall pinned to the white
 //!   surface;
 //! - [`stats`]: `AutoDetGWStats`' reader and its detection from a subject;
-//! - [`targets`]: the targets on a distance map (`--cover-seg`, `--cbv-zero`).
+//! - [`targets`]: the targets on a distance map (`--cover-seg`, `--cbv-zero`);
+//! - [`multimodal`]: the pial targets on a T2 or FLAIR volume (`--mmvol`).
 //!
 //! The target intensities are fs.deform's (`larmorx_freesurfer_deform::border`), the midline's
 //! freeze fs.surf's (`larmorx_freesurfer_surf::ripmidline`).
 
 pub mod main;
+pub mod mmrange;
 pub mod modes;
+pub mod multimodal;
 pub mod options;
 pub mod preproc;
 pub mod rip;

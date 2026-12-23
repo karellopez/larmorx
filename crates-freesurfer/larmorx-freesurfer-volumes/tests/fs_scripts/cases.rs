@@ -449,6 +449,19 @@ pub fn cases() -> Vec<Case> {
         &["vol/a.mgz", "-n", "--o", "o/s.mgz"],
         &["100", "add", "vol/a.mgz", "--o", "o/s.mgz"],
         &["100", "add", "200", "--o", "o/s.mgz"],
+        &["-2.5", "mul", "vol/mergef.mgh", "--o", "o/s.mgz"],
+        &["2.5", "mul", "vol/mergef.mgh", "--o", "o/s.mgz"],
+        &[
+            "1e3",
+            "sub",
+            "vol/a.mgz",
+            "--o",
+            "o/s.mgz",
+            "--odt",
+            "float",
+        ],
+        &["word", "add", "vol/a.mgz", "--o", "o/s.mgz"],
+        &["-word", "add", "vol/a.mgz", "--o", "o/s.mgz"],
         &["vol/none.mgz", "add", "vol/a.mgz", "--o", "o/s.mgz"],
         &[
             "vol/a.mgz",
@@ -1398,6 +1411,9 @@ pub fn mask_text(text: &str, folders: &[String], uname: &str) -> String {
         } else if body.ends_with("/bc") || body == "bc: Command not found." {
             // `which bc`: where this system keeps bc
             "<which bc>".to_owned()
+        } else if body.starts_with("seed 1") {
+            // mri_volsynth's seed, the clock's
+            "seed <n>".to_owned()
         } else if body.starts_with("type change took ") {
             "type change took <n>".to_owned()
         } else if body.starts_with("corpus callosum segmentation took ") {
@@ -1574,7 +1590,7 @@ pub fn outcome(dir: &Path, status: u8, out: &[u8], err: &[u8], uname: &str) -> S
 }
 
 /// The defects the port's notices name, and `UNMODELLED` when the run holds a form it does not
-/// reproduce (tcsh's reading of a name, `--debug`'s trace, `mri_volsynth`).
+/// reproduce (tcsh's reading of a name, `--debug`'s trace).
 pub fn notices(err: &[u8]) -> Vec<String> {
     let t = String::from_utf8_lossy(err);
     let mut ids: Vec<String> = t

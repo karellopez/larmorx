@@ -13,6 +13,8 @@ every file of the copy is an input of the cache's key. No case sets a diagnostic
 ``--extra`` (with ``--compare``): the example's further cases (one or two for every option, the
 several fields' registrations, FreeSurfer's own variables, the messages), compared the same way.
 
+``--held`` (with ``--compare``): the cases of ``-L`` (a label held by a classifier).
+
 ``--writes`` (with ``--compare``): cases with ``-w``, every file either program leaves compared (the
 line of the user and the date, the command line, the times and the host left out). ``-w`` sets
 FreeSurfer's flags ``DIAG_SHOW`` and ``DIAG_WRITE`` only; its licence check prints the licence file
@@ -25,7 +27,7 @@ beside the port's (``--upstream-defects reproduce``, run as a process), case by 
 streams and outputs' digests; prints the cases that differ.
 
     python -P validation/probes/fs-register/prog.py --golden
-    python -P validation/probes/fs-register/prog.py --compare <larmorx-freesurfer> [--extra | --writes]
+    python -P validation/probes/fs-register/prog.py --compare <larmorx-freesurfer> [--extra | --held | --writes]
 """
 
 from __future__ import annotations
@@ -261,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden", action="store_true", help="the golden cases' official value")
     ap.add_argument("--compare", type=Path, help="the port's larmorx-freesurfer, case by case")
     ap.add_argument("--extra", action="store_true", help="the extra cases (with --compare)")
+    ap.add_argument("--held", action="store_true", help="the cases of -L (with --compare)")
     ap.add_argument("--writes", action="store_true", help="the cases with -w (with --compare)")
     a = ap.parse_args(argv)
     ws = workspace()
@@ -280,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.compare is None:
             raise SystemExit("--writes needs --compare <larmorx-freesurfer>")
         return writes(ws, genv, a.compare.resolve())
-    which = "extra-cases" if a.extra else "cases"
+    which = "extra-cases" if a.extra else "held-cases" if a.held else "cases"
     return golden(ws, genv, a.compare.resolve() if a.compare else None, which)
 
 

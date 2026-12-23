@@ -36,7 +36,10 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | the descent, the searched and momentum steps, the switches, the folds and the unfolding, the schedule (`descent.rs`; relay 28: §4.7's exact end rule, the search's range and rounds, the parabola in single precision; relay 29: the unfolding's exact rounds, the fold descent, §4.4.1's negative count by the original area; relay 30: the fold descent's lines, base step (FS-1407) and label state; relay 31: §4.7's "Taking a move back", the fold descent's last round as the last move; relay 36: the parabola's rows from the double products; relay 37: a round of the search stops at its first candidate whose RMS is above the one before it, FREE; the parabola's fit in the order of §4.7's "The fit's arithmetic", the refinement's sizes as it writes them) | §4.4.1, §4.5 to §4.7 | 27, 28, 29, 30, 31, 37 |
 | the label term (`label.rs`) | §4.8 | 27 |
 | the smoothness sums over the 26 neighbours from box sums (`smooth.rs`; relay 38, in place of relay 37's sums node by node: `S(d) - 27 d`, and the same for the products; FREE) | §4.4, §4.7 step 3 | 38 |
-| the volume barrier, its direction and the gradient's end, a row of nodes at a time in the copy compiled for the processor's vectors (`lanes.rs`, with `larmorx_core::wide`; the plain forms are in its tests; FREE) | §4.4, §4.7 steps 4 and 5 | 38 |
+| the volume barrier and its direction in single precision relative to the start's grid, a row of nodes at a time in the copy compiled for the processor's vectors (`barrier.rs`, with `larmorx_core::wide`; the plain forms are in its tests; FREE); the gradient's end (`lanes.rs`) | §4.4, §4.7 steps 4 and 5 | 38, 39 |
+| the direction, the moves and the momentum in single precision, the positions in double (`reg.rs`, `descent.rs`) | §4.7 "The momentum steps" (FreeSurfer's own precisions) | 39 |
+| the label term's outliers lose what the search added to their gradient (observed in FreeSurfer's runs, HANDOFF 256; the spec does not say it yet) | §4.8 step 2 | 39 |
+| the step search's rounds from the last best on (`descent.rs`, `bracket`; FREE: the same best) | §4.7 "The searched step" | 39 |
 | the likelihood over the lists of the nodes that have one (`likelihood.rs`; FREE) | §4.4, §4.7 step 2 | 38 |
 | the unfolding's rounds on the folded nodes and their surroundings alone (`unfold.rs`; the rounds of relay 30 over the whole grid are in its tests; FREE) | §4.7 "The unfolding" | 30, 38 |
 | the developers' switches, read only in builds with the feature `diagnostics` (`diag.rs`) | none | 38 |
@@ -75,3 +78,34 @@ steps with the searched steps' tolerance, or of the base size; the line search's
 than as its quadratic in `dt`: experiments of relay 29; an undone step that subtracts its move, keeping an
 unfolding's corrections, and UNFOLDCLR, no momentum after a step that folds: relay 30; ONESUB, one blur sub-level
 per level, as FreeSurfer's runs with `-N 1` or `-N 2` show: relay 32), `LARMORX_CAREG_JACSCALE=<f>` (the Jacobian term's direction scaled; relay 30).
+
+## `mri_em_register` (`src/em/`)
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+A second program-level clean room on the same atlas: FreeSurfer 8.2.0's `mri_em_register` (the affine registration of a
+head to the atlas), written from [`specs/freesurfer-mri-em-register.md`](../../specs/freesurfer-mri-em-register.md) and,
+for the options recon-all does not use, [`specs/mri_em_register.md`](../../specs/mri_em_register.md), by the same
+clean-room chain (relay 40, 2026-12-23) under the same rules as above. Also used: the library's behaviour specs those two
+name, the open tool `validation/investigations/freesurfer-mri-em-register-compare/`, FreeSurfer's own runs of it (their
+transforms, logs and output) and black-box runs of the official program on the small atlas of
+`validation/investigations/freesurfer-cleanroom-emreg/small.py`, through the oracle-output cache.
+
+| Piece | Spec | Relay |
+|---|---|---|
+| the command line, the help (`em/cli.rs`, `em/help.rs`), the run and its messages (`em/program.rs`) | §2, §3, §5; the options spec's §1 | 40 |
+| the variances' repair, the most likely labels, the points near other labels as bits, the labels' modes, the atlas's centre (`em/model.rs`) | §4.2, §4.3 item 1, §4.4, §4.6 | 40 |
+| the thinned samples and every sample (`em/samples.rs`) | §4.4 | 40 |
+| the intensities' scale (`em/intensity.rs`), the head's box (`em/head.rs`; `specs/freesurfer-volume.md` §20) | §4.3 | 40 |
+| the criterion of many candidates at once in whole numbers, with bounds (`Columns`, `Bricks` of `em/criterion.rs`, with `larmorx_core::wide`; FREE), and in FreeSurfer's single precision for the few that are nearly equal (`Single`) | §4.5 | 40 |
+| the search: FreeSurfer's candidates, decided in two looks (`em/search.rs`); the products in single precision (`em/affine.rs`) | §4.6 | 40 |
+| the alignments (`em/align.rs`, the library's L-BFGS) | §4.7; the options spec's §4a | 40 |
+
+Observed in FreeSurfer's runs, where the specs do not say it (HANDOFF 265 to 270): the criterion is the sum over the
+count, both in single precision; every product of transforms in single precision, `T ((S R) L)`; the grids' ends and steps
+in single precision, their sums in double; one step of angles is no turn; the last alignment's class is the one at the
+node of the voxel's nearest prior point, a sample whose own place is beyond the outermost voxels' centres has no part in
+its gradient, and the gradient is scaled by the mean inverse variance over the samples that had one; unknown samples
+beside one another are refused at a stride of one point only; a real-valued input's peak is cut to a whole number and its
+atlas image not rounded; with a starting transform the output keeps that file's array and the first call is held against
+the criterion before the intensities were scaled.

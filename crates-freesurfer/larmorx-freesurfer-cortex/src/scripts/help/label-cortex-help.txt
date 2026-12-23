@@ -1,0 +1,7 @@
+
+Computes the ?h.cortex.label. By default, this will simply run mri_label2label 
+with the --label-cortex option. When --fix-ga is specfied, it will extend the
+label into the gyrus ambiens of entorhinal cortex. This requires that recon-all
+have been run with the -fix-ento-wm option.
+
+

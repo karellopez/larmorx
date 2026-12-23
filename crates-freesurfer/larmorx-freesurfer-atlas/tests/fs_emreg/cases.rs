@@ -944,6 +944,66 @@ pub fn generate(seed: u64, n: usize) -> Vec<String> {
     out
 }
 
+/// The options without their values (FS-1375: a value read at once, a name only kept), then an
+/// output that cannot be written (FS-1488: a folder that does not exist, by every kind of name the
+/// transform's writer knows).
+pub fn missing_cases() -> Vec<String> {
+    let mut g = Gen::new(12);
+    let fs = files(&mut g);
+    let mut out = Vec::new();
+    for name in [
+        "-mask",
+        "-fsamples",
+        "-isamples",
+        "-samples",
+        "-nsamples",
+        "-renorm",
+        "-renormalize",
+        "-flash_parms",
+        "-write_mean",
+        "-norm",
+        "-rusage",
+        "-f",
+        "-diag",
+        "-t2mask",
+        "-amask",
+        "-example",
+        "-t",
+        "-l",
+        "-clamp",
+        "-d",
+        "-lscale",
+        "-threads",
+        "-uns",
+        "-w",
+    ] {
+        out.push(line(&[], &fs, &[], &s(&["-s", "1", name])));
+    }
+    for a in [
+        &["-t2mask", "t2.mgz"][..],
+        &["-amask", "aseg.mgz"][..],
+        &["-amask", "aseg.mgz", "t2.mgz"][..],
+        &["-example", "in.mgz"][..],
+        &["-lscale", "3"][..],
+        &["-d", "1", "2"][..],
+    ] {
+        out.push(line(&[], &fs, &[], &s(a)));
+    }
+    for name in ["no/out.lta", "no/out.xfm", "no/out.dat", "no/out.fslmat"] {
+        let a = [
+            "-s",
+            "1",
+            "-fsamples",
+            "fs.mgz",
+            "in.mgz",
+            "atlas.gca",
+            name,
+        ];
+        out.push(line(&[], &fs, &[], &s(&a)));
+    }
+    out
+}
+
 /// The golden cases (`tests/mri_em_register_golden.rs`): the default path, `-mask -uns`, `-lh`,
 /// `-renorm`, `-t` and an `.xfm` output.
 pub fn golden_cases() -> Vec<String> {

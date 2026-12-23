@@ -1162,17 +1162,18 @@ def test_the_key_keeps_a_whole_paths_extension_for_freesurfers_readers(tmp_path_
 
 
 def larmorx_freesurfer_programs() -> list[str]:
-    """The programs larmorx-freesurfer registers: the ``PROGRAMS`` of each crate its command line
-    lists (``REGISTRIES`` in ``larmorx-freesurfer-cli/src/main.rs``), each entry's ``name`` a
+    """The programs larmorx-freesurfer registers: the ``PROGRAMS`` of each crate its registry joins
+    (``TABLES`` in ``larmorx-freesurfer-recon/src/registry.rs``), each entry's ``name`` a
     literal or a module's ``NAME`` constant, read from the Rust sources."""
     import re
 
     root = Path(__file__).resolve().parents[2] / "crates-freesurfer"
-    cli = (root / "larmorx-freesurfer-cli" / "src" / "main.rs").read_text(encoding="utf-8")
-    registries = re.search(r"const REGISTRIES[^=]*=\s*&\[(.*?)\];", cli, re.S)
-    assert registries, "REGISTRIES not found in larmorx-freesurfer-cli/src/main.rs"
-    crates = re.findall(r"(larmorx_freesurfer_\w+)::PROGRAMS", registries.group(1))
-    assert crates, "no registry in REGISTRIES"
+    recon = root / "larmorx-freesurfer-recon" / "src" / "registry.rs"
+    tables = re.search(r"const TABLES[^=]*=\s*&\[(.*?)\];", recon.read_text(encoding="utf-8"), re.S)
+    assert tables, "TABLES not found in larmorx-freesurfer-recon/src/registry.rs"
+    crates = re.findall(r"(crate|larmorx_freesurfer_\w+)::PROGRAMS", tables.group(1))
+    crates = ["larmorx_freesurfer_recon" if c == "crate" else c for c in crates]
+    assert len(crates) > 1, "no crate in TABLES"
     names = []
     for crate in crates:
         src = root / crate.replace("_", "-") / "src"

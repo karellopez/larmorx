@@ -1,0 +1,11 @@
+Synthesizes a volume with the given geometry and pdf. Default pdf 
+is gaussian (mean 0, std 1). If uniform is chosen, then the min
+is 0 and the max is 1. If const is chosen, then all voxels are set
+to ValA. If delta, the middle voxel is set to 1, the rest to 0 unless
+the actual location is chosen with --delta-crsf. If sphere, then
+a spherical binary mask centered in the volume with radius half
+the field of view.
+Example: to create an empty volume (all voxels=0), named myvol.mgz,
+based on parameters from an existing volume:
+  mri_volsynth --gstd 0 --vol myvol.mgz --temp some_existing_vol.mgz
+

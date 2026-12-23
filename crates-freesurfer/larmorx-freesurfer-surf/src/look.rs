@@ -9,8 +9,8 @@
 //! rest.
 //!
 //! It reads so only what the plain steps read without a word: a binary triangle file in tkregister
-//! coordinates, no `FS_GII`, no `<file>.avg.area.mgh`, no message, no notice, no vertex without a
-//! normal (`MRIScomputeNormals` then moves vertices). Anything else is read by
+//! coordinates, `FS_GII` not `.gii`, no `<file>.avg.area.mgh`, no message, no notice, no vertex
+//! without a normal (`MRIScomputeNormals` then moves vertices). Anything else is read by
 //! [`readwrite::read`] from the start, with its messages.
 
 use std::io::Read;
@@ -72,7 +72,7 @@ fn plain(
     if fname.len() >= 256
         || diag::verbose_on(g)
         || g.gdiag != 0
-        || io.env.get("FS_GII").is_some()
+        || io.env.get("FS_GII").is_some_and(|v| v == ".gii")
         || magic(dir, fname)? != TRIANGLE_FILE_MAGIC_NUMBER
         // (an average surface: read once, by `MRISread`)
         || resolve(dir, &format!("{fname}.avg.area.mgh")).exists()

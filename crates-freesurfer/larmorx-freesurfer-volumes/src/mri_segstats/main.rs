@@ -17,7 +17,8 @@
 //! the input's size. The colour table (`--ctab` and the others, else the segmentation's own,
 //! which excludes 0), `--ctab-gca`'s. The brain-volume statistics (the surface volumes,
 //! `--brain-vol-from-seg`, `--supratent`, `--subcortgray`: from `stats/brainvol.stats` when
-//! `mri/ribbon.mgz` exists). The input (`--reg`/`--regheader` resampled onto the segmentation;
+//! `mri/ribbon.mgz` exists; without that cache, or with `--no-cached`, computed from the surfaces
+//! and volumes: `ComputeBrainVolumeStats`, queue item 3.5-36). The input (`--reg`/`--regheader` resampled onto the segmentation;
 //! `--mul`/`--div`, `--abs`, `--sqr`, `--sqrt`), the partial-volume volume (`--pv`), the mask
 //! (`--mask`: binarised, eroded, applied to the segmentation). The voxel volume (or a vertex's
 //! area); the ids (the segmentation's, the colour table's valid entries, or `--id`'s); for each
@@ -31,9 +32,7 @@
 //!
 //! The defects: FS-1101 and FS-1102 (names past FreeSurfer's buffers), FS-1106 (the table's
 //! `MaskInvert` line), FS-1111 (`--ctab-out`, `--sfavg` files that do not open), FS-1113 (a C++
-//! string of no text), FS-1114 (`--annot` without a colour table); the brain-volume statistics
-//! computed from the surfaces (`ComputeBrainVolumeStats`: no cache, or `--no-cached`) are queue
-//! item 3.5-36 and end the run (status 1) as not ported yet.
+//! string of no text), FS-1114 (`--annot` without a colour table).
 
 use std::io::Write;
 use std::path::Path;
@@ -79,6 +78,7 @@ use larmorx_freesurfer_mri::tkreg::vox_to_vox_from_tkreg_mtx;
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::annot::{annot2seg, read_annotation};
+use larmorx_freesurfer_surf::brainvol::compute_brain_volume_stats;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::toprest::compute_euler_number;
@@ -229,31 +229,55 @@ fn null_string(g: &mut Globals, r: &mut Run, what: &str) -> Fatal {
     Fatal::Exit(1)
 }
 
-/// `ReadCachedBrainVolumeStats(subject, subjdir)` (FS-1113 for a missing subject or folder); the
-/// statistics computed from the surfaces when the cache does not exist are not ported yet.
-pub fn brain_vol_stats(
+/// The subject and `SUBJECTS_DIR` as `std::string`s (FS-1113 for a missing one).
+fn subject_strings<'a>(
     g: &mut Globals,
     r: &mut Run,
-    subject: Option<&str>,
-    sdir: Option<&str>,
-) -> Result<[f64; 16], Fatal> {
+    subject: Option<&'a str>,
+    sdir: Option<&'a str>,
+) -> Result<(&'a str, &'a str), Fatal> {
     let Some(subject) = subject else {
         return Err(null_string(g, r, "the subject"));
     };
     let Some(sdir) = sdir else {
         return Err(null_string(g, r, "SUBJECTS_DIR"));
     };
-    let mut compute = |_g: &mut Globals, _o: &mut dyn Write, e: &mut dyn Write| Err(not_ported(e));
-    read_cached_brain_volume_stats(g, r.out, r.err, r.dir, subject, sdir, &mut compute)
+    Ok((subject, sdir))
 }
 
-/// `ComputeBrainVolumeStats` (queue item 3.5-36): not ported yet (status 1).
-fn not_ported(err: &mut dyn Write) -> Fatal {
-    let _ = writeln!(
-        err,
-        "larmorx-freesurfer: mri_segstats: ComputeBrainVolumeStats (the brain volume statistics from the subject's surfaces and volumes) is not ported yet"
-    );
-    Fatal::Exit(1)
+/// `ReadCachedBrainVolumeStats(subject, subjdir)` (FS-1113 for a missing subject or folder):
+/// without the cache `ComputeBrainVolumeStats`' numbers, written to it.
+pub fn brain_vol_stats(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    r: &mut Run,
+    subject: Option<&str>,
+    sdir: Option<&str>,
+) -> Result<[f64; 16], Fatal> {
+    let (subject, sdir) = subject_strings(g, r, subject, sdir)?;
+    let (env, dir) = (&r.env, r.dir);
+    let mut compute = |g: &mut Globals, out: &mut dyn Write, err: &mut dyn Write| {
+        compute_brain_volume_stats(g, sg, &mut Io { out, err, env }, dir, subject, sdir)
+    };
+    read_cached_brain_volume_stats(g, r.out, r.err, dir, subject, sdir, &mut compute)
+}
+
+/// `ComputeBrainVolumeStats(subject, subjdir)` (`--no-cached`): the statistics from the subject's
+/// surfaces and volumes, the cache neither read nor written.
+fn computed_brain_vol_stats(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    r: &mut Run,
+    subject: Option<&str>,
+    sdir: Option<&str>,
+) -> Result<[f64; 16], Fatal> {
+    let (subject, sdir) = subject_strings(g, r, subject, sdir)?;
+    let mut io = Io {
+        out: &mut *r.out,
+        err: &mut *r.err,
+        env: &r.env,
+    };
+    compute_brain_volume_stats(g, sg, &mut io, r.dir, subject, sdir)
 }
 
 /// `mri_segstats`'s entry point: its original arguments (without the program's name), the
@@ -734,10 +758,22 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         if fio_file_exists_readable(g, r.dir, &rib) != 0 {
             if o.get_cached_brain_vol_stats {
                 let _ = writeln!(r.out, "Getting Brain Volume Statistics");
-                bvs = Some(brain_vol_stats(g, r, subject.as_deref(), sdir.as_deref())?);
+                bvs = Some(brain_vol_stats(
+                    g,
+                    &mut sg,
+                    r,
+                    subject.as_deref(),
+                    sdir.as_deref(),
+                )?);
             } else {
                 let _ = writeln!(r.out, "Computing Brain Volume Statistics");
-                return Err(not_ported(r.err));
+                bvs = Some(computed_brain_vol_stats(
+                    g,
+                    &mut sg,
+                    r,
+                    subject.as_deref(),
+                    sdir.as_deref(),
+                )?);
             }
         } else {
             let _ = writeln!(

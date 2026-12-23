@@ -563,17 +563,64 @@ pub fn mris_edge_metric(
     io: &mut Io,
     surf: &mut Mris,
 ) -> Result<i32, Fatal> {
-    for edgeno in 0..surf.nedges.max(0) {
-        mris_edge_metric_edge(g, sg, io, surf, edgeno)?;
-    }
+    // relay 79 of track D (speed): each edge's numbers come from its vertices and faces, which no
+    // edge changes: computed on the run's threads, stored in order; an edge with something to
+    // print or note goes through its own function there
+    let n = usize::try_from(surf.nedges).unwrap_or(0);
+    let mut result = Ok(());
+    crate::par::map_store(g.threads, n, surf, edge_numbers, |surf, k, v| match v {
+        Some((len, u, area, maxarea, dot)) => {
+            let e = &mut surf.edges.as_mut().expect("the edges")[k];
+            (e.len, e.u, e.area, e.maxarea) = (len, u, area, maxarea);
+            e.dot = dot.0;
+            e.angle = dot.1;
+        }
+        None if result.is_ok() => {
+            result = mris_edge_metric_edge(g, sg, io, surf, k as i32).map(|_| ());
+        }
+        None => {}
+    });
+    result?;
     Ok(0)
+}
+
+/// What [`mris_edge_metric_edge`] stores for an edge: the length, the unit vector, the faces'
+/// areas, the larger one, the clamped dot product and its angle; `None` where that function has
+/// something to print or note.
+type EdgeNumbers = (f64, [f64; 3], [f64; 2], f64, (f64, f64));
+
+fn edge_numbers(surf: &Mris, k: usize) -> Option<EdgeNumbers> {
+    let e = &surf.edges.as_ref()?[k];
+    let (fa, fb) = (
+        surf.face(e.faceno[0] as usize),
+        surf.face(e.faceno[1] as usize),
+    );
+    let (na, nb) = (fa.norm.as_deref()?, fb.norm.as_deref()?);
+    let dot = dvector_dot(&mut std::io::sink(), Some(na), Some(nb));
+    if dot.is_nan() || dot.abs() > 1000.0 {
+        return None;
+    }
+    let dot = dot.clamp(-1.0, 1.0);
+    let (len, u) = unit(surf, e);
+    let area = [f64::from(fa.area), f64::from(fb.area)];
+    let maxarea = if fa.area > fb.area { area[0] } else { area[1] };
+    Some((len, u, area, maxarea, (dot, degrees(dot))))
 }
 
 /// `MRIScornerMetricCorner(surf, cornerno, 0)`: the dot product of the corner's two edges' unit
 /// vectors, each times its direction, summed over x, y, z from 0; the corner's angle
 /// `180 * acos(dot) / M_PI`. Returns the dot product.
 pub fn mris_corner_metric_corner(surf: &mut Mris, cornerno: i32) -> f64 {
-    let c = &surf.corners.as_ref().expect("the corners")[cornerno as usize];
+    let (dot, angle) = corner_numbers(surf, cornerno as usize);
+    let c = &mut surf.corners.as_mut().expect("the corners")[cornerno as usize];
+    c.dot = dot;
+    c.angle = angle;
+    dot
+}
+
+/// A corner's dot product and angle ([`mris_corner_metric_corner`]).
+fn corner_numbers(surf: &Mris, cornerno: usize) -> (f64, f64) {
+    let c = &surf.corners.as_ref().expect("the corners")[cornerno];
     let edges = surf.edges.as_ref().expect("the edges");
     let (u1, u2) = (edges[c.edgeno[0] as usize].u, edges[c.edgeno[1] as usize].u);
     let (d0, d1) = (f64::from(c.edgedir[0]), f64::from(c.edgedir[1]));
@@ -582,10 +629,7 @@ pub fn mris_corner_metric_corner(surf: &mut Mris, cornerno: i32) -> f64 {
     let mut dot = add64(mul64(mul64(u1[0], d0), mul64(u2[0], d1)), 0.0);
     dot = add64(mul64(mul64(u1[1], d0), mul64(u2[1], d1)), dot);
     dot = add64(mul64(mul64(d1, u2[2]), mul64(d0, u1[2])), dot);
-    let c = &mut surf.corners.as_mut().expect("the corners")[cornerno as usize];
-    c.dot = dot;
-    c.angle = degrees(dot);
-    dot
+    (dot, degrees(dot))
 }
 
 /// `MRIScornerMetric(surf, 0)`: the corners first when there are none ([`mris_corners`]), then
@@ -594,9 +638,18 @@ pub fn mris_corner_metric(g: &mut Globals, io: &mut Io, surf: &mut Mris) -> Resu
     if surf.corners.is_none() {
         mris_corners(g, io, surf)?;
     }
-    for cornerno in 0..surf.ncorners.max(0) {
-        mris_corner_metric_corner(surf, cornerno);
-    }
+    // (each corner's numbers from the edges' unit vectors: on the run's threads, relay 79)
+    let n = usize::try_from(surf.ncorners).unwrap_or(0);
+    crate::par::map_store(
+        g.threads,
+        n,
+        surf,
+        corner_numbers,
+        |surf, k, (dot, angle)| {
+            let c = &mut surf.corners.as_mut().expect("the corners")[k];
+            (c.dot, c.angle) = (dot, angle);
+        },
+    );
     Ok(0)
 }
 
@@ -706,9 +759,19 @@ pub fn mris_edge_stats(
         refresh_normals(g, sg, io, surf, "MRISedgeStats");
     }
     mris_edge_metric(g, sg, io, surf)?;
+    edge_list(g, io, surf, metricid, mask)
+}
+
+/// The statistics of [`mris_edge_stats`] from the edges as they are.
+fn edge_list(
+    g: &mut Globals,
+    io: &mut Io,
+    surf: &Mris,
+    metricid: i32,
+    mask: Option<&Mri>,
+) -> Result<Option<[f64; 5]>, Fatal> {
     let mut metric = Vec::new();
-    for edgeno in 0..usize::try_from(surf.nedges).unwrap_or(0) {
-        let e = surf.edges.as_ref().expect("the edges")[edgeno].clone();
+    for e in &surf.edges.as_ref().expect("the edges")[..usize::try_from(surf.nedges).unwrap_or(0)] {
         let mut skip = false;
         for &vno in &e.vtxno {
             skip |= skip_vertex(g, io, surf, mask, vno)?;
@@ -760,7 +823,7 @@ pub fn mris_corner_stats(
     mris_corner_metric(g, io, surf)?;
     let mut metric = Vec::new();
     for cornerno in 0..usize::try_from(surf.ncorners).unwrap_or(0) {
-        let c = surf.corners.as_ref().expect("the corners")[cornerno].clone();
+        let c = &surf.corners.as_ref().expect("the corners")[cornerno];
         let mut skip = false;
         for &vno in &c.vtxno {
             skip |= skip_vertex(g, io, surf, mask, vno)?;
@@ -995,7 +1058,8 @@ fn quality_stats(
     let a = mris_triangle_area_stats(g, sg, io, surf, None)?;
     let c = mris_corner_stats(g, sg, io, surf, 1, None)?;
     let e = mris_edge_stats(g, sg, io, surf, 0, None)?;
-    let h = mris_edge_stats(g, sg, io, surf, 2, None)?;
+    // (the hinges are the same call's edges: nothing has moved, so they are not computed again)
+    let h = edge_list(g, io, surf, 2, None)?;
     Ok([a, c, e, h])
 }
 

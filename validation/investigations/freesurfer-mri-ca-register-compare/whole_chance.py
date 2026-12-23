@@ -43,7 +43,9 @@ def pairs(args: argparse.Namespace) -> int:
         for a in RUNS[:-1]:
             ref = cp.read_m3z(cp.reference_files(head, a)[0])
             for b in RUNS[RUNS.index(a) + 1 :]:
-                brain = cp.morph_measures(ref, cp.read_m3z(cp.reference_files(head, b)[0]), mask, sizes)["brain"]
+                brain = cp.morph_measures(
+                    ref, cp.read_m3z(cp.reference_files(head, b)[0]), mask, sizes
+                )["brain"]
                 m = cp.label_measures(labels[a], labels[b], voxel)
                 rows[f"{a} {b}"] = {
                     "mean": float(f"{brain['mean_mm']:.6g}"),
@@ -85,7 +87,9 @@ def chance(args: argparse.Namespace) -> int:
         for head in data:
             t = tables(data, head)
             centre = (
-                np.zeros(args.draws, int) if kind.startswith("the limits") else rng.integers(0, 7, args.draws)
+                np.zeros(args.draws, int)
+                if kind.startswith("the limits")
+                else rng.integers(0, 7, args.draws)
             )
             six = np.array([np.delete(np.arange(7), c) for c in range(7)])
             mine = (np.arange(7) + rng.integers(1, 7, size=(args.draws, 7))) % 7

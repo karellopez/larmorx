@@ -57,9 +57,7 @@ def pairs(args: argparse.Namespace) -> int:
         n = em.NEXT[call]
         made = {}
         for r in RUNS:
-            base = (
-                em.subject_mri(head) if r == "recorded" else em.work(head, r, f"next-{call}")
-            )
+            base = em.subject_mri(head) if r == "recorded" else em.work(head, r, f"next-{call}")
             made[r] = em.read_mgz(base / n["out"])[0]
         rows = {}
         for a, b in itertools.combinations(RUNS, 2):
@@ -72,7 +70,9 @@ def pairs(args: argparse.Namespace) -> int:
                 row["volume_cm3"] = abs(float(x.sum()) - float(y.sum())) / 1000
             else:
                 brain = x != 0
-                row["mean_abs"] = float(np.abs(x[brain].astype(float) - y[brain].astype(float)).mean())
+                row["mean_abs"] = float(
+                    np.abs(x[brain].astype(float) - y[brain].astype(float)).mean()
+                )
             rows[f"{a} {b}"] = {k: float(f"{v:.6g}") for k, v in row.items()}
         criterion = {
             r: known[head][f"{call}_criterion"]["thinned"]
@@ -108,7 +108,10 @@ def chance(args: argparse.Namespace) -> int:
     other = (np.arange(7) + shift) % 7
     centre = rng.integers(0, 7, size=(draws, len(cells)))  # "the recorded run" of the procedure
 
-    measures, far = {}, {k: np.zeros(draws, bool) for k in ("fixed", "procedure")}  # item 3: a pair far off
+    measures, far = (
+        {},
+        {k: np.zeros(draws, bool) for k in ("fixed", "procedure")},
+    )  # item 3: a pair far off
     for name in ("mean", "p95", "dice", "volume_cm3", "mean_abs"):
         where = [i for i, c in enumerate(cells) if name in DISTANCES or name in AFTER[c.split()[1]]]
         mine, avg, var, fixed_avg, fixed_var = [], [], [], [], []
@@ -121,7 +124,10 @@ def chance(args: argparse.Namespace) -> int:
             fixed_avg.append(six[0].mean())
             fixed_var.append(six[0].var(ddof=1))
             if name in DISTANCES:
-                for kind, a, v in (("fixed", fixed_avg[-1], fixed_var[-1]), ("procedure", avg[-1], var[-1])):
+                for kind, a, v in (
+                    ("fixed", fixed_avg[-1], fixed_var[-1]),
+                    ("procedure", avg[-1], var[-1]),
+                ):
                     far[kind] |= mine[-1] > np.maximum(a + em.WIDE * np.sqrt(v), em.FLOOR[name])
         n = len(where)
         f = 1 / 6 + 1 / 7
@@ -145,7 +151,9 @@ def chance(args: argparse.Namespace) -> int:
     print("averages over the pairs of head and call: FreeSurfer's six to its recorded run, then what the rule measures "
           "for a program as good as FreeSurfer (each run against FreeSurfer's on the same input)")  # fmt: skip
     for name, q in measures.items():
-        print(f"  {name:11s} {q['fixed'][0]:.4f}   {q['mine'].mean():.4f} (sd {q['mine'].std():.4f})")
+        print(
+            f"  {name:11s} {q['fixed'][0]:.4f}   {q['mine'].mean():.4f} (sd {q['mine'].std():.4f})"
+        )
     print(f"  criterion   {gain.mean():+.4f} (sd {gain.std():.4f})")
     for text, (z, t) in MARGINS.items():
         for kind in ("fixed", "procedure"):
@@ -178,7 +186,10 @@ def chance(args: argparse.Namespace) -> int:
                 x = 1 - factor * (1 - q["mine"]) if name == "dice" else factor * q["mine"]
                 keep &= x >= a - z * s if name == "dice" else x <= a + z * s
             worse.append(f"{factor:g} times {keep.mean():.3f}")
-        print("  every distance from FreeSurfer multiplied, the pooled limits as set: " + ", ".join(worse))
+        print(
+            "  every distance from FreeSurfer multiplied, the pooled limits as set: "
+            + ", ".join(worse)
+        )
     return 0
 
 

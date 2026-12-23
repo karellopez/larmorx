@@ -750,7 +750,7 @@ as they stood): seven averaged measures at once, each with its 5 %, and two of F
 each other (1.57 mm on average over the pairs of runs the rule measures) than from the recorded one (1.34 mm), which the
 limits are computed from. The orchestrator had decided, before this was computed, that under 90 % the margins become 99 % by the same formula. **With 99 %
 for the five pooled measures of items 2 and 5, and the label limits as set, it passes in 92 %** (97 % against the limits as they
-stand). (With 99 % for the labels too, Student's t 4.5407, the limits would be 0.8747 and 0.9868 and the chance 97 %: not
+stand). (With 99 % for the labels too, Student's t 4.5407, the limits would be 0.8747 and 0.9869 and the chance 97 %: not
 taken, because 92 % is enough and those limits would let labels pass that differ 1.7 times (Dice) and 2.8 times (agreement) as much as FreeSurfer's own.) **It still tells a worse program**: every distance from
 FreeSurfer 1.1 times as large passes the five pooled measures in 70 % of trials, 1.25 times in 3 %, 1.5 times in none. `rule_chance.py`
 draws the displacements alone, from the distances to the recorded run (items 2 and 3): 1.25 times FreeSurfer's passes with

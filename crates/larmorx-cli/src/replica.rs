@@ -933,7 +933,10 @@ mod tests {
         let t2smap = lookup("tedana", "t2smap").unwrap();
         assert!(t2smap.original);
         assert_eq!(replica_only("tedana").count(), 0);
-        assert_eq!(replica_only("workbench").collect::<Vec<_>>(), ["wb_command"]);
+        assert_eq!(
+            replica_only("workbench").collect::<Vec<_>>(),
+            ["wb_command"]
+        );
         assert_eq!(t2smap.package(), Some(&LARMORX_GPL));
         assert_eq!(t2smap.licence(), "GPL-3.0-only");
         assert!(matches!(

@@ -171,7 +171,7 @@ these numbers §4 gives FreeSurfer's labels exactly).
 1. The options that take labels out, `-nowmsa`, `-gsmooth`.
 2. `-align` or `-a n`: `n` times (2 with `-align`), every class's means, but unknown labels', become the mean over the 27 nodes around its
    node (inside the grid) of the same label's means, weighted by the label's prior at each node (the prior at the node's own prior
-   point). A label whose weights add up to about nothing keeps its mean (FS-1424).
+   point; each product prior x mean in single precision, the sums and the division in double). A label whose weights add up to about nothing keeps its mean (FS-1424).
 3. `-example`, `-flash_parms`, `-lscale`, `-flash`, `-h`.
 4. `-novar` (as `v` = 1); `-regularize v` (0.5 with `-align`): each class's covariance becomes `(1 - v)` times itself, plus, on its diagonal, `v` times **one
    variance per input for every label of the atlas**: the plain mean of the variances of that input over all classes of all nodes that are trained
@@ -222,9 +222,9 @@ the label's mean over the atlas (weighted by the label's prior at each node) plu
 
 ### 4.6 Labels unlikely at their place (`-relabel_unlikely w p`; MUST)
 
-After the second labelling with half window `h = (w - 1) / 2`; after §4.10 with half windows `h, h - 1, ..., 1`. Each call:
+After the second labelling (§4.5's: so not without `-align`) with half window `h = (w - 1) / 2`; after §4.10 with half windows `h, h - 1, ..., 1`. Each call:
 
-- A voxel is *unlikely* when it is not a hypointensity, its label is not its prior point's most likely one (the first largest prior; -1
+- A voxel is *unlikely* when it is not a hypointensity (**here 77 to 79 only**, and the future ones, 87 to 89, which no atlas of FreeSurfer's has; 80 to 82 are relabelled as any other), its label is not its prior point's most likely one (the first largest prior; -1
   outside), and that label's prior there is below `p`.
 - Up to five rounds; each visits every voxel in a random order (§4.12) that was not marked settled. A visited voxel is marked settled. It is
   left when it is a hypointensity, or its label is both the most likely one and the independent labelling's.
@@ -242,7 +242,7 @@ much that costs).
 
 Passes until nothing changes: a voxel labelled cortex or white matter of a side, whose node has both classes of that side and whose prior
 point has both labels above 0, takes the label whose class's means are nearer (Euclidean distance, no covariance; white matter when equal)
-unless the other label's prior is 0.9 or more. `%d gm and wm labels changed (%%%2.0f to gray, %%%2.0f to white out of all changed labels)`
+unless the other label's prior is 0.9 or more (compared in double: a stored 0.9 is 0.89999998 in single precision, below it). `%d gm and wm labels changed (%%%2.0f to gray, %%%2.0f to white out of all changed labels)`
 (`-nan` when none changed).
 
 ### 4.8 The hippocampus (MUST; not with `-nohippo`)
@@ -252,8 +252,8 @@ looked at plus one when there is none. Each step reads the labels as said; the s
 
 1. In voxels whose node has a hippocampus class (either side), reading the labels as they were before the step: the medial neighbour (x - 1 on
    the left, x + 1 on the right) of a lateral or inferior lateral ventricle voxel that is that side's cortex and can be hippocampus
-   becomes hippocampus. A hippocampal voxel whose white matter density is at least half its hippocampus density (plain densities, §4.3's
-   classes) becomes white matter where it can be, when white matter lies within 2 both behind and in front, or within 2 on both sides, or
+   becomes hippocampus. A hippocampal voxel whose white matter density is at least half its hippocampus density (plain densities; the node's own class when it has
+   training, else the nearest trained one, §4.3) becomes white matter where it can be, when white matter lies within 2 both behind and in front, or within 2 on both sides, or
    directly above with white matter directly left or right.
 2. Twice, in place: a hippocampal voxel becomes cortex where it can be, when white matter above (within 3) is nearer than hippocampus above,
    and cortex below (within 3) nearer than white matter below (within 2 on the left, 3 on the right); not when a lateral or inferior
@@ -309,9 +309,33 @@ ventricle itself is one of them.
 A permutation of the voxels drawn with the program's generator (`specs/freesurfer-core.md`, the voxel permutation), one for each round of §4.6 and
 each pass of §4.10 after the first, in the order they run. **MUST** for bit-equal output, else FREE.
 
+### 4.13 The exact arithmetic (MUST for bit-equal output)
+
+Found by the clean room in FreeSurfer's own volumes after every step, on the six heads and on 423 labellings of other morphs, and confirmed against the source (relay 48). With it every output of those runs is equal, labels and intensities.
+
+- **The squared distance** `d` of §4.3 (one input): single precision throughout, `((v - m) (v - m)) / variance`, each operation rounded; then widened. The log density in double; the first labelling's sum (§4.4): that density plus the logarithm of the
+  prior (rounded to single), the sum rounded to single.
+- **The density** (§4.8 step 1, §4.10's first pass): `(1 / (sqrt(2 pi) x sqrt(variance))) x exp(-d / 2)` in double, glibc's `exp`. **The sureness** of the first pass: `255 x largest / sum` in double, in that order, then truncated: where one class holds everything the quotient falls below 255 for one voxel in seven, by the last
+  bit. With several entries of one label at a prior point (after `-lh`, `-rh`, `-nocerebellum`) the first one's prior counts, and each of the node's classes of that label counts with its own density.
+- **The morph's inverse** (§4.1, §5's `-invert-and-save`): `specs/freesurfer-mri-ca-register.md` §4.10, its order and its edge.
+- **A linear transform**: the atlas voxel in single precision, over the spacing, to the nearest whole number.
+
 ## 5. The other options
 
-**5.1 `-nowmsa`.** At each prior point the first hypointensity label's prior becomes 1e-10 and the priors are divided by their sum; at each node the
+**5.0 Small facts (observed; relay 41 of the clean room, confirmed).**
+
+- `-lh` sets the atlas's flag 64, `-rh` 32 (in the atlas `-save_gca` writes). `-lscale`: all of them at once, through the registration program's §4.9 step 11, the classes' order kept.
+- `-ri`: its lines come after the transform's, `average std = ...` after them. `-m`: `reading volume <f> for masking...` before it is read. `none` as the transform: no `reading transform from` line. `-tr`, `-te`, `-alpha` go into the output's header (the angle in radians).
+- `-r s`: the output is the given volume with the new labels: its header, not the input's, and no command line added; `Reclassifying using Gibbs Priors` is not printed; no §4.6 after §4.10; `-regularize_mean` is applied.
+- `-insert-from-seg`, `-cblum-from-seg`: the segmentation is read while the options are read, before the option's line: a file that cannot be read ends the program there, status 1, with the reader's error alone. `-sa-insert-from-seg` prints no `Writing to`; `-sa-cblum-from-seg` prints its first line without
+  its end; `-sa-insert-wm-bet-putctx` does not print `Inserting WM between ...`.
+- `-insert-wm-bet-putctx`: FS-332's case (the colour table freed before it is copied): FreeSurfer's output has no colour table and one empty command line, with `error: CTABdeepCopy: ct was NULL` on standard error; corrected by default.
+- `-invert-and-save`: reading a morph with its affine prints `setting orig areas to linear transform determinant scaled %2.2f` after `Loading gcam`: the spacing's cube over the determinant of the affine. In the file a geometry's name shorter than 7 letters is followed by the rest of `unknown`, which the field held before
+  (`a.gca`, NUL, `n`).
+- The statuses: `gca requires ...` and `-l`'s refusal 252, `MRIwrite(...) failed` 252.
+
+
+**5.1 `-nowmsa`.** (Hypointensity: 77 to 79, as in §4.6.) At each prior point the first hypointensity label's prior becomes 1e-10 and the priors are divided by their sum (in double); at each node the
 first hypointensity class's means become -10,000.
 
 **5.2 `-f`.** The first input, a byte volume, is multiplied by 128 times its second derivative along its gradient (both as bytes) and written as
@@ -405,7 +429,7 @@ Diagnostic reports about one voxel at each step (its node, the classes there, ea
 ### 6.3 Snapshots (`-w n s`)
 
 `writing snapshot to %s` for each: `<s>_pre.mgz` (after §4.4), `<s>_cortex.mgz` (§4.7), `<s>_temporal.mgz` (§5.5), `<s>000.mgz` (before §4.10), every `n` passes
-`<s><pass, three digits>.mgz`, `<s>_iter<pass>.mgz` when they settle, `<s>_un.w<h>.mgz` after each last call of §4.6, `<s>_post.mgz` after the mask.
+`<s><pass, three digits>.mgz` (the last pass's too, whatever `n`), `<s>_iter<pass>.mgz` when they settle, `<s>_un.w<h>.mgz` after each last call of §4.6, `<s>_post.mgz` after the mask.
 
 ## 7. The validation plan
 

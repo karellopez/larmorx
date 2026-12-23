@@ -632,8 +632,8 @@ alignment (§4.9; Fischl et al. 2004).
    weighted by its label's prior at the node-grid point's own prior point, §3.3's rule: never 0, so every class
    counts, a label the point has not seen with `0.1 / t` or `1e-10`; a label whose weights sum to less than
    `FLT_EPSILON` (2⁻²³) in magnitude is not divided: its "global mean" is the weighted sum itself, near 0); then each
-   class of a label above 0 gets the mean `m · global + (1 - m) · own`. Computed in double precision (FREE beyond
-   that; MUST the undivided case).
+   class of a label above 0 gets the mean `m · global + (1 - m) · own`. Each product prior x mean in single precision, the sums and the division in
+   double (MUST for bit-equal output, **observed**: every other mix changes 7,000 to 50,000 means' last bits; MUST the undivided case).
 
 ### 4.3 The initial morph (MUST)
 
@@ -1315,7 +1315,7 @@ Messages in this order:
       are not border voxels; `n` their count.
    3. **The atlas histogram** of `l`: 256 bins at the positions 0 to 255; every class of `l` in the node grid adds
       the prior of `l` at its node-grid point's own prior point (§3.3's rule: never 0, so every class of `l` adds, `0.1 / t` or `1e-10` where that prior point has not seen `l`) to the bin `nint(mean)` of its mean **in this frame** (by default; FreeSurfer, and `reproduce`, its **first** frame's mean for every input frame: FS-279) clamped to `[0,
-      255]` (FREE: the summation order). Its peak `g`: the first bin of the largest count above 0; none: the label is
+      255]`; the sums z outermost, then y, then x (MUST for bit-equal output: one printed peak of 423 runs shows it). Its peak `g`: the first bin of the largest count above 0; none: the label is
       skipped silently. It is normalised to sum 1 (`specs/freesurfer-maths.md` §5.3's density) and `gca peak =
       %2.5f (%2.0f)` printed (the peak's share and position); the label's **peak** `P_l` = `g`'s position.
    4. **The window** `[lo, hi]`: 16, 28, 60: [80, 110]; 11, 50: [50, 100]; 3, 42: [40, 95]; 13, 52: [75, 135]; 10, 49:
@@ -1346,7 +1346,7 @@ Messages in this order:
       (%2.1f/%2.1f), not in range [%2.0f, %2.0f] - rejecting` (val, the MR peak's position, lo, hi); next label.
       Otherwise `l` is computed and `<Name> (<l>): linear fit = %2.2f x + %2.1f (<n> voxels, overlap=%2.3f)`; then
       for 4 and 43 the scale is clamped to `[0.4, 1.5]`, and for the others a scale outside `[0.67, 1.5]` makes `l`
-      not computed again, silently; `P_l := P_l · a` (the clamped `a`) and `<Name> (<l>): linear fit = %2.2f x + %2.1f
+      not computed again, silently; `P_l := P_l · a` (the clamped `a`; `P_l`, `a` and this product in single precision, as `val`: 14 x 0.025 prints 0.3, 60 x 1.025 prints 62) and `<Name> (<l>): linear fit = %2.2f x + %2.1f
       (<n> voxels, peak = %2.0f), gca=%2.1f` (scale, offset, `n`, `val`, `P_l`), printed in both cases
       (**observed**: ds000005's fourth ventricle, 0.60, printed and then counted as not computed).
 4. With the environment variable `FS_USE_HISTO_COMBOS` set (not recon-all's): the MR histograms of 11 and 50 after
@@ -1375,7 +1375,7 @@ Messages in this order:
    17, 18, 26, 42, 47 to 54, 58}: that class's means, computed; every label not computed before this step then gets
    `P := P s + o`.
 9. **Too bright**: in label order, 12, 13, 51, 52: a pallidum (13, 52) whose `P` is at least 0.97 `P_2` or 0.97 `P_41`
-   gets `P' = 0.97 (P_2 + P_41) / 2`, a putamen (12, 51) the same with 0.9; `<Name> too bright - rescaling by %2.3f (from
+   gets `P' = 0.97 (P_2 + P_41) / 2` (the sum and `P'` in single precision, `P' / P` in double, the new scale stored in single), a putamen (12, 51) the same with 0.9; `<Name> too bright - rescaling by %2.3f (from
    %2.3f) to %2.1f (was %2.1f)` (`P' / P`, the old scale, `P'`, `P`); its scale times `P' / P`; `P := P'`.
 10. `saving intensity scales to <base>.label_intensities.txt` and the file (§3.6); it cannot be made: `mri_ca_register:
     could not open intensity tracking file <file>` (status 255). With the environment variable `EXIT_AFTER_INT` set the
@@ -1419,9 +1419,10 @@ copy rules and class means, the too-bright rule and the order keeping; FREE: how
 ### 4.10 The morph's inverse (`-invert-and-save`; §4.9 with `-L` only)
 
 Not used in recon-all's call (relay 30: §4.9 uses the affine's map there, FS-1482). Three `float` volumes on the input's grid (its extents) hold, per voxel, a prior-grid index `(i, j, k)` (the node
-coordinates, not atlas voxels): every node `p = (i, j, k)` that is not position-invalid (z outermost, then y, then x:
-FREE) puts `i`, `j`, `k` and a weight of 1 trilinearly around its current position, clamped into the volume (below 0
-to 0, at or past an extent to the extent − 1); each voxel with weight is divided by its weight and is a *control*
+coordinates, not atlas voxels): every node `p = (i, j, k)` that is not position-invalid (z outermost, then y, then x, the sums in single
+precision: MUST for bit-equal output) puts `i`, `j`, `k` and a weight of 1 trilinearly around its current position, clamped into the volume (below 0
+to 0, at or past an extent to the extent − 1; **one between extent − ½ and the extent adds nothing**, on any axis: its nearest
+voxel is past the last; one between extent − 1 and extent − ½ gives both its corners' shares to the last voxel); each voxel with weight is divided by its weight and is a *control*
 voxel unless its weight is below 0.1. The other voxels are filled from the control voxels, each volume on its own: the
 Voronoi diagram, then at most 50 passes of the soap bubble with a minimum change of 1 (`specs/freesurfer-filter.md`
 §24: layers outward from the controls, then 3 × 3 × 3 means; FREE within the band: any fill that gives each voxel the

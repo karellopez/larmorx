@@ -23,6 +23,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -69,7 +70,9 @@ def modes(d: Path) -> list[str]:
             p = Path(top) / name
             # (the script's copy of itself is a line of text in the port)
             if not p.is_symlink() and name != "recon-all.local-copy":
-                rows.append(f"{p.stat().st_mode & 0o7777:o} {p.relative_to(d)}")
+                # (an edited transform is kept under the run's date)
+                shown = re.sub(r"(talairach\.xfm\.)\d{10}$", r"\1<date>", str(p.relative_to(d)))
+                rows.append(f"{p.stat().st_mode & 0o7777:o} {shown}")
     return sorted(rows)
 
 
@@ -182,7 +185,13 @@ def main(argv: list[str] | None = None) -> int:
     if a.only:
         wanted = {int(k) for k in a.only.split(",")}
         cases = [c for c in cases if c["k"] in wanted]
-    root = workspace() / "oracles" / "inputs" / "fs-recon-all" / f"{a.set.replace(':', '-')}-{os.getpid()}"
+    root = (
+        workspace()
+        / "oracles"
+        / "inputs"
+        / "fs-recon-all"
+        / f"{a.set.replace(':', '-')}-{os.getpid()}"
+    )
     uname = subprocess.run(["uname", "-a"], capture_output=True, text=True).stdout.strip()
     # recon-all sets a file mask of its own: both sides start from another one
     os.umask(0o077)

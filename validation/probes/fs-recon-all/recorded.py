@@ -246,7 +246,15 @@ def skeleton(run: str, to: Path) -> str:
 DONTRUN = [
     ["-all"],
     ["-all", "-force-update"],
-    ["-autorecon-hemi", "lh", "-noparcstats", "-noparcstats2", "-noparcstats3", "-nohyporelabel", "-nobalabels"],
+    [
+        "-autorecon-hemi",
+        "lh",
+        "-noparcstats",
+        "-noparcstats2",
+        "-noparcstats3",
+        "-nohyporelabel",
+        "-nobalabels",
+    ],
     ["-cortribbon", "-parallel"],
     ["-autorecon-hemi", "rh", "-nohyporelabel"],
     ["-autorecon3"],
@@ -257,6 +265,12 @@ DONTRUN = [
     ["-gcareg", "-canorm", "-careg", "-calabel", "-clean-aseg"],
     ["-autorecon1", "-clean-bm", "-clean-tal", "-3T"],
 ]
+
+
+def changed(p: Path, run: str, name: Path) -> bool:
+    """Whether a file is not the skeleton's any more (its time is the recording's)."""
+    kept = RUNS / run / "subjects" / name
+    return not kept.exists() or kept.stat().st_mtime_ns != p.stat().st_mtime_ns
 
 
 def dontrun(run: str, root: Path) -> dict:
@@ -291,12 +305,12 @@ def dontrun(run: str, root: Path) -> dict:
                 rc, out, err = r.returncode, r.stdout, r.stderr
             files = []
             for p in sorted((work / "subjects").rglob("*")):
-                if p.is_file() and not p.is_symlink() and p.name not in (
-                    "recon-all.env", "recon-all.env.bak", "recon-all.local-copy", "recon-all.log"
-                ):  # fmt: skip
-                    files += [f"== {p.relative_to(work)}", *masked(p.read_bytes())]
-                else:
-                    files.append(f"== {p.relative_to(work)}")
+                name_ = p.relative_to(work / "subjects")
+                files.append(f"== {name_}")
+                # (what the run wrote; the logs are the output once more, the environment is the shell's)
+                own = re.match(r"recon-all.*\.(log|env|local-copy)", p.name)
+                if p.is_file() and not p.is_symlink() and not own and changed(p, run, name_):
+                    files += masked(p.read_bytes())
             texts.append([f"status {rc}", *masked(out), "--err", *masked(err), *files])
             shutil.rmtree(work)
         n["commands"] += sum(bool(re.match(r" \w", x)) for x in texts[0])

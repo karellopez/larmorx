@@ -38,6 +38,7 @@ pub mod dxyz;
 pub mod expand;
 pub mod external;
 pub mod extract;
+mod fanlanes;
 pub mod fields;
 pub mod growth;
 pub mod hinges;

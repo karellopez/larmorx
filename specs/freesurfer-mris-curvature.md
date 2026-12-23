@@ -9,7 +9,7 @@ behaviour, maths, conventions, messages and the validation plan, never code or r
 | Part | State |
 |---|---|
 | §1 Where it runs, §2 The reading path, §3 The method | READY: checked by a model that gives FreeSurfer's files bit for bit (§4.4) |
-| §4 The validation plan | the tool READY; **the judging rule (§4.2) PROPOSED: the orchestrator decides it before any candidate exists** |
+| §4 The validation plan | the tool READY; **the judging rule (§4.2) DECIDED: equality** (the orchestrator, 2026-12-23, before any candidate existed) |
 | §5 The speed plan, §6 Defects | READY |
 
 **Whoever implements it must not open** FreeSurfer's source, the replica crates (`crates-freesurfer/`), the findings `docs/findings/freesurfer-*.md`, `docs/freesurfer/`, the closed probes and models (`validation/probes/fs-*`,
@@ -60,7 +60,7 @@ Three details that decide bits, all in the texts named: the list's order is the 
 
 The library's own groups (surfio §173: `scsamp`, `scfund`, `sccurv`, `screal`) come first: they show a wrong step by itself.
 
-### 4.2 The judging rule: PROPOSED (2026-12-23)
+### 4.2 The judging rule: DECIDED (the orchestrator, 2026-12-23), final
 
 **Equality, and no other way**: `recorded` 24 of 24 in both modes; `cases` all in `reproduce`, and its default different only where a defect of the options spec's §8 is corrected. No statistical way is offered: the seed is FreeSurfer's own, the generator is known, and §5 says why following it costs little.
 

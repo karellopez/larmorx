@@ -1,0 +1,89 @@
+{
+ "tool": "bbregister",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.5-34 (bbregister, the whole script)",
+ "commit": "6925f9c42847",
+ "date": "2026-12-23",
+ "platform": "Linux x86_64",
+ "recorded_steps": [],
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 131
+   },
+   "fix": {
+    "SAME": 122,
+    "FIXED": 9
+   }
+  },
+  "default_notices": {
+   "FS-1336": 1,
+   "FS-1932": 2,
+   "FS-1926": 2,
+   "FS-1931": 1,
+   "FS-2054": 1,
+   "FS-2056": 1,
+   "FS-2055": 1,
+   "FS-1274": 1
+  },
+  "passed": true
+ },
+ "golden": {
+  "reproduce": "1b390f70e70fccdcd577b1fc71fbb910b62d93dc0f2f9310b2a01229d26a8781",
+  "fix": "41984102bb097691852152e93412985ce946ed245338d36ee7f813bf6cae4503",
+  "passed": true
+ },
+ "memory": [
+  {
+   "case": "bbregister",
+   "mode": "reproduce",
+   "larmorx_mib": 142.8,
+   "freesurfer_mib": 618.3
+  },
+  {
+   "case": "bbregister",
+   "mode": "fix",
+   "larmorx_mib": 143.0,
+   "freesurfer_mib": 618.3
+  }
+ ],
+ "heads": [],
+ "speed": {
+  "fMRIPrep's call": {
+   "1": {
+    "runs": 2,
+    "official_s": 35.26,
+    "port_s": 10.76
+   },
+   "4": {
+    "runs": 2,
+    "official_s": 27.05,
+    "port_s": 5.06
+   },
+   "8": {
+    "runs": 2,
+    "official_s": 24.91,
+    "port_s": 3.66
+   }
+  },
+  "sMRIPrep's kind (mri_coreg first)": {
+   "1": {
+    "runs": 2,
+    "official_s": 67.11,
+    "port_s": 52.06
+   },
+   "4": {
+    "runs": 2,
+    "official_s": 46.9,
+    "port_s": 24.87
+   },
+   "8": {
+    "runs": 2,
+    "official_s": 48.91,
+    "port_s": 25.69
+   }
+  }
+ },
+ "speed_load": "a first estimate, two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later)"
+}

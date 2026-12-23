@@ -1,0 +1,350 @@
+{
+ "tool": "mri_segreg",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.5-25 (mri_segreg, the whole program)",
+ "commit": "2b79174ba0c1",
+ "date": "2026-12-23",
+ "platform": "Linux x86_64",
+ "recorded_steps": [],
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 582
+   },
+   "fix": {
+    "SAME": 469,
+    "FIXED": 113
+   }
+  },
+  "default_notices": {
+   "FS-01": 18,
+   "FS-1930": 5,
+   "FS-1929": 9,
+   "FS-1939": 1,
+   "FS-2051": 1,
+   "FS-1931": 16,
+   "FS-1932": 61,
+   "FS-1935": 2,
+   "FS-1936": 1,
+   "FS-630": 1,
+   "FS-1926": 3,
+   "FS-1937": 1,
+   "FS-1938": 7,
+   "FS-2052": 3,
+   "FS-1934": 1,
+   "FS-1933": 2,
+   "FS-1927": 1,
+   "FS-1928": 2,
+   "FS-2050": 1,
+   "FS-2053": 2,
+   "FS-29": 3
+  },
+  "passed": true
+ },
+ "golden": {
+  "reproduce": "8ee0e0305e9e8da43f663d32613cccdf017b63302e2934ae26d5a87f910e6858",
+  "fix": "d8aa38376df1db94665ab21b24d6cd65a8ecdc04c11bf70d26d9a494b28280b5",
+  "passed": true
+ },
+ "memory": [
+  {
+   "case": "mri_segreg",
+   "mode": "reproduce",
+   "larmorx_mib": 140.9,
+   "freesurfer_mib": 617.4
+  },
+  {
+   "case": "mri_segreg",
+   "mode": "fix",
+   "larmorx_mib": 140.6,
+   "freesurfer_mib": 617.4
+  }
+ ],
+ "heads": [
+  {
+   "run": "ds000005-sub-01",
+   "bold": "sub-01_task-mixedgamblestask_run-01_desc-coreg_boldref.nii.gz",
+   "vertices": 244440,
+   "cost": 0.568892,
+   "reproduce": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "fix": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "voxels 0": {
+    "mean_mm": 0.03678007140034066,
+    "max_mm": 0.07300610774403643,
+    "same": false
+   },
+   "start 0": {
+    "mean_mm": 0.06479162761682246,
+    "max_mm": 0.09913975879728798,
+    "same": false
+   },
+   "voxels 1": {
+    "mean_mm": 0.05244508074129361,
+    "max_mm": 0.10271194074251579,
+    "same": false
+   },
+   "start 1": {
+    "mean_mm": 0.057627993281184904,
+    "max_mm": 0.11690372711873961,
+    "same": false
+   },
+   "voxels 2": {
+    "mean_mm": 0.020902065612849796,
+    "max_mm": 0.04331680942190273,
+    "same": false
+   },
+   "start 2": {
+    "mean_mm": 0.05217579621284289,
+    "max_mm": 0.06331902455635843,
+    "same": false
+   }
+  },
+  {
+   "run": "ds000228-sub-pixar008",
+   "bold": "sub-pixar008_task-pixar_desc-coreg_boldref.nii.gz",
+   "vertices": 240424,
+   "cost": 0.60197,
+   "reproduce": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "fix": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "voxels 0": {
+    "mean_mm": 0.0028545450904905105,
+    "max_mm": 0.004191574815635419,
+    "same": false
+   },
+   "start 0": {
+    "mean_mm": 0.0017986149039531092,
+    "max_mm": 0.0038904494344969174,
+    "same": false
+   },
+   "voxels 1": {
+    "mean_mm": 0.0033791900374704714,
+    "max_mm": 0.007057848305480073,
+    "same": false
+   },
+   "start 1": {
+    "mean_mm": 0.001994667094850757,
+    "max_mm": 0.003532284950026668,
+    "same": false
+   },
+   "voxels 2": {
+    "mean_mm": 0.002076502887522482,
+    "max_mm": 0.003329679631839676,
+    "same": false
+   },
+   "start 2": {
+    "mean_mm": 0.0017235212713422406,
+    "max_mm": 0.003250566158640722,
+    "same": false
+   }
+  },
+  {
+   "run": "ds002422-sub-02",
+   "bold": "sub-02_task-arithm_run-01_desc-coreg_boldref.nii.gz",
+   "vertices": 292114,
+   "cost": 0.408155,
+   "reproduce": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "fix": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "voxels 0": {
+    "mean_mm": 0.0016665036405201098,
+    "max_mm": 0.00298927959984638,
+    "same": false
+   },
+   "start 0": {
+    "mean_mm": 0.009951130991081955,
+    "max_mm": 0.021625942880630467,
+    "same": false
+   },
+   "voxels 1": {
+    "mean_mm": 0.019599659619823344,
+    "max_mm": 0.023359260142596157,
+    "same": false
+   },
+   "start 1": {
+    "mean_mm": 0.024355346801554236,
+    "max_mm": 0.0534651639277958,
+    "same": false
+   },
+   "voxels 2": {
+    "mean_mm": 0.019865940765544893,
+    "max_mm": 0.03951572891117319,
+    "same": false
+   },
+   "start 2": {
+    "mean_mm": 0.015422672308337505,
+    "max_mm": 0.030186532247900036,
+    "same": false
+   }
+  },
+  {
+   "run": "ds005003-sub-RS001",
+   "bold": "sub-RS001_ses-1_task-motor_desc-coreg_boldref.nii.gz",
+   "vertices": 338724,
+   "cost": 0.689273,
+   "reproduce": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "fix": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "voxels 0": {
+    "mean_mm": 0.0032945316969392063,
+    "max_mm": 0.005208847342348004,
+    "same": false
+   },
+   "start 0": {
+    "mean_mm": 0.0009478238415718767,
+    "max_mm": 0.0014610004867524663,
+    "same": false
+   },
+   "voxels 1": {
+    "mean_mm": 0.002582259533299608,
+    "max_mm": 0.004453416741718435,
+    "same": false
+   },
+   "start 1": {
+    "mean_mm": 0.0034706451701991743,
+    "max_mm": 0.006437490535654364,
+    "same": false
+   },
+   "voxels 2": {
+    "mean_mm": 0.0019641673448889717,
+    "max_mm": 0.0038483925328843755,
+    "same": false
+   },
+   "start 2": {
+    "mean_mm": 0.0014443739431163822,
+    "max_mm": 0.002681097782088176,
+    "same": false
+   }
+  },
+  {
+   "run": "ds005454-sub-16",
+   "bold": "sub-16_task-rest_desc-coreg_boldref.nii.gz",
+   "vertices": 175069,
+   "cost": 0.365457,
+   "reproduce": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "fix": {
+    "mean_mm": 0.0,
+    "max_mm": 0.0,
+    "same": true
+   },
+   "voxels 0": {
+    "mean_mm": 0.0014604391207618543,
+    "max_mm": 0.0028167800823871783,
+    "same": false
+   },
+   "start 0": {
+    "mean_mm": 0.0009110462860700647,
+    "max_mm": 0.0014545402273798238,
+    "same": false
+   },
+   "voxels 1": {
+    "mean_mm": 0.0025175572562889208,
+    "max_mm": 0.0037130881411470166,
+    "same": false
+   },
+   "start 1": {
+    "mean_mm": 0.010332275724142049,
+    "max_mm": 0.02432953589843639,
+    "same": false
+   },
+   "voxels 2": {
+    "mean_mm": 0.001763635095989888,
+    "max_mm": 0.0034068025874974027,
+    "same": false
+   },
+   "start 2": {
+    "mean_mm": 0.009133208167833761,
+    "max_mm": 0.02051988868787256,
+    "same": false
+   }
+  }
+ ],
+ "speed": {
+  "bbregister's pass 1": {
+   "1": {
+    "runs": 2,
+    "official_s": 7.06,
+    "port_s": 1.4
+   },
+   "4": {
+    "runs": 2,
+    "official_s": 4.33,
+    "port_s": 0.91
+   },
+   "8": {
+    "runs": 2,
+    "official_s": 5.16,
+    "port_s": 1.13
+   }
+  },
+  "bbregister's pass 2": {
+   "1": {
+    "runs": 2,
+    "official_s": 29.21,
+    "port_s": 7.84
+   },
+   "4": {
+    "runs": 2,
+    "official_s": 30.66,
+    "port_s": 11.41
+   },
+   "8": {
+    "runs": 2,
+    "official_s": 22.23,
+    "port_s": 3.75
+   }
+  },
+  "bbregister's pass 2, 9 parameters": {
+   "1": {
+    "runs": 2,
+    "official_s": 27.29,
+    "port_s": 7.13
+   },
+   "4": {
+    "runs": 2,
+    "official_s": 28.88,
+    "port_s": 5.34
+   },
+   "8": {
+    "runs": 2,
+    "official_s": 33.23,
+    "port_s": 5.45
+   }
+  }
+ },
+ "speed_load": "a first estimate, two rounds beside other jobs (load 33 to 75 on 32 threads; the quiet machine's figures come later)"
+}

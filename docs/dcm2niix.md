@@ -21,7 +21,7 @@ Part 1, the **header reader**, is done: `larmorx_dcm2niix::read_header`. No imag
 
 | Step | Takes | Gives | Data | Threads |
 |---|---|---|---|---|
-| 1 `find` | a folder or a file, a depth | the DICOM files, in the original's order | names only | one: the disk's order |
+| 1 `find` | a folder or a file, a depth | the DICOM files, by name (the original takes them as the disk lists them; part 3 measures where that shows) | names only | one |
 | 2 `read_header` | a file | everything the program keeps of it, its messages, the defects that mattered | the header only, read in pieces of 64 KiB to 1 MiB; the voxels are never touched | one per file; the results in the files' order |
 | 3 `group` | all headers | the series, each a list of files in the image's order | the headers, once | one: a sort |
 | 4 `load` | a series | the voxels in their final place, the NIfTI header, the gradients, the slices' times | each file once, straight into its place in the image; no second copy but where the image is turned | one per file |

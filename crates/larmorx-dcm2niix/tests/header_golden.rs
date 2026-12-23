@@ -106,6 +106,30 @@ fn the_program_and_the_port_read_the_same() {
     assert_eq!(found, EXPECTED);
 }
 
+/// Files read side by side give what they give one after the other.
+#[test]
+fn many_files_at_once() {
+    let folder = made_files();
+    let read = |i: usize| {
+        read_header(
+            &folder.path().join(format!("{i:03}.dcm")),
+            &Prefs::default(),
+        )
+    };
+    let alone: Vec<_> = (0..FILES).map(read).collect();
+    let mut beside: Vec<_> = std::thread::scope(|scope| {
+        let part =
+            |k: usize| scope.spawn(move || (k..FILES).step_by(4).map(|i| (i, read(i))).collect());
+        let parts: Vec<std::thread::ScopedJoinHandle<Vec<_>>> = (0..4).map(part).collect();
+        parts.into_iter().flat_map(|p| p.join().unwrap()).collect()
+    });
+    beside.sort_by_key(|(i, _)| *i);
+    for ((i, b), a) in beside.iter().zip(&alone) {
+        assert_eq!(b.header.fields(), a.header.fields(), "{i}");
+        assert_eq!((&b.messages, &b.notices), (&a.messages, &a.notices), "{i}");
+    }
+}
+
 /// The first three: the program's own.
 const EXPECTED: &str = "\
 quiet 382 06f5d20eab7c689087e41f1860c986ab72abeb8bb8d9901c00325588ec228e03

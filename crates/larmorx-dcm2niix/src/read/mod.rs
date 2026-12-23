@@ -32,6 +32,7 @@ use crate::message::{Messages, text};
 use crate::tags::{self, tag};
 use crate::text::Text;
 use frames::Frames;
+use remap::Remap;
 use value::Value;
 use window::Window;
 
@@ -114,6 +115,8 @@ struct Reader<'p> {
     notices: Notices,
     diffusion: Diffusion,
     frames: Frames,
+    /// The private groups the file moved.
+    remap: Remap,
 
     /// Where the original's piece of the file begins, and its length.
     segment: (u64, u64),
@@ -248,6 +251,7 @@ impl<'p> Reader<'p> {
             notices: Notices::new(prefs.defects),
             diffusion: Diffusion::default(),
             frames: Frames::default(),
+            remap: Remap::default(),
             segment: (0, 0),
             depth: 0,
             nested: vec![0],
@@ -474,7 +478,10 @@ impl<'p> Reader<'p> {
                     little: self.d.is_little_endian,
                     fix: self.notices.fix(),
                 };
-                e.tag = self.remap(e.tag, &mut v);
+                let (verbose, log) = (self.prefs.verbose, &mut self.log);
+                e.tag = self
+                    .remap
+                    .apply(e.tag, &mut v, verbose, log, &mut self.notices);
             }
         }
         if !e.len.is_multiple_of(2) {
@@ -537,13 +544,6 @@ impl<'p> Reader<'p> {
             );
         }
         self.fix()
-    }
-
-    fn remap(&mut self, tag: u32, v: &mut Value) -> u32 {
-        let mut remap = std::mem::take(&mut self.frames.remap);
-        let to = remap.apply(tag, v, self.prefs.verbose, &mut self.log, &mut self.notices);
-        self.frames.remap = remap;
-        to
     }
 
     /// Closes the items that end here. `false`: too many frames, the reading ends.

@@ -5,7 +5,6 @@
 use larmorx_core::defects;
 
 use super::Reader;
-use super::remap::Remap;
 use crate::code::{ASL_PHILIPS_CONTROL, ASL_PHILIPS_LABEL, Manufacturer};
 use crate::header::{MAX_DIMENSIONS, MAX_FRAMES};
 use crate::message::{G, text};
@@ -60,8 +59,6 @@ pub(super) struct Frames {
     places: Vec<f32>,
     lowest: (f32, Position),
     highest: (f32, Position),
-    /// The private groups the file moved.
-    pub remap: Remap,
 }
 
 /// A position as the reader keeps it: entries 1 to 3 (NaN: not read).

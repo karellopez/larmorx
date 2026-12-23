@@ -81,8 +81,9 @@ aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz
   !MRIvox(mri_filled,x,y,0) && (x >= 0) ; x--)` read `x = -1` (the previous row's last byte, or
   before the buffer for row 0) before testing `x`: the value never changes the result; not noted.
 - **FS-1297**: `is_diagonal` and `count_diagonals`' third block computes `MRIvox(x,y,z0+1) -
-  MRIvox(x,y,z0+1)` (6054, 6167): always 0, so the z direction never finds a diagonal. Kept (rule
-  D: measure on the classic fill's surfaces).
+  MRIvox(x,y,z0+1)` (6054, 6167): always 0, so the z direction never finds a diagonal. Measured
+  (`validation/investigations/freesurfer-rule-d/`, 2026-12-24) on the fill of five heads without a segmentation: 90 to 219 voxels
+  change, 237 holes of the surfaces made of it become 234, on no hemisphere more: corrected by default.
 - **FS-1294**: plan A calls `find_pons(mri_tmp, ...)` (2662) on the masked source volume, not the
   Talairach one, and the last fallback `find_cutting_plane(mri_im, ...)` (2685) searches the
   source volume with Talairach coordinates (`MRIworldToVoxel` of the source's own geometry).

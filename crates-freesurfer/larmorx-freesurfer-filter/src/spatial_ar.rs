@@ -19,7 +19,7 @@ use std::io::Write;
 
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_core::log::Fatal;
+use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply_d};
 use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, matrix_transpose};
 use larmorx_freesurfer_core::sse::{add64, div64, mul64, sqrt64, sub64};
@@ -331,7 +331,9 @@ pub fn spatial_ar_mean(ar: &Mri, mask: Option<&[bool]>) -> [f64; 3] {
 
 /// `fMRIspatialAR2Mean(src, mask, ...)`: the means of the correlations two voxels apart, normalized
 /// by the frames less one times the variances (`fMRIspatialAR2`). `None` when there is no variance
-/// (one frame: the covariance's message on standard output).
+/// (one frame: the covariance's message on standard output) and a voxel two or more from every face
+/// needs it; in a volume without such a voxel nothing reads it: `MRIfree`'s message of a volume that is
+/// not there, and means of nothing (not a number).
 pub fn spatial_ar2_mean(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -341,7 +343,14 @@ pub fn spatial_ar2_mean(
 ) -> Result<Option<[f64; 3]>, Fatal> {
     let mut ar2 = mri_clone_by_space(g, out, err, src, MRI_FLOAT, 6)?;
     let Some(var) = fmri_covariance(g, out, err, src, 0, -1.0, mask, None)?.into_new() else {
-        return Ok(None);
+        if [src.vg.width, src.vg.height, src.vg.depth]
+            .iter()
+            .all(|n| *n > 4)
+        {
+            return Ok(None);
+        }
+        log::error_printf(g, err, ERROR_BADPARM, "MRIfree: null pointer\n");
+        return Ok(Some([div64(0.0, 0.0); 3]));
     };
     let m = mask_of(g, err, mask)?;
     correlations(

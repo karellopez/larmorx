@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Puts two corrections that wait for a measurement (rule D) behind an environment variable
-(``LARMORX_RULE_D=FS-558`` or ``FS-1297``), in a copy of the repository made for it (never the worktree):
+"""Puts three corrections that wait for a measurement (rule D) behind an environment variable
+(``LARMORX_RULE_D=FS-558``, ``FS-1297`` or ``FS-368``), in a copy of the repository made for it (never the worktree):
 
     git archive HEAD crates crates-freesurfer | tar -x -C <copy>
     python patch.py <copy>
@@ -61,5 +61,14 @@ edit(
          f"            let on = *ON.get_or_init(|| {ON.format('FS-1297')});\n"
          "            i32::from(vox(g, m, x, y, z0 + 1)) - i32::from(vox(g, m, x, y, z0 + i32::from(!on)))\n"
          "        }\n"),
+    ],
+)  # fmt: skip
+
+# FS-368: the surface's current positions restored after the normals of another set.
+edit(
+    "larmorx-freesurfer-surf/src/aaa.rs",
+    [
+        ("            fs368_restore_current: false,\n",
+         f"            fs368_restore_current: {ON.format('FS-368')},\n"),
     ],
 )  # fmt: skip

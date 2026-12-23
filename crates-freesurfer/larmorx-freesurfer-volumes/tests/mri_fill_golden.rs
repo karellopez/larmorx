@@ -20,7 +20,7 @@ const OFFICIAL_SHA256: &str = "859e66091384e4b7e91201962b8d931e6aa4e92512d8ce17e
 /// The port's default on Linux x64 (`cases_digest(Fix)`): `-lhonly` without a segmentation
 /// refills only the left hemisphere (FS-1301), an error for `-rval` without its value (FS-1292),
 /// status 1 for the unwritten output (FS-1299), an error for the morph cut short (FS-2070).
-const FIX_SHA256: &str = "6be04f0cceecec972e35739f92255edc077500426f0af532eed219ac9be4e9af";
+const FIX_SHA256: &str = "96981d6944936e231eec1ab2de77abb20b9244863656dee1fc84e6d82ae7d69f";
 
 fn cases_digest(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");

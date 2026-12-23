@@ -8,7 +8,7 @@
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mri-fill.md`):
 //! FS-1291 and FS-1300 (voxels outside a volume), FS-1302 (a fill's seed outside the volume), FS-1296 (fills that never end: an error in both modes, rule
-//! B), FS-1297 (the diagonals' third derivative is always 0, kept: rule D, to be measured).
+//! B), FS-1297 (the diagonals' third derivative is always 0 in FreeSurfer; along z by default).
 
 #![allow(non_upper_case_globals)]
 
@@ -589,8 +589,8 @@ pub fn mri_combine_hemispheres(
 
 /// `count_diagonals(mri, x0, y0, z0)`'s and `is_diagonal`'s derivatives of the 2 x 2 x 2 block at
 /// `(x0, y0, z0)`: for each of its voxels below `WM_MIN_VAL` (z outermost), the x, then the y,
-/// then the "z" difference across the block (FreeSurfer's third subtracts a voxel from itself:
-/// always 0, FS-1297); a sign change within one direction is a diagonal.
+/// then the z difference across the block (with `reproduce` FreeSurfer's third, which subtracts a
+/// voxel from itself: always 0, FS-1297); a sign change within one direction is a diagonal.
 fn block_derivs(
     g: &mut Globals,
     m: &Mri,
@@ -602,7 +602,10 @@ fn block_derivs(
     match dir {
         0 => i32::from(vox(g, m, x0 + 1, y, z)) - i32::from(vox(g, m, x0, y, z)),
         1 => i32::from(vox(g, m, x, y0 + 1, z)) - i32::from(vox(g, m, x, y0, z)),
-        _ => i32::from(vox(g, m, x, y, z0 + 1)) - i32::from(vox(g, m, x, y, z0 + 1)),
+        _ => {
+            let below = z0 + i32::from(g.notices.reproduce());
+            i32::from(vox(g, m, x, y, z0 + 1)) - i32::from(vox(g, m, x, y, below))
+        }
     }
 }
 
@@ -622,9 +625,9 @@ fn block_on(g: &mut Globals, m: &Mri, x0: i32, y0: i32, z0: i32) -> i32 {
 }
 
 /// `is_diagonal(mri, x0, y0, z0, block)`: whether the 2 x 2 x 2 block at `(x0, y0, z0)` (2 to 6
-/// voxels on) has opposite derivatives in the x or the y direction among its voxels below
-/// `WM_MIN_VAL`; `block` holds the derivatives of the direction that decided it (the y's when
-/// none did: the third direction's are always 0).
+/// voxels on) has opposite derivatives in one direction among its voxels below `WM_MIN_VAL`;
+/// `block` holds the derivatives of the direction that decided it (the last one's when none did;
+/// with `reproduce` the third direction's are always 0). FS-1297 is noted where z decided.
 fn is_diagonal(
     g: &mut Globals,
     m: &Mri,
@@ -659,6 +662,12 @@ fn is_diagonal(
             }
         }
         if diagonal {
+            if dir == 2 {
+                g.notices.add(
+                    &FS_1297,
+                    "mri_fill without a segmentation: voxels joined diagonally along z are filled too (FreeSurfer looks along x and y only)",
+                );
+            }
             return true;
         }
     }
@@ -774,17 +783,19 @@ fn fill_diagonals(g: &mut Globals, r: &mut Run, m: &mut Mri, fillval: i32) -> Re
 
 /// `MRIfillDegenerateLocations(mri, fillval)`: [`fill_diagonals`] until it sets nothing (`<n> voxels
 /// filled` after each pass, on standard error). The third derivative of FreeSurfer's diagonal test
-/// is always 0 (FS-1297, kept).
+/// is always 0 (FS-1297: with `reproduce`).
 pub fn mri_fill_degenerate_locations(
     g: &mut Globals,
     r: &mut Run,
     m: &mut Mri,
     fillval: i32,
 ) -> Result<(), Fatal> {
-    g.notices.add(
-        &FS_1297,
-        "mri_fill: the diagonal configurations are looked for along x and y only (FreeSurfer's z derivative subtracts a voxel from itself): kept",
-    );
+    if g.notices.reproduce() {
+        g.notices.add(
+            &FS_1297,
+            "mri_fill: the diagonal configurations are looked for along x and y only (FreeSurfer's z derivative subtracts a voxel from itself)",
+        );
+    }
     loop {
         let n = fill_diagonals(g, r, m, fillval)?;
         let _ = writeln!(r.err, "{n} voxels filled");

@@ -58,6 +58,29 @@ def volume(p: Path) -> np.ndarray:
     return np.asarray(nb.load(str(p)).dataobj)
 
 
+def fills(a: argparse.Namespace, d: Path) -> dict:
+    """FS-1297: the fill and the surfaces made of it, without and with the correction."""
+    got: dict = {}
+    for on, out in (("", "fill0"), ("FS-1297", "fill1")):
+        run(a, d, on, "mri_fill", "-xform", "transforms/talairach.lta", "wm.mgz", f"{out}.mgz")
+        for side, v in (("lh", 255), ("rh", 127)):
+            run(a, d, on, "mri_pretess", f"{out}.mgz", str(v), "norm.mgz", f"{out}.{side}.mgz")
+            run(a, d, on, "mri_tessellate", f"{out}.{side}.mgz", str(v), f"{side}.{out}")
+            run(a, d, on, "mris_extract_main_component", f"{side}.{out}", f"{side}.{out}")
+            t = run(a, d, on, "mris_euler_number", f"{side}.{out}")
+            m = re.search(r"= (-?\d+) --> (-?\d+) holes", t)
+            if m is None:
+                raise SystemExit(f"{d.name}: no Euler number in {t[-300:]!r}")
+            got[f"{side} {'after' if on else 'before'}"] = {
+                "euler": int(m[1]),
+                "holes": int(m[2]),
+            }
+    f0, f1 = volume(d / "fill0.mgz"), volume(d / "fill1.mgz")
+    got["changed"] = int((f0 != f1).sum())
+    got["filled"] = int((f0 > 0).sum())
+    return got
+
+
 def head(a: argparse.Namespace, ws: Path, name: str) -> dict:
     subjects = ws / "oracles/freesurfer-8.2.0/runs" / f"{name}-classic" / "subjects"
     mri = next(p for p in sorted(subjects.iterdir()) if p.name != "fsaverage") / "mri"
@@ -90,24 +113,11 @@ def head(a: argparse.Namespace, ws: Path, name: str) -> dict:
             "agree_after": round(float((s1 == w)[both].mean()), 6),
         }  # fmt: skip
     # FS-1297
-    row["FS-1297"] = {}
-    for on, out in (("", "fill0"), ("FS-1297", "fill1")):
-        run(a, d, on, "mri_fill", "-xform", "transforms/talairach.lta", "wm.mgz", f"{out}.mgz")
-        for side, v in (("lh", 255), ("rh", 127)):
-            run(a, d, on, "mri_pretess", f"{out}.mgz", str(v), "norm.mgz", f"{out}.{side}.mgz")
-            run(a, d, on, "mri_tessellate", f"{out}.{side}.mgz", str(v), f"{side}.{out}")
-            run(a, d, on, "mris_extract_main_component", f"{side}.{out}", f"{side}.{out}")
-            t = run(a, d, on, "mris_euler_number", f"{side}.{out}")
-            m = re.search(r"= (-?\d+) --> (-?\d+) holes", t)
-            if m is None:
-                raise SystemExit(f"{name}: no Euler number in {t[-300:]!r}")
-            row["FS-1297"][f"{side} {'after' if on else 'before'}"] = {
-                "euler": int(m[1]),
-                "holes": int(m[2]),
-            }
-    f0, f1 = volume(d / "fill0.mgz"), volume(d / "fill1.mgz")
-    row["FS-1297"]["changed"] = int((f0 != f1).sum())
-    row["FS-1297"]["filled"] = int((f0 > 0).sum())
+    try:
+        row["FS-1297"] = fills(a, d)
+    except SystemExit as e:
+        # (FreeSurfer fails there too: no pons found)
+        row["FS-1297"] = {"fails": str(e)[-200:]}
     shutil.rmtree(d)
     print(json.dumps(row), flush=True)
     return row
@@ -119,13 +129,14 @@ def main() -> int:
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--json", type=Path, required=True)
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--heads", nargs="+", default=list(HEADS))
     a = ap.parse_args()
     ws = workspace()
     if ws is None:
         raise SystemExit("no workspace with oracles/")
     os.environ.pop("FSLDIR", None)
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
-        rows = list(pool.map(lambda h: head(a, ws, h), HEADS))
+        rows = list(pool.map(lambda h: head(a, ws, h), a.heads))
     a.json.write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")
     return 0
 

@@ -122,7 +122,8 @@ volume over it), `nvoxperresel`. No voxel: `-nan`.
 
 `--ar1red`: the two frames of an axis averaged (0 where §4's means skip the voxel). `--fwhmvol`: their widths (in the mask); `vcolfwhm`, `vrowfwhm`, `vslicefwhm`: the means
 where the first is not 0. `--ar2`: `Computing spatial AR2 in volume.`, `ar2mn = (..)`: the same two voxels apart (the 27 voxels two apart in the mask, two or more
-from the faces), with the variances (`fMRIcovariance`) times the frames less one in place of the sums (FS-2232).
+from the faces), with the variances (`fMRIcovariance`) times the frames less one in place of the sums (FS-2232; one frame of a volume without a voxel two from every face: the error `MRIfree: null
+pointer` and `-nan`, status 0).
 
 ## 5. The report (`--sum`, `--debug`)
 

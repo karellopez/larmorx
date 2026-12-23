@@ -159,6 +159,7 @@ SMALL: list[tuple[str, list[str]]] = [
     ("thin-mask", [*F, "--mask", "thin.mgz", *ALL]),
     ("ar2", [*F, "--ar2", "--ar1", "a.mgz"]),
     ("ar2-one-frame", ["--i", "one.mgz", "--nframesmin", "1", "--ar2"]),
+    ("ar2-one-slice", ["--i", "slice.mgz", "--nframesmin", "1", "--synth-frames", "1", "--ar2"]),
     ("ar2-masked", [*F, *M, "--ar2"]),
     ("arn", [*F, "--arN", "3", "n.mgz"]),
     ("arn-masked", [*F, *M, "--arN", "9", "n.mgz"]),

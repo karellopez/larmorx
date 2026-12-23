@@ -332,7 +332,7 @@ each followed by `total of <n> voxels filled...`, and `done.` and a new line at 
 Then the degenerate locations of each side (`filling degenerate left hemisphere surface
 locations...`; each pass `<n> voxels filled` until a pass fills none): every 2 x 2 x 2 block with 2
 to 6 voxels not 0 whose voxels below `WM_MIN_VAL` have differences across the block of opposite
-signs along x or along y (along z the difference is always 0: FS-1297) gets, while it stays so, one
+signs along x, y or z (in FreeSurfer the difference along z is always 0: FS-1297) gets, while it stays so, one
 of those voxels (difference not 0) set to the fill value: the last, z outermost, with the fewest
 such sign changes counted over the eight blocks holding it when it is set (each tried and reset to
 0). Each side refilled from its seed (`refilling left hemisphere...`), then `combining
@@ -442,7 +442,7 @@ summaries and the background components' removal: the replica's `topofix.rs`; FS
 | FS-1294 | the pons' backup searches in the input's space (kept) | as FreeSurfer | as FreeSurfer |
 | FS-1295 | `-D`'s statistics file that does not open: a crash | the crash (139) | an error |
 | FS-1296 | settings that never end (`-T` ≥ 27, equal values for overlapping hemispheres, a fill value whose byte does not change a voxel) | an error | an error |
-| FS-1297 | the degenerate locations' z test is always 0 (kept) | as FreeSurfer | as FreeSurfer |
+| FS-1297 | the degenerate locations' z test is always 0 | as FreeSurfer | the difference across the block along z, as along x and y |
 | FS-1298 | a step that gives no volume (no byte volume; `-auto-man` of different extents): a crash | the crash | an error |
 | FS-1299 | an output not written: status 0 | status 0 | status 1 |
 | FS-1301 | `-lhonly`/`-rhonly` without a segmentation refill the side left out from (-1, -1, -1): a crash | the crash | that side not refilled |

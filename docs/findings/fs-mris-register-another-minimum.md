@@ -15,9 +15,8 @@ other eleven recorded surfaces the same change moves the registration 0.2 to 1.2
 | 1 | (6.0, -4.0, 20.0) | 231,862 | 19.5 mm | 1.5 to 2.4 mm | 0.677, 0.398 |
 | 2 | (6.5, -2.0, 19.0) | 229,136 | 18.3 mm | 1.7 to 2.4 mm | 0.714, 0.425 |
 | 3 | (7.0, -4.0, 20.0) | 235,749 | 18.6 mm | 1.5 to 1.7 mm | 0.694, 0.413 |
-@@S4@@
 
-(Distances: the mean over the vertices, along the sphere of 100 mm radius.) @@WHO@@ The spheres themselves are no further
+(Distances: the mean over the vertices, along the sphere of 100 mm radius.) **The three other seeds agree with each other; recon-all's own run is the odd one, and the worse one.** The spheres themselves are no further
 apart than on other surfaces (1.9 to 2.3 mm after the best rotation), so the difference is made by `mris_register`: its search for the
 first rotation ends in one of two places whose errors differ by 1 to 3 %, and the rest of the registration stays there. recon-all's
 two recorded runs of this head (1 and 4 threads) agree with each other bit for bit: nothing is random, the outcome hangs on the input's

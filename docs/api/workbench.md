@@ -1,20 +1,23 @@
 # Connectome Workbench's `wb_command` (surfaces and values on them)
 
 `lx.workbench` (command line `larmorx workbench wb_command -<command> ...`) has the commands of Connectome Workbench
-2.2.1 that fMRIPrep runs, one after the other. Today:
+2.2.1 that fMRIPrep runs:
 
 | Command | Python | What it does |
 |---|---|---|
 | [`-create-signed-distance-volume`](#create-signed-distance-volume) | `lx.workbench.create_signed_distance_volume` | how far each voxel is from a surface, negative inside |
+| [`-metric-dilate`](#metric-dilate) | `lx.workbench.metric_dilate` | gives bad vertices values from the good ones around them |
 | [`-metric-fill-holes`](#metric-fill-holes-and-metric-remove-islands) | `lx.workbench.metric_fill_holes` | fills the holes of a region |
 | [`-metric-mask`](#metric-mask) | `lx.workbench.metric_mask` | sets the values outside a region to 0 |
 | [`-metric-remove-islands`](#metric-fill-holes-and-metric-remove-islands) | `lx.workbench.metric_remove_islands` | keeps the largest part of a region |
 | [`-metric-resample`](#metric-resample) | `lx.workbench.metric_resample` | takes values to another mesh |
 | [`-surface-affine-regression`](#surface-affine-regression) | `lx.workbench.surface_affine_regression` | the affine between two surfaces of one mesh |
 | [`-surface-apply-affine`](#surface-apply-affine) | `lx.workbench.surface_apply_affine` | moves a surface by an affine transform |
+| [`-surface-apply-warpfield`](#surface-apply-warpfield) | `lx.workbench.surface_apply_warpfield` | moves a surface by a field of displacements |
 | [`-surface-modify-sphere`](#surface-modify-sphere) | `lx.workbench.surface_modify_sphere` | gives a sphere another radius |
 | [`-surface-resample`](#surface-resample) | `lx.workbench.surface_resample` | takes a surface to another mesh |
 | [`-surface-sphere-project-unproject`](#surface-sphere-project-unproject) | `lx.workbench.surface_sphere_project_unproject` | moves a sphere as a registration moved another one |
+| [`-volume-to-surface-mapping`](#volume-to-surface-mapping) | `lx.workbench.volume_to_surface_mapping` | takes a volume's values to a surface |
 
 A *surface* is a file of vertices and triangles (`.surf.gii`); a *metric* has a value, or a column of values for each
 map, on every vertex (`.func.gii`, `.shape.gii`).
@@ -31,20 +34,30 @@ and the replica under version 3: it is a program of its own, which `larmorx` run
 
 With `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
 compared ([create-signed-distance-volume](../validation/workbench-create-signed-distance-volume.md),
+[metric-dilate](../validation/workbench-metric-dilate.md),
 [metric-fill-holes](../validation/workbench-metric-fill-holes.md), [metric-mask](../validation/workbench-metric-mask.md),
 [metric-remove-islands](../validation/workbench-metric-remove-islands.md),
 [metric-resample](../validation/workbench-metric-resample.md),
 [surface-affine-regression](../validation/workbench-surface-affine-regression.md),
 [surface-apply-affine](../validation/workbench-surface-apply-affine.md),
+[surface-apply-warpfield](../validation/workbench-surface-apply-warpfield.md),
 [surface-modify-sphere](../validation/workbench-surface-modify-sphere.md),
 [surface-resample](../validation/workbench-surface-resample.md),
-[surface-sphere-project-unproject](../validation/workbench-surface-sphere-project-unproject.md)). A volume carries the
+[surface-sphere-project-unproject](../validation/workbench-surface-sphere-project-unproject.md),
+[volume-to-surface-mapping](../validation/workbench-volume-to-surface-mapping.md)). A volume carries the
 time it was written, so two runs never give the same bytes of it; the rest is the same. By default it differs only where a
-defect below is corrected.
+defect below is corrected, and in the last bits of some values of `-metric-dilate`, `-volume-to-surface-mapping -gaussian` and
+`-myelin-style`: larmorx rounds `exp` and `pow` correctly, on every system, and with `reproduce` as Linux's C library does.
+
+fMRIPrep's whole chain of these commands, from its surfaces and a functional series to values on fsLR, each program reading
+what it wrote itself, gives the same files (32 calls; `validation/investigations/workbench/chain.py`).
 
 **Speed.** First estimates, on a busy computer and surfaces of 123,004 vertices, against Workbench at the same number of
 threads:
 
+- a functional series of 240 volumes taken to a surface, fMRIPrep's way: 4 times as fast on one thread, 5 times on eight; one
+  volume 8 and 6 times;
+- the same series dilated, fMRIPrep's way: 24 times on one thread, 7 times on eight;
 - the distance of every voxel to a surface: 14 times as fast on one thread, 5 times on eight;
 - values, surfaces and spheres taken to another mesh: 2.5 to 4 times on one thread, 2 to 4 times on eight;
 - the commands that are mostly reading and writing: 1 to 2.4 times on one thread, 1.3 to 5 times on eight.
@@ -68,6 +81,11 @@ fslr = lx.workbench.metric_resample(
     "bold.func.gii", "sub-01_hemi-L_space-fsLR_desc-reg_sphere.surf.gii", "fs_LR.32k.L.sphere.surf.gii", "ADAP_BARY_AREA",
     area_surfs=("lh.midthickness.surf.gii", "lh.midthickness.32k.surf.gii"), current_roi="lh.cortex.shape.gii",
 )
+
+# fMRIPrep's calls on a functional series: from the volume to the midthickness surface, then holes filled
+ribbon = lx.workbench.RibbonConstrained("lh.white.surf.gii", "lh.pial.surf.gii", volume_roi="goodvoxels.nii.gz")
+bold = lx.workbench.volume_to_surface_mapping("bold.nii.gz", "lh.midthickness.surf.gii", ribbon)
+bold = lx.workbench.metric_dilate(bold, "lh.midthickness.surf.gii", 10, "nearest")
 
 # a surface moved by an affine: a file, or an array
 moved = lx.workbench.surface_apply_affine("lh.white.surf.gii", "world.txt")
@@ -137,6 +155,26 @@ Workbench's own options may stand anywhere: `-disable-provenance`, `-logging <le
 
 The global options `-nifti-output-datatype` and `-nifti-output-range` say how the volume is stored.
 
+### metric-dilate
+
+`-metric-dilate <metric> <surface> <distance> <metric-out> [options]`: new values for *bad* vertices from the *good* ones
+around them, along the surface.
+
+| `wb_command` | Python | Meaning |
+|---|---|---|
+| `<metric>` | `metric` | the values; without a region, bad is what is 0 |
+| `<surface>` | `surface` | the surface they are on |
+| `<distance>` | `distance` | how far (mm) a bad vertex looks for a good one; at its neighbours always |
+| `<metric-out>` | `out` | the result; a bad vertex that finds none is 0 |
+| `-bad-vertex-roi <roi>` | `bad_vertices` | bad is where this metric's first column is above 0 |
+| `-match-maps` (under the last one) | `match_maps=True` | each column has a region of its own |
+| `-data-roi <roi>` | `data_roi` | good is only where this one is above 0 |
+| `-column` | `column` | only this column, by its number from 1 or its name |
+| `-nearest`, `-linear` | `method="nearest"`, `"linear"` | the nearest good vertex's value; or a straight line between the two with the steepest slope across the bad one; without either (`"weighted"`) a mean by area and distance |
+| `-exponent <n>` | `exponent=6` | the mean's weights: area / distance ^ n |
+| `-corrected-areas <areas>` | `corrected_areas` | the vertices' areas, for a surface that is the mean of many: distances and weights follow them |
+| `-legacy-cutoff` | `legacy_cutoff=True` | how far a mean looks, as in version 1.3.2 |
+
 ### metric-fill-holes and metric-remove-islands
 
 `-metric-fill-holes <surface> <metric-in> <metric-out> [-corrected-areas <area-metric>]`, and the same for
@@ -199,6 +237,17 @@ The global options `-nifti-output-datatype` and `-nifti-output-range` say how th
 | `<out-surf>` | `out` | the result |
 | `-flirt` | `flirt=(source, target)` | the affine is the matrix that FSL's FLIRT gave for these two volumes; only their headers are read |
 
+### surface-apply-warpfield
+
+`-surface-apply-warpfield <in-surf> <warpfield> <out-surf> [-fnirt <forward-warp>]`
+
+| `wb_command` | Python | Meaning |
+|---|---|---|
+| `<in-surf>` | `surface` | the surface |
+| `<warpfield>` | `warpfield` | a volume of three maps, or in Python an `lx.Image`: displacements in millimetres along x, y and z. A surface needs the *inverse* of the field that moves the volume it lies in |
+| `<out-surf>` | `out` | the result; a vertex outside the field is an error |
+| `-fnirt <forward-warp>` | `fnirt_forward` | the field is FNIRT's; the forward field's header says what its numbers mean |
+
 ### surface-modify-sphere
 
 `-surface-modify-sphere <sphere-in> <radius> <sphere-out> [-recenter]`
@@ -229,6 +278,38 @@ values, with the spheres, the methods and the options `-area-surfs`, `-area-metr
 
 Each vertex goes where the nearest triangle of `sphere_project_to` went. So two registrations can be put one after the
 other, or one turned round.
+
+### volume-to-surface-mapping
+
+`-volume-to-surface-mapping <volume> <surface> <metric-out> <method> [-subvol-select <subvol>]`: a column for each map of
+the volume.
+
+| `wb_command` | Python | Meaning |
+|---|---|---|
+| `<volume>` | `volume` | a NIfTI file, or in Python an `lx.Image` |
+| `<surface>` | `surface` | the surface, in the volume's millimetres |
+| `<metric-out>` | `out` | the values; 0 at a vertex outside the volume |
+| `-trilinear`, `-cubic`, `-enclosing` | `method="trilinear"`, `"cubic"`, `"enclosing"` | the value at the vertex: between the eight voxels around it, by cubic splines, or of the voxel it lies in |
+| `-ribbon-constrained <inner> <outer>` | `method=RibbonConstrained(inner, outer, ...)` | the mean of the voxels in the column of cortex between the two surfaces, by the part of each that lies in it |
+| `-myelin-style <roi> <thickness> <sigma>` | `method=MyelinStyle(ribbon_roi, thickness, sigma)` | the mean of the ribbon's voxels in a cylinder around the vertex, as high and as wide as the cortex is thick, by a Gaussian of their distance |
+| `-subvol-select` | `subvolume` | only this map, by its number from 1 or its name |
+
+Under `-ribbon-constrained`:
+
+| `wb_command` | Python | Meaning |
+|---|---|---|
+| `-volume-roi <roi>` | `volume_roi` | only voxels where this volume is above 0 |
+| `-weighted` | `weighted=True` | its values are weights |
+| `-voxel-subdiv <n>` | `voxel_subdiv=3` | each voxel is looked at in n x n x n points |
+| `-thin-columns` | `thin_columns=True` | columns that end halfway to the neighbours and do not overlap |
+| `-gaussian <scale>` | `gaussian` | a voxel counts less away from `<surface>`: a Gaussian of the thickness times this |
+| `-interpolate <method>` | `interpolate="trilinear"`, `"cubic"`, `"enclosing"` | the mean of the values at the points inside the column, not of whole voxels (`TRILINEAR`, `CUBIC`, `ENCLOSING_VOXEL`) |
+| `-dilate-missing <dist>`, `-nearest` | `dilate_missing`, `dilate_nearest=True` | vertices whose column holds no voxel get a value from others up to so far away ([`-metric-dilate`](#metric-dilate)) |
+| `-bad-vertices-out <roi>` | `bad_vertices=True`, `bad_vertices_out` | also which vertices these are |
+| `-output-weights <vertex> <volume>` | `weights_of` | also one vertex's weights as a volume (vertices from 0) |
+| `-output-weights-text <text>` | `voxel_weights=True` | also every vertex's voxels and weights |
+
+Under `-myelin-style`, `-legacy-bug` (`legacy_bug=True`) takes the voxels of a box, as versions up to 1.2.3 did.
 
 ## What differs from Workbench on purpose
 
@@ -268,3 +349,9 @@ Corrected by default, each named by a line on standard error and by a `larmorx.U
 - **WB-19**: a surface with 50 or more triangles at one place crashes the program: it gets its answer.
 - **WB-20**: `-metric-fill-holes` and `-metric-remove-islands` compare areas as whole square millimetres and can take a smaller
   part for the largest: the areas as they are.
+- **WB-21**: `-metric-dilate -match-maps` crashes without `-column`: each column gets the region of its number.
+- **WB-22**: `-metric-dilate -match-maps` takes a region with too few or too many maps, and reads memory for one that is not
+  there: an error.
+- **WB-23**: `-volume-to-surface-mapping` gives 0 to a vertex with a neighbour, or a thickness, billions of voxels away: the
+  value from the voxels there are.
+- **WB-24**: `-myelin-style` takes a thickness metric of another surface and reads memory for missing vertices: an error.

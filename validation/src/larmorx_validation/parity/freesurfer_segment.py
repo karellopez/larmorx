@@ -70,7 +70,9 @@ def head(rng: np.random.Generator, shape: tuple[int, ...]) -> tuple[np.ndarray, 
         box = tuple(slice(a, a + n(1, 9)) for a in start)
         labels[box] = np.where(labels[box] == 2, 4, labels[box])
     labels = np.where((x < 0) & (labels > 0), np.select([labels == 2, labels == 3], [41, 42], 43), labels)  # fmt: skip
-    v = np.select([np.isin(labels, (2, 41)), np.isin(labels, (3, 42)), labels > 0], [108, 72, 22], 0.0)
+    v = np.select(
+        [np.isin(labels, (2, 41)), np.isin(labels, (3, 42)), labels > 0], [108, 72, 22], 0.0
+    )
     v = v + rng.normal(size=shape) * np.where(labels > 0, rng.choice([2, 5, 8]), rng.choice([0, 3]))
     spots = rng.random(shape) < rng.choice([0, 0.004, 0.02])
     v = np.where(spots, rng.uniform(118, 180, shape), v)

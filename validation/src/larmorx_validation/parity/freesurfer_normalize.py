@@ -68,7 +68,9 @@ def head(rng: np.random.Generator, shape: tuple[int, ...]) -> tuple[np.ndarray, 
     v = np.select([r < white, r < grey, r < 0.92], [level, 0.65 * level, 0.3 * level], 3.0)
     for a, n in enumerate(shape):
         slope = np.linspace(-1, 1, n) if n > 1 else np.zeros(1)
-        v = v * (1 + rng.uniform(-0.25, 0.25) * slope.reshape([-1 if k == a else 1 for k in range(3)]))
+        v = v * (
+            1 + rng.uniform(-0.25, 0.25) * slope.reshape([-1 if k == a else 1 for k in range(3)])
+        )
     v = v + rng.normal(size=shape) * rng.choice([1, 3, 6, 10])
     for _ in range(int(rng.integers(0, 4))):  # (vessels, lesions)
         size = [int(rng.integers(1, max(2, n // 5))) for n in shape]
@@ -182,9 +184,13 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     size = {"voxel": (1.0, 1.0, 1.0) if rng.random() < 0.7 else tuple(float(s) for s in np.round(rng.uniform(0.6, 1.6, 3), 2))}  # fmt: skip
     mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, **size))
     wrong = np.where(rng.random(shape) < 0.05, rng.choice([2, 41, 3, 0], shape), labels)
-    mgh.write(where / "rseg.mgz", mgh.mgh(wrong, kind=int(rng.choice([mgh.UCHAR, mgh.INT])), **size))
+    mgh.write(
+        where / "rseg.mgz", mgh.mgh(wrong, kind=int(rng.choice([mgh.UCHAR, mgh.INT])), **size)
+    )
     mgh.write(where / "rmask.mgz", mgh.mgh(np.where(labels == 0, 0, 1), kind=mgh.UCHAR, **size))
-    (where / "r.dat").write_text(points(rng, int(rng.integers(1, 6)), min(shape) / 5), encoding="utf-8")
+    (where / "r.dat").write_text(
+        points(rng, int(rng.integers(1, 6)), min(shape) / 5), encoding="utf-8"
+    )
     options = {
         "-aseg rseg.mgz": 0.4, "-mask rmask.mgz": 0.4, "-no1d": 0.6, "-mprage": 0.5, "-n 1": 0.3, "-n 3": 0.1, "-gentle": 0.1, "-snr": 0.08, "-f r.dat": 0.15, "-fonly r.dat": 0.04, "-no-gentle-cp": 0.05, "-p 1": 0.05,
         f"-sigma {rng.uniform(0.5, 12):.2f}": 0.2, f"-a {rng.uniform(5, 40):.1f}": 0.15, f"-b {rng.uniform(3, 40):.1f}": 0.2, f"-g {rng.uniform(0.1, 3):.2f}": 0.1, "-w c.mgz b.mgz": 0.06, "-grad 12": 0.05,

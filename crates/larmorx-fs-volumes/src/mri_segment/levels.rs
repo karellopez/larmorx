@@ -4,7 +4,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::{
-    FS_1216, FS_1217, FS_1218, FS_1221, FS_1222, FS_1223, FS_1224, FS_1225, FS_1231, FS_1232,
+    FS_1216, FS_1217, FS_1218, FS_1221, FS_1222, FS_1223, FS_1225, FS_1231,
 };
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::mri::{Mri, types};
@@ -23,6 +23,9 @@ use crate::text::floats;
 const WHITE_MEAN: f32 = 110.0;
 /// The value the statistics' counts reach on the grey matter's side.
 const NOT_WHITE: i32 = 30;
+
+/// The segmentation that FreeSurfer reads whatever `-seg` names.
+const ASEG: &[u8] = b"aseg.presurf.mgz";
 
 /// What the thresholds become.
 pub(super) struct Levels {
@@ -52,7 +55,7 @@ pub(super) fn first(
             return Err(failed(p, codes::BAD_PARM, what));
         }
         Some(mask) => {
-            p.note(&FS_1224, "the mask has no effect, as in FreeSurfer");
+            // (FS-1224, kept: the mask changes nothing)
             if mask.kind != types::UCHAR {
                 let how = if p.mode().reproduce() {
                     "its labels read byte by byte"
@@ -215,10 +218,7 @@ fn low_of(p: &mut Process, o: &Options, s: &Statistics, from_labels: bool) -> f3
     if o.low_factor == 0.0 {
         return gray + spread;
     }
-    p.note(
-        &FS_1232,
-        "the formula of FreeSurfer's program for this path",
-    );
+    // (FS-1232, kept: the two paths' formulas differ)
     p.put_out(&floats("using wm_low_factor = %2.1f\n", &[o.low_factor]));
     let f = widen(o.low_factor);
     let (white, gray) = (widen(white), widen(gray));
@@ -264,11 +264,13 @@ fn by_segmentation(
 ) -> Result<(Mri, Levels), Stop> {
     p.put_out(&[b"Reading ", &of.file[..], b"\n"].concat());
     let mut name = of.file.as_slice();
-    if p.mode().reproduce() {
-        p.note(&FS_1221, "aseg.presurf.mgz of the working folder");
-        name = b"aseg.presurf.mgz";
-    } else {
-        p.note(&FS_1221, "the file given");
+    if name != ASEG {
+        if p.mode().reproduce() {
+            p.note(&FS_1221, "aseg.presurf.mgz of the working folder");
+            name = ASEG;
+        } else {
+            p.note(&FS_1221, "the file given");
+        }
     }
     let mut aseg = Reader::default()
         .read_named(p, name)?

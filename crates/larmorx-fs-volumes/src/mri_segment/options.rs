@@ -3,7 +3,7 @@
 //! read.
 
 use larmorx_core::cscan::{sscanf_f32, sscanf_f64, sscanf_i32};
-use larmorx_core::defects::{FS_1219, FS_1220, FS_1229};
+use larmorx_core::defects::{FS_1219, FS_1220};
 use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::maths::histo::DIAG_WRITE;
 use larmorx_fs_core::mri::Mri;
@@ -258,7 +258,7 @@ fn option(
     let single = |k: usize| narrow(atof(&values[k]));
     match act {
         Act::Version => {
-            p.note(&FS_1229, "the text without a version, as FreeSurfer's");
+            // (FS-1229, kept: the text without a version)
             p.put_err(b"Version: ##version## \n");
             return Err(Stop::Exit(0));
         }

@@ -13,7 +13,7 @@ mod steps;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_17, FS_1226, FS_1230};
+use larmorx_core::defects::{FS_17, FS_1226};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
@@ -118,7 +118,7 @@ fn run(
         p.put_out(&doubles(&line, &[o.window_mm, size]));
     }
     if o.thicken > 1 {
-        p.note(&FS_1230, "the strands' removal alone, as FreeSurfer's");
+        // (FS-1230, kept: nothing is thickened)
         let copied = p.mri_copy(&m, None)?.new_object();
         let mut out = copied.ok_or(Stop::Exit(1))?;
         if o.remove_strands {

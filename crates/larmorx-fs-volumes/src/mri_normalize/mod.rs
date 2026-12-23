@@ -221,7 +221,7 @@ impl Job {
             }
         }
         let labels = match self.o.labels.clone() {
-            Some(name) => Some(self.segmentation(p, &src, name.as_deref())?),
+            Some(name) => self.segmentation(p, &src, name.as_deref())?,
             None => None,
         };
         p.put_out(b"normalizing image...\n");
@@ -371,13 +371,13 @@ impl Job {
         Ok(marked)
     }
 
-    /// Step 5: the segmentation on the input's grid.
+    /// Step 5: the segmentation on the input's grid; none where FreeSurfer goes on without it.
     fn segmentation(
         &mut self,
         p: &mut Process,
         src: &Mri,
         name: Option<&[u8]>,
-    ) -> Result<Labels, Stop> {
+    ) -> Result<Option<Labels>, Stop> {
         let shown = name.unwrap_or(b"(null)");
         named(p, "Reading aseg ", shown, "\n");
         let what = [b"could not read aseg from file ", shown].concat();
@@ -389,18 +389,25 @@ impl Job {
         let (w, of) = (labels.geom.width, src.geom.width);
         p.put_out(format!("aseg read with width {w} (src width {of})\n").as_bytes());
         if extents(&labels) == extents(src) && labels.kind == src.kind {
-            return Ok(Labels::Volume(labels));
+            return Ok(Some(Labels::Volume(labels)));
         }
         p.put_out(b"************** resampling aseg to account for mismatch with source image ***************\n");
-        // (on one grid the nearest voxel is the voxel itself)
+        // (on one grid the nearest voxel is the voxel itself; the header of `-c`'s volume is the
+        // resampling's own)
         if passes::serve(self, p, src)
+            && self.o.control_out.is_none()
             && passes::same_grid(&labels.geom, &src.geom)
             && let Some(white) = passes::labelled(&labels, WHITE)
         {
-            return Ok(Labels::White(white));
+            return Ok(Some(Labels::White(white)));
         }
         let made = p.mri_resample(&labels, src, sample_type::NEAREST)?;
-        given(p, "resampling the segmentation", made).map(Labels::Volume)
+        if made.is_none() && p.mode().reproduce() {
+            p.note(&FS_1017, "the steps of a run without a segmentation");
+            return Ok(None);
+        }
+        let made = given(p, "resampling the segmentation", made)?;
+        Ok(Some(Labels::Volume(made)))
     }
 
     /// Step 8: the bias field of the segmentation's white matter, applied.
@@ -416,7 +423,6 @@ impl Job {
         let mut control = match labels {
             Labels::White(white) => {
                 if let Some(passes) = passes
-                    && self.o.control_out.is_none()
                     && passes.by_white_matter(p, result, &white, below, self.o.sigma)?
                 {
                     return Ok(());

@@ -11357,6 +11357,87 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"files": rows(files), "waves": files.waveforms, "names": np.frombuffer(names, np.uint8), "memory": rows(memory)}  # fmt: skip
 
 
+def _brain(folder: Path) -> None:
+    """A small head as ``mri_normalize`` and ``mri_segment`` take it (``brain.mgh``: white matter around 100, brighter
+    to one side, grey matter, fluid, a strand of white matter through the grey), the same in a tall volume of
+    bytes (``tall.mgh``), its labels (``aseg.mgh``) and four points (``points.dat``)."""
+    rng = np.random.default_rng(12)
+
+    def head(shape: tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray]:
+        square = [((2 * np.arange(n) - n + 1) * 32 // n) ** 2 for n in shape]
+        far = square[0][:, None, None] + square[1][None, :, None] + square[2][None, None, :]
+        labels = np.where(far < 330, 2, np.where(far < 620, 3, np.where(far < 900, 24, 0)))
+        labels[shape[0] // 2 :, shape[1] // 2, shape[2] // 2 - 1 : shape[2] // 2 + 1] = 2
+        labels[: shape[0] // 2] += np.where(np.isin(labels[: shape[0] // 2], (2, 3)), 39, 0)
+        level = np.select(
+            [np.isin(labels, (2, 41)), np.isin(labels, (3, 42)), labels == 24], [100, 66, 25], 2
+        )
+        slope = (np.arange(shape[1]) - shape[1] // 2)[None, :, None] * 12 // shape[1]
+        return level + slope + rng.integers(-3, 4, shape), labels
+
+    brain, labels = head((30, 32, 28))
+    _fs_volume(folder / "brain.mgh", brain.astype(np.float32) * 1.0625, 3)
+    _fs_volume(folder / "bytes.mgh", np.clip(brain + 8, 0, 255).astype(np.uint8), 0)
+    _fs_volume(folder / "aseg.mgh", labels.astype(np.int32), 1)
+    _fs_volume(folder / "inside.mgh", (labels > 0).astype(np.uint8), 0)
+    # (white matter from top to bottom, for the slabs of the one-dimensional step)
+    x, z = np.meshgrid(np.arange(16), np.arange(16), indexing="ij")
+    far = np.maximum(abs(2 * x - 15), abs(2 * z - 15))[:, None, :]
+    level = np.where(far < 10, 100, np.where(far < 13, 64, 20)) + rng.integers(-2, 3, (16, 128, 16))
+    level[:, :6] = 0
+    level[0, 6:, 0] = 150  # (the histograms go on past the white matter)
+    tall = level * (64 + np.arange(128) // 8)[None, :, None] // 72
+    _fs_volume(folder / "tall.mgh", tall.astype(np.uint8), 0)
+    text = "1 2 1\n-2 0 3\n0 -3 -2\n3 1 0\ninfo\nnumpoints 4\nuseRealRAS 0\n"
+    (folder / "points.dat").write_text(text)
+
+
+@case("cli.freesurfer.mri_normalize", covers=("cli:freesurfer mri_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_normalize``: recon-all's two calls, each other way to the first division, control
+    points, the bias field written, a pruning, the options that are programs of their own, messages."""
+    _brain(ctx.dir)
+    return _fs_lines(ctx, "mri_normalize", [
+        "-g 1 -seed 1234 -mprage tall.mgh out.mgh", "-seed 1234 -mprage -aseg aseg.mgh -mask inside.mgh bytes.mgh out.mgh", "-no1d brain.mgh out.mgh", "-no1d -gentle -n 1 bytes.mgh out.mgh", "-no1d -f points.dat -w out.c.mgh out.b.mgh -n 1 brain.mgh out.mgh", "-fonly points.dat brain.mgh out.mgh",
+        "-no1d -p 1 -n 1 brain.mgh out.mgh", "-no1d -sigma 2.5 -a 20 -b 14 brain.mgh out.mgh", "-aseg aseg.mgh -c out.c.mgh -n 0 brain.mgh out.mgh", "-renorm bytes.mgh brain.mgh out.mgh", "-r inside.mgh bytes.mgh brain.mgh out.mgh", "-l inside.mgh bytes.mgh -n 0 brain.mgh out.mgh",
+        "", "-foo", "-sigma", "!-sigma", "none.mgh out.mgh", "-aseg none.mgh brain.mgh out.mgh", "-surface s identity.nofile brain.mgh out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_normalize", covers=("lx.freesurfer.mri_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_normalize`` of files and of images in memory, on one thread and on three."""
+    _brain(ctx.dir)
+    file = lx.freesurfer.mri_normalize(ctx.dir / "bytes.mgh", scan="mprage", segmentation=ctx.dir / "aseg.mgh", mask=ctx.dir / "inside.mgh", n_threads=3)  # fmt: skip
+    given = lx.freesurfer.mri_normalize((file.data, file.affine), one_dimensional=False, passes=1)
+    return {"file": file.data, "given": given.data, "affine": given.affine}
+
+
+@case("cli.freesurfer.mri_segment", covers=("cli:freesurfer mri_segment",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_segment``: recon-all's call, the statistics off, a segmentation's labels, every
+    step's option once, the defects FS-1219, FS-1220 and FS-1227, messages."""
+    _brain(ctx.dir)
+    (ctx.dir / "aseg.presurf.mgz").write_bytes((ctx.dir / "aseg.mgh").read_bytes())
+    log = "-dat out.dat"
+    return _fs_lines(ctx, "mri_segment", [
+        f"-wsizemm 13 -mprage {log} bytes.mgh out.mgh", "-noauto brain.mgh out.mgh", f"-seg aseg.mgh 3 3 2 2 {log} bytes.mgh out.mgh", f"-w 7 -n 2 -polvlen 2 -polvwsize 3 {log} bytes.mgh out.mgh", f"-thicken 0 -no1d_remove -b 0.6 {log} bytes.mgh out.mgh", f"!-thicken 0 -b 0.6 {log} bytes.mgh out.mgh",
+        f"-fillbg -fillv -ghi 90 -wm_low_factor .4 {log} bytes.mgh out.mgh", f"!-fillv {log} bytes.mgh out.mgh", "-thickenonly bytes.mgh out.mgh", f"-t 2 -nseg 3 {log} bytes.mgh out.mgh",
+        "", "-foo", "-nseg", "!-nseg", "-x q", "none.mgh out.mgh", "a b c", f"{log} -polvlen 30 bytes.mgh out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_segment", covers=("lx.freesurfer.mri_segment",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_segment`` of a file and of an image in memory, on one thread and on three."""
+    _brain(ctx.dir)
+    log = ctx.dir / "said.dat"
+    file = lx.freesurfer.mri_segment(ctx.dir / "bytes.mgh", scan="mprage", window_mm=13, statistics_file=log, n_threads=3)  # fmt: skip
+    given = lx.freesurfer.mri_segment((file.data, file.affine), automatic=False, thicken=False)
+    said = np.frombuffer(log.read_bytes(), np.uint8)
+    return {"file": file.data, "given": given.data, "said": said}
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the

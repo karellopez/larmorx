@@ -39,6 +39,12 @@ HEADS = {
     "ds005003": ("ds005003-sub-RS001-classic", "sub-RS001", "glioma"),
     "ds005454": ("ds005454-sub-16-classic", "sub-16", "adult, 3 T"),
 }
+#: The same six heads, from the same images, with the surfaces of recon-all's other stream (v8's
+#: networks): the same person twice, by two ways that share little (``again.py``).
+AGAIN = {
+    f"{h}-v8": (run.replace("-classic", "-v8"), subject, who)
+    for h, (run, subject, who) in HEADS.items()
+}
 HEMIS = ("L", "R")
 FS_HEMI = {"L": "lh", "R": "rh"}
 RADIUS = 100.0

@@ -238,13 +238,14 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("methods", nargs="+")
     p.add_argument("--heads", nargs="*", default=list(HEADS))
+    p.add_argument("--save-as", default="{}", help="the results' names, {} the method's")
     p.add_argument("--distance", nargs=2, action="append", default=[])
     a = p.parse_args()
     print("| method | " + " | ".join(COLUMNS) + " |\n|" + "---|" * (len(COLUMNS) + 1))
     for m in a.methods:
         result = measure(m, a.heads)
         result["means"] = means(result)
-        save_json(WORK / "results" / f"{m}.json", result)
+        save_json(WORK / "results" / f"{a.save_as.format(m)}.json", result)
         row = [f.format(result["means"][k]) for k, f in COLUMNS.items()]
         print(f"| {m} | " + " | ".join(row) + " |", flush=True)
     for one, other in a.distance:

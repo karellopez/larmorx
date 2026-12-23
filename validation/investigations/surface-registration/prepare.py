@@ -19,6 +19,7 @@ import sys
 import nibabel as nb
 import numpy as np
 from common import (
+    AGAIN,
     FS_HEMI,
     HEADS,
     HEMIS,
@@ -59,7 +60,7 @@ def package_data() -> None:
 
 
 def head(name: str) -> None:
-    run, subject, _ = HEADS[name]
+    run, subject, _ = (HEADS | AGAIN)[name]
     base = RUNS / run / "subjects" / subject
     for hemi in HEMIS:
         h = FS_HEMI[hemi]
@@ -94,7 +95,7 @@ def head(name: str) -> None:
 
 def main() -> None:
     package_data()
-    for name in sys.argv[1:] or HEADS:
+    for name in sys.argv[1:] or (*HEADS, *AGAIN):
         head(name)
 
 

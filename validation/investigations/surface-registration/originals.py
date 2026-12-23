@@ -140,9 +140,10 @@ def main() -> None:
     p.add_argument("step", choices=("fs", "msm", "spread"))
     p.add_argument("heads", nargs="*")
     p.add_argument("--jobs", type=int, default=3)
+    p.add_argument("--hemis", nargs="+", default=list(HEMIS), choices=HEMIS)
     a = p.parse_args()
     steps = {"fs": ["fs"], "msm": ["start", "msm"], "spread": ["msm-bit", "msm-turn"]}[a.step]
-    heads, hemis = a.heads or HEADS, HEMIS
+    heads, hemis = a.heads or HEADS, a.hemis
     if a.step == "spread" and not a.heads:
         heads, hemis = SPREAD, ("L",)
     for step in steps:

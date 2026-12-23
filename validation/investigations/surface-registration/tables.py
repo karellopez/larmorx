@@ -140,6 +140,31 @@ def ladder(results: dict) -> str:
     return table(["price", *names], rows)
 
 
+def again(results: dict) -> str:
+    r = load("again")
+    rows = []
+    shared = set.intersection(*(set(v) for v in r.values()))
+    for m in results:
+        if m not in r:
+            continue
+        cells = []
+        for keep in (
+            lambda k, m=m: k in r[m] and len(r[m]) == 12,
+            lambda k, m=m: k in r[m] and len(r[m]) == 12 and ODD not in k,
+            lambda k: k in shared,
+        ):
+            v = [x for k, x in r[m].items() if keep(k)]
+            for q in ("mean", "p95"):
+                cells.append(f"{statistics.mean(x[q] for x in v):.2f}" if v else "")
+        rows.append([METHODS[m], *cells])
+    names = ["12 hemispheres: mean (mm)", "95 % below", f"without {ODD}: mean", "95 % below"]
+    if len(shared) < 12:
+        names += [f"the {len(shared)} that MSM ran: mean", "95 % below"]
+    else:
+        rows = [row[:5] for row in rows]
+    return table(["", *names], rows)
+
+
 def spread() -> str:
     rows = []
     for one, other in DISTANCES:
@@ -199,6 +224,16 @@ def block() -> str:
             differences(results, "msm", "ours"),
         ]
     parts += [
+        "### The same person twice (surfaces of recon-all's classic and v8 streams)",
+        again(results),
+    ]
+    second = {m: load(f"{m}-v8") for m in METHODS if (HERE / "results" / f"{m}-v8.json").is_file()}
+    second = {m: r for m, r in second.items() if len(r["hemispheres"]) == 12}
+    parts += [
+        "### The first table again, on the v8 stream's surfaces of the six heads",
+        main_table(second),
+    ]
+    parts += [
         f"### What more or less distortion buys (larmorx at other prices; without {ODD})",
         ladder(results),
     ]
@@ -213,6 +248,8 @@ def main() -> None:
         for f in sorted((WORK / "results").glob("*.json")):
             known = {
                 *METHODS,
+                *(f"{m}-v8" for m in METHODS),
+                "again",
                 *SPREAD,
                 *LADDER,
                 "timing",

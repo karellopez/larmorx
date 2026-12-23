@@ -27,6 +27,8 @@ depth alone.
   wrong folds laid on each other too (measured here: with a very low price on distortion the raw agreement keeps
   rising, the cleaned one falls). *The same point in the head* asks where in the head a point of the standard lies, after
   the best affine transform: no method saw a position.
+- *The same person twice*: each head has surfaces from both streams of recon-all, made from one image; a point of the
+  standard should lie at the same place in the head whichever was registered. No fold's correlation is in it.
 - *Parcels* (`aparc`) were drawn by FreeSurfer with its own registration, so they favour it: they say how near a result is
   to FreeSurfer's, not how right it is.
 - *Area* and *shape* are the distortion of each triangle, from the sphere before to the sphere after: the logarithm to
@@ -48,9 +50,13 @@ depth alone.
   FreeSurfer it is a draw on five heads: FreeSurfer is a little ahead in thickness and in the place in the head (it
   aligns three maps, not one), larmorx in contrast and in the amount of cortex; on ds005454, whose surfaces lack
   cortex, larmorx is clearly ahead.
+- **On the other stream's surfaces** (v8, never used to choose a price; complete in all six heads) the picture is the
+  same: more agreement and less distortion than FreeSurfer, FreeSurfer a little ahead in thickness and place.
+- **The same person twice**: on five heads larmorx and FreeSurfer put a point of the standard equally near to the same
+  place; where one of the two sets of surfaces is damaged (ds005454) larmorx is nearer.
 - **More distortion buys folds, not anatomy**: below a price of about 0.5 the folds keep agreeing better while the place in
   the head gets worse. That is why 0.5 is the default.
-- **Not shown**: the prices were chosen on these same six heads, so other heads must confirm them; no map of function
+- **Not shown**: the prices were chosen on these same six heads, so other people's heads must confirm them; no map of function
   (the best judge) was tried; six heads are few.
 
 ## Results
@@ -178,6 +184,36 @@ Each cell: FreeSurfer 8.2.0 / MSM (fMRIPrep's) / larmorx, gentle / larmorx.
 | shape changed, 95 % below | +0.3194 | 0.0169 | 0 of 12 |
 | shape changed, 99 % below | +0.4834 | 0.0285 | 0 of 12 |
 
+### The same person twice (surfaces of recon-all's classic and v8 streams)
+
+|  | 12 hemispheres: mean (mm) | 95 % below | without ds005454: mean | 95 % below |
+| --- | --- | --- | --- | --- |
+| only turned (the start) | 6.44 | 12.73 | 3.10 | 6.83 |
+| FreeSurfer 8.2.0 | 4.50 | 10.91 | 1.70 | 5.43 |
+| larmorx, gentle | 4.63 | 10.22 | 1.88 | 5.11 |
+| larmorx | 3.95 | 9.71 | 1.77 | 5.33 |
+
+### The first table again, on the v8 stream's surfaces of the six heads
+
+|  | only turned (the start) | FreeSurfer 8.2.0 | larmorx, gentle | larmorx |
+| --- | --- | --- | --- | --- |
+| folds: agreement with the standard's (higher is better) | 0.678 | 0.831 | 0.824 | **0.859** |
+| folds: agreement between two heads (sulcal depth) (higher is better) | 0.496 | 0.745 | 0.692 | **0.753** |
+| folds: the same for the curvature (higher is better) | 0.122 | **0.336** | 0.267 | 0.314 |
+| not seen: thickness, between two heads (higher is better) | 0.239 | **0.287** | 0.271 | 0.275 |
+| not seen: grey-white contrast, between two heads (higher is better) | 0.164 | 0.189 | 0.188 | **0.192** |
+| not seen: distance of the same point in the head (mm) (lower is better) | 6.64 | **5.44** | 5.63 | 5.55 |
+| not seen: amount of cortex at each point, from the average's (lower is better) | 0.400 | 0.421 | **0.364** | 0.380 |
+| parcels of `aparc` that agree (drawn with FreeSurfer's) (higher is better) | 0.827 | 0.973 | 0.924 | 0.929 |
+| parcels of `aparc.a2009s` (the same) (higher is better) | 0.665 | 0.890 | 0.816 | 0.835 |
+| area changed, mean (1 = doubled or halved) (lower is better) | 0.000 | 0.344 | **0.120** | 0.189 |
+| area changed, 95 % below (lower is better) | 0.000 | 0.863 | **0.260** | 0.469 |
+| area changed, 99 % below (lower is better) | 0.000 | 1.232 | **0.324** | 0.646 |
+| shape changed, mean (lower is better) | 0.000 | 0.514 | **0.251** | 0.354 |
+| shape changed, 95 % below (lower is better) | 0.000 | 1.078 | **0.443** | 0.722 |
+| shape changed, 99 % below (lower is better) | 0.000 | 1.460 | **0.528** | 0.931 |
+| triangles newly turned over, in all (lower is better) | 0 | 18 | 1 | **0** |
+
 ### What more or less distortion buys (larmorx at other prices; without ds005454)
 
 | price | agreement with the standard's folds | folds, two heads | thickness, two heads | contrast, two heads | place in the head (mm) | amount of cortex | area changed | shape changed |
@@ -224,6 +260,7 @@ only read. `PYTHONPATH` needs `python/`, `validation/src` and this folder.
 
 ```
 cargo build --release -p larmorx-surface-registration --example surface_register
+# (heads named <head>-v8, given by name to every step: the same heads' v8 surfaces)
 python -P prepare.py                      # inputs from the recordings, sMRIPrep's data from the image
 python -P originals.py fs                 # FreeSurfer's registration carried to fsLR
 python -P originals.py msm --jobs 3       # MSM: about half an hour a hemisphere (oracle cache)
@@ -234,6 +271,8 @@ python -P ours.py gentle -- --shape 0.4 --area 0.8 --steep 50
 python -P ours.py ours-bit --changed bit; python -P ours.py ours-turn --changed turn
 for p in 0.1 0.2 0.3 0.5 0.8 1.5 3; do python -P ours.py price-$p -- --shape $p --area $p; done
 python -P measure.py rotation freesurfer msm gentle ours price-* --distance msm msm-bit ...
+python -P measure.py rotation freesurfer gentle ours --save-as {}-v8 --heads ds000005-v8 ...
+python -P again.py rotation freesurfer msm gentle ours    # the same person twice
 python -P timing.py                       # seconds at 1, 4 and 8 threads
 python -P tables.py                       # results/ and this page's tables; --check compares them
 python -P picture.py                      # a picture a hemisphere, outside git

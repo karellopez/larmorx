@@ -28,6 +28,7 @@ MRIS_CA_LABEL = probe_tool("mris_ca_label", "freesurfer-mris-ca-label-probe", ti
 MRIS_EXPAND = probe_tool("mris_expand", "freesurfer-mris-expand-probe", timeout=1200)
 MRI_SURF2SURF = probe_tool("mri_surf2surf", "freesurfer-mri-surf2surf-probe", timeout=300)
 MRI_SEGREG = probe_tool("mri_segreg", "freesurfer-mri-segreg-probe", timeout=600)
+BBREGISTER = probe_tool("bbregister", "freesurfer-bbregister-probe", timeout=900)
 MRIS_VOLMASK = probe_tool("mris_volmask", "freesurfer-mris-volmask-probe", timeout=300)
 TALAIRACH_AFD = probe_tool(
     "talairach_afd", SMALL, attribute="TALAIRACH_AFD", timeout=60, weight=0.2

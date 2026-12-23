@@ -281,9 +281,40 @@ def mask(text: str) -> str:
     return text
 
 
+def drawn(rng: np.random.Generator) -> list[str]:
+    """A call at random: the first registration, the volume and its contrast, the cost's and the search's options, what is
+    written."""
+    chance = lambda p: rng.random() < p  # noqa: E731
+    pick = lambda *x: x[rng.integers(len(x))]  # noqa: E731
+    number = lambda lo, hi: f"{rng.uniform(lo, hi):.2f}"  # noqa: E731
+    start = pick(("--init-reg", "reg.dat"), ("--init-reg", "reg.lta"), HEADER, HEADER, COREG)
+    t1 = chance(0.2)
+    words = at(
+        start=start,
+        mov="t1.mgz" if t1 else pick("func.mgz", "func.nii.gz", "three.mgz", "hole.mgz"),
+        contrast="--t1" if t1 else pick("--t2", "--t2", "--bold", "--dti"),
+        reg=pick("out.dat", "out.lta"),
+    )
+    words += [pick("--9", "--12")] if chance(0.3) else []
+    for option, p, value in (
+        ("--gm-proj-frac", 0.2, lambda: [number(0.2, 0.8)]), ("--gm-proj-abs", 0.15, lambda: [number(0.5, 2.5)]),
+        ("--wm-proj-abs", 0.3, lambda: [number(0.5, 2.5)]), ("--slope1", 0.15, lambda: [number(0.1, 1)]),
+        ("--lta", 0.4, lambda: ["more.lta"]), ("--initcost", 0.3, lambda: ["i.txt"]), ("--rms", 0.15, lambda: ["rms.txt"]),
+        ("--fslmat", 0.15, lambda: ["out.mat"]), ("--o", 0.15, lambda: ["moved.mgz"]), ("--surf-cost", 0.15, lambda: ["cost"]),
+        ("--brute1max", 0.2, lambda: [str(pick(1, 2)), "--brute1delta", "1", "--subsamp1", str(pick(50, 200))]),
+        ("--vsm", 0.1, lambda: ["vsm.mgz"]), ("--label", 0.1, lambda: ["part.label", "--lh-only"]), ("--surf", 0.15, lambda: ["orig"]),
+    ):  # fmt: skip
+        words += [option, *value()] if chance(p) else []
+    for option, p in (("--nearest", 0.15), ("--epi-mask", 0.2), ("--no-pass1", 0.1), ("--no-brute2", 0.15), ("--no-cortex-label", 0.15),
+                      ("--include-zero-voxels", 0.15), ("--nolog", 0.1)):  # fmt: skip
+        words += [option] if chance(p) else []
+    return words
+
+
 def cases(n: int, seed: int) -> list[Case]:
     out = [Case(name, words) for name, words in SMALL]
     out += [Case(f"big-{name}", words, "big") for name, words in BIG]
+    out += [blackbox.random_case(PROBE, k) for k in range(seed, seed + n)]
     out += [Case("tolerance", at(), env={"BBR_TEST_TOLERANCE": "1e-2"}),
             Case("fs-threads", at(start=COREG), env={"FS_OMP_NUM_THREADS": "2"}),
             Case("no-home", at(), env={"FREESURFER_HOME": None}),
@@ -299,6 +330,7 @@ PROBE = Probe(
     mask=mask,
     mask_files=mask,
     refused=("--debug",),
+    drawn=drawn,
 )
 
 if __name__ == "__main__":

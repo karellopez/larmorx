@@ -46,6 +46,7 @@ CALLS = {
         "bbregister's pass 2": f"--mov template.mgh --init-reg reg.dat --out-reg out.dat {B2}",
         "bbregister's pass 2, 9 parameters": f"--mov template.mgh --init-reg reg.dat --out-reg out.dat {B2} --dof 9",
     },
+    "mris_expand": {"sMRIPrep's call": "-thickness lh.white 0.5 lh.midthickness"},
     "mri_surf2surf": {
         "bbregister's RMS": "--reg reg.dat --reg-diff reg2.dat --sval-xyz white --rms rms.dat --s sub-01 --hemi lh",
         "thickness to ico 7": f"{A} ico --trgicoorder 7 --hemi lh --sval thickness --sfmt curv --tval out.mgh",

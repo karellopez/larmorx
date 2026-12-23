@@ -356,6 +356,7 @@ dependencies = [
  "larmorx-freesurfer-topology",
  "larmorx-freesurfer-volume",
  "larmorx-freesurfer-volumes",
+ "rustix",
  "sha2",
  "tempfile",
 ]

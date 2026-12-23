@@ -509,6 +509,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "fs-check-version",
     "fsr-checkxopts",
     "mri_seg_diff",
+    "csvprint",
     "rca-config",
     "rca-config2csh",
     "recon-all",

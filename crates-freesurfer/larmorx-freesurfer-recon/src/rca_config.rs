@@ -65,7 +65,7 @@ pub fn python_error<T>(sh: &mut Sh, line: &str) -> Flow<T> {
 }
 
 /// Python's error for a file that does not open.
-fn os_error(name: &str, e: &std::io::Error) -> String {
+pub fn os_error(name: &str, e: &std::io::Error) -> String {
     use std::io::ErrorKind::{IsADirectory, NotFound, PermissionDenied};
     let (kind, n) = match e.kind() {
         NotFound => ("FileNotFoundError", 2),
@@ -268,8 +268,8 @@ pub fn apply(sh: &mut Sh, config: &mut Parameters, args: &[String]) -> Flow<Vec<
     Ok(unknown)
 }
 
-/// Python's `repr` of a text without control characters.
-fn python_repr(s: &str) -> String {
+/// Python's `repr` of a text.
+pub fn python_repr(s: &str) -> String {
     let q = if s.contains('\'') && !s.contains('"') {
         '"'
     } else {
@@ -277,10 +277,20 @@ fn python_repr(s: &str) -> String {
     };
     let mut o = String::from(q);
     for c in s.chars() {
-        if c == q || c == '\\' {
-            o.push('\\');
+        match c {
+            '\t' => o.push_str("\\t"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            c if c < ' ' || ('\x7f'..'\u{a0}').contains(&c) => {
+                o.push_str(&format!("\\x{:02x}", c as u32));
+            }
+            c => {
+                if c == q || c == '\\' {
+                    o.push('\\');
+                }
+                o.push(c);
+            }
         }
-        o.push(c);
     }
     o.push(q);
     o

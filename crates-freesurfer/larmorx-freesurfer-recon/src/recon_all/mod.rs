@@ -5,19 +5,22 @@
 //! whole stream for one subject, from a T1-weighted image to the labelled surfaces and volumes. The
 //! settings (`defaults.rs`, `vars.rs`), the arguments (`parse.rs`, `flags.rs`, `special.rs`), the checks
 //! (`check_params.rs`), the records of a run (`start.rs`, `finish.rs`, `system.rs`), the steps
-//! (`steps.rs`, on `engine.rs`: `first_steps.rs`).
+//! (`steps.rs`, on `engine.rs`: `first_steps.rs`, `networks.rs`, `talairach.rs`, `intensity.rs`,
+//! `skull_strip.rs`, `aseg.rs`, `white_matter.rs`, then on the surfaces `hemispheres.rs`, `placement.rs`,
+//! `registration.rs`, `surface_measures.rs`, and the last ones `statistics.rs`, `last_steps.rs`).
 //!
-//! Done so far: everything before the first step and after the last (3.7-01), and the first steps
-//! (3.7-02 in part): the inputs and `-motioncor`. A run that asks for a step that is not ported yet stops
-//! before it writes anything and names the steps; with `-dontrun` it goes on and leaves their lines out,
-//! with a note.
+//! Done: everything before the first step and after the last (3.7-01) and every step (3.7-02 to 3.7-05) but the
+//! longitudinal stream's start (`-long`, `-base`) and `-restart`. A run that asks for a step that is not ported yet, or
+//! for a program there is no way to run, stops before it writes anything and names them; with `-dontrun`
+//! it goes on, prints the commands of every ported step and leaves the others' out, with a note.
 //!
 //! Threads: recon-all's own (`-openmp <n>`, `-parallel`: 4, else 1, as FreeSurfer), whatever larmorx's
 //! `--n-threads` says; the results do not depend on them.
 //!
-//! Defects (`larmorx_core::defects`): FS-1809 to FS-1821 (the arguments and the records), FS-1274,
-//! FS-1277, FS-1278 (every script's).
+//! Defects (`larmorx_core::defects`): FS-1809 to FS-1821 (the arguments and the records), FS-1822 to
+//! FS-1836 (the steps), FS-1274, FS-1277, FS-1278 (every script's).
 
+mod aseg;
 mod check_params;
 mod defaults;
 mod engine;
@@ -25,12 +28,23 @@ mod finish;
 mod first_steps;
 pub mod flags;
 mod getxopts;
+mod hemispheres;
+mod intensity;
+mod last_steps;
+mod networks;
 pub mod parse;
+mod placement;
+mod registration;
+mod skull_strip;
 mod special;
 mod start;
+mod statistics;
 mod steps;
+mod surface_measures;
 mod system;
+mod talairach;
 pub mod vars;
+mod white_matter;
 
 use std::io::Write;
 
@@ -71,9 +85,17 @@ pub struct Recon<'s, 'a> {
     started: i64,
 }
 
+/// Says that this process is recon-all's own: a run may then set the process's file mask (the
+/// script's `umask 002`, or `-umask`'s). The program `larmorx-freesurfer` says it; a process that runs
+/// recon-all among other things (Python's, a test's) keeps its mask.
+pub fn own_process() {
+    system::OWN_PROCESS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// `recon-all`'s entry point.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     run_script(NAME, args, settings, out, err, |sh, args| {
+        system::umask(0o002);
         let mut r = Recon::new(sh, args);
         r.main()
     })
@@ -295,7 +317,7 @@ impl<'s, 'a> Recon<'s, 'a> {
     }
 
     /// Adds `b` to the file the variable names.
-    fn add(&mut self, name: &str, b: &[u8]) -> Result<(), (String, String)> {
+    pub(crate) fn add(&mut self, name: &str, b: &[u8]) -> Result<(), (String, String)> {
         let Some(file) = self
             .v
             .has(name)

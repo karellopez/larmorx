@@ -3,10 +3,11 @@
 // 2026 Karel Lopez Vilaret.
 //! What recon-all's steps are made of: the title with its date, the folder, the command with its
 //! expert options, printed into the log and the list of commands, run (unless `-dontrun`) with its output
-//! in the log as it comes, and the end of the run when it fails.
+//! in the log as it comes, and the end of the run when it fails; several commands side by side.
 
 use std::io::Write;
 
+use larmorx_core::defects::{FS_1829, FS_1835};
 use larmorx_freesurfer_volumes::csh::split_output;
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
 
@@ -30,12 +31,65 @@ pub(super) enum Timed {
     Always,
 }
 
+/// The rule above a step's title: the script's three lengths.
+const RULE: &str = "#--------------------------------------------";
+const SHORT_RULE: &str = "#--------------------------------------";
+const SHORTER_RULE: &str = "#-------------------------------------";
+const PARCELLATION_RULE: &str = "#-----------------------------------------";
+
+/// How a step's title looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Title {
+    Usual,
+    Short,
+    Shorter,
+    Parcellation,
+    /// The short rule, then an empty line.
+    Apart,
+    /// An empty line, then a parcellation's rule.
+    Below,
+}
+
 impl Recon<'_, '_> {
     /// A step's first lines: a rule and `#@# <what> <date>` (the second into the status file too).
     pub(super) fn title(&mut self, what: &str) {
-        self.log("LF CF", "#--------------------------------------------");
-        let line = format!("#@# {what} {}", self.sh.date());
-        self.log("SF LF CF", &line);
+        self.title_as(Title::Usual, what);
+    }
+
+    /// [`Recon::title`] with a rule of another length.
+    pub(super) fn title_as(&mut self, how: Title, what: &str) {
+        let rule = match how {
+            Title::Usual => RULE,
+            Title::Short | Title::Apart => SHORT_RULE,
+            Title::Shorter => SHORTER_RULE,
+            Title::Parcellation | Title::Below => PARCELLATION_RULE,
+        };
+        let above = if how == Title::Below { "\n" } else { "" };
+        self.log_text("LF CF", &format!("{above}{rule}\n"));
+        let before = if how == Title::Apart { "\n" } else { "" };
+        let line = format!("{before}#@# {what} {}\n", self.sh.date());
+        self.log_text("SF LF CF", &line);
+    }
+
+    /// `cd $subjdir/mri`.
+    pub(super) fn in_mri(&mut self) -> Flow {
+        let d = format!("{}/mri", self.v.text("subjdir"));
+        self.cd(&d)
+    }
+
+    /// The subject's file `name`.
+    pub(super) fn of_subject(&self, name: &str) -> String {
+        format!("{}/{name}", self.v.text("subjdir"))
+    }
+
+    /// `$OMP_NUM_THREADS`.
+    pub(super) fn threads(&self) -> String {
+        self.sh.var("OMP_NUM_THREADS").unwrap_or_default()
+    }
+
+    /// `$FREESURFER_HOME`.
+    pub(super) fn home(&self) -> String {
+        self.sh.var("FREESURFER_HOME").unwrap_or_default()
     }
 
     /// `$PWD |& tee -a $LF`.
@@ -51,10 +105,28 @@ impl Recon<'_, '_> {
         self.sh.update_needed(target, &sources).0 != "0" || self.v.on("ForceUpdate")
     }
 
-    /// The expert options of a program: FreeSurfer 8's stream's, the subjects folder's, the call's.
-    /// (The next step's: no ported step has them yet.)
-    #[allow(dead_code)]
+    /// The expert options of a program: FreeSurfer 8's stream's, the subjects folder's, the call's
+    /// (the script's variable `xopts` too, which one later step reads again).
     pub(super) fn expert(&mut self, prog: &str) -> Vec<String> {
+        let mut all = self.expert_words(prog);
+        if all == ["-n"] {
+            // (the script's `echo` takes it for its own option)
+            let how = if self.sh.reproduce() {
+                all.clear();
+                "is lost, as in FreeSurfer"
+            } else {
+                "is given to it (FreeSurfer's script loses it)"
+            };
+            self.sh.notice(
+                &FS_1835,
+                format!("recon-all: the expert option -n of {prog} {how}"),
+            );
+        }
+        self.v.put("xopts", all.clone());
+        all
+    }
+
+    fn expert_words(&mut self, prog: &str) -> Vec<String> {
         let mut all = Vec::new();
         for name in ["V8XoptsFile", "GlobXOptsFile", "XOptsFile"] {
             for file in self.v.words(name).to_vec() {
@@ -77,11 +149,49 @@ impl Recon<'_, '_> {
         self.log_command("LF CF", &line);
     }
 
+    /// The same, on one line without the empty ones around it.
+    pub(super) fn plain_command(&mut self, to: &str, cmd: Vec<String>) {
+        self.log(to, &cmd.join(" "));
+        self.v.put("cmd", cmd);
+    }
+
+    /// A step's command, printed and run.
+    pub(super) fn step(&mut self, timed: Timed, cmd: Vec<String>) -> Flow {
+        self.command(cmd);
+        self.go(timed)
+    }
+
     /// Runs the step's command, its output into the log; the error exit when it fails.
     /// Nothing with `-dontrun`.
     pub(super) fn go(&mut self, timed: Timed) -> Flow {
-        if !self.v.on("RunIt") {
+        if self.run_step(timed) == 0 {
             return Ok(());
+        }
+        self.error_exit()
+    }
+
+    /// The error exit after a command that the script keeps in a variable of its own: its error file names
+    /// `cmd`, the command before.
+    pub(super) fn other_command_failed<T>(&mut self, before: Vec<String>) -> Flow<T> {
+        let failed = self.v.words("cmd").first().cloned().unwrap_or_default();
+        let named = before.first().cloned().unwrap_or_default();
+        let how = if self.sh.reproduce() {
+            self.v.put("cmd", before);
+            format!("names {named}, as in FreeSurfer")
+        } else {
+            format!("names it (FreeSurfer's names {named})")
+        };
+        self.sh.notice(
+            &FS_1829,
+            format!("recon-all: {failed} failed: the error file {how}"),
+        );
+        self.error_exit()
+    }
+
+    /// [`Recon::go`] without the error exit: the program's status (0 with `-dontrun`).
+    pub(super) fn run_step(&mut self, timed: Timed) -> u8 {
+        if !self.v.on("RunIt") {
+            return 0;
         }
         let cmd = self.v.words("cmd").to_vec();
         let file = self.v.words("LF").first().cloned();
@@ -105,11 +215,89 @@ impl Recon<'_, '_> {
         };
         sink(tail.as_bytes());
         self.sh.out = out;
+        // (under fs_time the shell sees fs_time's end, not a signal)
+        if status != 0 && !timed {
+            self.sh.signal_line(status);
+        }
+        status
+    }
+
+    /// The step's command (one that works on files) with its messages on recon-all's standard error, not
+    /// in the log: the script's `$cmd | tee -a $LF`.
+    pub(super) fn go_unlogged(&mut self) -> Flow {
+        if !self.v.on("RunIt") {
+            return Ok(());
+        }
+        let cmd = self.v.words("cmd").to_vec();
+        if runner::file_command(self.sh, &cmd[0], &cmd[1..]) == Some(0) {
+            return Ok(());
+        }
+        self.error_exit()
+    }
+
+    /// The step's command (under `fs_time`), its output into the file `to` instead of the log.
+    pub(super) fn go_into(&mut self, to: &str) -> Flow {
+        if !self.v.on("RunIt") {
+            return Ok(());
+        }
+        let cmd = self.v.words("cmd").to_vec();
+        let mut text = Vec::new();
+        let run =
+            |sh: &mut Sh| runner::run(sh, &cmd[0], &cmd[1..], &mut |b| text.extend_from_slice(b));
+        let (status, tail) = if self.v.on("DoTime") {
+            self.sh.fs_time_with(&cmd[0], cmd.len() - 1, run)
+        } else {
+            let mut run = run;
+            (run(self.sh), String::new())
+        };
+        text.extend_from_slice(tail.as_bytes());
+        write_file(self.sh, to, &String::from_utf8_lossy(&text))?;
         if status == 0 {
             return Ok(());
         }
-        self.sh.signal_line(status);
         self.error_exit()
+    }
+
+    /// `ln -sf to name`, its message in the log.
+    pub(super) fn link(&mut self, to: &str, name: &str) {
+        self.sh.rm_f(name);
+        let (_, text) = runner::aside(self.sh, |sh| runner::link(sh, to, name));
+        self.log_text("LF", &String::from_utf8_lossy(&text));
+    }
+
+    /// `reconbatchjobs $LF <files>`: the commands of the files `names` side by side, all at once; the files
+    /// are removed, what the commands printed goes into the log one after the other when all have ended.
+    /// Status 1 when one of them failed. `logged`: its own lines go into the log too.
+    pub(super) fn batch(&mut self, names: &[String], logged: bool) -> u8 {
+        let to = if logged { "LF" } else { "" };
+        let jobs: Vec<Vec<String>> = names
+            .iter()
+            .map(|n| words(&String::from_utf8_lossy(&self.sh.cat(n).1)))
+            .collect();
+        for n in names {
+            self.sh.rm_f(n);
+        }
+        let ends = runner::side_by_side(self.sh, &jobs);
+        let list: Vec<String> = ends.iter().map(|e| e.id.to_string()).collect();
+        let list = list.join(" ");
+        for e in &ends {
+            self.log(
+                to,
+                &format!("Waiting for PID {} of ({list}) to complete...", e.id),
+            );
+        }
+        let mut status = 0;
+        for (job, e) in jobs.iter().zip(&ends) {
+            let mut text = format!("\n {}\n\n", job.join(" ")).into_bytes();
+            text.extend_from_slice(&e.text);
+            let _ = self.sh.err.write_all(&e.notes);
+            if e.status != 0 {
+                status = 1;
+            }
+            let _ = self.add("LF", &text);
+        }
+        self.log(to, &format!("PIDs ({list}) completed and logs appended."));
+        status
     }
 
     /// The step's command kept in `touch/<name>`.

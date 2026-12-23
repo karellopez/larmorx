@@ -4091,6 +4091,34 @@ defects! {
         "recon-all -umask with a value that is no file mask stops before any work ('umask: Improper mask.') with status 0, as if it had finished; corrected: status 1";
     FS_1821 = "FS-1821", "FreeSurfer", true,
         "recon-all stops with 'if: Expression Syntax.', without its error exit (no error file, the running mark left behind, so the next run refuses to start), when an input it made in mri/orig cannot be read; with -dontrun and two or more inputs, always; corrected: the error exit, and with -dontrun the next command";
+    FS_1822 = "FS-1822", "FreeSurfer", true,
+        "recon-all -samseg with -force-update always fails: samseg2recon is given the word force-update without its dashes and refuses it; corrected: --force-update";
+    FS_1824 = "FS-1824", "FreeSurfer", true,
+        "recon-all -synthmorph reads the expert options of fs-synthmorph-reg and does not give them to it; corrected: it gets them";
+    FS_1825 = "FS-1825", "FreeSurfer", true,
+        "recon-all -fix-vsinus gives mri_vsinus_seg the expert options of the program recon-all ran before it (mri_mcadura_seg's or mri_normalize's), besides its own; corrected: its own only";
+    FS_1826 = "FS-1826", "FreeSurfer", true,
+        "recon-all -fix-ento-wm stops with 'vols: Subscript out of range.', without its error exit, when stats/entowm.stats is missing or has no volumes; with -dontrun on a new subject, always; corrected: the error exit, and with -dontrun the next command";
+    FS_1827 = "FS-1827", "FreeSurfer", true,
+        "recon-all -calabel does not notice when mri_ca_label fails: it goes on, and with an aseg.auto_noCCseg.mgz of an earlier run it finishes without an error on the old labels; corrected: the error exit";
+    FS_1828 = "FS-1828", "FreeSurfer", true,
+        "recon-all -long -normalization gives mri_normalize the expert options meant for mri_nu_correct.mni, and not its own; corrected: its own";
+    FS_1829 = "FS-1829", "FreeSurfer", true,
+        "recon-all's error file names another command than the one that failed: mri_watershed for the mri_em_register before it (-skullstrip), the command before for bbregister, mri_convert, mri_normalize and mri_mask on a second image (-T2pial, -FLAIRpial); corrected: the command that failed";
+    FS_1830 = "FS-1830", "FreeSurfer", true,
+        "csvprint ends with a Python error (IndexError) on a row that is one value too short for a field asked for, and takes shorter rows for missing data; corrected: every short row is missing data";
+    FS_1831 = "FS-1831", "FreeSurfer", true,
+        "recon-all -multistrip does not notice when mri_log_likelihood fails: it takes the last line it printed for the likelihood and mostly stops there with 'if: Expression Syntax.', without its error exit; corrected: the error exit";
+    FS_1832 = "FS-1832", "FreeSurfer", true,
+        "recon-all's log says 'StopMaskSCM update not needed' after the stop mask was made as well as when it was not; corrected: only when it was not";
+    FS_1833 = "FS-1833", "FreeSurfer", true,
+        "recon-all -curvHK -parallel (-all, -autorecon2) removes the links lh.white.H, lh.white.K (rh.) and makes them again at the same time: now and then one is lost, and the run ends with 'Cannot find lh.white.H' or without the link (a race); larmorx removes them first, in both modes, noted";
+    FS_1834 = "FS-1834", "FreeSurfer", true,
+        "recon-all -surfreg (-all, -autorecon3) with an expert-options file stops with 'if: Expression Syntax.', without its error exit, before the surface registration; corrected: rca-surfreg gets the file";
+    FS_1835 = "FS-1835", "FreeSurfer", true,
+        "recon-all loses the expert options of a program when they are -n alone (mri_tessellate -n, mri_watershed -n): the program runs without them; corrected: it gets -n";
+    FS_1836 = "FS-1836", "FreeSurfer", true,
+        "recon-all -wmparc gives mri_segstats (stats/wmparc.stats) the expert options meant for mri_surf2volseg-wmparc, not its own, and prints the command without them; corrected: its own, printed";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

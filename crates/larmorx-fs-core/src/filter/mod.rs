@@ -16,15 +16,21 @@
 //! `threads` is explicit in every call that uses several (1: no pool, no other thread; 0: every
 //! processor).
 
+pub mod border;
+pub mod clusters;
+pub mod components;
 pub mod convolve;
+pub mod nonpar;
+mod runs;
+pub mod segments;
 
 use std::sync::Mutex;
 
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
 
-use crate::mri::{Mri, types};
 use crate::diag::double_to_int;
+use crate::mri::{Mri, types};
 
 /// Runs `f` on every item, on `threads` threads, one item at a time (which thread takes an item is
 /// never part of a result).

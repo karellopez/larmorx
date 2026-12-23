@@ -90,6 +90,11 @@ impl Line {
         }
     }
 
+    /// Whether arguments are left.
+    pub fn more(&self) -> bool {
+        self.pos < self.toks.len()
+    }
+
     pub fn geti(&mut self) -> i32 {
         strtol(self.tok()) as i32
     }

@@ -145,13 +145,7 @@ impl<S: Elem> Pass<'_, S> {
     }
 
     /// Row `(y, z)` of the result, `pad` and `rows` scratch.
-    fn sums_of<'s>(
-        &'s self,
-        y: usize,
-        z: usize,
-        pad: &'s mut Vec<S::B>,
-        out: &mut [f32],
-    ) {
+    fn sums_of<'s>(&'s self, y: usize, z: usize, pad: &'s mut Vec<S::B>, out: &mut [f32]) {
         let ([w, h, d], len) = (self.n, self.k.len());
         let half = len / 2;
         let mut few: [&[S::B]; 32] = [&[]; 32];
@@ -182,10 +176,20 @@ impl<S: Elem> Pass<'_, S> {
 
     /// The whole convolution into a frame of `dw` columns and `dh` rows; true when a sum was outside
     /// the `int` range.
-    fn run<D: Elem>(&self, dst: &mut [u8], [dw, dh]: [usize; 2], reproduce: bool, threads: usize) -> bool {
+    fn run<D: Elem>(
+        &self,
+        dst: &mut [u8],
+        [dw, dh]: [usize; 2],
+        reproduce: bool,
+        threads: usize,
+    ) -> bool {
         let [w, h, d] = self.n;
         let odd = AtomicBool::new(false);
-        let slices: Vec<_> = D::all_mut(dst).chunks_mut(dw * dh).take(d).enumerate().collect();
+        let slices: Vec<_> = D::all_mut(dst)
+            .chunks_mut(dw * dh)
+            .take(d)
+            .enumerate()
+            .collect();
         each(threads, slices, |(z, s)| {
             let (mut pad, mut t) = (Vec::new(), vec![0f32; w]);
             for (y, o) in s.chunks_mut(dw).take(h).enumerate() {
@@ -201,7 +205,14 @@ impl<S: Elem> Pass<'_, S> {
 
 /// The three convolutions of [`Process::mri_convolve_gaussian`] of one frame (an axis of one voxel is
 /// copied); true when a sum was outside the `int` range.
-fn separable<E: Elem>(src: &[u8], dst: &mut [u8], n: [usize; 3], k: &[f32], reproduce: bool, threads: usize) -> bool {
+fn separable<E: Elem>(
+    src: &[u8],
+    dst: &mut [u8],
+    n: [usize; 3],
+    k: &[f32],
+    reproduce: bool,
+    threads: usize,
+) -> bool {
     let [w, h, d] = n;
     let (half, len) = (k.len() / 2, k.len());
     let odd = AtomicBool::new(false);
@@ -209,7 +220,10 @@ fn separable<E: Elem>(src: &[u8], dst: &mut [u8], n: [usize; 3], k: &[f32], repr
     // columns, then rows, a slice at a time
     each(
         threads,
-        E::all_mut(dst).chunks_mut(w * h).zip(src.chunks(w * h)).collect(),
+        E::all_mut(dst)
+            .chunks_mut(w * h)
+            .zip(src.chunks(w * h))
+            .collect(),
         |(o, s): (&mut [E::B], &[E::B])| {
             let mut t = vec![0f32; w];
             let mut bad = false;
@@ -221,7 +235,12 @@ fn separable<E: Elem>(src: &[u8], dst: &mut [u8], n: [usize; 3], k: &[f32], repr
                 &mut *o
             };
             if w > 1 {
-                let p = Pass::<E> { src: s, n: [w, h, 1], k, axis: WIDTH };
+                let p = Pass::<E> {
+                    src: s,
+                    n: [w, h, 1],
+                    k,
+                    axis: WIDTH,
+                };
                 let mut pad = Vec::with_capacity(w + len);
                 for (y, r) in to.chunks_mut(w).enumerate() {
                     p.sums_of(y, 0, &mut pad, &mut t);
@@ -231,7 +250,12 @@ fn separable<E: Elem>(src: &[u8], dst: &mut [u8], n: [usize; 3], k: &[f32], repr
                 to.copy_from_slice(s);
             }
             if h > 1 {
-                let p = Pass::<E> { src: &first, n: [w, h, 1], k, axis: HEIGHT };
+                let p = Pass::<E> {
+                    src: &first,
+                    n: [w, h, 1],
+                    k,
+                    axis: HEIGHT,
+                };
                 for (y, r) in o.chunks_mut(w).enumerate() {
                     p.sums_of(y, 0, &mut Vec::new(), &mut t);
                     bad |= store::<E>(&t, r, reproduce);
@@ -245,7 +269,9 @@ fn separable<E: Elem>(src: &[u8], dst: &mut [u8], n: [usize; 3], k: &[f32], repr
     if d > 1 {
         // from slice to slice, a few rows at a time, in place
         let tile = ROWS.min(h);
-        let mut tiles: Vec<Vec<&mut [E::B]>> = (0..h.div_ceil(tile)).map(|_| Vec::with_capacity(d)).collect();
+        let mut tiles: Vec<Vec<&mut [E::B]>> = (0..h.div_ceil(tile))
+            .map(|_| Vec::with_capacity(d))
+            .collect();
         for slice in E::all_mut(dst).chunks_mut(w * h) {
             for (t, rows) in tiles.iter_mut().zip(slice.chunks_mut(tile * w)) {
                 t.push(rows);
@@ -262,9 +288,10 @@ fn separable<E: Elem>(src: &[u8], dst: &mut [u8], n: [usize; 3], k: &[f32], repr
             let mut bad = false;
             for (z, o) in rows.iter_mut().enumerate() {
                 from.clear();
-                from.extend((0..len).map(|i| {
-                    &old[near(z as isize + i as isize - half as isize, d) * m..][..m]
-                }));
+                from.extend(
+                    (0..len)
+                        .map(|i| &old[near(z as isize + i as isize - half as isize, d) * m..][..m]),
+                );
                 sums::<E>(&from, k, &mut t);
                 bad |= store::<E>(&t, o, reproduce);
             }
@@ -366,7 +393,9 @@ impl Process {
             types::INT => Form::Int,
             types::FLOAT => Form::Float,
             other => {
-                self.refused(&format!("MRIconvolve1d: unsupported dst pixel format {other}"));
+                self.refused(&format!(
+                    "MRIconvolve1d: unsupported dst pixel format {other}"
+                ));
                 return Ok(VolOut::Nothing);
             }
         };
@@ -400,7 +429,11 @@ impl Process {
             v.set_dst(m);
         }
         if v.d().kind != kind {
-            let msg = format!("{}: unsupported dst pixel format {}", form.name(), v.d().kind);
+            let msg = format!(
+                "{}: unsupported dst pixel format {}",
+                form.name(),
+                v.d().kind
+            );
             self.refused(&msg);
             return Ok(VolOut::Nothing);
         }
@@ -466,7 +499,13 @@ impl Process {
             let e = [d[0], d[1]];
             macro_rules! run {
                 ($s:ident, $d:ident) => {
-                    Pass::<$s> { src: $s::all(from), n: s, k, axis }.run::<$d>(to, e, reproduce, threads)
+                    Pass::<$s> {
+                        src: $s::all(from),
+                        n: s,
+                        k,
+                        axis,
+                    }
+                    .run::<$d>(to, e, reproduce, threads)
                 };
             }
             let odd = match (form, kind) {
@@ -512,7 +551,11 @@ impl Process {
         self.direct_needs_voxels(v.d(), name)?;
         let reproduce = self.mode().reproduce();
         // the bytes one voxel is read as
-        let read = if form == Form::Float { kind } else { form.kind() };
+        let read = if form == Form::Float {
+            kind
+        } else {
+            form.kind()
+        };
         let as_other = form != Form::Float && read != kind;
         if as_other {
             let how = if reproduce {
@@ -520,7 +563,10 @@ impl Process {
             } else {
                 "its values read"
             };
-            self.note(&FS_547, format!("a convolution of a volume of another type: {how}"));
+            self.note(
+                &FS_547,
+                format!("a convolution of a volume of another type: {how}"),
+            );
         }
         let half = (k.len() / 2) as i32;
         let ends = [h, w, d][axis as usize];
@@ -536,7 +582,11 @@ impl Process {
                         c[axis] = edge;
                         let value = if !direct {
                             if at != edge {
-                                let how = if reproduce { "FreeSurfer's voxel there" } else { "the edge voxel" };
+                                let how = if reproduce {
+                                    "FreeSurfer's voxel there"
+                                } else {
+                                    "the edge voxel"
+                                };
                                 self.note(&FS_545, format!("a convolution past the end of a row, column or slice of this type: {how}"));
                                 if reproduce {
                                     c[axis] = at;
@@ -546,8 +596,21 @@ impl Process {
                         } else if as_other && !reproduce {
                             self.mri_get_vox_val(v.a(), c[0], c[1], c[2], sf, 0)?
                         } else {
-                            let n = if read == types::UCHAR { 1 } else if read == types::SHORT { 2 } else { 4 };
-                            let place = self.place_of(v.a(), c[0].into(), c[1].into(), c[2].into(), sf.into(), n);
+                            let n = if read == types::UCHAR {
+                                1
+                            } else if read == types::SHORT {
+                                2
+                            } else {
+                                4
+                            };
+                            let place = self.place_of(
+                                v.a(),
+                                c[0].into(),
+                                c[1].into(),
+                                c[2].into(),
+                                sf.into(),
+                                n,
+                            );
                             let b = self.direct_read8(v.a(), place, n as usize, name);
                             let b4 = [b[0], b[1], b[2], b[3]];
                             match read {
@@ -632,7 +695,13 @@ impl Process {
     }
 
     /// One frame in two passes; false (nothing done) for a call the plain volumes' path does not cover.
-    fn convolve_frame(&mut self, v: &mut Vols, k: &[f32], f: i32, threads: usize) -> Result<bool, Stop> {
+    fn convolve_frame(
+        &mut self,
+        v: &mut Vols,
+        k: &[f32],
+        f: i32,
+        threads: usize,
+    ) -> Result<bool, Stop> {
         let (s, d) = (extents(v.a()), extents(v.d()));
         let kind = v.a().kind;
         let one = s.contains(&1);
@@ -663,7 +732,13 @@ impl Process {
     }
 
     /// One frame through FreeSurfer's volume between the convolutions, step by step.
-    fn convolve_frame_slowly(&mut self, v: &mut Vols, k: &[f32], f: i32, threads: usize) -> Result<(), Stop> {
+    fn convolve_frame_slowly(
+        &mut self,
+        v: &mut Vols,
+        k: &[f32],
+        f: i32,
+        threads: usize,
+    ) -> Result<(), Stop> {
         let (a, d) = v.a_and_d();
         let mut t = match self.mri_copy_frame(a, Dst::New, f, 0)? {
             VolOut::New(t) => t,

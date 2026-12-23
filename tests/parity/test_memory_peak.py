@@ -6704,6 +6704,7 @@ FS_WRITERS_CASES = [
     ("mri_normalize", "-seed 1 -no1d -mprage bytes.mgz out.mgz"),
     ("mri_segment", "-noauto -thicken 0 few.mgz out.mgz"),
     ("mri_edit_wm_with_aseg", "-keep-in bytes.mgz bytes.mgz bytes.mgz out.mgz"),
+    ("mri_fill", "-segmentation sides.mgz bytes.mgz out.mgz"),
     ("mris_calc", "-o out.mgz bytes.mgz mul float.mgh"),
     ("mris_calc", "float.mgh stats"),
     ("mri_concat", "bytes.mgz bytes.mgz --std --o out.mgh"),
@@ -6733,6 +6734,9 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     mgh.write(tmp_path / "bytes.mgz", mgh.mgh(np.where(data > 60, data, 0), kind=mgh.UCHAR))
     mgh.write(tmp_path / "few.mgz", mgh.mgh(np.where(data > 98, data, 0), kind=mgh.UCHAR))
     mgh.write(tmp_path / "float.mgh", mgh.mgh(data * 0.75))
+    sides = np.where(np.arange(256)[:, None, None] < 128, 41, 2)
+    sides = np.where(abs(np.arange(256) - 128)[:, None, None] < 3, 251, sides)
+    mgh.write(tmp_path / "sides.mgz", mgh.mgh(np.where(data > 60, sides, 0), kind=mgh.INT))
     (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
     call = [program, *line.split()]
     code, theirs, _ = _original_peak_of(call, tmp_path)

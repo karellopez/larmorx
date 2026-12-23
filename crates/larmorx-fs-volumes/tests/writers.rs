@@ -796,3 +796,114 @@ fn the_white_matter_of_a_head() {
     assert!(status == 1 && err.contains("FS-1219"), "{err}");
     assert_eq!(f.run("mri_segment", "-nseg", Reproduce).0, 139);
 }
+
+/// White matter of two halves joined by a bridge, and what a stem below them is: 0 none, 1 right,
+/// 2 left, 3 bridge, 4 stem.
+fn halves([x, y, z]: [usize; 3]) -> usize {
+    let within = |v: usize, a: usize, b: usize| (a..b).contains(&v);
+    let half = within(y, 4, 22) && within(z, 5, 27);
+    match x {
+        3..13 if half => 1,
+        19..29 if half => 2,
+        13..19 if within(y, 8, 13) && within(z, 7, 25) => 3,
+        13..19 if within(y, 17, 30) && within(z, 12, 22) => 4,
+        11..21 if within(y, 23, 30) && within(z, 12, 22) => 4,
+        _ => 0,
+    }
+}
+
+#[test]
+fn the_white_matter_as_two_hemispheres() {
+    let f = Folder::new();
+    let near = |v: [usize; 3]| {
+        let white = |x: usize, y: usize, z: usize| matches!(halves([x, y, z]), 1 | 2);
+        let [x, y, z] = v;
+        (x.max(1) - 1..=x + 1).any(|x| white(x, y, z)) || white(x, y + 1, z) || white(x, y, z + 1)
+    };
+    // a voxel added by hand, one taken out, a hole
+    f.volume("wm.mgh", [32; 3], |v| match v {
+        [6, 10, 10] | [24, 9, 9] => 0,
+        [2, 10, 12] => 255,
+        [28, 12, 12] => 1,
+        _ if halves(v) > 0 => 100 + ((v[0] * 7 + v[1] * 5 + v[2]) % 20) as u8,
+        _ => 0,
+    });
+    f.volume("aseg.mgh", [32; 3], |v| match halves(v) {
+        1 => 41,
+        2 => 2,
+        3 if (15..17).contains(&v[0]) => 251 + (v[2] / 7) as u8,
+        3 if v[0] < 16 => 41,
+        3 => 2,
+        4 => 16,
+        _ if near(v) && v[0] < 16 => 42,
+        _ if near(v) => 3,
+        _ => 0,
+    });
+    let line = "-a @cut.log -segmentation @aseg.mgh @wm.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_fill", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let made = f.voxels("o.mgh", 32_768);
+    let at = |[x, y, z]: [usize; 3]| made[(z * 32 + y) * 32 + x];
+    // the sides, the hole filled, the voxel added and the one taken out, no stem
+    let voxels = [
+        [8, 12, 12],
+        [24, 12, 12],
+        [6, 10, 10],
+        [2, 10, 12],
+        [28, 12, 12],
+        [15, 26, 16],
+    ];
+    assert_eq!(voxels.map(at), [127, 255, 127, 127, 0, 0]);
+    let said = String::from_utf8(f.read("cut.log")).unwrap();
+    assert!(said.starts_with("CC-VOX "), "{said}");
+    let four = f.run_on(4, "mri_fill", line, Fix);
+    assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, made.clone()));
+
+    // two planes: the same sides without the labels
+    let line = "-C 0 0 6 -P 0 0 -10 @wm.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_fill", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let cut = f.voxels("o.mgh", 32_768);
+    let differ = made.iter().zip(&cut).filter(|(a, b)| **a > 0 && a != b);
+    assert!(differ.count() < 100);
+    let four = f.run_on(4, "mri_fill", line, Fix);
+    assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, cut));
+
+    let (status, _, err) = f.run("mri_fill", "-topofix @wm.mgh @wm.mgh @o.mgh", Fix);
+    assert!(
+        status == 1 && err.starts_with("larmorx does not ") && err.ends_with(" yet\n"),
+        "{err}"
+    );
+    let (status, _, err) = f.run("mri_fill", "-T", Fix);
+    assert!(status == 1 && err.contains("FS-1292"), "{err}");
+}
+
+#[test]
+fn a_mask_whose_surface_is_one_sphere() {
+    let f = Folder::new();
+    // a ball with a tunnel, a hollow and two voxels that meet at an edge
+    f.volume("m.mgh", [14; 3], |[x, y, z]| {
+        let far = [x, y, z]
+            .map(|c| (2 * c as i32 - 13).pow(2))
+            .iter()
+            .sum::<i32>();
+        let hole = (x, y) == (6, 6) || [x, y, z] == [9, 6, 6];
+        u8::from((far < 90 && !hole) || [x, y, z] == [6, 1, 1])
+    });
+    let line = "--noverbose --i @m.mgh --match 1 --fix-vol-topo --o @o.mgh";
+    let (status, out, err) = f.run("mri_binarize", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let made = f.read("o.mgh");
+    let four = f.run_on(4, "mri_binarize", line, Fix);
+    assert_eq!(four.0, 0);
+    let end = 284 + 4 * 14 * 14 * 14;
+    assert!(made[..end] == f.read("o.mgh")[..end]);
+    // its surface: V - E + F = 2, so that F = 2 V - 4 of triangles
+    let line = "--noverbose --i @o.mgh --match 1 --surf @s";
+    let (status, out, err) = f.run("mri_binarize", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let surface = f.read("s");
+    let text = surface.windows(2).position(|w| w == b"\n\n").unwrap() + 2;
+    let number = |k: usize| i32::from_be_bytes(surface[text + k..text + k + 4].try_into().unwrap());
+    assert_eq!(number(4), 2 * number(0) - 4);
+}

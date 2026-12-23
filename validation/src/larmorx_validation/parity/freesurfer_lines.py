@@ -330,11 +330,14 @@ def said_in_log(head: Path, program: str, last: str) -> list[str]:
 
 
 def compare_recorded(
-    program: str, words: list[str], head: Path, checks: CheckList, *, mask: Callable[[str], str] = str
+    program: str, words: list[str], head: Path, checks: CheckList, *, mask: Callable[[str], str] = str,
+    beside: dict[str, Path] | None = None,
 ) -> None:  # fmt: skip
     """larmorx's answer to one of recon-all's calls on a head (its last word the output) against the volume
     that the recording kept, in both modes, on one thread and on four: the header and every voxel; and
-    what it says against the log of the recording. FreeSurfer is not run again."""
+    what it says against the log of the recording. FreeSurfer is not run again. ``beside``: other files that
+    the call writes, by their names in the words, and the recorded ones. (No word may name a file of the
+    recording that the call writes: the recordings are read only.)"""
     kept = undated((head / "mri" / words[-1]).read_bytes())
     # (after the voxels and five numbers come the tags, with the command line of either)
     count = int(np.prod(np.frombuffer(kept, ">i4", 7)[1:5]))
@@ -345,7 +348,11 @@ def compare_recorded(
         with folder(lambda where: None) as at:
             env = {"OMP_NUM_THREADS": str(threads)}
             (code, out, _), named = larmorx(program, [*words[:-1], "out.mgz"], at.where, env, mode)
-            mine = at.written().get("out.mgz", b"")
+            files = at.written()
+        mine = files.get("out.mgz", b"")
+        for name, recorded in (beside or {}).items():
+            same = files.get(name) == undated(recorded.read_bytes())
+            checks(f"{call} ({mode}): {recorded.name}, every byte", same)
         differ = -1
         if len(mine) >= end:
             a, b = (np.frombuffer(v[:end], np.uint8) for v in (mine, kept))

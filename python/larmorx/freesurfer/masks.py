@@ -52,6 +52,7 @@ def mri_binarize(
     erode_neighbours: str = "corner",
     remove_islands: bool = False,
     fill_holes: bool = False,
+    fix_topology: bool = False,
     bounding_box: int | None = None,
     replace: Mapping[int, int] | None = None,
     uint8: bool = False,
@@ -94,6 +95,8 @@ def mri_binarize(
         by a ``"face"``, an ``"edge"`` or a ``"corner"`` is out of it.
     remove_islands, fill_holes
         Only the largest of its islands stays; the holes in it become ``inside``.
+    fix_topology
+        Voxels are added until the mask's surface is one sphere, as few as FreeSurfer finds.
     bounding_box
         Crop to the mask's box with this pad (``--bb``).
     replace
@@ -132,7 +135,8 @@ def mri_binarize(
     if frame is not None:
         options += ["--frame", str(int(frame))]
     flags = ((absolute, "--abs"), (zero_edges, "--zero-edges"), (uint8, "--uchar"),
-             (remove_islands, "--remove-islands"), (fill_holes, "--fill-holes"))  # fmt: skip
+             (remove_islands, "--remove-islands"), (fill_holes, "--fill-holes"),
+             (fix_topology, "--fix-vol-topo"))  # fmt: skip
     options += [name for given, name in flags if given]
     for name, count in (("--dilate", dilate), (_NEIGHBOURS[erode_neighbours], erode)):
         if count:

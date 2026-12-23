@@ -122,8 +122,8 @@ identical). A crash still loses what the buffer held (`reproduce`). On a termina
   would only map the control points again over a person's edits, so it stays so (rule C).
 - `longmc` with several runs writes `<run>-to-base.lta` into the **time point's own** `mri/orig`, the same names for every base: two long runs of one time point from two bases at the same time can mix them up. Kept (rule C: FreeSurfer makes them
   anew at each run) and noted here; run them one after the other.
-- Programs of this stream without a port: `mri_concatenate_lta` (every base; a time point with several runs), `mri_diff` (bases of several time points, `-addtp`), `mri_map_cpdat` (control points), `mri_fuse_segmentations`
-  (`-long -calabel`): recon-all names them and stops unless they are on the `PATH`.
+- The programs of this stream that had no port when it was written, `mri_concatenate_lta` (every base; a time point with several runs), `mri_diff` (bases of several time points, `-addtp`), `mri_map_cpdat` (control points) and
+  `mri_fuse_segmentations` (`-long -calabel`), have one since relay 84 (`docs/findings/freesurfer-longitudinal.md`).
 - `-restart`'s `printenv` and `set` print the environment and larmorx's own table of the script's variables; not compared.
 
 ## sMRIPrep's calls one after the other (relay 83)

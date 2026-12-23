@@ -294,12 +294,22 @@ def main(argv: list[str] | None = None) -> int:
             args = [bytes.fromhex(h).decode() if h != "@" else "''" for h in given]
             print(f"--- case {k}: {program} {' '.join(args)[:300]}")
             for name, x in show:
-                parts = zip("status stdout stderr files".split(), c.split(" | "), x.split(" | "), strict=False)
+                parts = zip(
+                    ["status", "stdout", "stderr", "files"],
+                    c.split(" | "),
+                    x.split(" | "),
+                    strict=False,
+                )
                 for what, p, q in parts:
                     if p != q:
-                        n = next((i for i, (u, v) in enumerate(zip(p, q, strict=False)) if u != v), min(len(p), len(q)))
+                        n = next(
+                            (i for i, (u, v) in enumerate(zip(p, q, strict=False)) if u != v),
+                            min(len(p), len(q)),
+                        )
                         at = max(0, n - 60)
-                        print(f"  {what}: official ...{p[at : n + 160]!r}\n  {what}: {name} ...{q[at : n + 160]!r}")
+                        print(
+                            f"  {what}: official ...{p[at : n + 160]!r}\n  {what}: {name} ...{q[at : n + 160]!r}"
+                        )
     summary = {
         "seed": a.seed,
         "cases": len(cases),
@@ -312,7 +322,14 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(summary, indent=1))
     if a.json:
         a.json.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
-    return 1 if any(c["reproduce_differ"] or c["fix_differ"] or c["crash_only_here"] for c in counts.values()) else 0
+    return (
+        1
+        if any(
+            c["reproduce_differ"] or c["fix_differ"] or c["crash_only_here"]
+            for c in counts.values()
+        )
+        else 0
+    )
 
 
 if __name__ == "__main__":

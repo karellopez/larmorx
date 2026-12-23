@@ -7106,9 +7106,22 @@ def test_tkregister2_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
 
 #: the longitudinal stream's last programs that read whole volumes (track A's relay 84), on ds000005's own:
 #: each file's name in the call's folder and in the recorded subject's ``mri``, and the exit status
-_LONG_SUBJECT = ("brain", "wm", "brainmask", "brainmask.auto", "brain.finalsurfs", "aseg", "aseg.auto")
+_LONG_SUBJECT = (
+    "brain",
+    "wm",
+    "brainmask",
+    "brainmask.auto",
+    "brain.finalsurfs",
+    "aseg",
+    "aseg.auto",
+)
 LONGITUDINAL_CASES = [
-    ("diff-ssd", "mri_diff --pix-only --ssd norm.mgz nu.mgz", {"norm.mgz": "norm", "nu.mgz": "nu"}, 106),
+    (
+        "diff-ssd",
+        "mri_diff --pix-only --ssd norm.mgz nu.mgz",
+        {"norm.mgz": "norm", "nu.mgz": "nu"},
+        106,
+    ),
     (
         "diff-volume",
         "mri_diff norm.mgz nu.mgz --diff out.mgz",

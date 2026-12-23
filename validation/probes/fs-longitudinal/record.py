@@ -67,7 +67,14 @@ def main() -> int:
         t = totals[p]
         cells = [
             t.get(k, 0)
-            for k in ("cases", "reproduce_same", "skipped", "reproduce_differ", "fix_noted", "fix_differ")
+            for k in (
+                "cases",
+                "reproduce_same",
+                "skipped",
+                "reproduce_differ",
+                "fix_noted",
+                "fix_differ",
+            )
         ]
         return f"| `{p}` | " + " | ".join(f"{c:,}" for c in cells) + " |"
 

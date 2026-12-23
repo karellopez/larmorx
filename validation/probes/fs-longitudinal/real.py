@@ -77,27 +77,54 @@ def make_inputs(ws: Path, d: Path, env: dict[str, str]) -> None:
     ):  # fmt: skip
         shutil.copyfile(mri / name, d / to)
     # the same morph from another head: every node elsewhere
-    other = next((ws / "oracles/freesurfer-8.2.0/runs/ds002422-sub-02-classic/subjects").glob("sub*"))
+    other = next(
+        (ws / "oracles/freesurfer-8.2.0/runs/ds002422-sub-02-classic/subjects").glob("sub*")
+    )
     shutil.copyfile(other / "mri/transforms/talairach.m3z", d / "t2.m3z")
     sub = d / "edited/mri"
     sub.mkdir(parents=True)
-    for name in ("brain", "wm", "brainmask", "brainmask.auto", "brain.finalsurfs", "aseg", "aseg.auto"):
+    for name in (
+        "brain",
+        "wm",
+        "brainmask",
+        "brainmask.auto",
+        "brain.finalsurfs",
+        "aseg",
+        "aseg.auto",
+    ):
         shutil.copyfile(mri / f"{name}.mgz", sub / f"{name}.mgz")
     run = {"env": {**env, "SUBJECTS_DIR": str(d)}, "cwd": d, "check": True, "capture_output": True}
     # an edit by hand: the brain's mask and the labels of another state
     subprocess.run(["mri_binarize", "--i", "aseg.mgz", "--match", "17", "53", "--inv", "--mask",
                     "aseg.mgz", "--o", "edited/mri/aseg.mgz", "--binval", "3"], **run)  # fmt: skip
-    text = ["type      = 1", "nxforms   = 1", "mean      = 0.0000 0.0000 0.0000", "sigma     = 1.0000", "1 4 4"]
+    text = [
+        "type      = 1",
+        "nxforms   = 1",
+        "mean      = 0.0000 0.0000 0.0000",
+        "sigma     = 1.0000",
+        "1 4 4",
+    ]
     geometry = [
         "valid = 1", "filename = norm.mgz", "volume = 256 256 256", "voxelsize = 1 1 1", "xras   = -1 0 0",
         "yras   = 0 0 -1", "zras   = 0 1 0",
     ]  # fmt: skip
     info = subprocess.run(["mri_info", "--cras", "norm.mgz"], **run).stdout.decode().split()
     geometry.append("cras   = " + " ".join(info[-3:]))
-    lta = "\n".join([*text, ROWS.rstrip(), "src volume info", *geometry, "dst volume info", *geometry]) + "\n"
+    lta = (
+        "\n".join(
+            [*text, ROWS.rstrip(), "src volume info", *geometry, "dst volume info", *geometry]
+        )
+        + "\n"
+    )
     (d / "to.lta").write_text(lta, encoding="utf-8")
-    subprocess.run(["mri_concatenate_lta", "-invert1", "to.lta", "identity.nofile", "back.lta"], **run)
-    for name, to, how in (("aseg", "aseg2", "nearest"), ("nocc", "nocc2", "nearest"), ("norm", "moved", "trilin")):
+    subprocess.run(
+        ["mri_concatenate_lta", "-invert1", "to.lta", "identity.nofile", "back.lta"], **run
+    )
+    for name, to, how in (
+        ("aseg", "aseg2", "nearest"),
+        ("nocc", "nocc2", "nearest"),
+        ("norm", "moved", "trilin"),
+    ):
         subprocess.run(["mri_vol2vol", "--mov", f"{name}.mgz", "--targ", "norm.mgz", "--lta", "to.lta",
                         "--o", f"{to}.mgz", "--interp", how, "--keep-precision"], **run)  # fmt: skip
 
@@ -154,7 +181,19 @@ def main() -> int:
                 d = root / "run"
                 shutil.copytree(root / "in", d, copy_function=os.link)
                 mode = "fix" if side == "fix" else "reproduce"
-                cmd = words if side == "fs" else [port, "--n-threads", "1", "--upstream-defects", mode, "freesurfer", *words]
+                cmd = (
+                    words
+                    if side == "fs"
+                    else [
+                        port,
+                        "--n-threads",
+                        "1",
+                        "--upstream-defects",
+                        mode,
+                        "freesurfer",
+                        *words,
+                    ]
+                )
                 rc, out, err, seconds, peak = run(cmd, env, d)
                 if side != "fix":
                     times[side].append(seconds)
@@ -172,7 +211,13 @@ def main() -> int:
                 shutil.rmtree(d)
         verdicts = {}
         for side in ("port", "fix"):
-            diffs = [w for w, x, y in zip(("status", "stdout", "stderr", "files"), first["fs"], first[side], strict=True) if x != y]
+            diffs = [
+                w
+                for w, x, y in zip(
+                    ("status", "stdout", "stderr", "files"), first["fs"], first[side], strict=True
+                )
+                if x != y
+            ]
             for f in first["fs"][3]:
                 x, y = root / f"{name}-fs" / f, root / f"{name}-{side}" / f
                 if not y.exists():
@@ -186,7 +231,9 @@ def main() -> int:
             verdicts[side] = "SAME" if not diffs else f"DIFFERS ({', '.join(diffs)})"
             if diffs and side == "port":
                 bad += 1
-                (root / f"{name}.txt").write_text("\n=====\n".join(map(str, [*first["fs"], *first[side]])))
+                (root / f"{name}.txt").write_text(
+                    "\n=====\n".join(map(str, [*first["fs"], *first[side]]))
+                )
         med = {s: statistics.median(t) for s, t in times.items()}
         results[name] = {
             "call": " ".join(words), "status": first["fs"][0], "reproduce": verdicts["port"], "fix": verdicts["fix"],
@@ -200,7 +247,9 @@ def main() -> int:
             shutil.rmtree(root / f"{name}-{side}")
     shutil.rmtree(root / "in")
     if a.json:
-        a.json.write_text(json.dumps({"run": RUN, "rounds": a.rounds, "calls": results}, indent=1) + "\n")
+        a.json.write_text(
+            json.dumps({"run": RUN, "rounds": a.rounds, "calls": results}, indent=1) + "\n"
+        )
     print("REAL-PASS" if bad == 0 else f"REAL-FAIL {bad}")
     return 1 if bad else 0
 

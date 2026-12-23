@@ -200,6 +200,8 @@ def labels(a: Path, b: Path) -> dict:
             continue
         x = np.asanyarray(nib.load(fa).dataobj).astype(np.int64)
         y = np.asanyarray(nib.load(fb).dataobj).astype(np.int64)
+        if name == "wm.mgz":  # intensities where the white matter is (mri_fill takes 5 and more)
+            x, y = (x >= 5).astype(np.int64), (y >= 5).astype(np.int64)
         both = (x == y) & (x > 0)
         size = np.maximum(x.max(), y.max()) + 1
         nx, ny, nb = (np.bincount(v, minlength=size) for v in (x[x > 0], y[y > 0], x[both]))

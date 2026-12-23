@@ -4,6 +4,7 @@
 //! filters' threads (1 by default): the answers do not depend on it.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use larmorx_fs_core::filter::clusters::{Cluster, Threshold};
 use larmorx_fs_core::filter::normalize::NormInfo;
@@ -16,15 +17,26 @@ use larmorx_fs_core::{Process, Stop};
 use super::args::Line;
 use super::{D, dst, getw, putres, putv};
 
-/// The threads the filters run on.
+/// The threads the filters run on: `LARMORX_FILTER_THREADS`, or what [`set_threads`] set.
+static THREADS: AtomicUsize = AtomicUsize::new(0);
+
 fn threads() -> usize {
     static N: OnceLock<usize> = OnceLock::new();
-    *N.get_or_init(|| {
-        std::env::var("LARMORX_FILTER_THREADS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1)
-    })
+    match THREADS.load(Ordering::Relaxed) {
+        0 => *N.get_or_init(|| {
+            std::env::var("LARMORX_FILTER_THREADS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1)
+        }),
+        n => n,
+    }
+}
+
+/// Sets the filters' threads for the lines that follow.
+#[allow(dead_code)]
+pub fn set_threads(n: usize) {
+    THREADS.store(n, Ordering::Relaxed);
 }
 
 /// B: a W, or `b S W`, the W's buffer beginning with the bytes S.

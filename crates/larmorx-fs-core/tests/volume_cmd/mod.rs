@@ -15,7 +15,8 @@
 pub mod args;
 
 mod bspline;
-mod filter;
+#[allow(dead_code)]
+pub mod filter;
 mod lta54;
 mod part10;
 mod part10b;

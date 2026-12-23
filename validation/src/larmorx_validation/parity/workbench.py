@@ -88,7 +88,9 @@ def candidate() -> list[str] | None:
 def available() -> str:
     """Why the suite cannot run (empty: it can)."""
     if official() is None:
-        return "no Workbench 2.2.1 under oracles/ (scripts/build_workbench_oracle.sh --fetch-official)"
+        return (
+            "no Workbench 2.2.1 under oracles/ (scripts/build_workbench_oracle.sh --fetch-official)"
+        )
     return "" if candidate() else "no larmorx-gpl program (cargo build --release in crates-gpl)"
 
 
@@ -142,7 +144,11 @@ class Folder:
                 argv = [str(program), *words]
                 name = str(program)
                 random = any(w.startswith("drawn") for w in words)
-                policy = oracle_cache.Policy(threads=1, never="a line drawn with its own files" if random else "")
+                policy = oracle_cache.Policy(
+                    family="workbench",
+                    threads=1,
+                    never="a line drawn with its own files" if random else "",
+                )
                 p = oracle_cache.run(argv, env=env, cwd=at, outputs=[at], policy=policy, timeout=300, runner="workbench",
                                      inputs=sorted(q for q in at.rglob("*") if q.is_file() and os.access(q, os.R_OK)))  # fmt: skip
             else:
@@ -160,7 +166,9 @@ class Folder:
                       if q.is_file() and not (at / q.relative_to(self.given)).exists()}  # fmt: skip
         finally:
             shutil.rmtree(at)
-        out, err = (t.replace(name, "wb_command").replace(str(at), "<DIR>") for t in (p.stdout, p.stderr))
+        out, err = (
+            t.replace(name, "wb_command").replace(str(at), "<DIR>") for t in (p.stdout, p.stderr)
+        )
         lines = err.splitlines(True)
         notices = [s for s in lines if s.startswith("larmorx: ")]
         err = "".join(s for s in lines if not s.startswith("larmorx: "))
@@ -198,7 +206,7 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
     """What is wrong with larmorx's answers to a line (empty: nothing), and how they compare."""
     words = [f"-{command.name}", *shlex.split(line)] if not line.startswith("!") else shlex.split(line[1:])  # fmt: skip
     theirs, _ = at.run(words, "official")
-    same, said = at.run(words, "reproduce")
+    same, _ = at.run(words, "reproduce")
     default, named = at.run(words, "fix")
     code = theirs[0]
     if code < 0:
@@ -209,7 +217,10 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
             return "", f"Workbench crashes ({past})"
         ids_named = ids(named)
         if not ids_named or default[0] < 0 or same[0] < 0:
-            return f"Workbench crashes ({-code}); larmorx: {default[0]} {named} {default[2][-200:]!r}", ""
+            return (
+                f"Workbench crashes ({-code}); larmorx: {default[0]} {named} {default[2][-200:]!r}",
+                "",
+            )
         return "", f"Workbench crashes ({ids_named[0]})"
     if same != theirs:
         if line in command.unlike and same[0] > 0 and default == same:
@@ -311,4 +322,3 @@ def suite_of(name: str) -> Suite:
             f"**Compared:** {count} chosen lines and the drawn ones; each in both modes: exit status, both streams and every file, byte for byte.",
         ],
     )  # fmt: skip
-

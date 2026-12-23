@@ -27,6 +27,7 @@ voxels, 4 volumes in 4D):
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import dataclasses
 import functools
@@ -1121,6 +1122,7 @@ def image_math_operations() -> list[str]:
 REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
     "lx.workbench.metric_mask": "workbench wb_command -metric-mask",
     "lx.workbench.surface_apply_affine": "workbench wb_command -surface-apply-affine",
+    "lx.workbench.surface_sphere_project_unproject": "workbench wb_command -surface-sphere-project-unproject",
 }
 
 #: The replicas' golden cases: the AFNI replicas' (built into larmorx since 2026-10-29, cases
@@ -11410,3 +11412,34 @@ def _(ctx: Context) -> dict[str, Any]:
     moved = lx.freesurfer.mri_binarize(ctx.dir / "seg.mgh", replace={2: 3, 3: 41})
     memory = lx.freesurfer.mri_binarize((grid, affine), minimum=40, erode=1, erode_neighbours="face", bounding_box=1, n_threads=2)  # fmt: skip
     return {"labels": labels.data, "moved": moved.data, "memory": memory.data, "affine": memory.affine}  # fmt: skip
+
+
+@case("py.workbench.files", covers=("lx.workbench.Metric.load", "lx.workbench.Metric.save", "lx.workbench.Surface.load", "lx.workbench.Surface.save"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.workbench``'s GIFTI files written and read again, and a metric of another program: a big-endian
+    table stored column by column in base64, and whole numbers as text."""
+    rng = np.random.default_rng(12)
+    values = rng.integers(-900, 900, (20, 2)).astype(np.float32) / 8
+    metric = lx.workbench.Metric(values, ("one", "a <b> & c"), "CortexRight", {"by": "hand"})
+    metric.save(ctx.dir / "m.func.gii")
+    surface = lx.workbench.Surface(
+        values.reshape(-1)[:39].reshape(13, 3), rng.integers(0, 13, (7, 3)), "CortexLeft"
+    )
+    surface.save(ctx.dir / "s.surf.gii")
+    table = base64.b64encode(values.astype(">f4").tobytes(order="F")).decode()
+    head = '<DataArray Intent="NIFTI_INTENT_NONE" ArrayIndexingOrder="ColumnMajorOrder" ExternalFileName="" ExternalFileOffset=""'
+    given = {
+        "table.func.gii": f'{head} DataType="NIFTI_TYPE_FLOAT32" Dimensionality="2" Dim0="20" Dim1="2" Encoding="Base64Binary" Endian="BigEndian"><Data>{table}</Data></DataArray>',
+        "text.func.gii": f'{head} DataType="NIFTI_TYPE_INT32" Dimensionality="1" Dim0="3" Encoding="ASCII" Endian="LittleEndian"><Data>\n5 -6\n7 </Data></DataArray>',
+    }
+    out: dict[str, Any] = {}
+    for name, array in given.items():
+        (ctx.dir / name).write_text(
+            f'<GIFTI Version="1.0" NumberOfDataArrays="1">{array}</GIFTI>', encoding="utf-8"
+        )
+    for name in ("m.func.gii", *given):
+        m = lx.workbench.Metric.load(ctx.dir / name)
+        out[name] = m.data
+        out[f"{name}.words"] = f"{m.names} {m.structure} {dict(m.metadata)}".encode()
+    s = lx.workbench.Surface.load(ctx.dir / "s.surf.gii")
+    return out | {"points": s.coordinates, "triangles": s.triangles, "words": str(s.structure).encode()}  # fmt: skip

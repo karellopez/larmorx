@@ -77,7 +77,11 @@ def ball(n: int = 6) -> tuple[np.ndarray, np.ndarray]:
 
     for a, b, c in faces:
         A, B, C = corners[[a, b, c]]
-        at = {(i, j): vertex(A + (B - A) * i / n + (C - A) * j / n) for i in range(n + 1) for j in range(n + 1 - i)}
+        at = {
+            (i, j): vertex(A + (B - A) * i / n + (C - A) * j / n)
+            for i in range(n + 1)
+            for j in range(n + 1 - i)
+        }
         for i in range(n):
             for j in range(n - i):
                 triangles.append([at[i, j], at[i + 1, j], at[i, j + 1]])
@@ -91,7 +95,12 @@ def surface(points: np.ndarray, triangles: np.ndarray, *, entries: dict[str, str
     """A surface file; ``first`` and ``second``: options of its two arrays."""
     one = {"names": {"AnatomicalStructurePrimary": "CortexLeft", "GeometricType": "Pial"}, "extra": IDENTITY, **(first or {})}  # fmt: skip
     two = {"kind": "i4", **(second or {})}
-    return gifti(array(points, intent="POINTSET", **one), array(triangles, intent="TRIANGLE", **two), entries=entries, **more)
+    return gifti(
+        array(points, intent="POINTSET", **one),
+        array(triangles, intent="TRIANGLE", **two),
+        entries=entries,
+        **more,
+    )
 
 
 def nifti(shape: Sequence[int], *, sform=None, qform=None, sizes=(1.0, 1.0, 1.0), units: int = 2, version: int = 1, big: bool = False,

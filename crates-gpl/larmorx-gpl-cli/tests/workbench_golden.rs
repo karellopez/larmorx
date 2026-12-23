@@ -127,6 +127,29 @@ const CASES: &[Case] = &[
         mode: "fix",
         status: 0,
     },
+    // a sphere of one mesh moved as another one was; 1,152 triangles, so the octree splits
+    Case {
+        id: "sphere",
+        tool: "workbench wb_command -surface-sphere-project-unproject",
+        args: "mesh.surf.gii|before.surf.gii|after.surf.gii|out.surf.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // two vertices of a triangle at one place: corrected, and as Workbench
+    Case {
+        id: "sphere-joined",
+        tool: "workbench wb_command -surface-sphere-project-unproject",
+        args: "mesh.surf.gii|joined.surf.gii|after.surf.gii|out.surf.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "sphere-joined.reproduce",
+        tool: "workbench wb_command -surface-sphere-project-unproject",
+        args: "mesh.surf.gii|joined.surf.gii|after.surf.gii|out.surf.gii|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
     Case {
         id: "affine-help",
         tool: "workbench wb_command -surface-apply-affine",
@@ -268,6 +291,52 @@ fn nifti(version: u8) -> Vec<u8> {
     h
 }
 
+/// A surface file.
+fn surface(points: &[f32], triangles: &[i32]) -> String {
+    let faces: Vec<u8> = triangles.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let (n, t) = (points.len() / 3, triangles.len() / 3);
+    gifti(&[
+        array("POINTSET", "FLOAT32", &[n, 3], LITTLE, "", &floats(points)),
+        array("TRIANGLE", "INT32", &[t, 3], LITTLE, "", &faces),
+    ])
+}
+
+/// An octahedron with each edge in `n` parts: whole numbers whose sizes add up to `n`, and the
+/// triangles between them.
+fn octahedron(n: i32) -> (Vec<[i32; 3]>, Vec<i32>) {
+    let (mut points, mut triangles) = (Vec::new(), Vec::new());
+    let mut vertex = |p: [i32; 3]| {
+        let at = points.iter().position(|q| *q == p).unwrap_or_else(|| {
+            points.push(p);
+            points.len() - 1
+        });
+        at as i32
+    };
+    for octant in 0..8 {
+        let sign = [0, 1, 2].map(|k| if octant >> k & 1 == 0 { 1 } else { -1 });
+        let mut at = |i: i32, j: i32| vertex([sign[0] * i, sign[1] * j, sign[2] * (n - i - j)]);
+        for i in 0..n {
+            for j in 0..n - i {
+                triangles.extend([at(i, j), at(i + 1, j), at(i, j + 1)]);
+                if i + j < n - 1 {
+                    triangles.extend([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+                }
+            }
+        }
+    }
+    (points, triangles)
+}
+
+/// The points moved by up to `by` in steps of 1/64 and brought to a radius of 100.
+fn sphere(points: &[[i32; 3]], by: i64, r: &mut Random) -> Vec<f32> {
+    let moved = points.iter().flat_map(|p| {
+        let q = p.map(|x| x as f32 + if by == 0 { 0.0 } else { r.value(by) });
+        let length = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
+        q.map(|x| x / length * 100.0)
+    });
+    moved.collect()
+}
+
 fn write_inputs(dir: &Path) {
     let mut r = Random(20_261_223);
     let n = SIDE * SIDE;
@@ -348,22 +417,25 @@ fn write_inputs(dir: &Path) {
             triangles.extend([a, a + 1, a + s, a + 1, a + s + 1, a + s]);
         }
     }
-    let faces: Vec<u8> = triangles.iter().flat_map(|x| x.to_le_bytes()).collect();
+    put("in.surf.gii", surface(&points, &triangles).as_bytes());
+    let (mesh, faces) = octahedron(5);
     put(
-        "in.surf.gii",
-        gifti(&[
-            array("POINTSET", "FLOAT32", &[n, 3], LITTLE, "", &floats(&points)),
-            array(
-                "TRIANGLE",
-                "INT32",
-                &[triangles.len() / 3, 3],
-                LITTLE,
-                "",
-                &faces,
-            ),
-        ])
-        .as_bytes(),
+        "mesh.surf.gii",
+        surface(&sphere(&mesh, 0, &mut r), &faces).as_bytes(),
     );
+    let (mesh, faces) = octahedron(12);
+    let before = sphere(&mesh, 0, &mut r);
+    put("before.surf.gii", surface(&before, &faces).as_bytes());
+    put(
+        "after.surf.gii",
+        surface(&sphere(&mesh, 1, &mut r), &faces).as_bytes(),
+    );
+    let mut joined = before;
+    for t in faces.chunks(3).skip(40).step_by(90) {
+        let (from, to) = (3 * t[0] as usize, 3 * t[1] as usize);
+        joined.copy_within(from..from + 3, to);
+    }
+    put("joined.surf.gii", surface(&joined, &faces).as_bytes());
     put(
         "affine.txt",
         b"0.98 0.1 -0.05 3.5\n-0.09 1.02 0.03 -7\n0.04 -0.02 0.99 12.25\n0 0 0 1\n",

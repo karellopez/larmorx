@@ -13,7 +13,7 @@ from larmorx._replica import ImplementationName
 from larmorx.workbench._files import PathLike, Surface, SurfaceLike
 from larmorx.workbench._run import Call
 
-__all__ = ["surface_apply_affine"]
+__all__ = ["surface_apply_affine", "surface_sphere_project_unproject"]
 
 
 def surface_apply_affine(
@@ -46,6 +46,39 @@ def surface_apply_affine(
             source, target = flirt
             args += ["-flirt", call.path(source), call.path(target)]
         call.run("surface-apply-affine", args)
+        result = Surface.load(call.keep("out.surf.gii", out))
+    return replace(result, implementation=call.implementation, log=call.log)
+
+
+def surface_sphere_project_unproject(
+    sphere_in: SurfaceLike,
+    sphere_project_to: SurfaceLike,
+    sphere_unproject_from: SurfaceLike,
+    *,
+    out: PathLike | None = None,
+    provenance: bool = True,
+    n_threads: int = 0,
+    implementation: ImplementationName = "auto",
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> Surface:
+    """``wb_command -surface-sphere-project-unproject``: a sphere moved as a registration moves
+    another one.
+
+    The registration is a pair of spheres of one mesh: ``sphere_project_to`` before it, aligned with
+    ``sphere_in``, and ``sphere_unproject_from`` after it. Each vertex of ``sphere_in`` goes where
+    the triangle of ``sphere_project_to`` nearest to it went. All three are files or
+    :class:`Surface` objects, spheres around the origin of any radius; the result is
+    ``sphere_in``'s mesh at a radius of 100 mm, with ``sphere_unproject_from``'s structure. The
+    other options as in :func:`larmorx.workbench.metric_mask`."""
+    call = Call(implementation, upstream_defects, n_threads, provenance)
+    with call.folder():
+        args = [
+            call.surface(sphere_in, "in.surf.gii"),
+            call.surface(sphere_project_to, "to.surf.gii"),
+            call.surface(sphere_unproject_from, "from.surf.gii"),
+            "out.surf.gii",
+        ]
+        call.run("surface-sphere-project-unproject", args)
         result = Surface.load(call.keep("out.surf.gii", out))
     return replace(result, implementation=call.implementation, log=call.log)
 

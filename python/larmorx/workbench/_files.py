@@ -180,9 +180,7 @@ def _array(element: ElementTree.Element, path: PathLike) -> _Array:
             zlib.decompress(data) if a["Encoding"] == "GZipBase64Binary" else data, stored
         )
     order = "F" if a["ArrayIndexingOrder"] == "ColumnMajorOrder" else "C"
-    return _Array(
-        a["Intent"], values.astype(dtype).reshape(dims, order=order), _metadata(element)
-    )
+    return _Array(a["Intent"], values.astype(dtype).reshape(dims, order=order), _metadata(element))
 
 
 def _write(path: PathLike, arrays: Sequence[_Array], metadata: Mapping[str, str]) -> None:

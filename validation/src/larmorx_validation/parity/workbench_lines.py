@@ -185,7 +185,7 @@ MASK: dict[str, tuple[str, list[str]]] = {
         f"nosuch.func.gii roi.shape.gii {OUT}", f"dir/nosuch.func.gii roi.shape.gii {OUT}", f"dir roi.shape.gii {OUT}", f"closed.func.gii roi.shape.gii {OUT}", f"{IN} nosuch.gii {OUT}", f"{IN} roi.shape.gii readonly.func.gii", f"{IN} roi.shape.gii dir", f"{IN} roi.shape.gii nosuch/{OUT}", f"/nosuch roi.shape.gii {OUT}",
         f"{IN} roi.shape.gii out.gii", f"{IN} roi.shape.gii out.label.gii", f"{IN} roi.shape.gii out", f"nosuch.func.gii {IN} {IN} extra"]),
     "names": ("file names with blanks, quotes, accents and dashes", [
-        f"'a b.func.gii' roi.shape.gii 'o ut.func.gii'", f"\"it's.func.gii\" roi.shape.gii \"o't.func.gii\"", f"caf\u00e9.func.gii roi.shape.gii {OUT}", f"{IN} roi.shape.gii sorti\u00e9.func.gii", f"{IN} roi.shape.gii out.func.gii\u00e9", f"{IN} roi.shape.gii caf\u00e9.func.gii",
+        "'a b.func.gii' roi.shape.gii 'o ut.func.gii'", "\"it's.func.gii\" roi.shape.gii \"o't.func.gii\"", f"caf\u00e9.func.gii roi.shape.gii {OUT}", f"{IN} roi.shape.gii sorti\u00e9.func.gii", f"{IN} roi.shape.gii out.func.gii\u00e9", f"{IN} roi.shape.gii caf\u00e9.func.gii",
         f"'cafe\u0301 2.func.gii' roi.shape.gii {OUT}", f"dash\u2013ed.func.gii roi.shape.gii {OUT}", f"{IN} roi.shape.gii o\u2013ut.func.gii", f"{IN} roi.shape.gii {OUT} \u2013column 1", f"{IN} roi.shape.gii {OUT} -column \u2013x", f"{IN} roi.shape.gii 'o$u(t).func.gii'"]),
     "metrics": ("metric files of every encoding, type and shape", [f"m/{k}.func.gii {'roi.shape.gii' if k not in ('row', 'zero-arrays', 'zero-rows', 'zero-rows-2') else f'm/{k}.func.gii'} {OUT}" for k in METRICS]),
     "masks": ("the same as masks", [f"{IN} m/{k}.func.gii {OUT}" for k in ("ascii", "big", "int", "table", "labels", "special", "square", "external", "entities", "row")]),
@@ -197,7 +197,7 @@ MASK: dict[str, tuple[str, list[str]]] = {
         "!-completion -noextglob -metric-mask", "!-completion -logging", "!-completion -metric-mask a -simd", "!-completion -nifti-output-range 1", "!-completion -cifti-output-datatype", "!-completion -nosuch", "!-completion -surface-apply-affine a b c -flirt", "!-completion -surface-apply-affine a b -flirt x y", "!-completion -noextglob -surface-apply-affine a"]),
     "global": ("wb_command's own options", [
         f"-disable-provenance {IN} roi.shape.gii {OUT}", f"{IN} roi.shape.gii {OUT} -disable-provenance", f"!-disable-provenance -metric-mask {IN} roi.shape.gii {OUT}", f"m/parent.func.gii m/structure-other.func.gii {OUT}", f"m/parent.func.gii m/structure-other.func.gii {OUT} -disable-provenance",
-        *[f"{IN} roi.shape.gii out.gii -logging {x}" for x in ("OFF", "SEVERE", "WARNING", "INFO", "ALLES", "")], f"{IN} roi.shape.gii out.gii -logging OFF -logging INFO", f"p/mapped.func.gii roi.shape.gii out.gii -logging SEVERE", f"{IN} roi.shape.gii {OUT} -logging",
+        *[f"{IN} roi.shape.gii out.gii -logging {x}" for x in ("OFF", "SEVERE", "WARNING", "INFO", "ALLES", "")], f"{IN} roi.shape.gii out.gii -logging OFF -logging INFO", "p/mapped.func.gii roi.shape.gii out.gii -logging SEVERE", f"{IN} roi.shape.gii {OUT} -logging",
         f"{IN} roi.shape.gii {OUT} -simd NAIVE", f"{IN} roi.shape.gii {OUT} -simd BEST", f"{IN} roi.shape.gii {OUT} -nifti-output-datatype INT8", f"{IN} roi.shape.gii {OUT} -nifti-output-datatype int8", f"{IN} roi.shape.gii {OUT} -nifti-output-range 0 1", f"{IN} roi.shape.gii {OUT} -nifti-output-range 0", f"{IN} roi.shape.gii {OUT} -nifti-output-range 0 x",
         f"{IN} roi.shape.gii {OUT} -cifti-output-datatype FLOAT", f"{IN} roi.shape.gii {OUT} -cifti-output-range a 1", f"{IN} roi.shape.gii {OUT} -cifti-read-memory", f"{IN} roi.shape.gii {OUT} \u2013disable-provenance"]),
 }  # fmt: skip
@@ -206,17 +206,31 @@ MASK: dict[str, tuple[str, list[str]]] = {
 def draw_mask(rng: np.random.Generator, where: Path) -> str:
     """A mask command with a file changed at random, or with two files made at random."""
     if rng.random() < 0.7:
-        name = str(rng.choice(["plain", "entities", "comments", "labels", "ascii", "names", "table", "matrix"]))
-        write(where, {"drawn.func.gii": mutated(rng, METRICS[name].encode()), "roi.gii": METRICS["plain"]})  # type: ignore[union-attr]
+        name = str(
+            rng.choice(
+                ["plain", "entities", "comments", "labels", "ascii", "names", "table", "matrix"]
+            )
+        )
+        write(
+            where,
+            {"drawn.func.gii": mutated(rng, METRICS[name].encode()), "roi.gii": METRICS["plain"]},
+        )  # type: ignore[union-attr]
         return "drawn.func.gii roi.gii out.func.gii"
     n, columns = int(rng.integers(1, 400)), int(rng.integers(1, 5))
     values = rng.normal(size=(columns, n)) * 10.0 ** rng.integers(-30, 30, (columns, 1))
     values[rng.random((columns, n)) < 0.1] = rng.choice([0.0, -0.0, np.nan, np.inf, -np.inf])
     encodings = ["ASCII", "Base64Binary", "GZipBase64Binary"] if np.isfinite(values).all() else ["Base64Binary", "GZipBase64Binary"]  # fmt: skip
-    arrays = [array(v, encoding=str(rng.choice(encodings)), big=False, names={"Name": f"c{k % 3}"}) for k, v in enumerate(values)]
-    name = "drawn-base64.func.gii" if any('="Base64Binary' in a for a in arrays) else "drawn.func.gii"
+    arrays = [
+        array(v, encoding=str(rng.choice(encodings)), big=False, names={"Name": f"c{k % 3}"})
+        for k, v in enumerate(values)
+    ]
+    name = (
+        "drawn-base64.func.gii" if any('="Base64Binary' in a for a in arrays) else "drawn.func.gii"
+    )
     write(where, {name: gifti(*arrays, entries=LEFT), "roi.gii": gifti(array(rng.integers(-1, 2, n), kind=str(rng.choice(["f4", "i4", "f4"]))))})  # fmt: skip
-    column = rng.choice(["", f"-column {rng.integers(0, columns + 2)}", f"-column c{rng.integers(0, 3)}"])
+    column = rng.choice(
+        ["", f"-column {rng.integers(0, columns + 2)}", f"-column c{rng.integers(0, 3)}"]
+    )
     return f"{name} roi.gii out.func.gii {column}"
 
 
@@ -263,18 +277,21 @@ VOLUMES: dict[str, bytes] = {
 def surface_files(where: Path) -> None:
     """The surfaces, affines and volumes of ``-surface-apply-affine``."""
     write(where, {f"s/{k}.surf.gii": c for k, c in SURFACES.items()})
-    write(where, {f"a/{k}.txt": c for k, c in AFFINES.items()} | {f"v/{k}": c for k, c in VOLUMES.items()})
+    write(
+        where,
+        {f"a/{k}.txt": c for k, c in AFFINES.items()} | {f"v/{k}": c for k, c in VOLUMES.items()},
+    )
     write(where, {"dir/x": "", "readonly.surf.gii": "kept", "a/world 2.txt": AFFINES["world"], "v/dir.nii/x": "", "a/closed.txt": AFFINES["world"], "a/\u00e9.txt": AFFINES["world"]})  # fmt: skip
 
 
-S, W, O = "s/plain.surf.gii", "a/world.txt", "out.surf.gii"
+S, W, SURF = "s/plain.surf.gii", "a/world.txt", "out.surf.gii"
 AFFINE: dict[str, tuple[str, list[str]]] = {
-    "calls": ("fMRIPrep's calls", [f"{S} {W} {O}", f"{S} {W} {S}", f"{S} a/identity.txt {O}", f"{S} {W} out.gii", f"{S} {W} dir/{O}", f"<DIR>/{S} <DIR>/{W} <DIR>/{O}", f"{S} 'a/world 2.txt' {O}", f"{S} a/\u00e9.txt {O}"]),
-    "surfaces": ("surface files of every kind", [f"s/{k}.surf.gii {W} {O}" for k in SURFACES]),
-    "affines": ("affine files of every kind", [f"{S} a/{k}.txt {O}" for k in AFFINES]),
-    "arguments": ("wrong arguments and files", ["", S, f"{S} {W}", f"{S} {W} {O} more", f"{S} {W} {O} -flirt", f"{S} {W} {O} -flirt v/ras.nii", f"{S} {W} {O} -flirt v/ras.nii v/las.nii.gz x", f"{S} {W} {O} -x", f"-x {S} {W} {O}", f"{S} -x {O}", f"{S} {W} -x", f"nosuch.gii {W} {O}", f"{S} nosuch.txt {O}", f"{S} dir {O}", f"{S} a/closed.txt {O}", f"{S} '' {O}", f"{S} {W} readonly.surf.gii", f"{S} {W} dir", f"nosuch.gii nosuch.txt {O}"]),
-    "flirt": ("FLIRT's matrices", [f"{S} {W} {O} -flirt v/{a} v/{b}" for a, b in (("ras.nii", "las.nii.gz"), ("las.nii.gz", "ras.nii"), ("las.nii.gz", "plumb.nii.gz"), ("ras.nii.gz", "ras.nii.gz"), ("qform.nii.gz", "nifti2.nii.gz"))] + [f"-flirt v/las.nii.gz v/ras.nii {S} a/fourth.txt {O}", f"{S} a/singular.txt {O} -flirt v/ras.nii v/ras.nii"]),
-    "volumes": ("volumes of every kind", [f"{S} a/identity.txt {O} -flirt v/{k} v/plumb.nii.gz" for k in VOLUMES] + [f"{S} a/identity.txt {O} -flirt v/plumb.nii.gz v/{k}" for k in ("none.nii.gz", "words.nii", "metres.nii.gz", "flat.nii.gz")] + [f"{S} a/identity.txt {O} -flirt v/nosuch.nii v/ras.nii", f"{S} a/identity.txt {O} -flirt v/nosuch.nii.gz v/ras.nii", f"{S} a/identity.txt {O} -flirt v/dir.nii v/ras.nii", f"{S} nosuch.txt {O} -flirt v/nosuch.nii v/ras.nii"]),
+    "calls": ("fMRIPrep's calls", [f"{S} {W} {SURF}", f"{S} {W} {S}", f"{S} a/identity.txt {SURF}", f"{S} {W} out.gii", f"{S} {W} dir/{SURF}", f"<DIR>/{S} <DIR>/{W} <DIR>/{SURF}", f"{S} 'a/world 2.txt' {SURF}", f"{S} a/\u00e9.txt {SURF}"]),
+    "surfaces": ("surface files of every kind", [f"s/{k}.surf.gii {W} {SURF}" for k in SURFACES]),
+    "affines": ("affine files of every kind", [f"{S} a/{k}.txt {SURF}" for k in AFFINES]),
+    "arguments": ("wrong arguments and files", ["", S, f"{S} {W}", f"{S} {W} {SURF} more", f"{S} {W} {SURF} -flirt", f"{S} {W} {SURF} -flirt v/ras.nii", f"{S} {W} {SURF} -flirt v/ras.nii v/las.nii.gz x", f"{S} {W} {SURF} -x", f"-x {S} {W} {SURF}", f"{S} -x {SURF}", f"{S} {W} -x", f"nosuch.gii {W} {SURF}", f"{S} nosuch.txt {SURF}", f"{S} dir {SURF}", f"{S} a/closed.txt {SURF}", f"{S} '' {SURF}", f"{S} {W} readonly.surf.gii", f"{S} {W} dir", f"nosuch.gii nosuch.txt {SURF}"]),
+    "flirt": ("FLIRT's matrices", [f"{S} {W} {SURF} -flirt v/{a} v/{b}" for a, b in (("ras.nii", "las.nii.gz"), ("las.nii.gz", "ras.nii"), ("las.nii.gz", "plumb.nii.gz"), ("ras.nii.gz", "ras.nii.gz"), ("qform.nii.gz", "nifti2.nii.gz"))] + [f"-flirt v/las.nii.gz v/ras.nii {S} a/fourth.txt {SURF}", f"{S} a/singular.txt {SURF} -flirt v/ras.nii v/ras.nii"]),
+    "volumes": ("volumes of every kind", [f"{S} a/identity.txt {SURF} -flirt v/{k} v/plumb.nii.gz" for k in VOLUMES] + [f"{S} a/identity.txt {SURF} -flirt v/plumb.nii.gz v/{k}" for k in ("none.nii.gz", "words.nii", "metres.nii.gz", "flat.nii.gz")] + [f"{S} a/identity.txt {SURF} -flirt v/nosuch.nii v/ras.nii", f"{S} a/identity.txt {SURF} -flirt v/nosuch.nii.gz v/ras.nii", f"{S} a/identity.txt {SURF} -flirt v/dir.nii v/ras.nii", f"{S} nosuch.txt {SURF} -flirt v/nosuch.nii v/ras.nii"]),
 }  # fmt: skip
 
 
@@ -323,7 +340,7 @@ def _spheres() -> dict[str, str]:
     out = {
         "in": meshed(shaped(other), other_triangles), "to": meshed(shaped(points), triangles), "from": meshed(moved, triangles, AnatomicalStructurePrimary="CortexRight", x="y"), "small": meshed(shaped(points, 1.0), triangles), "tiny": meshed(shaped(points, 1e-18), triangles), "tinier": meshed(shaped(points, 1e-22), triangles), "huge": meshed(shaped(points, 1e18), triangles), "huger": meshed(shaped(points, 1e20), triangles), "zero": meshed(points * 0, triangles),
         "fine": meshed(shaped(fine), fine_triangles), "fine-from": meshed(shaped(fine + rng.normal(size=fine.shape) * 0.02), fine_triangles), "turned": meshed(shaped(points), triangles[:, ::-1]), "shuffled": meshed(moved, shuffled), "fewer": meshed(moved, triangles[1:]), "rewired": meshed(moved, np.vstack([triangles[1:], [[0, 5, 9]]])), "loose": meshed(np.vstack([shaped(points), [[0, 100, 0]]]), triangles), "loose-out": meshed(np.vstack([shaped(points), [[0, 101, 0]]]), triangles),
-        "half": meshed(shaped(points)[:, :] * [1, 1, 1], triangles[: len(triangles) // 2]), "one": meshed(shaped(points), triangles[:1]), "nan": meshed(np.where(np.arange(points.size).reshape(points.shape) == 13, np.nan, shaped(points)), triangles), "nan-first": meshed(np.where(np.arange(points.size).reshape(points.shape) == 0, np.nan, shaped(points)), triangles), "inf": meshed(np.where(np.arange(points.size).reshape(points.shape) == 13, np.inf, shaped(points)), triangles), "off": meshed(shaped(points) + [0.5, 0, 0], triangles), "nearly": meshed(shaped(points) * np.where(np.arange(len(points)) % 3, 1, 1.00099)[:, None], triangles), "beyond": meshed(shaped(points) * np.where(np.arange(len(points)) % 3, 1, 1.0011)[:, None], triangles),
+        "half": meshed(shaped(points)[:, :] * [1, 1, 1], triangles[: len(triangles) // 2]), "one": meshed(shaped(points), triangles[:1]), "nan": meshed(np.where(np.arange(points.size).reshape(points.shape) == 13, np.nan, shaped(points)), triangles), "nan-first": meshed(np.where(np.arange(points.size).reshape(points.shape) == 0, np.nan, shaped(points)), triangles), "inf": meshed(np.where(np.arange(points.size).reshape(points.shape) == 13, np.inf, shaped(points)), triangles), "off": meshed(shaped(points) + np.array([0.5, 0, 0]), triangles), "nearly": meshed(shaped(points) * np.where(np.arange(len(points)) % 3, 1, 1.00099)[:, None], triangles), "beyond": meshed(shaped(points) * np.where(np.arange(len(points)) % 3, 1, 1.0011)[:, None], triangles),
         "bare": gifti(array(moved, intent="POINTSET"), array(triangles, intent="TRIANGLE", kind="i4")), "nowhere": meshed(moved, triangles, AnatomicalStructurePrimary="Nowhere"), "egg": SURFACES["plain"], "metric": METRICS["plain"],
     }  # fmt: skip
     return out | {k: meshed(p, triangles) for k, p in joined.items()}
@@ -334,10 +351,14 @@ SPHERES = _spheres()
 
 def sphere_files(where: Path) -> None:
     """The spheres."""
-    write(where, {f"{k}.surf.gii": c for k, c in SPHERES.items()} | {"dir/x": "", "readonly.surf.gii": "kept"})
+    write(
+        where,
+        {f"{k}.surf.gii": c for k, c in SPHERES.items()}
+        | {"dir/x": "", "readonly.surf.gii": "kept"},
+    )
 
 
-def _sphere(a: str = "in", b: str = "to", c: str = "from", out: str = O) -> str:
+def _sphere(a: str = "in", b: str = "to", c: str = "from", out: str = SURF) -> str:
     return f"{a}.surf.gii {b}.surf.gii {c}.surf.gii {out}"
 
 
@@ -358,14 +379,20 @@ def draw_spheres(rng: np.random.Generator, where: Path) -> str:
     brought together."""
     points, triangles = ball(int(rng.integers(1, 16)))
     triangles = np.array([np.roll(t, k) for t, k in zip(triangles, rng.integers(0, 3, len(triangles)), strict=True)])[rng.permutation(len(triangles))]  # fmt: skip
-    other, other_triangles = ball(int(rng.integers(1, 10))) if rng.random() < 0.8 else (points, triangles)
+    other, other_triangles = (
+        ball(int(rng.integers(1, 10))) if rng.random() < 0.8 else (points, triangles)
+    )
 
     def shaped(p: np.ndarray, much: float) -> np.ndarray:
         p = p + rng.normal(size=p.shape) * much
         return p / np.sqrt((p**2).sum(1, keepdims=True)) * float(rng.choice([100.0, 1.0, 37.5]))
 
     much = float(rng.choice([0, 0, 1e-6, 0.01, 0.1, 1.0]))
-    three = [shaped(other, much), shaped(points, much), shaped(points, float(rng.choice([0, 0.02, 0.3])))]
+    three = [
+        shaped(other, much),
+        shaped(points, much),
+        shaped(points, float(rng.choice([0, 0.02, 0.3]))),
+    ]
     if rng.random() < 0.3:
         for t in triangles[rng.integers(0, len(triangles), int(rng.integers(1, 4)))]:
             three[1][t[rng.integers(0, 3)]] = three[1][t[rng.integers(0, 3)]]
@@ -376,7 +403,16 @@ def draw_spheres(rng: np.random.Generator, where: Path) -> str:
 
 
 #: Lines whose official run writes past the end of an array in base64.
-_PAST_THE_END = {f"{a} {b} {OUT}": "WB-09" for a, b in (("m/big.func.gii", "roi.shape.gii"), ("m/base64.func.gii", "roi.shape.gii"), ("m/blank-end.func.gii", "roi.shape.gii"), (IN, "m/big.func.gii"), ("bad/base64-more.func.gii", "roi.shape.gii"))}
+_PAST_THE_END = {
+    f"{a} {b} {OUT}": "WB-09"
+    for a, b in (
+        ("m/big.func.gii", "roi.shape.gii"),
+        ("m/base64.func.gii", "roi.shape.gii"),
+        ("m/blank-end.func.gii", "roi.shape.gii"),
+        (IN, "m/big.func.gii"),
+        ("bad/base64-more.func.gii", "roi.shape.gii"),
+    )
+}
 COMMANDS = (
     Command("metric-mask", metric_files, MASK, draw_mask, {"smoke": (20, 11), "standard": (400, 12), "full": (4000, 13)}, _PAST_THE_END,
             {f"bad/koi8.func.gii roi.shape.gii {OUT}": "an encoding larmorx does not read"}, ("@.maps.shape.gii @.roi.shape.gii out.shape.gii", "@.maps.shape.gii @.roi.shape.gii out.shape.gii -column sulc")),

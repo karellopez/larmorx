@@ -28,7 +28,9 @@ def subject(head: str) -> Path | None:
     """The recorded subject's folder."""
     ws = workspace()
     runs = ws / "oracles/freesurfer-8.2.0/runs" / HEADS[head] / "subjects" if ws else None
-    found = sorted(p for p in runs.glob("sub-*") if (p / "surf/lh.sphere.reg").exists()) if runs else []
+    found = (
+        sorted(p for p in runs.glob("sub-*") if (p / "surf/lh.sphere.reg").exists()) if runs else []
+    )
     return found[0] if found else None
 
 
@@ -65,10 +67,16 @@ def make(head: str) -> Path:
             arrays = [GiftiDataArray(points.astype("f4"), intent="NIFTI_INTENT_POINTSET", meta=GiftiMetaData({**structure, "GeometricType": kind})),
                       GiftiDataArray(triangles.astype("i4"), intent="NIFTI_INTENT_TRIANGLE")]  # fmt: skip
             nb.save(GiftiImage(darrays=arrays), new / f"{side}.{name}.surf.gii")
-        maps = {k: nb.freesurfer.read_morph_data(source / f"surf/{hemi}.{k}") for k in ("thickness", "sulc")}
+        maps = {
+            k: nb.freesurfer.read_morph_data(source / f"surf/{hemi}.{k}")
+            for k in ("thickness", "sulc")
+        }
         for name, columns in (("maps", maps), ("roi", {"cortex": maps["thickness"] > 0})):
             arrays = [GiftiDataArray(np.asarray(v, "f4"), intent="NIFTI_INTENT_SHAPE", meta=GiftiMetaData({"Name": k})) for k, v in columns.items()]  # fmt: skip
-            nb.save(GiftiImage(darrays=arrays, meta=GiftiMetaData(structure)), new / f"{side}.{name}.shape.gii")
+            nb.save(
+                GiftiImage(darrays=arrays, meta=GiftiMetaData(structure)),
+                new / f"{side}.{name}.shape.gii",
+            )
     (new / "affine.txt").write_text(AFFINE)
     if at.exists():
         shutil.rmtree(new)

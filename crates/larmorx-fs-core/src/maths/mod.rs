@@ -34,6 +34,9 @@ use larmorx_core::drand48::Drand48;
 
 use crate::process::Process;
 
+/// The folder of ITK in FreeSurfer's official build: VNL's messages name their source file below it.
+pub(crate) const ITK_ROOT: &str = "/home/rd521/4.13.2_ubuntu20/itk/4.13.2/src/ITK/";
+
 /// Where a function's output goes: FreeSurfer's optional output pointer.
 pub enum Output<'a, T> {
     /// None given: the function makes a new object.
@@ -107,7 +110,9 @@ impl Process {
     }
 
     /// A double function of the C library (§1, §7): larmorx's correctly rounded one by default,
-    /// glibc 2.35's with `reproduce`; GLIBC-07 noted where the two differ.
+    /// glibc 2.35's with `reproduce`; GLIBC-07 noted where the two differ. A result that is no number
+    /// is glibc's in both modes: its sign is the processor's rule for a NaN made from numbers (the
+    /// sine of an infinity), which every platform then gives.
     pub(crate) fn libm(
         &mut self,
         name: &str,
@@ -120,7 +125,8 @@ impl Process {
             return if self.mode().reproduce() {
                 glibc(x)
             } else {
-                cr(x)
+                let a = cr(x);
+                if a.is_nan() { glibc(x) } else { a }
             };
         }
         let (a, b) = (cr(x), glibc(x));
@@ -187,14 +193,22 @@ impl Process {
         if differ {
             self.note_glibc07(name);
         }
-        if self.mode().reproduce() { b } else { a }
+        if self.mode().reproduce() || a.is_nan() {
+            b
+        } else {
+            a
+        }
     }
 
     fn libm_pick(&mut self, name: &str, differ: bool, cr: f64, glibc: f64) -> f64 {
         if differ {
             self.note_glibc07(name);
         }
-        if self.mode().reproduce() { glibc } else { cr }
+        if self.mode().reproduce() || cr.is_nan() {
+            glibc
+        } else {
+            cr
+        }
     }
 
     pub(crate) fn note_glibc07(&mut self, name: &str) {

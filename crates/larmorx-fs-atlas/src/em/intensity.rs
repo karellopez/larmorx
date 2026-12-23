@@ -188,6 +188,19 @@ pub fn scale(
     let mut peak = value_at(p, &s, peak, "WARNING2");
     marks.mark("  peak");
     // 5. the fit's check
+    let mut widest = 10.0;
+    if let Some(v) = p
+        .env
+        .get("FS_HISTO_STD_THRESH")
+        .map(larmorx_fs_core::clib::atof)
+    {
+        let given = f("%2.1f", v);
+        line(
+            p,
+            &format!("FS_HISTO_STD_THRESH found in the environment resetting from 10 to {given}"),
+        );
+        widest = v;
+    }
     let fit = p.histo_robust_gaussian_fit(&mut s, 0.3)?;
     let (m, d) = (fit.offset.unwrap_or(0.0), fit.sigma.unwrap_or(0.0));
     line(
@@ -198,10 +211,6 @@ pub fn scale(
             f("%2.1f", d)
         ),
     );
-    let mut widest = p
-        .env
-        .get("FS_HISTO_STD_THRESH")
-        .map_or(10.0, larmorx_fs_core::clib::atof);
     let g = &input.geom;
     if g.xsize < 0.9 && g.ysize < 0.9 && g.zsize < 0.9 {
         widest *= 2.0;

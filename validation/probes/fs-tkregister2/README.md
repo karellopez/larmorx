@@ -11,8 +11,10 @@ The port is `crates-nc/larmorx-nc-tkregister2`, a program of its own under CorTe
 | `verify_fix.py` | the default's corrected registrations (FS-1773 to FS-1776) against ones composed here in double precision from the volumes' geometry, from `check.py --dump`'s file |
 | `record.py` | the validation record `docs/validation/freesurfer-tkregister2.{json,md}` from the three |
 
+The oracle cache's key holds `LD_LIBRARY_PATH`, so it is set first:
+
 ```bash
-export LD_LIBRARY_PATH=:/usr/local/cuda-5.0/lib64   # the oracle cache's key
+export LD_LIBRARY_PATH=:/usr/local/cuda-5.0/lib64
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-tkregister2/check.py --jobs 4 --dump out.jsonl
 python -P validation/probes/fs-tkregister2/verify_fix.py out.jsonl
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-tkregister2/real.py --json real.json --time 7

@@ -56,8 +56,10 @@ its port is a program apart, with its own licence and notices:
 
 ```bash
 larmorx-nc-tkregister2 freesurfer tkregister2_cmdl --s bert --mov f.nii.gz --regheader --reg register.dat
-larmorx-nc-tkregister2 --license    # the agreement
+larmorx-nc-tkregister2 --license
 ```
+
+The second command prints the agreement.
 
 This product includes FreeSurfer developed by CorTechs Labs, Inc. and The General Hospital Corporation.
 Its terms (`larmorx-nc-tkregister2/LICENSE`): use, reproduction, derivative works, display and distribution

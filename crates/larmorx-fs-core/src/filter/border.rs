@@ -315,7 +315,8 @@ impl<V: Whole> Window<'_, V> {
                 let c = self.classify(wsize, at, &mut s.differs, &mut s.wrapped);
                 let p = if c.pw > c.pg { c.pw } else { c.pg };
                 let mut label = c.label;
-                if p < 0.7 {
+                // against the double 0.7: the single-precision 0.7 lies below it, and is searched (observed)
+                if f64::from(p) < 0.7 {
                     s.multi += 1;
                     let (mut pw, mut pg) = (0f32, 0f32);
                     for size in [5, 9, 13, 17] {

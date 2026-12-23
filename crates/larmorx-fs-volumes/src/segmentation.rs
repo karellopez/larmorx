@@ -120,7 +120,7 @@ impl Found {
 /// C's `(int)` of a voxel's value: a number that no `int` holds is the nearest one (0 for a NaN), the
 /// least one with `reproduce` (FS-17).
 #[inline(always)]
-fn label_of(v: f32, reproduce: bool) -> (i32, bool) {
+pub fn label_of(v: f32, reproduce: bool) -> (i32, bool) {
     if v.abs() < 2_147_483_648.0 {
         return (v as i32, false);
     }

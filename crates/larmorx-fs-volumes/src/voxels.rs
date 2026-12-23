@@ -111,6 +111,19 @@ impl<'a> Reading<'a> {
         (values.kind == types::UCHAR).then(|| &values.bytes[self.start..][..self.count])
     }
 
+    /// Whether every value of the frame is as `is` asks.
+    pub fn all_of(&self, threads: usize, is: impl Fn(f32) -> bool + Sync) -> bool {
+        let pieces = self.count.div_ceil(PIECE);
+        crate::segmentation::parallel(threads, || {
+            (0..pieces).into_par_iter().all(|k| {
+                let mut values = [0f32; PIECE];
+                let values = &mut values[..PIECE.min(self.count - k * PIECE)];
+                self.read(k * PIECE, values);
+                values.iter().fold(true, |all, &v| all & is(v))
+            })
+        })
+    }
+
     pub fn at(&self, k: usize) -> f32 {
         let mut v = [0.0];
         self.read(k, &mut v);

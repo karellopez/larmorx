@@ -29,13 +29,15 @@ use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::volume::ltaread::FileSystem;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
+use rayon::prelude::*;
 
+use crate::bits::Bits;
 use crate::input::Reader;
-use crate::segmentation::Segmentation;
+use crate::segmentation::{Segmentation, label_of, parallel};
 use crate::surface::Surface;
 use crate::text::doubles;
 use crate::transform::apart;
-use crate::voxels::{PIECE, Reading, change, frame, like};
+use crate::voxels::{Reading, Values, change, encode, like, store};
 use options::{Options, Source};
 use partial::{Border, FindBorder, Volumes, Whole};
 use statistics::{OfFrame, Robust, Statistics};
@@ -354,14 +356,15 @@ fn segmentation(p: &mut Process, o: &Options, reader: &mut Reader) -> Result<Mri
         _ => return ones(p, o),
     };
     let mut seg = load(p, reader, &name)?;
+    let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
     let pairs = o.replace.get();
     if !pairs.is_empty() {
         p.put_out(format!("Replacing {}\n", pairs.len()).as_bytes());
-        seg = made(p.mri_replace_list(&mut seg, pairs, None, Dst::New)?)?;
+        seg = replaced(p, &seg, pairs, threads)?;
     }
     if o.erode != 0 {
         p.put_out(format!("Eroding seg {} times\n", o.erode).as_bytes());
-        seg = made(p.mri_erode_segmentation(&mut seg, Dst::New, o.erode, 0)?)?;
+        seg = eroded(p, seg, o.erode, threads)?;
     }
     if let Some([c, r, s]) = o.voxel {
         p.put_out(format!("Replacing seg with a single voxel at {c} {r} {s}\n").as_bytes());
@@ -380,12 +383,82 @@ fn segmentation(p: &mut Process, o: &Options, reader: &mut Reader) -> Result<Mri
     Ok(seg)
 }
 
-/// A volume that a function of the library made.
-fn made(out: VolOut) -> Result<Mri, Stop> {
-    match out {
-        VolOut::New(m) => Ok(m),
-        _ => Err(Stop::Exit(1)),
+/// `MRIreplaceList`: every label's first replacement, in a new volume of integers.
+fn replaced(p: &mut Process, seg: &Mri, pairs: &[(i32, i32)], threads: usize) -> Result<Mri, Stop> {
+    let mut to = std::collections::HashMap::new();
+    for &(from, label) in pairs {
+        to.entry(from).or_insert(label);
     }
+    let from = Reading::of(p, seg, 0)?;
+    let beyond = !from.all_of(threads, |v| v.abs() < 2_147_483_648.0);
+    if beyond {
+        // (FS-17, said)
+        crate::input::to_int(p, f64::INFINITY);
+    }
+    let reproduce = p.mode().reproduce();
+    let mut out = like(p, seg, types::INT, 1)?;
+    change(p, &mut out, 0, threads, |k, values| {
+        from.read(k, values);
+        let mut last = (f32::NAN, 0.0);
+        for v in values {
+            if *v != last.0 {
+                let label = label_of(*v, reproduce).0;
+                last = (*v, to.get(&label).copied().unwrap_or(label) as f32);
+            }
+            *v = last.1;
+        }
+    })?;
+    Ok(out)
+}
+
+/// `MRIerodeSegmentation` at a threshold of 0: a label stays where its six neighbours have it too, and
+/// goes at the volume's edge.
+fn eroded(p: &mut Process, mut seg: Mri, times: i32, threads: usize) -> Result<Mri, Stop> {
+    let whole = Reading::of(p, &seg, 0)?.all_of(threads, |v| v.abs() < 2_147_483_648.0);
+    if times < 1 || !whole {
+        return match p.mri_erode_segmentation(&mut seg, Dst::New, times, 0)? {
+            VolOut::New(m) => Ok(m),
+            _ => Err(Stop::Exit(1)),
+        };
+    }
+    let [w, h, d] = extent(&seg).map(|n| n as usize);
+    let colours = seg.ct.take();
+    for _ in 0..times {
+        let mut out = p.mri_alloc_sequence(w as i32, h as i32, d as i32, seg.kind, 1)?;
+        p.mri_copy_header(&seg, Some(&mut out))?;
+        let from = Reading::of(p, &seg, 0)?;
+        store(
+            p,
+            &mut out,
+            0,
+            (threads, w),
+            || vec![0f32; w],
+            |beside, k, row| {
+                let (y, z) = (k / w % h, k / w / h);
+                from.read(k, row);
+                row.iter_mut().for_each(|v| *v = v.trunc());
+                if y == 0 || z == 0 || y + 1 == h || z + 1 == d {
+                    row.fill(0.0);
+                    return;
+                }
+                let own = row.to_vec();
+                for near in [k - w, k + w, k - w * h, k + w * h] {
+                    from.read(near, beside);
+                    for (v, (near, own)) in row.iter_mut().zip(beside.iter().zip(&own)) {
+                        *v = if near.trunc() == *own { *v } else { 0.0 };
+                    }
+                }
+                for x in 0..w {
+                    if x == 0 || x + 1 == w || own[x - 1] != own[x] || own[x + 1] != own[x] {
+                        row[x] = 0.0;
+                    }
+                }
+            },
+        )?;
+        seg = out;
+    }
+    seg.ct = colours;
+    Ok(seg)
 }
 
 /// `--seg-from-input`: 1 everywhere on the input's grid.
@@ -553,19 +626,34 @@ fn onto_segmentation(p: &mut Process, o: &Options, m: &Mri, seg: &Mri) -> Result
     if seg.kind == types::FLOAT {
         return Ok(out);
     }
-    // FreeSurfer's volume has the segmentation's type
-    let mut typed = like(p, seg, seg.kind, m.nframes)?;
-    let mut same = true;
+    // (FreeSurfer's volume has the segmentation's type)
+    let (mut same, threads) = (true, thread_count(p.env.get("OMP_NUM_THREADS")));
     for f in 0..m.nframes {
         let from = Reading::of(p, &out, f)?;
-        change(p, &mut typed, f, 1, |k, to| from.read(k, to))?;
-        same &= frame(p, &typed, f, 1)? == frame(p, &out, f, 1)?;
+        same &= from.all_of(threads, |v| as_type(seg.kind, v) == v);
     }
     if same {
-        return Ok(typed);
+        return Ok(out);
     }
     p.note(&FS_1741, "the input's values kept as they are");
-    Ok(if p.mode().reproduce() { typed } else { out })
+    if p.mode().reproduce() {
+        for f in 0..m.nframes {
+            change(p, &mut out, f, threads, |_, values| {
+                values.iter_mut().for_each(|v| *v = as_type(seg.kind, *v));
+            })?;
+        }
+    }
+    Ok(out)
+}
+
+/// A value as a voxel of that type holds it.
+fn as_type(kind: i32, v: f32) -> f32 {
+    let held = encode(kind, v).map(|b| {
+        let mut held = [0.0];
+        Values::from_bytes(kind, &b).read(0, &mut held);
+        held[0]
+    });
+    held.unwrap_or(v)
 }
 
 /// §3.7: the segmentation 0 where the mask is.
@@ -577,7 +665,7 @@ fn mask(
     seg: &mut Mri,
     threads: usize,
 ) -> Result<(), Stop> {
-    let mut m = load(p, reader, name)?;
+    let m = load(p, reader, name)?;
     if o.mask_frame >= m.nframes {
         let line = format!(
             "ERROR: mask frame = {}, mask volume only has {} frames\n",
@@ -601,18 +689,34 @@ fn mask(
             Some(b'a') => v.abs(),
             _ => v,
         };
-        f32::from(u8::from((v > threshold) != o.mask_invert))
+        (v > threshold) != o.mask_invert
     };
+    // the voxels that are 0, and how many of every frame are not
+    let mut zero = Bits::none(extent(&m));
     let set = AtomicU64::new(0);
+    let row = (m.geom.width.max(1)) as usize;
+    let words = zero.words_of_row();
     for f in 0..m.nframes {
-        change(p, &mut m, f, threads, |_, values| {
-            let mut n = 0;
-            for v in values {
-                *v = one(*v);
-                n += u64::from(*v != 0.0);
-            }
-            set.fetch_add(n, Ordering::Relaxed);
-        })?;
+        let from = Reading::of(p, &m, f)?;
+        parallel(threads, || {
+            let rows = zero.words_mut().par_chunks_mut(words).enumerate();
+            rows.with_min_len(256).for_each_init(
+                || vec![0f32; row],
+                |values, (k, words)| {
+                    from.read(k * row, values);
+                    let mut n = 0;
+                    for (word, values) in words.iter_mut().zip(values.chunks(64)) {
+                        let bits = values.iter().enumerate();
+                        let bits = bits.fold(0u64, |w, (k, &v)| w | u64::from(!one(v)) << k);
+                        n += values.len() as u64 - u64::from(bits.count_ones());
+                        if f == o.mask_frame {
+                            *word = bits;
+                        }
+                    }
+                    set.fetch_add(n, Ordering::Relaxed);
+                },
+            );
+        });
     }
     let set = set.into_inner();
     if set == 0 {
@@ -625,17 +729,14 @@ fn mask(
     p.put_out(format!("There were {} voxels in the orginal mask\n", set as i32).as_bytes());
     if o.mask_erode > 0 {
         p.put_out(format!("Eroding {} voxels in 3d\n", o.mask_erode).as_bytes());
-        for _ in 0..o.mask_erode {
-            p.mri_erode(&mut m, Dst::Src)?;
-        }
+        // (a voxel stays where every voxel so near is in the mask)
+        zero = zero.near(o.mask_erode as usize);
     }
-    let of = Reading::of(p, &m, o.mask_frame)?;
     change(p, seg, 0, threads, |k, values| {
-        let mut on = [0f32; PIECE];
-        let on = &mut on[..values.len()];
-        of.read(k, on);
-        for (v, &on) in values.iter_mut().zip(&*on) {
-            *v = if on == 0.0 { 0.0 } else { *v };
+        for (k, v) in (k..).zip(values) {
+            if zero.words()[k / row * words + k % row / 64] >> (k % row % 64) & 1 != 0 {
+                *v = 0.0;
+            }
         }
     })
 }

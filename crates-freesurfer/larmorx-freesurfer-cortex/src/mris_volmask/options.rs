@@ -9,8 +9,6 @@
 //! unknown option <name>` with the help and ends with status 1; `--help` and `--usage` print the help,
 //! the rest is still read, then the program ends with status 0; no argument at all: the help, 0.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1699, FS_1902, FS_1903, FS_1904};
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::fsenv::fsenv_get_subjects_dir;

@@ -4,8 +4,6 @@
 //! `mri_vol2surf`'s command line (`parse_commandline`, `check_options`, `dump_options`, `print_usage`,
 //! `print_help`, `print_version`, `argnerr`).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::FS_1986;
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_nth_is_arg};

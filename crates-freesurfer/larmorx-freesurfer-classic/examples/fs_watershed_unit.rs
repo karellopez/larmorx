@@ -23,7 +23,6 @@ use larmorx_freesurfer_core::log;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_gca::transform::{Transform, Xform};
 use larmorx_freesurfer_mri::mri::Mri;
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 struct Fnv(u64);
 
@@ -355,7 +354,8 @@ fn main() {
         .ok()
         .and_then(|t| t.parse().ok())
         .unwrap_or(1);
-    let mut cout = Cout::new(&g);
+    // (the lines after a crash too)
+    let mut cout = Vec::new();
     let env = Environment::of_process();
     let mut err = std::io::stderr();
     let timed = std::env::var_os("WS_TIME").is_some();
@@ -389,7 +389,7 @@ fn main() {
         tick("end");
     }
     let mut so = std::io::stdout();
-    let _ = so.write_all(&cout.buf);
+    let _ = so.write_all(&cout);
     let _ = so.flush();
     g.notices.print(&mut std::io::stderr());
     eprintln!("fs_watershed_unit: status {status}");

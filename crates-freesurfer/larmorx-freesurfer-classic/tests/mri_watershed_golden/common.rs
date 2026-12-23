@@ -18,12 +18,12 @@ use std::path::Path;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_classic::mri_watershed::main::{Run, main as ws_main};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_alloc};
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 use sha2::{Digest, Sha256};
 
 /// The head's size (voxels of 1 mm).
@@ -473,15 +473,18 @@ pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects, threads: usize) -> 
     }
     let mut g = Globals::new(mode);
     g.threads = threads;
-    let mut cout = Cout::new(&g);
+    let mut said: Vec<u8> = Vec::new();
+    let streams = cstdout::streams(&g, &mut said);
     let home = dir.join("home");
     let env = Environment::from_pairs([("FREESURFER_HOME", home.to_str().expect("a name"))]);
     let mut err: Vec<u8> = Vec::new();
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &env,
             dir: Some(dir),
             hook: None,
@@ -494,13 +497,9 @@ pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects, threads: usize) -> 
             Err(f) => i32::from(f.status()),
         }
     };
-    let keep = if status == 139 && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
+    streams.finish(status == 139 && g.notices.reproduce());
     let text = mask(
-        &String::from_utf8_lossy(&cout.buf[..keep]),
+        &String::from_utf8_lossy(&said),
         &String::from_utf8_lossy(&err),
     );
     (

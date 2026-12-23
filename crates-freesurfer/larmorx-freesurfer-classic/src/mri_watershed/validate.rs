@@ -23,8 +23,6 @@
 //!   strip fails either way, and brings its brain no nearer (findings, section 5), so both modes
 //!   keep FreeSurfer's behaviour. The unit checks still run the other one ([`Run::corrected`]).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::FS_1664;
 use larmorx_core::math::Libm;

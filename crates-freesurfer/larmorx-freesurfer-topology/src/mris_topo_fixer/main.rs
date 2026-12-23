@@ -31,6 +31,7 @@ use std::io::Write;
 
 use larmorx_core::defects::{FS_1541, FS_1542, FS_1543, FS_1547, FS_1548};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal};
@@ -144,18 +145,20 @@ impl Default for Options {
 
 /// `mris_topo_fixer`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
-/// Standard output is written when the run ends; the official build's crashes and aborts
+/// Standard output is passed on as the C library would write it; the official build's crashes and aborts
 /// (`reproduce`) lose it, as FreeSurfer's unflushed buffer.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout: Vec<u8> = Vec::new();
+    let streams = cstdout::streams(&g, out);
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
             lost: false,
@@ -166,10 +169,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         };
         (status, r.lost)
     };
-    if !(lost && g.notices.reproduce()) {
-        let _ = out.write_all(&cout);
-    }
-    let _ = out.flush();
+    streams.finish(lost && g.notices.reproduce());
     g.notices.print(err);
     status
 }

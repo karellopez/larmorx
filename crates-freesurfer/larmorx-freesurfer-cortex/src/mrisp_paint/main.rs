@@ -26,6 +26,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1617, FS_1618, FS_1619, FS_1620, FS_1621};
 use larmorx_freesurfer_core::cstd::atoi;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -61,8 +62,6 @@ use larmorx_freesurfer_surf::valmarks::sqrt_val;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, PIAL_VERTICES, WHITE_VERTICES};
 use larmorx_freesurfer_surf::vpos::read_vertex_positions;
 
-use crate::stdout::Stdout;
-
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mrisp_paint";
 
@@ -81,7 +80,7 @@ const ABORT: i32 = 134;
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Stdout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -102,19 +101,21 @@ impl Run<'_, '_> {
 
 /// `mrisp_paint`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
-/// Standard output is written when the run ends; a crash (`reproduce`) loses what FreeSurfer had
+/// Standard output is passed on as the C library would write it; a crash (`reproduce`) loses what FreeSurfer had
 /// not written out (all but its full 4,096-byte buffers).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
-    let mut cout = Stdout::default();
+    let streams = cstdout::streams(&g, out);
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
             lost: false,
@@ -128,13 +129,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             r.lost || i32::from(status) == SEGFAULT || i32::from(status) == ABORT,
         )
     };
-    let text = if lost && g.notices.reproduce() {
-        cout.before_a_crash()
-    } else {
-        cout.whole()
-    };
-    let _ = out.write_all(text);
-    let _ = out.flush();
+    streams.finish(lost && g.notices.reproduce());
     g.notices.print(err);
     status
 }

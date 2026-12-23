@@ -14,8 +14,6 @@
 //! Without `-atlas` the template's fields have weight 0 in the forces: the surface's curvatures,
 //! which FreeSurfer computes at every pass for them, are not computed here (the same positions).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;

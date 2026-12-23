@@ -25,8 +25,6 @@
 //!   and the shaving's first row a 32-bit overflow; by default nothing is shaved there, noted
 //!   where FreeSurfer's would erase voxels; `reproduce` FreeSurfer's.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1201, FS_1202};
 use larmorx_core::math::{self, Libm};
 use larmorx_freesurfer_core::affine::float_to_int;

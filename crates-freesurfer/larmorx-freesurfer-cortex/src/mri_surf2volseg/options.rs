@@ -5,8 +5,6 @@
 //! `print_help`, `print_version`): its options in order (`--src`'s volume and `--ctab`'s table read
 //! as they come), then what a run needs.
 
-use std::io::Write;
-
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;

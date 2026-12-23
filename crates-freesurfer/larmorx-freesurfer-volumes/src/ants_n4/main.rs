@@ -60,6 +60,7 @@ use larmorx_core::cscan::sscanf_f64;
 use larmorx_core::defects::{FS_1328, FS_1330, FS_1331, FS_1332};
 use larmorx_freesurfer_core::argparse::{ArgType, ArgumentParser, PLUS, Value, output_help_xml};
 use larmorx_freesurfer_core::cstd::atoi;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
 use larmorx_freesurfer_core::ret::Ret;
@@ -76,7 +77,6 @@ use larmorx_freesurfer_volume::mriset::mri_mask;
 use larmorx_freesurfer_volume::resize::mri_change_type;
 
 use super::itk::{ItkException, N4Settings, load_itk_image, n4_correct, to_itk_image};
-use crate::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (`mri_nu_correct.mni` runs it by name).
 pub const NAME: &str = "AntsN4BiasFieldCorrectionFs";
@@ -91,7 +91,7 @@ const SEGFAULT: i32 = 139;
 
 /// The program's streams, environment, working directory and thread count.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b Path>,
@@ -105,12 +105,14 @@ pub struct Run<'a, 'b> {
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
             threads: settings.threads,
@@ -121,13 +123,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         }
     };
     // a crash or an abort loses what the C library had not written yet
-    let keep = if matches!(i32::from(status), ABORT | SEGFAULT) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(i32::from(status), ABORT | SEGFAULT) && g.notices.reproduce());
     g.notices.print(err);
     status
 }

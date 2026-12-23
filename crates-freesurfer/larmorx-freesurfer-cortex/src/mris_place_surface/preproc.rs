@@ -9,8 +9,6 @@
 //! Defects: FS-1464 (`--fill-lat-vents`' neighbourhood never used), FS-1557 (its working volumes
 //! written into the current folder).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1464, FS_1557};
 use larmorx_freesurfer_core::globals::Globals;

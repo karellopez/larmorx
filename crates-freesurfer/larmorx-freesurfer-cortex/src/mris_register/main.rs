@@ -42,6 +42,7 @@ use std::io::Write;
 use larmorx_core::defects::{FS_1584, FS_1585, FS_1589, FS_1768};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, double_to_int_x86, fmt_f, format_double};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -97,7 +98,6 @@ use larmorx_freesurfer_volume::ltawrite::lta_read;
 use larmorx_freesurfer_volume::rotmat::lta_mat2rot_mat;
 
 use super::held::{Held, external, read_held};
-use crate::stdout::Stdout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_register";
@@ -252,19 +252,21 @@ pub struct Run<'a, 'b> {
 
 /// `mris_register`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
-/// Standard output is written when the run ends; the program's own crashes and the official
+/// Standard output is passed on as the C library would write it; the program's own crashes and the official
 /// build's aborts (`reproduce`: status 139 and 134) lose what FreeSurfer had not written out.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
-    let mut cout = Stdout::default();
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -274,13 +276,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         }
     };
     let crashed = i32::from(status) == ABORT || i32::from(status) == SEGFAULT;
-    let text = if crashed && g.notices.reproduce() {
-        cout.before_a_crash()
-    } else {
-        cout.whole()
-    };
-    let _ = out.write_all(text);
-    let _ = out.flush();
+    streams.finish(crashed && g.notices.reproduce());
     g.notices.print(err);
     status
 }

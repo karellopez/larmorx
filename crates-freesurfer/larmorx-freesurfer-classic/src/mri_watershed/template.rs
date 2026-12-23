@@ -18,8 +18,6 @@
 //! `brain_size`'s debug counterparts (`calcBrainSize`, `#ifndef __OPTIMIZE__`) are not in the
 //! official build.
 
-use std::io::Write;
-
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal};
 use larmorx_freesurfer_mri::mri::Mri;

@@ -40,6 +40,7 @@ use larmorx_core::defects::{
     FS_1229, FS_1230, FS_1231, FS_1232,
 };
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, format_double};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -74,7 +75,6 @@ use super::local::{
     fill_basal_ganglia, fill_ventricles, filter_morphology, recover_bright_white,
     remove_1d_structures, remove_wrong_direction,
 };
-use crate::mri_mask::main::Cout;
 use crate::mri_segstats::options::{scan_d, scan_f, scan_lf};
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -192,7 +192,7 @@ impl Default for Options {
 /// The program's streams, environment and working directory. Standard output is kept until the
 /// end (FreeSurfer's buffer: a crash in `reproduce` loses what it would).
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -213,12 +213,14 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -227,13 +229,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(i32::from(status) == SEGFAULT && g.notices.reproduce());
     g.notices.print(err);
     status
 }

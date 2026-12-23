@@ -293,7 +293,7 @@ fn read_mat(
             let _ = writeln!(r.out, "---------- {name} ------------");
             let mut buf = Vec::new();
             matrix_print(g, Some(&mut buf), r.out, r.err, Some(&t), 5);
-            r.out.extend_from_slice(&buf);
+            let _ = r.out.write_all(&buf);
         }
         matrix_copy(g, r.out, r.err, Some(&t), Some(m))?;
     }

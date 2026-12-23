@@ -44,8 +44,9 @@ from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 # FreeSurfer's result is undefined: CRASH (the port's status is one FreeSurfer's build reaches by a
 # signal), FS-859 and FS-504 (a transform file without a transform: memory past its array), FS-2094 (a label
-# past the program's table: memory it does not own), FS-1168 (a subject past the transform's room)
-SKIP = ("CRASH", "FS-859", "FS-504", "FS-2094", "FS-1168")
+# past the program's table: memory it does not own), FS-1168 (a subject past the transform's room), FS-53
+# (a voxel outside a volume)
+SKIP = ("CRASH", "FS-859", "FS-504", "FS-2094", "FS-1168", "FS-53")
 PROGRAMS = (
     "mri_concatenate_lta",
     "mri_map_cpdat",
@@ -92,6 +93,13 @@ MASKS = (
     (b"#VMPC# ", b"#VMPC# <M>"),
     (b"FREESURFER_HOME ", b"FREESURFER_HOME <F>"),
 )
+
+
+#: What the programs print that changes from run to run (the cache's comparison of two runs).
+VOLATILE = (r"Fusing took .*", r"#VMPC# .*", r"timestamp .*")
+
+
+MEMORY = "voxels outside the smaller volume: memory contents (FS-2102)"
 
 
 def mask_line(b: bytes) -> bytes:
@@ -169,7 +177,13 @@ def official_line(bin_dir: Path, line: str, root: Path, k: int) -> str:
         env=env,
         cwd=d,
         outputs=[d],
-        policy=oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer"),
+        policy=oracle_cache.Policy(
+            threads=1,
+            family="freesurfer",
+            formats="freesurfer",
+            volatile=VOLATILE,
+            never=MEMORY if "--merge-edits" in args and "ddim.mgz" in args else "",
+        ),
         timeout=30,
         runner="fs-longitudinal-probe",
         inputs=[*inputs, layout(root)],

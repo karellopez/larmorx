@@ -12,7 +12,7 @@
 //!
 //! Defects (`larmorx_core::defects`; `docs/findings/freesurfer-longitudinal.md`): FS-2088 (an
 //! unwritten output: status 1 at the end), FS-2098 and FS-2100 ([`super::voxels`]), FS-2101 (a morph
-//! that cannot be read).
+//! that cannot be read), FS-2102 (`--merge-edits` of volumes of different sizes).
 
 use std::io::Write;
 

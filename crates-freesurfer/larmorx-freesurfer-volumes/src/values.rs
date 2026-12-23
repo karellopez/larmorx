@@ -87,7 +87,8 @@ impl<'a> Rows<'a> {
 }
 
 fn each<const N: usize>(into: &mut [f32], bytes: &[u8], value: impl Fn([u8; N]) -> f32) {
-    for (v, b) in into.iter_mut().zip(bytes.chunks_exact(N)) {
-        *v = value(b.try_into().expect("a chunk of the voxel's size"));
+    let (voxels, _) = bytes.as_chunks::<N>();
+    for (v, b) in into.iter_mut().zip(voxels) {
+        *v = value(*b);
     }
 }

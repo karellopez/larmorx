@@ -139,6 +139,23 @@ def test_key_is_stable_and_blind_to_path_names(cache, fake, workdir):
     assert prepared(fake, src1, dst1).key == k1.key
 
 
+def test_inputs_of_one_name_have_one_placeholder(cache, fake, tmp_path):
+    """Two subjects' ``orig.mgz``: a stream that holds the name is stored with the first one's
+    placeholder in every run (a set's order made it either of them, and the entry looked changed:
+    relay 84 of FreeSurfer's track A); an entry stored with the other one is still read."""
+    from larmorx_validation.oracle_cache import core
+
+    paths = [tmp_path / "s1" / "orig.mgz", tmp_path / "s2" / "orig.mgz"]
+    for p in paths:
+        p.parent.mkdir()
+        p.write_bytes(p.parent.name.encode())
+    prep = prepared(fake, *paths)
+    assert [i.path.name for i in prep.inputs] == ["orig.mgz"] * 2
+    assert core._to_placeholders(b"no orig.mgz here", prep) == b"no \0LX:in0name\0 here"
+    for k in (0, 1):
+        assert core._from_placeholders(b"no \0LX:in%dname\0" % k, prep) == b"no orig.mgz"
+
+
 @pytest.mark.parametrize(
     "change",
     [

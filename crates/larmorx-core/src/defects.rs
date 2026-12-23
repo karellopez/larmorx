@@ -4165,6 +4165,8 @@ defects! {
         "mri_diff --avg-diff counts the values in 32 bits: a wrong mean (even of the wrong sign) for more than 2,147,483,647 values; larmorx counts them whole by default (reproduce: FreeSurfer's), noted";
     FS_2101 = "FS-2101", "FreeSurfer", true,
         "mri_diff of two morphs (.m3z) of which one cannot be read crashes (status 139) after the reader's message; larmorx ends with status 1 (reproduce: status 139), noted";
+    FS_2102 = "FS-2102", "FreeSurfer", true,
+        "mri_diff --merge-edits of volumes of different sizes takes other voxels, or memory outside the smaller one; larmorx ends with a clear error, status 1 (reproduce: FreeSurfer's voxels where they are inside the volume), noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

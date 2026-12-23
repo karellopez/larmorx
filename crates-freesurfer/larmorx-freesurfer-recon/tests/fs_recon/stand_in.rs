@@ -133,7 +133,7 @@ pub const MADE_BY: &str = "made by ";
 /// Longer than a tick of the clock that files get their times from: a program's files are newer than what was
 /// there before it, and older than what comes after it, as those of a program that works for minutes.
 const TICK: std::time::Duration =
-    std::time::Duration::from_millis(if cfg!(windows) { 16 } else { 6 });
+    std::time::Duration::from_micros(if cfg!(windows) { 16 } else { 1 });
 
 /// A call: the case's folder, the call's own, its environment.
 pub struct Call<'a> {

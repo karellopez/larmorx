@@ -23,8 +23,9 @@
 //! `docs/findings/freesurfer-mri-ca-register.md`, "The program (relay 68)"). The renormalization
 //! by structure alignment with the morph (`-align-after`, recon-all's) is fs.gca's
 //! `renorm_align` (relay 69); the linear one (`-align`, `-secondpassrenorm`) its
-//! `renorm_linear` (relay 77). Left (relay 78): `-align` with `DIAG_VERBOSE` (FreeSurfer's
-//! diagnostic flags are never set on an official run here).
+//! `renorm_linear` (relay 77); `-dist`, `-area`, `-map` and `-likelihood` its `gcam_option_terms`
+//! (relay 84): every option is ported. Left: the files `DIAG_VERBOSE` adds (FreeSurfer's diagnostic
+//! flags are never set on an official run here).
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mri-ca-register.md`): FS-271 (an option without its values),

@@ -15,18 +15,18 @@ mod cases;
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-/// Recorded 2026-12-23 from the official programs (`check.py --seed 1 --n 700`): 653 lines
-/// identical, 47 hashed as `SKIP`.
+/// Recorded 2026-12-23 from the official programs (`check.py --seed 1 --n 700`): 652 lines
+/// identical, 48 hashed as `SKIP`.
 const N: usize = 700;
-const OFFICIAL_SHA256: &str = "104e92d4781f9a15d08064163f29580a226a11abc8555d4154f532a0ea37855c";
-const SKIPPED: usize = 47;
+const OFFICIAL_SHA256: &str = "33b5138561df60c4a3cc51f27b0a62dd040f84dcef6510df6409ba79b4d91770";
+const SKIPPED: usize = 48;
 
 /// The names past the programs' room (`check.py --extra`): the second of the two, the first crashes.
 #[cfg(not(target_os = "macos"))]
 const EXTRA_SHA256: &str = "ff819e030b2984b8fc1959372596d491044e3405c990873848b14747c7e5a167";
 
 /// `check.py`'s `SKIP` (the port's pseudo-notice `CRASH` included).
-const SKIP: [&str; 5] = ["CRASH", "FS-859", "FS-504", "FS-2094", "FS-1168"];
+const SKIP: [&str; 6] = ["CRASH", "FS-859", "FS-504", "FS-2094", "FS-1168", "FS-53"];
 
 fn hash(lines: &[String]) -> (usize, String) {
     let mut h = Sha256::new();

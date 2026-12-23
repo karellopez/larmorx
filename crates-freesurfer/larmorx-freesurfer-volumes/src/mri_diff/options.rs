@@ -7,14 +7,17 @@
 
 use std::cell::Cell;
 
+use larmorx_core::defects::FS_2102;
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};
 use larmorx_freesurfer_core::diag::DIAG_INFO;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::version::get_version;
 use larmorx_freesurfer_io::mriio::mri_read_volume;
+use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_volume::mri2ops::mri_apply_edits;
 
+use super::main::NAME;
 use crate::cmdline::{scan_d, scan_lf};
 use crate::program::Run;
 
@@ -116,6 +119,17 @@ fn merge_edits(g: &mut Globals, r: &mut Run, names: &[String]) -> Result<Fatal, 
     for n in &names[..3] {
         let v = mri_read_volume(g, r.out, r.err, r.env, r.dir, n)?;
         vols.push(v.ok_or(Fatal::Exit(1))?);
+    }
+    let size = |m: &Mri| [m.vg.width, m.vg.height, m.vg.depth, m.nframes];
+    if vols.iter().any(|v| size(v) != size(&vols[0])) {
+        g.notices.add(
+            &FS_2102,
+            format!("{NAME}: --merge-edits of volumes of different sizes: FreeSurfer takes other voxels, or memory outside a volume"),
+        );
+        if g.notices.fix() {
+            let _ = writeln!(r.err, "{NAME}: --merge-edits needs volumes of one size");
+            return Err(Fatal::Exit(1));
+        }
     }
     let merged = mri_apply_edits(g, r.out, r.err, &vols[0], &vols[1], &vols[2], None)?;
     let Some(mut merged) = merged.into_new() else {

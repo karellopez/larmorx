@@ -7,7 +7,7 @@ resumed, or driven step by step as sMRIPrep does.
 
 It is a **replica**, translated from FreeSurfer's script, in the package `larmorx-freesurfer` (FreeSurfer's licence), which is not
 released yet. There is no clean room yet. What it does is described in [`specs/recon-all.md`](../../specs/recon-all.md), how it was compared
-with FreeSurfer in [its record](../validation/freesurfer-recon-all.md).
+with FreeSurfer in [its record](../../docs/validation/freesurfer-recon-all.md).
 
 ```bash
 export FREESURFER_HOME=/usr/local/freesurfer SUBJECTS_DIR=$PWD/subjects
@@ -31,7 +31,7 @@ FreeSurfer's, all of them (`recon-all -help` prints FreeSurfer's help, then larm
 
 | larmorx | What it does |
 |---|---|
-| `--upstream-defects fix` (default) or `reproduce` | FreeSurfer's mistakes corrected, each with a line that says so, or reproduced ([the list](upstream-defects.md)) |
+| `--upstream-defects fix` (default) or `reproduce` | FreeSurfer's mistakes corrected, each with a line that says so, or reproduced ([the list](../../docs/api/upstream-defects.md)) |
 | `--n-threads` | nothing here: `-openmp <n>` (else 4 with `-parallel`, else 1) sets the threads, as in FreeSurfer; the results do not depend on them |
 
 ## What is different from FreeSurfer's

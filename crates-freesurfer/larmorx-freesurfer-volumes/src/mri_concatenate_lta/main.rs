@@ -124,7 +124,9 @@ fn options(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(Options, Ve
             return Err(usage(g, r, 0));
         } else if is("invert1") {
             o.invert1 = true;
-            let _ = r.err.write_all(b"invert the first LTA before applying it \n");
+            let _ = r
+                .err
+                .write_all(b"invert the first LTA before applying it \n");
         } else if is("out_type") {
             let Some(v) = rest.first() else {
                 return Err(missing_value(g, r, &FS_2090, NAME, arg, "a type (0 or 1)"));
@@ -147,28 +149,42 @@ fn options(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(Options, Ve
                 r.err,
                 "Talairach xfrm src file is {src}\nTalairach xfrm dst file is {dst}"
             );
-            let mut header = |name: &String| {
-                match mri_read_header(g, r.out, r.err, r.env, r.dir, name, MRI_VOLUME_TYPE_UNKNOWN)?
-                {
-                    Some(m) => Ok(m),
-                    None => Err(stop(
-                        g,
-                        r,
-                        ERROR_BADPARM,
-                        &format!("Could not read file {name}\n"),
-                    )),
-                }
+            let mut header = |name: &String| match mri_read_header(
+                g,
+                r.out,
+                r.err,
+                r.env,
+                r.dir,
+                name,
+                MRI_VOLUME_TYPE_UNKNOWN,
+            )? {
+                Some(m) => Ok(m),
+                None => Err(stop(
+                    g,
+                    r,
+                    ERROR_BADPARM,
+                    &format!("Could not read file {name}\n"),
+                )),
             };
             o.tal = Some((header(src)?, header(dst)?));
         } else if is("invert2") {
             o.invert2 = true;
-            let _ = r.err.write_all(b"invert the second LTA before applying it \n");
+            let _ = r
+                .err
+                .write_all(b"invert the second LTA before applying it \n");
         } else if is("invertout") {
             o.invertout = true;
             let _ = r.err.write_all(b"invert the output LTA\n");
         } else if is("rmsdiff") {
             let Some(v) = rest.first() else {
-                return Err(missing_value(g, r, &FS_2090, NAME, arg, "a radius and a file"));
+                return Err(missing_value(
+                    g,
+                    r,
+                    &FS_2090,
+                    NAME,
+                    arg,
+                    "a radius and a file",
+                ));
             };
             let radius = scan_lf(g, v)
                 .or(o.rmsdiff.as_ref().map(|x| x.0))
@@ -266,8 +282,8 @@ fn ras_to_ras(g: &mut Globals, r: &mut Run, lta: &Lta) -> Result<Option<Matrix>,
                 let m = format!("{}: failed to convert LTA1 to RAS_to_RAS", g.progname);
                 return Err(stop(g, r, ERROR_BADFILE, &m));
             };
-            let tmp = matrix_multiply(g, r.out, r.err, lt.m_l.as_ref(), Some(&r_to_i), None)?
-                .into_new();
+            let tmp =
+                matrix_multiply(g, r.out, r.err, lt.m_l.as_ref(), Some(&r_to_i), None)?.into_new();
             Ok(matrix_multiply(g, r.out, r.err, Some(&i_to_r), tmp.as_ref(), None)?.into_new())
         }
         _ => {
@@ -287,7 +303,9 @@ fn mni_write(g: &mut Globals, r: &mut Run, lta: &Lta, fname: &str) -> Result<(),
             log::error_printf(g, r.err, ERROR_NOFILE, &m);
             g.notices.add(
                 &FS_2088,
-                format!("{NAME}: {fname} is not written, and FreeSurfer ends as if it were (status 0)"),
+                format!(
+                    "{NAME}: {fname} is not written, and FreeSurfer ends as if it were (status 0)"
+                ),
             );
             return if g.notices.reproduce() {
                 Ok(())
@@ -416,12 +434,7 @@ fn rms(
 
 /// The second transform when its name ends in `.xfm`: the program's own reader, its volumes from
 /// `-tal`.
-fn read_talairach(
-    g: &mut Globals,
-    r: &mut Run,
-    o: &Options,
-    name: &str,
-) -> Result<Lta, Fatal> {
+fn read_talairach(g: &mut Globals, r: &mut Run, o: &Options, name: &str) -> Result<Lta, Fatal> {
     if o.invert2 {
         let m = format!(
             "{}: LTA2 is talairach.xfm, and shouldn't be inverted ",
@@ -467,7 +480,9 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         let Some(output) = names.get(2) else {
             g.notices.add(
                 &FS_2089,
-                format!("{NAME}: -rmsdiff with identity.nofile: FreeSurfer crashes there (status 139)"),
+                format!(
+                    "{NAME}: -rmsdiff with identity.nofile: FreeSurfer crashes there (status 139)"
+                ),
             );
             if g.notices.reproduce() {
                 return Err(r.crash());

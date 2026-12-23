@@ -84,8 +84,24 @@ fn lta_between(rows: &str, ty: i32, from: &Spec, to: &Spec) -> Vec<u8> {
         format!(
             "valid = 1  # volume info valid\nfilename = {name}\nvolume = {} {} {}\nvoxelsize = {:e} {:e} {:e}\n\
              xras   = {:e} {:e} {:e}\nyras   = {:e} {:e} {:e}\nzras   = {:e} {:e} {:e}\ncras   = {:e} {:e} {:e}\n",
-            s.dims[0], s.dims[1], s.dims[2], s.size[0], s.size[1], s.size[2],
-            m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], s.c[0], s.c[1], s.c[2],
+            s.dims[0],
+            s.dims[1],
+            s.dims[2],
+            s.size[0],
+            s.size[1],
+            s.size[2],
+            m[0],
+            m[1],
+            m[2],
+            m[3],
+            m[4],
+            m[5],
+            m[6],
+            m[7],
+            m[8],
+            s.c[0],
+            s.c[1],
+            s.c[2],
         )
     };
     format!(
@@ -132,8 +148,22 @@ fn morph(g: &mut Gen, shift: f64, change: impl Fn(&mut Gcam)) -> Vec<u8> {
     change(&mut m);
     let dir = tempfile::tempdir().expect("a temporary folder");
     let env = Environment::default();
-    let st = gcam_write(&mut fs, &mut o, &mut e, &env, Some(dir.path()), &mut m, "m.m3z", 0);
-    assert_eq!(st.expect("a morph written"), 0, "{}", String::from_utf8_lossy(&e));
+    let st = gcam_write(
+        &mut fs,
+        &mut o,
+        &mut e,
+        &env,
+        Some(dir.path()),
+        &mut m,
+        "m.m3z",
+        0,
+    );
+    assert_eq!(
+        st.expect("a morph written"),
+        0,
+        "{}",
+        String::from_utf8_lossy(&e)
+    );
     std::fs::read(dir.path().join("m.m3z")).expect("the morph")
 }
 
@@ -151,19 +181,32 @@ fn transforms(files: &mut Files) {
     // the way back between r.lta's two volumes, and what does not fit them
     let back = String::from_utf8(lta_text(1, ROT, 1)).expect("text");
     let (head, vols) = back.split_once("src volume info\n").expect("the source");
-    let (src, rest) = vols.split_once("dst volume info\n").expect("the destination");
+    let (src, rest) = vols
+        .split_once("dst volume info\n")
+        .expect("the destination");
     let (dst, tail) = rest.split_once("subject").expect("the subject");
     let swapped = |head: &str, tail: &str| {
-        text(&format!("{head}src volume info\n{dst}dst volume info\n{src}{tail}"))
+        text(&format!(
+            "{head}src volume info\n{dst}dst volume info\n{src}{tail}"
+        ))
     };
     files.push(("back.lta".into(), swapped(head, &format!("subject{tail}"))));
     files.push((
         "vback.lta".into(),
-        swapped(&head.replace("type      = 1", "type      = 0"), "fscale 0.200000\n"),
+        swapped(
+            &head.replace("type      = 1", "type      = 0"),
+            "fscale 0.200000\n",
+        ),
     ));
     files.push(("unk.lta".into(), swapped(head, "subject subject-unknown\n")));
-    files.push(("sing.lta".into(), lta_text(1, "1 2 3 4\n2 4 6 8\n0 0 0 1\n0 0 0 1\n", 1)));
-    files.push(("vsing.lta".into(), lta_text(0, "0 0 0 0\n0 0 0 0\n0 0 0 0\n0 0 0 1\n", 1)));
+    files.push((
+        "sing.lta".into(),
+        lta_text(1, "1 2 3 4\n2 4 6 8\n0 0 0 1\n0 0 0 1\n", 1),
+    ));
+    files.push((
+        "vsing.lta".into(),
+        lta_text(0, "0 0 0 0\n0 0 0 0\n0 0 0 0\n0 0 0 1\n", 1),
+    ));
     files.push(("none.lta".into(), text("type      = 1\nnxforms   = 0\n")));
     files.push(("ident.lta".into(), lta_text(1, id, 1)));
     files.push((
@@ -182,21 +225,42 @@ fn transforms(files: &mut Files) {
 
 fn control_points(files: &mut Files) {
     let texts = [
-        ("c.dat", "1.5 2.25 -3\n-10 20.125 30\n0 0 0\ninfo\nnumpoints 3\nuseRealRAS 0\n"),
-        ("c1.dat", "1.5 2.25 -3\n-10 20.125 30\n7 8 9\ninfo\nnumpoints 3\nuseRealRAS 1\nwritten by x on y\n"),
+        (
+            "c.dat",
+            "1.5 2.25 -3\n-10 20.125 30\n0 0 0\ninfo\nnumpoints 3\nuseRealRAS 0\n",
+        ),
+        (
+            "c1.dat",
+            "1.5 2.25 -3\n-10 20.125 30\n7 8 9\ninfo\nnumpoints 3\nuseRealRAS 1\nwritten by x on y\n",
+        ),
         ("c2.dat", "1 2 3\ninfo\nnumpoints 1\nuseRealRAS 2\n"),
         ("c0.dat", "info\nnumpoints 0\nuseRealRAS 0\n"),
         ("old.dat", "# points\n 1 2 3\n\n4 5\n6 7 8 9\n 1e1 nan 2\n"),
-        ("p.label", "#!ascii label  , from subject  vox2ras=TkReg\n2\n1  1.5  2.5  3.5 0.0\n7  -4  5  6 1\n"),
-        ("ps.label", "#!ascii label  , from subject  vox2ras=scanner\n1\n1  1.5  2.5  3.5 0.0\n"),
+        (
+            "p.label",
+            "#!ascii label  , from subject  vox2ras=TkReg\n2\n1  1.5  2.5  3.5 0.0\n7  -4  5  6 1\n",
+        ),
+        (
+            "ps.label",
+            "#!ascii label  , from subject  vox2ras=scanner\n1\n1  1.5  2.5  3.5 0.0\n",
+        ),
         ("list.txt", "one two\nthree\n"),
         ("list1.txt", "one\n"),
         ("list3.txt", "three\n\n one\n"),
         ("listbad.txt", "nosuch\none\nbad\n"),
         ("listnone.txt", " \n\n"),
-        ("subjects/one/tmp/control.dat", "1.5 2.25 -3\n-10 20.125 30\ninfo\nnumpoints 2\nuseRealRAS 0\n"),
-        ("subjects/three/tmp/control.dat", "5 4 3\ninfo\nnumpoints 1\nuseRealRAS 1\n"),
-        ("subjects/bad/tmp/control.dat", "5 4 3\ninfo\nnumpoints 1\nuseRealRAS 0\n"),
+        (
+            "subjects/one/tmp/control.dat",
+            "1.5 2.25 -3\n-10 20.125 30\ninfo\nnumpoints 2\nuseRealRAS 0\n",
+        ),
+        (
+            "subjects/three/tmp/control.dat",
+            "5 4 3\ninfo\nnumpoints 1\nuseRealRAS 1\n",
+        ),
+        (
+            "subjects/bad/tmp/control.dat",
+            "5 4 3\ninfo\nnumpoints 1\nuseRealRAS 0\n",
+        ),
     ];
     for (n, t) in texts {
         files.push((n.into(), t.as_bytes().to_vec()));
@@ -204,15 +268,42 @@ fn control_points(files: &mut Files) {
     let mut g = Gen::new(0x5eed_0002);
     let xfm = lta::info::XFM.to_vec();
     for (s, name) in [
-        (spec(MRI_UCHAR, [8, 8, 8], [32.0; 3], CORONAL, [0.0; 3]), "fsaverage"),
-        (spec(MRI_UCHAR, [8, 8, 8], [32.0; 3], CORONAL, [2.5, -3.0, 11.0]), "one"),
-        (spec(MRI_UCHAR, [6, 8, 7], [30.0, 31.0, 32.0], IDENT, [-2.5, 3.0, 1.0]), "three"),
-        (spec(MRI_UCHAR, [6, 8, 7], [30.0, 31.0, 32.0], IDENT, [-2.5, 3.0, 1.0]), "bad"),
+        (
+            spec(MRI_UCHAR, [8, 8, 8], [32.0; 3], CORONAL, [0.0; 3]),
+            "fsaverage",
+        ),
+        (
+            spec(MRI_UCHAR, [8, 8, 8], [32.0; 3], CORONAL, [2.5, -3.0, 11.0]),
+            "one",
+        ),
+        (
+            spec(
+                MRI_UCHAR,
+                [6, 8, 7],
+                [30.0, 31.0, 32.0],
+                IDENT,
+                [-2.5, 3.0, 1.0],
+            ),
+            "three",
+        ),
+        (
+            spec(
+                MRI_UCHAR,
+                [6, 8, 7],
+                [30.0, 31.0, 32.0],
+                IDENT,
+                [-2.5, 3.0, 1.0],
+            ),
+            "bad",
+        ),
     ] {
         let mut m = build(&mut g, &s);
         put(files, &format!("subjects/{name}/mri/orig.mgz"), &mut m);
         if name == "one" || name == "three" {
-            files.push((format!("subjects/{name}/mri/transforms/talairach.xfm"), xfm.clone()));
+            files.push((
+                format!("subjects/{name}/mri/transforms/talairach.xfm"),
+                xfm.clone(),
+            ));
         }
     }
 }
@@ -244,18 +335,35 @@ fn fusion(files: &mut Files) {
     add("fin.mgz", &base_spec(MRI_UCHAR), None);
     add("ffl.mgz", &base_spec(MRI_FLOAT), None);
     // the corpus callosum alone: no white matter to take the side of
-    add("fcc.mgz", &base_spec(MRI_UCHAR), Some(&[251.0, 255.0, 0.0, 0.0, 0.0, 0.0]));
-    add("fbig.mgz", &base_spec(MRI_INT), Some(&[2.0, 41.0, 1002.0, 2035.0, 251.0, 5307.0]));
-    add("fhuge.mgz", &base_spec(MRI_INT), Some(&[2.0, 41.0, 11101.0]));
+    add(
+        "fcc.mgz",
+        &base_spec(MRI_UCHAR),
+        Some(&[251.0, 255.0, 0.0, 0.0, 0.0, 0.0]),
+    );
+    add(
+        "fbig.mgz",
+        &base_spec(MRI_INT),
+        Some(&[2.0, 41.0, 1002.0, 2035.0, 251.0, 5307.0]),
+    );
+    add(
+        "fhuge.mgz",
+        &base_spec(MRI_INT),
+        Some(&[2.0, 41.0, 11101.0]),
+    );
     add("fneg.mgz", &base_spec(MRI_SHORT), Some(&[2.0, 41.0, -3.0]));
     let mut far = build(&mut Gen::new(3), &base_spec(MRI_UCHAR));
-    paint(&mut far, |x, _, _| Some(if x < 2 { 250.0 } else { 100.0 + x as f32 }));
+    paint(&mut far, |x, _, _| {
+        Some(if x < 2 { 250.0 } else { 100.0 + x as f32 })
+    });
     put(files, "ffar.mgz", &mut far);
     let rows = "0.98 -0.17 0.05 0.5\n0.17 0.98 0 -0.25\n-0.05 0.01 1 0.75\n0 0 0 1\n";
     let (b, t) = (base_spec(MRI_UCHAR), tp_spec(MRI_UCHAR));
     files.push(("to.lta".into(), lta_between(rows, 1, &t, &b)));
     files.push(("from.lta".into(), lta_between(rows, 1, &b, &t)));
-    files.push(("tov.lta".into(), lta_between("1 0 0 0.5\n0 0 1 0\n0 1 0 0.25\n0 0 0 1\n", 0, &t, &b)));
+    files.push((
+        "tov.lta".into(),
+        lta_between("1 0 0 0.5\n0 0 1 0\n0 1 0 0.25\n0 0 0 1\n", 0, &t, &b),
+    ));
     files.push(("other.lta".into(), lta_between(rows, 1, &b, &b)));
     let mut g = Gen::new(0x5eed_0004);
     files.push(("to.m3z".into(), morph(&mut g, 0.5, |_| ())));
@@ -278,7 +386,11 @@ fn edits(files: &mut Files) {
                 Some(match *file {
                     "brainmask" | "aseg" if edited => 200.0,
                     "brain" | "wm" | "brain.finalsurfs" if edited => {
-                        if k % 2 == 0 { 1.0 } else { 255.0 }
+                        if k % 2 == 0 {
+                            1.0
+                        } else {
+                            255.0
+                        }
                     }
                     _ => own,
                 })
@@ -287,13 +399,24 @@ fn edits(files: &mut Files) {
         }
     };
     let all = [
-        "brain", "wm", "brainmask", "brainmask.auto", "brain.finalsurfs", "aseg", "aseg.auto",
+        "brain",
+        "wm",
+        "brainmask",
+        "brainmask.auto",
+        "brain.finalsurfs",
+        "aseg",
+        "aseg.auto",
     ];
     subject("full", &all, true, None);
     subject("clean", &all, false, None);
     subject("wm", &["wm"], true, None);
     subject("noauto", &["brain", "brainmask", "aseg"], true, None);
-    subject("masks", &["brainmask", "brainmask.auto", "aseg", "aseg.auto"], true, None);
+    subject(
+        "masks",
+        &["brainmask", "brainmask.auto", "aseg", "aseg.auto"],
+        true,
+        None,
+    );
     subject("dims", &all, true, Some([7, 6, 4]));
 }
 
@@ -323,7 +446,9 @@ fn pairs(files: &mut Files) {
     put(files, "dzero.mgz", &mut m);
     let mut m = same(&base);
     // (a NaN from its bits: no conversion on the way)
-    paint(&mut m, |x, y, z| ((x, y, z) == (1, 3, 0)).then_some(f32::from_bits(0x7fc0_0000)));
+    paint(&mut m, |x, y, z| {
+        ((x, y, z) == (1, 3, 0)).then_some(f32::from_bits(0x7fc0_0000))
+    });
     put(files, "dnan.mgz", &mut m);
     let mut s = base.clone();
     s.size = [1.0, 1.25, 2.5];
@@ -360,13 +485,19 @@ fn pairs(files: &mut Files) {
             left -= 1;
         }
     }
-    paint(&mut seg, |x, y, z| ((x + 2 * y + z) % 5 == 0).then_some(17.0));
+    paint(&mut seg, |x, y, z| {
+        ((x + 2 * y + z) % 5 == 0).then_some(17.0)
+    });
     put(files, "dseg2.mgz", &mut seg);
     if let Some(ct) = &mut seg.ct {
         ct.entries.truncate(20);
     }
     put(files, "dseg3.mgz", &mut seg);
-    for (n, ty) in [("d4a.mgz", MRI_SHORT), ("d4b.mgz", MRI_SHORT), ("d4f.mgz", MRI_FLOAT)] {
+    for (n, ty) in [
+        ("d4a.mgz", MRI_SHORT),
+        ("d4b.mgz", MRI_SHORT),
+        ("d4f.mgz", MRI_FLOAT),
+    ] {
         let mut s = d(ty);
         s.dims[3] = 3;
         put(files, n, &mut of(&mut g, &s));
@@ -380,11 +511,18 @@ fn pairs(files: &mut Files) {
         }
         put(files, n, &mut m);
     }
-    for (n, seed, shift) in [("m1.m3z", 9u64, 0.0), ("m2.m3z", 9, 0.0), ("m3.m3z", 9, 0.125)] {
+    for (n, seed, shift) in [
+        ("m1.m3z", 9u64, 0.0),
+        ("m2.m3z", 9, 0.0),
+        ("m3.m3z", 9, 0.125),
+    ] {
         files.push((n.into(), morph(&mut Gen::new(seed), shift, |_| ())));
     }
     let nine = || Gen::new(9);
-    files.push(("m4.m3z".into(), morph(&mut nine(), 0.0, |m| m.m_affine = None)));
+    files.push((
+        "m4.m3z".into(),
+        morph(&mut nine(), 0.0, |m| m.m_affine = None),
+    ));
     files.push((
         "m5.m3z".into(),
         morph(&mut nine(), 0.0, |m| {
@@ -422,7 +560,12 @@ fn names(a: &str, f: &str) -> bool {
 
 /// A case line; `with`: more files and folders than the arguments name.
 fn line(program: &str, env: &[&str], i: &Inputs, with: &[&str], args: &[String]) -> String {
-    let wanted = |f: &str| args.iter().map(String::as_str).chain(with.iter().copied()).any(|a| names(a, f));
+    let wanted = |f: &str| {
+        args.iter()
+            .map(String::as_str)
+            .chain(with.iter().copied())
+            .any(|a| names(a, f))
+    };
     let mut t = vec![
         program.to_owned(),
         if env.is_empty() {
@@ -460,32 +603,80 @@ fn fixed(i: &Inputs) -> Vec<String> {
     let long = "n".repeat(1100);
     let mut cla = |args: &[&str]| out.push(line(CLA, &[], i, &["s.mgz", "t.mgz"], &s(args)));
     for a in [
-        &[][..], &["-help"], &["--version"], &["-version"], &["r.lta"], &["r.lta", "back.lta"],
-        &["-foo", "r.lta", "back.lta", "o.lta"], &["-out_type"], &["-tal"], &["-tal", "s.mgz"],
+        &[][..],
+        &["-help"],
+        &["--version"],
+        &["-version"],
+        &["r.lta"],
+        &["r.lta", "back.lta"],
+        &["-foo", "r.lta", "back.lta", "o.lta"],
+        &["-out_type"],
+        &["-tal"],
+        &["-tal", "s.mgz"],
         &["-tal", "gone.mgz", "t.mgz", "r.lta", "t.xfm", "o.lta"],
         &["-tal", "s.mgz", "gone.mgz", "r.lta", "t.xfm", "o.lta"],
-        &["-subject"], &["-rmsdiff"], &["-rmsdiff", "70"], &["-rmsdiff", "70", "o.dat"],
-        &["r.lta", "back.lta", "o.lta"], &["r.lta", "back.lta", "o.lta", "more"],
+        &["-subject"],
+        &["-rmsdiff"],
+        &["-rmsdiff", "70"],
+        &["-rmsdiff", "70", "o.dat"],
+        &["r.lta", "back.lta", "o.lta"],
+        &["r.lta", "back.lta", "o.lta", "more"],
         &["-invert1", "r.lta", "identity.nofile", "o.lta"],
-        &["-INVERT1", "-Out_Type", "1", "r.lta", "identity.nofile", "o.lta"],
+        &[
+            "-INVERT1",
+            "-Out_Type",
+            "1",
+            "r.lta",
+            "identity.nofile",
+            "o.lta",
+        ],
         &["-invert1", "nogeom.lta", "identity.nofile", "o.lta"],
-        &["-invert1", "-out_type", "1", "nogeom.lta", "identity.nofile", "o.lta"],
-        &["r.lta", "identity.nofile", "o.xfm"], &["v.lta", "identity.nofile", "o.xfm"],
-        &["tk.lta", "identity.nofile", "o.xfm"], &["tk.lta", "identity.nofile", "o.lta"],
-        &["tk.lta", "back.lta", "o.lta"], &["back.lta", "tk.lta", "o.lta"],
-        &["r.dat", "back.lta", "o.lta"], &["fsl.mat", "back.lta", "o.lta"],
-        &["identity.nofile", "r.lta", "o.lta"], &["identity.nofile", "identity.nofile", "o.lta"],
-        &["-out_type", "1", "identity.nofile", "identity.nofile", "o.lta"],
-        &["-out_type", "14", "r.lta", "back.lta", "o.lta"], &["-out_type", "9", "r.lta", "back.lta", "o.lta"],
+        &[
+            "-invert1",
+            "-out_type",
+            "1",
+            "nogeom.lta",
+            "identity.nofile",
+            "o.lta",
+        ],
+        &["r.lta", "identity.nofile", "o.xfm"],
+        &["v.lta", "identity.nofile", "o.xfm"],
+        &["tk.lta", "identity.nofile", "o.xfm"],
+        &["tk.lta", "identity.nofile", "o.lta"],
+        &["tk.lta", "back.lta", "o.lta"],
+        &["back.lta", "tk.lta", "o.lta"],
+        &["r.dat", "back.lta", "o.lta"],
+        &["fsl.mat", "back.lta", "o.lta"],
+        &["identity.nofile", "r.lta", "o.lta"],
+        &["identity.nofile", "identity.nofile", "o.lta"],
+        &[
+            "-out_type",
+            "1",
+            "identity.nofile",
+            "identity.nofile",
+            "o.lta",
+        ],
+        &["-out_type", "14", "r.lta", "back.lta", "o.lta"],
+        &["-out_type", "9", "r.lta", "back.lta", "o.lta"],
         &["-out_type", "x", "r.lta", "back.lta", "o.lta"],
-        &["r.lta", "back.lta", "o.xfm"], &["r.lta", "back.lta", "nodir/o.lta"],
-        &["r.lta", "back.lta", "nodir/o.xfm"], &["r.lta", "identity.nofile", "nodir/o.lta"],
-        &["r.lta", "identity.nofile", "nodir/o.xfm"], &["r.lta", "back.lta", "outdir"],
-        &["gone.lta", "back.lta", "o.lta"], &["r.lta", "gone.lta", "o.lta"],
-        &["bad.lta", "back.lta", "o.lta"], &["r.lta", "bad.lta", "o.lta"],
-        &["none.lta", "back.lta", "o.lta"], &["r.lta", "none.lta", "o.lta"],
-        &["to.m3z", "back.lta", "o.lta"], &["r.lta", "to.m3z", "o.lta"], &["s.mgz", "back.lta", "o.lta"],
-        &["r.lta", "t.xfm", "o.lta"], &["r.lta", "gen.xfm", "o.lta"], &["r.lta", "two.xfm", "o.lta"],
+        &["r.lta", "back.lta", "o.xfm"],
+        &["r.lta", "back.lta", "nodir/o.lta"],
+        &["r.lta", "back.lta", "nodir/o.xfm"],
+        &["r.lta", "identity.nofile", "nodir/o.lta"],
+        &["r.lta", "identity.nofile", "nodir/o.xfm"],
+        &["r.lta", "back.lta", "outdir"],
+        &["gone.lta", "back.lta", "o.lta"],
+        &["r.lta", "gone.lta", "o.lta"],
+        &["bad.lta", "back.lta", "o.lta"],
+        &["r.lta", "bad.lta", "o.lta"],
+        &["none.lta", "back.lta", "o.lta"],
+        &["r.lta", "none.lta", "o.lta"],
+        &["to.m3z", "back.lta", "o.lta"],
+        &["r.lta", "to.m3z", "o.lta"],
+        &["s.mgz", "back.lta", "o.lta"],
+        &["r.lta", "t.xfm", "o.lta"],
+        &["r.lta", "gen.xfm", "o.lta"],
+        &["r.lta", "two.xfm", "o.lta"],
         &["-tal", "s.mgz", "t.mgz", "r.lta", "t.xfm", "o.lta"],
         &["-tal", "t.mgz", "s.mgz", "r.lta", "t.xfm", "o.xfm"],
         &["-tal", "t.mgz", "obl.mgz", "r.lta", "gen.xfm", "o.lta"],
@@ -493,46 +684,88 @@ fn fixed(i: &Inputs) -> Vec<String> {
         &["-tal", "t.mgz", "obl.mgz", "r.lta", "bad.xfm", "o.lta"],
         &["-tal", "t.mgz", "obl.mgz", "r.lta", "short.xfm", "o.lta"],
         &["-tal", "t.mgz", "obl.mgz", "r.lta", "gone.xfm", "o.lta"],
-        &["-invert2", "r.lta", "gen.xfm", "o.lta"], &["gen.xfm", "back.lta", "o.lta"],
-        &["t.xfm", "back.lta", "o.lta"], &["-invert2", "r.lta", "r.lta", "o.lta"],
-        &["-invert1", "-invert2", "-invertout", "r.lta", "v.lta", "o.lta"],
-        &["-invert1", "sing.lta", "identity.nofile", "o.lta"], &["-invert2", "r.lta", "sing.lta", "o.lta"],
-        &["-invertout", "r.lta", "sing.lta", "o.lta"], &["-invert1", "vsing.lta", "back.lta", "o.lta"],
-        &["unk.lta", "vback.lta", "o.lta"], &["unk.lta", "r.lta", "o.lta"], &["vback.lta", "r.lta", "o.lta"],
+        &["-invert2", "r.lta", "gen.xfm", "o.lta"],
+        &["gen.xfm", "back.lta", "o.lta"],
+        &["t.xfm", "back.lta", "o.lta"],
+        &["-invert2", "r.lta", "r.lta", "o.lta"],
+        &[
+            "-invert1",
+            "-invert2",
+            "-invertout",
+            "r.lta",
+            "v.lta",
+            "o.lta",
+        ],
+        &["-invert1", "sing.lta", "identity.nofile", "o.lta"],
+        &["-invert2", "r.lta", "sing.lta", "o.lta"],
+        &["-invertout", "r.lta", "sing.lta", "o.lta"],
+        &["-invert1", "vsing.lta", "back.lta", "o.lta"],
+        &["unk.lta", "vback.lta", "o.lta"],
+        &["unk.lta", "r.lta", "o.lta"],
+        &["vback.lta", "r.lta", "o.lta"],
         &["-subject", "bert", "r.lta", "back.lta", "o.lta"],
         &["-subject", "bert", "r.lta", "identity.nofile", "o.lta"],
         &["-subject", &long, "r.lta", "back.lta", "o.lta"],
-        &["-rmsdiff", "70", "o.dat", "r.lta", "r.lta"], &["-rmsdiff", "70", "o.dat", "r.lta", "v.lta"],
-        &["-rmsdiff", "50.5", "nofile", "r.lta", "ident.lta"], &["-rmsdiff", "x", "o.dat", "r.lta", "ident.lta"],
+        &["-rmsdiff", "70", "o.dat", "r.lta", "r.lta"],
+        &["-rmsdiff", "70", "o.dat", "r.lta", "v.lta"],
+        &["-rmsdiff", "50.5", "nofile", "r.lta", "ident.lta"],
+        &["-rmsdiff", "x", "o.dat", "r.lta", "ident.lta"],
         &["-rmsdiff", "70", "o.dat", "-invert2", "r.lta", "back.lta"],
         &["-rmsdiff", "70", "nodir/o.dat", "r.lta", "v.lta"],
         &["-rmsdiff", "70", "o.dat", "r.lta", "identity.nofile"],
-        &["-rmsdiff", "70", "o.dat", "r.lta", "v.lta", "o.lta"], &["-rmsdiff", "70", "o.dat", "tk.lta", "r.lta"],
-        &["-rmsdiff", "70", "o.dat", "nogeom.lta", "r.lta"], &["", "back.lta", "o.lta"],
-        &["r.lta", "back.lta", ""], &["r.lta", "back.lta", "o.lta", "-invertout"],
+        &["-rmsdiff", "70", "o.dat", "r.lta", "v.lta", "o.lta"],
+        &["-rmsdiff", "70", "o.dat", "tk.lta", "r.lta"],
+        &["-rmsdiff", "70", "o.dat", "nogeom.lta", "r.lta"],
+        &["", "back.lta", "o.lta"],
+        &["r.lta", "back.lta", ""],
+        &["r.lta", "back.lta", "o.lta", "-invertout"],
     ] {
         cla(a);
     }
     let sd: &[&str] = &[DATE, SD];
     let mut cpd = |env: &[&str], args: &[&str]| {
-        let with: &[&str] = if env.contains(&SD) { &["subjects", "s.mgz", "t.mgz"] } else { &["s.mgz", "t.mgz"] };
+        let with: &[&str] = if env.contains(&SD) {
+            &["subjects", "s.mgz", "t.mgz"]
+        } else {
+            &["s.mgz", "t.mgz"]
+        };
         out.push(line(CPD, env, i, with, &s(args)));
     };
     for a in [
-        &[][..], &["-in"], &["--version"], &["-in", "c.dat"], &["-out", "o.dat"], &["-in", "c.dat", "-out", "o.dat"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta", "r.lta"], &["--IN", "c.dat", "--Out", "o.dat", "--lta", "v.lta"],
-        &["-in", "c1.dat", "-out", "o.dat", "-lta", "r.lta"], &["-in", "c1.dat", "-out", "o.dat", "-lta", "v.lta"],
-        &["-in", "c2.dat", "-out", "o.dat", "-lta", "r.lta"], &["-in", "c0.dat", "-out", "o.dat", "-lta", "r.lta"],
-        &["-in", "old.dat", "-out", "o.dat", "-lta", "r.lta"], &["-in", "p.label", "-out", "o.dat", "-lta", "r.lta"],
-        &["-in", "ps.label", "-out", "o.dat", "-lta", "r.lta"], &["-in", "gone.label", "-out", "o.dat", "-lta", "r.lta"],
-        &["-in", "gone.dat", "-out", "o.dat", "-lta", "r.lta"], &["-in", "c.dat", "-out", "nodir/o.dat", "-lta", "r.lta"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta", "gone.lta"], &["-in", "c.dat", "-out", "o.dat", "-lta", "bad.lta"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta", "nogeom.lta"], &["-in", "c.dat", "-out", "o.dat", "-lta", "none.lta"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta", "tk.lta"], &["-in", "c.dat", "-out", "o.dat", "-lta", "gen.xfm"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta", "t.xfm"], &["-in", "c.dat", "-out", "o.dat", "-lta", "sing.lta"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta", "r.dat"], &["-in", "c.dat", "-out", "o.dat", "-lta", "identity.nofile"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta"], &["-in", "c.dat", "-foo", "o.dat", "-lta", "r.lta"],
-        &["--foo", "x"], &["-", "x"], &["--", "x"], &["-in", "c.dat", "more", "-out", "o.dat"],
+        &[][..],
+        &["-in"],
+        &["--version"],
+        &["-in", "c.dat"],
+        &["-out", "o.dat"],
+        &["-in", "c.dat", "-out", "o.dat"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "r.lta"],
+        &["--IN", "c.dat", "--Out", "o.dat", "--lta", "v.lta"],
+        &["-in", "c1.dat", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "c1.dat", "-out", "o.dat", "-lta", "v.lta"],
+        &["-in", "c2.dat", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "c0.dat", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "old.dat", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "p.label", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "ps.label", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "gone.label", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "gone.dat", "-out", "o.dat", "-lta", "r.lta"],
+        &["-in", "c.dat", "-out", "nodir/o.dat", "-lta", "r.lta"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "gone.lta"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "bad.lta"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "nogeom.lta"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "none.lta"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "tk.lta"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "gen.xfm"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "t.xfm"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "sing.lta"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "r.dat"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "identity.nofile"],
+        &["-in", "c.dat", "-out", "o.dat", "-lta"],
+        &["-in", "c.dat", "-foo", "o.dat", "-lta", "r.lta"],
+        &["--foo", "x"],
+        &["-", "x"],
+        &["--", "x"],
+        &["-in", "c.dat", "more", "-out", "o.dat"],
         &["-in", "c.dat", "-out", "o.dat", "-lta", "r.lta", "more"],
     ] {
         cpd(&[DATE], a);
@@ -542,58 +775,152 @@ fn fixed(i: &Inputs) -> Vec<String> {
         &["-in", "c1.dat", "-out", "o.dat", "-tomni305", "three"],
         &["-in", "c.dat", "-out", "o.dat", "-frommni305", "one"],
         &["-in", "c1.dat", "-out", "o.dat", "-frommni305", "three"],
-        &["-in", "c.dat", "-out", "o.dat", "-tomni305", "one", "-frommni305", "three"],
-        &["-in", "c.dat", "-out", "o.dat", "-tomni305", "bad"], &["-in", "c.dat", "-out", "o.dat", "-tomni305", "gone"],
-        &["-in", "c.dat", "-out", "o.dat", "-lta", "r.lta", "-tomni305", "one"],
-        &["-slf", "list1.txt", "-out", "o.dat"], &["-slf", "list.txt", "-out", "o.dat"],
-        &["-slf", "list3.txt", "-out", "o.dat"], &["-slf", "listbad.txt", "-out", "o.dat"],
-        &["-slf", "listnone.txt", "-out", "o.dat"], &["-slf", "gone.txt", "-out", "o.dat"],
-        &["-slf", "list1.txt", "-out", "nodir/o.dat"], &["-slf", "list1.txt"],
+        &[
+            "-in",
+            "c.dat",
+            "-out",
+            "o.dat",
+            "-tomni305",
+            "one",
+            "-frommni305",
+            "three",
+        ],
+        &["-in", "c.dat", "-out", "o.dat", "-tomni305", "bad"],
+        &["-in", "c.dat", "-out", "o.dat", "-tomni305", "gone"],
+        &[
+            "-in",
+            "c.dat",
+            "-out",
+            "o.dat",
+            "-lta",
+            "r.lta",
+            "-tomni305",
+            "one",
+        ],
+        &["-slf", "list1.txt", "-out", "o.dat"],
+        &["-slf", "list.txt", "-out", "o.dat"],
+        &["-slf", "list3.txt", "-out", "o.dat"],
+        &["-slf", "listbad.txt", "-out", "o.dat"],
+        &["-slf", "listnone.txt", "-out", "o.dat"],
+        &["-slf", "gone.txt", "-out", "o.dat"],
+        &["-slf", "list1.txt", "-out", "nodir/o.dat"],
+        &["-slf", "list1.txt"],
     ] {
         cpd(sd, a);
     }
-    cpd(&[DATE], &["-in", "c.dat", "-out", "o.dat", "-tomni305", "one"]);
+    cpd(
+        &[DATE],
+        &["-in", "c.dat", "-out", "o.dat", "-tomni305", "one"],
+    );
     cpd(&[DATE], &["-slf", "list1.txt", "-out", "o.dat"]);
 
     let mut fuse = |args: &[&str]| out.push(line(FUSE, &[], i, &["outdir"], &s(args)));
-    let two: &[&str] = &["-a", "fa1.mgz", "fa2.mgz", "-c", "fc1.mgz", "fc2.mgz", "-n", "fn1.mgz", "fn2.mgz"];
+    let two: &[&str] = &[
+        "-a", "fa1.mgz", "fa2.mgz", "-c", "fc1.mgz", "fc2.mgz", "-n", "fn1.mgz", "fn2.mgz",
+    ];
     let one: &[&str] = &["-a", "ta1.mgz", "-c", "tc1.mgz", "-n", "tn1.mgz"];
     let tail: &[&str] = &["fin.mgz", "o.mgz"];
-    for a in [&[][..], &["--version"], &["-h"], &["x"], &["-a", "x"], &["x", "-a"], &["fin.mgz", "o.mgz"]] {
+    for a in [
+        &[][..],
+        &["--version"],
+        &["-h"],
+        &["x"],
+        &["-a", "x"],
+        &["x", "-a"],
+        &["fin.mgz", "o.mgz"],
+    ] {
         fuse(a);
     }
     for more in [
-        &[][..], &["-s", "1.5"], &["--sigma", "0"], &["-s", "1e-9"], &["-s"], &["-s", "-3"], &["-s", "x"], &["-s", "30"],
-        &["-d", "1", "2", "3"], &["--debug", "1", "2"], &["-d"], &["-t", "identity.nofile", "identity.nofile"],
-        &["-t", "identity.nofile"], &["-t"], &["-foo"], &["foo"], &["--norm", "fn3.mgz"], &["--nocc", "fc3.mgz"],
-        &["--aseg", "fa3.mgz"], &["-a", "fa3.mgz", "-c", "fc3.mgz", "-n", "fn3.mgz"],
+        &[][..],
+        &["-s", "1.5"],
+        &["--sigma", "0"],
+        &["-s", "1e-9"],
+        &["-s"],
+        &["-s", "-3"],
+        &["-s", "x"],
+        &["-s", "30"],
+        &["-d", "1", "2", "3"],
+        &["--debug", "1", "2"],
+        &["-d"],
+        &["-t", "identity.nofile", "identity.nofile"],
+        &["-t", "identity.nofile"],
+        &["-t"],
+        &["-foo"],
+        &["foo"],
+        &["--norm", "fn3.mgz"],
+        &["--nocc", "fc3.mgz"],
+        &["--aseg", "fa3.mgz"],
+        &["-a", "fa3.mgz", "-c", "fc3.mgz", "-n", "fn3.mgz"],
     ] {
         fuse(&[two, more, tail].concat());
     }
-    for t in ["to.lta", "from.lta", "tov.lta", "other.lta", "to.m3z", "gone.lta", "gone.m3z", "bad.lta", "identity.nofile", "r.lta", "none.lta"] {
+    for t in [
+        "to.lta",
+        "from.lta",
+        "tov.lta",
+        "other.lta",
+        "to.m3z",
+        "gone.lta",
+        "gone.m3z",
+        "bad.lta",
+        "identity.nofile",
+        "r.lta",
+        "none.lta",
+    ] {
         fuse(&[one, &["--trx", t], tail].concat());
     }
-    fuse(&[
-        &["-a", "ta1.mgz", "fa1.mgz", "ta2.mgz", "-c", "tc1.mgz", "fc1.mgz", "tc2.mgz", "-n", "tn1.mgz", "fn1.mgz", "tn2.mgz"][..],
-        &["-t", "to.lta", "identity.nofile", "to.m3z"], tail,
-    ].concat());
+    fuse(
+        &[
+            &[
+                "-a", "ta1.mgz", "fa1.mgz", "ta2.mgz", "-c", "tc1.mgz", "fc1.mgz", "tc2.mgz", "-n",
+                "tn1.mgz", "fn1.mgz", "tn2.mgz",
+            ][..],
+            &["-t", "to.lta", "identity.nofile", "to.m3z"],
+            tail,
+        ]
+        .concat(),
+    );
     for (a, c, n) in [
-        ("fa1.mgz", "fa1.mgz", "fin.mgz"), ("fcc.mgz", "fcc.mgz", "fn1.mgz"), ("fcc.mgz", "fc1.mgz", "fn1.mgz"),
-        ("fbig.mgz", "fbig.mgz", "fn1.mgz"), ("fhuge.mgz", "fhuge.mgz", "fn1.mgz"), ("fneg.mgz", "fneg.mgz", "fn1.mgz"),
-        ("fa1.mgz", "fc1.mgz", "ffar.mgz"), ("ta1.mgz", "tc1.mgz", "tn1.mgz"), ("gone.mgz", "fc1.mgz", "fn1.mgz"),
-        ("fa1.mgz", "gone.mgz", "fn1.mgz"), ("fa1.mgz", "fc1.mgz", "gone.mgz"),
+        ("fa1.mgz", "fa1.mgz", "fin.mgz"),
+        ("fcc.mgz", "fcc.mgz", "fn1.mgz"),
+        ("fcc.mgz", "fc1.mgz", "fn1.mgz"),
+        ("fbig.mgz", "fbig.mgz", "fn1.mgz"),
+        ("fhuge.mgz", "fhuge.mgz", "fn1.mgz"),
+        ("fneg.mgz", "fneg.mgz", "fn1.mgz"),
+        ("fa1.mgz", "fc1.mgz", "ffar.mgz"),
+        ("ta1.mgz", "tc1.mgz", "tn1.mgz"),
+        ("gone.mgz", "fc1.mgz", "fn1.mgz"),
+        ("fa1.mgz", "gone.mgz", "fn1.mgz"),
+        ("fa1.mgz", "fc1.mgz", "gone.mgz"),
     ] {
         fuse(&[&["-a", a, "-c", c, "-n", n][..], tail].concat());
     }
     for (x, o) in [
-        ("ffl.mgz", "o.mgz"), ("gone.mgz", "o.mgz"), ("fin.mgz", "nodir/o.mgz"), ("fin.mgz", "o.nii.gz"), ("fin.mgz", "outdir/o.mgh"),
+        ("ffl.mgz", "o.mgz"),
+        ("gone.mgz", "o.mgz"),
+        ("fin.mgz", "nodir/o.mgz"),
+        ("fin.mgz", "o.nii.gz"),
+        ("fin.mgz", "outdir/o.mgh"),
         ("fbig.mgz", "o.mgz"),
     ] {
         fuse(&[two, &[x, o][..]].concat());
     }
 
-    let mut ed = |env: &[&str], with: &[&str], args: &[&str]| out.push(line(EDITS, env, i, with, &s(args)));
-    for a in [&[][..], &["-u"], &["-U"], &["-?"], &["-foo"], &["-h"], &["--version"], &["full"], &["-sdir"], &["-sdir", "esubs"]] {
+    let mut ed =
+        |env: &[&str], with: &[&str], args: &[&str]| out.push(line(EDITS, env, i, with, &s(args)));
+    for a in [
+        &[][..],
+        &["-u"],
+        &["-U"],
+        &["-?"],
+        &["-foo"],
+        &["-h"],
+        &["--version"],
+        &["full"],
+        &["-sdir"],
+        &["-sdir", "esubs"],
+    ] {
         ed(&[], &[], a);
     }
     for sub in ["full", "clean", "wm", "noauto", "masks", "dims", "gone"] {
@@ -608,42 +935,150 @@ fn fixed(i: &Inputs) -> Vec<String> {
 
     let mut diff = |args: &[&str]| out.push(line(DIFF, &[], i, &[], &s(args)));
     for a in [
-        &[][..], &["--help"], &["--version"], &["da.mgz", "--version"], &["da.mgz"], &["--v2", "da.mgz"], &["--checkopts", "a", "b"],
-        &["a", "b", "--checkopts", "--nocheckopts"], &["a", "b", "c"], &["a", "b", "-c"], &["a", "b", "--c"],
-        &["gone.mgz", "da.mgz"], &["da.mgz", "gone.mgz"], &["da.mgz", "da2.mgz", "--thresh"], &["da.mgz", "da2.mgz", "--v1"],
-        &["da.mgz", "da2.mgz", "--segdiff", "2"], &["da.mgz", "da2.mgz", "--merge-edits", "a"], &["da.mgz", "da2.mgz", "--log"],
-        &["da.mgz", "da2.mgz", "--count-thresh"], &["da.mgz", "da2.mgz", "--res-thresh"], &["da.mgz", "da2.mgz", "--geo-thresh"],
-        &["da.mgz", "da2.mgz", "--rgb-thresh"], &["da.mgz", "da2.mgz", "--diff"], &["da.mgz", "da2.mgz", "--avg-diff"],
-        &["da.mgz", "da2.mgz", "--diff_label_suspicious"], &["--V1", "da.mgz", "--V2", "da2.mgz"], &["--debug", "da.mgz", "da2.mgz"],
-        &["da.mgz", "da2.mgz", "--rgb-thresh", "1", "--notallow-type", "--count"],
-        &["--merge-edits", "du.mgz", "du2.mgz", "dseg.mgz", "o.mgz"], &["--merge-edits", "du.mgz", "du2.mgz", "ddim.mgz", "o.mgz"],
-        &["--merge-edits", "gone.mgz", "du2.mgz", "dseg.mgz", "o.mgz"], &["--merge-edits", "du.mgz", "du2.mgz", "dseg.mgz", "nodir/o.mgz"],
-        &["du.mgz", "du2.mgz", "--log", "outdir"], &["du.mgz", "du2.mgz", "--log", "nodir/o.txt"],
+        &[][..],
+        &["--help"],
+        &["--version"],
+        &["da.mgz", "--version"],
+        &["da.mgz"],
+        &["--v2", "da.mgz"],
+        &["--checkopts", "a", "b"],
+        &["a", "b", "--checkopts", "--nocheckopts"],
+        &["a", "b", "c"],
+        &["a", "b", "-c"],
+        &["a", "b", "--c"],
+        &["gone.mgz", "da.mgz"],
+        &["da.mgz", "gone.mgz"],
+        &["da.mgz", "da2.mgz", "--thresh"],
+        &["da.mgz", "da2.mgz", "--v1"],
+        &["da.mgz", "da2.mgz", "--segdiff", "2"],
+        &["da.mgz", "da2.mgz", "--merge-edits", "a"],
+        &["da.mgz", "da2.mgz", "--log"],
+        &["da.mgz", "da2.mgz", "--count-thresh"],
+        &["da.mgz", "da2.mgz", "--res-thresh"],
+        &["da.mgz", "da2.mgz", "--geo-thresh"],
+        &["da.mgz", "da2.mgz", "--rgb-thresh"],
+        &["da.mgz", "da2.mgz", "--diff"],
+        &["da.mgz", "da2.mgz", "--avg-diff"],
+        &["da.mgz", "da2.mgz", "--diff_label_suspicious"],
+        &["--V1", "da.mgz", "--V2", "da2.mgz"],
+        &["--debug", "da.mgz", "da2.mgz"],
+        &[
+            "da.mgz",
+            "da2.mgz",
+            "--rgb-thresh",
+            "1",
+            "--notallow-type",
+            "--count",
+        ],
+        &["--merge-edits", "du.mgz", "du2.mgz", "dseg.mgz", "o.mgz"],
+        &["--merge-edits", "du.mgz", "du2.mgz", "ddim.mgz", "o.mgz"],
+        &["--merge-edits", "gone.mgz", "du2.mgz", "dseg.mgz", "o.mgz"],
+        &[
+            "--merge-edits",
+            "du.mgz",
+            "du2.mgz",
+            "dseg.mgz",
+            "nodir/o.mgz",
+        ],
+        &["du.mgz", "du2.mgz", "--log", "outdir"],
+        &["du.mgz", "du2.mgz", "--log", "nodir/o.txt"],
         &["da.mgz", "da2.mgz", "--log", "s.mgz"],
     ] {
         diff(a);
     }
-    for b in ["da2.mgz", "dv1.mgz", "dless.mgz", "dneg.mgz", "dzero.mgz", "dnan.mgz", "dres.mgz", "dacq.mgz", "dgeo.mgz", "dori.mgz", "da.nii", "ddim.mgz", "du.mgz", "d4f.mgz", "m1.m3z"] {
+    for b in [
+        "da2.mgz",
+        "dv1.mgz",
+        "dless.mgz",
+        "dneg.mgz",
+        "dzero.mgz",
+        "dnan.mgz",
+        "dres.mgz",
+        "dacq.mgz",
+        "dgeo.mgz",
+        "dori.mgz",
+        "da.nii",
+        "ddim.mgz",
+        "du.mgz",
+        "d4f.mgz",
+        "m1.m3z",
+    ] {
         diff(&["da.mgz", b]);
-        diff(&["da.mgz", b, "--no-exit-on-diff", "--log", "o.log", "--ssd", "--rms", "--verbose"]);
-        diff(&[b, "da.mgz", "--pix-only", "--log", "o.log", "--avg-diff", "o.avg", "--diff", "o.mgz"]);
+        diff(&[
+            "da.mgz",
+            b,
+            "--no-exit-on-diff",
+            "--log",
+            "o.log",
+            "--ssd",
+            "--rms",
+            "--verbose",
+        ]);
+        diff(&[
+            b,
+            "da.mgz",
+            "--pix-only",
+            "--log",
+            "o.log",
+            "--avg-diff",
+            "o.avg",
+            "--diff",
+            "o.mgz",
+        ]);
     }
     for o in [
-        &["--no-absdiff"][..], &["--diffabs"], &["--diffpct"], &["--rss"], &["--thresh", "0.5"], &["--thresh", "1000"], &["--thresh", "x"],
-        &["--count-thresh", "3"], &["--count-thresh", "500"], &["--no-absdiff", "--absdiff"], &["--diff_label_suspicious", "o2.mgz"],
-        &["--rss", "--no-absdiff", "--avg-diff", "o.avg"], &["--diffpct", "--avg-diff", "o.avg"], &["--avg-diff", "nodir/o.avg"],
-        &["--diff", "nodir/o.mgz"], &["--diff_label_suspicious", "nodir/o.mgz"], &["--notallow-pix"], &["--qa"], &["--debug", "--avg-diff", "o.avg"],
+        &["--no-absdiff"][..],
+        &["--diffabs"],
+        &["--diffpct"],
+        &["--rss"],
+        &["--thresh", "0.5"],
+        &["--thresh", "1000"],
+        &["--thresh", "x"],
+        &["--count-thresh", "3"],
+        &["--count-thresh", "500"],
+        &["--no-absdiff", "--absdiff"],
+        &["--diff_label_suspicious", "o2.mgz"],
+        &["--rss", "--no-absdiff", "--avg-diff", "o.avg"],
+        &["--diffpct", "--avg-diff", "o.avg"],
+        &["--avg-diff", "nodir/o.avg"],
+        &["--diff", "nodir/o.mgz"],
+        &["--diff_label_suspicious", "nodir/o.mgz"],
+        &["--notallow-pix"],
+        &["--qa"],
+        &["--debug", "--avg-diff", "o.avg"],
     ] {
-        for (a, b) in [("da.mgz", "dless.mgz"), ("dless.mgz", "da.mgz"), ("da.mgz", "dneg.mgz"), ("d4a.mgz", "d4b.mgz"), ("du.mgz", "du2.mgz")] {
-            diff(&[&[a, b, "--ssd", "--rms", "--diff", "o.mgz", "--log", "o.log"][..], o].concat());
+        for (a, b) in [
+            ("da.mgz", "dless.mgz"),
+            ("dless.mgz", "da.mgz"),
+            ("da.mgz", "dneg.mgz"),
+            ("d4a.mgz", "d4b.mgz"),
+            ("du.mgz", "du2.mgz"),
+        ] {
+            diff(
+                &[
+                    &[a, b, "--ssd", "--rms", "--diff", "o.mgz", "--log", "o.log"][..],
+                    o,
+                ]
+                .concat(),
+            );
         }
     }
     for o in [
-        &["--segdiff", "17", "o.mgz"][..], &["--segdiff", "-1", "o.mgz"], &["--segdiff", "2", "o.mgz", "--count"], &["--segdiff", "x", "o.mgz"],
-        &["--segdiff", "0", "nodir/o.mgz"], &["--diff-ctab", "--pix-only"], &["--diff-ctab", "--no-exit-on-diff", "--verbose"],
+        &["--segdiff", "17", "o.mgz"][..],
+        &["--segdiff", "-1", "o.mgz"],
+        &["--segdiff", "2", "o.mgz", "--count"],
+        &["--segdiff", "x", "o.mgz"],
+        &["--segdiff", "0", "nodir/o.mgz"],
+        &["--diff-ctab", "--pix-only"],
+        &["--diff-ctab", "--no-exit-on-diff", "--verbose"],
         &["--diff-ctab", "--qa"],
     ] {
-        for (a, b) in [("dseg.mgz", "dseg2.mgz"), ("dseg2.mgz", "dseg3.mgz"), ("dseg.mgz", "du.mgz"), ("dseg.mgz", "dseg.mgz")] {
+        for (a, b) in [
+            ("dseg.mgz", "dseg2.mgz"),
+            ("dseg2.mgz", "dseg3.mgz"),
+            ("dseg.mgz", "du.mgz"),
+            ("dseg.mgz", "dseg.mgz"),
+        ] {
             diff(&[&[a, b][..], o].concat());
         }
     }
@@ -658,7 +1093,18 @@ fn fixed(i: &Inputs) -> Vec<String> {
     diff(&["da.mgz", "dori.mgz", "--notallow-geo", "--log", "o.log"]);
     diff(&["da.mgz", "dori.mgz", "--notallow-geo", "--notallow-ori"]);
     diff(&["da.mgz", "du.mgz", "--notallow-prec", "--notallow-pix"]);
-    for (a, b) in [("m1.m3z", "m2.m3z"), ("m1.m3z", "m3.m3z"), ("m1.m3z", "m4.m3z"), ("m4.m3z", "m1.m3z"), ("m4.m3z", "m4.m3z"), ("m1.m3z", "m5.m3z"), ("m1.m3z", "da.mgz"), ("m1.m3z", "mbad.m3z"), ("gone.m3z", "m1.m3z"), ("m1.m3z", "gone.m3z")] {
+    for (a, b) in [
+        ("m1.m3z", "m2.m3z"),
+        ("m1.m3z", "m3.m3z"),
+        ("m1.m3z", "m4.m3z"),
+        ("m4.m3z", "m1.m3z"),
+        ("m4.m3z", "m4.m3z"),
+        ("m1.m3z", "m5.m3z"),
+        ("m1.m3z", "da.mgz"),
+        ("m1.m3z", "mbad.m3z"),
+        ("gone.m3z", "m1.m3z"),
+        ("m1.m3z", "gone.m3z"),
+    ] {
         diff(&[a, b]);
         diff(&[a, b, "--verbose", "--no-exit-on-diff"]);
         diff(&[a, b, "--thresh", "0.2", "--geo-thresh", "0.5"]);
@@ -671,8 +1117,20 @@ fn seeded(g: &mut Gen, i: &Inputs) -> String {
     match g.below(4) {
         0 => {
             let names = [
-                "r.lta", "v.lta", "back.lta", "vback.lta", "unk.lta", "ident.lta", "nogeom.lta", "gen.xfm", "to.lta", "from.lta", "tov.lta",
-                "r.dat", "fsl.mat", "tk.lta",
+                "r.lta",
+                "v.lta",
+                "back.lta",
+                "vback.lta",
+                "unk.lta",
+                "ident.lta",
+                "nogeom.lta",
+                "gen.xfm",
+                "to.lta",
+                "from.lta",
+                "tov.lta",
+                "r.dat",
+                "fsl.mat",
+                "tk.lta",
             ];
             let mut a: Vec<String> = Vec::new();
             for o in ["-invert1", "-invert2", "-invertout"] {
@@ -681,20 +1139,35 @@ fn seeded(g: &mut Gen, i: &Inputs) -> String {
                 }
             }
             if g.chance(2) {
-                a.extend(["-out_type".to_owned(), g.pick(&["0", "1", "1", "14"]).to_owned()]);
+                a.extend([
+                    "-out_type".to_owned(),
+                    g.pick(&["0", "1", "1", "14"]).to_owned(),
+                ]);
             }
             if g.chance(5) {
                 a.extend(s(&["-subject", "someone"]));
             }
             if g.chance(4) {
-                a.extend(s(&["-tal", g.pick(&["s.mgz", "t.mgz"]), g.pick(&["obl.mgz", "t.mgz"])]));
+                a.extend(s(&[
+                    "-tal",
+                    g.pick(&["s.mgz", "t.mgz"]),
+                    g.pick(&["obl.mgz", "t.mgz"]),
+                ]));
             }
             let rms = g.chance(5);
             if rms {
-                a.extend(s(&["-rmsdiff", g.pick(&["70", "50", "12.5"]), g.pick(&["o.dat", "nofile"])]));
+                a.extend(s(&[
+                    "-rmsdiff",
+                    g.pick(&["70", "50", "12.5"]),
+                    g.pick(&["o.dat", "nofile"]),
+                ]));
             }
             a.push(g.pick(&names).into());
-            a.push(if g.chance(5) { "identity.nofile".into() } else { g.pick(&names).into() });
+            a.push(if g.chance(5) {
+                "identity.nofile".into()
+            } else {
+                g.pick(&names).into()
+            });
             if !rms {
                 a.push(g.pick(&["o.lta", "o.lta", "o.xfm", "o.txt"]).into());
             }
@@ -702,8 +1175,22 @@ fn seeded(g: &mut Gen, i: &Inputs) -> String {
         }
         1 => {
             let a = s(&[
-                "-in", g.pick(&["c.dat", "c1.dat", "old.dat", "p.label", "ps.label"]), "-out", "o.dat", "-lta",
-                g.pick(&["r.lta", "v.lta", "back.lta", "vback.lta", "ident.lta", "to.lta", "tov.lta", "from.lta", "gen.xfm"]),
+                "-in",
+                g.pick(&["c.dat", "c1.dat", "old.dat", "p.label", "ps.label"]),
+                "-out",
+                "o.dat",
+                "-lta",
+                g.pick(&[
+                    "r.lta",
+                    "v.lta",
+                    "back.lta",
+                    "vback.lta",
+                    "ident.lta",
+                    "to.lta",
+                    "tov.lta",
+                    "from.lta",
+                    "gen.xfm",
+                ]),
             ]);
             line(CPD, &[DATE], i, &["s.mgz", "t.mgz"], &a)
         }
@@ -717,7 +1204,11 @@ fn seeded(g: &mut Gen, i: &Inputs) -> String {
                 a.push(format!("{p}a{k}.mgz"));
                 c.push(format!("{p}c{k}.mgz"));
                 v.push(format!("{p}n{k}.mgz"));
-                t.push(if own { "identity.nofile".into() } else { g.pick(&["to.lta", "from.lta", "tov.lta", "to.m3z"]).into() });
+                t.push(if own {
+                    "identity.nofile".into()
+                } else {
+                    g.pick(&["to.lta", "from.lta", "tov.lta", "to.m3z"]).into()
+                });
             }
             let mut all = [a, c, v, t].concat();
             if g.chance(2) {
@@ -728,7 +1219,20 @@ fn seeded(g: &mut Gen, i: &Inputs) -> String {
         }
         _ => {
             let groups: [&[&str]; 4] = [
-                &["da.mgz", "da2.mgz", "dv1.mgz", "dless.mgz", "dneg.mgz", "dzero.mgz", "dnan.mgz", "dres.mgz", "dacq.mgz", "dgeo.mgz", "dori.mgz", "da.nii"],
+                &[
+                    "da.mgz",
+                    "da2.mgz",
+                    "dv1.mgz",
+                    "dless.mgz",
+                    "dneg.mgz",
+                    "dzero.mgz",
+                    "dnan.mgz",
+                    "dres.mgz",
+                    "dacq.mgz",
+                    "dgeo.mgz",
+                    "dori.mgz",
+                    "da.nii",
+                ],
                 &["du.mgz", "du2.mgz", "dseg.mgz", "dseg2.mgz", "dseg3.mgz"],
                 &["d4a.mgz", "d4b.mgz", "d4f.mgz"],
                 &["m1.m3z", "m2.m3z", "m3.m3z", "m4.m3z", "m5.m3z"],
@@ -736,10 +1240,28 @@ fn seeded(g: &mut Gen, i: &Inputs) -> String {
             let of = groups[g.pick(&[0usize, 0, 0, 1, 1, 2, 3])];
             let mut a = s(&[g.pick(of), g.pick(of)]);
             let options: [&[&str]; 22] = [
-                &["--no-exit-on-diff"], &["--no-exit-on-diff"], &["--pix-only"], &["--qa"], &["--ssd"], &["--rms"], &["--rss"], &["--diffabs"],
-                &["--diffpct"], &["--no-absdiff"], &["--thresh", "0.4"], &["--thresh", "30"], &["--count-thresh", "5"], &["--log", "o.log"],
-                &["--diff", "o.mgz"], &["--avg-diff", "o.avg"], &["--diff_label_suspicious", "o2.mgz"], &["--segdiff", "17", "o3.mgz"],
-                &["--diff-ctab"], &["--verbose"], &["--geo-thresh", "0.3"], &["--notallow-geo"],
+                &["--no-exit-on-diff"],
+                &["--no-exit-on-diff"],
+                &["--pix-only"],
+                &["--qa"],
+                &["--ssd"],
+                &["--rms"],
+                &["--rss"],
+                &["--diffabs"],
+                &["--diffpct"],
+                &["--no-absdiff"],
+                &["--thresh", "0.4"],
+                &["--thresh", "30"],
+                &["--count-thresh", "5"],
+                &["--log", "o.log"],
+                &["--diff", "o.mgz"],
+                &["--avg-diff", "o.avg"],
+                &["--diff_label_suspicious", "o2.mgz"],
+                &["--segdiff", "17", "o3.mgz"],
+                &["--diff-ctab"],
+                &["--verbose"],
+                &["--geo-thresh", "0.3"],
+                &["--notallow-geo"],
             ];
             for _ in 0..g.int(1, 6) {
                 a.extend(s(g.pick(&options)));
@@ -761,27 +1283,137 @@ pub fn generate(seed: u64, n: usize) -> Vec<String> {
     out
 }
 
+/// Names longer than the programs' room for them (not on macOS: their paths pass its limit).
+pub fn extra_cases() -> Vec<String> {
+    let i = base_inputs();
+    let deep = format!("wm{}", "/n".repeat(550));
+    let near = format!("wm{}", "/n".repeat(498));
+    [&deep, &near]
+        .into_iter()
+        .map(|sub| {
+            line(
+                EDITS,
+                &[],
+                &i,
+                &["esubs"],
+                &s(&["-sdir", "esubs", sub, "o.mgz"]),
+            )
+        })
+        .collect()
+}
+
 /// One case per path that ends well, for the golden test.
 pub fn golden_cases() -> Vec<String> {
     let i = base_inputs();
     let mut out = Vec::new();
     let vols: &[&str] = &["s.mgz", "t.mgz"];
-    let mut add = |p: &str, env: &[&str], with: &[&str], a: &[&str]| out.push(line(p, env, &i, with, &s(a)));
+    let mut add =
+        |p: &str, env: &[&str], with: &[&str], a: &[&str]| out.push(line(p, env, &i, with, &s(a)));
     add(CLA, &[], vols, &["r.lta", "vback.lta", "o.lta"]);
-    add(CLA, &[], vols, &["-invert1", "r.lta", "identity.nofile", "o.lta"]);
-    add(CLA, &[], vols, &["-invertout", "-tal", "t.mgz", "obl.mgz", "r.lta", "t.xfm", "o.xfm"]);
-    add(CLA, &[], vols, &["-rmsdiff", "70", "o.dat", "r.lta", "v.lta"]);
-    add(CPD, &[DATE], vols, &["-in", "c.dat", "-out", "o.dat", "-lta", "r.lta"]);
-    add(CPD, &[DATE], vols, &["-in", "c1.dat", "-out", "o.dat", "-lta", "v.lta"]);
-    add(CPD, &[DATE, SD], &["subjects"], &["-slf", "list1.txt", "-out", "o.dat"]);
-    add(CPD, &[DATE, SD], &["subjects"], &["-in", "c.dat", "-out", "o.dat", "-frommni305", "three"]);
-    add(FUSE, &[], &[], &[
-        "-a", "ta1.mgz", "fa1.mgz", "ta2.mgz", "-c", "tc1.mgz", "fc1.mgz", "tc2.mgz", "-n", "tn1.mgz", "fn1.mgz", "tn2.mgz", "-t", "to.lta",
-        "identity.nofile", "to.m3z", "fin.mgz", "o.mgz",
-    ]);
+    add(
+        CLA,
+        &[],
+        vols,
+        &["-invert1", "r.lta", "identity.nofile", "o.lta"],
+    );
+    add(
+        CLA,
+        &[],
+        vols,
+        &[
+            "-invertout",
+            "-tal",
+            "t.mgz",
+            "obl.mgz",
+            "r.lta",
+            "t.xfm",
+            "o.xfm",
+        ],
+    );
+    add(
+        CLA,
+        &[],
+        vols,
+        &["-rmsdiff", "70", "o.dat", "r.lta", "v.lta"],
+    );
+    add(
+        CPD,
+        &[DATE],
+        vols,
+        &["-in", "c.dat", "-out", "o.dat", "-lta", "r.lta"],
+    );
+    add(
+        CPD,
+        &[DATE],
+        vols,
+        &["-in", "c1.dat", "-out", "o.dat", "-lta", "v.lta"],
+    );
+    add(
+        CPD,
+        &[DATE, SD],
+        &["subjects"],
+        &["-slf", "list1.txt", "-out", "o.dat"],
+    );
+    add(
+        CPD,
+        &[DATE, SD],
+        &["subjects"],
+        &["-in", "c.dat", "-out", "o.dat", "-frommni305", "three"],
+    );
+    add(
+        FUSE,
+        &[],
+        &[],
+        &[
+            "-a",
+            "ta1.mgz",
+            "fa1.mgz",
+            "ta2.mgz",
+            "-c",
+            "tc1.mgz",
+            "fc1.mgz",
+            "tc2.mgz",
+            "-n",
+            "tn1.mgz",
+            "fn1.mgz",
+            "tn2.mgz",
+            "-t",
+            "to.lta",
+            "identity.nofile",
+            "to.m3z",
+            "fin.mgz",
+            "o.mgz",
+        ],
+    );
     add(EDITS, &[ESD], &["esubs"], &["full", "o.mgz"]);
-    add(DIFF, &[], &[], &["da.mgz", "dless.mgz", "--ssd", "--diff", "o.mgz", "--avg-diff", "o.avg"]);
-    add(DIFF, &[], &[], &["dseg.mgz", "dseg2.mgz", "--segdiff", "17", "o.mgz", "--diff-ctab", "--no-exit-on-diff"]);
+    add(
+        DIFF,
+        &[],
+        &[],
+        &[
+            "da.mgz",
+            "dless.mgz",
+            "--ssd",
+            "--diff",
+            "o.mgz",
+            "--avg-diff",
+            "o.avg",
+        ],
+    );
+    add(
+        DIFF,
+        &[],
+        &[],
+        &[
+            "dseg.mgz",
+            "dseg2.mgz",
+            "--segdiff",
+            "17",
+            "o.mgz",
+            "--diff-ctab",
+            "--no-exit-on-diff",
+        ],
+    );
     add(DIFF, &[], &[], &["m1.m3z", "m5.m3z"]);
     out
 }

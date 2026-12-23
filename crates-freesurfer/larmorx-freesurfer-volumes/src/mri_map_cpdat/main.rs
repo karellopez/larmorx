@@ -145,7 +145,15 @@ fn talairach(
         matrix_inverse(g, r.out, r.err, m.as_ref(), lta.xforms[0].m_l.as_mut())?;
     }
     let mut header = |name: String| -> Result<Option<Mri>, Fatal> {
-        mri_read_header(g, r.out, r.err, r.env, r.dir, &name, MRI_VOLUME_TYPE_UNKNOWN)
+        mri_read_header(
+            g,
+            r.out,
+            r.err,
+            r.env,
+            r.dir,
+            &name,
+            MRI_VOLUME_TYPE_UNKNOWN,
+        )
     };
     let Some(orig) = header(format!("{sd}/{subject}/mri/orig.mgz"))? else {
         return Ok(None);
@@ -170,17 +178,7 @@ fn write(
     use_real_ras: i32,
     name: &str,
 ) -> Result<(), Fatal> {
-    if mri_write_control_points(
-        g,
-        r.env,
-        r.err,
-        r.dir,
-        points,
-        count,
-        use_real_ras,
-        name,
-    ) != 0
-    {
+    if mri_write_control_points(g, r.env, r.err, r.dir, points, count, use_real_ras, name) != 0 {
         g.notices.add(
             &FS_2088,
             format!("{NAME}: {name} is not written, and FreeSurfer ends as if it were (status 0)"),
@@ -240,7 +238,10 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     if lta.xforms.is_empty() {
         g.notices.add(
             &FS_859,
-            format!("{NAME}: {} holds no transform: FreeSurfer reads past its array", o.lta),
+            format!(
+                "{NAME}: {} holds no transform: FreeSurfer reads past its array",
+                o.lta
+            ),
         );
         let _ = writeln!(r.err, "{NAME}: {} holds no transform", o.lta);
         return Err(Fatal::Exit(1));

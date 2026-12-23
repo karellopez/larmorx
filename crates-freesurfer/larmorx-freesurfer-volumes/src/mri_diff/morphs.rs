@@ -76,10 +76,7 @@ pub fn compare(
         status = 201;
         let _ = writeln!(r.out, "Status differ:  {} vs {}", a.status, b.status);
     }
-    for (what, x, y) in [
-        ("image", &a.image, &b.image),
-        ("atlas", &a.atlas, &b.atlas),
-    ] {
+    for (what, x, y) in [("image", &a.image, &b.image), ("atlas", &a.atlas, &b.atlas)] {
         if vg_is_equal(g, x, y) == 0 {
             status = 201;
             let _ = writeln!(r.out, "{what} VOL_GEOMs differ:");
@@ -198,11 +195,8 @@ fn nodes(r: &mut Run, o: &Options, a: &Gcam, b: &Gcam) -> i32 {
                 if p.label != q.label {
                     label += 1;
                     if o.verbose {
-                        let _ = writeln!(
-                            r.out,
-                            "Labels differ at {at}: {} vs {}",
-                            p.label, q.label
-                        );
+                        let _ =
+                            writeln!(r.out, "Labels differ at {at}: {} vs {}", p.label, q.label);
                     }
                 }
             }

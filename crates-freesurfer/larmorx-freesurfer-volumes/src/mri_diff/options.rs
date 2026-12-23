@@ -121,7 +121,9 @@ fn merge_edits(g: &mut Globals, r: &mut Run, names: &[String]) -> Result<Fatal, 
     let Some(mut merged) = merged.into_new() else {
         return Err(Fatal::Exit(1));
     };
-    Ok(Fatal::Exit(super::main::write(g, r, &mut merged, &names[3])? & 0xff))
+    Ok(Fatal::Exit(
+        super::main::write(g, r, &mut merged, &names[3])? & 0xff,
+    ))
 }
 
 /// `parse_commandline(argc, argv)`.

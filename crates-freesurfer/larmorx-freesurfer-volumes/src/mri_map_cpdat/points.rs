@@ -104,7 +104,9 @@ pub fn map_control_points(
     let m = product(g, r, lta.xforms[0].m_l.as_ref(), to_vox.as_ref())?;
     let m = product(g, r, Some(&to_ras), m.as_ref())?;
     if g.gdiag_no > 0 {
-        let _ = r.out.write_all(b"MRImapControlPoints(): M -------------------\n");
+        let _ = r
+            .out
+            .write_all(b"MRImapControlPoints(): M -------------------\n");
         print_matrix(g, r, m.as_ref(), 5);
         let _ = r.out.write_all(b"------------------\n");
     }
@@ -126,10 +128,16 @@ fn fits(g: &mut Globals, name: String) -> String {
 fn header(g: &mut Globals, r: &mut Run, name: String) -> Result<Option<VolGeom>, Fatal> {
     let name = fits(g, name);
     let _ = writeln!(r.out, "{name}");
-    Ok(
-        mri_read_header(g, r.out, r.err, r.env, r.dir, &name, MRI_VOLUME_TYPE_UNKNOWN)?
-            .map(|m| m.vg),
-    )
+    Ok(mri_read_header(
+        g,
+        r.out,
+        r.err,
+        r.env,
+        r.dir,
+        &name,
+        MRI_VOLUME_TYPE_UNKNOWN,
+    )?
+    .map(|m| m.vg))
 }
 
 /// `getenv("SUBJECTS_DIR")` as `sprintf`'s `%s` prints it.

@@ -4,6 +4,7 @@
 //! The port's side of the fs-longitudinal probe (`validation/probes/fs-longitudinal/`):
 //!
 //!     fs_longitudinal_probe cases <seed> <n>            the case file, on standard output
+//!     fs_longitudinal_probe extra-cases            names longer than the programs' room for them
 //!     fs_longitudinal_probe golden-cases                the golden cases
 //!                                                (`tests/longitudinal_golden.rs`)
 //!     fs_longitudinal_probe run <cases> fix|reproduce   one line per case: the output, a tab, the
@@ -29,6 +30,11 @@ fn main() {
         }
         Some("golden-cases") => {
             for line in cases::golden_cases() {
+                println!("{line}");
+            }
+        }
+        Some("extra-cases") => {
+            for line in cases::extra_cases() {
                 println!("{line}");
             }
         }
@@ -59,7 +65,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: fs_longitudinal_probe cases <seed> <n> | golden-cases | run <cases> fix|reproduce | run-seed <seed> <n> fix|reproduce"
+                "usage: fs_longitudinal_probe cases <seed> <n> | golden-cases | extra-cases | run <cases> fix|reproduce | run-seed <seed> <n> fix|reproduce"
             );
             std::process::exit(2);
         }

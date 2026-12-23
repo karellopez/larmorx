@@ -45,7 +45,9 @@ impl Extent {
     fn of(m: &Mri) -> Extent {
         let n = [m.vg.width, m.vg.height, m.vg.depth, m.nframes].map(|k| k.max(0));
         let column = n[1] as usize * n[2] as usize * n[3] as usize;
-        let columns = (HELD / column.max(1)).clamp(1, 32).min(n[0].max(1) as usize);
+        let columns = (HELD / column.max(1))
+            .clamp(1, 32)
+            .min(n[0].max(1) as usize);
         Extent { n, columns }
     }
 
@@ -172,8 +174,14 @@ pub fn compare(
     rb.row(g, r.err, [0; 4], &mut first.1)?;
     let start = (f64::from(first.0[0]) - f64::from(first.1[0])).abs();
     // FreeSurfer's largest difference, and the largest of the differences without their signs
-    let mut theirs = Largest { value: start, at: [0; 4] };
-    let mut ours = Largest { value: 0.0, at: [0; 4] };
+    let mut theirs = Largest {
+        value: start,
+        at: [0; 4],
+    };
+    let mut ours = Largest {
+        value: 0.0,
+        at: [0; 4],
+    };
     let (mut count, mut nonzero) = (0i32, 0i32);
     let (mut sum, mut squares) = (0f64, 0f64);
     let wanted_sum = o.avg.is_some();
@@ -226,7 +234,11 @@ pub fn compare(
                             sum += diff;
                         }
                         if let Some(m) = labels.as_mut() {
-                            let v = if diff == 0.0 { v1 } else { f64::from(SUSPICIOUS) };
+                            let v = if diff == 0.0 {
+                                v1
+                            } else {
+                                f64::from(SUSPICIOUS)
+                            };
                             put(g, r, m, at, v, mode)?;
                         }
                         theirs.meet(diff, at);
@@ -403,10 +415,7 @@ pub fn segmentation(
     }
     let [same, first, second, both] = counts;
     let _ = if all {
-        write!(
-            r.out,
-            "\nDiff:\n{same}  identical\n{first}  different\n"
-        )
+        write!(r.out, "\nDiff:\n{same}  identical\n{first}  different\n")
     } else {
         let (l1, l2) = (first.wrapping_add(both), second.wrapping_add(both));
         write!(

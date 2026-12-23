@@ -251,9 +251,8 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
                 };
                 p.aseg = warp(g, r, &mut t, &p.aseg, &input, SAMPLE_NEAREST)?;
                 p.nocc = warp(g, r, &mut t, &p.nocc, &input, SAMPLE_NEAREST)?;
-                let norm = mri_change_type(
-                    g, r.out, r.err, r.env, &p.norm, MRI_FLOAT, 0.0, 0.0, 0,
-                )?;
+                let norm =
+                    mri_change_type(g, r.out, r.err, r.env, &p.norm, MRI_FLOAT, 0.0, 0.0, 0)?;
                 let Some(norm) = norm else {
                     return Err(r.crash());
                 };
@@ -281,7 +280,10 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     if written != 0 {
         g.notices.add(
             &FS_2088,
-            format!("{NAME}: {} is not written, and FreeSurfer ends as if it were (status 0)", o.output),
+            format!(
+                "{NAME}: {} is not written, and FreeSurfer ends as if it were (status 0)",
+                o.output
+            ),
         );
         if g.notices.fix() {
             return Err(Fatal::Exit(1));

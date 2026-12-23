@@ -63,7 +63,8 @@ impl<'a> Rows<'a> {
             && usize::try_from(from).is_ok_and(|c| c + into.len() <= vg.width.max(0) as usize);
         if let Some((bytes, size)) = self.plain.filter(|_| inside) {
             let (w, h, d) = (vg.width as usize, vg.height as usize, vg.depth as usize);
-            let first = ((((f as usize * d) + s as usize) * h + r as usize) * w + from as usize) * size;
+            let first =
+                ((((f as usize * d) + s as usize) * h + r as usize) * w + from as usize) * size;
             let b = &bytes[first..first + into.len() * size];
             match self.mri.mtype {
                 MRI_UCHAR => {

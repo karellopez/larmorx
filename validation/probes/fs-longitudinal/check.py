@@ -211,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--golden", action="store_true", help="the golden cases: their official SHA-256 only"
     )
+    ap.add_argument("--extra", action="store_true", help="the cases with long names instead")
     a = ap.parse_args(argv)
     env = {k: v for k, v in os.environ.items() if k != "FSLDIR"}
     subprocess.run(
@@ -221,8 +222,9 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     root = workspace() / "oracles" / "inputs" / "fs-longitudinal"
     root.mkdir(parents=True, exist_ok=True)
-    cases_path = root / f"cases-{'golden' if a.golden else f'{a.seed}-{a.n}'}.txt"
-    gen = ["golden-cases"] if a.golden else ["cases", str(a.seed), str(a.n)]
+    kind = "golden" if a.golden else "extra" if a.extra else ""
+    cases_path = root / f"cases-{kind or f'{a.seed}-{a.n}'}.txt"
+    gen = [f"{kind}-cases"] if kind else ["cases", str(a.seed), str(a.n)]
     text = subprocess.run([EXAMPLE, *gen], check=True, capture_output=True, text=True).stdout
     cases_path.write_text(text, encoding="utf-8")
     cases = text.splitlines()

@@ -60,12 +60,7 @@ pub(super) fn f32s(v: &[f32]) -> String {
 }
 
 /// `MRIwrite(m, name)`.
-pub(super) fn write(
-    g: &mut Globals,
-    r: &mut Run,
-    m: &mut Mri,
-    name: &str,
-) -> Result<i32, Fatal> {
+pub(super) fn write(g: &mut Globals, r: &mut Run, m: &mut Mri, name: &str) -> Result<i32, Fatal> {
     mri_write(
         g,
         r.out,
@@ -99,12 +94,7 @@ pub(super) fn output(
 }
 
 /// A small text file written (`fopen`, `fprintf`): FreeSurfer crashes when it does not open.
-pub(super) fn text_file(
-    g: &mut Globals,
-    r: &mut Run,
-    name: &str,
-    text: &str,
-) -> Result<(), Fatal> {
+pub(super) fn text_file(g: &mut Globals, r: &mut Run, name: &str, text: &str) -> Result<(), Fatal> {
     if let Ok(mut fp) = CFile::open(r.dir, name, "w") {
         fp.put_bytes(text.as_bytes());
         fp.close();
@@ -173,13 +163,7 @@ fn dump(g: &mut Globals, r: &Run, o: &Options, rep: &Report) -> String {
 }
 
 /// The difference in the log (`--log`): the run's description, then `text`.
-fn log(
-    g: &mut Globals,
-    r: &mut Run,
-    o: &Options,
-    rep: &Report,
-    text: &[u8],
-) -> Result<(), Fatal> {
+fn log(g: &mut Globals, r: &mut Run, o: &Options, rep: &Report, text: &[u8]) -> Result<(), Fatal> {
     let Some(name) = &o.log else {
         return Ok(());
     };
@@ -268,12 +252,7 @@ fn geometry(
 }
 
 /// `diff_colortable(ctab1, ctab2)`: how many entries differ in name or colour, or are in one only.
-fn colour_tables(
-    r: &mut Run,
-    o: &Options,
-    a: Option<&ColorTable>,
-    b: Option<&ColorTable>,
-) -> i32 {
+fn colour_tables(r: &mut Run, o: &Options, a: Option<&ColorTable>, b: Option<&ColorTable>) -> i32 {
     let (Some(a), Some(b)) = (a, b) else {
         let _ = r.out.write_all(b"[INFO] No colortables to diff\n");
         return 0;
@@ -295,10 +274,7 @@ fn colour_tables(
                 if x.name != y.name {
                     count += 1;
                     if o.verbose {
-                        let _ = write!(
-                            r.out,
-                            "[INFO] differ at entry {k:5}, label name ("
-                        );
+                        let _ = write!(r.out, "[INFO] differ at entry {k:5}, label name (");
                         let _ = r.out.write_all(&x.name);
                         let _ = r.out.write_all(b") vs (");
                         let _ = r.out.write_all(&y.name);
@@ -384,10 +360,7 @@ fn compare(
     }
     if mri_identify(g, r.dir, r.env, r.out, r.err, name1)? == MGH_MORPH {
         if mri_identify(g, r.dir, r.env, r.out, r.err, name2)? != MGH_MORPH {
-            let _ = writeln!(
-                r.out,
-                "Input files {name1} and {name2} are different types"
-            );
+            let _ = writeln!(r.out, "Input files {name1} and {name2} are different types");
             return Err(Fatal::Exit(1));
         }
         let status = morphs::compare(g, r, o, name1, name2)?;
@@ -429,9 +402,7 @@ fn compare(
         }
     }
     #[allow(clippy::float_cmp)]
-    if o.acq
-        && (a.flip_angle != b.flip_angle || a.tr != b.tr || a.te != b.te || a.ti != b.ti)
-    {
+    if o.acq && (a.flip_angle != b.flip_angle || a.tr != b.tr || a.te != b.te || a.ti != b.ti) {
         let line = |k: i32, m: &Mri| {
             format!(
                 "v{k}acq fa={} tr={} te={} ti={}\n",
@@ -481,9 +452,8 @@ fn compare(
         voxels::segmentation(g, r, o, &a, &b)?;
     }
     if o.ori {
-        let [x, y] = [&a, &b].map(|m| {
-            String::from_utf8_lossy(&dircos_to_orientation_string(&m.vg).1).into_owned()
-        });
+        let [x, y] = [&a, &b]
+            .map(|m| String::from_utf8_lossy(&dircos_to_orientation_string(&m.vg).1).into_owned());
         if x != y {
             let text = format!("Volumes differ in orientation {x} {y}\n");
             let _ = r.out.write_all(text.as_bytes());
@@ -496,10 +466,7 @@ fn compare(
         let n = colour_tables(r, o, a.ct.as_ref(), b.ct.as_ref());
         if n > 0 {
             status = 202;
-            let _ = writeln!(
-                r.out,
-                "****** Found {n} differences between color tables"
-            );
+            let _ = writeln!(r.out, "****** Found {n} differences between color tables");
         } else {
             let _ = r.out.write_all(b"****** No difference found!\n");
         }

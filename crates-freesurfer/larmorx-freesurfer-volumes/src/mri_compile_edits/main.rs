@@ -216,6 +216,10 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         ("aseg", true, [8, 8], [231, 239]),
     ] {
         let name = cut(g, r, format!("{mdir}/{file}.mgz"), line);
+        if g.notices.reproduce() && mdir.len() == STRLEN - 1 {
+            // (the folder's own name was cut: the volumes' reader has no room for such a name)
+            return Err(r.overflow());
+        }
         let Some(mri) = read(g, r, &name)? else {
             continue;
         };
@@ -300,9 +304,15 @@ fn cut(g: &mut Globals, r: &mut Run, name: String, line: u32) -> String {
     g.notices.add(
         &FS_2091,
         if g.notices.reproduce() {
-            format!("{NAME}: a name of {} bytes is cut at 1,023, as in FreeSurfer", name.len())
+            format!(
+                "{NAME}: a name of {} bytes is cut at 1,023, as in FreeSurfer",
+                name.len()
+            )
         } else {
-            format!("{NAME}: a name of {} bytes kept whole (FreeSurfer cuts it at 1,023)", name.len())
+            format!(
+                "{NAME}: a name of {} bytes kept whole (FreeSurfer cuts it at 1,023)",
+                name.len()
+            )
         },
     );
     if g.notices.fix() {

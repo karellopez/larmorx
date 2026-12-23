@@ -116,7 +116,14 @@ pub fn run(
 /// `MatrixPrint(stdout, m, precision)`.
 pub fn print_matrix(g: &mut Globals, r: &mut Run, m: Option<&Matrix>, precision: i32) {
     let mut text: Vec<u8> = Vec::new();
-    matrix_print(g, Some(&mut text), &mut std::io::sink(), r.err, m, precision);
+    matrix_print(
+        g,
+        Some(&mut text),
+        &mut std::io::sink(),
+        r.err,
+        m,
+        precision,
+    );
     let _ = r.out.write_all(&text);
     let _ = r.out.flush();
 }

@@ -39,6 +39,7 @@ scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/pr
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --defects <larmorx-freesurfer>
 scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/real_head.py <larmorx-freesurfer> \
   ds000005-sub-01-classic 71 4 <folder> --second T2 -- --mmvol T2syn.mgz T2
+scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/flair_hang.py 20   # FS-1876
 ```
 
 The steps of a run: `python -m larmorx_validation freesurfer-replay steps <run>` (the first six `mris_place_surface` steps

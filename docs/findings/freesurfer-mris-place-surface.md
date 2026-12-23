@@ -227,8 +227,10 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   bin keeps the previous vertex's. The parallel copy of the function (`...Par`) is called by nobody here.
 - **FS-1874**: `hs->bins[-1]` and `[-2]` are the two halves of the allocator's size field: 0, and a `float` of about 1e-42.
 - **FS-1876**: `HISTOrobustGaussianFit` of the white matter's histogram is read only by code behind `#if 0`; for a FLAIR neither is the
-  cortex's. Where the histogram ends early it takes its window from memory past the lists: on one synthetic FLAIR 13 of 20
-  identical runs had not ended after 60 s (each normally takes 4 s), one crashed and six gave the same answer, larmorx's.
+  cortex's. Where the histogram ends early it takes its window from memory past the lists, so the end depends on what the memory
+  holds, the length of the working folder's name included (`flair_hang.py`, one synthetic FLAIR): in a scratch folder with a long name
+  13 of 20, 7 of 9 and 4 of 9 identical runs had not ended after 60 s (an ordinary one takes 4 s) and one crashed; in a folder with a
+  short name 9 of 9 ended. Every run that ended gave the same surface, larmorx's.
 - **Speed** (`mmrange.rs`, `multimodal.rs`; the same bits): 69,000 different cubes for 120,000 vertices, each once; the fit tries about
   800 widths with an exponential good to 12 digits, in eight lanes, and only the widths within a billionth of the best with
   the library's own steps; the distance maps stop 10 mm (30 mm for the labels) away instead of 50 and 100, a search that would

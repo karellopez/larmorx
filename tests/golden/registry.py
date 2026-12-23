@@ -11185,6 +11185,33 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"ratio": ratio.data, "scaled": scaled.data, "middle": middle, "said": numbers}
 
 
+@case("cli.freesurfer.mri_concat", covers=("cli:freesurfer mri_concat",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_concat``: every reduction once, a matrix, pairs, weights' errors, types kept,
+    the defects FS-480, FS-1241 and FS-1742, messages."""
+    three = "float.mgh seg.mgh frames.mgz"
+    work = ["--mean", "--median", "--std --mul 2", "--max-index --max-index-add 3", "--vote --keep-datatype", "--fnorm", "--tar1 1", "--conjunct --add -1.5", "--first-non-zero --mask mask.mgz", "--cumsum --prune", "--norm-mean --max-bonfcor", "--paired-diff-norm", "--asl --min", "--gmean 2 --rep 2", "--sort --w none.txt", "--combine --paired-sum", "--pca"]  # fmt: skip
+    return _fs_lines(ctx, "mri_concat", [
+        *(f"{three} {w} --o out.mgh" for w in work), "!seg.mgh frames.mgz --vote-ex0 --o out.mgh", "!frames.mgz --combine --paired-diff --o out.mgh", "seg.mgh other.mgh --o out.mgh", "seg.mgh frames.mgz --no-check --o out.mgh", "--zconcat seg.mgh float.mgh 1 out.mgh",
+        "frames.mgz --rms --o out.nii.gz", "", "--foo --o out.mgh", "seg.mgh --o", "seg.mgh --mean --std --o out.mgh", "seg.mgh --ctab lut.txt --keep-datatype --o out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_concat", covers=("lx.freesurfer.mri_concat",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_concat`` of files and of images in memory, more voxels than a block."""
+    _fs_inputs(ctx.dir)
+    files = [ctx.dir / "float.mgh", ctx.dir / "seg.mgh"]
+    contrast = lx.freesurfer.mri_concat(files, pairs="difference-over-mean", multiply=100)
+    rng = np.random.default_rng(6)
+    series = rng.integers(-900, 900, (31, 29, 9, 5)).astype(np.float32) / 7
+    given = (series, np.eye(4))
+    var = lx.freesurfer.mri_concat(given, reduction="var", n_threads=2)
+    weights = [0.5, 1, -1, 2, 0.1]
+    product = lx.freesurfer.mri_concat(given, matrix=[[1, 0, -1, 0, 0], [0.2] * 5], weights=weights)
+    return {"contrast": contrast.data, "var": var.data, "product": product.data}
+
+
 @case("cli.freesurfer.mri_segstats", covers=("cli:freesurfer mri_segstats",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_segstats``: volumes, statistics and waveforms of labels, the partial

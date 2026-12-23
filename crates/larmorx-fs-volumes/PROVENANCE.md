@@ -49,6 +49,8 @@ folders. The inputs were:
 | `mri_edit_wm_with_aseg` (`mri_edit_wm_with_aseg/`; its help) | `specs/mri_edit_wm_with_aseg.md`; for its library functions `specs/freesurfer-volume.md` §50, §56, §60 | 8 |
 | `mris_calc` (`mris_calc/`; its help) | `specs/mris_calc.md` | 8 |
 | `mri_segstats` (`mri_segstats/`; its help), but `--annot`, `--slabel`, `--ctab-gca` and the brain's volumes without the subject's cache | `specs/mri_segstats.md`; for its library functions `specs/freesurfer-volume.md` §37, §39, §41, §48, §50, §56 | 9 |
+| `mri_concat` (`mri_concat/`; its usage and help) | `specs/mri_concat.md`; for its library functions `specs/freesurfer-filter.md` §17, `specs/freesurfer-volume.md` §38, §39 | 9 |
+| work on each voxel's frames in blocks (`series.rs`) | larmorx's own | 9 |
 | a segmentation's labels as small codes, FreeSurfer's order of a volume's voxels (`segmentation.rs`) | larmorx's own | 9 |
 | a surface file's vertices, faces and edges (`surface.rs`) | `specs/freesurfer-surfio.md` §60, §73 to §75, §85, §86, §92 (at 36b186863) | 9 |
 | sets of voxels, a bit each (`bits.rs`) | larmorx's own | 7, 8 |

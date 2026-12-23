@@ -629,3 +629,32 @@ fn labels_their_volumes_and_statistics() {
     let (status, _, err) = f.run("mri_segstats", "--seg @seg.mgh --sum @x --annot a lh b", Fix);
     assert!(status == 1 && err.contains("larmorx does not"), "{err}");
 }
+
+#[test]
+fn frames_of_several_volumes() {
+    let f = Folder::new();
+    f.volume("a.mgh", [5, 4, 3], |[x, y, z]| (x + 10 * y + z) as u8);
+    f.volume("b.mgh", [5, 4, 3], |[x, ..]| (3 * x) as u8);
+    let run = |line: &str, mode| f.run("mri_concat", line, mode);
+    let floats = |name: &str, count: usize| -> Vec<f32> {
+        let bytes = f.read(name)[284..284 + 4 * count].to_vec();
+        let words = bytes.as_chunks::<4>().0;
+        words.iter().map(|b| f32::from_be_bytes(*b)).collect()
+    };
+    let (status, out, err) = run("@a.mgh @b.mgh --paired-diff --mul 2 --o @o.mgh", Fix);
+    assert_eq!((status, err.as_str()), (0, ""), "{out}");
+    // the voxel [4, 3, 2]: 36 less 12, twice
+    assert_eq!(floats("o.mgh", 60)[59], 48.0);
+    assert_eq!(run("@a.mgh @b.mgh --max-index --o @o.mgh", Fix).0, 0);
+    let (status, _, err) = run("@a.mgh @b.mgh --mean --o @o.mgh", Fix);
+    assert_eq!((status, err.as_str()), (0, ""));
+    assert_eq!(floats("o.mgh", 60)[59], 24.0);
+    let (status, out, err) = run("@a.mgh @b.mgh --combine --paired-diff --o @o.mgh", Fix);
+    assert!(status == 1 && out.ends_with("odd number of frames\n"), "{out}");
+    assert!(err.contains("FS-1742"));
+    let (status, ..) = run("@a.mgh @b.mgh --combine --paired-diff --o @o.mgh", Reproduce);
+    assert_eq!(status, 139);
+    let (_, _, _) = run("@a.mgh --rusage @u --o @o.mgh", Fix);
+    let usage = String::from_utf8(f.read("u")).unwrap();
+    assert!(usage.starts_with("utimesec    ") && usage.lines().count() == 16);
+}

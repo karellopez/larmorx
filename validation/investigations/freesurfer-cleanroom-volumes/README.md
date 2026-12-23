@@ -30,6 +30,10 @@ suites (`python -m larmorx_validation parity freesurfer-file-names`); what is he
   changes nothing.
 - `mris_calc` (relay 8): `size` writes no file; the least and the largest value's index is -1 where the first value is
   no number; after `Reading label...` comes `ok` even when the label cannot be read.
+- `mri_concat` (relay 9): `--gmean <g>`'s matrix has a row for each frame of a group and refuses a count that `g` does not
+  divide (`ERROR: --gmean, Ng must be integer divisor of Ntotal`, exit status 1); `--mean-div-n` divides without a message and apart
+  from `--mul`; `--max-index-prune` takes a voxel of NaNs for one without a value; `--paired-*` crashes where a step before it left
+  an odd number of frames (FS-1742); `--mul`, `--div` and `--max-index-add` with a sign alone take 0, `--tar1` with a word 1.
 - `mri_segstats` (relay 9): label 0's corrected volume also takes from border voxels whose neighbour label it is though none
   of their six neighbours is 0 (the places of FreeSurfer's list of neighbours left empty hold 0); `--reg` and
   `--regheader` put the input into a volume of the segmentation's type (FS-1741); `--sfavg` alone is no output; the old

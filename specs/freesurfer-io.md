@@ -7446,7 +7446,7 @@ array (the LTA of `specs/freesurfer-volume.md`) or a GCA morph (§142). Its type
 1 RAS to RAS, 2 physical voxels, 14 register.dat, 15 FSL, 21 coronal RAS, ...) or 11 for a morph.
 
 1. **Making one.** Of a linear type: an array of one transform (`LTAalloc(1, volume)`: the identity, `sigma` 10000,
-   centred on the volume's bounding box of voxels above 70, or 0 without a volume). Of type 11:
+   centred on the volume's bounding box of voxels above 70, or 0 without a volume); the array's own type stays 0, whatever type was asked for. Of type 11:
    `TransformAlloc(MORPH_3D_TYPE): unsupported` (an error, `ERROR_UNSUPPORTED`) and nothing.
 2. **Reading one** (`TransformRead`). A name whose file part (after the last `/`, cut at its last `#`, then its last
    `@`) is `identity.nofile`: an identity RAS-to-RAS array of one transform, no file read. Otherwise by
@@ -7455,7 +7455,7 @@ array (the LTA of `specs/freesurfer-volume.md`) or a GCA morph (§142). Its type
    §142's items 1 to 7 read it (its messages, without item 1's last error, which is `mri_read`'s; nothing when it
    cannot be read), its type and positions as the file holds them (a RAS morph is **not** taken to voxels here),
    anything else as the volume spec's `LTAreadEx` reads it (its messages; `specs/freesurfer-volume.md` §21), the
-   transform taking the array's type. A file that cannot be read gives nothing.
+   transform taking the array's type. A file that cannot be read gives nothing; the error's code is -5 for an `.lta` and -4 for a register.dat.
 3. **Freeing one**: the array or the morph; `NO_ERROR`.
 4. **Inverting one** (`TransformInvert(t, volume)`): an array's inverse transforms filled (each matrix's inverse; a
    matrix that cannot be inverted ends the program, `TransformInvert: xform noninvertible`); a morph's inverse index
@@ -7994,7 +7994,7 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
 
 ## 158. Transforms composed and inverted in place (`TransformConcat`, `TransformInvertReplace`)
 
-1. **`TransformConcat(array, n)`**: the composition, the first transform applied to an image first. No transform:
+1. **`TransformConcat(array, n)`** (its errors are `ERROR_BADPARM`, status 252): the composition, the first transform applied to an image first. No transform:
    `TransformConcat(): no transform passed`, the program ends. The result starts as a copy of the last transform
    (§150's copy: a morph's copy without its inverse and affine as FreeSurfer's, FS-875), then each earlier transform,
    from the second last to the first, is composed into it:

@@ -705,7 +705,7 @@ Returns `NO_ERROR` (0). A centre of mass that is not a number: FS-305.
   1. The first two lines as `fgetl` reads them (`specs/freesurfer-core.md` §10, at most 1,022 bytes
      each: blank lines, lines of white space and `#` comment lines skipped, leading white space
      dropped, the line cut at its first `#`, the new line dropped). No first line (an empty file,
-     or only such lines): `ltaReadFile(<fname>): can't read data` (`ERROR_BADFILE`) and `NULL`.
+     only such lines, or a folder's name, which opens and reads as an empty file with `errno` 21, **(observed)**): `ltaReadFile(<fname>): can't read data` (`ERROR_BADFILE`) and `NULL`.
      Line 1 is matched against `type      = %d\n`, line 2 against `nxforms   = %d\n` as `sscanf`
      matches (each run of white space in the pattern matches any white space, none included; the
      words and `=` must be there): a line that does not match leaves the type or the count unset

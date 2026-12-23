@@ -2060,9 +2060,9 @@ fs.core's). The text's six decimals follow the `float` results' last bits: the p
 - Real-RAS flag 0, geometry valid: `NIFTI_XFORM_UNKNOWN`, `S * T^-1`, `NIFTI_XFORM_SCANNER_ANAT`.
   Not valid: with a Talairach matrix of 4 x 4 (`SRASToTalSRAS_`) a copy of it, `NIFTI_XFORM_UNKNOWN`
   and `NIFTI_XFORM_TALAIRACH`; else the identity, both `NIFTI_XFORM_UNKNOWN`.
-- A matrix that cannot be made (an inverse fails: a geometry of a zero voxel size) where the two
-  spaces differ: `[ERROR] __MRISwriteTriangularSurfaceTags(): couldn't obtain MatrixData` on standard
-  output, exit status 1 (the file as the stream wrote it).
+- A geometry whose matrix has no inverse (a voxel size of 0) where the two spaces differ: the product ends the program, `MatrixMultiply(): m2 is null` and its ` break` line on standard output
+  and the fatal error `MatrixMultiply: m2 is null`, status 252 (the file as the stream wrote it) (**(observed)**). (The writer's own message, `[ERROR] __MRISwriteTriangularSurfaceTags(): couldn't obtain MatrixData` with
+  status 1, is never reached.)
 Written: tag 22 with the data space's text (its length, no NUL), the matrix tag 23 (`TAGwriteMatrix`'s
 text), tag 24 with the transformed space's text. The file is closed; returns `NO_ERROR`.
 
@@ -2248,7 +2248,8 @@ every file in the folder.
 `MRISfastRead(fname)` is `MRISread(fname, true)`; `dotkrRasConvert` defaults to true.
 
 1. A name of type 9 (a volume name, §79) is the fatal error `MRISread(): input <name> does not
-   appear to be a surface (ext=<the text after the name's last dot>, MRIS_VOLUME_FILE)` (code -5).
+   appear to be a surface (ext=<the text after the name's last dot>, MRIS_VOLUME_FILE)` (code -5; the text ends with a new line of its own, as the
+   table's fatal error in §86 does).
 2. The name is copied into a 1,024-byte buffer (FS-126's abort at 1,024 bytes or more).
 3. For a type other than 1, 4, 2, 6, 5 and 7 the GIFTI rule for readers (§60) may change the name
    to `<name>.gii` and the type to GIFTI (in particular a binary surface name that cannot be read
@@ -2312,7 +2313,8 @@ Then, for every reader but the icosahedron:
    the temporary set (§25's `TMP_VERTICES`: `tx`, `ty`, `tz`).
    **A vertex may move here**: one whose faces' corner normals sum to 0 (two faces back to back, a face lost by FS-353)
    is shifted by up to 0.001 mm per axis, and its neighbours with it, up to five times (§40, a fixed rule: the same
-   move every time), before `tx`, `ty`, `tz` are stored. A reader that only needs the file's contents (counts, faces,
+   move every time) **in step 5's normals and once more, from round 0 again, in this step's metric properties: ten moves in all** for a vertex
+   whose normal stays 0 (**(observed)**, the clean room's relay 8), before `tx`, `ty`, `tz` are stored. A reader that only needs the file's contents (counts, faces,
    an Euler number) may leave it out; a program that writes the surface it read, or computes with it, may not
    (**(observed)**: §170's groups `squa` and `srwt`).
 8. When `<name>.avg.area.mgh` is readable (`Gdiag_no` >= 0 with verbose diagnostics first prints
@@ -2329,7 +2331,7 @@ then for each face in its face list in order, with `p` the vertex's place in tha
 vertex at place `p - 1` (2 for `p` 0) and then the one at place `p + 1` (0 for `p` 2) are appended
 to the vertex's list when not in it yet. The list is exactly that long; the count in use is all of
 it; the vertex's largest and current sizes are 1. With Gdiag's show and verbose bits, `finding
-surface neighbors...` (no newline) on standard output first. Then for each face in order and each
+surface neighbors...` (no newline) on standard output first (in a read this is §86's step 4: before the Talairach transform is looked for). Then for each face in order and each
 of its places, the face must be in that vertex's face list, else the fatal error
 `mrisFindNeighbors: <surface name>: face[<f>].v[<k>] = <v>, but face <f> not in vertex <v> face
 list` (code -4). `avg_nbrs` is the float division of the sum of the counts in use over the unripped
@@ -4362,7 +4364,7 @@ STL, VTK, GIFTI or a volume may become a GIFTI name (`FS_GII`'s rule, §80). The
 positions reader; icosahedron (`.tri`, `.ico`): the icosahedron reader's file (§63's format; its
 messages; its failure returns `Gerror`), refused with `ICOreadVertexPositions: different size
 surfaces` (`ERROR_BADPARM`) when its vertex or face count is not the surface's, else its vertices'
-positions (the distances freed first); GIFTI: `Reading <file> as a gii file` (standard output),
+positions (the distances freed first); GIFTI: `Reading <file> as a gii file` (standard output, first, also when the file is missing),
 the file read whole (§85's `MRISread`, its messages; no surface: status 1), `MRISreadVertexPosition(<file>):
 dim mismatch <n> <m>` and status 1 when its vertex count is not the surface's, else its positions
 and 0. Any other type (ASCII, STL and VTK names included) is read as a binary surface file: not
@@ -4371,8 +4373,8 @@ opened (`rb`): the text of `errno`, `MRISreadVertexPosition(<name>): could not o
 of the completed name (its failure: the error `mrisReadTriangleFile failed.` with its newline and
 its code); else the vertex and quadrangle counts (3 bytes each; a file without a magic number is
 read from its start: the old format); a vertex count other than the surface's or twice the
-quadrangle count other than its face count: the error `` (an empty line), `ERROR: `, `
-MRISreadVertexPositions(<file>): surfaces differ. Main: <n> verts <m> faces, <name>: <n'> verts
+quadrangle count other than its face count: the error `` (an empty line), `ERROR: ` and, on a line that begins with six blanks,
+`MRISreadVertexPositions(<file>): surfaces differ. Main: <n> verts <m> faces, <name>: <n'> verts
 <m'> faces`, `Surfaces may be out-of-date` and an empty line (`ERROR_BADFILE`); then per vertex
 three 2-byte hundredths (`ff ff ff`: the value / 100 in double, stored as float) or three
 big-endian floats (`ff ff fd` and the old format), and for the old format one byte and one 3-byte

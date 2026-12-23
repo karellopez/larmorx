@@ -168,7 +168,10 @@ fn the_default_table() {
     let text = b"0 a 1 2 3 0\n1 b 1 2 3 0\n1 c 4 5 6 0\n";
     d.put("FreeSurferColorLUT.txt", text);
     let mut home = d.name("");
-    for _ in 0..700 {
+    // macOS refuses a path of more than 1,024 bytes (its PATH_MAX), so no table can be read by a longer
+    // name there
+    let long = !cfg!(target_os = "macos");
+    for _ in 0..if long { 700 } else { 0 } {
         home.extend_from_slice(b"./");
     }
     let (mut p, o, _) = proc(Fix);
@@ -178,7 +181,8 @@ fn the_default_table() {
     assert_eq!(valid_entries(&ct), 2);
     assert_eq!(p.ctab_duplicates, 1);
     assert_eq!(o.text().matches("Duplicate structure index 1").count(), 2);
-    assert_eq!(ct.fname.len(), 1023);
+    let whole = home.len() + "/FreeSurferColorLUT.txt".len();
+    assert_eq!(ct.fname.len(), whole.min(1023));
 }
 
 /// FS-417: empty places skipped, no `unknown` entry without place 0.

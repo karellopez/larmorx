@@ -378,11 +378,11 @@ function name `<unknown>` and the caller's file and line; the coordinates are se
 | import from three arrays of a kind | kind 4 (current) frees the distances and sets the current coordinates; any other kind is the fatal error `MRISimportVertexCoords: which <n> not supported` (code -3) at the first vertex, nothing with no vertices; returns 0 |
 | reverse a set | for every unripped vertex of the current (4), canonical (3) or original (0) set, the sign of x (direction 0 and any other value), y (1) or z (2) flips (original coordinates through their setter, line 328); any other set is the fatal error `MRISreverseCoords: unsupported which_vertices <n>` (code -3) at the first unripped vertex; direction 0 with the face flag reverses the faces; returns 0. The plain **reverse** does the same on the current set |
 | reverse the faces | every face's first and third vertices swap; for each of its three vertices, the vertex's position in the face (the first match) is written into its position list wherever its face list (first `num`) names this face; a vertex not in the face is a failed assertion `<BUILD_ROOT>/utils/mrisurf_topology.cpp:1929 n < VERTICES_PER_FACE` |
-| scale by `s` (double) | frees the distances; each current coordinate `x ⊗ s` (d, stored as float); the box's ends and centre likewise but `zhi`, which is `s ⊗ zhi` (d). With `s < 0` the box stays upside down in FreeSurfer (**FS-113**; larmorx swaps each axis's ends, `reproduce` does not); returns 0 |
+| scale by `s` (double; `MRISscale`, `MRISscaleVertexCoordinates`; not `MRISscaleBrain`) | frees the distances; each current coordinate `x ⊗ s` (d, stored as float); the box's ends and centre likewise but `zhi`, which is `s ⊗ zhi` (d). With `s < 0` the box stays upside down in FreeSurfer (**FS-113**; larmorx swaps each axis's ends, `reproduce` does not); returns 0 |
 | flip a patch | every `x` negated; `xlo = -xhi`, `xhi = -xlo` (the old values), `xctr = -xctr`; returns 0 |
 | translate by `d` (floats) | every current coordinate `x ⊕ dx` (f); the box and centre `dx ⊕ xlo`, ... for all but `zhi`, which is `zhi ⊕ dz`; the distances are not freed; returns 0 |
 | scale then translate (`s`, `d` doubles) | frees the distances; each coordinate `(x ⊗ s) ⊕ d` (d, stored as float); the box and centre likewise (each end and the centre `(e ⊗ s) ⊕ d`, but `ylo`, `zlo`: `d ⊕ (s ⊗ e)`); a negative factor leaves that axis's box upside down (FS-113, as for the scale) |
-| anisotropic scale (`sx sy sz` floats) | computes the dimensions and frees the distances; when all three are 1 nothing else; else, around the centre `c`, each coordinate `((x ⊖ c) ⊗ s) ⊕ c` (f); the low ends the same, the high ends `c ⊕ (s ⊗ (hi ⊖ c))`; each axis's two results stored in order (the first as `lo` when it is below the second, else swapped: NaN swaps); the new centre `(hi' ⊕ lo') ⊗ 0.5` (f) of the two results before ordering; returns 0 |
+| anisotropic scale (`sx sy sz` floats; `MRISscaleBrain(s)` is this with `s` three times) | computes the dimensions and frees the distances; when all three are 1 nothing else; else, around the centre `c`, each coordinate `((x ⊖ c) ⊗ s) ⊕ c` (f); the low ends the same, the high ends `c ⊕ (s ⊗ (hi ⊖ c))`; each axis's two results stored in order (the first as `lo` when it is below the second, else swapped: NaN swaps); the new centre `(hi' ⊕ lo') ⊗ 0.5` (f) of the two results before ordering; returns 0 |
 | rotate by `α, β, γ` (radians, floats) | frees the distances; `sa, ca` the float sine and cosine of α (likewise `sb cb`, `sg cg`; glibc's with `reproduce`); with `cacb = ca⊗cb`, `cacg = ca⊗cg`, `cacgsb = cacg⊗sb`, `sasg = sg⊗sa`, `cgsa = cg⊗sa`, `casbsg = (sb⊗ca)⊗sg`, `cbsa = cb⊗sa`, `cgsasb = sb⊗cgsa`, `casg = ca⊗sg`, `sasbsg = (sa⊗sb)⊗sg`, `cbcg = cg⊗cb`, `cbsg = sg⊗cb`, `k1 = (-cacgsb) ⊖ sasg`, `k2 = cgsa ⊖ casbsg`, `k3 = cgsasb ⊖ casg`, `k4 = cacg ⊕ sasbsg` (all f), each vertex becomes `x' = ((k1⊗z) ⊕ (cacb⊗x)) ⊕ (k2⊗y)`, `y' = ((k3⊗z) ⊖ (x⊗cbsa)) ⊕ (k4⊗y)`, `z' = ((z⊗cbcg) ⊕ (x⊗sb)) ⊕ (y⊗cbsg)` (the rotation Z(α)·Y(β)·X(γ)) |
 | multiply by a matrix `M` | frees the distances; each vertex's `(x, y, z, 1)` times `M` with FreeSurfer's float matrix product (`specs/freesurfer-maths.md`); the first three rows are the new coordinates; when `M` is not 4 x 4 the product prints its error for every vertex and the vertex becomes `(0, 0, 0)`; an absent `M` is the product's fatal error; returns 0 |
 | spherical coordinates | frees the distances; with `x, y, z` widened, `d2 = (x⊗x) ⊕ (y⊗y)`, `(x, y, z)` become `(atan2(y, x), atan2(z, sqrt(d2)), sqrt((z⊗z) ⊕ d2))` (d, stored as float); `atan2` with a NaN argument gives `x ⊕ y` (observed); returns 0 |
@@ -412,7 +412,7 @@ result here, so a correctly rounded `atan2` suffices).
 Notation as §14. `s` a vertex's 1-hop neighbours: the first `vnum` entries of its neighbour list;
 "unripped" neighbours are those whose rip flag is 0.
 
-- **Averaging the positions `n` times** (`n` an int; none for `n <= 0`): the distances (not the
+- **Averaging the positions `n` times** (`n` an int; no round for `n <= 0`, but the distances are freed and the box computed all the same): the distances (not the
   original ones) are freed (§15), then each round computes, for every vertex from the previous
   round's positions, `x' = (x ⊕ Σ xn) ⊘ c` (f), the sum in neighbour order (`x ⊕ xn1 ⊕ xn2 ...`,
   left to right), over its unripped neighbours, `c` their count plus 1 as a float. A ripped
@@ -1020,7 +1020,7 @@ error; the vertex's `x`, then `y`, plus `h(t, vno, k)` with `k` a counter from 0
 (f); then, unless the kind is a plane (2) or a patch (1), its `z`, and for each of its 1-hop
 neighbours (with `DIAG_SHOW` and `DIAG_VERBOSE` set, `   k=<vno %5d> <n> nbr = <nbr %5d> / <vnum>`
 on standard output) the neighbour's `x`, `y`, `z` plus the next three `h`, and its unripped faces'
-normals recomputed as above. The next round retries only these vertices (not their neighbours). A
+normals recomputed as above (on a plane or a patch neither the neighbours nor these normals change: only `x` and `y` of the vertex itself). The next round retries only these vertices (not their neighbours). A
 vertex still kept after the fifth round keeps the normal it had (the default computation: FS-121).
 
 `h(i, k, c)`: the FNV-1a hash of the 12 bytes of the three unsigned 32-bit integers `i`, `k`, `c`
@@ -1053,6 +1053,9 @@ term added as `area ⊕ partial`), rounded to float. Each unripped vertex's **ar
 that is unripped, its distance `d` widened, the reproducible sums `S ⊕= d`, `S2 = (d ⊗ d) ⊕ S2`,
 `N ⊕= 1` (d); `avg = S ⊘ N`, `std = sqrt(((S2 ⊘ N) ⊖ (avg ⊗ avg)) ⊗ N ⊘ (N ⊖ 1))` (d); the surface's
 `avg_vertex_dist` and `std_vertex_dist` (no pair: 0/0, a NaN).
+
+**`MRIScomputeTriangleProperties`** is this section on the surface itself (the faces' areas, cached normals and angles, the total area, the vertices' areas): no orientation, no
+distances, no box; it returns 0.
 
 **Reproducible sums**: the index range `0..count` is cut into `m = min(count, 128)` consecutive
 ranges, the `i`-th (from 0) holding `(remaining) / (m - i)` indices (integer division, `remaining`
@@ -1091,7 +1094,8 @@ surface's fields and cached normals (each read through §27's "read the normal")
 of the kind, the original coordinates' kind, the two counts, `nsize`, `radius` and the topology are
 equal (`no:-1  1  1.000000 != 0.000000 ...` when not: a NaN radius, FS-122); `dist_nsize`, `xlo`,
 `xhi`, `ylo`, `yhi`, `zlo`, `zhi`, `xctr`, `yctr`, `zctr`, `total_area`, `avg_vertex_area`,
-`std_vertex_dist`, `neg_orig_area`, `neg_area`. Then each vertex not ripped (in the copy and the
+`std_vertex_dist`, `neg_orig_area`, `neg_area`. **A ripped vertex gets nothing back**: neither its border mark nor the move the copy gave it as a
+neighbour of a vertex without a normal (§40; the other vertices' values were computed with it moved). Then each vertex not ripped (in the copy and the
 surface): a plane's sign; its distances moved into the surface with the copy's capacity (§15's
 "setting the distances": a capacity below the surface's is the failed assertion
 `<BUILD_ROOT>/utils/mrisurf_base.cpp:334 newCapacity >= v->dist_capacity`); comparisons of `v->ripflag`,
@@ -1201,7 +1205,7 @@ becomes `nsize`.
   unripped vertex's canonical coordinates `c ⊕ t` (d, rounded), or, for a target other than the
   canonical set, the fatal error `MRISrecenter: movable vertices <move> not supported` (code -3) at
   the first unripped vertex; the current positions restored from `move`; the metric properties.
-- **Scaling to the original area**: the surface scaled about its box's centre (§16's anisotropic
+- **Scaling to the original area** (`MRISscaleBrainArea`): the surface scaled about its box's centre (§16's anisotropic
   scaling, the same factor on each axis) by `sqrt(orig_area ⊘ (total_area ⊕ neg_area))` (f); the
   metric properties. Returns 0. **Scaling the coordinates** by `s`: §16's scaling. **Scaling the
   brain** by `s`: §16's anisotropic scaling by `s` on each axis.
@@ -2371,7 +2375,7 @@ false`.
 **Resetting the surface's size** to `n`: for every unripped vertex, the current size `n` (1, 2 or
 3); for any other `n`, the vertex's largest (which must be above 0, `:971 vt->nsizeMax > 0`, and the
 same for every vertex, `:974 new_mris_nsize == vt->nsizeMax`; the surface's size becomes that
-largest when `n` is negative). The surface's size becomes `n`; `avg_nbrs` as in §87.
+largest when `n` is negative). The surface's size becomes `n`; `avg_nbrs` as in §87. `MRISresetNeighborhoodSize` returns 0.
 
 **Finding a vertex's neighbours within `h` hops** (into a list of a given capacity, 1,024 here),
 by default (the environment variables `MRISfindNeighborsAtVertex_new` and `_old`, read at the first
@@ -2383,7 +2387,7 @@ call, choose; neither set: the new search):
   up to `h`: each unripped vertex listed and marked found (the centre is marked found first). A
   ripped vertex there makes that ring the last known one (it is searched again below); FS-357:
   FreeSurfer then searches the next ring from list entries it did not fill (memory contents; now and then a crash); in both modes the ring ends
-  where it was filled. **A capacity below the count of the known rings** with `h` beyond them reads the list past its end likewise: no caller
+  where it was filled. The vertex's own count of that ring stays the old one in FreeSurfer; larmorx keeps the ring's true count (noted FS-357). **A capacity below the count of the known rings** with `h` beyond them reads the list past its end likewise: no caller
   does it (outside the behaviour).
 - `h` must be at least 1 (`:1310 ringLinks >= 2`). Each further ring, up to `h`: for each vertex of
   the previous ring in list order, its 1-hop neighbours in their list order that are unripped and
@@ -5878,7 +5882,8 @@ unless the status is a sphere (4) or a parameterized sphere (5), the surface is 
 `dist = sqrt(x² + y² + z²)` (summed left to right), `d = 0` when `FZERO(dist)` else `1 - r / dist`,
 the position `p - d p` rounded to `float`; with `DIAG_SHOW` and verbose diagnostics `sphere_project:
 total dist = %f` (the sum of each move's length) on standard output; the status becomes a sphere (a
-parameterized sphere stays one); then `MRISupdateEllipsoidSurface` (§42's orientation). The two-surface form
+parameterized sphere stays one); then `MRISupdateEllipsoidSurface` (§42's orientation on the surface itself, with the faces' areas, normals and angles as they were
+**before** the projection: an angle of 0 of a face turned round becomes -0; `total_area` is then the sum of the outward faces' areas, not §38's `4 π r²`). The two-surface form
 `MRISprojectOntoSphere(src, dst, r)` asserts `src == dst` (`ASSERTION FAILED: <build>/utils/
 mrisurf_project.cpp:165 mris_src == mris_dst`, FS-03); the `MRIS_MP` form is
 `ASSERTION FAILED: ...:158 false`.

@@ -288,6 +288,10 @@ def undated(state: dict[str, str]) -> dict[str, str]:
 ARGUMENTS = "scripts/unknown-args.txt"
 
 
+#: A log of a script that puts a program's two streams into one pipe.
+SHUFFLED = "the same lines, those of one stream at another place among the other's"
+
+
 class Comparer:
     def __init__(self, rec: Recording, new: Recording):
         self.rec, self.new, self.ctx = rec, new, contexts(rec, new)
@@ -307,10 +311,22 @@ class Comparer:
             return fsfiles.Comparison(fsfiles.LOG, c.kind, "the run's environment")
         if c.verdict == fsfiles.DIFFERS and (rel.startswith("touch/") or rel == ARGUMENTS):
             return fsfiles.Comparison(fsfiles.LOG, c.kind, f"a command line kept: {c.detail}")
+        if c.verdict == fsfiles.LOG and a and b and self.same_lines(a, b):
+            return fsfiles.Comparison(fsfiles.PROVENANCE, c.kind, SHUFFLED)
         varies = VARIES.get(program)
         if c.verdict == fsfiles.DIFFERS and varies and re.search(varies[0], rel):
             return fsfiles.Comparison(fsfiles.VARIES, c.kind, f"{varies[1]}; {c.detail}")
         return c
+
+    def same_lines(self, a: str, b: str) -> bool:
+        """Whether two logs hold the same lines, each stream's text where the pipe put it."""
+        texts = (self.rec.blob(a), self.new.blob(b))
+        return len({_lines(p, self.ctx, k) for k, p in enumerate(texts)}) == 1
+
+
+def _lines(path: Path, ctx: fsfiles.Context, side: int) -> tuple[str, ...]:
+    text = path.read_bytes().decode("utf-8", "replace")
+    return tuple(sorted(fsfiles.mask_text(text, ctx, side, log=True).splitlines()))
 
 
 GOOD = (fsfiles.IDENTICAL, fsfiles.PROVENANCE, fsfiles.LOG, fsfiles.VARIES)
@@ -367,7 +383,7 @@ def compare_runs(rec: Recording, new: Recording, comparer: Comparer | None = Non
         for rel in state:
             bad_before.pop(rel, None)
         bad_before.update(bad)
-        inside = [(o, n) for t, o, n in calls if s.start - 0.5 <= t <= s.start + s.seconds + 0.5]
+        inside = [(o, n) for t, o, n in calls if s.start <= t <= s.start + s.seconds]
         rows.append(
             {
                 "step": s.index,

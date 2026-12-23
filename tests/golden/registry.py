@@ -11545,7 +11545,7 @@ def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_cc``: by the segmentation (with the fornix, the transform, another number of
     parts) and by the white matter, one hemisphere, messages."""
     _midline(ctx.dir)
-    hide = r"corpus callosum segmentation took|#VMPC#"
+    hide = r"corpus callosum segmentation took|#VMPC#|# created by"
     out: dict[str, Any] = {}
     here = "-sdir ."
     with mock.patch.dict(os.environ, {}):

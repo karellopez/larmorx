@@ -15,7 +15,7 @@ use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, VolGeom};
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::volume::ltaread::{RegisterRead, TransformInputs};
+use larmorx_fs_core::volume::ltaread::{Found, RegisterRead, TransformInputs};
 use larmorx_fs_core::{Process, Stop};
 
 /// The kinds of transform files a program asks for by itself.
@@ -56,13 +56,12 @@ impl TransformInputs for Files {
         read_file(self.plain(name))
     }
 
-    fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
+    fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Found, Stop> {
         if let Err(e) = std::fs::metadata(larmorx_fs_core::files::path_of(name)) {
-            return Err(errno_of(&e));
+            return Ok(Err(errno_of(&e)));
         }
-        // (a header that ends the program gives none here)
-        let header = p.mri_read_header(name, ftype::UNKNOWN).unwrap_or(None);
-        Ok(header.map(|m| VolGeom { valid: 1, ..m.geom }))
+        let header = p.mri_read_header(name, ftype::UNKNOWN)?;
+        Ok(Ok(header.map(|m| VolGeom { valid: 1, ..m.geom })))
     }
 
     fn is_dir(&mut self, name: &[u8]) -> bool {

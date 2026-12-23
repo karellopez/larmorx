@@ -156,6 +156,10 @@ CAP = "4G"
 CRASHES = (4, 6, 7, 8, 11)
 
 
+#: The defects by which a FreeSurfer program never ends.
+ENDLESS = ("FS-1162", "FS-1740")
+
+
 @contextlib.contextmanager
 def capped() -> Iterator[None]:
     """The programs started here get :data:`CAP` of address space each (their runs are never stored in
@@ -212,8 +216,10 @@ def compare(
         return f"FreeSurfer was stopped by signal {-code}: no answer to compare", ""
     if code is None or code < 0:
         if code is None:
-            # (the default ends with an error, or goes on as the defect's note says)
-            return ("" if corrected else f"default: {r.default[0]}"), "FreeSurfer never ends"
+            # (a run over its time limit is no answer: it counts only where a defect says why it never ends)
+            named = any(d in ENDLESS for d in corrected)
+            problem = f"FreeSurfer did not end in its time; default: {r.default[0]}"
+            return ("", "FreeSurfer never ends") if named else (problem, "")
         if r.reproduce[0][0] != 128 - code:
             if met := [d for d in reproduced if d in memory]:
                 return "", f"FreeSurfer crashes ({met[0]}, the same in both modes)"

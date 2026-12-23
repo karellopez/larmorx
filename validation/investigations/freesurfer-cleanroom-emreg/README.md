@@ -26,8 +26,8 @@ holds it.
 - `path.py`: **84 of 84 transforms are FreeSurfer's to the last digit of the file**, and so are every printed transform
   of the search, every line of the translation search and the number of steps of the last alignment; the line forms, the
   fixed numbers and the file's other fields too.
-- `small.py`: 46 of 46 the same (relay 41: 52 of 53 with `-lh`, `-rh`, `-nocerebellum`, `-lscale` and `-b`; `-rh` prints one number that
-  FreeSurfer never set, FS-1385).
+- `small.py`: with `--upstream-defects reproduce` in the candidate's command 53 of 53 the same; by default 52, and `-rh` prints
+  one number that FreeSurfer never set (FS-1385).
 - `emreg.py trial` (tag em40, `specs/freesurfer-mri-em-register.md` §6.3): items 1 to 4 pass, every displacement 0.0000 mm; the
   programs after it: `docs/validation/freesurfer-mri-em-register-clean-room.md` and the relay's notes.
 - `emreg.py cli`: with `--upstream-defects reproduce` the same but for the crashes of a missing value (status 139) and the

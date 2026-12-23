@@ -27,7 +27,14 @@ it.
   unit and with the last bit of 1 % of the morph's positions changed, 18 of 18 runs give FreeSurfer's labels voxel for
   voxel; on the recorded files after every step too (11 to 13 volumes a head), with the renormalised atlas and the label
   intensities byte for byte and the output line by line.
-- **`small.py`**: 66 of 68 the same with `--mode reproduce`. The others: `-align` with an affine (not made yet) and a file that
+- **Every labelling FreeSurfer has made for `mri_ca_register`'s trials** (`again.py`; six heads, 423 runs with other morphs
+  and images): 423 of 423 FreeSurfer's, every voxel, label intensity and line. Builds that already gave the six
+  heads exactly differed on nine of these runs, one of them in 4,082 voxels, the others in eleven voxels at most, in one
+  voxel after an early step or in one printed digit. They showed four things that the six heads had not: a node whose
+  nearest voxel lies just past the volume's far face is left out of the morph's inverse; the atlas's histograms are summed
+  with z outermost; the distance from a class is in single precision throughout; and the first labelling adds two
+  logarithms each rounded to single precision.
+- **`small.py`**: 67 of 69 the same with `--mode reproduce`. The others: `-align` with an affine (not made yet) and a file that
   is no atlas (FreeSurfer crashes).
 - Peak memory about 1.0 GiB, FreeSurfer's 2.0 GiB.
 - Speed, **first estimates on a busy machine** (load about 28 on 32 threads; ds005454): 15.3, 9.9 and 8.1 s at 1, 4 and 8

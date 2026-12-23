@@ -673,6 +673,9 @@ _WRITERS: dict[str, Callable[[Path], None]] = {
         plane().with_data(ellipsoid(SHAPE2, 3, 5).astype(np.uint8)), p
     ),
     "bold.nii": lambda p: lx.save(bold(), p),
+    "bold_mask.nii": lambda p: lx.save(
+        lx.Image(ellipsoid(SHAPE4[:3], 3, 5).astype(np.uint8), bold().affine), p
+    ),
     "blobs.nii": lambda p: lx.save(blob_plane(), p),
     "blobs_shift.nii": lambda p: lx.save(blob_plane("shift"), p),
     "blobs_rotated.nii": lambda p: lx.save(blob_plane("rotated"), p),
@@ -1396,6 +1399,128 @@ def _image_math_case(op: str) -> None:
 
 for _op in IMAGE_MATH_3D:
     _image_math_case(_op)
+
+
+#: ImageMath's other operations (the parts of 2026-12-23 on): the dimension, the name given as
+#: the output, the operands, and what the operation writes: files, or ``None`` for what it
+#: prints.
+IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | None]] = {
+    # values and statistics
+    "Byte": ("3", "out.nii", ("anat.nii",), ("out.nii",)),
+    "WindowImage": ("3", "out.nii", ("signed.nii", "-20", "30", "0", "1"), ("out.nii",)),
+    "SigmoidImage": ("3", "out.nii", ("signed.nii", "7.5", "3"), ("out.nii",)),
+    "FlattenImage": ("3", "out.nii", ("anat.nii", "0.4"), ("out.nii",)),
+    "Finite": ("3", "out.nii", ("anat_nan.nii", "7"), ("out.nii",)),
+    "CorruptImage": ("3", "out.nii", ("anat.nii", "25", "1.5"), ("out.nii",)),
+    "PValueImage": ("3", "out.nii", ("signed.nii", "12"), ("out.nii",)),
+    "HistogramMatch": ("3", "out.nii", ("anat.nii", "anat2.nii", "64", "9", "1"), ("out.nii",)),
+    "NeighborhoodStats": ("3", "out.nii", ("anat.nii", "7", "1"), ("out.nii",)),
+    "CorrelationUpdate": ("3", "out.nii", ("anat.nii", "anat2.nii", "1"), ("out.nii",)),
+    "PearsonCorrelation": ("3", "none.nii", ("anat.nii", "anat2.nii", "mask.nii"), None),
+    "CountVoxelDifference": (
+        "3",
+        "out.txt",
+        ("anat.nii", "anat2.nii", "mask.nii"),
+        ("out.txt",),
+    ),
+    "MinMaxMean": ("3", "none.nii", ("anat.nii",), None),
+    "Where": ("2", "none.nii", ("plane_mask.nii", "1"), None),
+    "SetOrGetPixel": ("3", "out.nii", ("anat.nii", "-5", "3", "4.5", "-2", "1"), ("out.nii",)),
+    "MajorityVoting": (
+        "3",
+        "out.nii",
+        ("0.6", "labels.nii", "labels2.nii", "mask.nii"),
+        ("out.nii", "out_Mask.nii"),
+    ),
+    "MostLikely": ("3", "out.nii", ("0.2", "probability.nii", "mask.nii"), ("out.nii",)),
+    "AverageLabels": (
+        "3",
+        "out.nii",
+        ("labels.nii", "labels2.nii", "mask.nii"),
+        ("out0001.nii", "out0002.nii"),
+    ),
+    # grids and headers
+    "mresample": ("3", "out.nii", ("reference.nii", "anat.nii"), ("out.nii",)),
+    "ExtractSlice": ("3", "out.nii", ("anat.nii", "7"), ("out.nii",)),
+    "SetTimeSpacing": ("4", "out.nii", ("bold.nii", "0.8"), ("out.nii",)),
+    "ClosestSimplifiedHeaderMatrix": ("3", "out.nii", ("anat.nii",), ("out.nii",)),
+    "CoordinateComponentImages": (
+        "3",
+        "out",
+        ("anat.nii",),
+        ("out0.nii.gz", "out1.nii.gz", "out2.nii.gz"),
+    ),
+    "MakeImage": ("3", "out.nii", ("5", "4", "3"), ("out.nii",)),
+    "stack": ("4", "out.nii", ("bold.nii", "bold.nii"), ("out.nii",)),
+    "stack2": ("3", "out.nii", ("anat.nii", "reference.nii"), ("out.nii",)),
+    "TileImages": ("2", "out.nii", ("2", "plane.nii", "blobs.nii", "plane2.nii"), ("out.nii",)),
+    "TriPlanarView": ("3", "out.nii", ("anat.nii", "0.05", "0.2", "5"), ("out.nii",)),
+    "Project": ("3", "out.nii", ("anat.nii", "1", "0"), ("out.nii",)),
+    "Translate": ("3", "out.nii", ("anat.nii", "1.5", "-2.25", "3"), ("out.nii",)),
+    "CenterImage2inImage1": ("3", "out.nii", ("reference.nii", "anat.nii"), ("out.nii",)),
+    "ReplicateImage": ("2", "out.nii", ("plane.nii", "3", "2.5", "1"), ("out.nii",)),
+    "ShiftImageSlicesInTime": ("4", "out.nii", ("bold.nii", "-1"), ("out.nii",)),
+    "ConvertVectorToImage": ("2", "out.nii", ("plane_mask.nii", "plane.nii"), ("out.nii",)),
+    "ConvertImageToFile": ("2", "out.txt", ("plane.nii", "plane_mask.nii"), ("out.txt",)),
+    # time series
+    "nvols": ("4", "none.nii", ("bold.nii",), None),
+    "TimeSeriesMask": ("4", "out.nii", ("bold.nii", "bold_mask.nii"), ("out.nii",)),
+    "TimeSeriesAssemble": ("4", "out.nii", ("2.5", "1", "anat.nii", "anat2.nii"), ("out.nii",)),
+    "TimeSeriesDisassemble": ("4", "out.nii", ("bold.nii",), ("out1000.nii", "out1003.nii")),
+    "TimeSeriesSubset": ("4", "out.nii", ("bold.nii", "3"), ("out100.nii", "out102.nii")),
+    "TimeSeriesSimpleSubtraction": ("4", "out.nii", ("bold.nii", "1"), ("out.nii",)),
+    "SplitAlternatingTimeSeries": ("4", "out.nii", ("bold.nii",), ("out0.nii", "out1.nii")),
+    "AverageOverDimension": ("4", "out.nii", ("bold.nii", "0"), ("out.nii",)),
+    "PCASLQuantifyCBF": ("4", "none.nii", ("bold.nii",), None),
+}
+#: Of these, the ones larmorx refuses with ANTs' defects corrected.
+IMAGE_MATH_MORE_REPRODUCED = ("PCASLQuantifyCBF",)
+
+
+def _image_math_more(op: str) -> None:
+    dimension, name, operands, written = IMAGE_MATH_MORE[op]
+    reproduced = op in IMAGE_MATH_MORE_REPRODUCED
+
+    @case(
+        f"cli.ants.ImageMath.{op}" + (".reproduce" if reproduced else ""),
+        covers=("cli:ants ImageMath", f"imagemath:{op}"),
+    )
+    def _(ctx: Context) -> dict[str, Any]:
+        stdout = cli(
+            "--n-threads",
+            "1",
+            "ants",
+            "ImageMath",
+            dimension,
+            ctx.out(name),
+            op,
+            *(ctx.file(a) if a.endswith(".nii") else a for a in operands),
+            upstream_defects=REPRODUCE if reproduced else "fix",
+        )
+        if written is None:
+            return {"stdout": stdout}
+        return {
+            file: File(ctx.out(file)) if file.endswith(".txt") else Nifti(ctx.out(file))
+            for file in written
+        }
+
+
+for _op in IMAGE_MATH_MORE:
+    _image_math_more(_op)
+
+
+@case("lx.ants.image_math_outputs", covers=("lx.ants.image_math_outputs",))
+def _(ctx: Context) -> dict[str, Any]:
+    """An operation that writes several images, one that writes text and one that prints."""
+    halves = lx.ants.image_math_outputs("SplitAlternatingTimeSeries", bold(), dimension=4)
+    text = lx.ants.image_math_outputs("CountVoxelDifference", anat(), anat2(), mask())
+    printed = lx.ants.image_math_outputs("PearsonCorrelation", anat(), anat2())
+    return {
+        "0": halves.images["0"].data,
+        "1": halves.images["1"].data,
+        "text": text.text,
+        "printed": printed.printed,
+    }
 
 
 @case("cli.ants.ImageMath.reproduce", covers=("cli:ants ImageMath",))

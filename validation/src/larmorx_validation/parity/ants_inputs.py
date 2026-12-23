@@ -28,6 +28,10 @@ the suites build them here.
   distance maps.
 - ``thin-3-slices`` (an axis of 3 voxels, too short for ITK's recursive Gaussian filters) and
   ``tiny-4`` (4 x 4 x 4, the smallest they accept), for the Gaussian filters.
+- ``t-values`` (t statistics, for ``PValueImage``), ``labels-a``, ``-b`` and ``-c`` (label
+  images that agree in most blocks, for the voting operations) and ``fractional-b``.
+- ``slice-2d-small``, ``slice-2d-wide``, ``series-4d-short``, ``oblique-45``, ``sagittal-float32``,
+  ``small-mask`` and ``small-mask-4d``, for the operations on grids.
 
 Other parity modules add inputs by decorating a builder with :func:`builder`.
 """
@@ -419,3 +423,124 @@ def _(t):
     rng = np.random.default_rng(19)
     d = (rng.uniform(size=(40, 37, 23)) < 0.003).astype(np.uint8)
     save(d, t, affine=np.diag([0.7, 1.3, 2.9, 1.0]))
+
+
+@builder("t-values")
+def _(t):
+    """t statistics: zero, ±1, values between, tiny ones and up to ±45."""
+    rng = np.random.default_rng(31)
+    d = (rng.normal(0, 3, SHAPE) ** 3 / 9).clip(-45, 45).astype(np.float32)
+    d.reshape(-1, order="F")[:9] = [0, 1, -1, 0.5, -0.5, 1e-7, -1e-7, 45, -45]
+    d[0, 1, :9] = [0, 1, -1, 0.5, -0.5, 1e-7, -1e-7, 45, -45]
+    save(d, t)
+
+
+def _labels(seed: int) -> np.ndarray:
+    """Labels 0 to 4 in blocks of 4 voxels, a fifth of the blocks changed by ``seed``."""
+    base = np.random.default_rng(32).integers(0, 5, tuple(n // 4 for n in SHAPE))
+    rng = np.random.default_rng(seed)
+    other = rng.integers(0, 5, base.shape)
+    blocks = np.where(rng.uniform(size=base.shape) < 0.4, other, base)
+    return blocks.repeat(4, 0).repeat(4, 1).repeat(4, 2).astype(np.int16)
+
+
+for _k, _seed in (("a", 33), ("b", 34), ("c", 35)):
+
+    @builder(f"labels-{_k}")
+    def _(t, seed=_seed):
+        """An int16 label image; labels-a, -b and -c agree in most blocks."""
+        save(_labels(seed), t)
+
+
+@builder("fractional-b")
+def _(t):
+    """A second map of fractions between 0 and 1."""
+    save(np.random.default_rng(36).uniform(0, 1, SHAPE).astype(np.float32), t)
+
+
+@builder("slice-2d-small")
+def _(t):
+    """A 2D image of 20 x 25 voxels."""
+    save(head(37)[6:26, 8:33, 14], t, affine=np.diag([2.0, 2.0, 1.0, 1.0]))
+
+
+@builder("slice-2d-wide")
+def _(t):
+    """A 2D image of 48 x 30 voxels."""
+    d = np.random.default_rng(38).uniform(0, 50, (48, 30)).astype(np.float32)
+    save(d, t, affine=np.diag([1.0, 1.4, 1.0, 1.0]))
+
+
+@builder("series-4d-short")
+def _(t):
+    """A 4D series on series-4d's grid with 3 volumes."""
+    import nibabel as nib
+
+    d = np.random.default_rng(39).uniform(0, 100, (16, 20, 14, 3)).astype(np.float32)
+    img = nib.Nifti1Image(d, AFFINE)
+    img.header.set_xyzt_units("mm", "sec")
+    img.header.set_zooms((*img.header.get_zooms()[:3], 2.0))
+    img.header.set_qform(AFFINE, code=1)
+    img.header.set_sform(AFFINE, code=1)
+    nib.save(img, t)
+
+
+@builder("oblique-45")
+def _(t):
+    """The phantom on a grid turned by exactly 45 degrees in the axial plane."""
+    s = np.sqrt(0.5)
+    a = np.array([[s, -s, 0, -12.3], [s, s, 0, 7.7], [0, 0, 1, 3.1], [0, 0, 0, 1]])
+    save(head(40), t, affine=a)
+
+
+@builder("sagittal-float32")
+def _(t):
+    """A volume stored in sagittal slices (posterior, superior, left), 1 x 1.1 x 2 mm."""
+    a = np.array([[0, 0, -2.0, 20.123], [-1.0, 0, 0, 14.567], [0, 1.1, 0, -9.999], [0, 0, 0, 1]])
+    save(head(41)[:, :, :20], t, affine=a)
+
+
+@builder("small-mask")
+def _(t):
+    """A mask of 200 voxels on the phantom's grid, 0.5 and 0.49 at its border."""
+    d = np.zeros(SHAPE, np.float32)
+    d[10:15, 12:20, 10:15] = 1
+    d[10, 12, 10], d[11, 12, 10], d[9, 12, 10] = 0.5, 0.49, 0.5
+    save(d, t)
+
+
+@builder("small-mask-4d")
+def _(t):
+    """A 4D mask on series-4d's grid."""
+    d = np.zeros((16, 20, 14, 5), np.uint8)
+    d[4:8, 5:9, 3:6, 1:4] = 1
+    save(d, t)
+
+
+@builder("head-turned")
+def _(t):
+    """The phantom on its grid turned by 3 degrees about z: another direction, the same
+    spacing."""
+    c, s = np.cos(np.radians(3)), np.sin(np.radians(3))
+    turn = np.array([[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+    save(head(42), t, affine=turn @ AFFINE)
+
+
+@builder("series-mask")
+def _(t):
+    """A 3D mask on series-4d's grid: zeros, ones, 1e-9 (0 within ITK's tolerance) and 0.5."""
+    d = np.random.default_rng(43).choice([0, 1, 1e-9, 0.5], (16, 20, 14)).astype(np.float32)
+    save(d, t)
+
+
+@builder("sagittal-4d")
+def _(t):
+    """Two sagittal volumes."""
+    a = np.array([[0, 0, -2.0, 20.1], [-1.0, 0, 0, 14.5], [0, 1.1, 0, -9.9], [0, 0, 0, 1]])
+    save(np.random.default_rng(44).uniform(0, 9, (8, 9, 7, 2)).astype(np.float32), t, affine=a)
+
+
+@builder("series-4d-one")
+def _(t):
+    """A 4D series of one volume (its fourth axis kept in the header)."""
+    save(np.random.default_rng(45).uniform(0, 9, (8, 9, 7, 1)).astype(np.float32), t)

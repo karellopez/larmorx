@@ -52,9 +52,13 @@
 mod arithmetic;
 mod components;
 mod gaussian;
+mod grids;
 mod intensity;
 mod morphology;
+mod series;
+mod values;
 
+use std::borrow::Cow;
 use std::io::Write;
 
 use larmorx_core::cli::Overrides;
@@ -62,7 +66,7 @@ use larmorx_core::defects::{self, EXIT_BAD_MODE, Notices, UpstreamDefects};
 
 use crate::image::{AntsImage, ImageStore, OutputImage, Pixel, ReadError, read_with, write_with};
 
-use super::cstd::stoi;
+use super::cstd::{atof, stoi};
 
 /// One ImageMath operation.
 pub struct Operation {
@@ -83,6 +87,9 @@ pub const GROUPS: &[&[Operation]] = &[
     gaussian::OPERATIONS,
     morphology::OPERATIONS,
     components::OPERATIONS,
+    values::OPERATIONS,
+    grids::OPERATIONS,
+    series::OPERATIONS,
 ];
 
 /// Every operation name in ANTs v2.6.5's dispatch tables, with the dimensions each table
@@ -327,6 +334,13 @@ impl From<larmorx_image::FilterError> for OpError {
     }
 }
 
+/// The end of an operation that uses the image it could not read.
+fn null_image(name: &str) -> OpError {
+    OpError::crash(format!(
+        "larmorx: cannot read image '{name}' (ANTs crashes here: it uses the null image)"
+    ))
+}
+
 /// What an operation sees: the arguments, the image store, the output streams, and the D13
 /// mode with the notices collected so far.
 pub struct Context<'a> {
@@ -407,11 +421,127 @@ impl Context<'_> {
     /// [`Context::try_read`] for an image the operation then uses unconditionally: where
     /// ANTs would dereference the null image, larmorx stops with exit 1.
     pub fn read<T: Pixel>(&mut self, name: &str) -> Result<AntsImage<T>, OpError> {
-        self.try_read(name)?.ok_or_else(|| {
+        self.try_read(name)?.ok_or_else(|| null_image(name))
+    }
+
+    /// `argv[i]` read with `atof`, or `default` when it is not given.
+    pub fn number_or(&self, i: usize, default: f64) -> f64 {
+        self.arg(i).map_or(default, atof)
+    }
+
+    /// `argv[i]` read with `atof`; a missing one crashes ANTs.
+    pub fn number(&self, i: usize) -> Result<f64, OpError> {
+        self.required(i).map(atof)
+    }
+
+    /// `argv[i]` read with `std::stoi`: a missing one or no number crashes ANTs.
+    pub fn integer(&self, i: usize) -> Result<i32, OpError> {
+        let s = self.required(i)?;
+        stoi(s).ok_or_else(|| {
             OpError::crash(format!(
-                "larmorx: cannot read image '{name}' (ANTs crashes here: it uses the null image)"
+                "larmorx: {}: '{s}' is not a number (ANTs aborts: std::stoi throws)",
+                self.op()
             ))
         })
+    }
+
+    /// `argv[i]` read with `std::stoi`, or `default` when it is not given.
+    pub fn integer_or(&self, i: usize, default: i32) -> Result<i32, OpError> {
+        match self.arg(i) {
+            None => Ok(default),
+            Some(_) => self.integer(i),
+        }
+    }
+
+    /// The end of an operation that returns without a word when it has too few arguments
+    /// (exit 0, nothing written: ANTS-04).
+    pub fn too_few(&self, needs: &str) -> OpError {
+        OpError::Reported {
+            message: format!("larmorx: ImageMath {} needs {needs}", self.op()),
+            to_stderr: true,
+        }
+    }
+
+    /// `if (fn.length() > 3) ReadImage(image, fn)`: the operations that test the name leave
+    /// the image null for 3 characters or fewer (ANTS-03): `None` when reproducing; read like
+    /// any other name otherwise.
+    pub fn read_long<T: Pixel>(&mut self, name: &str) -> Result<Option<AntsImage<T>>, OpError> {
+        if name.len() > 3 {
+            return self.try_read(name);
+        }
+        if self.notices.reproduce() {
+            self.notices.add(
+                &defects::ANTS_03,
+                format!("the image '{name}' is not read (this ImageMath operation reads no name of 3 characters or fewer)"),
+            );
+            return Ok(None);
+        }
+        let image = self.try_read(name)?;
+        if image.is_some() {
+            self.notices.add(
+                &defects::ANTS_03,
+                format!("the image '{name}' is read like any other name; this ImageMath operation reads no name of 3 characters or fewer"),
+            );
+        }
+        Ok(image)
+    }
+
+    /// [`Context::read_long`] for an image the operation then uses unconditionally.
+    pub fn read_long_required<T: Pixel>(&mut self, name: &str) -> Result<AntsImage<T>, OpError> {
+        self.read_long(name)?.ok_or_else(|| null_image(name))
+    }
+
+    /// The voxels of `image` (the file `name`) at the voxel indices of a first image of size
+    /// `first`, as `image->GetPixel(index)` reads them. An image smaller than the first is read
+    /// outside its own voxels (ANTS-07): an error by default; when reproducing, what lies in
+    /// its buffer, and 0 beyond it (memory ANTs never wrote).
+    pub fn aligned<'i, T: Copy + Default>(
+        &mut self,
+        name: &str,
+        image: &'i AntsImage<T>,
+        first: &[usize],
+    ) -> Result<Cow<'i, [T]>, OpError> {
+        let size = image.size();
+        if size == first {
+            return Ok(Cow::Borrowed(&image.data));
+        }
+        if size.iter().zip(first).any(|(s, f)| s < f) {
+            if self.fix() {
+                self.notices.add(
+                    &defects::ANTS_07,
+                    format!("'{name}' is smaller than the first image: an error; ANTs reads outside it"),
+                );
+                return Err(OpError::crash(format!(
+                    "larmorx: ImageMath {}: '{name}' ({size:?}) is smaller than the first image \
+                     ({first:?}); ANTs reads outside it (ANTS-07; {}=reproduce does as ANTs)",
+                    self.op(),
+                    defects::ENV
+                )));
+            }
+            self.notices.add(
+                &defects::ANTS_07,
+                format!("'{name}' is smaller than the first image and is read outside its voxels, as in ANTs (0 beyond its memory)"),
+            );
+        }
+        let n: usize = first.iter().product();
+        let mut out = Vec::with_capacity(n);
+        for linear in 0..n {
+            let (mut rest, mut offset, mut stride) = (linear, 0, 1);
+            for (&extent, &own) in first.iter().zip(size) {
+                offset += (rest % extent) * stride;
+                rest /= extent;
+                stride *= own;
+            }
+            out.push(image.data.get(offset).copied().unwrap_or_default());
+        }
+        Ok(Cow::Owned(out))
+    }
+
+    /// Writes `text` to the file `name`, as an operation with a `std::ofstream` does.
+    pub fn write_text(&mut self, name: &str, text: &str) -> Result<(), OpError> {
+        self.store
+            .save_text(name, text)
+            .map_err(|e| OpError::crash(format!("larmorx: cannot write '{name}': {e}")))
     }
 
     /// `ANTs::WriteImage(image, name)`: nothing for names shorter than 3 characters (ANTS-03,

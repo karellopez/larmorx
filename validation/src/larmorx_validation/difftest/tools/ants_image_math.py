@@ -58,6 +58,41 @@ BINARY_OPS = (
     "MO",
     "MC",
 )
+#: Operations on values, grids and series (2026-12-23), by the dimensions drawn for them.
+MORE = {
+    "Byte": (2, 3, 4),
+    "WindowImage": (2, 3, 4),
+    "SigmoidImage": (2, 3, 4),
+    "FlattenImage": (2, 3, 4),
+    "CorruptImage": (2, 3, 4),
+    "PValueImage": (2, 3, 4),
+    "HistogramMatch": (2, 3, 4),
+    "NeighborhoodStats": (2, 3, 4),
+    "CorrelationUpdate": (2, 3, 4),
+    "PearsonCorrelation": (2, 3, 4),
+    "SetOrGetPixel": (2, 3),
+    "MajorityVoting": (2, 3, 4),
+    "MostLikely": (2, 3, 4),
+    "mresample": (2, 3, 4),
+    "ExtractSlice": (2, 3, 4),
+    "SetTimeSpacing": (2, 3, 4),
+    "ClosestSimplifiedHeaderMatrix": (2, 3, 4),
+    "stack": (2, 3, 4),
+    "stack2": (2, 3, 4),
+    "Project": (2, 3, 4),
+    "Translate": (2, 3, 4),
+    "CenterImage2inImage1": (2, 3, 4),
+    "ReplicateImage": (2, 3, 4),
+    "ShiftImageSlicesInTime": (2, 3, 4),
+    "TriPlanarView": (3, 4),
+    "TimeSeriesMask": (4,),
+    "TimeSeriesSimpleSubtraction": (4,),
+    "AverageOverDimension": (4,),
+}
+#: Of these, the ones that print their result and write nothing.
+PRINTS = ("PearsonCorrelation",)
+#: Of these, the ones whose images are labels.
+LABELS = ("MajorityVoting",)
 OPERATIONS = (
     *ARITHMETIC,
     "abs",
@@ -77,20 +112,25 @@ OPERATIONS = (
     "UnsharpMask",
     "Laplacian",
     "Grad",
+    *MORE,
 )
 #: How often each operation is drawn (the pipelines' operations a little more).
-WEIGHTS = {op: 1.0 for op in OPERATIONS} | {
-    "m": 2.0,
-    "G": 2.0,
-    "MD": 1.5,
-    "ME": 1.5,
-    "FillHoles": 1.5,
-    "GetLargestComponent": 1.5,
-    "TruncateImageIntensity": 2.0,
-    "Normalize": 1.5,
-    "PadImage": 1.5,
-    "ThresholdAtMean": 1.5,
-}
+WEIGHTS = (
+    {op: 1.0 for op in OPERATIONS}
+    | dict.fromkeys(MORE, 0.8)
+    | {
+        "m": 2.0,
+        "G": 2.0,
+        "MD": 1.5,
+        "ME": 1.5,
+        "FillHoles": 1.5,
+        "GetLargestComponent": 1.5,
+        "TruncateImageIntensity": 2.0,
+        "Normalize": 1.5,
+        "PadImage": 1.5,
+        "ThresholdAtMean": 1.5,
+    }
+)
 
 
 def _operands(d: gen.Draw, op: str, main: dict, inputs: dict) -> list[str]:
@@ -195,6 +235,83 @@ def _operands(d: gen.Draw, op: str, main: dict, inputs: dict) -> list[str]:
         )
     if op == "Grad":
         return list(d.choice("grad", ((), ("1",), ("1.5",), ("2", "1"), ("0",))))
+    if op in MORE:
+        return _more(d, op, main, other_image, opt)
+    raise ValueError(op)
+
+
+def _more(d: gen.Draw, op: str, main: dict, other_image, opt) -> list[str]:
+    """The operands of the operations of :data:`MORE` after the first image."""
+    ndim = len(main["shape"])
+
+    def number(name: str, *values: str) -> str:
+        return d.choice(name, values)
+
+    if op in ("Byte", "ClosestSimplifiedHeaderMatrix"):
+        return []
+    if op == "WindowImage":
+        low, high = d.choice(
+            "window", (("10", "60"), ("-5", "0.5"), ("0", "1000"), ("50", "50"), ("60", "10"))
+        )
+        return [low, high, *d.choice("output range", (("0", "1"), ("-3", "255"), ("1", "0")))]
+    if op == "SigmoidImage":
+        return opt("sigmoid", (None, ("5",), ("12", "40"), ("-3", "1"), ("0.01", "50")))
+    if op == "FlattenImage":
+        return opt("fraction", (None, "0.5", "0.05", "1.5", "0", "-0.5"))
+    if op == "CorruptImage":
+        return opt("noise", (None, ("5",), ("20", "0"), ("3", "2.5"), ("0", "1"), ("7", "-1")))
+    if op == "PValueImage":
+        return opt("degrees of freedom", (None, "1", "2", "9", "30", "500", "0"))
+    if op == "HistogramMatch":
+        return [
+            other_image(),
+            *opt("histogram", (None, ("32",), ("64", "7"), ("128", "20", "1"), ("1", "3"))),
+        ]
+    if op == "NeighborhoodStats":
+        return [str(d.integer("statistic", 0, 7)), number("radius", "0", "1", "2", "3")]
+    if op == "CorrelationUpdate":
+        return [other_image(), *opt("radius", (None, "0", "1", "2"))]
+    if op == "PearsonCorrelation":
+        return [other_image(), *([other_image("mask")] if d.chance("mask", 0.4) else [])]
+    if op == "SetOrGetPixel":
+        index = [str(d.integer(f"index {k}", -1, n)) for k, n in enumerate(main["shape"])]
+        return [number("value", "7", "-1e3", "0"), *index, *opt("physical", (None, "0", "1"))]
+    if op == "MajorityVoting":
+        others = [
+            other_image(f"b{k}", contents=("labels",)) for k in range(d.integer("images", 1, 3))
+        ]
+        return others
+    if op == "MostLikely":
+        return [other_image(f"b{k}") for k in range(d.integer("images", 0, 2))]
+    if op in ("mresample", "stack", "stack2", "CenterImage2inImage1"):
+        return [other_image()]
+    if op == "ExtractSlice":
+        return [str(d.integer("slice", 0, main["shape"][-1]))]
+    if op == "SetTimeSpacing":
+        return opt("spacing", (None, "0.8", "3.3", "2e-3", "0"))
+    if op == "Project":
+        return [str(d.integer("axis", 0, ndim - 1)), number("projection", "0", "1", "2")]
+    if op == "Translate":
+        return [number(f"shift {k}", "0", "1", "-2.5", "0.3", "40") for k in range(ndim)]
+    if op == "ReplicateImage":
+        return [
+            number("copies", "1", "2", "5"),
+            number("spacing", "1", "2.5"),
+            number("origin", "0", "-3"),
+        ]
+    if op == "ShiftImageSlicesInTime":
+        return opt("shift", (None, "1", "3", "-1", "-2", "50", ("2", "0"), ("-1", "1")))
+    if op == "TriPlanarView":
+        return opt(
+            "view",
+            (None, ("0.2",), ("0.05", "0.3"), ("0", "0", "3"), ("0.1", "0.1", "0", "1", "2")),
+        )
+    if op == "TimeSeriesMask":
+        return ["{in:mask}"]
+    if op == "TimeSeriesSimpleSubtraction":
+        return opt("mean", (None, "0", "1"))
+    if op == "AverageOverDimension":
+        return [str(d.integer("axis", 0, 3))]
     raise ValueError(op)
 
 
@@ -203,8 +320,10 @@ def draw(d: gen.Draw) -> dict:
     dim = d.choice("dimension", (3, 2, 4), (0.7, 0.15, 0.15))
     if op in ("vtotal", "total", "mean") and dim == 4:
         dim = 3
+    if op in MORE and dim not in MORE[op]:
+        dim = MORE[op][0]
     ndim = dim
-    if d.chance("image dimension differs", 0.04):
+    if op not in MORE and d.chance("image dimension differs", 0.04):
         ndim = d.choice("image ndim", (2, 3, 4))
     binary = op in BINARY_OPS or (
         op in ("GD", "GE", "GO", "GC") and d.chance("labels for grey morphology", 0.3)
@@ -212,14 +331,19 @@ def draw(d: gen.Draw) -> dict:
     contents = ("labels", "sparse", "head", "zeros", "constant") if binary else None
     weights = (5, 2, 1, 0.3, 0.3) if binary else None
     kw = {"contents": contents, "weights": weights} if binary else {}
+    if op in LABELS:
+        kw = {"contents": ("labels",), "weights": None}
     main = _ants.image(d.child("a"), ndim, **kw)
     inputs = {"a": main}
+    if op == "TimeSeriesMask":
+        inputs["mask"] = _ants.mask_of(main, d.child("mask"))
     operands = _operands(d, op, main, inputs)
     return {
         "groups": [
             required("dimension", str(dim)),
             required("output", "{out}"),
             required("operation", op),
+            *([required("threshold", "0.2")] if op == "MostLikely" else []),
             required("image", "{in:a}"),
             *([required("operands", *operands)] if operands else []),
         ],
@@ -229,6 +353,9 @@ def draw(d: gen.Draw) -> dict:
 
 
 def case(recipe: dict, impl: str, **kw):
+    operation = recipe["options"][0]
+    if operation in PRINTS:
+        kw |= {"outputs": (), "stdout": True}
     return _ants.ants_case(recipe, "ImageMath", **kw)
 
 

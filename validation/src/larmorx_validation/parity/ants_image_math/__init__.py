@@ -13,7 +13,17 @@ import importlib
 from larmorx_validation.parity.ants_programs import AntsCase, make_suite
 
 #: The case modules, one per ImageMath operation group.
-GROUPS = ("dispatch", "arithmetic", "intensity", "gaussian", "morphology", "components")
+GROUPS = (
+    "dispatch",
+    "arithmetic",
+    "intensity",
+    "gaussian",
+    "morphology",
+    "components",
+    "values",
+    "grids",
+    "series",
+)
 
 
 def all_cases() -> list[AntsCase]:

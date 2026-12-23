@@ -79,7 +79,18 @@ pub(crate) struct MemoryStore {
     inputs: HashMap<String, ItkImage>,
     aliases: HashMap<String, String>,
     outputs: HashMap<String, OutputImage>,
+    texts: HashMap<String, String>,
+    /// The names kept in memory; one that ends in `*` stands for every name it begins.
     capture: Vec<String>,
+}
+
+impl MemoryStore {
+    fn captures(&self, name: &str) -> bool {
+        self.capture.iter().any(|c| match c.strip_suffix('*') {
+            Some(prefix) => name.starts_with(prefix),
+            None => c == name,
+        })
+    }
 }
 
 impl ImageStore for MemoryStore {
@@ -97,11 +108,20 @@ impl ImageStore for MemoryStore {
     }
 
     fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String> {
-        if self.capture.iter().any(|c| c == name) {
+        if self.captures(name) {
             self.outputs.insert(name.to_owned(), image.clone());
             Ok(())
         } else {
             FileStore.save(name, image, n_threads)
+        }
+    }
+
+    fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
+        if self.captures(name) {
+            self.texts.insert(name.to_owned(), text.to_owned());
+            Ok(())
+        } else {
+            FileStore.save_text(name, text)
         }
     }
 }
@@ -231,8 +251,10 @@ pub(crate) fn output_to_py<'py>(
 /// `DenoiseImage`, `antsRegistration`) with `args` (after the program name). `inputs`
 /// maps placeholder names to `(data, ras_affine, descrip)` or
 /// `(data, ras_affine, descrip, extra_spacing)` (the spacing of the axes after the third,
-/// such as the repetition time), or to a file path the name stands for; writes to the names in `outputs` are returned instead of
-/// written. Returns `(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})`. The
+/// such as the repetition time), or to a file path the name stands for; writes to the names in
+/// `outputs` (one ending in `*` is every name it begins) are returned instead of written.
+/// Returns `(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})`, the value of a
+/// text file its text. The
 /// program runs in the D13 mode `upstream_defects` (`"fix"` or `"reproduce"`); its notices
 /// are lines of `stderr` (`larmorx._defects.parse_line`).
 #[pyfunction]
@@ -251,6 +273,7 @@ fn ants_program<'py>(
         inputs: HashMap::new(),
         aliases: HashMap::new(),
         outputs: HashMap::new(),
+        texts: HashMap::new(),
         capture: outputs,
     };
     for (name, value) in inputs.iter() {
@@ -293,6 +316,9 @@ fn ants_program<'py>(
     let produced = PyDict::new(py);
     for (name, image) in store.outputs {
         produced.set_item(name, output_to_py(py, image)?)?;
+    }
+    for (name, text) in store.texts {
+        produced.set_item(name, text)?;
     }
     PyTuple::new(
         py,

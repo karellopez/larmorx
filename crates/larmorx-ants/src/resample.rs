@@ -64,6 +64,9 @@ struct Maps {
     index_to_point: Vec<f64>,
     /// Its vnl SVD inverse, row-major.
     point_to_index: Vec<f64>,
+    /// Added to every point [`Maps::voxel_to_point`] gives (`itk::TranslationTransform`); empty
+    /// for the identity.
+    translation: Vec<f64>,
 }
 
 impl Maps {
@@ -84,6 +87,7 @@ impl Maps {
             origin: g.origin.clone(),
             index_to_point: m,
             point_to_index,
+            translation: Vec::new(),
         })
     }
 
@@ -98,6 +102,9 @@ impl Maps {
                 sum += m * x;
             }
             *p = sum;
+        }
+        for (p, t) in point.iter_mut().zip(&self.translation) {
+            *p += t;
         }
     }
 
@@ -407,6 +414,7 @@ where
         coordinates,
         floor,
         mirror,
+        &[],
         n_threads,
     )
     .map(|(out, _)| out)
@@ -439,8 +447,42 @@ where
         Coordinates::Double,
         floor,
         &BSplineMirror::full(),
+        &[],
         n_threads,
     )
+}
+
+/// `ResampleImageFilter<Image<float, D>, Image<float, D>>` with a `TranslationTransform` of
+/// `translation` (one value per axis, in mm) and its defaults: linear interpolation, 0 beyond
+/// the input. Each output voxel at `p` takes the input's value at `p + translation`.
+pub fn resample_translated(
+    input: &[f32],
+    input_geometry: &ItkGeometry,
+    output: &ItkGeometry,
+    translation: &[f64],
+    floor: &IndexFloor,
+    n_threads: usize,
+) -> Result<Vec<f32>, ResampleError> {
+    if translation.len() != input_geometry.ndim {
+        return Err(ResampleError::Dimensions {
+            input: input_geometry.ndim,
+            output: translation.len(),
+        });
+    }
+    resample_identity_counted(
+        input,
+        input_geometry,
+        output,
+        &Interpolation::Linear,
+        0.0f32,
+        |v| <f32 as crate::image::Pixel>::from_f64_bounded(v),
+        Coordinates::Double,
+        floor,
+        &BSplineMirror::full(),
+        translation,
+        n_threads,
+    )
+    .map(|(out, _)| out)
 }
 
 /// The core of the resamplers: the output and its count of voxels beyond the input.
@@ -455,6 +497,7 @@ fn resample_identity_counted<T, O>(
     coordinates: Coordinates,
     floor: &IndexFloor,
     mirror: &BSplineMirror,
+    translation: &[f64],
     n_threads: usize,
 ) -> Result<(Vec<O>, usize), ResampleError>
 where
@@ -484,7 +527,8 @@ where
         return Ok((Vec::new(), 0));
     }
     let in_maps = Maps::new(input_geometry).ok_or(ResampleError::Singular("input"))?;
-    let out_maps = Maps::new(output).ok_or(ResampleError::Singular("output"))?;
+    let mut out_maps = Maps::new(output).ok_or(ResampleError::Singular("output"))?;
+    out_maps.translation = translation.to_vec();
     let strides = larmorx_image::strides(in_size);
     // A 2D image is a 3D volume with one slice and a zero z index, which never interpolates
     // along z: ITK's 2D optimised linear path.

@@ -20,8 +20,7 @@ from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import (
     Lines,
-    compare,
-    folder,
+    compare_recorded,
     logged_calls,
     times_on_threads,
 )
@@ -146,13 +145,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 
 def run_head(head: Path, checks: CheckList) -> None:
-    """recon-all's own call on a head (both programs from the files it kept)."""
+    """recon-all's own call on a head, against what the recording kept."""
     for words in logged_calls(head, PROGRAM):
-        with folder(lambda where: None) as at:
-            line = " ".join([*words[:-1], "out.mgz"])
-            problem, how = compare(PROGRAM, line, at, mask=mask, memory=MEMORY)
-            name = " ".join(w.replace(f"{head}/mri/", "") for w in words)
-            checks(name, not problem, detail=f"{problem or how}"[:900])
+        compare_recorded(PROGRAM, words, head, checks, mask=mask)
 
 
 LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})

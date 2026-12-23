@@ -6702,7 +6702,7 @@ FS_WRITERS_CASES = [
     ("AntsDenoiseImageFs", "-i few.mgz -o out.mgz"),
     ("mri_pretess", "bytes.mgz wm bytes.mgz out.mgz"),
     ("mri_normalize", "-seed 1 -no1d -mprage bytes.mgz out.mgz"),
-    ("mri_segment", "-wsizemm 13 -mprage bytes.mgz out.mgz"),
+    ("mri_segment", "-noauto -thicken 0 few.mgz out.mgz"),
     ("mri_edit_wm_with_aseg", "-keep-in bytes.mgz bytes.mgz bytes.mgz out.mgz"),
     ("mris_calc", "-o out.mgz bytes.mgz mul float.mgh"),
     ("mris_calc", "float.mgh stats"),

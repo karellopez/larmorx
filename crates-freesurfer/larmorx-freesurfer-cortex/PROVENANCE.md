@@ -13,7 +13,8 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 The crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`); each item that brings code adds its
 files and functions here, with the third-party code it found in them (CLAUDE.md rule 3: each ported file is audited
-for third-party code first; none found so far: the files below are MGH's own).
+for third-party code first; none found so far: the files below are MGH's own; Geometric Tools' distance, which
+`mris_volmask` includes, is in larmorx-freesurfer-surf).
 
 | larmorx | FreeSurfer 8.2.0 | Notes |
 |---|---|---|
@@ -25,19 +26,35 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `examples/fs_curvature_stages.rs` | (no FreeSurfer code) | the stage times of recon-all's second call, for the speed work |
 | `src/mris_jacobian/main.rs` | `mris_jacobian/mris_jacobian.cpp` 1-306 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`, `compute_area_ratios`, `log_ratios`, `invert_ratios`) (queue item 3.5-15, relay 1 of track F) | the options, the surface read, the metric properties stored, the mapped positions read (fs.surf's `MRISreadVertexPositions`), the area ratios in `float`, `-log` with glibc's `log10f` (`larmorx_core::math::log10f_glibc`), `-invert`, the curvature writer; FS-1611 to FS-1613 |
 | `src/mris_jacobian/mris_jacobian.help.xml` | `mris_jacobian/mris_jacobian.help.xml` | copied as it is (the help's text) |
-| `src/mris_register/main.rs` | `mris_register/mris_register.cpp` 1-1416 but `gcsaSSE` and `initParms` (queue items 3.5-13 and 3.5-14, relay 78 of track C) | the options, the reads, `-1`'s template, `-annot`, `-keep-label`, `-multi_scale`, the jacobian; the registration is fs.deform's `register`; FS-1581 to FS-1590 |
+| `src/mris_register/main.rs` | `mris_register/mris_register.cpp` 1-1416 but `gcsaSSE` (queue items 3.5-13 and 3.5-14, relays 78 and 79 of track C) | the options, the reads, `-1`'s template, `-annot`, `-keep-label`, `-multi_scale`, the jacobian, the several fields (`utils/field_code.cpp` 140-164: `InitFieldLabel`, `SetFieldLabel`, `SetFieldName`), `-reg`; the registration is fs.deform's `register`; FS-1581 to FS-1590, FS-1761 to FS-1769 |
 | `src/mris_register/mris_register.help.xml` | `mris_register/mris_register.help.xml` | copied as it is (the help's text) |
 | `src/mrisp_paint/main.rs` | `mrisp_paint/mrisp_paint.cpp` 1-387 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`) (queue item 3.5-16, relay 1 of track F) | the options, the reads, the map's sampling (fs.surf's `mrisp`, `utils/mrisp.cpp`), `-variance`'s comparison (`utils/field_code.cpp`: fs.surf's `field_code`), the averages and the writers; FS-1614 to FS-1621 |
 | `src/mrisp_paint/mrisp_paint.help.xml` | `mrisp_paint/mrisp_paint.help.xml` | copied as it is (the help's text) |
 | `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but `--mmvol`, `--mm-refine`, `--tps`, `--fit`, `--hinge`, `--spring_nzr`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
 | `src/mris_place_surface/mris_place_surface.help.xml` | `mris_make_surfaces/mris_place_surface.help.xml` | copied as it is (the help's text) |
+| `src/program.rs` | (no FreeSurfer code; `include/version.h`'s and `utils/diag.cpp`'s callers' order; relay 2 of track F) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
+| `src/mris_ca_label/main.rs` | `mris_ca_label/mris_ca_label.cpp` 1-615 (`main`, `get_option`, `usage_exit`, `print_help`, `print_version`, `relabel_unknowns_with_cortex_label`) (queue item 3.5-17, relay 3 of track G) | the options, the run and the cortex label's correction, on fs.surf's `gcsa` |
+| `src/mris_ca_label/mris_ca_label.help.xml` | `mris_ca_label/mris_ca_label.help.xml` | copied as it is (the help's text) |
+| `src/mris_volmask/main.rs`, `signed.rs`, `options.rs` | `mris_volmask/mris_volmask.cpp` 1-1017 (`main`, `IoParams`, `LoadInputFiles`, `InitVolmask`, `ComputeSurfaceDistanceFunction`, `CreateHemiMask`, `CombineMasks`, `FilterLabel`, the savers), `mris_volmask/cmd_line_interface.cpp` 108-278 and `.h` (`CCmdLineInterface::Parse`, `PrintHelp`) (queue item 3.5-19, relay 4 of track G) | the options, the inputs, the masks; the signs from the rows' runs instead of a queue of allocated points (`signed.rs`; FreeSurfer's loop kept as `plain`), on fs.surf's `distfield`, `obbtree` and `ribbonseg`; `CCmdLineInterface::print` is never called |
+| `src/mris_volmask/mris_volmask.help.xml` | `mris_volmask/mris_volmask.help.xml` | copied as it is (the help's text) |
+| `src/mri_surf2surf/main.rs`, `options.rs` | `mri_surf2surf/mri_surf2surf.cpp` 466-1783, 2150-2520 (`main`, `parse_commandline`, `dump_options`, `print_version`, `argnerr`, `check_options`, `singledash`, `GetNVtxsFromWFile`, `GetNVtxsFromValFile`, `GetICOOrderFromValFile`, `dump_surf`), 2850-3035 (`DumpSurface`, `MRIleftRightRevMatrix`, `NormVar`) (queue item 3.5-23, relay 4 of track G) | the options, the source's values, the output; on fs.surf's `resample` and `surfsmooth`; the smoothing functions the program never calls are not translated (`docs/findings/freesurfer-mri-surf2surf.md` §4) |
+| `src/mri_surf2surf/usage.txt`, `help.txt` | `mri_surf2surf/mri_surf2surf.cpp` 1784-2149 (`print_usage`, `print_help`) | the texts as they are (the version's place marked) |
 | `src/mris_curvature_stats/{main,options,filters,stats}.rs` | `mris_curvature_stats/mris_curvature_stats.cpp` 1-3386 (`main`, `get_option`, `outputFileNames_create`, `outputFiles_open`, `outputFiles_close`, `LABEL_RipSurface`, `surface_applyFilter`, `MRIS_surfaceRipFlags_filter[Vertex]`, `MRIS_curvatureStats_analyze`, `MRIS_curvatures_prepare`, `MRISvertexAreaPostProcess`, `MRIS_minMaxCurve_report`, `MRISminMaxCurvaturesSearch`, `MRIS_surfaceIntegrals_report`, `MRIS_surfaceIntegral_compute`, `LABEL_save`, `MRISvertexCurvature_set`, `histogram_wrapper`, `histogram_create`, `AlmostEqual2sComplement`) (queue item 3.5-18, relay 2 of track F) | the whole program; FS-1623 to FS-1634 |
 | `src/mris_curvature_stats/help.txt` | the string of `print_help` in `mris_curvature_stats.cpp` | copied as it is (the help's text) |
 | `src/mris_anatomical_stats/{main,options,table}.rs` | `mris_anatomical_stats/mris_anatomical_stats.cpp` 1-1742 (`main`, `get_option`, `print_usage`, `print_help`, `print_version`, `MRIScomputeAbsoluteCurvatureMarked`, `MRIScomputeCurvatureIndicesMarked`; the functions nothing calls left out) (queue item 3.5-20, relay 2 of track F) | the whole program, its structures' sums in one pass; FS-1635 to FS-1642 |
 | `src/mris_anatomical_stats/mris_anatomical_stats.help.xml` | `mris_anatomical_stats/mris_anatomical_stats.help.xml` | copied as it is (the help's text) |
 | `src/mri_brainvol_stats/main.rs` | `mri_brainvol_stats/mri_brainvol_stats.cpp` 1-47 (queue item 3.5-03, relay 2 of track F) | the program; the statistics are fs.surf's `brainvol` |
 | `src/mri_relabel_hypointensities/main.rs` | `mri_relabel_hypointensities/mri_relabel_hypointensities.cpp` 1-293 (queue item 3.5-01, relay 2 of track F) | the whole program, its closest-vertex searches on the run's threads; FS-1643 to FS-1647 |
-| `src/program.rs` | (no FreeSurfer code) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
+| `src/mris_label2annot/main.rs` | `mris_label2annot/mris_label2annot.cpp` 208-287 (`main`), 654-704 (`dump_options`, `dilate_label_into_unknown`), 773-981 (`label2annotationV2`) (queue item 3.5-21, relay 3 of track F) | the program; the report made from the labels' vertices instead of a volume of one row a label; FS-1648, FS-1940, FS-1944, FS-1945 |
+| `src/mris_label2annot/options.rs`, `usage.txt`, `help.txt` | the same 291-651 | the command line, the labels found through the table; FS-1649, FS-1940 to FS-1943, FS-1946 |
+| `src/mri_surf2volseg/main.rs` | `mri_aparc2aseg/mri_surf2volseg.cpp` 104-168 (`main`), 451-484 (`RelabelSegVol`), 890-1029 (`Free`, `LoadData`) (queue item 3.5-02, relay 3 of track F) | the program; slices labelled on the run's threads; FS-1947 to FS-1950 |
+| `src/mri_surf2volseg/options.rs`, `mri_surf2volseg.help.xml` | the same 176-447; `mri_aparc2aseg/mri_surf2volseg.help.xml` as it is | the command line, its checks, the help |
+| `src/mri_surf2volseg/relabel.rs` | the same 486-888 (`RelabelSegVox`, `RelabelSegVoxWithRibbon`, `RelabelSegVoxWithSurf`, `GetClosestVertexNo`, `GetNearestVertexWithAnnot`, `CRS2SurfRAS`) | a voxel's label, the closest vertices through fs.surf's `nearest`; FS-1951 to FS-1954 |
+| `src/mri_cor2label/main.rs`, `options.rs`, `usage.txt`, `help.txt` | `mri_cor2label/mri_cor2label.cpp` 1-673 (queue item 3.5-05, relay 3 of track F) | the whole program; FS-1955 to FS-1961 |
+| `src/mris_convert/main.rs` | `mris_convert/mris_convert.cpp` 1-762 (`main` and the converters), 1240-1330 (the paint files, `MRISwriteVertexNeighborsAscii`) (queue item 3.5-22, relay 3 of track F) | the program; FS-1963 to FS-1969, FS-1971 |
+| `src/mris_convert/options.rs`, `mris_convert.help.xml` | the same 767-1232; `mris_convert/mris_convert.help.xml` as it is | the command line, what goes together, the help; FS-1962 |
+| `src/mris_convert/direct.rs` | the same (the options of `get_option` that end the program), 1332-1411 (`computeAngles`); `utils/mrisutils.cpp` 2423-2480 (`ComputeMRISvolumeTH3`) | `--volume`, `--area`, `--angle` and the others; FS-1962, FS-1970 |
+| `src/cmdline.rs` | (no FreeSurfer code) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
 ## Changes from the originals
@@ -51,6 +68,16 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mris_curvature_stats`: FS-1623 to FS-1634 follow D13 (the filters per map, `-b`, `-z` with `-G`, the region's extremes and histograms).
 - `mris_anatomical_stats`: FS-1635 to FS-1642 follow D13 (`-i`'s range, `-log` for every structure, a missing thickness refused).
 - `mri_relabel_hypointensities`: FS-1643 to FS-1647 follow D13; the distances to the surface are computed only when they decide a voxel.
-- `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585 and FS-1589 follow D13; FS-1583, FS-1587, FS-1588 and FS-1590
-  (searches and rounds without end, memory) are corrected or refused in both modes.
+- `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585, FS-1589 and FS-1763 to FS-1766 follow D13; FS-1583, FS-1587,
+  FS-1588, FS-1590, FS-1761 and FS-1768 (searches and rounds without end, memory) are corrected or refused in both modes;
+  FS-1586, FS-1762, FS-1767 and FS-1769 are kept in both.
+- `mri_surf2surf`: FS-1911 to FS-1924 follow D13 (FS-1914 an error in both modes); the nearest vertices are searched on the threads.
+- `mris_volmask`: FS-1698, FS-1699 and FS-1900 to FS-1910 follow D13; the lines of `--parallel`'s threads come in the
+  surfaces' order.
+- `mris_ca_label`: FS-1681 to FS-1697 follow D13; `-A`, `-NORM` and `-SULC` are compiled out of FreeSurfer's program and
+  unknown options here too.
+- `mris_label2annot`: FS-1648, FS-1649 and FS-1940 to FS-1946 follow D13 (`label2annotation`, which nothing calls, left out).
+- `mri_surf2volseg`: FS-1947 to FS-1954 follow D13; the closest vertices found by small cells (the same vertices and distances); the columns' numbers printed in their order.
+- `mris_convert`: FS-1962 to FS-1971 follow D13; a surface only written again is read without its areas and distances.
+- `mri_cor2label`: FS-1955 to FS-1961 follow D13; the label has the places it needs, not one for each voxel.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

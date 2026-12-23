@@ -1,0 +1,79 @@
+
+  Program to binarize a volume (or volume-encoded surface file). Can also
+  be used to merge with other binarizations. Binarization can be done
+  based on threshold or on matched values.
+
+   --i invol  : input volume to be binarized
+   
+   --min min  : min thresh (def is -inf)
+   --max max  : max thresh (def is +inf)
+   --pct P : set threshold to capture top P% (in mask or total volume)
+   --rmin rmin  : compute min based on rmin*globalmean
+   --rmax rmax  : compute max based on rmax*globalmean
+   --fdr fdrthresh : compute min based on FDR (assuming -log10(p) input)
+     --fdr-pos, --fdr-neg, --fdr-abs (use only pos, neg, or abs; abs is default)
+   --match matchval <matchval2 ...>  : match instead of threshold
+   --match-ctab colortable <xid1 xid2...> : match all entries in the given color table, excluding optional xid1 ...
+   --replace V1 V2 : replace voxels=V1 with V2
+      Replace every occurrence of (int) value V1 with value V2.
+      If multiple --replace args are specified, transitive replacements are performed by defaults.
+   --no-transitive-replace : turn off transitive replacements 
+   --replaceonly V1 V2 : replace voxels=V1 with V2 and propagate other src voxels instead of binarizing
+   --replace-nn V1 W : replace voxels=V1 with their nearest neighbor within a window of W voxels
+   --replaceonly-nn V1 W : replace voxels=V1 with their nearest neighbor within a window of W voxels and propagate other src voxels instead of binarizing
+   --ctx-wm : set match vals to 2, 41, 77, 251-255 (aseg for cerebral WM)
+   --all-wm : set match vals to 2, 41, 77, 251-255, 7, and 46, (aseg for all WM)
+   --ventricles : set match vals those for aseg ventricles+choroid (not 4th)
+   --wm+vcsf : WM and ventricular CSF, including choroid (not 4th)
+   --gm : match for all WM and VCSF and background, then invert
+   --subcort-gm : subcortical gray matter
+   --scm-lh, --scm-rh : subcortical mass (includes filling holes and removing islands)
+   --ctab ctab : embed ctab into output
+   --copy-ctab : copy ctab embedded in the input to the output
+   
+   --o outvol : output volume 
+   --count countfile : save number of hits in ascii file (hits,ntotvox,pct)
+   --no-count : turn off counting number of voxels in the first frame -- good for large volumes
+   
+   --binval    val    : set vox within thresh to val (default is 1) 
+   --binvalnot notval : set vox outside range to notval (default is 0) 
+   --inv              : set binval=0, binvalnot=1
+   --frame frameno    : use 0-based frame of input (default is 0) 
+   --frame-sum : sum frames together before binarizing
+   --frame-and : take intersection (AND) of frames. No --min needed.
+   --merge mergevol   : merge with mergevolume 
+   --mask maskvol       : must be within mask 
+   --mask-thresh thresh : set thresh for mask (def is 0.5) 
+   --abs : take abs of invol first (ie, make unsigned)
+   --bincol : set binarized voxel value to its column number
+   --zero-edges : zero the edge voxels
+   --zero-slice-edges : zero the edge slice voxels
+   --dilate ndilate: dilate binarization in 3D
+   --erode  nerode: erode binarization in 3D (after any dilation)
+   --erode2d nerode2d: erode binarization in 2D (after any 3D erosion)
+   --erode-face   nerode: erode binarization using 'face' nearest neighbors
+   --erode-edge   nerode: erode binarization using 'edge' nearest neighbors
+   --erode-corner nerode: erode binarization using 'corner' nearest neighbors (same as --erode)
+   --erode-edges : allow erode to erode around edges of volume (does not apply to --erode2d)
+   --remove-islands, --no-remove-islands : remove islands in the mask
+   --fill-holes, --no-fill-holes : remove pure holes in the mask (after removing islands if specified)
+   --fix-vol-topo : fix topology in the volume by filling (surf derived will be topo correct)
+   --crop npad : reduce dim of output to the minimum volume of non-zero voxels with npad boundary (--bb)
+   --crop-around-ras cropout invol lta/nolta rCent aCent sCent voxFoVR voxFoVA voxFoVS <ikeep...> : 
+     Stand-alone option to crop the volumne to voxFoV{RAS} centered around {RAS}Center with option
+     to keep only certain values. Alt: set rCent to cras and aCent to a volume to get the rasCent from
+     the cras of the volume (sCent is ignored but has to be there)
+   --surf surfname : create a surface mesh from the binarization
+   --surf-smooth niterations : iteratively smooth the surface mesh
+   --threads nthreads (won't apply to replace)
+   --noverbose (default *verbose*) 
+   --dilate-vertex vno surf radius outmask : dilate vertex to a target area =pi*R^2 (stand-alone option)
+   --ohe seg ohe segno1 segno2 ... : stand-alone to convert seg to one-hot-encoded
+
+   --debug     turn on debugging
+   --checkopts don't run anything, just check options and exit
+   --help      print out information on how to use this program
+   --version   print out version and exit
+
+8.2.0
+

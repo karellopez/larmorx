@@ -2914,3 +2914,11 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   equal, and the next programs' brain mask, normalised volume and labels within pooled limits. An average above half of
   FreeSurfer's own has to be explained in the report. FreeSurfer's own random draws for the thinned samples are a must
   (others move the result by 2.9 to 4.5 mm). Never changed after a result.
+- **CI builds its test programs without debug information** (the orchestrator, 2026-12-23; the same tests on the same six platforms, as the user
+  decided on 2026-10-16): with it the root workspace's test build peaks at 15.8 GiB on 4 processors (4.2 GiB without) and 14 GB of disk
+  (2.5 GB), and GitHub's machines have 16 GiB: the `linux-aarch64` job was shut down twice while linking, first taken for a fault of
+  GitHub's.
+- **What only macOS and Windows show is looked for before a push** (the orchestrator, 2026-12-23, after batch 169 failed on both): every relay runs its
+  new tests on the Windows laptop from another drive letter after its last merge, and `validation/investigations/macos-paths/` makes Linux refuse
+  the paths macOS refuses. Found this way: on Windows a volume named with backslashes only was not found (the clean-room library), and every user was
+  "unknown user" outside Linux.

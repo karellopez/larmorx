@@ -389,7 +389,9 @@ fn putfile(l: &mut Line, name: &[u8], user: bool) {
         return;
     }
     let mut b = slurp(name).unwrap_or_default();
-    if user && let Some(u) = larmorx_fs_core::system::effective_user() {
+    if user {
+        // whoever runs it, an account without a name too
+        let u = larmorx_fs_core::system::effective_user().unwrap_or(b"unknown user".to_vec());
         let from = [b"written by ", &u[..], b" on "].concat();
         if let Some(at) = b.windows(from.len()).position(|w| w == from) {
             b.splice(at..at + from.len(), *b"written by U on ");

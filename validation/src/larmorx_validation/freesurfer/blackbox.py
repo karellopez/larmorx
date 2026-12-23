@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: Apache-2.0
+"""FreeSurfer 8.2.0's official programs as black boxes against a candidate: the driver of the open probes
+(``validation/investigations/freesurfer-<program>-probe/compare.py``).
+
+Open to FreeSurfer clean-room implementers: it holds no FreeSurfer code; it runs the official program and
+never reads it. A probe gives its cases (:class:`Case`: a name, the words of the command line, the folder of
+inputs) and the functions that make the inputs; :func:`main` runs every case in a folder of its own, the
+official program by name through the oracle-output cache (one thread, ``FS_DISABLE_LANG=1``, ``SUBJECTS_DIR``
+the folder itself), the candidate once per mode (``{mode}`` in its command line: ``reproduce``, FreeSurfer's
+results, then ``fix``, the default). Compared: the exit status, both streams (the candidate's ``larmorx:``
+notice lines set apart; what the probe masks, masked) and every file the run leaves (volumes by their
+content, the times and command lines in them aside: ``same_result``).
+
+One line per case and mode: ``SAME``; ``FIXED`` (``fix`` only: different, with a notice); else ``DIFFERS``, each
+with what differs. The last line is ``COMPARE-PASS`` or ``COMPARE-FAIL <n>``.
+
+No run of an official program has a diagnostic setting: its licence check then prints the licence file. The
+driver refuses an environment with one, and the words a probe names in ``refused``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import hashlib
+import re
+import shlex
+import shutil
+import subprocess
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from .. import oracle_cache
+from ..freesurfer_unit import FS_HOME, freesurfer_env
+from ..oracle_cache.store import workspace
+from .files import same_result
+
+#: The recorded runs' folder in the workspace.
+RUNS = "oracles/freesurfer-8.2.0/runs"
+
+
+@dataclasses.dataclass(frozen=True)
+class Case:
+    """One call: ``words`` (``@DIR@`` the case's folder, ``@FS@`` FreeSurfer's home), run in a copy of the
+    inputs ``inputs``. ``memory``: the official program prints or writes what its memory held (its run is
+    not cached and only the exit status is compared with ``reproduce``). ``env``: more variables (``None``: one
+    taken away). ``prepare``: changes the copy before the run."""
+
+    name: str
+    words: Sequence[str]
+    inputs: str = "small"
+    memory: bool = False
+    env: dict[str, str | None] = dataclasses.field(default_factory=dict)
+    prepare: Callable[[Path], None] | None = None
+
+
+def _unmasked(text: str) -> str:
+    return text
+
+
+def _nothing(name: str, a: Path, b: Path) -> str | None:
+    return None
+
+
+@dataclasses.dataclass(frozen=True)
+class Probe:
+    """A program's black-box comparison."""
+
+    program: str
+    cases: Callable[[int, int], list[Case]]
+    inputs: dict[str, Callable[[Path, Path], None]]
+    volatile: tuple[str, ...] = ()
+    mask: Callable[[str], str] = _unmasked
+    refused: tuple[str, ...] = ()
+    what_differs: Callable[[str, Path, Path], str | None] = _nothing
+
+
+def status(code: int) -> int:
+    """An exit status as a shell reports it: a process ended by signal ``n`` as ``128 + n``."""
+    return 128 - code if code < 0 else code
+
+
+def split_notices(text: str) -> tuple[str, list[str]]:
+    """The candidate's ``larmorx:`` lines (as defect IDs, or whole) apart from the program's own text."""
+    keep, notes = [], []
+    for ln in text.splitlines(keepends=True):
+        (notes if ln.startswith("larmorx: ") else keep).append(ln)
+    ids = [m.group(1) for n in notes if (m := re.search(r"defect ([A-Z]+-\d+)", n))]
+    return "".join(keep), sorted(set(ids)) + [n.strip() for n in notes if "defect " not in n]
+
+
+def contents(d: Path) -> dict[str, str]:
+    """The SHA-256 of every file of a folder."""
+    return {
+        str(p.relative_to(d)): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(d.rglob("*"))
+        if p.is_file()
+    }
+
+
+def masked(text: str, probe: Probe) -> str:
+    """A stream without its byte 0 and its time stamp, and what the probe masks."""
+    return probe.mask(re.sub(r"TimeStamp: \S+", "TimeStamp: T", text.replace("\0", "")))
+
+
+def files_of(d: Path, given: dict[str, str]) -> list[str]:
+    """The files a run left: new ones, and given ones it changed."""
+    return [name for name, sha in contents(d).items() if given.get(name) != sha]
+
+
+def _differences(case: Case, mode: str, a, b, probe: Probe) -> list[str]:
+    (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
+    diffs = [] if rc0 == rc1 else [f"exit {rc0} vs {rc1}"]
+    if case.memory and mode == "reproduce":
+        return diffs
+    for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
+        if x != y:
+            xl, yl = x.splitlines(), y.splitlines()
+            n = next(
+                (i for i, (p, q) in enumerate(zip(xl, yl, strict=False)) if p != q),
+                min(len(xl), len(yl)),
+            )
+            diffs.append(f"{tag} line {n}: {xl[n : n + 1]} vs {yl[n : n + 1]}"[:320])
+    if set(f0) != set(f1):
+        diffs.append(f"files {sorted(f0)} vs {sorted(f1)}")
+    for k in sorted(set(f0) & set(f1)):
+        same, why = same_result(f0[k], f1[k])
+        if not same:
+            diffs.append(f"{k}: {probe.what_differs(k, f0[k], f1[k]) or why}")
+    return diffs
+
+
+def main(probe: Probe, doc: str) -> int:
+    ap = argparse.ArgumentParser(description=doc.splitlines()[0])
+    ap.add_argument("--candidate", required=True)
+    ap.add_argument("--only", default="", help="names (with a trailing '*': all that start so)")
+    ap.add_argument("--modes", default="reproduce,fix")
+    ap.add_argument("--random", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=100)
+    ap.add_argument("--no-big", action="store_true", help="only the made inputs")
+    ap.add_argument("--show", action="store_true", help="print the official program's streams")
+    a = ap.parse_args()
+    ws = workspace()
+    if ws is None:
+        raise SystemExit("no workspace with oracles/")
+    fs = ws / FS_HOME
+    env = {"PATH": f"{fs / 'bin'}:/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "SUBJECTS_DIR": ".",
+           "OMP_NUM_THREADS": "1", "USER": "probe", "FS_DISABLE_LANG": "1"}  # fmt: skip
+    env.update(freesurfer_env())
+    policy = oracle_cache.Policy(
+        threads=1, family="freesurfer", formats="freesurfer", volatile=probe.volatile
+    )
+    root = ws / f"oracles/inputs/fs-blackbox-{probe.program}"
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    only, modes = list(filter(None, a.only.split(","))), a.modes.split(",")
+
+    def wanted(n: str) -> bool:
+        return not only or any(n == o or (o.endswith("*") and n.startswith(o[:-1])) for o in only)
+
+    cases = [c for c in probe.cases(a.random, a.seed) if wanted(c.name)]
+    if a.no_big:
+        cases = [c for c in cases if c.inputs != "big"]
+    if len({c.name for c in cases}) != len(cases):
+        raise SystemExit("two cases of one name")
+    for kind in sorted({c.inputs for c in cases}):
+        (root / kind).mkdir()
+        probe.inputs[kind](ws, root / kind)
+    bad = 0
+    for case in cases:
+        got = {}
+        case_env = {k: v for k, v in {**env, **case.env}.items() if v is not None}
+        if any(k.startswith("DIAG") for k in case_env):
+            raise SystemExit(f"{case.name}: a diagnostic setting in the environment")
+        for side in ("fs", *modes):
+            d = root / "case"
+            shutil.copytree(root / case.inputs, d)
+            if case.prepare is not None:
+                case.prepare(d)
+            given = contents(d)
+            args = [w.replace("@FS@", str(fs)).replace("@DIR@", str(d)) for w in case.words]
+            if side == "fs":
+                if hit := [x for x in args if x.lower() in probe.refused]:
+                    raise SystemExit(f"{case.name}: the official program is never given {hit}")
+                p = oracle_cache.run(
+                    [probe.program, *args], env=case_env, cwd=d, outputs=[d],
+                    policy=policy.but_never("prints memory contents" if case.memory else ""),
+                    timeout=1800, runner=f"{probe.program}-blackbox",
+                    inputs=sorted(q for q in d.rglob("*") if q.is_file()),
+                )  # fmt: skip
+            else:
+                p = subprocess.run(
+                    [*shlex.split(a.candidate.replace("{mode}", side)), *args], env=case_env, cwd=d,
+                    capture_output=True, text=True, errors="replace", timeout=1800,
+                )  # fmt: skip
+            out, err = (t.replace(str(d), "@DIR@") for t in (p.stdout, p.stderr))
+            err, notes = split_notices(err)
+            for folder in [d, *(q for q in d.rglob("*") if q.is_dir())]:
+                folder.chmod(0o755)
+            kept = root / f"out-{side}"
+            left = files_of(d, given)
+            for name in left:
+                (kept / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(d / name, kept / name)
+            shutil.rmtree(d)
+            got[side] = (
+                status(p.returncode),
+                masked(out, probe),
+                masked(err, probe),
+                notes,
+                {name: kept / name for name in left},
+            )
+        if a.show:
+            print(
+                f"--- {case.name}: {' '.join(case.words)}\n{got['fs'][1]}\n--- stderr\n{got['fs'][2]}"
+            )
+        for mode in modes:
+            notes = got[mode][3]
+            diffs = _differences(case, mode, got["fs"], got[mode], probe)
+            verdict = "SAME" if not diffs else "FIXED" if mode == "fix" and notes else "DIFFERS"
+            bad += verdict == "DIFFERS"
+            tail = f"exit {got['fs'][0]}, {len(got['fs'][4])} files; notices {notes}"
+            print(
+                f"{case.name} [{mode}]: {verdict} ({tail})"
+                + (f": {'; '.join(diffs)}" if diffs else ""),
+                flush=True,
+            )
+        for side in ("fs", *modes):
+            shutil.rmtree(root / f"out-{side}", ignore_errors=True)
+    shutil.rmtree(root)
+    print("COMPARE-PASS" if bad == 0 else f"COMPARE-FAIL {bad}")
+    return 0 if bad == 0 else 1

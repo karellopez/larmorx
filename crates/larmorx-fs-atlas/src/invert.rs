@@ -6,7 +6,7 @@ use std::io::Read;
 
 use larmorx_fs_core::Process;
 
-use crate::mgh::{Geometry, path_of};
+use crate::mgh::{Geometry, Place};
 use crate::reg::P3;
 use crate::renorm::inverse_volumes;
 
@@ -41,8 +41,8 @@ fn geometry_at(b: &[u8], o: usize) -> (Geometry, Vec<u8>) {
 }
 
 /// Reads a morph file (`.m3z` compressed, `.m3d` plain); `None` when it does not read.
-pub fn read_morph(name: &[u8]) -> Option<MorphFile> {
-    let raw = std::fs::read(path_of(name)).ok()?;
+pub fn read_morph(name: &[u8], place: &Place) -> Option<MorphFile> {
+    let raw = std::fs::read(place.path(name)).ok()?;
     let b = if name.windows(4).any(|w| w == b".m3z") {
         let mut out = Vec::new();
         flate2::read::MultiGzDecoder::new(&raw[..])
@@ -118,13 +118,13 @@ fn geometry_block(g: &Geometry, name: &[u8], out: &mut Vec<u8>) {
 }
 
 /// `-invert-and-save` (§2.5): returns the exit status.
-pub fn invert_and_save(p: &mut Process, morph: &[u8], inverse: &[u8]) -> i32 {
+pub fn invert_and_save(p: &mut Process, morph: &[u8], inverse: &[u8], place: &Place) -> i32 {
     let line = |p: &mut Process, t: &str| {
         p.put_out(t.as_bytes());
         p.put_out(b"\n");
     };
     line(p, "Loading gcam");
-    let Some(m) = read_morph(morph) else {
+    let Some(m) = read_morph(morph, place) else {
         line(
             p,
             &format!(
@@ -182,7 +182,7 @@ pub fn invert_and_save(p: &mut Process, morph: &[u8], inverse: &[u8]) -> i32 {
     out.extend_from_slice(&12i32.to_be_bytes());
     out.resize(out.len() + 4 * n, 0);
     let _ = m.spacing;
-    match crate::morph::write_m3z(inverse, &out) {
+    match crate::morph::write_m3z(inverse, &out, place) {
         Ok(()) => 0,
         Err(_) => {
             p.errno = 0;

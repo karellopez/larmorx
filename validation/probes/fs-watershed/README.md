@@ -39,6 +39,9 @@ Every run in a memory box, one thread each; never a diagnostic setting on the of
 
 - `golden.py <fs_watershed_golden>`: the golden cases' value from FreeSurfer's code (`ws_unit`), the port's
   text beside it, one and four threads.
+- `input_spread.py <larmorx-freesurfer>`: how far FreeSurfer's own brain moves when some voxels of its
+  input change by one unit; `corrections.py <fs_watershed_unit>`: FS-1661, FS-1663 and FS-1664 corrected one at a
+  time, against the v8 stream's brain mask; `record_spread.py` puts both into the validation record.
 - `against_fmriprep.py <fs_watershed_unit>`: what the corrections do to the brain, against fMRIPrep's
   masks of the same heads.
 - `tanh_spread.sh <scratch> <build>...`: how far the last bit of `tanh` alone moves the brain (findings §5).

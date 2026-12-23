@@ -1,0 +1,158 @@
+{
+ "1": {
+  "calls": 18,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh threshold": 1.0860718099866062,
+    "ds000005-sub-01-classic lh values": 1.1787117780186236,
+    "ds000005-sub-01-classic lh shaped": 1.3922151250299066,
+    "ds000005-sub-01-classic lh ring": 1.5753911919891834,
+    "ds000005-sub-01-classic rh threshold": 1.1539597969967872,
+    "ds000005-sub-01-classic rh values": 1.0793519369326532,
+    "ds000005-sub-01-classic rh shaped": 1.3095267328899354,
+    "ds000005-sub-01-classic rh ring": 1.4879967248998582,
+    "ds000005-sub-01-classic structure": 1.167032735887915,
+    "ds000228-sub-pixar008-v8 lh threshold": 1.024248548783362,
+    "ds000228-sub-pixar008-v8 lh values": 1.127510468941182,
+    "ds000228-sub-pixar008-v8 lh shaped": 1.2563011029269546,
+    "ds000228-sub-pixar008-v8 lh ring": 2.298282402800396,
+    "ds000228-sub-pixar008-v8 rh threshold": 1.2173949310090393,
+    "ds000228-sub-pixar008-v8 rh values": 1.2515524830669165,
+    "ds000228-sub-pixar008-v8 rh shaped": 1.4089373860042542,
+    "ds000228-sub-pixar008-v8 rh ring": 2.3801024039275944,
+    "ds000228-sub-pixar008-v8 structure": 1.2221539388410747
+   },
+   "port": {
+    "ds000005-sub-01-classic lh threshold": 0.640857154969126,
+    "ds000005-sub-01-classic lh values": 0.6328783081844449,
+    "ds000005-sub-01-classic lh shaped": 0.8568753071594983,
+    "ds000005-sub-01-classic lh ring": 0.9810086679644883,
+    "ds000005-sub-01-classic rh threshold": 0.6135800001211464,
+    "ds000005-sub-01-classic rh values": 0.5815223560202867,
+    "ds000005-sub-01-classic rh shaped": 0.8791925348341465,
+    "ds000005-sub-01-classic rh ring": 1.0264136558398604,
+    "ds000005-sub-01-classic structure": 0.2352974119130522,
+    "ds000228-sub-pixar008-v8 lh threshold": 0.5737697740551084,
+    "ds000228-sub-pixar008-v8 lh values": 0.5523203650955111,
+    "ds000228-sub-pixar008-v8 lh shaped": 0.874030179111287,
+    "ds000228-sub-pixar008-v8 lh ring": 1.7649918850511312,
+    "ds000228-sub-pixar008-v8 rh threshold": 0.5703492739703506,
+    "ds000228-sub-pixar008-v8 rh values": 0.5447779728565365,
+    "ds000228-sub-pixar008-v8 rh shaped": 0.9601059569977224,
+    "ds000228-sub-pixar008-v8 rh ring": 1.8033459859434515,
+    "ds000228-sub-pixar008-v8 structure": 0.22763963392935693
+   }
+  },
+  "total": {
+   "freesurfer": 24.616741498932242,
+   "port": 14.318956424016505
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 18,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh threshold": 1.0749735201243311,
+    "ds000005-sub-01-classic lh values": 1.1338893920183182,
+    "ds000005-sub-01-classic lh shaped": 1.406858640955761,
+    "ds000005-sub-01-classic lh ring": 1.501285316888243,
+    "ds000005-sub-01-classic rh threshold": 1.17583531094715,
+    "ds000005-sub-01-classic rh values": 1.1400964770000428,
+    "ds000005-sub-01-classic rh shaped": 1.3604052639566362,
+    "ds000005-sub-01-classic rh ring": 1.4439175219740719,
+    "ds000005-sub-01-classic structure": 0.9956866770517081,
+    "ds000228-sub-pixar008-v8 lh threshold": 1.0704270331189036,
+    "ds000228-sub-pixar008-v8 lh values": 1.0523259800393134,
+    "ds000228-sub-pixar008-v8 lh shaped": 1.29999363492243,
+    "ds000228-sub-pixar008-v8 lh ring": 2.156282907119021,
+    "ds000228-sub-pixar008-v8 rh threshold": 1.1030674730427563,
+    "ds000228-sub-pixar008-v8 rh values": 1.0764666851609945,
+    "ds000228-sub-pixar008-v8 rh shaped": 1.2564968848600984,
+    "ds000228-sub-pixar008-v8 rh ring": 2.339246285846457,
+    "ds000228-sub-pixar008-v8 structure": 1.018130024895072
+   },
+   "port": {
+    "ds000005-sub-01-classic lh threshold": 0.5740980871487409,
+    "ds000005-sub-01-classic lh values": 0.5805635259021074,
+    "ds000005-sub-01-classic lh shaped": 0.8183372220955789,
+    "ds000005-sub-01-classic lh ring": 0.9318399908952415,
+    "ds000005-sub-01-classic rh threshold": 0.5536940379533917,
+    "ds000005-sub-01-classic rh values": 0.6562126718927175,
+    "ds000005-sub-01-classic rh shaped": 0.8658633399754763,
+    "ds000005-sub-01-classic rh ring": 0.9371618849691004,
+    "ds000005-sub-01-classic structure": 0.23397088795900345,
+    "ds000228-sub-pixar008-v8 lh threshold": 0.5133043851237744,
+    "ds000228-sub-pixar008-v8 lh values": 0.5351922591216862,
+    "ds000228-sub-pixar008-v8 lh shaped": 0.7681654379703104,
+    "ds000228-sub-pixar008-v8 lh ring": 1.8354245668742806,
+    "ds000228-sub-pixar008-v8 rh threshold": 0.599394952878356,
+    "ds000228-sub-pixar008-v8 rh values": 0.6146723709534854,
+    "ds000228-sub-pixar008-v8 rh shaped": 0.875850762007758,
+    "ds000228-sub-pixar008-v8 rh ring": 1.9531550130341202,
+    "ds000228-sub-pixar008-v8 structure": 0.266476436983794
+   }
+  },
+  "total": {
+   "freesurfer": 23.605385029921308,
+   "port": 14.113377833738923
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 18,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic lh threshold": 1.1484807869419456,
+    "ds000005-sub-01-classic lh values": 1.2481698819901794,
+    "ds000005-sub-01-classic lh shaped": 1.281269159168005,
+    "ds000005-sub-01-classic lh ring": 1.3935601469129324,
+    "ds000005-sub-01-classic rh threshold": 1.1033816998824477,
+    "ds000005-sub-01-classic rh values": 1.1938233729451895,
+    "ds000005-sub-01-classic rh shaped": 1.3801520660053939,
+    "ds000005-sub-01-classic rh ring": 1.592424564063549,
+    "ds000005-sub-01-classic structure": 1.0235035300720483,
+    "ds000228-sub-pixar008-v8 lh threshold": 1.2203141800127923,
+    "ds000228-sub-pixar008-v8 lh values": 1.0069007710553706,
+    "ds000228-sub-pixar008-v8 lh shaped": 1.6979930468369275,
+    "ds000228-sub-pixar008-v8 lh ring": 2.568912501912564,
+    "ds000228-sub-pixar008-v8 rh threshold": 1.0386359919793904,
+    "ds000228-sub-pixar008-v8 rh values": 1.0742067168466747,
+    "ds000228-sub-pixar008-v8 rh shaped": 1.2620423110201955,
+    "ds000228-sub-pixar008-v8 rh ring": 2.3683078458998352,
+    "ds000228-sub-pixar008-v8 structure": 0.9437450119294226
+   },
+   "port": {
+    "ds000005-sub-01-classic lh threshold": 0.6498244539834559,
+    "ds000005-sub-01-classic lh values": 0.6194598579313606,
+    "ds000005-sub-01-classic lh shaped": 0.7403912008740008,
+    "ds000005-sub-01-classic lh ring": 0.9885063711553812,
+    "ds000005-sub-01-classic rh threshold": 0.5575331069994718,
+    "ds000005-sub-01-classic rh values": 0.6057399620767683,
+    "ds000005-sub-01-classic rh shaped": 0.8648180968593806,
+    "ds000005-sub-01-classic rh ring": 0.9699128249194473,
+    "ds000005-sub-01-classic structure": 0.2656049900688231,
+    "ds000228-sub-pixar008-v8 lh threshold": 0.5600638489704579,
+    "ds000228-sub-pixar008-v8 lh values": 0.6235935820732266,
+    "ds000228-sub-pixar008-v8 lh shaped": 0.8773765589576215,
+    "ds000228-sub-pixar008-v8 lh ring": 1.7481033748481423,
+    "ds000228-sub-pixar008-v8 rh threshold": 0.6148943619336933,
+    "ds000228-sub-pixar008-v8 rh values": 0.5567067279480398,
+    "ds000228-sub-pixar008-v8 rh shaped": 0.8056385079398751,
+    "ds000228-sub-pixar008-v8 rh ring": 1.7781122911255807,
+    "ds000228-sub-pixar008-v8 structure": 0.32654420007020235
+   }
+  },
+  "total": {
+   "freesurfer": 24.545823585474864,
+   "port": 14.152824318734929
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ }
+}

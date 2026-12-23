@@ -3045,6 +3045,36 @@ defects! {
         "smoothing an atlas's class means over its grid (mri_ca_label -align and -a): a class whose priors around it add up to about 0 is given the mean of another label (the last one smoothed at that place, or 0); corrected: the class keeps its own mean";
     FS_1425 = "FS-1425", "FreeSurfer", true,
         "mri_ca_label -align with an atlas that has no neighbour statistics (built without them): the program crashes after the second labelling (status 139), although nothing of the step it crashes in is used; corrected: the labelling goes on, as it does without -align";
+    FS_1426 = "FS-1426", "FreeSurfer", true,
+        "inserting a white matter segmentation (mri_ca_label -wm and -fwm) reads the segmentation, and marks its fixed voxels, as bytes whatever the volume's type: a segmentation that is not a byte volume (integers, floats) is taken from other places";
+    FS_1427 = "FS-1427", "FreeSurfer", true,
+        "checking for focal cortical dysplasias (mri_ca_label -fcd) gives every white matter hypointensity the label of the left side's non-white-matter hypointensities, the right side's and those of no side too";
+    FS_1428 = "FS-1428", "FreeSurfer", true,
+        "checking for focal cortical dysplasias (mri_ca_label -fcd) compares a white matter voxel with the left cortex's class twice, in place of its own side's cortex and white matter: where the atlas has that class nothing is ever found";
+    FS_1429 = "FS-1429", "FreeSurfer", true,
+        "inserting labels from a segmentation smaller than the labelled volume (mri_ca_label -insert-from-seg, -cblum-from-seg) reads outside it";
+    FS_1430 = "FS-1430", "FreeSurfer", true,
+        "writing the ordered label probabilities (mri_ca_label -write_probs) with an atlas without neighbour statistics crashes after the labels are written; corrected: each neighbour counts as never seen";
+    FS_1431 = "FS-1431", "FreeSurfer", true,
+        "expanding the cortex (mri_ca_label -e): while a voxel's neighbours are looked at its own label is replaced by a neighbour's, and the voxel is then compared with that label's class in place of its own";
+    FS_1432 = "FS-1432", "FreeSurfer", true,
+        "expanding the cortex (mri_ca_label -e): an unknown voxel without cortex or white matter around it counts as the left side's, so left labels appear away from any tissue, right ones never; corrected: such a voxel is left as it is";
+    FS_1433 = "FS-1433", "FreeSurfer", true,
+        "giving an atlas the means of another (mri_ca_label -tl after a renormalization) goes to the grid's width along all three axes: parts of a grid that is not a cube are missed or read outside it";
+    FS_1434 = "FS-1434", "FreeSurfer", true,
+        "mri_ca_label -sa-insert-wm-bet-putctx with a neighbourhood that is not a number uses one that is never set (memory contents)";
+    FS_1435 = "FS-1435", "FreeSurfer", true,
+        "finding white matter hypointensities (mri_ca_label -wmsa): the white matter's likelihood and distance use the caudate's covariance in place of the white matter's own";
+    FS_1436 = "FS-1436", "FreeSurfer", true,
+        "finding white matter hypointensities (mri_ca_label -wmsa): a voxel outside the atlas surrounded by white matter crashes the program; corrected: it keeps its label";
+    FS_1437 = "FS-1437", "FreeSurfer", true,
+        "putting white matter between the putamen and the cortex (mri_ca_label -insert-wm-bet-putctx and -sa-insert-wm-bet-putctx) loses the labels' colour table";
+    FS_1438 = "FS-1438", "FreeSurfer", true,
+        "segmenting the aqueduct (mri_ca_label -sa-aqueduct) in labels without a third or a fourth ventricle crashes; corrected: the aqueduct is not continued to the third ventricle";
+    FS_1439 = "FS-1439", "FreeSurfer", true,
+        "segmenting the aqueduct (mri_ca_label -sa-aqueduct) in labels with a colour table of fewer than 541 entries writes the aqueduct's entry outside the table; corrected: the table is made longer";
+    FS_1440 = "FS-1440", "FreeSurfer", true,
+        "labelling the thin white matter of the temporal lobe (mri_ca_label -tl) always crashes: the means and covariances of its samples have no memory; corrected: the step is done";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -3995,6 +4025,16 @@ defects! {
         "mris_fix_topology -edge_table 1: when an edge whose list of crossing edges is incomplete (more than 1,000) is tested after another edge was added in the same pass, the crossing test revises its arc set before it was ever made (a null pointer): FreeSurfer ends with a segmentation fault (status 139); larmorx makes the set by default (the test then answers as on any other edge), reproduce: status 139, noted";
     FS_1577 = "FS-1577", "FreeSurfer", true,
         "mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted";
+    FS_1800 = "FS-1800", "FreeSurfer", true,
+        "labelling the thin white matter of the temporal lobe (mri_ca_label -tl): a sheet of white matter that reaches a face of the volume is continued outside it, in other memory";
+    FS_1801 = "FS-1801", "FreeSurfer", true,
+        "mri_ca_label -debug_voxel with an atlas without neighbour statistics crashes at the voxel's report; corrected: the report leaves them out";
+    FS_1802 = "FS-1802", "FreeSurfer", true,
+        "mri_ca_label with USE_PARTIAL_VOLUME_STUFF set: a pair of labels of which the atlas has only one there counts as nearly certain, wins over every other and crashes the program; corrected: such a pair is left out";
+    FS_1803 = "FS-1803", "FreeSurfer", true,
+        "mri_ca_label -r with a segmentation of another size than the input reads and writes outside its memory; an error in both modes";
+    FS_1804 = "FS-1804", "FreeSurfer", true,
+        "aligning enlarged ventricles (mri_ca_label -bigventricles -align with a linear transform) scales the atlas's distances by a number that is never written (0 in the official program); corrected: by 1";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,
@@ -4109,6 +4149,8 @@ defects! {
         "mri_ca_register -W with several inputs: the atlas's most likely volume (its target) has one frame, and FreeSurfer writes the other inputs' means into frames it does not have (memory the program does not own; its runs crash with a segmentation fault); larmorx writes the first input's means only, with a notice (reproduce: the crash)";
     FS_1485 = "FS-1485", "FreeSurfer", true,
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
+    FS_1489 = "FS-1489", "FreeSurfer", true,
+        "reading a frame below -1 of a volume (MRIreadEx, which programs call with a number of their own; no name gives one) takes voxels before the volume's own: a crash; an error as for a negative frame in a name, in both modes";
     FS_1730 = "FS-1730", "FreeSurfer", true,
         "talairach_avi registers the voxel array as if its axes were the conformed ones (left, inferior, anterior) whatever the header says: the same head stored in another voxel order (RAS, for one) gives a mirrored or turned, wrong transform with exit status 0; corrected: the volume is taken in the conformed order its header gives (recon-all always passes a conformed volume)";
     FS_1731 = "FS-1731", "FreeSurfer", true,
@@ -4239,8 +4281,8 @@ defects! {
         "mri_watershed: when the cerebrospinal fluid's value is 0 or 1 FreeSurfer reads the histogram values around it from before its tables; larmorx counts them as 0 by default (rule A), noted; reproduce: the values the official program finds there where they are defined, else 0";
     FS_1663 = "FS-1663", "FreeSurfer", true,
         "mri_watershed: a brain region without cerebrospinal fluid around the fluid's value makes the correction of its grey matter histogram a division of 0 by 0: every count becomes 2^63 and the region's grey matter bounds come from that; larmorx leaves such a histogram as it is by default (rule A), noted; reproduce: FreeSurfer's bounds";
-    FS_1664 = "FS-1664", "FreeSurfer", true,
-        "mri_watershed checks the brain surface's shape against a template, but its erosion of the wrong vertices averages them with zeros and clears them all (0.00% of inaccurate vertices after it, whatever came before): a wrong shape is always accepted, and -atlas never corrects one; larmorx erodes and dilates the marks themselves by default (rule A), so a shape with more than a fifth of wrong vertices is reported, corrected with -atlas, and fitted with the stricter force FreeSurfer has for it, noted; reproduce: always accepted";
+    FS_1664 = "FS-1664", "FreeSurfer", false,
+        "mri_watershed checks the brain surface's shape against a template, but its erosion of the wrong vertices averages them with zeros and clears them all (0.00% of inaccurate vertices after it, whatever came before): a wrong shape is always accepted, and -atlas never corrects one (kept, rule C: with the marks themselves eroded and dilated the brain of five recorded heads is the same, and that of the sixth, whose strip fails either way, comes no nearer to another method's)";
     FS_1665 = "FS-1665", "FreeSurfer", true,
         "mri_watershed -LABEL without -useSRAS on a volume whose centre is not at the scanner's origin: the surfaces are written in scanner coordinates, read back in tkregister coordinates and used as if they were still in scanner coordinates: every label is shifted by the volume's centre; larmorx uses the read coordinates as what they are by default (rule A), noted; reproduce: FreeSurfer's shifted labels";
     FS_1666 = "FS-1666", "FreeSurfer", true,
@@ -4273,12 +4315,168 @@ defects! {
         "extract_talairach_avi_QA.awk (recon-all's Talairach quality number) on a machine whose language writes decimals with a comma: the system's awk reads every number up to its point and prints 0,00000; larmorx reads and prints the numbers with a point in both modes, noted";
     FS_1680 = "FS-1680", "FreeSurfer", true,
         "talairach_afd with a training file (-afd) that holds more numbers than it should: FreeSurfer writes the extra ones past its tables and crashes or aborts for the covariance's and the probabilities' file; larmorx ends with the message FreeSurfer has for a wrong count by default, noted; reproduce: the crash's or the abort's status";
+    FS_1681 = "FS-1681", "FreeSurfer", true,
+        "mris_ca_label -ml-annot (an atlas's most likely labels on an icosahedron): FreeSurfer always ends with a failed assertion, before it writes anything; larmorx writes the annotation by default, noted; reproduce: the assertion's lines and the crash's status, 139";
+    FS_1682 = "FS-1682", "FreeSurfer", true,
+        "a surface atlas (.gcs) that ends early: FreeSurfer reads on from memory: it crashes, never ends or labels the surface with nothing; larmorx ends with an error that says where the file stops by default, noted; reproduce: the crash's status, 139";
+    FS_1683 = "FS-1683", "FreeSurfer", true,
+        "a surface atlas (.gcs) whose sizes do not fit (no input or more than 10, an input's name of more than 1,024 bytes, means or covariances of another size): FreeSurfer writes outside its tables; larmorx ends with an error by default (rule B), noted; reproduce: the crash's status, 139";
+    FS_1684 = "FS-1684", "FreeSurfer", true,
+        "a surface atlas (.gcs): the test for a covariance without an inverse reads another class's matrix, the last one with enough training examples, and an atlas without such a class ends the program with an error; larmorx tests each class's own by default, noted; reproduce: FreeSurfer's test";
+    FS_1685 = "FS-1685", "FreeSurfer", true,
+        "mris_ca_label's small islands: each vertex of an island takes the most likely of its neighbours' labels, but FreeSurfer compares the likelihoods' logarithms cut to whole numbers, so of two labels within one unit the first neighbour's wins; larmorx compares the numbers themselves by default (rule A), noted when a vertex's label differs; reproduce: FreeSurfer's labels";
+    FS_1686 = "FS-1686", "FreeSurfer", true,
+        "a surface atlas (.gcs) with a colour table that cannot be read, or without one where a name is looked up in it: FreeSurfer crashes (mris_ca_label -l), or prints an error for every vertex and leaves the midline as it was (-aseg); larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's ends";
+    FS_1687 = "FS-1687", "FreeSurfer", true,
+        "a surface atlas (.gcs) that asks for averages of its second or third input: FreeSurfer says it does not do that and labels the surface with that input at 0, with status 0; larmorx ends with the message and status 1 by default (rule B), noted; reproduce: FreeSurfer's labels";
+    FS_1688 = "FS-1688", "FreeSurfer", true,
+        "mris_ca_label with a spherical surface a vertex of which is far from the atlas's sphere: FreeSurfer reads before its tables and crashes; larmorx ends with an error that names the vertex by default (rule B), noted; reproduce: the crash's status, 139";
+    FS_1689 = "FS-1689", "FreeSurfer", true,
+        "mris_ca_label with an option as its last argument, its value missing: FreeSurfer reads past its arguments and crashes, or takes '(null)' for the value and prints the help; larmorx names the option and ends with status 1 by default, noted; reproduce: FreeSurfer's ends";
+    FS_1690 = "FS-1690", "FreeSurfer", true,
+        "mris_ca_label with a name of 1,024 bytes or more (the subjects' folder, the surface built from it, a snapshot's): FreeSurfer is stopped (buffer overflow detected, status 134), or cuts the surface's name and does not find it; larmorx uses the whole name by default, noted; reproduce: FreeSurfer's ends";
+    FS_1691 = "FS-1691", "FreeSurfer", true,
+        "mris_ca_label -V with a vertex the surface does not have: FreeSurfer reads outside the vertices; larmorx ends with an error by default (rule B), noted; reproduce: the crash's status, 139";
+    FS_1692 = "FS-1692", "FreeSurfer", true,
+        "mris_ca_label -R with an annotation that cannot be read: FreeSurfer goes on as if every vertex had none and writes an annotation with status 0; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's annotation";
+    FS_1693 = "FS-1693", "FreeSurfer", true,
+        "mris_ca_label -P (the labels' probabilities) with -R (an annotation that is read): none is computed, and FreeSurfer crashes after it wrote the annotation; larmorx refuses the two together by default (rule B), noted; reproduce: the annotation, then the crash's status, 139";
+    FS_1694 = "FS-1694", "FreeSurfer", true,
+        "mris_ca_label -P with a volume that cannot be written: FreeSurfer ends with status 0; larmorx ends with an error by default, noted; reproduce: status 0";
+    FS_1695 = "FS-1695", "FreeSurfer", true,
+        "mris_ca_label -ml-annot with an order that is not a number: FreeSurfer goes on with what its memory held; larmorx ends with an error by default (rule B), noted; reproduce: order 0";
+    FS_1696 = "FS-1696", "FreeSurfer", true,
+        "mris_ca_label with a spherical surface that is not there: FreeSurfer looks for it as GIFTI, takes that failure for a success, with every vertex at the origin, and crashes; larmorx ends with FreeSurfer's own message for a surface it cannot read by default, noted; reproduce: the crash's status, 139";
+    FS_1697 = "FS-1697", "FreeSurfer", true,
+        "mris_ca_label -V with a vertex one of whose labels has no likelihood in the atlas: FreeSurfer reads the means of a class that is not there and crashes; larmorx prints 'none' for them by default, noted; reproduce: the crash's status, 139";
+    FS_1698 = "FS-1698", "FreeSurfer", true,
+        "mris_volmask --rh-only: FreeSurfer makes no mask for the right hemisphere and crashes when it writes the result; larmorx makes and writes it by default, noted; reproduce: the crash's status, 139";
+    FS_1699 = "FS-1699", "FreeSurfer", true,
+        "mris_volmask with --lh-only and --rh-only: FreeSurfer goes on with the right hemisphere only, or with --edit_aseg writes the segmentation unchanged; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's choice";
+    FS_1900 = "FS-1900", "FreeSurfer", true,
+        "mris_volmask --label_background with a label above 0: FreeSurfer writes the mask, then takes the background at the first voxel for an error (status 1); larmorx ends with status 0 by default when the first voxel holds the background's label, noted; reproduce: the error";
+    FS_1901 = "FS-1901", "FreeSurfer", true,
+        "mris_volmask: an output that cannot be written: FreeSurfer goes on and ends with status 0; larmorx ends with an error by default, noted; reproduce: status 0";
+    FS_1902 = "FS-1902", "FreeSurfer", true,
+        "mris_volmask: a label that is not a whole number from 0 to 255: FreeSurfer writes the number modulo 256 (0 for a text); larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's label";
+    FS_1903 = "FS-1903", "FreeSurfer", true,
+        "mris_volmask --cap_distance with a number not above 0, or none: FreeSurfer writes a mask without the surfaces; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's mask";
+    FS_1904 = "FS-1904", "FreeSurfer", true,
+        "mris_volmask: an option without its value: FreeSurfer crashes (a number) or prints a library's message about a string made from nothing (a text); larmorx says which option needs a value by default, noted; reproduce: the crash's status, 139, or the message";
+    FS_1905 = "FS-1905", "FreeSurfer", true,
+        "mris_volmask: a surface or a volume that cannot be read: FreeSurfer's own message about it is lost and 'std::exception' printed; larmorx prints the message by default, noted; reproduce: 'std::exception'";
+    FS_1906 = "FS-1906", "FreeSurfer", true,
+        "mris_volmask: an output whose name has 256 bytes or more: FreeSurfer's buffer ends the run (status 134); larmorx writes the file by default, noted; reproduce: the abort's status";
+    FS_1907 = "FS-1907", "FreeSurfer", true,
+        "mris_volmask without a subject: FreeSurfer goes on and looks for files without a name; larmorx says that no subject is given by default, noted; reproduce: FreeSurfer's messages";
+    FS_1908 = "FS-1908", "FreeSurfer", true,
+        "mris_volmask: a voxel for which the surface's first face gives no crossing (a face almost without area): FreeSurfer leaves it at distance 0, outside; larmorx aims at the next face by default, noted; reproduce: distance 0";
+    FS_1909 = "FS-1909", "FreeSurfer", false,
+        "mris_volmask: whether the diagnostic output of --verbose is printed when the option is not given depends on what FreeSurfer's memory held; larmorx prints none in both modes";
+    FS_1910 = "FS-1910", "FreeSurfer", true,
+        "mris_volmask: the message about faces without area names one of the face's vertices twice; larmorx names the three by default, noted; reproduce: FreeSurfer's message";
+    FS_1911 = "FS-1911", "FreeSurfer", true,
+        "mri_surf2surf --reg with an LTA that cannot be read: FreeSurfer stops reading its options there and goes on without the registration; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's way on";
+    FS_1912 = "FS-1912", "FreeSurfer", true,
+        "mri_surf2surf --sval with a volume that cannot be read: FreeSurfer crashes before its own message; larmorx ends with that message by default, noted; reproduce: the crash's status, 139";
+    FS_1913 = "FS-1913", "FreeSurfer", true,
+        "mri_surf2surf --srchemi without --trghemi: FreeSurfer crashes; larmorx says that the target's hemisphere is missing by default, noted; reproduce: the crash's status, 139";
+    FS_1914 = "FS-1914", "FreeSurfer", true,
+        "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
+    FS_1915 = "FS-1915", "FreeSurfer", true,
+        "mri_surf2surf --proj-surf without the output's name: FreeSurfer crashes when it writes the surface; larmorx says that the option needs 4 arguments by default, noted; reproduce: the crash's status, 139";
+    FS_1916 = "FS-1916", "FreeSurfer", true,
+        "mri_surf2surf with a source .w file that cannot be read: FreeSurfer goes on with zeros; larmorx ends with an error by default (rule B), noted; reproduce: the zeros";
+    FS_1917 = "FS-1917", "FreeSurfer", true,
+        "mri_surf2surf: an output (a .w or curvature file, a surface, an annotation, a patch, the RMS) that cannot be written: FreeSurfer ends with status 0, or crashes (the RMS); larmorx ends with an error by default, noted; reproduce: FreeSurfer's status";
+    FS_1918 = "FS-1918", "FreeSurfer", true,
+        "mri_surf2surf with the source subject ico and no order given: without a values file FreeSurfer crashes, and with an empty or cut .w file it reads outside its table; larmorx ends with an error by default, noted; reproduce: the crash's status for the first, for an empty file the memory filled with 0, for a cut one an error";
+    FS_1919 = "FS-1919", "FreeSurfer", true,
+        "mri_surf2surf --rms-mask with a mask without vertices: FreeSurfer writes a value that is not a number; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's value";
+    FS_1920 = "FS-1920", "FreeSurfer", true,
+        "mri_surf2surf with a label that names vertices the surface does not have, or --frame with a frame the values do not have: FreeSurfer says so and goes on without the mask, or writes other values; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's result";
+    FS_1921 = "FS-1921", "FreeSurfer", true,
+        "mri_surf2surf --prune with smoothing of the output on another surface: FreeSurfer prunes the output's mask with the source's values (another surface's vertices), or does not smooth when the counts differ; larmorx takes the output's values by default (rule A), noted; reproduce: FreeSurfer's result";
+    FS_1922 = "FS-1922", "FreeSurfer", true,
+        "mri_surf2surf --prune_thr: FreeSurfer prints the threshold and prunes the values of 0 only; larmorx uses it by default (rule A), noted; reproduce: the values of 0";
+    FS_1923 = "FS-1923", "FreeSurfer", true,
+        "mri_surf2surf --conv with a number of averages instead of a width: FreeSurfer's Gaussian has no width and its values are not numbers; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's values";
+    FS_1924 = "FS-1924", "FreeSurfer", true,
+        "mri_surf2surf --rms without a registration of a surface's positions and without --tval: FreeSurfer computes no RMS and ends with a message about a file type; larmorx says what is missing by default, noted; reproduce: FreeSurfer's messages";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,
         "talairach_avi --xfm with a transform in the current folder deletes its voxel map (talsrcimg_to_<atlas>_t4_vox2vox.txt) with its intermediate files instead of leaving it beside the transform as for any other folder; corrected: the voxel map is left";
     FS_1739 = "FS-1739", "FreeSurfer", true,
         "talairach_avi reads its --i, --xfm and --log values again as shell words: a name with a blank ends the run with set: Variable name must contain alphanumeric characters. and exit status 0, nothing registered and no file made; a pattern is matched against the files; corrected: the names as given";
+    FS_1648 = "FS-1648", "FreeSurfer", true,
+        "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
+    FS_1649 = "FS-1649", "FreeSurfer", true,
+        "mris_label2annot with more than 1,000 label files writes over its own settings (the 1,001st label is read as the subjects folder, the next two as the hemisphere and the subject) and fails; larmorx reads every label by default (reproduce: FreeSurfer's failure)";
+    FS_1940 = "FS-1940", "FreeSurfer", true,
+        "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
+    FS_1941 = "FS-1941", "FreeSurfer", true,
+        "mris_label2annot without --l, when every entry of the colour table has its label file (the first, unknown, too), crashes (signal 11): its table of the labels has no place for the last; larmorx makes room by default (reproduce: status 139)";
+    FS_1942 = "FS-1942", "FreeSurfer", true,
+        "mris_label2annot --dilate-into-unknown without its value, or with a name the colour table does not hold, goes on and dilates nothing (after 1,001 passes for the unknown name), status 0; larmorx ends with a message and status 255 or 1 by default (reproduce: FreeSurfer's run)";
+    FS_1943 = "FS-1943", "FreeSurfer", true,
+        "mris_label2annot --offset, whose number is used by nothing, turns the threshold of the labels' values on at 0: vertices of negative values lose their label, and --do-unknown-stat's step is skipped; larmorx leaves the threshold as --thresh sets it by default (reproduce: turned on)";
+    FS_1944 = "FS-1944", "FreeSurfer", true,
+        "mris_label2annot --dilate-into-unknown dilates nothing when the colour table's entry 0 (unknown) has a colour, as every parcellation table of FreeSurfer has, because it looks for vertices without any annotation; larmorx dilates into the vertices of that entry too by default (reproduce: nothing)";
+    FS_1945 = "FS-1945", "FreeSurfer", true,
+        "mris_label2annot ends with status 0 when its annotation, its count of labels (--nhits) or its colour table (--prn-ctab) cannot be written, after the writer's messages; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
+    FS_1946 = "FS-1946", "FreeSurfer", true,
+        "mris_label2annot without --l writes a colour table with random entries, named cluster<n> and of colours drawn from the clock, for the entries of the table without a label file: another annotation file in every run; larmorx writes the table of the labels alone by default (reproduce: the random entries, fixed by FREESURFER_SEED as in FreeSurfer)";
+    FS_1947 = "FS-1947", "FreeSurfer", true,
+        "mri_surf2volseg without --src crashes (signal 11) when its input segmentation cannot be read, after the reader's message; larmorx ends with status 1 by default (reproduce: status 139)";
+    FS_1948 = "FS-1948", "FreeSurfer", true,
+        "mri_surf2volseg ends with status 0 when its output cannot be written, after the writer's messages; larmorx ends with status 1 by default (reproduce: status 0)";
+    FS_1949 = "FS-1949", "FreeSurfer", true,
+        "mri_surf2volseg with a ribbon or a --src volume smaller than the segmentation, or a white and a pial surface of different numbers of vertices, reads and writes outside its memory; larmorx refuses them with a message and status 1 by default (reproduce: what lies outside taken as 0 or left out)";
+    FS_1950 = "FS-1950", "FreeSurfer", true,
+        "mri_surf2volseg always prints 0 as its number of relabelled voxels (nrelabeled); larmorx prints the voxels whose label changed by default (reproduce: 0)";
+    FS_1951 = "FS-1951", "FreeSurfer", true,
+        "mri_surf2volseg --lh or --rh with --label-cortex or --label-wm makes the other hemisphere's cortex unknown (0) and its white matter unlabelled (5001, 5002); larmorx leaves the hemisphere not asked for as it is by default (reproduce: made unknown)";
+    FS_1952 = "FS-1952", "FreeSurfer", true,
+        "mri_surf2volseg's test of the side of the surface a voxel lies on divides by a length written wrongly (sqrt(dx^2 + dy^2 dz^2)): the side is right but for a voxel with the same x as its closest vertex and the same y or z, taken as on the right side always; larmorx uses the length by default (reproduce: as FreeSurfer)";
+    FS_1953 = "FS-1953", "FreeSurfer", true,
+        "mri_surf2volseg --label-wm followed by --no-hypo-as-wm makes the white matter hypointensities unknown (0) instead of leaving them; larmorx leaves them by default (reproduce: made unknown)";
+    FS_1954 = "FS-1954", "FreeSurfer", true,
+        "mri_surf2volseg --debug prints memory contents as the new angle of a voxel of the right hemisphere when no vertex has it on its right side, and as the hemisphere, surface and distance of a voxel that needs no search; larmorx prints nan and the last search's values (0 at first)";
+    FS_1955 = "FS-1955", "FreeSurfer", true,
+        "mri_cor2label --surf-path goes on by as many arguments as the option before it took: right only after an option of one value; after --stat its surface is an unknown option, after --m or --surf the next argument is lost, as the first option it is read for ever; larmorx goes on after its value by default (reproduce: as FreeSurfer; the endless case ends with status 1)";
+    FS_1956 = "FS-1956", "FreeSurfer", true,
+        "mri_cor2label --surf without its hemisphere at the end of the arguments looks for a surface without a name, and --surf-path without its value crashes (signal 11); larmorx ends with the option's message and status 255 by default (reproduce: FreeSurfer's end)";
+    FS_1957 = "FS-1957", "FreeSurfer", true,
+        "mri_cor2label --ring and --m without a surface are ignored, where --dilate, --erode and --remove-holes-islands are refused; larmorx refuses them too, status 1, by default (reproduce: ignored)";
+    FS_1958 = "FS-1958", "FreeSurfer", true,
+        "mri_cor2label crashes (signal 11) when its input cannot be read, after the reader's message; larmorx ends with status 1 by default (reproduce: status 139)";
+    FS_1959 = "FS-1959", "FreeSurfer", true,
+        "mri_cor2label --opt with a step that is not above 0 never ends, and with a map smaller than the input reads outside its memory; larmorx ends with a message and status 1 (the step in both modes; reproduce: 0 outside the map)";
+    FS_1960 = "FS-1960", "FreeSurfer", true,
+        "mri_cor2label ends with status 0 when its label or its binary overlay (--m) cannot be written, after the writer's messages; larmorx finishes and ends with status 1 by default (reproduce: status 0)";
+    FS_1961 = "FS-1961", "FreeSurfer", true,
+        "mri_cor2label with a surface's name of 2,000 bytes or more aborts (a checked buffer); larmorx keeps the whole name by default (reproduce: the abort)";
+    FS_1962 = "FS-1962", "FreeSurfer", true,
+        "mris_convert crashes (signal 11) for an option whose value is missing at the end of the arguments (--da_num, --upsample, --to-surf, --vol-geom, -s and the options that end the program: --volume, --volume2, --area, --angle, --label2mask, --max-edge-stat, --to-curv); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1963 = "FS-1963", "FreeSurfer", true,
+        "mris_convert -c with an overlay that cannot be read writes zeros in its place and ends with status 0, after the reader's message; larmorx ends with a message and status 1 by default (reproduce: the zeros)";
+    FS_1964 = "FS-1964", "FreeSurfer", true,
+        "mris_convert ends with status 0 when its output cannot be written, after the writer's messages (a crash, signal 11, for the coordinates alone, -a); larmorx ends with status 1 by default (reproduce: FreeSurfer's end)";
+    FS_1965 = "FS-1965", "FreeSurfer", true,
+        "mris_convert --label crashes (signal 11) when the label cannot be read, and writes outside its memory for a vertex outside the surface; larmorx ends with a message and status 1 by default (reproduce: status 139; the vertex left out)";
+    FS_1966 = "FS-1966", "FreeSurfer", true,
+        "mris_convert --parcstats takes a line without a name and a number (an empty one too) with what the line before gave, or memory contents for the first; larmorx passes over it by default (reproduce: the line before)";
+    FS_1967 = "FS-1967", "FreeSurfer", true,
+        "mris_convert --splitgifti crashes (signal 11) for a GIFTI file without a surface that can be read; larmorx ends with the message of a surface that cannot be read and status 255 by default (reproduce: status 139)";
+    FS_1968 = "FS-1968", "FreeSurfer", true,
+        "mris_convert -p with a patch's name of 100 bytes or more writes outside a buffer, and with no two letters before the name's first dot reads memory before the name for the hemisphere; larmorx keeps the name and takes the letters there are (both modes)";
+    FS_1969 = "FS-1969", "FreeSurfer", true,
+        "mris_convert of a text into a paint file (.w) crashes (signal 11) for a text of fewer than two lines, and writes the vertex of the line before (memory contents for the first) for a line without one; larmorx ends with a message for the first by default (reproduce: status 139), the second noted in both modes (0 for the first)";
+    FS_1970 = "FS-1970", "FreeSurfer", true,
+        "mris_convert --angle of a surface whose volume geometry cannot be inverted reads a matrix that was not made and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139)";
+    FS_1971 = "FS-1971", "FreeSurfer", true,
+        "mris_convert --upsample gives the finer surface the name of a temporary file, another in every run, and no hemisphere: a GIFTI or text output names it so; larmorx keeps the input's name and hemisphere by default (reproduce: the temporary name)";
 }
 
 /// The register entry with ID `id`.

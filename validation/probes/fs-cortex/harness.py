@@ -148,8 +148,8 @@ def plain(err: str) -> str:
 
 
 def untimed(out: str) -> str:
-    """Standard output without the lines that give a time."""
-    times = ("Time ", "exec_time_sec ")
+    """Standard output without the lines that give a time, the working folder or the memory peak."""
+    times = ("Time ", "exec_time_sec ", "cwd ", "#VMPC# ")
     return "".join(x for x in out.splitlines(True) if not x.startswith(times))
 
 
@@ -307,7 +307,7 @@ class Harness:
                 bad += not ok
                 fix_same += fix
                 how = "the same" if fix else "differs"
-                if not fix and all(got["official"][k] == got["fix"][k] for k in (0, 1, 3)):
+                if not fix and all(got["official"][k] == got["fix"][k] for k in (0, 3)):
                     how = "the same files, other messages"
                 elif not fix and self.spec.values and got["official"][0] == got["fix"][0]:
                     diff, scale = 0.0, 0.0
@@ -356,7 +356,8 @@ class Harness:
         for name, args in self.spec.extra:
             got = {}
             for side in ("official", "reproduce", "fix"):
-                d = root / f"{name}-{side}"
+                # (names of one length: what a crash leaves of standard output holds the folder)
+                d = root / f"{name}-{side:_<9}"
                 shutil.copytree(root / "in", d)
                 if side == "official":
                     rc, so, se = self.official(args, self.env, d, "extra")
@@ -384,7 +385,7 @@ class Harness:
                 d = work / f"{run}-{call.form.replace(' ', '-')}"
                 self.lay_out(record, call, d)
                 self.safe(call.env, call.args)
-                calls.append((f"{run} {call.form}", d / call.cwd, call))
+                calls.append((f"{run} {call.form}", d, call))
         result = {}
         for n in counts:
             sides = {
@@ -396,10 +397,15 @@ class Harness:
             for _ in range(rounds):
                 for name, d, call in calls:
                     e = {**self.env, **call.env, "OMP_NUM_THREADS": str(n)}
+                    # (a program's own option for its threads: the count timed, on both sides)
+                    args = [str(n) if k and call.args[k - 1] == "--threads" else a
+                            for k, a in enumerate(call.args)]  # fmt: skip
                     for side, argv in sides.items():
+                        for o in call.outputs:  # (a program may refuse an output that exists)
+                            (d / o).unlink(missing_ok=True)
                         t0 = time.perf_counter()
-                        p = subprocess.run([*argv, *call.args], cwd=d, env=e, capture_output=True,
-                                           check=False)  # fmt: skip
+                        p = subprocess.run([*argv, *args], cwd=d / call.cwd, env=e,
+                                           capture_output=True, check=False)  # fmt: skip
                         times[side][name].append(time.perf_counter() - t0)
                         exits_ok &= p.returncode == 0
             med = {s: {k: statistics.median(v) for k, v in t.items()} for s, t in times.items()}

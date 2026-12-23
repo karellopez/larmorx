@@ -19,21 +19,21 @@
 //! the small disconnected pieces given away; the labels written with the atlas's colour table;
 //! the resources used, the time; status 0.
 //!
-//! Not ported yet (each ends with the program's name, what, and "is not ported yet"; the list in
-//! `docs/findings/freesurfer-mri-ca-label.md`): the options that need functions of the later
-//! items (`-e`, `-expand`, `-bigventricles`, `-wm`, `-fwm`, `-tl`, `-wmsa`, `-wmsa_probs`, `-fcd`,
-//! `-write_probs`, `-write_likelihood`, `-normpd`, `-f`, the insertion and stand-alone options,
-//! `-vent-fix`), the reports of `-debug_voxel` outside the hippocampus and amygdala, an atlas with
-//! gradient inputs, `BUILD_GCA_HISTO`, `USE_PARTIAL_VOLUME_STUFF`.
+//! The options that insert labels, grow them, fill the ventricles, look for hypointensities or
+//! write something more run where `main` runs them: [`super::insert`], [`super::bigvent`],
+//! [`super::ventfix`], [`super::aqueduct`], [`super::temporal`], [`super::wmsa`] and fs.gca's
+//! `label_images`, `label_expand`, `label_wmsa`, `label_debug`, `renorm_ventricles`.
 //!
 //! Defects (`larmorx_core::defects`): FS-271 (an option without its values), FS-1424 (the smoothed
-//! means), FS-1425 (`-align` with an atlas without neighbour statistics).
+//! means), FS-1425 (`-align` with an atlas without neighbour statistics), FS-1426 to FS-1440 and
+//! FS-1800 to FS-1804 (the options' own: `docs/findings/freesurfer-mri-ca-label.md`).
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_271, FS_1425};
+use larmorx_core::defects::{FS_271, FS_1425, FS_1434, FS_1803};
 use larmorx_core::math::Libm;
+use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
@@ -59,7 +59,7 @@ use larmorx_freesurfer_gca::flash::{
     gca_create_flash_gca_from_flash_gca, gca_create_flash_gca_from_parameter_gca,
     gca_renormalize_to_flash,
 };
-use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca};
+use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_NO_MRF, GCA_PARAM, Gca};
 use larmorx_freesurfer_gca::gca_write::gca_write;
 use larmorx_freesurfer_gca::gcalabel::{Ggca, Io, Labeler, Labels, Values, VoxelMap};
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
@@ -68,6 +68,8 @@ use larmorx_freesurfer_gca::histo_norm::gca_map_renormalize_with_histograms;
 use larmorx_freesurfer_gca::histoscale::{
     gca_apply_renormalization, gca_histo_scale_image_intensities,
 };
+use larmorx_freesurfer_gca::label_debug::gca_histo;
+use larmorx_freesurfer_gca::label_expand::{gca_normalize_pd, gca_renormalize_from_atlas};
 use larmorx_freesurfer_gca::likely::gca_build_most_likely_volume;
 use larmorx_freesurfer_gca::map_renorm::{
     gca_map_renormalize, gca_map_renormalize_by_class, prior_to_source_rows,
@@ -85,25 +87,43 @@ use larmorx_freesurfer_gca::transform::{
 };
 use larmorx_freesurfer_io::colortab::ctab_read_default;
 use larmorx_freesurfer_io::mriio::{mri_add_command_line, mri_read_volume, mri_write};
+use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::lta::{LINEAR_VOX_TO_VOX, MORPH_3D_TYPE};
 use larmorx_freesurfer_mri::mri::{
-    MGZ_INTENT_UNKNOWN, MRI_INT, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
+    MGZ_INTENT_UNKNOWN, MRI_INT, MRI_UCHAR, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
-use larmorx_freesurfer_volume::arith::{Pair, mri_copy_frame};
+use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
+use larmorx_freesurfer_surf::aaa::SurfGlobals;
+use larmorx_freesurfer_surf::readwrite;
+use larmorx_freesurfer_volume::arith::{
+    Pair, Tri, mri_clone, mri_copy_frame, mri_scale_and_multiply,
+};
 use larmorx_freesurfer_volume::cma::{
-    Brain_Stem, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, MAX_CMA_LABELS,
-    Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter,
+    Brain_Stem, CSF, Left_Cerebellum_Cortex, Left_Cerebellum_White_Matter, Left_Lateral_Ventricle,
+    Left_Pallidum, MAX_CMA_LABELS, Right_Cerebellum_Cortex, Right_Cerebellum_White_Matter,
+    Right_Lateral_Ventricle, Right_Pallidum,
 };
 use larmorx_freesurfer_volume::conform::mri_conform;
 use larmorx_freesurfer_volume::labels::mri_erase_border_planes;
 use larmorx_freesurfer_volume::ltaread::transform_file_name_type;
 use larmorx_freesurfer_volume::mrihisto::mri_histo_equalize;
 use larmorx_freesurfer_volume::mriset::mri_threshold_mask;
+use larmorx_freesurfer_volume::mrivoxel::mri_voxel_gradient_dir_2nd_derivative;
 use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
+use super::aqueduct::mri_aqueduct_seg;
+use super::bigvent::mri_expand_ventricles;
 use super::edit::{edit_amygdala, edit_hippocampus};
+use super::insert::{
+    gca_check_for_fcds, insert_wm_bet_putctx, insert_wm_segmentation, mri_insert_from_seg,
+};
+use super::temporal::insert_thin_temporal_white_matter;
 use super::unlikely::{Posteriors, gca_relabel_unlikely};
-use crate::mri_ca_register::main::{Run, read_label_intensities, read_renormalization};
+use super::ventfix::fix_aseg_ps;
+use super::wmsa::replace_cortex_far_from_surface_with_wmsa;
+use crate::mri_ca_register::main::{
+    Run, gradient_inputs, read_label_intensities, read_renormalization,
+};
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mri_ca_label";
@@ -130,8 +150,27 @@ fn fz(f: f64) -> bool {
     f.abs() < f64::from(f32::EPSILON)
 }
 
+/// `-insert-from-seg` and `-cblum-from-seg`: the segmentation, its labels to take, and the label
+/// that is given as 0 (-1: none).
+#[derive(Debug)]
+pub struct Insert {
+    pub from: Option<Mri>,
+    pub indices: Vec<i32>,
+    pub zero: i32,
+}
+
+impl Default for Insert {
+    fn default() -> Self {
+        Insert {
+            from: None,
+            indices: Vec::new(),
+            zero: -1,
+        }
+    }
+}
+
 /// The settings the options give (the file-scope variables of `mri_ca_label.cpp`).
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Options {
     pub no_gibbs: bool,
     /// `-threads`' count (`omp_set_num_threads`).
@@ -184,8 +223,28 @@ pub struct Options {
     pub max_iter: i32,
     pub snapshots: Snapshots,
     pub ggca: Ggca,
-    /// The options given that are not ported yet (the first is named when the work starts).
-    pub waiting: Vec<&'static str>,
+    /// `-wm`, `-fwm`: the white matter segmentation to insert; `-fwm`: its voxels fixed.
+    pub wm_fname: Option<String>,
+    pub fixed_flag: bool,
+    pub fcd: bool,
+    /// `-insert-wm-bet-putctx`'s neighbourhood (0: not run).
+    pub putctx_topo: i32,
+    pub insert: Insert,
+    pub write_likelihood: Option<String>,
+    pub wmsa_probs: Option<String>,
+    /// `-surf`'s folder and name (read with `-wmsa`).
+    pub surf: Option<(String, String)>,
+    pub wmsa: bool,
+    pub norm_pd: bool,
+    pub bigventricles: bool,
+    pub tl_gca_fname: Option<String>,
+    /// `-e`: the pallidum and the cortex expanded; `-expand`: the lateral ventricles.
+    pub expand_flag: i32,
+    pub expand_ventricle: bool,
+    /// `-f`: the input filtered and written, nothing else.
+    pub filter: bool,
+    /// `-vent-fix`'s iterations, voxels and neighbourhood.
+    pub fix_vents: Option<[i32; 3]>,
 }
 
 impl Options {
@@ -241,8 +300,30 @@ impl Options {
             max_iter: 200,
             snapshots: Snapshots::default(),
             ggca: Ggca::default(),
-            waiting: Vec::new(),
+            wm_fname: None,
+            fixed_flag: false,
+            fcd: false,
+            putctx_topo: 0,
+            insert: Insert::default(),
+            write_likelihood: None,
+            wmsa_probs: None,
+            surf: None,
+            wmsa: false,
+            norm_pd: false,
+            bigventricles: false,
+            tl_gca_fname: None,
+            expand_flag: 0,
+            expand_ventricle: false,
+            filter: false,
+            fix_vents: None,
         }
+    }
+}
+
+impl Options {
+    /// Whether an image is written after the labels.
+    fn outputs(&self) -> bool {
+        self.snapshots.write_probs.is_some() || self.write_likelihood.is_some()
     }
 }
 
@@ -312,16 +393,6 @@ pub fn run_with(
 fn usage_exit(g: &mut Globals, r: &mut Run, code: i32) -> Fatal {
     output_help_xml(g, r.out, r.err, Some(HELP_XML));
     Fatal::Exit(code)
-}
-
-/// The end of a path that needs code not ported yet: the program's name, what, "is not ported yet".
-fn not_ported(g: &mut Globals, r: &mut Run, what: &str) -> Fatal {
-    error_exit(
-        g,
-        r,
-        ERROR_BADPARM,
-        &format!("{NAME}: {what} is not ported yet (larmorx)"),
-    )
 }
 
 /// `ErrorExit(code, message)` as a [`Fatal`].
@@ -493,24 +564,41 @@ pub fn get_option(
         say!("disabling WMSA labels");
         return Ok(0);
     }
-    for (name, what) in [
-        ("insert-from-seg", "-insert-from-seg"),
-        ("sa-insert-from-seg", "-sa-insert-from-seg"),
-        ("cblum-from-seg", "-cblum-from-seg"),
-        ("sa-cblum-from-seg", "-sa-cblum-from-seg"),
-        ("insert-wm-bet-putctx", "-insert-wm-bet-putctx"),
-        ("sa-insert-wm-bet-putctx", "-sa-insert-wm-bet-putctx"),
-        ("sa-aqueduct", "-sa-aqueduct"),
-        ("VENT-FIX", "-vent-fix"),
-        ("SA-VENT-FIX", "-sa-vent-fix"),
-    ] {
-        if ieq(g, name) {
-            return Err(not_ported(g, r, what));
-        }
+    if ieq(g, "insert-from-seg") || ieq(g, "sa-insert-from-seg") {
+        need!(N);
+        let sa = ieq(g, "sa-insert-from-seg");
+        return insert_option(g, r, o, rest, sa);
+    }
+    if ieq(g, "cblum-from-seg") || ieq(g, "sa-cblum-from-seg") {
+        need!(N);
+        let sa = ieq(g, "sa-cblum-from-seg");
+        return cblum_option(g, r, o, rest, sa);
+    }
+    if ieq(g, "insert-wm-bet-putctx") {
+        need!(N);
+        o.putctx_topo = scan_d(val(1).as_bytes()).unwrap_or(o.putctx_topo);
+        return Ok(1);
+    }
+    if ieq(g, "sa-insert-wm-bet-putctx") {
+        need!(N, N);
+        return Err(putctx_alone(g, r, rest)?);
+    }
+    if ieq(g, "sa-aqueduct") {
+        need!(N, N);
+        return Err(aqueduct_alone(g, r, rest)?);
+    }
+    if ieq(g, "VENT-FIX") {
+        need!(N, N, N);
+        o.fix_vents = Some([i(1), i(2), i(3)]);
+        return Ok(3);
+    }
+    if ieq(g, "SA-VENT-FIX") {
+        need!(N, N, N, N, N);
+        return Err(vent_fix_alone(g, r, rest)?);
     }
     if ieq(g, "fcd") {
         say!("checking for focal cortical dysplasias");
-        o.waiting.push("-fcd");
+        o.fcd = true;
         return Ok(0);
     }
     if ieq(g, "read_intensities") || ieq(g, "ri") {
@@ -530,11 +618,12 @@ pub fn get_option(
     if ieq(g, "WM") {
         need!(S);
         say!("inserting white matter segmentation from {}", val(1));
-        o.waiting.push("-wm");
+        o.wm_fname = Some(val(1));
         return Ok(1);
     }
     if ieq(g, "SURF") {
         need!(S, S);
+        o.surf = Some((val(1), val(2)));
         say!("using surfaces ?h.{} in directory {}", val(2), val(1));
         return Ok(2);
     }
@@ -581,21 +670,21 @@ pub fn get_option(
     }
     if ieq(g, "WMSA") {
         say!("relabeling wm and wmsa in postprocessing");
-        o.waiting.push("-wmsa");
+        o.wmsa = true;
         return Ok(0);
     }
     if ieq(g, "NORMPD") {
         say!("normalizing PD image (2nd input) to GCA means[1]");
-        o.waiting.push("-normpd");
+        o.norm_pd = true;
         return Ok(0);
     }
     if ieq(g, "bigventricles") {
         say!("handling expanded ventricles...");
-        o.waiting.push("-bigventricles");
+        o.bigventricles = true;
         return Ok(0);
     }
     if ieq(g, "nobigventricles") {
-        o.waiting.retain(|w| *w != "-bigventricles");
+        o.bigventricles = false;
         say!("not handling expanded ventricles...");
         return Ok(0);
     }
@@ -603,32 +692,30 @@ pub fn get_option(
         need!(S);
         o.snapshots.write_probs = Some(val(1));
         say!("writing label probabilities to {}", val(1));
-        o.waiting.push("-write_probs");
         return Ok(1);
     }
     if ieq(g, "write_likelihood") {
         need!(S);
+        o.write_likelihood = Some(val(1));
         say!("writing image likelihoods unders labeling to {}", val(1));
-        o.waiting.push("-write_likelihood");
         return Ok(1);
     }
     if ieq(g, "wmsa_probs") {
         need!(S);
         say!("Writing WMSA probabilities to file {}", val(1));
-        o.waiting.push("-wmsa_probs");
+        o.wmsa_probs = Some(val(1));
         return Ok(1);
     }
     if ieq(g, "TL") {
         need!(S);
         say!("using gca {} to label thin temporal lobe...", val(1));
-        o.waiting.push("-tl");
+        o.tl_gca_fname = Some(val(1));
         return Ok(1);
     }
     if ieq(g, "DEBUG_VOXEL") {
         need!(N, N, N);
         (o.ggca.x, o.ggca.y, o.ggca.z) = (i(1), i(2), i(3));
         say!("debugging voxel ({}, {}, {})", o.ggca.x, o.ggca.y, o.ggca.z);
-        o.waiting.push("-debug_voxel");
         return Ok(3);
     }
     if ieq(g, "DEBUG_NODE") {
@@ -650,8 +737,8 @@ pub fn get_option(
         return Ok(1);
     }
     if ieq(g, "DEBUG") {
-        g.gdiag = DIAG_WRITE | DIAG_VERBOSE;
-        o.waiting.push("-debug");
+        // `DIAG_WRITE | DIAG_VERBOSE_ON`: the second is a test of the level already set
+        g.gdiag = DIAG_WRITE | (g.gdiag & DIAG_VERBOSE);
         return Ok(0);
     }
     if ieq(g, "TR") {
@@ -662,7 +749,7 @@ pub fn get_option(
     }
     if ieq(g, "expand") {
         say!("expanding ventricles in postprocessing...");
-        o.waiting.push("-expand");
+        o.expand_ventricle = true;
         return Ok(0);
     }
     if ieq(g, "EXAMPLE") {
@@ -813,7 +900,8 @@ pub fn get_option(
     if ieq(g, "FWM") {
         need!(S);
         say!("inserting fixed white matter segmentation from {}", val(1));
-        o.waiting.push("-fwm");
+        o.wm_fname = Some(val(1));
+        o.fixed_flag = true;
         return Ok(1);
     }
     if ieq(g, "MRI") {
@@ -929,11 +1017,7 @@ pub fn get_option(
         }
         b'E' => {
             need!(N);
-            if i(1) != 0 {
-                o.waiting.push("-e");
-            } else {
-                o.waiting.retain(|w| *w != "-e");
-            }
+            o.expand_flag = i(1);
             Ok(1)
         }
         b'N' => {
@@ -943,7 +1027,7 @@ pub fn get_option(
             Ok(1)
         }
         b'F' => {
-            o.waiting.push("-f");
+            o.filter = true;
             Ok(0)
         }
         b'?' | b'U' => Err(usage_exit(g, r, 0)),
@@ -953,6 +1037,257 @@ pub fn get_option(
             Err(Fatal::Exit(1))
         }
     }
+}
+
+/// `MRIread(argv[i])` of an option read at once: without a volume the program ends, status 1.
+fn read_now(g: &mut Globals, r: &mut Run, name: &str) -> Result<Mri, Fatal> {
+    match mri_read_volume(g, r.out, r.err, r.env, r.dir, name)? {
+        Some(m) => Ok(m),
+        None => Err(Fatal::Exit(1)),
+    }
+}
+
+/// An output name that is missing: FreeSurfer prints it (`(null)`) and crashes writing it (FS-271).
+fn output_name(g: &mut Globals, r: &mut Run, rest: &[String], i: usize) -> Result<String, Fatal> {
+    if let Some(name) = rest.get(i) {
+        return Ok(name.clone());
+    }
+    if g.notices.reproduce() {
+        // what the program printed since its last flush is lost with it
+        g.notices.add(
+            &FS_271,
+            format!("{NAME}: option '{}' without its output", rest[0]),
+        );
+        return Err(Fatal::Exit(SEGFAULT));
+    }
+    missing(g, r, &rest[0], &[Use::Num], 0)?;
+    Ok(value(rest, i))
+}
+
+/// `-insert-from-seg <seg> <index> ..` and `-sa-insert-from-seg <seg> <index> .. <input>
+/// <output>` (`sa`): the second reads its input, inserts, writes its output and ends the program.
+fn insert_option(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &mut Options,
+    rest: &[String],
+    sa: bool,
+) -> Result<usize, Fatal> {
+    let from = read_now(g, r, &rest[1])?;
+    let _ = write!(r.out, "Inserting from seg {}  ", rest[1]);
+    let mut k = 2;
+    while let Some(a) = rest.get(k) {
+        if !a.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            break;
+        }
+        o.insert.indices.push(atoi(a.as_bytes()));
+        let _ = write!(r.out, "{a} ");
+        k += 1;
+    }
+    let _ = writeln!(r.out);
+    if o.insert.indices.is_empty() {
+        let _ = writeln!(
+            r.out,
+            "ERROR: -insert-from-seg needs at least one index to insert"
+        );
+        return Err(Fatal::Exit(1));
+    }
+    if sa {
+        if rest.len() <= k + 1 {
+            let _ = writeln!(
+                r.out,
+                "ERROR: -sa-insert-from-seg needs an input and output seg"
+            );
+            return Err(Fatal::Exit(1));
+        }
+        let mut seg = read_now(g, r, &rest[k])?;
+        let _ = writeln!(r.out, "Inserting from seg");
+        let io = &mut Io {
+            g: &mut *g,
+            out: &mut *r.out,
+            err: &mut *r.err,
+        };
+        mri_insert_from_seg(io, &mut seg, &from, &o.insert.indices, -1)?;
+        let code = write(g, r, &mut seg, &rest[k + 1])?;
+        return Err(Fatal::Exit(code));
+    }
+    o.insert.from = Some(from);
+    let _ = writeln!(r.out);
+    Ok(k - 1)
+}
+
+/// `-cblum-from-seg <seg>` and `-sa-cblum-from-seg <seg> <input> <output>` (`sa`): the cerebellum's
+/// white matter and cortex, a cerebellum voxel that is CSF in `<seg>` given as 0.
+fn cblum_option(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &mut Options,
+    rest: &[String],
+    sa: bool,
+) -> Result<usize, Fatal> {
+    o.insert.zero = CSF;
+    let from = read_now(g, r, &rest[1])?;
+    let _ = write!(r.out, "Inserting cblum from seg {}  ", rest[1]);
+    o.insert.indices.extend([
+        Left_Cerebellum_White_Matter,
+        Left_Cerebellum_Cortex,
+        Right_Cerebellum_White_Matter,
+        Right_Cerebellum_Cortex,
+    ]);
+    if sa {
+        if rest.len() <= 2 {
+            let _ = writeln!(
+                r.out,
+                "ERROR: -sa-cblum-from-seg needs an input and output seg"
+            );
+            return Err(Fatal::Exit(1));
+        }
+        let mut seg = read_now(g, r, &rest[2])?;
+        let _ = writeln!(r.out, "Inserting from seg");
+        let io = &mut Io {
+            g: &mut *g,
+            out: &mut *r.out,
+            err: &mut *r.err,
+        };
+        mri_insert_from_seg(io, &mut seg, &from, &o.insert.indices, CSF)?;
+        let _ = writeln!(r.out, "Writing to {}", value(rest, 3));
+        let name = output_name(g, r, rest, 3)?;
+        let code = write(g, r, &mut seg, &name)?;
+        let _ = writeln!(r.out, "mi_ca_label done");
+        return Err(Fatal::Exit(code));
+    }
+    o.insert.from = Some(from);
+    let _ = writeln!(r.out);
+    Ok(1)
+}
+
+/// `-sa-insert-wm-bet-putctx <seg> <topo> <output> [<point set>]`: how the program ends.
+///
+/// FS-1434: a neighbourhood that is not a number is never set in FreeSurfer (memory contents); an
+/// error, status 1, in both modes.
+fn putctx_alone(g: &mut Globals, r: &mut Run, rest: &[String]) -> Result<Fatal, Fatal> {
+    let mut seg = read_now(g, r, &rest[1])?;
+    let Some(topo) = scan_d(rest[2].as_bytes()) else {
+        g.notices.add(
+            &FS_1434,
+            format!("{NAME} {}: the neighbourhood '{}'", rest[0], rest[2]),
+        );
+        return Ok(error_exit(
+            g,
+            r,
+            ERROR_BADPARM,
+            &format!("{NAME}: {} needs 1, 2 or 3, not '{}'", rest[0], rest[2]),
+        ));
+    };
+    let io = &mut Io {
+        g: &mut *g,
+        out: &mut *r.out,
+        err: &mut *r.err,
+    };
+    insert_wm_bet_putctx(io, r.dir, &mut seg, topo, rest.get(4).map(String::as_str))?;
+    let _ = writeln!(r.out, "Writing to {}", value(rest, 3));
+    let _ = r.out.flush();
+    let name = output_name(g, r, rest, 3)?;
+    Ok(Fatal::Exit(write(g, r, &mut seg, &name)?))
+}
+
+/// `-sa-aqueduct <labels> <image> <output>`: how the program ends.
+fn aqueduct_alone(g: &mut Globals, r: &mut Run, rest: &[String]) -> Result<Fatal, Fatal> {
+    let aseg = read_now(g, r, &rest[1])?;
+    let t1 = read_now(g, r, &rest[2])?;
+    let (env, dir) = (r.env, r.dir);
+    let seg = mri_aqueduct_seg(&mut io_of(g, r), env, dir, &aseg, &t1, 0.9)?;
+    let mut seg = seg.ok_or(Fatal::Exit(1))?;
+    let _ = writeln!(r.out, "Writing to {}", value(rest, 3));
+    let _ = r.out.flush();
+    let name = output_name(g, r, rest, 3)?;
+    Ok(Fatal::Exit(write(g, r, &mut seg, &name)?))
+}
+
+/// `-sa-vent-fix <iterations> <voxels> <neighbourhood> <labels> <brain mask> <output>`: how the
+/// program ends.
+fn vent_fix_alone(g: &mut Globals, r: &mut Run, rest: &[String]) -> Result<Fatal, Fatal> {
+    let n = [1, 2, 3].map(|k| atoi(rest[k].as_bytes()));
+    let seg = read_now(g, r, &rest[4])?;
+    let mask = read_now(g, r, &rest[5])?;
+    let mut new = vent_fix(g, r, &seg, &mask, n)?;
+    let name = output_name(g, r, rest, 6)?;
+    Ok(Fatal::Exit(write(g, r, &mut new, &name)?))
+}
+
+/// `Fixing vents ...` and [`fix_aseg_ps`].
+fn vent_fix(
+    g: &mut Globals,
+    r: &mut Run,
+    seg: &Mri,
+    mask: &Mri,
+    [niters, nmax, topo]: [i32; 3],
+) -> Result<Mri, Fatal> {
+    let _ = writeln!(
+        r.out,
+        "Fixing vents  niters = {niters}  nmax = {nmax} topo = {topo}"
+    );
+    let env = r.env;
+    fix_aseg_ps(&mut io_of(g, r), env, seg, mask, niters, nmax, topo)
+}
+
+/// `BUILD_GCA_HISTO`: how many labels the nodes of the atlas `argv[1]` have; status 1.
+fn atlas_histogram(g: &mut Globals, r: &mut Run, name: Option<&String>) -> Result<Fatal, Fatal> {
+    let _ = r.out.flush();
+    let shown = name.map_or("(null)", String::as_str);
+    let _ = writeln!(r.err, "reading gca from {shown}");
+    let Some(name) = name else {
+        // GCAread of a null name
+        return Ok(Fatal::Exit(SEGFAULT));
+    };
+    let Some(gca) = gca_read(g, r.out, r.err, r.dir, name)? else {
+        let m = format!("{NAME}: could not read classifier array from {name}");
+        return Ok(error_exit(g, r, ERROR_NOFILE, &m));
+    };
+    if gca.flags & GCA_NO_MRF != 0 {
+        let m = format!("{NAME}: gca {name} built without markov priors");
+        return Ok(error_exit(g, r, ERROR_BADPARM, &m));
+    }
+    for (i, n) in gca_histo(&gca) {
+        let _ = writeln!(r.out, "{i} {n}");
+    }
+    Ok(Fatal::Exit(1))
+}
+
+/// `-f`: the first input times its second derivative along its gradient (`filtered.mgz`) and that
+/// derivative as bytes (`lap.mgz`), written in the run's folder; the program ends there, status 1.
+fn filter_input(g: &mut Globals, r: &mut Run, mri: &mut Mri) -> Result<Fatal, Fatal> {
+    // (FreeSurfer smooths the input first and does not use it)
+    let tanhf = if g.notices.reproduce() {
+        larmorx_core::math::tanhf_glibc
+    } else {
+        larmorx_core::math::tanhf
+    };
+    let mut dir = mri_clone(g, r.out, r.err, mri, None)?.unwrap_new();
+    let v = &dir.vg;
+    let (w, h, d) = (v.width, v.height, v.depth);
+    for z in 0..d {
+        for y in 0..h {
+            for x in 0..w {
+                let s = mri_voxel_gradient_dir_2nd_derivative(g, r.err, mri, x, y, z, 5)?;
+                let t = sse::add(tanhf(sse::div(s, 30.0)), 1.0);
+                let t = sse::mul(t, 127.0);
+                let t = if dir.mtype == MRI_UCHAR {
+                    // `(BUFTYPE)nint(..)`: within 0 to 254
+                    nint(g, f64::from(t)) as f32
+                } else {
+                    t
+                };
+                mri_set_vox_val(g, r.err, &mut dir, x, y, z, 0, t, 0)?;
+            }
+        }
+    }
+    let src = mri_copy(g, r.out, r.err, mri, None)?.unwrap_new();
+    let t = Tri::Given(&src, &dir, mri);
+    mri_scale_and_multiply(g, r.out, r.err, t, 128.0)?;
+    write(g, r, &mut dir, "lap.mgz")?;
+    write(g, r, mri, "filtered.mgz")?;
+    Ok(Fatal::Exit(1))
 }
 
 /// `MRIread(name)`; `<program>: could not read <what> <name>` and `ERROR_NOFILE` without one.
@@ -1022,6 +1357,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         argc -= nargs as isize + 1;
         at += nargs + 1;
     }
+    g.ggca = [o.ggca.x, o.ggca.y, o.ggca.z, o.ggca.label];
     // -sd: setenv("SUBJECTS_DIR", ..)
     let env_sd;
     let env: &Environment = match &o.subjects_dir {
@@ -1047,7 +1383,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         "\n== Number of threads available to for OpenMP = {n_omp_threads} == \n"
     );
     if r.env.get("BUILD_GCA_HISTO").is_some() {
-        return Err(not_ported(g, r, "BUILD_GCA_HISTO"));
+        return Err(atlas_histogram(g, r, argv.get(at))?);
     }
     if argc < 5 {
         return Err(usage_exit(g, r, 1));
@@ -1067,12 +1403,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &format!("{NAME}: could not read classifier array from {gca_fname}"),
         ));
     };
-    if let Some(what) = o.waiting.first() {
-        return Err(not_ported(g, r, what));
-    }
-    if r.env.get("USE_PARTIAL_VOLUME_STUFF").is_some() {
-        return Err(not_ported(g, r, "USE_PARTIAL_VOLUME_STUFF"));
-    }
     edit_atlas(g, r, &o, &mut gca)?;
     let mut extra = 0usize;
     for flag in [0x2, 0x4, 0x8] {
@@ -1146,7 +1476,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         [&trs, &fas, &tes],
     )?;
     if gca.flags & GCA_GRAD != 0 {
-        return Err(not_ported(g, r, "an atlas with gradient inputs"));
+        mri_inputs = gradient_inputs(g, r, mri_inputs, &gca, ninputs, true)?;
     }
     if o.novar {
         gca_regularize_covariance(g, r.out, r.err, &mut gca, 1.0)?;
@@ -1155,6 +1485,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_regularize_covariance(g, r.out, r.err, &mut gca, o.regularize)?;
     }
     let mut transform = read_transform(g, r, &xform_fname, &mri_inputs)?;
+    if o.ggca.x >= 0 && g.gx < 0 {
+        source_voxel(g, r, &o, &gca, &mri_inputs, &mut transform)?;
+    }
     if let Some(fname) = &o.renormalization_fname {
         let (labels, intensities) = read_renormalization(g, r, fname, "")?;
         gca_renormalize_intensities(
@@ -1166,6 +1499,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             &intensities,
             o.ggca.label,
         )?;
+    }
+    if o.norm_pd {
+        let env = r.env;
+        let map = VoxelMap::new(&mut io_of(g, r), env, &gca, &mut transform, &mri_inputs)?;
+        gca_normalize_pd(&mut io_of(g, r), &gca, &map, &mut mri_inputs)?;
     }
     if !o.read_intensity_fname.is_empty() {
         let n = MAX_CMA_LABELS as usize;
@@ -1211,21 +1549,45 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             Some("ca_label"),
         )?;
     }
-    let mut labeled = label_volume(g, r, &o, &mut gca, &mri_inputs, &mut transform, &out_fname)?;
+    let (mut labeled, map, vals) =
+        label_volume(g, r, &o, &mut gca, &mri_inputs, &mut transform, &out_fname)?;
+    let mut lab = None;
+    if o.fcd || o.wmsa_probs.is_some() || o.outputs() {
+        lab = Some(Labeler::new(&mut io_of(g, r), &gca, &map, &vals)?);
+    }
+    if let (Some(name), Some(lab)) = (&o.wmsa_probs, &lab) {
+        let _ = writeln!(r.out, "working on WMSA probs now...");
+        let fname = format!("{name}.mgz");
+        let mut m = lab.wmsa_prior_image(&mut io_of(g, r), &mri_inputs)?;
+        let _ = writeln!(r.out, "writing WMSA probability volume to {fname}....");
+        write_or_exit(g, r, &mut m, &fname)?;
+    }
     // the colour table of the atlas, else the default one
     labeled.ct = match gca.ct.clone() {
         Some(ct) => Some(ct),
         None => ctab_read_default(g, r.env, r.out, r.err, r.dir),
     };
+    if let (true, Some(lab)) = (o.fcd, &lab) {
+        gca_check_for_fcds(&mut io_of(g, r), lab, &mut labeled, o.ggca)?;
+    }
+    if o.putctx_topo > 0 {
+        let topo = o.putctx_topo;
+        let _ = writeln!(r.out, "Inserting WM between putamen and cortex topo={topo}");
+        let dir = r.dir;
+        insert_wm_bet_putctx(&mut io_of(g, r), dir, &mut labeled, topo, None)?;
+    }
+    if let Some(n) = o.fix_vents {
+        labeled = vent_fix(g, r, &labeled, &mri_inputs, n)?;
+    }
+    if let Some(from) = &o.insert.from {
+        let _ = writeln!(r.out, "Inserting from seg");
+        let (idx, zero) = (&o.insert.indices, o.insert.zero);
+        mri_insert_from_seg(&mut io_of(g, r), &mut labeled, from, idx, zero)?;
+    }
     let _ = writeln!(r.out, "writing labeled volume to {out_fname}");
-    if write(g, r, &mut labeled, &out_fname)? != NO_ERROR {
-        let code = g.gerror;
-        return Err(error_exit(
-            g,
-            r,
-            code,
-            &format!("{NAME}: MRIwrite({out_fname}) failed"),
-        ));
+    write_or_exit(g, r, &mut labeled, &out_fname)?;
+    if let Some(lab) = lab.filter(|_| o.outputs()) {
+        write_images(g, r, &o, &lab, &mri_inputs, &labeled)?;
     }
     print_rusage("mri_ca_label ", r.out);
     if let Some(f) = &o.rusage_file {
@@ -1240,6 +1602,62 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         seconds % 60
     );
     let _ = r.out.flush();
+    Ok(())
+}
+
+/// The run's state and streams for the atlas's steps.
+fn io_of<'a>(g: &'a mut Globals, r: &'a mut Run) -> Io<'a> {
+    Io {
+        g,
+        out: &mut *r.out,
+        err: &mut *r.err,
+    }
+}
+
+/// `MRIwrite`, or `<program>: MRIwrite(<name>) failed` and the program's end.
+fn write_or_exit(g: &mut Globals, r: &mut Run, m: &mut Mri, name: &str) -> Result<(), Fatal> {
+    if write(g, r, m, name)? == NO_ERROR {
+        return Ok(());
+    }
+    let code = g.gerror;
+    Err(error_exit(
+        g,
+        r,
+        code,
+        &format!("{NAME}: MRIwrite({name}) failed"),
+    ))
+}
+
+/// The images after the labels: `-write_probs` (`<name>.mgz`: the three most probable labels of each
+/// voxel, each with its share) and `-write_likelihood` (masked by `-m`'s volume).
+fn write_images(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    lab: &Labeler,
+    mri_inputs: &Mri,
+    labeled: &Mri,
+) -> Result<(), Fatal> {
+    let labs = Labels::load(&mut io_of(g, r), labeled)?;
+    if let Some(name) = &o.snapshots.write_probs {
+        let mut m = lab.top_n_probabilities::<3>(&mut io_of(g, r), mri_inputs, &labs)?;
+        let fname = format!("{name}.mgz");
+        let _ = writeln!(
+            r.out,
+            "writing ordered labels and  probabilities to {fname}"
+        );
+        write(g, r, &mut m, &fname)?;
+    }
+    if let Some(name) = &o.write_likelihood {
+        let mut m = lab.likelihood_image(&mut io_of(g, r), mri_inputs, &labs)?;
+        if let Some(fname) = &o.mask_volume_fname {
+            let _ = writeln!(r.out, "reading volume {fname} for masking...");
+            let mask = read(g, r, "mask volume from", fname)?;
+            mri_threshold_mask(g, r.out, r.err, Pair::Same(&mut m), &mask, 1.0, 0.0)?;
+        }
+        let _ = writeln!(r.out, "writing likelihood image to to {name}");
+        write(g, r, &mut m, name)?;
+    }
     Ok(())
 }
 
@@ -1316,6 +1734,9 @@ fn read_inputs(
             let mut m = mri_alloc_sequence(g, r.out, r.err, w, h, d, tmp.mtype, nframes as i32)?;
             mri_copy_header(g, r.out, r.err, &tmp, Some(&mut m))?;
             inputs = Some(m);
+        }
+        if o.filter {
+            return Err(filter_input(g, r, &mut tmp)?);
         }
         let dst = inputs.as_mut().expect("allocated with the first input");
         mri_copy_frame(g, r.out, r.err, Pair::Given(&tmp, dst), 0, input as i32)?;
@@ -1433,7 +1854,7 @@ fn label_volume(
     mri_inputs: &Mri,
     transform: &mut Transform,
     out_fname: &str,
-) -> Result<Mri, Fatal> {
+) -> Result<(Mri, VoxelMap, Values), Fatal> {
     macro_rules! io {
         () => {
             Io {
@@ -1448,7 +1869,9 @@ fn label_volume(
         dir: r.dir,
     };
     let snap = &o.snapshots;
-    let map = VoxelMap::new(&mut io!(), r.env, gca, transform, mri_inputs)?;
+    let mut map = VoxelMap::new(&mut io!(), r.env, gca, transform, mri_inputs)?;
+    map.ggca = o.ggca;
+    let map = map;
     let vals = Values::new(&mut io!(), mri_inputs, gca.ninputs)?;
     let mut mri;
     let mut labs;
@@ -1456,16 +1879,21 @@ fn label_volume(
         mri = read(g, r, "segmentation from", fname)?;
         labs = Labels::load(&mut io!(), &mri)?;
         if labs.ext != map.ext {
-            return Err(not_ported(
-                g,
-                r,
-                "-r with a segmentation of another size than the input",
-            ));
+            g.notices.add(
+                &FS_1803,
+                format!("{NAME} -r: a segmentation of another size than the input"),
+            );
+            let m = format!("{NAME}: segmentation {fname} is not of the input's size");
+            return Err(error_exit(g, r, ERROR_BADPARM, &m));
+        }
+        if let Some(line) = voxel_line(g, r, o, &mri, mri_inputs)? {
+            let _ = r.out.write_all(line.as_bytes());
         }
         if o.regularize_mean > 0.0 {
             gca_regularize_conditional_densities(g, gca, o.regularize_mean);
         }
         let lab = Labeler::new(&mut io!(), gca, &map, &vals)?;
+        lab.dump(&mut io!())?;
         lab.reclassify_using_gibbs_priors(
             &mut io!(),
             place,
@@ -1496,12 +1924,25 @@ fn label_volume(
         labs = Labels::load(&mut io!(), &mri)?;
         Labeler::new(&mut io!(), gca, &map, &vals)?.label(&mut io!(), &mut labs)?;
         let independent = labs.clone();
+        let mut fixed = None;
+        if let Some(fname) = &o.wm_fname {
+            let wm = read(g, r, "wm segmentation from", fname)?;
+            let lab = Labeler::new(&mut io!(), gca, &map, &vals)?;
+            fixed = insert_wm_segmentation(&mut io!(), &lab, &mut labs, &wm, o.fixed_flag)?;
+            if g.gdiag & DIAG_VERBOSE != 0 {
+                let _ = writeln!(r.err, "writing patched labeling to {out_fname}");
+                labs.store(&mut io!(), &mut mri)?;
+                write(g, r, &mut mri, out_fname)?;
+            }
+        }
         if snap.write_iterations != 0 {
             let fname = format!("{}_pre.mgz", snap.name());
             write_snapshot(&mut io!(), place, &labs, &mut mri, &fname)?;
         }
         if o.renormalize_align {
-            renormalize_align(g, r, o, gca, mri_inputs, transform, out_fname)?;
+            labs.store(&mut io!(), &mut mri)?;
+            let line = voxel_line(g, r, o, &mri, mri_inputs)?;
+            renormalize_align(g, r, o, gca, mri_inputs, transform, out_fname, line)?;
             let lab = Labeler::new(&mut io!(), gca, &map, &vals)?;
             lab.label(&mut io!(), &mut labs)?;
             if o.reclassify_unlikely {
@@ -1515,11 +1956,11 @@ fn label_volume(
                     Some(&independent),
                     o.unlikely_prior_thresh,
                     (o.unlikely_wsize - 1) / 2,
-                    o.ggca,
+                    &mri,
                 )?;
             }
             // GCAmarkImpossible and fix_putamen (its threshold is below 0: it returns at once)
-            // change nothing; the marks are written with DIAG_WRITE only (-debug)
+            // change nothing; the marks are written with DIAG_WRITE only (-debug), below
             if lab.marks_read_no_statistics(&labs) {
                 g.notices.add(
                     &FS_1425,
@@ -1528,6 +1969,15 @@ fn label_volume(
                 if g.notices.reproduce() {
                     return Err(Fatal::Exit(SEGFAULT));
                 }
+            }
+            if g.gdiag & DIAG_WRITE != 0 {
+                let marks = lab.mark_impossible(&labs);
+                let mut m = mri_clone(g, r.out, r.err, &mri, None)?.unwrap_new();
+                for v in (0..marks.len()).filter(|&v| marks[v]) {
+                    let [x, y, z] = e.xyz(v);
+                    mri_set_vox_val(g, r.err, &mut m, x, y, z, 0, 1.0, 0)?;
+                }
+                write(g, r, &mut m, "gca_imp.mgz")?;
             }
         } else if o.renormalize_iter > 0 {
             if o.renormalize_new {
@@ -1570,9 +2020,31 @@ fn label_volume(
             let fname = format!("{}_cortex.mgz", snap.name());
             write_snapshot(&mut io!(), place, &labs, &mut mri, &fname)?;
         }
+        if let Some(fname) = &o.tl_gca_fname {
+            let Some(mut tl) = gca_read(g, r.out, r.err, r.dir, fname)? else {
+                let m = format!("{NAME}: could not read temporal lobe GCA file {fname}");
+                return Err(error_exit(g, r, ERROR_NOFILE, &m));
+            };
+            if o.renormalize_wsize > 0 {
+                gca_renormalize_from_atlas(g, &mut tl, gca)?;
+            }
+            let tl_map = VoxelMap::new(&mut io!(), r.env, &tl, transform, mri_inputs)?;
+            let tl_vals = Values::new(&mut io!(), mri_inputs, tl.ninputs)?;
+            let tl = Labeler::new(&mut io!(), &tl, &tl_map, &tl_vals)?;
+            insert_thin_temporal_white_matter(&mut io!(), &tl, &lab, &mut labs, o.ggca)?;
+            if snap.write_iterations != 0 {
+                let fname = format!("{}_temporal.mgz", snap.name());
+                write_snapshot(&mut io!(), place, &labs, &mut mri, &fname)?;
+            }
+        }
         if o.hippocampus {
             edit_hippocampus(&mut io!(), &lab, &mut labs, o.ggca)?;
             edit_amygdala(&mut io!(), &lab, &mut labs, o.ggca)?;
+        }
+        if o.expand_flag != 0 {
+            for l in [Left_Pallidum, Right_Pallidum] {
+                lab.expand_label_into_wm(&mut io!(), &mut labs, l, o.ggca)?;
+            }
         }
         if let Some(fname) = &o.pre_gibbs_file {
             let _ = writeln!(r.out, "Saving pre-gibbs to {fname}");
@@ -1582,6 +2054,7 @@ fn label_volume(
             }
         }
         if !o.no_gibbs {
+            lab.dump(&mut io!())?;
             let _ = writeln!(r.out, "Reclassifying using Gibbs Priors");
             lab.reclassify_using_gibbs_priors(
                 &mut io!(),
@@ -1590,7 +2063,7 @@ fn label_volume(
                 &mut mri,
                 &mut labs,
                 o.max_iter,
-                None,
+                fixed.as_mut(),
                 o.prior_factor,
                 o.prior_factor,
                 snap,
@@ -1607,7 +2080,7 @@ fn label_volume(
                         Some(&independent),
                         o.unlikely_prior_thresh,
                         w,
-                        o.ggca,
+                        &mri,
                     )?;
                     if snap.write_iterations != 0 {
                         let fname = format!("{}_un.w{w}.mgz", snap.name());
@@ -1617,12 +2090,27 @@ fn label_volume(
             }
         }
     }
+    if o.expand_ventricle || o.expand_flag != 0 {
+        let lab = Labeler::new(&mut io!(), gca, &map, &vals)?;
+        if o.expand_ventricle {
+            for l in [Left_Lateral_Ventricle, Right_Lateral_Ventricle] {
+                lab.expand_ventricle(&mut io!(), &mut labs, l, o.ggca)?;
+            }
+        }
+        if o.expand_flag != 0 {
+            lab.expand_cortex(&mut io!(), &mut labs, o.ggca)?;
+        }
+    }
     labs.store(&mut io!(), &mut mri)?;
     if let Some(fname) = &o.mask_volume_fname {
         let _ = writeln!(r.out, "reading volume {fname} for masking...");
         let mask = read(g, r, "mask volume from", fname)?;
         mri_threshold_mask(g, r.out, r.err, Pair::Same(&mut mri), &mask, 1.0, 0.0)?;
         labs = Labels::load(&mut io!(), &mri)?;
+    }
+    if o.bigventricles {
+        mri_expand_ventricles(&mut io!(), &mut labs, gca, mri_inputs, 10)?;
+        labs.store(&mut io!(), &mut mri)?;
     }
     if snap.write_iterations != 0 {
         let fname = format!("{}_post.mgz", snap.name());
@@ -1640,7 +2128,110 @@ fn label_volume(
             o.vent_topo_volume_thresh2,
         )?;
     }
-    Ok(mri)
+    if o.wmsa {
+        if let Some((dir, name)) = &o.surf {
+            cortex_from_surfaces(g, r, o, [dir, name], mri_inputs, &vals, &mut mri)?;
+            labs = Labels::load(&mut io!(), &mri)?;
+        }
+        let lab = Labeler::new(&mut io!(), gca, &map, &vals)?;
+        lab.label_wm_and_wmsas(&mut io!(), &mut labs, o.ggca)?;
+        labs.store(&mut io!(), &mut mri)?;
+    }
+    Ok((mri, map, vals))
+}
+
+/// `-debug_voxel` without `-debug_node`: the voxel's node (`Gx`, `Gy`, `Gz` from then on) and what
+/// the atlas has there.
+fn source_voxel(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    gca: &Gca,
+    mri_inputs: &Mri,
+    transform: &mut Transform,
+) -> Result<(), Fatal> {
+    let env = r.env;
+    let mut map = VoxelMap::new(&mut io_of(g, r), env, gca, transform, mri_inputs)?;
+    map.ggca = o.ggca;
+    let vals = Values::new(&mut io_of(g, r), mri_inputs, gca.ninputs)?;
+    let lab = Labeler::new(&mut io_of(g, r), gca, &map, &vals)?;
+    if let Some(v) = lab.debug_voxel() {
+        let [x, y, z] = lab.node_place(v);
+        (g.gx, g.gy, g.gz) = (x, y, z);
+        let _ = writeln!(
+            r.out,
+            "source voxel ({}, {}, {}) maps to node ({x}, {y}, {z})",
+            o.ggca.x, o.ggca.y, o.ggca.z
+        );
+    }
+    lab.dump(&mut io_of(g, r))
+}
+
+/// `-debug_voxel`'s line about the labels as they are: `label(x, y, z) = <name> (<label>),
+/// norm=<value>`.
+fn voxel_line(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    labeled: &Mri,
+    mri_inputs: &Mri,
+) -> Result<Option<String>, Fatal> {
+    let Ggca { x, y, z, .. } = o.ggca;
+    if x < 0 {
+        return Ok(None);
+    }
+    let l = mri_get_vox_val(g, r.err, labeled, x, y, z, 0, 0)?;
+    let l = float_to_int(g, f64::from(l), NAME);
+    let v = mri_get_vox_val(g, r.err, mri_inputs, x, y, z, 0, 0)?;
+    Ok(Some(format!(
+        "label({x}, {y}, {z}) = {} ({l}), norm={}\n",
+        cma_label_to_name(l),
+        cf("%2.0f", f64::from(v))
+    )))
+}
+
+/// `-wmsa` with `-surf`: the two surfaces `<dir>/?h.<name>` read, and the cortex far inside them made
+/// hypointensities where its values are.
+fn cortex_from_surfaces(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    [dir, name]: [&String; 2],
+    mri_inputs: &Mri,
+    vals: &Values,
+    mri: &mut Mri,
+) -> Result<(), Fatal> {
+    let mut sg = SurfGlobals::default();
+    let mut surfaces = Vec::with_capacity(2);
+    for hemi in ["lh", "rh"] {
+        let fname = format!("{dir}/{hemi}.{name}");
+        let mut io = larmorx_freesurfer_surf::coords::Io {
+            out: &mut *r.out,
+            err: &mut *r.err,
+            env: r.env,
+        };
+        match readwrite::read(g, &mut sg, &mut io, r.dir, &fname, true)? {
+            Some(s) => surfaces.push(s),
+            None => {
+                let m = format!("{NAME}: could not read {hemi} from {fname}");
+                return Err(error_exit(g, r, ERROR_NOFILE, &m));
+            }
+        }
+    }
+    let [lh, rh] = &mut surfaces[..] else {
+        return Ok(());
+    };
+    let env = r.env;
+    replace_cortex_far_from_surface_with_wmsa(
+        &mut io_of(g, r),
+        env,
+        &mut sg,
+        mri_inputs,
+        mri,
+        [lh, rh],
+        vals,
+        o.ggca,
+    )
 }
 
 /// `-save_gca`: the atlas written.
@@ -1654,6 +2245,7 @@ fn save_gca(g: &mut Globals, r: &mut Run, o: &Options, gca: &mut Gca) {
 /// structure alignment (the second time so that the histograms overlap; the label intensities'
 /// file named after the output) and written by `-write_renorm`; then its means regularized,
 /// `-save_gca`, and `-renorm`'s intensities once more.
+#[allow(clippy::too_many_arguments)]
 fn renormalize_align(
     g: &mut Globals,
     r: &mut Run,
@@ -1662,6 +2254,7 @@ fn renormalize_align(
     mri_inputs: &Mri,
     transform: &mut Transform,
     out_fname: &str,
+    voxel: Option<String>,
 ) -> Result<(), Fatal> {
     let base = file_name_remove_extension(out_fname);
     let mut log = if g.gdiag & DIAG_WRITE != 0 {
@@ -1679,7 +2272,11 @@ fn renormalize_align(
         let mut how = if transform.is_morph() {
             Alignment::Morph(transform.gcam())
         } else {
-            Alignment::Linear(transform)
+            if o.bigventricles {
+                Alignment::LinearVentricles(transform)
+            } else {
+                Alignment::Linear(transform)
+            }
         };
         let mut fits = gca_compute_renormalization_with_alignment(
             g,
@@ -1710,6 +2307,9 @@ fn renormalize_align(
             o.ggca.label,
             &mut fits,
         )?;
+        if let Some(line) = voxel {
+            let _ = r.out.write_all(line.as_bytes());
+        }
         if let Some(name) = &o.write_renorm_fname {
             gca_write(g, r.out, r.err, r.dir, gca, name);
         }

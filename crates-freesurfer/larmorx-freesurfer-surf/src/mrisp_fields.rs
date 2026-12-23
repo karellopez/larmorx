@@ -27,7 +27,7 @@ use crate::coords::Io;
 use crate::mris::Mris;
 use crate::mrisp::{MrisP, from_parameterization};
 use crate::mrisp_make::{
-    BlurTables, NoAngle, blur, need_frame, off_centre, onto_sphere, px, to_parameterization,
+    BlurTables, NoAngle, around, blur, need_frame, off_centre, onto_sphere, px, to_parameterization,
 };
 use crate::valrest::vals_vp;
 
@@ -94,8 +94,7 @@ impl<'a> FieldSampler<'a> {
         if !uf.is_finite() || !vf.is_finite() {
             return Err(NoAngle);
         }
-        let (u0, u1) = (uf.floor() as i32, uf.ceil() as i32);
-        let (v0, v1) = (vf.floor() as i32, vf.ceil() as i32);
+        let ((u0, u1), (v0, v1)) = (around(uf), around(vf));
         let (du, dv) = (uf - u0 as f32, vf - v0 as f32);
         let fold = |u: i32| {
             if u >= self.cols {

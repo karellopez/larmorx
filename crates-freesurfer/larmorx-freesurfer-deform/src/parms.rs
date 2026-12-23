@@ -171,6 +171,13 @@ pub struct IntegrationParms {
     /// `gMRISexternalSSE`: an error of the caller's own, the first of `MRIScomputeSSE`'s terms
     /// (relay 79 of track C).
     pub external_sse: Option<crate::external::ExternalSse>,
+    /// An integration's compact copy of the surface, from which the errors along a line are
+    /// computed (not FreeSurfer's: speed, relay 79 of track C).
+    pub mesh: Option<Box<crate::trial::Mesh>>,
+    /// An integration's numbering of the vertices for the gradient's averaging (as `mesh`).
+    pub averager: Option<Box<crate::averages::Averager>>,
+    /// The two stay from one integration to the next (the rounds of an epoch).
+    pub keep_mesh: bool,
 }
 
 /// `mrisLogIntegrationParms(fp, mris, parms)` into `fp`: `tol=<%2.1e>, sigma=<%2.1f>,

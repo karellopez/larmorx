@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# the developers' switches (src/diag.rs), for the candidate program; never in larmorx
+diagnostics = []
+
 [dependencies]
 larmorx-core.workspace = true
 # the messages, exit statuses, version options and the linear transform reader (the same clean room)

@@ -206,6 +206,11 @@ fn a_long_study_name() {
     let d = Dir::new("name");
     let s = study(&d, "s", "_16BIT_SGN_INT", "littleEndian", &[0; 8], ACQP);
     for (dots, note) in [(0, false), (520, true)] {
+        // macOS refuses a path of more than 1,024 bytes (its PATH_MAX), so no study can have such a
+        // name there
+        if note && cfg!(target_os = "macos") {
+            continue;
+        }
         let mut long = s.clone();
         for _ in 0..dots {
             long.extend_from_slice(b"/.");

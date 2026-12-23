@@ -12,7 +12,7 @@ use larmorx_core::defects::{
 
 use super::format::cstr;
 use super::fstags::{FsTags, ScanParams, StoredGeom};
-use super::mgh::{MorphParts, extension, reverse, stored_frame};
+use super::mgh::{MorphParts, extension, reverse, stored_frame, turned};
 use super::tags::tag;
 use super::znz::ZnzFile;
 use crate::mri::geom::DIAG_INFO;
@@ -312,9 +312,25 @@ impl Process {
         }
         let (row, slice) = (w * size, w * h * size);
         let voxels = m.voxels.as_deref().unwrap_or_default();
-        let zeros = if missing { vec![0; slice] } else { Vec::new() };
-        let mut turned = vec![0; if size > 1 { slice } else { 0 }];
         let complex = size == 8 && self.gdiag & DIAG_INFO != 0;
+        if any && slice > 0 && !missing && !complex {
+            let from = &voxels[frames.start * d * slice..frames.end * d * slice];
+            let fill = |at: u64, to: &mut [u8]| {
+                turned(&from[at as usize..][..to.len()], to, size.min(4));
+            };
+            if let Some(r) = fp.write_volume(from.len() as u64, &fill) {
+                if let Err(e) = r {
+                    self.errno = e;
+                    if size == 1 {
+                        return Ok(Some(self.mgh_short_row(w, call.name)));
+                    }
+                }
+                self.mgh_write_time(timing, "");
+                return Ok(None);
+            }
+        }
+        let zeros = if missing { vec![0; slice] } else { Vec::new() };
+        let mut round = vec![0; if size > 1 { slice } else { 0 }];
         if any && slice > 0 {
             for f in frames {
                 for z in 0..d {
@@ -334,13 +350,7 @@ impl Process {
                         };
                         for r in from.chunks_exact(piece) {
                             if self.mgh_put(fp, r) != piece {
-                                self.errno = 0;
-                                let t = with_name(
-                                    &format!("mghWrite: could not write {w} bytes to "),
-                                    call.name,
-                                );
-                                self.error_printf(codes::BAD_FILE, &t);
-                                return Ok(Some((codes::BAD_FILE, true)));
+                                return Ok(Some(self.mgh_short_row(w, call.name)));
                             }
                         }
                         continue;
@@ -348,14 +358,21 @@ impl Process {
                     if complex {
                         self.mgh_complex_lines(from, [w, z, f]);
                     }
-                    turned.copy_from_slice(from);
-                    reverse(&mut turned, size.min(4));
-                    self.mgh_put(fp, &turned);
+                    turned(from, &mut round, size.min(4));
+                    self.mgh_put(fp, &round);
                 }
             }
         }
         self.mgh_write_time(timing, "");
         Ok(None)
+    }
+
+    /// A row of bytes that could not be written: its error, the call's end.
+    fn mgh_short_row(&mut self, w: usize, name: &[u8]) -> (i32, bool) {
+        self.errno = 0;
+        let t = with_name(&format!("mghWrite: could not write {w} bytes to "), name);
+        self.error_printf(codes::BAD_FILE, &t);
+        (codes::BAD_FILE, true)
     }
 
     /// `DIAG_INFO`'s line of each voxel of a float complex slice.

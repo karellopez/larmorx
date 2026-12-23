@@ -255,5 +255,19 @@ inputs:
 | The main package's `larmorx_core::json` (nlohmann/json 3.2.0's permissive port; its public API) | the JSON values, their conversions and errors |
 | The open probe folder (its README's commands of parts 10 to 12, `compare.py`'s runner and `fs_io_probe.cpp`'s calls of those parts) and black-box runs of the prebuilt probe `fs_io_probe` | the comparisons of the spec's §82, §86 and §89, and the facts measured beyond the spec's text (`docs/findings/fs-io-clean-room.md`) |
 
-`src/io/inflate.rs`, `src/io/quickgz.rs` and `src/io/tailgz.rs` (gzip files read and written quickly) come from no FreeSurfer behaviour:
-they are written from RFC 1951 and RFC 1952 on the main package's zlib-rs (through `flate2`).
+## Parts 30 and 31 of `fs.io` and the CMA labels' names (relay 5 of the third chain, 2026-12-22)
+
+`src/io/whole.rs`, `src/io/conformed.rs`, `src/volume/cma_names.rs`.
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §134, §136 (and §137's plan) | `MRIread` and `MRIreadEx` with their patterns and frames, the removal of non-finite voxels, the conformed-size checks, the command lines; FS-12, FS-17, FS-161, FS-249, FS-841, FS-842 and FS-1489 |
+| [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §23 and [`specs/freesurfer-mri-ca-register.md`](../../specs/freesurfer-mri-ca-register.md) §3.8 | the 329 labels' names (the table alone; its SHA-256 is a test) |
+| The open probe folder (its README's "Commands of parts 16, 30 and 31" and `fs_io_probe.cpp`'s calls of them) and black-box runs of the prebuilt probe | the comparisons, `errno` after a pattern, the error codes |
+
+`src/io/inflate.rs`, `src/io/quickgz.rs`, `src/io/tailgz.rs`, `src/io/blocks.rs` and `src/io/pargz.rs` (gzip files read and written
+quickly, and on several threads) come from no FreeSurfer behaviour: they are written from RFC 1951 and RFC 1952, on the main package's zlib-rs
+(through `flate2`) or alone (`blocks.rs`, a decoder of deflate blocks). The idea of `pargz.rs`, decoding from a block in the middle of a stream with
+the bytes before it unknown and filling them in afterwards, is published: M. Kerbiriou and R. Chikhi, "Parallel decompression of
+gzip-compressed files and random access to DNA sequences", IPDPSW 2019; M. Knespel and H. Brunst, "Rapidgzip: Parallel decompression and seeking in gzip
+files using cache prefetching", HPDC 2023. Neither program's code was read.

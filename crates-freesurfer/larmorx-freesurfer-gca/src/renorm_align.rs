@@ -755,6 +755,9 @@ pub enum Alignment<'a> {
     Morph(&'a Gcam),
     /// A linear transform (`mri_ca_register -align`): each structure aligned to the image.
     Linear(&'a mut Transform),
+    /// The same with enlarged ventricles handled (`handle_expanded_ventricles`, `mri_ca_label
+    /// -bigventricles`): the lateral ventricles' alignment starts from a search of its own.
+    LinearVentricles(&'a mut Transform),
 }
 
 impl Alignment<'_> {
@@ -763,6 +766,7 @@ impl Alignment<'_> {
         match self {
             Alignment::Morph(m) => Alignment::Morph(m),
             Alignment::Linear(t) => Alignment::Linear(t),
+            Alignment::LinearVentricles(t) => Alignment::LinearVentricles(t),
         }
     }
 }
@@ -844,12 +848,14 @@ pub fn gca_compute_renormalization_with_alignment(
     base_name: Option<&str>,
     ggca_label: i32,
 ) -> Result<Renormalization, Fatal> {
+    let ventricles = matches!(how, Alignment::LinearVentricles(_));
     let (gcam, mut transform) = match how {
         Alignment::Morph(m) => (Some(m), None),
-        Alignment::Linear(t) => (None, Some(t)),
+        Alignment::Linear(t) | Alignment::LinearVentricles(t) => (None, Some(t)),
     };
     let linear = gcam.is_none();
     let mut lin = LinearState::new();
+    lin.expanded_ventricles = ventricles;
     // DIAG_WRITE's files (relay 75): each structure's eroded volume and histograms, named after
     // the base name (`(null)` without one, as glibc prints it)
     let diag_base = (g.gdiag & DIAG_WRITE != 0).then(|| base_name.unwrap_or("(null)").to_string());

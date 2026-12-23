@@ -475,6 +475,19 @@ pub fn compute_sse(
     mris: &mut Mris,
     parms: &mut IntegrationParms,
 ) -> Result<f64, Fatal> {
+    // relay 79 of track C (speed): the error known since the surface moved, or computed from the
+    // integration's compact copy, the same bits
+    if let Some(mut mesh) = parms.mesh.take() {
+        if mesh.known.is_none() {
+            mesh.known = mesh.sse_here(g, sg, io, mris, parms)?;
+        }
+        let known = mesh.known;
+        parms.mesh = Some(mesh);
+        if let Some(sse) = known {
+            parms.log_sse_count += 1;
+            return Ok(sse);
+        }
+    }
     for (name, w) in [
         ("l_repulse", parms.l_repulse),
         ("l_repulse_ratio", parms.l_repulse_ratio),

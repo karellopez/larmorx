@@ -8,18 +8,39 @@
 //!
 //! | Program | Spec | Module |
 //! |---|---|---|
+//! | `AntsDenoiseImageFs` | `specs/AntsDenoiseImageFs.md` | [`ants_denoise`] |
+//! | `AntsN4BiasFieldCorrectionFs` | `specs/AntsN4BiasFieldCorrectionFs.md` | [`ants_n4`] |
 //! | `fs_temp_file` | `specs/fs_temp_file.md` | [`fs_temp_file`] |
 //! | `getfullpath` | `specs/getfullpath.md` | [`getfullpath`] |
+//! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
+//! | `mri_add_xform_to_header` | `specs/mri_add_xform_to_header.md` | [`mri_add_xform_to_header`] |
+//! | `mri_binarize` | `specs/mri_binarize.md` | [`mri_binarize`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
+//! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
+//! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
+//! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
 #![forbid(unsafe_code)]
 
+pub mod ants_denoise;
+pub mod ants_n4;
 pub mod argparse;
+pub mod clusters;
+pub mod cxx;
 pub mod fs_temp_file;
 pub mod getfullpath;
 pub mod input;
+pub mod itk_image;
 pub mod labels;
+pub mod lta_convert;
+pub mod mri_add_xform_to_header;
+pub mod mri_binarize;
 pub mod mri_info;
+pub mod mri_make_uchar;
+pub mod mri_mask;
+pub mod mri_pretess;
 pub mod text;
+pub mod transform;
+pub mod voxels;
 
 use std::io::Write;
 
@@ -32,9 +53,17 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
+    ("AntsDenoiseImageFs", ants_denoise::program),
+    ("AntsN4BiasFieldCorrectionFs", ants_n4::program),
     ("fs_temp_file", fs_temp_file::program),
     ("getfullpath", getfullpath::program),
+    ("lta_convert", lta_convert::program),
+    ("mri_add_xform_to_header", mri_add_xform_to_header::program),
+    ("mri_binarize", mri_binarize::program),
     ("mri_info", mri_info::program),
+    ("mri_make_uchar", mri_make_uchar::program),
+    ("mri_mask", mri_mask::program),
+    ("mri_pretess", mri_pretess::program),
 ];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this

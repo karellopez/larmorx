@@ -34,6 +34,7 @@ larmorx-sdcflows = { path = "crates/larmorx-sdcflows", version = "0.1.0-rc.1" }
 larmorx-confounds = { path = "crates/larmorx-confounds", version = "0.1.0-rc.1" }
 larmorx-optim = { path = "crates/larmorx-optim", version = "0.1.0-rc.1" }
 larmorx-ndimage = { path = "crates/larmorx-ndimage", version = "0.1.0-rc.1" }
+larmorx-fs-atlas = { path = "crates/larmorx-fs-atlas", version = "0.1.0-rc.1" }
 larmorx-fs-classic = { path = "crates/larmorx-fs-classic", version = "0.1.0-rc.1" }
 larmorx-fs-core = { path = "crates/larmorx-fs-core", version = "0.1.0-rc.1" }
 larmorx-fs-volumes = { path = "crates/larmorx-fs-volumes", version = "0.1.0-rc.1" }

@@ -508,7 +508,8 @@ the running result is then absent and the next step meets an absent factor.
   with `reproduce`, FreeSurfer's placement where every row lands inside the destination, and in both
   modes the error `MRIcopy: the destination is too small for the source's voxels` where it would
   not. A destination without voxels for a source with them: FS-58, the error `MRIcopy: the
-  destination has no voxels`.
+  destination has no voxels`; but when the destination is of a type without a value (tensor, bitmap, complex: §5) and the source of
+  another type nothing is written anyway, and both modes go on without an error (**(observed)** by the clean room, item 380).
 
 ## 14. The volume's transform
 
@@ -703,7 +704,11 @@ sequence of its own (`--groups` with a part of the list makes the same cases).
 | lta | 2 | 911 | 94 | 12 | §20-22: arrays of -5 to 3 transforms with and without a volume; copies into nothing, an array of the same or another count, transforms with absent or odd-sized matrices (FS-195, FS-196, FS-198); a copy into no transform; freeing none (FS-197) | `35a9b034c7ce90e2b6fabe9ea06d0d3c633a746ea890dcdda4c275d6093f5822` |
 | novox | 1 | 132 | 72 | 0 | §5: one access per line on volumes without voxels of the 11 types: reads at negative and other indices and with an unsupported mode, writes (negative indices too), derivatives (FS-58; relay 7) | `f04550cf4d019e03fdeb14820ddf02dc919b2387aef5fdf7d0667c8d325838cd` |
 
-In all: 9,511 calls, 480 memory or crashed lines, 635 that end the program (the messages and exit
+A fixed group since the library's clean room (its relay 6): `seeds`, the 8 lines of `seed_lines.txt` in the probe's folder, which it had answered
+otherwise than FreeSurfer when the seeds 13 and 101 were run: no memory line, no exit,
+`80ae3ad560e688a53a688f07657ba2fdbf037a1132b9a05d9c2fbef8520d4ff1` at every seed. Its loop also allows FS-60 in `headers` in both modes.
+
+In all, that group apart: 9,511 calls, 480 memory or crashed lines, 635 that end the program (the messages and exit
 statuses of §3 to §22), none where FreeSurfer never returns. About 2 to 3 minutes for a cold `refs`
 on the reference machine, seconds warm; `compare` as long again (the candidate's runs). The groups
 `matrices` and `tkreg` with their fixed batches (relay 5): the same hashes cold, warm and without the

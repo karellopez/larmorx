@@ -583,18 +583,20 @@ def candidate(args: argparse.Namespace) -> int:
     return 0
 
 
-#: The judging rule (the spec's §6.3, decided 2026-12-22 before any candidate existed): the pooled limits of
+#: The judging rule (the spec's §6.3, decided 2026-12-22 and 23 before any candidate existed): the pooled limits of
 #: item 2 (mm), the wide limit's factor and item 3's floor (``FLOOR``), item 4's, item 5's, and the average above
-#: which the report says where the paths part.
-POOLED = {"mean": 1.70, "p95": 3.13}
+#: which the report says where the paths part. The pooled limits are FreeSurfer's averages plus a one-sided 99 %
+#: margin, cut at the fourth decimal (``whole_chance.py`` prints them; 95 % until 2026-12-23: 1.70, 3.13, 0.988,
+#: 16.0, 0.65).
+POOLED = {"mean": 1.8556, "p95": 3.4374}
 WIDE = 3.8215
 CRITERION = -0.005
-NEXT_LIMITS = {"dice": 0.988, "volume_cm3": 16.0, "mean_abs": 0.65}
+NEXT_LIMITS = {"dice": 0.9872, "volume_cm3": 18.7369, "mean_abs": 0.6989}
 TELL = 0.67
 #: Item 5's labels: FreeSurfer's four chains (§6.4), the two heads a candidate's transform is taken to the
 #: labels on, and the limits of their averages (the mean Dice of the structures of 100 voxels or more, the
 #: share of voxels that agree): FreeSurfer's average over its chains less ``LABEL_T x sd x sqrt(1/4 + 1/2)``
-#: (item 2's margin, with Student's t for four values, one-sided 95 %).
+#: (Student's t for four values, one-sided 95 %), cut at the fourth decimal.
 LABEL_CHAINS = {
     "ds000005-sub-01": "p2",
     "ds005003-sub-RS001": "p3",
@@ -603,7 +605,7 @@ LABEL_CHAINS = {
 }
 LABEL_HEADS = ("ds000005-sub-01", "ds005003-sub-RS001")
 LABEL_T = 2.3534
-LABEL_LIMITS: dict[str, float] = {"dice_mean": 0.900, "agree": 0.990}
+LABEL_LIMITS: dict[str, float] = {"dice_mean": 0.9004, "agree": 0.9909}
 
 
 def label_run(head: str, variant: str) -> dict | None:
@@ -669,7 +671,7 @@ def verdict(out: dict, known: dict, tag: str) -> bool | None:
     )
     pooled = {q: float(np.mean([pairs[k]["means"][q] for k in want])) for q in POOLED}
     items.append(("2 pooled", all(pooled[q] <= POOLED[q] for q in POOLED),
-                  "; ".join(f"{q} {pooled[q]:.4f} mm, limit {POOLED[q]:.2f}" for q in POOLED)))  # fmt: skip
+                  "; ".join(f"{q} {pooled[q]:.4f} mm, limit {POOLED[q]:.4f}" for q in POOLED)))  # fmt: skip
     far = []
     for h, c in want:
         for q in POOLED:
@@ -697,8 +699,8 @@ def verdict(out: dict, known: dict, tag: str) -> bool | None:
             and vol <= NEXT_LIMITS["volume_cm3"]
             and dif <= NEXT_LIMITS["mean_abs"]
         )
-        items.append(("5 downstream", ok, f"mask Dice {dice:.4f} (>= {NEXT_LIMITS['dice']}), volume {vol:.1f} cm3 "
-                      f"(<= {NEXT_LIMITS['volume_cm3']}), normalised volume {dif:.3f} (<= {NEXT_LIMITS['mean_abs']})"))  # fmt: skip
+        items.append(("5 downstream", ok, f"mask Dice {dice:.4f} (>= {NEXT_LIMITS['dice']}), volume {vol:.4f} cm3 "
+                      f"(<= {NEXT_LIMITS['volume_cm3']}), normalised volume {dif:.4f} (<= {NEXT_LIMITS['mean_abs']})"))  # fmt: skip
     else:
         have = ", ".join(f"{c} {len(v)} of {n}" for c, v in after.items())
         items.append(

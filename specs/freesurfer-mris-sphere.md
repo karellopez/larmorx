@@ -151,16 +151,19 @@ For each vertex `v`, its neighbours `N(v)` with a distance `D_vj` each:
   their straight distances;
 - where each of two vertices has the other, both distances (each vertex's first of the other) become their mean.
 
-**MUST**: the three rings and the five sampled rings, their sizes, the 1.09, and **the way the eight are drawn**: at random and
-apart. **FREE**: the random numbers themselves (`-seed` changes them in FreeSurfer too). On fsaverage4's surface
+**MUST**: the three rings and the five sampled rings, their sizes and the 1.09. **The way the eight are drawn**, at random and
+apart, is what to follow unless a trial shows another to be as good; **the random numbers themselves are FREE** (`-seed`
+changes them in FreeSurfer too). The evidence for the rule is mixed. On fsaverage4's surface
 **(observed)**, FreeSurfer with four seeds gives spheres 0.6 to 1.5 mm apart once turned onto each other; §6.5's model with
 its own random numbers 0.6 to 0.8 mm from three of them; the same model with eight vertices drawn without the angle 3.2
-to 3.9 mm, with one vertex per 45-degree sector 2.2 to 3.0 mm: another draw is another energy. `q` is the mean count of
+to 3.9 mm, with one vertex per 45-degree sector 2.2 to 3.0 mm. On a real surface (ds005454-sub-16's right
+hemisphere, one or two runs each) no such difference shows: 2.5 and 1.6 mm with the rule, 2.4 mm with one vertex per
+sector. The coarse surface has 9 mm edges and rings of few vertices; what holds there need not hold on a head. `q` is the mean count of
 neighbours per vertex (about 76).
 
 **The sphere turns.** A vertex pulled by a drawn neighbour does not pull it back, so the pulls of a draw have a small
 net turning moment, and the sphere drifts around its centre as it relaxes: by 5 to 23 mm between seeds on fsaverage4
-@@TURN@@. The programs that read the sphere align it first (`mris_register` searches rotations up to 64 degrees), so
+**(observed)**, by about 1 to 2 mm on the recorded heads (§6.4: the displacement with and without the best rotation). The programs that read the sphere align it first (`mris_register` searches rotations up to 64 degrees), so
 the turn has no meaning of its own: §6.2 measures a sphere after the best rotation.
 
 ### 4.4 The energy (MUST)
@@ -295,8 +298,9 @@ A sphere against FreeSurfer's **on the same input**, vertex by vertex (both hold
   original surface's edges: near FreeSurfer's printed measure, the same pairs for every program); the **area error**, the mean
   over the surface of `|log2(s² A_f / A⁰_f)|`;
 - **after it** (full call): recon-all's `mris_register` on the sphere: the registered sphere's displacement from the one
-  FreeSurfer's sphere gives; the correlation, over the cortex, of the head's sulcal depth and mean curvature with the
-  atlas's at the registered vertices; the two parcellations (`mris_ca_label`: Desikan-Killiany and Destrieux): the share of
+  FreeSurfer's sphere gives; the correlation, over the cortex, of the head's sulcal depth and smoothed curvature
+  (`?h.sulc`, `?h.curv`) with the atlas's at the registered vertices (the unsmoothed curvature of `?h.smoothwm` was tried first and
+  dropped: its outliers, up to 1,570, leave a correlation near 0); the two parcellations (`mris_ca_label`: Desikan-Killiany and Destrieux): the share of
   vertices with the same label, the mean Dice of the labels;
 - **after it** (quick call): `mris_fix_topology` on the sphere: the vertices it takes for defects (Dice), and the distance
   between the two corrected surfaces (each vertex to the nearest of the other; mean, share above 1 mm); the folded faces in
@@ -304,7 +308,39 @@ A sphere against FreeSurfer's **on the same input**, vertex by vertex (both hold
 
 ### 6.3 The judging rule: PROPOSED (2026-12-23; the orchestrator decides it before any candidate exists)
 
-@@RULE@@
+**A candidate runs 72 times, at one thread count that the report names**: the full call on each of the twelve surfaces with
+`-seed` 1234, 1 and 2 on the recorded input; the quick call on each surface's recorded input and on the two inputs with a last
+bit changed (`e1`, `e2` of §6.4). Each run is measured (§6.2) against **FreeSurfer's run with the same arguments on the same
+input**. The trial is judged once, as a whole; every figure is shown (`sphere.py trial`). It passes when all of these hold:
+
+1. **Each run** ends with status 0; it holds the input's vertices and faces in their order, every vertex at 100 mm within
+   0.001, the other contents of §3.2 as FreeSurfer's run has them; it prints the same kinds of lines (§5).
+2. **Folds (full call)**: the candidate's 36 runs together leave no more folded faces than FreeSurfer's 36. (Not run by run:
+   FreeSurfer itself leaves none on ds004173-sub-603309's left hemisphere with one seed and 281 with another.)
+3. **As little distortion (full call)**: the distance error less FreeSurfer's on the same input, and the area error less
+   FreeSurfer's, each averaged over the twelve surfaces, are at most the margin of item 4 for that difference. Less
+   distortion than FreeSurfer's always passes.
+4. **Agreement, pooled**: each measure below, averaged over the twelve surfaces' means of three runs, is no further from
+   agreement than **FreeSurfer's own average over the same surfaces plus a one-sided 95 % margin**, `1.6449 x sqrt(Σ sd² (1/k +
+   1/3)) / 12`, `sd` a surface's standard deviation over FreeSurfer's `k` runs. FreeSurfer's own runs are the full call with
+   other seeds (`s1`, `s2`) and the quick call with a last bit changed (`e1`, `e2`), each against the recorded run:
+
+@@LIMITS@@
+
+5. **As good a registration (full call)**: the correlation of the head's sulcal depth with the atlas's, and that of its mean
+   curvature, less FreeSurfer's on the same input, averaged over the twelve surfaces, are at least minus their margin.
+6. **No surface far off**: no surface's mean displacement (after the best rotation) over its three runs is above twice the
+   largest of FreeSurfer's own runs on any surface (@@FAR@@).
+
+**Why other seeds** for the full call and not a changed last bit: the random numbers of a clean room are its own (§4.3), and
+on average they move the sphere more than a last bit does, though not on every surface (§6.4). **Why pooled**: as in the program-level specs before this one, a
+surface's two or three runs say little about its spread, the average over twelve surfaces is steady.
+
+**The rule's chances** (`sphere.py chance`, items 4's displacements): @@CHANCE@@
+
+**What a clean room should expect.** §6.5's model, in double precision with its own random numbers, stays inside: @@EXPECT@@
+A faster descent that lands elsewhere with as little distortion fails item 4 by design unless the registration absorbs
+it; it would be an option the user asks for (D11), judged on the programs that follow.
 
 ### 6.4 FreeSurfer's spread, measured
 

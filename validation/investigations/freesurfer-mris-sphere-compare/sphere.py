@@ -34,7 +34,8 @@ Commands:
 - ``candidate``: a candidate program in place of ``mris_sphere`` on one input, then the official programs
   after it, measured against FreeSurfer's run on the same input;
 - ``trial``: every head, hemisphere and call of a candidate, and the spec's section 6.3 item by item;
-- ``limits``: FreeSurfer's own spread as that rule pools it;
+- ``limits``: FreeSurfer's own spread as that rule pools it; ``chance``: how often a program as good as
+  FreeSurfer, or worse by a factor, stays within its displacements' limits;
 - ``speed``: FreeSurfer and a candidate in turns at the same thread counts;
 - ``cli``: short command lines, FreeSurfer's status and output beside a candidate's;
 - ``forms``: a run's kinds of lines beside the recorded run's.
@@ -488,13 +489,13 @@ def defects(path: Path) -> np.ndarray:
 
 
 def atlas_agreement(head: str, sub: Path, hemi: str, home: Path) -> dict:
-    """The correlation, over the recorded cortex, of the subject's own sulcal depth and mean curvature
+    """The correlation, over the recorded cortex, of the subject's own sulcal depth and smoothed curvature (``?h.curv``)
     with the atlas's at the registered vertices."""
     cortex = np.unique(nf.read_label(recorded(head) / "label" / f"{hemi}.cortex.label"))
     own = recorded(head) / "surf"
     return {
         "sulc_r": correlation(own / f"{hemi}.sulc", home / HEADS[head] / "surf" / f"{hemi}.atlas_sulc", cortex),
-        "curv_r": correlation(own / f"{hemi}.smoothwm.H.crv", home / HEADS[head] / "surf" / f"{hemi}.atlas_curv",
+        "curv_r": correlation(own / f"{hemi}.curv", home / HEADS[head] / "surf" / f"{hemi}.atlas_curv",
                               cortex),
     }  # fmt: skip
 
@@ -715,6 +716,8 @@ POOLED = {
              ("labels.aparc.a2009s.agree", "more")),
     "quick": (("displacement.turned_mean", "less"), ("folded_dice", "more"), ("defect_dice", "more"), ("corrected.mean", "less")),
 }  # fmt: skip
+#: The measure of a surface far off: at most twice the largest of FreeSurfer's own runs.
+FAR = "displacement.turned_mean"
 #: FreeSurfer's runs that a candidate's stand beside: with other random numbers (full), with a last bit
 #: changed (quick, which draws none); and the inputs of a trial: each beside FreeSurfer's own run on it.
 SPREAD = {"full": "s", "quick": "e"}
@@ -781,6 +784,35 @@ def limits(args: argparse.Namespace) -> int:
     return 0
 
 
+def chance(args: argparse.Namespace) -> int:
+    """The rule's chances for its displacements: how often a program whose runs are drawn from FreeSurfer's
+    own on each surface, multiplied by a factor, stays within the pooled limit."""
+    rng = np.random.default_rng(1)
+    data = json.loads(BAND_FILE.read_text())
+    for call in CALLS:
+        for name, better in POOLED[call]:
+            if better != "less":
+                continue
+            q = spread(call, name, False, args.runs)
+            values = [
+                [leaf_of(r, name) for k, r in by.items() if k.startswith(SPREAD[call]) and leaf_of(r, name) is not None]
+                for by in data[call].values()
+            ]  # fmt: skip
+            values = [v for v in values if v]
+            if q is None:
+                continue
+            at = q["mean"] + q["margin"]
+            text = []
+            for factor in (1.0, 1.25, 1.5, 2.0):
+                draws = np.mean(
+                    [rng.choice(v, size=(args.draws, args.runs)).mean(axis=1) for v in values],
+                    axis=0,
+                )
+                text.append(f"{factor:g} times {np.mean(factor * draws <= at):.2f}")
+            print(f"{call:5s} {name:26s} limit {at:.4g}: " + ", ".join(text))
+    return 0
+
+
 def trial(args: argparse.Namespace) -> int:
     """A candidate on every head, hemisphere and call, one run per input, and the rule item by item."""
     ok, rows = True, {"full": [], "quick": []}
@@ -810,13 +842,8 @@ def trial(args: argparse.Namespace) -> int:
             mine, theirs = (
                 sum(leaf(r, f"{k}.folded") for _, _, r in rs) for k in ("sphere", "reference")
             )
-            more = [
-                f"{s} {g}"
-                for s, g, r in rs
-                if leaf(r, "sphere.folded") > leaf(r, "reference.folded")
-            ]
-            verdict(whole, "folded faces: no run above FreeSurfer's on the same input", not more,
-                    f"{mine:.0f} in all, FreeSurfer {theirs:.0f}; above: {len(more)}")  # fmt: skip
+            verdict(whole, "folded faces: no more in all than FreeSurfer's runs leave", mine <= theirs,
+                    f"{mine:.0f}, FreeSurfer {theirs:.0f}")  # fmt: skip
         for name, better, own in [(*x, False) for x in POOLED[call]] + [
             (*x, True) for x in OWN.get(call, ())
         ]:
@@ -833,6 +860,16 @@ def trial(args: argparse.Namespace) -> int:
             at = (0.0 if own else q["mean"]) + (q["margin"] if better == "less" else -q["margin"])
             verdict(whole, f"{name}{' less FreeSurfer' if own else ''}, average", mean <= at if better == "less" else mean >= at,
                     f"{mean:.5g}, limit {at:.5g} (FreeSurfer's own {q['mean']:.5g})")  # fmt: skip
+        far = [(s, statistics.mean(leaf_of(r, FAR) for x, _, r in rs if x == s)) for s in surfaces]
+        q = spread(call, FAR, False, len(TRIAL[call]))
+        if q:
+            s, v = max(far, key=lambda x: x[1])
+            verdict(
+                whole,
+                "no surface far off",
+                v <= 2 * q["largest"],
+                f"{s} {v:.4g}, limit {2 * q['largest']:.4g}",
+            )
     return 0 if ok else 1
 
 
@@ -1012,6 +1049,10 @@ def main() -> int:
     n = s.add_parser("limits")
     n.add_argument("--runs", type=int, default=3, help="a candidate's runs a surface")
     n.set_defaults(run=limits)
+    h = s.add_parser("chance")
+    h.add_argument("--runs", type=int, default=3)
+    h.add_argument("--draws", type=int, default=100000)
+    h.set_defaults(run=chance)
     c = s.add_parser("candidate")
     c.add_argument("--head", required=True, choices=list(HEADS))
     c.add_argument("--hemi", choices=HEMIS, required=True)

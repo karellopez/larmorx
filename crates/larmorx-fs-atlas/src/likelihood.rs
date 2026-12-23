@@ -30,6 +30,8 @@ struct Node {
 pub struct Nodes {
     all: Vec<Vec<Node>>,
     used: Vec<Vec<Node>>,
+    /// The slabs whose lists differ.
+    less: Vec<bool>,
 }
 
 impl Nodes {
@@ -67,6 +69,7 @@ impl Nodes {
             })
             .collect();
         Nodes {
+            less: vec![false; all.len()],
             used: all.clone(),
             all,
         }
@@ -78,9 +81,15 @@ impl Nodes {
             .par_iter_mut()
             .zip(&self.all)
             .zip(label_node.par_chunks(plane))
-            .for_each(|((used, all), marks)| {
-                used.clear();
-                used.extend(all.iter().filter(|n| !marks[n.at as usize]));
+            .zip(&mut self.less)
+            .for_each(|(((used, all), marks), less)| {
+                // (few slabs have label nodes: the others' lists stay)
+                let some = marks.iter().any(|&m| m);
+                if some || *less {
+                    used.clear();
+                    used.extend(all.iter().filter(|n| !marks[n.at as usize]));
+                }
+                *less = some;
             });
     }
 

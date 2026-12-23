@@ -123,10 +123,14 @@ impl Regional {
     }
 }
 
-/// The label term's state: the regional classifiers built so far.
+/// The label term's state: the regional classifiers built so far, and what it last gave: the label nodes
+/// (ascending, with those the front-back check took out) and the gradient's `y` components it sets,
+/// 0 at every other node. (FREE, relay 39: a gradient visits only these nodes, not the grid.)
 #[derive(Default)]
 pub struct LabelTerm {
     cache: HashMap<(usize, u16), Regional>,
+    nodes: Vec<usize>,
+    g: Vec<f64>,
 }
 
 /// One searched node's result.
@@ -137,13 +141,12 @@ struct Found {
 
 impl LabelTerm {
     #[allow(clippy::too_many_arguments)]
-    /// The label term (§4.8) at the current positions: the label nodes and their distances
-    /// (`dist`), the gradient's `y` components it sets in `g`, and the label energy.
+    /// The label term (§4.8) at the current positions: the label nodes and their distances (`dist` and
+    /// `marked`, those of the last call or cleared), the gradient's `y` components, and the label energy.
     pub fn compute(
         &mut self,
         reg: &Reg,
         atlas: &Atlas,
-        g: &mut [P3],
         dist: &mut [f64],
         marked: &mut [bool],
         l_label: f64,
@@ -160,12 +163,11 @@ impl LabelTerm {
                 for y in 1..ny.saturating_sub(1) {
                     for z in 0..nz {
                         let i = idx(x, y, z);
+                        if !is_wm_like(reg.label[i]) || !is_hippo(reg.label[idx(x, y - 1, z)]) {
+                            continue;
+                        }
                         let yy = reg.pos[i][1];
-                        if yy == 0.0
-                            || yy == h - 1.0
-                            || !is_wm_like(reg.label[i])
-                            || !is_hippo(reg.label[idx(x, y - 1, z)])
-                        {
+                        if yy == 0.0 || yy == h - 1.0 {
                             continue;
                         }
                         let c = [
@@ -293,13 +295,11 @@ impl LabelTerm {
                 }
             })
             .collect();
-        dist.par_iter_mut()
-            .with_min_len(4096)
-            .for_each(|d| *d = 0.0);
-        marked
-            .par_iter_mut()
-            .with_min_len(4096)
-            .for_each(|m| *m = false);
+        let mut g = std::mem::take(&mut self.g);
+        g.resize(dist.len(), 0.0);
+        for &i in &self.nodes {
+            (dist[i], marked[i], g[i]) = (0.0, false, 0.0);
+        }
         // the label nodes, ascending (every later step visits only them, in the same order as a
         // scan of the whole grid would)
         let mut nodes: Vec<usize> = Vec::new();
@@ -317,18 +317,18 @@ impl LabelTerm {
             if is_wm_like(reg.label[below]) {
                 marked[below] = true;
                 dist[below] = d;
-                g[below][1] += l_label * d.clamp(-1.0, 1.0);
+                g[below] += l_label * d.clamp(-1.0, 1.0);
                 nodes.push(below);
             }
             marked[up] = true;
             dist[up] = d;
-            g[up][1] += l_label * d.clamp(-1.0, 1.0);
+            g[up] += l_label * d.clamp(-1.0, 1.0);
             nodes.push(up);
         }
         nodes.sort_unstable();
         nodes.dedup();
         // step 2: the outliers, then the fill
-        let (trusted, removed_all) = remove_outliers(&nodes, marked, dist, g, [nx, ny, nz]);
+        let (trusted, removed_all) = remove_outliers(&nodes, marked, dist, &mut g, [nx, ny, nz]);
         let (filled, fill_passes) = fill(&nodes, marked, &trusted, dist, [nx, ny, nz]);
         // step 3: the gradient
         let area_ok = |i: usize| {
@@ -337,7 +337,7 @@ impl LabelTerm {
         };
         for &i in &nodes {
             if marked[i] && area_ok(i) {
-                g[i][1] += l_label * dist[i].clamp(-1.0, 1.0);
+                g[i] += l_label * dist[i].clamp(-1.0, 1.0);
             }
         }
         // a diagnostic (LARMORX_CAREG_DUMP_LABEL=<file>, relay 39): the label nodes before the check of the
@@ -349,19 +349,19 @@ impl LabelTerm {
                 .iter()
                 .map(|&i| {
                     let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                    format!("{x} {y} {z} {:e} {:e} {}\n", g[i][1], dist[i], trusted[i])
+                    format!("{x} {y} {z} {:e} {:e} {}\n", g[i], dist[i], trusted[i])
                 })
                 .collect();
             let _ = std::fs::write(&file, text);
         }
-        front_back_check(&nodes, marked, dist, g, [nx, ny, nz]);
+        front_back_check(&nodes, marked, dist, &g, [nx, ny, nz]);
         let mut energy = 0.0;
         for &i in &nodes {
             if !marked[i] {
                 continue;
             }
             if area_ok(i) {
-                g[i][1] = l_label * dist[i];
+                g[i] = l_label * dist[i];
                 energy += (l_label * dist[i]).abs();
             } else {
                 energy += dist[i].abs();
@@ -384,7 +384,22 @@ impl LabelTerm {
             );
         }
         let _ = NO_CLASS;
+        (self.nodes, self.g) = (nodes, g);
         energy
+    }
+
+    /// The label term's part of the gradient at the nodes of `slab`, a run of nodes from `from` on.
+    pub fn add_to(&self, from: usize, slab: &mut [P3]) {
+        let to = from + slab.len();
+        let first = self.nodes.partition_point(|&i| i < from);
+        for &i in self.nodes[first..].iter().take_while(|&&i| i < to) {
+            slab[i - from][1] += self.g[i];
+        }
+    }
+
+    /// The sum of its part's lengths (a diagnostic).
+    pub fn length(&self) -> f64 {
+        self.nodes.iter().map(|&i| self.g[i].abs()).sum()
     }
 }
 
@@ -397,7 +412,7 @@ fn remove_outliers(
     nodes: &[usize],
     marked: &[bool],
     dist: &mut [f64],
-    g: &mut [P3],
+    g: &mut [f64],
     dims: [usize; 3],
 ) -> (Vec<bool>, usize) {
     let [nx, ny, nz] = dims;
@@ -479,7 +494,7 @@ fn remove_outliers(
                 removed += 1;
                 dist[i] = 0.0;
                 trusted[i] = false;
-                g[i][1] *= kept;
+                g[i] *= kept;
                 for q in [y.checked_add(1).filter(|&v| v < ny), y.checked_sub(1)]
                     .into_iter()
                     .flatten()
@@ -488,7 +503,7 @@ fn remove_outliers(
                     if marked[qi] {
                         dist[qi] = 0.0;
                         trusted[qi] = false;
-                        g[qi][1] *= kept;
+                        g[qi] *= kept;
                     }
                 }
             }
@@ -509,7 +524,7 @@ fn front_back_check(
     nodes: &[usize],
     marked: &mut [bool],
     dist: &mut [f64],
-    g: &[P3],
+    g: &[f64],
     dims: [usize; 3],
 ) {
     let [nx, ny, nz] = dims;
@@ -525,14 +540,14 @@ fn front_back_check(
         if !(marked[a] && marked[b]) {
             continue;
         }
-        if opposed(g[i][1], g[a][1], g[b][1]) {
+        if opposed(g[i], g[a], g[b]) {
             dist[i] = 0.0;
             marked[i] = false;
         } else if z > 0 && z + 1 < nz {
             let (a, b) = (idx(x, y, z - 1), idx(x, y, z + 1));
             // (a neighbour that went before is no label node any more, relay 39)
             let label_nodes = marked[a] && marked[b] || crate::descent::experiment("KEEPSUMS");
-            if label_nodes && opposed(g[i][1], g[a][1], g[b][1]) {
+            if label_nodes && opposed(g[i], g[a], g[b]) {
                 dist[i] = 0.0;
                 marked[i] = false;
             }
@@ -620,11 +635,10 @@ mod tests {
     /// label node any more), and so do the line's ends.
     #[test]
     fn front_back_check_order() {
-        let along_y = |v: &[f64]| v.iter().map(|&y| [9.0, y, -9.0]).collect::<Vec<_>>();
         let run = |v: &[f64], marked: &mut Vec<bool>, dims: [usize; 3]| {
             let nodes: Vec<usize> = (0..v.len()).filter(|&i| marked[i]).collect();
             let mut dist: Vec<f64> = marked.iter().map(|&m| f64::from(u8::from(m))).collect();
-            super::front_back_check(&nodes, marked, &mut dist, &along_y(v), dims);
+            super::front_back_check(&nodes, marked, &mut dist, v, dims);
             for (d, m) in dist.iter().zip(marked.iter()) {
                 assert!(*m || *d == 0.0);
             }
@@ -666,7 +680,7 @@ mod tests {
         let nodes: Vec<usize> = (0..30).filter(|i| (1..4).contains(&(i / 6))).collect();
         let marked: Vec<bool> = (0..30).map(|i| nodes.contains(&i)).collect();
         let mut dist: Vec<f64> = marked.iter().map(|&m| f64::from(u8::from(m))).collect();
-        let mut g = vec![[0.0, 1.0, 0.0]; 30];
+        let mut g = vec![1.0; 30];
         for y in 1..4 {
             dist[y * 6 + 2] = -6.0; // a column far off, of the other sign
         }
@@ -676,7 +690,7 @@ mod tests {
             let far = i % 6 == 2;
             assert_eq!(trusted[i], !far, "{i}");
             assert_eq!(dist[i], if far { 0.0 } else { 1.0 }, "{i}");
-            assert_eq!(g[i][1], if far { 0.0 } else { 1.0 }, "{i}");
+            assert_eq!(g[i], if far { 0.0 } else { 1.0 }, "{i}");
         }
     }
 

@@ -143,6 +143,7 @@ pub struct Reg<'a> {
     /// Per-task buffers kept between calls: the energy's rows, the rings of the slabs' positions, the
     /// barrier's direction's rows.
     slab_pool: Pool<SlabBufs>,
+    p3_pool: Pool<Vec<P3>>,
     ring_pool: Pool<Ring<Plane>>,
     fields_pool: Pool<Ring<Fields>>,
     direction_pool: Pool<DirectionBufs>,
@@ -302,6 +303,7 @@ impl<'a> Reg<'a> {
             buf_scratch: Vec::new(),
             search_from: 7,
             slab_pool: Pool::default(),
+            p3_pool: Pool::default(),
             ring_pool: Pool::default(),
             fields_pool: Pool::default(),
             direction_pool: Pool::default(),
@@ -701,17 +703,10 @@ impl<'a> Reg<'a> {
         let k = w.exp_k;
         let mut g = std::mem::take(&mut self.gpool);
         g.resize(self.pos.len(), [0.0; 3]);
-        g.par_iter_mut()
-            .with_min_len(4096)
-            .for_each(|v| *v = [0.0; 3]);
         // the label term first (§4.7 step 1, §4.8); with its weight 0 the marks, distances and
         // energy stay as the last weighted gradient left them (§4.7's fold descent)
         let labelled = w.l_label != 0.0;
-        let mut marked = if labelled {
-            vec![false; self.pos.len()]
-        } else {
-            std::mem::take(&mut self.label_node)
-        };
+        let mut marked = std::mem::take(&mut self.label_node);
         let mut dist = std::mem::take(&mut self.dist);
         if labelled {
             self.label_energy = 0.0;
@@ -723,7 +718,6 @@ impl<'a> Reg<'a> {
             self.label_energy = lt.compute(
                 self,
                 &atlas,
-                &mut g,
                 &mut dist,
                 &mut marked,
                 w.l_label,
@@ -739,7 +733,11 @@ impl<'a> Reg<'a> {
         if crate::diag::on("LARMORX_CAREG_TRACE") {
             // a diagnostic: the label nodes, their energy and the label part of the gradient
             let nodes = marked.iter().filter(|&&v| v).count();
-            let gl: f64 = g.iter().map(|v| dot(*v, *v).sqrt()).sum();
+            let gl = if labelled {
+                self.label_term.length()
+            } else {
+                0.0
+            };
             // the marked hippocampus nodes per side: count, mean distance, mean |distance|
             let side = |lab: u16| {
                 let (mut n, mut s, mut a) = (0usize, 0.0f64, 0.0f64);
@@ -769,6 +767,8 @@ impl<'a> Reg<'a> {
         let jac_scale = crate::diag::text("LARMORX_CAREG_JACSCALE")
             .and_then(|v| v.parse::<f64>().ok())
             .unwrap_or(1.0);
+        let smoothed = averages > 0;
+        let [mut c0, mut c1, mut c2, mut t] = std::mem::take(&mut self.spool);
         let this = &*self;
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
@@ -778,16 +778,22 @@ impl<'a> Reg<'a> {
             let r = x * plane..(x + 1) * plane;
             f.displacements(&this.pos[r.clone()], &this.orig[r]);
         };
-        g.par_chunks_mut(plane * chunk)
-            .enumerate()
-            .for_each(|(c, part)| {
-                let x0 = c * chunk;
-                let mut b = this.slab_pool.take(SlabBufs::default);
-                let mut ring = this.ring_pool.take(Ring::default);
-                let mut fields = this.fields_pool.take(Ring::default);
-                let mut direction = this.direction_pool.take(DirectionBufs::default);
-                for (d, slab) in part.chunks_mut(plane).enumerate() {
-                    let x = x0 + d;
+        // slabs `x0 ..` of a task, each made in `slab(d)`'s memory and handed to `done(d)` (`d` from 0)
+        let task = |x0: usize,
+                    slabs: usize,
+                    out: &mut dyn FnMut(usize, &mut dyn FnMut(&mut [P3]))| {
+            let mut b = this.slab_pool.take(SlabBufs::default);
+            let mut ring = this.ring_pool.take(Ring::default);
+            let mut fields = this.fields_pool.take(Ring::default);
+            let mut direction = this.direction_pool.take(DirectionBufs::default);
+            for d in 0..slabs {
+                let x = x0 + d;
+                out(d, &mut |slab: &mut [P3]| {
+                    slab.fill([0.0; 3]);
+                    // the label term's part first (§4.7 step 1)
+                    if labelled {
+                        this.label_term.add_to(x * plane, slab);
+                    }
                     // the likelihood's part (§4.7 step 2), where it has one
                     if w.l_ll != 0.0 {
                         let pos = &this.pos[x * plane..(x + 1) * plane];
@@ -809,37 +815,58 @@ impl<'a> Reg<'a> {
                         let j = barrier.then(|| (direction.row(y, nz), w.l_jacobian * jac_scale));
                         crate::lanes::finish(row, s, j, w.max_grad);
                     }
-                }
-                this.slab_pool.put(b);
-                this.ring_pool.put(ring);
-                this.fields_pool.put(fields);
-                this.direction_pool.put(direction);
-            });
+                });
+            }
+            this.slab_pool.put(b);
+            this.ring_pool.put(ring);
+            this.fields_pool.put(fields);
+            this.direction_pool.put(direction);
+        };
+        if smoothed {
+            // each slab goes to single precision, by component, while it is in the cache (FREE)
+            for c in [&mut c0, &mut c1, &mut c2] {
+                c.resize(g.len(), 0.0);
+            }
+            let size = plane * chunk;
+            c0.par_chunks_mut(size)
+                .zip(c1.par_chunks_mut(size))
+                .zip(c2.par_chunks_mut(size))
+                .enumerate()
+                .for_each(|(c, ((p0, p1), p2))| {
+                    let mut slab = this.p3_pool.take(Vec::new);
+                    slab.resize(plane, [0.0; 3]);
+                    task(c * chunk, p0.len() / plane, &mut |d, make| {
+                        make(&mut slab);
+                        let r = d * plane..(d + 1) * plane;
+                        let out = p0[r.clone()]
+                            .iter_mut()
+                            .zip(&mut p1[r.clone()])
+                            .zip(&mut p2[r]);
+                        for (((a, b), c), v) in out.zip(&slab) {
+                            (*a, *b, *c) = (v[0] as f32, v[1] as f32, v[2] as f32);
+                        }
+                    });
+                    this.p3_pool.put(slab);
+                });
+        } else {
+            g.par_chunks_mut(plane * chunk)
+                .enumerate()
+                .for_each(|(c, part)| {
+                    task(c * chunk, part.len() / plane, &mut |d, make| {
+                        make(&mut part[d * plane..(d + 1) * plane]);
+                    });
+                });
+        }
         self.counters.term_secs[0] += t0.elapsed().as_secs_f64();
         crate::prof::add(2, pt);
         let pt = crate::prof::start();
         // step 6: the smoothing, sigma = sqrt(2 a / pi) nodes
-        if averages > 0 {
+        if smoothed {
             let sigma = (2.0 * averages as f64 / std::f64::consts::PI).sqrt();
             let kern = gaussian_kernel(sigma);
             let gd = [nz, ny, nx];
-            // the three components to f32 in one pass, each smoothed along the slowest axis, then
-            // the middle one, then the fastest, and back in one pass (FREE: the same values as one
-            // component at a time)
-            let [mut c0, mut c1, mut c2, mut t] = std::mem::take(&mut self.spool);
-            for c in [&mut c0, &mut c1, &mut c2] {
-                c.resize(g.len(), 0.0);
-            }
-            c0.par_iter_mut()
-                .zip(c1.par_iter_mut())
-                .zip(c2.par_iter_mut())
-                .zip(g.par_iter())
-                .with_min_len(4096)
-                .for_each(|(((a, b), c), v)| {
-                    *a = v[0] as f32;
-                    *b = v[1] as f32;
-                    *c = v[2] as f32;
-                });
+            // each component smoothed along the slowest axis, then the middle one, then the fastest, and all
+            // back in one pass (FREE: the same values as one component at a time)
             for c in [&mut c0, &mut c1, &mut c2] {
                 convolve_slowest_swapped(c, gd, &kern, &mut t);
                 convolve_slowest_swapped(&t, [gd[0], gd[2], gd[1]], &kern, c);
@@ -855,8 +882,8 @@ impl<'a> Reg<'a> {
                         *v = [a as f64, b as f64, c as f64];
                     }
                 });
-            self.spool = [c0, c1, c2, t];
         }
+        self.spool = [c0, c1, c2, t];
         // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x; the
         // first two within each slab)
         g.par_chunks_mut(plane).for_each(|slab| {

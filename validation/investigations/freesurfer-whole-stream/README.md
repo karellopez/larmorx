@@ -20,7 +20,7 @@ FreeSurfer's own recorded run of the same head
 | `whole_stream.py compare` | the steps of the run against the recording's: the files each step wrote, whose programs ran, the seconds. It may run while the head does (`--watch 30` prints each step as it ends) |
 | `whole_stream.py finished` | a finished subject against the recording's, file by file, however it was made (larmorx's own `recon-all`: `run --recon-all "<larmorx-freesurfer> freesurfer recon-all"` starts it in the same place) |
 | `whole_stream.py messages` | what every program printed, against the recording's `recon-all.out` |
-| `nudge.py` | the head's T1w with 1 % of its voxels one unit up or down: a whole run of it, compared with the unchanged one's, is FreeSurfer's own spread (the programs with `reproduce` stand for FreeSurfer's: they give its files) |
+| `nudge.py` | the head's T1w with 1 % of its voxels one intensity unit up or down: a whole run of it, compared with the unchanged one's, is FreeSurfer's own spread (the programs with `reproduce` stand for FreeSurfer's: they give its files) |
 | `distance.py` | two finished subjects of one head: the volumes of `aseg.stats`, the parcels' thickness and area, the surfaces' distance in mm, the labels' overlap |
 
 ## Running one head
@@ -78,49 +78,58 @@ A second run of ds000005 with larmorx's `mris_place_surface` in all six placemen
 
 ### `fix`: what a user gets
 
-| | larmorx's default against FreeSurfer (ds000005) |
-|---|---|
-| Structures of 200 mm3 and more, volume: median, largest | 0.919, 16 % (Left-choroid-plexus) |
-| BrainSegVol | -0.272 % |
-| CortexVol | -0.219 % |
-| CerebralWhiteMatterVol | -0.118 % |
-| SubCortGrayVol | -0.656 % |
-| lhSurfaceHoles | -37.5 % |
-| rhSurfaceHoles | -7.14 % |
-| SurfaceHoles | -18.2 % |
-| eTIV | -0.00359 % |
-| lh mean thickness | -3.62 um |
-| lh white surface's area | +0.426 % |
-| rh mean thickness | -19.2 um |
-| rh white surface's area | +0.0177 % |
-| aparc: parcels' thickness: median, largest | 0.02, 0.143 mm (lh frontalpole) |
-| aparc: parcels' area: median, largest | 1.35, 10.8 % (rh entorhinal) |
-| aparc: parcels' volume: median, largest | 1.68, 16.5 % (rh entorhinal) |
-| aparc.a2009s: parcels' thickness: median, largest | 0.023, 0.339 mm (rh G_subcallosal) |
-| aparc.a2009s: parcels' area: median, largest | 3.04, 30.4 % (lh G_subcallosal) |
-| aparc.a2009s: parcels' volume: median, largest | 3.57, 32.6 % (lh G_subcallosal) |
-| aparc.DKTatlas: parcels' thickness: median, largest | 0.0195, 0.103 mm (rh posteriorcingulate) |
-| aparc.DKTatlas: parcels' area: median, largest | 0.916, 17 % (rh entorhinal) |
-| aparc.DKTatlas: parcels' volume: median, largest | 1.2, 19.2 % (rh entorhinal) |
-| lh.orig: mean, 95 %, largest distance | 0.0768, 0.263, 4.9 mm |
-| rh.orig: mean, 95 %, largest distance | 0.0856, 0.293, 3.17 mm |
-| lh.white: mean, 95 %, largest distance | 0.077, 0.23, 4.69 mm |
-| rh.white: mean, 95 %, largest distance | 0.0796, 0.233, 3.85 mm |
-| lh.pial: mean, 95 %, largest distance | 0.0931, 0.294, 4.44 mm |
-| rh.pial: mean, 95 %, largest distance | 0.105, 0.328, 3.84 mm |
-| aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9729, 0.9608, 0.000 (label 72) |
-| ribbon.mgz: overlap (Dice) of all labels, median, lowest | 0.9781, 0.9774, 0.964 (label 42) |
-| wm.mgz: overlap (Dice) of all labels, median, lowest | 0.9911, 0.9911, 0.991 (label 1) |
-| aparc+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9642, 0.9432, 0.000 (label 72) |
-| aparc.a2009s+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9508, 0.9070, 0.000 (label 72) |
-| wmparc.mgz: overlap (Dice) of all labels, median, lowest | 0.9522, 0.9453, 0.000 (label 72) |
+How far the finished subject is from FreeSurfer's. The middle column is FreeSurfer's own spread on ds000005: its programs (larmorx's
+with `reproduce`, which give its files) on the same head with 54,401 of its 5,898,240 voxels, 1 % of those that are not 0, one unit up or down.
 
-- The two streams part at step 5, the bias correction for the Talairach registration: 103 of 16,777,216 voxels differ by 1. By the
-  program's notice its default there rounds `exp` correctly where FreeSurfer uses the C library's. Every later step starts from other
-  files, so this table is the whole stream's distance, not one correction's ([the steps](results/ds000005-fix.md)). The other
-  corrections the notices name on this head: FS-37 (`fs_lbfgs` keeps its best point), FS-1461 (`mri_ca_normalize`'s control points) and
-  more functions rounded correctly; how much each one moves alone is in its own program's findings.
-- **Whether that is much is not known yet.** The measure to hold it against is FreeSurfer's own spread: the same head with 1 % of
-  its T1w's voxels one unit up or down (`nudge.py`), run with `reproduce`. A first attempt was void: the image had come out
-  unchanged, a mistake of `nudge.py` since corrected (it now compares the file it wrote with the image given). The runs
-  are being made again.
+| | ds000005: larmorx's default | ds000005: FreeSurfer on the nudged T1w | ds000228: larmorx's default |
+|---|---|---|---|
+| Structures of 200 mm3 and more, volume: median, largest | 0.919, 16 % (Left-choroid-plexus) | 1.61, 12.9 % (Right-choroid-plexus) | 0.946, 18.4 % (Left-Inf-Lat-Vent) |
+| BrainSegVol | -0.272 % | -0.665 % | +0.27 % |
+| CortexVol | -0.219 % | -1.1 % | +0.0723 % |
+| CerebralWhiteMatterVol | -0.118 % | -0.879 % | +0.613 % |
+| SubCortGrayVol | -0.656 % | -0.196 % | +0.881 % |
+| lhSurfaceHoles | -37.5 % | +0 | +10 % |
+| rhSurfaceHoles | -7.14 % | +7.14 % | +28 % |
+| SurfaceHoles | -18.2 % | +4.55 % | +20 % |
+| eTIV | -0.00359 % | -0.00689 % | -0.00121 % |
+| lh mean thickness | -3.62 um | -18.6 um | +18.7 um |
+| lh white surface's area | +0.426 % | -0.159 % | +0.556 % |
+| rh mean thickness | -19.2 um | -32.9 um | -24.4 um |
+| rh white surface's area | +0.0177 % | -0.773 % | +1.01 % |
+| aparc: parcels' thickness: median, largest | 0.02, 0.143 mm (lh frontalpole) | 0.0295, 0.151 mm (lh frontalpole) | 0.029, 0.191 mm (lh temporalpole) |
+| aparc: parcels' area: median, largest | 1.35, 10.8 % (rh entorhinal) | 1.5, 11.4 % (lh rostralanteriorcingulate) | 1.8, 8.99 % (rh parahippocampal) |
+| aparc: parcels' volume: median, largest | 1.68, 16.5 % (rh entorhinal) | 2.38, 10.2 % (rh entorhinal) | 1.69, 19.5 % (rh entorhinal) |
+| aparc.a2009s: parcels' thickness: median, largest | 0.023, 0.339 mm (rh G_subcallosal) | 0.034, 0.347 mm (rh G_insular_short) | 0.0335, 0.346 mm (rh G_pariet_inf-Angular) |
+| aparc.a2009s: parcels' area: median, largest | 3.04, 30.4 % (lh G_subcallosal) | 2.78, 25.8 % (lh S_occipital_ant) | 3.07, 35.3 % (rh S_interm_prim-Jensen) |
+| aparc.a2009s: parcels' volume: median, largest | 3.57, 32.6 % (lh G_subcallosal) | 3.06, 24.4 % (lh S_occipital_ant) | 3.8, 50.2 % (lh S_orbital_lateral) |
+| aparc.DKTatlas: parcels' thickness: median, largest | 0.0195, 0.103 mm (rh posteriorcingulate) | 0.0335, 0.104 mm (rh transversetemporal) | 0.0225, 0.145 mm (rh inferiorparietal) |
+| aparc.DKTatlas: parcels' area: median, largest | 0.916, 17 % (rh entorhinal) | 1.21, 9.8 % (rh entorhinal) | 1.65, 11.9 % (rh parsorbitalis) |
+| aparc.DKTatlas: parcels' volume: median, largest | 1.2, 19.2 % (rh entorhinal) | 1.53, 6.55 % (rh entorhinal) | 1.74, 18.5 % (rh entorhinal) |
+| lh.orig: mean, 95 %, largest distance | 0.0768, 0.263, 4.9 mm | 0.0902, 0.304, 4.82 mm | 0.0819, 0.302, 3.32 mm |
+| rh.orig: mean, 95 %, largest distance | 0.0856, 0.293, 3.17 mm | 0.0966, 0.324, 4.88 mm | 0.117, 0.44, 4.88 mm |
+| lh.white: mean, 95 %, largest distance | 0.077, 0.23, 4.69 mm | 0.0902, 0.268, 4.22 mm | 0.0663, 0.225, 2.64 mm |
+| rh.white: mean, 95 %, largest distance | 0.0796, 0.233, 3.85 mm | 0.0982, 0.289, 5.04 mm | 0.0839, 0.284, 3.86 mm |
+| lh.pial: mean, 95 %, largest distance | 0.0931, 0.294, 4.44 mm | 0.114, 0.373, 3.39 mm | 0.106, 0.327, 4.75 mm |
+| rh.pial: mean, 95 %, largest distance | 0.105, 0.328, 3.84 mm | 0.134, 0.428, 6.06 mm | 0.0996, 0.308, 3.56 mm |
+| aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9729, 0.9608, 0.000 (label 72) | 0.9678, 0.9396, 0.000 (label 72) | 0.9753, 0.9676, 0.800 (label 62) |
+| ribbon.mgz: overlap (Dice) of all labels, median, lowest | 0.9781, 0.9774, 0.964 (label 42) | 0.9743, 0.9736, 0.958 (label 42) | 0.9774, 0.9780, 0.971 (label 42) |
+| wm.mgz: overlap (Dice) of all labels, median, lowest | 0.9911, 0.9911, 0.991 (label 1) | 0.9907, 0.9907, 0.991 (label 1) | 0.9868, 0.9868, 0.987 (label 1) |
+| aparc+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9642, 0.9432, 0.000 (label 72) | 0.9591, 0.9326, 0.000 (label 72) | 0.9599, 0.9446, 0.649 (label 2006) |
+| aparc.a2009s+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9508, 0.9070, 0.000 (label 72) | 0.9467, 0.8994, 0.000 (label 72) | 0.9407, 0.9079, 0.703 (label 11175) |
+| wmparc.mgz: overlap (Dice) of all labels, median, lowest | 0.9522, 0.9453, 0.000 (label 72) | 0.9470, 0.9371, 0.000 (label 72) | 0.9488, 0.9436, 0.649 (label 2006) |
+
+- **On ds000005 the default is about as far from FreeSurfer as FreeSurfer is from itself** when the image changes by far less than
+  its noise. The surfaces are nearer (0.08 to 0.11 mm on average against 0.09 to 0.13), so are the labels of all six volumes, and
+  the median structure (0.9 % against 1.6 %). Larger than the nudge's: the left hemisphere's holes before the topology's correction,
+  the subcortical grey matter (-0.66 % against -0.20 %), the left white surface's area, and the largest changes of the small parcels
+  (up to 33 % in volume against 24 %).
+- This is one head and one draw of the spread, so it shows the size of the two, not that they are equal. ds000228 has no such column
+  yet: its nudged run is being made.
+- The two streams part at step 5, the bias correction for the Talairach registration, on both heads: 103 and 100 of 16,777,216
+  voxels of `nu.mgz` differ. By the program's notice its default there rounds `exp` correctly where FreeSurfer uses the C library's. Every
+  later step starts from other files, so the table is the whole stream's distance, not one correction's (the steps:
+  [ds000005](results/ds000005-fix.md), [ds000228](results/ds000228-fix.md)). The other corrections the notices name: FS-37 (`fs_lbfgs`
+  keeps its best point), FS-1461 (`mri_ca_normalize`'s control points) and more functions rounded correctly; how much each one moves
+  alone is in its own program's findings.
+- Two earlier nudged runs were void, by mistakes of `nudge.py`: the first image had come out unchanged, the second had lost the scale its
+  numbers are stored with. It now reads its file again and compares the values a program gets with the given image's.

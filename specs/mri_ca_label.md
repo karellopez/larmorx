@@ -419,7 +419,64 @@ FreeSurfer's program as a black box through the oracle-output cache on the six r
 - **The steps** (`job --variant steps`): the program's own volumes after each step (§6.3) and its renormalised atlas, to find where a candidate parts.
 - **The command line**: every option on a small synthetic atlas and image against the official program (status, both streams, files).
 
-@@BAND@@
+### 7.2 FreeSurfer's spread, measured
+
+FreeSurfer 8.2.0, relay 44, 2026-12-23 (`calabel.py job` and `band --write`; log `<workspace>/oracles/logs/fs-ca-label-band-2026-12-23.log`). **(observed)**. *Voxels that agree*:
+of those labelled in either volume; *mean Dice* and *volume change* (without its sign, per cent of the volume): over the structures of 100 voxels or more in
+FreeSurfer's recorded labels (35 or 36 a head). Each line averages the runs against the recorded one and against each other.
+
+<!-- table: calabel.py tables -->
+| head | changed input | runs, pairs | voxels that agree | mean Dice | least Dice | volume change, % |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 | one unit of noise in the image | 1, 1 | 0.9913 | 0.9818 | 0.900 | 1.47 |
+| ds000005-sub-01 | FreeSurfer's morph for that noise | 6, 21 | 0.9648 | 0.9463 | 0.674 | 2.41 |
+| ds000228-sub-pixar008 | FreeSurfer's morph for that noise | 6, 21 | 0.9663 | 0.9587 | 0.762 | 1.74 |
+| ds002422-sub-02 | FreeSurfer's morph for that noise | 6, 21 | 0.9436 | 0.9305 | 0.729 | 2.76 |
+| ds004173-sub-603309 | FreeSurfer's morph for that noise | 6, 21 | 0.9357 | 0.9405 | 0.794 | 2.43 |
+| ds005003-sub-RS001 | FreeSurfer's morph for that noise | 6, 21 | 0.9515 | 0.9382 | 0.571 | 2.67 |
+| ds005454-sub-16 | none: other orders of the visits | 3, 6 | 0.9900 | 0.9854 | 0.874 | 0.81 |
+| ds005454-sub-16 | FreeSurfer's morph for that noise | 6, 21 | 0.9536 | 0.9454 | 0.739 | 2.53 |
+<!-- end of table -->
+
+What it shows:
+
+- **The same input, other orders of the visits** (§4.6's rounds and §4.10's later passes): one labelled voxel in a hundred changes, the mean Dice is 0.985.
+  FreeSurfer draws its orders from a fixed seed that no option changes, so these runs come from the model of §7.4, which gives FreeSurfer's labels voxel for
+  voxel with FreeSurfer's own orders. Which order is drawn is arbitrary: this is the program's own variability on one input.
+- **One unit of noise in the image, the same morph**: as much (0.991 and 0.982), not more.
+- **The morph that noise gives** (`mri_ca_register`'s spread, `specs/freesurfer-mri-ca-register.md` §6.4): four times as much. That is the registration's
+  variability, not this program's, and no yardstick for it: a labelling with a wrong rule can hide in it (§4.5's unknown label's means, treated as the others',
+  change 3 % of the labelled voxels before §4.10).
+
+### 7.3 The judging rule: PROPOSED (2026-12-23; the orchestrator decides it before any candidate exists)
+
+**A candidate that gives FreeSurfer's labels voxel for voxel passes**, on every run below; nothing else is asked of it but item 1.
+
+**Otherwise** it runs 18 times, at one thread count that the report names: on each of the six heads the recorded input, the image with one unit of noise (`n1`) and the
+morph with a last bit changed (`b1`). Each run is measured against **FreeSurfer's run on the same input**. The trial is judged once, as a whole; every figure is shown
+(`calabel.py trial`). It passes when all of these hold:
+
+1. **Each run** ends with status 0; the output's header and geometry are FreeSurfer's; it prints §6.1's forms; the label intensities' file holds the same labels.
+2. **Agreement, averaged** over the heads' means of three runs: the voxels that agree, the mean Dice and the volume change are no further from agreement
+   than **FreeSurfer's own average with other orders plus a one-sided 99 % margin**, `2.3263 x sqrt(Σ sd² (1/c + 1/3)) / 6`; `sd` is a head's standard deviation over the six pairs of its
+   four runs (the recorded one and three other orders), and `c` what the six pairs count for: the largest of 6, 4, 3, 2, 1.5, 1 and 0.5 that keeps a program exactly as good as FreeSurfer
+   within each limit in at least 98 % of simulated trials (`calabel.py chance`; the same way of sizing as `specs/freesurfer-mris-sphere.md` §6.3).
+3. **No structure off**, for each structure of 100 voxels or more, averaged the same way over the heads that have it: `1 - Dice` at most FreeSurfer's own average with other orders plus
+   `K_D` of its deviations, and the **signed** volume change within `K_V` deviations of 0 (`sqrt(Σ sd²) / heads`, `sd` over a head's pairs for the Dice, over its three signed changes for the volume). `K_V` = 4.0 and `K_D` are the smallest quarters
+   that keep every structure of a program exactly as good as FreeSurfer within in at least 98 % of simulated trials. A bias that the averages hide (a structure always a little larger) fails here.
+
+**Why other orders are the yardstick** and not noise in the morph: this is what a clean room with its own orders cannot avoid, it is the smallest honest measure of the program's own variability, and a bit-equal
+answer is possible (§7.4), so nothing wider is needed. **The form is set, the numbers are not**: they need the other orders of five more heads (runs under way on 2026-12-23); `calabel.py limits` and `chance`
+print them once `band.json` holds `o1` to `o3` for the six heads. On ds005454-sub-16 alone: 0.9900, 0.9854 and 0.81 %.
+
+### 7.4 The check of this text
+
+A model of §4.2 to §4.11 written from this text (`validation/investigations/freesurfer-mri-ca-label-spec-check/`, **closed** to the clean room: by this text's own writer), in double precision, plain loops, the
+renormalised atlas taken from FreeSurfer (`-write_renorm`; the renormalisation is `specs/freesurfer-mri-ca-register.md` §4.9's), on ds005454-sub-16 **(observed)**: compared with FreeSurfer's volume after
+every step (`-w 1 step`), the text as it stood before relay 44 gave 11,447 other labels after the first labelling and 27,653 after §4.7; as it stands now **0 after every step**: the first labelling (806,536 labelled voxels), §4.7, §4.8 and §4.9, each of
+the three passes of §4.10, the four windows of §4.6 and the last labels (819,285), the counts printed equal too.
+
+What it does not cover: the options of §5, `-align` with a linear transform, atlases of several inputs, images of other sizes.
 
 ## 8. The speed plan
 

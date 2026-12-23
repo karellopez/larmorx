@@ -319,11 +319,14 @@ def candidate(args: argparse.Namespace) -> int:
 #: The averaged measures, whether less or more is better.
 POOLED = (("agree", "more"), ("dice_mean", "more"), ("volume_abs", "less"))
 #: The inputs of a trial, a run on each per head.
-TRIAL = ("recorded", "n1", "n2")
+TRIAL = ("recorded", "n1", "b1")
 #: FreeSurfer's own runs that the limits are taken from: the same input, other orders of the visits.
 OWN = ("o1", "o2", "o3")
-#: One-sided margins of the averages, 99 %, and of a single structure's (as many as there are structures at once).
+#: One-sided margin of an average, 99 %.
 Z = 2.3263
+#: A single structure's margins, in its own deviations: the smallest multiples of a quarter with which a program exactly as
+#: good as FreeSurfer keeps every structure at once within them in at least 98 % of simulated trials (``chance``).
+K = {"volume": 4.0, "dice": 4.0}
 #: What FreeSurfer's six pairs of its four runs a head count for in a margin (``chance``: at least 98 % per measure).
 COUNT = 0.5
 
@@ -347,7 +350,43 @@ def limits_of() -> dict[str, dict]:
     return out
 
 
+def structure_limits() -> dict[int, dict]:
+    """Per structure, over the heads where it is judged: FreeSurfer's own average ``1 - Dice`` over its pairs, and the largest
+    ``1 - Dice`` and signed volume change (per cent, either way) a candidate's average may have."""
+    data = json.loads(BAND_FILE.read_text())
+    out: dict[int, dict] = {}
+    for k in sorted({x for h in HEADS for x in data[h]["judged"]}):
+        dice, change = [], []
+        for h in HEADS:
+            if k not in data[h]["judged"]:
+                continue
+            i = data[h]["judged"].index(k)
+            dice.append([1 - r["dice"][i] for r in own_pairs(h)])
+            change.append([data[h]["runs"][o]["volume"][i] for o in OWN])
+        spread_d, spread_v = (
+            math.sqrt(sum(statistics.variance(x) for x in v)) / len(v) for v in (dice, change)
+        )
+        mean = statistics.mean(statistics.mean(x) for x in dice)
+        out[k] = {"heads": len(dice), "dice": mean, "dice_limit": mean + K["dice"] * spread_d, "volume_limit": K["volume"] * spread_v}  # fmt: skip
+    return out
+
+
+def structures(rows: list[tuple[str, str, dict]]) -> dict[int, tuple[float, float]]:
+    """A candidate's average ``1 - Dice`` and signed volume change per structure, over its heads and runs."""
+    data = json.loads(BAND_FILE.read_text())
+    got: dict[int, dict[str, list[tuple[float, float]]]] = {}
+    for head, _, r in rows:
+        for k, d, v in zip(data[head]["judged"], r["dice"], r["volume"], strict=True):
+            got.setdefault(k, {}).setdefault(head, []).append((1 - d, v))
+    return {k: tuple(statistics.mean(statistics.mean(x[i] for x in v) for v in per.values()) for i in (0, 1))
+            for k, per in got.items()}  # type: ignore[misc]  # fmt: skip
+
+
 def limits(_args: argparse.Namespace) -> int:
+    for k, q in structure_limits().items():
+        print(
+            f"structure {k}: {q['heads']} heads, Dice {1 - q['dice']:.4f}, at least {1 - q['dice_limit']:.4f}; volume within {q['volume_limit']:.2f} %"
+        )
     for name, q in limits_of().items():
         print(
             f"{name}: FreeSurfer with other orders {q['mean']:.5f} ({q['least']:.5f} to {q['largest']:.5f}), margin {q['margin']:.5f}, limit {q['limit']:.5f}"
@@ -399,6 +438,51 @@ def covered(rng: np.random.Generator, draws: int) -> None:
         print(f"{name:11s} within its limit, FreeSurfer's six pairs counted as " + ", ".join(text))
     best = max((c for c in counts if low[c] >= 0.98), default=None)
     print(f"the largest count that keeps every measure at 98 %: {best} (used: {COUNT:g})")
+    # every structure at once: the volume's signed change normal, 1 - Dice as the distances above, its spread fitted likewise
+    data, few = json.loads(BAND_FILE.read_text()), min(draws, 10000)
+    n_struct = max(len(data[h]["judged"]) for h in HEADS)
+    x = rng.standard_normal((few, n_struct, n, m))
+    own = x[..., 1:] - x[..., :1]
+    mine = (
+        (
+            rng.standard_normal((few, n_struct, n, runs))
+            - rng.standard_normal((few, n_struct, n, runs))
+        )
+        .mean(-1)
+        .mean(-1)
+    )
+    ratio = np.abs(mine) / (np.sqrt(own.var(-1, ddof=1).sum(-1)) / n)
+    steps = np.arange(1, 13, 0.25)
+    need = next(float(c) for c in steps if (ratio.max(-1) <= c).mean() >= 0.98)
+    print(
+        f"every volume within its margin in 98 % of trials: {need:g} deviations (used: {K['volume']:g})"
+    )
+    v = [
+        [1 - r["dice"][i] for r in own_pairs(h)]
+        for h in HEADS
+        for i in range(len(data[h]["judged"]))
+    ]
+    v = np.array([y for y in v if min(y) > 0])
+    scatter = math.sqrt((v.var(axis=1, ddof=1) / v.mean(axis=1) ** 2).mean())
+    lo, hi = 0.0, 3.0
+    for _ in range(30):
+        sigma = (lo + hi) / 2
+        q = pairs(sigma, 3000)
+        less = math.sqrt((q.var(-1, ddof=1) / q.mean(-1) ** 2).mean()) < scatter
+        lo, hi = (sigma, hi) if less else (lo, sigma)
+    top = []
+    for _ in range(n_struct):
+        q = pairs(sigma, few)
+        a, b = (np.exp(sigma * rng.standard_normal((few, n, runs))) for _ in range(2))
+        top.append(
+            (apart(a, b).mean(-1).mean(-1) - q.mean(-1).mean(-1))
+            / (np.sqrt(q.var(-1, ddof=1).sum(-1)) / n)
+        )
+    worst = np.max(top, axis=0)
+    need = next(float(c) for c in steps if (worst <= c).mean() >= 0.98)
+    print(
+        f"every structure's Dice within its margin in 98 % of trials: {need:g} deviations (used: {K['dice']:g})"
+    )
 
 
 def chance(args: argparse.Namespace) -> int:
@@ -449,6 +533,19 @@ def trial(args: argparse.Namespace) -> int:
         mean = statistics.mean(r[name] for _, _, r in rows)
         good = mean <= q["limit"] if name == "volume_abs" else mean >= q["limit"]
         ok &= verdict(whole, f"{name}, average", good, f"{mean:.5f}, limit {q['limit']:.5f} (FreeSurfer's own {q['mean']:.5f})")  # fmt: skip
+    mine, off = structures(rows), []
+    for k, q in structure_limits().items():
+        d, v = mine.get(k, (0.0, 0.0))
+        if d > q["dice_limit"] or abs(v) > q["volume_limit"]:
+            off.append(
+                f"{k}: Dice {1 - d:.4f} (at least {1 - q['dice_limit']:.4f}), volume {v:+.2f} % (within {q['volume_limit']:.2f})"
+            )
+    ok &= verdict(
+        whole,
+        "no structure off",
+        not off,
+        "; ".join(off) or "every structure's Dice and volume within its margins",
+    )
     return 0 if ok else 1
 
 

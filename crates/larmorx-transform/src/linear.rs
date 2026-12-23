@@ -539,6 +539,13 @@ impl LinearTransform {
                 "{itk_name}: a transform of dimension {input}→{out}; 3-D transforms are read"
             )));
         }
+        if itk_name.starts_with("AzimuthElevationToCartesianTransform") {
+            // ITK-125: ITK reads twelve affine parameters it never uses.
+            return Err(TransformError::Invalid(format!(
+                "{itk_name}: a file does not hold the geometry of this transform (ITK maps through \
+                 a default one, ITK-125)"
+            )));
+        }
         let kind = LinearKind::from_itk_name(itk_name)
             .ok_or_else(|| TransformError::Unsupported(itk_name.to_owned()))?;
         if parameters.len() != kind.n_parameters() {

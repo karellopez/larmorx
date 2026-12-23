@@ -1135,6 +1135,8 @@ defects! {
         "antsApplyTransforms -d 4 with a tensor image or a time series writes nothing and ends with exit status 0 (it says why only with --verbose 1)";
     ANTS_192 = "ANTS-192", "antsApplyTransforms", true,
         "antsApplyTransforms -d 2 checks --time-index against memory after the image's size (it reads the size of a fourth axis from a three-dimensional image)";
+    ANTS_193 = "ANTS-193", "antsApplyTransforms", true,
+        "antsApplyTransforms without -o does all its work, writes nothing and ends with exit status 0";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
@@ -1147,6 +1149,10 @@ defects! {
         "the inverse ITK makes of a ScaleTransform has the inverse scales but the identity matrix: right for points, wrong for everything that uses its matrix (a collapsed affine, tensors, vectors in a chain)";
     ITK_123 = "ITK-123", "ITK", true,
         "ITK cannot read a Rigid3DTransform file, which it writes: the class is missing from its list of transforms";
+    ITK_124 = "ITK-124", "ITK", true,
+        "an image of several values per voxel (vectors, tensors) read where a scalar image is expected gives, without a word, one gray value of the first three or four of them";
+    ITK_125 = "ITK-125", "ITK", true,
+        "an AzimuthElevationToCartesianTransform read from a file maps through a default spherical grid: its geometry is not among the parameters a file holds";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

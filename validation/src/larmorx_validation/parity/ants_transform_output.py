@@ -77,12 +77,15 @@ CRASHES = {
 class OutputScenario:
     """One antsApplyTransforms call writing a transform output. ``args`` use ``{out}`` for the
     output directory, ``{t:name}`` for a catalog transform, ``{in:path}`` for a catalog file and
-    ``{gen:name}`` for a file the case writes."""
+    ``{gen:name}`` for a file the case writes, ``{image:name}`` for a generated image and
+    ``{class:name}`` for a transform file of one of ITK's classes
+    (:mod:`~larmorx_validation.parity.ants_apply_transforms_kinds`)."""
 
     args: tuple[str, ...]
     outputs: tuple[str, ...]
     tier: str = "smoke"
     expect_error: bool = False
+    dimension: str = "3"
 
 
 def scenarios() -> list[tuple[str, str, str, OutputScenario]]:
@@ -491,6 +494,14 @@ def _expand(arg: str, out: Path, tmp: Path) -> str:
             return str(td.get(T[value]))
         if key == "in":
             return str(td.get(value))
+        if key == "image":
+            from larmorx_validation.parity import ants_inputs
+
+            return str(ants_inputs.path(value))
+        if key == "class":
+            from larmorx_validation.parity import ants_apply_transforms_kinds
+
+            return str(ants_apply_transforms_kinds.write_class(value, tmp))
         if key == "gen-bspline":
             from larmorx_validation.parity import ants_bspline_transforms
 
@@ -510,7 +521,7 @@ def _expand(arg: str, out: Path, tmp: Path) -> str:
 
 
 def _args(s: OutputScenario, out: Path, tmp: Path) -> list[str]:
-    return ["-d", "3", *(_expand(a, out, tmp) for a in s.args)]
+    return ["-d", s.dimension, *(_expand(a, out, tmp) for a in s.args)]
 
 
 def _run_ants(args: list[str], *, correctly_rounded: bool = False) -> tuple[int, str]:

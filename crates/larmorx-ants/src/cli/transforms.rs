@@ -23,7 +23,7 @@ use super::cstd::{
     parser_convert_vector_u32,
 };
 use super::parser::{OptionValue, Parsed};
-use crate::image::{AntsImage, ImageStore, ReadError, read_with};
+use crate::image::{AntsImage, ImageStore, ReadError, convert_pixel, default_alpha, read_with};
 use crate::registration::helper::{Compute, Log};
 
 /// What ends a run early: the exit status (the messages are already printed).
@@ -532,7 +532,12 @@ pub(super) fn read_field_image<R: Compute, const D: usize>(
     {
         return Ok(None);
     }
-    let image = match larmorx_io::nifti::itk::read_itk_image(name, ctx.n_threads) {
+    let image = match larmorx_io::nifti::itk::read_itk_image_notices(
+        name,
+        None,
+        ctx.n_threads,
+        ctx.notices,
+    ) {
         Ok(i) => i,
         Err(_) => return Ok(None),
     };
@@ -631,64 +636,6 @@ pub(super) fn read_field_image<R: Compute, const D: usize>(
     )
     .map_err(|e| format!("'{name}': {}", e.description))?;
     Ok(Some(Image::new(space, data)))
-}
-
-/// `ConvertPixelBuffer` of one voxel's values into one gray value: the luminance of the first
-/// three (RGB; the products and their sum in double), times the fourth where there is one (its
-/// alpha, over a maximum of 1 for output types of more than two bytes); two values multiplied.
-fn gray_value(x: &[f64]) -> f64 {
-    let luminance = |x: &[f64]| (2125.0 * x[0] + 7154.0 * x[1] + 721.0 * x[2]) / 10000.0;
-    match x.len() {
-        1 => x[0],
-        2 => x[0] * x[1],
-        3 => luminance(x),
-        _ => luminance(x) * x[3] / 1.0,
-    }
-}
-
-/// `ConvertPixelBuffer::Convert` of one voxel's `x.len()` values into `d` components (ITK
-/// treats 2 components as complex, 3 as RGB, 4 as RGBA): gray to all colour components (and
-/// both complex parts), gray and alpha multiplied for RGB, the first components otherwise;
-/// `alpha` the default alpha of the file's component type.
-pub(super) fn convert_pixel(x: &[f64], d: usize, alpha: f64) -> Vec<f64> {
-    let c = x.len();
-    match (d, c) {
-        (1, _) => vec![gray_value(x)],
-        (2, 1) => vec![x[0], x[0]],
-        (2, _) => vec![x[0], x[1]],
-        (3, 1) => vec![x[0]; 3],
-        (3, 2) => vec![x[0] * x[1]; 3],
-        (3, _) => vec![x[0], x[1], x[2]],
-        (4, 1) => vec![x[0], x[0], x[0], alpha],
-        (4, 2) => vec![x[0], x[0], x[0], x[1]],
-        (4, 3) => vec![x[0], x[1], x[2], alpha],
-        (4, _) => vec![x[0], x[1], x[2], x[3]],
-        _ => x.to_vec(),
-    }
-}
-
-/// `DefaultAlphaValue<T>()` of a NIfTI file's component type: 1 for floating-point data (and
-/// for scaled data, which ITK reads as float), the type's maximum for integers.
-pub(super) fn default_alpha(name: &str) -> f64 {
-    let Ok(h) = larmorx_io::nifti::read_header(name) else {
-        return 1.0;
-    };
-    let scaled =
-        h.scl_slope.is_finite() && h.scl_slope != 0.0 && (h.scl_slope != 1.0 || h.scl_inter != 0.0);
-    if scaled {
-        return 1.0;
-    }
-    match h.datatype {
-        2 => f64::from(u8::MAX),
-        4 => f64::from(i16::MAX),
-        8 => f64::from(i32::MAX),
-        256 => f64::from(i8::MAX),
-        512 => f64::from(u16::MAX),
-        768 => f64::from(u32::MAX),
-        1024 => i64::MAX as f64,
-        1280 => u64::MAX as f64,
-        _ => 1.0,
-    }
 }
 
 /// A `DisplacementFieldTransform` read from a transform file (`SetFixedParameters`: size,

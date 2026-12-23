@@ -55,9 +55,7 @@ use larmorx_core::{Grid3, IndexFloor, Precision};
 use larmorx_interp::nd::InterpolationNd;
 use larmorx_interp::{Interpolation, Window};
 use larmorx_io::itk_transform::{Parameters, transform_from_parts, write_itk_transform_parts};
-use larmorx_io::nifti::itk::{
-    ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels, upper_to_lower_order,
-};
+use larmorx_io::nifti::itk::{ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels};
 use larmorx_registration::resample::Interpolator;
 use larmorx_registration::transform::{Kind as LinearKind, LinearXfm, Xfm};
 use larmorx_registration::{ItkException, Space};
@@ -66,13 +64,15 @@ use larmorx_transform::{Transform, TransformChain};
 use super::menu::{MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 use super::transforms::{
-    Context, Conv, Exit, convert_pixel, default_alpha, derived_transform, explain_err, explain_out,
-    initial_composite, param, queue_of_chain, refuse, xfm_parts,
+    Context, Conv, Exit, derived_transform, explain_err, explain_out, initial_composite, param,
+    queue_of_chain, refuse, xfm_parts,
 };
 use super::{TransformLoader, itk_threads};
 use crate::apply_transforms_nd::{NdProblem, apply_transforms_nd};
 use crate::image::{
-    AntsImage, FileStore, ImageStore, OutputImage, ReadError, geometry_in, load_with, write_with,
+    AntsImage, FileStore, INTENT_DISPVECT, INTENT_SYMMATRIX, INTENT_VECTOR, ImageStore,
+    OutputImage, ReadError, component_order, components, converted, default_alpha, geometry_in,
+    gray, gray_notice, load_with, planes, write_with,
 };
 use crate::registration::helper::{Compute, Log};
 use crate::reorient;
@@ -577,48 +577,6 @@ impl<R: Compute> Voxels<R> {
     }
 }
 
-/// A read image's components per voxel.
-fn components(image: &ItkImage) -> usize {
-    let n: usize = image.geometry.size.iter().product();
-    image.voxels.len().checked_div(n).unwrap_or(0)
-}
-
-const INTENT_SYMMATRIX: i32 = 1005;
-const INTENT_DISPVECT: i32 = 1006;
-const INTENT_VECTOR: i32 = 1007;
-
-/// The components of `image` in ITK's order: NIfTI stores a symmetric matrix as its lower
-/// triangle row by row, ITK holds the upper one.
-fn component_order(image: &ItkImage) -> Vec<usize> {
-    let n = components(image);
-    if image.intent_code == INTENT_SYMMATRIX
-        && let Some(stored) = upper_to_lower_order(n)
-    {
-        let mut order = vec![0; n];
-        for (c, &itk) in stored.iter().enumerate() {
-            order[itk] = c;
-        }
-        return order;
-    }
-    (0..n).collect()
-}
-
-/// The planes `order` of `voxels` (each of `n` values), one after the other, keeping the first
-/// `keep` values of each.
-fn planes(voxels: &ItkVoxels, n: usize, keep: usize, order: &[usize]) -> ItkVoxels {
-    fn pick<T: Copy>(v: &[T], n: usize, keep: usize, order: &[usize]) -> Vec<T> {
-        let mut out = Vec::with_capacity(keep * order.len());
-        for &c in order {
-            out.extend_from_slice(&v[c * n..c * n + keep]);
-        }
-        out
-    }
-    match voxels {
-        ItkVoxels::F32(v) => ItkVoxels::F32(pick(v, n, keep, order)),
-        ItkVoxels::F64(v) => ItkVoxels::F64(pick(v, n, keep, order)),
-    }
-}
-
 /// The first `n` values.
 fn truncated(voxels: ItkVoxels, n: usize) -> ItkVoxels {
     match voxels {
@@ -778,16 +736,7 @@ fn read_input<R: Compute, const D: usize>(
         }
         Kind::TimeSeries => {
             if per_voxel != 1 {
-                // ITK turns the components of a pixel into one gray value.
-                let found = described(&image);
-                wrong_kind(
-                    log,
-                    ctx.notices,
-                    &name,
-                    kind,
-                    &found,
-                    "makes one gray value of each voxel's components",
-                )?;
+                gray_notice(ctx.notices, &name, per_voxel).map_err(|e| failed(log, e))?;
             } else if image.geometry.ndim > D + 1 {
                 let found = described(&image);
                 wrong_kind(
@@ -943,30 +892,6 @@ fn read_input<R: Compute, const D: usize>(
     }
 }
 
-/// `ConvertPixelBuffer` to one value per voxel of an image of several components.
-fn gray(image: &ItkImage, name: &str) -> ItkVoxels {
-    let n: usize = image.geometry.size.iter().product();
-    let order = component_order(image);
-    let v = planes(&image.voxels, n, n, &order);
-    converted(&v, n, order.len(), 1, default_alpha(name))
-}
-
-/// `ConvertPixelBuffer` from `from` to `to` components per voxel, planar.
-fn converted(v: &ItkVoxels, n: usize, from: usize, to: usize, alpha: f64) -> ItkVoxels {
-    let at = |i: usize| match v {
-        ItkVoxels::F32(v) => f64::from(v[i]),
-        ItkVoxels::F64(v) => v[i],
-    };
-    let mut out = vec![0.0f64; n * to];
-    for i in 0..n {
-        let x: Vec<f64> = (0..from).map(|c| at(c * n + i)).collect();
-        for (c, y) in convert_pixel(&x, to, alpha).into_iter().enumerate() {
-            out[c * n + i] = y;
-        }
-    }
-    ItkVoxels::F64(out)
-}
-
 /// `ReadImage<Image<T, 5>>` and `ConvertFiveDimensionalImageToTimeSeriesImage` (ANTS-188): each
 /// block of the grid's axes over the axes after them. ANTs takes the fifth axis only, writing
 /// every volume of the fourth over the one before, and crashes in 2 and 4 dimensions.
@@ -979,15 +904,7 @@ fn five_dimensional<R: Compute, const D: usize>(
     let kind = Kind::FiveDimensional;
     let per_voxel = components(&image);
     if per_voxel != 1 {
-        let found = described(&image);
-        wrong_kind(
-            log,
-            ctx.notices,
-            name,
-            kind,
-            &found,
-            "makes one gray value of each voxel's components",
-        )?;
+        gray_notice(ctx.notices, name, per_voxel).map_err(|e| unread(log, name, &e))?;
     } else if image.geometry.ndim > 5 {
         let found = described(&image);
         wrong_kind(
@@ -1537,15 +1454,14 @@ enum Output {
     Composite(String),
     /// `-o DisplacementField[file]` or `-o [file,1]`: the chain as a displacement field.
     Field(String),
+    /// No `-o` at all.
+    Nothing,
 }
 
 /// The output `-o` names.
 fn output(p: &Parsed, log: &mut Log<'_>) -> Result<Output, Exit> {
     let Some(v) = p.last("output") else {
-        return Err(refuse(
-            log,
-            "an output (-o) is required (ANTs resamples and writes nothing)",
-        ));
+        return Ok(Output::Nothing);
     };
     let name = v.name.to_lowercase();
     let path = param(v, 0).to_owned();
@@ -1694,6 +1610,21 @@ fn apply<R: Compute, const D: usize>(
     }
     let path = match output(p, log)? {
         Output::Image(path) => path,
+        // ANTs resamples, writes nothing and ends with exit status 0.
+        Output::Nothing => {
+            if job.ctx.notices.reproduce() {
+                job.ctx.notices.add(
+                    &defects::ANTS_193,
+                    "no -o: nothing is written, and the exit status is 0, as in ANTs",
+                );
+                return Ok(0);
+            }
+            job.ctx.notices.add(
+                &defects::ANTS_193,
+                "no -o: an error; ANTs writes nothing and ends with exit status 0",
+            );
+            return Err(refuse(log, "an output (-o) is required"));
+        }
         transform => {
             if has_input && reference.is_none() {
                 return Err(refuse(
@@ -2107,7 +2038,7 @@ fn write_transform_output<R: Compute, const D: usize>(
     reference: Option<&ItkGeometry>,
 ) -> Result<Exit, Exit> {
     let (kind, path) = match output {
-        Output::Image(_) => unreachable!("written by apply"),
+        Output::Image(_) | Output::Nothing => unreachable!("handled by apply"),
         Output::Linear { path, invert } => {
             log.logger(&format!("Output collapsed affine transform: {path}\n"));
             (TransformOutput::Linear { invert }, path)

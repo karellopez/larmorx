@@ -50,7 +50,7 @@ or copied, and no diagnostic variable is set. The recorded subjects are only rea
 
 The classic stream (`-no-v8`) at 4 threads, main at batch 170 (bc44e207c):
 
-| Head | Steps | Files written | The same bytes | The same but for provenance | A log's line of memory contents | The first step that differs |
+| Head | Steps | Files written | The same bytes | The same but for provenance | The environment's dump, and a log with a number from memory (twice) | The first step that differs |
 |---|---|---|---|---|---|---|
 | ds000005 sub-01 (an adult) | 192 of 192 | 352 | 215 | 133 | 3 | none |
 | ds000228 sub-pixar008 (a child of 3.5 years) | 192 of 192 | 352 | 215 | 133 | 3 | none |

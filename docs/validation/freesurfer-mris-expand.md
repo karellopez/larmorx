@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_expand` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `e7cea95d0f12` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-24 (mris_expand, the whole program)).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `6e1586d01645` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-24 (mris_expand, the whole program)).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (`src/mris_expand/`) on larmorx-freesurfer-deform's `thickness`, `spherefaces`, `growth` and `asynch`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_expand ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_expand).
@@ -17,14 +17,14 @@ The open probe `validation/investigations/freesurfer-mris-expand-probe/compare.p
 
 `tests/parity/test_memory_peak.py` (`FREESURFER_CORTEX_CASES`, ds000005 sub-01, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `mris_expand` (reproduce): larmorx 324.5 MiB, FreeSurfer 963.2 MiB.
-- `mris_expand` (fix): larmorx 323.7 MiB, FreeSurfer 963.2 MiB.
-- `mris_expand-distance` (reproduce): larmorx 254.1 MiB, FreeSurfer 290.5 MiB.
-- `mris_expand-distance` (fix): larmorx 254.7 MiB, FreeSurfer 290.5 MiB.
+- `mris_expand` (reproduce): larmorx 323.9 MiB, FreeSurfer 963.2 MiB.
+- `mris_expand` (fix): larmorx 325.5 MiB, FreeSurfer 963.2 MiB.
+- `mris_expand-distance` (reproduce): larmorx 242.5 MiB, FreeSurfer 290.5 MiB.
+- `mris_expand-distance` (fix): larmorx 242.5 MiB, FreeSurfer 290.5 MiB.
 
 ## Speed
 
-Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate, one round, load average 24 to 37 from other work on the machine. FreeSurfer's program has no threads of its own (the library's metric properties run on `OMP_NUM_THREADS`).
+Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate, one round, load average 24 to 37 from other work on the machine, with the build of e7cea95d0f12; the build of this record beside it on the same head, load 24 to 31: about the same time at 1 and at 8 threads. FreeSurfer's program has no threads of its own (the library's metric properties run on `OMP_NUM_THREADS`).
 
 | call | 1 thread | 4 threads | 8 threads |
 |---|---|---|---|

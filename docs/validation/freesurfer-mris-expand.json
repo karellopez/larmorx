@@ -3,7 +3,7 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.5-24 (mris_expand, the whole program)",
- "commit": "e7cea95d0f12",
+ "commit": "6e1586d01645",
  "date": "2026-12-23",
  "platform": "Linux x86_64",
  "recorded_steps": [],
@@ -41,25 +41,25 @@
   {
    "case": "mris_expand",
    "mode": "reproduce",
-   "larmorx_mib": 324.5,
+   "larmorx_mib": 323.9,
    "freesurfer_mib": 963.2
   },
   {
    "case": "mris_expand",
    "mode": "fix",
-   "larmorx_mib": 323.7,
+   "larmorx_mib": 325.5,
    "freesurfer_mib": 963.2
   },
   {
    "case": "mris_expand-distance",
    "mode": "reproduce",
-   "larmorx_mib": 254.1,
+   "larmorx_mib": 242.5,
    "freesurfer_mib": 290.5
   },
   {
    "case": "mris_expand-distance",
    "mode": "fix",
-   "larmorx_mib": 254.7,
+   "larmorx_mib": 242.5,
    "freesurfer_mib": 290.5
   }
  ],
@@ -72,7 +72,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 88.3,
+    "seconds": 91.4,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -81,7 +81,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 56.4,
+    "seconds": 57.9,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -104,7 +104,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 87.9,
+    "seconds": 95.7,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -113,7 +113,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 56.0,
+    "seconds": 60.2,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -127,7 +127,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 83.1,
+    "seconds": 101.3,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -136,7 +136,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 55.1,
+    "seconds": 54.7,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -150,7 +150,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 99.4,
+    "seconds": 108.7,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -159,7 +159,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 63.6,
+    "seconds": 70.7,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -173,7 +173,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 80.6,
+    "seconds": 105.1,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -182,7 +182,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 54.1,
+    "seconds": 73.8,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -196,7 +196,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 109.0,
+    "seconds": 136.4,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -205,7 +205,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 82.5,
+    "seconds": 75.9,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -219,7 +219,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 75.3,
+    "seconds": 65.4,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -228,7 +228,7 @@
     "status": 0,
     "same surface": true,
     "same output": true,
-    "seconds": 53.4,
+    "seconds": 42.4,
     "moved": 0,
     "mean": 0.0,
     "largest": 0.0
@@ -296,5 +296,5 @@
    }
   }
  },
- "speed_load": "a first estimate, one round, load average 24 to 37 from other work on the machine"
+ "speed_load": "a first estimate, one round, load average 24 to 37 from other work on the machine, with the build of e7cea95d0f12; the build of this record beside it on the same head, load 24 to 31: about the same time at 1 and at 8 threads"
 }

@@ -32,6 +32,9 @@ The second one was not in our documents before. Its claim 13 does not depend on 
 - Whether such a method comes close enough to MSM's result is an open question: a trial decides, before anything is promised.
 - **Its method comes from what was public before these patents' first date (16 July 2007)**: aligning spheres by the sulcal depth with a continuous energy and a limit on the distortion was published in 1999 (Fischl, Sereno, Tootell and Dale, Human Brain
   Mapping 8). Each published method it takes is noted with its date and source; newer ones only after a look of their own.
+- **The aim may be a better method, not a likeness of MSM** (the user, 2026-12-23: "what if we just develop a better method on top of that one?"): in its place, never built upon it: whatever still labels displacements as the patents claim stays under them,
+  however improved. Better is measured: how well the folds, and maps the registration never saw (thickness, areas, function), agree between people; the distortion; the same person twice; the time. MSM, run as the user's own installed program, is the comparison.
+  Published early (a preprint), the method stays free for everybody.
 - **larmorprepx does not depend on it**: fMRIPrep itself has `--no-msm` (the alignment of the spheres then comes from FreeSurfer's registration), and only the outputs on the fsLR surface and in CIFTI use MSM's result. Until the clean room exists,
   larmorprepx offers the same switch, and may run an MSM the user has installed under its own licence.
 - A clean room answers a licence (it copies no text), never a patent (which covers the method, however it was found).

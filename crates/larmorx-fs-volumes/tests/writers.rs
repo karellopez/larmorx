@@ -158,6 +158,12 @@ fn a_transform_named_in_a_header() {
     let program = "mri_add_xform_to_header";
     let (status, out, err) = f.run(program, "-v @t.xfm @a.mgh @b.mgh", Fix);
     assert_eq!((status, out.as_str()), (0, "INFO: extension is mgh\n"));
+    // (on Windows the folder's name holds backslashes: the transform's reader says how it takes them)
+    let backslashes = |line: &&str| line.starts_with("larmorx: upstream defect FS-79 ");
+    let lines = err.split_inclusive('\n');
+    let err: String = lines
+        .filter(|line| !(cfg!(windows) && backslashes(line)))
+        .collect();
     assert!(
         err.starts_with("reading from ") && err.ends_with("...done.\n"),
         "{err}"

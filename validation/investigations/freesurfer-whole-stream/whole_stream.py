@@ -54,12 +54,12 @@ SET_BY_RECON_ALL = frozenset(
 #: Where each script of a tree writes a line per call.
 CALLS = "LARMORX_WHOLE_STREAM_CALLS"
 
-WRAPPER = """#!/bin/sh
+WRAPPER = """#!/bin/bash
 [ -n "${{{calls}:-}}" ] && echo "$(date +%s.%N) {owner} {name}" >> "${calls}"
 exec {command} "$@"
 """
 #: A program larmorx has in part: larmorx's when the first argument is one of these.
-WRAPPER_IN_PART = """#!/bin/sh
+WRAPPER_IN_PART = """#!/bin/bash
 case "$1" in
 {options}) owner=larmorx ;;
 *) owner=freesurfer ;;
@@ -72,7 +72,8 @@ exec {official} "$@"
 
 def wrapper(src: Path, build: str | None, defects: str, options: list[str]) -> tuple[str, str]:
     """The script that stands for ``bin/<name>``, and whose program it starts."""
-    name, official = src.name, quoted(str(src))
+    # by its bare name, as recon-all starts it: some programs print the name they were started by
+    name, official = src.name, f"-a {src.name} {quoted(str(src))}"
     if build is None:
         text = WRAPPER.format(calls=CALLS, owner="freesurfer", name=name, command=official)
         return text, "freesurfer"
@@ -388,7 +389,6 @@ def compare_runs(rec: Recording, new: Recording, comparer: Comparer | None = Non
             {
                 "step": s.index,
                 "program": s.program,
-                "hemisphere": next((h for h in ("lh", "rh") if _hemi(s.argv, h)), ""),
                 "ran": sorted({f"{o}:{n}" for o, n in inside}),
                 "exit": [r.exit, s.exit],
                 "seconds": [r.seconds, s.seconds],
@@ -424,26 +424,26 @@ def _defects(new: Recording) -> str:
     return m.group(1) if m else ""
 
 
-def _hemi(argv: tuple[str, ...], h: str) -> bool:
-    return any(a == h or a == f"--{h}" or os.path.basename(a).startswith(f"{h}.") for a in argv[1:])
-
-
 def table(result: dict) -> str:
+    """The steps as a table; steps of one program one after the other, with the same outcome, in one
+    line."""
     lines = [
-        "| Step | Program | Whose programs ran | FreeSurfer (s) | This run (s) | Files | The result |",
+        "| Steps | Program | Whose programs ran | FreeSurfer (s) | This run (s) | Files | The result |",
         "|---|---|---|---|---|---|---|",
     ]
+    groups: list[dict] = []
     for x in result["rows"]:
         if "seconds" not in x:
-            lines.append(f"| {x['step']} | {x['program']} | | | | | {x['verdict']} |")
+            groups.append({"steps": [x["step"]], "program": x["program"], "what": x["verdict"]})
             continue
-        own = sorted({n.split(":", 1)[1] for n in x["ran"] if n.startswith("larmorx:")})
-        fs = sorted({n.split(":", 1)[1] for n in x["ran"] if n.startswith("freesurfer:")})
-        who = "; ".join(
-            f"{w}: {', '.join(names)}"
-            for w, names in (("larmorx", own), ("FreeSurfer", fs))
-            if names
+        if x["program"] == "final":
+            continue
+        own, fs = (
+            sorted({n.split(":", 1)[1] for n in x["ran"] if n.startswith(f"{o}:")})
+            for o in ("larmorx", "freesurfer")
         )
+        parts = (("larmorx", own), ("FreeSurfer", fs))
+        who = "; ".join(f"{w}: {', '.join(n)}" for w, n in parts if n)
         bad = [f for f in x["files"] if f["verdict"] not in GOOD]
         what = x["verdict"]
         if bad:
@@ -451,9 +451,24 @@ def table(result: dict) -> str:
             what += f" and {len(bad) - 3} more" if len(bad) > 3 else ""
         if x["exit"][0] != x["exit"][1]:
             what += f"; exit {x['exit'][1]} for {x['exit'][0]}"
+        g = {"steps": [x["step"]], "program": x["program"], "who": who, "what": what}
+        g |= {"seconds": list(x["seconds"]), "files": len(x["files"])}
+        last = groups[-1] if groups else {}
+        if all(last.get(k) == g[k] for k in ("program", "who", "what")):
+            last["steps"].append(x["step"])
+            last["seconds"] = [a + b for a, b in zip(last["seconds"], g["seconds"], strict=True)]
+            last["files"] += g["files"]
+        else:
+            groups.append(g)
+    for g in groups:
+        steps = g["steps"]
+        n = f"{steps[0]} to {steps[-1]}" if len(steps) > 1 else str(steps[0])
+        if "seconds" not in g:
+            lines.append(f"| {n} | {g['program']} | | | | | {g['what']} |")
+            continue
         lines.append(
-            f"| {x['step']} | {x['program']} {x['hemisphere']} | {who} | {x['seconds'][0]:.0f} | "
-            f"{x['seconds'][1]:.0f} | {len(x['files'])} | {what} |"
+            f"| {n} | {g['program']} | {g['who']} | {g['seconds'][0]:.0f} | {g['seconds'][1]:.0f} | "
+            f"{g['files']} | {g['what']} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -463,6 +478,7 @@ def compare(args: argparse.Namespace) -> int:
     shown, comparer = 0, None
     while True:
         new = Recording(args.out)
+        ended = new.info.get("exit") is not None  # before the steps are read: all of them then
         # the files compared before stay compared (the watch reads the run's steps again)
         comparer = comparer or Comparer(rec, new)
         result = compare_runs(rec, new, comparer)
@@ -476,7 +492,7 @@ def compare(args: argparse.Namespace) -> int:
                     flush=True,
                 )
             shown = len(result["rows"])
-        if not args.watch or new.info.get("exit") is not None:
+        if ended or not args.watch:
             break
         time.sleep(args.watch)
     if args.json:

@@ -753,7 +753,11 @@ fn a_head_made_even() {
             assert!(one == f.read("o.mgh")[..284 + 64_000], "{line}");
         }
     }
-    same_at_every_width(&f, "mri_normalize", "-seed 1 -aseg @aseg.mgh @t1.mgh @o.mgh");
+    same_at_every_width(
+        &f,
+        "mri_normalize",
+        "-seed 1 -aseg @aseg.mgh @t1.mgh @o.mgh",
+    );
     let (status, _, err) = f.run("mri_normalize", "-surface a b @t1.mgh @o.mgh", Fix);
     assert_eq!(status, 1);
     assert_eq!(

@@ -1056,6 +1056,7 @@ NAMESPACES = (
     "lx.pipelines.larmorprepx.confounds",
     "lx.bids",
     "lx",
+    "lx.workbench",
 )
 
 
@@ -1115,8 +1116,12 @@ def image_math_operations() -> list[str]:
 #: ``lx.afni.volreg`` ran a tool with only its replica (AFNI's 3dvolreg) from 2026-11-06 until its
 #: clean-room original came on 2026-11-08 (its cases below). ``lx.tedana.t2smap`` ran tedana's
 #: t2smap with only its replica (``larmorx-gpl``, since 2026-11-08, its cases in ``crates-gpl``)
-#: until its clean-room original was wired in on 2026-11-12 (its cases below). None now.
-REPLICA_ONLY_FUNCTIONS: dict[str, str] = {}
+#: until its clean-room original was wired in on 2026-11-12 (its cases below). Since 2026-12-23
+#: ``lx.workbench``'s functions run Connectome Workbench's commands with only their replicas.
+REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
+    "lx.workbench.metric_mask": "workbench wb_command -metric-mask",
+    "lx.workbench.surface_apply_affine": "workbench wb_command -surface-apply-affine",
+}
 
 #: The replicas' golden cases: the AFNI replicas' (built into larmorx since 2026-10-29, cases
 #: in the larmorx command line's tests, run by ``cargo test`` in every platform's test job), the
@@ -1126,7 +1131,8 @@ AFNI_REPLICA_GOLDEN = (
 )
 NC_GOLDEN = Path(__file__).resolve().parents[2] / "crates-nc/larmorx-nc-cli/tests/golden.rs"
 GPL_GOLDEN = Path(__file__).resolve().parents[2] / "crates-gpl/larmorx-gpl-cli/tests/golden.rs"
-REPLICA_GOLDEN = (AFNI_REPLICA_GOLDEN, NC_GOLDEN, GPL_GOLDEN)
+WORKBENCH_GOLDEN = GPL_GOLDEN.with_name("workbench_golden.rs")
+REPLICA_GOLDEN = (AFNI_REPLICA_GOLDEN, NC_GOLDEN, GPL_GOLDEN, WORKBENCH_GOLDEN)
 
 
 def replica_only() -> dict[str, str]:

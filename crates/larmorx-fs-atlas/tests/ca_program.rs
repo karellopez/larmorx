@@ -303,7 +303,9 @@ const VOXELS: usize = (N * N * N) as usize;
 fn labels_of(file: &Path) -> Vec<i32> {
     let b = std::fs::read(file).unwrap();
     b[284..284 + 4 * VOXELS]
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|v| i32::from_be_bytes([v[0], v[1], v[2], v[3]]))
         .collect()
 }

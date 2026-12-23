@@ -90,7 +90,7 @@ impl Kernel for Places<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        for (to, w) in self.to.iter_mut().zip(self.words.chunks_exact(2)) {
+        for (to, w) in self.to.iter_mut().zip(self.words.as_chunks::<2>().0) {
             let draw = f64::from(w[0]) / MAX32 + f64::from(w[1]) / (MAX32 * MAX32);
             *to = (f64::from(draw as f32) * self.upto) as i32 as u32;
         }

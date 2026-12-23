@@ -246,8 +246,8 @@ fn bytes_of(labels: &[u16]) -> Vec<u8> {
     out.par_chunks_mut(4 * 4096)
         .zip(labels.par_chunks(4096))
         .for_each(|(out, labels)| {
-            for (out, &l) in out.chunks_exact_mut(4).zip(labels) {
-                out.copy_from_slice(&i32::from(l).to_le_bytes());
+            for (out, &l) in out.as_chunks_mut::<4>().0.iter_mut().zip(labels) {
+                *out = i32::from(l).to_le_bytes();
             }
         });
     out

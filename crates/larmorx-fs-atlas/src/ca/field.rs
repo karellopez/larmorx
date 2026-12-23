@@ -220,7 +220,7 @@ impl Field<'_> {
             return Some(own.log);
         }
         let sides = self.table.calm[own.class as usize];
-        (!sides.is_nan()).then(|| own.log + w * sides)
+        (!sides.is_nan()).then_some(own.log + w * sides)
     }
 
     /// Per prior point that lists only the unknown label, the posterior of that label with itself

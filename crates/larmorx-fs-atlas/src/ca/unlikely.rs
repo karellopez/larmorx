@@ -241,7 +241,7 @@ impl<'a> Unlikely<'a> {
         let mut sum = 0.0;
         let (mut bits, mut at) = (p.placed, p.first as usize);
         while bits != 0 {
-            let bit = bits & bits.wrapping_neg();
+            let bit = bits.isolate_lowest_one();
             if p.odd & bit != 0 {
                 sum += self.inside[at];
             }

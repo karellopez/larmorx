@@ -77,6 +77,10 @@ fn log(v: f64) -> f64 {
     larmorx_core::math::log_glibc(v)
 }
 
+/// Of a run of prior points: their entries' classes and logarithms, and a point's logarithm of a label it does not
+/// list and its likeliest label.
+type Points = (Vec<u32>, Vec<f64>, Vec<f64>, Vec<i32>);
+
 /// The atlas's grids and priors, which no step of the labelling changes, with the classes chosen.
 pub struct Table {
     /// The node of each prior point.
@@ -132,7 +136,7 @@ impl Table {
             })
             .collect();
         let entries = |p: usize| a.prior_start[p] as usize..a.prior_start[p + 1] as usize;
-        let per_point: Vec<(Vec<u32>, Vec<f64>, Vec<f64>, Vec<i32>)> = (0..a.priors())
+        let per_point: Vec<Points> = (0..a.priors())
             .into_par_iter()
             .fold(
                 || (Vec::new(), Vec::new(), Vec::new(), Vec::new()),

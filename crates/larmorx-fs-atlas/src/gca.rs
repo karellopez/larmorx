@@ -318,7 +318,7 @@ impl Atlas {
                         let Some(nb) = &mut neighbours else {
                             continue;
                         };
-                        for pair in pairs.chunks_exact(8) {
+                        for pair in pairs.as_chunks::<8>().0 {
                             let v = |o: usize| {
                                 u32::from_be_bytes([pair[o], pair[o + 1], pair[o + 2], pair[o + 3]])
                             };

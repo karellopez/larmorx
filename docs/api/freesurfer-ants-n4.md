@@ -73,6 +73,8 @@ plays no part.
 - **FS-1332**: with more than one thread the output changes with their number. Any number gives the output of one, with
   `reproduce` too.
 - **FS-1335**: voxels of 0 or less have no logarithm; ITK takes the 0 as it is, as if it were the logarithm of 1. Kept in
-  both modes, with a notice, until its effect on recon-all's later steps is measured. (`lx.ants.n4_bias_field_correction`
+  both modes, until its effect on recon-all's later steps is measured. The background of an ordinary head is 0 (41 to 75 %
+  of the voxels used on the six recorded ones), so that this alone gives no notice: one is given when more than one in a
+  hundred of a mask's voxels is 0 or less, or, without a mask, when as many voxels are below 0. (`lx.ants.n4_bias_field_correction`
   leaves such voxels out: ANTS-40.)
 - **ANTS-38**, **ANTS-39**: the two defects of ITK's histogram ([ants-n4.md](ants-n4.md)), corrected by default.

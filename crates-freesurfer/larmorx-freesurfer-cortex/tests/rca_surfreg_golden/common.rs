@@ -36,6 +36,7 @@ pub const GOLDEN: Golden = Golden {
         "FSRUNTIME@",
         "registration took",
         "*elapsed since starting",
+        "MRISrigidBodyAlignGlobal() done",
         "*host=",
         "cd ",
         "cwd ",

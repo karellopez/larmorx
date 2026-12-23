@@ -24,20 +24,19 @@ pub const NONE: u32 = u32::MAX;
 /// A code as the volume holds it.
 pub trait Code: Copy + Eq + Send + Sync + Default + 'static {
     const BYTES: usize;
-    fn of(bytes: &[u8]) -> Self;
+    /// As many codes as there is room for, from their bytes.
+    fn read(from: &[u8], to: &mut [Self]);
     fn new(k: u32) -> Self;
     fn index(self) -> usize;
 }
 
 macro_rules! code {
-    ($($t:ty),*) => {$(
+    ($t:ty, $read:expr) => {
         impl Code for $t {
             const BYTES: usize = size_of::<$t>();
             #[inline(always)]
-            fn of(bytes: &[u8]) -> Self {
-                let mut b = [0; size_of::<$t>()];
-                b.copy_from_slice(&bytes[..size_of::<$t>()]);
-                <$t>::from_le_bytes(b)
+            fn read(from: &[u8], to: &mut [Self]) {
+                $read(from, to)
             }
             #[inline(always)]
             fn new(k: u32) -> Self {
@@ -48,9 +47,19 @@ macro_rules! code {
                 self as usize
             }
         }
-    )*};
+    };
 }
-code!(u8, u16, u32);
+code!(u8, |from: &[u8], to: &mut [u8]| to.copy_from_slice(from));
+code!(u16, |from: &[u8], to: &mut [u16]| {
+    for (to, b) in to.iter_mut().zip(from.as_chunks().0) {
+        *to = u16::from_le_bytes(*b);
+    }
+});
+code!(u32, |from: &[u8], to: &mut [u32]| {
+    for (to, b) in to.iter_mut().zip(from.as_chunks().0) {
+        *to = u32::from_le_bytes(*b);
+    }
+});
 
 /// Work on a segmentation, for each kind of code.
 pub trait Work {
@@ -287,9 +296,7 @@ impl Segmentation {
     #[inline(always)]
     pub fn read<C: Code>(&self, k: usize, to: &mut [C]) {
         let from = &self.codes[k * C::BYTES..][..to.len() * C::BYTES];
-        for (to, from) in to.iter_mut().zip(from.chunks_exact(C::BYTES)) {
-            *to = C::of(from);
-        }
+        C::read(from, to);
     }
 }
 
@@ -343,7 +350,11 @@ impl Work for Bounds<'_> {
     fn run<C: Code>(self, seg: &Segmentation) -> Self::Out {
         let [w, h, _] = seg.size;
         let row = |r: usize, row: &[u8]| {
-            let is_wanted = |v: &[u8]| self.wanted[C::of(v).index()];
+            let is_wanted = |v: &[u8]| {
+                let mut code = [C::default()];
+                C::read(&v[..C::BYTES], &mut code);
+                self.wanted[code[0].index()]
+            };
             if row[C::BYTES..] == row[..row.len() - C::BYTES] && !is_wanted(row) {
                 return None;
             }

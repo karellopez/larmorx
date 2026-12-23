@@ -21,7 +21,7 @@ use rayon::prelude::*;
 
 use super::statistics::all_same;
 use crate::bits::Bits;
-use crate::segmentation::{COLUMNS, Code, NONE, Segmentation, Work, parallel, turned};
+use crate::segmentation::{COLUMNS, Code, NONE, Part, Segmentation, Work, parallel, turned};
 use crate::voxels::Reading;
 
 /// The voxels with a neighbour, one step away along an axis, of another label.
@@ -63,6 +63,9 @@ impl Work for FindBorder {
                     } else {
                         to.copy_from_slice(row);
                     }
+                }
+                if all_same(row) && others.chunks(w).all(|other| other == &*row) {
+                    continue;
                 }
                 wide::run(Compare {
                     row,
@@ -259,58 +262,118 @@ impl Volumes<'_> {
         for (axis, &n) in part.iter_mut().zip(&seg.size) {
             *axis = [axis[0].saturating_sub(1), (axis[1] + 1).min(n)];
         }
-        let [columns, rows, slices] = part.map(|[from, to]| to - from);
-        let set = &self.border.voxels;
-        let mut codes = vec![C::default(); COLUMNS * rows * slices];
-        // the place of each voxel's share, NONE off the border
-        let mut places = vec![NONE; COLUMNS * rows * slices];
-        let mut marked = vec![false; COLUMNS * rows];
-        for x in (0..columns).step_by(COLUMNS) {
-            let few = (part[0][0] + x, COLUMNS.min(columns - x));
-            turned(seg.size, part, few, &mut codes, |k, row| seg.read(k, row));
-            for z in 0..slices {
-                for y in 0..rows {
-                    let at = [few.0, part[1][0] + y, part[2][0] + z].map(|n| n as i32);
-                    let (mut left, mut rank) = set.few(at, few.1, &ranks.before);
-                    while left != 0 {
-                        let c = left.trailing_zeros() as usize;
-                        places[(c * rows + y) * slices + z] = rank;
-                        marked[c * rows + y] = true;
-                        rank += 1;
-                        left &= left - 1;
+        let first: Vec<usize> = (part[0][0]..part[0][1]).step_by(COLUMNS).collect();
+        // some columns' voxels on each thread, then their sums on one
+        for group in first.chunks(self.threads.max(1)) {
+            let gifts: Vec<Vec<Gift>> = parallel(self.threads, || {
+                let each = group.par_iter();
+                each.map(|&x| self.gifts::<C>(seg, ranks, shares, part, x))
+                    .collect()
+            });
+            for gift in gifts.iter().flatten() {
+                let volume = &mut volumes[gift.to as usize];
+                if gift.whole > 0 {
+                    for _ in 0..gift.whole {
+                        *volume += self.voxel;
                     }
-                }
-            }
-            let runs = codes[..few.1 * rows * slices].chunks(slices);
-            for ((codes, places), marked) in runs.zip(places.chunks_mut(slices)).zip(&mut marked) {
-                let marked = std::mem::replace(marked, false);
-                if !marked && !self.wanted[codes[0].index()] && all_same(codes) {
-                    continue;
-                }
-                for (c, place) in codes.iter().zip(places) {
-                    let own = c.index();
-                    if *place == NONE {
-                        if self.wanted[own] {
-                            volumes[own] += self.voxel;
-                        }
-                        continue;
-                    }
-                    let share = shares[std::mem::replace(place, NONE) as usize];
-                    let mut give = |to: usize, part: f32| {
-                        if self.wanted[to] {
-                            volumes[to] = add32(mul32(self.voxel, part), volumes[to]);
-                        }
-                    };
-                    if share.to & OWN != 0 {
-                        give(own, share.part);
-                    }
-                    if share.to & OTHER != 0 {
-                        give((share.to & CODE) as usize, sub32(1.0, share.part));
-                    }
+                } else {
+                    *volume = add32(mul32(self.voxel, gift.part), *volume);
                 }
             }
         }
         volumes
+    }
+
+    /// What the voxels of [`COLUMNS`] columns give, in FreeSurfer's order.
+    fn gifts<C: Code>(
+        &self,
+        seg: &Segmentation,
+        ranks: &Ranks,
+        shares: &[Share],
+        part: Part,
+        x: usize,
+    ) -> Vec<Gift> {
+        let [rows, slices] = [1, 2].map(|k| part[k][1] - part[k][0]);
+        let few = (x, COLUMNS.min(part[0][1] - x));
+        let mut codes = vec![C::default(); few.1 * rows * slices];
+        turned(seg.size, part, few, &mut codes, |k, row| seg.read(k, row));
+        // the place of each voxel's share, NONE off the border
+        let mut places = vec![NONE; few.1 * rows * slices];
+        let mut marked = vec![false; few.1 * rows];
+        for z in 0..slices {
+            for y in 0..rows {
+                let at = [x, part[1][0] + y, part[2][0] + z].map(|n| n as i32);
+                let (mut left, mut rank) = self.border.voxels.few(at, few.1, &ranks.before);
+                while left != 0 {
+                    let c = left.trailing_zeros() as usize;
+                    places[(c * rows + y) * slices + z] = rank;
+                    marked[c * rows + y] = true;
+                    rank += 1;
+                    left &= left - 1;
+                }
+            }
+        }
+        let mut gifts = Vec::with_capacity(1 << 16);
+        let runs = codes.chunks(slices).zip(places.chunks(slices));
+        for ((codes, places), marked) in runs.zip(marked) {
+            if !marked {
+                if self.wanted[codes[0].index()] && all_same(codes) {
+                    gifts.push(Gift::whole(codes[0].index(), slices));
+                } else if !all_same(codes) {
+                    // (no border: one label)
+                    debug_assert!(false);
+                }
+                continue;
+            }
+            let mut z = 0;
+            while z < slices {
+                let own = codes[z].index();
+                if places[z] == NONE {
+                    // (up to the next voxel of the border all are of one label)
+                    let inside = places[z..].iter().position(|&place| place != NONE);
+                    let n = inside.unwrap_or(slices - z);
+                    if self.wanted[own] {
+                        gifts.push(Gift::whole(own, n));
+                    }
+                    z += n;
+                    continue;
+                }
+                let share = shares[places[z] as usize];
+                let other = (share.to & CODE) as usize;
+                if share.to & OWN != 0 && self.wanted[own] {
+                    gifts.push(Gift::part(own, share.part));
+                }
+                if share.to & OTHER != 0 && self.wanted[other] {
+                    gifts.push(Gift::part(other, sub32(1.0, share.part)));
+                }
+                z += 1;
+            }
+        }
+        gifts
+    }
+}
+
+/// What some voxels give to a label: so many whole ones, or a part of one.
+#[derive(Clone, Copy)]
+struct Gift {
+    to: u32,
+    whole: u32,
+    part: f32,
+}
+
+impl Gift {
+    fn whole(to: usize, n: usize) -> Gift {
+        let (to, whole) = (to as u32, n as u32);
+        Gift {
+            to,
+            whole,
+            part: 0.0,
+        }
+    }
+
+    fn part(to: usize, part: f32) -> Gift {
+        let to = to as u32;
+        Gift { to, whole: 0, part }
     }
 }
 
@@ -414,9 +477,12 @@ struct Room<C> {
     row: Vec<f32>,
     asking: Vec<Asking>,
     answers: Vec<Answer>,
-    /// The block's labels, ascending.
+    /// The block's labels: the first [`Room::used`].
     labels: Vec<Label>,
     used: usize,
+    sets: Sets,
+    /// Whether the block's codes are read.
+    read: bool,
     /// Each code's bit among 64 of the block's labels, or its place in a window's sums.
     of_code: Vec<u64>,
     work: Vec<u32>,
@@ -435,10 +501,22 @@ impl<C: Code> Room<C> {
             answers: Vec::new(),
             labels: Vec::new(),
             used: 0,
+            sets: Sets::default(),
+            read: false,
             of_code: Vec::new(),
             work: Vec::new(),
             large_work: Vec::new(),
         }
+    }
+
+    /// One label more of the block.
+    fn label(&mut self, code: u32) {
+        if self.labels.len() == self.used {
+            self.labels.push(Label::default());
+        }
+        self.labels[self.used].code = code;
+        self.labels[self.used].places.clear();
+        self.used += 1;
     }
 }
 
@@ -514,82 +592,58 @@ impl Shares<'_> {
 
     /// The voxels of the block's border that a wanted label asks for, with the labels to look at.
     fn ask<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], ranks: &Ranks) {
+        room.of_code.resize(self.of.wanted.len(), 0);
+        room.read = false;
+        if self.ask_all(room, at, ranks, Self::ask_of_64) {
+            return;
+        }
+        // (the few blocks with more labels than a number has bits: listed first)
+        Self::forget(room);
+        let mut codes: Vec<u32> = room.codes.iter().map(|c| c.index() as u32).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        codes.retain(|&code| self.takes_part(code as usize));
+        room.used = 0;
+        for (k, code) in (1..).zip(codes) {
+            room.of_code[code as usize] = k;
+            room.label(code);
+        }
+        self.ask_all(room, at, ranks, Self::ask_of_any);
+    }
+
+    /// Goes through the block's border: false where `one` gives up at a voxel.
+    fn ask_all<C: Code>(
+        &self,
+        room: &mut Room<C>,
+        at: [usize; 3],
+        ranks: &Ranks,
+        one: impl Fn(&Self, &mut Room<C>, At, u32) -> bool,
+    ) -> bool {
         let size = self.seg.size;
         room.asking.clear();
         room.answers.clear();
-        room.used = 0;
         let few = BLOCK[0].min(size[0] - at[0]);
-        let mut labels = None;
         for z in 0..BLOCK[2].min(size[2] - at[2]) {
             for y in 0..BLOCK[1].min(size[1] - at[1]) {
                 let row = [at[0], at[1] + y, at[2] + z].map(|n| n as i32);
                 let (mut left, mut rank) = self.border.few(row, few, &ranks.before);
-                if left == 0 {
-                    continue;
-                }
-                let bits = *labels.get_or_insert_with(|| {
+                if left != 0 && !std::mem::replace(&mut room.read, true) {
                     let mut codes = std::mem::take(&mut room.codes);
                     self.padded(at, &mut codes, |k, row| self.seg.read(k, row));
                     room.codes = codes;
-                    self.labels_of(room)
-                });
+                    (room.used, room.sets) = (0, Sets::default());
+                }
                 while left != 0 {
                     let x = left.trailing_zeros() as usize;
-                    let place = [x, y, z].map(|n| (n + REACH) as u8);
                     left &= left - 1;
-                    match bits {
-                        Some(bits) => self.ask_of_64(room, place, rank, bits),
-                        None => self.ask_of_any(room, place, rank),
+                    if !one(self, room, [x, y, z].map(|n| (n + REACH) as u8), rank) {
+                        return false;
                     }
                     rank += 1;
                 }
             }
         }
-    }
-
-    /// Gives each label of the block a bit, ascending: the bits of the wanted ones and of label 0; none
-    /// where there are more than 64.
-    fn labels_of<C: Code>(&self, room: &mut Room<C>) -> Option<Bits64> {
-        room.of_code.resize(self.of.wanted.len(), 0);
-        let mut codes: Vec<u32> = Vec::with_capacity(64);
-        for row in room.codes.chunks_exact(PADDED[0]) {
-            if all_same(row) && room.of_code[row[0].index()] != 0 {
-                continue;
-            }
-            for code in row {
-                let seen = &mut room.of_code[code.index()];
-                if *seen == 0 {
-                    *seen = 1;
-                    codes.push(code.index() as u32);
-                }
-            }
-        }
-        for &code in &codes {
-            room.of_code[code as usize] = 0;
-        }
-        codes.retain(|&code| self.takes_part(code as usize));
-        codes.sort_unstable();
-        while room.labels.len() < codes.len() {
-            room.labels.push(Label::default());
-        }
-        for (label, &code) in room.labels.iter_mut().zip(&codes) {
-            label.code = code;
-            label.places.clear();
-        }
-        room.used = codes.len();
-        if codes.len() > 64 {
-            for (k, &code) in (1..).zip(&codes) {
-                room.of_code[code as usize] = k;
-            }
-            return None;
-        }
-        let mut bits = Bits64::default();
-        for (k, &code) in codes.iter().enumerate() {
-            room.of_code[code as usize] = 1 << k;
-            bits.wanted |= u64::from(self.of.wanted[code as usize]) << k;
-            bits.zero |= u64::from(self.seg.labels[code as usize] == 0) << k;
-        }
-        Some(bits)
+        true
     }
 
     /// Forgets the block's labels.
@@ -599,53 +653,87 @@ impl Shares<'_> {
         }
     }
 
-    /// One voxel's questions, the labels around it found as a set of bits.
+    /// Gives a label of the block a bit; false where there is none left.
+    fn new_bit<C: Code>(&self, room: &mut Room<C>, code: usize) -> bool {
+        let k = room.used;
+        if k == 64 {
+            return false;
+        }
+        room.label(code as u32);
+        room.of_code[code] = 1 << k;
+        if self.takes_part(code) {
+            room.sets.taking_part |= 1 << k;
+            room.sets.wanted |= u64::from(self.of.wanted[code]) << k;
+            room.sets.zero |= u64::from(self.seg.labels[code] == 0) << k;
+        }
+        true
+    }
+
+    /// One voxel's questions, the labels around it found as a set of bits: false where the block has more
+    /// labels than bits.
     #[inline(always)]
-    fn ask_of_64<C: Code>(&self, room: &mut Room<C>, at: At, rank: u32, bits: Bits64) {
+    fn ask_of_64<C: Code>(&self, room: &mut Room<C>, at: At, rank: u32) -> bool {
         const ROW: usize = PADDED[0];
         const SLICE: usize = PADDED[0] * PADDED[1];
+        const CENTRE: usize = SLICE + ROW + 1;
         let k = place(at);
         let own = room.codes[k];
-        let around = &room.codes[k - SLICE - ROW - 1..][..2 * (SLICE + ROW + 1) + 1];
-        let bit = |code: C| room.of_code[code.index()];
-        let mut all = 0;
-        for row in [0, ROW, 2 * ROW]
-            .map(|y| [y, y + SLICE, y + 2 * SLICE])
-            .as_flattened()
-        {
-            all |= bit(around[*row]) | bit(around[row + 1]) | bit(around[row + 2]);
+        let mut around = [C::default(); 27];
+        for (n, three) in around.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+            let row = k - CENTRE + ROW * (n % 3) + SLICE * (n / 3);
+            three.copy_from_slice(&room.codes[row..row + 3]);
         }
-        let centre = SLICE + ROW + 1;
-        let six = [1, ROW, SLICE].map(|step| [around[centre - step], around[centre + step]]);
-        let mut beside = six.as_flattened().iter().fold(0, |b, &code| b | bit(code));
+        let of_code = &room.of_code[..];
+        let (mut all, mut unknown) = (0, false);
+        for code in &around {
+            let bit = of_code[code.index()];
+            all |= bit;
+            unknown |= bit == 0;
+        }
+        if unknown {
+            for code in &around {
+                if room.of_code[code.index()] == 0 && !self.new_bit(room, code.index()) {
+                    return false;
+                }
+                all |= room.of_code[code.index()];
+            }
+        }
+        let bit = |code: C| room.of_code[code.index()];
+        // (left, right, before, behind, below, above)
+        let six = [12, 14, 10, 16, 4, 22].map(|n| around[n]);
+        let mut beside = six.iter().fold(0, |b, &code| b | bit(code));
         let mine = bit(own);
-        let others = all & !mine;
+        let sets = room.sets;
+        let others = all & !mine & sets.taking_part;
         // (the places for neighbours that FreeSurfer's lists leave empty hold 0, as if label 0 were beside)
         if self.of.lists
-            && others & bits.zero & bits.wanted != 0
-            && six.as_flattened().iter().any(|&code| code == own)
+            && others & sets.zero & sets.wanted != 0
+            && six.iter().any(|&code| code == own)
         {
-            beside |= bits.zero;
+            beside |= sets.zero;
         }
-        if !self.of.wanted[own.index()] && others & beside & bits.wanted == 0 {
-            return;
+        if !self.of.wanted[own.index()] && others & beside & sets.wanted == 0 {
+            return true;
         }
-        let first = room.answers.len();
-        if mine == 0 {
+        if mine & sets.taking_part == 0 {
             self.of.below.store(true, Ordering::Relaxed);
         }
-        self.own_question(room, at, own.index() as u32, mine.trailing_zeros() as usize);
-        let mut left = others;
-        while left != 0 {
-            let k = left.trailing_zeros() as usize;
-            left &= left - 1;
+        let first = room.answers.len();
+        let mut question = |k: usize, beside: bool| {
             let label = &mut room.labels[k];
             label.places.push((at, room.answers.len() as u32));
             room.answers.push(Answer {
                 code: label.code,
-                beside: beside >> k & 1 != 0,
+                beside,
                 ..Answer::default()
             });
+        };
+        question(mine.trailing_zeros() as usize, false);
+        let mut left = others;
+        while left != 0 {
+            let k = left.trailing_zeros() as usize;
+            left &= left - 1;
+            question(k, beside >> k & 1 != 0);
         }
         room.asking.push(Asking {
             at,
@@ -653,26 +741,20 @@ impl Shares<'_> {
             first: first as u32,
             rank,
         });
+        true
     }
 
-    /// The question about a voxel's own label, the block's `k`th (a label that takes no part is not one
-    /// of the block's: then added to them).
-    fn own_question<C: Code>(&self, room: &mut Room<C>, at: At, code: u32, k: usize) {
-        let k = if k < room.used && room.labels[k].code == code {
-            k
-        } else {
-            let all = room.labels[..room.used].iter();
-            let known = all.enumerate().find(|(_, l)| l.code == code);
-            known.map(|(k, _)| k).unwrap_or_else(|| {
-                if room.labels.len() == room.used {
-                    room.labels.push(Label::default());
-                }
-                let label = &mut room.labels[room.used];
-                label.code = code;
-                label.places.clear();
-                room.used += 1;
-                room.used - 1
-            })
+    /// The question about a voxel's own label, which need not take part.
+    fn own_question<C: Code>(&self, room: &mut Room<C>, at: At, code: u32) {
+        let k = match room.of_code[code as usize] {
+            0 => {
+                let mut all = room.labels[..room.used].iter();
+                all.position(|l| l.code == code).unwrap_or_else(|| {
+                    room.label(code);
+                    room.used - 1
+                })
+            }
+            k => k as usize - 1,
         };
         room.labels[k].places.push((at, room.answers.len() as u32));
         room.answers.push(Answer {
@@ -682,7 +764,7 @@ impl Shares<'_> {
     }
 
     /// [`Shares::ask_of_64`] for a block of any number of labels.
-    fn ask_of_any<C: Code>(&self, room: &mut Room<C>, at: At, rank: u32) {
+    fn ask_of_any<C: Code>(&self, room: &mut Room<C>, at: At, rank: u32) -> bool {
         let k = place(at);
         let own = room.codes[k];
         let mut others: Vec<(u32, bool)> = Vec::with_capacity(26);
@@ -706,7 +788,7 @@ impl Shares<'_> {
         }
         let wanted = |code: u32| self.of.wanted[code as usize];
         if !wanted(own.index() as u32) && !others.iter().any(|&(code, b)| b && wanted(code)) {
-            return;
+            return true;
         }
         others.sort_unstable();
         let first = room.answers.len();
@@ -714,12 +796,7 @@ impl Shares<'_> {
         if mine == 0 {
             self.of.below.store(true, Ordering::Relaxed);
         }
-        self.own_question(
-            room,
-            at,
-            own.index() as u32,
-            (mine as usize).wrapping_sub(1),
-        );
+        self.own_question(room, at, own.index() as u32);
         for &(code, beside) in &others {
             let k = room.of_code[code as usize] as usize - 1;
             room.labels[k].places.push((at, room.answers.len() as u32));
@@ -735,6 +812,7 @@ impl Shares<'_> {
             first: first as u32,
             rank,
         });
+        true
     }
 
     /// The shares of a block's voxels, for intensities whose sums are exact.
@@ -854,9 +932,10 @@ impl Shares<'_> {
     }
 }
 
-/// Sets of the labels of a block.
+/// Sets of the labels of a block, by their bits.
 #[derive(Clone, Copy, Default)]
-struct Bits64 {
+struct Sets {
+    taking_part: u64,
     wanted: u64,
     /// Label 0.
     zero: u64,
@@ -870,7 +949,8 @@ fn share(answers: &[Answer], value: f32) -> Share {
     let mut neighbour: Option<&Answer> = None;
     for a in &answers[1..] {
         let across = mul32(sub32(a.mean, value), sub32(own, value)) < 0.0;
-        if across && neighbour.is_none_or(|n| a.count > n.count) {
+        let more = |n: &Answer| a.count > n.count || a.count == n.count && a.code < n.code;
+        if across && neighbour.is_none_or(more) {
             neighbour = Some(a);
         }
     }

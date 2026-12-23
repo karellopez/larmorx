@@ -154,23 +154,37 @@ pub(crate) fn unit<N: Number>(v: Triple<N>) -> Triple<N> {
     [v[0].div(by), v[1].div(by), v[2].div(by)]
 }
 
-/// A corner between two edges, and the same of unit length: its unit normal and, beside it, its area.
+/// A face's three edges, each from a corner to the next.
 #[inline(always)]
-fn corner<N: Number>(a: Triple<N>, b: Triple<N>, ua: Triple<N>, ub: Triple<N>) -> [N; 4] {
-    let [x, y, z] = unit(cross(ua, ub));
-    // (half of it: the same number as divided by 2)
-    [x, y, z, length(cross(a, b)).times(0.5)]
+fn edges<N: Number>(p: [Triple<N>; 3]) -> [Triple<N>; 3] {
+    [less(p[1], p[0]), less(p[2], p[1]), less(p[0], p[2])]
+}
+
+/// The unit normals at a face's three corners: at each, of the edge that comes in and the one that goes out.
+#[inline(always)]
+pub(crate) fn corner_normals<N: Number>(p: [Triple<N>; 3]) -> [Triple<N>; 3] {
+    normals(edges(p))
+}
+
+#[inline(always)]
+fn normals<N: Number>([a, b, c]: [Triple<N>; 3]) -> [Triple<N>; 3] {
+    let (a, b, c) = (unit(a), unit(b), unit(c));
+    [unit(cross(c, a)), unit(cross(a, b)), unit(cross(b, c))]
 }
 
 /// A face's three corners: each one's unit normal and, beside it, its area.
 #[inline(always)]
 pub(crate) fn corners<N: Number>(p: [Triple<N>; 3]) -> [[N; 4]; 3] {
-    let (a, b, c) = (less(p[1], p[0]), less(p[2], p[1]), less(p[0], p[2]));
-    let (ua, ub, uc) = (unit(a), unit(b), unit(c));
+    let e = edges(p);
+    let [a, b, c] = e;
+    let n = normals(e);
+    // (half of it: the same number as divided by 2)
+    let area = |a: Triple<N>, b: Triple<N>| length(cross(a, b)).times(0.5);
+    let beside = |n: Triple<N>, area: N| [n[0], n[1], n[2], area];
     [
-        corner(c, a, uc, ua),
-        corner(a, b, ua, ub),
-        corner(b, c, ub, uc),
+        beside(n[0], area(c, a)),
+        beside(n[1], area(a, b)),
+        beside(n[2], area(b, c)),
     ]
 }
 

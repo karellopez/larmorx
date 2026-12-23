@@ -485,6 +485,14 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mrisp_paint",
     "seg2cc",
     "talairach_afd",
+    "UpdateNeeded",
+    "fs-check-os",
+    "fs-check-version",
+    "fsr-checkxopts",
+    "mri_seg_diff",
+    "rca-config",
+    "rca-config2csh",
+    "recon-all",
 )
 
 

@@ -8,7 +8,7 @@
 //! of the segmentation without it; one that is still there after the vote takes the side of the
 //! white matter around it.
 
-use larmorx_core::defects::{FS_2094, FS_2095, FS_2096};
+use larmorx_core::defects::{FS_2094, FS_2095};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f};
 use larmorx_freesurfer_core::globals::Globals;
@@ -53,7 +53,10 @@ struct Vote {
 }
 
 impl Vote {
-    /// The label of the largest sum (`None`: every weight is 0, and FreeSurfer leaves the voxel 0).
+    /// The label of the largest sum. `None`: every weight is 0 (`exp` below the smallest `double`:
+    /// at the default sigma, every time point's intensity more than about 115 from the volume's);
+    /// the voxel keeps no label, even where the time points agree on one. Kept (rule C): such voxels
+    /// lie where one of the images is masked and the others are not.
     fn winner(&mut self, sigma: f64, s: f64, libm: &Libm) -> Option<i32> {
         const THRESHOLD: f64 = 0.000_000_1;
         let zero = sigma.abs() < THRESHOLD;
@@ -85,19 +88,6 @@ impl Vote {
             *sum = 0.0;
         }
         best
-    }
-
-    /// FS-2096's correction, where every weight is 0 in a `double`: the same comparison in
-    /// logarithms, which the nearest intensity decides (the smallest label among equals).
-    fn nearest(&self) -> Option<i32> {
-        let mut best: Option<(f64, i32)> = None;
-        for (&label, &dif) in self.labels.iter().zip(&self.difs) {
-            let d = dif.abs();
-            if best.is_none_or(|(b, l)| d < b || (d == b && label < l)) {
-                best = Some((d, label));
-            }
-        }
-        best.filter(|b| b.0.is_finite()).map(|b| b.1)
     }
 }
 
@@ -133,7 +123,6 @@ pub fn fuse(
         sums: vec![0.0; MAX_CMA_LABELS as usize],
     };
     let mut winners = vec![0i32; n];
-    let mut far = 0usize;
     for z in 0..d {
         for y in 0..h {
             base.row(g, r.err, [0, y, z, 0], &mut value)?;
@@ -173,17 +162,7 @@ pub fn fuse(
                     vote.labels[i] = label;
                     vote.difs[i] = f64::from(to[2][x]) - f64::from(value[x]);
                 }
-                let mut won = vote.winner(sigma, s, &libm);
-                if won.is_none() && sigma.abs() >= 0.000_000_1 {
-                    let nearest = vote.nearest().filter(|&l| l != 0);
-                    if nearest.is_some() {
-                        far += 1;
-                        if g.notices.fix() {
-                            won = nearest;
-                        }
-                    }
-                }
-                winners[x] = won.unwrap_or(0);
+                winners[x] = vote.winner(sigma, s, &libm).unwrap_or(0);
             }
             if fused.mtype == MRI_UCHAR && winners.iter().any(|&l| l > 255) {
                 g.notices.add(
@@ -205,16 +184,6 @@ pub fn fuse(
                 }
             }
         }
-    }
-    if far > 0 {
-        g.notices.add(
-            &FS_2096,
-            if g.notices.reproduce() {
-                format!("{NAME}: {far} voxels are left without a label, their intensities too far from the volume's for a weight above 0, as in FreeSurfer")
-            } else {
-                format!("{NAME}: {far} voxels whose intensities are far from the volume's take the nearest time point's label (FreeSurfer's weights are all 0 there and it leaves them without a label)")
-            },
-        );
     }
     relabelled += callosum_to_white(g, r, &mut fused)?;
     let _ = writeln!(r.out, "Relabeled {relabelled} CC labels");
@@ -280,11 +249,9 @@ fn callosum_to_white(g: &mut Globals, r: &mut Run, fused: &mut Mri) -> Result<i3
                         0,
                         0,
                     )?;
-                    match double_to_int_x86(f64::from(v)) {
-                        Left_Cerebral_White_Matter => left += 1,
-                        Right_Cerebral_White_Matter => right += 1,
-                        _ => {}
-                    }
+                    let side = double_to_int_x86(f64::from(v));
+                    left += i32::from(side == Left_Cerebral_White_Matter);
+                    right += i32::from(side == Right_Cerebral_White_Matter);
                 }
             }
         }

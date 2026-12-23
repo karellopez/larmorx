@@ -11,8 +11,8 @@
 //! recon-all: `mri_diff --pix-only --ssd` (`mri_add_new_tp`).
 //!
 //! Defects (`larmorx_core::defects`; `docs/findings/freesurfer-longitudinal.md`): FS-2088 (an
-//! unwritten output), FS-2097 to FS-2100 ([`super::voxels`]), FS-2101 (a morph that cannot be
-//! read).
+//! unwritten output: status 1 at the end), FS-2098 and FS-2100 ([`super::voxels`]), FS-2101 (a morph
+//! that cannot be read).
 
 use std::io::Write;
 
@@ -79,16 +79,21 @@ pub(super) fn write(
     )
 }
 
-/// `MRIwrite` whose error FreeSurfer's program does not look at (FS-2088).
-pub(super) fn output(g: &mut Globals, r: &mut Run, m: &mut Mri, name: &str) -> Result<(), Fatal> {
+/// `MRIwrite` whose error FreeSurfer's program does not look at (FS-2088): the comparison goes on,
+/// and by default the program ends with status 1 ("errors encountered").
+pub(super) fn output(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    m: &mut Mri,
+    name: &str,
+) -> Result<(), Fatal> {
     if write(g, r, m, name)? != 0 {
         g.notices.add(
             &FS_2088,
-            format!("{NAME}: {name} is not written, and FreeSurfer goes on as if it were"),
+            format!("{NAME}: {name} is not written, and FreeSurfer's exit status does not say so"),
         );
-        if g.notices.fix() {
-            return Err(Fatal::Exit(1));
-        }
+        o.unwritten.set(true);
     }
     Ok(())
 }
@@ -346,8 +351,24 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     if o.check_opts_only {
         return Ok(());
     }
+    let end = compare(g, r, &o, &rep, name1, name2);
+    if o.unwritten.get() && g.notices.fix() {
+        return Err(Fatal::Exit(1));
+    }
+    end
+}
+
+/// The comparison (`main` from its first line of output on).
+fn compare(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &Options,
+    rep: &Report,
+    name1: &str,
+    name2: &str,
+) -> Result<(), Fatal> {
     if o.debug {
-        let text = dump(g, r, &o, &rep);
+        let text = dump(g, r, o, rep);
         let _ = r.out.write_all(text.as_bytes());
     }
     let _ = writeln!(r.out, "{}", rep.cmdline);
@@ -369,7 +390,7 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
             );
             return Err(Fatal::Exit(1));
         }
-        let status = morphs::compare(g, r, &o, name1, name2)?;
+        let status = morphs::compare(g, r, o, name1, name2)?;
         return Err(Fatal::Exit(status));
     }
     let Some(a) = mri_read_volume(g, r.out, r.err, r.env, r.dir, name1)? else {
@@ -388,7 +409,7 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         let both = format!("{}{}", line(1, &a), line(2, &b));
         let _ = write!(r.out, "Volumes differ in dimension\n{both}");
         let text = format!("{both}Volumes differ in dimension\n");
-        log(g, r, &o, &rep, text.as_bytes())?;
+        log(g, r, o, rep, text.as_bytes())?;
         return Err(Fatal::Exit(101));
     }
     if o.res {
@@ -403,8 +424,8 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
                 f32s(&diff)
             );
             let text = format!("{both}Volumes differ in resolution\n");
-            log(g, r, &o, &rep, text.as_bytes())?;
-            differs(&o, &mut status, 102)?;
+            log(g, r, o, rep, text.as_bytes())?;
+            differs(o, &mut status, 102)?;
         }
     }
     #[allow(clippy::float_cmp)]
@@ -423,20 +444,20 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         let both = format!("{}{}", line(1, &a), line(2, &b));
         let _ = write!(r.out, "Volumes differ in acquisition parameters\n{both}");
         let text = format!("{both}Volumes differ in acquisition parameters\n");
-        log(g, r, &o, &rep, text.as_bytes())?;
-        differs(&o, &mut status, 103)?;
+        log(g, r, o, rep, text.as_bytes())?;
+        differs(o, &mut status, 103)?;
     }
     if o.geo {
-        geometry(g, r, &o, &rep, &a, &b, &mut status)?;
+        geometry(g, r, o, rep, &a, &b, &mut status)?;
     }
     if o.prec && a.mtype != b.mtype {
         let text = format!("Volumes differ in precision {} {}\n", a.mtype, b.mtype);
         let _ = r.out.write_all(text.as_bytes());
-        log(g, r, &o, &rep, text.as_bytes())?;
-        differs(&o, &mut status, 105)?;
+        log(g, r, o, rep, text.as_bytes())?;
+        differs(o, &mut status, 105)?;
     }
     if o.pix {
-        let found = voxels::compare(g, r, &o, &a, &b)?;
+        let found = voxels::compare(g, r, o, &a, &b)?;
         if found.differ {
             let line = format!("maxdiff {}\n", found.largest);
             let _ = write!(r.out, "Volumes differ in pixel data\n{line}");
@@ -444,9 +465,9 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
                 "{line}Volumes differ in pixel value\ndiffcount {}\n",
                 found.count
             );
-            log(g, r, &o, &rep, text.as_bytes())?;
+            log(g, r, o, rep, text.as_bytes())?;
             if found.count > o.countthresh {
-                differs(&o, &mut status, 106)?;
+                differs(o, &mut status, 106)?;
             } else {
                 let _ = writeln!(
                     r.out,
@@ -457,7 +478,7 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         }
     }
     if o.seg >= -1 {
-        voxels::segmentation(g, r, &o, &a, &b)?;
+        voxels::segmentation(g, r, o, &a, &b)?;
     }
     if o.ori {
         let [x, y] = [&a, &b].map(|m| {
@@ -466,13 +487,13 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         if x != y {
             let text = format!("Volumes differ in orientation {x} {y}\n");
             let _ = r.out.write_all(text.as_bytes());
-            log(g, r, &o, &rep, text.as_bytes())?;
-            differs(&o, &mut status, 107)?;
+            log(g, r, o, rep, text.as_bytes())?;
+            differs(o, &mut status, 107)?;
         }
     }
     if o.colortable {
         let _ = r.out.write_all(b"\nDiff embedded colortables ...\n");
-        let n = colour_tables(r, &o, a.ct.as_ref(), b.ct.as_ref());
+        let n = colour_tables(r, o, a.ct.as_ref(), b.ct.as_ref());
         if n > 0 {
             status = 202;
             let _ = writeln!(

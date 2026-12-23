@@ -8,7 +8,7 @@
 //! largest difference reported is the first one met. The two volumes are read a few columns at a
 //! time ([`Slab`]), which goes through each volume's memory forwards.
 
-use larmorx_core::defects::{FS_2097, FS_2098, FS_2099, FS_2100};
+use larmorx_core::defects::{FS_2098, FS_2100};
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f, format_double};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -134,11 +134,11 @@ fn pg(x: f64) -> String {
 
 /// The comparison of the voxels' values.
 ///
-/// FS-2097: `--rms` divides the squares of all voxels by the number of those that are 0 in neither
-/// volume. FS-2098: the largest difference, which decides, is of the signed differences with
-/// `--no-absdiff` and `--diffpct`, and starts at the first voxel's plain one. FS-2099: a value
-/// that is no number in one volume only is no difference. FS-2100: the number of values
-/// `--avg-diff` divides by is an `int`.
+/// `--rms` is the square root of all voxels' squares over the number of voxels that are 0 in neither
+/// volume (kept, rule C: over those voxels alone, two volumes could differ with a mean of 0).
+/// FS-2098: the largest difference, which decides, is of the signed differences with
+/// `--no-absdiff` and `--diffpct`, and starts at the first voxel's plain one. FS-2100: the number
+/// of values `--avg-diff` divides by is an `int`. (Not a number: the volumes' reader has made it 0.)
 pub fn compare(
     g: &mut Globals,
     r: &mut Run,
@@ -147,7 +147,7 @@ pub fn compare(
     b: &Mri,
 ) -> Result<Found, Fatal> {
     let e = Extent::of(a);
-    let mut volume = |g: &mut Globals, r: &mut Run, frames: i32| -> Result<Mri, Fatal> {
+    let volume = |g: &mut Globals, r: &mut Run, frames: i32| -> Result<Mri, Fatal> {
         let (w, h, d) = (a.vg.width, a.vg.height, a.vg.depth);
         let mut m = mri_alloc_sequence(g, r.out, r.err, w, h, d, MRI_FLOAT, frames)?;
         mri_copy_header(g, r.out, r.err, a, Some(&mut m))?;
@@ -174,9 +174,8 @@ pub fn compare(
     // FreeSurfer's largest difference, and the largest of the differences without their signs
     let mut theirs = Largest { value: start, at: [0; 4] };
     let mut ours = Largest { value: 0.0, at: [0; 4] };
-    let mut no_number: Option<[i32; 4]> = None;
-    let (mut nans, mut count, mut nonzero) = (0i32, 0i32, 0i32);
-    let (mut sum, mut squares, mut squares_nonzero) = (0f64, 0f64, 0f64);
+    let (mut count, mut nonzero) = (0i32, 0i32);
+    let (mut sum, mut squares) = (0f64, 0f64);
     let wanted_sum = o.avg.is_some();
     let (mut sa, mut sb) = (Slab::new(e), Slab::new(e));
     for (from, columns) in e.slabs() {
@@ -195,14 +194,10 @@ pub fn compare(
                         let square = diff * diff;
                         if v1 != 0.0 && v2 != 0.0 {
                             nonzero = nonzero.wrapping_add(1);
-                            squares_nonzero += square;
                         }
                         let past = diff.abs() > o.pixthresh;
                         if past {
                             count = count.wrapping_add(1);
-                        } else if v1.is_nan() != v2.is_nan() {
-                            nans += 1;
-                            no_number.get_or_insert(at);
                         }
                         if o.verbose && past {
                             let _ = writeln!(
@@ -261,25 +256,8 @@ pub fn compare(
             },
         );
     }
-    let mut largest = if fix { ours } else { theirs };
-    let mut differ = largest.value > o.pixthresh;
-    if let Some(at) = no_number {
-        g.notices.add(
-            &FS_2099,
-            if fix {
-                format!("{NAME}: {nans} voxels hold a number in one volume only: they count as different (FreeSurfer passes over them)")
-            } else {
-                format!("{NAME}: {nans} voxels hold a number in one volume only: passed over, as in FreeSurfer")
-            },
-        );
-        if fix {
-            count = count.wrapping_add(nans);
-            if !differ {
-                largest = Largest { value: f64::NAN, at };
-                differ = true;
-            }
-        }
-    }
+    let largest = if fix { ours } else { theirs };
+    let differ = largest.value > o.pixthresh;
     if o.debug {
         let [c, y, s, f] = largest.at;
         let _ = writeln!(
@@ -292,27 +270,15 @@ pub fn compare(
         let _ = writeln!(r.out, "{} sum of squared differences", fmt_f(squares, 0, 6));
     }
     if o.rms {
-        let [all, own] =
-            [squares, squares_nonzero].map(|s| fmt_f((s / f64::from(nonzero)).sqrt(), 0, 6));
-        if all != own {
-            g.notices.add(
-                &FS_2097,
-                if fix {
-                    format!("{NAME}: --rms over the voxels that are 0 in neither volume: {own} (FreeSurfer adds the squares of all voxels to it: {all})")
-                } else {
-                    format!("{NAME}: --rms of all voxels' squares over the number of voxels that are 0 in neither volume, as in FreeSurfer: {all} (of those voxels: {own})")
-                },
-            );
-        }
-        let rms = if fix { own } else { all };
-        let _ = writeln!(r.out, "{rms} root mean squared differences");
+        let rms = (squares / f64::from(nonzero)).sqrt();
+        let _ = writeln!(r.out, "{} root mean squared differences", fmt_f(rms, 0, 6));
     }
     let _ = writeln!(r.out, "diffcount {count}");
     if let (Some(m), Some(name)) = (diffs.as_mut(), &o.diff_vol) {
-        output(g, r, m, name)?;
+        output(g, r, o, m, name)?;
     }
     if let (Some(m), Some(name)) = (labels.as_mut(), &o.label_vol) {
-        output(g, r, m, name)?;
+        output(g, r, o, m, name)?;
     }
     if let Some(name) = &o.avg {
         average(g, r, o, e, sum, name)?;
@@ -433,7 +399,7 @@ pub fn segmentation(
         }
     }
     if let Some(name) = &o.seg_vol {
-        output(g, r, &mut to, name)?;
+        output(g, r, o, &mut to, name)?;
     }
     let [same, first, second, both] = counts;
     let _ = if all {

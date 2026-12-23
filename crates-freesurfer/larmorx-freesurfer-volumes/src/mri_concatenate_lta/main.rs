@@ -134,6 +134,12 @@ fn options(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(Options, Ve
             let _ = writeln!(r.err, "set final LTA type to {}", o.out_type);
         } else if is("tal") {
             let [src, dst, ..] = rest else {
+                if let (Some(src), true) = (rest.first(), g.notices.reproduce()) {
+                    let _ = writeln!(
+                        r.err,
+                        "Talairach xfrm src file is {src}\nTalairach xfrm dst file is (null)"
+                    );
+                }
                 return Err(missing_value(g, r, &FS_2090, NAME, arg, "two volumes"));
             };
             used = 2;

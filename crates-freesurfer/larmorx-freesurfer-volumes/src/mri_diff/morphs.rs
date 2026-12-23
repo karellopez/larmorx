@@ -20,8 +20,9 @@ fn three(v: [f64; 3]) -> String {
     v.map(pf).join(" ")
 }
 
-fn read(g: &mut Globals, r: &mut Run, name: &str) -> Result<Gcam, Fatal> {
-    if let Some(m) = gcam_read(g, r.out, r.err, r.env, r.dir, name)? {
+/// A morph that was read (FreeSurfer reads both files, then crashes on the one that is missing).
+fn there(g: &mut Globals, r: &mut Run, m: Option<Gcam>, name: &str) -> Result<Gcam, Fatal> {
+    if let Some(m) = m {
         return Ok(m);
     }
     g.notices.add(
@@ -49,8 +50,9 @@ pub fn compare(
         "Diff MGH_MORPH {file1} and {file2} using threshold = {}",
         fmt_f(o.pixthresh, 0, 10)
     );
-    let a = read(g, r, file1)?;
-    let b = read(g, r, file2)?;
+    let a = gcam_read(g, r.out, r.err, r.env, r.dir, file1)?;
+    let b = gcam_read(g, r.out, r.err, r.env, r.dir, file2)?;
+    let (a, b) = (there(g, r, a, file1)?, there(g, r, b, file2)?);
     if (a.width, a.height, a.depth) != (b.width, b.height, b.depth) {
         let _ = writeln!(
             r.out,

@@ -4151,18 +4151,14 @@ defects! {
         "names longer than the room for them: mri_compile_edits cuts a file name at 1,023 bytes and goes on with it, mri_map_cpdat -slf writes past its 2,000 bytes (memory corruption); larmorx keeps the name whole (reproduce: the cut one in mri_compile_edits), noted";
     FS_2092 = "FS-2092", "FreeSurfer", true,
         "mri_map_cpdat -slf takes control points in scanner coordinates (useRealRAS 1 in the file) for the surfaces' coordinates, so they land away from their place; corrected by default (reproduce: FreeSurfer's places), noted";
+    FS_2093 = "FS-2093", "FreeSurfer", true,
+        "mri_fuse_segmentations of time points whose volumes have another size than the input (no transform given) takes other voxels, or memory outside the volume; larmorx ends with a clear error, status 1 (reproduce: FreeSurfer's voxels where they are inside the volume), noted";
     FS_2094 = "FS-2094", "FreeSurfer", true,
         "mri_fuse_segmentations of labels below 0 or above 5307 (the cortical labels of aparc.a2009s+aseg among them) writes past its table (memory corruption); larmorx ends with a clear error in both modes, noted";
     FS_2095 = "FS-2095", "FreeSurfer", true,
         "mri_fuse_segmentations writes its labels in the input volume's type: with bytes (recon-all's norm.mgz) a label above 255 becomes 255, a part of the corpus callosum, and then white matter; larmorx writes integers there by default (reproduce: bytes), noted";
-    FS_2096 = "FS-2096", "FreeSurfer", true,
-        "mri_fuse_segmentations leaves a voxel without a label where every time point's intensity is so far from the volume's that all weights are 0 (above 115 at the default sigma), even when all agree on the label; larmorx takes the nearest time point's by default (reproduce: no label), noted";
-    FS_2097 = "FS-2097", "FreeSurfer", true,
-        "mri_diff --rms ('over all non-zero voxel') adds up the squares of every voxel's difference and divides by the number of voxels that are 0 in neither volume: too large where one volume is 0; larmorx takes both over those voxels by default (reproduce: FreeSurfer's), noted";
     FS_2098 = "FS-2098", "FreeSurfer", true,
         "mri_diff decides by the largest signed difference with --no-absdiff and --diffpct, and always starts from the first voxel's plain one: a volume that is smaller everywhere counts as the same (status 0); larmorx decides by the largest without the sign by default (reproduce: FreeSurfer's), noted";
-    FS_2099 = "FS-2099", "FreeSurfer", true,
-        "mri_diff passes over a voxel that holds a number in one volume only (not a number in the other): two such volumes count as the same (status 0); larmorx counts it as a difference by default (reproduce: FreeSurfer's), noted";
     FS_2100 = "FS-2100", "FreeSurfer", true,
         "mri_diff --avg-diff counts the values in 32 bits: a wrong mean (even of the wrong sign) for more than 2,147,483,647 values; larmorx counts them whole by default (reproduce: FreeSurfer's), noted";
     FS_2101 = "FS-2101", "FreeSurfer", true,

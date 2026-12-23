@@ -5,6 +5,8 @@
 //! anywhere among the two volumes; `--help`, `--version` and `--merge-edits` do their work and end
 //! the program where they stand; and the usage and help texts.
 
+use std::cell::Cell;
+
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};
 use larmorx_freesurfer_core::diag::DIAG_INFO;
 use larmorx_freesurfer_core::globals::Globals;
@@ -54,6 +56,8 @@ pub struct Options {
     pub rss: bool,
     pub ssd: bool,
     pub rms: bool,
+    /// A volume asked for could not be written (FS-2088).
+    pub unwritten: Cell<bool>,
 }
 
 impl Default for Options {
@@ -89,6 +93,7 @@ impl Default for Options {
             rss: false,
             ssd: false,
             rms: false,
+            unwritten: Cell::new(false),
         }
     }
 }

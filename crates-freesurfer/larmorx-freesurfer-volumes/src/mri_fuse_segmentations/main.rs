@@ -13,12 +13,12 @@
 //! -n <tp>/mri/norm.mgz ... -t <tp>_to_<base>.m3z ... norm.mgz aseg.fused.mgz`).
 //!
 //! Defects (`larmorx_core::defects`; `docs/findings/freesurfer-longitudinal.md`): FS-2088 (an
-//! unwritten output), FS-2094 (labels past the table), FS-2095 (labels above 255), FS-2096
-//! (voxels far from the volume's intensity); the library's for volumes of other sizes (FS-52).
+//! unwritten output), FS-2093 (volumes of another size than the input), FS-2094 (labels past
+//! the table), FS-2095 (labels above 255).
 
 use std::io::Write;
 
-use larmorx_core::defects::FS_2088;
+use larmorx_core::defects::{FS_2088, FS_2093};
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -34,9 +34,10 @@ use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
 use larmorx_freesurfer_mri::mri::{
     MGZ_INTENT_UNKNOWN, MRI_FLOAT, Mri, SAMPLE_NEAREST, SAMPLE_TRILINEAR,
 };
+use larmorx_freesurfer_mri::vol_geom::VolGeom;
 use larmorx_freesurfer_volume::ltaops::lta_reduce;
 use larmorx_freesurfer_volume::resize::mri_change_type;
-use larmorx_freesurfer_volume::vgeom::vg_is_equal;
+use larmorx_freesurfer_volume::vgeom::{get_vol_geom, vg_is_equal};
 
 use super::fuse::{TimePoint, fuse};
 use crate::program::{self, Run, start_plain};
@@ -167,10 +168,13 @@ fn warp(
         t.xform = Xform::Lta(one);
     }
     g.vg_is_equal_threshold = 10e-4;
+    let (mut from_vg, mut to_vg) = (VolGeom::default(), VolGeom::default());
+    get_vol_geom(&from.vg, &mut from_vg);
+    get_vol_geom(&to.vg, &mut to_vg);
     let src = transform_get_src_vol_geom(g, r.err, t)?;
     let dst = transform_get_dst_vol_geom(g, r.err, t)?;
-    if vg_is_equal(g, &from.vg, &src) == 0 || vg_is_equal(g, &to.vg, &dst) == 0 {
-        if vg_is_equal(g, &from.vg, &dst) != 0 && vg_is_equal(g, &to.vg, &src) != 0 {
+    if vg_is_equal(g, &from_vg, &src) == 0 || vg_is_equal(g, &to_vg, &dst) == 0 {
+        if vg_is_equal(g, &from_vg, &dst) != 0 && vg_is_equal(g, &to_vg, &src) != 0 {
             let _ = r
                 .out
                 .write_all(b"Inverting transform to match MRI geometries\n");
@@ -183,6 +187,34 @@ fn warp(
         Some(m) => Ok(m),
         None => Err(r.crash()),
     }
+}
+
+/// FS-2093: every volume must have the input's size (FreeSurfer goes over the input's voxels in
+/// all of them: other voxels, or memory outside a smaller one).
+fn same_size(g: &mut Globals, r: &mut Run, to: &Mri, points: &[TimePoint]) -> Result<(), Fatal> {
+    let size = |m: &Mri| [m.vg.width, m.vg.height, m.vg.depth];
+    let other = points.iter().enumerate().find_map(|(i, p)| {
+        let m = [&p.aseg, &p.nocc, &p.norm]
+            .into_iter()
+            .find(|m| size(m) != size(to))?;
+        Some((i + 1, size(m)))
+    });
+    let Some((k, [w, h, d])) = other else {
+        return Ok(());
+    };
+    let [x, y, z] = size(to);
+    g.notices.add(
+        &FS_2093,
+        format!("{NAME}: time point {k} has a volume of {w} x {h} x {d} voxels, the input {x} x {y} x {z}: FreeSurfer takes other voxels, or memory outside the volume"),
+    );
+    if g.notices.reproduce() {
+        return Ok(());
+    }
+    let _ = writeln!(
+        r.err,
+        "{NAME}: time point {k} has a volume of {w} x {h} x {d} voxels, the input {x} x {y} x {z}: give its transform (--trx)"
+    );
+    Err(Fatal::Exit(1))
 }
 
 fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
@@ -230,6 +262,7 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         }
         points.push(p);
     }
+    same_size(g, r, &input, &points)?;
     let _ = r.out.write_all(b"Fusing...\n");
     let mut fused = fuse(g, r, &input, &points, o.sigma)?;
     let _ = writeln!(r.out, "Writing fused segmentation to {}", o.output);

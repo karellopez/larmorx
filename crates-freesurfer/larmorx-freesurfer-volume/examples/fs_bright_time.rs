@@ -2,7 +2,8 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! The seconds of each step of `MRIclipBrightWM` and `MRIfindBrightNonWM` on two volumes:
-//! `fs_bright_time <T1> <wm>` (relay 81 of track D).
+//! `fs_bright_time <T1> <wm>` (relay 81 of track D), and of the versions for volumes of bytes
+//! (`brightwm`), whose labels must be the same.
 
 use std::time::Instant;
 
@@ -11,6 +12,7 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_io::mriio::mri_read_volume;
 use larmorx_freesurfer_volume::arith::{Pair, Tri, mri_replace_values};
+use larmorx_freesurfer_volume::brightwm::{clip_bright_wm, find_bright_non_wm};
 use larmorx_freesurfer_volume::labels::mri_clip_bright_wm;
 use larmorx_freesurfer_volume::mri2ops::mri_find_bright_non_wm;
 use larmorx_freesurfer_volume::mriset::*;
@@ -30,14 +32,28 @@ fn main() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut t = Instant::now();
     let mut say = |what: &str| {
-        println!("{what:12} {:7.3} s", t.elapsed().as_secs_f64());
+        println!("{what:14} {:7.3} s", t.elapsed().as_secs_f64());
         t = Instant::now();
     };
     mri_clip_bright_wm(&mut g, &mut out, &mut err, &mut t1, &wm).ok();
     say("clip");
+    // (clipped already: the second one's work is the same)
+    clip_bright_wm(&mut g, &mut out, &mut err, &mut t1, &wm).ok();
+    say("clip, bytes");
+    let quick = find_bright_non_wm(&mut g, &mut out, &mut err, &t1, &wm);
+    let quick = quick.ok().flatten().expect("labels");
+    say("bright, bytes");
     let l = mri_find_bright_non_wm(&mut g, &mut out, &mut err, &t1, &wm);
     let mut l = l.ok().flatten().expect("labels");
     say("bright");
+    println!(
+        "{}",
+        if quick.chunk == l.chunk {
+            "the same labels"
+        } else {
+            "OTHER LABELS"
+        }
+    );
     mri_close(&mut g, &mut out, &mut err, Pair::Same(&mut l)).ok();
     say("  close");
     let tmp = mri_dilate_thresh_label(&mut g, &mut out, &mut err, Pair::New(&l), &t1, 130, 1, 100);

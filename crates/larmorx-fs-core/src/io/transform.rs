@@ -134,7 +134,7 @@ impl Process {
     }
 
     /// An array turned voxel to voxel before a sample (§144, item 5), with its lines.
-    fn to_voxels(&mut self, t: &mut Transform) -> Result<(), Stop> {
+    fn array_to_voxels(&mut self, t: &mut Transform) -> Result<(), Stop> {
         if t.array.kind == lta_type::LINEAR_VOX_TO_VOX {
             return Ok(());
         }
@@ -180,7 +180,7 @@ impl Process {
             Sample::Double => "TransformSampleReal2",
         };
         self.first_transform(t, who)?;
-        self.to_voxels(t)?;
+        self.array_to_voxels(t)?;
         let mut q = self.times(t.array.xforms[0].m_l.as_ref(), p)?;
         if how != Sample::Linear {
             q = q.map(|q| q.map(|v| if v < 0.0 { 0.0 } else { v }));
@@ -209,7 +209,7 @@ impl Process {
 
     fn sample_back(&mut self, t: &mut Transform, p: [f32; 3], who: &str) -> Result<Sampled, Stop> {
         self.first_transform(t, who)?;
-        self.to_voxels(t)?;
+        self.array_to_voxels(t)?;
         let q = self.times(t.array.inv_xforms[0].m_l.as_ref(), p)?;
         Ok((codes::NONE, q))
     }

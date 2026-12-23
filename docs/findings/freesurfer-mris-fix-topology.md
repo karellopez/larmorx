@@ -413,5 +413,5 @@ out: no search found an acceptable patch for them, whatever was corrected.
   finds worse patches a little more often (395 to 345). FS-1567 changes no patch.
 - What each correction does change is which patch is found, by about as much as another seed does or less: FreeSurfer's
   own search with seed 1235 differs by 0.43 in the middle, and comes out 0.12 better on average by chance alone.
-- So the four stay FreeSurfer's in both modes (rule C). The other seeds' runs (1235, 1236) serve only as this measure of the
-  search's own spread.
+- So the four stay FreeSurfer's in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d.jsonl` (it holds
+  runs with the four corrected and seed 1235 too, stopped when the answer was clear: no better patches there either).

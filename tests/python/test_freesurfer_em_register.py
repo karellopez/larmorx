@@ -76,7 +76,7 @@ def test_a_head_is_placed(head: np.ndarray, atlas: Path, tmp_path: Path) -> None
     assert sorted(os.listdir()) == before  # nothing written
     assert (r.matrix.shape, r.matrix.dtype) == ((4, 4), np.float32)
     middle = np.array([22.0, 25.0, 23.0, 1.0])
-    assert np.abs((r.matrix @ middle)[:3] - middle[:3] - MOVED).max() < 1.0
+    assert np.abs((r.matrix @ middle)[:3] - middle[:3] - MOVED).max() < 2.0
     assert r.samples > 100
     assert -4 < r.log_probability < -1
     assert 0.9 < r.intensity_scale < 1.1

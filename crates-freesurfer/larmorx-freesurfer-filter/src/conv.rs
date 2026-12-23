@@ -33,6 +33,7 @@ use larmorx_freesurfer_core::matrix_ops::{gaussian_matrix, gaussian_matrix2, mat
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse::{add, div, div64, mul, mul64, sqrt64, sub};
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_core::utils::nint;
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{
@@ -46,7 +47,7 @@ use larmorx_freesurfer_volume::orient::mri_set_voxel_to_ras_xform;
 use larmorx_freesurfer_volume::resize::mri_set_resolution;
 use larmorx_freesurfer_volume::stats::mri_calc_cras_for_sampled_volume;
 
-use crate::mem;
+use crate::{gauss, mem, taps};
 
 /// `MRI_HEIGHT`, `MRI_WIDTH`, `MRI_DEPTH` (`mri.h`): the axes of the one-dimensional filters.
 pub const MRI_HEIGHT: i32 = 0;
@@ -278,6 +279,21 @@ impl OutType {
             OutType::Int => (nint(g, f64::from(v)).to_le_bytes(), 4),
         }
     }
+    /// The sums `v` into the voxels `to`; `false` when one of them needs [`OutType::bytes`] (no
+    /// number, or beyond an `int`).
+    fn put(self, v: &[f32], to: &mut [u8]) -> bool {
+        match self {
+            OutType::Float => {
+                for (b, &v) in to.as_chunks_mut::<4>().0.iter_mut().zip(v) {
+                    *b = v.to_le_bytes();
+                }
+                true
+            }
+            OutType::Byte => taps::whole::<1>(v, to.as_chunks_mut().0),
+            OutType::Short => taps::whole::<2>(v, to.as_chunks_mut().0),
+            OutType::Int => taps::whole::<4>(v, to.as_chunks_mut().0),
+        }
+    }
 }
 
 /// A frame read in place (no copy: FreeSurfer reads the volume's own rows): the frame exists, the
@@ -347,28 +363,22 @@ impl<'a> Frame<'a> {
         }
     }
 
-    /// `out[j] += v[start + j] * k` for each `j` (plain `float` arithmetic: the numbers of the
-    /// official build's `total + k v`, its NaNs' bits apart).
-    #[inline(always)]
-    fn acc(&self, out: &mut [f32], start: usize, k: f32) {
-        let n = out.len();
+    /// `out[j]` the sum over the weights `i` of `v[start(i) + j] * k[i]`, from the first weight
+    /// (plain `float` arithmetic: the numbers of the official build's `total + k v`, its NaNs' bits
+    /// apart).
+    fn sums(&self, start: impl Fn(usize) -> usize + Copy, k: &[f32], out: &mut [f32]) {
+        let b = self.bytes;
+        let (twos, fours) = (b.as_chunks::<2>().0, b.as_chunks::<4>().0);
         match self.ty {
-            MRI_UCHAR => {
-                for (t, &b) in out.iter_mut().zip(&self.bytes[start..start + n]) {
-                    *t += f32::from(b) * k;
-                }
+            MRI_UCHAR => taps::sums(b, f32::from, start, k, out),
+            MRI_FLOAT => taps::sums(fours, f32::from_le_bytes, start, k, out),
+            MRI_SHORT => taps::sums(twos, |v| f32::from(i16::from_le_bytes(v)), start, k, out),
+            MRI_USHRT => taps::sums(twos, |v| f32::from(u16::from_le_bytes(v)), start, k, out),
+            MRI_LONG => {
+                let eights = b.as_chunks::<8>().0;
+                taps::sums(eights, |v| i64::from_le_bytes(v) as f32, start, k, out);
             }
-            MRI_FLOAT => {
-                let (b, _) = self.bytes[4 * start..4 * (start + n)].as_chunks::<4>();
-                for (t, c) in out.iter_mut().zip(b) {
-                    *t += f32::from_le_bytes(*c) * k;
-                }
-            }
-            _ => {
-                for (j, t) in out.iter_mut().enumerate() {
-                    *t += self.get(start + j) * k;
-                }
-            }
+            _ => taps::sums(fours, |v| i32::from_le_bytes(v) as f32, start, k, out),
         }
     }
 }
@@ -399,15 +409,14 @@ fn dst_rows(
 }
 
 /// The convolution of `src` with `k` along `axis` into `dst`'s frame, both in place, a row at a
-/// time (the buffers of one row, where FreeSurfer writes each sum straight into the destination):
+/// time (the buffers of a few rows, where FreeSurfer writes each sum straight into the destination):
 /// each tap's voxel the nearest of the axis (the index tables), each output's sum `total + v k[i]`
 /// from tap 0, computed for a whole row at once in plain `float` arithmetic (no operation fused or
 /// reordered); a sum that ends as a NaN is computed again one operation at a time for its bits
 /// (the official build multiplies the voxel by the weight and adds the product to the sum).
-/// `rows` is [`dst_rows`]'s answer for `dst`. `threads` above 1 (a `float` destination only):
-/// the slices shared out among that many threads, each writing its own slices' rows (FreeSurfer's
-/// OpenMP loop over the slices of a `float` source; each sum is its own: the same values for any
-/// count).
+/// `rows` is [`dst_rows`]'s answer for `dst`. The slices are shared out among `g.threads` threads,
+/// each writing its own slices' rows (as FreeSurfer's OpenMP loop over the slices of a `float`
+/// source; each sum is its own: the same values for any count).
 #[allow(clippy::too_many_arguments)]
 fn convolve_rows(
     g: &mut Globals,
@@ -418,7 +427,6 @@ fn convolve_rows(
     dst: &mut Mri,
     rows: (usize, usize, usize),
     ot: OutType,
-    threads: usize,
 ) {
     let (wu, hu, du) = (w as usize, h as usize, d as usize);
     if wu == 0 || hu == 0 || du == 0 {
@@ -427,48 +435,118 @@ fn convolve_rows(
     let (base, dw, dh) = rows;
     let size = mem::elem_size(ot.mri());
     let e = (w, h, d);
-    if matches!(ot, OutType::Float) && threads > 1 && du > 1 {
-        let nt = threads.min(du);
-        // slice z's first row starts at byte (base + z dh dw) 4 of the buffer
-        let start = |z: usize| (base + z * dh * dw) * size;
-        let chunk = dst.chunk.as_mut().expect("voxels");
-        let mut rest: &mut [u8] = &mut chunk[start(0)..];
-        let mut parts = Vec::with_capacity(nt);
-        let mut at = start(0);
-        for t in 0..nt {
-            let (z0, z1) = (t * du / nt, (t + 1) * du / nt);
-            let len = if t + 1 < nt {
-                start(z1) - start(z0)
-            } else {
-                rest.len()
-            };
-            let (a, b) = std::mem::take(&mut rest).split_at_mut(len);
-            parts.push((z0..z1, at, a));
-            at += len;
-            rest = b;
-        }
+    // the destination's bytes from its first voxel to its last; a slice's, a row's
+    let (slice, row) = (dh * dw * size, dw * size);
+    let end = (du - 1) * slice + (hu - 1) * row + wu * size;
+    let voxels = &mut dst.chunk.as_mut().expect("voxels")[base * size..][..end];
+    let threads = g.threads.clamp(1, du);
+    // (a few weights: the slices' rows read where they lie cost less than bringing them together)
+    let ordinary = if axis == MRI_DEPTH && k.len() > 16 {
+        convolve_depth(threads, src, e, k, voxels, (slice, row), ot)
+    } else {
         // on fs.core's team (threads kept between regions; track A's relay 76)
-        larmorx_freesurfer_core::team::run(nt, parts, |(zs, at, buf)| {
+        let each = du.div_ceil(threads);
+        let parts = voxels.chunks_mut(each * slice).enumerate().collect();
+        team::map(threads, parts, |(t, part)| {
             let mut rb = RowBufs::new(wu, k.len(), axis);
-            for z in zs {
-                for y in 0..hu {
-                    let row = rb.sums(src, e, k, axis, z, y);
-                    let o = (base + (z * dh + y) * dw) * size - at;
-                    let (c, _) = buf[o..o + 4 * wu].as_chunks_mut::<4>();
-                    for (b, &v) in c.iter_mut().zip(row.iter()) {
-                        *b = v.to_le_bytes();
-                    }
+            let mut ordinary = true;
+            for (z, s) in part.chunks_mut(slice).enumerate() {
+                for (y, to) in s.chunks_mut(row).take(hu).enumerate() {
+                    let sums = rb.sums(src, e, k, axis, t * each + z, y);
+                    ordinary &= ot.put(sums, &mut to[..wu * size]);
                 }
             }
+            ordinary
+        })
+        .into_iter()
+        .all(|x| x)
+    };
+    if !ordinary {
+        // a sum that is no number or passes an int, written into whole numbers: `nint` decides
+        let mut rb = RowBufs::new(wu, k.len(), axis);
+        for z in 0..du {
+            for y in 0..hu {
+                let row = rb.sums(src, e, k, axis, z, y);
+                write_row(g, dst, (base + (z * dh + y) * dw) * size, row, ot);
+            }
+        }
+    }
+}
+
+/// [`convolve_rows`] along the slices: the voxels of some rows brought together from every slice,
+/// so that each is read once and not once per weight (`voxels` the destination's bytes, a slice's
+/// and a row's size in them).
+fn convolve_depth(
+    threads: usize,
+    src: &Frame,
+    e: (i32, i32, i32),
+    k: &[f32],
+    voxels: &mut [u8],
+    (slice, row): (usize, usize),
+    ot: OutType,
+) -> bool {
+    let (w, h, d) = (e.0 as usize, e.1 as usize, e.2 as usize);
+    let halflen = (k.len() / 2) as i32;
+    let size = mem::elem_size(ot.mri());
+    let batch = (4 * threads).max(16);
+    let mut ordinary = true;
+    for y0 in (0..h).step_by(batch) {
+        let some = (y0..h.min(y0 + batch)).collect();
+        let done = team::map(threads, some, |y| {
+            let mut v = vec![0.0f32; w * d];
+            for (z, v) in v.chunks_exact_mut(w).enumerate() {
+                src.row((z * h + y) * w, v);
+            }
+            let mut sums = vec![0.0f32; w * d];
+            for (z, sums) in sums.chunks_exact_mut(w).enumerate() {
+                let at = |i: usize| clamp_index(z as i32 + i as i32 - halflen, e.2) as usize * w;
+                taps::sums(&v, |x| x, at, k, sums);
+                nans_again(src, e, k, MRI_DEPTH, z, y, sums);
+            }
+            sums
         });
+        let slices = voxels.chunks_mut(slice).enumerate().collect();
+        ordinary &= team::map(threads, slices, |(z, s)| {
+            (y0..).zip(&done).fold(true, |ordinary, (y, sums)| {
+                ordinary & ot.put(&sums[z * w..][..w], &mut s[y * row..][..w * size])
+            })
+        })
+        .into_iter()
+        .all(|x| x);
+    }
+    ordinary
+}
+
+/// The sums of row `y` of slice `z` that ended as a NaN computed again, one operation at a time.
+fn nans_again(
+    src: &Frame,
+    (w, h, d): (i32, i32, i32),
+    k: &[f32],
+    axis: i32,
+    z: usize,
+    y: usize,
+    sums: &mut [f32],
+) {
+    if !sums.iter().fold(false, |any, t| any | t.is_nan()) {
         return;
     }
-    let mut rb = RowBufs::new(wu, k.len(), axis);
-    for z in 0..du {
-        for y in 0..hu {
-            let row = rb.sums(src, e, k, axis, z, y);
-            write_row(g, dst, (base + (z * dh + y) * dw) * size, row, ot);
+    let (wu, hu) = (w as usize, h as usize);
+    let halflen = (k.len() / 2) as i32;
+    for (x, t) in sums.iter_mut().enumerate() {
+        if !t.is_nan() {
+            continue;
         }
+        let mut total = 0.0f32;
+        for (i, &ki) in k.iter().enumerate() {
+            let j = i as i32 - halflen;
+            let idx = match axis {
+                MRI_WIDTH => (z * hu + y) * wu + clamp_index(x as i32 + j, w) as usize,
+                MRI_HEIGHT => (z * hu + clamp_index(y as i32 + j, h) as usize) * wu + x,
+                _ => (clamp_index(z as i32 + j, d) as usize * hu + y) * wu + x,
+            };
+            total = add(total, mul(src.get(idx), ki));
+        }
+        *t = total;
     }
 }
 
@@ -507,49 +585,24 @@ impl RowBufs {
         let (wu, hu) = (w as usize, h as usize);
         let halflen = (k.len() / 2) as i32;
         let (row, pad, line) = (&mut self.row, &mut self.pad, &mut self.line);
-        row.fill(0.0);
-        let at = (z * hu + y) * wu;
         match axis {
             MRI_WIDTH => {
-                src.row(at, line);
+                src.row((z * hu + y) * wu, line);
                 for (p, v) in pad.iter_mut().enumerate() {
                     *v = line[clamp_index(p as i32 - halflen, w) as usize];
                 }
-                for (i, &ki) in k.iter().enumerate() {
-                    for (t, &v) in row.iter_mut().zip(&pad[i..i + wu]) {
-                        *t += v * ki;
-                    }
-                }
+                taps::sums(pad, |v| v, |i| i, k, row);
             }
             MRI_HEIGHT => {
-                for (i, &ki) in k.iter().enumerate() {
-                    let yi = clamp_index(y as i32 + i as i32 - halflen, h) as usize;
-                    src.acc(row, (z * hu + yi) * wu, ki);
-                }
+                let at = |i: usize| clamp_index(y as i32 + i as i32 - halflen, h) as usize;
+                src.sums(|i| (z * hu + at(i)) * wu, k, row);
             }
             _ => {
-                for (i, &ki) in k.iter().enumerate() {
-                    let zi = clamp_index(z as i32 + i as i32 - halflen, d) as usize;
-                    src.acc(row, (zi * hu + y) * wu, ki);
-                }
+                let at = |i: usize| clamp_index(z as i32 + i as i32 - halflen, d) as usize;
+                src.sums(|i| (at(i) * hu + y) * wu, k, row);
             }
         }
-        for (x, t) in row.iter_mut().enumerate() {
-            if !t.is_nan() {
-                continue;
-            }
-            let mut total = 0.0f32;
-            for (i, &ki) in k.iter().enumerate() {
-                let j = i as i32 - halflen;
-                let idx = match axis {
-                    MRI_WIDTH => at + clamp_index(x as i32 + j, w) as usize,
-                    MRI_HEIGHT => (z * hu + clamp_index(y as i32 + j, h) as usize) * wu + x,
-                    _ => (clamp_index(z as i32 + j, d) as usize * hu + y) * wu + x,
-                };
-                total = add(total, mul(src.get(idx), ki));
-            }
-            *t = total;
-        }
+        nans_again(src, (w, h, d), k, axis, z, y, row);
         row
     }
 }
@@ -811,9 +864,7 @@ fn convolve_float(
                 return Ok(true);
             }
         }
-        // FreeSurfer's loops of a `float` source run on OpenMP's threads (`assume_reproducible`)
-        let threads = if src.mtype == MRI_FLOAT { g.threads } else { 1 };
-        convolve_rows(g, &fr, e, k, axis, dst, rows, OutType::Float, threads);
+        convolve_rows(g, &fr, e, k, axis, dst, rows, OutType::Float);
         return Ok(true);
     }
     let vals = if direct {
@@ -905,7 +956,8 @@ fn convolve_vox(
 
 /// [`convolve_vox`] reproduced in place: the taps within the axis read from the frame `fr` (what
 /// `MRIgetVoxVal` reads there), those past its ends by `MRIgetVoxVal` (in FreeSurfer's order of
-/// voxels and taps), each sum one operation at a time, a row at a time into `dst`.
+/// voxels and taps); the voxels whose taps all lie within the axis as [`RowBufs::sums`] gives
+/// them, a row at a time into `dst`.
 #[allow(clippy::too_many_arguments)]
 fn convolve_vox_rows(
     g: &mut Globals,
@@ -926,10 +978,22 @@ fn convolve_vox_rows(
         _ => d,
     };
     let (wu, hu) = (w as usize, h as usize);
+    let mut rb = RowBufs::new(wu, k.len(), axis);
     let mut row = vec![0.0f32; wu];
+    // whether every tap of the voxel at `at` of its axis lies within the axis
+    let inside = |at: i32| at >= halflen && at + k.len() as i32 - halflen <= n_axis;
     for z in 0..d {
         for y in 0..h {
+            // (a voxel of an integer type is a number: only a weight could give a NaN)
+            row.copy_from_slice(rb.sums(fr, (w, h, d), k, axis, z as usize, y as usize));
             for x in 0..w {
+                if inside(match axis {
+                    MRI_WIDTH => x,
+                    MRI_HEIGHT => y,
+                    _ => z,
+                }) {
+                    continue;
+                }
                 let mut total = 0.0f32;
                 for (i, &ki) in k.iter().enumerate() {
                     let j = i as i32 - halflen;
@@ -1011,7 +1075,7 @@ fn convolve_typed(
         Frame::of(src, read_ty, src_frame),
         dst_rows(dst, ot.mri(), dst_frame, e),
     ) {
-        convolve_rows(g, &fr, e, k, axis, dst, rows, ot, 1);
+        convolve_rows(g, &fr, e, k, axis, dst, rows, ot);
         return Ok(true);
     }
     let a = source_plane(g, err, what, src, read_ty, src_frame)?;
@@ -1393,13 +1457,10 @@ fn smooth_ni(
         (rstd, h, targ.vg.ysize, smni.rw1, smni.rstd2, diag),
         (sstd, d, targ.vg.zsize, smni.sw1, smni.sstd2, diag),
     ];
-    let mut middle: [Option<Vec<f64>>; 3] = [None, None, None];
-    for (ax, &(std, n, size, w1, std2, show)) in axes.iter().enumerate() {
+    let mut weights: [Option<Matrix>; 3] = [None, None, None];
+    for (ax, &(std, n, size, w1, std2, _)) in axes.iter().enumerate() {
         if std <= 0.0 || std.is_nan() {
             continue;
-        }
-        if ax == 1 && verbose {
-            let _ = writeln!(out, "Smoothing rows");
         }
         let gm = if w1 == 1.0 {
             gaussian_matrix(g, out, err, n, (std / f64::from(size)) as f32, 1, None)?
@@ -1419,13 +1480,27 @@ fn smooth_ni(
         let Ret::New(gm) = gm else {
             return Ok(false);
         };
+        weights[ax] = Some(gm);
+    }
+    // the same bits many times faster, for the volumes it holds for
+    if !diag && gauss::smooth(g.threads, targ, &weights) {
+        return Ok(true);
+    }
+    let mut middle: [Option<Vec<f64>>; 3] = [None, None, None];
+    for (ax, &(_, n, _, _, _, show)) in axes.iter().enumerate() {
+        let Some(gm) = &weights[ax] else {
+            continue;
+        };
+        if ax == 1 && verbose {
+            let _ = writeln!(out, "Smoothing rows");
+        }
         // without the diagnostic lines, the lines on the run's threads (the same values)
         let fast =
             !show && gm.mtype == MATRIX_REAL && (0..nf).all(|f| targ.frame_reader(f).is_some());
         if fast {
-            smooth_lines(g, err, targ, ax, &gm, n)?;
+            smooth_lines(g, err, targ, ax, gm, n)?;
         } else {
-            smooth_lines_one_thread(g, out, err, targ, ax, &gm, n, show)?;
+            smooth_lines_one_thread(g, out, err, targ, ax, gm, n, show)?;
         }
         if show {
             let _ = writeln!(out);

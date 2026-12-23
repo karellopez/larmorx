@@ -25,9 +25,9 @@ use larmorx_freesurfer_core::matrix_ops::matrix_inverse;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::sse::{add64, div64, mul64};
 use larmorx_freesurfer_core::utils::nint;
+use larmorx_freesurfer_filter::conv::mri_gaussian_smooth;
 use larmorx_freesurfer_filter::fft::mri_fft_gaussian;
 use larmorx_freesurfer_filter::fmri::{fmri_covariance, fmri_frame};
-use larmorx_freesurfer_filter::gauss::mri_gaussian_smooth_in_place;
 use larmorx_freesurfer_io::colortab::ctab_read_ascii;
 use larmorx_freesurfer_io::identify::{MRI_VOLUME_TYPE_UNKNOWN, string_to_type};
 use larmorx_freesurfer_io::mriio::{mri_read_header, mri_read_volume, mri_write, mri_write_type};
@@ -698,8 +698,8 @@ fn smooth(g: &mut Globals, r: &mut Run, o: &Options, made: &mut Made) -> Result<
     } else {
         let _ = writeln!(r.out, "Smoothing");
         let std = f64::from(o.gstd);
-        let vol = &mut made.vol;
-        if !mri_gaussian_smooth_in_place(g, r.out, r.err, vol, std, o.gmnnorm)? {
+        let vol = Pair::Same(&mut made.vol);
+        if mri_gaussian_smooth(g, r.out, r.err, vol, std, o.gmnnorm)?.is_null() {
             skipped(g, r, "--nogmnnorm smooths with --fft only")?;
         }
     }

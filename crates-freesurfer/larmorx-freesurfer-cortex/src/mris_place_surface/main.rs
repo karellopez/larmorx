@@ -18,7 +18,7 @@
 //!
 //! The positioning is `larmorx_freesurfer_deform::position` (relay 79 of track D), with the edges'
 //! forces (`edgeterms`) and the points a user sets (`tps`; relay 80); the targets on a T2 or FLAIR
-//! volume are [`super::multimodal`]'s. Not ported yet: `--mm-refine`.
+//! volume are [`super::multimodal`]'s, those on several volumes [`super::refine`]'s.
 //!
 //! FreeSurfer's threads (`--threads`, `OMP_NUM_THREADS`) run the target intensities' and the metric
 //! properties' loops; the port's run on the same count, one answer for any.
@@ -62,6 +62,7 @@ use larmorx_freesurfer_surf::mp::compute_metric_properties;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nbhd::set_neighborhood_size_and_dist;
 use larmorx_freesurfer_surf::positions::{restore_vertex_positions, save_vertex_positions};
+use larmorx_freesurfer_surf::props8;
 use larmorx_freesurfer_surf::props10::{
     mris_corner_metric, mris_corners, mris_edge_metric, mris_edge_stats, mris_edges,
     mris_face_metric, mris_pretty_print_surf_quality_stats,
@@ -77,10 +78,9 @@ use larmorx_freesurfer_surf::views::{
 use larmorx_freesurfer_surf::vpos::read_vertex_positions;
 
 use super::multimodal;
-use super::options::{
-    CONTRAST_FLAIR, Options, check_options, not_ported, parse_commandline, white_border_low,
-};
+use super::options::{CONTRAST_FLAIR, Options, check_options, parse_commandline, white_border_low};
 use super::preproc::{Volumes, preprocess};
+use super::refine::refine_targets;
 use super::rip;
 use super::stats;
 use super::targets::{cbv_zero, cover_seg};
@@ -283,11 +283,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         r.subjects_dir()
     );
     let _ = r.out.flush();
-    if o.use_mm_refine || !o.mmvols.is_empty() {
-        let what = "the placement on several volumes (--mm-refine)";
-        return Err(not_ported(r, what));
-    }
-
     if o.adgwsinfile.is_none() {
         let (subject, hemi) = (o.subject.clone(), o.hemi.clone());
         if stats::auto_detect_subject(
@@ -572,7 +567,7 @@ fn place(
             return Err(Fatal::Exit(1));
         }
     }
-    if mmvol.is_some() || o.use_mm_refine_weights {
+    if mmvol.is_some() || o.use_mm_refine || o.use_mm_refine_weights {
         let _ = r.out.write_all(b"Using multi modal weights \n");
         let _ = r.out.flush();
         let p = &mut o.parms.p;
@@ -701,6 +696,8 @@ fn place(
     let mut cover = None;
     // (FS-1865: FreeSurfer has freed the volume the surface is positioned on)
     let mut freed = false;
+    // (`--mm-refine`'s `<out>.target` not written)
+    let mut targets_failed = false;
     let mut i = 0;
     while o.n_averages >= n_min {
         let _ = writeln!(
@@ -735,7 +732,20 @@ fn place(
         o.parms.p.n_averages = o.n_averages;
         b.sigma = sigma;
         let mut io = io!(r, &env);
-        if let Some(t2) = mmvol.as_ref() {
+        if o.use_mm_refine {
+            let _ = writeln!(
+                io.out,
+                "Computing pial target locations using multimodal ({})",
+                o.mm_contrast_type
+            );
+            let _ = io.out.flush();
+            let least = o.mm_refine_min_pgrey;
+            let all = r.trace.refine_sees_all;
+            refine_targets(g, &mut io, surf, &o.mmvols, seg, &vols.invol, least, all)?;
+            if !write_targets(g, sg, &mut io, r.dir, surf, o)? {
+                targets_failed = true;
+            }
+        } else if let Some(t2) = mmvol.as_ref() {
             let _ = writeln!(
                 io.out,
                 "Computing pial target locations using multimodal ({})",
@@ -858,13 +868,41 @@ fn place(
         return Ok(());
     }
     drop(vols);
-    finish(g, r, o, surf)
+    finish(g, r, o, surf, targets_failed)
+}
+
+/// `<out>.target`: the surface with its vertices at their targets (`--mm-refine`, at every scale,
+/// the last one's kept); whether it was written.
+fn write_targets(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&std::path::Path>,
+    surf: &Mris,
+    o: &Options,
+) -> Result<bool, Fatal> {
+    let mut to = props8::clone(g, sg, io, surf)?;
+    for vno in 0..usize::try_from(surf.nvertices).unwrap_or(0) {
+        let from = surf.vertex(vno);
+        let v = to.vertex_mut(vno);
+        (v.x, v.y, v.z) = (from.targx, from.targy, from.targz);
+    }
+    let name = format!("{}.target", o.outsurfpath.as_deref().expect("checked"));
+    let e = readwrite::write(g, io, dir, &mut to, &name)?;
+    std::mem::forget(to);
+    Ok(e == 0)
 }
 
 /// The medial wall pinned, the intersections removed, the surface and the second outputs
 /// written. FS-1558: FreeSurfer ends with status 0 when one of those cannot be written; larmorx
 /// with 1 by default, noted.
-fn finish(g: &mut Globals, r: &mut Run, o: &mut Options, surf: &mut Mris) -> Result<(), Fatal> {
+fn finish(
+    g: &mut Globals,
+    r: &mut Run,
+    o: &mut Options,
+    surf: &mut Mris,
+    targets_failed: bool,
+) -> Result<(), Fatal> {
     let env = r.env.clone();
     let dir = r.dir;
     if let Some(l) = o.pinlabel.as_ref() {
@@ -886,6 +924,9 @@ fn finish(g: &mut Globals, r: &mut Run, o: &mut Options, surf: &mut Mris) -> Res
         return Err(Fatal::Exit(1));
     }
     let mut failed: Vec<String> = Vec::new();
+    if targets_failed {
+        failed.push(format!("{name}.target"));
+    }
     if let Some(name) = o.ripflagout.clone() {
         let _ = writeln!(r.out, "Writing ripflagout to {name}");
         let m = copy_mris(g, &mut io!(r, &env), None, surf, 0, "ripflag")?.into_new();

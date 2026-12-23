@@ -19,14 +19,19 @@ licence file.
 - `prog.py --unit`: 36 small synthetic cases of the state before each positioning, the same way, FreeSurfer's side run 20
   times each (`--repeat`): a case whose answer changes is `VARIES` and fails, as it can match by chance (FS-1552's
   third case did; it is hashed with the port's default only). `UNIT-PASS`.
-- `prog.py --placed`: 74 small synthetic placements run whole by the official program (every weight, second output and format
+- `prog.py --placed`: 79 small synthetic placements run whole by the official program (every weight, second output and format
   the options give), the same way, each also run 20 times directly (`PLACED-PASS`).
 - `step_unit.cpp`, `prog.py --step`: FreeSurfer's time step alone (`mrisAsynchronousTimeStep`) with random gradients, some vertices
   put within 0.008 mm of a neighbour, four tries on one table of faces, against the port's step that evaluates every vertex at
   once (1 and 4 threads) and the one that takes them in turn; on 17 synthetic cases and the real surfaces named after it
   (`STEP-PASS`).
-- `prog.py --defects <larmorx-freesurfer>`: 28 calls that crash the official program or make it use memory never written
+- `prog.py --defects <larmorx-freesurfer>`: 35 calls that crash the official program or make it use memory never written
   (`DEFECTS-PASS`).
+- `heads.py`: every recorded call of recon-all (72 placements, 120 maps; six heads, both streams) replayed with the port through
+  `freesurfer-replay`, the files and a placement's standard output (`HEADS-PASS`).
+- `real_head.py`: one recorded placement with other options, FreeSurfer's program and the port in turn.
+- `fs_place_surface_golden sees-all <mode> <threads> <arguments...>` (an example of the crate): the port with FS-1879 corrected.
+- `record.py`: the validation record from these runs' logs.
 
 ```
 scripts/orchestration/boxed.sh 8 validation/probes/fs-place-surface/build_unit.sh
@@ -39,8 +44,13 @@ scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/pr
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --defects <larmorx-freesurfer>
 scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/real_head.py <larmorx-freesurfer> \
   ds000005-sub-01-classic 71 4 <folder> --second T2 -- --mmvol T2syn.mgz T2
+scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/real_head.py <larmorx-freesurfer> \
+  ds000005-sub-01-classic 71 4 <folder> --second T2 --finished aparc+aseg.mgz -- \
+  --mm-refine 2 t2 T2syn.mgz t1 brain.finalsurfs.mgz --seg aparc+aseg.mgz
+scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/heads.py <larmorx-freesurfer> --mode fix \
+  --threads 4 --jobs 1 --work <folder>
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/flair_hang.py 20   # FS-1876
 ```
 
 The steps of a run: `python -m larmorx_validation freesurfer-replay steps <run>` (the first six `mris_place_surface` steps
-are the placements, the other ten the map modes, replayed whole).
+are the placements, the other ten the map modes).

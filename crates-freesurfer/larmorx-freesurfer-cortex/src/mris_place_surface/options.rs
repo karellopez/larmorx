@@ -857,12 +857,6 @@ pub fn parse_commandline(
     Ok(())
 }
 
-/// An option whose work is not ported yet.
-pub fn not_ported(r: &mut Run, what: &str) -> Fatal {
-    let _ = writeln!(r.err, "{NAME}: {what} is not ported yet (larmorx)");
-    Fatal::Exit(1)
-}
-
 /// `check_options()`: the checks, `--s`' paths, `--cover-seg`'s volume.
 pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<(), Fatal> {
     let fail = |r: &mut Run, m: &str| {

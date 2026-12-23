@@ -109,6 +109,8 @@ pub struct Trace<'a> {
     pub slow: bool,
     /// FS-1862 corrected, to measure it ([`Stepper::where_they_are`]).
     pub where_they_are: bool,
+    /// FS-1879 corrected, to measure it (`mris_place_surface --mm-refine`'s search).
+    pub refine_sees_all: bool,
     /// The steps' counts, added up over the calls.
     pub counts: Counts,
 }

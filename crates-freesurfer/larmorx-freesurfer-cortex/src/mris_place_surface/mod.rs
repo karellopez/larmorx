@@ -17,7 +17,8 @@
 //!   surface;
 //! - [`stats`]: `AutoDetGWStats`' reader and its detection from a subject;
 //! - [`targets`]: the targets on a distance map (`--cover-seg`, `--cbv-zero`);
-//! - [`multimodal`]: the pial targets on a T2 or FLAIR volume (`--mmvol`).
+//! - [`multimodal`]: the pial targets on a T2 or FLAIR volume (`--mmvol`);
+//! - [`refine`]: the pial targets on several volumes (`--mm-refine`).
 //!
 //! The target intensities are fs.deform's (`larmorx_freesurfer_deform::border`), the midline's
 //! freeze fs.surf's (`larmorx_freesurfer_surf::ripmidline`).
@@ -28,6 +29,7 @@ pub mod modes;
 pub mod multimodal;
 pub mod options;
 pub mod preproc;
+pub mod refine;
 pub mod rip;
 pub mod stats;
 pub mod targets;

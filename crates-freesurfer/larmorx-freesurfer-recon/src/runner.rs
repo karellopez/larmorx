@@ -90,9 +90,9 @@ pub fn there_is(sh: &mut Sh, prog: &str) -> bool {
 }
 
 /// The system's commands the steps use on files.
-const FILE_COMMANDS: &[&str] = &["cp", "rm"];
+const FILE_COMMANDS: &[&str] = &["cp", "rm", "ln"];
 
-/// `cp [-p] from to` or `rm [-f] names...` (GNU's), its messages on the shell's standard error: its
+/// `cp [-p] from to`, `rm [-f] names...` or `ln -s to name` (GNU's), its messages on the shell's standard error: its
 /// status; `None` for another command.
 pub fn file_command(sh: &mut Sh, prog: &str, args: &[String]) -> Option<u8> {
     let (flags, names): (Vec<&String>, Vec<&String>) =
@@ -100,6 +100,7 @@ pub fn file_command(sh: &mut Sh, prog: &str, args: &[String]) -> Option<u8> {
     let has = |f: &str| flags.iter().any(|a| *a == f);
     match (prog, &names[..]) {
         ("cp", [from, to]) => Some(copy(sh, from, to, has("-p"))),
+        ("ln", [to, name]) => Some(link(sh, to, name)),
         ("rm", names) => {
             let mut status = 0;
             for n in names {
@@ -117,6 +118,23 @@ pub fn file_command(sh: &mut Sh, prog: &str, args: &[String]) -> Option<u8> {
         }
         _ => None,
     }
+}
+
+/// `ln -s to name`: its message and status 1 when it fails; where the system has no such links (Windows
+/// without the right), a copy.
+pub fn link(sh: &mut Sh, to: &str, name: &str) -> u8 {
+    let at = sh.path(name);
+    #[cfg(unix)]
+    let done = std::os::unix::fs::symlink(to, &at);
+    #[cfg(windows)]
+    let done = std::os::windows::fs::symlink_file(to, &at).or_else(|_| {
+        let beside = at.parent().map_or_else(|| sh.path(to), |d| d.join(to));
+        std::fs::copy(beside, &at).map(|_| ())
+    });
+    let Err(e) = done else { return 0 };
+    let why = larmorx_freesurfer_volumes::script::reason(&e);
+    let _ = writeln!(sh.err, "ln: failed to create symbolic link '{name}': {why}");
+    1
 }
 
 /// Runs `f` in a shell like `sh` with its messages kept apart: its status and them.
@@ -154,7 +172,14 @@ pub struct Ended {
 /// The stack of a program that runs beside others: the main thread's.
 const STACK: usize = 8 << 20;
 
-/// Runs the commands side by side, all at once, each with the call's own thread count.
+/// A command that runs beside others, or one that has ended.
+enum Started<'s> {
+    Thread(std::thread::ScopedJoinHandle<'s, Ended>),
+    Ended(Ended),
+}
+
+/// Runs the commands side by side, all at once, each with the call's own thread count; the commands on files
+/// among them before the others, one after the other.
 pub fn side_by_side(sh: &Sh, jobs: &[Vec<String>]) -> Vec<Ended> {
     let (name, mode) = (sh.name, sh.g.notices.mode());
     let (threads, env, cwd) = (sh.threads, sh.env.clone(), sh.cwd.clone());
@@ -186,30 +211,41 @@ pub fn side_by_side(sh: &Sh, jobs: &[Vec<String>]) -> Vec<Ended> {
     let one = &one;
     let instead = INSTEAD.with_borrow(Clone::clone);
     std::thread::scope(|scope| {
-        let started: Vec<_> = jobs
-            .iter()
-            .enumerate()
-            .map(|(k, job)| {
-                let thread = std::thread::Builder::new().stack_size(STACK);
-                let instead = instead.clone();
-                thread.spawn_scoped(scope, move || {
-                    INSTEAD.set(instead);
-                    one(k, job)
-                })
-            })
-            .collect();
+        let on_files = |job: &[String]| {
+            job.first()
+                .is_some_and(|p| FILE_COMMANDS.contains(&p.as_str()))
+        };
         let end = |k: usize, why: &str| Ended {
             id: k + 1,
             status: ABORT,
             text: format!("{why}\n").into_bytes(),
             notes: Vec::new(),
         };
+        let started: Vec<_> = jobs
+            .iter()
+            .enumerate()
+            .map(|(k, job)| {
+                if on_files(job) {
+                    return Started::Ended(one(k, job));
+                }
+                let thread = std::thread::Builder::new().stack_size(STACK);
+                let instead = instead.clone();
+                let thread = thread.spawn_scoped(scope, move || {
+                    INSTEAD.set(instead);
+                    one(k, job)
+                });
+                match thread {
+                    Ok(t) => Started::Thread(t),
+                    Err(e) => Started::Ended(end(k, &e.to_string())),
+                }
+            })
+            .collect();
         started
             .into_iter()
             .enumerate()
             .map(|(k, t)| match t {
-                Ok(t) => t.join().unwrap_or_else(|_| end(k, "Abort")),
-                Err(e) => end(k, &e.to_string()),
+                Started::Thread(t) => t.join().unwrap_or_else(|_| end(k, "Abort")),
+                Started::Ended(e) => e,
             })
             .collect()
     })

@@ -307,6 +307,7 @@ def masked(raw: bytes) -> list[str]:
         if line.startswith(("larmorx: ", "Linux ", "-rw", "@#@FS", "PROCESSID", "HOST ", "OS ")):
             continue
         line = re.sub(r"\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \S+ \d{4}", "<date>", line)
+        line = re.sub(r"tmp\.\w{6,10}\b", "tmp.<x>", re.sub(r"^pid \d+$", "pid <n>", line))
         rows.append(re.sub(r"((?:run-time-hours|RUNTIME_HOURS) )[\d.]+", r"\1<n>", line))
     return rows
 

@@ -250,6 +250,10 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         for (k, values) in &only {
             match row.get(*k) {
                 None if sh.reproduce() => return too_short(sh),
+                None => {
+                    missing(sh);
+                    continue 'rows;
+                }
                 Some(v) if values.contains(v) => {}
                 _ => continue 'rows,
             }
@@ -260,10 +264,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
                 None if row.len() == k && sh.reproduce() => return too_short(sh),
                 None => {
                     if row.len() == k {
-                        sh.notice(
-                            &FS_1830,
-                            "csvprint: a row too short for a field: missing data (FreeSurfer's script ends with an IndexError)",
-                        );
+                        missing(sh);
                     }
                     continue 'rows;
                 }
@@ -278,6 +279,13 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         raw(sh, &line);
     }
     Ok(())
+}
+
+fn missing(sh: &mut Sh) {
+    sh.notice(
+        &FS_1830,
+        "csvprint: a row too short for a field: missing data (FreeSurfer's script ends with an IndexError)",
+    );
 }
 
 fn too_short<T>(sh: &mut Sh) -> Flow<T> {

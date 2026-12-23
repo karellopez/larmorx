@@ -3,7 +3,8 @@
 // 2026 Karel Lopez Vilaret.
 //! recon-all's steps (`scripts/recon-all` 1190-5896), in the script's order.
 //!
-//! Ported: every step on the volumes, from the inputs to `-fill`. [`WAITING`] lists the switches whose
+//! Ported: every step from the inputs to the pial surfaces (`-pial`, `-T2pial`), and the measures of the
+//! surfaces that every call brings up to date (`surface_measures.rs`). [`WAITING`] lists the switches whose
 //! steps are not ported yet, [`WANTED`] the programs a switch needs that have no port yet.
 
 use larmorx_freesurfer_volumes::script::Flow;
@@ -13,30 +14,6 @@ use super::Recon;
 /// The switches of steps that are not ported yet, with the flag that asks for each.
 const WAITING: &[(&str, &str)] = &[
     ("longitudinal", "-long"),
-    ("TopoFitLevel", "-topofit"),
-    ("DoTessellate", "-tessellate"),
-    ("DoSmooth1", "-smooth1"),
-    ("DoInflate1", "-inflate1"),
-    ("DoQSphere", "-qsphere"),
-    ("DoFix", "-fix"),
-    ("DoAutoDetGWStats", "-autodetgwstats"),
-    ("DoWhitePreAparc", "-white-preaparc"),
-    ("DoCortexLabel", "-cortex-label"),
-    ("DoSmooth2", "-smooth2"),
-    ("DoInflate2", "-inflate2"),
-    ("DoCurvHK", "-curvHK"),
-    ("DoSphere", "-sphere"),
-    ("DoSurfReg", "-surfreg"),
-    ("DoJacobianWhite", "-jacobian_white"),
-    ("DoJacobianDist0", "-jacobian_dist0"),
-    ("DoAvgCurv", "-avgcurv"),
-    ("DoCortParc", "-cortparc"),
-    ("DoWhiteSurfs", "-white"),
-    ("DoPialSurfs", "-pial"),
-    ("DoT2pial", "-T2pial"),
-    ("DoFLAIRpial", "-FLAIRpial"),
-    ("DoConf2Hires", "-conf2hires"),
-    ("DoSurfVolume", "-surfvolume"),
     ("DoCurvStats", "-curvstats"),
     ("DoCortRibbonVolMask", "-cortribbon"),
     ("DoCortParc2", "-cortparc2"),
@@ -92,6 +69,13 @@ const WANTED: &[(&str, &str, &[&str])] = &[
     ("DoGcut", "-gcut", &["mri_gcut"]),
     ("DoRemoveNeck", "-rmneck", &["mri_remove_neck"]),
     ("FixEntoWM", "-fix-ento-wm", &["mri_entowm_seg"]),
+    ("TopoFitLevel", "-topofit", &["topofit"]),
+    ("DoCortexLabel", "-cortex-label", &["label-cortex"]),
+    ("DoSurfReg", "-surfreg", &["rca-surfreg"]),
+    ("UseHighMyelin", "-highmyelin", &["mris_apply_reg"]),
+    ("DoConf2Hires", "-conf2hires", &["conf2hires"]),
+    ("DoT2pial", "-T2pial", &["bbregister"]),
+    ("DoFLAIRpial", "-FLAIRpial", &["bbregister"]),
 ];
 
 /// The switches of [`WANTED`] that say how a step works: they count when the step runs.
@@ -196,6 +180,25 @@ impl Recon<'_, '_> {
         self.normalization2()?;
         self.mask_final_volume()?;
         self.white_matter()?;
-        self.fill()
+        self.fill()?;
+        self.fitted_surfaces()?;
+        self.tessellated()?;
+        self.first_shapes()?;
+        self.topology()?;
+        self.intensity_limits()?;
+        self.stop_mask()?;
+        self.first_white()?;
+        self.cortex_labels()?;
+        self.second_shapes()?;
+        self.curvatures()?;
+        self.sphere()?;
+        self.surface_registration()?;
+        self.registration_measures()?;
+        self.parcellation()?;
+        self.myelin_label()?;
+        self.own_voxels()?;
+        self.white_and_pial()?;
+        self.second_image()?;
+        self.surface_measures()
     }
 }

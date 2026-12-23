@@ -82,6 +82,24 @@ const STEPS: Digests = Digests {
     fix: "8f1ebc614b5357bd5317a385cc46fddc948458e67efe188a413a4a92e3db0dbf",
     fix_quick: "c65098d6576dbdd2c434abbc0d308cf14e093749bab4f9a6ac673b9ce2e4f789",
 };
+const VOLUMES: Digests = Digests {
+    official: "VOLUMES official",
+    official_quick: "VOLUMES official_quick",
+    fix: "VOLUMES fix",
+    fix_quick: "VOLUMES fix_quick",
+};
+const RUNS: Digests = Digests {
+    official: "RUNS official",
+    official_quick: "RUNS official_quick",
+    fix: "RUNS fix",
+    fix_quick: "RUNS fix_quick",
+};
+const RANDOM_RUNS: Digests = Digests {
+    official: "RANDOM_RUNS official",
+    official_quick: "RANDOM_RUNS official_quick",
+    fix: "RANDOM_RUNS fix",
+    fix_quick: "RANDOM_RUNS fix_quick",
+};
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",
     official_quick: "ac2f32cb3d1d04df482cf1e6ddbca8a77ad18dea6933544dd89c267328f3841d",
@@ -114,6 +132,22 @@ fn whole_runs() {
 #[test]
 fn first_steps() {
     check(cases::step_cases(), cases::run_case, &STEPS);
+}
+
+#[test]
+fn volume_steps() {
+    check(cases::volume_cases(), cases::run_case, &VOLUMES);
+}
+
+/// Whole streams, with stand-ins in the programs' places.
+#[test]
+fn whole_streams() {
+    check(cases::run_cases(), cases::run_case, &RUNS);
+}
+
+#[test]
+fn random_streams() {
+    check(cases::random_run_cases(82), cases::run_case, &RANDOM_RUNS);
 }
 
 #[test]

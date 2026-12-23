@@ -7,7 +7,7 @@
 //! settings of which the likeliest is kept (`-multistrip`), then graph cuts (`-gcut`), or by the user's
 //! own mask (`-xmask`).
 
-use larmorx_core::defects::{FS_1825, FS_1829, FS_1831};
+use larmorx_core::defects::{FS_1825, FS_1831};
 use larmorx_freesurfer_volumes::script::Flow;
 
 use super::Recon;
@@ -201,18 +201,7 @@ impl Recon<'_, '_> {
         c.extend(["nu.mgz".into(), atlas.to_owned(), to.to_owned()]);
         self.command(c);
         if self.run_step(Timed::Asked) != 0 {
-            // (the script's `cmd2`; its error exit names `cmd`)
-            let how = if self.sh.reproduce() {
-                self.v.one("cmd", "mri_watershed");
-                "names mri_watershed, as in FreeSurfer"
-            } else {
-                "names it (FreeSurfer's names mri_watershed)"
-            };
-            self.sh.notice(
-                &FS_1829,
-                format!("recon-all: mri_em_register failed: the error file {how}"),
-            );
-            return self.error_exit();
+            return self.other_command_failed(words("mri_watershed"));
         }
         self.touched("skull.lta.touch")
     }
@@ -283,7 +272,7 @@ impl Recon<'_, '_> {
                 let f = format!("mri_watershed_{volume}_PFH{height}.cmd");
                 files.push(self.command_file(f, c)?);
             }
-            if self.v.on("RunIt") && self.batch(&files) != 0 {
+            if self.v.on("RunIt") && self.batch(&files, false) != 0 {
                 self.log(
                     "LF CF",
                     "WARNING: Some multi-skullstrip operations may have failed!",
@@ -301,7 +290,7 @@ impl Recon<'_, '_> {
                     files.push(self.command_file(format!("mri_mask_PFH{height}.cmd"), c)?);
                 }
             }
-            if self.v.on("RunIt") && !files.is_empty() && self.batch(&files) != 0 {
+            if self.v.on("RunIt") && !files.is_empty() && self.batch(&files, false) != 0 {
                 return self.error_exit();
             }
             self.touched("skull_strip.touch")?;

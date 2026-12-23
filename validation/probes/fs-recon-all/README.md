@@ -4,12 +4,16 @@
 (the behaviour is `specs/recon-all.md`, whose section 9 says how a clean room checks itself).
 
 What it shows: the replica `crates-freesurfer/larmorx-freesurfer-recon` gives the official programs' results with
-`--upstream-defects reproduce`, case by case, and by default differs only where it names a defect. Queue items 3.7-01
-and 3.7-07 to 3.7-13, and the first steps of 3.7-02 (track A, relay 81).
+`--upstream-defects reproduce`, case by case, and by default differs only where it names a defect. Queue items 3.7-01 to 3.7-03
+and 3.7-07 to 3.7-13 (track A, relays 81 and 82).
 
-- `check.py <set>` (`helpers`, `records`, `steps`): whole runs. The cases, the folder each runs in and the canonical text of a run
+- `check.py <set>` (`helpers`, `records`, `steps`, `volumes`, `runs`, `random-runs`, `random-runs:<seed>`): whole runs. The cases, the folder each runs in and the canonical text of a run
   come from the crate's example `fs_recon_probe` (`tests/fs_recon/cases.rs`), the same for both sides. Every run has a
-  `/tmp` of its own (`bwrap`), because the script leaves files there.
+  `/tmp` of its own (`bwrap`), because the script leaves files there. In `runs` and `random-runs` both sides run with the same stand-ins for the
+  programs of the steps (`tests/fs_recon/stand_in.rs`; the official script finds them first on its `PATH`), so whole streams take seconds.
+- `recorded.py steps`: the port's recon-all from the T1-weighted image, its programs played from the recorded runs; every call and the whole
+  folder before it must be the recording's. `recorded.py dontrun`: `-dontrun` on the finished recorded subjects, both sides. Nothing is written into the
+  recordings (an empty folder is mounted over their `subjects`).
 - `variables.py <set>` (`calls`, `flags`, `random`): recon-all's reading of its arguments. A copy of the official script, made at each
   run, writes all its variables and its environment after its checks and ends; the port gives its own at the same place.
 - `flags.py [--check]`: the tables `src/recon_all/flags.rs` (361 rows, 478 names) and `defaults.rs` made from the script.
@@ -19,7 +23,8 @@ and 3.7-07 to 3.7-13, and the first steps of 3.7-02 (track A, relay 81).
 ```bash
 source scripts/orchestration/env.sh
 (cd crates-freesurfer && cargo build --release -p larmorx-freesurfer-recon -p larmorx-freesurfer-cli --bins --examples)
-for s in helpers records steps; do scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-recon-all/check.py $s --show --json <out>/$s.json; done
+for s in helpers records steps volumes runs random-runs random-runs:7; do scripts/orchestration/boxed.sh 10 python -P validation/probes/fs-recon-all/check.py $s --show --json <out>/$s.json; done
+for s in steps dontrun; do scripts/orchestration/boxed.sh 10 python -P validation/probes/fs-recon-all/recorded.py $s --json <out>/recorded-$s.json; done
 for s in calls flags random; do scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-recon-all/variables.py $s --json <out>/$s.json; done
 scripts/orchestration/boxed.sh 6 python -P validation/probes/fs-recon-all/seg_diff_real.py --json <out>/segdiff.json
 python -P validation/probes/fs-recon-all/record.py <out> --memory <the memory test's output>

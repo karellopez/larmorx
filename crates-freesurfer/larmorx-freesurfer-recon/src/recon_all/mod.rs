@@ -6,10 +6,11 @@
 //! settings (`defaults.rs`, `vars.rs`), the arguments (`parse.rs`, `flags.rs`, `special.rs`), the checks
 //! (`check_params.rs`), the records of a run (`start.rs`, `finish.rs`, `system.rs`), the steps
 //! (`steps.rs`, on `engine.rs`: `first_steps.rs`, `networks.rs`, `talairach.rs`, `intensity.rs`,
-//! `skull_strip.rs`, `aseg.rs`, `white_matter.rs`).
+//! `skull_strip.rs`, `aseg.rs`, `white_matter.rs`, then on the surfaces `hemispheres.rs`, `placement.rs`,
+//! `registration.rs`, `surface_measures.rs`).
 //!
-//! Done so far: everything before the first step and after the last (3.7-01), and the steps on the volumes
-//! (3.7-02 and 3.7-03: from the inputs to `-fill`). A run that asks for a step that is not ported yet, or
+//! Done so far: everything before the first step and after the last (3.7-01), the steps on the volumes
+//! (3.7-02 and 3.7-03: from the inputs to `-fill`) and on the surfaces up to the pial one (3.7-04). A run that asks for a step that is not ported yet, or
 //! for a program there is no way to run, stops before it writes anything and names them; with `-dontrun`
 //! it goes on, prints the commands of every ported step and leaves the others' out, with a note.
 //!
@@ -17,7 +18,7 @@
 //! `--n-threads` says; the results do not depend on them.
 //!
 //! Defects (`larmorx_core::defects`): FS-1809 to FS-1821 (the arguments and the records), FS-1822 to
-//! FS-1829 (the steps), FS-1274, FS-1277, FS-1278 (every script's).
+//! FS-1835 (the steps), FS-1274, FS-1277, FS-1278 (every script's).
 
 mod aseg;
 mod check_params;
@@ -27,13 +28,17 @@ mod finish;
 mod first_steps;
 pub mod flags;
 mod getxopts;
+mod hemispheres;
 mod intensity;
 mod networks;
 pub mod parse;
+mod placement;
+mod registration;
 mod skull_strip;
 mod special;
 mod start;
 mod steps;
+mod surface_measures;
 mod system;
 mod talairach;
 pub mod vars;

@@ -89,6 +89,46 @@ pub fn helper_cases() -> Vec<Case> {
     // UpdateNeeded: the fixture's t/old < t/mid < t/new, t/same as old
     for a in [
         "",
+        "--csv t.csv --f a",
+        "--csv t.csv --f b a",
+        "--csv t.csv --field c --f a",
+        "--csv t.csv --f total_volume",
+        "--csv t.csv --f x",
+        "--csv t.csv",
+        "--f a",
+        "--csv",
+        "--csv t.csv --f",
+        "--csv t.csv --f --rid 3",
+        "--csv none.csv --f a",
+        "--csv empty.csv --f a",
+        "--csv t.tsv --f b",
+        "--csv t.txt --f b",
+        "--csv t.txt --tsv --f b",
+        "--csv t.csv --tsv --f b",
+        "--csv quoted.csv --f a",
+        "--csv quoted.csv --f b",
+        "--csv short.csv --f a",
+        "--csv short.csv --f b",
+        "--csv short.csv --f c",
+        "--csv ids.csv --f v --rid 41 7",
+        "--csv ids.csv --f v --s 0041 007",
+        "--csv ids.csv --f v --s x1",
+        "--csv ids.csv --f v --s 1_0 -7",
+        "--csv ids.csv --f v --v bl",
+        "--csv ids.csv --f v --viscode m06 --RID 41",
+        "--csv ids.csv --f v --l P1 --label P2",
+        "--csv t.csv --f a --rid 1",
+        "--csv t.csv --f a --v 1",
+        "--csv t.csv --f a --l 1",
+        "--csv t.csv --f a --debug --f b",
+        "--csv t.csv --f a --nothing",
+        "--csv t.csv --f a -h",
+        "--csv in/t.csv --f a",
+    ] {
+        v.push(c("csvprint", a));
+    }
+    for a in [
+        "",
         "t/old",
         "t/old t/mid",
         "t/mid t/old",
@@ -308,6 +348,15 @@ const EXPERT3: &str = "synthstrip -b 2\nsynthseg --robust\nsamseg --x\nsamseg2re
     mri_ca_label -a\nmri_mask -abc 1\nbfsfixentowm -c\nbfsfixacj -d\nmri_segment -wlo 1\n\
     mri_edit_wm_with_aseg -f\nmri_pretess -g\nmri_fill -h2\n";
 
+/// Expert options for every program of the steps on the surfaces.
+const EXPERT4: &str = "mri_pretess -g\nmri_tessellate -n\nmris_extract_main_component -h\nmris_smooth -b 3\n\
+    mris_inflate -dist .1\nmris_sphere -w 0\nmris_fix_topology -niters 5\nmris_topo_fixer -niters 2\n\
+    mris_remesh-quality --x\nmris_remove_intersection -v\nmris_autodet_gwstats --min_border_white 3\n\
+    StopMaskSCM --y\nWhitePreAparc --z\nCortexLabel --a\nCortexLabelHA --b\nmris_curvature -c\n\
+    mris_register -d\nmrisp_paint -e\nmris_ca_label -f\nconf2hires --i\nPlaceWhiteSurf --j\n\
+    PlaceT1PialSurf --k\nPlaceMMPialSurf --l\nReposWhiteSurf --m\nReposPialSurf --o\nbbregister --p\n\
+    whitecurv --q\npialarea --r\nvertexvol --s2\nrca-topofit --t\n";
+
 /// The files of recon-all's fixture: the installation's atlases (empty: recon-all looks only whether
 /// they are there), inputs, expert options.
 const RECON_FILES: &[(&str, &str)] = &[
@@ -349,6 +398,7 @@ const RECON_FILES: &[(&str, &str)] = &[
     ("in/expert", "mri_normalize -mprage\nmri_watershed -T 25\n"),
     ("in/expert2", "mri_normalize -a\nmri_normalize -b\n"),
     ("in/expert3", EXPERT3),
+    ("in/expert4", EXPERT4),
     ("in/license.txt", "nothing\n"),
     ("subjects/base1/base-tps", "tp1\ntp2\n"),
     ("subjects/badbase/base-tps", "tp1\nbadbase\n"),
@@ -431,6 +481,16 @@ const MADE: &[&str] = &[
     "mri/transforms/talairach.m3z",
     "mri/transforms/talairach_with_skull.lta",
     "mri/transforms/talairach_avi.log",
+    "surf/lh.white",
+    "surf/lh.pial",
+    "surf/lh.curv",
+    "surf/lh.area",
+    "surf/lh.curv.pial",
+    "surf/lh.area.pial",
+    "surf/lh.thickness",
+    "surf/lh.area.mid",
+    "surf/lh.volume",
+    "surf/rh.white",
 ];
 /// The files of `late` that are newer than what is made from them, and by how much.
 const NEWER: &[(&str, u64)] = &[
@@ -441,6 +501,46 @@ const NEWER: &[(&str, u64)] = &[
     ("mri/norm.mgz", 60),
     ("mri/brain.mgz", 70),
     ("mri/transforms/talairach.xfm", 60),
+    ("surf/lh.pial", 50),
+];
+/// The surfaces an earlier run left (`surfs`: every file of one age; `moved`: the files of [`MOVED`] edited
+/// after it), `<h>` for each hemisphere.
+const SURFACES: &[&str] = &[
+    "surf/<h>.orig.nofix",
+    "surf/<h>.smoothwm.nofix",
+    "surf/<h>.inflated.nofix",
+    "surf/<h>.qsphere.nofix",
+    "surf/<h>.orig.premesh",
+    "surf/<h>.orig",
+    "surf/autodet.gw.stats.<h>.dat",
+    "surf/<h>.white.preaparc",
+    "surf/<h>.white.preaparc.H",
+    "surf/<h>.white.preaparc.K",
+    "surf/<h>.white.H",
+    "surf/<h>.white.K",
+    "surf/<h>.smoothwm",
+    "surf/<h>.inflated",
+    "surf/<h>.inflated.H",
+    "surf/<h>.inflated.K",
+    "surf/<h>.sphere",
+    "surf/<h>.sphere.reg",
+    "surf/<h>.jacobian_white",
+    "surf/<h>.avg_curv",
+    "surf/<h>.white",
+    "surf/<h>.pial.T1",
+    "surf/<h>.pial",
+    "label/<h>.cortex.label",
+    "label/<h>.cortex+hipamyg.label",
+    "label/<h>.aparc.annot",
+    "mri/stopmask.scm.mgz",
+];
+/// The files of `moved` that are newer than what is made from them, and by how much.
+const MOVED: &[(&str, u64)] = &[
+    ("mri/brain.finalsurfs.mgz", 50),
+    ("surf/lh.orig.premesh", 40),
+    ("surf/lh.white.preaparc", 60),
+    ("surf/rh.white", 70),
+    ("label/lh.cortex.label", 80),
 ];
 const V8: &str = include_str!("../../src/recon_all/global-expert-options.v8.txt");
 
@@ -969,6 +1069,11 @@ pub fn volume_cases() -> Vec<Case> {
         );
     }
     v.push(made("-fill").env("FS_ALLOW_FILLED_EDIT", "0"));
+    v.push(
+        made("-fill")
+            .env("FS_GII", ".gii")
+            .file("subjects/made/surf/rh.white.gii", ""),
+    );
     v.push(made("-talairach -tal-check").file("subjects/made/mri/transforms/bak/x", ""));
     // real runs that end at their first program
     for a in [
@@ -1088,6 +1193,9 @@ pub fn run_cases() -> Vec<Case> {
                 }
                 "talairach" => format!("{new} -autorecon1 -use-mritotal -no-v8"),
                 "mri_seg_diff" => "-s made -calabel -no-v8".to_owned(),
+                "mris_place_surface" | "vertexvol" => {
+                    "-s late -ccseg -force-update -no-v8".to_owned()
+                }
                 "mri_binarize" => "-s made -segmentation -no-v8".to_owned(),
                 "mri_vol2vol" => format!("{new} -autorecon1 -emregmask v/two.mgz -no-v8"),
                 "mri_remove_neck" => format!("{new} {both} -rmneck -no-v8"),
@@ -1102,6 +1210,209 @@ pub fn run_cases() -> Vec<Case> {
             };
             v.push(r(&a, &fail));
         }
+    }
+    v
+}
+
+/// recon-all's steps on the surfaces (from `-tessellate` to `-T2pial`), their commands with `-dontrun`: on a new
+/// subject, on one an earlier run made (`surfs`) and on one with files edited since (`moved`).
+pub fn surface_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let one = |v: &mut Vec<Case>, a: String| v.push(c("recon-all", &a));
+    let old = "-no-v8 -dontrun";
+    let curvstats = "-nocurvstats";
+    for s in ["tp1", "surfs", "moved"] {
+        for a in [
+            format!("-autorecon2 {curvstats}"),
+            format!("-autorecon2-perhemi -parallel {curvstats}"),
+            format!("-autorecon2-perhemi -hemi lh {curvstats}"),
+            format!("-autorecon2-perhemi -hemi rh -notime -force-update {curvstats}"),
+            format!("-autorecon2-cp {curvstats}"),
+            format!("-autorecon2-wm {curvstats}"),
+            format!("-autorecon2-inflate1 {curvstats}"),
+            format!("-autorecon2-perhemi -expert in/expert4 -xopts-overwrite {curvstats}"),
+            "-tessellate -smooth1 -decimate -decimation-area 0.8 -randomness".to_owned(),
+            "-tessellate -noaseg".to_owned(),
+            "-inflate1 -qsphere -parallel -openmp 2".to_owned(),
+            "-fix".to_owned(),
+            "-fix -no-remesh -no-defects-cortex -no-fix-with-ga".to_owned(),
+            "-fix-diag-only -hemi lh".to_owned(),
+            "-fix -use-new-fixer".to_owned(),
+            "-fix -use-new-fixer -parallel".to_owned(),
+            "-fix -gii".to_owned(),
+            "-autodetgwstats -seg-wlo 100 -seg-ghi 115".to_owned(),
+            "-autodetgwstats -no-remesh".to_owned(),
+            "-white-preaparc -stopmask-scm".to_owned(),
+            "-white-preaparc -no-use-aseg -mps_n_averages 4".to_owned(),
+            "-white-preaparc -fix-acj".to_owned(),
+            "-cortex-label".to_owned(),
+            "-cortex-label -force-update -gii".to_owned(),
+            "-smooth2 -inflate2 -curvHK".to_owned(),
+            "-smooth2 -inflate2 -curvHK -parallel -gii".to_owned(),
+            "-sphere -noneg".to_owned(),
+            "-sphere -parallel".to_owned(),
+            "-surfreg".to_owned(),
+            "-surfreg -hemi rh -noneg -force-update".to_owned(),
+            "-surfreg -expert in/expert4 -xopts-overwrite".to_owned(),
+            "-jacobian_white -jacobian_dist0 -avgcurv".to_owned(),
+            "-jacobian_white -jacobian_dist0 -avgcurv -cortparc -parallel".to_owned(),
+            "-avgcurv -avgcurvtifpath <D>/atlas -avgcurvtif my.tif".to_owned(),
+            "-cortparc -gcs-dir <D>/atlas -gcs my.gcs".to_owned(),
+            "-cortparc -no-use-aseg".to_owned(),
+            "-whitesurfs".to_owned(),
+            "-whitesurfs -high-myelin 0.3 -rip-wmsa -rip-lesion -first-peak-d1 -stopmask-scm"
+                .to_owned(),
+            "-pialsurfs -mps_n_averages 4 -first-peak-d1".to_owned(),
+            "-finalsurfs -expert in/expert4 -xopts-overwrite".to_owned(),
+            "-finalsurfs -hemi lh -force-update -fix-acj".to_owned(),
+            "-T2 in/T2.mgz -T2pial".to_owned(),
+            "-FLAIR in/T2.mgz -FLAIRpial -pialsurfs -cubic -hemi rh".to_owned(),
+            "-T2pial -bbr-init-fsl -expert in/expert4 -xopts-overwrite".to_owned(),
+        ] {
+            one(&mut v, format!("-s {s} {a} {old}"));
+        }
+    }
+    for a in [
+        "-s tp1 -autorecon2-perhemi -nocurvstats -dontrun",
+        "-s moved -autorecon2-perhemi -nocurvstats -finalsurfs -dontrun",
+        "-s surfs -conf2hires -dontrun -no-v8",
+        "-s surfs -conf2hires -T2pial -high-myelin 0.4 -first-peak-d1 -hires -dontrun -no-v8",
+    ] {
+        one(&mut v, a.to_owned());
+    }
+    let surfs = |a: &str| c("recon-all", &format!("-s surfs {a} {old}"));
+    v.push(surfs("-T2pial").file("subjects/surfs/mri/T2.mgz", ""));
+    v.push(surfs("-T2pial").env("FS_RCA_T2_MASK_71", "0"));
+    v.push(
+        surfs("-T2pial")
+            .file("subjects/surfs/mri/transforms/T2raw.auto.lta", "a\n")
+            .file("subjects/surfs/mri/transforms/T2raw.lta", "a\n"),
+    );
+    v.push(
+        surfs("-T2pial")
+            .file("subjects/surfs/mri/transforms/T2raw.auto.lta", "# a\nb\n")
+            .file("subjects/surfs/mri/transforms/T2raw.lta", "# c\nb\n"),
+    );
+    for a in [
+        "-finalsurfs -force-update",
+        "-finalsurfs",
+        "-pialsurfs -T2pial",
+    ] {
+        v.push(
+            surfs(a)
+                .file("subjects/surfs/surf/repos.lh.white.json", "{}")
+                .file("subjects/surfs/surf/repos.rh.pial.json", "{}"),
+        );
+    }
+    v
+}
+
+/// Whole real runs of the steps on the surfaces with stand-ins: one hemisphere after the other and side by
+/// side, the second fix of the topology, a person's points, a failure at every program.
+pub fn surface_run_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let r = |a: &str, fail: &str| c("recon-all", a).file("fail.txt", fail);
+    let second = "-autorecon2-perhemi -nocurvstats";
+    let third = "-sphere -surfreg -jacobian_white -jacobian_dist0 -avgcurv -cortparc -finalsurfs";
+    for s in ["made", "surfs", "moved"] {
+        for a in [
+            format!("{second} {third}"),
+            format!("{second} {third} -parallel"),
+            format!("{second} {third} -force-update -openmp 2"),
+            format!("{second} {third} -hemi rh"),
+            format!("{second} {third} -gii"),
+            format!("{second} {third} -expert in/expert4 -xopts-overwrite -nosurfreg"),
+            format!("{second} -stopmask-scm -use-new-fixer -no-remesh -decimate"),
+            format!("{third} -T2 v/two.mgz -T2pial"),
+            format!("{third} -FLAIR v/two.mgz -FLAIRpial -cubic -notime"),
+            format!("{third} -high-myelin 0.3 -stopmask-scm"),
+        ] {
+            v.push(r(&format!("-s {s} {a} -no-v8"), ""));
+        }
+        v.push(r(&format!("-s {s} {second} {third}"), ""));
+    }
+    v.push(r(
+        "-s surfs -surfreg -expert in/expert4 -xopts-overwrite -no-v8",
+        "",
+    ));
+    v.push(r("-s surfs -conf2hires -no-v8", ""));
+    v.push(r("-s surfs -topofit 2 -no-v8", "").env("FS_ALLOW_DEEP", "1"));
+    for (a, euler) in [
+        ("-fix", "2 0"),
+        ("-fix", "0 6"),
+        ("-fix", "2 6"),
+        ("-fix -parallel", "2 6"),
+        ("-fix -no-remesh -gii", "0 1"),
+    ] {
+        v.push(r(&format!("-s surfs {a} -no-v8"), "").file("euler.txt", euler));
+    }
+    for a in [
+        "-finalsurfs -force-update",
+        "-pialsurfs -T2 v/two.mgz -T2pial -force-update",
+    ] {
+        v.push(
+            r(&format!("-s surfs {a} -no-v8"), "")
+                .file("subjects/surfs/surf/repos.lh.white.json", "{}")
+                .file("subjects/surfs/surf/repos.rh.pial.json", "{}"),
+        );
+    }
+    v.push(
+        r("-s surfs -T2pial -no-v8", "")
+            .file("subjects/surfs/mri/orig/T2raw.mgz", "")
+            .file("subjects/surfs/mri/transforms/T2raw.auto.lta", "a\n")
+            .file("subjects/surfs/mri/transforms/T2raw.lta", "b\n"),
+    );
+    for prog in [
+        "mri_pretess",
+        "mri_tessellate",
+        "mris_extract_main_component",
+        "mris_smooth",
+        "mris_inflate",
+        "mris_sphere",
+        "mris_fix_topology",
+        "mris_euler_number",
+        "defect2seg",
+        "mris_topo_fixer",
+        "mris_remesh",
+        "mris_remove_intersection",
+        "mris_autodet_gwstats",
+        "mri_stopmask",
+        "mris_place_surface",
+        "label-cortex",
+        "mri_label2label",
+        "mris_curvature",
+        "rca-surfreg",
+        "mris_jacobian",
+        "mris_register",
+        "mrisp_paint",
+        "mris_ca_label",
+        "mris_apply_reg",
+        "bbregister",
+        "mri_convert",
+        "mri_normalize",
+        "mri_mask",
+        "mris_reposition_surface",
+        "vertexvol",
+    ] {
+        let more = "-stopmask-scm -high-myelin 0.3 -T2 v/two.mgz -T2pial";
+        for k in [1, 2, 3] {
+            v.push(
+                r(
+                    &format!("-s made {second} {third} {more} -no-v8"),
+                    &format!("{prog} {k} {k}"),
+                )
+                .file("euler.txt", "0 2")
+                .file("subjects/made/surf/repos.lh.white.json", "{}")
+                .file("subjects/made/surf/repos.rh.pial.json", "{}"),
+            );
+        }
+        v.push(
+            r(
+                &format!("-s made {second} {third} -parallel -no-v8"),
+                &format!("{prog} /rh 1"),
+            )
+            .file("euler.txt", "3 2"),
+        );
     }
     v
 }
@@ -1130,12 +1441,18 @@ pub fn random_run_cases(seed: u64) -> Vec<Case> {
             if k % 4 == 3 {
                 a.push_str(" -dontrun");
             }
-            let fail = if next(3) == 0 {
+            let mut fail = if next(3) == 0 {
                 let p = stand_in::PROGRAMS[next(stand_in::PROGRAMS.len())];
                 format!("{p} {} {}", 1 + next(2), 1 + next(3))
             } else {
                 String::new()
             };
+            // (which of the masks made side by side is the first changes)
+            if a.contains("-multistrip")
+                && (fail.starts_with("mri_watershed") || fail.starts_with("mri_mask"))
+            {
+                fail.clear();
+            }
             let mut case = c("recon-all", &a).file("fail.txt", &fail);
             if next(4) == 0 {
                 case = case.file("counts.txt", ["3 0", "0 5", "2 2"][next(3)]);
@@ -1450,6 +1767,27 @@ pub fn write_fixture(dir: &Path, case: &Case) {
                 text(dir, &format!("x/{n}"), body);
             }
         }
+        "csvprint" => {
+            let plain = "a,b,total volume\n1,2,3\n4,,6\n\n7,8,9\n";
+            for (n, body) in [
+                ("t.csv", plain),
+                ("t.txt", "a\tb\n1\t2\n"),
+                ("t.tsv", "a\tb\n1\t2\n3,4\t5\n"),
+                ("empty.csv", ""),
+                (
+                    "quoted.csv",
+                    "\"a\",b\n\"x, y\",\"say \"\"z\"\"\"\n\"two\nlines\",1\r\nit's,\"p\"q\n\"open,2\n3,4",
+                ),
+                ("short.csv", "a,b,c\n1,2,3\n4,5\n6\n7,8,9\n"),
+                (
+                    "ids.csv",
+                    "RID,VISCODE,Label,v\n41,bl,P1,1.5\n41,m06,P2,2.5\n7,bl,P1,3.5\n-7,m06,P3,4.5\n10,bl\n",
+                ),
+            ] {
+                text(dir, n, body);
+            }
+            std::fs::create_dir_all(dir.join("in/t.csv")).expect("a folder");
+        }
         "rca-config" | "rca-config2csh" => {
             text(
                 dir,
@@ -1514,12 +1852,19 @@ pub fn write_fixture(dir: &Path, case: &Case) {
                 put(dir, "v/other.mgz", volume(MRI_UCHAR, [20, 18, 15], f));
                 put(dir, "v/four.mgz", volume(MRI_FLOAT, [8, 8, 8 * 4], f));
             }
-            for s in ["made", "late"] {
+            for s in ["made", "late", "surfs", "moved"] {
                 if !case.args.iter().any(|a| a == s) {
                     continue;
                 }
                 for f in MADE {
                     text(dir, &format!("subjects/{s}/{f}"), "");
+                }
+                if s == "surfs" || s == "moved" {
+                    for f in SURFACES {
+                        for h in ["lh", "rh"] {
+                            text(dir, &format!("subjects/{s}/{}", f.replace("<h>", h)), "");
+                        }
+                    }
                 }
                 text(dir, &format!("subjects/{s}/stats/entowm.stats"), ENTO);
                 text(
@@ -1530,7 +1875,7 @@ pub fn write_fixture(dir: &Path, case: &Case) {
             }
             if replaced(case) {
                 // (recon-all reads the size of these)
-                for s in ["made", "late"] {
+                for s in ["made", "late", "surfs", "moved"] {
                     if case.args.iter().any(|a| a == s) {
                         for f in ["orig/001", "rawavg", "orig"] {
                             let to = dir.join(format!("subjects/{s}/mri/{f}.mgz"));
@@ -1540,6 +1885,11 @@ pub fn write_fixture(dir: &Path, case: &Case) {
                             touch(&to, 0);
                         }
                     }
+                }
+            }
+            if case.args.iter().any(|a| a == "moved") {
+                for (f, dt) in MOVED {
+                    touch(&dir.join("subjects/moved").join(f), *dt);
                 }
             }
             if case.args.iter().any(|a| a == "late") {
@@ -1753,6 +2103,15 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
             continue;
         }
         // the numbers of the commands that ran side by side: how many there were is compared
+        // (the lines for the second one on reach the log beside what the commands said)
+        if let Some(rest) = l.strip_prefix("Waiting for PID ") {
+            let ids = rest
+                .split_once(" of (")
+                .map(|(id, all)| (id, all.split(' ').next()));
+            if ids.is_some_and(|(id, first)| first.map(|f| f.trim_end_matches(')')) != Some(id)) {
+                continue;
+            }
+        }
         let l = if l.starts_with("Waiting for PID ") || l.starts_with("PIDs (") {
             let n = l.split('(').nth(1).map_or(0, |t| t.split(' ').count());
             format!("{} {n} side by side", &l[..4])
@@ -2047,7 +2406,7 @@ fn fresh() -> (tempfile::TempDir, PathBuf) {
 /// Whether a debug build, or another system than Linux, runs case `k` of a set of `n`: one of eight, of a
 /// large set one of forty (a few seconds in all).
 pub fn quick(k: usize, n: usize) -> bool {
-    k % (if n > 300 { 40 } else { 8 }) == 3
+    k % (if n >= 280 { 40 } else { 8 }) == 3
 }
 
 /// Whether the default's text of a case is the same on every system: the case neither names this
@@ -2059,7 +2418,11 @@ pub fn portable(case: &Case) -> bool {
     let link = ["-no-emreg", "-no-emreg-aseg", "-no-emreg-strip"]
         .iter()
         .any(|a| has(a));
-    !(system || has("--test") || has("-termscript") || (link && !has("-dontrun")))
+    !(system
+        || has("--test")
+        || has("-termscript")
+        || has("-skip-nu-intensity-cor")
+        || (link && !has("-dontrun")))
 }
 
 /// `uname -a` as the case's run prints it (some systems tell their name through the environment).

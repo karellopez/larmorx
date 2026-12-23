@@ -8,7 +8,8 @@
 //! one waits an hour for and the ones that fail among them, are compared in seconds.
 //!
 //! The case's files: `fail.txt` (`<program> <n> <status>`: its n-th call ends with that status and makes
-//! nothing), `eta.txt` (the agreement of each call of `talairach_avi` with its atlas), `counts.txt` (the voxels
+//! nothing; `/<text>` for `<n>`: each call with that text in its arguments, for programs that run side by side),
+//! `euler.txt` (the defect index `mris_euler_number` finds at each call), `eta.txt` (the agreement of each call of `talairach_avi` with its atlas), `counts.txt` (the voxels
 //! each call of `mri_binarize --count` finds), `ento.txt` (`mri_entowm_seg`'s table).
 
 use std::io::Write;
@@ -17,13 +18,18 @@ use std::path::Path;
 /// The programs that are replaced.
 pub const PROGRAMS: &[&str] = &[
     "AntsDenoiseImageFs",
+    "bbregister",
+    "conf2hires",
+    "defect2seg",
     "fs-synthmorph-reg",
+    "label-cortex",
     "lta_convert",
     "mri_add_xform_to_header",
     "mri_binarize",
     "mri_ca_label",
     "mri_ca_normalize",
     "mri_ca_register",
+    "mri_concatenate_lta",
     "mri_convert",
     "mri_deface",
     "mri_edit_wm_with_aseg",
@@ -31,6 +37,7 @@ pub const PROGRAMS: &[&str] = &[
     "mri_entowm_seg",
     "mri_fill",
     "mri_gcut",
+    "mri_label2label",
     "mri_log_likelihood",
     "mri_mask",
     "mri_mcadura_seg",
@@ -44,10 +51,31 @@ pub const PROGRAMS: &[&str] = &[
     "mri_segment",
     "mri_synthseg",
     "mri_synthsr",
+    "mri_stopmask",
     "mri_synthstrip",
+    "mri_tessellate",
     "mri_vol2vol",
     "mri_vsinus_seg",
     "mri_watershed",
+    "mris_apply_reg",
+    "mris_autodet_gwstats",
+    "mris_ca_label",
+    "mris_curvature",
+    "mris_euler_number",
+    "mris_extract_main_component",
+    "mris_fix_topology",
+    "mris_inflate",
+    "mris_jacobian",
+    "mris_place_surface",
+    "mris_register",
+    "mris_remesh",
+    "mris_remove_intersection",
+    "mris_reposition_surface",
+    "mris_smooth",
+    "mris_sphere",
+    "mris_topo_fixer",
+    "mrisp_paint",
+    "rca-surfreg",
     "rca-talairach",
     "run_samseg",
     "samseg",
@@ -56,6 +84,8 @@ pub const PROGRAMS: &[&str] = &[
     "talairach",
     "talairach_afd",
     "talairach_avi",
+    "topofit",
+    "vertexvol",
 ];
 
 /// `mri_entowm_seg`'s table of a head.
@@ -126,7 +156,11 @@ impl Call<'_> {
         }
         for l in self.told("fail.txt").lines() {
             let w: Vec<&str> = l.split_whitespace().collect();
-            if w.len() == 3 && w[0] == self.prog && w[1] == (before + 1).to_string() {
+            let this = |n: &str| match n.strip_prefix('/') {
+                Some(t) => line.contains(t),
+                None => n == (before + 1).to_string(),
+            };
+            if w.len() == 3 && w[0] == self.prog && this(w[1]) {
                 let text = format!("{} fails\n", self.prog).into_bytes();
                 return (w[2].parse().expect("a status"), text);
             }
@@ -146,6 +180,9 @@ impl Call<'_> {
             let n: u32 = self.args[2].bytes().map(u32::from).sum();
             said.push_str(&format!("-{}\n", n % 97 + 100));
         }
+        if self.prog == "mris_euler_number" {
+            said.push_str(&format!("total defect index = {}\n", nth("euler.txt", "0")));
+        }
         (0, said.into_bytes())
     }
 
@@ -163,7 +200,7 @@ impl Call<'_> {
             to
         };
         match self.prog {
-            "talairach_afd" | "mri_log_likelihood" => {}
+            "talairach_afd" | "mri_log_likelihood" | "mris_euler_number" => {}
             "mri_convert" => {
                 // a real volume stays one: recon-all asks for its size
                 let from = std::fs::read(self.cwd.join(&self.args[0])).unwrap_or_default();
@@ -184,6 +221,50 @@ impl Call<'_> {
             }
             "seg2cc" => self.write(&of_subject("mri/aseg.auto.mgz"), text),
             "mri_vsinus_seg" => self.write(&of_subject("mri/vsinus.mgz"), text),
+            "vertexvol" => {
+                let h = if self.args.iter().any(|a| a == "--lh") {
+                    "lh"
+                } else {
+                    "rh"
+                };
+                self.write(&of_subject(&format!("surf/{h}.area.mid")), text);
+                self.write(&of_subject(&format!("surf/{h}.volume")), text);
+            }
+            "label-cortex" => {
+                let hemi = self.args[2].trim_start_matches('-');
+                self.write(&of_subject(&format!("label/{hemi}.cortex.label")), text);
+            }
+            "defect2seg" => self.write(&of_subject("mri/surface.defects.mgz"), text),
+            "rca-surfreg" | "topofit" | "conf2hires" => {
+                let one = ["lh", "rh"].map(|h| self.args.iter().any(|a| a == &format!("--{h}")));
+                let name = match self.prog {
+                    "rca-surfreg" => "sphere.reg",
+                    "topofit" => "orig",
+                    _ => "white",
+                };
+                for (k, h) in ["lh", "rh"].iter().enumerate() {
+                    if one[k] || one == [false, false] {
+                        self.write(&of_subject(&format!("surf/{h}.{name}")), text);
+                    }
+                }
+            }
+            "mris_fix_topology" | "mris_topo_fixer" => {
+                let name = self.after("-out").or(self.after("-out_name"));
+                let [.., subject, hemi] = self.args else {
+                    return;
+                };
+                let d = (self.env)("SUBJECTS_DIR");
+                self.write(
+                    &format!("{d}/{subject}/surf/{hemi}.{}", name.expect("a name")),
+                    text,
+                );
+            }
+            "mris_curvature" => {
+                let of = self.args.last().expect("a surface");
+                let gii = (self.env)("FS_GII");
+                self.write(&format!("{of}.H{gii}"), text);
+                self.write(&format!("{of}.K{gii}"), text);
+            }
             "samseg2recon" => self.write(&of_subject("mri/samseg2recon.mgz"), text),
             "fs-synthmorph-reg" => {
                 self.write(
@@ -210,7 +291,17 @@ impl Call<'_> {
             _ => {
                 let mut any = false;
                 for f in [
-                    "--o", "-o", "--outlta", "--xfm", "--outmni", "--diff", "--merged",
+                    "--o",
+                    "-o",
+                    "--outlta",
+                    "--xfm",
+                    "--outmni",
+                    "--diff",
+                    "--merged",
+                    "--output",
+                    "--trg",
+                    "--lta",
+                    "-jacobian",
                 ] {
                     if let Some(to) = self.after(f) {
                         self.write(to, text);

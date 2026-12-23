@@ -7,6 +7,7 @@
 
 use std::io::Write;
 
+use larmorx_core::defects::{FS_1829, FS_1835};
 use larmorx_freesurfer_volumes::csh::split_output;
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
 
@@ -34,6 +35,7 @@ pub(super) enum Timed {
 const RULE: &str = "#--------------------------------------------";
 const SHORT_RULE: &str = "#--------------------------------------";
 const SHORTER_RULE: &str = "#-------------------------------------";
+const PARCELLATION_RULE: &str = "#-----------------------------------------";
 
 /// How a step's title looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +43,7 @@ pub(super) enum Title {
     Usual,
     Short,
     Shorter,
+    Parcellation,
     /// The short rule, then an empty line.
     Apart,
 }
@@ -57,6 +60,7 @@ impl Recon<'_, '_> {
             Title::Usual => RULE,
             Title::Short | Title::Apart => SHORT_RULE,
             Title::Shorter => SHORTER_RULE,
+            Title::Parcellation => PARCELLATION_RULE,
         };
         self.log("LF CF", rule);
         let before = if how == Title::Apart { "\n" } else { "" };
@@ -101,7 +105,20 @@ impl Recon<'_, '_> {
     /// The expert options of a program: FreeSurfer 8's stream's, the subjects folder's, the call's
     /// (the script's variable `xopts` too, which one later step reads again).
     pub(super) fn expert(&mut self, prog: &str) -> Vec<String> {
-        let all = self.expert_words(prog);
+        let mut all = self.expert_words(prog);
+        if all == ["-n"] {
+            // (the script's `echo` takes it for its own option)
+            let how = if self.sh.reproduce() {
+                all.clear();
+                "is lost, as in FreeSurfer"
+            } else {
+                "is given to it (FreeSurfer's script loses it)"
+            };
+            self.sh.notice(
+                &FS_1835,
+                format!("recon-all: the expert option -n of {prog} {how}"),
+            );
+        }
         self.v.put("xopts", all.clone());
         all
     }
@@ -147,6 +164,24 @@ impl Recon<'_, '_> {
         if self.run_step(timed) == 0 {
             return Ok(());
         }
+        self.error_exit()
+    }
+
+    /// The error exit after a command that the script keeps in a variable of its own: its error file names
+    /// `cmd`, the command before.
+    pub(super) fn other_command_failed<T>(&mut self, before: Vec<String>) -> Flow<T> {
+        let failed = self.v.words("cmd").first().cloned().unwrap_or_default();
+        let named = before.first().cloned().unwrap_or_default();
+        let how = if self.sh.reproduce() {
+            self.v.put("cmd", before);
+            format!("names {named}, as in FreeSurfer")
+        } else {
+            format!("names it (FreeSurfer's names {named})")
+        };
+        self.sh.notice(
+            &FS_1829,
+            format!("recon-all: {failed} failed: the error file {how}"),
+        );
         self.error_exit()
     }
 
@@ -220,26 +255,18 @@ impl Recon<'_, '_> {
         self.error_exit()
     }
 
-    /// `ln -sf to name`; where the system has no such links (Windows without the right), a copy.
+    /// `ln -sf to name`, its message in the log.
     pub(super) fn link(&mut self, to: &str, name: &str) {
         self.sh.rm_f(name);
-        let at = self.sh.path(name);
-        #[cfg(unix)]
-        let done = std::os::unix::fs::symlink(to, &at);
-        #[cfg(windows)]
-        let done = std::os::windows::fs::symlink_file(to, &at)
-            .or_else(|_| std::fs::copy(self.sh.path(to), &at).map(|_| ()));
-        if let Err(e) = done {
-            let why = larmorx_freesurfer_volumes::script::reason(&e);
-            let line = format!("ln: failed to create symbolic link '{name}': {why}");
-            self.log("LF", &line);
-        }
+        let (_, text) = runner::aside(self.sh, |sh| runner::link(sh, to, name));
+        self.log_text("LF", &String::from_utf8_lossy(&text));
     }
 
     /// `reconbatchjobs $LF <files>`: the commands of the files `names` side by side, all at once; the files
     /// are removed, what the commands printed goes into the log one after the other when all have ended.
-    /// Status 1 when one of them failed.
-    pub(super) fn batch(&mut self, names: &[String]) -> u8 {
+    /// Status 1 when one of them failed. `logged`: its own lines go into the log too.
+    pub(super) fn batch(&mut self, names: &[String], logged: bool) -> u8 {
+        let to = if logged { "LF" } else { "" };
         let jobs: Vec<Vec<String>> = names
             .iter()
             .map(|n| words(&String::from_utf8_lossy(&self.sh.cat(n).1)))
@@ -251,10 +278,10 @@ impl Recon<'_, '_> {
         let list: Vec<String> = ends.iter().map(|e| e.id.to_string()).collect();
         let list = list.join(" ");
         for e in &ends {
-            self.sh.say(&format!(
-                "Waiting for PID {} of ({list}) to complete...",
-                e.id
-            ));
+            self.log(
+                to,
+                &format!("Waiting for PID {} of ({list}) to complete...", e.id),
+            );
         }
         let mut status = 0;
         for (job, e) in jobs.iter().zip(&ends) {
@@ -266,8 +293,7 @@ impl Recon<'_, '_> {
             }
             let _ = self.add("LF", &text);
         }
-        self.sh
-            .say(&format!("PIDs ({list}) completed and logs appended."));
+        self.log(to, &format!("PIDs ({list}) completed and logs appended."));
         status
     }
 

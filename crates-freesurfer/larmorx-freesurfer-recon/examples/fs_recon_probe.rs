@@ -50,6 +50,8 @@ fn set(name: &str) -> Vec<cases::Case> {
         "steps" => cases::step_cases(),
         "volumes" => cases::volume_cases(),
         "runs" => cases::run_cases(),
+        "surfaces" => cases::surface_cases(),
+        "surface-runs" => cases::surface_run_cases(),
         "random-runs" => cases::random_run_cases(82),
         // other random runs: random-runs:<seed>
         _ if name.starts_with("random-runs:") => {

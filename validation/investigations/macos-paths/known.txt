@@ -1,0 +1,9 @@
+# Tests that fail under this tool on Linux and are right: their long case is left out on macOS, or they are compiled for Linux only (checked 2026-12-23).
+a_long_study_name
+a_name_past_the_buffers_is_used_whole
+fs168_fs169_names
+fs249_a_long_pattern_is_used_whole
+fs451_and_fs453_long_names_of_a_pair
+long_names_are_used_whole
+mriio_write::tests::fs_451_long_names_cut_or_abort_only_with_reproduce
+the_default_table

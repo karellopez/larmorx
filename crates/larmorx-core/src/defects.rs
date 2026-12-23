@@ -4876,7 +4876,7 @@ defects! {
     DCM_34 = "DCM-34", "dcm2niix", true,
         "dcm2niix reads run lengths that end too soon past their memory, and writes Philips' own that decode to more than the image past its image; larmorx stops at the data's end in both modes and leaves 0, noted";
     DCM_35 = "DCM-35", "dcm2niix", true,
-        "dcm2niix takes every second voxel of an image of twelve bits a voxel (0028,0100: 12) as 16 bits, with a part of the voxel before it, and the first of each two in big-endian order; corrected: the bits as DICOM lays them out";
+        "dcm2niix makes the voxels of an image of twelve bits a voxel (0028,0100: 12) sixteen times too large, with four bits of the voxel beside them, and of every first of two only the lowest eight bits; corrected: as DICOM lays the bits out";
     DCM_36 = "DCM-36", "dcm2niix", true,
         "dcm2niix keeps an image of more than 32767 voxels in a direction with a negative size and a garbled matrix; corrected: an error, as NIfTI cannot hold it";
     DCM_37 = "DCM-37", "dcm2niix", true,
@@ -4887,6 +4887,8 @@ defects! {
         "dcm2niix puts only the first of a file's several mosaics into an image that has room for all (the rest is memory never set), and makes an image without voxels of a mosaic too small for its slices; corrected: every mosaic, an error for the second";
     DCM_40 = "DCM-40", "dcm2niix", true,
         "dcm2niix takes the colours of every lossy JPEG image for luminance and chrominance, also where the image says they are red, green and blue (its components' names, Adobe's mark): wrong colours; corrected";
+    DCM_41 = "DCM-41", "dcm2niix", true,
+        "dcm2niix takes the missing number of a pixel spacing (0028,0030) of one number, or none, from memory never set; larmorx takes it as not told (0, which the program then calls a voxel size to check) in both modes, noted";
 }
 
 /// The register entry with ID `id`.

@@ -36,8 +36,10 @@ WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 SKIPPED = (".json", ".bval", ".bvec", ".md", ".sh", ".bat", ".txt", ".py", ".gz", ".tsv", ".yml")
 
 # Defects by which the program's answer is other memory of its own; the second in the voxels only.
-HEADER_MEMORY = {"DCM-13", "DCM-19", "DCM-21"}
+HEADER_MEMORY = {"DCM-13", "DCM-19", "DCM-21", "DCM-41"}
 VOXEL_MEMORY = {"DCM-26", "DCM-30", "DCM-31", "DCM-34", "DCM-39"}
+# ... which leave values of the header or of a frame unset, and so of the image made with them.
+OTHER = {"DCM-11", "DCM-18", "DCM-20", "DCM-38"}
 
 
 def files(folders: list[Path], most: int) -> list[Path]:
@@ -107,26 +109,33 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
         return unset, different, noted, same
     for path in map(str, batch):
         z, a, p, b = zeros[path], theirs[path], pattern[path], ours[path]
-        changed = []
+        changed, masked = [], set()
         for what, i in (("printed", 0), ("errors", 1)):
             for line in itertools.zip_longest(*(t[i].splitlines() for t in (a, b, z, p))):
                 if line[0] == line[1]:
                     continue
                 if line[2] == line[3]:
-                    at = next(
-                        (k for k, c in enumerate(zip(*line[:2], strict=False)) if c[0] != c[1]), 0
-                    )
+                    first, second = (v or b"" for v in line[:2])
+                    pairs = enumerate(zip(first, second, strict=False))
+                    at = next((k for k, c in pairs if c[0] != c[1]), 0)
                     show = [
-                        v[:40] + b" ... " + v[max(40, at - 8) : at + 40] if v and at > 40 else v
-                        for v in line[:2]
+                        v[:40] + b" ... " + v[max(40, at - 8) : at + 40] if at > 40 else v
+                        for v in (first, second)
                     ]
                     changed.append((what, *show))
                     break
-                unset[
-                    (line[0] or b"").split(b" ")[1].split(b"[")[0].decode()
-                    if (line[0] or b"").startswith(b"@")
-                    else what
-                ] += 1
+                first, *others = (v or b"" for v in line)
+                name = first.split(b" ")[1].split(b"[")[0].decode() if first[:1] == b"@" else what
+                masked.add(name)
+                if len({len(first), *map(len, others)}) == 1 and len(first) > 700:
+                    # A NIfTI header, byte by byte: some of it was set.
+                    at = [
+                        k
+                        for k, c in enumerate(zip(first, *others, strict=True))
+                        if c[0] != c[1] and c[2] == c[3]
+                    ]
+                    if at:
+                        changed.append((name, f"byte {(at[0] - len(name) - 3) // 2}"))
         said, found, zero, filled = (dict(t[3]) for t in (a, b, z, p))
         for field in dict.fromkeys([*said, *found]):
             if said.get(field) == found.get(field):
@@ -142,6 +151,9 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
             changed = changed[0][1] if changed else []
         ids = {m.group() for line in b[2] if (m := re.search(r"DCM-\d+", line))}
         noted.update(ids)
+        unset.update(f"a line of {name}" for name in masked)
+        if masked - {"printed", "errors"} and not ids & (HEADER_MEMORY | VOXEL_MEMORY | OTHER):
+            unset["an image, no defect noted: " + path] += 1
         voxels = all("@" in str(row[1:]) for row in changed)
         for kinds, only in ((HEADER_MEMORY, True), (VOXEL_MEMORY, voxels)):
             if changed and only and ids & kinds:  # memory of the program's own, noted

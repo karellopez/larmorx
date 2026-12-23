@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # What each option of dcm2niix v1.0.20241211 does and where the port stands (options.py makes the
-# table of docs/dcm2niix.md from it and checks it against the program's source). States: done, reader
-# done (what the header reader does of it), open: part N (the plan's part), not planned: why.
+# table of docs/dcm2niix.md from it and checks it against the program's source). States: done, file
+# done (what it means for one file's header and voxels; its argument comes with part 7), open: part N (the
+# plan's part), different on purpose: how, another program, not needed: why.
 
 [option]
 "-1..-9" = { what = "gzip level (1 the fastest, 9 the smallest; 6 by default; 11 with zopfli's pigz)", state = "open: part 6" }
@@ -27,15 +28,15 @@
 "-r" = { what = "rename the files instead of converting them (y/n, default n)", state = "open: part 6" }
 "-s" = { what = "convert this file only (y/n, default n)", state = "open: part 3" }
 "-t" = { what = "withdrawn: a text file with personal details (y/n, default n)", state = "open: part 5" }
-"-u" = { what = "ask GitHub for a newer release (not on Windows)", state = "not planned: larmorx asks no one" }
-"-v" = { what = "what the program tells (n/y/h or 0/1/2); alone: the version", state = "reader done" }
+"-u" = { what = "ask GitHub for a newer release (not on Windows)", state = "different on purpose: larmorx never asks the internet by itself; it says so in a line and ends with the original's status (part 7)" }
+"-v" = { what = "what the program tells (n/y/h or 0/1/2); alone: the version", state = "file done" }
 "-w" = { what = "when the output exists: skip (0), overwrite (1), another name (2, the default)", state = "open: part 3" }
 "-x" = { what = "crop a 3D image (y), or neither crop nor turn it (i) (default n)", state = "open: part 6" }
 "-y" = { what = "undocumented: the rows' order (y: turned, the default; n: as in the file)", state = "open: part 3" }
 "-z" = { what = "gzip: with pigz (y), piped to it (o), inside (i), none (n, the default), a file per volume (3)", state = "open: part 6" }
 "--big-endian" = { what = "the voxels' byte order (y/n/o, default o: the machine's)", state = "open: part 6" }
 "--diffCyclingModeGE" = { what = "undocumented: GE's gradient cycling (0 to 3)", state = "open: part 5" }
-"--ignore_trigger_times" = { what = "(0018,1060) and (0020,9153) are not used", state = "reader done" }
+"--ignore_trigger_times" = { what = "(0018,1060) and (0020,9153) are not used", state = "file done" }
 "--progress" = { what = "progress lines for 3D Slicer (y/n/2, default n)", state = "open: part 7" }
 "--terse" = { what = "names without the endings that keep them apart", state = "open: part 5" }
 "--version" = { what = "the version, exit status 3", state = "open: part 7" }
@@ -83,10 +84,10 @@ DCM2NIIXFSWRAPPER_DEBUG = { what = "FreeSurfer's build only: what it finds of a 
 
 [build]
 USE_JNIFTI = { what = "JNIfTI and BJNIfTI (on)", state = "open: part 6" }
-BUILD_DCM2NIIXFSLIB = { what = "the library FreeSurfer uses", state = "reader done" }
-USE_JPEGLS = { what = "JPEG-LS voxels, with CharLS (off, as in FreeSurfer 8.2.0)", state = "open: not in FreeSurfer's build; larmorx-io's readers may serve later" }
-USE_OPENJPEG = { what = "JPEG 2000 voxels, with OpenJPEG (off, as in FreeSurfer 8.2.0)", state = "open: not in FreeSurfer's build; larmorx-io's readers may serve later" }
-USE_JASPER = { what = "JPEG 2000 voxels, with JasPer (off)", state = "not planned: OpenJPEG's option gives the same" }
-USE_TURBOJPEG = { what = "lossy JPEG voxels with libjpeg-turbo instead of the program's own decoder (off)", state = "not planned: the program's own decoder is ported" }
-BATCH_VERSION = { what = "a second program, `dcm2niibatch`, that takes its jobs from a YAML file (off)", state = "not planned: a loop over `lx.dcm2niix` does the same" }
-USE_STATIC_RUNTIME = { what = "how the program is linked", state = "not planned: larmorx is one file" }
+BUILD_DCM2NIIXFSLIB = { what = "the library FreeSurfer uses", state = "file done" }
+USE_JPEGLS = { what = "JPEG-LS voxels, with CharLS (off, as in FreeSurfer 8.2.0)", state = "open: part 9" }
+USE_OPENJPEG = { what = "JPEG 2000 voxels, with OpenJPEG (off, as in FreeSurfer 8.2.0)", state = "open: part 9" }
+USE_JASPER = { what = "JPEG 2000 voxels, with JasPer (off)", state = "not needed: another library for the files OpenJPEG's option reads; no function is missing without it" }
+USE_TURBOJPEG = { what = "lossy JPEG voxels with libjpeg-turbo instead of the program's own decoder (off)", state = "not needed: another library for the files the program's own decoder reads, which is ported; no function is missing without it" }
+BATCH_VERSION = { what = "a second program, `dcm2niibatch`, that takes its jobs from a YAML file (off)", state = "another program: later, on its own" }
+USE_STATIC_RUNTIME = { what = "how the program is linked", state = "not needed: larmorx is one file" }

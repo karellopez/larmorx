@@ -373,9 +373,16 @@ impl Reader<'_> {
             t::DIM_2 => self.d.xyz_dim[2] = v.int(),
             t::DIM_1 => self.d.xyz_dim[1] = v.int(),
             t::XY_SPACING => {
-                // Rows, then columns. A missing number is never set by the original.
-                let mut yx = [0f32; 3];
+                // Rows, then columns. A missing number is never set by the original (DCM-41).
+                let mut yx = [f32::NAN; 3];
                 v.text_numbers(&mut yx);
+                if yx[1..].iter().any(|n| n.is_nan()) {
+                    self.notices.add(
+                        &defects::DCM_41,
+                        "a pixel spacing of fewer than two numbers",
+                    );
+                    yx = yx.map(|n| if n.is_nan() { 0.0 } else { n });
+                }
                 self.d.xyz_mm[1] = yx[2];
                 self.d.xyz_mm[2] = yx[1];
             }

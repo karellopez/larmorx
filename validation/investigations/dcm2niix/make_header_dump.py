@@ -14,7 +14,8 @@ With ``--image 1`` it goes on with every file the reader calls valid: the NIfTI 
 and a hash of every slice as ``nii_loadImgXL`` gives them, without and with the scales applied; the
 same after ``nii_flipZ``, ``nii_flipY`` and ``nii_planar2rgb``; and the header of a made-up stack of eight
 slices whose first is the file before (``headerDcm2Nii2``, the slices' direction). ``--volumes 0``
-loads without the frames' own scales and order. Those lines begin with ``@``.
+loads without the frames' own scales and order. Those lines begin with ``@``. ``--only-read 1`` reads
+headers and voxels and prints nothing, for timings.
 
 ``scripts/build_dcm2niix_oracle.sh`` compiles it four times: the release's own build and the build
 FreeSurfer uses, each with the stack's uninitialised variables set to zeros and to a pattern: a field
@@ -139,18 +140,25 @@ static void image(char *name, struct TDICOMdata &d, const struct TDICOMdata &bef
 int main(int argc, char **argv) {
 	struct TDCMprefs prefs;
 	setDefaultPrefs(&prefs);
-	int images = 0, withVolumes = 1;
+	int images = 0, withVolumes = 1, onlyRead = 0;
 	for (int i = 1; i + 1 < argc; i += 2) {
 		if (!strcmp(argv[i], "--verbose")) prefs.isVerbose = atoi(argv[i + 1]);
 		if (!strcmp(argv[i], "--compress")) prefs.compressFlag = atoi(argv[i + 1]);
 		if (!strcmp(argv[i], "--ignore-trigger-times")) prefs.isIgnoreTriggerTimes = atoi(argv[i + 1]);
 		if (!strcmp(argv[i], "--image")) images = atoi(argv[i + 1]);
+		if (!strcmp(argv[i], "--only-read")) onlyRead = atoi(argv[i + 1]);
 		if (!strcmp(argv[i], "--volumes")) withVolumes = atoi(argv[i + 1]);
 	}
 	struct TDICOMdata before = clear_dicom_data();
 	struct TDTI4D *v = (struct TDTI4D *)malloc(sizeof(struct TDTI4D));
 	std::string line;
 	while (std::getline(std::cin, line)) {
+		if (onlyRead) { // for timings
+			struct TDICOMdata d = readDICOMx((char *)line.c_str(), &prefs, v);
+			struct nifti_1_header h;
+			if (d.isValid) free(nii_loadImgXL((char *)line.c_str(), &h, d, false, prefs.compressFlag, 0, v));
+			continue;
+		}
 		printf("=== %s\n", line.c_str()); fflush(stdout);
 		fprintf(stderr, "=== %s\n", line.c_str());
 		memset((void *)v, 0xEE, sizeof(struct TDTI4D));

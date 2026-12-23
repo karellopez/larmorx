@@ -449,14 +449,16 @@ pub fn align(
     line(p, "renormalizing input #0");
     let b = structures.b;
     // the atlas's histograms (step 3.3), every label's in one walk over the nodes: the sums of
-    // single-precision priors in the nodes' order
+    // single-precision priors, the nodes with z outermost and x innermost (a printed peak shows it)
     let mut histos: Vec<Option<Vec<f32>>> = vec![None; nlabels];
-    for (c, &l) in atlas.class_label.iter().enumerate() {
-        let pr = weights[c];
-        let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255) as usize;
-        let counts = histos[l as usize].get_or_insert_with(|| vec![0.0; 256]);
-        if pr != 0.0 {
-            counts[bin] += pr;
+    let [nx, ny, nz] = atlas.node_dims;
+    for k in 0..nz {
+        for n in (0..ny).flat_map(|j| (0..nx).map(move |i| (i * ny + j) * nz + k)) {
+            for c in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
+                let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255) as usize;
+                let l = usize::from(atlas.class_label[c]);
+                histos[l].get_or_insert_with(|| vec![0.0; 256])[bin] += weights[c];
+            }
         }
     }
     let atlas_histo = |l: usize| -> Histo {

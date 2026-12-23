@@ -141,7 +141,7 @@ Relay 61 of track D (the thread rule in track D's programs; `docs/findings/frees
 - `old_new_steps.py <old> <new> <scratch folder> --programs <names> --runs <runs>`: two builds of the
   port on the recorded steps of some programs, both modes, 1, 4 and 8 threads: what they write byte
   for byte, the seconds of each (track F relay 6: the smoothings, `docs/findings/freesurfer-filter.md`
-  §21: 18 steps of two heads, 0 different).
+  §21: 15 steps of two heads, 0 different).
 
     scripts/orchestration/boxed.sh 16 python -P validation/probes/fs-speed/time_threads.py --bin crates-freesurfer/target/release/larmorx-freesurfer --program mri_binarize --call '--i {m}/aseg.mgz --match 251 --o ccbin.mgh' --work <work> --json <work>/t.json
     scripts/orchestration/boxed.sh 20 python -P validation/probes/fs-speed/probe_threads.py --probe freesurfer-mri-binarize-probe --program mri_binarize --bin crates-freesurfer/target/release/larmorx-freesurfer --out <work>

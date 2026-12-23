@@ -37,6 +37,7 @@ larmorx-ndimage = { path = "crates/larmorx-ndimage", version = "0.1.0-rc.1" }
 larmorx-fs-atlas = { path = "crates/larmorx-fs-atlas", version = "0.1.0-rc.1" }
 larmorx-fs-classic = { path = "crates/larmorx-fs-classic", version = "0.1.0-rc.1" }
 larmorx-fs-core = { path = "crates/larmorx-fs-core", version = "0.1.0-rc.1" }
+larmorx-fs-volumes = { path = "crates/larmorx-fs-volumes", version = "0.1.0-rc.1" }
 larmorx-tedana = { path = "crates/larmorx-tedana", version = "0.1.0-rc.1" }
 pyo3 = { version = "0.29.3", features = ["abi3-py312"] }
 numpy = "0.29.0"

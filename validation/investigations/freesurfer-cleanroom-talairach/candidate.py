@@ -12,7 +12,8 @@ result is compared with FreeSurfer's run on the same input.
     python -P candidate.py cases       # the command-line and synthetic cases -> candidate-cases.json
     python -P candidate.py time        # both programs in turns -> results/candidate-time.json
 
-``--program`` names the built program (default: this checkout's ``target/release``).
+``--program`` names the built program (default: this checkout's ``target/release``); a program named
+``larmorx`` is run as ``larmorx freesurfer talairach_avi``.
 """
 
 from __future__ import annotations
@@ -56,8 +57,12 @@ def candidate(program: Path, mri: Path, out: Path, *extra: str, threads: int = 1
     source = mri / "orig_nu.mgz" if mri.is_dir() else mri
     os.symlink(source, out / source.name)
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": str(out)}
-    argv = [str(program), "--n-threads", str(threads), "--atlases", str(probe.fs_home() / "average"),
-            *extra, "--i", source.name, "--xfm", "transforms/talairach.auto.xfm"]  # fmt: skip
+    if program.stem == "larmorx":  # the command, with FreeSurfer's own atlas folder
+        env["FREESURFER_HOME"] = str(probe.fs_home())
+        head = [str(program), "--n-threads", str(threads), "freesurfer", "talairach_avi"]
+    else:
+        head = [str(program), "--n-threads", str(threads), "--atlases", str(probe.fs_home() / "average")]  # fmt: skip
+    argv = [*head, *extra, "--i", source.name, "--xfm", "transforms/talairach.auto.xfm"]
     t0, r0 = time.monotonic(), resource.getrusage(resource.RUSAGE_CHILDREN)
     done = subprocess.run(argv, cwd=out, env=env, capture_output=True, text=True, timeout=600)
     r1 = resource.getrusage(resource.RUSAGE_CHILDREN)

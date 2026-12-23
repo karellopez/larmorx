@@ -1026,8 +1026,9 @@ mod tests {
     fn freesurfer_talairach_avi_has_a_clean_room_only() {
         let (code, out, _) = run_capture(&["lx", "--help"]);
         assert_eq!(code, 0);
+        let tools = out.lines().find(|l| l.starts_with("  freesurfer "));
         assert!(
-            out.contains("  freesurfer mri_ca_register, talairach_avi\n"),
+            tools.is_some_and(|l| l.contains("mri_ca_register") && l.contains("talairach_avi")),
             "{out}"
         );
         assert!(replica::lookup("freesurfer", "talairach_avi").is_none());

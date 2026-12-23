@@ -22,6 +22,7 @@ Speed of larmorx against the tools it replaces, on real data from `larmorx-testd
 | [ants-ai](ants-ai.md) | antsAI and antsAffineInitializer (ANTs 2.6.5 binaries with CORE-MATH): time, CPU time and peak memory, larmorx in both D13 modes at 1 and 8 threads |
 | [sdcflows-estimation](sdcflows-estimation.md) | sdcflows 2.17.1's masks and BIDS app, niworkflows 1.15.4's helpers and fMRIPrep 25.2.7's `ReconstructFieldmap` (in-process, the newest Python environment): the four memory calls at 1 and 14 threads, a random walker that does not converge (before and after relay 28's change), the app's whole runs on five of sdcflows' own runs with its programs run fresh (`validation/investigations/sdcflows-fieldmap-b/bench_estimation.py`) |
 | [confounds](confounds.md) | nipype 1.12.0's confound algorithms, niworkflows 1.15.4's and fMRIPrep 25.2.7's confound steps (in-process, the newest Python environment): every Python node of fMRIPrep's confounds workflow on three oracle runs, larmorx at 1 and 8 threads, every result identical; the whole `bold_confounds` against fMRIPrep's recorded node durations; numpy's `svd`/`lstsq` and SciPy's `gesvd` on CompCor's largest matrices; where the time goes (`validation/investigations/confounds/bench.py`) |
+| [freesurfer-talairach](freesurfer-talairach.md) | FreeSurfer 8.2.0's `talairach_avi` on recon-all's call: processor time and time by the clock, the clean room at 1, 4 and 8 threads (`validation/investigations/freesurfer-cleanroom-talairach/candidate.py time`) |
 
 Reproduce a report (build larmorx in release mode first):
 

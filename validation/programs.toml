@@ -635,3 +635,38 @@ api = "docs/api/freesurfer-talairach.md"
 records = { clean-room = ["freesurfer-talairach"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "getfullpath"
+command = "larmorx freesurfer getfullpath"
+python = "lx.freesurfer.getfullpath"
+does = "Prints the full name of a file, its folder's links resolved."
+api = "docs/api/freesurfer-file-names.md"
+records = { clean-room = ["freesurfer-file-names"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fs_temp_file"
+command = "larmorx freesurfer fs_temp_file"
+python = "lx.freesurfer.fs_temp_file"
+does = "Makes a new empty temporary file and prints its name."
+api = "docs/api/freesurfer-file-names.md"
+records = { clean-room = ["freesurfer-file-names"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "mri_info"
+command = "larmorx freesurfer mri_info"
+python = "lx.freesurfer.mri_info"
+does = "Prints what a volume's header says, or answers one question about it."
+api = "docs/api/freesurfer-mri-info.md"
+records = { clean-room = ["freesurfer-mri-info"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]

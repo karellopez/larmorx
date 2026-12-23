@@ -61,6 +61,73 @@ ABOUT = {
         "hemispheres",
         "threads": "whose surface read has OpenMP loops",
     },
+    "mris_curvature_stats": {
+        "item": "3.5-18",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_curvature_stats/: the "
+        "program) on larmorx-freesurfer-surf (MRISread, the metric properties, the principal "
+        "curvatures, the curvature files) and larmorx-freesurfer-io's labels, the "
+        "larmorx-freesurfer program",
+        "call": "`mris_curvature_stats -m --writeCurvatureFiles -G -o ../stats/<hemi>.curv.stats -F "
+        "smoothwm <subject> <hemi> curv sulc`",
+        "forms": "the second fundamental form with histograms, the cortex's label with its shares and "
+        "two filters on every third",
+        "cases": "a subject's folder with surfaces made with exact arithmetic (the boundary of a ball "
+        "of unit voxels, a rounder copy), curvature files (eighths, one with a NaN, one with an "
+        "infinity, one too short) and labels (a part, one vertex, none, a point without a vertex): "
+        "every option, the histograms, the filters, the files written, the failures",
+        "default": "The default's correctly rounded functions of the C library in the discrete "
+        "curvatures (GLIBC-07) change the last digits",
+        "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic left "
+        "hemispheres",
+        "threads": "whose surface read and metric properties have OpenMP loops",
+    },
+    "mris_anatomical_stats": {
+        "item": "3.5-20",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_anatomical_stats/: the "
+        "program) on larmorx-freesurfer-surf (surfvol, brainvol, MRISread, the metric properties, the "
+        "second fundamental form, annotations), larmorx-freesurfer-volume (the cached statistics, the "
+        "intracranial volume) and larmorx-freesurfer-io, the larmorx-freesurfer program",
+        "call": "`mris_anatomical_stats -no-th3 -mgz [-cortex ../label/<hemi>.cortex.label] -f "
+        "../stats/<hemi>.<atlas>.stats -b -a ../label/<hemi>.<atlas>.annot -c ../label/<table>.ctab "
+        "<subject> <hemi> <surface>`, twelve a run",
+        "forms": "the vertices' own volumes of the whole surface, the cortex's label with a smoothed "
+        "thickness and the log, and the brain volume statistics counted again on every third",
+        "cases": "subjects whose surfaces are made with exact arithmetic (a ball, 1.25 and 1.5 times "
+        "larger), with thickness files, annotations, labels and small volumes: every option, the "
+        "failures of every file",
+        "default": "The default counts the thalamus once in the supratentorial volume computed without the "
+        "cache (FS-312): the calls that count the brain volumes again",
+        "memory": "recon-all's first call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read and metric properties have OpenMP loops",
+    },
+    "mri_brainvol_stats": {
+        "item": "3.5-03",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_brainvol_stats/: the "
+        "program) on larmorx-freesurfer-surf (brainvol: ComputeBrainVolumeStats2; surfvol; MRISread) "
+        "and larmorx-freesurfer-volume, the larmorx-freesurfer program",
+        "call": "`mri_brainvol_stats --subject <subject>`",
+        "forms": "no other",
+        "cases": "small subjects (the ball's surfaces, volumes of 16 by 12 by 10 voxels of 1 and of "
+        "1.5 mm^3 with every kind of label) and one without each file: the call, the parser's answers, "
+        "the failures",
+        "default": "",
+        "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose counting, surface read and metric properties have OpenMP loops",
+    },
+    "mri_relabel_hypointensities": {
+        "item": "3.5-01",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_relabel_hypointensities/: "
+        "the program) on larmorx-freesurfer-surf (MRISread, the vertices' hash table) and "
+        "larmorx-freesurfer-volume, the larmorx-freesurfer program",
+        "call": "`mri_relabel_hypointensities aseg.presurf.mgz ../surf aseg.presurf.hypos.mgz`",
+        "forms": "the right hemisphere alone on every third",
+        "cases": "a segmentation of 28 by 26 by 24 voxels of 2 mm and spheres of 5 to 25 mm made with "
+        "exact arithmetic: the call, the hemispheres, the usage, the failures",
+        "default": "The default makes hypointensities of cortex voxels deep inside the surface (FS-1647: 240 "
+        "voxels of ds005003 sub-RS001, 1 of ds002422 sub-02; the difference is that of the two labels)",
+        "memory": "recon-all's call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read and metric properties have OpenMP loops (the relabelling none)",
+    },
 }
 
 
@@ -133,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         "calls": len(rows),
         "same": sum(r[2] == "SAME" for r in rows),
         "default_same": sum(r[4] == "the same" for r in rows),
+        "default_same_files": sum(r[4] == "the same files, other messages" for r in rows),
         "default_largest_difference": largest[1] if largest else "",
         "forms": dict(Counter(r[1].split()[-1] for r in rows)),
         "recorded_same_as_run": sum(r[5] == "True" for r in rows),
@@ -211,6 +279,11 @@ def main(argv: list[str] | None = None) -> int:
         + ", ".join(f"{v} {k}" for k, v in sorted(real["forms"].items()))
         + f"): **{real['same']} of {real['calls']} the same** in the official program and "
         f"`reproduce`; the default the same in {real['default_same']}"
+        + (
+            f", the same files with other messages in {real['default_same_files']}"
+            if real["default_same_files"]
+            else ""
+        )
         + (f", its largest difference {real['default_largest_difference']}" if largest else "")
         + ";",
         f"- the official files equal the run's own for **{real['recorded_same_as_run']} of "

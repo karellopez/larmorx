@@ -1,0 +1,328 @@
+1 Left_Cerebral_Exterior
+2 Left_Cerebral_White_Matter
+3 Left_Cerebral_Cortex
+4 Left_Lateral_Ventricle
+5 Left_Inf_Lat_Vent
+6 Left_Cerebellum_Exterior
+7 Left_Cerebellum_White_Matter
+8 Left_Cerebellum_Cortex
+10 Left_Thalamus
+11 Left_Caudate
+12 Left_Putamen
+13 Left_Pallidum
+14 Third_Ventricle
+15 Fourth_Ventricle
+16 Brain_Stem
+17 Left_Hippocampus
+18 Left_Amygdala
+19 Left_Insula
+20 Left_Operculum
+21 Line_1
+22 Line_2
+23 Line_3
+24 CSF
+25 Left_Lesion
+26 Left_Accumbens_area
+27 Left_Substancia_Nigra
+28 Left_VentralDC
+29 Left_undetermined
+30 Left_vessel
+31 Left_choroid_plexus
+32 Left_F3orb
+33 Left_lOg
+34 Left_aOg
+35 Left_mOg
+36 Left_pOg
+37 Left_Stellate
+38 Left_Porg
+39 Left_Aorg
+40 Right_Cerebral_Exterior
+41 Right_Cerebral_White_Matter
+42 Right_Cerebral_Cortex
+43 Right_Lateral_Ventricle
+44 Right_Inf_Lat_Vent
+45 Right_Cerebellum_Exterior
+46 Right_Cerebellum_White_Matter
+47 Right_Cerebellum_Cortex
+49 Right_Thalamus
+50 Right_Caudate
+51 Right_Putamen
+52 Right_Pallidum
+53 Right_Hippocampus
+54 Right_Amygdala
+55 Right_Insula
+56 Right_Operculum
+57 Right_Lesion
+58 Right_Accumbens_area
+59 Right_Substancia_Nigra
+60 Right_VentralDC
+61 Right_undetermined
+62 Right_vessel
+63 Right_choroid_plexus
+64 Right_F3orb
+65 Right_lOg
+66 Right_aOg
+67 Right_mOg
+68 Right_pOg
+69 Right_Stellate
+70 Right_Porg
+71 Right_Aorg
+72 Fifth_Ventricle
+73 Left_Interior
+74 Right_Interior
+77 WM_hypointensities
+78 Left_WM_hypointensities
+79 Right_WM_hypointensities
+80 non_WM_hypointensities
+81 Left_non_WM_hypointensities
+82 Right_non_WM_hypointensities
+85 Optic_Chiasm
+87 Left_future_WMSA
+88 Right_future_WMSA
+96 Left_Amygdala_Anterior
+97 Right_Amygdala_Anterior
+98 Dura
+118 Epidermis
+119 Conn_Tissue
+120 SC-Fat/Muscle
+121 Cranium
+122 CSF_SA
+123 Muscle
+124 Ear
+125 Fatty_Tissue
+126 Spinal_Cord
+127 Soft_Tissue
+128 Nerve
+129 Bone
+130 Air
+131 Orbit
+132 Tongue
+133 Nasal_Structures
+134 Globe
+135 Teeth
+189 Fat
+190 Bright Unknown
+191 Dark Unknown
+192 Corpus_Callosum
+201 alveus
+202 perforant_pathway
+203 parasubiculum
+204 presubiculum
+205 subiculum
+206 CA1
+207 CA2
+208 CA3
+209 CA4
+210 GC_DG
+211 HATA
+212 fimbria
+213 lateral_ventricle
+214 molecular_layer_HP
+215 hippocampal_fissure
+216 entorhinal_cortex
+217 molecular_layer_subiculum
+218 Amygdala
+219 Cerebral_White_Matter
+220 Cerebral_Cortex
+221 Inf_Lat_Vent
+250 Fornix
+251 CC_Posterior
+252 CC_Mid_Posterior
+253 CC_Central
+254 CC_Mid_Anterior
+255 CC_Anterior
+400 BA17
+401 BA18
+402 BA44
+403 BA45
+404 BA4a
+405 BA4p
+406 BA6
+407 BA2
+408 BAun1
+409 BAun2
+500 right_CA2_3
+501 right_alveus
+502 right_CA1
+503 right_fimbria
+504 right_presubiculum
+505 right_hippocampal_fissure
+506 right_CA4_DG
+507 right_subiculum
+508 right_fornix
+550 left_CA2_3
+551 left_alveus
+552 left_CA1
+553 left_fimbria
+554 left_presubiculum
+555 left_hippocampal_fissure
+556 left_CA4_DG
+557 left_subiculum
+558 left_fornix
+600 Tumor
+601 Cbm_Left_I_IV
+602 Cbm_Right_I_IV
+603 Cbm_Left_V
+604 Cbm_Right_V
+605 Cbm_Left_VI
+606 Cbm_Vermis_VI
+607 Cbm_Right_VI
+608 Cbm_Left_CrusI
+609 Cbm_Vermis_CrusI
+610 Cbm_Right_CrusI
+611 Cbm_Left_CrusII
+612 Cbm_Vermis_CrusII
+613 Cbm_Right_CrusII
+614 Cbm_Left_VIIb
+615 Cbm_Vermis_VIIb
+616 Cbm_Right_VIIb
+617 Cbm_Left_VIIIa
+618 Cbm_Vermis_VIIIa
+619 Cbm_Right_VIIIa
+620 Cbm_Left_VIIIb
+621 Cbm_Vermis_VIIIb
+622 Cbm_Right_VIIIb
+623 Cbm_Left_IX
+624 Cbm_Vermis_IX
+625 Cbm_Right_IX
+626 Cbm_Left_X
+627 Cbm_Vermis_X
+628 Cbm_Right_X
+999 SUSPICIOUS
+1000 ctx_lh_unknown
+1001 ctx_lh_bankssts
+1002 ctx_lh_caudalanteriorcingulate
+1003 ctx_lh_caudalmiddlefrontal
+1004 ctx_lh_corpuscallosum
+1005 ctx_lh_cuneus
+1006 ctx_lh_entorhinal
+1007 ctx_lh_fusiform
+1008 ctx_lh_inferiorparietal
+1009 ctx_lh_inferiortemporal
+1010 ctx_lh_isthmuscingulate
+1011 ctx_lh_lateraloccipital
+1012 ctx_lh_lateralorbitofrontal
+1013 ctx_lh_lingual
+1014 ctx_lh_medialorbitofrontal
+1015 ctx_lh_middletemporal
+1016 ctx_lh_parahippocampal
+1017 ctx_lh_paracentral
+1018 ctx_lh_parsopercularis
+1019 ctx_lh_parsorbitalis
+1020 ctx_lh_parstriangularis
+1021 ctx_lh_pericalcarine
+1022 ctx_lh_postcentral
+1023 ctx_lh_posteriorcingulate
+1024 ctx_lh_precentral
+1025 ctx_lh_precuneus
+1026 ctx_lh_rostralanteriorcingulate
+1027 ctx_lh_rostralmiddlefrontal
+1028 ctx_lh_superiorfrontal
+1029 ctx_lh_superiorparietal
+1030 ctx_lh_superiortemporal
+1031 ctx_lh_supramarginal
+1032 ctx_lh_frontalpole
+1033 ctx_lh_temporalpole
+1034 ctx_lh_transversetemporal
+1035 ctx_lh_insula
+2000 ctx_rh_unknown
+2001 ctx_rh_bankssts
+2002 ctx_rh_caudalanteriorcingulate
+2003 ctx_rh_caudalmiddlefrontal
+2004 ctx_rh_corpuscallosum
+2005 ctx_rh_cuneus
+2006 ctx_rh_entorhinal
+2007 ctx_rh_fusiform
+2008 ctx_rh_inferiorparietal
+2009 ctx_rh_inferiortemporal
+2010 ctx_rh_isthmuscingulate
+2011 ctx_rh_lateraloccipital
+2012 ctx_rh_lateralorbitofrontal
+2013 ctx_rh_lingual
+2014 ctx_rh_medialorbitofrontal
+2015 ctx_rh_middletemporal
+2016 ctx_rh_parahippocampal
+2017 ctx_rh_paracentral
+2018 ctx_rh_parsopercularis
+2019 ctx_rh_parsorbitalis
+2020 ctx_rh_parstriangularis
+2021 ctx_rh_pericalcarine
+2022 ctx_rh_postcentral
+2023 ctx_rh_posteriorcingulate
+2024 ctx_rh_precentral
+2025 ctx_rh_precuneus
+2026 ctx_rh_rostralanteriorcingulate
+2027 ctx_rh_rostralmiddlefrontal
+2028 ctx_rh_superiorfrontal
+2029 ctx_rh_superiorparietal
+2030 ctx_rh_superiortemporal
+2031 ctx_rh_supramarginal
+2032 ctx_rh_frontalpole
+2033 ctx_rh_temporalpole
+2034 ctx_rh_transversetemporal
+2035 ctx_rh_insula
+5100 Corpus Callosum Forceps Major
+5101 Corpus Callosum Forceps Minor
+5102 Corpus Callosum - Body
+5103 Corpus Callosum - Body - Central
+5104 Corpus Callosum - Body - Prefrontal
+5105 Corpus Callosum - Body - Premotor
+5106 Corpus Callosum - Body - Parietal
+5107 Corpus Callosum - Body - Temporal
+5108 Corpus Callosum - Genu
+5109 Corpus Callosum - Rostrum
+5110 Corpus Callosum - Splenium
+5111 Anterior Commissure
+5112 Middle Cerebellar Peduncle
+5200 Left Anterior Thalamic Radiation
+5201 Left Cingulum - Angular Bundle
+5202 Left Cingulum - Cingulate Gyrus
+5203 Left Corticospinal Tract
+5204 Left Inferior Longitudinal Fasciculus
+5205 Left Superior Longitudinal Fasciculus - Parietal
+5206 Left Superior Longitudinal Fasciculus - Temporal
+5207 Left Uncinate Fasciculus
+5208 Left Cingulum Bundle
+5209 Left Superior Longitudinal Fasciculus
+5210 Left Arcuate Fasciculus
+5211 Left Inferior Fronto-Occipital Fasciculus  
+5212 Left Fornix
+5213 Left Frontal Aslant Tract
+5214 Left Optic Radiation
+5215 Left Middle Longitudinal Fasciculus
+5216 Left Superior Longitudinal Fasciculus - I
+5217 Left Superior Longitudinal Fasciculus - II
+5218 Left Superior Longitudinal Fasciculus - III
+5219 Left Arcuate Fasciculus - Dorsal
+5220 Left Arcuate Fasciculus - Ventral
+5221 Left Acoustic Radiation
+5222 Left Cingulum Bundle - Dorsal
+5223 Left Cingulum Bundle - Ventral
+5224 Left Extreme Capsule
+5225 Left Uncinate Fasciculus
+5300 Right Anterior Thalamic Radiation
+5301 Right Cingulum - Angular Bundle
+5302 Right Cingulum - Cingulate Gyrus
+5303 Right Corticospinal Tract
+5304 Right Inferior Longitudinal Fasciculus
+5305 Right Superior Longitudinal Fasciculus - Parietal
+5306 Right Superior Longitudinal Fasciculus - Temporal
+5307 Right Uncinate Fasciculus
+5308 Right Cingulum Bundle
+5309 Right Superior Longitudinal Fasciculus
+5310 Right Arcuate Fasciculus
+5311 Right Inferior Fronto-Occipital Fasciculus  
+5312 Right Fornix
+5313 Right Frontal Aslant Tract
+5314 Right Optic Radiation
+5315 Right Middle Longitudinal Fasciculus
+5316 Right Superior Longitudinal Fasciculus - I
+5317 Right Superior Longitudinal Fasciculus - II
+5318 Right Superior Longitudinal Fasciculus - III
+5319 Right Arcuate Fasciculus - Dorsal
+5320 Right Arcuate Fasciculus - Ventral
+5321 Right Acoustic Radiation
+5322 Right Cingulum Bundle - Dorsal
+5323 Right Cingulum Bundle - Ventral
+5324 Right Extreme Capsule
+5325 Right Uncinate Fasciculus

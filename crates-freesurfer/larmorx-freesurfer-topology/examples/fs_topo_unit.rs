@@ -9,21 +9,32 @@
 //! `fs_topo_unit --cut <surface>` (relay 75): `CutPatch`'s loop cuts on the whole and half surface.
 //! `fs_topo_unit --patch <surface> <sphere>` (relay 75): every defect's patch cut and put
 //! back (`mris_topology.cpp`'s helpers).
+//! `fs_topo_unit --fit <surface> <sphere> <brain> <wm>` (relay 76): the fitness of every defect's
+//! patches (fs.defect's `topofit`).
 
 use std::io::Write;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::histo::Histogram;
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_defect::topofit as tf;
 use larmorx_freesurfer_defect::topofix;
+use larmorx_freesurfer_defect::types::Tp;
+use larmorx_freesurfer_defect::volume::DefectVolume;
+use larmorx_freesurfer_io::mriio::mri_read_volume;
+use larmorx_freesurfer_mri::mri::Mri;
+use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::formats::MRIS_TRIANGULAR_SURFACE;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, INFLATED_VERTICES, ORIGINAL_VERTICES};
-use larmorx_freesurfer_surf::{discrete, metric, mp, mp_slow, positions, readwrite, valcopy, vpos};
+use larmorx_freesurfer_surf::{
+    discrete, metric, mp, mp_slow, positions, readwrite, valcopy, valmarks, vpos,
+};
 use larmorx_freesurfer_topology::mris_topo_fixer::classes::{Loop, random};
-use larmorx_freesurfer_topology::mris_topo_fixer::fastloop::FastLoop;
+use larmorx_freesurfer_topology::mris_topo_fixer::fastloop::{FastLoop, LoopNotes};
 use larmorx_freesurfer_topology::mris_topo_fixer::patchdisk::PatchDisk;
 use larmorx_freesurfer_topology::mris_topo_fixer::surface::{Surface, surface_from_mris};
 use larmorx_freesurfer_topology::mris_topo_fixer::topology as mt;
@@ -43,7 +54,12 @@ impl Fnv {
     fn i(&mut self, x: i32) {
         self.bytes(&x.to_le_bytes());
     }
+    fn f(&mut self, x: f32) {
+        self.bytes(&x.to_bits().to_le_bytes());
+    }
 }
+
+const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 
 fn u(n: i32) -> usize {
     usize::try_from(n).unwrap_or(0)
@@ -164,6 +180,25 @@ fn list_digest(p: &[i32]) -> u64 {
     h.0
 }
 
+/// The loop finder's notes, FreeSurfer's behaviour asked for (the unset numbers 0).
+fn loop_notes() -> LoopNotes {
+    LoopNotes {
+        reproduce: true,
+        ..LoopNotes::default()
+    }
+}
+
+/// With `LARMORX_TOPO_UNIT_NOTES` set, what the loop finder met that FreeSurfer leaves undefined
+/// (FS-1547, FS-1548), on standard error.
+fn show_notes(n: &LoopNotes) {
+    if std::env::var_os("LARMORX_TOPO_UNIT_NOTES").is_some() {
+        eprintln!(
+            "loop notes: earlier {} memory {} endless {} stuck {} open {}",
+            n.earlier, n.memory, n.endless, n.stuck, n.open
+        );
+    }
+}
+
 /// `fs_topo_unit --identify <surface> <sphere>`: the sequence of the harness's `identify()`.
 fn identify(surf: &str, sphere: &str) {
     let mut g = Globals::new(UpstreamDefects::Reproduce);
@@ -247,6 +282,7 @@ fn cut(surf: &str) {
         .expect("read")
         .expect("a surface");
     let mut disks: Vec<PatchDisk> = (0..4).map(PatchDisk::new).collect();
+    let mut notes = loop_notes();
     larmorx_freesurfer_core::random::set_random_seed(&mut g, 1234);
     let mut out = std::io::stdout();
     let (mut rout, mut rerr) = (std::io::sink(), std::io::stderr());
@@ -267,10 +303,19 @@ fn cut(surf: &str) {
         for k in 0..5 {
             let _ = out.flush();
             let r = if k < 4 {
-                s.cut_patch(&mut out, &mut rng, -1, -1, 10, k % 2, &mut disks)
+                s.cut_patch(
+                    &mut out,
+                    &mut rng,
+                    -1,
+                    -1,
+                    10,
+                    k % 2,
+                    &mut disks,
+                    &mut notes,
+                )
             } else {
                 let nf = s.nfaces;
-                s.cut_patch(&mut out, &mut rng, -2, nf, 3, 1, &mut disks)
+                s.cut_patch(&mut out, &mut rng, -2, nf, 3, 1, &mut disks, &mut notes)
             }
             .expect("cut_patch");
             let _ = out.flush();
@@ -283,6 +328,7 @@ fn cut(surf: &str) {
             );
         }
     }
+    show_notes(&notes);
 }
 
 /// The harness's `mris_digest`.
@@ -376,6 +422,7 @@ fn patch(surf: &str, sphere: &str) {
     positions::save_vertex_positions(&mut g, &mut io, &mut mc, ORIGINAL_VERTICES).expect("save");
     mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut mc).expect("metric");
     let mut disks: Vec<PatchDisk> = (0..4).map(PatchDisk::new).collect();
+    let mut notes = loop_notes();
     larmorx_freesurfer_core::random::set_random_seed(&mut g, 1234);
     let mut out = std::io::stdout();
     println!("corrected {} {:016x}", dl.ndefects(), mris_digest(&mc));
@@ -415,6 +462,7 @@ fn patch(surf: &str, sphere: &str) {
                     10,
                     1,
                     &mut disks,
+                    &mut notes,
                 )
                 .expect("cut_patch");
             let _ = out.flush();
@@ -440,10 +488,377 @@ fn patch(surf: &str, sphere: &str) {
             mris_digest(&mc)
         );
     }
+    show_notes(&notes);
+}
+
+fn histo_digest(hg: &Histogram) -> u64 {
+    let mut h = Fnv(BASIS);
+    h.i(hg.nbins);
+    for k in 0..u(hg.nbins) {
+        h.f(hg.bins[k]);
+        h.f(hg.counts[k]);
+    }
+    h.0
+}
+
+fn mri_digest(g: &mut Globals, m: &Mri) -> u64 {
+    let mut h = Fnv(BASIS);
+    h.i(m.width);
+    h.i(m.height);
+    h.i(m.depth);
+    h.f(m.xstart);
+    h.f(m.ystart);
+    h.f(m.zstart);
+    h.f(m.vg.xsize);
+    let mut sink = std::io::sink();
+    for z in 0..m.depth {
+        for y in 0..m.height {
+            for x in 0..m.width {
+                h.f(mri_get_vox_val(g, &mut sink, m, x, y, z, 0, 0).expect("voxel"));
+            }
+        }
+    }
+    h.0
+}
+
+/// A defect volume's extent, with `geom` its start and voxel size (FreeSurfer's `float` defect
+/// volumes keep `MRIalloc`'s, which nothing reads), and its values.
+fn vol_digest<T: Copy + Into<f32>>(m: Option<&DefectVolume<T>>, geom: bool) -> u64 {
+    let mut h = Fnv(BASIS);
+    let Some(m) = m else {
+        return h.0;
+    };
+    h.i(m.width);
+    h.i(m.height);
+    h.i(m.depth);
+    if geom {
+        h.f(m.xstart);
+        h.f(m.ystart);
+        h.f(m.zstart);
+        h.f(m.xsize);
+    }
+    for &v in &m.data {
+        h.f(v.into());
+    }
+    h.0
+}
+
+fn tp_digest(tp: &Tp) -> u64 {
+    let mut h = Fnv(BASIS);
+    h.i(tp.ninside);
+    h.i(tp.nvertices);
+    for &v in &tp.vertices[..u(tp.nvertices)] {
+        h.i(v);
+    }
+    h.i(tp.nfaces);
+    for x in [
+        tp.face_ll,
+        tp.vertex_ll,
+        tp.curv_ll,
+        tp.qcurv_ll,
+        tp.unmri_ll,
+        tp.fll,
+        tp.vll,
+        tp.cll,
+        tp.qcll,
+    ] {
+        h.f(x);
+    }
+    h.0
+}
+
+fn vals_digest(m: &Mris) -> u64 {
+    let mut h = Fnv(BASIS);
+    for n in 0..u(m.nvertices) {
+        let v = m.vertex(n);
+        for x in [v.val, v.val2, v.val2bak, v.curv, v.K, v.H, v.k1, v.k2] {
+            h.f(x);
+        }
+    }
+    h.0
+}
+
+fn fit(surf: &str, sphere: &str, brain: &str, wm: &str) {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let mut sg = SurfGlobals::default();
+    let env = Environment::of_process();
+    let (mut sink, mut err) = (std::io::sink(), std::io::stderr());
+    let mut io = Io {
+        out: &mut sink,
+        err: &mut err,
+        env: &env,
+    };
+    let mut mris = readwrite::read_over_alloc(&mut g, &mut sg, &mut io, None, surf, 1.1)
+        .expect("read")
+        .expect("a surface");
+    positions::save_vertex_positions(&mut g, &mut io, &mut mris, ORIGINAL_VERTICES).expect("save");
+    let r = vpos::read_vertex_positions(&mut g, &mut sg, &mut io, None, &mut mris, sphere);
+    assert_eq!(r.expect("sphere"), 0, "the sphere's positions");
+    metric::center_sphere(&mut g, &mut io, &mut mris).expect("centre");
+    positions::save_vertex_positions(&mut g, &mut io, &mut mris, CANONICAL_VERTICES).expect("save");
+    let dl = topofix::identify_defects(&mut g, &mut io, None, &mut mris).expect("identify");
+    positions::restore_vertex_positions(&mut g, &mut io, &mut mris, ORIGINAL_VERTICES)
+        .expect("restore");
+    positions::save_vertex_positions(&mut g, &mut io, &mut mris, CANONICAL_VERTICES).expect("save");
+    let mri = mri_read_volume(&mut g, io.out, io.err, &env, None, brain)
+        .expect("read")
+        .expect("the brain volume");
+    let mri_wm = mri_read_volume(&mut g, io.out, io.err, &env, None, wm)
+        .expect("read")
+        .expect("the wm volume");
+    let mark = |m: &mut Mris, i: usize| {
+        for n in 0..u(m.nvertices) {
+            m.vertex_mut(n).marked2 = 0;
+        }
+        for (k, d) in dl.defects.iter().enumerate() {
+            if i != usize::MAX && k != i {
+                continue;
+            }
+            for &v in d.vertices.iter().chain(&d.border) {
+                m.vertex_mut(v as usize).marked2 = (k + 1) as i16;
+            }
+        }
+    };
+    mark(&mut mris, usize::MAX);
+    let mut mc = mt::duplicate_over(&mut g, &mut sg, &mut io, &mris).expect("duplicate");
+    mc.r#type = MRIS_TRIANGULAR_SURFACE;
+    drop(mris);
+    positions::save_vertex_positions(&mut g, &mut io, &mut mc, ORIGINAL_VERTICES).expect("save");
+    mp::compute_metric_properties(&mut g, &mut sg, &mut io, &mut mc).expect("metric");
+    let mut contrast = -2;
+    let mut stats = tf::init_topo_fix_parameters(
+        &mut g,
+        &mut sg,
+        &mut io,
+        None,
+        &mut mc,
+        &dl,
+        &mri,
+        &mut contrast,
+    )
+    .expect("init");
+    let parms = tf::FitParms {
+        verbose: 1,
+        l_curv: 4.0,
+        l_unmri: 1.0,
+        volume_resolution: 3,
+        contrast,
+    };
+    println!(
+        "init {} contrast {contrast} gw {:016x} k1 {:016x} k2 {:016x} dot {:016x} k1k2 {:016x}",
+        dl.ndefects(),
+        mri_digest(&mut g, &stats.mri_gray_white),
+        histo_digest(&stats.h_k1),
+        histo_digest(&stats.h_k2),
+        histo_digest(&stats.h_dot),
+        mri_digest(&mut g, &stats.mri_k1_k2)
+    );
+    println!(
+        "surface {:016x} vals {:016x}",
+        mris_digest(&mc),
+        vals_digest(&mc)
+    );
+    let mut disks: Vec<PatchDisk> = (0..4).map(PatchDisk::new).collect();
+    let mut notes = loop_notes();
+    larmorx_freesurfer_core::random::set_random_seed(&mut g, 1234);
+    let mut statics = tf::FitnessStatics::default();
+    let mut out = std::io::stdout();
+    for i in 0..dl.ndefects() {
+        mark(&mut mc, i);
+        let num = (i + 1) as i32;
+        let euler = mt::get_euler(&mut mc, num);
+        if euler == 1 {
+            println!("defect {num} euler 1");
+            continue;
+        }
+        let _ = out.flush();
+        let dp = tf::init_defect_parameters(
+            &mut g,
+            &mut sg,
+            &mut io,
+            None,
+            &mut mc,
+            &dl,
+            &mri,
+            Some(&mri_wm),
+            &mut stats,
+            &parms,
+            num,
+        )
+        .expect("defect parameters");
+        let Some(mut dp) = dp else {
+            println!("defect {num} euler {euler} empty");
+            continue;
+        };
+        let df = &dp.defect;
+        let b = |x: f32| format!("{:08x}", x.to_bits());
+        println!(
+            "defect {num} euler {euler} stats {} {} {} {} {} {} {} {} {} {}",
+            b(df.white_mean),
+            b(df.white_sigma),
+            b(df.white_mean_ll),
+            b(df.gray_mean),
+            b(df.gray_sigma),
+            b(df.gray_mean_ll),
+            b(df.k1_mean),
+            b(df.k1_var),
+            b(df.k2_mean),
+            b(df.k2_var)
+        );
+        println!(
+            "  histo {:016x} {:016x} {:016x} {:016x}",
+            histo_digest(&stats.h_white),
+            histo_digest(&stats.h_gray),
+            histo_digest(&stats.h_border),
+            histo_digest(&stats.h_grad)
+        );
+        println!(
+            "  volumes {:016x} {:016x} {:016x} {:016x}",
+            vol_digest(dp.mri_defect.as_ref(), true),
+            vol_digest(dp.mri_defect_white.as_ref(), false),
+            vol_digest(dp.mri_defect_gray.as_ref(), false),
+            vol_digest(dp.mri_defect_wm.as_ref(), false)
+        );
+        let _ = out.flush();
+        let mrip = mt::extract_mrip(&mut g, &mut sg, &mut io, &mut mc, num).expect("extract");
+        let Some(mut mrip) = mrip else {
+            println!("  none");
+            continue;
+        };
+        valcopy::clear_face_marks(&mut mc);
+        discrete::clear_marks(&mut mc);
+        mp_slow::compute_triangle_properties(&mut g, &sg, &mut io, &mut mc);
+        let max_face = mrip.mris.nfaces;
+        mp_slow::compute_normals(&mut g, &sg, &mut io, &mut mrip.mris);
+        mp_slow::compute_triangle_properties(&mut g, &sg, &mut io, &mut mrip.mris);
+        positions::save_vertex_positions(&mut g, &mut io, &mut mrip.mris, ORIGINAL_VERTICES)
+            .expect("save");
+        tf::init_defect_patch(&mut mrip.mris, &mut dp.tp);
+        {
+            let maps = tf::PatchMaps {
+                n_vertices: mrip.n_vertices,
+                n_faces: mrip.n_faces,
+                vtrans_to: &mrip.vtrans_to,
+                ftrans_to: &mrip.ftrans_to,
+                vtrans_from: &mrip.vtrans_from,
+            };
+            tf::compute_initial_fitness(
+                &mut g,
+                &mut sg,
+                &mut io,
+                &mut mrip.mris,
+                &mut mc,
+                &maps,
+                &mut dp,
+                &mut statics,
+                &parms,
+            )
+            .expect("initial fitness");
+        }
+        println!(
+            "  initial tp {:016x} sign {:016x}",
+            tp_digest(&dp.tp),
+            vol_digest(dp.mri_defect_initial_sign.as_ref(), false)
+        );
+        let nloops = (1 - mt::get_euler(&mut mrip.mris, -1)) / 2;
+        for l in 0..nloops {
+            let mut s = surface_from_mris(&mrip.mris);
+            s.get_euler(-1);
+            let _ = out.flush();
+            let (mut rout, mut rerr) = (std::io::sink(), std::io::stderr());
+            let mut rng = |n: i32| random(&mut g, &env, &mut rout, &mut rerr, n);
+            let r = s
+                .cut_patch(
+                    &mut out,
+                    &mut rng,
+                    if l == 0 { -2 } else { -1 },
+                    max_face,
+                    10,
+                    1,
+                    &mut disks,
+                    &mut notes,
+                )
+                .expect("cut_patch");
+            let _ = out.flush();
+            println!("  cut {l} {r} euler {}", s.euler);
+            if r < 0 {
+                break;
+            }
+            let mut w = mt::surface_to_mris(&mut g, &mut sg, &mut io, &s).expect("to mris");
+            mt::copy_header(&mut g, &mut io, &mrip.mris, &mut w).expect("header");
+            positions::save_vertex_positions(&mut g, &mut io, &mut w, INFLATED_VERTICES)
+                .expect("save");
+            tf::init_defect_patch(&mut w, &mut dp.tp);
+            let maps = tf::PatchMaps {
+                n_vertices: mrip.n_vertices,
+                n_faces: mrip.n_faces,
+                vtrans_to: &mrip.vtrans_to,
+                ftrans_to: &mrip.ftrans_to,
+                vtrans_from: &mrip.vtrans_from,
+            };
+            let f1 = tf::compute_fitness(
+                &mut g,
+                &mut sg,
+                &mut io,
+                &mut w,
+                &mut mc,
+                &maps,
+                &mut dp,
+                &mut statics,
+                &parms,
+            )
+            .expect("fitness");
+            println!(
+                "  fit {:016x} tp {:016x} sign {:016x}",
+                f1.to_bits(),
+                tp_digest(&dp.tp),
+                vol_digest(dp.mri_defect_sign.as_ref(), false)
+            );
+            tf::mark_patch_vertices(&mut w, mrip.mris.nvertices);
+            for _ in 0..3 {
+                valmarks::expand_marked(&mut w);
+            }
+            tf::mark_border_vertices(&mut w, &dp.tp, 0);
+            tf::defect_match(&mut g, &mut sg, &mut io, &mri, &mut w, &dp).expect("match");
+            println!("  match {:016x}", mris_digest(&w));
+            let f2 = tf::compute_fitness(
+                &mut g,
+                &mut sg,
+                &mut io,
+                &mut w,
+                &mut mc,
+                &maps,
+                &mut dp,
+                &mut statics,
+                &parms,
+            )
+            .expect("fitness");
+            println!(
+                "  fit2 {:016x} tp {:016x} sign {:016x}",
+                f2.to_bits(),
+                tp_digest(&dp.tp),
+                vol_digest(dp.mri_defect_sign.as_ref(), false)
+            );
+            let _ = out.flush();
+            tf::print_info(io.err, &dp.tp);
+            mrip.mris = mt::duplicate_over(&mut g, &mut sg, &mut io, &w).expect("duplicate");
+        }
+        mt::add_mrip(&mut g, &mut sg, &mut io, &mut mc, &mut mrip).expect("add");
+        println!(
+            "added {num} euler {} {:016x}",
+            mt::get_euler(&mut mc, -1),
+            mris_digest(&mc)
+        );
+    }
+    show_notes(&notes);
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() == 6 && args[1] == "--fit" {
+        fit(&args[2], &args[3], &args[4], &args[5]);
+        return;
+    }
     if args.len() == 4 && args[1] == "--patch" {
         patch(&args[2], &args[3]);
         return;

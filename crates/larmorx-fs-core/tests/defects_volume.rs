@@ -1166,6 +1166,33 @@ fn fs481_a_reshape_of_64_bit_voxels() {
     check("FS-481", true, &line);
 }
 
+/// FS-481 with `reproduce`: each 32-bit half goes to its voxel's index within its row.
+#[test]
+fn fs481_the_halves_row_by_row() {
+    use larmorx_core::defects::UpstreamDefects::{Fix, Reproduce};
+    use larmorx_fs_core::mri::types;
+    let v: [i64; 4] = [0x1_0000_0002, 0x3_0000_0004, 0x5_0000_0006, 0x7_0000_0008];
+    for (mode, want) in [(Fix, v), (Reproduce, [0x1_0000_0002, 0, 0x3_0000_0004, 0])] {
+        let mut p = larmorx_fs_core::Process::silent(larmorx_fs_core::Environment::new(), mode);
+        let mut m = p
+            .mri_alloc_sequence(4, 1, 1, types::LONG, 1)
+            .expect("a volume");
+        m.voxels = Some(v.iter().flat_map(|x| x.to_le_bytes()).collect());
+        let r = p
+            .mri_reshape(&mut m, 2, 2, 1, 1)
+            .expect("a call")
+            .expect("a volume");
+        let b = r.voxels.expect("voxels");
+        let got: Vec<i64> = b
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|x| i64::from_le_bytes(*x))
+            .collect();
+        assert_eq!(got, want);
+    }
+}
+
 // ---- §54: the rest of the operations on a transform array (FS-504, FS-507, FS-508)
 
 /// G1 to G3 (Gf): three valid geometries; M1, M2 invertible matrices, SING a singular one.

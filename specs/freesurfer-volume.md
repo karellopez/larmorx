@@ -2062,7 +2062,8 @@ them as that function does).
   standard output), `NULL`; else a new volume of the new shape and `vol`'s type (`MRIallocSequence`; `NULL` if it
   fails) with `vol`'s header and pulse parameters, and the voxels in memory order (frames, slices, rows, columns)
   copied directly into the new shape's memory order for the six plain types (bytes, shorts, unsigned shorts, floats,
-  `int`s, `long`s; FS-481: `long` volumes copied as 32-bit integers at the voxels' indices with `reproduce`); other
+  `int`s, `long`s; FS-481: `long` volumes copied **row by row** as 32-bit integers, each at its voxel's index within its row, the rows 8 bytes
+  a voxel apart, with `reproduce`); other
   types copy nothing (the new volume's zeros).
 - `MRIsqrt(in, out)` = `MRIsquareRoot(in, NULL, out)`. `MRIsquareRoot(in, mask, out)`: without `out`, a new `float`
   volume with `in`'s header; every voxel (columns, rows, slices, frames) becomes `sqrt(fabs(v))` (`double`), `v`

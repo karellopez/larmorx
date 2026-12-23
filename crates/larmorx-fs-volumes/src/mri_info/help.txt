@@ -1,0 +1,8 @@
+
+Dumps information about the volume to stdout. Specific pieces 
+of information can be printed out as well by specifying the proper
+flag (eg, --tr for TR). Time is in msec. Distance is in mm. Angles
+are in radians.
+
+The direction cosine outputs (--cdc, --rdc, --sdc) correspond to 
+mri_convert flags -iid, -ijd, -ikd.

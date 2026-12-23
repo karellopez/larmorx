@@ -49,13 +49,12 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mht::{Mht, VOXEL_RES, triangle_voxels};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nearfaces::{
-    FAR, Grid, Item, LANES, MAX_BOX, TAME, VoxBox, apart, box_of, dot, meet, one_side, plane,
-    vox_box,
+    Batch, FAR, Grid, Item, LANES, MAX_BOX, TAME, VoxBox, apart, box_of, dot, meet, one_side,
+    plane, vox_box,
 };
 use larmorx_freesurfer_surf::par;
 use larmorx_freesurfer_surf::views::CURRENT_VERTICES;
 
-use crate::fanlanes::{Lanes, Side};
 use crate::layout::Layout;
 
 /// `MRISAsynchronousTimeStep_optionalDxDyDzUpdate_numSubvolsPerEdge`.
@@ -66,6 +65,10 @@ const SHARED: u32 = 64;
 const MIN_NBR_DIST: f64 = 0.01;
 /// The rank of a vertex without a turn (ripped, or without faces).
 const NO_TURN: u32 = u32::MAX;
+/// The farthest (mm, along an axis) that a corner of a face near one of a vertex's can be from the
+/// vertex: the box of the vertex's faces is less than two of [`TAME`] voxels long, the near face's
+/// one (of a table of 1 mm: times its resolution above that).
+const NEAR_REACH: f32 = 3.0 * TAME as f32 + 4.0;
 /// The bits of a vertex number in a rank.
 const VNO_BITS: u32 = 25;
 type P = [f32; 3];
@@ -219,14 +222,22 @@ struct Near {
     p: [[f64; 3]; 3],
 }
 
+/// A vertex's face with the vertex moved: its corners, places and voxels.
+struct Side {
+    fno: u32,
+    corners: [u32; 3],
+    p: [P; 3],
+    vox: VoxBox,
+}
+
 /// The arrays one thread reuses from vertex to vertex.
 struct Scratch {
     g: Globals,
     near: Vec<Item>,
-    lanes: Box<Lanes>,
+    batch: Box<Batch>,
     sides: Vec<Side>,
-    /// See [`Lanes::rest`].
-    rest: Vec<u64>,
+    /// The vertices whose face near the face in hand is to be looked at ([`Ctx::now_meet`]).
+    asked: Vec<(u32, Item)>,
     /// Faces that meet where FreeSurfer's outdated table does not show it, and that it shows
     /// where a table of the current positions would not (FS-1862).
     missed: u32,
@@ -240,9 +251,9 @@ impl Scratch {
         Scratch {
             g,
             near: Vec::new(),
-            lanes: Box::default(),
+            batch: Box::default(),
             sides: Vec::new(),
-            rest: Vec::new(),
+            asked: Vec::new(),
             missed: 0,
             extra: 0,
         }
@@ -469,37 +480,111 @@ impl Ctx<'_> {
                 found.push(w);
             }
         }
+        let own = || {
+            let faces = topo.faces_of(v as usize).iter();
+            faces.copied().filter(|&g| !topo.face_rip[g as usize])
+        };
+        // the faces near any of its own (looked up once), with each later corner that moved
+        let around = own().map(|g| boxes[g as usize]);
+        let Some(around) = around.reduce(|a, b| a.with(&b)) else {
+            return Ok(());
+        };
         let mut near = std::mem::take(&mut s.near);
-        for &g in topo.faces_of(v as usize) {
-            if topo.face_rip[g as usize] {
-                continue;
-            }
-            let gc = topo.corners[g as usize];
-            self.grid.near(boxes[g as usize], &mut near);
-            for h in &near {
-                let h = h.fno() as u32;
-                let hc = topo.corners[h as usize];
-                // (a face that shares a corner with this one never meets it)
-                if hc.iter().any(|c| gc.contains(c)) {
+        self.grid.near(around, &mut near);
+        s.asked.clear();
+        for &h in &near {
+            for w in topo.corners[h.fno()] {
+                if !later(w) {
                     continue;
                 }
-                for w in hc {
-                    if !later(w) {
-                        continue;
-                    }
-                    let m = &out[w as usize];
-                    let again = match m.filled {
-                        // (another vertex of the two faces is another call's)
-                        Some((_, by)) => by == g,
-                        None => self.now_meets(w, h, g, s)?,
-                    };
-                    if again && found.last() != Some(&w) {
-                        found.push(w);
+                match out[w as usize].filled {
+                    None => s.asked.push((w, h)),
+                    // (another vertex of the two faces is another call's)
+                    Some((_, by)) => {
+                        if topo.corners[by as usize].contains(&v) && found.last() != Some(&w) {
+                            found.push(w);
+                        }
                     }
                 }
             }
         }
         s.near = near;
+        let asked = std::mem::take(&mut s.asked);
+        for part in asked.chunks(LANES) {
+            self.now_meet(v, part, boxes, own(), s, found)?;
+        }
+        s.asked = asked;
+        Ok(())
+    }
+
+    /// The vertices of `part` (each with one of its faces, not one of `v`'s) that moved at their
+    /// turn and whose face meets one of the faces `own` of vertex `v` then, put in `found`.
+    fn now_meet(
+        &self,
+        v: u32,
+        part: &[(u32, Item)],
+        boxes: &[VoxBox],
+        own: impl Iterator<Item = u32>,
+        s: &mut Scratch,
+        found: &mut Vec<u32>,
+    ) -> Result<(), Fatal> {
+        let topo = self.topo;
+        let o = self.turns[v as usize].at[1];
+        let near_reach = NEAR_REACH * self.res.max(1.0);
+        let mut rank = [0u32; LANES];
+        s.batch.n = 0;
+        for (&(w, h), rank) in part.iter().zip(&mut rank) {
+            let turn = &self.turns[w as usize];
+            *rank = turn.rank;
+            let hc = topo.corners[h.fno()];
+            let p = hc.map(|c| {
+                if c == w {
+                    turn.at[1]
+                } else {
+                    self.at(c, turn.rank)
+                }
+            });
+            s.batch.put(h, hc, p, o);
+        }
+        if self.tame {
+            s.batch.planes(near_reach);
+        }
+        let mut again = [false; LANES];
+        for g in own {
+            // (a face that shares a corner with this one never meets it)
+            let gc = topo.corners[g as usize];
+            s.batch.cannot_meet(&gc, &boxes[g as usize]);
+            if self.tame {
+                // where the face is at each turn: one of a few places
+                let base = s.batch.out;
+                let t = gc.map(|c| &self.turns[c as usize]);
+                let mut when = [0u8; LANES];
+                for (when, &rank) in when[..part.len()].iter_mut().zip(&rank) {
+                    *when = (0..3).fold(0, |b, k| b | u8::from(t[k].rank < rank) << k);
+                }
+                let (mut out, mut done) = (base, 0u8);
+                for i in 0..part.len() {
+                    let now = when[i];
+                    if done >> now & 1 != 0 || base[i] != 0 {
+                        continue;
+                    }
+                    done |= 1 << now;
+                    let p: [P; 3] = std::array::from_fn(|k| t[k].at[usize::from(now >> k & 1)]);
+                    s.batch.out = [0; LANES];
+                    s.batch.one_side_for_certain(&p, o, near_reach);
+                    for ((out, b), &when) in out.iter_mut().zip(&s.batch.out).zip(&when) {
+                        *out |= b * u32::from(when == now);
+                    }
+                }
+                s.batch.out = out;
+            }
+            for (i, &(w, h)) in part.iter().enumerate() {
+                if s.batch.out[i] == 0 && !again[i] && self.now_meets(w, h.fno() as u32, g, s)? {
+                    again[i] = true;
+                    found.push(w);
+                }
+            }
+        }
         Ok(())
     }
 
@@ -574,7 +659,7 @@ impl Ctx<'_> {
             + (TAME as f32 + 2.0) * self.res.max(1.0);
         let mut next = 0;
         while next < s.near.len() {
-            let b = &mut *s.lanes;
+            let b = &mut *s.batch;
             b.n = 0;
             while next < s.near.len() && b.n < LANES {
                 let g = s.near[next];
@@ -588,8 +673,10 @@ impl Ctx<'_> {
                 }
                 b.put(g, corners, corners.map(|u| self.at(u, rank)), new);
             }
-            b.rest(me, &s.sides, new, self.tame.then_some(reach), &mut s.rest);
-            let met = self.lanes_meet(rank, s)?;
+            if self.tame {
+                b.planes(reach);
+            }
+            let met = self.batch_meets(me, rank, new, reach, s)?;
             if met.is_some() {
                 return Ok(met);
             }
@@ -597,18 +684,37 @@ impl Ctx<'_> {
         Ok(None)
     }
 
-    /// Whether a moved face (`s.sides`) meets a face of `s.lanes` the table lists, of the pairs
-    /// [`Lanes::rest`] left.
-    fn lanes_meet(&self, rank: u32, s: &mut Scratch) -> Result<Option<(u32, u32)>, Fatal> {
+    /// Whether a moved face of `me` (`s.sides`) meets a face of the batch the table lists.
+    fn batch_meets(
+        &self,
+        me: u32,
+        rank: u32,
+        new: P,
+        reach: f32,
+        s: &mut Scratch,
+    ) -> Result<Option<(u32, u32)>, Fatal> {
         let topo = self.topo;
         for j in 0..s.sides.len() {
+            let f = &s.sides[j];
+            // (none of the near faces has the vertex itself)
+            let mut shared = [u32::MAX; 2];
+            for (s, c) in shared
+                .iter_mut()
+                .zip(f.corners.into_iter().filter(|&c| c != me))
+            {
+                *s = c;
+            }
+            s.batch.cannot_meet(&shared, &f.vox);
+            if self.tame {
+                s.batch.one_side_for_certain(&f.p, new, reach);
+            }
             let mut exact = None;
-            let mut rest = s.rest[j];
-            while rest != 0 {
-                let i = rest.trailing_zeros() as usize;
-                rest &= rest - 1;
+            for i in 0..s.batch.n {
+                if s.batch.out[i] != 0 {
+                    continue;
+                }
                 let f = &s.sides[j];
-                let corners = topo.corners[s.lanes.item[i].fno()];
+                let corners = topo.corners[s.batch.item[i].fno()];
                 let (v, m, d) = *exact.get_or_insert_with(|| {
                     let v = f.p.map(|p| p.map(f64::from));
                     let (m, d) = plane(v);
@@ -624,7 +730,7 @@ impl Ctx<'_> {
                 if meet(v, m, du, u, self.tame && apart(f.p, p))
                     && self.listed(v, Near { corners, p: u }, rank, s)?
                 {
-                    return Ok(Some((s.sides[j].fno, s.lanes.item[i].fno() as u32)));
+                    return Ok(Some((s.sides[j].fno, s.batch.item[i].fno() as u32)));
                 }
             }
         }

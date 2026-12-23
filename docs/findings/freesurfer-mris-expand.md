@@ -26,14 +26,14 @@ record; FreeSurfer's surface is the same on 1 and on 4 threads.
 **The voxels of the table decide which refusals exist (relay 7).** `MRISexpandSurface` makes the table of faces at the mean distance between neighbours in use,
 two steps along the edges included: 1.44 to 1.50 mm on the head above, not 1 mm. `tri_tri_intersect` says that some triangles meet which are far apart (section 6), and FreeSurfer
 asks it only for faces that share a voxel of that table. The port looked for the near faces in voxels of 1 mm, which any two faces that truly cross share, but
-not such a pair: on a flat sheet 6 of 2,304 vertices moved otherwise (`larmorx-freesurfer-deform/tests/table_voxels.rs`); no recorded head did. It now looks in the
-table's own voxels, a third more faces a vertex (53 for 40).
+not such a pair: on a flat sheet of 2,304 vertices 6 moved otherwise (a smaller sheet is the test `larmorx-freesurfer-deform/tests/table_voxels.rs`); no recorded head
+did. It now looks in the table's own voxels, a third more faces a vertex (53 for 40).
 
 **What was tried for the crossing test.** (1) A bound on the distance to the nearest face, less all the movement since, so that most vertices need no test: not
 allowed, section 6. (2) Lists of what is near each vertex, kept over many steps, every question asked: the same bits, slower (105 faces a vertex where 53 are
-needed, made again 18 times). (3) Every pair of a vertex's faces and the near ones at once, in the widest vectors of the processor (`fanlanes.rs`), the near faces' planes asked once for
-each corner of the fan: about half the time of that part. The mean distance between neighbours, 11 ms a step on one thread whatever the count, is summed on every thread
-(`spacing.rs`): its sum of `float`s in `double` is exact in any order while the smallest distance is not tiny.
+needed, made again 18 times). (3) Every question in the widest vectors of the processor: track D's `nearfaces.rs` does it since the same day, for the placement too.
+The mean distance between neighbours, 11 ms a step on one thread whatever the count, is summed on every thread (`spacing.rs`): its sum of `float`s in `double` is
+exact in any order while the smallest distance is not tiny.
 
 ## 2. What is computed and not used
 

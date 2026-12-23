@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! The golden cases of `mris_expand`: a white surface of 402 vertices (a subdivided octahedron,
-//! `shared/octahedron.rs`, a little uneven), its pial surface, the sphere they were unfolded on (25 mm wide, each
+//! The golden cases of `mris_expand`: a white surface of 146 vertices (a subdivided octahedron,
+//! `shared/octahedron.rs`, a little uneven), its pial surface, the sphere they were unfolded on (of 15 mm, each
 //! vertex a little off its place) and its thickness (none on a cap); the same white surface pressed flat, whose two
 //! sheets meet; a map of shares, a label, a volume bright inside. Made with exact numbers and square roots.
 //! Shared by the test `mris_expand_golden` and the example `fs_expand_golden`.
@@ -33,8 +33,8 @@ pub fn golden() -> Golden {
 }
 
 const CASES: [&str; 21] = [
-    // sMRIPrep's call
-    "-thickness lh.white 0.5 lh.midthickness",
+    // sMRIPrep's call (with steps twice as long)
+    "-thickness -t 0.5 lh.white 0.5 lh.midthickness",
     // several surfaces, their positions smoothed
     "-thickness -navgs 2 0 -n 2 -a 1 lh.white 0.8 lh.layer",
     "-n 2 -navgs 1 0 lh.white 0.5 lh.step.x",
@@ -136,7 +136,7 @@ fn volume(dims: [i32; 3], voxel: f32, v: &[f32]) -> Vec<u8> {
 pub fn inputs() -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut put = |name: &str, b: Vec<u8>| out.push((name.to_owned(), b));
-    let (points, faces) = octahedron(10);
+    let (points, faces) = octahedron(6);
     // a small whole number of its own for each vertex and axis
     let own = |p: &[i32; 3], k: usize| (p[k] * p[(k + 1) % 3] + 3 * p[(k + 2) % 3]).rem_euclid(5);
     let white: Vec<[f32; 3]> = points
@@ -144,7 +144,7 @@ pub fn inputs() -> Vec<(String, Vec<u8>)> {
         .map(|p| std::array::from_fn(|k| (12 * p[k] + own(p, k)) as f32 / 8.0))
         .collect();
     let sixteenths = |p: &[i32; 3]| {
-        if p[0] > 8 {
+        if p[0] > 4 {
             0
         } else {
             4 + (p[0] + 2 * p[1]).rem_euclid(3)
@@ -160,7 +160,7 @@ pub fn inputs() -> Vec<(String, Vec<u8>)> {
         .map(|p| {
             let q: [f64; 3] = std::array::from_fn(|k| f64::from(8 * p[k] + own(p, k)));
             let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
-            q.map(|x| (25.0 * x / n) as f32)
+            q.map(|x| (15.0 * x / n) as f32)
         })
         .collect();
     let flat: Vec<[f32; 3]> = white.iter().map(|w| [w[0], w[1], w[2] / 8.0]).collect();
@@ -195,7 +195,7 @@ pub fn inputs() -> Vec<(String, Vec<u8>)> {
         .map(|p| (4 + p[1].rem_euclid(7)) as f32 / 16.0)
         .collect();
     put("map.mgh", volume([points.len() as i32, 1, 1], 1.0, &shares));
-    let inside: Vec<usize> = (0..points.len()).filter(|&i| points[i][1] > -3).collect();
+    let inside: Vec<usize> = (0..points.len()).filter(|&i| points[i][1] > -2).collect();
     let mut label = format!(
         "#!ascii label  , from subject a vox2ras=TkReg\n{}\n",
         inside.len()
@@ -211,7 +211,7 @@ pub fn inputs() -> Vec<(String, Vec<u8>)> {
         for r in 0..32i32 {
             for c in 0..32i32 {
                 let d = (48 - 3 * c).abs() + (3 * s - 48).abs() + (48 - 3 * r).abs();
-                v.push((100 - 5 * (d - 13).clamp(0, 16)) as f32 + ((c + 3 * r) % 4) as f32 / 4.0);
+                v.push((100 - 5 * (d - 8).clamp(0, 16)) as f32 + ((c + 3 * r) % 4) as f32 / 4.0);
             }
         }
     }

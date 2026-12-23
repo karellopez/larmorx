@@ -11,8 +11,8 @@ mod common;
 
 use larmorx_core::defects::UpstreamDefects;
 
-const OFFICIAL_SHA256: &str = "46b145923863db611dbb4ca04fe6bb659d05c9552cdc82e7953897ee89813502";
-const FIX_SHA256: &str = "f6180fc01de8f188acb23086f3a214a90b999774175b0485e82b67acd59b3daf";
+const OFFICIAL_SHA256: &str = "b6e7141295e2e8d1c1061da093678a0de72908031654df0441021e4c4288c853";
+const FIX_SHA256: &str = "62c7b43ceecce353bed21705d61f64cfe4643d0d3abb28993557239d653dd5e2";
 
 #[test]
 fn reproduce_gives_the_official_answers() {

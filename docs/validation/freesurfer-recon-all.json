@@ -2,7 +2,7 @@
  "tool": "recon-all (part), its helpers, mri_seg_diff",
  "status": "experimental",
  "date": "2026-12-23",
- "commit": "02019a17b132",
+ "commit": "d183567cf31a",
  "system": "Linux x86_64",
  "reference": "FreeSurfer 8.2.0 (freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45), tcsh 6.21.00",
  "sets": {
@@ -44,10 +44,10 @@
     "FS-1810": 1,
     "FS-1815": 2
    },
-   "official_sha256": "b110e70d5837bee6e47369d72e8946574df64c85de026112efc24ef816f36ec3",
-   "official_sha256_quick": "23de91feaa944a3db56b241b1361d72e7344146f3955ac3acd684b7ebdc09871",
-   "fix_sha256": "44402b676396960cd5a17e14a3e89631b7d86bd4ae1a835c32ee04a6d7b25883",
-   "fix_sha256_quick": "23de91feaa944a3db56b241b1361d72e7344146f3955ac3acd684b7ebdc09871"
+   "official_sha256": "58c89274e32bd0c13c353f2fde67d8a0300534207eee87f7dbf74dc12e39b73a",
+   "official_sha256_quick": "5dbc3b54a0935d3083b37ee66a70e3c33c11f4fa1ca1d680df364c5dd45cf949",
+   "fix_sha256": "16e19c17126fd10081ca504f5dfcb5d2135525c1fdc39b9242f98c33a0fd2a06",
+   "fix_sha256_quick": "5dbc3b54a0935d3083b37ee66a70e3c33c11f4fa1ca1d680df364c5dd45cf949"
   },
   "steps": {
    "cases": 23,
@@ -60,10 +60,10 @@
     "FS-01": 15,
     "FS-1821": 6
    },
-   "official_sha256": "8af750ce9dafe82df76afb350fdabfa427163734a5121757d199c585f86e53fd",
-   "official_sha256_quick": "00ae3c14f7026b9c3fe8509208d1655b8b880f5c24e622df2302f469e6b7554a",
-   "fix_sha256": "280da44d58157f5c6914089849bbe9f00b0409cf134c5e1931940202a81eb5b5",
-   "fix_sha256_quick": "a52ec079d552bbe8d73830f2c34d1cb481573e58884ba392bb4796e642ff2f33"
+   "official_sha256": "9d925be77d16a670896fc2dff1006bfb8d8d3811979113a979e07601fe5ab4cf",
+   "official_sha256_quick": "e1f793f90aff61c604db076db81735aa5bb21e9bf47d290aa0d0d3cff809037a",
+   "fix_sha256": "96f5b8b01526258383206cbe450f07b006b6468b30c07dc5be7366ceefbd4371",
+   "fix_sha256_quick": "c265f5005a36fb8f605f65f5e42a5f16f27aeaf00813abab0f2609a5c5e89305"
   },
   "calls": {
    "cases": 148,

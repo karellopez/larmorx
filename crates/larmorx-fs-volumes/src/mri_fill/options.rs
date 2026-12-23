@@ -292,15 +292,28 @@ fn one(p: &mut Process, o: &mut Options, name: &[u8], after: &After<'_>) -> Resu
         }
         b"ctab" => {
             let file = after.or_null(p, 1)?.swap_remove(0);
-            let Some(table) = p.ctab_read_ascii(shown(&file)) else {
+            let read = match &file {
+                Some(file) => p.ctab_read_ascii(file),
+                None => {
+                    p.errno = BAD_ADDRESS;
+                    let text = b"CTABreadASCII((null)): could not open file";
+                    p.error_printf(codes::BAD_FILE, text);
+                    None
+                }
+            };
+            let Some(table) = read else {
                 return Err(Stop::Exit(1));
             };
             o.table = Some(table);
             return Ok(1);
         }
         b"auto-man" => {
-            let names = after.all(p, 3)?;
-            o.edits = Some(edits(p, names)?);
+            if after.words.len() < 2 {
+                after.all(p, 3)?;
+            }
+            let names = after.or_null(p, 3)?;
+            let names: Vec<Vec<u8>> = names.iter().map(|n| shown(n).to_vec()).collect();
+            o.edits = Some(edits(p, &names)?);
             return Ok(3);
         }
         b"no-auto-man" => o.no_edits = true,

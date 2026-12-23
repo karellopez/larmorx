@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The cutting planes through the corpus callosum and the pons (`specs/mri_fill.md` §3).
 
-use larmorx_core::defects::{FS_1293, FS_1295};
+use std::io::Write;
+
+use larmorx_core::defects::{FS_1293, FS_1295, FS_1300};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::mri::volume::Region;
 use larmorx_fs_core::mri::{Mri, types};
@@ -283,11 +285,18 @@ pub(super) fn find(
     let place = p.world_to_voxel(&mut volume.geom, x, y, z)?;
     let given = nearest(p, place);
     let mut voxel = given;
+    if !super::inside(volume, voxel) {
+        p.note(&FS_1300, "a seed outside the volume reads as 0");
+    }
     if i32::from(byte(volume, voxel)) < ON {
         p.put_out(b"find_cutting_plane:seed point not in structure! Searching neighborhood...\n");
         let from = (place[0], place[1], place[2]);
         p.mri_find_nearest_nonzero_location(volume, 9, from, Some(&mut voxel))?;
     }
+    let mut file = match statistics {
+        true => Some(statistics_file(p, which)?),
+        false => None,
+    };
     let scale = scale_of(p, volume, which)?;
     let mut s = Search {
         volume,
@@ -325,7 +334,7 @@ pub(super) fn find(
     voxel = s.voxel(slice, at);
     let [x, y, z] = voxel.map(f64::from);
     world = p.voxel_to_world(&mut s.volume.geom, x, y, z)?;
-    best(p, &mut s, voxel, world, point, statistics)
+    best(p, &mut s, world, point, file.as_mut())
 }
 
 /// §3.1.5: the plane's slice and its middle, searched around a voxel, ever farther.
@@ -359,10 +368,9 @@ fn near(
 fn best(
     p: &mut Process,
     s: &mut Search<'_>,
-    _voxel: [i32; 3],
     world: [f64; 3],
     point: [i32; 2],
-    statistics: bool,
+    statistics: Option<&mut std::fs::File>,
 ) -> Result<Option<Cut>, Stop> {
     let axis = s.which.axis();
     let mut sections = Vec::new();
@@ -415,21 +423,22 @@ fn best(
         return Ok(None);
     };
     let (place, section) = &sections[k];
-    if statistics {
-        add_statistics(p, s.which, section)?;
+    if let Some(file) = statistics {
+        let line = format!("area {}, aspect %2.2f\n", section.area);
+        drop(file.write_all(&doubles(&line, &[section.aspect])));
     }
     let cut = cut_of(section, s.which);
     Ok(Some(volume_of(p, s, &cut, *place)?))
 }
 
-/// `-D`: the plane's numbers added to a file of the working folder.
-fn add_statistics(p: &mut Process, which: Which, s: &Section) -> Result<(), Stop> {
+/// `-D`: the file of the working folder that a plane's numbers are added to.
+fn statistics_file(p: &mut Process, which: Which) -> Result<std::fs::File, Stop> {
     let name: &[u8] = match which {
         Which::Callosum => b"cc.log",
         Which::Pons => b"pons.log",
     };
     let mut open = std::fs::OpenOptions::new();
-    let Ok(mut file) = open.append(true).create(true).open(path_of(name)) else {
+    let Ok(file) = open.append(true).create(true).open(path_of(name)) else {
         if p.mode().reproduce() {
             p.note(&FS_1295, "FreeSurfer's crash");
             return Err(CRASHED);
@@ -438,9 +447,7 @@ fn add_statistics(p: &mut Process, which: Which, s: &Section) -> Result<(), Stop
         p.put_err(&[b"mri_fill: could not open ", name, b"\n"].concat());
         return Err(Stop::Exit(1));
     };
-    let line = doubles(&format!("area {}, aspect %2.2f\n", s.area), &[s.aspect]);
-    drop(std::io::Write::write_all(&mut file, &line));
-    Ok(())
+    Ok(file)
 }
 
 /// §3.1.7: a volume of the plane, 200 where it cuts.

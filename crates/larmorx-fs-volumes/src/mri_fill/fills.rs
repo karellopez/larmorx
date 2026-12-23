@@ -381,17 +381,18 @@ impl Block {
         }
     }
 
-    /// On how many of the axes x and y the voxels that are off have differences of opposite signs.
+    /// How often, along x and along y, the difference of a voxel that is off is the opposite of the last
+    /// such voxel's.
     fn changes(&self, fill: &Grid<'_>) -> i32 {
         (0..2)
             .map(|axis| {
-                let (mut up, mut down) = (false, false);
+                let (mut last, mut n) = (0, 0);
                 for v in self.voxels().filter(|&v| i32::from(fill.at(v)) < ON) {
                     let d = self.across(fill, v, axis);
-                    up |= d > 0;
-                    down |= d < 0;
+                    n += i32::from(d.signum() * last < 0);
+                    last = d.signum();
                 }
-                i32::from(up && down)
+                n
             })
             .sum()
     }

@@ -37,7 +37,7 @@ const CRASHED: Stop = Stop::Exit(139);
 /// The smallest value of white matter (`WM_MIN_VAL`).
 const ON: i32 = 5;
 /// The labels of the fill, which a volume can hold already.
-const LABELS: std::ops::RangeInclusive<u8> = 200..=240;
+const LABELS: [u8; 5] = [200, 210, 220, 230, 240];
 /// The brainstem.
 const BRAINSTEM: i32 = 16;
 
@@ -187,9 +187,9 @@ impl Job {
         });
         drop(planes);
         if self.o.plane_value != 0 {
-            p.put_out(b"writing out image with cutting planes to 'planes.mgz'.\n");
+            p.put_err(b"writing out image with cutting planes to 'planes.mgz'.\n");
             let status = p.mri_write(&mut m, b"planes.mgz", -1)?;
-            p.put_out(b"done.\n");
+            p.put_err(b"done.\n");
             return Ok(written(p, status));
         }
         let voxels = m.voxels.as_deref_mut().unwrap_or_default();
@@ -226,7 +226,9 @@ impl Job {
                     .xforms
                     .first()
                     .is_some_and(|t| t.src.valid == 1 && t.dst.valid == 1);
-                if valid {
+                if lta.kind == lta_type::LINEAR_RAS_TO_RAS {
+                    // (as it is)
+                } else if valid {
                     p.lta_change_type(&mut lta, lta_type::LINEAR_RAS_TO_RAS)?;
                 } else {
                     p.lta_voxel_transform_to_coronal_ras_transform(&mut lta)?;

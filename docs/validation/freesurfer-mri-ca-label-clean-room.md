@@ -1,6 +1,6 @@
 # Parity: FreeSurfer mri_ca_label: the clean room
 
-**1 case(s) fail.** 87 cases on the `standard` tier: 70 pass, 0 rejected by both, 15 expected divergences, 1 failures, 1 skipped.
+**All cases agree.** 87 cases on the `standard` tier: 71 pass, 0 rejected by both, 15 expected divergences, 0 failures, 1 skipped.
 
 - **Validated:** larmorx freesurfer mri_ca_label (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_label, on the same input (oracle cache)
@@ -22,17 +22,9 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| head | 18 | 17 | 0 | 0 | 1 |
+| head | 18 | 18 | 0 | 0 | 0 |
 | options | 68 | 52 | 0 | 15 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
-
-## Failures
-
-### `ds000228-sub-pixar008-steps`
-
-recon-all's call: the recorded files, the labels after every step
-
-- **the renormalised atlas: the same bytes**: 
 
 ## Expected divergences
 
@@ -58,7 +50,7 @@ recon-all's call: the recorded files, the labels after every step
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (9aced476ac52) |
+| larmorx | 0.1.0rc1 (089566165c1f) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -77,7 +69,7 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `ds000005-sub-01-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds000005-sub-01-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
 | `ds000005-sub-01-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
-| `ds000228-sub-pixar008-steps` | fail | 5/6 | recon-all's call: the recorded files, the labels after every step |
+| `ds000228-sub-pixar008-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds000228-sub-pixar008-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
 | `ds000228-sub-pixar008-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
 | `ds002422-sub-02-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |

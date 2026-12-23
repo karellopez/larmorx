@@ -39,6 +39,23 @@ starts no other agent.
 
 ## The order from here
 
+**THE PLAN (the user, 2026-12-23: "Perfect. that sounds well to me, please save this plan to keep track"; it replaces the order of 2026-12-10 and the roadmap table of 2026-11-12 below, which stay as history).** A program is
+**complete** when its replica and its clean room each do everything the original does (CLAUDE.md, "What complete means"); family completeness is not the goal now.
+
+| Step | What | State |
+|---|---|---|
+| **1. FreeSurfer's replicas complete** (now) | `recon-all` with `-long`, `-base`, `-restart` and a log that grows; the rare options of `mri_ca_register`, `mri_fill` (`-atlas`), `mris_curvature` (`-param`), `mris_place_surface` (`--mm-refine`) and `bbregister` (its four programs from the PATH); **DICOM reading through dcm2niix** (queue 3.7-17: some 66 programs read DICOM by it); **a table per program** of every option, value and file format of the original beside both ports, made by a script and published: it decides what is complete | under way |
+| **2. The tools fMRIPrep still needs, and the gaps elsewhere** (beside step 1) | **Connectome Workbench**: about a dozen commands (metric-resample, -dilate, -mask, -fill-holes, -remove-islands, volume-to-surface-mapping, create-signed-distance-volume, surface-sphere-project-unproject, -resample, -apply-affine, -affine-regression, -modify-sphere, the CIFTI ones), replica in `larmorx-gpl` and clean room; the next free agent; **MSM**: the patent check first, then a clean room only; **ImageMath** (some 120 operations), **the ANTs programs' file formats** (NRRD, MetaImage, MGH, MINC, ...) and other gaps; AFNI's own format and sub-brick selectors | to start as agents are free |
+| **3. larmorprepx** | first the volume part (anatomy, functional images, field maps, confounds), compared with the 23 recorded fMRIPrep runs, all without surfaces; then the surface part (cortex mask, fsLR registration, MSM, CIFTI and other surface outputs), compared with new recordings; it is finished only with both. Then **a report better than fMRIPrep's** (interactive, linked plots, a verdict with its reason by measured limits, a group page, traceability, one file that works offline, the numbers as data): a pilot page for the user first | after Workbench has begun |
+| **4. FreeSurfer version 8** | the 14 programs of the queue's track N (SynthStrip, SynthSeg, SynthMorph, the limbic networks; their scripts and small programs), the networks run in Rust with FreeSurfer's own trained weights, and `rca-surfreg --josa`; replica and clean room of each: then both streams of `recon-all` are complete | after fMRIPrep is matched |
+| **5. Clean rooms of the rest** | ANTs and ITK, the field maps, the resampler and nitransforms, the confounds, fMRIPrep's Python steps; FNIRT, `applywarp`, `convertwarp` and `fugue` as replica and clean room, with FLIRT's `-warp`, `epi_reg` and `flirt_average` | after step 4 |
+| **6. The end** | the final validation phase, the speeds on a quiet machine, release 0.1.0 | |
+
+**The clean rooms run through every step** (three agents and the spec writer), built for speed, audited at every merge: now `mri_ca_label`, `mri_normalize`, `mri_segment`; then the other slow programs (`mris_sphere`, `mris_register`,
+`mris_fix_topology`, `mris_ca_label`, `mris_place_surface`); then the smaller ones and what the written ones lack. The website's evidence pages for FreeSurfer (after the replicas) and random testing for its programs go on beside.
+**Every agent runs on Opus 5.6 at extra high effort** (the user, the same day).
+**The incomplete programs, one by one:** the decision log, 2026-12-23, and the workspace's `ORCHESTRATOR-FOLLOWUPS.md`.
+
 **From 2026-12-10 (the user; decision log, "2026-12-09 and 10").** The goal: every recon-all program, classic and v8,
 with a replica faster than FreeSurfer and a clean room considerably faster. **Three agents at once, continuously**:
 two replica slots in recon-all's order (wave 3.2's end, 3.3 the atlas programs, 3.4 the first surfaces, 3.5, 3.6 the

@@ -2966,4 +2966,7 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
 - **A clean room of the programs that have none yet** (ANTs and ITK, sdcflows, the resampler and nitransforms, the confounds, fMRIPrep's Python steps): confirmed again (2026-11-06, 2026-11-30; row 6).
 - **larmorprepx's reports go beyond fMRIPrep's**: "Once we have the same outputs, the way we report should be better, more dynamic and comprehensive. Because larmorprepx will be a competitor to fmriprep." First the same outputs, compared
   with fMRIPrep's; then the report. Its design comes to the user as a pilot page before it is built for every step.
-- *Open, asked of the user:* the order once the replicas' agents are free (the surface tools, larmorprepx and the completeness parts side by side).
+- **THE PLAN, decided by the user the same evening** ("Perfect. that sounds well to me, please save this plan to keep track"): docs/next-steps.md, "The order from here". New in it: DICOM reading (dcm2niix) and the programs' completeness
+  now, not after FreeSurfer; Workbench before larmorprepx (the user: how could the pipeline be built without it?), MSM's patent check beside it; larmorprepx's volume part first, compared with the 23 recorded runs, its surface part before it
+  counts as finished; version 8's networks after fMRIPrep is matched, then the clean rooms of the permissive ports and FNIRT's family.
+- **Agents: Opus 5.6 at extra high effort** (the user: "remember that agents should be opus 5.6 extra high").

@@ -35,8 +35,9 @@ from `validation/tools.toml`. History: [docs/status-log.md](docs/status-log.md) 
 decisions: [docs/decision-log.md](docs/decision-log.md); **the plan, its order, the follow-ups and
 the decisions waiting for the user: [docs/next-steps.md](docs/next-steps.md)** (keep it current).
 
-**Next** (the order: [docs/next-steps.md](docs/next-steps.md), "The order from here"; the earlier
-steps: [docs/status.md](docs/status.md)): ports first, with smart testing per part, the very extensive
+**THE PLAN (the user, 2026-12-23): [docs/next-steps.md](docs/next-steps.md), "The order from here"**: FreeSurfer's replicas complete (DICOM included), Workbench and MSM, larmorprepx with a better report, FreeSurfer
+version 8, the other clean rooms, the final validation, 0.1.0; clean rooms through every step. **What follows is the
+history until then** (the earlier steps: [docs/status.md](docs/status.md)): ports first, with smart testing per part, the very extensive
 testing in one final validation phase (user, 2026-10-28). FLIRT's clean-room original and FAST's
 replica (2026-11-02), FAST's clean-room original and topup's replica, topup's clean-room original,
 `fslmaths` and `fslstats`'s replica and the spec answers for topup, FAST and FLIRT (2026-11-03), `fslmaths`' and

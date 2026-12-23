@@ -68,7 +68,7 @@ INVESTIGATIONS = Path(__file__).resolve().parents[3] / "investigations"
 RESULTS = INVESTIGATIONS / "freesurfer-cleanroom-careg" / "results"
 
 #: The trial judged: the tag of its runs, and the last commit that changed what the program computes.
-TRIAL, TRIAL_COMMIT = "r38", "24b713d5"
+TRIAL, TRIAL_COMMIT = "r40", "f3ba1291e"
 SMOKE_HEAD = "ds000005-sub-01"
 
 #: The ``path`` cases on one head: the tag of FreeSurfer's run (``compare.py experiment``), the options before

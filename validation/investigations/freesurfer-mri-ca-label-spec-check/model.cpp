@@ -3,12 +3,13 @@
 // beside this file: closed to the program's clean room). recon-all's call on one head, with the renormalised atlas taken
 // from FreeSurfer's own run (`-write_renorm`), since the renormalisation is specs/freesurfer-mri-ca-register.md's.
 //
-//   model <folder> <seed> [<first atlas>]
+//   model <folder> <seed> <first atlas> <output folder> [steps]
 //
 // The seed: -1 the program's own (section 4.12), any other number other orders of the visits.
 // The folder holds, raw and little-endian, x fastest: norm.u8 (the image), prior.i16 (three numbers a voxel: its prior
-// point), dims.txt (width height depth), and renorm.gca. Written there: m_<step>.i32, the labels after each step. With a
-// first atlas (the program's own), section 4.2 and the first labelling are done too (m_pre.i32).
+// point), dims.txt (width height depth), and renorm.gca (`-write_renorm`'s). The first atlas is the program's own: section 4.2
+// and the first labelling are done from it. Written to the output folder: m_post.i32, the labels; with `steps` also
+// m_<step>.i32 after each step (64 MB each for a head).
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -483,6 +484,35 @@ struct Model {
       if (n <= 5000) break;
     }
   }
+  // the connected pieces (by faces) and their voxels in specs/freesurfer-filter.md section 22's order
+  static std::vector<std::vector<size_t>> segments(const std::vector<uint8_t> &on)
+  {
+    std::vector<int> id(on.size(), -1);
+    std::vector<std::vector<size_t>> slot, part;
+    for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+      size_t v = vox(x, y, z);
+      if (!on[v]) continue;
+      int mine = -1;
+      auto see = [&](int A, int B, int C) {
+        if (A < 0 || B < 0 || C < 0) return;
+        int k = id[vox(A, B, C)];
+        if (k < 0 || k == mine) return;
+        if (mine < 0) { mine = k; return; }
+        for (size_t u : slot[k]) id[u] = mine;
+        slot[mine].insert(slot[mine].end(), slot[k].begin(), slot[k].end());
+        slot[k].clear();
+      };
+      see(x, y, z - 1), see(x, y - 1, z), see(x - 1, y, z);
+      if (mine < 0) {
+        for (mine = 0; mine < (int)slot.size() && !slot[mine].empty(); mine++) {}
+        if (mine == (int)slot.size()) slot.emplace_back();
+      }
+      slot[mine].push_back(v);
+      id[v] = mine;
+    }
+    for (auto &q : slot) if (!q.empty()) part.push_back(q);
+    return part;
+  }
   // section 4.11
   void pieces()
   {
@@ -490,46 +520,29 @@ struct Model {
     for (int l : L) most = std::max(most, l);
     for (int l = 1; l <= most; l++) {
       if (hypo(l) || l == 31 || l == 63 || (l >= 251 && l <= 255)) continue;
-      std::vector<int> id(I.size(), -1);  // the pieces and their voxels in specs/freesurfer-filter.md section 22's order
-      std::vector<std::vector<size_t>> slot, part;
+      std::vector<uint8_t> on(I.size());
       long all = 0;
-      for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-        size_t v = vox(x, y, z);
-        if (L[v] != l) continue;
-        all++;
-        int mine = -1;
-        auto see = [&](int A, int B, int C) {
-          if (A < 0 || B < 0 || C < 0) return;
-          int k = id[vox(A, B, C)];
-          if (k < 0 || k == mine) return;
-          if (mine < 0) { mine = k; return; }
-          for (size_t u : slot[k]) id[u] = mine;
-          slot[mine].insert(slot[mine].end(), slot[k].begin(), slot[k].end());
-          slot[k].clear();
-        };
-        see(x, y, z - 1), see(x, y - 1, z), see(x - 1, y, z);
-        if (mine < 0) {
-          for (mine = 0; mine < (int)slot.size() && !slot[mine].empty(); mine++) {}
-          if (mine == (int)slot.size()) slot.emplace_back();
-        }
-        slot[mine].push_back(v);
-        id[v] = mine;
-      }
-      for (auto &q : slot) if (!q.empty()) part.push_back(q);
+      for (size_t v = 0; v < on.size(); v++) all += on[v] = L[v] == l;
+      std::vector<std::vector<size_t>> part = segments(on);
       if (part.size() < 2) continue;
       bool vent = l == 4 || l == 5 || l == 43 || l == 44;
-      size_t largest = 0;
-      for (size_t i = 0; i < part.size(); i++) if (part[i].size() > part[largest].size()) largest = i;
+      std::vector<uint8_t> main_piece(vent ? I.size() : 0, 0);
+      if (vent) {  // the largest piece of the label dilated three times by the 27
+        std::vector<uint8_t> wide(I.size(), 0);
+        for (auto &q : part) for (size_t u : q)
+          for (int k = -3; k <= 3; k++) for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) {
+            int x = (int)(u % W) + i, y = (int)(u / W % H) + j, z = (int)(u / W / H) + k;
+            if (x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D) wide[vox(x, y, z)] = 1;
+          }
+        std::vector<std::vector<size_t>> w = segments(wide);
+        size_t largest = 0;
+        for (size_t i = 0; i < w.size(); i++) if (w[i].size() > w[largest].size()) largest = i;
+        for (size_t u : w[largest]) main_piece[u] = 1;
+      }
       for (size_t i = 0; i < part.size(); i++) {
         if ((double)part[i].size() / all >= 0.15) continue;
         if (vent && part[i].size() > 100) continue;
-        if (vent && part[i].size() > 50) {
-          int x = (int)(part[i][0] % W), y = (int)(part[i][0] / W % H), z = (int)(part[i][0] / W / H);
-          bool close = false;
-          for (size_t u : part[largest])
-            close |= std::abs((int)(u % W) - x) <= 3 && std::abs((int)(u / W % H) - y) <= 3 && std::abs((int)(u / W / H) - z) <= 3;
-          if (close) continue;
-        }
+        if (vent && part[i].size() > 50 && main_piece[part[i][0]]) continue;
         const std::vector<size_t> &q = part[i];
         for (size_t v : q) {
           int x = (int)(v % W), y = (int)(v / W % H), z = (int)(v / W / H), best = 0;
@@ -549,8 +562,10 @@ struct Model {
     }
   }
   std::string dir;
+  bool steps_too = false;
   void save(const std::string &name) const
   {
+    if (!steps_too && name != "post") return;
     FILE *fp = fopen((dir + "/m_" + name + ".i32").c_str(), "wb");
     fwrite(L.data(), 4, L.size(), fp);
     fclose(fp);
@@ -601,8 +616,9 @@ static void regular_means(Atlas &a)
 
 int main(int argc, char **argv)
 {
-  if (argc < 3) return 2;
-  std::string dir = argv[1];
+  if (argc < 5) return 2;
+  std::string dir = argv[1], out = argv[4];
+  bool every = argc > 5;
   Generator rng(atoll(argv[2]));
   FILE *fp = fopen((dir + "/dims.txt").c_str(), "r");
   if (!fp || fscanf(fp, "%d %d %d", &W, &H, &D) != 3) return 2;
@@ -612,11 +628,11 @@ int main(int argc, char **argv)
   Q.resize(q.size() / 2);
   memcpy(Q.data(), q.data(), q.size());
   std::vector<int> first_labels;
-  if (argc > 3) {
+  {
     Atlas first = read_atlas(argv[3]);
     before(first);
     Model m(first);
-    m.dir = dir;
+    m.dir = out, m.steps_too = every;
     m.label();
     m.save("pre");
     first_labels = m.L;
@@ -624,9 +640,9 @@ int main(int argc, char **argv)
   Atlas a = read_atlas(dir + "/renorm.gca");
   regular_means(a);
   Model m(a);
-  m.dir = dir;
+  m.dir = out, m.steps_too = every;
   m.label();
-  if (!first_labels.empty()) m.ind = first_labels;
+  m.ind = first_labels;
   m.save("again");
   m.unlikely(4, 0.3, rng);
   m.save("unlikely");

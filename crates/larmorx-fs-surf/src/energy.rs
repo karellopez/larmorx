@@ -240,7 +240,8 @@ impl Shape {
                     continue;
                 }
                 count += 1;
-                if count <= allowed {
+                // (those before this one have to be more than there may be)
+                if count - 1 <= allowed {
                     continue;
                 }
                 told += 1;

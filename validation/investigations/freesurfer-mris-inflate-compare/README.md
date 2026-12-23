@@ -20,4 +20,4 @@ $B speed --candidate '<command line>' --head <head> --hemi lh --threads 1,4,8
 
 ## Results
 
-- 2026-12-23 (relay 46 of the spec writer): larmorx's replica as the candidate: `cases` 58 of 58 equal under `reproduce`; `recorded` on ds005454-sub-16: @@REC@@.
+- 2026-12-23 (relay 46 of the spec writer): larmorx's replica as the candidate: `cases` 58 of 58 equal under `reproduce`; `recorded` 24 of 24 equal in its default mode, and FreeSurfer's own runs give recon-all's files.

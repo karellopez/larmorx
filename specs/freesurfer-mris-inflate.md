@@ -38,7 +38,8 @@ FreeSurfer's time: about 6 s a call at one thread, 3.8 at four, 3.4 at eight (`d
 
 For recon-all's two calls, in this order: the options spec's §2, §3 and, of its §4, "the distance term", "the normalized spring term" (both with the scales above them), "the RMS height" and "the step length"; its §6; `specs/mris_smooth.md` §5's momentum time step; in
 `specs/freesurfer-surfio.md` the reading (§85, §86; ready: §170), the metric properties of a surface of kind 0 (§38 to §41, §20's plane formula, §88's two rings), storing them (§28), the averaging of gradients (§104.1), scaling to the original area (§45, §16's
-anisotropic scale), centring (§16), the zero mean (§22), writing (§82, §76; ready: §170, §171) and curvature files (§122; ready: §172). Everything else in the options spec serves options recon-all never gives: a first clean room may answer those with a clear error and status 1, listed in its record.
+anisotropic scale), centring (§16), the zero mean (§22), writing (§82, §76; ready: §170, §171) and curvature files (§122; ready: §172). Everything else in the options spec serves options recon-all never gives. **The program is complete with all of them** (CLAUDE.md, "Full completeness for every tool"): a relay that has only
+recon-all's calls answers the others with a clear error and status 1, lists them in its record, and the program is not called finished.
 
 ## 3. The method (all MUST)
 
@@ -71,7 +72,7 @@ by itself: **any number of threads and any vector width give the same bits**.
 
 ### 4.2 The judging rule: PROPOSED (2026-12-23)
 
-**Equality, and no other way**: `recorded` 24 of 24 in both modes; `cases` equal in `reproduce` for every option the candidate offers, and its default different only where a defect of §6 is corrected. No statistical way is offered: §3's last paragraph says why it would buy no speed, and the sulcal depth steers
+**Equality, and no other way**: `recorded` 24 of 24 in both modes; `cases` 58 of 58 in `reproduce`, and its default different only where a defect of §6 is corrected. No statistical way is offered: §3's last paragraph says why it would buy no speed, and the sulcal depth steers
 `mris_register`, whose result a last bit already moves by 0.3 mm (`specs/freesurfer-mris-register.md` §6.4).
 
 ### 4.3 What a last digit does
@@ -89,7 +90,7 @@ The model of §4.4 with 0.9 in double instead of `float` (3e-8 of each movement)
 A model written from §3 and the sections of §2 (`validation/investigations/freesurfer-mris-inflate-spec-check/`, **closed** to the clean room: by this text's own writer), plain loops, one thread, gives **all 24 recorded files bit for bit, and the twelve sulcal depths** **(observed)**. It found the one gap above (the options
 spec said "0.9").
 
-The tool itself was checked with larmorx's replica as the candidate: `cases` 58 of 58 equal under `reproduce`.
+The tool itself was checked with larmorx's replica as the candidate: `recorded` 24 of 24 equal in its default mode, `cases` 58 of 58 under `reproduce`.
 
 ## 5. The speed plan
 

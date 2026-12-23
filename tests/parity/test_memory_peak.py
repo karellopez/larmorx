@@ -6844,3 +6844,77 @@ def test_mri_seg_diff_replica_needs_no_more_memory_than_freesurfer(tmp_path, nam
             name="out.mgz",
         )
         assert c.same, f"mri_seg_diff {name} ({mode}): {c.verdict} {c.detail}"
+
+
+#: ``tkregister2_cmdl``'s calls (track C relay 80), as fMRIPrep's ``bbregister`` makes them, on
+#: ds000005 sub-01's classic recording with the anatomical volume as the movable: the registration
+#: of the headers, then its conversion to an array.
+TKREGISTER2_CASES = [
+    ("header", ["--s", "sub-01", "--mov", "{mri}/rawavg.mgz", "--regheader", "--reg", "out.dat",
+                "--noedit"]),
+    ("ltaout", ["--mov", "{mri}/rawavg.mgz", "--reg", "reg.dat", "--noedit", "--ltaout",
+                "out.lta"]),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "args"), TKREGISTER2_CASES)
+def test_tkregister2_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, args):
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    given = os.environ.get("LARMORX_NC_TKREGISTER2_BIN")
+    repo = Path(__file__).resolve().parents[2]
+    lx = Path(given or repo / "crates-nc" / "target" / "release" / "larmorx-nc-tkregister2")
+    if not lx.is_file():
+        pytest.skip("the program larmorx-nc-tkregister2 is not built (crates-nc)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "tkregister2_cmdl" if ws else None
+    runs = ws / "oracles" / "freesurfer-8.2.0" / "runs" if ws else None
+    subjects = runs / "ds000005-sub-01-classic" / "subjects" if runs else None
+    if exe is None or not exe.is_file() or not (subjects / "sub-01/mri/rawavg.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    words = [a.format(mri=subjects / "sub-01" / "mri") for a in args]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        "FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING": "Thu Jan  1 00:00:00 1970",
+        "SUBJECTS_DIR": str(subjects),
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir()
+            (d / "reg.dat").write_text(
+                "sub-01\n1.0\n1.0\n0.15\n1 0 0 2.5\n0 1 0 -1.25\n0 0 1 3\n0 0 0 1\nround\n",
+                encoding="utf-8",
+            )
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["tkregister2_cmdl", *words], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "tkregister2_cmdl", *words]
+        code, mib = _peak(cmd, env, r_dir)
+        assert code == 0
+        print(f"tkregister2_cmdl {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"tkregister2_cmdl {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        files = {p.name: p.read_bytes() for p in r_dir.iterdir()}
+        assert files == {p.name: p.read_bytes() for p in o_dir.iterdir()}, name

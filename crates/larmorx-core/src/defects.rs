@@ -3704,7 +3704,7 @@ defects! {
     FS_1374 = "FS-1374", "FreeSurfer", true,
         "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer aborts at once (the official build's check of a fixed 100-byte buffer: '*** buffer overflow detected ***: terminated', status 134); larmorx uses the whole name by default (reproduce: the abort)";
     FS_1375 = "FS-1375", "FreeSurfer", true,
-        "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
+        "mri_em_register with an option missing its value(s) reads past its arguments: a crash (status 139) where the value is a number or a file read at once; a name it only keeps is printed as (null), and the program goes on to its help (status 1; -diag: its message for a file that cannot be opened, status 255); -lscale with a label outside the label table writes past it; a clear error by default (status 1)";
     FS_1376 = "FS-1376", "FreeSurfer", false,
         "mri_em_register's -skull option only widens the neighbourhood that admits unknown-label samples (to 5); the behaviour meant for an atlas with skull (brain labels left out of the samples, the neck removed before the translation search, a stronger intensity threshold) never runs; kept in both modes (rule C: recon-all's classic stream relies on it)";
     FS_1377 = "FS-1377", "FreeSurfer", true,
@@ -3899,6 +3899,8 @@ defects! {
         "mri_label2label ends with status 0 (after ERROR: writing label file and its last message) when the target label cannot be written; larmorx ends with status 1 by default (reproduce: 0)";
     FS_1460 = "FS-1460", "FreeSurfer", true,
         "mri_label2label crashes (status 139) when a transform, mask or label its next step needs is missing: an --xfm file that cannot be read, a --surf-label2mask or --outmask label with a vertex beyond the surface, an inversion or --annot-fill-holes label that cannot be made; larmorx gives a clear error by default (status 1)";
+    FS_1488 = "FS-1488", "FreeSurfer", true,
+        "mri_em_register ends with status 0 (after its last lines) when its output transform cannot be written: larmorx ends with status 1 after the same messages by default (reproduce: 0)";
     FS_1491 = "FS-1491", "FreeSurfer", true,
         "mri_label2label --usepathfiles with a path whose point line does not read (or ends the file) frees the path twice and glibc aborts the program (status 134, its double-free message, the program's buffered output lost) before the error message; larmorx prints the error and ends with status 1 by default (reproduce: the abort)";
     FS_1492 = "FS-1492", "FreeSurfer", true,
@@ -4103,6 +4105,46 @@ defects! {
         "mris_register with more than 50 fields (-addframe, -overlay, -distance) writes past its table of 50 (memory the program does not own); larmorx ends with an error, in both modes, named";
     FS_1769 = "FS-1769", "FreeSurfer", true,
         "mris_register's older search for the best rotation (FREESURFER_MRISrigidBodyAlignGlobal_useOld in the environment) adds the centre of its grid of angles twice, so from the second level on it looks around twice the rotation it found; kept in both modes (a variable for looking for errors; the search in use does not), noted";
+    FS_1770 = "FS-1770", "FreeSurfer", true,
+        "tkregister2_cmdl's --sd has no effect: the program keeps the SUBJECTS_DIR of its environment, and stops when that is not set even if --sd is given; larmorx uses --sd's folder by default (from the option on: before --gca and --gca-skull)";
+    FS_1771 = "FS-1771", "FreeSurfer", true,
+        "tkregister2_cmdl's --rot and --trans work only with a registration read from the --reg file or --identity: with one computed from the headers, an .xfm, an .lta, an FSL matrix, a vox2vox matrix, an intermediate volume or --fstal the program stops with an error (status 1); larmorx applies them to the registration computed by default";
+    FS_1772 = "FS-1772", "FreeSurfer", true,
+        "tkregister2_cmdl ends with status 0 when a file it writes (--reg, --fslregout, --freeview, --ltaout, --xfmout, --fstal's talairach.xfm) cannot be created, after its message; larmorx ends with status 1 by default, after the same messages and the other files";
+    FS_1773 = "FS-1773", "FreeSurfer", true,
+        "tkregister2_cmdl --int with a target of another orientation than the coronal one of a conformed volume writes a registration that is wrong by the turn between the two; larmorx writes the right one by default";
+    FS_1774 = "FS-1774", "FreeSurfer", true,
+        "tkregister2_cmdl --vox2vox with a target that is not 256 x 256 x 256 voxels of 1 mm in the coronal orientation takes the matrix as one from the voxels of such a grid, not of the target as its help says; larmorx takes it as the target's by default";
+    FS_1775 = "FS-1775", "FreeSurfer", true,
+        "tkregister2_cmdl --targ-orientation with a target that is not 256 x 256 x 256 voxels of 1 mm in the coronal orientation: the geometry of the target written into --reg's .lta and --ltaout, and the matrices of --xfmout and --freeview, are the ones of the file's own orientation; larmorx uses the orientation given by default";
+    FS_1776 = "FS-1776", "FreeSurfer", true,
+        "tkregister2_cmdl --fstal with --ltaout, --xfmout, --freeview or a --reg .lta writes the target's centre as 0, and with a target or an atlas that is not in the conformed coronal orientation, or --no-zero-cras, writes the talairach.xfm's matrix (between scanner coordinates) as if it were a tkregister one into every other output; larmorx writes the registration the .xfm stands for, and the target's own centre, by default (reproduce: FreeSurfer's)";
+    FS_1777 = "FS-1777", "FreeSurfer", true,
+        "tkregister2_cmdl --gca-skull, a check, writes over the subject's talairach_with_skull.lta at once (the program has no window to save from), and writes the inverse registration, from the atlas to the subject; larmorx keeps the file's direction by default";
+    FS_1778 = "FS-1778", "FreeSurfer", true,
+        "tkregister2_cmdl --gca-skull falls back, when the atlas the transform names is not there, on an atlas that FreeSurfer 8.2.0 no longer installs (RB_all_withskull_2008-03-26.gca), and stops; larmorx takes 8.2.0's (RB_all_withskull_2020_01_02.gca) when the older one is missing, by default";
+    FS_1779 = "FS-1779", "FreeSurfer", true,
+        "tkregister2_cmdl's --conf-targ (the registration is one to the conformed target) has no effect: this build never conforms the target; larmorx uses the conformed target's geometry by default";
+    FS_1780 = "FS-1780", "FreeSurfer", true,
+        "tkregister2_cmdl --ixfm, --lta-inv, --gca and --gca-skull with a matrix that has no inverse go on without it, writing the registration of the headers alone; larmorx stops with an error by default (status 1)";
+    FS_1781 = "FS-1781", "FreeSurfer", true,
+        "tkregister2_cmdl crashes (status 139) for --size without its value, for a --det file that cannot be created and for --fstal's touch file when it cannot be created; larmorx gives a clear error by default (status 1, --size: 255)";
+    FS_1782 = "FS-1782", "FreeSurfer", true,
+        "tkregister2_cmdl builds names in buffers of 1,000 and 2,000 bytes, which the official build checks: a subject's name or a path beyond them ends the program ('*** buffer overflow detected ***: terminated', status 134), and the target's and talairach.xfm's paths are cut (with a message) and then not found; larmorx uses the whole names by default";
+    FS_1783 = "FS-1783", "FreeSurfer", true,
+        "tkregister2_cmdl keeps an existing registration file as <name>~ with a command of the shell that holds the name as it is: a name with blanks or signs the shell reads is not kept (the shell reads another command); larmorx keeps every name by default, and never runs a shell (reproduce: such a name is not kept, and nothing is run)";
+    FS_1784 = "FS-1784", "FreeSurfer", true,
+        "tkregister2_cmdl --fsl-targ and --fsl-targ-lr end with status 1 without a word when FSL's template is not under FSLDIR, and --feat goes on with a FreeSurfer subject's orig volume as the target; larmorx gives a clear error by default (status 1)";
+    FS_1785 = "FS-1785", "FreeSurfer", true,
+        "tkregister2_cmdl --fstal with a transforms folder that cannot be written waits for a character of its standard input before it goes on; larmorx prints the same text and does not wait by default";
+    FS_1786 = "FS-1786", "FreeSurfer", true,
+        "tkregister2_cmdl --fslregout with a registration that has no inverse crashes (status 139); larmorx gives a clear error by default (status 1)";
+    FS_1787 = "FS-1787", "FreeSurfer", false,
+        "tkregister2_cmdl --lta, --lta-inv, --gca and --gca-skull with a nonlinear morph, or with an .lta that holds no transform, read memory that is not a linear transform (garbage or a crash); larmorx gives a clear error in both modes";
+    FS_1788 = "FS-1788", "FreeSurfer", true,
+        "tkregister2_cmdl --freeview with --int writes 0 for the movable volume's voxel sizes in the file's second and third lines; larmorx writes the movable's by default";
+    FS_1789 = "FS-1789", "FreeSurfer", true,
+        "tkregister2_cmdl --reg with a name ending in .xfm writes an MNI transform without its matrix, and --ltaout with a name ending in .dat or .reg writes the matrix between voxels into a register.dat, where a tkregister one belongs; larmorx writes the registration in the file's own form by default";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

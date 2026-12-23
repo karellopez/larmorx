@@ -23,8 +23,10 @@ authors = [
 # The FSL Licence (LICENSE) first; then every licence of the code the wheel holds: the works its
 # NOTICE names (Armadillo, Kiss FFT, OpenBLAS, LAPACK, fslpy, fdlibm, Arm's routines, the SGI STL),
 # the Apache-2.0 crate larmorx-core with the works it translates (LICENSES/NOTICE-larmorx.txt) and
-# the Rust crates it is built with (the wheel's SBOM). scripts/release/licences.py derives it.
-license = "LicenseRef-FSL AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND bzip2-1.0.6 AND HPND-sell-variant AND libtiff AND MIT AND MPL-2.0 AND PSF-2.0 AND SunPro AND Zlib"
+# the Rust crates it is built with (the wheel's SBOM); then those of larmorx-nc-tkregister2, a program
+# of its own beside it (the FreeSurfer/CorTechs agreement, FreeSurfer's licence for the libraries it
+# links). scripts/release/licences.py derives it.
+license = "LicenseRef-FSL AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND bzip2-1.0.6 AND HDF5 AND HPND-sell-variant AND IJG AND libtiff AND LicenseRef-CTN AND LicenseRef-FreeSurfer AND LicenseRef-FreeSurfer-CorTechs AND LicenseRef-MNI AND MIT AND MPL-2.0 AND NetCDF AND PSF-2.0 AND SunPro AND Zlib"
 # The FSL Licence (LICENSE); the FSL, Armadillo, fdlibm and Arm notices (NOTICE); the texts and
 # notices of the Apache-2.0 larmorx crate and of Arm's MIT code (LICENSES/); FSL's original
 # source (fsl-source/) and the amended source, the Rust translation (the crates below).
@@ -32,6 +34,11 @@ license-files = [
     "LICENSE",
     "NOTICE",
     "LICENSES/*",
+    # larmorx-nc-tkregister2, a program of its own: CorTechs' agreement, FreeSurfer's licence
+    "larmorx-nc-tkregister2/LICENSE",
+    "larmorx-nc-tkregister2/NOTICE",
+    "larmorx-nc-tkregister2/LICENSES/*",
+    "larmorx-nc-tkregister2/src/*.txt",
     "fsl-source/README.md",
     "fsl-source/MANIFEST.tsv",
     "fsl-source/*/*",

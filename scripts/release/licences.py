@@ -59,6 +59,7 @@ PHRASES = {
     "fdlibm": "SunPro",
     "the fsl licence": "LicenseRef-FSL",
     "the freesurfer software license": "LicenseRef-FreeSurfer",
+    "the freesurfer/cortechs software license agreement": "LicenseRef-FreeSurfer-CorTechs",
     "gnu general public license, version 3": "GPL-3.0-only",
     # The SGI STL's notice (HP and SGI): SPDX's HPND-sell-variant without its optional clauses.
     "permission to use, copy, modify, distribute and sell this software": "HPND-sell-variant",
@@ -81,6 +82,8 @@ class Package:
     python: Path | None = None
     #: NOTICE phrases' identifiers that add nothing to this package, and why.
     converted: tuple[str, ...] = ()
+    #: the package's other programs, each of a crate of its own (never linked with the first).
+    others: tuple[Path, ...] = ()
 
 
 PACKAGES = (
@@ -98,6 +101,8 @@ PACKAGES = (
         "LicenseRef-FSL",
         ROOT / "crates-nc" / "NOTICE",
         ROOT / "crates-nc" / "larmorx-nc-cli" / "Cargo.toml",
+        # FreeSurfer's tkregister2_cmdl (CorTechs' terms), with FreeSurfer's libraries
+        others=(ROOT / "crates-nc" / "larmorx-nc-tkregister2" / "Cargo.toml",),
     ),
     Package(
         "larmorx-gpl",
@@ -248,8 +253,11 @@ def sources(package: Package) -> Sources:
     )  # fmt: skip
     by_id = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-    leaf = next(p["id"] for p in meta["packages"] if Path(p["manifest_path"]) == package.leaf)
-    seen, todo = set(), [leaf]
+    leaves = {package.leaf, *package.others}  # one workspace, so one graph
+    todo = [p["id"] for p in meta["packages"] if Path(p["manifest_path"]) in leaves]
+    if len(todo) != len(leaves):
+        raise SystemExit(f"licences: {package.name}: {leaves} not all in the workspace")
+    seen: set[str] = set()
     while todo:
         pid = todo.pop()
         if pid in seen:
@@ -273,6 +281,8 @@ def sources(package: Package) -> Sources:
         manifests |= identifiers(p["license"]) if p.get("license") else set()
         crate = Path(p["manifest_path"]).parent
         rel = crate.relative_to(ROOT).as_posix() + "/"
+        if rel == replica.CORTECHS_REPLICA:  # its own licence and the crates it links: its manifest
+            continue
         if rel == replica.AFNI_REPLICA:
             headers |= set().union(*(identifiers(e) for e in replica.AFNI_REPLICA_EXPRESSIONS))
         elif rel.startswith("crates/"):  # the code built: src/ (tests and examples are not)

@@ -15,6 +15,8 @@
 //!     fs_recon_probe played <n> <n words> ...     recon-all with the arguments that follow the n words, every
 //!                                             program played by the command they are (`recorded.py`)
 //!
+//!     fs_recon_probe call <dir> <mode> <args>...  recon-all in this process's folder and environment, its
+//!                                             programs replaced by the stand-ins of the case in <dir>
 //!     fs_recon_probe variables <set> <k> <dir> <mode>   recon-all's variables after its checks
 //!     fs_recon_probe variables-text <dump> <dir>      a dump of them, what is not compared left out
 //!     fs_recon_probe mask <file> <dir> <uname>          a text with what varies masked
@@ -206,6 +208,28 @@ fn main() {
             cases::stand_in::PROGRAMS.join(" "),
             cases::stand_in::LONGITUDINAL.join(" ")
         ),
+        ["call", dir, mode, ..] => {
+            let mode = if mode == "fix" {
+                larmorx_core::defects::UpstreamDefects::Fix
+            } else {
+                larmorx_core::defects::UpstreamDefects::Reproduce
+            };
+            larmorx_freesurfer_recon::recon_all::own_process();
+            let args: Vec<String> = a[3..].iter().map(|s| (*s).to_owned()).collect();
+            let settings = larmorx_freesurfer_core::run::Settings::of_process(1, mode);
+            let status = larmorx_freesurfer_recon::runner::with_stand_in(
+                cases::player(Path::new(dir)),
+                || {
+                    larmorx_freesurfer_recon::recon_all::run(
+                        &args,
+                        &settings,
+                        &mut std::io::stdout(),
+                        &mut std::io::stderr(),
+                    )
+                },
+            );
+            std::process::exit(i32::from(status));
+        }
         ["stand-in", prog, ..] => {
             let args: Vec<String> = a[2..].iter().map(|s| (*s).to_owned()).collect();
             let home = std::env::var("HOME").expect("the case's folder");

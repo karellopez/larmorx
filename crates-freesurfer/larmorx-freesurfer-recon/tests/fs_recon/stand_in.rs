@@ -383,6 +383,8 @@ impl Call<'_> {
             _ => {
                 let mut any = false;
                 for f in [
+                    // (lta_convert's target volume first: never newer than the transform)
+                    "--trg",
                     "--o",
                     "-o",
                     "--outlta",
@@ -391,7 +393,6 @@ impl Call<'_> {
                     "--diff",
                     "--merged",
                     "--output",
-                    "--trg",
                     "--lta",
                     "-jacobian",
                     "--trglabel",

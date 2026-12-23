@@ -2948,7 +2948,7 @@ pub fn run_port(case: &Case, dir: &Path, mode: UpstreamDefects) -> (u8, Vec<u8>,
 }
 
 /// The stand-ins of a case in `dir`, for the port.
-fn player(dir: &Path) -> StandIn {
+pub fn player(dir: &Path) -> StandIn {
     let dir = dir.to_path_buf();
     std::sync::Arc::new(move |s: &Settings, prog: &str, args: &[String]| {
         if !stand_in::plays(prog) {

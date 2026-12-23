@@ -63,11 +63,11 @@ static void label(const char *name, int i) {
 static void whole(const char *name, int i, long v) { label(name, i); printf("%ld\n", v); }
 static void real32(const char *name, int i, float v) {
 	uint32_t b; memcpy(&b, &v, 4); label(name, i);
-	if (v != v) printf("nan\n"); else printf("%08x %.9g\n", b, v);
+	if (v != v) printf("nan\n"); else printf("%08x\n", b);
 }
 static void real64(const char *name, int i, double v) {
 	uint64_t b; memcpy(&b, &v, 8); label(name, i);
-	if (v != v) printf("nan\n"); else printf("%016llx %.17g\n", (unsigned long long)b, v);
+	if (v != v) printf("nan\n"); else printf("%016llx\n", (unsigned long long)b);
 }
 static void text(const char *name, const char *v, size_t room) {
 	printf("%s \"", name);
@@ -84,19 +84,17 @@ MAIN = r"""
 int main(int argc, char **argv) {
 	struct TDCMprefs prefs;
 	setDefaultPrefs(&prefs);
-	int fill = 0;
 	for (int i = 1; i + 1 < argc; i += 2) {
 		if (!strcmp(argv[i], "--verbose")) prefs.isVerbose = atoi(argv[i + 1]);
 		if (!strcmp(argv[i], "--compress")) prefs.compressFlag = atoi(argv[i + 1]);
 		if (!strcmp(argv[i], "--ignore-trigger-times")) prefs.isIgnoreTriggerTimes = atoi(argv[i + 1]);
-		if (!strcmp(argv[i], "--fill")) fill = atoi(argv[i + 1]);
 	}
 	struct TDTI4D *v = (struct TDTI4D *)malloc(sizeof(struct TDTI4D));
 	std::string line;
 	while (std::getline(std::cin, line)) {
 		printf("=== %s\n", line.c_str()); fflush(stdout);
 		fprintf(stderr, "=== %s\n", line.c_str());
-		memset((void *)v, fill, sizeof(struct TDTI4D));
+		memset((void *)v, 0xEE, sizeof(struct TDTI4D));
 		struct TDICOMdata d = readDICOMx((char *)line.c_str(), &prefs, v);
 		printf("--- fields\n");
 		dicom(d);
@@ -116,33 +114,27 @@ def main() -> int:
     out += ["\t" + show(k, f"d.{n}", n, a) for k, n, a in members(text, "TDICOMdata")]
     out += ["\t" + show(k, f"d.CSA.{n}", f"CSA.{n}", a) for k, n, a in members(text, "TCSAdata")]
     out += ["}", "static void volumes(const struct TDICOMdata &d, const struct TDTI4D &v) {"]
-    # The parts of TDTI4D the reader sets: every directions' entry it wrote, the frames' order and
-    # scaling where it sorted frames, the volumes' own values where there are several volumes.
+    # The harness fills the structure with the byte 0xEE before each file: a list ends where the
+    # program wrote no more.
+    lists = "intenScale intenIntercept intenScalePhilips RWVIntercept RWVScale".split()
     out += [
+        "\tconst int unset = 0xEEEEEEEE;",
         "\tfor (int i = 0; i < kMaxDTI4D; i++)",
         "\t\tif (v.S[i].V[0] != -1.0f)",
         '\t\t\tfor (int k = 0; k < 4; k++) real32("S.V", i * 4 + k, v.S[i].V[k]);',
         "\tfor (int i = 0; i < kMaxDTI4D; i++)",
         '\t\tif (v.TE[i] != -1.0f) real32("TE4D", i, v.TE[i]);',
         '\twhole("sliceOrder", 0, v.sliceOrder[0]);',
-        "\tif (v.sliceOrder[0] >= 0) {",
-        "\t\tint n = d.xyzDim[0] > 1 ? d.xyzDim[0] : d.xyzDim[3] * d.xyzDim[4];",
-        "\t\tif (n > kMaxSlice2D) n = kMaxSlice2D;",
-        "\t\tfor (int i = 0; i < n; i++) {",
-        '\t\t\twhole("sliceOrder", i, v.sliceOrder[i]);',
-    ]
-    for name in "intenScale intenIntercept intenScalePhilips RWVIntercept RWVScale".split():
-        out.append(f'\t\t\treal32("{name}4D", i, v.{name}[i]);')
-    out += [
-        "\t\t}",
-        "\t\tif (d.xyzDim[4] > 1 && d.xyzDim[4] < kMaxDTI4D)",
-        "\t\t\tfor (int i = 0; i < d.xyzDim[4]; i++) {",
-        '\t\t\t\treal32("TR4D", i, v.TR[i]);',
-        '\t\t\t\treal32("triggerDelayTime4D", i, v.triggerDelayTime[i]);',
-        '\t\t\t\twhole("isPhase4D", i, v.isPhase[i]);',
-        '\t\t\t\twhole("isReal4D", i, v.isReal[i]);',
-        '\t\t\t\twhole("isImaginary4D", i, v.isImaginary[i]);',
-        "\t\t\t}",
+        "\tfor (int i = 0; i < kMaxSlice2D && v.sliceOrder[0] >= 0 && v.sliceOrder[i] != unset; i++) {",
+        '\t\twhole("sliceOrder", i, v.sliceOrder[i]);',
+        *[f'\t\treal32("{name}4D", i, v.{name}[i]);' for name in lists],
+        "\t}",
+        "\tfor (int i = 0; i < kMaxDTI4D && memcmp(&v.TR[i], &unset, 4) != 0; i++) {",
+        '\t\treal32("TR4D", i, v.TR[i]);',
+        '\t\treal32("triggerDelayTime4D", i, v.triggerDelayTime[i]);',
+        '\t\twhole("isPhase4D", i, v.isPhase[i]);',
+        '\t\twhole("isReal4D", i, v.isReal[i]);',
+        '\t\twhole("isImaginary4D", i, v.isImaginary[i]);',
         "\t}",
         "\tfor (int i = 0; i < MAX_DEID_CS; i++) {",
     ]
@@ -152,8 +144,6 @@ def main() -> int:
         out.append(f"\t\t\ttext(label, v.deID_CS[i].{name}, sizeof(v.deID_CS[i].{name}));")
         out.append("\t\t}")
     out += ["\t}"]
-    for name in "volumeOnsetTime decayFactor frameDuration frameReferenceTime".split():
-        out.append(f'\treal32("{name}4D", 0, v.{name}[0]);')
     out += ["}", MAIN]
     target.write_text("\n".join(out), "utf-8")
     return 0

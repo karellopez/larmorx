@@ -4809,6 +4809,44 @@ defects! {
         "FreeSurfer's own reading of a DICOM file without its image orientation: the directions of the columns and rows are those of the file read before it (with -dicomread0 memory never written: 0 in both modes); corrected: 0";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
+    DCM_01 = "DCM-01", "dcm2niix", true,
+        "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
+    DCM_02 = "DCM-02", "dcm2niix", true,
+        "dcm2niix reads a signed number of two bytes of a big-endian file as its low byte alone, without its sign (GE's shim gradients and image kind); corrected: the number";
+    DCM_03 = "DCM-03", "dcm2niix", true,
+        "dcm2niix takes the first bytes of the element that follows for the value of an empty element (rows, columns, bits, sex, phase-encoding axis and others), and 0 for an empty number written as text (a rescale slope of 0): it means to pass empty elements over; corrected: an empty element tells nothing";
+    DCM_04 = "DCM-04", "dcm2niix", true,
+        "dcm2niix takes the percent sampling (0018,0093) for the percent phase field of view too, until that element (0018,0094) follows; corrected: a file without it tells none";
+    DCM_05 = "DCM-05", "dcm2niix", true,
+        "dcm2niix takes the first of several Philips repetition times (2005,1030) for the volume's number, a number of about a thousand million, and then keeps it; corrected: the number of the volume's own elements";
+    DCM_06 = "DCM-06", "dcm2niix", true,
+        "dcm2niix never finds United Imaging's private elements (group 0065) in a file whose archive moved them to another block; corrected: it follows the block's creator, as for the other makers";
+    DCM_07 = "DCM-07", "dcm2niix", true,
+        "dcm2niix never finds Siemens' private elements of group 0019 in a file whose archive moved them to another block; corrected: it follows the block's creator, as for the other groups";
+    DCM_08 = "DCM-08", "dcm2niix", true,
+        "dcm2niix looks for Siemens' series header (0029,1020; 0021,1019), and for voxels stored under an unexpected element, at a place counted from the last multiple of its reading piece: wrong when they lie past the first 1,000,000 bytes of the file; corrected: their place in the file";
+    DCM_09 = "DCM-09", "dcm2niix", true,
+        "dcm2niix never recognises a Siemens phase map by its image history (the step CC:ComplexAdd): it compares the first four characters; corrected: the image is a phase image";
+    DCM_10 = "DCM-10", "dcm2niix", true,
+        "dcm2niix takes every Philips prepulse but the inversion (2001,101c = INV) for an inversion, and INV for none; corrected: INV is an inversion";
+    DCM_11 = "DCM-11", "dcm2niix", true,
+        "dcm2niix tells a GE table position from memory never set when a file has the table's shift (0019,107f) but not its position (0043,10b2); corrected: no position (reproduce: the shift from 0)";
+    DCM_12 = "DCM-12", "dcm2niix", true,
+        "dcm2niix leaves the name of a file of 65 characters or more without an end, so what follows it in memory can come into names made from it (-f %b); larmorx keeps the first 65 characters, in both modes";
+    DCM_13 = "DCM-13", "dcm2niix", true,
+        "dcm2niix reads a file in pieces of 1,000,000 bytes, and a header value that lies across the end of a piece is read past the program's memory (its last bytes lost, or a crash); larmorx reads the whole value, in both modes";
+    DCM_14 = "DCM-14", "dcm2niix", true,
+        "dcm2niix keeps 1,024 slice times and writes further ones past its table (memory the program does not own); larmorx keeps 1,024, in both modes, noted";
+    DCM_15 = "DCM-15", "dcm2niix", true,
+        "dcm2niix adds _MoCo to the protocol name of a motion-corrected series beyond the name's room when it has more than 60 characters: its end lands in the sequence variant (0018,0021), whose text is lost; corrected: the whole name, the variant as it is";
+    DCM_16 = "DCM-16", "dcm2niix", true,
+        "dcm2niix, after a Philips file's deep-learning element (2005,1110), passes over the image component (0008,9208) and takes positions for private ones until a sequence's item ends; corrected: the element tells the reconstruction only";
+    DCM_17 = "DCM-17", "dcm2niix", true,
+        "dcm2niix crashes on Siemens ICE dimensions (0021,1106) of a single item; larmorx leaves the echo number as it is, in both modes, noted";
+    DCM_18 = "DCM-18", "dcm2niix", true,
+        "dcm2niix sorts the frames of a multi-frame file without dimension indices (0020,9157) by their position, but leaves each frame's scale and echo time to memory never set; larmorx takes them as 0 (not told), in both modes, noted";
+    DCM_19 = "DCM-19", "dcm2niix", true,
+        "dcm2niix reads on past the end of a Siemens image header (0029,1010) that ends within its tags; larmorx stops there, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

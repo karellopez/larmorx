@@ -358,6 +358,6 @@ def times_on_threads(program: str, results: str = "ants-time.json") -> list[str]
            "| Threads | FreeSurfer | larmorx | FreeSurfer, processor | larmorx, processor |", "|---|---|---|---|---|"]  # fmt: skip
     for threads, t in row["threads"].items():
         a, b = t.get("freesurfer"), t["larmorx"]
-        cells = [f"{v / 1000:.1f}" if v else "one thread only" for v in (a and a[0], b[0], a and a[1], b[1])]  # fmt: skip
+        cells = [(f"{v / 1000:.2f}" if v < 1000 else f"{v / 1000:.1f}") if v else "one thread only" for v in (a and a[0], b[0], a and a[1], b[1])]  # fmt: skip
         out.append(f"| {threads} | " + " | ".join(cells) + " |")
     return out

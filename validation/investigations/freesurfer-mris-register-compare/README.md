@@ -7,7 +7,7 @@ model that checked the spec's text lies in `../freesurfer-mris-register-spec-che
 ```sh
 T=validation/investigations/freesurfer-mris-register-compare/register.py
 B="scripts/orchestration/boxed.sh 3 python -P $T"       # PYTHONPATH=validation/src, OPENBLAS_NUM_THREADS=1
-$B queue --variants e1,a1,e2,a2,r1                       # FreeSurfer's runs, one command line each (6 to 20 minutes)
+$B queue --variants e1,a1,e2,a2,e3,a3,r1                       # FreeSurfer's runs, one command line each (6 to 20 minutes)
 $B job --head ds000228-sub-pixar008 --variant e1 --hemi lh --threads 1     # one of them
 $B band --write                                          # every finished run and pair measured: band.json
 $B limits; $B tables; $B chance                          # the rule's limits, FreeSurfer's runs, the rule's chances
@@ -28,4 +28,5 @@ $B speed --head <head> --hemi lh --threads 1,4,8 --candidate '<command line>'
 - **A candidate** is given recon-all's arguments after its own, in the run's `scripts` folder.
 - Run it in a memory box of 3 GiB. No command sets a diagnostic level: the official program's licence check would print the licence file.
 
-Results: `band.json`; the spec's §6.3 and §6.4 hold the tables and what they show.
+Results: `band.json`; the spec's §6.3 and §6.4 hold the tables and what they show. In `band.json` the runs `e<k>`, `a<k>` and `r1` were first measured on larmorx's replica under `reproduce`, whose
+registered spheres equal every official run finished by then (10 of 10, every coordinate); the official runs of the others follow, and `band --write --again` replaces the numbers (they stay equal when the spheres are).

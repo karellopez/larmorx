@@ -233,15 +233,93 @@ A run's `?h.sphere.reg` against FreeSurfer's of the same input:
 
 ### 6.3 The judging rule: PROPOSED (2026-12-23; the orchestrator decides it before any candidate exists)
 
-@@RULE@@
+**A candidate runs 36 times, at one thread count that the report names**: recon-all's call on each of the twelve recorded spheres and on the two with a last bit changed (`e1`, `e2` of §6.4). Each run is measured (§6.2) against **FreeSurfer's run on
+the same input**. The trial is judged once, as a whole; every figure is shown (`register.py trial`). It passes when all of these hold:
+
+1. **Each run** ends with status 0; it holds the input's vertices and faces in their order, every vertex at 100 mm within 0.001, the other contents of §3 as FreeSurfer's run has them; it prints the same kinds of lines (§5).
+2. **Agreement, pooled**: each measure of the table's first six lines, averaged over the surfaces' means of three runs, is no further from agreement than **FreeSurfer's own average over the same surfaces plus a one-sided 99 % margin**,
+   `2.3263 x sqrt(Σ sd² (1/1.5 + 1/3)) / n`. FreeSurfer's own values are the 21 pairs of its seven runs on a surface: the recorded one, three with a last bit of the sphere changed (`e1` to `e3`), and three with its exact arctangent, on the recorded sphere, `e1`'s and `e2`'s (`a1` to `a3`; §6.4); `sd` is a
+   surface's standard deviation over the pairs, `n` the number of surfaces.
+3. **As good a registration, at no higher cost**: the two correlations with the atlas, less FreeSurfer's on the same input, averaged alike, are at least minus their margin; the folded faces, the distance error and the area error, less FreeSurfer's, at most their margin. Better always passes. (FreeSurfer's
+   values are its six other runs less the recorded one; `1/1.5` is `1/4`; the limit is the margin alone.)
+4. **No surface far off**: no surface's mean displacement over its three runs is above twice the largest of FreeSurfer's own pairs on any surface (1.26 mm: 2.51). It catches a failure, not a difference.
+5. **A surface with two minima is watched, not averaged.** A surface that one of FreeSurfer's own runs registers more than 5 mm from another (its runs on the same sphere, and on the spheres of `mris_sphere`'s four other seeds) is left out of items 2 to 4: today ds005454-sub-16's right hemisphere, and no other. There each of
+   the candidate's three registered spheres lies within 5 mm, on average over the vertices, of at least one of FreeSurfer's runs, and its sulcal depth's correlation with the atlas is at least the lowest of FreeSurfer's runs there: a better search may end in the better place, not in a third one. FreeSurfer's runs alone decide which surfaces these are.
+
+| measure | surfaces | FreeSurfer's own: average (least to largest) | limit |
+|---|---|---|---|
+| registered.mean | 11 | 0.3085 (0.0307 to 1.257) | <= 0.4361 |
+| registered.p95 | 11 | 0.7177 (0.07622 to 2.931) | <= 1.031 |
+| labels.aparc.agree | 11 | 0.9884 (0.9685 to 0.9978) | >= 0.9858 |
+| labels.aparc.dice | 11 | 0.9841 (0.9523 to 0.9973) | >= 0.9803 |
+| labels.aparc.a2009s.agree | 11 | 0.9691 (0.9397 to 0.9923) | >= 0.9635 |
+| jacobian | 11 | 0.0304 (0.004644 to 0.09191) | <= 0.03995 |
+| atlas.sulc_r, less its own | 11 | -0.00063 (-0.02462 to 0.02326) | >= -0.002679 |
+| atlas.curv_r, less its own | 11 | -0.00137 (-0.01881 to 0.0206) | >= -0.002773 |
+| sphere.folded, less its own | 11 | 0.0303 (-8 to 7) | <= 0.814 |
+| sphere.distance_error, less its own | 11 | -0.01546 (-0.5222 to 0.6978) | <= 0.08068 |
+| sphere.area_error, less its own | 11 | -0.001018 (-0.01307 to 0.02028) | <= 0.002414 |
+
+**Why this yardstick.** `mris_register` draws nothing at random; what it does differently for no reason is what a last bit of its input, or another way to compute an arctangent, makes of its line search. That is the program's own variability, and a program that follows §4 in its own arithmetic
+stays within it (§6.5's model: 0.43 mm on seven surfaces where FreeSurfer's own pairs average 0.40). Other spheres of the same surface (`mris_sphere`'s seeds) move the result twice as far; that is `mris_sphere`'s variability, and measures nothing of this program: a wrong rule could hide in it
+(§6.5: three of the rules marked MUST, each changed, move the result 0.7 to 4 mm).
+
+**What the 21 pairs count for** was sized as in `specs/freesurfer-mris-sphere.md` §6.3 (`register.py chance`: the largest multiple of a half that keeps a program exactly as good as FreeSurfer within each limit in at least 98 % of simulated trials): one and a half (98.3 % or more); the six differences: four (98.4 %).
+With five runs a surface the pairs had counted for a half only, which is why two more were made before this rule was written down.
+
+**The rule's chances** (the same command): FreeSurfer's own other runs in the candidate's place pass all eleven measures at once in 98.5 % of trials. A program **1.5 times as far from FreeSurfer as its own runs are from each other fails** (it stays within the labels' limits in none of the trials, within the mean
+displacement's in 29 %); one 1.25 times as far fails in at least 88 % (the `aparc.a2009s` labels); one 1.1 times as far mostly passes. **The labels decide**: their limits stand 18 to 24 % above FreeSurfer's own disagreement; the displacement's stands 41 % above, because that spread differs from surface to surface and from run to run
+by a factor of ten.
 
 ### 6.4 FreeSurfer's spread, measured
 
-@@SPREAD@@
+FreeSurfer 8.2.0, relay 45, 2026-12-23 (`register.py job`, `band --write`, `tables`; logs `<workspace>/oracles/logs/fs-mris-register-band-2026-12-23.log`). **How the runs were made**: `s1` to `s4` and the runs named below as official by FreeSurfer's program; the others by larmorx's replica under `reproduce`, which gives FreeSurfer's
+file bit for bit (the 24 recorded calls; 10 of 10 of the official runs finished so far here, every coordinate). The official runs of the others (74 of 84) were still under way when this was written: each is compared with the replica's as it ends.
+
+- **Threads: no effect** (recon-all's recorded runs at one and at four threads: the same registered sphere on all twelve surfaces).
+- **What changes, averaged over the eleven surfaces with one minimum** (each run against the run it was changed from; the last five columns are the run's own):
+
+| what changes | runs | registered.mean | registered.p95 | labels.aparc.agree | labels.aparc.dice | labels.aparc.a2009s.agree | jacobian | atlas.sulc_r | atlas.curv_r | sphere.folded | sphere.distance_error | sphere.area_error |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| a last bit of the sphere | 66 | 0.3235 | 0.7592 | 0.9881 | 0.9837 | 0.9685 | 0.02987 | 0.8149 | 0.5293 | 15.83 | 22.47 | 0.4227 |
+| its exact arctangent | 33 | 0.279 | 0.6491 | 0.9888 | 0.9846 | 0.9697 | 0.02901 | 0.8137 | 0.5281 | 15.52 | 22.43 | 0.422 |
+| the sphere turned 5 degrees | 11 | 0.3415 | 0.8377 | 0.9881 | 0.9835 | 0.9685 | 0.02662 | 0.814 | 0.5276 | 16.45 | 22.42 | 0.4212 |
+| another sphere (mris_sphere's seeds) | 44 | 0.6568 | 1.737 | 0.9822 | 0.9764 | 0.9567 | 0.04046 | 0.816 | 0.5292 | 17.3 | 22.49 | 0.4235 |
+
+- **A last bit is enough**: 0.32 mm on average, 1.2 % of the vertices with another `aparc` label. A line search chooses between lengths by comparing energies, and the first epoch's averaging spreads what one vertex does over the hemisphere.
+- **The table of arctangents** FreeSurfer uses for distances and azimuths (its switch `FREESURFER_fastApproxAtan2f_use_atanf2` turns it off) is wrong by about 1e-4 of a distance (estimated from the energies); exact arctangents move the result by no more than a last bit does.
+- **A turned sphere** changes the first rotation by up to 6 degrees an angle, as it must, and the result by no more than a last bit: the first epoch brings the difference back.
+- **Folds**: FreeSurfer leaves none on seven surfaces in the recorded runs, 8 to 71 on the five whose input sphere is folded; the count changes by a few from run to run.
+- **ds005454-sub-16's right hemisphere** keeps its first rotation, and so its place, under every change of a last bit, of the arctangent and of a turn; the four other spheres of the same surface end 18 to 20 mm away, in the place with the lower sum and the better correlation (`docs/findings/fs-mris-register-another-minimum.md`).
+
+Each run against the recorded one: the first rotation it printed (degrees) and its mean distance (mm).
+
+| surface | recorded: first rotation, mm | e1: first rotation, mm | e2: first rotation, mm | e3: first rotation, mm | a1: first rotation, mm | a2: first rotation, mm | a3: first rotation, mm | r1: first rotation, mm | s1: first rotation, mm | s2: first rotation, mm | s3: first rotation, mm | s4: first rotation, mm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ds000005-sub-01 lh | (3, -7.5, -9) | (3, -7.5, -9), 0.17 | (3, -7.5, -9), 0.18 | (3, -7.5, -9), 0.11 | (3, -7.5, -9), 0.15 | (3, -7.5, -9), 0.04 | (3, -7.5, -9), 0.05 | (4, -3, -11), 0.20 | (3, -8, -8.5), 0.30 | (3, -7, -8.5), 0.35 | (3, -8.5, -9.5), 0.40 | (3, -8.5, -8.5), 0.29 |
+| ds000005-sub-01 rh | (9.5, -6, -6) | (9.5, -6, -6), 0.19 | (9.5, -6, -6), 0.15 | (9.5, -6, -6), 0.21 | (9.5, -6, -6), 0.21 | (9.5, -6, -6), 0.34 | (9.5, -6, -6), 0.08 | (11, -1.5, -7.5), 0.09 | (10, -6.5, -5.5), 0.70 | (9.5, -7, -5), 0.83 | (11, -6, -5), 0.37 | (10, -6.5, -5.5), 0.30 |
+| ds000228-sub-pixar008 lh | (12, -15, -10.5) | (12, -15, -10.5), 0.08 | (12, -15, -10.5), 0.23 | (12, -15, -10.5), 0.04 | (12, -15, -10.5), 0.13 | (12, -15, -10.5), 0.05 | (12, -15, -10.5), 0.06 | (13, -10.5, -13), 0.15 | (14, -13, -11.5), 0.51 | (12.5, -14, -11), 0.39 | (12, -14.5, -10), 0.55 | (11.5, -15, -8.5), 0.66 |
+| ds000228-sub-pixar008 rh | (23, -15.5, -9.5) | (23, -15.5, -9.5), 0.28 | (23, -15.5, -9.5), 0.87 | (23, -15.5, -9.5), 0.43 | (23, -15.5, -9.5), 0.14 | (23, -15.5, -9.5), 0.37 | (23, -15.5, -9.5), 0.37 | (24, -11, -11.5), 0.26 | (22.5, -16, -12), 0.52 | (22, -13, -13), 1.02 | (24, -16, -9), 0.72 | (23, -14.5, -11), 0.49 |
+| ds002422-sub-02 lh | (6.5, -1.5, 10.5) | (6.5, -1.5, 10.5), 0.25 | (6.5, -1.5, 10.5), 0.18 | (6.5, -1.5, 10.5), 0.33 | (6.5, -1.5, 10.5), 0.47 | (6.5, -1.5, 10.5), 0.33 | (6.5, -1.5, 10.5), 0.27 | (9, 2.5, 8.5), 0.18 | (5.5, -3, 11.5), 1.21 | (6.5, -3, 11.5), 0.88 | (6.5, -3.5, 11.5), 0.78 | (6.5, -2.5, 11.5), 1.16 |
+| ds002422-sub-02 rh | (6.5, -6, 15.5) | (6.5, -6, 15.5), 0.81 | (6.5, -6, 15.5), 0.68 | (6.5, -6, 15.5), 0.87 | (6.5, -6, 15.5), 0.72 | (6.5, -6, 15.5), 0.75 | (6.5, -6, 15.5), 0.81 | (9, -2.5, 13.5), 0.77 | (7, -5, 16), 0.81 | (7.5, -5, 16), 0.45 | (7.5, -5, 16.5), 0.85 | (7.5, -6.5, 15.5), 1.32 |
+| ds004173-sub-603309 lh | (5.5, -6, 5) | (5.5, -6, 5), 0.32 | (5.5, -6, 5), 0.07 | (5.5, -6, 5), 0.15 | (5.5, -6, 5), 0.20 | (5.5, -6, 5), 0.33 | (5.5, -6, 5), 0.48 | (7.5, -2, 3), 0.52 | (5.5, -5.5, 6), 0.68 | (6, -5, 4.5), 1.10 | (5.5, -6, 4.5), 0.57 | (5.5, -4, 5.5), 0.72 |
+| ds004173-sub-603309 rh | (9, 2.5, 10.5) | (9, 2.5, 10.5), 0.19 | (9, 2.5, 10.5), 0.19 | (9, 2.5, 10.5), 0.25 | (9, 2.5, 10.5), 0.18 | (9, 2.5, 10.5), 0.43 | (9, 2.5, 10.5), 0.11 | (11.5, 6.5, 8.5), 0.12 | (8, 3.5, 9), 0.46 | (8, 2, 9.5), 0.47 | (8, 1.5, 10), 0.60 | (9, 1.5, 9.5), 0.44 |
+| ds005003-sub-RS001 lh | (6.5, -6.5, -4) | (6.5, -6.5, -4), 0.58 | (6.5, -6.5, -4), 0.59 | (6.5, -6.5, -4), 0.54 | (6.5, -6.5, -4), 0.31 | (6.5, -6.5, -4), 0.59 | (6.5, -6.5, -4), 0.56 | (8, -2, -6), 0.51 | (7, -5.5, -5), 0.49 | (6.5, -6.5, -4), 0.79 | (6.5, -5, -4.5), 0.61 | (6.5, -6.5, -5), 0.45 |
+| ds005003-sub-RS001 rh | (6, -1, 0.5) | (6, -1, 0.5), 0.18 | (6, -1, 0.5), 0.12 | (6, -1, 0.5), 0.30 | (6, -1, 0.5), 0.16 | (6, -1, 0.5), 0.24 | (6, -1, 0.5), 0.57 | (7.5, 3.5, -1.5), 0.16 | (6.5, 0.5, 0), 0.37 | (5.5, -1, 0), 0.39 | (6, -2, 0), 0.29 | (6.5, -0.5, -0.5), 0.50 |
+| ds005454-sub-16 lh | (3.5, -6.5, 10) | (3.5, -6.5, 10), 0.72 | (3.5, -6.5, 10), 0.89 | (3.5, -6.5, 10), 0.85 | (3.5, -6.5, 10), 0.76 | (3.5, -6.5, 10), 0.52 | (3.5, -6.5, 10), 1.07 | (6, -2.5, 8), 0.80 | (3.5, -7, 11.5), 1.04 | (7, -5, 7.5), 1.05 | (2.5, -8.5, 10.5), 1.01 | (4, -6.5, 12), 1.02 |
+| ds005454-sub-16 rh | (-4, 1, 12) | (-4, 1, 12), 0.86 | (-4, 1, 12), 0.67 | (-4, 1, 12), 0.48 | (-4, 1, 12), 1.26 | (-4, 1, 12), 0.93 | (-4, 1, 12), 0.47 | (-1.5, 4.5, 10.5), 0.81 | (6, -4, 20), 19.55 | (6.5, -2, 19), 18.26 | (7, -4, 20), 18.61 | (5.5, -4, 20.5), 18.63 |
 
 ### 6.5 The check of this text
 
-@@CHECK@@
+A model of §4 written from this text (`validation/investigations/freesurfer-mris-register-spec-check/`, **closed** to the clean room: by this text's own writer), in double precision and plain loops, every angle by the C library **(observed)**:
+
+- **Step by step** on ds005454-sub-16's left hemisphere, against the energies FreeSurfer prints with its variable `FREESURFER_logSSE`: the first rotation equal, its sum 227,817.4 for 227,816.3, after about 3,400 rotations; the features' printed means and standard deviations equal to the third decimal (13.841 for 13.839 in the worst
+  case); the first energy 2,163,380 for 2,163,802, every part within 0.03 %; 2,096,172 for 2,096,609 after the first step; 2,027,837 for 2,028,698 at the start of the second feature, some 600 energies later. The first rotation is FreeSurfer's on all seven surfaces tried, the doubtful one too.
+- **The registered sphere**, on seven surfaces: 0.04 to 1.29 mm from FreeSurfer's recorded one, 0.43 on average, where FreeSurfer's own runs with a last bit or its exact arctangent lie 0.12 to 0.80 mm from it, 0.38 on average (the pairs among themselves 0.40).
+- **One rule changed at a time**, on ds000005-sub-01's and ds000228-sub-pixar008's left hemispheres (unchanged: 0.04 and 0.28 mm): the correlation's direction divided by `V`, not `σ`: 0.78 and 0.93; `q` counted over the first ring: 0.74 and 0.86; the original distances and areas scaled by the surfaces' areas: 4.1 and 3.4. **The sulcal
+  depth's epochs after the first left out: 0.13 and 0.20, as near as before, with 40 % fewer energies**; the first epoch alone, without the second feature: 0.30 and 0.62.
+
+What it does not cover: every option, a map of another size, an input that is inside out. The check also corrected the options spec: the scales are 1, a TIFF map's rows lie last to first.
 
 ### 6.6 The candidate
 
@@ -274,4 +352,9 @@ Not defects but worth knowing: one ill-conditioned vertex sets a feature's scale
 
 ## 9. Open items (after relay 45)
 
-@@OPEN@@
+1. **The rule of §6.3 is PROPOSED**: the orchestrator decides it before any candidate exists.
+2. **The official runs** still under way (§6.4): the numbers stay when each is equal to the replica's; `register.py band --write --again` measures them once more.
+3. **A better first search**: where FreeSurfer's ends in the worse of two places (one of twelve hemispheres) a finer or repeated search is an improvement a user would want (D11). Which of the two the clean room's default takes: item 5 of the rule allows both.
+4. **The epochs that change nothing** (§4.5): leaving them out was tried on two surfaces only.
+5. **The library a clean room needs first**: surface files (`specs/freesurfer-surfio.md` §170, READY); curvature files read (its §80, §122) and TIFF images read (`specs/freesurfer-io.md` §148 and what it names) are stated and have no open cases yet.
+6. **Speed**: every time in this file was taken beside other jobs or read from FreeSurfer's own log: a first estimate.

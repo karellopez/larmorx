@@ -550,6 +550,8 @@ def trial(args: argparse.Namespace) -> int:
             [],
             True,
         )
+        by = json.loads(BAND_FILE.read_text())[s]
+        least = min(r[k]["sulc_r"] for r in by.values() for k in ("atlas", "atlas_reference"))
         for given in TRIAL:
             b, _ = sp.read_surface(
                 subject(head, f"cand-{args.tag}-{given}", hemi) / "surf" / f"{hemi}.sphere.reg"
@@ -561,11 +563,12 @@ def trial(args: argparse.Namespace) -> int:
                 for k in known
             }
             k = min(d, key=d.get)
-            good &= d[k] <= ELSEWHERE
-            text.append(f"{given} {d[k]:.3g} mm from {k}")
+            fit = next(r for x, g, r in rows if x == s and g == given)["atlas"]["sulc_r"]
+            good &= d[k] <= ELSEWHERE and fit >= least
+            text.append(f"{given} {d[k]:.3g} mm from {k}, correlation {fit:.3f}")
         ok &= sp.verdict(
             whole,
-            f"{s} (left out): each within {ELSEWHERE:g} mm of one of FreeSurfer's",
+            f"{s} (left out): each within {ELSEWHERE:g} mm of one of FreeSurfer's, its correlation at least {least:.3f}",
             good,
             ", ".join(text),
         )

@@ -17,7 +17,7 @@
 
 use larmorx_core::wide::{self, Kernel};
 
-use crate::reg::{P3, dot, sub};
+use crate::reg::{D3, P3, dot, sub};
 
 /// A slab's fields: the displacements' components; for the energy, their squared length; for a line,
 /// the direction's components and the three products too.
@@ -52,7 +52,7 @@ impl Fields {
     }
 
     /// The fields along the line of direction `g`.
-    pub fn line(&mut self, p: &[P3], orig: &[P3], g: &[P3]) {
+    pub fn line(&mut self, p: &[P3], orig: &[P3], g: &[D3]) {
         self.displacements(p, orig);
         self.sized(p.len(), &[G, G + 1, G + 2, DG, GG]);
         let [dx, dy, dz, _, gx, gy, gz, dg, gg] = &mut self.v;
@@ -106,7 +106,7 @@ fn displacements(
 
 struct Products<'a> {
     d: [&'a [f64]; 3],
-    g: &'a [P3],
+    g: &'a [D3],
     out: [&'a mut [f64]; 5],
 }
 
@@ -123,7 +123,7 @@ impl Kernel for Products<'_> {
 #[inline(always)]
 fn products(
     [dx, dy, dz]: [&[f64]; 3],
-    g: &[P3],
+    g: &[D3],
     x: &mut [f64],
     y: &mut [f64],
     z: &mut [f64],
@@ -135,7 +135,7 @@ fn products(
     let (x, y, z) = (&mut x[..n], &mut y[..n], &mut z[..n]);
     let (dg, gg) = (&mut dg[..n], &mut gg[..n]);
     for i in 0..n {
-        let h = g[i];
+        let h = g[i].map(f64::from);
         (x[i], y[i], z[i]) = (h[0], h[1], h[2]);
         dg[i] = dot([dx[i], dy[i], dz[i]], h);
         gg[i] = dot(h, h);
@@ -430,6 +430,8 @@ mod tests {
                     .collect::<Vec<P3>>()
             };
             let (orig, move_by, g) = (points(200.0), points(3.0), points(0.3));
+            let line: Vec<D3> = g.iter().map(|g| g.map(|v| v as f32)).collect();
+            let g: Vec<P3> = line.iter().map(|g| g.map(f64::from)).collect();
             let p: Vec<P3> = (0..n)
                 .map(|i| std::array::from_fn(|a| orig[i][a] + move_by[i][a]))
                 .collect();
@@ -441,7 +443,7 @@ mod tests {
                     .map(|x| {
                         let r = x * ny * nz..(x + 1) * ny * nz;
                         let mut f = Fields::default();
-                        f.line(&p[r.clone()], &orig[r.clone()], &g[r]);
+                        f.line(&p[r.clone()], &orig[r.clone()], &line[r]);
                         f
                     })
                     .collect();

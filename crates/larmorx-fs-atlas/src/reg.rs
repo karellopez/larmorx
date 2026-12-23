@@ -12,9 +12,9 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 
+use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs, Start};
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
-use crate::lanes::{BarrierRows, DirectionBufs, Plane, Row, Slabs};
 use crate::likelihood::Nodes;
 use crate::smooth::{Around, Fields, Sums};
 
@@ -107,6 +107,9 @@ pub struct Reg<'a> {
     /// The original parallelepipeds' volumes (`NaN`: the node has none).
     pub a1o: Vec<f64>,
     pub a2o: Vec<f64>,
+    /// The grid the morph was made with, and what the barrier measures against (from the two above).
+    start: Start,
+    originals: Originals,
     pub label: Vec<u16>,
     pub class: Vec<u32>,
     /// Unknown nodes (0, 190, 191, 255) whose 26 neighbours have their own label: left out of the
@@ -131,11 +134,11 @@ pub struct Reg<'a> {
     /// Buffers kept between calls (FREE: no fresh allocation, and so no page faults, per step):
     /// the gradient's, the Jacobian weights', the descent's saved positions, moves and trial
     /// positions.
-    gpool: Vec<P3>,
+    gpool: Vec<D3>,
     spool: [Vec<f32>; 4],
     pub(crate) buf_saved: Vec<P3>,
-    pub(crate) buf_last: Vec<P3>,
-    pub(crate) buf_delta: Vec<P3>,
+    pub(crate) buf_last: Vec<D3>,
+    pub(crate) buf_delta: Vec<D3>,
     pub(crate) buf_scratch: Vec<P3>,
     /// Where the step search's first round starts looking: the place of the last one's best (at first
     /// the commonest place on a head).
@@ -212,9 +215,10 @@ impl<T> Ring<T> {
 }
 
 impl Ring<Plane> {
-    fn positions(&self, x: usize, nx: usize) -> Slabs<'_> {
+    fn around<'a>(&'a self, start: &'a Start, x: usize, nx: usize) -> Slabs<'a> {
         let [prev, _, next] = self.slabs(x, nx);
         Slabs {
+            start,
             prev,
             cur: &self.0[1],
             next,
@@ -236,6 +240,20 @@ pub(crate) fn is_negative(a1: f64, a2: f64, o1: f64, o2: f64) -> bool {
     area0 > 0.0 && (a1 <= 0.0 || a2 <= 0.0)
 }
 
+/// A node's direction or move, in single precision (as FreeSurfer keeps them, §4.7: a node moves by
+/// `dt g` formed in single precision, added to its position in double).
+pub type D3 = [f32; 3];
+
+/// The position `p` moved by `dt g`.
+#[inline(always)]
+pub(crate) fn along(p: P3, g: D3, dt: f32) -> P3 {
+    [
+        p[0] + f64::from(dt * g[0]),
+        p[1] + f64::from(dt * g[1]),
+        p[2] + f64::from(dt * g[2]),
+    ]
+}
+
 /// The outcome of one energy evaluation.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Energy {
@@ -253,7 +271,7 @@ enum Src<'a> {
     /// The positions themselves.
     Pos(&'a [P3]),
     /// `pos + dt g`, each computed where it is needed.
-    Line { g: &'a [P3], dt: f64 },
+    Line { g: &'a [D3], dt: f64 },
 }
 
 /// What writes a slab of directions into the memory it is given.
@@ -279,6 +297,8 @@ impl<'a> Reg<'a> {
         let n = dims[0] * dims[1] * dims[2];
         let mut r = Reg {
             dims,
+            start: Start::of(&pos, dims),
+            originals: Originals::default(),
             orig: pos.clone(),
             pos,
             a1o: vec![f64::NAN; n],
@@ -435,6 +455,13 @@ impl<'a> Reg<'a> {
             self.a1o[i] = a;
             self.a2o[i] = b;
         }
+        self.originals = Originals::new(&self.start, &self.orig, self.dims, &self.a1o, &self.a2o);
+    }
+
+    /// The barrier's table from the original volumes as they stand, whatever the grid.
+    #[cfg(test)]
+    pub(crate) fn originals_per_node(&mut self) {
+        self.originals = Originals::per_node(self.dims[2], &self.a1o, &self.a2o);
     }
 
     /// The energy (§4.4) at positions `p`, its terms weighted, and the negative nodes.
@@ -445,7 +472,7 @@ impl<'a> Reg<'a> {
     /// The smoothness energy along the line `pos + dt g` as `A + 2 B dt + C dt^2` (§4.4's sum,
     /// expanded): `[A, B, C]`, the sums per x-slab added in slab order (one answer for any
     /// thread count).
-    pub fn smoothness_line(&mut self, g: &[P3]) -> [f64; 3] {
+    pub fn smoothness_line(&mut self, g: &[D3]) -> [f64; 3] {
         let [nx, ny, nz] = self.dims;
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
@@ -528,7 +555,7 @@ impl<'a> Reg<'a> {
     /// computed once into planes kept for the slab and its neighbours, with the smoothness sum
     /// `smooth` given (FREE: no copy of the whole positions; the same numbers as [`Reg::moved`]
     /// then [`Reg::energy_with`]).
-    pub fn energy_line(&mut self, g: &[P3], dt: f64, w: &Weights, smooth: Option<f64>) -> Energy {
+    pub fn energy_line(&mut self, g: &[D3], dt: f64, w: &Weights, smooth: Option<f64>) -> Energy {
         if smooth.is_none() && w.l_smoothness != 0.0 {
             let mut scratch = std::mem::take(&mut self.buf_scratch);
             self.moved(g, dt, None, &mut scratch);
@@ -559,10 +586,11 @@ impl<'a> Reg<'a> {
         let (barrier, pos) = (known.is_none(), &this.pos);
         let fill = |x: usize, out: &mut Plane| {
             let r = x * plane..(x + 1) * plane;
-            match src {
-                Src::Pos(p) => out.fill(&p[r], None),
-                Src::Line { g, dt } => out.fill(&pos[r.clone()], Some((&g[r], dt))),
-            }
+            let (p, line) = match src {
+                Src::Pos(p) => (&p[r], None),
+                Src::Line { g, dt } => (&pos[r.clone()], Some((&g[r], dt))),
+            };
+            out.fill(&this.start, x, nz, p, line);
         };
         let fill_fields = |x: usize, f: &mut Fields| {
             let Src::Pos(p) = src else {
@@ -580,17 +608,26 @@ impl<'a> Reg<'a> {
                 let mut fields = this.fields_pool.take(Ring::default);
                 let mut out = Vec::with_capacity(x1 - x0);
                 for x in x0..x1 {
-                    // (without the barrier no neighbour is read)
-                    if barrier {
+                    let ll = if w.l_ll != 0.0 {
+                        let r = x * plane..(x + 1) * plane;
+                        let (p, line) = match src {
+                            Src::Pos(p) => (&p[r], None),
+                            Src::Line { g, dt } => (&pos[r.clone()], Some((&g[r], dt))),
+                        };
+                        this.likelihood.energy(x, this.image, p, line)
+                    } else {
+                        0.0
+                    };
+                    let slabs = barrier.then(|| {
                         ring.at(x, x == x0, nx, &fill);
-                    } else if w.l_ll != 0.0 {
-                        fill(x, &mut ring.0[1]);
-                    }
+                        ring.around(&this.start, x, nx)
+                    });
                     let at = do_smooth.then(|| {
                         fields.at(x, x == x0, nx, &fill_fields);
                         fields.slabs(x, nx)
                     });
-                    out.push(this.energy_slab(x, ring.positions(x, nx), w, at, barrier, &mut b));
+                    let [jac, sm, neg] = this.energy_slab(x, slabs, w, at, &mut b);
+                    out.push([ll, jac, sm, neg]);
                 }
                 this.slab_pool.put(b);
                 this.ring_pool.put(ring);
@@ -626,51 +663,35 @@ impl<'a> Reg<'a> {
         e
     }
 
-    /// Slab `x`'s partial sums `[likelihood, barrier, smoothness, negative nodes]` (the barrier
-    /// and the negative nodes 0 without `barrier`, the smoothness 0 without the slabs' fields
-    /// `smooth`) from the positions `slabs`: the likelihood node by node, the barrier with the negative
-    /// nodes ([`crate::lanes`]) and the smoothness ([`crate::smooth`]) a row at once.
+    /// Slab `x`'s partial sums `[barrier, smoothness, negative nodes]` (the barrier and the negative nodes
+    /// 0 without the `slabs` around it, the smoothness 0 without the slabs' fields `smooth`), a row at
+    /// once ([`crate::barrier`], [`crate::smooth`]).
     fn energy_slab(
         &self,
         x: usize,
-        slabs: Slabs,
+        slabs: Option<Slabs>,
         w: &Weights,
         smooth: Option<[Option<&Fields>; 3]>,
-        barrier: bool,
         b: &mut SlabBufs,
-    ) -> [f64; 4] {
+    ) -> [f64; 3] {
         let [_, ny, nz] = self.dims;
-        let ll = if w.l_ll != 0.0 {
-            self.likelihood.energy(x, self.image, slabs.cur)
-        } else {
-            0.0
-        };
         let mut jac = 0.0f64;
         let mut sm = 0.0f64;
         let mut neg = 0usize;
         for y in 0..ny {
-            if barrier {
-                let row = self.row(x, y);
-                neg += b.barrier.energy(slabs, row, w.exp_k, &mut jac);
+            if let Some(slabs) = slabs {
+                neg += b.barrier.energy(slabs, self.row(x, y), w.exp_k, &mut jac);
             }
             if let Some(fields) = smooth {
                 sm += b.smooth.squares(Around::new(fields, y, ny, nz));
             }
         }
-        [ll, jac, sm / 26.0, neg as f64]
+        [jac, sm / 26.0, neg as f64]
     }
 
-    /// Row `(x, y)`'s place and original volumes.
+    /// Row `(x, y)`'s place and what its volumes are measured against.
     fn row(&self, x: usize, y: usize) -> Row<'_> {
-        let [_, ny, nz] = self.dims;
-        let base = (x * ny + y) * nz;
-        Row {
-            y,
-            ny,
-            nz,
-            first: &self.a1o[base..base + nz],
-            second: &self.a2o[base..base + nz],
-        }
+        self.originals.row(x, y, [self.dims[1], self.dims[2]])
     }
 
     /// §4.4.1's negative nodes at positions `p`: chunks of x-slabs on threads, a row at once.
@@ -680,18 +701,19 @@ impl<'a> Reg<'a> {
 
     /// Whether the positions `p`, or `p + dt g` with `line` `(g, dt)`, have a negative node: the
     /// threads stop once one is found.
-    pub fn folds(&self, p: &[P3], line: Option<(&[P3], f64)>) -> bool {
+    pub fn folds(&self, p: &[P3], line: Option<(&[D3], f64)>) -> bool {
         self.negative(p, line, 1) > 0
     }
 
     /// The negative nodes at `p`, or at `p + dt g`; past `enough` of them, any number that is enough.
-    fn negative(&self, p: &[P3], line: Option<(&[P3], f64)>, enough: usize) -> usize {
+    fn negative(&self, p: &[P3], line: Option<(&[D3], f64)>, enough: usize) -> usize {
         let [nx, ny, nz] = self.dims;
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
         let fill = |x: usize, out: &mut Plane| {
             let r = x * plane..(x + 1) * plane;
-            out.fill(&p[r.clone()], line.map(|(g, dt)| (&g[r], dt)));
+            let line = line.map(|(g, dt)| (&g[r.clone()], dt));
+            out.fill(&self.start, x, nz, &p[r], line);
         };
         let found = AtomicUsize::new(0);
         (0..nx.div_ceil(chunk)).into_par_iter().for_each(|c| {
@@ -704,7 +726,10 @@ impl<'a> Reg<'a> {
                 }
                 ring.at(x, x == x0, nx, &fill);
                 let n: usize = (0..ny)
-                    .map(|y| b.barrier.negative(ring.positions(x, nx), self.row(x, y)))
+                    .map(|y| {
+                        let slabs = ring.around(&self.start, x, nx);
+                        b.barrier.negative(slabs, self.row(x, y))
+                    })
                     .sum();
                 found.fetch_add(n, Ordering::Relaxed);
             }
@@ -721,7 +746,7 @@ impl<'a> Reg<'a> {
 
     /// The descent's direction (§4.7 steps 1 to 7) at the current positions: the terms, each
     /// node's length limited, the whole smoothed with `averages`.
-    pub fn gradient(&mut self, w: &Weights, averages: i32) -> Vec<P3> {
+    pub fn gradient(&mut self, w: &Weights, averages: i32) -> Vec<D3> {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
         let k = w.exp_k;
@@ -797,7 +822,10 @@ impl<'a> Reg<'a> {
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
-        let fill = |x: usize, q: &mut Plane| q.fill(&this.pos[x * plane..(x + 1) * plane], None);
+        let fill = |x: usize, q: &mut Plane| {
+            let p = &this.pos[x * plane..(x + 1) * plane];
+            q.fill(&this.start, x, nz, p, None);
+        };
         let fill_fields = |x: usize, f: &mut Fields| {
             let r = x * plane..(x + 1) * plane;
             f.displacements(&this.pos[r.clone()], &this.orig[r]);
@@ -874,9 +902,15 @@ impl<'a> Reg<'a> {
             g.par_chunks_mut(plane * chunk)
                 .enumerate()
                 .for_each(|(c, part)| {
+                    let mut slab = this.p3_pool.take(Vec::new);
+                    slab.resize(plane, [0.0; 3]);
                     task(c * chunk, part.len() / plane, &mut |d, make| {
-                        make(&mut part[d * plane..(d + 1) * plane]);
+                        make(&mut slab);
+                        for (g, v) in part[d * plane..(d + 1) * plane].iter_mut().zip(&slab) {
+                            *g = v.map(|v| v as f32);
+                        }
                     });
+                    this.p3_pool.put(slab);
                 });
         }
         self.counters.term_secs[0] += t0.elapsed().as_secs_f64();
@@ -901,7 +935,7 @@ impl<'a> Reg<'a> {
                 .zip(c2.par_chunks(plane))
                 .for_each(|(((g, a), b), c)| {
                     for (((v, &a), &b), &c) in g.iter_mut().zip(a).zip(b).zip(c) {
-                        *v = [a as f64, b as f64, c as f64];
+                        *v = [a, b, c];
                     }
                 });
         }
@@ -936,52 +970,41 @@ impl<'a> Reg<'a> {
         b: &mut DirectionBufs,
     ) {
         let [nx, ny, nz] = self.dims;
-        let plane = ny * nz;
-        let slab = |v: &'_ Vec<f64>, x: usize| -> std::ops::Range<usize> {
-            debug_assert_eq!(v.len(), nx * plane);
-            x * plane..(x + 1) * plane
-        };
-        let at = ring.positions(x, nx);
+        let how = (&self.originals, [ny, nz], k);
+        let at = ring.around(&self.start, x, nx);
         if start {
-            let before = at.prev.map(|cur| {
-                let slabs = Slabs {
-                    prev: None,
-                    cur,
-                    next: Some(at.cur),
-                };
-                (slabs, &self.a1o[slab(&self.a1o, x - 1)])
-            });
-            b.start(before, (at, &self.a2o[slab(&self.a2o, x)]), [ny, nz], k);
-        }
-        let after = at.next.map(|cur| {
-            let slabs = Slabs {
-                prev: Some(at.cur),
+            let before = at.prev.map(|cur| Slabs {
+                prev: None,
                 cur,
-                next: None,
-            };
-            (slabs, &self.a2o[slab(&self.a2o, x + 1)])
+                next: Some(at.cur),
+                ..at
+            });
+            b.start(x, before, at, how);
+        }
+        let after = at.next.map(|cur| Slabs {
+            prev: Some(at.cur),
+            cur,
+            next: None,
+            ..at
         });
-        b.slab((at, &self.a1o[slab(&self.a1o, x)]), after, [ny, nz], k);
+        b.slab(x, at, after, how);
     }
 
     /// A gradient's buffer back for the next one.
-    pub fn recycle(&mut self, g: Vec<P3>) {
+    pub fn recycle(&mut self, g: Vec<D3>) {
         self.gpool = g;
     }
 
     /// Positions moved by `dt g + m` (`m` the momentum part), into `out`.
-    pub fn moved(&self, g: &[P3], dt: f64, m: Option<&[P3]>, out: &mut Vec<P3>) {
+    pub fn moved(&self, g: &[D3], dt: f64, m: Option<&[D3]>, out: &mut Vec<P3>) {
         out.resize(self.pos.len(), [0.0; 3]);
         out.par_iter_mut()
             .enumerate()
             .with_min_len(4096)
             .for_each(|(i, o)| {
-                let mut v = self.pos[i];
-                for a in 0..3 {
-                    v[a] += dt * g[i][a];
-                    if let Some(m) = m {
-                        v[a] += m[i][a];
-                    }
+                let mut v = along(self.pos[i], g[i], dt as f32);
+                if let Some(m) = m {
+                    v = along(v, m[i], 1.0);
                 }
                 *o = v;
             });

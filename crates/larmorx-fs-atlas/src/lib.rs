@@ -17,6 +17,7 @@
 // The grids are walked by their indices as the spec states them (x, y, z; ranks; bins).
 #![allow(clippy::needless_range_loop)]
 
+mod barrier;
 pub mod cli;
 pub mod descent;
 pub mod diag;

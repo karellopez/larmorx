@@ -14,7 +14,7 @@ use rayon::prelude::*;
 use crate::reg::dot;
 
 use crate::image::{Image, blur};
-use crate::reg::{Energy, P3, Reg, Weights};
+use crate::reg::{D3, Energy, P3, Reg, Weights, along};
 
 fn f(fmt: &str, v: f64) -> String {
     String::from_utf8_lossy(&sprintf_f64(fmt.as_bytes(), v)).into_owned()
@@ -81,7 +81,7 @@ impl Reg<'_> {
     /// smoothness from the line's sums).
     fn searched_step(
         &mut self,
-        g: &[P3],
+        g: &[D3],
         w: &Weights,
         centre: f64,
         averages: i32,
@@ -224,7 +224,7 @@ impl Reg<'_> {
     }
 
     /// The energy at `pos + dt g` (a candidate of the step search).
-    fn try_size(&mut self, g: &[P3], dt: f64, w: &Weights, smooth: Option<f64>) -> Energy {
+    fn try_size(&mut self, g: &[D3], dt: f64, w: &Weights, smooth: Option<f64>) -> Energy {
         let e = self.energy_line(g, dt, w, smooth);
         if trace_search() {
             let r = self.rms(&e);
@@ -246,7 +246,7 @@ impl Reg<'_> {
         p: &mut Process,
         w: &Weights,
         fold_dt: f64,
-        last: &mut [P3],
+        last: &mut [D3],
     ) -> bool {
         let wj = Weights {
             l_ll: 0.0,
@@ -297,10 +297,8 @@ impl Reg<'_> {
                 .enumerate()
                 .with_min_len(4096)
                 .for_each(|(i, (o, d))| {
-                    for a in 0..3 {
-                        d[a] = dt * gp[i][a];
-                        o[a] += d[a];
-                    }
+                    *d = gp[i].map(|v| dt as f32 * v);
+                    *o = along(*o, *d, 1.0);
                 });
             let new_neg = self.negative_count(&self.pos);
             let new_rms = rms_at(self);
@@ -371,10 +369,10 @@ impl Reg<'_> {
     fn take_step(
         &mut self,
         saved: &[P3],
-        g: &[P3],
+        g: &[D3],
         dt: f64,
-        last: Option<(&[P3], f64)>,
-        delta: &mut Vec<P3>,
+        last: Option<(&[D3], f64)>,
+        delta: &mut Vec<D3>,
     ) {
         delta.resize(saved.len(), [0.0; 3]);
         self.pos
@@ -383,13 +381,13 @@ impl Reg<'_> {
             .enumerate()
             .with_min_len(4096)
             .for_each(|(i, (o, d))| {
-                for a in 0..3 {
-                    d[a] = dt * g[i][a];
-                    if let Some((m, k)) = last {
-                        d[a] += k * m[i][a];
+                *d = g[i].map(|v| dt as f32 * v);
+                if let Some((m, k)) = last {
+                    for a in 0..3 {
+                        d[a] += k as f32 * m[i][a];
                     }
-                    o[a] = saved[i][a] + d[a];
                 }
+                *o = along(saved[i], *d, 1.0);
             });
     }
 
@@ -592,7 +590,7 @@ impl Reg<'_> {
                         .with_min_len(4096)
                         .for_each(|(o, d)| {
                             for a in 0..3 {
-                                o[a] -= d[a];
+                                o[a] -= f64::from(d[a]);
                             }
                         });
                 } else {
@@ -647,7 +645,8 @@ impl Reg<'_> {
                 let (mv, gp) = last
                     .par_iter()
                     .zip(g.par_iter())
-                    .map(|(d, q)| (dot(*d, *d).sqrt(), dt.abs() * dot(*q, *q).sqrt()))
+                    .map(|(d, q)| (d.map(f64::from), q.map(f64::from)))
+                    .map(|(d, q)| (dot(d, d).sqrt(), dt.abs() * dot(q, q).sqrt()))
                     .reduce(|| (0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
                 eprintln!(
                     "trace move {:.6e} grad {:.6e}",
@@ -1541,7 +1540,7 @@ mod fold_tests {
         for i in 0..216 {
             for a in 0..3 {
                 let d = reg.pos[i][a] - start[i][a];
-                assert!((d - last[i][a]).abs() <= 1e-12 * (1.0 + d.abs()));
+                assert!((d - f64::from(last[i][a])).abs() <= 1e-12 * (1.0 + d.abs()));
                 moved += usize::from(last[i][a] != 0.0);
             }
         }
@@ -1565,9 +1564,9 @@ mod fold_tests {
             .iter()
             .map(|v| format!("{v:02x}"))
             .collect();
-        // recorded on Linux x64 (relay 37, the parabola's fit in FreeSurfer's order): 40 negative
+        // recorded on Linux x64 (relay 39, the barrier in single precision): 40 negative
         // nodes removed in one round
-        let want = "508e51213ffa1cdba5b042d0c203ff5fa797f5dd41b323388fd637e85b4e22da";
+        let want = "c395207875c08ca740b3514f7809f6dbe239e657f4819b057f7c8d92a8f1dbd8";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

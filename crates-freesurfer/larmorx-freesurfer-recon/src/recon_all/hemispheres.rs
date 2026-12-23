@@ -506,7 +506,6 @@ impl Recon<'_, '_> {
                     self.log("LF", line);
                 }
                 if parallel {
-                    self.old_link(&name);
                     for (what, line) in ["rm", "ln"].iter().zip(&both) {
                         let file = format!("{what}_curvature_white_{hemi}.{end}.cmd");
                         write_file(self.sh, &file, &format!("{line}\n"))?;
@@ -531,6 +530,11 @@ impl Recon<'_, '_> {
             return Ok(());
         }
         if parallel {
+            self.sh.notice(
+                &FS_1833,
+                "recon-all: -parallel: the links of -curvHK are removed before they are made again; FreeSurfer does \
+                 both at once and may lose one, which is not reproduced",
+            );
             let line = format!("cd {}", self.sh.pwd());
             self.log("LF", &line);
             let line = format!("reconbatchjobs {} {}", self.v.text("LF"), files.join(" "));
@@ -548,15 +552,5 @@ impl Recon<'_, '_> {
             }
         }
         Ok(())
-    }
-
-    /// With `-parallel` the script removes an old link and makes the new one side by side.
-    fn old_link(&mut self, name: &str) {
-        if self.v.on("RunIt") && std::fs::symlink_metadata(self.sh.path(name)).is_ok() {
-            self.sh.notice(
-                &FS_1833,
-                format!("recon-all: {name} is removed, then made again (FreeSurfer does both at once: one may be lost)"),
-            );
-        }
     }
 }

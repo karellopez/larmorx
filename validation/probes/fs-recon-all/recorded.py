@@ -62,6 +62,9 @@ OWN = {"scripts/recon-all.env", "touch/nu.touch", "scripts/unknown-args.txt",
 RECORDS = ("scripts/recon-all", "scripts/IsRunning", "scripts/lastcall", "scripts/build-stamp",
            "scripts/csurfdir", "tmp/", "trash/")  # fmt: skip
 VOLUME_FLAGS = ["-autorecon1", "-autorecon2-volonly"]
+# the ported part of -all: up to the pial surfaces and their measures
+PLAYED = ["-autorecon1", "-autorecon2", "-nocurvstats", "-sphere", "-surfreg", "-jacobian_white",
+          "-avgcurv", "-cortparc", "-whitesurfs", "-pialsurfs"]  # fmt: skip
 
 
 def sha(p: Path) -> str:
@@ -120,11 +123,16 @@ def play(run: str, work: Path, prog: str, args: list[str]) -> int:
     with (work / "calls").open("a") as out:
         if [prog, *args] != step["argv"]:
             line = " ".join([prog, *args])
+            log = (work / "recon-all.log").read_text(errors="replace").splitlines()
+            if prog == "mris_euler_number" and line in (x.strip() for x in log):
+                # (recon-all looks at its output only; the recorded heads went on)
+                print("total defect index = 0")
+                print(f"unseen {prog}", file=out)
+                return 0
             if prog not in UNSEEN:
                 print(f"step {k + 1}: called {line!r}, recorded {step['argv']}", file=out)
                 return 1
             between = {n: d for n, d in step["between"].items() if n in UNSEEN[prog]}
-            log = (work / "recon-all.log").read_text().splitlines()
             if not between or line not in (x.strip() for x in log):
                 print(f"step {k + 1}: {line!r} is not in the recorded log", file=out)
                 return 1
@@ -172,8 +180,8 @@ def environment(run: str) -> dict[str, str]:
     return env
 
 
-def commands(text: str, end: str = "#@# Tessellate") -> list[str]:
-    """The list of commands up to the first surface step, the titles without their dates."""
+def commands(text: str, end: str = "#@# Curvature Stats") -> list[str]:
+    """The list of commands up to the first step after the surfaces, the titles without their dates."""
     lines = text.split(end)[0].splitlines()
     # (the session's language decides the date's form)
     day = r"\s+(\w{3} \d+ \w{3} \d{4} [\d:]{8} \S+|\w{3} \w{3} +\d+ [\d:]{8} \S+ \d{4})\s*$"
@@ -194,7 +202,7 @@ def steps(run: str, root: Path) -> dict:
     (work / "at").write_text("0")
     call = told(run, "command").split()[1:]
     k = call.index("-all")
-    call[k : k + 1] = VOLUME_FLAGS
+    call[k : k + 1] = PLAYED
     player = [sys.executable, "-P", str(Path(__file__).resolve()), "play", run, str(work)]
     r = subprocess.run(
         [*inside(run, work), str(EXAMPLE), "played", str(len(player)), *player, *call],

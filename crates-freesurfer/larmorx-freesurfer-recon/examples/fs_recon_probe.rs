@@ -19,7 +19,8 @@
 //!     fs_recon_probe variables-text <dump> <dir>      a dump of them, what is not compared left out
 //!     fs_recon_probe mask <file> <dir> <uname>          a text with what varies masked
 //!
-//! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`, `steps`, `volumes`, `runs`, `random-runs`.
+//! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`, `steps`, `volumes`, `runs`, `random-runs`,
+//! `surfaces`, `surface-runs`, `random-surfaces`.
 
 #[path = "../tests/fs_recon/cases.rs"]
 mod cases;
@@ -53,7 +54,11 @@ fn set(name: &str) -> Vec<cases::Case> {
         "surfaces" => cases::surface_cases(),
         "surface-runs" => cases::surface_run_cases(),
         "random-runs" => cases::random_run_cases(82),
-        // other random runs: random-runs:<seed>
+        "random-surfaces" => cases::random_surface_cases(83),
+        // other random runs: random-runs:<seed>, random-surfaces:<seed>
+        _ if name.starts_with("random-surfaces:") => {
+            cases::random_surface_cases(name[16..].parse().expect("a seed"))
+        }
         _ if name.starts_with("random-runs:") => {
             cases::random_run_cases(name[12..].parse().expect("a seed"))
         }

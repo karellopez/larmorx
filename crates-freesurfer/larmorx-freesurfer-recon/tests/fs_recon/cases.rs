@@ -1313,11 +1313,11 @@ pub fn surface_run_cases() -> Vec<Case> {
     let mut v = Vec::new();
     let r = |a: &str, fail: &str| c("recon-all", a).file("fail.txt", fail);
     let second = "-autorecon2-perhemi -nocurvstats";
-    let third = "-sphere -surfreg -jacobian_white -jacobian_dist0 -avgcurv -cortparc -finalsurfs";
+    let third = "-sphere -surfreg -jacobian_white -jacobian_dist0 -avgcurv -cortparc -whitesurfs -pialsurfs";
     for s in ["made", "surfs", "moved"] {
         for a in [
             format!("{second} {third}"),
-            format!("{second} {third} -parallel"),
+            format!("{second} {third} -parallel -nocurvHK"),
             format!("{second} {third} -force-update -openmp 2"),
             format!("{second} {third} -hemi rh"),
             format!("{second} {third} -gii"),
@@ -1330,6 +1330,8 @@ pub fn surface_run_cases() -> Vec<Case> {
             v.push(r(&format!("-s {s} {a} -no-v8"), ""));
         }
         v.push(r(&format!("-s {s} {second} {third}"), ""));
+        // (FreeSurfer's result of this one varies: FS-1833)
+        v.push(r(&format!("-s {s} -curvHK -parallel -no-v8"), ""));
     }
     v.push(r(
         "-s surfs -surfreg -expert in/expert4 -xopts-overwrite -no-v8",
@@ -1408,7 +1410,7 @@ pub fn surface_run_cases() -> Vec<Case> {
         }
         v.push(
             r(
-                &format!("-s made {second} {third} -parallel -no-v8"),
+                &format!("-s made {second} {third} -parallel -nocurvHK -no-v8"),
                 &format!("{prog} /rh 1"),
             )
             .file("euler.txt", "3 2"),
@@ -1461,6 +1463,115 @@ pub fn random_run_cases(seed: u64) -> Vec<Case> {
         })
         .collect()
 }
+
+/// Random runs of the steps on the surfaces with stand-ins.
+pub fn random_surface_cases(seed: u64) -> Vec<Case> {
+    let mut state = seed;
+    let mut next = |n: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((state >> 33) as usize) % n
+    };
+    let subjects = ["made", "late", "surfs", "moved", "surfs"];
+    (0..300)
+        .map(|k| {
+            let mut a = format!("-s {}", subjects[next(subjects.len())]);
+            for _ in 0..1 + next(7) {
+                a.push(' ');
+                a.push_str(SURFACE_FLAGS[next(SURFACE_FLAGS.len())]);
+            }
+            a.push_str(" -nocurvstats");
+            let parallel = next(4) == 0;
+            if parallel {
+                a.push_str(" -parallel -nocurvHK");
+            }
+            if next(4) > 0 {
+                a.push_str(" -no-v8");
+            }
+            if k % 5 == 4 {
+                a.push_str(" -dontrun");
+            }
+            let fail = if next(3) == 0 {
+                let p = stand_in::PROGRAMS[next(stand_in::PROGRAMS.len())];
+                if parallel {
+                    format!("{p} /{} 1", ["lh", "rh"][next(2)])
+                } else {
+                    format!("{p} {} {}", 1 + next(3), 1 + next(3))
+                }
+            } else {
+                String::new()
+            };
+            let mut case = c("recon-all", &a).file("fail.txt", &fail);
+            let s = a.split(' ').nth(1).expect("a subject").to_owned();
+            if next(4) == 0 {
+                case = case.file("euler.txt", ["2 0", "0 4", "6 8"][next(3)]);
+            }
+            for f in ["lh.white", "rh.pial"] {
+                if next(6) == 0 {
+                    case = case.file(&format!("subjects/{s}/surf/repos.{f}.json"), "{}");
+                }
+            }
+            case
+        })
+        .collect()
+}
+
+const SURFACE_FLAGS: &[&str] = &[
+    "-autorecon2-perhemi",
+    "-autorecon2-cp",
+    "-autorecon2-wm",
+    "-finalsurfs",
+    "-force-update",
+    "-notime",
+    "-lh",
+    "-rh",
+    "-hemi lh",
+    "-gii",
+    "-noaseg",
+    "-no-use-aseg",
+    "-randomness",
+    "-openmp 3",
+    "-expert in/expert4 -xopts-overwrite",
+    "-tessellate",
+    "-decimate",
+    "-smooth1",
+    "-inflate1",
+    "-qsphere",
+    "-fix",
+    "-no-fix-with-ga",
+    "-fix-diag-only",
+    "-use-new-fixer",
+    "-no-remesh",
+    "-no-defects-cortex",
+    "-autodetgwstats",
+    "-seg-ghi 115",
+    "-white-preaparc",
+    "-stopmask-scm",
+    "-fix-acj",
+    "-cortex-label",
+    "-smooth2",
+    "-inflate2",
+    "-curvHK",
+    "-sphere",
+    "-noneg",
+    "-surfreg",
+    "-jacobian_white",
+    "-jacobian_dist0",
+    "-avgcurv",
+    "-cortparc",
+    "-high-myelin 0.3",
+    "-whitesurfs",
+    "-pialsurfs",
+    "-first-peak-d1",
+    "-rip-wmsa",
+    "-rip-lesion",
+    "-mps_n_averages 4",
+    "-T2 v/two.mgz -T2pial",
+    "-FLAIR v/two.mgz -FLAIRpial",
+    "-cubic",
+    "-bbr-init-fsl",
+];
 
 /// The flags of the random runs.
 const STEP_FLAGS: &[&str] = &[

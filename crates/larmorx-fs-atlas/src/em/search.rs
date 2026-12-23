@@ -30,7 +30,7 @@ pub struct Search<'a, V> {
 }
 
 /// The grids of one scan of the nine-parameter search, each from its smallest to its largest value.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ranges {
     pub scale: (f64, f64),
     pub angle: (f64, f64),

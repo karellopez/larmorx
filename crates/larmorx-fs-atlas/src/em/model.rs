@@ -3,6 +3,8 @@
 //! repair, each prior point's most likely label, the points near other labels, the labels' modes and
 //! the centre of the atlas's mean image.
 
+use rayon::prelude::*;
+
 use super::cli::f;
 use crate::gca::Atlas;
 
@@ -195,8 +197,9 @@ pub fn centre(atlas: &Atlas, extent: [usize; 3]) -> [f64; 3] {
         out
     });
     let [nx, ny, nz] = atlas.prior_dims;
-    let (mut total, mut at) = (0.0f64, [0.0f64; 3]);
-    for x in 0..nx {
+    // (sums of whole numbers: exact, so in any order)
+    let slab = |x: usize| -> [f64; 4] {
+        let mut sum = [0.0f64; 4];
         for y in 0..ny {
             let node = [atlas.node_of_prior(x, 0), atlas.node_of_prior(y, 1)];
             for z in 0..nz {
@@ -209,17 +212,20 @@ pub fn centre(atlas: &Atlas, extent: [usize; 3]) -> [f64; 3] {
                     }
                 }
                 let v = f64::from(v.round().clamp(0.0, 255.0));
-                if v == 0.0 {
-                    continue;
-                }
                 let (a, b, c) = (axes[0][x], axes[1][y], axes[2][z]);
-                total += v * a.0 * b.0 * c.0;
-                at[0] += v * a.1 * b.0 * c.0;
-                at[1] += v * a.0 * b.1 * c.0;
-                at[2] += v * a.0 * b.0 * c.1;
+                sum[0] += v * a.1 * b.0 * c.0;
+                sum[1] += v * a.0 * b.1 * c.0;
+                sum[2] += v * a.0 * b.0 * c.1;
+                sum[3] += v * a.0 * b.0 * c.0;
             }
         }
-    }
+        sum
+    };
+    let [x, y, z, total] = (0..nx).into_par_iter().map(slab).reduce(
+        || [0.0; 4],
+        |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]],
+    );
+    let at = [x, y, z];
     if total > 0.0 {
         at.map(|v| v / total)
     } else {

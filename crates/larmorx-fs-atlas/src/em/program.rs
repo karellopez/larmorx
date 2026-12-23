@@ -49,14 +49,14 @@ fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
 }
 
 /// A diagnostic (`LARMORX_EMREG_TIMES`): the time since the last mark, on standard error.
-struct Marks(Option<Instant>);
+pub(super) struct Marks(Option<Instant>);
 
 impl Marks {
-    fn new() -> Marks {
+    pub(super) fn new() -> Marks {
         Marks(crate::diag::switch("LARMORX_EMREG_TIMES").map(|_| Instant::now()))
     }
 
-    fn mark(&mut self, what: &str) {
+    pub(super) fn mark(&mut self, what: &str) {
         if let Some(since) = &mut self.0 {
             eprintln!("TIME {:8.1} ms {what}", since.elapsed().as_secs_f64() * 1e3);
             *since = Instant::now();
@@ -295,7 +295,16 @@ fn register(
     line(p, "freeing gibbs priors...done.");
     // the output's centre, from the input before its intensities change (§3.5)
     marks.mark("the input and the mask");
-    let mut lta = p.lta_alloc(1, Some(&input))?;
+    let mut lta = match intensity::middle(&input, 70) {
+        Some(c) => {
+            let mut lta = p.lta_alloc(1, None)?;
+            for x in lta.xforms.iter_mut().chain(&mut lta.inv_xforms) {
+                [x.x0, x.y0, x.z0] = c;
+            }
+            lta
+        }
+        None => p.lta_alloc(1, Some(&input))?,
+    };
     marks.mark("the output's centre");
     // the starting transform (§3.4)
     let mut l: Rows = match s.start {
@@ -687,6 +696,8 @@ fn search<V: Voxel>(
     let scale_steps = s.scale_steps.unwrap_or(if spacing >= 16 { 5 } else { 3 });
     let (mut k, mut reach) = (1.0f64, s.max_scale);
     let (mut divisions, mut good, mut done) = (0, false, false);
+    // the scans that found nothing better: the same scan around the same transform needs no second look
+    let mut without: Vec<(Rows, Ranges)> = Vec::new();
     for iteration in 0.. {
         let since = Instant::now();
         let old = now;
@@ -713,8 +724,11 @@ fn search<V: Voxel>(
             shift_steps: 3,
         };
         for _ in 0..2 {
-            if let Some((better, v)) = search.scan(l, &r, now) {
-                (*l, now) = (better, v);
+            if !without.contains(&(*l, r)) {
+                match search.scan(l, &r, now) {
+                    Some((better, v)) => (*l, now) = (better, v),
+                    None => without.push((*l, r)),
+                }
             }
             r = r.halved();
         }

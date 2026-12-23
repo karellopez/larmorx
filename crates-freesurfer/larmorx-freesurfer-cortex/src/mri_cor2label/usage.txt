@@ -1,0 +1,18 @@
+
+mri_cor2label 
+   --i  input     : vol or surface overlay
+   --id labelid   : value to match in the input
+   --thresh thresh   : threshold the input to make label (ie, input>thresh) instead of --id
+   --l  labelfile : name of output file
+   --m  binmask binval : save output as a binary volume with binval (surfs only)
+   --v  volfile   : write label volume in file
+   --surf subject hemi <surf> : interpret input as surface overlay
+   --surf-path surface : specify surface path rather than subject/hemi
+   --opt target delta valmap
+   --remove-holes-islands  : remove holes in label and islands (with --surf only)
+   --dilate ndilations : dilate label (with --surf only)
+   --erode  nerosions  : erode label (with --surf only)
+   --ring   nring  : ring around the label (with --surf only)
+     Note: dilation is done first, then erode
+   --help         :print out help information
+

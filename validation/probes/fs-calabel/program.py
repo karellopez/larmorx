@@ -157,8 +157,192 @@ CASES["s-debug-voxel"] = (
     ["-debug_voxel", "9", "12", "14", "renorm_s.mgh", R[1], "renorm_s.gca", R[3]],
     {},
 )
+# the options that insert, expand, check or write something more (relay 80), on the renorm set with
+# neighbour statistics (H: an atlas with white matter hypointensities, labels 78 and 79)
+RS = ["renorm_s.mgh", "renorm.lta", "renorm_s.gca", "out.mgz"]
+H = ["renorm_s.mgh", "renorm.lta", "renorm_h.gca", "out.mgz"]
+MS = ["mapren_s.mgh", "prev.mgz", "mapren_s.gca", "out.mgz"]
+SURF = ["-surf", ".", "white"]
+CASES |= {
+    "wm": ("renorm", ["-wm", "seg.mgz", *RS], {}),
+    "wm-int": ("renorm", ["-wm", "segi.mgz", *RS], {}),
+    "fwm": ("renorm", ["-fwm", "seg.mgz", *RS], {}),
+    "fwm-float": ("renorm", ["-fwm", "segf.mgz", "-w", "1", "snap", *RS], {}),
+    "wm-missing": ("renorm", ["-wm", "no.mgz", *RS], {}),
+    "insert": ("renorm", ["-insert-from-seg", "seg2.mgz", "17", "3", "53", *RS], {}),
+    "insert-no-index": ("renorm", ["-insert-from-seg", "seg2.mgz", "-prior", "1", *RS], {}),
+    "insert-missing": ("renorm", ["-insert-from-seg", "no.mgz", "17", *RS], {}),
+    "sa-insert": ("renorm", ["-sa-insert-from-seg", "seg2.mgz", "17", "4", "seg.mgz", "out.mgz"], {}),
+    "sa-insert-few": ("renorm", ["-sa-insert-from-seg", "seg2.mgz", "17", "4", "seg.mgz"], {}),
+    "sa-insert-bad": ("renorm", ["-sa-insert-from-seg", "seg2.mgz", "17", "seg.mgz", "nowhere/out.mgz"], {}),
+    "cblum": ("renorm", ["-cblum-from-seg", "aq.mgz", *RS], {}),
+    "cblum-insert": ("renorm", ["-cblum-from-seg", "aq.mgz", "-insert-from-seg", "seg2.mgz", "17", *RS], {}),
+    "sa-cblum": ("renorm", ["-sa-cblum-from-seg", "aq.mgz", "seg.mgz", "out.mgz"], {}),
+    "sa-cblum-few": ("renorm", ["-sa-cblum-from-seg", "aq.mgz"], {}),
+    "sa-cblum-no-output": ("renorm", ["-sa-cblum-from-seg", "aq.mgz", "seg.mgz"], {}),
+    "putctx": ("renorm", ["-insert-wm-bet-putctx", "1", *RS], {}),
+    "putctx-3": ("renorm", ["-insert-wm-bet-putctx", "3", *RS], {}),
+    "putctx-0": ("renorm", ["-insert-wm-bet-putctx", "0", *RS], {}),
+    "sa-putctx": ("renorm", ["-sa-insert-wm-bet-putctx", "seg.mgz", "2", "out.mgz", "points.json"], {}),
+    "sa-putctx-node": ("renorm", ["-debug_node", "16", "12", "8", "-sa-insert-wm-bet-putctx", "seg.mgz", "1",
+                                  "out.mgz"], {}),
+    "sa-putctx-ctab": ("renorm", ["-sa-insert-wm-bet-putctx", "aqct.mgz", "2", "out.mgz"], {}),
+    "sa-putctx-few": ("renorm", ["-sa-insert-wm-bet-putctx", "seg.mgz", "2"], {}),
+    "fcd": ("renorm", ["-fcd", *RS], {}),
+    "fcd-hypo": ("renorm", ["-fcd", *H], {}),
+    "write-probs": ("renorm", ["-write_probs", "probs", *RS], {}),
+    "write-probs-no-statistics": ("renorm", ["-write_probs", "probs", *R], {}),
+    "write-likelihood": ("renorm", ["-write_likelihood", "lik.mgz", *RS], {}),
+    "write-likelihood-mask": ("renorm", ["-write_likelihood", "lik.mgz", "-m", "seg.mgz", *RS], {}),
+    "wmsa-probs": ("renorm", ["-wmsa_probs", "wmsa", *H], {}),
+    "wmsa-probs-bad": ("renorm", ["-wmsa_probs", "nowhere/wmsa", *H], {}),
+    "expand-cortex": ("renorm", ["-e", "1", *RS], {}),
+    "expand": ("renorm", ["-expand", *RS], {}),
+    "expand-both": ("renorm", ["-expand", "-e", "2", "-nogibbs", *RS], {}),
+    "bigventricles": ("renorm", ["-bigventricles", *RS], {}),
+    "bigventricles-off": ("renorm", ["-bigventricles", "-nobigventricles", *RS], {}),
+    "bigventricles-morph": ("mapren", ["-bigventricles", *RECON, *MS], {}),
+    "bigventricles-align": ("mapren", ["-bigventricles", "-align", "mapren_s.mgh", *MM[1:2], "mapren_s.gca", MM[3]],
+                            {}),
+    "wmsa": ("renorm", ["-wmsa", *H], {}),
+    "wmsa-none": ("renorm", ["-wmsa", *RS], {}),
+    "wmsa-surf": ("renorm", ["-wmsa", *SURF, *H], {}),
+    "wmsa-surf-missing": ("renorm", ["-wmsa", "-surf", "nowhere", "white", *H], {}),
+    "vent-fix": ("renorm", ["-vent-fix", "-1", "7000", "1", *RS], {}),
+    "sa-vent-fix": ("renorm", ["-sa-vent-fix", "-1", "7000", "1", "holes.mgz", "ones.mgz", "out.mgz"], {}),
+    "sa-vent-fix-3": ("renorm", ["-sa-vent-fix", "3", "0", "3", "holes.mgz", "ones.mgz", "out.mgz"], {}),
+    "sa-vent-fix-nmax": ("renorm", ["-sa-vent-fix", "-1", "20", "2", "holes.mgz", "ones.mgz", "out.mgz"], {}),
+    "sa-vent-fix-voxel": ("renorm", ["-sa-vent-fix", "-1", "100", "1", "debug.mgz", "debug1.mgz", "out.mgz"], {}),
+    "aqueduct": ("renorm", ["-sa-aqueduct", "aq.mgz", "renorm.mgh", "out.mgz"], {}),
+    "aqueduct-ras": ("renorm", ["-sa-aqueduct", "aqras.mgz", "aqt1.mgz", "out.mgz"], {}),
+    "aqueduct-no-v3": ("renorm", ["-sa-aqueduct", "seg.mgz", "renorm.mgh", "out.mgz"], {}),
+    "aqueduct-size": ("renorm", ["-sa-aqueduct", "debug.mgz", "renorm.mgh", "out.mgz"], {}),
+    "tl": ("renorm", ["-tl", "tl.gca", *RS], {}),
+    "tl-no-class": ("renorm", ["-tl", "renorm_s.gca", *RS], {}),
+    "tl-means": ("renorm", ["-tl", "tl.gca", "-renormalize_iter", "9", "0", "-w", "1", "snap", *RS], {}),
+    "tl-debug": ("renorm", ["-tl", "tl.gca", "-debug_voxel", "9", "16", "14", *RS], {}),
+    "tl-missing": ("renorm", ["-tl", "no.gca", *RS], {}),
+    "filter": ("renorm", ["-f", *RS], {}),
+    "filter-float": ("renorm", ["-f", "segf.mgz", *RS[1:]], {}),
+    "normpd-one": ("renorm", ["-normpd", *RS], {}),
+    "normpd": ("renorm2", ["-normpd", "renorm2a.mgh", "renorm2b.mgh", "renorm2.lta", "renorm2.gca", "out.mgz"], {}),
+    "two-contrasts": ("renorm2", ["-prior", "0.5", "renorm2a.mgh", "renorm2b.mgh", "renorm2.lta", "renorm2.gca",
+                                  "out.mgz"], {}),
+    "gradients": ("grad", ["-nogibbs", "renorm2a.mgh", "renorm2.lta", "gradx.gca", "out.mgz"], {}),
+    "gradients-xy": ("grad", ["-nogibbs", "renorm2a.mgh", "renorm2.lta", "gradxy.gca", "out.mgz"], {}),
+    "histogram-of-atlas": ("renorm", ["renorm_s.gca"], {"BUILD_GCA_HISTO": "1"}),
+    "histogram-no-statistics": ("renorm", ["renorm.gca"], {"BUILD_GCA_HISTO": "1"}),
+    "histogram-missing": ("renorm", ["no.gca"], {"BUILD_GCA_HISTO": "1"}),
+    "partial-volume": ("renorm", RS, {"USE_PARTIAL_VOLUME_STUFF": "1"}),
+    "debug-voxel-face": ("renorm", ["-debug_voxel", "0", "9", "9", "-relabel_unlikely", "5", ".6", *RS], {}),
+    "debug-voxel-previous": ("renorm", ["-debug_voxel", "9", "12", "14", "-r", "seg.mgz", *RS], {}),
+    "debug-voxel-label": ("renorm", ["-debug_voxel", "9", "12", "14", "-debug_label", "17", *RS], {}),
+    "debug-voxel-no-statistics": ("renorm", ["-debug_voxel", "9", "12", "14", *R], {}),
+    "debug-voxel-options": ("renorm", ["-debug_voxel", "16", "12", "8", "-expand", "-e", "1", "-fcd", "-wmsa", *SURF,
+                                       *H], {}),
+    "debug-voxel-recon": ("mapren", ["-debug_voxel", "14", "14", "14", *RECON, *MS], {}),
+}  # fmt: skip
+# the options pinned for every platform (tests/mri_ca_label_official.rs), on volumes the crate's tests make
+# themselves
+CASES |= {
+    "pin-images": ("renorm", ["-write_probs", "probs", "-write_likelihood", "lik.mgz", "-wmsa_probs", "wmsa", "-expand",
+                              "-bigventricles", *H], {}),
+    "pin-late": ("renorm", ["-e", "1", "-fcd", "-insert-wm-bet-putctx", "2", "-wmsa", "-vent-fix", "2", "50", "1", *H],
+                 {}),
+    "pin-insert": ("renorm", ["-fwm", "holes.mgh", "-cblum-from-seg", "holes.mgh", "-insert-from-seg", "stem.mgh", "2",
+                              "16", *RS], {}),
+    "pin-voxel": ("renorm", ["-debug_voxel", "9", "12", "14", "-relabel_unlikely", "3", ".6", *RS], {}),
+    "pin-aqueduct": ("renorm", ["-sa-aqueduct", "stem.mgh", "stem_t1.mgh", "out.mgz"], {}),
+    "pin-vent-fix": ("renorm", ["-sa-vent-fix", "-1", "7000", "1", "holes.mgh", "ones.mgh", "out.mgz"], {}),
+}  # fmt: skip
 #: Cases whose folder holds more than the set's files (made by :func:`inputs`).
 SUBFOLDER = {"align-subfolder": "sub"}
+
+
+def label_volumes(own: Path, seg: Path, image: Path) -> dict[str, Path]:
+    """Label volumes for the options that read one, from plain arithmetic: the segmentation as
+    integers, as floats and moved by two voxels; a brain stem with the ventricles around the aqueduct
+    (as the image, turned to left-right, posterior-anterior, inferior-superior, and with a colour
+    table); ventricles with holes; a volume that holds the voxel ventfix's source reports; two
+    spheres as surfaces."""
+    import nibabel as nib
+    import numpy as np
+
+    out = {k: own / f"{k}.mgz" for k in (
+        "segi", "segf", "seg2", "aq", "aqras", "aqt1", "aqct", "holes", "ones", "debug", "debug1")}  # fmt: skip
+    files = {p.name: p for p in out.values()} | {n: own / n for n in ("lh.white", "rh.white")}
+    if all(p.is_file() for p in files.values()):
+        return files
+    im = nib.load(seg)
+    a = np.asarray(im.dataobj).astype(np.int32)
+
+    def save(name: str, v: np.ndarray, affine: np.ndarray, ty: type) -> None:
+        nib.save(nib.MGHImage(v.astype(ty), affine), out[name])
+
+    save("segi", a, im.affine, np.int32)
+    save("segf", a, im.affine, np.float32)
+    save("seg2", np.roll(a, (2, -1, 1), (0, 1, 2)), im.affine, np.uint8)
+    # right, anterior, superior: the stem a column, the 4th ventricle open behind it below, a canal
+    # inside it above, the 3rd ventricle over a gap; cerebellum (7, 8, 46, 47) and CSF at the back
+    x, y, z = np.meshgrid(np.arange(32), np.arange(32), np.arange(32), indexing="ij")
+    v = np.zeros((32, 32, 32), np.int32)
+    stem = (abs(x - 16) < 7) & (y > 7) & (y < 20) & (z > 2) & (z < 24)
+    v[stem] = 16
+    v[(abs(x - 16) < 4) & (y > 4) & (y < 10) & (z > 3) & (z < 12)] = 15
+    v[(abs(x - 16) < 2) & (y > 11) & (y < 14) & (z >= 12) & (z < 17)] = 15
+    v[(abs(x - 17) < 2) & (y > 14) & (y < 20) & (z >= 22) & (z < 28)] = 14
+    v[(y < 5) & (x < 16) & (z < 12) & (v == 0)] = 8
+    v[(y < 3) & (x < 14) & (z < 9)] = 7
+    v[(y < 5) & (x >= 16) & (z < 12) & (v == 0)] = 47
+    v[(y < 3) & (x >= 18) & (z < 9)] = 46
+    v[(y < 7) & (z >= 12) & (z < 15)] = 24
+    ras = np.array([[1.0, 0, 0, -16], [0, 1, 0, -16], [0, 0, 1, -16], [0, 0, 0, 1]])
+    save("aqras", v, ras, np.int32)
+    t1 = 40 + (x * 7 + y * 5 + z * 3) % 60
+    t1[(v == 15) | (v == 14)] = 20 + (x[(v == 15) | (v == 14)] % 5)
+    t1[(abs(x - 17) < 2) & (z >= 17) & (z < 22)] = 1
+    save("aqt1", t1, ras, np.uint8)
+    # the same in the image's directions: x to the left, y down, z to the front
+    turned = v[::-1, :, ::-1].transpose(0, 2, 1)
+    save("aq", turned, nib.load(image).affine, np.uint8)
+    putamen = np.where(turned == 16, 12, np.where(turned == 15, 3, turned))
+    save("aqct", putamen, im.affine, np.int32)
+    h = np.zeros((32, 32, 32), np.int32)
+    h[4:28, 4:28, 4:28] = 2
+    h[8:12, 8:20, 8:20] = 4
+    h[20:24, 8:20, 8:20] = 43
+    h[12:15, 10:16, 10:16] = 0
+    h[10:12, 18:22, 10:12] = 0
+    h[24:26, 9:11, 9:11] = 0
+    h[8, 8, 7] = 0
+    save("holes", h, im.affine, np.uint8)
+    save("ones", np.ones_like(h), im.affine, np.uint8)
+    big = np.full((144, 158, 78), 2, np.uint8)
+    big[136:139, 150:156, 70:76] = 4
+    big[139:142, 151:155, 71:75] = 0
+    big[0] = 0
+    save("debug", big, im.affine, np.uint8)
+    save("debug1", np.ones_like(big), im.affine, np.uint8)
+    # an octahedron cut finer twice, on a sphere
+    p = [(1.0, 0, 0), (-1.0, 0, 0), (0, 1.0, 0), (0, -1.0, 0), (0, 0, 1.0), (0, 0, -1.0)]
+    f = [(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)]
+    for _ in range(3):
+        mid: dict[tuple[int, int], int] = {}
+
+        def half(i: int, j: int, mid: dict = mid) -> int:
+            k = (min(i, j), max(i, j))
+            if k not in mid:
+                m = np.add(p[i], p[j])
+                mid[k] = len(p)
+                p.append(tuple(m / np.sqrt((m * m).sum())))
+            return mid[k]
+
+        f = [t for a, b, c in f for ab, bc, ca in [(half(a, b), half(b, c), half(c, a))]
+             for t in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))]  # fmt: skip
+    for name, centre in (("lh.white", -5.0), ("rh.white", 5.0)):
+        c = np.array(p) * 9.0 + (centre, 0.0, 0.0)
+        nib.freesurfer.write_geometry(own / name, c, np.array(f), create_stamp="made by program.py")
+    return files
 
 
 def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
@@ -176,6 +360,12 @@ def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
             for k in ("mapren.mgh", "mapren.gca", "mapren_mid.lta", "prev.mgz")
         },
     }
+    two = root / "renorm2"
+    sets["renorm2"] = {
+        k: two / k for k in ("renorm2a.mgh", "renorm2b.mgh", "renorm2.gca", "renorm2.lta")
+    }
+    grad = root / "grad"
+    sets["grad"] = {k: grad / k for k in ("renorm2a.mgh", "renorm2.lta", "gradx.gca", "gradxy.gca")}
     for which in ("renorm", "mapren"):
         sets[which]["labels.txt"] = root / "small" / "labels.txt"
     for s in sets.values():
@@ -184,7 +374,7 @@ def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
                 raise SystemExit(f"no {p}: run fs-careg/program.py --cases small first")
     own = ws / "oracles" / "inputs" / "fs-calabel-program"
     own.mkdir(parents=True, exist_ok=True)
-    for which in sets:
+    for which in ("small", "renorm", "mapren"):
         for op, ext in (("statistics", "gca"), ("noise", "mgh")):
             name = f"{which}_s.{ext}"
             if not (own / name).is_file():
@@ -206,6 +396,21 @@ def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
         nib.save(nib.MGHImage(a, im.affine), seg)
         shutil.rmtree(d)
     sets["renorm"]["seg.mgz"] = seg
+    hypo = own / "renorm_h.gca"
+    if not hypo.is_file():
+        # the thalamus becomes the left caudate, the pallidum and the right putamen hypointensities
+        subprocess.run([str(EXAMPLE), "rename", str(own / "renorm_s.gca"), str(hypo), "10:11,13:78,51:79"],
+                       check=True)  # fmt: skip
+    sets["renorm"]["renorm_h.gca"] = hypo
+    lobe = own / "tl.gca"
+    if not lobe.is_file():
+        subprocess.run([str(EXAMPLE), "temporal", str(own / "renorm_s.gca"), str(lobe)], check=True)
+    sets["renorm"]["tl.gca"] = lobe
+    names = ("holes.mgh", "ones.mgh", "stem.mgh", "stem_t1.mgh")
+    if not all((own / n).is_file() for n in names):
+        subprocess.run([str(EXAMPLE), "volumes", str(own)], check=True)
+    sets["renorm"] |= {n: own / n for n in names}
+    sets["renorm"] |= label_volumes(own, seg, sets["renorm"]["renorm.mgh"])
     return sets
 
 
@@ -303,7 +508,10 @@ def difference(a: dict, b: dict, da: Path, db: Path) -> str | None:
 
 
 #: The cases ``tests/mri_ca_label_official.rs`` (the atlas crate's) pins.
-PINNED = ("default", "s-default", "s-write-recon", "s-write-read")
+PINNED = (
+    "default", "s-default", "s-write-recon", "s-write-read", "pin-images", "pin-late", "pin-insert", "pin-voxel",
+    "pin-aqueduct", "pin-vent-fix", "bigventricles-align",
+)  # fmt: skip
 
 
 def pins(ws: Path, sets: dict[str, dict[str, Path]]) -> None:
@@ -317,7 +525,10 @@ def pins(ws: Path, sets: dict[str, dict[str, Path]]) -> None:
         d = prepare(root, name, sets[which])
         r = run_official(ws, d, args, extra)
         text = r["stdout"]
-        text = text[text.index("== Number of threads") : text.index("mri_ca_label utimesec")]
+        a = text.find("== Number of threads")
+        # a stand-alone option ends before the thread count: from the line after the command line's
+        b = text.find("mri_ca_label utimesec")
+        text = text[a:b] if a >= 0 else text[text.index("mri_ca_label -sa-") :].split("\n", 1)[1]
         print(name, r["status"])
         print("  stdout", hashlib.sha256(text.encode()).hexdigest())
         print("  stderr", hashlib.sha256(r["stderr"].encode()).hexdigest())
@@ -359,6 +570,7 @@ def main(argv: list[str] | None = None) -> int:
         do = prepare(root, f"{name}/official", sets[which], sub)
         off = run_official(ws, do, args, extra)
         row = {"case": name, "status": off["status"]}
+        counts["official_ok"] += off["status"] == 0
         for mode in a.modes.split(","):
             dp = prepare(root, f"{name}/{mode}", sets[which], sub)
             r = run_port(a.port, dp, args, extra, mode, a.threads)

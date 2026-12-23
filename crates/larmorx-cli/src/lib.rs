@@ -1027,7 +1027,10 @@ mod tests {
         let (code, out, _) = run_capture(&["lx", "--help"]);
         assert_eq!(code, 0);
         let tools = out.lines().find(|l| l.starts_with("  freesurfer "));
-        assert!(tools.is_some_and(|l| l.contains("talairach_avi")), "{out}");
+        assert!(
+            tools.is_some_and(|l| l.contains("mri_ca_register") && l.contains("talairach_avi")),
+            "{out}"
+        );
         assert!(replica::lookup("freesurfer", "talairach_avi").is_none());
         let (code, out, err) = run_capture(&["lx", "freesurfer", "talairach_avi", "--version"]);
         assert_eq!((code, err.as_str()), (0, ""));

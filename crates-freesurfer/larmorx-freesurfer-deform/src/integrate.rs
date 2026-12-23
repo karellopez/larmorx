@@ -26,8 +26,7 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::views::{ORIGINAL_VERTICES, TMP_VERTICES};
 use larmorx_freesurfer_surf::{
-    facenorm, metric, mp, nbhd, positions, props, props6, props7, sampdist, topology, toprest,
-    valmarks,
+    facenorm, metric, mp, nbhd, positions, props, props6, sampdist, topology, toprest, valmarks,
 };
 
 use crate::inflate::{bounded, open_log, write_snapshot};
@@ -187,7 +186,8 @@ pub fn compute_error(
 /// spring weight set: `<t %3.3d>: dt: <%2.4f>, sse: <%2.1f>  neg: <n> (%<%2.3f>:%<%2.2f>), avgs:
 /// <n>, <%2.2f>%` (the SSE only when both distances are allocated, else 0; the change from
 /// `old_sse` in percent when it is positive). Otherwise (a spherical patch prints nothing):
-/// (with a correlation weight [`crate::corr::status_line`]'s line)
+/// (with a correlation weight or several fields [`crate::corr::status_line`]'s line, then the
+/// fields' own on standard output: [`crate::fields::status_fields`])
 /// `<t %3.3d>: dt: <%2.2f>, sse: <%2.1f> (<area rms %2.3f>, <angle rms degrees %2.1f>, <dist rms
 /// %2.3f>), neg: <n> (%<%2.3f>:%<%2.2f>), avgs: <n>` ([`compute_error`], only when both distances
 /// are allocated); `neg` the negative faces, the percentages the negative area's share of the
@@ -216,6 +216,7 @@ pub fn log_status(
         mul64(100.0, f64::from(mris.neg_orig_area)),
         f64::from(mris.orig_area),
     );
+    let borrowed = crate::fields::borrow_curvature_field(parms);
     let line = if parms.l_thick_min != 0.0
         || parms.l_thick_parallel != 0.0
         || parms.l_thick_normal != 0.0
@@ -250,6 +251,9 @@ pub fn log_status(
         } else {
             (0.0, [0.0; 5])
         };
+        if borrowed {
+            parms.l_corr = 0.0;
+        }
         if mris.status == MrisStatus::SPHERICAL_PATCH {
             return Ok(());
         }
@@ -287,6 +291,7 @@ pub fn log_status(
     } else {
         let _ = io.err.write_all(line.as_bytes());
     }
+    crate::fields::status_fields(io.out, mris, parms);
     Ok(())
 }
 
@@ -300,7 +305,6 @@ fn refuse_unported(g: &mut Globals, io: &mut Io, parms: &IntegrationParms) -> Re
             "the repulsive ratio term",
             !fzero(f64::from(parms.l_repulse_ratio)),
         ),
-        ("the Laplacian term", !fzero(f64::from(parms.l_lap))),
         (
             "the nonlinear spring term",
             !fzero(f64::from(parms.l_nlspring)),
@@ -386,11 +390,15 @@ pub fn integrate(
         let e = larmorx_freesurfer_core::cstd::format_double("%2.3e", tol).unwrap_or_default();
         let _ = writeln!(io.out, "integrating with navgs={n_averages} and tol={e}");
     }
-    project_surface(g, sg, io, mris)?;
-    mp::compute_metric_properties(g, sg, io, mris)?;
-    // relay 73 of track D (speed): the 1-hop lists in one array for the averaging while the
-    // steps change none (released before each return)
-    sg.ring_retain(mris);
+    if parms.averager.is_some() {
+        // (relay 79 of track C: the epoch's compact arrays, kept from the integration before)
+        crate::trial::settle(g, sg, io, mris, parms)?;
+    } else {
+        project_surface(g, sg, io, mris)?;
+        mp::compute_metric_properties(g, sg, io, mris)?;
+        // relay 79 of track C (speed): the steps in compact arrays, where they serve
+        crate::trial::begin(g, sg, io, mris, parms)?;
+    }
     let mut sse = compute_sse(g, sg, io, mris, parms)?;
     parms.starting_sse = sse;
     let mut old_sse = sse;
@@ -426,12 +434,15 @@ pub fn integrate(
         if !fzero(f64::from(parms.l_curv)) {
             props6::compute_second_fundamental_form(g, sg, io, dir, mris)?;
         }
-        valmarks::clear_gradient(mris);
-        dxyz::distance_term(g, sg, io, dir, mris, parms)?;
-        let k = sg.neg_area_k;
-        areaterms::angle_area_terms(g, io.out, mris, parms, k);
-        crate::corr::gradient_terms(g, io, mris, parms)?;
-        props7::average_gradients(g, sg, io, mris, n_averages);
+        if !crate::trial::gradient(g, sg, io, mris, parms, n_averages)? {
+            valmarks::clear_gradient(mris);
+            dxyz::distance_term(g, sg, io, dir, mris, parms)?;
+            let k = sg.neg_area_k;
+            areaterms::angle_area_terms(g, io.out, mris, parms, k);
+            crate::corr::gradient_terms(g, io, mris, parms)?;
+            let averager = parms.averager.as_deref();
+            crate::averages::average_gradients(g, sg, io, mris, averager, n_averages);
+        }
         dxyz::spring_term(g, io.out, mris, f64::from(parms.l_spring));
         dxyz::tangential_spring_term(mris, f64::from(parms.l_tspring));
         curv::quadratic_curvature_term(g, io, dir, mris, f64::from(parms.l_curv))?;
@@ -450,8 +461,7 @@ pub fn integrate(
             INTEGRATE_LM_SEARCH => linemin::line_minimize_search(g, sg, io, dir, mris, parms)?,
             _ => linemin::line_minimize(g, sg, io, dir, mris, parms)?,
         };
-        project_surface(g, sg, io, mris)?;
-        mp::compute_metric_properties(g, sg, io, mris)?;
+        crate::trial::settle(g, sg, io, mris, parms)?;
         if g.gdiag_no >= 0 && diag::verbose_on(g) && g.gdiag_no < mris.nvertices {
             let h = mris.vertex(g.gdiag_no as usize).H;
             let _ = writeln!(
@@ -520,8 +530,10 @@ pub fn integrate(
         t += 1;
     }
     let _ = delta_t;
-    sg.ring_release();
     parms.ending_sse = compute_sse(g, sg, io, mris, parms)?;
+    if !parms.keep_mesh {
+        crate::trial::end(g, sg, io, mris, parms)?;
+    }
     Ok(parms.t - parms.start_t)
 }
 
@@ -580,6 +592,7 @@ pub fn integration_epoch(
     let old_averages = parms.n_averages;
     let mut total_steps = 0i32;
     let mut n_averages = base_averages;
+    parms.keep_mesh = true;
     loop {
         parms.n_averages = n_averages;
         let mut steps = integrate(g, sg, io, dir, mris, parms, n_averages)?;
@@ -621,6 +634,8 @@ pub fn integration_epoch(
         }
         n_averages /= 4;
     }
+    parms.keep_mesh = false;
+    crate::trial::end(g, sg, io, mris, parms)?;
     parms.n_averages = old_averages;
     Ok(total_steps)
 }

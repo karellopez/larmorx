@@ -847,3 +847,8 @@ Part 3's groups (relay 26 of the spec finisher):
   Part 19's four groups (1,781 calls: `icor` 360 with 6 memory or crash lines and 3 exits, `ibvl` 360 with 2, `iwcb`
   400 with 67, `irules19` 661 with 49 and 4) the same way, on the same build (the spec's §106.2; log
   `oracles/logs/fs-io-probe-r42-part19-2026-12-22.log`).
+  Parts 1 to 15 on this build (27,499 calls, 73 groups, five passes that agree on every group): 66 hashes unchanged;
+  `itags`, `ivgs`, `ifst`, `irules2`, `imat4`, `irules5` and `irules15` moved on memory lines and on numbers cut by
+  the end of a file (the spec's §137.1 gives the new hashes and counts); seed 13 without the cache. The probe as its
+  own candidate: no unexplained line with `--mode fix`, three with `--mode reproduce` (FS-245's memory contents,
+  `imat4` and `irules5`) (log `oracles/logs/fs-io-probe-r42-final-2026-12-22.log`).

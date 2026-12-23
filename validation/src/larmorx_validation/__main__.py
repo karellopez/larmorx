@@ -73,6 +73,7 @@ PARITY_MODULES = {
     "fsl-bet": "fsl_bet",
     "tedana-t2smap-replica": "tedana_t2smap_replica",
     "tedana-t2smap-original": "tedana_t2smap_clean_room",
+    "freesurfer-mri-ca-register-clean-room": "freesurfer_mri_ca_register",
     "freesurfer-talairach": "freesurfer_talairach",
     "freesurfer-file-names": "freesurfer_file_names",
     "freesurfer-binarize": "freesurfer_binarize",

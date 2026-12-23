@@ -591,6 +591,57 @@ WIDE = 3.8215
 CRITERION = -0.005
 NEXT_LIMITS = {"dice": 0.988, "volume_cm3": 16.0, "mean_abs": 0.65}
 TELL = 0.67
+#: Item 5's labels: FreeSurfer's four chains (§6.4), the two heads a candidate's transform is taken to the
+#: labels on, and the limits of their averages (the mean Dice of the structures of 100 voxels or more, the
+#: share of voxels that agree): FreeSurfer's average over its chains less ``LABEL_T x sd x sqrt(1/4 + 1/2)``
+#: (item 2's margin, with Student's t for four values, one-sided 95 %).
+LABEL_CHAINS = {
+    "ds000005-sub-01": "p2",
+    "ds005003-sub-RS001": "p3",
+    "ds005454-sub-16": "p5",
+    "ds004173-sub-603309": "p4",
+}
+LABEL_HEADS = ("ds000005-sub-01", "ds005003-sub-RS001")
+LABEL_T = 2.3534
+LABEL_LIMITS: dict[str, float] = {}
+
+
+def label_run(head: str, variant: str) -> dict | None:
+    done = work(head, variant, "labels").parent / "DONE-labels.json"
+    return json.loads(done.read_text())["labels"] if done.is_file() else None
+
+
+def labels_limit(_args: argparse.Namespace) -> int:
+    """FreeSurfer's label chains (the spec's §6.4), beside ``mri_ca_register``'s own spread on the same head,
+    and the limits item 5 of §6.3 takes from them."""
+    rows = {h: label_run(h, v) for h, v in LABEL_CHAINS.items()}
+    own_file = HERE.parent / "freesurfer-mri-ca-register-compare" / "band.json"
+    own_band = json.loads(own_file.read_text())["heads"]
+    for h, m in rows.items():
+        if m is None:
+            print(f"{h} {LABEL_CHAINS[h]}: not finished")
+            continue
+        own = [v["labels"] for v in own_band[h]["variants"].values() if "labels" in v]
+        judged = own_band[h]["judged"]
+        dice = float(np.mean([m["dice"].get(k, 0.0) for k in judged]))
+        theirs = float(np.mean([np.mean([v["dice"].get(k, 0.0) for k in judged]) for v in own]))
+        agree = float(np.mean([v["agree"] for v in own]))
+        print(
+            f"{h} {LABEL_CHAINS[h]}: agree {m['agree']:.5f}, mean Dice {m['dice_mean']:.4f}, "
+            f"smallest {m['dice_min']:.4f}; {len(judged)} judged structures {dice:.4f}; "
+            f"mri_ca_register's own spread: agree {agree:.5f}, judged {theirs:.4f}"
+        )
+    have = [m for m in rows.values() if m]
+    if len(have) < len(rows):
+        return 1
+    for key in ("dice_mean", "agree"):
+        v = np.array([m[key] for m in have])
+        sd = float(v.std(ddof=1))
+        limit = float(v.mean()) - LABEL_T * sd * (1 / len(v) + 1 / len(LABEL_HEADS)) ** 0.5
+        print(
+            f"{key}: {v.mean():.5f}, sd {sd:.5f}, limit {limit:.5f} (set: {LABEL_LIMITS.get(key)})"
+        )
+    return 0
 
 
 def wide(b: dict) -> float:
@@ -599,7 +650,7 @@ def wide(b: dict) -> float:
 
 def verdict(out: dict, known: dict, tag: str) -> bool | None:
     """§6.3's items on a whole trial (six heads, both calls, seven runs): each printed with its figure; None while runs
-    are missing. Item 5 reads what ``downstream`` left for the candidate's variants; its labels are ``labels``'."""
+    are missing. Item 5 reads what ``downstream`` and ``labels`` left for the candidate's variants."""
     pairs = {(h, c): r for h, calls in out.items() for c, r in calls.items()}
     want = [(h, c) for h in HEADS for c in CALLS]
     short = [k for k in want if len(pairs.get(k, {}).get("runs", {})) < len(REALISATIONS)]
@@ -653,18 +704,22 @@ def verdict(out: dict, known: dict, tag: str) -> bool | None:
         items.append(
             ("5 downstream", None, f"run `downstream` on the candidate's variants first ({have})")
         )
+    done = [label_run(h, careg.cand_variant(tag, "recorded")) for h in LABEL_HEADS]
+    if LABEL_LIMITS and all(done):
+        got = {k: float(np.mean([m[k] for m in done])) for k in LABEL_LIMITS}
+        ok = all(got[k] >= LABEL_LIMITS[k] for k in got)
+        text = "; ".join(f"{k} {got[k]:.5f} (>= {LABEL_LIMITS[k]})" for k in got)
+        items.append(("5 labels", ok, text))
+    else:
+        items.append(("5 labels", None, f"run `labels` on {', '.join(LABEL_HEADS)} first"))
     for name, ok, text in items:
         print(f"  item {name}: {'PASS' if ok else 'not yet' if ok is None else 'FAIL'}: {text}")
     if pooled["mean"] > TELL:
         print(
             f"  to report (no part of the verdict): the average is above {TELL} mm: say where the paths part"
         )
-    print("  item 5's labels on two heads: `labels`, judged by the spec's §6.3")
     done_all = None if any(ok is None for _, ok, _ in items) else all(ok for _, ok, _ in items)
-    print(
-        "verdict of items 1 to 5 but the labels: "
-        + {True: "PASS", False: "FAIL", None: "not yet"}[done_all]
-    )
+    print("verdict: " + {True: "PASS", False: "FAIL", None: "not yet"}[done_all])
     return done_all
 
 
@@ -927,6 +982,7 @@ def main() -> int:
         return p
 
     add("heads")
+    add("labels-limit")
     p = add("runs", heads=True)
     p.add_argument("--seeds", default="")
     p.add_argument("--settings", default="", help=f"of {', '.join(SETTINGS)}")
@@ -981,7 +1037,7 @@ def main() -> int:
     args = ap.parse_args()
     table = {"heads": heads, "runs": runs, "snapshot": snapshot, "band": band, "downstream": downstream,
              "candidate": candidate, "trial": trial, "speed": speed, "cli": cli, "forms": forms, "job": job,
-             "downstream-job": downstream_job, "labels": labels, "labels-job": labels_job}  # fmt: skip
+             "downstream-job": downstream_job, "labels": labels, "labels-job": labels_job, "labels-limit": labels_limit}  # fmt: skip
     return table[args.cmd](args)
 
 

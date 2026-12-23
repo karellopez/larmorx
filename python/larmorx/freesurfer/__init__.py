@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """FreeSurfer's programs: ``lx.freesurfer``.
 
+- :func:`mri_ca_register`: FreeSurfer 8.2.0's ``mri_ca_register``, the nonlinear registration of a
+  head to a labelled atlas, from which recon-all labels the subcortical structures.
 - :func:`talairach_avi`: FreeSurfer 8.2.0's ``talairach_avi``, recon-all's Talairach step: the
   affine transform from a head's scanner coordinates to MNI305's.
 - :func:`getfullpath`, :func:`fs_temp_file`: the two small programs FreeSurfer's scripts call for
@@ -23,6 +25,7 @@ FreeSurfer's programs get clean rooms in this package (Apache-2.0, each written 
 later. ``talairach_avi`` has a clean room only.
 """
 
+from larmorx.freesurfer.ca_register import CaRegisterResult, LabelIntensity, mri_ca_register
 from larmorx.freesurfer.calc import CalcStatistics, mris_calc, mris_calc_stats
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
 from larmorx.freesurfer.info import MriInfo, mri_info
@@ -41,7 +44,9 @@ from larmorx.freesurfer.volumes import (
 )
 
 __all__ = [
+    "CaRegisterResult",
     "CalcStatistics",
+    "LabelIntensity",
     "LinearTransform",
     "MriInfo",
     "TalairachResult",
@@ -52,6 +57,7 @@ __all__ = [
     "lta_convert",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_ca_register",
     "mri_edit_wm_with_aseg",
     "mri_fix_amygdala_junction",
     "mri_fix_entorhinal_wm",

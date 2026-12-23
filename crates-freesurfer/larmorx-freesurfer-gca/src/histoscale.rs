@@ -782,6 +782,17 @@ pub fn gca_apply_renormalization(
                     if f64::from(label_scales[labels[k] as usize]).abs() < f64::from(f32::EPSILON) {
                         continue;
                     }
+                    if [xn, yn, zn] == [g.gx, g.gy, g.gz]
+                        && (ggca_label < 0 || ggca_label == labels[k])
+                    {
+                        let _ = writeln!(
+                            out,
+                            "scaling gc for label {} at ({xn}, {yn}, {zn}) from {} to {}",
+                            crate::gcam::cma_label_to_name(labels[k]),
+                            cf("%2.1f", means_before[k]),
+                            cf("%2.1f", means_after[k])
+                        );
+                    }
                     gca.nodes[idx].gcs[k].means[frame] = means_after[k] as f32;
                     let v = f64::from(gca.nodes[idx].gcs[k].means[frame]);
                     check_finite(g, err, "after rescaling", v);

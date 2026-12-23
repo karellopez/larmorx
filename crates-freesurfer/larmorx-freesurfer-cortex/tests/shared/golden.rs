@@ -42,7 +42,8 @@ pub struct Golden {
     /// The environment only the port's runs in the test get (the official program has its own).
     pub port_env: &'static [(&'static str, &'static str)],
     /// The beginnings of the lines that differ in every run (a time, the machine): only the
-    /// beginning is hashed, in the streams and in the outputs.
+    /// beginning is hashed, in the streams and in the outputs; with a `*` first, what such a line
+    /// holds anywhere (only that is hashed).
     pub volatile: &'static [&'static str],
     /// Writes the inputs into a folder (the same bytes every time).
     pub inputs: fn(&Path),
@@ -64,6 +65,7 @@ fn digest(path: &Path, volatile: &[&str]) -> String {
         return "absent".to_owned();
     };
     let b = match String::from_utf8(b) {
+        Ok(text) if text.starts_with("<?xml") => return digest_xml(&text),
         Ok(text) => steady(&text, volatile).into_bytes(),
         Err(e) => e.into_bytes(),
     };
@@ -92,11 +94,33 @@ fn digest(path: &Path, volatile: &[&str]) -> String {
     hex(h)
 }
 
+/// A GIFTI file's digest: without the values of its `UserName` and `Date`, and each command line's
+/// text from its version on.
+fn digest_xml(text: &str) -> String {
+    let mut h = Sha256::new();
+    let mut before = "";
+    for l in text.split_inclusive('\n') {
+        let name = before.trim();
+        // (a temporary surface's name, mris_convert --upsample's)
+        let temporary = l.split_once("MRISupsample.tmpsurf.").map(|x| x.0);
+        if name != "<Name><![CDATA[UserName]]></Name>" && name != "<Name><![CDATA[Date]]></Name>" {
+            let l = temporary.unwrap_or(l);
+            h.update(l.split("  ProgramVersion").next().unwrap_or(l));
+        }
+        before = l;
+    }
+    hex(h)
+}
+
 /// `text` with each line that starts as one of `volatile` cut to that beginning.
 fn steady(text: &str, volatile: &[&str]) -> String {
     let mut t = String::with_capacity(text.len());
     for l in text.split_inclusive('\n') {
-        match volatile.iter().find(|v| l.starts_with(**v)) {
+        let is = |v: &&&str| match v.strip_prefix('*') {
+            Some(part) => l.contains(part),
+            None => l.starts_with(**v),
+        };
+        match volatile.iter().find(is) {
             Some(v) => {
                 t.push_str(v);
                 t.push('\n');
@@ -121,11 +145,17 @@ fn mask(out: &str, err: &str, volatile: &[&str]) -> String {
 }
 
 impl Golden {
-    /// Runs `case` in `dir` (the inputs written again there, its outputs removed first) with
+    /// Runs `case` in `dir` (emptied, the inputs written again there) with
     /// `mode`: the exit status and the two streams (masked by [`mask`]).
     pub fn run_case(&self, dir: &Path, case: &Case, mode: UpstreamDefects) -> (u8, String) {
-        for name in &case.outputs {
-            let _ = std::fs::remove_file(dir.join(name));
+        // (what an earlier case wrote is not there, as in the official program's folders)
+        for e in std::fs::read_dir(dir).expect("a folder").flatten() {
+            let p = e.path();
+            let _ = if p.is_dir() {
+                std::fs::remove_dir_all(p)
+            } else {
+                std::fs::remove_file(p)
+            };
         }
         (self.inputs)(dir);
         let settings = Settings {

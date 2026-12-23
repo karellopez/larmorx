@@ -14,7 +14,9 @@ use std::time::Instant;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_atlas::mri_ca_label::edit::{edit_amygdala, edit_hippocampus};
+use larmorx_freesurfer_atlas::mri_ca_label::temporal::insert_thin_temporal_white_matter;
 use larmorx_freesurfer_atlas::mri_ca_label::unlikely::{Posteriors, gca_relabel_unlikely};
+use larmorx_freesurfer_atlas::mri_ca_label::{bigvent, insert, ventfix};
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::random::set_random_seed;
@@ -37,6 +39,7 @@ use larmorx_freesurfer_mri::lta::LINEAR_VOX_TO_VOX;
 use larmorx_freesurfer_mri::mri::{
     MGZ_INTENT_UNKNOWN, MRI_INT, Mri, mri_alloc, mri_alloc_sequence, mri_copy_header,
 };
+use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_volume::arith::{Pair, mri_copy_frame};
 
 struct Fnv(u64);
@@ -58,6 +61,20 @@ fn fnv_labels(l: &Labels) -> u64 {
     let mut h = Fnv::new();
     for &v in &l.v {
         h.f(v as f32);
+    }
+    h.0
+}
+
+fn fnv_mri(g: &mut Globals, err: &mut dyn Write, m: &Mri) -> u64 {
+    let mut h = Fnv::new();
+    for n in 0..m.nframes {
+        for z in 0..m.vg.depth {
+            for y in 0..m.vg.height {
+                for x in 0..m.vg.width {
+                    h.f(mri_get_vox_val(g, err, m, x, y, z, n, 0).unwrap_or(f32::NAN));
+                }
+            }
+        }
     }
     h.0
 }
@@ -85,6 +102,19 @@ fn main() {
     if args.len() == 4 && args[1] == "noise" {
         larmorx_freesurfer_gca::register_io();
         inputs::add_noise(None, &args[2], &args[3]);
+        return;
+    }
+    if args.len() == 3 && args[1] == "volumes" {
+        larmorx_freesurfer_gca::register_io();
+        inputs::label_volumes(Some(std::path::Path::new(&args[2])));
+        return;
+    }
+    if args.len() == 4 && args[1] == "temporal" {
+        inputs::temporal_atlas(None, &args[2], &args[3]);
+        return;
+    }
+    if args.len() == 5 && args[1] == "rename" {
+        inputs::rename_labels(None, &args[2], &args[3], &args[4]);
         return;
     }
     if args.len() < 7 {
@@ -252,20 +282,10 @@ fn probe(
             }
             "relabel" => {
                 let (t, w) = (arg!(f64), arg!(i32));
-                let l = &mut lab.as_mut().expect("labels").1;
+                let (m, l) = lab.as_mut().expect("labels");
                 let lb = labeler!();
                 let mut post = Posteriors::new(map.ext);
-                gca_relabel_unlikely(
-                    &mut io!(),
-                    place,
-                    &lb,
-                    &mut post,
-                    l,
-                    ind.as_ref(),
-                    t,
-                    w,
-                    ggca,
-                )?;
+                gca_relabel_unlikely(&mut io!(), place, &lb, &mut post, l, ind.as_ref(), t, w, m)?;
             }
             "mark" => {
                 let mrf = arg!(i32);
@@ -331,6 +351,89 @@ fn probe(
                 let (m, l) = lab.as_mut().expect("labels");
                 l.store(&mut io!(), m)?;
                 labeler!().constrain_label_topology(&mut io!(), &mri, m, l, a, b, c)?;
+            }
+            "lik" | "topn" | "wmsaprob" => {
+                let lb = labeler!();
+                let l = || &lab.as_ref().expect("labels").1;
+                let m = match op.as_str() {
+                    "lik" => lb.likelihood_image(&mut io!(), &mri, l())?,
+                    "topn" => {
+                        assert_eq!(arg!(i32), 3, "the program's");
+                        lb.top_n_probabilities::<3>(&mut io!(), &mri, l())?
+                    }
+                    _ => lb.wmsa_prior_image(&mut io!(), &mri)?,
+                };
+                let _ = writeln!(out, "{op} {:016x}", fnv_mri(g, err, &m));
+            }
+            "nowmsa" => larmorx_freesurfer_atlas::mri_ca_label::wmsa::gca_remove_wmsa(&mut gca),
+            "expandvent" | "expandinto" | "expandcortex" => {
+                let l = &mut lab.as_mut().expect("labels").1;
+                let lb = labeler!();
+                match op.as_str() {
+                    "expandvent" => lb.expand_ventricle(&mut io!(), l, arg!(i32), ggca)?,
+                    "expandinto" => lb.expand_label_into_wm(&mut io!(), l, arg!(i32), ggca)?,
+                    _ => lb.expand_cortex(&mut io!(), l, ggca)?,
+                }
+            }
+            "fcd" | "putctx" | "insert" => {
+                let (m, l) = lab.as_mut().expect("labels");
+                l.store(&mut io!(), m)?;
+                match op.as_str() {
+                    "fcd" => {
+                        let lb = labeler!();
+                        insert::gca_check_for_fcds(&mut io!(), &lb, m, ggca)?;
+                    }
+                    "putctx" => {
+                        insert::insert_wm_bet_putctx(&mut io!(), None, m, arg!(i32), None)?;
+                    }
+                    _ => {
+                        let f = mri_read_volume(g, out, err, env, None, arg!())?.expect("a volume");
+                        let zero = arg!(i32);
+                        let idx: Vec<i32> = arg!()
+                            .split(',')
+                            .map(|x| x.parse().expect("a label"))
+                            .collect();
+                        insert::mri_insert_from_seg(&mut io!(), m, &f, &idx, zero)?;
+                    }
+                }
+                *l = Labels::load(&mut io!(), m)?;
+            }
+            "bigvent" => {
+                let l = &mut lab.as_mut().expect("labels").1;
+                bigvent::mri_expand_ventricles(&mut io!(), l, &gca, &mri, 10)?;
+            }
+            "wmsa" => {
+                let l = &mut lab.as_mut().expect("labels").1;
+                labeler!().label_wm_and_wmsas(&mut io!(), l, ggca)?;
+            }
+            "ventfix" => {
+                let (n, nmax, topo) = (arg!(i32), arg!(i32), arg!(i32));
+                let (m, l) = lab.as_mut().expect("labels");
+                l.store(&mut io!(), m)?;
+                *m = ventfix::fix_aseg_ps(&mut io!(), env, m, &mri, n, nmax, topo)?;
+                *l = Labels::load(&mut io!(), m)?;
+            }
+            "tl" => {
+                let tl = gca_read(g, out, err, None, arg!())?.expect("an atlas");
+                let tm = VoxelMap::new(&mut io!(), env, &tl, &mut transform, &mri)?;
+                let tv = Values::new(&mut io!(), &mri, tl.ninputs)?;
+                let l = &mut lab.as_mut().expect("labels").1;
+                let lb = labeler!();
+                let tb = Labeler::new(&mut io!(), &tl, &tm, &tv)?;
+                insert_thin_temporal_white_matter(&mut io!(), &tb, &lb, l, ggca)?;
+            }
+            "wmseg" => {
+                let f = mri_read_volume(g, out, err, env, None, arg!())?.expect("a volume");
+                let fixed = arg!(i32) != 0;
+                let l = &mut lab.as_mut().expect("labels").1;
+                let lb = labeler!();
+                let fx = insert::insert_wm_segmentation(&mut io!(), &lb, l, &f, fixed)?;
+                let mut h = Fnv::new();
+                match fx {
+                    Some(v) => v.iter().for_each(|&b| h.f(f32::from(u8::from(b)))),
+                    None => l.v.iter().for_each(|_| h.f(0.0)),
+                }
+                let _ = writeln!(out, "fixed {:016x}", h.0);
             }
             "hash" => {
                 let (m, l) = lab.as_ref().expect("labels");

@@ -709,7 +709,8 @@ pub fn znz_read_double_in(
     f64::from_be_bytes(v.try_into().unwrap())
 }
 
-fn znzwrite_bytes(fp: &mut ZnzFile, b: &[u8]) -> i32 {
+/// `znzwrite(b, <length>, 1, fp)`: 1, or 0 when not all was written.
+pub fn znzwrite_bytes(fp: &mut ZnzFile, b: &[u8]) -> i32 {
     fs_znzwrite(fp, b, b.len(), 1) as i32
 }
 

@@ -46,18 +46,33 @@ WINDOWS = [x for w in (4, 3, 2, 1) for x in ("relabel", "0.3", str(w), "hash")]
 # recon-all's call up to preprocess(), step by step (-relabel_unlikely 9 .3 -prior 0.5 -align)
 START = ["mean", "2", "gcahash", "regcov", "0.5", "gcahash", "fixsing", "gcahash",
          "label", "hash", "renorm", "aseg", "gcahash", "regmean", "0.5", "gcahash", "label", "hash"]  # fmt: skip
+SEG = ["loadseg", "aseg.auto_noCCseg.mgz", "int", "hash"]
 SETS: dict[str, list[str]] = {
     "aseg": [*START, "relabel", "0.3", "4", "hash", "mark", "1", "cortex", "hash", "hippo", "hash",
              "amyg", "hash", "prior", "0.5", "post", "probs", "gibbs", "200", "hash", *WINDOWS,
              "topo", "3", "50", "100", "hash", "lik", "topn", "3", "hash"],
     # the first steps only (about two minutes on FreeSurfer's side)
     "start": START,
+    # what the options add, each on the recorded labels with the atlas as read (the head's own norm.mgz and
+    # labels stand in for a segmentation to insert and a white matter one)
+    "options": ["regcov", "0.5", "fixsing", *SEG, "wmsaprob", "lik", "topn", "3", "hash", "fcd", "hash",
+                *SEG, "putctx", "1", "hash", "putctx", "3", "hash",
+                *SEG, "insert", "norm.mgz", "24", "7,8,46,47", "hash",
+                *SEG, "wmseg", "aseg.auto_noCCseg.mgz", "1", "hash", "wmseg", "norm.mgz", "0", "hash",
+                *SEG, "expandinto", "13", "hash", "expandinto", "52", "hash",
+                *SEG, "expandvent", "4", "hash", "expandvent", "43", "hash",
+                *SEG, "expandcortex", "hash"],
+    "options2": ["regcov", "0.5", "fixsing", *SEG, "bigvent", "hash", *SEG, "ventfix", "-1", "7000", "1", "hash",
+                 *SEG, "ventfix", "3", "100", "3", "hash", *SEG, "wmsa", "hash"],
+    # FreeSurfer's -tl always crashes (FS-1440): fscalabel_tl, which gives its samples their memory, against
+    # the port's default; the whole atlas stands in for a temporal lobe's
+    "temporal": ["regcov", "0.5", "fixsing", *SEG, "tl", "{gca}", "hash"],
 }  # fmt: skip
 TIME_LINE = re.compile(r"^t \S+ [0-9.]+\n", re.M)
 
 
-def probe_binary(ws: Path) -> Path:
-    exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-calabel" / "fscalabel"
+def probe_binary(ws: Path, name: str = "fscalabel") -> Path:
+    exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-calabel" / name
     if not exe.is_file():
         raise SystemExit(f"no {exe}: run validation/probes/fs-calabel/build.sh first")
     return exe
@@ -109,13 +124,15 @@ def head_args(ws: Path) -> list[str]:
 
 def run_official(exe: Path, ws: Path, name: str, files: dict[str, Path], ops: list[str],
                  tag: str) -> tuple[int, str, str]:  # fmt: skip
-    work = work_folder(ws, name, f"official-{tag}", files)
+    # the process number: two runs of this script never share a folder
+    work = work_folder(ws, name, f"official-{tag}-{os.getpid()}", files)
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "FS_DISABLE_LANG": "1",
            "OMP_NUM_THREADS": "1", **freesurfer_env()}  # fmt: skip
     done = oracle_cache.run([str(exe), *head_args(ws), *ops], env=env, cwd=work, outputs=[],
                             policy=oracle_cache.Policy(threads=1, family="freesurfer"),
                             timeout=14400, runner="fs-calabel-probe",
                             inputs=[work / k for k in files])  # fmt: skip
+    shutil.rmtree(work)
     return done.returncode, done.stdout, done.stderr
 
 
@@ -138,6 +155,20 @@ def first_line_difference(a: str, b: str) -> str | None:
     return f"lines {len(la)} != {len(lb)}" if len(la) != len(lb) else None
 
 
+def every_difference(a: str, b: str) -> str:
+    """How many lines differ, and which steps' (each line's first word)."""
+    la, lb = a.splitlines(), b.splitlines()
+    pairs = [(x, y) for x, y in zip(la, lb, strict=False) if x != y]
+    words: dict[str, int] = {}
+    for x, _ in pairs:
+        w = (x.split() or ["(empty)"])[0]
+        words[w] = words.get(w, 0) + 1
+    listed = ", ".join(f"{w} {n}" for w, n in words.items())
+    return f"{len(pairs)} of {len(la)} lines differ, by first word: {listed or 'none'}" + (
+        f"; {len(la)} lines against {len(lb)}" if len(la) != len(lb) else ""
+    )
+
+
 def times(text: str) -> str:
     return " ".join(f"{m.split()[1]}={m.split()[2]}" for m in TIME_LINE.findall(text))
 
@@ -154,8 +185,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     ws = workspace()
-    exe = probe_binary(ws)
-    ops = a.ops.split() if a.ops else SETS[a.set]
+    exe = probe_binary(ws, "fscalabel_tl" if a.set == "temporal" else "fscalabel")
+    ops = a.ops.split() if a.ops else [x.format(gca=ws / FS_HOME / GCA) for x in SETS[a.set]]
+    if a.set == "temporal":
+        a.modes = "fix"
     tag = "ops" if a.ops else a.set
     results: dict[str, dict[str, str]] = {}
     bad = 0
@@ -171,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
             if rc != prc:
                 diff = f"status {rc} != {prc}: {pse[-400:]!r}"
             diff = diff or first_line_difference(so, pso)
+            if diff and rc == prc:
+                diff += f"; standard output: {every_difference(so, pso)}"
             notes = [x for x in pse.splitlines() if x.startswith("larmorx")]
             own = "".join(
                 x + "\n" for x in TIME_LINE.sub("", pse).splitlines() if not x.startswith("larmorx")

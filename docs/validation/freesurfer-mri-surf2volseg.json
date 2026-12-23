@@ -1,0 +1,603 @@
+{
+ "name": "freesurfer-mri-surf2volseg",
+ "tool": "mri_surf2volseg (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "416a3dba00b9",
+ "generated": "2026-12-22",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_surf2volseg/: the program) on larmorx-freesurfer-surf (look: the surface read; nearest: the closest vertices by small cells; the table of vertices) and larmorx-freesurfer-io, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_surf2volseg) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [
+  {
+   "mode": "reproduce",
+   "threads": 1,
+   "reproduced": 90,
+   "skipped": 0
+  },
+  {
+   "mode": "fix",
+   "threads": 1,
+   "reproduced": 90,
+   "skipped": 0
+  }
+ ],
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-classic-1thread",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-classic-1thread",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-classic-1thread",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-classic-1thread",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-classic-1thread",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-classic-1thread",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 66,
+  "same": 66,
+  "default_same": 0,
+  "default_same_files": 60,
+  "default_largest_difference": "",
+  "forms": {
+   "aseg": 18,
+   "ribbon-hypo-as-wm": 6,
+   "ribbon-rh": 6,
+   "wmparc": 18,
+   "wm-far": 6,
+   "wm-lh": 6,
+   "aparc-aseg": 2,
+   "aparc-a2009s-aseg": 2,
+   "aparc-DKTatlas-aseg": 2
+  },
+  "recorded_same_as_run": 42,
+  "recorded_with_file": 42,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "699f394326cc1e1c434159b2b4a68f16652c15e4f95af6568f5dd29dad77553e",
+  "fix": "ca7c7048a90756f3eac86a6891ea565f9a53c2c92dc4f40c9ccafce0fdfbe65f",
+  "official": "699f394326cc1e1c434159b2b4a68f16652c15e4f95af6568f5dd29dad77553e"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 38,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 39,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 40,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 41,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 42,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 43,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 44,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 45,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 46,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 47,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 48,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 49,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 50,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 51,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 52,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 53,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 54,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 55,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 56,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 57,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 58,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 59,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 60,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 61,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 62,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 63,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 64,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 65,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 66,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 67,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 68,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 69,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 70,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 71,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 72,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 73,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 74,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 75,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 76,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 77,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 78,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 79,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 80,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 81,
+   "official_exit": 255,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "missing-segmentation",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "missing-segmentation-with-src",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "missing-ribbon",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "missing-src",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "hashres-0",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "hashres-negative",
+   "verdict": "SAME",
+   "default": "differs"
+  }
+ ],
+ "memory": [
+  {
+   "case": "mri_surf2volseg ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 589.7,
+   "freesurfer_mib": 822.3
+  },
+  {
+   "case": "mri_surf2volseg ds000005",
+   "mode": "fix",
+   "larmorx_mib": 590.6,
+   "freesurfer_mib": 822.3
+  },
+  {
+   "case": "mri_surf2volseg ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 579.8,
+   "freesurfer_mib": 807.4
+  },
+  {
+   "case": "mri_surf2volseg ds004173",
+   "mode": "fix",
+   "larmorx_mib": 579.8,
+   "freesurfer_mib": 807.4
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 5,
+    "rounds": 2,
+    "freesurfer_s": 361.75,
+    "port_s": 16.67,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      10.478,
+      109.72
+     ],
+     "port": [
+      2.768,
+      3.857
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 5,
+    "rounds": 2,
+    "freesurfer_s": 218.16,
+    "port_s": 15.06,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      7.339,
+      64.355
+     ],
+     "port": [
+      2.72,
+      3.472
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 5,
+    "rounds": 2,
+    "freesurfer_s": 112.1,
+    "port_s": 13.71,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      6.849,
+      30.912
+     ],
+     "port": [
+      2.488,
+      3.156
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "other agents' relays and this relay's own gates (a first estimate; the final figures on a quiet machine); machine load 58.66 to 50.98 (2 rounds)"
+ }
+}

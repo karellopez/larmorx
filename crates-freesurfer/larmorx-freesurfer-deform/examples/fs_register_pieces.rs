@@ -121,7 +121,7 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
         g,
         io,
         mris,
-        &p,
+        &mut p,
         rad(&a[5]),
         rad(&a[6]),
         a[7].parse().unwrap(),

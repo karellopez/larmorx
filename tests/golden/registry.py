@@ -10533,6 +10533,145 @@ def _(ctx: Context) -> dict[str, Any]:
     }
 
 
+# FreeSurfer's mri_ca_register: the clean room (``crates/larmorx-fs-atlas``,
+# ``specs/freesurfer-mri-ca-register.md``)
+#
+# A synthetic atlas of 4³ nodes and 8³ prior points (written in the .gca layout of the spec's §3.3)
+# and a head of 16³ voxels of 1 mm, both of plain arithmetic: the crate's own golden test's.
+
+
+def _car_atlas(path: Path) -> None:
+    """The atlas: four structures, their means and variances a little different at each node, their
+    priors by the prior point's second coordinate, background outside a cube."""
+    out = struct.pack(">3f8i", 5, 2, 4, 8, 8, 8, 4, 4, 4, 1, 1)
+    for x, y, z in np.ndindex(4, 4, 4):
+        out += struct.pack(">2i", 4, 40)
+        for label, mean in ((0, 2), (2, 105), (3, 62), (17, 76)):
+            out += struct.pack(">i2f", label, mean + (x + 2 * y + 3 * z) % 5, 20 + x + y + z)
+    rows = {2: ((17, 0.7), (2, 0.2), (3, 0.1)), 3: ((2, 0.8), (17, 0.1), (3, 0.1))}
+    rows[4] = rows[3]
+    for p in np.ndindex(8, 8, 8):
+        inside = all(1 <= v < 7 for v in p)
+        priors = rows.get(p[1], ((3, 0.6), (2, 0.3), (0, 0.1))) if inside else ((0, 0.9), (3, 0.1))
+        out += struct.pack(">2i", len(priors), 30)
+        for label, prior in priors:
+            out += struct.pack(">if", label, prior)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    out += struct.pack(">3i3f", 16, 16, 16, 1, 1, 1)
+    path.write_bytes(out)
+
+
+def _car_head() -> tuple[np.ndarray, np.ndarray]:
+    """The head and its mask: a cube of three layers."""
+    x, y, z = np.indices((16, 16, 16))
+    inside = np.ones((16, 16, 16), bool)
+    for v in (x, y, z):
+        inside &= (v >= 2) & (v < 14)
+    low = 70 + (x * 7 + z * 3) % 9
+    middle = 100 + (x * 5 + y + z * 11) % 13
+    high = 55 + (x * 3 + y * 13 + z * 7) % 11
+    v = np.where((y >= 4) & (y < 7), low, np.where((y >= 7) & (y < 10), middle, high))
+    return np.where(inside, v, 0).astype(np.uint8), np.where(inside, 80, 0).astype(np.uint8)
+
+
+#: The head's geometry: the conformed axes, 1 mm, its centre at (0.5, -0.25, 0).
+_CAR_AFFINE = np.array([[-1.0, 0, 0, 8.5], [0, 0, 1, -8.25], [0, -1, 0, 8], [0, 0, 0, 1]])
+
+
+def _car_mgh(path: Path, data: np.ndarray) -> None:
+    head = struct.pack(">7ih", 1, *data.shape, 1, 0, 0, 1)
+    head += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0)
+    path.write_bytes(head.ljust(284, b"\0") + data.tobytes(order="F"))
+
+
+def _car_text(text: str, *folders: str | os.PathLike[str]) -> str:
+    """The program's output without its times, its memory and the machine's lines."""
+    skip = re.compile(r"tsec| min|took|^#VMPC#|^FSRUNTIME@|^Calls to")
+    return _tal_text("\n".join(s for s in text.split("\n") if not skip.search(s)), *folders)
+
+
+@case("cli.freesurfer.mri_ca_register", covers=("cli:freesurfer mri_ca_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mri_ca_register`` as recon-all calls it (two levels, no
+    linear transform): the morph, the label intensities, the messages; the options recon-all does
+    not use with ``--upstream-defects reproduce``; the morph's inverse; the messages of wrong command
+    lines and of a missing head; ``--implementation replica``."""
+    _car_atlas(ctx.dir / "atlas.gca")
+    for name, data in zip(("norm.mgh", "brainmask.mgh"), _car_head(), strict=True):
+        _car_mgh(ctx.dir / name, data)
+    recon = ["-nobigventricles", "-align-after", "-levels", "2", "-mask", "brainmask.mgh"]
+    others = [
+        "-levels",
+        "1",
+        "-N",
+        "3",
+        "-A",
+        "4",
+        "-RH",
+        "-B",
+        "0.7",
+        "-NONEG",
+        "0",
+        "-VF",
+        "vf.txt",
+    ]
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.chdir(ctx.dir)
+    out: dict[str, Any] = {}
+    try:
+        folders = (os.getcwd(), ctx.dir)
+        for name, globals_, argv in (
+            ("recon-all", ["--n-threads", "2"], [*recon, "norm.mgh", "atlas.gca", "out.m3d"]),
+            ("others", ["--n-threads", "3", "--upstream-defects", "reproduce"],
+             [*others, "norm.mgh", "atlas.gca", "others.m3d"]),
+            ("inverse", ["--n-threads", "2"], ["-invert-and-save", "out.m3d", "inverse.m3d"]),
+            ("absent", ["--n-threads", "2"], ["absent.mgh", "atlas.gca", "x.m3z"]),
+            ("unknown", [], ["-qqq", "norm.mgh", "atlas.gca", "x.m3z"]),
+            ("needs-more", [], ["-levels"]),
+            ("no-argument", [], []),
+            ("replica", ["--implementation", "replica"], ["-version"]),
+        ):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mri_ca_register", *argv], [], None)  # fmt: skip
+            texts = (_car_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for name in ("out.m3d", "others.m3d", "inverse.m3d", "out.label_intensities.txt", "vf.txt"):
+        out[name] = hashlib.sha256((ctx.dir / name).read_bytes()).hexdigest()
+    return out
+
+
+@case("py.freesurfer.mri_ca_register", covers=("lx.freesurfer.mri_ca_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_ca_register`` of the head and its mask in memory, recon-all's settings on
+    two levels, on three threads: every field of the result."""
+    _car_atlas(ctx.dir / "atlas.gca")
+    head, mask = _car_head()
+    r = lx.freesurfer.mri_ca_register(
+        (head.astype(np.int16), _CAR_AFFINE),
+        ctx.dir / "atlas.gca",
+        mask=(mask, _CAR_AFFINE),
+        align_after=True,
+        levels=2,
+        n_threads=3,
+    )
+    return {
+        "positions": r.positions,
+        "original": r.original,
+        "labels": r.labels,
+        "spacing": r.spacing,
+        "label_intensities": json.dumps(
+            {k: [v.name, v.scale, v.offset, v.peak] for k, v in r.label_intensities.items()}
+        ),
+        "log": len(r.log.splitlines()) > 100,
+        "implementation": f"{r.implementation.kind} {r.implementation.package}",
+    }
+
+
 # ------------------------------------------------------------------------------------------------
 # FreeSurfer's fs_temp_file and getfullpath: the clean rooms (``crates/larmorx-fs-volumes``). The
 # case's folder is written ``<dir>``, a temporary file's six characters ``XXXXXX``. Names with a

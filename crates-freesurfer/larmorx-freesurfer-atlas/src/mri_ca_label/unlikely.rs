@@ -26,9 +26,13 @@
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_gca::gcalabel::{
-    Extent, Ggca, Io, Labeler, Labels, NBR_OFFSETS, Nearest, NearestIndex,
+    Extent, Io, Labeler, Labels, NBR_OFFSETS, Nearest, NearestIndex,
 };
+use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_gca::gibbs::{Marks, Place, dilate_marks, erode_marks, voxel_permutation};
+use larmorx_freesurfer_io::mriio::mri_write;
+use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_INT, Mri, mri_alloc, mri_copy_header};
+use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 use larmorx_freesurfer_volume::cma::is_wmsa;
 
 /// Each voxel's `GCAvoxelGibbsLogPosterior(.., 1)` at the labels as they are (a NaN: not taken yet).
@@ -130,7 +134,9 @@ fn times(c: i32, w: i32, n: i32, u: i32) -> i32 {
 /// prior_thresh, whalf)` on `labs`; `independent`: the first labelling; `post`: the posteriors kept
 /// (still right after a call before it when no label changed in between). Prints `<n> voxels
 /// changed in iteration <i> of unlikely voxel relabeling` for each round, the last one a round
-/// without a change (or the fifth).
+/// without a change (or the fifth). `header`: the labels' volume, for the header of `vl.mgz`, which
+/// `-debug_voxel` leaves in the run's folder: the unlikely voxels of the last window that held the
+/// voxel asked for.
 #[allow(clippy::too_many_arguments)]
 pub fn gca_relabel_unlikely<'a>(
     io: &mut Io,
@@ -141,11 +147,12 @@ pub fn gca_relabel_unlikely<'a>(
     independent: Option<&Labels>,
     prior_thresh: f64,
     whalf: i32,
-    ggca: Ggca,
+    header: &Mri,
 ) -> Result<(), Fatal> {
-    // -debug_voxel's report of this step is not ported yet: main ends before it
-    let _ = ggca;
     let e = labs.ext;
+    let debug = lab.debug_voxel();
+    // the last window's unlikely voxels that held the voxel to report on (`vl.mgz`)
+    let mut list: Option<Vec<(usize, i32)>> = None;
     let prior_label: Vec<i32> = (0..labs.v.len()).map(|v| lab.max_prior_label(v)).collect();
     // whether a voxel's label is one the window's search takes (find_unlikely_voxels_in_region)
     let unlikely = |labs: &Labels, v: usize| -> bool {
@@ -192,6 +199,10 @@ pub fn gca_relabel_unlikely<'a>(
                 continue;
             }
             let c = e.xyz(v);
+            let in_window = |u: u32| {
+                let p = e.xyz(u as usize);
+                (0..3).all(|k| (p[k] - c[k]).abs() <= whalf)
+            };
             // how often the window holds a voxel (more than once only at the volume's faces)
             let held = |u: u32| {
                 let p = e.xyz(u as usize);
@@ -212,6 +223,19 @@ pub fn gca_relabel_unlikely<'a>(
                         }
                     }
                 }
+            }
+            // whether the window's list (every label's unlikely voxels) holds the voxel asked for
+            let listed = debug.filter(|&d| flag[d] != 0 && in_window(d as u32));
+            let asked = listed.map(|d| labs.v[d]);
+            if listed.is_some() {
+                window(e, c, whalf, &mut win);
+                list = Some(
+                    win.iter()
+                        .map(|&u| u as usize)
+                        .filter(|&u| flag[u] != 0)
+                        .map(|u| (u, labs.v[u]))
+                        .collect(),
+                );
             }
             if change.is_empty() && limit.is_some() {
                 continue;
@@ -234,10 +258,6 @@ pub fn gca_relabel_unlikely<'a>(
             }
             moved.sort_unstable_by_key(|m| m.0);
             moved.dedup_by_key(|m| m.0);
-            let in_window = |u: u32| {
-                let p = e.xyz(u as usize);
-                (0..3).all(|k| (p[k] - c[k]).abs() <= whalf)
-            };
             if limit.is_some() {
                 for m in moved.iter_mut().filter(|m| in_window(m.0)) {
                     m.1 = post.at(io, lab, labs, m.0 as usize)?;
@@ -286,6 +306,17 @@ pub fn gca_relabel_unlikely<'a>(
                 )
             };
             if keep {
+                if let (Some(d), Some(old)) = (listed, asked)
+                    && labs.v[d] != old
+                {
+                    let [x, y, z] = e.xyz(d);
+                    let _ = writeln!(
+                        io.out,
+                        "iter = {i}: change_unlikely_voxels: changing label at ({x}, {y}, {z}) from {} to {}",
+                        cma_label_to_name(old),
+                        cma_label_to_name(labs.v[d])
+                    );
+                }
                 for &u in &change {
                     flag[u as usize] = u8::from(unlikely(labs, u as usize));
                 }
@@ -315,6 +346,20 @@ pub fn gca_relabel_unlikely<'a>(
         for _ in 0..whalf {
             erode_marks(&mut unchanged, e);
         }
+    }
+    if let Some(list) = list {
+        // FreeSurfer writes the volume at every such window: the last one stays
+        let mut m = mri_alloc(io.g, io.out, io.err, e.w, e.h, e.d, MRI_INT)?;
+        mri_copy_header(io.g, io.out, io.err, header, Some(&mut m))?;
+        for (v, l) in list {
+            let [x, y, z] = e.xyz(v);
+            mri_set_vox_val(io.g, io.err, &mut m, x, y, z, 0, l as f32, 0)?;
+        }
+        let (env, dir) = (place.env, place.dir);
+        let intent = MGZ_INTENT_UNKNOWN;
+        mri_write(
+            io.g, io.out, io.err, env, dir, &mut m, "vl.mgz", None, intent,
+        )?;
     }
     Ok(())
 }

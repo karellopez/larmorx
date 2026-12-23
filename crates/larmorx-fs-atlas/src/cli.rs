@@ -6,7 +6,11 @@
 use larmorx_fs_core::Process;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::clib::{atof, atoi};
+use larmorx_fs_core::env::os_bytes;
+use larmorx_fs_core::mri::geom::VolGeom;
+use larmorx_fs_core::volume::ltaread::{FileSystem, TransformInputs};
 
+use crate::mgh::Place;
 use crate::names::label_name;
 
 /// The settings the command line gives (spec §2.3, §2.4); the defaults are recon-all's
@@ -184,7 +188,7 @@ fn shown(a: &Option<Vec<u8>>) -> String {
 }
 
 /// Parses the options of `argv` (`argv[0]` the program), printing their messages.
-pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
+pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
     let mut s = Settings::default();
     let mut i = 1;
     while i < argv.len() && argv[i].first() == Some(&b'-') {
@@ -516,7 +520,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
             }
             "diag" => {
                 let v = num!();
-                let made = std::fs::File::create(crate::mgh::path_of(&v)).is_ok();
+                let made = std::fs::File::create(place.path(&v)).is_ok();
                 if !made {
                     p.errno = 2;
                     let mut m = b"mri_ca_register: could not open diag file ".to_vec();
@@ -847,7 +851,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                     }
                     b'T' => {
                         let v = num!();
-                        match read_transform(p, &v) {
+                        match read_transform(p, &v, place) {
                             Ok(m) => {
                                 out(
                                     p,
@@ -937,13 +941,33 @@ fn needs_more(p: &mut Process, arg: &[u8]) -> Parsed {
     Parsed::Exit(1)
 }
 
+/// The transform's file (and the volumes it names) read from a call's folder.
+struct From<'a>(&'a Place);
+
+impl TransformInputs for From<'_> {
+    fn read_file(&mut self, name: &[u8]) -> Result<Vec<u8>, i32> {
+        FileSystem.read_file(&os_bytes(self.0.path(name).as_os_str()))
+    }
+
+    fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
+        FileSystem.volume_geometry(p, &os_bytes(self.0.path(name).as_os_str()))
+    }
+
+    fn is_dir(&mut self, name: &[u8]) -> bool {
+        FileSystem.is_dir(&os_bytes(self.0.path(name).as_os_str()))
+    }
+
+    fn opens(&mut self, name: &[u8]) -> bool {
+        FileSystem.opens(&os_bytes(self.0.path(name).as_os_str()))
+    }
+}
+
 /// `-T`'s transform read at once (spec §2.4, §3.4): its first matrix, refused when it is RAS to
 /// RAS; the error's exit status otherwise.
-fn read_transform(p: &mut Process, name: &[u8]) -> Result<[[f32; 4]; 4], i32> {
+fn read_transform(p: &mut Process, name: &[u8], place: &Place) -> Result<[[f32; 4]; 4], i32> {
     use larmorx_fs_core::mri::lta::lta_type;
     use larmorx_fs_core::process::codes;
-    use larmorx_fs_core::volume::ltaread::FileSystem;
-    let lta = match p.lta_read_ex(name, &mut FileSystem) {
+    let lta = match p.lta_read_ex(name, &mut From(place)) {
         Ok(Some(l)) => l,
         Ok(None) => {
             let mut m = b"mri_ca_register: could not read transform file ".to_vec();

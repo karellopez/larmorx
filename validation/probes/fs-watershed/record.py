@@ -141,7 +141,7 @@ def main() -> int:
         "",
         f"- `reproduce`: {reproduced('reproduce')} byte for byte (the provenance aside).",
         f"- `fix` (the default): {reproduced('fix')}: the correctly rounded `tanh` in place of the C "
-        "library's moves the surface by fractions of a millimetre, and FS-1661, FS-1663 and FS-1664 are "
+        "library's moves the surface by fractions of a millimetre, and FS-1661 and FS-1663 are "
         "corrected; the brain's overlap with FreeSurfer's (Dice): "
         + ", ".join(f"{h} {d:.4f}" for h, d in dices.items())
         + ". FreeSurfer's strip of ds005454-sub-16 fails (its atlas registration is wrong there): "

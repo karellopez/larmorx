@@ -28,7 +28,7 @@ the options spec was corrected in relay 41 where the check of §6.5 showed an er
 | §1 Where it runs, §2 The command line, §3 The files | READY |
 | §4 The method | READY: §4.2 to §4.6 checked by a model written from this text (§6.5) |
 | §5 Standard output and the log | READY |
-| §6 The validation plan and FreeSurfer's measured spread | READY: the tool, the spread, **the judging rule (§6.3), decided 2026-12-22** (item 5's label limit waits for the last runs of §6.4) |
+| §6 The validation plan and FreeSurfer's measured spread | READY: the tool, the spread, **the judging rule (§6.3), decided 2026-12-22** (item 5's two label limits filled in on 2026-12-23 in the form decided before) |
 | §7 The speed plan, §8 Defects, §9 Open items | READY |
 
 ## 1. Where it runs
@@ -723,8 +723,14 @@ on the same input**. The trial is judged once, as a whole; every figure is shown
 5. **Downstream, pooled over the six heads, seven runs each**: the skull call's brain mask against the one
    FreeSurfer's transform for the same input gives: average Dice at least **0.988** and average volume difference at
    most **16.0 cm³**; the brain call's normalised volume: average absolute difference at most **0.65** units.
-   (FreeSurfer's 0.991, 9.4 and 0.54 with the margin of 2.) And on two heads the labels of the whole chain within a
-   limit set from §6.4's four chains before any candidate exists.
+   (FreeSurfer's 0.991, 9.4 and 0.54 with item 2's margin.) **And the labels**, on ds000005-sub-01 and
+   ds005003-sub-RS001, one run each (the recorded input): the candidate's brain-call transform taken through
+   FreeSurfer's `mri_ca_normalize`, `mri_ca_register` and `mri_ca_label` (`emreg.py labels`), against the recorded
+   labels: the average over the two heads of the mean Dice (the structures of 100 voxels or more) and of the share of
+   voxels that agree, each at least its limit: **mean Dice 0.900, agreement 0.990**. They are FreeSurfer's averages
+   over §6.4's four chains (0.9281 and 0.99539) less `2.3534 x sd x sqrt(1/4 + 1/2)` (item 2's margin, with Student's t
+   for four values, one-sided 95 %; the form was set before the numbers existed: 0.90048 and 0.99099, rounded to the
+   looser side; `emreg.py labels-limit`).
 
 **A duty to report, not a part of the verdict**: when item 2's average mean displacement is above **0.67 mm** (half of
 FreeSurfer's own), the report says where the candidate's path parts from FreeSurfer's.
@@ -794,10 +800,20 @@ What it shows:
   ds005454-sub-16 a transform 0.06 mm away gives a mask 99 cm³ smaller; on ds000005-sub-01 one 0.04 mm away the same
   Dice (0.993) as one 2.6 mm away. `mri_ca_normalize`'s volume: 0.54 units (of 255) apart on average in the brain
   (largest 1.68), its mean within 2.4 %.
-- **The labels after it**: four chains (`emreg.py labels`: ds000005-sub-01's `p2`, ds005003-sub-RS001's `p3`,
-  ds005454-sub-16's `p5`, ds004173-sub-603309's `p4`, transforms 1.0, 3.7, 4.0 and 2.2 mm away) were started on
-  2026-12-22 at 20:26 (log `...-labels-2026-12-22.log`, last line `LABELS-DONE`); their figures against the trial's
-  label band are the next relay's (§9).
+- **The labels after it**: four of FreeSurfer's own changed transforms taken through `mri_ca_normalize`,
+  `mri_ca_register` and `mri_ca_label` (`emreg.py labels`, 2026-12-22 and 23, log `...-labels-2026-12-22.log`), the
+  labels against the recorded ones:
+
+| Head and input | the transform moved by (mean, mm) | voxels that agree | mean Dice, structures of 100 voxels or more | smallest Dice | `mri_ca_register`'s own spread, same head: agreement / mean Dice |
+|---|---|---|---|---|---|
+| ds000005-sub-01, `p2` | 1.0 | 0.9970 | 0.939 | 0.711 | 0.9976 / 0.944 |
+| ds005003-sub-RS001, `p3` | 3.7 | 0.9928 | 0.910 | 0.627 | 0.9954 / 0.943 |
+| ds005454-sub-16, `p5` | 4.0 | 0.9973 | 0.937 | 0.754 | 0.9978 / 0.950 |
+| ds004173-sub-603309, `p4` | 2.2 | 0.9944 | 0.926 | 0.818 | 0.9951 / 0.940 |
+| **average** | | **0.9954** | **0.928** | | 0.9965 / 0.944 |
+
+  A transform 1 to 4 mm away costs little: the labels move about as much as one unit of noise in `mri_ca_register`'s
+  own input moves them, but for ds005003-sub-RS001 (the glioma), where they move clearly more.
 
 ### 6.5 The check of this text
 
@@ -888,10 +904,8 @@ follows |
 
 The others of the options spec (its §8) belong to options recon-all does not use: their texts are in the register.
 
-## 9. Open items (after relay 41)
+## 9. Open items (after relay 43)
 
-- The labels after FreeSurfer's four changed transforms (§6.4) are still running; their figures and item 5's limit for
-  the labels come with the spec writer's next relay, before any candidate.
 - A better search as an option (D11): FreeSurfer's path misses higher maxima (§6.4: ds004173-sub-603309's skull call
   by 0.04 to 0.08, 8 mm away). A clean room can afford several starts; whether the brain masks and labels gain is not
   measured.

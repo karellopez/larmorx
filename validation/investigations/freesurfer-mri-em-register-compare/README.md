@@ -49,6 +49,8 @@ finish sooner than one run of four threads; eight threads on four processors wai
 - **`trial`**: a candidate's seven runs per head and call (the recorded input, `p1` to `p6`), each against FreeSurfer's run on the
   same input, and their means beside FreeSurfer's spread; once every run exists, the verdict of the spec's §6.3 item
   by item (its downstream part after `downstream --variants cand-<tag>,cand-<tag>-p1,...`; its labels after `labels`).
+- **`labels-limit`**: FreeSurfer's four label chains (the spec's §6.4) beside `mri_ca_register`'s own spread on the same
+  heads, and the limits §6.3's item 5 takes from them.
 - **`forms`**: the line forms (numbers replaced) in order; the lines whose number follows the search or the minimiser are counted
   apart.
 

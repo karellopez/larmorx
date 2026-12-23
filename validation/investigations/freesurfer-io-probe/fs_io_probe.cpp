@@ -11,7 +11,9 @@
 // and their lookups, tissue-type schemas, merging; part 10: the registration files' rest, labels,
 // control points, annotation tables, point sets; parts 11 to 15: volumes written and read by name and type;
 // part 16: ANALYZE (its two process-wide settings); parts 30 and 31: volumes read whole with their
-// non-finite voxels removed, the conformed-size checks, the command lines; the CMA labels' names), linked against the unit oracle's
+// non-finite voxels removed, the conformed-size checks, the command lines; the CMA labels' names; parts 34, 36, 38 and
+// 39: transforms read, sampled, applied, inverted, composed, written, GCA morphs written; parts 32 and 40: a volume's
+// dimensions reordered, a label's overlap with another removed), linked against the unit oracle's
 // libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds
 // only calls of FreeSurfer's functions (and of the C library's and zlib's) by name and the reading
 // and printing of their arguments and results: no FreeSurfer code. The commands and encodings are in
@@ -55,6 +57,7 @@
 #include "gifti_io.h"
 #include "matrix.h"
 #include "mri.h"
+#include "mri_circulars.h"
 #include "tags.h"
 #include "mri_identify.h"
 #include "DICOMRead.h"
@@ -71,6 +74,8 @@
 #include "pointset.h"
 #include "mrisurf.h"
 #include "cma.h"
+#include "gcamorph.h"
+#include "transform.h"
 
 const char *Progname = "fs_io_probe";
 
@@ -3870,8 +3875,419 @@ static void cma_names()
   for (long long i = a; i <= b; i++) puts_(cma_label_to_name((int)i));
 }
 
+// ---- parts 34, 36, 38 and 39: transforms (README.md, "Commands of parts 34, 36, 38 and 39") ------------------
+
+// a volume of an operation: V... as part 11's, or R<w>/<h>/<d>/<frames>/<type>: 4,096 voxels at most, voxel
+// (x, y, z) of frame f set by MRIsetVoxVal to (x + 3 y + 7 z + 11 f) / 2; then, both, /g<geometry> at the end
+// (part 2's form, `;` for its commas) set by MRIcopyVolGeomToMRI
+static MRI *getvol34(std::string t)
+{
+  size_t g = t.find("/g");
+  std::string geo = g == std::string::npos ? "" : t.substr(g + 1);
+  if (g != std::string::npos) t = t.substr(0, g);
+  MRI *m;
+  if (t[0] == 'R') {
+    std::vector<std::string> p = splitc(t.substr(1), '/');
+    if (p.size() != 5) bad("a ramp volume has 5 fields");
+    int w = ival(p[0]), h = ival(p[1]), d = ival(p[2]), nf = ival(p[3]);
+    if (w < 1 || h < 1 || d < 1 || nf < 1 || (long)w * h * d * nf > 4096) bad("a volume of 1 to 4096 voxels");
+    m = MRIallocSequence(w, h, d, ival(p[4]), nf);
+    if (!m) bad("MRIallocSequence");
+    for (int f = 0; f < nf; f++)
+      for (int z = 0; z < d; z++)
+        for (int y = 0; y < h; y++)
+          for (int x = 0; x < w; x++) MRIsetVoxVal(m, x, y, z, f, (float)(x + 3 * y + 7 * z + 11 * f) * 0.5f);
+  } else
+    m = getvol11(t);
+  if (!geo.empty()) {
+    std::replace(geo.begin(), geo.end(), ';', ',');
+    VOL_GEOM v;
+    getvg(geo, &v);
+    MRIcopyVolGeomToMRI(m, &v);
+  }
+  return m;
+}
+// a header volume (bytes, no voxels) of a geometry
+static MRI *header34(const VOL_GEOM *v)
+{
+  MRI *m = MRIallocHeader(v->width, v->height, v->depth, MRI_UCHAR, 1);
+  if (!m) bad("MRIallocHeader");
+  MRIcopyVolGeomToMRI(m, v);
+  return m;
+}
+// a header volume: - (null), s or d (the transform's source or destination geometry), or w/h/d (these extents,
+// every other field the allocation's)
+static MRI *gethead34(TRANSFORM *t, const std::string &a)
+{
+  if (a == "-") return NULL;
+  if (a == "s" || a == "d") {
+    VOL_GEOM v;
+    if (a == "s")
+      TransformGetSrcVolGeom(t, &v);
+    else
+      TransformGetDstVolGeom(t, &v);
+    return header34(&v);
+  }
+  std::vector<std::string> p = splitc(a, '/');
+  if (p.size() != 3) bad("a header: -, s, d or w/h/d");
+  MRI *m = MRIallocHeader(ival(p[0]), ival(p[1]), ival(p[2]), MRI_UCHAR, 1);
+  if (!m) bad("MRIallocHeader");
+  return m;
+}
+// a volume's extent, type, frames, geometry and voxels
+static void putvol34(MRI *m)
+{
+  if (!m) {
+    out("null");
+    return;
+  }
+  puti(m->width);
+  puti(m->height);
+  puti(m->depth);
+  puti(m->type);
+  puti(m->nframes);
+  float *f[15] = {&m->xsize, &m->ysize, &m->zsize, &m->x_r, &m->x_a, &m->x_s, &m->y_r, &m->y_a,
+                  &m->y_s,   &m->z_r,   &m->z_a,   &m->z_s, &m->c_r, &m->c_a, &m->c_s};
+  for (float *x : f) putbits(x, 4);
+  puti(m->ras_good_flag);
+  if (m->chunk)
+    putbytes6((const unsigned char *)m->chunk, m->bytes_total);
+  else
+    out("novox");
+}
+// a transform printed: null, or its type and whether it holds volumes of its own (0 or 1); an array: its type, its
+// count, each transform's matrix, inverse matrix, centre, sigma and two geometries, its subject and fscale; a morph: the grid, spacing, type,
+// exp_k and det (bits), its nodes (at most 200: each node's x y z origx origy origz as double bits, xn yn zn label
+// invalid; more: the FNV-1a 64 of those texts), the inverse index volumes (null, or part 34's volume), the affine,
+// the two geometries
+static void puttrans34(TRANSFORM *t)
+{
+  if (!t) {
+    out("null");
+    return;
+  }
+  puti(t->type);
+  puti(t->mri_xn || t->mri_yn || t->mri_zn ? 1 : 0);
+  if (t->type == MORPH_3D_TYPE) {
+    GCA_MORPH *g = (GCA_MORPH *)t->xform;
+    puti(g->width);
+    puti(g->height);
+    puti(g->depth);
+    puti(g->spacing);
+    puti(g->type);
+    putd(g->exp_k);
+    putd(g->det);
+    std::string keep = R;
+    R.clear();
+    long n = 0;
+    for (int x = 0; x < g->width; x++)
+      for (int y = 0; y < g->height; y++)
+        for (int z = 0; z < g->depth; z++, n++) {
+          GCA_MORPH_NODE *k = &g->nodes[x][y][z];
+          for (double v : {k->x, k->y, k->z, k->origx, k->origy, k->origz}) putd(v);
+          for (int v : {k->xn, k->yn, k->zn, k->label, (int)k->invalid}) puti(v);
+        }
+    std::string nodes = R;
+    R = keep;
+    if (n > 200) {
+      char b[40];
+      snprintf(b, sizeof b, "fnv%016" PRIx64, fnv((const unsigned char *)nodes.data(), nodes.size()));
+      out(b);
+    } else
+      R += nodes;
+    for (MRI *m : {g->mri_xind, g->mri_yind, g->mri_zind}) putvol34(m);
+    putmat(g->m_affine);
+    putvg(&g->image);
+    putvg(&g->atlas);
+    return;
+  }
+  LTA *l = (LTA *)t->xform;
+  puti(l->type);
+  puti(l->num_xforms);
+  for (int i = 0; i < l->num_xforms; i++) {
+    LINEAR_TRANSFORM *x = &l->xforms[i];
+    putmat(x->m_L);
+    putmat(l->inv_xforms ? l->inv_xforms[i].m_L : NULL);
+    for (float *v : {&x->x0, &x->y0, &x->z0, &x->sigma}) putbits(v, 4);
+    putvg(&x->src);
+    putvg(&x->dst);
+  }
+  puts_(l->subject);
+  putbits(&l->fscale, 4);
+}
+static std::vector<float> floats34(const std::string &a, size_t n)
+{
+  std::vector<std::string> p = splitc(a, ',');
+  if (p.size() != n) bad("an operation's count of numbers");
+  std::vector<float> v;
+  for (const std::string &x : p) v.push_back(fbits(x));
+  return v;
+}
+static std::vector<int> ints34(const std::string &a, size_t n)
+{
+  std::vector<std::string> p = splitc(a, ',');
+  if (n && p.size() != n) bad("an operation's count of numbers");
+  std::vector<int> v;
+  for (const std::string &x : p) v.push_back(ival(x));
+  return v;
+}
+// trn n S1 ... Sn F op...: the case F; FreeSurfer's licence check passed by its own SURFER_SIDEDOOR, USER `u` and the
+// date `Tue Dec 22 12:00:00 2026` for the writers; TransformRead of each name in turn (1 to 3): each type (or null),
+// errno, Gerror; then the operations in turn on the first one (README.md), each printing its name first; at the end TransformFree
+static void p34_trn()
+{
+  int n = (int)geti();
+  if (n < 1 || n > 3) bad("trn: 1 to 3 names");
+  std::vector<std::string> names;
+  for (int i = 0; i < n; i++) names.push_back(getx());
+  make_case(tok());
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  setenv("USER", "u", 1);
+  setenv("FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING", "Tue Dec 22 12:00:00 2026", 1);
+  std::vector<TRANSFORM *> all;
+  bool ok = true;
+  for (const std::string &s : names) {
+    errno = 0;
+    TRANSFORM *t = TransformRead(s.c_str());
+    int e = errno;
+    if (t)
+      puti(t->type);
+    else
+      out("null");
+    puti(e);
+    puti(Gerror);
+    all.push_back(t);
+    ok = ok && t;
+  }
+  if (!ok) {
+    P = T.size();
+    return;
+  }
+  TRANSFORM *t = all[0];
+  while (more()) {
+    std::string k, a;
+    split_op(tok(), &k, &a);
+    out(k);
+    float x = -7, y = -7, z = -7;
+    errno = 0;
+    if (k == "inv") {
+      MRI *m = gethead34(t, a);
+      puti(TransformInvert(t, m));
+    } else if (k == "swp")
+      puti(TransformSwapInverse(t));
+    else if (k == "smp" || k == "smr" || k == "sm2" || k == "smf") {
+      std::vector<float> v = floats34(a, 3);
+      int r = k == "smp"   ? TransformSample(t, v[0], v[1], v[2], &x, &y, &z)
+              : k == "smr" ? TransformSampleReal(t, v[0], v[1], v[2], &x, &y, &z)
+              : k == "sm2" ? TransformSampleReal2(t, v[0], v[1], v[2], &x, &y, &z)
+                           : TransformSampleInverseFloat(t, v[0], v[1], v[2], &x, &y, &z);
+      puti(r);
+      for (float *p : {&x, &y, &z}) putbits(p, 4);
+    } else if (k == "smi") {
+      std::vector<int> v = ints34(a, 3);
+      puti(TransformSampleInverse(t, v[0], v[1], v[2], &x, &y, &z));
+      for (float *p : {&x, &y, &z}) putbits(p, 4);
+    } else if (k == "smv") {
+      std::vector<int> v = ints34(a, 6);
+      int i = -7, j = -7, l = -7;
+      puti(TransformSampleInverseVoxel(t, v[0], v[1], v[2], v[3], v[4], v[5], &i, &j, &l));
+      puti(i);
+      puti(j);
+      puti(l);
+    } else if (k == "dir") {
+      std::vector<float> v = floats34(a, 6);
+      puti(TransformSampleDirection(t, v[0], v[1], v[2], v[3], v[4], v[5], &x, &y, &z));
+      for (float *p : {&x, &y, &z}) putbits(p, 4);
+    } else if (k == "s2a") {
+      std::vector<int> v = ints34(a, 3);
+      double dx = -7, dy = -7, dz = -7;
+      puti(TransformSourceVoxelToAtlas(t, NULL, v[0], v[1], v[2], &dx, &dy, &dz));
+      putd(dx);
+      putd(dy);
+      putd(dz);
+    } else if (k == "geo") {
+      VOL_GEOM s, d;
+      puti(TransformGetSrcVolGeom(t, &s));
+      puti(TransformGetDstVolGeom(t, &d));
+      putvg(&s);
+      putvg(&d);
+    } else if (k == "mgs" || k == "mgd" || k == "mgc") {
+      MRI *m = MRIallocHeader(2, 2, 2, MRI_UCHAR, 1);
+      puti(k == "mgs" ? TransformSetMRIVolGeomToSrc(t, m) : k == "mgd" ? TransformSetMRIVolGeomToDst(t, m) : TransformCopyVolGeomToMRI(t, m));
+      putvol34(m);
+    } else if (k == "wrt") {
+      int r = TransformWrite(t, xstr(a).c_str());
+      int e = errno;
+      fflush(NULL);
+      puti(r);
+      puti(e);
+      putdir11("w");
+    } else if (k == "cpy") {
+      TRANSFORM *c = TransformCopy(t, NULL);
+      TransformFree(&t);
+      t = c;
+      puttrans34(t);
+    } else if (k == "apl" || k == "den" || k == "apb") {
+      MRI *m = getvol34(a);
+      putvol34(k == "apl"   ? TransformApply(t, m, NULL)
+               : k == "den" ? TransformCreateDensityMap(t, m, NULL)
+                            : TransformApplyInverse(t, m, NULL));
+    } else if (k == "apt" || k == "api") {
+      // <interpolation>:<volume>[:<given destination volume>]
+      std::vector<std::string> p = splitc(a, ':');
+      if (p.size() < 2 || p.size() > 3) bad("apt, api: an interpolation, a volume, a destination");
+      MRI *m = getvol34(p[1]), *d = p.size() == 3 ? getvol34(p[2]) : NULL;
+      MRI *r = k == "apt" ? TransformApplyType(t, m, d, ival(p[0])) : TransformApplyInverseType(t, m, d, ival(p[0]));
+      puti(d && r == d ? 1 : 0);
+      putvol34(r);
+    } else if (k == "v2r" || k == "r2v") {
+      // <source header>:<destination header>
+      std::vector<std::string> p = splitc(a, ':');
+      if (p.size() != 2) bad("v2r, r2v: two headers");
+      MRI *s = gethead34(t, p[0]), *d = gethead34(t, p[1]);
+      puti(k == "v2r" ? TransformVox2Ras(t, s, d) : TransformRas2Vox(t, s, d));
+      puttrans34(t);
+    } else if (k == "cmp") {
+      // <into itself 0|1>:<left matrix>:<right matrix>
+      std::vector<std::string> p = splitc(a, ':');
+      if (p.size() != 3) bad("cmp: into, left, right");
+      TRANSFORM *c = TransformCompose(t, getmat(p[1]), getmat(p[2]), ival(p[0]) ? t : NULL);
+      puttrans34(c);
+      puttrans34(t);
+    } else if (k == "cct") {
+      // the places of the transforms read, comma-separated
+      std::vector<TRANSFORM *> v;
+      for (int i : ints34(a, 0)) {
+        if (i < 0 || i >= n) bad("cct: a transform's place");
+        v.push_back(i == 0 ? t : all[i]);
+      }
+      TRANSFORM *c = TransformConcat(v.data(), (unsigned)v.size());
+      puttrans34(c);
+      for (TRANSFORM *u : v) puttrans34(u);
+    } else if (k == "ivr") {
+      MRI *m = gethead34(t, a);
+      TransformInvertReplace(t, m);
+      puttrans34(t);
+    } else if (k == "prt")
+      puttrans34(t);
+    else if (k == "gxy") {
+      std::vector<int> v = ints34(a, 3);
+      Gx = v[0];
+      Gy = v[1];
+      Gz = v[2];
+    } else
+      bad("trn: unknown operation");
+    fflush(stdout);
+  }
+  errno = 0;
+  puti(TransformFree(&t));
+  out(t ? "kept" : "null");
+}
+// tal t V: TransformAlloc(t, V or null)
+static void p34_tal()
+{
+  int type = (int)geti();
+  std::string v = tok();
+  TRANSFORM *t = TransformAlloc(type, v == "null" ? NULL : getvol34(v));
+  puttrans34(t);
+}
+// gcw k S1 S2 F: the case F, then GCAMread(S1) and GCAMwrite of it as S2 in the warp format k; the licence check
+// passed as trn's; the folder w listed
+static void p34_gcw()
+{
+  int fmt = (int)geti();
+  std::string from = getx(), to = getx();
+  make_case(tok());
+  setenv("SURFER_SIDEDOOR", "1", 1);
+  errno = 0;
+  GCA_MORPH *g = GCAMread(from.c_str());
+  if (!g) {
+    out("null");
+    puti(errno);
+    return;
+  }
+  errno = 0;
+  fflush(stdout);
+  int r = GCAMwrite(g, to.c_str(), fmt);
+  int e = errno;
+  fflush(NULL);
+  puti(r);
+  puti(e);
+  putdir11("w");
+}
+
+// ---- parts 32 and 40: a volume's dimensions reordered, a label's overlap removed (README.md, "Commands of parts 32 and 40")
+
+// reo k x y z V D: Gdiag set to k (hex), MRIreorder(V, D, x, y, z), D null or a destination given: whether D came back,
+// the volume returned, D as it is after the call (null), errno
+static void p32_reo()
+{
+  Gdiag = strtoul(tok().c_str(), NULL, 16);
+  int x = (int)geti(), y = (int)geti(), z = (int)geti();
+  MRI *v = getvol34(tok());
+  std::string t = tok();
+  MRI *d = t == "null" ? NULL : getvol34(t);
+  errno = 0;
+  MRI *r = MRIreorder(v, d, x, y, z);
+  int e = errno;
+  puti(d && r == d ? 1 : 0);
+  putvol34(r);
+  if (d && r != d) putvol34(d);
+  puti(e);
+}
+// ro4 a b c d V: MRIreorder4(V, {a, b, c, d}): the volume, errno
+static void p40_ro4()
+{
+  int o[4];
+  for (int &x : o) x = (int)geti();
+  MRI *v = getvol34(tok());
+  errno = 0;
+  MRI *r = MRIreorder4(v, o);
+  int e = errno;
+  putvol34(r);
+  puti(e);
+}
+// lro L L: LabelRemoveOverlap of two labels (part 10's form): the value, the first label after it
+static void p32_lro()
+{
+  LABEL *a = getlab10(tok());
+  LABEL *b = getlab10(tok());
+  puti(LabelRemoveOverlap(a, b));
+  putlab10(a);
+}
+
 static void call(const std::string &c)
 {
+  if (c == "reo") {
+    p32_reo();
+    end10();
+    return;
+  }
+  if (c == "ro4") {
+    p40_ro4();
+    end10();
+    return;
+  }
+  if (c == "lro") {
+    p32_lro();
+    end10();
+    return;
+  }
+  if (c == "trn") {
+    p34_trn();
+    end10();
+    return;
+  }
+  if (c == "tal") {
+    p34_tal();
+    end10();
+    return;
+  }
+  if (c == "gcw") {
+    p34_gcw();
+    end10();
+    return;
+  }
   if (c == "mrr") {
     p30_mrr();
     end10();
@@ -4418,7 +4834,7 @@ static std::string run_line(const Toks &line)
             cmd == "bd3" || cmd == "brc" || cmd == "bacq" || cmd == "bkr" || cmd == "brv" || cmd == "ctd" ||
             cmd == "cts" || cmd == "rwr" || cmd == "rrx" || cmd == "rwx" || cmd == "rrm" || cmd == "lrd" ||
             cmd == "lwr" || cmd == "lal" || cmd == "lcp" || cmd == "crd" || cmd == "cwr" || cmd == "atr" ||
-            cmd == "mwx" || cmd == "mrr" || cmd == "mrx";
+            cmd == "mwx" || cmd == "mrr" || cmd == "mrx" || cmd == "trn" || cmd == "gcw";
   std::string text[2];
   const char *fs[2] = {fo, fe};
   for (int i = 0; i < 2; i++) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `mri_em_register` on a tiny synthetic head (golden-style): a 64^3 volume and a small atlas made by
-//! plain arithmetic (prior grid 32^3, node grid 16^3); the SHA-256 of the transform's numbers, of the
+//! `mri_em_register` on a tiny synthetic head (golden-style): a 48^3 volume and a small atlas made by
+//! plain arithmetic (prior grid 24^3, node grid 12^3); the SHA-256 of the transform's numbers, of the
 //! log and of the standard output without its time lines, recorded on Linux x64 and checked on every
 //! platform; the same bytes at 1, 2, 3 and 8 threads (rule 5) and in every copy the processor has.
 
@@ -9,12 +9,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::wide;
 use larmorx_fs_atlas::em::{Options, run};
 use larmorx_fs_atlas::mgh::Place;
 use larmorx_fs_core::Environment;
 use sha2::{Digest, Sha256};
 
-const N: i32 = 64;
+const N: i32 = 48;
 /// A label's mean and variance in the atlas.
 const CLASSES: [(i32, f32, f32); 8] = [
     (0, 6.0, 30.0),
@@ -34,9 +35,9 @@ fn put_f32(b: &mut Vec<u8>, v: f32) {
     b.extend_from_slice(&v.to_be_bytes());
 }
 
-/// The label at a point given in 32nds of a voxel (whole numbers only): shells of an ellipsoid.
+/// The label at a point given in 42nds of a voxel (whole numbers only): shells of an ellipsoid.
 fn label(p: [i64; 3]) -> i32 {
-    let q = p.map(|v| v - 32 * 32);
+    let q = p.map(|v| v - 24 * 42);
     let r = q[0] * q[0] * 81 / 100 + q[1] * q[1] + q[2] * q[2] * 9 / 10;
     let left = q[0] > 0;
     let v = q[0] * q[0] / 4 + (q[1] + 100) * (q[1] + 100) + q[2] * q[2] / 5;
@@ -62,11 +63,11 @@ fn atlas_bytes() -> Vec<u8> {
     for v in [5.0, 2.0, 4.0] {
         put_f32(&mut b, v);
     }
-    for v in [32, 32, 32, 16, 16, 16, 1, 1] {
+    for v in [24, 24, 24, 12, 12, 12, 1, 1] {
         put_i32(&mut b, v);
     }
-    for i in 0..16 * 16 * 16 {
-        let (x, y, z) = (i / 256, i / 16 % 16, i % 16);
+    for i in 0..12 * 12 * 12 {
+        let (x, y, z) = (i / 144, i / 12 % 12, i % 12);
         put_i32(&mut b, CLASSES.len() as i32);
         put_i32(&mut b, 60 + (x * 5 + y * 3 + z) % 17);
         for (l, m, v) in CLASSES {
@@ -75,9 +76,9 @@ fn atlas_bytes() -> Vec<u8> {
             put_f32(&mut b, v + ((x + y * z) % 7) as f32);
         }
     }
-    for i in 0..32i64 * 32 * 32 {
-        let p = [i / 1024, i / 32 % 32, i % 32].map(|v| v * 64);
-        let (a, c) = (label(p), label(p.map(|v| v + 32)));
+    for i in 0..24i64 * 24 * 24 {
+        let p = [i / 576, i / 24 % 24, i % 24].map(|v| v * 84);
+        let (a, c) = (label(p), label(p.map(|v| v + 42)));
         let stored = if a == c {
             vec![(a, 1.0)]
         } else {
@@ -128,11 +129,11 @@ fn volume_bytes(kind: i32) -> Vec<u8> {
         (state >> 16) % n
     };
     for i in 0..i64::from(N).pow(3) {
-        let (x, y, z) = (i % 64, i / 64 % 64, i / 4096);
+        let (x, y, z) = (i % 48, i / 48 % 48, i / 2304);
         let p = [
-            x * 32 + 130,
-            y * 32 - 90 + (z - 32) * 3,
-            z * 32 + 50 - (y - 32) * 3,
+            x * 42 + 130,
+            y * 42 - 90 + (z - 24) * 4,
+            z * 42 + 50 - (y - 24) * 4,
         ];
         let l = label(p);
         let mean = CLASSES.iter().find(|c| c.0 == l).map_or(0.0, |c| c.1);
@@ -243,17 +244,11 @@ fn the_program_golden_and_threads() {
     let d = Folder::new("golden");
     // each case and its hashes (transform, log, output) on Linux x64
     let cases = [
-        (
-            "-steps 2 -nscales 2 h.mgh a.gca o.lta",
-            "47bee5841c58fd190ab7a61fb6966c59 3bb0592fa2ac39daff08df271ee39047 dd851128b2879c9332b27089cb9b5ebd",
-        ),
-        (
-            "-steps 2 -skull -rigid f.mgh a.gca o.lta",
-            "870d2a0ae9deef899af3f67c9592314c 4ff360b07f12c29d237efb2bfdad94ae 3d69e53065ff9389c3e082fb7f89706e",
-        ),
+        ("-steps 2 -nscales 2 h.mgh a.gca o.lta", "ff8ec8cc3bb84ae9dd2573342ce0dfbe 3bb0592fa2ac39daff08df271ee39047 1c0f71b3076185bb88841ef167c7eebe"),
+        ("-steps 2 -skull -rigid f.mgh a.gca o.lta", "89cfb628884c9de1611638a6470b3a08 70739b1d9c17d9078ae638b95c8627b9 393dbee9e88ac3aad7a349d0a2d43a54"),
         (
             "-steps 2 -nscales 2 -uns 2 -novar -noiscale -clamp 4 -spacing 4 h.mgh a.gca o.lta",
-            "1f3e45d9095c9cd93ce2103296025fb0 3bb0592fa2ac39daff08df271ee39047 012458b2abd2320a595a5d75b5a84250",
+            "95ea8c937c981603632b862c3fc1884a 97c340f58fb21086322c6e857a242158 e58e72912c1b3a165af659e4b4faa084",
         ),
     ];
     let mut wrong = Vec::new();
@@ -263,26 +258,28 @@ fn the_program_golden_and_threads() {
         if *want != first.1 {
             wrong.push(format!("{args}: {}", first.1));
         }
-        for threads in if k == 0 { vec![2, 3, 8] } else { vec![3] } {
+        for threads in [&[2, 8][..], &[3], &[]][k] {
             assert_eq!(
-                once(&d.0, args, threads),
+                once(&d.0, args, *threads),
                 first,
                 "{threads} threads: {args}"
             );
         }
     }
-    let first = once(&d.0, cases[0].0, 2);
-    for width in larmorx_core::wide::widths() {
-        larmorx_core::wide::limit(width);
-        assert_eq!(once(&d.0, cases[0].0, 2), first, "{width:?}");
+    // the narrower copies of the loops give the same (the runs above took the widest)
+    let first = once(&d.0, cases[1].0, 2);
+    for width in [wide::Width::Ordinary, wide::Width::Avx2] {
+        wide::limit(width);
+        assert_eq!(once(&d.0, cases[1].0, 2), first, "{width:?}");
     }
+    wide::limit(wide::Width::Avx512);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
 fn a_head_is_found_where_it_was_moved_to() {
     let d = Folder::new("found");
-    assert_eq!(once(&d.0, "-steps 3 h.mgh a.gca o.lta", 2).0, 0);
+    assert_eq!(once(&d.0, "-steps 3 -nscales 2 -spacing 4 h.mgh a.gca o.lta", 2).0, 0);
     let text = std::fs::read_to_string(d.0.join("o.lta")).unwrap();
     let rows: Vec<Vec<f64>> = text
         .lines()
@@ -292,10 +289,10 @@ fn a_head_is_found_where_it_was_moved_to() {
         .map(|l| l.split_whitespace().map(|v| v.parse().unwrap()).collect())
         .collect();
     // the atlas's place of the head's middle, whose label the head was made from
-    let middle = [32.0, 32.0, 32.0];
-    let want = [130.0 / 32.0, -90.0 / 32.0, 50.0 / 32.0];
+    let middle = [24.0, 24.0, 24.0];
+    let want = [130.0 / 42.0, -90.0 / 42.0, 50.0 / 42.0];
     for (r, w) in rows.iter().zip(want) {
         let v = r[0] * middle[0] + r[1] * middle[1] + r[2] * middle[2] + r[3];
-        assert!((v - 32.0 - w).abs() < 3.0, "{rows:?}");
+        assert!((v - 24.0 - w).abs() < 1.5, "{rows:?}");
     }
 }

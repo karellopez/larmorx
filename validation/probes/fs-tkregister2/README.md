@@ -6,7 +6,7 @@ The port is `crates-nc/larmorx-nc-tkregister2`, a program of its own under CorTe
 
 | File | What it shows |
 |---|---|
-| `check.py` | the official program against the port on the cases of `crates-nc/larmorx-nc-tkregister2/tests/cases.rs`: every option, message and failure, then thirteen ways to give a registration with every output on twelve pairs of volumes (header-only files). `--golden`: the golden test's cases and their official SHA-256 |
+| `check.py` | the official program against the port on the cases of `crates-nc/larmorx-nc-tkregister2/tests/tkregister2/cases.rs`: every option, message and failure, then thirteen ways to give a registration with every output on twelve pairs of volumes (header-only files). `--golden`: the golden test's cases and their official SHA-256 |
 | `real.py` | the calls of `bbregister` (fMRIPrep's) and of FreeSurfer's other scripts on the six recorded heads with fMRIPrep's BOLD references; `--time N`: both programs in turns |
 | `verify_fix.py` | the default's corrected registrations (FS-1773 to FS-1776) against ones composed here in double precision from the volumes' geometry, from `check.py --dump`'s file |
 | `record.py` | the validation record `docs/validation/freesurfer-tkregister2.{json,md}` from the three |

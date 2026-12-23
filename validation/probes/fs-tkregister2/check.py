@@ -4,7 +4,7 @@
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica's example; its SKIP list names
 the replica's defect handling).
 
-The cases are ``crates-nc/larmorx-nc-tkregister2/tests/cases.rs``' (command lines with small header
+The cases are ``crates-nc/larmorx-nc-tkregister2/tests/tkregister2/cases.rs``' (command lines with small header
 files: every option, message and failure, then every way a registration is given with every output on
 every pair of volumes). The official program runs on each through the oracle-output cache at one
 thread, by name, in a folder of its own; the port runs on the same cases with ``reproduce`` and
@@ -74,8 +74,8 @@ def info(s: str) -> str:
 
 def without_stderr(s: str) -> str:
     """The line without its third field."""
-    end, out, _, files = (s.split(" | ", 2) + [""])[:2] + ["", s.split(" | ")[-1]]
-    return f"{end} | {out} | | {files}"
+    fields = s.split(" | ")
+    return " | ".join([*fields[:2], fields[-1]])
 
 
 def official_line(exe: Path, line: str, root: Path, k: int) -> str:

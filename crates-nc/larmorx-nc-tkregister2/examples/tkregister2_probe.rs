@@ -3,13 +3,13 @@
 // modified version of FreeSurfer's tkregister2. Copyright 2026 Karel Lopez Vilaret.
 //! The port's side of the fs-tkregister2 probe (`validation/probes/fs-tkregister2/`):
 //!
-//!     tkregister2_probe cases | golden-cases        the case lines (`tests/cases.rs`)
+//!     tkregister2_probe cases | golden-cases        the case lines (`tests/tkregister2/cases.rs`)
 //!     tkregister2_probe run <cases> fix|reproduce <folder>
 //!                                                   one line per case: the answer, a tab, the
 //!                                                   defects noted (comma-separated); each case in
 //!                                                   its own `<folder>/case-<k>`, removed after it
 
-#[path = "../tests/cases.rs"]
+#[path = "../tests/tkregister2/cases.rs"]
 mod cases;
 
 use larmorx_core::defects::UpstreamDefects;

@@ -155,7 +155,7 @@ fn outputs<'s>(
     let inv_tmov = inverse(g, r, Some(&tmov))?;
     let inv_ktarg = inverse(g, r, Some(&ktarg))?;
     let m = mul(g, r, Some(&kmov), inv_tmov.as_ref())?;
-    let m = mul(g, r, m.as_ref(), st.talxfm.as_ref())?;
+    let m = mul(g, r, m.as_ref(), st.tal.m.as_ref())?;
     let m = mul(g, r, m.as_ref(), Some(&ttarg))?;
     let m = mul(g, r, m.as_ref(), inv_ktarg.as_ref())?;
     let m = m.expect("4 x 4 matrices");
@@ -317,7 +317,7 @@ fn freeview(
     failed: &mut Vec<String>,
 ) -> Result<(), Fatal> {
     let kmov = xfm_crs2xyz_tkreg(g, r.out, r.err, &st.mov)?;
-    let ktarg = xfm_crs2xyz_tkreg(g, r.out, r.err, &targ)?;
+    let ktarg = xfm_crs2xyz_tkreg(g, r.out, r.err, targ)?;
     let tmov = xfm_crs2xyz(g, r.out, r.err, &st.mov, 0, false)?;
     let ttarg = xfm_crs2xyz(g, r.out, r.err, targ, 0, false)?;
     let inv_ttarg = inverse(g, r, Some(&ttarg))?;
@@ -414,10 +414,10 @@ fn talairach(
         let _ = writeln!(r.out, "UnZeroing CRAS for fstal output xfm");
         m = mul(g, r, Some(&m), st.inv_mcras0.as_ref())?.expect("4 x 4 matrices");
     }
-    let name = &st.talxfmfile;
+    let name = &st.tal.file;
     make_backup(g, r, name);
     let env = r.env.clone();
-    let info = st.xfmfileinfo.as_deref();
+    let info = st.tal.info.as_deref();
     if regio_write_mincxfm(g, &env, r.out, r.err, r.dir, name, &m, info) != 0 {
         failed.push(name.clone());
     }

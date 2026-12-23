@@ -22,7 +22,7 @@ use std::path::Path;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
-    FS_1771, FS_1773, FS_1774, FS_1775, FS_1779, FS_1781, FS_1782, FS_1785,
+    FS_1770, FS_1771, FS_1773, FS_1774, FS_1775, FS_1779, FS_1781, FS_1782, FS_1785,
 };
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
@@ -329,11 +329,18 @@ pub struct State {
     /// `ps_2`, `st_2`: the movable's voxel sizes in the registration's file.
     pub ps_2: f64,
     pub st_2: f64,
-    /// `--fstal`: the `talairach.xfm`, its first lines and matrix, and `invMcras0`.
-    pub talxfmfile: String,
-    pub xfmfileinfo: Option<Vec<u8>>,
-    pub talxfm: Option<Matrix>,
+    /// `--fstal`: the `talairach.xfm`, and `invMcras0`.
+    pub tal: Talairach,
     pub inv_mcras0: Option<Matrix>,
+}
+
+/// The subject's `talairach.xfm`: its path (`talxfmfile`), its second line (`xfmfileinfo`), its
+/// matrix (nothing but with `--fstal`).
+#[derive(Default)]
+pub struct Talairach {
+    pub file: String,
+    pub info: Option<Vec<u8>>,
+    pub m: Option<Matrix>,
 }
 
 /// `--rot`, `--trans`: `R = M R`, printed.
@@ -439,11 +446,7 @@ fn target_path(g: &mut Globals, r: &mut Run, o: &Options) -> Result<String, Fata
 }
 
 /// `--fstal`: the subject's `talairach.xfm` read, the atlas as the movable. The registration matrix.
-fn read_talairach(
-    g: &mut Globals,
-    r: &mut Run,
-    o: &mut Options,
-) -> Result<(String, Option<Vec<u8>>, Option<Matrix>), Fatal> {
+fn read_talairach(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<Talairach, Fatal> {
     let base = format!("{}/{}/mri/transforms", o.subjects_dir(r)?, o.subject());
     let dir = cut(g, r, base, 2000, 567);
     let file = cut(g, r, format!("{dir}/{}", o.talxfmname), 2000, 571);
@@ -471,7 +474,11 @@ fn read_talairach(
     let atlas = format!("{}/average/{}", o.freesurferhome, o.fstaltarg);
     fixed_buffer(g, r, atlas.len(), 2000, "the atlas's name")?;
     o.mov_vol_id = Some(atlas);
-    Ok((file, x.fileinfo, x.r))
+    Ok(Talairach {
+        file,
+        info: x.fileinfo,
+        m: x.r,
+    })
 }
 
 /// The type `MRIreadHeader` is given: `--targ`'s and `--mov`'s second argument, else `mri_identify`'s.
@@ -525,9 +532,18 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     }
     let var = |r: &Run, n: &str| r.env.get(n).map(|v| v.to_string_lossy().into_owned());
     let subjectsdir = var(r, "SUBJECTS_DIR");
-    // by default --sd may give it (FS-1770)
-    if subjectsdir.is_none() && !(g.notices.fix() && args.iter().any(|a| a == "--sd")) {
-        return Err(no_subjects_dir(r));
+    if subjectsdir.is_none() {
+        // by default --sd may give it
+        let given = args.iter().any(|a| a == "--sd");
+        if given {
+            g.notices.add(
+                &FS_1770,
+                "--sd without SUBJECTS_DIR in the environment: FreeSurfer stops before it reads the option",
+            );
+        }
+        if !given || g.notices.reproduce() {
+            return Err(no_subjects_dir(r));
+        }
     }
     let Some(home) = var(r, "FREESURFER_HOME") else {
         let _ = writeln!(r.out, "ERROR: FREESURFER_HOME undefined. ");
@@ -601,10 +617,10 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
         }
     }
     segmentation(g, r, o)?;
-    let (mut talxfmfile, mut xfmfileinfo, mut talxfm) = (String::new(), None, None);
+    let mut tal = Talairach::default();
     if o.fstal {
-        (talxfmfile, xfmfileinfo, talxfm) = read_talairach(g, r, o)?;
-        reg = talxfm.clone();
+        tal = read_talairach(g, r, o)?;
+        reg = tal.m.clone();
         (ps_2, st_2) = (1.0, 1.0);
     }
     let targ_path = target_path(g, r, o)?;
@@ -808,9 +824,7 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
         mtc,
         ps_2,
         st_2,
-        talxfmfile,
-        xfmfileinfo,
-        talxfm,
+        tal,
         inv_mcras0,
     })
 }

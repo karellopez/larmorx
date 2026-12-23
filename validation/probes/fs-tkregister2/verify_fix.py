@@ -6,7 +6,7 @@ CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's answers).
 
 From ``check.py --dump``'s file: for each case with an exit status of 0 the registration ``R`` (the
 target's tkregister coordinates to the movable's) is composed from the volumes' geometry
-(``crates-nc/larmorx-nc-tkregister2/tests/cases.rs``) and the matrix the options gave, and every output
+(``crates-nc/larmorx-nc-tkregister2/tests/tkregister2/cases.rs``) and the matrix the options gave, and every output
 file is compared with it: ``--reg``, ``--ltaout`` (its matrix and its target's geometry), ``--xfmout``,
 ``--freeview``. Then the same registrations as FreeSurfer writes them: the largest movement of a point of a
 head (the corners of a cube of 160 mm) between the two.

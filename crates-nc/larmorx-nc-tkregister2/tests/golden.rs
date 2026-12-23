@@ -7,6 +7,7 @@
 //! (`validation/probes/fs-tkregister2/check.py --golden`, Linux x64) with `reproduce`, and against the
 //! port's own Linux x64 value with the default.
 
+#[path = "tkregister2/cases.rs"]
 mod cases;
 
 use larmorx_core::defects::UpstreamDefects;

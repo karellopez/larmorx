@@ -74,8 +74,6 @@ def heads(ws: Path) -> list[tuple[str, Path, Path | None]]:
     return out
 
 
-
-
 def prepare(d: Path, subject: Path, mov: Path | None, home: Path) -> dict[str, str]:
     """The case's folder: the subject's files, the registrations; the words of the calls."""
     shutil.rmtree(d, ignore_errors=True)
@@ -148,13 +146,16 @@ def main(argv: list[str] | None = None) -> int:
                     # official program
                     make = [words.get(w, w) for w in CALLS["ltaout"].split()]
                     oracle_cache.run([exe.name, *make], env=env, cwd=d, outputs=[d], policy=POLICY,
-                                     timeout=600, runner="fs-tkregister2-real")  # fmt: skip
+                                     timeout=600, runner="fs-tkregister2-real",
+                                     inputs=[d / k for k in snapshot(d)])  # fmt: skip
                     (d / "out.lta").rename(d / "in.lta")
                 args = [words.get(w, w) for w in text.split()]
                 before = snapshot(d)
                 if who == "official":
+                    # the subject's files are named by SUBJECTS_DIR only: part of the key all the same
                     r = oracle_cache.run([exe.name, *args], env=env, cwd=d, outputs=[d],
-                                         policy=POLICY, timeout=600, runner="fs-tkregister2-real")  # fmt: skip
+                                         policy=POLICY, timeout=600, runner="fs-tkregister2-real",
+                                         inputs=[d / k for k in before])  # fmt: skip
                     answers[who] = result(r.returncode, r.stdout, r.stderr, before, d)
                 else:
                     cmd = [str(a.port), "--upstream-defects", who, "freesurfer", exe.name, *args]

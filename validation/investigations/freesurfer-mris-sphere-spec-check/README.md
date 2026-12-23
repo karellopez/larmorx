@@ -19,7 +19,7 @@ scripts/orchestration/boxed.sh 3 python -P $M --head ds005454-sub-16 --hemi rh -
 
 Every run made with the final text, log `oracles/logs/fs-mris-sphere-spec-check-2026-12-23.log`. Distances are means over the vertices
 in mm, after the best rotation. "FreeSurfer's own" is its run with a last bit of the input changed (quick) or with another
-seed (full), against the recorded run; for ds000228 the full call's is given too.
+seed (full: `-seed 1` and `-seed 2`), against the recorded run.
 
 | call | surface | draws | to the recorded sphere | FreeSurfer's own | folded faces, model and FreeSurfer |
 |---|---|---|---|---|---|
@@ -27,11 +27,11 @@ seed (full), against the recorded run; for ds000228 the full call's is given too
 | quick | ds005454-sub-16 lh | none | 0.09 | 0.20 | 2,138 and 2,246 |
 | quick | ds000228-sub-pixar008 lh | none | 0.97 | 0.87 | 1,221 and 1,217 |
 | quick | ds004173-sub-603309 rh | none | 0.24 | 0.27 | 15,909 and 15,925 |
-| full | ds005454-sub-16 rh | apart, first seed | 2.48 | 1.88 | 0 and 0 |
-| full | ds005454-sub-16 rh | apart, second seed | 1.60 | 1.88 | 0 and 0 |
-| full | ds005454-sub-16 rh | sector | 2.44 | 1.88 | 0 and 0 |
-| full | ds005454-sub-16 lh | apart | 0.79 | 1.20 | 4 and 7 |
-| full | ds000228-sub-pixar008 lh | apart | 1.72 | 1.03 | 0 and 0 |
+| full | ds005454-sub-16 rh | apart, first seed | 2.48 | 1.88, 2.34 | 0 and 0 |
+| full | ds005454-sub-16 rh | apart, second seed | 1.60 | 1.88, 2.34 | 0 and 0 |
+| full | ds005454-sub-16 rh | sector | 2.44 | 1.88, 2.34 | 0 and 0 |
+| full | ds005454-sub-16 lh | apart | 0.79 | 1.20, 1.13 | 4 and 7 |
+| full | ds000228-sub-pixar008 lh | apart | 1.72 | 1.03, 0.72 | 0 and 0 |
 
 On fsaverage4 the draw mattered (the spec's §4.3: 0.6 to 0.8 mm with `apart`, 2.2 to 3.0 with `sector`, 3.2 to 3.9 with `random`);
 on ds005454-sub-16's right hemisphere `sector` is not clearly worse. An earlier version of the model, from the first draft

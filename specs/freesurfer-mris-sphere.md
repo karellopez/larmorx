@@ -325,74 +325,83 @@ It passes when all of these hold:
 
 1. **Each run** ends with status 0; it holds the input's vertices and faces in their order, every vertex at 100 mm within
    0.001, the other contents of §3.2 as FreeSurfer's run has them; it prints the same kinds of lines (§5).
-2. **Folds (full call)**: the candidate's 36 runs together leave no more folded faces than FreeSurfer's 36. (Not run
-   by run: FreeSurfer itself leaves none on ds004173-sub-603309's left hemisphere with one seed and 281 with another.)
+2. **Folds (full call)**: the folded faces left, less FreeSurfer's on the same input, averaged over the twelve surfaces, are at most
+   the margin of item 4 for that difference: 35 faces a run. Fewer always pass. This is wide (FreeSurfer leaves 23 a run on
+   average) because FreeSurfer's own number is unstable: none on ds004173-sub-603309's left hemisphere with one seed, 281 with another.
+   Without a margin the item was a coin toss: FreeSurfer's own runs put in the candidate's place failed it, 824 against 814.
 3. **As little distortion (full call)**: the distance error less FreeSurfer's on the same input, and the area error less
    FreeSurfer's, each averaged over the twelve surfaces, are at most the margin of item 4 for that difference. Less
    distortion than FreeSurfer's always passes.
-4. **Agreement, pooled**: each measure below, averaged over the twelve surfaces' means of three runs, is no further
-   from agreement than **FreeSurfer's own average over the same surfaces plus a one-sided 99 % margin**, `2.3263 x
-   sqrt(Σ sd² (1/k + 1/3)) / 12`, `sd` a surface's standard deviation over FreeSurfer's `k` runs. FreeSurfer's own
-   runs are the full call with other seeds (`s1`, `s2`) and the quick call with a last bit changed (`e1`, `e2`), each
-   against the recorded run:
+4. **Agreement, pooled**: each measure below, averaged over the surfaces' means of three runs, is no further from agreement than
+   **FreeSurfer's own average over the same surfaces plus a one-sided 99 % margin**, `2.3263 x sqrt(Σ sd² (1/0.5 + 1/3)) / n`.
+   FreeSurfer's own values are the three pairs of its three runs on a surface: `s1` and `s2` (the full call with other seeds) or `e1`
+   and `e2` (the quick call with a last bit changed), each against the recorded run, and the two against each other; `sd` is a
+   surface's standard deviation over the three, `n` the number of surfaces. For the measures "less its own" (items 2, 3 and 5) FreeSurfer's
+   values are the two against the recorded run, `1/0.5` is `1/2`, and the limit is the margin alone.
 
-| call | measure | surfaces, runs each | FreeSurfer's own: average (least to largest) | limit | with every surface |
+| call | measure | surfaces, values each | FreeSurfer's own: average (least to largest) | limit | with every surface |
 |---|---|---|---|---|---|
-| quick | displacement.turned_mean | 12, 1 | 0.4233 (0.1971 to 0.8696) | <= 0.593 |  |
-| quick | folded_dice | 12, 1 | 0.8848 (0.8103 to 0.9461) | >= 0.8459 |  |
-| quick | defect_dice | 12, 1 | 0.9473 (0.8805 to 0.988) | >= 0.919 |  |
-| quick | corrected.mean | 12, 1 | 0.009983 (0.0009546 to 0.03329) | <= 0.01814 |  |
-| full | displacement.turned_mean | 12, 1 | 1.274 (0.7604 to 1.878) | <= 1.618 |  |
-| full | displacement.turned_p95 | 12, 1 | 2.513 (1.479 to 4.392) | <= 3.3 |  |
-| full | registered.mean | 11, 1 | 0.6436 (0.3003 to 1.205) | <= 0.8716 | 6.457 |
-| full | registered.p95 | 11, 1 | 1.723 (0.8848 to 3.215) | <= 2.357 | 19.77 |
-| full | labels.aparc.agree | 11, 1 | 0.9823 (0.9719 to 0.9881) | >= 0.9779 | 0.9107 |
-| full | labels.aparc.dice | 11, 1 | 0.9773 (0.9611 to 0.9837) | >= 0.9713 | 0.8579 |
-| full | labels.aparc.a2009s.agree | 11, 1 | 0.9572 (0.9439 to 0.9684) | >= 0.9514 | 0.8605 |
-| full | sphere.distance_error, less its own | 12, 1 | 0.06752 (-0.0429 to 0.573) | <= 0.141 |  |
-| full | sphere.area_error, less its own | 12, 1 | -0.007606 (-0.1044 to 0.0174) | <= 0.02526 |  |
-| full | atlas.sulc_r, less its own | 12, 1 | 0.005044 (-0.005573 to 0.03541) | >= -0.00933 |  |
-| full | atlas.curv_r, less its own | 12, 1 | 0.00232 (-0.009524 to 0.03634) | >= -0.009817 |  |
+| quick | displacement.turned_mean | 12, 3 | 0.4612 (0.1214 to 1.633) | <= 0.6505 |  |
+| quick | folded_dice | 12, 3 | 0.8783 (0.7369 to 0.9506) | >= 0.8529 |  |
+| quick | defect_dice | 12, 3 | 0.949 (0.8746 to 0.9897) | >= 0.9355 |  |
+| quick | corrected.mean | 12, 3 | 0.009179 (0.000856 to 0.03329) | <= 0.01189 |  |
+| full | displacement.turned_mean | 12, 3 | 1.401 (0.542 to 3.543) | <= 1.918 |  |
+| full | displacement.turned_p95 | 12, 3 | 2.829 (1.075 to 6.53) | <= 3.891 |  |
+| full | registered.mean | 11, 3 | 0.6585 (0.24 to 1.206) | <= 0.8415 | 4.549 |
+| full | registered.p95 | 11, 3 | 1.72 (0.5941 to 3.215) | <= 2.267 | 14.48 |
+| full | labels.aparc.agree | 11, 3 | 0.9821 (0.9695 to 0.9898) | >= 0.9786 | 0.9362 |
+| full | labels.aparc.dice | 11, 3 | 0.9765 (0.9597 to 0.9866) | >= 0.9717 | 0.9013 |
+| full | labels.aparc.a2009s.agree | 11, 3 | 0.9562 (0.9386 to 0.9721) | >= 0.9504 | 0.8958 |
+| full | sphere.folded, less its own | 12, 2 | 12.12 (-4 to 281) | <= 35.17 |  |
+| full | sphere.distance_error, less its own | 12, 2 | 0.03315 (-0.6491 to 0.5919) | <= 0.07981 |  |
+| full | sphere.area_error, less its own | 12, 2 | -0.005496 (-0.1139 to 0.1167) | <= 0.01407 |  |
+| full | atlas.sulc_r, less its own | 12, 2 | 0.004657 (-0.01865 to 0.07253) | >= -0.006336 |  |
+| full | atlas.curv_r, less its own | 12, 2 | 0.002077 (-0.02347 to 0.06322) | >= -0.004171 |  |
 
 5. **As good a registration (full call)**: the rank correlation of the head's sulcal depth with the atlas's, and that
    of its smoothed curvature, less FreeSurfer's on the same input, averaged over the twelve surfaces, are at least
    minus their margin.
 6. **No surface far off**: no surface's mean displacement (after the best rotation) over its three runs is above twice
-   the largest of FreeSurfer's own runs on any surface (largest 1.88 mm, limit 3.76, for the full call; 0.87 and 1.74
-   for the quick).
+   the largest of FreeSurfer's own runs on any surface (largest 3.54 mm, limit 7.09, for the full call; 1.63 and 3.27 for the quick). Wide on purpose: it catches a failure, not a difference.
 
-**A surface left out of item 4's measures after the registration, and why.** FreeSurfer's own registration is not
-stable on ds005454-sub-16's right hemisphere. With seed 1 its sphere lies 1.9 mm from the recorded one, as on other
-surfaces, but `mris_register`'s search for the first rotation prints another minimum, (6, -4, 20) for (-4, 1, 12) in
-the recorded run; the registered spheres end 19.5 mm apart (0.3 to 1.2 mm on the others), a quarter of the vertices
-change their `aparc` label, and the entorhinal and isthmus cingulate regions do not overlap at all. The recorded run
-is the worse of the two (rank or plain, the correlations with the atlas are lower). Kept in the average, this one
-surface would set the limits (the table's last column), and the items would test nothing. So a surface that **one of
-FreeSurfer's own runs** registers more than 5 mm from its recorded run is left out of the registered displacement and
-the labels; items 1 to 3, 5, 6 and the sphere's own displacement keep it. A candidate's runs never decide this: where
-a candidate registers elsewhere than FreeSurfer, `trial` names the surface and the average carries it. **This
-exclusion was written after the result was seen**, before any candidate existed; `sphere.py limits --every` prints the
-limits without it.
+**A surface left out of item 4's measures after the registration, and why.** FreeSurfer's own registration is not stable on
+ds005454-sub-16's right hemisphere. With seeds 1 and 2 its sphere lies 1.9 and 2.3 mm from the recorded one, within the range of the
+other surfaces, but `mris_register`'s search for the first rotation prints another minimum: (6, -4, 20) and (6.5, -2, 19), for
+(-4, 1, 12) in the recorded run. The registered spheres end 19.6 and 18.3 mm from the recorded one (0.3 to 1.2 mm on the others), a
+quarter of the vertices change their `aparc` label, and with seed 1 the entorhinal and isthmus cingulate regions do not overlap at
+all. The recorded run is the odd one of the three and the worst: the other two reach a lower error in that search and a higher correlation with the atlas, and lie 2.4 mm from each other, with 95 % of the `aparc` labels
+equal. Kept in the average, this one surface would set the limits (the table's last column). So a surface that
+**one of FreeSurfer's own runs** registers more than 5 mm from its recorded run is left out of the registered displacement and the
+labels; items 1 to 3, 5, 6 and the sphere's own displacement keep it. A candidate's runs never decide this: where a candidate registers
+elsewhere than FreeSurfer, `trial` names the surface and the average carries it. **This exclusion was written after seed 1's result was
+seen**, before any candidate existed and before seed 2's runs, which left out the same surface and no other;
+`sphere.py limits --every` prints the limits without it.
 
 **Why other seeds** for the full call and not a changed last bit: the random numbers of a clean room are its own
 (§4.3), and on average they move the sphere more than a last bit does, though not on every surface (§6.4). **Why
 pooled**: as in the program-level specs before this one, a surface's two or three runs say little about its spread,
 the average over twelve surfaces is steady.
 
-**The rule's chances** (`sphere.py chance`, items 4's displacements): the second seeds have to end first. **The whole
-rule at once** can be estimated now (the same command): it holds fifteen averaged measures, and chance alone can fail
-one of them. A program exactly as good as FreeSurfer passes all fifteen in about 93 % of trials with the 99 % margin
-written above; with the 95 % margin of the program-level specs before this one (`mri_ca_register`, `mri_em_register`)
-in about 66 %, one trial in three failing for nothing. That is why this rule takes 99 %. The price: it accepts a mean
-displacement 27 % above FreeSurfer's own where the 95 % margin accepts 19 %. The estimate draws all measures of a run
-together, lets the scatter between surfaces stand for that between runs, and takes the two calls as independent.
+**Why the three pairs count as half a pair.** Measured against the recorded run only, two runs can look alike because the recorded one
+lies apart: the corrected surfaces' distance had a margin of 4 % that way, while FreeSurfer's pairs differ by 25 %. Three pairs of
+three runs are not three independent values either. `sphere.py chance` simulates the procedure: counted as three pairs, a program
+exactly as good as FreeSurfer stays within a distance's limit in 92 to 95 % of trials; counted as half a pair in 98 to 99 %, the
+margin meant.
 
-**What a clean room should expect.** One that follows §4 in its own arithmetic and with its own random numbers should
-land about as far from FreeSurfer as FreeSurfer's seeds do. §6.5's model averaged 1.52 mm on three surfaces where
-FreeSurfer's other seed averaged 1.37, 11 % more; the limit is 27 % above FreeSurfer's average. Three surfaces do not
-tell whether the model would pass on twelve. A faster descent that lands elsewhere with as little distortion fails
-item 4 by design unless the registration absorbs it; it would be an option the user asks for (D11), judged on the
-programs that follow.
+**The rule's chances** (the same command). FreeSurfer's own distances multiplied by a factor: **a program 1.5 times as far from FreeSurfer
+as FreeSurfer's runs are from each other fails** (it stays within the sphere's mean displacement in 4 % of trials, the registered mean in
+none, the quick sphere's in 14 %); **one 1.25 times as far mostly passes** (98, 72 and 99 %). **The whole rule at once** holds sixteen averaged measures, and chance alone can fail one of them. A program exactly as good as FreeSurfer passes all sixteen in about 93 % of
+trials with 99 % margins; with the 95 % margins of the program-level specs before this one (`mri_ca_register`, `mri_em_register`) in about 65 %, one trial in three failing for nothing. That is why this rule takes 99 %. The price is the limit's height: 37 % above FreeSurfer's
+own average for the full sphere's mean displacement. More of FreeSurfer's seeds would lower it. The whole-rule estimate draws all measures
+of a run together from FreeSurfer's first run of its kind a surface, lets the scatter between surfaces stand for that between runs, and
+takes the two calls as independent. `trial` was tried on stand-ins: FreeSurfer's own runs in the candidate's place pass every
+item; the same with every distance multiplied by 1.5 fail six.
+
+**What a clean room should expect.** One that follows §4 in its own arithmetic and with its own random numbers should land about as
+far from FreeSurfer as FreeSurfer's seeds do. §6.5's model averaged 1.52 mm on three surfaces where FreeSurfer's two seeds averaged
+1.38, 10 % more; the limit is 37 % above FreeSurfer's average. Three surfaces do not tell whether the model would pass on twelve. A
+faster descent that lands elsewhere with as little distortion fails item 4 by design unless the registration absorbs it; it
+would be an option the user asks for (D11), judged on the programs that follow.
 
 ### 6.4 FreeSurfer's spread, measured
 
@@ -402,56 +411,105 @@ FreeSurfer 8.2.0, relay 43, 2026-12-22 and 23 (`sphere.py job`, `band --write`, 
 - **Threads: no effect.** recon-all's recorded runs at one and at four threads gave the same quick sphere, the same
   full sphere and the same registered sphere on all twelve surfaces, every number.
 - **A last bit, another seed, one unit of noise**: the runs below. `e1` changes a last bit of 1 % of the input's
-  vertices, `s1` is `-seed 1`, `u1` one unit of noise on the head's image upstream. A changed last bit moves the full
-  sphere 0.3 to 1.1 mm on the 9 surfaces measured (0.69 on average; the same surfaces with another seed 1.17, more on
-  7 of them), another seed 0.8 to 1.9 mm on all twelve.
+  vertices, `s1` and `s2` are `-seed 1` and `2`, `u1` one unit of noise on the head's image upstream. A changed last bit moves the full
+  sphere 0.3 to 1.1 mm on the 9 surfaces measured (0.69 on average; the same surfaces with seed 1 1.17, more on 7 of them), another seed 0.7 to 3.5 mm on all twelve.
 - **Folds are not stable either**: FreeSurfer leaves none on ds004173-sub-603309's left hemisphere in the recorded run
-  and with a last bit changed, 281 with seed 1 and 366 with a unit of noise. Over the twelve surfaces 176 in the
-  recorded runs, 462 with seed 1. Item 2's comparison is therefore wide: most of FreeSurfer's folds come from single
-  runs.
-- **One registration of twelve ended elsewhere** with another seed (§6.3).
+  and with a last bit changed, 281 with seed 1 and 366 with a unit of noise. Over the twelve surfaces 176 in the recorded runs, 462 with seed 1, 181 with seed 2. Item 2's comparison is therefore wide: a third of FreeSurfer's 819 come from
+  one run.
+- **One surface of twelve registers elsewhere**, with either seed (§6.3).
 
 | surface | run | displacement.turned_mean | displacement.turned_p95 | displacement.mean | folded_dice | defect_dice | corrected.mean | corrected.far |
 |---|---|---|---|---|---|---|---|---|
 | ds000005-sub-01 lh | e1 | 0.6378 | 1.949 | 0.6381 | 0.842 | 0.9422 | 0.002363 | 0.0006001 |
+| ds000005-sub-01 lh | e2 | 0.6048 | 1.302 | 0.6057 | 0.8899 | 0.9737 | 0.001502 | 0.0003577 |
+| ds000005-sub-01 lh | e2~e1 | 0.4362 | 1.156 | 0.4363 | 0.8335 | 0.9347 | 0.002356 | 0.0006511 |
 | ds000005-sub-01 rh | e1 | 0.2295 | 0.6428 | 0.2153 | 0.9233 | 0.9829 | 0.001391 | 0.0002069 |
+| ds000005-sub-01 rh | e2 | 0.5003 | 1.454 | 0.4648 | 0.8971 | 0.9665 | 0.002553 | 0.0006029 |
+| ds000005-sub-01 rh | e2~e1 | 0.5108 | 1.39 | 0.5069 | 0.8931 | 0.9765 | 0.002476 | 0.0005382 |
 | ds000228-sub-pixar008 lh | e1 | 0.8696 | 3.115 | 0.8377 | 0.8151 | 0.9244 | 0.0032 | 0.0005514 |
+| ds000228-sub-pixar008 lh | e2 | 0.4221 | 0.8787 | 0.4148 | 0.7843 | 0.9261 | 0.002998 | 0.0005123 |
+| ds000228-sub-pixar008 lh | e2~e1 | 1.046 | 3.135 | 0.9895 | 0.7369 | 0.9137 | 0.00333 | 0.0006917 |
 | ds000228-sub-pixar008 rh | e1 | 0.571 | 0.8505 | 0.4761 | 0.8103 | 0.89 | 0.008086 | 0.00188 |
+| ds000228-sub-pixar008 rh | e2 | 0.7047 | 1.725 | 0.7046 | 0.8097 | 0.9051 | 0.006842 | 0.001404 |
+| ds000228-sub-pixar008 rh | e2~e1 | 0.6666 | 1.45 | 0.6355 | 0.7403 | 0.8746 | 0.007722 | 0.001781 |
 | ds002422-sub-02 lh | e1 | 0.3315 | 0.6396 | 0.3244 | 0.9361 | 0.9666 | 0.00775 | 0.001983 |
+| ds002422-sub-02 lh | e2 | 0.1727 | 0.3287 | 0.1302 | 0.9219 | 0.9573 | 0.007915 | 0.001933 |
+| ds002422-sub-02 lh | e2~e1 | 0.2945 | 0.6351 | 0.2936 | 0.9466 | 0.9759 | 0.004116 | 0.0009781 |
 | ds002422-sub-02 rh | e1 | 0.6969 | 1.608 | 0.6668 | 0.8451 | 0.8805 | 0.01512 | 0.004141 |
+| ds002422-sub-02 rh | e2 | 1.633 | 3.422 | 1.634 | 0.8095 | 0.8871 | 0.01471 | 0.003895 |
+| ds002422-sub-02 rh | e2~e1 | 1.221 | 2.577 | 1.219 | 0.838 | 0.9038 | 0.008637 | 0.001856 |
 | ds004173-sub-603309 lh | e1 | 0.4244 | 0.8628 | 0.4168 | 0.9461 | 0.9726 | 0.03329 | 0.005551 |
+| ds004173-sub-603309 lh | e2 | 0.3867 | 0.9871 | 0.3827 | 0.9342 | 0.9718 | 0.03318 | 0.005433 |
+| ds004173-sub-603309 lh | e2~e1 | 0.3912 | 0.8524 | 0.3873 | 0.9506 | 0.9807 | 0.0208 | 0.003334 |
 | ds004173-sub-603309 rh | e1 | 0.2697 | 0.8339 | 0.2679 | 0.9213 | 0.9705 | 0.02786 | 0.005636 |
+| ds004173-sub-603309 rh | e2 | 0.168 | 0.3888 | 0.167 | 0.9497 | 0.9785 | 0.0253 | 0.004445 |
+| ds004173-sub-603309 rh | e2~e1 | 0.3308 | 0.9047 | 0.3286 | 0.9055 | 0.9699 | 0.02843 | 0.005572 |
 | ds005003-sub-RS001 lh | e1 | 0.3308 | 0.8369 | 0.3296 | 0.9284 | 0.9798 | 0.006972 | 0.001187 |
+| ds005003-sub-RS001 lh | e2 | 0.2868 | 0.7292 | 0.286 | 0.9318 | 0.9767 | 0.007496 | 0.001491 |
+| ds005003-sub-RS001 lh | e2~e1 | 0.1214 | 0.3617 | 0.1215 | 0.9466 | 0.984 | 0.006467 | 0.001113 |
 | ds005003-sub-RS001 rh | e1 | 0.2227 | 0.7039 | 0.2207 | 0.8496 | 0.9509 | 0.0009546 | 0.0001065 |
+| ds005003-sub-RS001 rh | e2 | 0.2634 | 0.7105 | 0.258 | 0.8241 | 0.948 | 0.000856 | 5.326e-05 |
+| ds005003-sub-RS001 rh | e2~e1 | 0.1879 | 0.4408 | 0.1864 | 0.8338 | 0.9579 | 0.0009999 | 8.144e-05 |
 | ds005454-sub-16 lh | e1 | 0.1971 | 0.4668 | 0.1973 | 0.9237 | 0.988 | 0.002954 | 0.0007465 |
+| ds005454-sub-16 lh | e2 | 0.1239 | 0.3119 | 0.1234 | 0.9322 | 0.9897 | 0.003336 | 0.0008941 |
+| ds005454-sub-16 lh | e2~e1 | 0.3054 | 0.7449 | 0.3054 | 0.9208 | 0.9808 | 0.003086 | 0.0009389 |
 | ds005454-sub-16 rh | e1 | 0.2985 | 0.9804 | 0.2921 | 0.8765 | 0.9191 | 0.009852 | 0.002511 |
+| ds005454-sub-16 rh | e2 | 0.4467 | 1.142 | 0.3949 | 0.8449 | 0.9011 | 0.01075 | 0.002702 |
+| ds005454-sub-16 rh | e2~e1 | 0.3003 | 0.4498 | 0.2748 | 0.9249 | 0.9609 | 0.004783 | 0.0006468 |
 
 | surface | run | displacement.turned_mean | displacement.turned_p95 | displacement.mean | sphere.folded | sphere.distance_error | sphere.area_error | registered.mean | registered.p95 | labels.aparc.agree | labels.aparc.dice | labels.aparc.a2009s.agree | atlas.sulc_r | atlas.curv_r |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ds000005-sub-01 lh | e1 | 0.9132 | 1.741 | 2.063 | 45 | 19.29 | 0.3349 |  |  |  |  |  |  |  |
 | ds000005-sub-01 lh | s1 | 0.7971 | 1.594 | 1.114 | 41 | 19.29 | 0.3386 | 0.3003 | 0.9124 | 0.9881 | 0.9837 | 0.9684 | 0.8751 | 0.6119 |
+| ds000005-sub-01 lh | s2 | 1.168 | 1.832 | 1.252 | 43 | 19.27 | 0.337 | 0.348 | 0.9566 | 0.9877 | 0.9834 | 0.9682 | 0.8738 | 0.6108 |
+| ds000005-sub-01 lh | s2~s1 | 0.542 | 1.091 | 1.216 | 43 | 19.27 | 0.337 | 0.24 | 0.5941 | 0.9898 | 0.9866 | 0.9721 | 0.8738 | 0.6108 |
 | ds000005-sub-01 rh | e1 | 0.4677 | 1.062 | 1.026 | 36 | 18.75 | 0.3441 |  |  |  |  |  |  |  |
 | ds000005-sub-01 rh | s1 | 1.786 | 3.673 | 1.841 | 34 | 19.32 | 0.2354 | 0.7025 | 1.69 | 0.9793 | 0.972 | 0.9525 | 0.8695 | 0.6055 |
+| ds000005-sub-01 rh | s2 | 1.946 | 4.685 | 2.588 | 33 | 19.33 | 0.2258 | 0.8324 | 1.777 | 0.9767 | 0.9698 | 0.9483 | 0.8566 | 0.5984 |
+| ds000005-sub-01 rh | s2~s1 | 1.055 | 1.858 | 1.755 | 33 | 19.33 | 0.2258 | 0.5881 | 1.182 | 0.9822 | 0.9762 | 0.9513 | 0.8566 | 0.5984 |
+| ds000228-sub-pixar008 lh | e1 | 0.4557 | 0.9081 | 0.5805 | 0 | 18.94 | 0.3602 |  |  |  |  |  |  |  |
 | ds000228-sub-pixar008 lh | s1 | 1.031 | 1.814 | 3.065 | 0 | 18.95 | 0.3556 | 0.5067 | 1.282 | 0.9847 | 0.9814 | 0.9626 | 0.8198 | 0.5636 |
+| ds000228-sub-pixar008 lh | s2 | 0.7166 | 1.582 | 1.193 | 0 | 18.96 | 0.3546 | 0.3903 | 0.9159 | 0.9858 | 0.9796 | 0.9644 | 0.8299 | 0.5643 |
+| ds000228-sub-pixar008 lh | s2~s1 | 0.5822 | 1.075 | 2.757 | 0 | 18.96 | 0.3546 | 0.4969 | 1.115 | 0.983 | 0.9776 | 0.9596 | 0.8299 | 0.5643 |
+| ds000228-sub-pixar008 rh | e1 | 1.475 | 2.651 | 1.599 | 0 | 20.81 | 0.1848 |  |  |  |  |  |  |  |
 | ds000228-sub-pixar008 rh | s1 | 1.816 | 3.029 | 2.653 | 0 | 20.81 | 0.2452 | 0.517 | 1.375 | 0.9863 | 0.9819 | 0.9603 | 0.8387 | 0.558 |
+| ds000228-sub-pixar008 rh | s2 | 1.804 | 3.53 | 2.738 | 0 | 20.2 | 0.3501 | 1.019 | 2.482 | 0.979 | 0.969 | 0.9451 | 0.8352 | 0.559 |
+| ds000228-sub-pixar008 rh | s2~s1 | 1.848 | 4.013 | 3.621 | 0 | 20.2 | 0.3501 | 0.6755 | 1.545 | 0.983 | 0.9745 | 0.9546 | 0.8352 | 0.559 |
 | ds002422-sub-02 lh | e1 | 0.7195 | 1.825 | 2.035 | 74 | 19.29 | 0.2321 |  |  |  |  |  |  |  |
 | ds002422-sub-02 lh | s1 | 0.9249 | 1.614 | 2.628 | 75 | 19.34 | 0.2401 | 1.205 | 3.215 | 0.9735 | 0.967 | 0.9487 | 0.7946 | 0.5101 |
+| ds002422-sub-02 lh | s2 | 1.389 | 3.613 | 2.578 | 75 | 19.32 | 0.2315 | 0.8825 | 2.154 | 0.9782 | 0.9723 | 0.9528 | 0.7926 | 0.5095 |
+| ds002422-sub-02 lh | s2~s1 | 1.77 | 3.671 | 2.143 | 75 | 19.32 | 0.2315 | 0.5434 | 1.505 | 0.9852 | 0.9822 | 0.9656 | 0.7926 | 0.5095 |
 | ds002422-sub-02 lh | u1 | 0.662 | 1.519 | 1.138 | 73 | 19.31 | 0.2318 |  |  |  |  |  |  |  |
 | ds002422-sub-02 rh | e1 | 0.391 | 0.8173 | 0.5914 | 0 | 19.44 | 0.2333 |  |  |  |  |  |  |  |
 | ds002422-sub-02 rh | s1 | 0.7604 | 1.479 | 2.312 | 0 | 19.49 | 0.2167 | 0.8124 | 2.865 | 0.9816 | 0.9787 | 0.9526 | 0.809 | 0.5198 |
+| ds002422-sub-02 rh | s2 | 0.9341 | 1.861 | 1.771 | 0 | 19.44 | 0.2327 | 0.4466 | 1.18 | 0.9865 | 0.9811 | 0.9679 | 0.8069 | 0.525 |
+| ds002422-sub-02 rh | s2~s1 | 1.174 | 2.458 | 1.382 | 0 | 19.44 | 0.2327 | 0.6795 | 2.99 | 0.9832 | 0.9806 | 0.9566 | 0.8069 | 0.525 |
 | ds004173-sub-603309 lh | e1 | 0.9118 | 2.166 | 1.362 | 0 | 24.53 | 0.2707 |  |  |  |  |  |  |  |
 | ds004173-sub-603309 lh | s1 | 1.873 | 3.859 | 2.105 | 281 | 24.5 | 0.2767 | 0.6818 | 1.992 | 0.9823 | 0.98 | 0.9568 | 0.8001 | 0.488 |
+| ds004173-sub-603309 lh | s2 | 1.483 | 3.749 | 2.149 | 0 | 24.35 | 0.2789 | 1.095 | 3.05 | 0.9729 | 0.9667 | 0.9415 | 0.7867 | 0.4813 |
+| ds004173-sub-603309 lh | s2~s1 | 1.535 | 2.76 | 2.449 | 0 | 24.35 | 0.2789 | 1.04 | 2.803 | 0.9737 | 0.967 | 0.9436 | 0.7867 | 0.4813 |
 | ds004173-sub-603309 lh | u1 | 1.836 | 3.959 | 2.122 | 366 | 24.65 | 0.2753 |  |  |  |  |  |  |  |
 | ds004173-sub-603309 rh | e1 | 1.13 | 2.471 | 1.41 | 0 | 23.51 | 0.2604 |  |  |  |  |  |  |  |
 | ds004173-sub-603309 rh | s1 | 1.291 | 2.574 | 2.246 | 0 | 23.55 | 0.2437 | 0.4555 | 1.32 | 0.9867 | 0.9832 | 0.9609 | 0.8307 | 0.5267 |
+| ds004173-sub-603309 rh | s2 | 0.7679 | 1.569 | 1.644 | 0 | 23.51 | 0.2302 | 0.4748 | 1.346 | 0.9857 | 0.9811 | 0.9584 | 0.8349 | 0.5274 |
+| ds004173-sub-603309 rh | s2~s1 | 1.435 | 2.897 | 2.218 | 0 | 23.51 | 0.2302 | 0.5516 | 1.52 | 0.9841 | 0.9789 | 0.9582 | 0.8349 | 0.5274 |
 | ds005003-sub-RS001 lh | e1 | 1.146 | 2.41 | 2.247 | 22 | 20.23 | 0.2306 |  |  |  |  |  |  |  |
 | ds005003-sub-RS001 lh | s1 | 1.061 | 1.982 | 2.156 | 20 | 20.26 | 0.2303 | 0.4853 | 1.13 | 0.9839 | 0.9789 | 0.9599 | 0.7646 | 0.4692 |
+| ds005003-sub-RS001 lh | s2 | 1.038 | 1.856 | 1.071 | 23 | 20.28 | 0.2303 | 0.7917 | 1.824 | 0.9791 | 0.972 | 0.9497 | 0.7692 | 0.463 |
+| ds005003-sub-RS001 lh | s2~s1 | 1.175 | 2.431 | 2.399 | 23 | 20.28 | 0.2303 | 0.527 | 1.386 | 0.9832 | 0.9785 | 0.9566 | 0.7692 | 0.463 |
 | ds005003-sub-RS001 lh | u1 | 1.495 | 2.394 | 1.529 | 19 | 20.2 | 0.2324 |  |  |  |  |  |  |  |
 | ds005003-sub-RS001 rh | e1 | 0.2672 | 0.5732 | 0.2933 | 0 | 18.46 | 0.3187 |  |  |  |  |  |  |  |
 | ds005003-sub-RS001 rh | s1 | 0.8705 | 1.576 | 2.074 | 0 | 18.48 | 0.3157 | 0.3722 | 0.8848 | 0.9868 | 0.9821 | 0.9628 | 0.8229 | 0.5201 |
+| ds005003-sub-RS001 rh | s2 | 3.543 | 6.53 | 3.725 | 0 | 18.52 | 0.3141 | 0.3912 | 1.118 | 0.9877 | 0.9839 | 0.9633 | 0.8183 | 0.5158 |
+| ds005003-sub-RS001 rh | s2~s1 | 2.921 | 5.452 | 3.378 | 0 | 18.52 | 0.3141 | 0.3817 | 0.9574 | 0.9897 | 0.9865 | 0.9628 | 0.8183 | 0.5158 |
 | ds005454-sub-16 lh | e1 | 0.2697 | 0.6324 | 0.2998 | 2 | 20.65 | 0.196 |  |  |  |  |  |  |  |
 | ds005454-sub-16 lh | s1 | 1.201 | 2.569 | 1.623 | 11 | 20.59 | 0.2159 | 1.041 | 2.292 | 0.9719 | 0.9611 | 0.9439 | 0.7637 | 0.45 |
+| ds005454-sub-16 lh | s2 | 1.132 | 2.052 | 3.553 | 7 | 20.65 | 0.1844 | 1.05 | 2.468 | 0.9766 | 0.9669 | 0.9469 | 0.7382 | 0.4357 |
+| ds005454-sub-16 lh | s2~s1 | 1.546 | 3.087 | 4.59 | 7 | 20.65 | 0.1844 | 1.206 | 2.933 | 0.9695 | 0.9597 | 0.9386 | 0.7382 | 0.4357 |
+| ds005454-sub-16 rh | e1 | 1.902 | 3.853 | 2.683 | 0 | 22.13 | 0.2647 |  |  |  |  |  |  |  |
 | ds005454-sub-16 rh | s1 | 1.878 | 4.392 | 3.251 | 0 | 22.2 | 0.2655 | 19.55 | 60.44 | 0.7497 | 0.5894 | 0.6429 | 0.6772 | 0.3979 |
+| ds005454-sub-16 rh | s2 | 2.338 | 4.809 | 2.545 | 0 | 22.12 | 0.2604 | 18.26 | 60.66 | 0.7746 | 0.6333 | 0.6814 | 0.7143 | 0.4248 |
+| ds005454-sub-16 rh | s2~s1 | 1.319 | 3.247 | 2.75 | 0 | 22.12 | 0.2604 | 2.431 | 5.8 | 0.9519 | 0.9196 | 0.9079 | 0.7143 | 0.4248 |
 
 Displacements in mm, `turned` after the best rotation; `distance_error` in per cent; empty: not run, or measured by
 the other call.
@@ -481,8 +539,7 @@ time, the parabola of §4.5 solved in double and the last folds removed one neig
   are from each other (§4.3), after 489 energies against 491.
 
 So double precision, another line search and other random numbers leave the model about as far from FreeSurfer as
-FreeSurfer's seeds are from each other (the three surfaces' averages: 1.52 mm from the recorded spheres, FreeSurfer's
-other seed 1.37), on the surfaces tried (two hemispheres of one head, one of another, and fsaverage4): few, and one or
+FreeSurfer's seeds are from each other (the three surfaces' averages: 1.52 mm from the recorded spheres, FreeSurfer's two other seeds 1.38), on the surfaces tried (two hemispheres of one head, one of another, and fsaverage4): few, and one or
 two runs each. The trial of §6.3 is the test, not this.
 
 The check also corrected the options spec: momentum steps belong to the quick call only, the scale is a constant of the
@@ -537,13 +594,9 @@ The options spec's §13 has the others: the missing values (FS-1531), numbers be
 
 ## 9. Open items (after relay 43)
 
-1. **The limits of §6.3 rest on one of FreeSurfer's other seeds a surface** (and one last-bit run for the quick call).
-   The second ones (`s2`, `e2`) run; `band --write` and `limits` then give the final numbers, `chance` the rule's
-   chances (it refuses to answer from one run a surface). The form of the rule does not change with them, but **a
-   second surface that FreeSurfer registers elsewhere would be left out as well**, by the same test.
+1. **The rule of §6.3 is a proposal**: its margin, the surface left out and the wide item 2 are the orchestrator's to decide. Its limits rest on three of FreeSurfer's runs a surface.
 2. **One unit of noise upstream** (`u1`): three surfaces measured, not part of the rule.
 3. **The draw rule** (§4.3): whether another way to draw the eight neighbours is as good. Mixed evidence; a clean room
    that wants a cheaper draw tries it in a trial.
-4. **FreeSurfer's registration of ds005454-sub-16's right hemisphere** (§6.3): the recorded run sits in the worse of
-   two minima. What this says about `mris_register` belongs to its own specification.
+4. **FreeSurfer's registration of ds005454-sub-16's right hemisphere** (§6.3): the recorded run sits in another, worse minimum than seeds 1 and 2. What this says about `mris_register` belongs to its own specification.
 5. **Speed**: every time in this file was taken beside other jobs or read from FreeSurfer's own log: a first estimate.

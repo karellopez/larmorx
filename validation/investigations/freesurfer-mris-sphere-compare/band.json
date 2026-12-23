@@ -91,6 +91,125 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.610753,
+     "sulc_r": 0.873773
+    },
+    "atlas_reference": {
+     "curv_r": 0.611962,
+     "sulc_r": 0.875978
+    },
+    "displacement": {
+     "max": 3.97923,
+     "mean": 1.25195,
+     "p95": 2.0658,
+     "turned_mean": 1.16841,
+     "turned_p95": 1.8323
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.9877,
+      "dice": 0.98344,
+      "dice_min": 0.941915
+     },
+     "aparc.a2009s": {
+      "agree": 0.968237,
+      "dice": 0.96273,
+      "dice_min": 0.894361
+     }
+    },
+    "reference": {
+     "area_error": 0.336343,
+     "distance_error": 19.2576,
+     "edge_error": 19.6785,
+     "folded": 43,
+     "folded_area_percent": 0.000100613,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 1.35699,
+     "mean": 0.348028,
+     "p95": 0.956553,
+     "turned_mean": 0.34476,
+     "turned_p95": 0.86854
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.337014,
+     "distance_error": 19.268,
+     "edge_error": 19.8107,
+     "folded": 43,
+     "folded_area_percent": 1.18084e-05,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.610753,
+     "sulc_r": 0.873773
+    },
+    "atlas_reference": {
+     "curv_r": 0.611918,
+     "sulc_r": 0.875123
+    },
+    "displacement": {
+     "max": 3.06214,
+     "mean": 1.21592,
+     "p95": 2.21656,
+     "turned_mean": 0.54204,
+     "turned_p95": 1.09127
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.989765,
+      "dice": 0.986607,
+      "dice_min": 0.970874
+     },
+     "aparc.a2009s": {
+      "agree": 0.972115,
+      "dice": 0.969232,
+      "dice_min": 0.915663
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.338596,
+     "distance_error": 19.2903,
+     "edge_error": 19.7587,
+     "folded": 41,
+     "folded_area_percent": 1.9742e-05,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 1.66533,
+     "mean": 0.239997,
+     "p95": 0.594074,
+     "turned_mean": 0.238754,
+     "turned_p95": 0.550663
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.337014,
+     "distance_error": 19.268,
+     "edge_error": 19.8107,
+     "folded": 43,
+     "folded_area_percent": 1.18084e-05,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   },
   "ds000005-sub-01 rh": {
@@ -184,9 +303,160 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.598399,
+     "sulc_r": 0.856623
+    },
+    "atlas_reference": {
+     "curv_r": 0.595412,
+     "sulc_r": 0.867352
+    },
+    "displacement": {
+     "max": 8.58417,
+     "mean": 2.58763,
+     "p95": 5.04009,
+     "turned_mean": 1.94617,
+     "turned_p95": 4.68518
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.976712,
+      "dice": 0.969848,
+      "dice_min": 0.935388
+     },
+     "aparc.a2009s": {
+      "agree": 0.948269,
+      "dice": 0.935034,
+      "dice_min": 0.746988
+     }
+    },
+    "reference": {
+     "area_error": 0.339746,
+     "distance_error": 18.7424,
+     "edge_error": 19.4433,
+     "folded": 28,
+     "folded_area_percent": 6.36294e-07,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 2.86181,
+     "mean": 0.832355,
+     "p95": 1.77653,
+     "turned_mean": 0.823255,
+     "turned_p95": 1.70794
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.22585,
+     "distance_error": 19.3343,
+     "edge_error": 20.7613,
+     "folded": 33,
+     "folded_area_percent": 2.22293e-06,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.598399,
+     "sulc_r": 0.856623
+    },
+    "atlas_reference": {
+     "curv_r": 0.605508,
+     "sulc_r": 0.869531
+    },
+    "displacement": {
+     "max": 6.29124,
+     "mean": 1.75549,
+     "p95": 2.64755,
+     "turned_mean": 1.0547,
+     "turned_p95": 1.85826
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.982246,
+      "dice": 0.97616,
+      "dice_min": 0.944775
+     },
+     "aparc.a2009s": {
+      "agree": 0.951299,
+      "dice": 0.937502,
+      "dice_min": 0.73224
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.235392,
+     "distance_error": 19.3154,
+     "edge_error": 20.7359,
+     "folded": 34,
+     "folded_area_percent": 7.43914e-06,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 2.3133,
+     "mean": 0.588056,
+     "p95": 1.18153,
+     "turned_mean": 0.58661,
+     "turned_p95": 1.17102
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.22585,
+     "distance_error": 19.3343,
+     "edge_error": 20.7613,
+     "folded": 33,
+     "folded_area_percent": 2.22293e-06,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   },
   "ds000228-sub-pixar008 lh": {
+   "e1": {
+    "displacement": {
+     "max": 1.93187,
+     "mean": 0.580454,
+     "p95": 1.33424,
+     "turned_mean": 0.45573,
+     "turned_p95": 0.908081
+    },
+    "reference": {
+     "area_error": 0.358035,
+     "distance_error": 18.9508,
+     "edge_error": 19.9653,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.360212,
+     "distance_error": 18.9431,
+     "edge_error": 19.9414,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
    "s1": {
     "atlas": {
      "curv_r": 0.563609,
@@ -245,9 +515,160 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.564315,
+     "sulc_r": 0.829913
+    },
+    "atlas_reference": {
+     "curv_r": 0.563205,
+     "sulc_r": 0.825333
+    },
+    "displacement": {
+     "max": 2.51221,
+     "mean": 1.19309,
+     "p95": 1.85672,
+     "turned_mean": 0.716553,
+     "turned_p95": 1.58204
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.985826,
+      "dice": 0.979567,
+      "dice_min": 0.925144
+     },
+     "aparc.a2009s": {
+      "agree": 0.964385,
+      "dice": 0.958198,
+      "dice_min": 0.839937
+     }
+    },
+    "reference": {
+     "area_error": 0.358035,
+     "distance_error": 18.9508,
+     "edge_error": 19.9653,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 3.03494,
+     "mean": 0.390264,
+     "p95": 0.915898,
+     "turned_mean": 0.38038,
+     "turned_p95": 0.892212
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.354609,
+     "distance_error": 18.9567,
+     "edge_error": 19.879,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.564315,
+     "sulc_r": 0.829913
+    },
+    "atlas_reference": {
+     "curv_r": 0.563609,
+     "sulc_r": 0.81976
+    },
+    "displacement": {
+     "max": 4.87851,
+     "mean": 2.75733,
+     "p95": 4.00958,
+     "turned_mean": 0.5822,
+     "turned_p95": 1.07456
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.983007,
+      "dice": 0.977614,
+      "dice_min": 0.950635
+     },
+     "aparc.a2009s": {
+      "agree": 0.959552,
+      "dice": 0.952089,
+      "dice_min": 0.89083
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.355615,
+     "distance_error": 18.9527,
+     "edge_error": 19.9976,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 3.32121,
+     "mean": 0.496934,
+     "p95": 1.11531,
+     "turned_mean": 0.490525,
+     "turned_p95": 1.10302
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.354609,
+     "distance_error": 18.9567,
+     "edge_error": 19.879,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   },
   "ds000228-sub-pixar008 rh": {
+   "e1": {
+    "displacement": {
+     "max": 5.28047,
+     "mean": 1.59938,
+     "p95": 3.08943,
+     "turned_mean": 1.47476,
+     "turned_p95": 2.65054
+    },
+    "reference": {
+     "area_error": 0.233367,
+     "distance_error": 20.8507,
+     "edge_error": 21.861,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.184782,
+     "distance_error": 20.8073,
+     "edge_error": 21.9499,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
    "s1": {
     "atlas": {
      "curv_r": 0.558045,
@@ -299,6 +720,125 @@
      "area_error": 0.245178,
      "distance_error": 20.8078,
      "edge_error": 21.7693,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.559048,
+     "sulc_r": 0.835178
+    },
+    "atlas_reference": {
+     "curv_r": 0.555927,
+     "sulc_r": 0.840026
+    },
+    "displacement": {
+     "max": 8.15455,
+     "mean": 2.73837,
+     "p95": 5.31124,
+     "turned_mean": 1.80367,
+     "turned_p95": 3.52961
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.978954,
+      "dice": 0.969043,
+      "dice_min": 0.90753
+     },
+     "aparc.a2009s": {
+      "agree": 0.94511,
+      "dice": 0.931703,
+      "dice_min": 0.816199
+     }
+    },
+    "reference": {
+     "area_error": 0.233367,
+     "distance_error": 20.8507,
+     "edge_error": 21.861,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 5.40647,
+     "mean": 1.01916,
+     "p95": 2.48167,
+     "turned_mean": 0.917754,
+     "turned_p95": 2.07003
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.350081,
+     "distance_error": 20.2016,
+     "edge_error": 20.5041,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.559048,
+     "sulc_r": 0.835178
+    },
+    "atlas_reference": {
+     "curv_r": 0.558045,
+     "sulc_r": 0.838683
+    },
+    "displacement": {
+     "max": 8.08353,
+     "mean": 3.62086,
+     "p95": 6.39549,
+     "turned_mean": 1.84843,
+     "turned_p95": 4.01313
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.98302,
+      "dice": 0.974513,
+      "dice_min": 0.924028
+     },
+     "aparc.a2009s": {
+      "agree": 0.954577,
+      "dice": 0.945025,
+      "dice_min": 0.81225
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.245178,
+     "distance_error": 20.8078,
+     "edge_error": 21.7693,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 2.84294,
+     "mean": 0.675532,
+     "p95": 1.54492,
+     "turned_mean": 0.65487,
+     "turned_p95": 1.4025
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.350081,
+     "distance_error": 20.2016,
+     "edge_error": 20.5041,
      "folded": 0,
      "folded_area_percent": 0.0,
      "radius": [
@@ -394,6 +934,125 @@
      "edge_error": 20.5025,
      "folded": 75,
      "folded_area_percent": 7.36384e-05,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.509502,
+     "sulc_r": 0.79257
+    },
+    "atlas_reference": {
+     "curv_r": 0.498091,
+     "sulc_r": 0.789841
+    },
+    "displacement": {
+     "max": 12.4655,
+     "mean": 2.57845,
+     "p95": 6.14957,
+     "turned_mean": 1.38863,
+     "turned_p95": 3.61262
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.978196,
+      "dice": 0.972328,
+      "dice_min": 0.857711
+     },
+     "aparc.a2009s": {
+      "agree": 0.952764,
+      "dice": 0.943002,
+      "dice_min": 0.751634
+     }
+    },
+    "reference": {
+     "area_error": 0.2266,
+     "distance_error": 19.3485,
+     "edge_error": 20.5005,
+     "folded": 74,
+     "folded_area_percent": 6.56879e-05,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 17.5457,
+     "mean": 0.882466,
+     "p95": 2.15389,
+     "turned_mean": 0.953648,
+     "turned_p95": 1.98686
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.231545,
+     "distance_error": 19.3222,
+     "edge_error": 20.5294,
+     "folded": 75,
+     "folded_area_percent": 5.17464e-05,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.509502,
+     "sulc_r": 0.79257
+    },
+    "atlas_reference": {
+     "curv_r": 0.510064,
+     "sulc_r": 0.794564
+    },
+    "displacement": {
+     "max": 7.32583,
+     "mean": 2.14337,
+     "p95": 3.84379,
+     "turned_mean": 1.76956,
+     "turned_p95": 3.67053
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.985211,
+      "dice": 0.982224,
+      "dice_min": 0.950163
+     },
+     "aparc.a2009s": {
+      "agree": 0.965571,
+      "dice": 0.954408,
+      "dice_min": 0.771987
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.240127,
+     "distance_error": 19.3408,
+     "edge_error": 20.5025,
+     "folded": 75,
+     "folded_area_percent": 7.36384e-05,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 2.90177,
+     "mean": 0.543373,
+     "p95": 1.50511,
+     "turned_mean": 0.538998,
+     "turned_p95": 1.4035
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.231545,
+     "distance_error": 19.3222,
+     "edge_error": 20.5294,
+     "folded": 75,
+     "folded_area_percent": 5.17464e-05,
      "radius": [
       100.0,
       100.0
@@ -524,6 +1183,125 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.525015,
+     "sulc_r": 0.806891
+    },
+    "atlas_reference": {
+     "curv_r": 0.528075,
+     "sulc_r": 0.812103
+    },
+    "displacement": {
+     "max": 4.45142,
+     "mean": 1.77091,
+     "p95": 3.24616,
+     "turned_mean": 0.934142,
+     "turned_p95": 1.86111
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.986503,
+      "dice": 0.981061,
+      "dice_min": 0.929984
+     },
+     "aparc.a2009s": {
+      "agree": 0.967882,
+      "dice": 0.957414,
+      "dice_min": 0.820513
+     }
+    },
+    "reference": {
+     "area_error": 0.230121,
+     "distance_error": 19.5248,
+     "edge_error": 20.8963,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 1.96691,
+     "mean": 0.4466,
+     "p95": 1.18011,
+     "turned_mean": 0.454257,
+     "turned_p95": 1.05619
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.232719,
+     "distance_error": 19.4407,
+     "edge_error": 20.7334,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.525015,
+     "sulc_r": 0.806891
+    },
+    "atlas_reference": {
+     "curv_r": 0.519765,
+     "sulc_r": 0.809034
+    },
+    "displacement": {
+     "max": 6.41836,
+     "mean": 1.38165,
+     "p95": 3.42287,
+     "turned_mean": 1.17356,
+     "turned_p95": 2.45822
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.983229,
+      "dice": 0.980575,
+      "dice_min": 0.940689
+     },
+     "aparc.a2009s": {
+      "agree": 0.956639,
+      "dice": 0.94113,
+      "dice_min": 0.547634
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.216687,
+     "distance_error": 19.4923,
+     "edge_error": 20.8984,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 10.8175,
+     "mean": 0.679543,
+     "p95": 2.99029,
+     "turned_mean": 0.76449,
+     "turned_p95": 2.47331
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.232719,
+     "distance_error": 19.4407,
+     "edge_error": 20.7334,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   },
   "ds004173-sub-603309 lh": {
@@ -612,6 +1390,125 @@
      "edge_error": 26.8893,
      "folded": 281,
      "folded_area_percent": 0.000530919,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.481324,
+     "sulc_r": 0.786673
+    },
+    "atlas_reference": {
+     "curv_r": 0.497488,
+     "sulc_r": 0.805319
+    },
+    "displacement": {
+     "max": 23.1766,
+     "mean": 2.14904,
+     "p95": 5.23754,
+     "turned_mean": 1.48285,
+     "turned_p95": 3.74917
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.972948,
+      "dice": 0.966686,
+      "dice_min": 0.930316
+     },
+     "aparc.a2009s": {
+      "agree": 0.941524,
+      "dice": 0.920811,
+      "dice_min": 0.385455
+     }
+    },
+    "reference": {
+     "area_error": 0.271175,
+     "distance_error": 24.2136,
+     "edge_error": 26.6502,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 9.38989,
+     "mean": 1.09523,
+     "p95": 3.05,
+     "turned_mean": 1.10217,
+     "turned_p95": 2.91092
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.278873,
+     "distance_error": 24.3531,
+     "edge_error": 26.793,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.481324,
+     "sulc_r": 0.786673
+    },
+    "atlas_reference": {
+     "curv_r": 0.487964,
+     "sulc_r": 0.800065
+    },
+    "displacement": {
+     "max": 18.4162,
+     "mean": 2.44926,
+     "p95": 4.52387,
+     "turned_mean": 1.53532,
+     "turned_p95": 2.76015
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.973684,
+      "dice": 0.967002,
+      "dice_min": 0.923397
+     },
+     "aparc.a2009s": {
+      "agree": 0.943621,
+      "dice": 0.923779,
+      "dice_min": 0.521429
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.276733,
+     "distance_error": 24.4972,
+     "edge_error": 26.8893,
+     "folded": 281,
+     "folded_area_percent": 0.000530919,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 10.435,
+     "mean": 1.03951,
+     "p95": 2.80342,
+     "turned_mean": 1.03002,
+     "turned_p95": 2.73187
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.278873,
+     "distance_error": 24.3531,
+     "edge_error": 26.793,
+     "folded": 0,
+     "folded_area_percent": 0.0,
      "radius": [
       100.0,
       100.0
@@ -742,6 +1639,125 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.527377,
+     "sulc_r": 0.83495
+    },
+    "atlas_reference": {
+     "curv_r": 0.528657,
+     "sulc_r": 0.830459
+    },
+    "displacement": {
+     "max": 5.35182,
+     "mean": 1.64398,
+     "p95": 2.74147,
+     "turned_mean": 0.767916,
+     "turned_p95": 1.56899
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.985656,
+      "dice": 0.981121,
+      "dice_min": 0.938367
+     },
+     "aparc.a2009s": {
+      "agree": 0.958362,
+      "dice": 0.945064,
+      "dice_min": 0.680272
+     }
+    },
+    "reference": {
+     "area_error": 0.235886,
+     "distance_error": 23.5264,
+     "edge_error": 25.252,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 2.97865,
+     "mean": 0.474807,
+     "p95": 1.34586,
+     "turned_mean": 0.477375,
+     "turned_p95": 1.20941
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.230157,
+     "distance_error": 23.5066,
+     "edge_error": 25.3117,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.527377,
+     "sulc_r": 0.83495
+    },
+    "atlas_reference": {
+     "curv_r": 0.526711,
+     "sulc_r": 0.83072
+    },
+    "displacement": {
+     "max": 8.24347,
+     "mean": 2.21765,
+     "p95": 4.10467,
+     "turned_mean": 1.43492,
+     "turned_p95": 2.89662
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.984144,
+      "dice": 0.978893,
+      "dice_min": 0.93768
+     },
+     "aparc.a2009s": {
+      "agree": 0.958221,
+      "dice": 0.943572,
+      "dice_min": 0.635897
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.243666,
+     "distance_error": 23.55,
+     "edge_error": 25.3743,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 3.69418,
+     "mean": 0.551615,
+     "p95": 1.51992,
+     "turned_mean": 0.546333,
+     "turned_p95": 1.46902
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.230157,
+     "distance_error": 23.5066,
+     "edge_error": 25.3117,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   },
   "ds005003-sub-RS001 lh": {
@@ -830,6 +1846,125 @@
      "edge_error": 21.7473,
      "folded": 20,
      "folded_area_percent": 7.40955e-08,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.462971,
+     "sulc_r": 0.769245
+    },
+    "atlas_reference": {
+     "curv_r": 0.470412,
+     "sulc_r": 0.755078
+    },
+    "displacement": {
+     "max": 11.5889,
+     "mean": 1.07108,
+     "p95": 1.74222,
+     "turned_mean": 1.03811,
+     "turned_p95": 1.85585
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.979135,
+      "dice": 0.972038,
+      "dice_min": 0.940879
+     },
+     "aparc.a2009s": {
+      "agree": 0.949684,
+      "dice": 0.940033,
+      "dice_min": 0.823623
+     }
+    },
+    "reference": {
+     "area_error": 0.234074,
+     "distance_error": 20.2973,
+     "edge_error": 21.7917,
+     "folded": 24,
+     "folded_area_percent": 5.25582e-08,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 6.59,
+     "mean": 0.791696,
+     "p95": 1.82412,
+     "turned_mean": 0.788987,
+     "turned_p95": 1.82813
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.230277,
+     "distance_error": 20.2809,
+     "edge_error": 21.8201,
+     "folded": 23,
+     "folded_area_percent": 6.55853e-08,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.462971,
+     "sulc_r": 0.769245
+    },
+    "atlas_reference": {
+     "curv_r": 0.469227,
+     "sulc_r": 0.764563
+    },
+    "displacement": {
+     "max": 11.6543,
+     "mean": 2.39927,
+     "p95": 4.78716,
+     "turned_mean": 1.17529,
+     "turned_p95": 2.43115
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.983236,
+      "dice": 0.978512,
+      "dice_min": 0.930949
+     },
+     "aparc.a2009s": {
+      "agree": 0.956643,
+      "dice": 0.948767,
+      "dice_min": 0.797054
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.230277,
+     "distance_error": 20.2599,
+     "edge_error": 21.7473,
+     "folded": 20,
+     "folded_area_percent": 7.40955e-08,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 5.99544,
+     "mean": 0.526971,
+     "p95": 1.38572,
+     "turned_mean": 0.531509,
+     "turned_p95": 1.34421
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.230277,
+     "distance_error": 20.2809,
+     "edge_error": 21.8201,
+     "folded": 23,
+     "folded_area_percent": 6.55853e-08,
      "radius": [
       100.0,
       100.0
@@ -960,6 +2095,125 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.515844,
+     "sulc_r": 0.818277
+    },
+    "atlas_reference": {
+     "curv_r": 0.523057,
+     "sulc_r": 0.81941
+    },
+    "displacement": {
+     "max": 8.3209,
+     "mean": 3.72549,
+     "p95": 7.03051,
+     "turned_mean": 3.54282,
+     "turned_p95": 6.53048
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.987657,
+      "dice": 0.983922,
+      "dice_min": 0.971735
+     },
+     "aparc.a2009s": {
+      "agree": 0.963313,
+      "dice": 0.957991,
+      "dice_min": 0.869903
+     }
+    },
+    "reference": {
+     "area_error": 0.317821,
+     "distance_error": 18.456,
+     "edge_error": 19.0181,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 1.8327,
+     "mean": 0.391185,
+     "p95": 1.11831,
+     "turned_mean": 0.38984,
+     "turned_p95": 1.00386
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.314108,
+     "distance_error": 18.52,
+     "edge_error": 19.0281,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.515844,
+     "sulc_r": 0.818277
+    },
+    "atlas_reference": {
+     "curv_r": 0.520084,
+     "sulc_r": 0.822913
+    },
+    "displacement": {
+     "max": 7.34488,
+     "mean": 3.37806,
+     "p95": 5.86421,
+     "turned_mean": 2.92123,
+     "turned_p95": 5.45214
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.989716,
+      "dice": 0.986521,
+      "dice_min": 0.961913
+     },
+     "aparc.a2009s": {
+      "agree": 0.962821,
+      "dice": 0.957097,
+      "dice_min": 0.840467
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.315667,
+     "distance_error": 18.4794,
+     "edge_error": 19.0133,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 1.59713,
+     "mean": 0.381682,
+     "p95": 0.957367,
+     "turned_mean": 0.360175,
+     "turned_p95": 0.769869
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.314108,
+     "distance_error": 18.52,
+     "edge_error": 19.0281,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   },
   "ds005454-sub-16 lh": {
@@ -1053,9 +2307,160 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.435662,
+     "sulc_r": 0.738175
+    },
+    "atlas_reference": {
+     "curv_r": 0.45913,
+     "sulc_r": 0.742657
+    },
+    "displacement": {
+     "max": 6.59518,
+     "mean": 3.55333,
+     "p95": 4.75142,
+     "turned_mean": 1.13165,
+     "turned_p95": 2.05178
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.976608,
+      "dice": 0.966867,
+      "dice_min": 0.915361
+     },
+     "aparc.a2009s": {
+      "agree": 0.946868,
+      "dice": 0.92582,
+      "dice_min": 0.681319
+     }
+    },
+    "reference": {
+     "area_error": 0.19854,
+     "distance_error": 20.6318,
+     "edge_error": 22.5925,
+     "folded": 7,
+     "folded_area_percent": 3.53476e-10,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 4.07365,
+     "mean": 1.04991,
+     "p95": 2.46787,
+     "turned_mean": 0.973621,
+     "turned_p95": 2.03968
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.184404,
+     "distance_error": 20.6502,
+     "edge_error": 22.6569,
+     "folded": 7,
+     "folded_area_percent": 4.01781e-10,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.435662,
+     "sulc_r": 0.738175
+    },
+    "atlas_reference": {
+     "curv_r": 0.450015,
+     "sulc_r": 0.763724
+    },
+    "displacement": {
+     "max": 9.43055,
+     "mean": 4.58953,
+     "p95": 6.78293,
+     "turned_mean": 1.54567,
+     "turned_p95": 3.08707
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.969472,
+      "dice": 0.9597,
+      "dice_min": 0.908
+     },
+     "aparc.a2009s": {
+      "agree": 0.93863,
+      "dice": 0.914188,
+      "dice_min": 0.715466
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.21594,
+     "distance_error": 20.5899,
+     "edge_error": 22.5622,
+     "folded": 11,
+     "folded_area_percent": 2.79569e-09,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 5.05469,
+     "mean": 1.20604,
+     "p95": 2.93294,
+     "turned_mean": 1.07592,
+     "turned_p95": 2.20735
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.184404,
+     "distance_error": 20.6502,
+     "edge_error": 22.6569,
+     "folded": 7,
+     "folded_area_percent": 4.01781e-10,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   },
   "ds005454-sub-16 rh": {
+   "e1": {
+    "displacement": {
+     "max": 13.8595,
+     "mean": 2.68262,
+     "p95": 6.0931,
+     "turned_mean": 1.90234,
+     "turned_p95": 3.8533
+    },
+    "reference": {
+     "area_error": 0.288942,
+     "distance_error": 22.1657,
+     "edge_error": 24.4796,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.264705,
+     "distance_error": 22.1255,
+     "edge_error": 24.35,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
    "s1": {
     "atlas": {
      "curv_r": 0.397904,
@@ -1114,6 +2519,125 @@
       100.0
      ]
     }
+   },
+   "s2": {
+    "atlas": {
+     "curv_r": 0.424775,
+     "sulc_r": 0.714313
+    },
+    "atlas_reference": {
+     "curv_r": 0.361559,
+     "sulc_r": 0.641784
+    },
+    "displacement": {
+     "max": 12.301,
+     "mean": 2.54487,
+     "p95": 5.19097,
+     "turned_mean": 2.33752,
+     "turned_p95": 4.80868
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.774569,
+      "dice": 0.633287,
+      "dice_min": 0.0
+     },
+     "aparc.a2009s": {
+      "agree": 0.68135,
+      "dice": 0.539246,
+      "dice_min": 0.0
+     }
+    },
+    "reference": {
+     "area_error": 0.288942,
+     "distance_error": 22.1657,
+     "edge_error": 24.4796,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 76.1357,
+     "mean": 18.2553,
+     "p95": 60.6556,
+     "turned_mean": 15.9108,
+     "turned_p95": 40.8047
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.260385,
+     "distance_error": 22.1165,
+     "edge_error": 24.2379,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
+   "s2~s1": {
+    "atlas": {
+     "curv_r": 0.424775,
+     "sulc_r": 0.714313
+    },
+    "atlas_reference": {
+     "curv_r": 0.397904,
+     "sulc_r": 0.677194
+    },
+    "displacement": {
+     "max": 11.3143,
+     "mean": 2.74965,
+     "p95": 4.71631,
+     "turned_mean": 1.31904,
+     "turned_p95": 3.24659
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.951858,
+      "dice": 0.919568,
+      "dice_min": 0.687589
+     },
+     "aparc.a2009s": {
+      "agree": 0.907895,
+      "dice": 0.83796,
+      "dice_min": 0.0
+     }
+    },
+    "pair": true,
+    "reference": {
+     "area_error": 0.265503,
+     "distance_error": 22.2002,
+     "edge_error": 24.3756,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "registered": {
+     "max": 12.4396,
+     "mean": 2.43115,
+     "p95": 5.79976,
+     "turned_mean": 2.21086,
+     "turned_p95": 4.72971
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.260385,
+     "distance_error": 22.1165,
+     "edge_error": 24.2379,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
    }
   }
  },
@@ -1143,6 +2667,57 @@
     ],
     "folded_dice": 0.842,
     "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.000357655,
+     "mean": 0.00150203,
+     "p95": 0.0
+    },
+    "defect_dice": 0.973716,
+    "defects": [
+     15,
+     15
+    ],
+    "displacement": {
+     "max": 3.43588,
+     "mean": 0.605654,
+     "p95": 1.29831,
+     "turned_mean": 0.604784,
+     "turned_p95": 1.30216
+    },
+    "folded": [
+     2043,
+     2007
+    ],
+    "folded_dice": 0.889877,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.000651147,
+     "mean": 0.00235636,
+     "p95": 0.0
+    },
+    "defect_dice": 0.934666,
+    "defects": [
+     16,
+     15
+    ],
+    "displacement": {
+     "max": 4.6796,
+     "mean": 0.43634,
+     "p95": 1.16179,
+     "turned_mean": 0.436197,
+     "turned_p95": 1.15638
+    },
+    "folded": [
+     1957,
+     2007
+    ],
+    "folded_dice": 0.833502,
+    "pair": true,
+    "same_faces": true
    }
   },
   "ds000005-sub-01 rh": {
@@ -1169,6 +2744,57 @@
      1764
     ],
     "folded_dice": 0.923294,
+    "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.0006029,
+     "mean": 0.00255302,
+     "p95": 0.0
+    },
+    "defect_dice": 0.966524,
+    "defects": [
+     15,
+     14
+    ],
+    "displacement": {
+     "max": 11.7515,
+     "mean": 0.464844,
+     "p95": 1.44998,
+     "turned_mean": 0.500345,
+     "turned_p95": 1.45424
+    },
+    "folded": [
+     1782,
+     1783
+    ],
+    "folded_dice": 0.897055,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.000538239,
+     "mean": 0.00247584,
+     "p95": 0.0
+    },
+    "defect_dice": 0.976474,
+    "defects": [
+     14,
+     14
+    ],
+    "displacement": {
+     "max": 6.856,
+     "mean": 0.506915,
+     "p95": 1.38914,
+     "turned_mean": 0.510782,
+     "turned_p95": 1.39019
+    },
+    "folded": [
+     1764,
+     1783
+    ],
+    "folded_dice": 0.893149,
+    "pair": true,
     "same_faces": true
    }
   },
@@ -1197,6 +2823,57 @@
     ],
     "folded_dice": 0.815123,
     "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.000512304,
+     "mean": 0.0029985,
+     "p95": 0.0
+    },
+    "defect_dice": 0.926139,
+    "defects": [
+     28,
+     31
+    ],
+    "displacement": {
+     "max": 13.0785,
+     "mean": 0.41478,
+     "p95": 0.888335,
+     "turned_mean": 0.422092,
+     "turned_p95": 0.878671
+    },
+    "folded": [
+     1217,
+     1277
+    ],
+    "folded_dice": 0.784282,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.000691666,
+     "mean": 0.00333045,
+     "p95": 0.0
+    },
+    "defect_dice": 0.913684,
+    "defects": [
+     29,
+     31
+    ],
+    "displacement": {
+     "max": 23.4219,
+     "mean": 0.989512,
+     "p95": 3.22237,
+     "turned_mean": 1.04568,
+     "turned_p95": 3.13495
+    },
+    "folded": [
+     1190,
+     1277
+    ],
+    "folded_dice": 0.736927,
+    "pair": true,
+    "same_faces": true
    }
   },
   "ds000228-sub-pixar008 rh": {
@@ -1223,6 +2900,57 @@
      2107
     ],
     "folded_dice": 0.810345,
+    "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.00140432,
+     "mean": 0.0068424,
+     "p95": 0.0
+    },
+    "defect_dice": 0.905131,
+    "defects": [
+     27,
+     28
+    ],
+    "displacement": {
+     "max": 11.0964,
+     "mean": 0.704597,
+     "p95": 1.72868,
+     "turned_mean": 0.704661,
+     "turned_p95": 1.72515
+    },
+    "folded": [
+     2185,
+     2167
+    ],
+    "folded_dice": 0.809743,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.00178098,
+     "mean": 0.00772207,
+     "p95": 0.0
+    },
+    "defect_dice": 0.874632,
+    "defects": [
+     28,
+     28
+    ],
+    "displacement": {
+     "max": 35.2649,
+     "mean": 0.635536,
+     "p95": 1.46146,
+     "turned_mean": 0.66662,
+     "turned_p95": 1.45031
+    },
+    "folded": [
+     2107,
+     2167
+    ],
+    "folded_dice": 0.74029,
+    "pair": true,
     "same_faces": true
    }
   },
@@ -1251,6 +2979,57 @@
     ],
     "folded_dice": 0.936098,
     "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.00193258,
+     "mean": 0.00791473,
+     "p95": 0.0
+    },
+    "defect_dice": 0.957308,
+    "defects": [
+     35,
+     33
+    ],
+    "displacement": {
+     "max": 13.1016,
+     "mean": 0.130157,
+     "p95": 0.34146,
+     "turned_mean": 0.172664,
+     "turned_p95": 0.328669
+    },
+    "folded": [
+     5091,
+     4886
+    ],
+    "folded_dice": 0.92192,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.000978079,
+     "mean": 0.00411571,
+     "p95": 0.0
+    },
+    "defect_dice": 0.975909,
+    "defects": [
+     35,
+     33
+    ],
+    "displacement": {
+     "max": 3.03467,
+     "mean": 0.293569,
+     "p95": 0.634679,
+     "turned_mean": 0.294487,
+     "turned_p95": 0.635096
+    },
+    "folded": [
+     4987,
+     4886
+    ],
+    "folded_dice": 0.946622,
+    "pair": true,
+    "same_faces": true
    }
   },
   "ds002422-sub-02 rh": {
@@ -1277,6 +3056,57 @@
      5693
     ],
     "folded_dice": 0.845117,
+    "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.00389475,
+     "mean": 0.0147056,
+     "p95": 0.0
+    },
+    "defect_dice": 0.887077,
+    "defects": [
+     40,
+     45
+    ],
+    "displacement": {
+     "max": 17.5269,
+     "mean": 1.63353,
+     "p95": 3.40955,
+     "turned_mean": 1.63331,
+     "turned_p95": 3.42245
+    },
+    "folded": [
+     5877,
+     5562
+    ],
+    "folded_dice": 0.809511,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.00185633,
+     "mean": 0.00863731,
+     "p95": 0.0
+    },
+    "defect_dice": 0.903771,
+    "defects": [
+     40,
+     45
+    ],
+    "displacement": {
+     "max": 14.6356,
+     "mean": 1.2193,
+     "p95": 2.58185,
+     "turned_mean": 1.22056,
+     "turned_p95": 2.57693
+    },
+    "folded": [
+     5693,
+     5562
+    ],
+    "folded_dice": 0.838028,
+    "pair": true,
     "same_faces": true
    }
   },
@@ -1305,6 +3135,57 @@
     ],
     "folded_dice": 0.946056,
     "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.00543294,
+     "mean": 0.033184,
+     "p95": 0.0
+    },
+    "defect_dice": 0.971848,
+    "defects": [
+     96,
+     93
+    ],
+    "displacement": {
+     "max": 9.44146,
+     "mean": 0.382678,
+     "p95": 1.00086,
+     "turned_mean": 0.386706,
+     "turned_p95": 0.987143
+    },
+    "folded": [
+     18303,
+     17991
+    ],
+    "folded_dice": 0.934204,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.0033337,
+     "mean": 0.0208038,
+     "p95": 0.0
+    },
+    "defect_dice": 0.980729,
+    "defects": [
+     92,
+     93
+    ],
+    "displacement": {
+     "max": 7.95312,
+     "mean": 0.387337,
+     "p95": 0.863835,
+     "turned_mean": 0.391172,
+     "turned_p95": 0.852413
+    },
+    "folded": [
+     18031,
+     17991
+    ],
+    "folded_dice": 0.950641,
+    "pair": true,
+    "same_faces": true
    }
   },
   "ds004173-sub-603309 rh": {
@@ -1331,6 +3212,57 @@
      15795
     ],
     "folded_dice": 0.921311,
+    "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.00444537,
+     "mean": 0.0253034,
+     "p95": 0.0
+    },
+    "defect_dice": 0.978548,
+    "defects": [
+     78,
+     76
+    ],
+    "displacement": {
+     "max": 7.25449,
+     "mean": 0.166978,
+     "p95": 0.392041,
+     "turned_mean": 0.168033,
+     "turned_p95": 0.388823
+    },
+    "folded": [
+     15925,
+     15711
+    ],
+    "folded_dice": 0.949741,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.00557248,
+     "mean": 0.0284285,
+     "p95": 0.0
+    },
+    "defect_dice": 0.969903,
+    "defects": [
+     77,
+     76
+    ],
+    "displacement": {
+     "max": 5.56192,
+     "mean": 0.328559,
+     "p95": 0.910505,
+     "turned_mean": 0.330797,
+     "turned_p95": 0.904732
+    },
+    "folded": [
+     15795,
+     15711
+    ],
+    "folded_dice": 0.905478,
+    "pair": true,
     "same_faces": true
    }
   },
@@ -1359,6 +3291,57 @@
     ],
     "folded_dice": 0.928412,
     "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.0014909,
+     "mean": 0.00749639,
+     "p95": 0.0
+    },
+    "defect_dice": 0.976665,
+    "defects": [
+     28,
+     28
+    ],
+    "displacement": {
+     "max": 4.72031,
+     "mean": 0.285959,
+     "p95": 0.729555,
+     "turned_mean": 0.286797,
+     "turned_p95": 0.729205
+    },
+    "folded": [
+     10493,
+     10432
+    ],
+    "folded_dice": 0.931804,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.00111336,
+     "mean": 0.00646748,
+     "p95": 0.0
+    },
+    "defect_dice": 0.984046,
+    "defects": [
+     29,
+     28
+    ],
+    "displacement": {
+     "max": 3.21414,
+     "mean": 0.121477,
+     "p95": 0.361645,
+     "turned_mean": 0.121379,
+     "turned_p95": 0.361735
+    },
+    "folded": [
+     10502,
+     10432
+    ],
+    "folded_dice": 0.946594,
+    "pair": true,
+    "same_faces": true
    }
   },
   "ds005003-sub-RS001 rh": {
@@ -1385,6 +3368,57 @@
      686
     ],
     "folded_dice": 0.849624,
+    "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 5.3258e-05,
+     "mean": 0.000855991,
+     "p95": 0.0
+    },
+    "defect_dice": 0.947983,
+    "defects": [
+     17,
+     18
+    ],
+    "displacement": {
+     "max": 7.89324,
+     "mean": 0.257967,
+     "p95": 0.711601,
+     "turned_mean": 0.263433,
+     "turned_p95": 0.710496
+    },
+    "folded": [
+     644,
+     698
+    ],
+    "folded_dice": 0.824143,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 8.14358e-05,
+     "mean": 0.000999888,
+     "p95": 0.0
+    },
+    "defect_dice": 0.957895,
+    "defects": [
+     17,
+     18
+    ],
+    "displacement": {
+     "max": 6.82276,
+     "mean": 0.186443,
+     "p95": 0.438094,
+     "turned_mean": 0.187878,
+     "turned_p95": 0.440786
+    },
+    "folded": [
+     686,
+     698
+    ],
+    "folded_dice": 0.833815,
+    "pair": true,
     "same_faces": true
    }
   },
@@ -1413,6 +3447,57 @@
     ],
     "folded_dice": 0.923704,
     "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.000894116,
+     "mean": 0.00333602,
+     "p95": 0.0
+    },
+    "defect_dice": 0.98967,
+    "defects": [
+     15,
+     15
+    ],
+    "displacement": {
+     "max": 1.70995,
+     "mean": 0.123379,
+     "p95": 0.313174,
+     "turned_mean": 0.123858,
+     "turned_p95": 0.311949
+    },
+    "folded": [
+     2246,
+     2210
+    ],
+    "folded_dice": 0.932226,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.000938854,
+     "mean": 0.00308622,
+     "p95": 0.0
+    },
+    "defect_dice": 0.980777,
+    "defects": [
+     15,
+     15
+    ],
+    "displacement": {
+     "max": 1.85872,
+     "mean": 0.305367,
+     "p95": 0.744551,
+     "turned_mean": 0.305421,
+     "turned_p95": 0.744922
+    },
+    "folded": [
+     2171,
+     2210
+    ],
+    "folded_dice": 0.920794,
+    "pair": true,
+    "same_faces": true
    }
   },
   "ds005454-sub-16 rh": {
@@ -1439,6 +3524,57 @@
      3142
     ],
     "folded_dice": 0.87654,
+    "same_faces": true
+   },
+   "e2": {
+    "corrected": {
+     "far": 0.00270228,
+     "mean": 0.0107499,
+     "p95": 0.0
+    },
+    "defect_dice": 0.901093,
+    "defects": [
+     16,
+     16
+    ],
+    "displacement": {
+     "max": 27.9966,
+     "mean": 0.394877,
+     "p95": 1.13182,
+     "turned_mean": 0.446739,
+     "turned_p95": 1.14192
+    },
+    "folded": [
+     3516,
+     3157
+    ],
+    "folded_dice": 0.844897,
+    "same_faces": true
+   },
+   "e2~e1": {
+    "corrected": {
+     "far": 0.000646818,
+     "mean": 0.00478273,
+     "p95": 0.0
+    },
+    "defect_dice": 0.960856,
+    "defects": [
+     17,
+     16
+    ],
+    "displacement": {
+     "max": 21.8081,
+     "mean": 0.274769,
+     "p95": 0.421251,
+     "turned_mean": 0.300337,
+     "turned_p95": 0.449797
+    },
+    "folded": [
+     3142,
+     3157
+    ],
+    "folded_dice": 0.924909,
+    "pair": true,
     "same_faces": true
    },
    "t1": {

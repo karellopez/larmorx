@@ -584,8 +584,14 @@ SHOWN = {
 }  # fmt: skip
 
 
+#: FreeSurfer's two other runs of a call, the second measured against the first: the key in ``band.json``.
+PAIR = {"full": ("s2", "s1"), "quick": ("e2", "e1")}
+#: What the three pairs of FreeSurfer's three runs count for in a margin. They share their runs, and three values
+#: say little about a surface's scatter: counted as three pairs, a program exactly as good as FreeSurfer stays
+#: within a 99 % margin in 92 to 95 % of trials, counted as half a pair in 98 to 99 % (``chance``, ``covered``).
+HALF = 0.5
 #: The runs that the spec's table shows.
-SHOWN_RUNS = ("e1", "e2", "s1", "s2", "u1")
+SHOWN_RUNS = ("e1", "e2", "e2~e1", "s1", "s2", "s2~s1", "u1")
 
 
 def leaf_of(r: dict, name: str) -> float | None:
@@ -605,10 +611,15 @@ def band(args: argparse.Namespace) -> int:
             for hemi in HEMIS:
                 root = folder(head, "x", call, hemi).parents[1]
                 names = sorted(d.name for d in root.iterdir() if re.fullmatch(r"[eust]\d+", d.name))
-                for variant in names:
-                    r = one(head, hemi, call, variant)
+                pairs = [(n, "recorded") for n in names] + (
+                    [PAIR[call]] if set(PAIR[call]) <= set(names) else []
+                )
+                for variant, against in pairs:
+                    r = one(head, hemi, call, variant, against)
                     if r is None:
                         continue
+                    if against != "recorded":
+                        r["pair"], variant = True, f"{variant}~{against}"
                     data.setdefault(call, {}).setdefault(f"{head} {hemi}", {})[variant] = r
                     v = [leaf_of(r, n) for n in SHOWN[call]]
                     print(f"{head:22s} {hemi} {variant:4s} " + " ".join("-" if x is None else f"{x:.4g}" for x in v),
@@ -725,7 +736,7 @@ POOLED = {
 }  # fmt: skip
 #: The measure of a surface far off: at most twice the largest of FreeSurfer's own runs.
 FAR = "displacement.turned_mean"
-#: The margin of each averaged measure: one-sided 99 %. The rule holds fifteen of them at once: with 95 % each
+#: The margin of each averaged measure: one-sided 99 %. The rule holds sixteen of them at once: with 95 % each
 #: (1.6449) a program exactly as good as FreeSurfer fails the whole in about one trial of three (``chance``).
 Z = 2.3263
 #: A registration somewhere else: more than this from the recorded one, on average (mm). FreeSurfer's runs lie
@@ -736,7 +747,7 @@ ELSEWHERE = 5.0
 SPREAD = {"full": "s", "quick": "e"}
 TRIAL = {"full": ("recorded", "s1", "s2"), "quick": ("recorded", "e1", "e2")}
 #: Measures of a sphere by itself: the candidate's less FreeSurfer's on the same input.
-OWN = {"full": (("sphere.distance_error", "less"), ("sphere.area_error", "less"), ("atlas.sulc_r", "more"),
+OWN = {"full": (("sphere.folded", "less"), ("sphere.distance_error", "less"), ("sphere.area_error", "less"), ("atlas.sulc_r", "more"),
                 ("atlas.curv_r", "more"))}  # fmt: skip
 
 
@@ -748,7 +759,9 @@ def difference(r: dict, name: str) -> float | None:
 
 
 def own_runs(call: str) -> dict[str, list[dict]]:
-    """FreeSurfer's runs of the kind ``SPREAD``, by surface."""
+    """FreeSurfer's runs of the kind ``SPREAD``, by surface: each against the recorded run, then the two against
+    each other (``PAIR``). Without that third pair a recorded run that lies apart makes the two look alike and the
+    margin too small."""
     data = json.loads(BAND_FILE.read_text()).get(call, {})
     found = {s: [r for k, r in by.items() if k.startswith(SPREAD[call])] for s, by in data.items()}
     return {s: rs for s, rs in found.items() if rs}
@@ -772,7 +785,12 @@ def spread(call: str, name: str, own: bool, runs: int, every: bool = False) -> d
     for surface, rs in own_runs(call).items():
         if surface in out:
             continue
-        v = [difference(r, name) if own else leaf_of(r, name) for r in rs]
+        # a sphere's own measure less another's: the pair adds nothing to the two against the recorded run
+        v = [
+            difference(r, name) if own else leaf_of(r, name)
+            for r in rs
+            if not (own and r.get("pair"))
+        ]
         v = [x for x in v if x is not None]
         if v:
             values.append(v)
@@ -781,8 +799,13 @@ def spread(call: str, name: str, own: bool, runs: int, every: bool = False) -> d
     k = min(len(v) for v in values)
     # with one run a surface the surfaces' own scatter stands for the runs' (wider: a surface is not another)
     if k > 1:
+        count = [HALF if len(v) == 3 and not own else len(v) for v in values]
         var = (
-            sum(statistics.variance(v) * (1 / len(v) + 1 / runs) for v in values) / len(values) ** 2
+            sum(
+                statistics.variance(v) * (1 / c + 1 / runs)
+                for v, c in zip(values, count, strict=True)
+            )
+            / len(values) ** 2
         )
     else:
         var = statistics.variance([v[0] for v in values]) * (1 + 1 / runs) / len(values)
@@ -890,11 +913,55 @@ def together(rng: np.random.Generator, draws: int, runs: int) -> None:
             )
 
 
+def covered(rng: np.random.Generator, draws: int, runs: int) -> None:
+    """How often a program exactly as good as FreeSurfer stays within one distance's limit, the limit's own
+    procedure simulated: each run lies ``r`` from its surface's centre (log-normal, its spread fitted to the scatter
+    of FreeSurfer's three pairs), two runs ``sqrt(r1^2 + r2^2)`` apart; three runs of FreeSurfer set the limit and the
+    candidate's runs are each compared with one of them."""
+
+    def apart(a, b):
+        return np.sqrt(a * a + b * b)
+
+    def three(sigma: float, m: int, n: int):
+        r = np.exp(sigma * rng.standard_normal((m, n, 3)))
+        return r, np.stack([apart(r[..., i], r[..., j]) for i, j in ((0, 1), (0, 2), (1, 2))], -1)
+
+    for call in CALLS:
+        for name in [n for n, better in POOLED[call] if better == "less"]:
+            out = elsewhere(call) if after(name) else set()
+            v = [[leaf_of(r, name) for r in rs] for s, rs in own_runs(call).items() if s not in out]
+            if any(len(x) != 3 or None in x for x in v):
+                continue
+            v = np.array(v)
+            n, centre = len(v), v.mean(axis=1)
+            scatter = math.sqrt((v.var(axis=1, ddof=1) / centre**2).mean())
+            low, high = 0.0, 3.0
+            for _ in range(30):
+                sigma = (low + high) / 2
+                q = three(sigma, 3000, n)[1]
+                less = math.sqrt((q.var(-1, ddof=1) / q.mean(-1) ** 2).mean()) < scatter
+                low, high = (sigma, high) if less else (low, sigma)
+            weight = centre / centre.mean()
+            theirs, q = three(sigma, draws, n)
+            mine = np.exp(sigma * rng.standard_normal((draws, n, runs)))
+            mine = (apart(mine, theirs[..., :runs]).mean(-1) * weight).mean(-1)
+            mean, var = (q.mean(-1) * weight).mean(-1), (q.var(-1, ddof=1) * weight**2).sum(-1)
+            text = [
+                f"{c:g} pairs {(mine <= mean + Z * np.sqrt(var * (1 / c + 1 / runs)) / n).mean():.3f}"
+                for c in (3, 1, HALF)
+            ]
+            print(
+                f"{call:5s} {name:26s} within its limit, the three pairs counted as "
+                + ", ".join(text)
+            )
+
+
 def chance(args: argparse.Namespace) -> int:
     """The rule's chances for its displacements: how often a program whose runs are drawn from FreeSurfer's
     own on each surface, multiplied by a factor, stays within the pooled limit."""
     rng = np.random.default_rng(1)
     together(rng, args.draws, args.runs)
+    covered(rng, min(args.draws, 40000), args.runs)
     for call in CALLS:
         for name, better in POOLED[call]:
             if better != "less":
@@ -947,13 +1014,12 @@ def trial(args: argparse.Namespace) -> int:
             + ("" if whole else " (not the whole trial: no verdict)")
         )
         bad = [f"{s} {g}" for s, g, r in rs if not r["same_faces"]]
-        verdict(whole, "the same faces in the same order", not bad, ", ".join(bad[:4]))
+        ok &= verdict(whole, "the same faces in the same order", not bad, ", ".join(bad[:4]))
         if call == "full":
             mine, theirs = (
                 sum(leaf(r, f"{k}.folded") for _, _, r in rs) for k in ("sphere", "reference")
             )
-            verdict(whole, "folded faces: no more in all than FreeSurfer's runs leave", mine <= theirs,
-                    f"{mine:.0f}, FreeSurfer {theirs:.0f}")  # fmt: skip
+            print(f"  folded faces in all: {mine:.0f}, FreeSurfer {theirs:.0f}")
         # a candidate's own registration elsewhere is named, never left out
         gone = [f"{s} {g}" for s, g, r in rs if (leaf_of(r, "registered.mean") or 0) > ELSEWHERE]
         if out := elsewhere(call):
@@ -978,13 +1044,13 @@ def trial(args: argparse.Namespace) -> int:
                 continue
             mean = statistics.mean(statistics.mean(v) for v in per.values())
             at = (0.0 if own else q["mean"]) + (q["margin"] if better == "less" else -q["margin"])
-            verdict(whole, f"{name}{' less FreeSurfer' if own else ''}, average", mean <= at if better == "less" else mean >= at,
+            ok &= verdict(whole, f"{name}{' less FreeSurfer' if own else ''}, average", mean <= at if better == "less" else mean >= at,
                     f"{mean:.5g}, limit {at:.5g} (FreeSurfer's own {q['mean']:.5g})")  # fmt: skip
         far = [(s, statistics.mean(leaf_of(r, FAR) for x, _, r in rs if x == s)) for s in surfaces]
         q = spread(call, FAR, False, len(TRIAL[call]))
         if q:
             s, v = max(far, key=lambda x: x[1])
-            verdict(
+            ok &= verdict(
                 whole,
                 "no surface far off",
                 v <= 2 * q["largest"],
@@ -993,8 +1059,10 @@ def trial(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
-def verdict(whole: bool, what: str, good: bool, text: str) -> None:
+def verdict(whole: bool, what: str, good: bool, text: str) -> bool:
+    """One item, printed; ``False`` only where a whole trial fails it."""
     print(f"  {('pass' if good else 'FAIL') if whole else '-':4s} {what}: {text}")
+    return good or not whole
 
 
 # ---------------------------------------------------------------- the lines printed, short command lines

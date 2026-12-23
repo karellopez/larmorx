@@ -74,6 +74,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_mask"),
     volumes("mri_normalize"),
     volumes("mri_pretess"),
+    volumes("mri_segment"),
     volumes("mri_segstats"),
     volumes("mris_calc"),
     CleanRoom {
@@ -114,6 +115,7 @@ pub const TOOLS: &[&str] = &[
     "mri_mask",
     "mri_normalize",
     "mri_pretess",
+    "mri_segment",
     "mri_segstats",
     "mris_calc",
     "talairach_avi",

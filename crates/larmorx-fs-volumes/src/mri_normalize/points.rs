@@ -81,8 +81,7 @@ pub(super) fn outliers_of_all(
     } else {
         percent
     };
-    p.put_out(&doubles("%2.1f", &[percent]));
-    p.put_out(b"%)\n");
+    p.put_out(&doubles("%2.1f%%)\n", &[percent]));
     Ok(())
 }
 

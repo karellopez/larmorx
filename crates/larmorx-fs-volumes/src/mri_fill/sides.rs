@@ -4,7 +4,7 @@
 
 use larmorx_core::parallel::with_threads;
 use larmorx_fs_core::mri::{Mri, types};
-use larmorx_fs_core::volume::{Dst, VolOut};
+use larmorx_fs_core::volume::{Dst, VolOut, cma};
 use larmorx_fs_core::{Environment, Process, Stop};
 
 use super::options::Options;
@@ -113,6 +113,50 @@ fn marks(p: &mut Process, seg: &Mri, label: i32, threads: usize) -> Result<Mri, 
         pairs.for_each(|(to, v)| *to = u8::from(f64::from(*v).round() == f64::from(label)));
     });
     Ok(made)
+}
+
+/// Each voxel's label of white matter as a small number, 0 for the others; and the box around them.
+pub(super) fn whites(
+    p: &mut Process,
+    seg: &Mri,
+    threads: usize,
+) -> Result<(Vec<u8>, [[i32; 2]; 3]), Stop> {
+    let mut numbers = [0u8; 256];
+    let labels = (0..256).filter(|&l| cma::is_wm(f64::from(l)));
+    for (k, label) in labels.enumerate() {
+        numbers[label as usize] = k as u8 + 1;
+    }
+    let mut out = vec![0u8; seg.vox_per_vol as usize];
+    let labels = Reading::of(p, seg, 0)?;
+    crate::voxels::in_pieces(threads, &mut out, |start, piece| {
+        let mut values = [0f32; PIECE];
+        let values = &mut values[..piece.len()];
+        labels.read(start, values);
+        for (to, &v) in piece.iter_mut().zip(values.iter()) {
+            let label = v as u8;
+            *to = if f32::from(label) == v {
+                numbers[usize::from(label)]
+            } else {
+                0
+            };
+        }
+    });
+    let e = extents(seg);
+    let mut within = [[i32::MAX, i32::MIN]; 3];
+    for (k, row) in out.chunks(e[0].max(1) as usize).enumerate() {
+        let Some(first) = row.iter().position(|&v| v != 0) else {
+            continue;
+        };
+        let last = row.iter().rposition(|&v| v != 0).unwrap_or(first);
+        let (y, z) = (k as i32 % e[1], k as i32 / e[1]);
+        for (ends, [a, b]) in within
+            .iter_mut()
+            .zip([[first as i32, last as i32], [y, y], [z, z]])
+        {
+            *ends = [ends[0].min(a), ends[1].max(b)];
+        }
+    }
+    Ok((out, within))
 }
 
 /// The input's voxels of a label set to 0.

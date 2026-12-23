@@ -9,7 +9,7 @@ use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
 
 use super::extents;
-use crate::voxels::{Reading, to_byte};
+use crate::voxels::to_byte;
 
 /// The matrix from the new volume's voxels to the source's.
 pub(super) struct Moved {
@@ -59,34 +59,45 @@ impl Moved {
         )?))
     }
 
-    /// A row of the source's nearest voxels, 0 outside it.
+    /// A row of the nearest voxels of bytes on the source's grid, 0 outside it; false where the row
+    /// passes by the box that holds all that are not 0.
     pub fn nearest_row(
         &self,
-        source: &Mri,
-        values: &Reading<'_>,
+        bytes: &[u8],
+        e: [i32; 3],
+        within: [[i32; 2]; 3],
         [y, z]: [i32; 2],
-        row: &mut [f32],
-    ) {
-        let e = extents(source);
+        row: &mut [u8],
+    ) -> bool {
+        let ends = [self.at([0, y, z]), self.at([row.len() as i32, y, z])];
+        let passes_by = (0..3).any(|k| {
+            let [a, b] = [ends[0][k], ends[1][k]];
+            a.max(b) < within[k][0] as f32 - 2.0 || a.min(b) > within[k][1] as f32 + 2.0
+        });
+        if passes_by {
+            return false;
+        }
         // (a half goes away from 0; half a voxel past the last one is still inside where the count of
         // voxels is odd: FreeSurfer's test of that takes halves to the even number)
-        let nearest = |v: f32, n: i32| {
-            let (v, n) = (f64::from(v), f64::from(n));
-            let at = (v + 0.5).floor();
-            if at == n && v == n - 0.5 && n % 2.0 == 1.0 {
-                n - 1.0
+        let ends = e.map(|n| {
+            if n % 2 == 1 {
+                f64::from(n) - 0.5
             } else {
-                at
+                f64::INFINITY
             }
-        };
+        });
         for (x, v) in row.iter_mut().enumerate() {
-            let at = self.at([x as i32, y, z]);
-            let at = [0, 1, 2].map(|k| nearest(at[k], e[k]));
-            *v = 0.0;
-            if (0..3).all(|k| at[k] >= 0.0 && at[k] < f64::from(e[k])) {
-                let [x, y, z] = at.map(|c| c as i32);
-                *v = values.at(((z * e[1] + y) * e[0] + x) as usize);
-            }
+            let at = self.at([x as i32, y, z]).map(f64::from);
+            let [x, y, z] = [0, 1, 2].map(|k| {
+                let i = (at[k] + 0.5).floor() as i32;
+                i - i32::from(at[k] == ends[k])
+            });
+            let inside = (0..e[0]).contains(&x) & (0..e[1]).contains(&y) & (0..e[2]).contains(&z);
+            *v = match inside {
+                true => bytes[((z * e[1] + y) * e[0] + x) as usize],
+                false => 0,
+            };
         }
+        true
     }
 }

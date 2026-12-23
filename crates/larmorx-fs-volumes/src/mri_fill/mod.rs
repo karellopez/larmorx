@@ -22,15 +22,14 @@ use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
+use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::volume::talairach::TalPoint;
-use larmorx_fs_core::volume::{Dst, VolOut, cma};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::bits::{Bits, share};
 use crate::input::Reader;
 use crate::text::doubles;
-use crate::voxels::Reading;
 use moved::Moved;
 use options::{Options, PlaneSeed, Seed};
 use planes::{Cut, Which, byte, nearest};
@@ -583,7 +582,9 @@ impl Job {
             )?;
             whole = Some(made);
         }
-        let values = Reading::of(p, whole.as_ref().unwrap_or(seg), 0)?;
+        let source = whole.as_ref().unwrap_or(seg);
+        let (whites, within) = sides::whites(p, source, self.threads)?;
+        let grid = extents(source);
         let mut out = Bits::none(e);
         let words = out.words_of_row();
         let rows = e[1].max(1) as usize;
@@ -593,13 +594,20 @@ impl Job {
             .enumerate()
             .collect();
         share(self.threads, slices, |(z, to)| {
-            let mut row = vec![0f32; e[0].max(0) as usize];
+            let mut row = vec![0u8; e[0].max(0) as usize];
             for (y, to) in to.chunks_mut(words).enumerate() {
-                match &moved {
-                    Some(moved) => moved.nearest_row(seg, &values, [y as i32, z as i32], &mut row),
-                    None => values.read((z * rows + y) * row.len(), &mut row),
+                let any = match &moved {
+                    Some(m) => m.nearest_row(&whites, grid, within, [y as i32, z as i32], &mut row),
+                    None => {
+                        let at = (z * rows + y) * row.len();
+                        let n = row.len();
+                        row.copy_from_slice(&whites[at..at + n]);
+                        true
+                    }
+                };
+                if any {
+                    between_whites(&row, to);
                 }
-                between_whites(&row, to);
             }
         });
         Ok(out)
@@ -777,21 +785,20 @@ impl Job {
     }
 }
 
-/// The voxels of a row of labels that are white matter between white matter, on one side at least of
-/// another label.
-fn between_whites(row: &[f32], to: &mut [u64]) {
-    let white = |v: f32| cma::is_wm(f64::from(v));
+/// The voxels of a row between two of white matter, one of them of another label. (0: no white
+/// matter.)
+fn between_whites(row: &[u8], to: &mut [u64]) {
     let last = row.len().saturating_sub(1);
-    // (labels come in runs: only the ends of one have another beside them)
+    // (labels come in runs: only a run's ends have another label beside them)
     let mut at = 0;
     while at <= last {
         let own = row[at];
         let end = row[at..].iter().position(|&v| v != own);
         let end = end.map_or(last, |n| at + n - 1);
-        if own != 0.0 && white(own) {
+        if own != 0 {
             for x in [at, end] {
                 let (left, right) = (row[x.saturating_sub(1)], row[(x + 1).min(last)]);
-                if (left != own || right != own) && white(left) && white(right) {
+                if (left != own || right != own) && left != 0 && right != 0 {
                     to[x / 64] |= 1 << (x % 64);
                 }
             }

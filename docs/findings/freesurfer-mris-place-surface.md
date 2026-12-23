@@ -180,4 +180,18 @@ positioning ends (`shape.rs`: the normals and the area alone are computed after 
   The port's `reproduce` gives each of these four surfaces bit for bit too. The default's distance from FreeSurfer's
   recorded surfaces is 0 on 68 of the 72 placements and the table of §8 on the other four.
 
-@SPEED@
+**First timing estimates** (`time_place.sh`, one round, both programs in turn with the same thread count, other tracks' runs
+beside them, load 50 to 94; seconds; ds000005 classic, left; the same surfaces on both sides):
+
+| Placement | Threads | FreeSurfer | larmorx | Times faster |
+|---|---|---|---|---|
+| white.preaparc | 1 | 506 | 60 | 8.5 |
+| | 4 | 346 | 32 | 10.8 |
+| | 8 | 290 | 13 | 21.8 |
+| pial | 1 | 344 | 59 | 5.9 |
+| | 4 | 244 | 34 | 7.3 |
+| | 8 | 191 | 22 | 8.8 |
+
+What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 s), the reading and the quality lines (4 s).
+
+**Memory** (`tests/parity/test_memory_peak.py`, the pial placement, one thread): 664 MiB against FreeSurfer's 821.

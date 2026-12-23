@@ -829,3 +829,26 @@ does = "Measures every voxel's signed distance to a surface, resamples values an
 api = "docs/api/workbench.md"
 records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject"] }
 next_release = ["replica"]
+
+
+[[program]]
+group = "freesurfer"
+name = "mri_normalize"
+command = "larmorx freesurfer mri_normalize"
+python = "lx.freesurfer.mri_normalize"
+does = "Makes the white matter of a head 110 everywhere."
+api = "docs/api/freesurfer-mri-normalize.md"
+records = { clean-room = ["freesurfer-normalize"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_segment"
+command = "larmorx freesurfer mri_segment"
+python = "lx.freesurfer.mri_segment"
+does = "Finds the white matter of a normalised head."
+api = "docs/api/freesurfer-mri-segment.md"
+records = { clean-room = ["freesurfer-segment"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]

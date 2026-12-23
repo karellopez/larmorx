@@ -13,6 +13,8 @@
 - :func:`mri_mask`, :func:`mri_make_uchar`, :func:`mri_add_xform_to_header`: a volume masked or
   cropped, as bytes with white matter near 110, with a transform's name in its header.
 - :func:`mri_binarize`: a volume as a mask, by a range of intensities or by labels.
+- :func:`mri_normalize`: a head whose white matter lies around 110 everywhere;
+  :func:`mri_segment`: its white matter.
 - :func:`mri_pretess`: a segmentation whose voxels are joined by faces.
 - :func:`mris_calc`, :func:`mris_calc_stats`: arithmetic on the values of volumes and curvature
   files, and their statistics.
@@ -47,6 +49,7 @@ from larmorx.freesurfer.volumes import (
     mri_mask,
     mri_pretess,
 )
+from larmorx.freesurfer.white import mri_normalize, mri_segment
 
 __all__ = [
     "CaRegisterResult",
@@ -74,7 +77,9 @@ __all__ = [
     "mri_info",
     "mri_make_uchar",
     "mri_mask",
+    "mri_normalize",
     "mri_pretess",
+    "mri_segment",
     "mri_segstats",
     "mris_calc",
     "mris_calc_stats",

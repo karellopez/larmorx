@@ -3670,7 +3670,7 @@ defects! {
     FS_1374 = "FS-1374", "FreeSurfer", true,
         "mri_em_register with an output transform whose name, without its folder and extension, is 100 characters or longer aborts at once (the official build's check of a fixed 100-byte buffer: '*** buffer overflow detected ***: terminated', status 134); larmorx uses the whole name by default (reproduce: the abort)";
     FS_1375 = "FS-1375", "FreeSurfer", true,
-        "mri_em_register with an option missing its value(s) reads past its arguments and crashes, and -lscale with a label outside the label table writes past it; a clear error by default";
+        "mri_em_register with an option missing its value(s) reads past its arguments: a crash (status 139) where the value is a number or a file read at once; a name it only keeps is printed as (null), and the program goes on to its help (status 1; -diag: its message for a file that cannot be opened, status 255); -lscale with a label outside the label table writes past it; a clear error by default (status 1)";
     FS_1376 = "FS-1376", "FreeSurfer", false,
         "mri_em_register's -skull option only widens the neighbourhood that admits unknown-label samples (to 5); the behaviour meant for an atlas with skull (brain labels left out of the samples, the neck removed before the translation search, a stronger intensity threshold) never runs; kept in both modes (rule C: recon-all's classic stream relies on it)";
     FS_1377 = "FS-1377", "FreeSurfer", true,
@@ -3821,6 +3821,8 @@ defects! {
         "mri_label2label ends with status 0 (after ERROR: writing label file and its last message) when the target label cannot be written; larmorx ends with status 1 by default (reproduce: 0)";
     FS_1460 = "FS-1460", "FreeSurfer", true,
         "mri_label2label crashes (status 139) when a transform, mask or label its next step needs is missing: an --xfm file that cannot be read, a --surf-label2mask or --outmask label with a vertex beyond the surface, an inversion or --annot-fill-holes label that cannot be made; larmorx gives a clear error by default (status 1)";
+    FS_1488 = "FS-1488", "FreeSurfer", true,
+        "mri_em_register ends with status 0 (after its last lines) when its output transform cannot be written: larmorx ends with status 1 after the same messages by default (reproduce: 0)";
     FS_1491 = "FS-1491", "FreeSurfer", true,
         "mri_label2label --usepathfiles with a path whose point line does not read (or ends the file) frees the path twice and glibc aborts the program (status 134, its double-free message, the program's buffered output lost) before the error message; larmorx prints the error and ends with status 1 by default (reproduce: the abort)";
     FS_1492 = "FS-1492", "FreeSurfer", true,

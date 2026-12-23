@@ -42,6 +42,32 @@ pub fn length(a: Vec3) -> f32 {
     dot(a, a).sqrt()
 }
 
+/// The NaN x86-64 makes of an operation without an answer (Arm's processors make the positive one).
+const NO_ANSWER: f32 = f32::from_bits(0xffc0_0000);
+
+/// The result of an operation as x86-64 gives it, NaN included: the operands' own NaN, or
+/// [`NO_ANSWER`] when neither is one.
+#[inline]
+pub fn as_x86(result: f32, operands: [f32; 2]) -> f32 {
+    if result.is_nan() && !operands.iter().any(|v| v.is_nan()) {
+        NO_ANSWER
+    } else {
+        result
+    }
+}
+
+/// Whether `a` is not below `b`, or one of the two is NaN.
+#[inline(always)]
+pub fn not_below(a: f32, b: f32) -> bool {
+    a >= b || a.is_nan() || b.is_nan()
+}
+
+/// Whether a number is NaN or farther from 0 than `most`.
+#[inline(always)]
+pub fn is_beyond(v: f32, most: f32) -> bool {
+    v.abs() > most || v.is_nan()
+}
+
 /// The square of the distance of two points.
 pub fn distance_squared(a: Vec3, b: Vec3) -> f32 {
     let away = sub(a, b);
@@ -149,7 +175,7 @@ pub fn matrix_to_quaternion(m: [[f32; 3]; 3], obtuse_too: bool) -> Option<[f32; 
     let turned = |a: f32, b: f32, s: f64| (f64::from(a - b) * s) as f32;
     let shared = |a: f32, b: f32, s: f64| (f64::from(a + b) * s) as f32;
     // from the largest of the four, for the smallest error
-    if !(trace < 0.0) {
+    if trace >= 0.0 || trace.is_nan() {
         let r = (1.0 + trace).sqrt();
         let s = 0.5 / r;
         return Some([
@@ -168,8 +194,8 @@ pub fn matrix_to_quaternion(m: [[f32; 3]; 3], obtuse_too: bool) -> Option<[f32; 
     }
     let (i, j, k) = [(0, 1, 2), (1, 2, 0), (2, 0, 1)][first];
     let mut squared = 1.0;
-    for n in 0..3 {
-        let d = f64::from(m[n][n]);
+    for (n, row) in m.iter().enumerate() {
+        let d = f64::from(row[n]);
         squared += if n == first { d } else { -d };
     }
     let r = f64::sqrt(squared);

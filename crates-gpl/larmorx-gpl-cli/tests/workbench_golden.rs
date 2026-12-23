@@ -9,7 +9,7 @@
 //! exit status, both streams and every file it writes, whole: GIFTI arrays are compressed by
 //! larmorx's own translation of zlib, so the bytes are the same everywhere. The outputs'
 //! provenance (the version, the system, the folder) is left out with `-disable-provenance`; one
-//! test looks at it.
+//! test looks at it. The date a volume carries does not count.
 //!
 //! Recording, on Linux x86_64 only, from a committed tree whose parity suites pass:
 //! `LARMORX_GOLDEN_RECORD=1 cargo test --locked -p larmorx-gpl-cli --test workbench_golden`.
@@ -155,6 +155,145 @@ const CASES: &[Case] = &[
         mode: "reproduce",
         status: 0,
     },
+    // exact distances around the vertices, then the approximate ones both ways
+    Case {
+        id: "distance",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|grid.nii|out.nii|-roi-out|roi.nii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // every voxel looked at, in a volume none of whose axes is vertical
+    Case {
+        id: "distance-far",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|turned.nii|out.nii|-exact-limit|9|-approx-limit|12|-winding|NEGATIVE|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "distance-normals",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|grid.nii|out.nii|-exact-limit|3|-approx-neighborhood|1|-winding|NORMALS|-fill-value|-7.5|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // two vertices of a triangle at one place: corrected, and as Workbench
+    Case {
+        id: "distance-joined",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid-joined.surf.gii|grid.nii|out.nii|-winding|NONZERO|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "distance-joined.reproduce",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid-joined.surf.gii|grid.nii|out.nii|-winding|NONZERO|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    // values spread over a type's range; NaN among whole numbers: 0, and as Workbench
+    Case {
+        id: "distance-int",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|grid.nii|out.nii|-nifti-output-datatype|INT32|-nifti-output-range|-9.7|21.3|-fill-value|nan|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "distance-int.reproduce",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|grid.nii|out.nii|-nifti-output-datatype|INT32|-nifti-output-range|-9.7|21.3|-fill-value|nan|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    Case {
+        id: "distance-long-double",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "solid.surf.gii|turned.nii|out.nii|-nifti-output-datatype|FLOAT128|-exact-limit|2|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "regression",
+        tool: "workbench wb_command -surface-affine-regression",
+        args: "solid.surf.gii|solid-moved.surf.gii|out.txt",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "regression-flat",
+        tool: "workbench wb_command -surface-affine-regression",
+        args: "flat.surf.gii|solid-moved.surf.gii|out.txt",
+        mode: "fix",
+        status: 255,
+    },
+    Case {
+        id: "modify-sphere",
+        tool: "workbench wb_command -surface-modify-sphere",
+        args: "solid.surf.gii|12.5|out.surf.gii|-recenter|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // from 578 vertices to 102 and back, with areas, a region, vertices without area
+    Case {
+        id: "resample",
+        tool: "workbench wb_command -metric-resample",
+        args: "fine.func.gii|before.surf.gii|mesh.surf.gii|ADAP_BARY_AREA|out.func.gii|-area-surfs|after.surf.gii|mesh-moved.surf.gii|-current-roi|fine-roi.func.gii|-valid-roi-out|roi.func.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "resample-up",
+        tool: "workbench wb_command -metric-resample",
+        args: "coarse.func.gii|mesh.surf.gii|after.surf.gii|BARYCENTRIC|out.func.gii|-largest|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "resample-areas",
+        tool: "workbench wb_command -metric-resample",
+        args: "fine.func.gii|before.surf.gii|mesh.surf.gii|ADAP_BARY_AREA|out.func.gii|-area-metrics|fine-area.func.gii|coarse-area.func.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "resample-areas.reproduce",
+        tool: "workbench wb_command -metric-resample",
+        args: "fine.func.gii|before.surf.gii|mesh.surf.gii|ADAP_BARY_AREA|out.func.gii|-area-metrics|fine-area.func.gii|coarse-area.func.gii|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    Case {
+        id: "surface-resample",
+        tool: "workbench wb_command -surface-resample",
+        args: "mesh-moved.surf.gii|mesh.surf.gii|before.surf.gii|BARYCENTRIC|out.surf.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "fill-holes",
+        tool: "workbench wb_command -metric-fill-holes",
+        args: "before.surf.gii|fine-roi.func.gii|out.func.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // areas below 1 mm2: corrected, and as Workbench
+    Case {
+        id: "remove-islands",
+        tool: "workbench wb_command -metric-remove-islands",
+        args: "before.surf.gii|fine-roi.func.gii|out.func.gii|-corrected-areas|fine-area.func.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "remove-islands.reproduce",
+        tool: "workbench wb_command -metric-remove-islands",
+        args: "before.surf.gii|fine-roi.func.gii|out.func.gii|-corrected-areas|fine-area.func.gii|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
     Case {
         id: "affine-help",
         tool: "workbench wb_command -surface-apply-affine",
@@ -294,6 +433,45 @@ fn nifti(version: u8) -> Vec<u8> {
     f(&mut h, 464, &[0.0, 0.0, 3.0, 7.5]);
     h[500..504].copy_from_slice(&2i32.to_le_bytes());
     h
+}
+
+/// A NIfTI-1 volume without data, by its size and its sform.
+fn volume(dims: [i16; 3], form: [[f32; 4]; 3]) -> Vec<u8> {
+    let mut h = vec![0u8; 352 + 4 * dims.iter().map(|&d| d as usize).product::<usize>()];
+    h[..4].copy_from_slice(&348i32.to_le_bytes());
+    for (i, d) in [3, dims[0], dims[1], dims[2], 1, 1, 1, 1]
+        .iter()
+        .enumerate()
+    {
+        h[40 + 2 * i..42 + 2 * i].copy_from_slice(&d.to_le_bytes());
+    }
+    h[70..72].copy_from_slice(&16i16.to_le_bytes());
+    h[72..74].copy_from_slice(&32i16.to_le_bytes());
+    let size = |j: usize| (0..3).map(|i| form[i][j] * form[i][j]).sum::<f32>().sqrt();
+    let head = [1.0, size(0), size(1), size(2)];
+    h[76..92].copy_from_slice(&floats(&head));
+    h[108..116].copy_from_slice(&floats(&[352.0, 1.0]));
+    h[123] = 2;
+    h[254..256].copy_from_slice(&1i16.to_le_bytes());
+    h[280..328].copy_from_slice(&floats(form.as_flattened()));
+    h[344..348].copy_from_slice(b"n+1\0");
+    h
+}
+
+/// A file as it counts for a checksum: a volume says when it was written.
+fn undated(mut bytes: Vec<u8>) -> Vec<u8> {
+    let head = b"<Date><![CDATA[";
+    if let Some(at) = bytes.windows(head.len()).position(|w| w == head) {
+        let date = &mut bytes[at + head.len()..][.."2026-12-23T21:00:00".len()];
+        assert!(date.iter().enumerate().all(|(i, b)| match i {
+            4 | 7 => *b == b'-',
+            10 => *b == b'T',
+            13 | 16 => *b == b':',
+            _ => b.is_ascii_digit(),
+        }));
+        date.fill(b'0');
+    }
+    bytes
 }
 
 /// A surface file.
@@ -441,6 +619,95 @@ fn write_inputs(dir: &Path) {
         joined.copy_within(from..from + 3, to);
     }
     put("joined.surf.gii", surface(&joined, &faces).as_bytes());
+    // a bumpy ball about 20 mm wide, moved, with two vertices at one place, and flat; volumes around it
+    let (mesh, faces) = octahedron(6);
+    let solid: Vec<f32> = sphere(&mesh, 1, &mut r).iter().map(|x| x / 10.0).collect();
+    let moved: Vec<f32> = solid
+        .chunks(3)
+        .flat_map(|p| {
+            [
+                p[0] * 1.25 + p[1] * 0.25 - 3.0,
+                p[1] * 0.75 + r.value(1),
+                p[2] * 1.5 - p[0] * 0.125 + 8.0,
+            ]
+        })
+        .collect();
+    let mut joined = solid.clone();
+    for t in faces.chunks(3).skip(7).step_by(50) {
+        let (from, to) = (3 * t[0] as usize, 3 * t[1] as usize);
+        joined.copy_within(from..from + 3, to);
+    }
+    let flat: Vec<f32> = solid.chunks(3).flat_map(|p| [p[0], p[1], 0.0]).collect();
+    for (name, points) in [
+        ("solid", &solid),
+        ("solid-moved", &moved),
+        ("solid-joined", &joined),
+        ("flat", &flat),
+    ] {
+        put(
+            &format!("{name}.surf.gii"),
+            surface(points, &faces).as_bytes(),
+        );
+    }
+    let grid = [
+        [-2.0, 0.0, 0.0, 15.0],
+        [0.0, 0.0, 2.0, -14.0],
+        [0.0, 1.5, 0.0, -13.5],
+    ];
+    put("grid.nii", &volume([16, 19, 15], grid));
+    let turned = [
+        [2.0, 0.5, 0.25, -17.0],
+        [-0.5, 2.0, 0.5, -14.0],
+        [0.25, -0.5, 2.0, -13.0],
+    ];
+    put("turned.nii", &volume([15, 14, 16], turned));
+    // values, a region, and areas on the spheres
+    let (coarse, faces) = octahedron(5);
+    let moved: Vec<f32> = coarse
+        .iter()
+        .flat_map(|p| p.map(|x| x as f32 * 8.0))
+        .map(|x| x + r.value(2))
+        .collect();
+    put("mesh-moved.surf.gii", surface(&moved, &faces).as_bytes());
+    let (fine, _) = octahedron(12);
+    let on = |v: &[f32], name: &str| {
+        array(
+            "NORMAL",
+            "FLOAT32",
+            &[v.len()],
+            LITTLE,
+            &named(name),
+            &floats(v),
+        )
+    };
+    let (few, many) = (coarse.len(), fine.len());
+    let mut values =
+        |n: usize, range: i64| -> Vec<f32> { (0..n).map(|_| r.value(range)).collect() };
+    let columns = [on(&values(many, 100), "a"), on(&values(many, 3), "b")];
+    put("fine.func.gii", gifti(&columns).as_bytes());
+    put(
+        "coarse.func.gii",
+        gifti(&[on(&values(few, 100), "a")]).as_bytes(),
+    );
+    let tenth = |v: Vec<f32>| -> Vec<f32> { v.iter().map(|x| x.abs() / 16.0).collect() };
+    put(
+        "fine-area.func.gii",
+        gifti(&[on(&tenth(values(many, 1)), "")]).as_bytes(),
+    );
+    let mut areas = tenth(values(few, 1));
+    areas.iter_mut().step_by(4).for_each(|x| *x = 0.0);
+    put("coarse-area.func.gii", gifti(&[on(&areas, "")]).as_bytes());
+    // holes and islands: caps around two of the axes and single vertices
+    let region: Vec<f32> = fine
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            f32::from(u8::from(
+                p[2] > 4 || p[0] < -8 || (i % 37 == 0) != (p[2] == 7),
+            ))
+        })
+        .collect();
+    put("fine-roi.func.gii", gifti(&[on(&region, "roi")]).as_bytes());
     put(
         "affine.txt",
         b"0.98 0.1 -0.05 3.5\n-0.09 1.02 0.03 -7\n0.04 -0.02 0.99 12.25\n0 0 0 1\n",
@@ -500,7 +767,8 @@ fn results(case: &Case) -> BTreeMap<(String, String), String> {
         let e = e.unwrap();
         if !given.contains(&e.file_name()) {
             let name = e.file_name().to_string_lossy().into_owned();
-            found.insert(key(&name), digest(&std::fs::read(e.path()).unwrap()));
+            let bytes = undated(std::fs::read(e.path()).unwrap());
+            found.insert(key(&name), digest(&bytes));
         }
     }
     found

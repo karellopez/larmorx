@@ -50,7 +50,9 @@ _REGIONS = tuple(_regions(ball(1)[0]))
 
 def _groups(name: str) -> dict[str, tuple[str, list[str]]]:
     def line(surf: str = "fine", roi: str | None = None, more: str = "", out: str = "out.func.gii") -> str:  # fmt: skip
-        return f"{surf}.surf.gii {roi or surf.split('-')[0] + '.caps'}.func.gii {out} {more}".strip()
+        return (
+            f"{surf}.surf.gii {roi or surf.split('-')[0] + '.caps'}.func.gii {out} {more}".strip()
+        )
 
     return {
         "calls": ("sMRIPrep's kind of call", [line(), line("coarse"), line("fine", "fine.many"), line("coarse", "coarse.many"), line(more="-disable-provenance")]),

@@ -209,3 +209,87 @@ def test_the_replica(monkeypatch, tmp_path):
     assert sphere.structure == "CortexRight" and "Provenance" not in sphere.metadata
     with pytest.raises(lx.ReplicaError, match="same number of vertices"):
         wb.metric_mask(metric, np.ones(3))
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_signed_distance(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    ball = octahedron(6)
+    affine = np.diag([-2.0, 2, 2, 1])
+    affine[:3, 3] = [10, -10, -10]
+    grid = lx.Image(np.zeros((11, 11, 11, 2), np.float32), affine)
+    kept = tmp_path / "kept.nii.gz"
+    d = wb.create_signed_distance_volume(ball, grid, exact_limit=3, approx_limit=4, fill_value=-50, roi=True, out=kept)  # fmt: skip
+    assert d.distance.shape == (11, 11, 11) and np.array_equal(d.distance.affine, affine)
+    x, y, z = np.abs(np.indices((11, 11, 11)) - 5.0) * 2
+    # outside, over a face, the distance to its plane; inside, less it
+    plane = ((x + y + z) - 6) / np.sqrt(3)
+    over = (np.minimum(np.minimum(x, y), z) - plane / np.sqrt(3) >= 0) & (np.abs(plane) <= 3)
+    assert over.sum() > 20 and np.allclose(d.distance.data[over], plane[over], atol=1e-5)
+    assert d.roi is not None and set(np.unique(d.roi.data)) == {0, 1}
+    assert np.array_equal(d.distance.data == -50, d.roi.data == 0) and (d.roi.data == 0).any()
+    assert np.array_equal(lx.io.load(kept).data, d.distance.data) and d.implementation is not None
+    turned = wb.Surface(ball.coordinates, ball.triangles[:, ::-1])
+    inside_out = wb.create_signed_distance_volume(turned, kept, winding="NORMALS", exact_limit=3, approx_limit=0)  # fmt: skip
+    assert inside_out.roi is None
+    assert np.allclose(inside_out.distance.data[over], -plane[over], atol=1e-5)
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_surfaces_on_one_mesh(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    ball = octahedron(10)
+    matrix = np.array([[2, 0.5, 0, 1], [0, 1, 0, 2], [0, 0, 1, 3.0], [0, 0, 0, 1]])
+    moved = wb.surface_apply_affine(ball, matrix)
+    found = wb.surface_affine_regression(ball, moved, out=tmp_path / "a.txt")
+    assert np.allclose(found.matrix, matrix, atol=1e-6) and found.implementation is not None
+    assert np.array_equal(np.loadtxt(tmp_path / "a.txt"), found.matrix)
+    again = wb.surface_apply_affine(ball, found)
+    assert np.allclose(again.coordinates, moved.coordinates, atol=1e-5)
+    sphere = wb.surface_modify_sphere(ball, 2.5)
+    assert np.array_equal(sphere.coordinates, octahedron(2.5).coordinates)
+    off = wb.Surface(ball.coordinates + np.arange(1, 4), ball.triangles, "CortexLeft")
+    centred = wb.surface_modify_sphere(off, 2.5, recenter=True, provenance=False)
+    assert np.allclose(centred.coordinates, sphere.coordinates, atol=1e-6)
+    flat = wb.Surface(ball.coordinates * [1, 1, 0], ball.triangles)
+    with pytest.raises(lx.ReplicaError, match="lies in a plane"):
+        wb.surface_affine_regression(flat, ball)
+    with pytest.raises(ValueError, match="4 x 4"):
+        wb.Affine(np.eye(3))
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_other_meshes_and_regions(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    ball = octahedron()
+    # the same sphere with a vertex more, in the middle of its first face
+    middle = ball.coordinates[[0, 2, 4]].mean(0)
+    points = np.vstack([ball.coordinates, middle / np.linalg.norm(middle) * 100])
+    finer = wb.Surface(points, np.vstack([ball.triangles[1:], [[0, 2, 6], [2, 4, 6], [4, 0, 6]]]))
+    values = wb.Metric(np.array([[1.0, 2, 4, 8, 16, 32]]).T, ("v",), "CortexLeft")
+    up = wb.metric_resample(values, ball, finer, "BARYCENTRIC", valid_roi=True)
+    assert np.allclose(up.data[:, 0], [1, 2, 4, 8, 16, 32, 7]) and up.names == ("v",)
+    assert up.valid is not None and (up.valid.data == 1).all() and up.structure == "CortexLeft"
+    region = np.array([1, 0, 0, 0, 0, 1.0])
+    some = wb.metric_resample(values, ball, finer, "BARYCENTRIC", current_roi=region, valid_roi_out=tmp_path / "v.func.gii")  # fmt: skip
+    assert np.array_equal(some.data[:, 0], [1, 0, 0, 0, 0, 32, 1])
+    assert np.array_equal(wb.Metric.load(tmp_path / "v.func.gii").data[:, 0], [1, 0, 0, 0, 0, 1, 1])
+    down = wb.metric_resample(up, finer, ball, "ADAP_BARY_AREA", area_surfs=(finer, ball))
+    assert down.valid is None and 1 < down.data[0, 0] < 7
+    same = wb.metric_resample(up, finer, ball, "ADAP_BARY_AREA", area_metrics=(np.ones(7), np.ones(6)), largest=True)  # fmt: skip
+    assert np.array_equal(same.data[:, 0], values.data[:, 0])
+    with pytest.raises(lx.ReplicaError, match="no vertex area data"):
+        wb.metric_resample(values, ball, finer, "ADAP_BARY_AREA")
+    shape = wb.Surface(ball.coordinates * [1, 2, 3], ball.triangles, "CortexRight")
+    out = wb.surface_resample(shape, ball, finer)
+    assert np.allclose(out.coordinates[6], np.array([100, 200, 300]) / 3, atol=1e-4)
+    assert np.array_equal(out.triangles, finer.triangles) and out.structure == "CortexRight"
+    # one vertex of the six left out, and the opposite ones
+    roi = np.array([1, 1, 1, 1, 1, 0.0])
+    assert np.array_equal(wb.metric_fill_holes(ball, roi).data[:, 0], roi)
+    two = np.array([0, 0, 1, 1, 1, 1.0])
+    areas = np.array([1, 5, 1, 1, 1, 1.0])
+    filled = wb.metric_fill_holes(ball, two, corrected_areas=areas)
+    assert np.array_equal(filled.data[:, 0], [1, 0, 1, 1, 1, 1])
+    left = wb.metric_remove_islands(ball, 1 - two, corrected_areas=areas)
+    assert np.array_equal(left.data[:, 0], [0, 1, 0, 0, 0, 0])

@@ -19,7 +19,7 @@ use larmorx_core::defects::UpstreamDefects;
 use rayon::prelude::*;
 
 use crate::closest::{Barycentric, Closest, Frame, Nearest, Place, Scratch};
-use crate::maths::{Vec3, add, length, sub};
+use crate::maths::{Vec3, add, is_beyond, length, sub};
 
 /// How much larger than its triangle a box is, in the triangle's size, and in the coordinates'.
 const SLACK: f32 = 0.05;
@@ -62,10 +62,9 @@ impl Boxes {
     #[inline(always)]
     fn squared(&self, p: Vec3) -> [f32; WIDE] {
         let mut out = [0.0; WIDE];
-        for i in 0..3 {
-            let (low, high) = (&self.low[i], &self.high[i]);
+        for ((low, high), p) in self.low.iter().zip(&self.high).zip(p) {
             for k in 0..WIDE {
-                let (below, above) = (low[k] - p[i], p[i] - high[k]);
+                let (below, above) = (low[k] - p, p - high[k]);
                 let away = if below > above { below } else { above };
                 let away = if away > 0.0 { away } else { 0.0 };
                 out[k] += away * away;
@@ -171,7 +170,7 @@ impl<'a> Quick<'a> {
         };
         quick.collapsed = quick.closest.collapsed().collect();
         let c = &quick.closest;
-        let far = coordinates.iter().any(|v| !(v.abs() <= LARGEST));
+        let far = coordinates.iter().any(|&v| is_beyond(v, LARGEST));
         if far || (mode == UpstreamDefects::Reproduce && !quick.collapsed.is_empty()) {
             return quick;
         }

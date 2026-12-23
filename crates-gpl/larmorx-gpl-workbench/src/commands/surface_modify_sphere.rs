@@ -5,7 +5,7 @@
 
 use super::{Call, Command, Data};
 use crate::Error;
-use crate::maths::{length, scale, sub};
+use crate::maths::{as_x86, length, sub};
 use crate::params::{Kind, Level};
 
 /// How much farther than the nearest vertex the farthest may be before a sphere counts as odd.
@@ -73,7 +73,8 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
             }
             continue;
         }
-        *p = scale(from, radius / r);
+        let factor = as_x86(radius / r, [radius, r]);
+        *p = from.map(|v| as_x86(v * factor, [v, factor]));
         sizes = Some(match sizes {
             None => (r, r),
             Some((least, most)) => (

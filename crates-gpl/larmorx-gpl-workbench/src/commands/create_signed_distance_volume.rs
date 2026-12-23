@@ -159,6 +159,12 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
         .try_reserve_exact(count)
         .map_err(|_| Error::out_of_memory())?;
     let settings = settings(call)?;
+    if settings.approximate > settings.exact && i32::try_from(count).is_err() {
+        // (the original's 32-bit place in the volume overflows)
+        return Err(Error::new(
+            "a volume of more than 2147483647 voxels needs an approximate limit of 0",
+        ));
+    }
     frame.resize(count, settings.fill);
     let threads = resolve_threads(call.env.threads);
     let mode = call.env.mode;
@@ -598,7 +604,7 @@ impl Exactly<'_> {
                 more[at - first]
             };
             at += 1;
-            if marks[voxel] & mark::EXACT == 0 || !(frame[voxel].abs() <= exact) {
+            if marks[voxel] & mark::EXACT == 0 || frame[voxel].abs() > exact {
                 continue;
             }
             let here = self.space.voxel(voxel);
@@ -661,9 +667,8 @@ fn mark_balls(points: &[f32], space: &VolumeSpace, axes: &Axes, reach: f32, mark
     let mut lists = vec![Vec::new(); slabs];
     for (v, [i, j, k]) in boxes.iter().enumerate() {
         if i[0] < i[1] && j[0] < j[1] && k[0] < k[1] {
-            for slab in k[0] as usize / SLAB..=(k[1] as usize - 1) / SLAB {
-                lists[slab].push(v as u32);
-            }
+            let reached = k[0] as usize / SLAB..=(k[1] as usize - 1) / SLAB;
+            lists[reached].iter_mut().for_each(|l| l.push(v as u32));
         }
     }
     let width = space.dims[0] as usize;

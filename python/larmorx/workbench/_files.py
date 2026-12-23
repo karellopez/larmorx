@@ -19,7 +19,7 @@ import numpy as np
 
 from larmorx._replica import Implementation
 
-__all__ = ["Metric", "MetricLike", "Surface", "SurfaceLike"]
+__all__ = ["Affine", "Metric", "MetricLike", "Surface", "SurfaceLike"]
 
 _PRIMARY = "AnatomicalStructurePrimary"
 _TYPES = {"NIFTI_TYPE_FLOAT32": "f4", "NIFTI_TYPE_INT32": "i4", "NIFTI_TYPE_UINT8": "u1"}
@@ -128,6 +128,24 @@ class Surface:
             _Array("NIFTI_INTENT_TRIANGLE", self.triangles, {}),
         ]
         _write(path, arrays, dict(self.metadata))
+
+
+@dataclass(frozen=True, eq=False)
+class Affine:
+    """An affine transform from millimetres to millimetres: ``matrix`` has four rows of four numbers
+    (float64, read-only), the last one 0 0 0 1."""
+
+    matrix: np.ndarray
+    #: What made it, when a function of this package did.
+    implementation: Implementation | None = None
+    #: The messages of the program that made it.
+    log: str = ""
+
+    def __post_init__(self) -> None:
+        matrix = _readonly(self.matrix, "f8")
+        if matrix.shape != (4, 4):
+            raise ValueError(f"an affine has 4 x 4 numbers, not the shape {matrix.shape}")
+        object.__setattr__(self, "matrix", matrix)
 
 
 #: A metric given to a function: a file, a :class:`Metric`, or an array of vertices (and columns).

@@ -7105,8 +7105,15 @@ def test_tkregister2_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
 #: The real calls of ``wb_command`` on the left hemisphere of a recorded head (2026-12-23, 1 thread:
 #: Workbench 33, 55 and 180 MiB, larmorx-gpl 6, 20 and 45).
 WORKBENCH_CALLS = [
+    "-create-signed-distance-volume L.white.surf.gii t1w.nii.gz out.nii.gz",
+    "-metric-fill-holes L.white.surf.gii L.roi.shape.gii out.shape.gii",
     "-metric-mask L.maps.shape.gii L.roi.shape.gii out.shape.gii",
+    "-metric-remove-islands L.white.surf.gii L.roi.shape.gii out.shape.gii",
+    "-metric-resample L.maps.shape.gii L.sphere.reg.surf.gii L.fsLR.surf.gii ADAP_BARY_AREA -area-surfs L.white.surf.gii L.fsaverage.surf.gii -current-roi L.roi.shape.gii out.shape.gii",
+    "-surface-affine-regression L.white.surf.gii L.sphere.reg.surf.gii out.txt",
     "-surface-apply-affine L.white.surf.gii affine.txt out.surf.gii",
+    "-surface-modify-sphere L.sphere.reg.surf.gii 100 out.surf.gii",
+    "-surface-resample L.white.surf.gii L.sphere.reg.surf.gii L.fsLR.surf.gii BARYCENTRIC out.surf.gii",
     "-surface-sphere-project-unproject L.sphere.reg.surf.gii L.fsaverage.surf.gii L.fsLR.surf.gii out.surf.gii",
 ]
 

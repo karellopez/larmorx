@@ -18,6 +18,32 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
   crate as a whole is GPL-3.0-only.
 - **Unicode Character Database 16.0.0** (Unicode License v3): general categories, for `src/qt/unicode.rs`.
 
+## PNPOLY
+
+`SignedDistanceHelper::pointInTri` (here `in_triangle`, `src/winding.rs`) comes from PNPOLY
+(http://www.ecse.rpi.edu/Homepages/wrf/Research/Short_Notes/pnpoly.html), whose notice stays with it:
+
+> Copyright (c) 1970-2003, Wm. Randolph Franklin
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+> associated documentation files (the "Software"), to deal in the Software without restriction, including
+> without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+> following conditions:
+>
+> 1. Redistributions of source code must retain the above copyright notice, this list of conditions and
+>    the following disclaimers.
+> 2. Redistributions in binary form must reproduce the above copyright notice in the documentation and/or
+>    other materials provided with the distribution.
+> 3. The name of W. Randolph Franklin may not be used to endorse or promote products derived from this
+>    Software without specific prior written permission.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+> LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+> EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+> IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+> USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Files translated
 
 | larmorx | Workbench 2.2.1 (`src/`) |
@@ -25,13 +51,20 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
 | `manager.rs` | `Commands/CommandOperationManager.cxx`, `CommandLine/wb_command.cxx`, `Common/ApplicationInformation.cxx.in` |
 | `params.rs` | `Commands/CommandParser.cxx`, `OperationsBase/OperationParameters.cxx`, `Common/ProgramParameters.cxx`, `Common/AString.cxx` (`fixUnicodeHyphens`) |
 | `error.rs`, `fileinfo.rs`, `log.rs` | `Common/CaretException.cxx`, `DataFileException.cxx`, `FileInformation.cxx`, `DataFile.cxx`, `CaretLogger.cxx`, `LogLevelEnum.cxx`, `LogHandlerStandardError.cxx` |
-| `maths.rs` | `Common/Vector3D.cxx`, `MathFunctions.cxx`, `FloatMatrix.cxx`, `MatrixFunctions.h` |
-| `heap.rs`, `closest.rs`, `topology.rs` | `Common/CaretHeap.h`, `Common/OctTree.h`, `Files/SignedDistanceHelper.cxx`, `Files/TopologyHelper.cxx`, `Common/BoundingBox.cxx` |
+| `maths.rs`, `space.rs` | `FilesBase/VolumeSpace.cxx`, `Common/Vector3D.cxx`, `MathFunctions.cxx`, `FloatMatrix.cxx`, `MatrixFunctions.h` |
+| `heap.rs`, `closest.rs`, `winding.rs`, `topology.rs` | `Common/CaretHeap.h`, `Common/OctTree.h`, `Files/SignedDistanceHelper.cxx`, `Files/TopologyHelper.cxx`, `Common/BoundingBox.cxx`; the test of a point in a triangle after PNPOLY (below) |
+| `quick.rs` | not translated: larmorx's own index, whose answers are `SignedDistanceHelper`'s to the last bit (the reasoning stands at its head) |
+| `resampling.rs` | `Files/SurfaceResamplingHelper.cxx`, `SurfaceResamplingMethodEnum.cxx`, `SurfaceFile.cxx` (`computeNodeAreas`, `getNodesSpacingStatistics`), `Common/FastStatistics.cxx` |
 | `files/gifti.rs`, `array.rs`, `metadata.rs`, `labels.rs`, `structure.rs`, `base64.rs`, `istream.rs` | `Gifti/GiftiFile.cxx`, `GiftiFileSaxReader.cxx`, `GiftiFileWriter.cxx`, `GiftiDataArray.cxx`, `GiftiMetaDataSaxReader.cxx`, `GiftiLabelTableSaxReader.cxx`, `Xml/GiftiMetaData.cxx`, `FilesBase/GiftiLabelTable.cxx`, `Common/StructureEnum.cxx`, `Common/Base64.cxx` (after VTK's `vtkBase64Utilities`) |
 | `files/metric.rs`, `surface.rs` | `Files/GiftiTypeFile.cxx`, `MetricFile.cxx`, `SurfaceFile.cxx` |
 | `files/palette.rs` | `Palette/PaletteColorMapping.cxx`, `PaletteColorMappingSaxReader.cxx` and their enumerations |
 | `files/xml_writer.rs`, `output.rs` | `Xml/XmlWriter.cxx`, `XmlUtilities.cxx` |
+| `files/volume.rs` | `Files/VolumeFile.cxx` (writing), `Files/CaretVolumeExtension.cxx`, `Nifti/NiftiIO.h` |
 | `files/affine.rs`, `nifti.rs`, `binary.rs` | `Files/AffineFile.cxx`, `Nifti/NiftiHeader.cxx`, `NiftiIO.cxx`, `Common/CaretBinaryFile.cxx` |
+| `commands/create_signed_distance_volume.rs` | `Algorithms/AlgorithmCreateSignedDistanceVolume.cxx` |
+| `commands/metric_regions.rs` | `Algorithms/AlgorithmMetricFillHoles.cxx`, `AlgorithmMetricRemoveIslands.cxx` |
+| `commands/resample.rs` | `Algorithms/AlgorithmMetricResample.cxx`, `AlgorithmSurfaceResample.cxx` |
+| `commands/surface_affine_regression.rs`, `surface_modify_sphere.rs` | `Algorithms/AlgorithmSurfaceAffineRegression.cxx`, `AlgorithmSurfaceModifySphere.cxx` |
 | `commands/metric_mask.rs` | `Operations/OperationMetricMask.cxx` |
 | `commands/surface_apply_affine.rs` | `Algorithms/AlgorithmSurfaceApplyAffine.cxx` |
 | `commands/surface_sphere_project_unproject.rs` | `Algorithms/AlgorithmSurfaceSphereProjectUnproject.cxx` |
@@ -46,8 +79,10 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
 ## Changes
 
 - Written in Rust, without Workbench's class hierarchy; files read side by side, columns compressed and
-  vertices looked up on several threads, the same result for any number.
-- WB-01 to WB-11 are corrected by default (D13); `reproduce` gives Workbench's results.
+  vertices looked up on several threads, the same result for any number. The octree is grown level by
+  level, not one triangle after the other (the same tree), and most searches go through `quick.rs`; the
+  crossings of a ray are counted by column or by cell, not through the octree.
+- WB-01 to WB-20 are corrected by default (D13); `reproduce` gives Workbench's results.
 - The outputs' `ProgramProvenance` and `-version` name larmorx.
 - Left out: network addresses, wb_view's preferences, encodings other than UTF-8, UTF-16, UTF-32,
   ISO-8859-1 and -15, the traces of the levels below INFO, everything of the graphical program.
@@ -55,5 +90,5 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
 ## What other crates contribute
 
 `larmorx_core::zlib` (zlib 1.2.11's deflate, for the same compressed bytes), `larmorx_io::znz` (zlib's gz
-layer), `larmorx_core::cscan` (C's number reading), and from crates.io flate2 (inflate) and
-unicode-normalization (form C).
+layer), `larmorx_core::x87` (`long double`), `larmorx_core::cscan` (C's number reading), and from crates.io
+flate2 (inflate), unicode-normalization (form C) and jiff (the local time).

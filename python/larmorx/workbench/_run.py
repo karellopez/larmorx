@@ -14,6 +14,7 @@ import numpy as np
 
 from larmorx import _defects, _replica
 from larmorx._replica import Implementation
+from larmorx.image import Image
 from larmorx.workbench._files import Metric, MetricLike, PathLike, Surface, SurfaceLike
 
 TOOL = "wb_command"
@@ -64,6 +65,15 @@ class Call:
             surface.save(os.path.join(self._folder, name))
             return name
         return self.path(surface)
+
+    def grid(self, image: PathLike | Image, name: str) -> str:
+        """A volume whose grid counts, not its values, as a file's name."""
+        if isinstance(image, Image):
+            shape = (*image.shape, 1, 1)[:3]
+            whole = os.path.join(self._folder, name)
+            Image(np.zeros(shape, np.uint8), image.affine).save(whole)
+            return name
+        return self.path(image)
 
     def text(self, content: str, name: str) -> str:
         """A text as a file's name."""

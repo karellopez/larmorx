@@ -11,7 +11,7 @@ use crate::Error;
 use crate::closest::Barycentric;
 use crate::files::surface::SurfaceFile;
 use crate::log::Events;
-use crate::maths::{Vec3, distance_squared, length, scale};
+use crate::maths::{Vec3, as_x86, distance_squared, length, scale};
 use crate::quick::{Needs, Quick, QuickScratch, other_mode};
 use crate::topology::edges;
 
@@ -74,13 +74,16 @@ impl Three {
     }
 }
 
+/// The areas of the current and of the new vertices.
+pub(crate) type Areas<'a> = (&'a [f32], &'a [f32]);
+
 /// Everything a resampling needs.
 pub(crate) struct Request<'a> {
     pub method: Method,
     pub current: &'a SurfaceFile,
     pub new: &'a SurfaceFile,
     /// The areas of the current and of the new vertices, for [`Method::AdapBaryArea`].
-    pub areas: Option<(&'a [f32], &'a [f32])>,
+    pub areas: Option<Areas<'a>>,
     /// Where the current mesh has data.
     pub roi: Option<&'a [f32]>,
     /// Whether the two may be any surfaces.
@@ -230,20 +233,36 @@ impl Resampling {
 
     /// The weighted means of coordinates (`resample3DCoord`).
     pub fn points(&self, points: &[Vec3]) -> Vec<Vec3> {
-        self.each(|weights| {
-            let mut sum = [0.0f64; 3];
-            for &(v, w) in weights {
-                for (s, c) in sum.iter_mut().zip(points[v as usize]) {
-                    *s += f64::from(c * w);
-                }
-            }
-            sum.map(|s| s as f32)
-        })
+        self.each(|weights| std::array::from_fn(|i| mean(weights, |v| points[v][i])))
     }
 
     /// 1 where data go, 0 elsewhere (`getResampleValidROI`).
     pub fn covered(&self) -> Vec<f32> {
         self.each(|weights| f32::from(u8::from(!weights.is_empty())))
+    }
+}
+
+/// The weighted sum of values, each product a `float`, their sum a `double`.
+#[inline]
+fn mean(weights: &[Weight], value: impl Fn(usize) -> f32) -> f32 {
+    let sum = weights.iter().fold(0.0f64, |sum, &(v, w)| {
+        sum + f64::from(value(v as usize) * w)
+    });
+    if !sum.is_nan() {
+        return sum as f32;
+    }
+    // which NaN it is: the first one met, on every processor
+    let mut sum = 0.0f32;
+    for &(v, w) in weights {
+        let part = as_x86(value(v as usize) * w, [value(v as usize), w]);
+        if !sum.is_nan() {
+            sum = as_x86(sum + part, [sum, part]);
+        }
+    }
+    if sum.is_nan() {
+        sum
+    } else {
+        as_x86(f32::NAN, [0.0; 2])
     }
 }
 
@@ -346,7 +365,7 @@ fn nearest(
 fn adaptive(
     forward: &[Three],
     back: &[Three],
-    (current_areas, new_areas): (&[f32], &[f32]),
+    (current_areas, new_areas): Areas<'_>,
     roi: Option<&[f32]>,
     events: &mut Events,
 ) -> Resampling {
@@ -392,14 +411,18 @@ fn adaptive(
         .zip(&sums)
         .map(|(area, sum)| {
             // WB-18: a vertex that only goes to new ones without area
-            if *sum == 0.0 && fix { 0.0 } else { area / sum }
+            if *sum == 0.0 && fix {
+                0.0
+            } else {
+                as_x86(area / sum, [*area, *sum])
+            }
         })
         .collect();
     for (from, w) in &mut chosen.list {
         let from = *from as usize;
         if roi.is_none_or(|roi| roi[from] > 0.0) {
             empty += usize::from(sums[from] == 0.0);
-            *w *= factors[from];
+            *w = as_x86(*w * factors[from], [*w, factors[from]]);
         }
     }
     if empty > 0 {
@@ -420,7 +443,7 @@ fn adaptive(
                 let w = if sum == 0.0 {
                     w
                 } else {
-                    (f64::from(w) / sum) as f32
+                    as_x86((f64::from(w) / sum) as f32, [w, sum as f32])
                 };
                 (from, w)
             })

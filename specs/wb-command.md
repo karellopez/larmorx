@@ -1,9 +1,8 @@
 # `wb_command` (Connectome Workbench 2.2.1): the command line, the files and the messages
 
-Status: complete for metric and surface files and NIfTI headers (what `-metric-mask`,
-`-surface-apply-affine` and `-surface-sphere-project-unproject` use); volume outputs come with the
-first command that writes one. Written by the replica's author (track W, relay 1) as the spec
-writer: behaviour, formats, conventions and messages. Each command has a file of its own
+Status: complete for metric and surface files, NIfTI headers and volume outputs; the values of a volume
+come with the first command that reads them. Written by the replica's author (track W, relays 1 and 2)
+as the spec writer: behaviour, formats, conventions and messages. Each command has a file of its own
 (`specs/wb-metric-mask.md`, ...) that rests on this one.
 
 A clean room works from these files, the GIFTI format's description (version 1.0), the NIfTI-1 and
@@ -126,7 +125,8 @@ due its permissions.`, `File is not writable due its permissions.` and `Unable t
 writing.` Workbench also reads `http://` and `https://` addresses; larmorx refuses them.
 
 A name that does not end as its kind should gets a WARNING before it is written and is written all
-the same: `metric file '<name>' should be saved ending in .func.gii or .shape.gii, see wb_command
+the same: `volume file '<name>' should be saved ending in .nii.gz or .nii, other formats are not
+supported`; `metric file '<name>' should be saved ending in .func.gii or .shape.gii, see wb_command
 -gifti-help`; `surface file '<name>' should be saved ending in .surf.gii, see wb_command
 -gifti-help`.
 
@@ -288,15 +288,47 @@ positive, the first one negative with the offset (n - 1) times the size, n the f
 to millimetres in the same way. Fewer than 3 dimensions: `NiftiHeaderIO has less than 3 dimensions,
 can't generate the FSL space for it`.
 
+### 9.1 Writing a volume
+
+NIfTI-1, or NIfTI-2 when a dimension is above 32,767; compressed when the name ends in `.gz` (another
+ending than `.nii.gz` or `.nii`: §6's WARNING). A new header: little-endian, `dim` and `pixdim` 1
+beyond the volume's own, `xyzt_units` 10 (millimetres, seconds), `descrip` `Connectome Workbench, version
+2.2.1`, everything else 0 but:
+
+- the sform is the volume's matrix, code 4; the qform with code 4 its rotation, when the three columns,
+  divided by their lengths, are at right angles (each product at most 1e-4), and `pixdim[0]` is -1 when
+  they are left-handed (the third one is then turned); else the qform's code is 0. The offsets are
+  written either way. **WB-13**: only a product above 1e-4 is seen, not one below -1e-4, so a sheared
+  volume with an obtuse angle gets a qform that contradicts its sform; corrected: no qform.
+- `-nifti-output-datatype` is the type (`FLOAT32` without it). `FLOAT128` is x86's 80-bit number in 16
+  bytes. Without a range the values are stored as they are, for a whole-number type as the nearest one
+  (halves up), cut to its range.
+- `-nifti-output-range <low> <high>` (as `float`): `scl_slope` and `scl_inter` map the type's whole range,
+  least to greatest, to low to high, and the values are stored so (computed in 80 bits, rounded to
+  `double` before the nearest whole number is taken). When slope or intercept are no numbers in `float`,
+  as for `FLOAT128`, none (nor for `FLOAT64`, whose slope is 0: its intercept, *low*, is then in the header
+  without effect); for a floating point type a WARNING: `writing nifti file with scaling factor and
+  floating point datatype`.
+- **WB-12**: NaN as a whole number is 0 for the types up to 16 bits and `UINT32`, and the type's -2^31,
+  -2^63 or, for `UINT64`, 2^63. A value of exactly 2^63 in `INT64` gives -2^63, 2^64 in `UINT64` 0.
+  Corrected: NaN is 0, the others the greatest number.
+
+One extension of code 30, Caret's: an XML text in the style of §8, a zero byte, zeros up to a multiple of
+16. `CaretExtension` holds `Date` (the local time as `2026-12-23T20:31:59`), the file's metadata (§5's
+provenance; nothing when there is none), and for each map `VolumeInformation` with the attribute
+`Index`: an empty `StudyMetaDataLinkSet`, the palette (§7.3's elements, `PaletteName`
+`Gray_Interp_Positive` for a single anatomical map), `VolumeType` (`Anatomy`).
+
+What cannot be made: `failed to open file '<name>', unable to create file` (`compressed file` for `.gz`).
+
 ## 10. Validation
 
-The suites `workbench-metric-mask`, `workbench-surface-apply-affine` and
-`workbench-surface-sphere-project-unproject` (`larmorx_validation.parity.workbench*`, open to the
-implementer) run 547 chosen lines, lines drawn with files made for them, and recorded heads, and
-compare exit status, both streams and every file. They judge the replica byte for byte. A clean room
-is judged on: the exit status; the first line of an error, but for the XML parser's own texts; which
-messages are printed; the files' metadata, label table and palettes as XML content; the arrays'
-values, by the thresholds in each command's file.
+The suites `workbench-*` (`larmorx_validation.parity.workbench*`, open to the implementer) run about
+1,900 chosen lines, lines drawn with files made for them, and recorded heads, and compare exit
+status, both streams and every file (a volume decompressed, without its date). They judge the replica
+byte for byte. A clean room is judged on: the exit status; the first line of an error, but for the XML
+parser's own texts; which messages are printed; the files' metadata, label table and palettes as XML
+content; the arrays' values, by the thresholds in each command's file.
 
 Speed: Workbench's compute one file at a time and compress on one core: a file with many columns
 leaves much to gain (decompression, base64 and compression are most of the time).

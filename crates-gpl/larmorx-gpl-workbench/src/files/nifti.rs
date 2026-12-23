@@ -519,8 +519,8 @@ impl NewHeader {
         let (code, turn) = self.qform();
         put(252, &(code as i16).to_le_bytes());
         put(254, &4i16.to_le_bytes());
-        for i in 0..3 {
-            put(256 + 4 * i, &turn[i].to_le_bytes());
+        for (i, turn) in turn.into_iter().enumerate() {
+            put(256 + 4 * i, &turn.to_le_bytes());
             put(268 + 4 * i, &self.sform.0[i][3].to_le_bytes());
             for j in 0..4 {
                 put(280 + 16 * i + 4 * j, &self.sform.0[i][j].to_le_bytes());
@@ -555,8 +555,8 @@ impl NewHeader {
         let (code, turn) = self.qform();
         put(344, &code.to_le_bytes());
         put(348, &4i32.to_le_bytes());
-        for i in 0..3 {
-            put(352 + 8 * i, &wide(turn[i]));
+        for (i, turn) in turn.into_iter().enumerate() {
+            put(352 + 8 * i, &wide(turn));
             put(376 + 8 * i, &wide(self.sform.0[i][3]));
             for j in 0..4 {
                 put(400 + 32 * i + 8 * j, &wide(self.sform.0[i][j]));

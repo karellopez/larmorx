@@ -68,14 +68,13 @@ fn is_undetermined(equations: &[[f64; 7]; 4]) -> bool {
         return true;
     }
     for i in 0..4 {
-        if m[i][i] <= whole[i] * 1e-9 {
+        let from = m[i];
+        if from[i] <= whole[i] * 1e-9 {
             return true;
         }
-        for r in i + 1..4 {
-            let by = m[r][i] / m[i][i];
-            for c in i..4 {
-                m[r][c] -= by * m[i][c];
-            }
+        for row in &mut m[i + 1..] {
+            let by = row[i] / from[i];
+            row.iter_mut().zip(&from).for_each(|(v, f)| *v -= by * f);
         }
     }
     false
@@ -100,10 +99,8 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     }
     reduce(&mut m);
     let mut out = Matrix::IDENTITY;
-    for i in 0..3 {
-        for j in 0..4 {
-            out.0[i][j] = m[j][4 + i] as f32;
-        }
+    for (i, row) in out.0[..3].iter_mut().enumerate() {
+        *row = std::array::from_fn(|j| m[j][4 + i] as f32);
     }
     let dir = &call.env.dir;
     call.with_events(|events| write_world(dir, &name, &out, events))

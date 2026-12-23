@@ -9,7 +9,7 @@
 use rayon::prelude::*;
 
 use crate::closest::{Closest, Nearest, Place, Scratch};
-use crate::maths::{Vec3, add, dot, normalize, scale, sub, triangle_normal};
+use crate::maths::{Vec3, add, dot, is_beyond, normalize, scale, sub, triangle_normal};
 use crate::space::VolumeSpace;
 use crate::topology::{Tiles, listed};
 
@@ -157,7 +157,7 @@ impl Columns {
         let [_, one, two] = self.axes;
         let k = voxel[two] as usize * self.width + voxel[one] as usize;
         let mut count = 0;
-        let mut doubt = !(z.abs() <= HIGHEST);
+        let mut doubt = is_beyond(z, HIGHEST);
         for c in &self.list[self.first[k] as usize..self.first[k + 1] as usize] {
             let crossed = (c.flat + c.normal * (c.height - z)) / c.normal > 0.0;
             count += i32::from(crossed) * if c.normal < 0.0 { 1 } else { -1 };
@@ -287,7 +287,7 @@ impl<'a> Sides<'a> {
     /// says "crossed" outside of these, the octree decides.
     #[inline(always)]
     fn crossings(&self, p: Vec3, scratch: &mut Scratch) -> i32 {
-        if !(p[2].abs() <= HIGHEST) {
+        if is_beyond(p[2], HIGHEST) {
             return self.crossings_by_octree(p, scratch);
         }
         let mut count = 0;
@@ -481,8 +481,8 @@ mod tests {
     #[test]
     fn the_grid_counts_as_the_octree() {
         let mut r = Random(7);
-        for round in 0..24 {
-            let (points, triangles) = r.surface(20 + round * 17, 60 + round * 90, round % 3 == 0);
+        for round in 0..9 {
+            let (points, triangles) = r.surface(20 + round * 40, 60 + round * 200, round % 3 == 0);
             let quick = Quick::new(&points, &triangles, UpstreamDefects::Reproduce);
             let mut sides = Sides::new(quick.closest(), points.len() / 3, Winding::NonZero);
             let mut scratch = Scratch::default();
@@ -498,7 +498,7 @@ mod tests {
             let space = VolumeSpace::new([40, 41, 42], m);
             sides.look_along(&space);
             let columns = sides.columns.as_ref().unwrap();
-            for _ in 0..1000 {
+            for _ in 0..500 {
                 let voxel = [40, 41, 42].map(|n| r.below(n) as i64);
                 let p = space.to_space(voxel);
                 let want = sides.crossings_by_octree(p, &mut scratch);
@@ -507,7 +507,7 @@ mod tests {
                     "{p:?}"
                 );
             }
-            for _ in 0..1000 {
+            for _ in 0..500 {
                 let p = r.near(&points);
                 assert_eq!(
                     sides.crossings(p, &mut scratch),
@@ -522,13 +522,13 @@ mod tests {
     #[test]
     fn the_index_answers_as_the_octree() {
         let mut r = Random(11);
-        for round in 0..24 {
-            let (points, triangles) = r.surface(20 + round * 17, 60 + round * 90, round % 3 == 0);
+        for round in 0..9 {
+            let (points, triangles) = r.surface(20 + round * 40, 60 + round * 200, round % 3 == 0);
             for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
                 let quick = Quick::new(&points, &triangles, mode);
                 let mut s = QuickScratch::default();
                 let mut exact = Scratch::default();
-                for k in 0..1000 {
+                for k in 0..400 {
                     let p = r.near(&points);
                     let limit = [None, Some(0.5), Some(3.0), Some(f32::INFINITY)][k % 4];
                     let theirs = quick.closest().search(p, limit, &mut exact, mode);

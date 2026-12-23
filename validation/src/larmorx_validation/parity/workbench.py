@@ -125,7 +125,9 @@ def _volume(content: bytes, program: str) -> bytes | None:
     short = text.rstrip(b"\0")
     # (one zero byte at least, then zeros up to a multiple of 16)
     sizes = b"sizes %d %d" % (start - head - 4 - size, len(text) - (-(-(8 + len(short) + 1) // 16) * 16 - 8))  # fmt: skip
-    short = re.sub(rb"<Date><!\[CDATA\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\]\]></Date>", b"<Date/>", short)
+    short = re.sub(
+        rb"<Date><!\[CDATA\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\]\]></Date>", b"<Date/>", short
+    )
     return content[: at.start] + content[at.stop : head] + sizes + masked(short, program, False) + content[start:]  # fmt: skip
 
 

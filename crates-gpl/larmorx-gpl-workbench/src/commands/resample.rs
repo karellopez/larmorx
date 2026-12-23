@@ -13,7 +13,7 @@ use crate::files::metadata::MetaData;
 use crate::files::metric::MetricFile;
 use crate::files::surface::SurfaceFile;
 use crate::params::{Kind, Level};
-use crate::resampling::{Method, Request, Resampling, vertex_areas};
+use crate::resampling::{Areas, Method, Request, Resampling, vertex_areas};
 
 pub(super) const METRIC: Command = Command {
     switch: "-metric-resample",
@@ -196,7 +196,7 @@ fn check_areas<'a>(
     method: Method,
     current: &SurfaceFile,
     new: &SurfaceFile,
-) -> Result<Option<(&'a [f32], &'a [f32])>, Error> {
+) -> Result<Option<Areas<'a>>, Error> {
     if method == Method::Barycentric {
         return Ok(None);
     }

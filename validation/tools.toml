@@ -144,11 +144,11 @@ validation = "replica: [{tedana-t2smap-replica.pass} of {tedana-t2smap-replica.c
 
 [[tool]]
 id = "workbench"
-title = "Connectome Workbench's wb_command (metric-mask, surface-apply-affine, surface-sphere-project-unproject)"
+title = "Connectome Workbench's wb_command (create-signed-distance-volume, metric-fill-holes, metric-mask, metric-remove-islands, metric-resample, surface-affine-regression, surface-apply-affine, surface-modify-sphere, surface-resample, surface-sphere-project-unproject)"
 eco = "workbench"
 use = ["larmorx workbench wb_command", "larmorx-gpl workbench wb_command", "lx.workbench"]
-how = "replica in `larmorx-gpl` (GNU GPL version 3), `experimental` (2026-12-23: Workbench 2.2.1's command line, help, messages and GIFTI files, and three commands with every option and failure; WB-01 to WB-11 corrected by default, each with `reproduce`)"
-validation = "[{workbench-metric-mask.pass} of {workbench-metric-mask.compared}](record:workbench-metric-mask), [{workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared}](record:workbench-surface-apply-affine) and [{workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared}](record:workbench-surface-sphere-project-unproject) groups of command lines: the same exit status, messages and files, byte for byte, with `reproduce`; by default the same, or the defect named; fMRIPrep's calls on three recorded heads"
+how = "replica in `larmorx-gpl` (GNU GPL version 3), `experimental` (2026-12-23: Workbench 2.2.1's command line, help, messages and GIFTI files, NIfTI volumes written, and ten commands with every option and failure; WB-01 to WB-20 corrected by default, each with `reproduce`)"
+validation = "[{workbench-create-signed-distance-volume.pass} of {workbench-create-signed-distance-volume.compared}](record:workbench-create-signed-distance-volume), [{workbench-metric-fill-holes.pass} of {workbench-metric-fill-holes.compared}](record:workbench-metric-fill-holes), [{workbench-metric-mask.pass} of {workbench-metric-mask.compared}](record:workbench-metric-mask), [{workbench-metric-remove-islands.pass} of {workbench-metric-remove-islands.compared}](record:workbench-metric-remove-islands), [{workbench-metric-resample.pass} of {workbench-metric-resample.compared}](record:workbench-metric-resample), [{workbench-surface-affine-regression.pass} of {workbench-surface-affine-regression.compared}](record:workbench-surface-affine-regression), [{workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared}](record:workbench-surface-apply-affine), [{workbench-surface-modify-sphere.pass} of {workbench-surface-modify-sphere.compared}](record:workbench-surface-modify-sphere), [{workbench-surface-resample.pass} of {workbench-surface-resample.compared}](record:workbench-surface-resample) and [{workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared}](record:workbench-surface-sphere-project-unproject) groups of command lines: the same exit status, messages and files, byte for byte, with `reproduce`; by default the same, or the defect named; fMRIPrep's calls on three recorded heads"
 
 [[tool]]
 id = "confounds"
@@ -419,16 +419,58 @@ reference = "tedana 26.0.3's t2smap as a program (numpy 2.5.4, SciPy 1.18.1; one
 status = "`experimental` ({tedana-t2smap-original.pass} of {tedana-t2smap-original.compared} compared cases within §17.3's thresholds, with `reproduce` against tedana and by default against the replica's default, fMRIPrep's {tedana-t2smap-original.fmriprep} calls included; {tedana-t2smap-original.expected} expected divergence: noise voxels of a chaotic curve-fit regime, where tedana and the replica's default differ far more)"
 
 [[record]]
+id = "workbench-create-signed-distance-volume"
+larmorx = "`lx.workbench.create_signed_distance_volume` and `larmorx workbench wb_command -create-signed-distance-volume` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-create-signed-distance-volume.pass} of {workbench-create-signed-distance-volume.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-metric-fill-holes"
+larmorx = "`lx.workbench.metric_fill_holes` and `larmorx workbench wb_command -metric-fill-holes` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-metric-fill-holes.pass} of {workbench-metric-fill-holes.compared} groups of lines identical)"
+
+[[record]]
 id = "workbench-metric-mask"
 larmorx = "`lx.workbench.metric_mask` and `larmorx workbench wb_command -metric-mask` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
 status = "`experimental` ({workbench-metric-mask.pass} of {workbench-metric-mask.compared} groups of lines identical)"
 
 [[record]]
+id = "workbench-metric-remove-islands"
+larmorx = "`lx.workbench.metric_remove_islands` and `larmorx workbench wb_command -metric-remove-islands` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-metric-remove-islands.pass} of {workbench-metric-remove-islands.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-metric-resample"
+larmorx = "`lx.workbench.metric_resample` and `larmorx workbench wb_command -metric-resample` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-metric-resample.pass} of {workbench-metric-resample.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-surface-affine-regression"
+larmorx = "`lx.workbench.surface_affine_regression` and `larmorx workbench wb_command -surface-affine-regression` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-surface-affine-regression.pass} of {workbench-surface-affine-regression.compared} groups of lines identical)"
+
+[[record]]
 id = "workbench-surface-apply-affine"
 larmorx = "`lx.workbench.surface_apply_affine` and `larmorx workbench wb_command -surface-apply-affine` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
 status = "`experimental` ({workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-surface-modify-sphere"
+larmorx = "`lx.workbench.surface_modify_sphere` and `larmorx workbench wb_command -surface-modify-sphere` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-surface-modify-sphere.pass} of {workbench-surface-modify-sphere.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-surface-resample"
+larmorx = "`lx.workbench.surface_resample` and `larmorx workbench wb_command -surface-resample` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-surface-resample.pass} of {workbench-surface-resample.compared} groups of lines identical)"
 
 [[record]]
 id = "workbench-surface-sphere-project-unproject"

@@ -11,7 +11,7 @@ use larmorx_core::defects::UpstreamDefects;
 use rayon::prelude::*;
 
 use crate::heap::MinHeap;
-use crate::maths::{Vec3, add, cross, dot, length, normalize, scale, sub};
+use crate::maths::{Vec3, add, cross, dot, length, normalize, not_below, scale, sub};
 
 /// A leaf is looked at for splitting whenever its count of triangles reaches a multiple of this.
 const SPLIT_AT: usize = 50;
@@ -95,7 +95,7 @@ impl Oct {
             // by axis: whether the triangle reaches the lower and the upper half
             let reaches: [[bool; 2]; 3] = std::array::from_fn(|i| {
                 let middle = self.bounds[i][1];
-                [!(low[i] > middle), !(high[i] < middle)]
+                [not_below(middle, low[i]), not_below(high[i], middle)]
             });
             for (which, into) in lists.iter_mut().enumerate() {
                 if reaches[0][which >> 2 & 1] && reaches[1][which >> 1 & 1] && reaches[2][which & 1]
@@ -127,14 +127,18 @@ impl Oct {
     /// child, nor where it costs too much memory.
     fn is_split(&self, list: &[u32], bounds: &[Bounds]) -> bool {
         let (mut total, mut apart) = (0, false);
-        list.chunks_exact(SPLIT_AT).zip(1..).any(|(more, n)| {
-            for &t in more {
-                let reached = self.spread(bounds[t as usize]);
-                total += reached;
-                apart |= reached != 8;
-            }
-            apart && (total as f32) < 3.0 * (n * SPLIT_AT) as f32
-        })
+        list.as_chunks::<SPLIT_AT>()
+            .0
+            .iter()
+            .zip(1..)
+            .any(|(more, n)| {
+                for &t in more {
+                    let reached = self.spread(bounds[t as usize]);
+                    total += reached;
+                    apart |= reached != 8;
+                }
+                apart && (total as f32) < 3.0 * (n * SPLIT_AT) as f32
+            })
     }
 
     /// How many of its children a box's corners say it reaches.

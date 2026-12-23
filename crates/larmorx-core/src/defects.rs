@@ -578,7 +578,7 @@ defects! {
     WB_10 = "WB-10", "wb_command", true,
         "a metric file whose array says it has a negative number of rows is refused with the C++ library's words alone (vector::_M_default_append)";
     WB_11 = "WB-11", "wb_command", true,
-        "a triangle whose first two vertices are at one place counts as the whole half-line through its third vertex when the nearest point of a surface is looked for, so -surface-sphere-project-unproject moves a vertex to a far place or to NaN";
+        "a triangle whose first two vertices are at one place counts as the whole half-line through its third vertex when the nearest point of a surface is looked for, so -surface-sphere-project-unproject moves a vertex to a far place or to NaN, -create-signed-distance-volume gives wrong distances and the resampling commands wrong weights";
     WB_12 = "WB-12", "wb_command", true,
         "NaN in a volume written as INT32, INT64 or UINT64 (-nifti-output-datatype) is converted without a check and gives -2^31, -2^63 or 2^63 on x86-64; 2^63 in INT64 gives -2^63, 2^64 in UINT64 gives 0";
     WB_13 = "WB-13", "wb_command", true,

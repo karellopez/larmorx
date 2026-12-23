@@ -8,7 +8,7 @@
 //! what it gives to each does not depend on which one is asked for: so each is worked out once
 //! ([`Shares`]). What it needs are the counts and mean intensities of a few labels in its window. For
 //! intensities that are small integers (every volume of bytes) a window's sums are exact in any order:
-//! the volume is cut into cubes, and in each the sums of one label slide along the rows and the slices,
+//! the volume is cut into blocks, and in each the sums of one label slide along the rows and the slices,
 //! an addition and a subtraction for 15 voxels, whole rows at a time. Of other intensities the windows
 //! are summed one by one in FreeSurfer's order. The volumes are then added up in FreeSurfer's order, as
 //! each addition rounds.
@@ -542,7 +542,7 @@ impl<C> Buffers<i64> for Room<C> {
     }
 }
 
-/// Works out the shares of the border's voxels, a cube at a time.
+/// Works out the shares of the border's voxels, a block at a time.
 struct Shares<'a> {
     seg: &'a Segmentation,
     border: &'a Bits,

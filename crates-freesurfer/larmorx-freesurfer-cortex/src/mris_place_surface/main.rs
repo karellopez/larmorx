@@ -25,12 +25,13 @@
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mris-place-surface.md`): FS-1140 (a working folder of 2,000 bytes or
 //! more), FS-1479 (`--alt-border-low`'s label beyond the surface), FS-1558 (a second output that
-//! cannot be written), FS-1559 (no input volume), and those of the modules.
+//! cannot be written), FS-1559 (no input volume), FS-1865 (`--cover-seg` frees the positioning's volume), and those of
+//! the modules.
 
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560};
+use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
@@ -629,6 +630,8 @@ fn place(
     r.start = std::time::Instant::now();
     // `involCBV` once `--cover-seg` has replaced it
     let mut cover = None;
+    // (FS-1865: FreeSurfer has freed the volume the surface is positioned on)
+    let mut freed = false;
     let mut i = 0;
     while o.n_averages >= n_min {
         let _ = writeln!(
@@ -651,6 +654,13 @@ fn place(
             && let Some(cs) = o.mri_cover_seg.as_ref()
         {
             cover = cover_seg(g, &mut io!(r, &env), surf, vols.cbv(), cs, surftype)?;
+            if vols.cbv.is_none() {
+                g.notices.add(
+                    &FS_1865,
+                    format!("{NAME} --cover-seg: FreeSurfer frees the one volume it has for the targets and the positioning, and then positions the surface on it"),
+                );
+                freed = true;
+            }
         }
         o.parms.p.sigma = sigma as f32;
         o.parms.p.n_averages = o.n_averages;
@@ -709,6 +719,7 @@ fn place(
             let _ = r.out.flush();
             match r.probe.as_mut() {
                 Some(f) => f(surf, i),
+                None if freed && g.notices.reproduce() => return Err(Fatal::Exit(SEGFAULT)),
                 None => position_surface(
                     g,
                     sg,

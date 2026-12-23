@@ -3841,6 +3841,8 @@ defects! {
         "mris_place_surface --location-mov-len has no effect in FreeSurfer: the force towards the target locations keeps its own longest step, 0.25 mm; larmorx uses the length given by default (reproduce: 0.25), noted";
     FS_1864 = "FS-1864", "FreeSurfer", true,
         "a surface placement towards target locations writes past a list of 500,000 entries for a surface of more vertices (memory); larmorx keeps no such list, in both modes, noted";
+    FS_1865 = "FS-1865", "FreeSurfer", true,
+        "mris_place_surface --cover-seg frees the volume the surface is then positioned on, except for a pial surface with --wm: FreeSurfer crashes or ends with an error of memory contents; larmorx keeps the volume by default (reproduce: status 139 at the first positioning), noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

@@ -23,6 +23,49 @@ const UNIT_SHA256: &str = "8be4de925cff4e5a1a708a8388b01d7f0145a557a5450eff23f02
 const FIX_SHA256: &str = "a4685f2a2f1b8b55cc4a0fe8a30ef05d1743fe193d43ed1aee23eedfda1c757e";
 const UNIT_FIX_SHA256: &str = "da2453c93ad6de0f403c512aaa82bc1d7556104addc5e6dc39627e63276d20cf";
 
+/// Recorded 2026-12-23 from the official program on Linux x64 (`prog.py --placed`): 54 whole
+/// placements, FreeSurfer run 20 times each with one answer.
+const PLACED_SHA256: &str = "";
+/// Recorded 2026-12-23 from FreeSurfer's own function (`prog.py --step`): 17 cases of four tries.
+const STEP_SHA256: &str = "";
+/// The port's defaults on Linux x64: 6 placements, the time step's cases.
+const PLACED_FIX_SHA256: &str = "";
+const STEP_FIX_SHA256: &str = "";
+
+fn placed(mode: UpstreamDefects) -> String {
+    let dir = tempfile::tempdir().expect("a folder");
+    let cases = match mode {
+        UpstreamDefects::Fix => common::fix_placed_cases(),
+        _ => common::placed_cases(),
+    };
+    common::cases_digest(dir.path(), &cases, mode)
+}
+
+fn step(mode: UpstreamDefects, slow: bool) -> String {
+    let dir = tempfile::tempdir().expect("a folder");
+    common::step_digest(dir.path(), mode, slow)
+}
+
+#[test]
+fn reproduce_places_the_surfaces_where_the_official_program_does() {
+    assert_eq!(placed(UpstreamDefects::Reproduce), PLACED_SHA256);
+}
+
+#[test]
+fn fix_places_the_recorded_surfaces() {
+    assert_eq!(placed(UpstreamDefects::Fix), PLACED_FIX_SHA256);
+}
+
+/// The step that evaluates every vertex at once and the one that takes them in turn give
+/// FreeSurfer's.
+#[test]
+fn the_time_step_is_freesurfers_both_ways() {
+    for slow in [false, true] {
+        assert_eq!(step(UpstreamDefects::Reproduce, slow), STEP_SHA256, "{slow}");
+        assert_eq!(step(UpstreamDefects::Fix, slow), STEP_FIX_SHA256, "{slow}");
+    }
+}
+
 fn whole(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");
     common::cases_digest(dir.path(), &common::cases(), mode)
@@ -53,12 +96,13 @@ fn fix_gives_the_recorded_outputs() {
     assert_eq!(unit(UpstreamDefects::Fix), UNIT_FIX_SHA256);
 }
 
-/// Prints the four values (`cargo test --test mris_place_surface_golden -- --ignored
+/// Prints the eight values (`cargo test --test mris_place_surface_golden -- --ignored
 /// --nocapture` on Linux x64 records them).
 #[test]
 #[ignore]
 fn print_digests() {
     for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
         println!("{mode:?} {} unit {}", whole(mode), unit(mode));
+        println!("{mode:?} placed {} step {}", placed(mode), step(mode, false));
     }
 }

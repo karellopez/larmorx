@@ -11,9 +11,11 @@ use larmorx_core::defects::{FS_583, FS_585, FS_586};
 use larmorx_core::wide::{self, Kernel};
 
 use super::{Elem, F32, each, extents, frame, frame_mut, map, plain};
+use crate::clib::printf::sprintf_f64;
 use crate::diag::double_to_int;
+use crate::mri::geom::DIAG_SHOW;
 use crate::mri::{Mri, Region, types};
-use crate::process::{Process, Stop, codes};
+use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
 use crate::sse;
 use crate::volume::{Dst, VolOut, Vols};
 
@@ -285,6 +287,11 @@ fn whole(m: &Mri, f: i32, as_bytes: bool) -> Vec<i32> {
 }
 
 impl Process {
+    /// Whether the two functions print their steps (`DIAG_SHOW` and `DIAG_VERBOSE`).
+    fn bubble_shown(&self) -> bool {
+        self.gdiag & (DIAG_SHOW | DIAG_VERBOSE) == DIAG_SHOW | DIAG_VERBOSE
+    }
+
     /// FS-586 (both modes): a control or destination volume that does not hold the source's voxels.
     fn bubble_volumes(&mut self, v: &Vols, name: &str, frames: bool) -> Result<bool, Stop> {
         let (s, c, d) = (v.a(), v.b(), v.d());
@@ -373,6 +380,7 @@ impl Process {
         }
         let [w, h, d] = n;
         let slice = w * h;
+        let shown = self.bubble_shown();
         let reproduce = self.mode().reproduce();
         // the 16-bit version reads the marks byte by byte
         let as_bytes = kind == types::SHORT && v.b().kind == types::INT && reproduce;
@@ -450,10 +458,18 @@ impl Process {
                     },
                 );
                 left = left.saturating_sub(found);
+                if shown {
+                    let visited: usize = l.nbr.iter().map(Vec::len).sum();
+                    let gap = if store == Store::Round { "      " } else { "" };
+                    self.put_err(format!("Voronoi: {found} voxels assigned, {left} remaining, {visited} visited.{gap}\n").as_bytes());
+                }
                 if found == 0 || left == 0 {
                     break;
                 }
             }
+        }
+        if shown {
+            self.put_err(b"\n");
         }
         // the destination, and the control volume's waiting marks taken back
         let out = frame_mut(v.d_mut(), 0);
@@ -608,7 +624,7 @@ impl Process {
             let mut most = 0f32;
             for f in 0..frames {
                 let map = F32::all_mut(frame_mut(v.d_mut(), f));
-                bubble_float(
+                let passes = bubble_float(
                     map,
                     &control,
                     n,
@@ -619,6 +635,17 @@ impl Process {
                     min_change,
                     threads,
                 );
+                if self.bubble_shown() {
+                    for (i, change) in passes.into_iter().enumerate() {
+                        self.put_err(
+                            format!("soap bubble iteration {} of {niter}\n", i + 1).as_bytes(),
+                        );
+                        let change = sprintf_f64(b"%f", f64::from(change));
+                        self.put_out(
+                            &[format!("iter {i}: max change ").as_bytes(), &change, b"\n"].concat(),
+                        );
+                    }
+                }
             }
             return Ok(v.out());
         }
@@ -675,7 +702,12 @@ impl Process {
                     }
                 }
             }
-            for _ in 0..niter {
+            for pass in 0..niter {
+                if self.bubble_shown() {
+                    self.put_err(
+                        format!("soap bubble iteration {} of {niter}\n", pass + 1).as_bytes(),
+                    );
+                }
                 for i in 0..now.len() {
                     if !control[i] {
                         let sum = near(i).fold(0f32, |s, j| s + now[j] as f32);
@@ -718,7 +750,7 @@ fn stored(m: f32, store: Store) -> f32 {
     }
 }
 
-/// One frame of the float soap bubble; `box0` the control points' box, `bounds` and `most` carried from frame to frame.
+/// One frame of the float soap bubble, and each pass's largest change; `box0` the control points' box, `bounds` and `most` carried from frame to frame.
 #[allow(clippy::too_many_arguments)]
 fn bubble_float(
     v: &mut [[u8; 4]],
@@ -730,7 +762,7 @@ fn bubble_float(
     niter: i32,
     min_change: f32,
     threads: usize,
-) {
+) -> Vec<f32> {
     let [w, h, _] = n;
     let slice = w * h;
     // the copy made before anything else
@@ -802,6 +834,7 @@ fn bubble_float(
     }
     let begin = bounds.within(n);
     let mut in_work = false;
+    let mut changes_of = Vec::new();
     for pass in 0..niter {
         let (from, to): (&mut [[u8; 4]], &mut [[u8; 4]]) = if in_work {
             (&mut work, v)
@@ -882,6 +915,7 @@ fn bubble_float(
         }
         in_work = !in_work;
         bounds.grow();
+        changes_of.push(*most);
         if *most < min_change {
             break;
         }
@@ -890,4 +924,5 @@ fn bubble_float(
     if in_work {
         v.copy_from_slice(&work);
     }
+    changes_of
 }

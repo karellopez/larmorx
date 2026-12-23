@@ -12,6 +12,7 @@
 //! The commands are the crate's own test module `crates/larmorx-fs-core/tests/volume_cmd/`, which
 //! the golden cases run too.
 
+mod timing;
 #[path = "../../../../../crates/larmorx-fs-core/tests/volume_cmd/mod.rs"]
 mod volume_cmd;
 
@@ -23,6 +24,9 @@ use larmorx_fs_core::Environment;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "time") {
+        return timing::run(&args[2..]);
+    }
     if args.len() != 3 || args[1] != "batch" {
         eprintln!("usage: fs-filter-candidate batch <file>");
         return ExitCode::from(2);

@@ -23,6 +23,7 @@ use crate::mri::volume::{ENOMEM, FILLED_BOUND};
 use crate::mri::{Mri, VolGeom, types};
 use crate::process::{BUILD_ROOT, DIAG_VERBOSE, Process, Stop, codes};
 use crate::sse::{add32, add64, div32, div64, mul32, mul64, narrow, sub32, sub64, widen};
+use crate::volume::Dst;
 
 /// The bytes of a node in the file and in FreeSurfer's memory.
 const NODE_BYTES: usize = 36;
@@ -60,6 +61,8 @@ struct Morph {
     now: Vec<[f64; 3]>,
     invalid: Vec<u8>,
     labels: Option<Vec<i32>>,
+    /// The nodes' integer coordinates as the file gives them, when they are not their places in the grid.
+    coordinates: Option<Vec<[i32; 3]>>,
 }
 
 /// The nodes' volumes: each one's own, towards the next nodes and towards the previous ones.
@@ -112,12 +115,20 @@ impl Morph {
             orig: Vec::new(),
             now: Vec::new(),
             invalid: Vec::new(),
+            coordinates: None,
             labels: None,
         }
     }
 
     fn at(&self, x: usize, y: usize, z: usize) -> usize {
         (x * self.size[1] + y) * self.size[2] + z
+    }
+
+    /// Node `i`'s integer coordinates, `p` its place.
+    fn node_coordinates(&self, i: usize, p: [usize; 3]) -> [i32; 3] {
+        self.coordinates
+            .as_ref()
+            .map_or(p.map(|c| c as i32), |c| c[i])
     }
 
     fn border(&self, p: [usize; 3]) -> bool {
@@ -313,6 +324,26 @@ impl Process {
         }
         g.orig.reserve_exact(n);
         g.now.reserve_exact(n);
+        // the integer coordinates of the node just read, kept from the first that is not its place in the grid
+        let coordinate = |g: &mut Morph, c: [i32; 3]| {
+            let i = g.now.len() - 1;
+            let place = |i: usize| {
+                [
+                    i / (g.size[1] * g.size[2]),
+                    i / g.size[2] % g.size[1],
+                    i % g.size[2],
+                ]
+                .map(|c| c as i32)
+            };
+            if g.coordinates.is_none() && c != place(i) {
+                let mut all = Vec::with_capacity(n);
+                all.extend((0..i).map(place));
+                g.coordinates = Some(all);
+            }
+            if let Some(all) = &mut g.coordinates {
+                all.push(c);
+            }
+        };
         if whole {
             for r in b.as_chunks::<NODE_BYTES>().0 {
                 let f = |k: usize| {
@@ -320,6 +351,8 @@ impl Process {
                 };
                 g.orig.push([f(0), f(1), f(2)]);
                 g.now.push([f(3), f(4), f(5)].map(widen));
+                let c = [6, 7, 8].map(|k| f(k).to_bits() as i32);
+                coordinate(g, c);
             }
         } else if let Ok(again) = ZnzFile::open(name, b"rb", compressed) {
             // read again as FreeSurfer reads it, with a message for each number that is not there
@@ -331,11 +364,10 @@ impl Process {
                 for v in &mut v {
                     *v = self.znzread_float(fp);
                 }
-                for _ in 0..3 {
-                    self.znzread_int(fp);
-                }
+                let c = std::array::from_fn(|_| self.znzread_int(fp));
                 g.orig.push([v[0], v[1], v[2]]);
                 g.now.push([v[3], v[4], v[5]].map(widen));
+                coordinate(g, c);
             }
         }
         g.invalid = vec![VALID; n];
@@ -796,13 +828,7 @@ impl Process {
             Field::Displacement => {
                 self.morph_displacements(g, &mut voxels);
             }
-            Field::One(f @ (7..=9)) => {
-                self.errno = 0;
-                let t = format!(
-                    "mri_read(): larmorx does not read a morph's node coordinates (frame {f}) yet\n"
-                );
-                self.error_exit(codes::UNSUPPORTED, t.as_bytes())?;
-            }
+            Field::One(f @ (7..=9)) => return self.morph_node_coordinates(g, f),
             Field::One(f) => {
                 let to = voxels.as_chunks_mut::<4>().0;
                 for (i, [x, y, z]) in g.walk() {
@@ -813,6 +839,93 @@ impl Process {
         }
         m.voxels = Some(voxels);
         Ok(m)
+    }
+
+    /// The node coordinates (frames 7, 8 and 9) on the image's grid, through the morph's inverse: each node's place in the
+    /// grid added around its position in the image, the rest filled from there (`specs/freesurfer-filter.md` §24).
+    fn morph_node_coordinates(&mut self, g: &Morph, f: i32) -> Result<Mri, Stop> {
+        let image: VolGeom = g.image.to_vol_geom();
+        let n = [image.width, image.height, image.depth];
+        if n.iter().any(|&e| e <= 0) {
+            let [w, h, d] = n;
+            let t = format!(
+                "GCAMmorphFieldFromAtlas: the image ({w} x {h} x {d}) has no voxels (FreeSurfer crashes here)"
+            );
+            self.error_exit(codes::BAD_PARM, t.as_bytes())?;
+        }
+        let mut out = self.mri_alloc_sequence(n[0], n[1], n[2], types::FLOAT, 1)?;
+        let v = &mut out.geom;
+        (v.x, v.y, v.z, v.c) = (image.x, image.y, image.z, image.c);
+        self.mri_set_resolution(&mut out, image.xsize, image.ysize, image.zsize)?;
+        let mut count = self.new_with_header(&out, types::FLOAT, 1)?;
+        let mut index = Vec::with_capacity(3);
+        for _ in 0..3 {
+            index.push(self.new_with_header(&out, types::FLOAT, 1)?);
+        }
+        // (the sums' order: slices outermost)
+        let [w, h, d] = g.size;
+        for k in 0..w * h * d {
+            let node = [k % w, k / w % h, k / w / h];
+            let i = g.at(node[0], node[1], node[2]);
+            if g.invalid[i] == POSITION_INVALID {
+                continue;
+            }
+            let at: [f64; 3] = std::array::from_fn(|k| {
+                let (c, e) = (g.now[i][k], f64::from(n[k]));
+                if c < 0.0 {
+                    0.0
+                } else if c >= e {
+                    e - 1.0
+                } else {
+                    c
+                }
+            });
+            for (k, m) in index.iter_mut().enumerate() {
+                self.mri_interpolate_into_volume(m, at[0], at[1], at[2], node[k] as f64)?;
+            }
+            self.mri_interpolate_into_volume(&mut count, at[0], at[1], at[2], 1.0)?;
+        }
+        let mut control = self.new_with_header(&out, types::UCHAR, 1)?;
+        let counts = count.voxels.take().unwrap_or_default();
+        let marks = control.voxels.as_deref_mut().unwrap_or(&mut []);
+        for (c, mark) in counts.as_chunks::<4>().0.iter().zip(marks) {
+            *mark = u8::from(!(f32::from_le_bytes(*c) < 0.1));
+        }
+        let threads = self.io.threads;
+        for (m, name) in index.iter_mut().zip(["x", "y", "z"]) {
+            let v = m.voxels.as_deref_mut().unwrap_or(&mut []);
+            for (v, c) in v
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(counts.as_chunks::<4>().0)
+            {
+                let c = f32::from_le_bytes(*c);
+                if c != 0.0 {
+                    *v = div32(f32::from_le_bytes(*v), c).to_le_bytes();
+                }
+            }
+            if self.gdiag & DIAG_SHOW != 0 && self.gdiag & DIAG_VERBOSE != 0 {
+                self.put_out(format!("performing soap bubble of {name} indices...\n").as_bytes());
+            }
+            self.mri_voronoi_diagram(m, &mut control, Dst::Src, threads)?;
+            self.mri_soap_bubble(m, &mut control, Dst::Src, 50, 1.0, threads)?;
+        }
+        let field = (f - 7) as usize;
+        let voxels = out.voxels.as_deref_mut().unwrap_or(&mut []);
+        let index: Vec<&[[u8; 4]]> = index
+            .iter()
+            .map(|m| m.voxels.as_deref().unwrap_or(&[]).as_chunks::<4>().0)
+            .collect();
+        for (i, v) in voxels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let node: [i32; 3] =
+                std::array::from_fn(|k| self.nint(widen(f32::from_le_bytes(index[k][i]))));
+            if (0..3).all(|k| node[k] >= 0 && (node[k] as usize) < g.size[k]) {
+                let [x, y, z] = node.map(|c| c as usize);
+                *v = (g.node_coordinates(g.at(x, y, z), [x, y, z])[field] as f32).to_le_bytes();
+            }
+        }
+        Ok(out)
     }
 
     /// The three frames of displacements, eight slices at a time.

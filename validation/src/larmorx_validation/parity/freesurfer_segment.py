@@ -23,7 +23,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     compare,
     folder,
     logged_calls,
-    times,
+    times_on_threads,
 )
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
@@ -200,6 +200,6 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, threshold, segmentation and mask, and the failures), seeded brains with seeded options, "
             "and recon-all's call on 12 recordings: exit status, both streams and every file written.",
-            *times(PROGRAM),
+            *times_on_threads("mri_segment", "white-time.json"),
         ],
     )

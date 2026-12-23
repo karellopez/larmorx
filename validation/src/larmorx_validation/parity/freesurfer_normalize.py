@@ -24,7 +24,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     compare,
     folder,
     logged_calls,
-    times,
+    times_on_threads,
 )
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
@@ -256,6 +256,7 @@ def suite() -> Suite:
             "and recon-all's two calls on 12 recordings: exit status, both streams and every file written.",
             "",
             "**Not yet:** `-surface` and `-interior` (they need surfaces), `-atlas`: one line says so, status 1.",
-            *times(PROGRAM),
+            *times_on_threads("mri_normalize T1", "white-time.json"),
+            *times_on_threads("mri_normalize brain", "white-time.json"),
         ],
     )

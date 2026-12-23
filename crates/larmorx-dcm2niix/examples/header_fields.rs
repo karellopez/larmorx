@@ -3,7 +3,7 @@
 //! the harness built from dcm2niix's own source (`validation/investigations/dcm2niix/`).
 //!
 //! `header_fields [--verbose N] [--ignore-trigger-times 1] [--freesurfer 1] [--reproduce 1]
-//! [--image 1 [--volumes 0]]`: with `--image` also each valid file's NIfTI header and voxels, turned as a
+//! [--image 1 [--volumes 0] [--keep FOLDER]]`: with `--image` also each valid file's NIfTI header and voxels, turned as a
 //! series is, their slices hashed.
 
 use std::io::{self, BufRead, Write};
@@ -30,6 +30,8 @@ fn mixed(bytes: &[u8]) -> u64 {
 struct Print<W: Write, E: Write> {
     out: W,
     err: E,
+    /// Where each file's image is kept as a NIfTI file.
+    keep: Option<std::path::PathBuf>,
 }
 
 impl<W: Write, E: Write> Print<W, E> {
@@ -86,6 +88,14 @@ impl<W: Write, E: Write> Print<W, E> {
                 continue;
             };
             let (h, voxels) = (&mut image.header, &mut image.voxels);
+            if let (Some(folder), false, Some(name)) = (&self.keep, varies, path.file_name()) {
+                let (mut h, mut voxels) = (h.clone(), voxels.clone());
+                to_triplets(&h, &mut voxels);
+                h.vox_offset = 352.0;
+                let file = [&h.to_bytes()[..], &[0; 4], &voxels].concat();
+                let name = format!("{}.nii", name.to_string_lossy());
+                std::fs::write(folder.join(name), file)?;
+            }
             self.image(name, h, voxels)?;
             if !varies {
                 let mut log = Messages::default();
@@ -111,6 +121,7 @@ fn main() -> io::Result<()> {
     let mut prefs = Prefs::default();
     let (mut images, mut with_volumes) = (false, true);
     let mut before = DicomHeader::default();
+    let mut keep = None;
     for pair in args.chunks(2) {
         let n: i32 = pair.get(1).and_then(|v| v.parse().ok()).unwrap_or(0);
         match pair[0].as_str() {
@@ -118,6 +129,7 @@ fn main() -> io::Result<()> {
             "--ignore-trigger-times" => prefs.ignore_trigger_times = n != 0,
             "--freesurfer" => prefs.freesurfer = n != 0,
             "--compress" => prefs.jpeg2000 = n != 0,
+            "--keep" => keep = pair.get(1).map(Into::into),
             "--image" => images = n != 0,
             "--volumes" => with_volumes = n != 0,
             "--reproduce" if n != 0 => prefs.defects = UpstreamDefects::Reproduce,
@@ -127,6 +139,7 @@ fn main() -> io::Result<()> {
     let mut print = Print {
         out: io::BufWriter::new(io::stdout().lock()),
         err: io::stderr().lock(),
+        keep,
     };
     for name in io::stdin().lock().lines() {
         let name = name?;

@@ -133,35 +133,36 @@ impl Load<'_> {
             return None;
         }
         let start = start as u64;
+        let mut words = false;
         if d.bits_allocated < 16 && !d.is_little_endian && start >= 12 {
             // Bytes stored as big-endian words: each pair of voxels is the other way round.
             let head = stored.at(start - 12, 12);
-            if head[..6] == *b"\x7f\xe0\x00\x10OW" && d.bits_allocated != 12 {
+            if head[..6] == *b"\x7f\xe0\x00\x10OW" {
                 self.notices.add(
                     &defects::DCM_37,
                     "voxels of one byte stored as big-endian words",
                 );
-                if self.notices.fix() {
-                    let mut all = stored.at(start, wanted as u64 + 1);
-                    all.chunks_exact_mut(2).for_each(|b| b.swap(0, 1));
-                    if d.bits_allocated == 1 {
-                        self.one_bit();
-                        return Some(Source::Bits(all));
-                    }
-                    return Some(Source::Whole(all));
-                }
+                words = self.notices.fix();
             }
         }
+        let mut bytes = |n: usize| {
+            let mut all = stored.at(start, n as u64 + u64::from(words));
+            if words {
+                all.chunks_exact_mut(2).for_each(|b| b.swap(0, 1));
+            }
+            all
+        };
         match d.bits_allocated {
             1 => {
                 self.one_bit();
-                Some(Source::Bits(stored.at(start, wanted as u64)))
+                Some(Source::Bits(bytes(wanted)))
             }
             12 => {
                 self.notices
                     .add(&defects::DCM_35, "voxels stored in twelve bits");
-                Some(Source::Twelve(stored.at(start, wanted as u64)))
+                Some(Source::Twelve(bytes(wanted)))
             }
+            _ if words => Some(Source::Whole(bytes(wanted))),
             _ => {
                 stored.file.seek(SeekFrom::Start(start)).ok()?;
                 Some(Source::Plain(stored.file))
@@ -293,6 +294,7 @@ impl Load<'_> {
         let verbose = self.prefs.verbose != 0;
         let start = self.start().max(0) as u64;
         // The original decodes the first frame to see whether it is all of them.
+        let mut alone = self.notices.fix() && plan.frames == 1;
         let mut wanted = usize::try_from(plan.raw.dim[3]).unwrap_or(0);
         if self.notices.reproduce() || verbose {
             let data = stored.at(start, u64::MAX);
@@ -305,6 +307,7 @@ impl Load<'_> {
                 self.undecoded();
                 return None;
             };
+            alone &= p.components == 1;
             if self.notices.reproduce() && wanted == p.components {
                 let p = Decoded::from(p);
                 let mut all = vec![0; plan.raw.image_bytes()];
@@ -322,7 +325,7 @@ impl Load<'_> {
                 wanted = plan.frames;
             }
         }
-        if self.notices.fix() && plan.frames == 1 {
+        if alone {
             return Some(Source::Pieces(stored, vec![(start, 0)]));
         }
         let pieces = self.pieces(&mut stored, wanted, true)?;

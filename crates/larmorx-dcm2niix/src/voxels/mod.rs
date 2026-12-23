@@ -486,13 +486,20 @@ impl<'a> Load<'a> {
             }
             Source::Pieces(stored, pieces) => match pieces.get(i) {
                 Some(&(at, n)) => {
+                    let lossless = self.d.compression_scheme == Compression::JpegLossless;
+                    if self.prefs.verbose != 0 && lossless && n > 0 {
+                        self.log
+                            .out(text!["JPEG frame ", i, " has ", n, " bytes @ ", at, "\n"]);
+                    }
                     let data = stored.at(at, if n == 0 { u64::MAX } else { n });
                     self.decoded(&data, at, raw, out)?;
                 }
                 None => out.fill(0),
             },
         }
-        if self.d.compression_scheme == Compression::None && !self.d.is_little_endian {
+        // Voxels of twelve bits are in this machine's order already (the original turns them too).
+        let turned = self.d.bits_allocated >= 16 || self.notices.reproduce();
+        if self.d.compression_scheme == Compression::None && !self.d.is_little_endian && turned {
             arrange::swap(out, raw.voxel_bytes());
         }
         if raw.datatype == nifti::RGB24 {

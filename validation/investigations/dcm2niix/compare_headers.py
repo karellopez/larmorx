@@ -60,7 +60,11 @@ def run(command: list[str], batch: list[Path], perturb: int = 0) -> dict[str, tu
     if perturb:  # without the small blocks' cache, which would hand them out unfilled
         env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
     names = "".join(f"{p}\n" for p in batch).encode()
-    done = subprocess.run(command, input=names, capture_output=True, env=env)
+    try:
+        most = 120 + 2 * len(batch)  # a damaged frame's length can send the program round for ever
+        done = subprocess.run(command, input=names, capture_output=True, env=env, timeout=most)
+    except subprocess.TimeoutExpired:
+        return {"": ("no end", len(batch), b"")}
     if done.returncode != 0:
         return {"": (done.returncode, len(batch), done.stderr[-300:])}
     out = {}

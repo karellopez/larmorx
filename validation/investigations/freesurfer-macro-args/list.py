@@ -57,13 +57,20 @@ def bare(arg: str) -> bool:
 def main() -> int:
     root = Path(sys.argv[1])
     folders = sys.argv[2:] or ["include", "utils", *sorted(p.name for p in root.glob("mri*"))]
-    files = [p for d in folders for p in sorted((root / d).rglob("*")) if p.suffix in (".c", ".cpp", ".h")]
+    files = [
+        p
+        for d in folders
+        for p in sorted((root / d).rglob("*"))
+        if p.suffix in (".c", ".cpp", ".h")
+    ]
     texts = {p: p.read_text(encoding="utf-8", errors="replace") for p in files}
     macros: dict[str, list[tuple[int, Path]]] = {}
     for p, text in texts.items():
         for name, params, body in DEFINE.findall(text):
             for k, a in enumerate(x.strip() for x in params.split(",")):
-                if a and re.search(rf"(?:[*/]\s*{a}\b(?!\s*[(\[.]|->))|(?:(?<![\w.>]){a}\s*[*/])", body):
+                if a and re.search(
+                    rf"(?:[*/]\s*{a}\b(?!\s*[(\[.]|->))|(?:(?<![\w.>]){a}\s*[*/])", body
+                ):
                     macros.setdefault(name, []).append((k, p))
     for name, places in sorted(macros.items()):
         calls = []
@@ -75,7 +82,9 @@ def main() -> int:
                 args = split(text[m.end() :])
                 for k in sorted({k for k, _ in places}):
                     if k < len(args) and bare(args[k]):
-                        calls.append(f"    {p.relative_to(root)}:{line}: argument {k + 1} = {args[k]}")
+                        calls.append(
+                            f"    {p.relative_to(root)}:{line}: argument {k + 1} = {args[k]}"
+                        )
         where = ", ".join(sorted({str(p.relative_to(root)) for _, p in places}))
         print(f"{name} ({where}): {len(calls)} calls with a compound argument")
         print("\n".join(sorted(set(calls))[:60]) + ("\n" if calls else ""), end="")

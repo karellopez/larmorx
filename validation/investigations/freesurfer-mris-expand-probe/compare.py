@@ -319,9 +319,7 @@ def make_small(ws: Path, d: Path) -> None:
     far = np.linalg.norm(p, axis=1)
     out = far - radius(p / np.maximum(far, 1e-6)[:, None], 3)
     t1 = 150 / (1 + np.exp((out - 1.2) / 1.5)) + np.random.default_rng(9).normal(size=len(p)) * 2
-    nb.save(
-        nb.MGHImage(np.clip(t1, 0, 255).astype(np.uint8).reshape(64, 64, 64), m), d / "t1.mgz"
-    )
+    nb.save(nb.MGHImage(np.clip(t1, 0, 255).astype(np.uint8).reshape(64, 64, 64), m), d / "t1.mgz")
     (d / "home").mkdir()
 
 

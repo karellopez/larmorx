@@ -143,6 +143,14 @@ how = "replica in `larmorx-gpl` (GNU GPL version 3, converted from tedana's LGPL
 validation = "replica: [{tedana-t2smap-replica.pass} of {tedana-t2smap-replica.compared}](record:tedana-t2smap-replica) compared cases bit-identical to tedana 26.0.3 in both kept library environments (every file, message and exit status): fMRIPrep's {tedana-t2smap-replica.fmriprep} multi-echo calls in three of fMRIPrep's runs (also against fMRIPrep's own files), every option, data type and failure; {tedana-t2smap-replica.both} more rejected by both alike; 44 % of tedana's peak memory on fMRIPrep's calls, [3.0 to 4.2 times its speed](repo:docs/benchmarks/tedana-t2smap.md) at 14 threads on fMRIPrep's curve-fit calls; clean room: [{tedana-t2smap-original.pass} of {tedana-t2smap-original.compared}](record:tedana-t2smap-original) compared cases within `specs/t2smap.md` §17.3's thresholds against tedana 26.0.3 (`reproduce`: exit status, messages and files tedana's) and the replica's default (by default): fMRIPrep's {tedana-t2smap-original.fmriprep} multi-echo calls in three of fMRIPrep's runs, every option, data type, image format and failure, threads; {tedana-t2smap-original.expected} expected divergence (a chaotic curve fit of noise voxels); 25 % of tedana's peak memory"
 
 [[tool]]
+id = "workbench"
+title = "Connectome Workbench's wb_command (metric-mask, surface-apply-affine, surface-sphere-project-unproject)"
+eco = "workbench"
+use = ["larmorx workbench wb_command", "larmorx-gpl workbench wb_command", "lx.workbench"]
+how = "replica in `larmorx-gpl` (GNU GPL version 3), `experimental` (2026-12-23: Workbench 2.2.1's command line, help, messages and GIFTI files, and three commands with every option and failure; WB-01 to WB-11 corrected by default, each with `reproduce`)"
+validation = "[{workbench-metric-mask.pass} of {workbench-metric-mask.compared}](record:workbench-metric-mask), [{workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared}](record:workbench-surface-apply-affine) and [{workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared}](record:workbench-surface-sphere-project-unproject) groups of command lines: the same exit status, messages and files, byte for byte, with `reproduce`; by default the same, or the defect named; fMRIPrep's calls on three recorded heads"
+
+[[tool]]
 id = "confounds"
 title = "fMRIPrep's confound estimation (CompCor, DVARS, framewise displacement, the motion parameters and RMS deviation, the masks and tissue signals, the confounds table and its JSON; nipype's confounds module and `nipypecli run`; numpy's and SciPy's linear algebra and FFTs under them)"
 eco = "fmriprep"
@@ -409,6 +417,24 @@ id = "tedana-t2smap-original"
 larmorx = "`lx.tedana.t2smap(implementation=\"clean-room\")`, `larmorx --implementation clean-room tedana t2smap` (clean-room, `crates/larmorx-tedana`)"
 reference = "tedana 26.0.3's t2smap as a program (numpy 2.5.4, SciPy 1.18.1; one thread; through the oracle cache); the replica's default (`larmorx-gpl` built from the same tree, a black box); `specs/t2smap.md` §17.3's thresholds by its `check.py`"
 status = "`experimental` ({tedana-t2smap-original.pass} of {tedana-t2smap-original.compared} compared cases within §17.3's thresholds, with `reproduce` against tedana and by default against the replica's default, fMRIPrep's {tedana-t2smap-original.fmriprep} calls included; {tedana-t2smap-original.expected} expected divergence: noise voxels of a chaotic curve-fit regime, where tedana and the replica's default differ far more)"
+
+[[record]]
+id = "workbench-metric-mask"
+larmorx = "`lx.workbench.metric_mask` and `larmorx workbench wb_command -metric-mask` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-metric-mask.pass} of {workbench-metric-mask.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-surface-apply-affine"
+larmorx = "`lx.workbench.surface_apply_affine` and `larmorx workbench wb_command -surface-apply-affine` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-surface-sphere-project-unproject"
+larmorx = "`lx.workbench.surface_sphere_project_unproject` and `larmorx workbench wb_command -surface-sphere-project-unproject` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared} groups of lines identical)"
 
 [[record]]
 id = "tedana-t2smap-replica"

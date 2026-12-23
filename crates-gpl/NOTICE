@@ -2,18 +2,19 @@ larmorx-gpl
 Copyright 2026 Karel Lopez Vilaret
 
 larmorx-gpl holds bit-exact replicas of neuroimaging tools of the GPL licence family: Rust
-translations of their source code, written to give their output bit for bit. Today it holds one,
-tedana's t2smap. The larmorx-gpl program (crates larmorx-gpl-cli and larmorx-gpl-tedana) is
+translations of their source code, written to give their output bit for bit. Today it holds
+tedana's t2smap and commands of Connectome Workbench's wb_command. The larmorx-gpl program (crates
+larmorx-gpl-cli, larmorx-gpl-tedana and larmorx-gpl-workbench) is
 distributed under the GNU General Public License, version 3 only (see LICENSE). It comes with
 ABSOLUTELY NO WARRANTY. Each translated file names its licence in an SPDX header and its origin in
 a comment; each crate's PROVENANCE.md lists the upstream files it was translated from and the
 changes made.
 
 The program is a separate work from larmorx (Apache-2.0), which runs it as a separate process
-when it is installed and exchanges files with it only. It does not present itself as tedana or
-as any other upstream tool, and it is not endorsed by tedana's developers.
+when it is installed and exchanges files with it only. It does not present itself as tedana, as
+Connectome Workbench or as any other upstream tool, and it is not endorsed by their developers.
 
-Source code. The source of this directory (the tedana translation and the program) is in every
+Source code. The source of this directory (the translations and the program) is in every
 larmorx-gpl wheel (its licence files). The program's complete Corresponding Source, with the
 larmorx crates it is built with (crates/ of the repository) and the Rust crates its Cargo.lock
 pins, is published at https://github.com/karellopez/larmorx (directory crates-gpl/, at the
@@ -39,6 +40,31 @@ tedana 26.0.3 (TE-Dependent ANAlysis of multi-echo fMRI), Copyright 2023, The ME
   translation is distributed under the GNU General Public License, version 3 only, so that it
   can include the Apache-2.0 larmorx crates it is built with. The change is irreversible for
   this copy (section 3).
+
+
+Connectome Workbench 2.2.1, Copyright (C) 2014 Washington University School of Medicine
+(https://github.com/Washington-University/workbench) - GNU General Public License, version 2 or (at
+your option) any later version
+  Translated: wb_command's command line, its GIFTI, palette and NIfTI-header reading and its GIFTI
+  writing, the commands -metric-mask, -surface-apply-affine and -surface-sphere-project-unproject,
+  and its help texts (crate larmorx-gpl-workbench; PROVENANCE.md lists the files).
+  Modified: translated from C++ to Rust in 2026 by Karel Lopez Vilaret; its defects are corrected by
+  default and reproduced on request (LARMORX_UPSTREAM_DEFECTS=reproduce; the WB entries of the
+  repository's docs/findings/upstream-defects.md); the outputs' metadata name larmorx. Distributed
+  under the GNU General Public License, version 3 only, as "any later version" allows.
+
+Qt 5 Core Compatibility 6.9.1 (qt5compat) and Qt Base 6.9.1, Copyright (C) 2016 The Qt Company Ltd.
+(https://www.qt.io) - licensed by The Qt Company under a commercial licence, or the GNU Lesser
+General Public License version 3, or the GNU General Public License version 2 or version 3; used
+here under the GNU General Public License, version 3
+  Translated: the XML parser QXmlSimpleReader (src/core5/sax/qxml.cpp, qxml_p.h), with which
+  Workbench reads GIFTI files, and the text decoders it uses (crate larmorx-gpl-workbench, src/qt).
+  Modified: translated from C++ to Rust in 2026 by Karel Lopez Vilaret; what Workbench does not use
+  is left out.
+
+The Unicode Character Database 16.0.0, Copyright (C) 1991-2024 Unicode, Inc. (Unicode License v3):
+the general categories of characters, from which the table of XML name characters
+(larmorx-gpl-workbench, src/qt/unicode.rs) was made.
 
 
 GSL 1.8 (the GNU Scientific Library), Copyright (C) 1996, 1997, 1998, 1999, 2000 James Theiler,

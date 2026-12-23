@@ -23,7 +23,6 @@ use super::affine::Mat;
 use super::cli::Rows;
 use super::samples::Samples;
 
-pub static COUNT: [std::sync::atomic::AtomicU64; 32] = [const { std::sync::atomic::AtomicU64::new(0) }; 32];
 /// The places' units: 2^-20 voxel.
 const PLACE: u32 = 20;
 const ONE: f64 = (1u32 << PLACE) as f64;
@@ -32,17 +31,68 @@ const HALF: i32 = 1 << (PLACE - 1);
 const FAR: f64 = 1000.0;
 /// The samples scored between two looks at the best sum, and the lanes they are scored in.
 const BLOCK: usize = 128;
-const LANES: usize = 16;
+pub const LANES: usize = 16;
 /// 1.5 x 2^23: added to a number below 2^22 in size it leaves the nearest whole number in the low bits.
 const MAGIC: f32 = 12_582_912.0;
 /// What a sample outside the volume scores.
 const OUTSIDE: i64 = -1_000_000;
 
-/// A volume's voxels (x fastest) and extent.
+/// A voxel's type.
+pub trait Voxel: Copy + Into<f32> + Send + Sync {}
+impl<T: Copy + Into<f32> + Send + Sync> Voxel for T {}
+
+/// A volume's voxels, its extent and how far apart its neighbours are on each axis.
 #[derive(Clone, Copy)]
 pub struct Grid<'a, V> {
     pub data: &'a [V],
     pub extent: [usize; 3],
+    pub stride: [usize; 3],
+}
+
+impl<'a, V: Copy + Send + Sync> Grid<'a, V> {
+    /// A volume whose x is the fastest axis.
+    pub fn new(data: &'a [V], extent: [usize; 3]) -> Grid<'a, V> {
+        let stride = [1, extent[0], extent[0] * extent[1]];
+        Grid {
+            data,
+            extent,
+            stride,
+        }
+    }
+
+    /// The same volume with z the fastest axis and x the slowest, the order of the atlas's points:
+    /// a walk over all of them then goes through the memory in its order.
+    pub fn turned<'b>(&self, room: &'b mut Vec<V>) -> Grid<'b, V> {
+        const TILE: usize = 32;
+        let [w, h, d] = self.extent;
+        room.clear();
+        room.resize(w * h * d, self.data[0]);
+        room.par_chunks_mut(TILE * h * d)
+            .enumerate()
+            .for_each(|(k, out)| {
+                let first = k * TILE;
+                let count = out.len() / (h * d);
+                for y in 0..h {
+                    for z in 0..d {
+                        let at = z * self.stride[2] + y * self.stride[1] + first;
+                        for (x, &v) in self.data[at..at + count].iter().enumerate() {
+                            out[(x * h + y) * d + z] = v;
+                        }
+                    }
+                }
+            });
+        Grid {
+            data: room,
+            extent: self.extent,
+            stride: [h * d, d, 1],
+        }
+    }
+
+    /// Where the voxel `(x, y, z)` is.
+    #[inline(always)]
+    pub fn at(&self, x: usize, y: usize, z: usize) -> usize {
+        x * self.stride[0] + y * self.stride[1] + z * self.stride[2]
+    }
 }
 
 /// The same voxels in cubes of 4 x 4 x 4 (a cache line of bytes), so that places near one another
@@ -102,106 +152,150 @@ pub struct Columns {
     row: Vec<u32>,
 }
 
-/// The samples as FreeSurfer reads them, in their own order: for the few candidates whose sums are
-/// nearly equal, which its single precision decides.
+/// The samples as FreeSurfer reads them, in single precision: for the few candidates whose sums are
+/// nearly equal, which its rounding decides, and for the last alignment.
 #[derive(Clone, Debug)]
 pub struct Single {
+    n: usize,
+    /// The places in the atlas's voxels, the classes' means and variances (padded to whole lanes).
     at: [Vec<f32>; 3],
     mean: Vec<f32>,
     variance: Vec<f32>,
     /// `log prior - log(sqrt(variance))`.
     peak: Vec<f64>,
+    /// 1 for a sample, 0 for padding.
+    real: Vec<f64>,
     least: f64,
 }
 
+/// The samples of one piece of a sum.
+const PIECE: usize = 256 * LANES;
+
 impl Single {
+    /// `samples` of an atlas with a prior point every `spacing` voxels, clamped at `-clamp`.
     pub fn new(samples: &Samples, spacing: f64, clamp: f64) -> Single {
         let n = samples.len();
+        let padded = n.next_multiple_of(LANES);
+        let fill = |v: &[f32], with: f32| {
+            let mut v = v.to_vec();
+            v.resize(padded, with);
+            v
+        };
+        let mut peak: Vec<f64> = (0..n)
+            .into_par_iter()
+            .with_min_len(PIECE)
+            .map(|i| {
+                let v = f64::from(samples.variance[i]);
+                larmorx_core::math::log(f64::from(samples.prior[i]))
+                    - larmorx_core::math::log(v.sqrt())
+            })
+            .collect();
+        peak.resize(padded, 0.0);
         Single {
+            n,
             at: [0, 1, 2].map(|a| {
-                samples.point[a]
+                let v: Vec<f32> = samples.point[a]
                     .iter()
                     .map(|&p| (f64::from(p) * spacing) as f32)
-                    .collect()
+                    .collect();
+                fill(&v, 0.0)
             }),
-            mean: samples.mean.clone(),
-            variance: samples.variance.clone(),
-            peak: (0..n)
-                .map(|i| {
-                    let v = f64::from(samples.variance[i]);
-                    larmorx_core::math::log(f64::from(samples.prior[i]))
-                        - larmorx_core::math::log(v.sqrt())
-                })
-                .collect(),
+            mean: fill(&samples.mean, 0.0),
+            variance: fill(&samples.variance, 1.0),
+            peak,
+            real: (0..padded).map(|i| f64::from(u8::from(i < n))).collect(),
             least: -clamp,
         }
     }
 
-    /// The criterion under the inverse transform `m`, in single precision where FreeSurfer has it: the
-    /// places, a sample's squared distance and the mean.
-    pub fn value<V: Copy + Into<f32> + Sync>(&self, grid: Grid<'_, V>, m: &Rows) -> f32 {
-        const PIECE: usize = 4096;
-        let n = self.mean.len();
+    /// The criterion under the inverse transform `m`: the places, a sample's squared distance over
+    /// its variance and the mean in single precision, the sum in double.
+    pub fn value<V: Voxel>(&self, grid: Grid<'_, V>, m: &Rows) -> f32 {
+        let padded = self.mean.len();
         // (a sum a piece, added in their order, whatever the threads)
-        let pieces: Vec<f64> = (0..n.div_ceil(PIECE))
-            .into_par_iter()
-            .map(|k| self.sum(grid, m, k * PIECE..((k + 1) * PIECE).min(n)))
-            .collect();
-        let sum: f64 = pieces.iter().sum();
+        let piece = |k: usize| {
+            wide::run(Exact {
+                single: self,
+                grid,
+                m,
+                rows: k * PIECE..((k + 1) * PIECE).min(padded),
+            })
+        };
+        let pieces = padded.div_ceil(PIECE);
+        let sum: f64 = if pieces < 4 {
+            (0..pieces).map(piece).sum()
+        } else {
+            let all: Vec<f64> = (0..pieces).into_par_iter().map(piece).collect();
+            all.iter().sum()
+        };
         // (the sum and the count each in single precision: observed in the last printed digit)
-        sum as f32 / n.max(1) as f32
+        sum as f32 / self.n.max(1) as f32
     }
+}
 
-    fn sum<V: Copy + Into<f32>>(
-        &self,
-        grid: Grid<'_, V>,
-        m: &Rows,
-        rows: std::ops::Range<usize>,
-    ) -> f64 {
-        let [w, h, _] = grid.extent;
-        let mut sum = 0.0f64;
-        for i in rows {
-            let mut at = [0i64; 3];
-            for (a, r) in m.iter().take(3).enumerate() {
-                let mut v = 0f32;
-                v += r[0] * self.at[0][i];
-                v += r[1] * self.at[1][i];
-                v += r[2] * self.at[2][i];
-                v += r[3];
-                at[a] = f64::from(v).round() as i64;
+/// The voxel nearest to `v` (halves away from 0) and whether it is one of `extent`'s.
+#[inline(always)]
+pub fn nearest(v: f32, extent: i32) -> (i32, bool) {
+    // (a place far outside stays outside, and the difference below is exact)
+    let v = if v > -2.0 { v } else { -2.0 };
+    let v = if v < 1e6 { v } else { 1e6 };
+    let whole = v as i32;
+    let part = v - whole as f32;
+    let at = whole + i32::from(part >= 0.5) - i32::from(part <= -0.5);
+    (at, (at >= 0) & (at < extent))
+}
+
+/// The sum of one piece's scores.
+struct Exact<'a, 'g, V> {
+    single: &'a Single,
+    grid: Grid<'g, V>,
+    m: &'a Rows,
+    rows: std::ops::Range<usize>,
+}
+
+impl<V: Voxel> Kernel for Exact<'_, '_, V> {
+    type Out = f64;
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> f64 {
+        let s = self.single;
+        let r = self.rows;
+        let [w, h, d] = self.grid.extent.map(|v| v as i32);
+        let [sx, sy, sz] = self.grid.stride.map(|v| v as i32);
+        let [mx, my, mz, _] = *self.m;
+        let lanes = |v: &'_ [f32], q: usize| -> [f32; LANES] { v.as_chunks::<LANES>().0[q] };
+        let wide = |v: &'_ [f64], q: usize| -> [f64; LANES] { v.as_chunks::<LANES>().0[q] };
+        let mut sum = [0f64; LANES];
+        for q in r.start / LANES..r.end / LANES {
+            let (x, y, z) = (lanes(&s.at[0], q), lanes(&s.at[1], q), lanes(&s.at[2], q));
+            let (mut at, mut inside) = ([0i32; LANES], [0i32; LANES]);
+            for k in 0..LANES {
+                let place = |m: [f32; 4]| m[0] * x[k] + m[1] * y[k] + m[2] * z[k] + m[3];
+                let (a, i) = nearest(place(mx), w);
+                let (b, j) = nearest(place(my), h);
+                let (c, l) = nearest(place(mz), d);
+                inside[k] = i32::from(i & j & l);
+                at[k] = (a * sx + b * sy + c * sz) * inside[k];
             }
-            let inside = (0..3).all(|a| at[a] >= 0 && at[a] < grid.extent[a] as i64);
-            sum += if inside {
-                let v: f32 =
-                    grid.data[(at[2] as usize * h + at[1] as usize) * w + at[0] as usize].into();
-                let d = v - self.mean[i];
-                let var = self.variance[i];
-                let k =
-                    crate::diag::text("LARMORX_EMREG_V").map_or(0u32, |v| v.parse().unwrap_or(0));
-                let dist = match k & 3 {
-                    0 => d * d / var,
-                    1 => d * d * (1.0 / var),
-                    2 => d * (d * (1.0 / var)),
-                    _ => d * (d / var),
-                };
-                let half = if k & 4 != 0 {
-                    f64::from(0.5 * dist)
-                } else {
-                    0.5 * f64::from(dist)
-                };
-                let peak = self.peak[i];
-                let e = if k & 8 != 0 {
-                    f64::from(peak as f32) - half
-                } else {
-                    peak - half
-                };
-                let e = if k & 16 != 0 { f64::from(e as f32) } else { e };
-                if e > self.least { e } else { self.least }
-            } else {
-                OUTSIDE as f64
-            };
+            let mut v = [0f32; LANES];
+            for k in 0..LANES {
+                v[k] = self.grid.data[at[k] as usize].into();
+            }
+            let (mean, variance) = (lanes(&s.mean, q), lanes(&s.variance, q));
+            let mut far = [0f32; LANES];
+            for k in 0..LANES {
+                let d = v[k] - mean[k];
+                far[k] = d * d / variance[k];
+            }
+            let (peak, real) = (wide(&s.peak, q), wide(&s.real, q));
+            for k in 0..LANES {
+                let e = peak[k] - 0.5 * f64::from(far[k]);
+                let e = if e > s.least { e } else { s.least };
+                let e = if inside[k] != 0 { e } else { OUTSIDE as f64 };
+                sum[k] += e * real[k];
+            }
         }
-        sum
+        sum.iter().sum()
     }
 }
 
@@ -315,7 +409,7 @@ impl Columns {
 
     /// The samples in the order of what they lose against their peaks, on average over the
     /// transforms `probes` (input voxels to where the inverse puts a sample), the largest loss first.
-    pub fn sorted<V: Copy + Into<f32>>(&self, grid: Grid<'_, V>, probes: &[Mat]) -> Columns {
+    pub fn sorted<V: Voxel>(&self, grid: Grid<'_, V>, probes: &[Mat]) -> Columns {
         let mut lost = vec![0i64; self.row.len()];
         for m in probes {
             for (i, l) in lost.iter_mut().enumerate() {
@@ -345,7 +439,7 @@ impl Columns {
     }
 
     /// The value at row `i`'s voxel under the inverse transform `m`; none outside.
-    fn voxel<V: Copy + Into<f32>>(&self, grid: Grid<'_, V>, m: &Mat, i: usize) -> Option<f32> {
+    fn voxel<V: Voxel>(&self, grid: Grid<'_, V>, m: &Mat, i: usize) -> Option<f32> {
         let mut at = [0usize; 3];
         for (a, r) in m.iter().take(3).enumerate() {
             let v = r[0] * self.at[0][i] + r[1] * self.at[1][i] + r[2] * self.at[2][i] + r[3];
@@ -356,12 +450,11 @@ impl Columns {
             }
             at[a] = (v / ONE) as usize;
         }
-        let [w, h, _] = grid.extent;
-        Some(grid.data[(at[2] * h + at[1]) * w + at[0]].into())
+        Some(grid.data[grid.at(at[0], at[1], at[2])].into())
     }
 
     /// The sum over the samples under the inverse transform `m`, those outside the volume counted.
-    pub fn sum<V: Copy + Into<f32>>(&self, grid: Grid<'_, V>, m: &Mat) -> i64 {
+    pub fn sum<V: Voxel>(&self, grid: Grid<'_, V>, m: &Mat) -> i64 {
         let outside = OUTSIDE << self.shift.max(0);
         (0..self.row.len())
             .filter(|&i| self.row[i] != u32::MAX)
@@ -373,7 +466,7 @@ impl Columns {
     }
 
     /// [`Columns::sum`] on threads: whole numbers, so the same for any count of them.
-    pub fn sum_threaded<V: Copy + Into<f32> + Sync>(&self, grid: Grid<'_, V>, m: &Mat) -> i64 {
+    pub fn sum_threaded<V: Voxel>(&self, grid: Grid<'_, V>, m: &Mat) -> i64 {
         let outside = OUTSIDE << self.shift.max(0);
         (0..self.n)
             .into_par_iter()
@@ -401,7 +494,7 @@ impl Columns {
     /// Adds to `found` those of `m` moved by each of `shifts` whose sums reach the best sum so far
     /// (`best`, which they raise) less `margin`.
     #[allow(clippy::too_many_arguments)]
-    pub fn scan<V: Copy + Into<f32>>(
+    pub fn scan<V: Voxel>(
         &self,
         (grid, bricks): (Grid<'_, V>, &Bricks<V>),
         m: &Mat,
@@ -517,7 +610,7 @@ struct Scores<'a, V> {
     margin: i64,
 }
 
-impl<V: Copy + Into<f32>> Kernel for Scores<'_, V> {
+impl<V: Voxel> Kernel for Scores<'_, V> {
     type Out = ();
 
     #[inline(always)]
@@ -538,7 +631,6 @@ impl<V: Copy + Into<f32>> Kernel for Scores<'_, V> {
             );
             let (mean, peak, fall) = (reals(&c.mean, b), reals(&c.peak, b), reals(&c.fall, b));
             let rest = c.rest[b + 1];
-            COUNT[b.min(31)].fetch_add(alive as u64, Ordering::Relaxed);
             let best = self.best.load(Ordering::Relaxed) - self.margin;
             let mut kept = 0;
             for j in 0..alive {
@@ -547,8 +639,8 @@ impl<V: Copy + Into<f32>> Kernel for Scores<'_, V> {
                 let mut at = [0i32; BLOCK];
                 for k in 0..BLOCK {
                     let (x, y, z) = (x[k] + dx, y[k] + dy, z[k] + dz);
-                    let brick = (x >> (PLACE + 2))
-                        + w * ((y >> (PLACE + 2)) + h * (z >> (PLACE + 2)));
+                    let brick =
+                        (x >> (PLACE + 2)) + w * ((y >> (PLACE + 2)) + h * (z >> (PLACE + 2)));
                     at[k] = (brick << 6)
                         | (x >> PLACE & 3)
                         | (y >> (PLACE - 2) & 12)

@@ -6,13 +6,14 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
+use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
 use larmorx_fs_core::{Process, Stop};
 
 use super::affine::single;
 use super::cli::{Rows, f};
-use super::criterion::{Grid, Single};
+use super::criterion::{Grid, LANES, Single, Voxel, nearest};
 use super::samples::Samples;
 use crate::gca::Atlas;
 
@@ -21,20 +22,70 @@ const ROUNDS: i32 = 6;
 /// The samples of one piece of work; their sums are added in this order for any thread count.
 const PIECE: usize = 4096;
 
+/// The samples worth a copy of the volume in their order.
+const MANY: usize = 50_000;
+
 /// What an alignment works on.
-pub struct Problem<'a, V> {
+pub struct Alignment<'a> {
     pub atlas: &'a Atlas,
     pub samples: &'a Samples,
     /// The samples' scores with the alignment's clamp.
     pub exact: &'a Single,
-    pub grid: Grid<'a, V>,
     /// The input's voxel sizes and its value outside.
     pub sizes: [f32; 3],
     pub outside: f32,
     pub tolerance: f64,
     /// `-dt`, which scales the gradient.
     pub dt: f64,
-    pub rigid: bool,
+    pub classes: &'a Classes,
+}
+
+/// What the gradient needs of the atlas at each step: the nodes, and each sample's class at its
+/// own node, where nearly every sample falls again.
+pub struct Classes {
+    /// The node of each prior point on each axis ([`Atlas::node_of_prior`]).
+    nodes: [Vec<usize>; 3],
+    /// Each sample's own node (`u32::MAX`: its class is another node's).
+    own: Vec<u32>,
+    /// Its class's inverse variance (0 where it has none).
+    inverse: Vec<f32>,
+}
+
+/// A variance's inverse, 0 when it has none.
+fn inverse(variance: f32) -> f32 {
+    let v = (1.0 / f64::from(variance)) as f32;
+    if variance != 0.0 && v.is_finite() {
+        v
+    } else {
+        0.0
+    }
+}
+
+impl Classes {
+    pub fn new(atlas: &Atlas, samples: &Samples) -> Classes {
+        let nodes = [0, 1, 2].map(|a| {
+            (0..atlas.prior_dims[a])
+                .map(|p| atlas.node_of_prior(p, a))
+                .collect::<Vec<_>>()
+        });
+        let own = (0..samples.len())
+            .into_par_iter()
+            .with_min_len(PIECE)
+            .map(|i| {
+                let at = [0, 1, 2].map(|a| nodes[a][usize::from(samples.point[a][i])]);
+                let n = atlas.node_index(at[0], at[1], at[2]);
+                match atlas.class_of(n, samples.label[i]) {
+                    Some(_) => n as u32,
+                    None => u32::MAX,
+                }
+            })
+            .collect();
+        Classes {
+            nodes,
+            own,
+            inverse: samples.variance.iter().map(|&v| inverse(v)).collect(),
+        }
+    }
 }
 
 /// What an alignment leaves: the transform, the last value (minus the criterion) and the lines of
@@ -92,6 +143,100 @@ fn step_lines(step: i32, value: f32, at: &[f32]) -> Vec<u8> {
     .into_bytes()
 }
 
+/// One piece's terms of the gradient.
+#[derive(Default)]
+struct Terms {
+    /// The nine numbers of [`LANES`] samples at a time.
+    terms: Vec<[[f32; LANES]; 9]>,
+    /// The sum of the inverse variances.
+    det: f64,
+}
+
+/// Where the inverse transform puts some samples: the voxel nearest to each, whether the volume has
+/// it, and the prior point nearest to where the transform puts that voxel.
+struct Place {
+    voxel: [[i32; LANES]; 3],
+    inside: [i32; LANES],
+    point: [[i32; LANES]; 3],
+}
+
+struct There<'a> {
+    at: [[f32; LANES]; 3],
+    extent: [i32; 3],
+    spacing: f32,
+    l: &'a Rows,
+    m: &'a Rows,
+}
+
+impl Kernel for There<'_> {
+    type Out = Place;
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> Place {
+        let mut out = Place {
+            voxel: [[0; LANES]; 3],
+            inside: [1; LANES],
+            point: [[0; LANES]; 3],
+        };
+        let [x, y, z] = self.at;
+        for a in 0..3 {
+            let (r, n) = (self.m[a], self.extent[a]);
+            for k in 0..LANES {
+                let v = r[0] * x[k] + r[1] * y[k] + r[2] * z[k] + r[3];
+                let (at, inside) = nearest(v, n);
+                out.voxel[a][k] = at;
+                out.inside[k] &= i32::from(inside);
+            }
+        }
+        let [x, y, z] = out.voxel;
+        for a in 0..3 {
+            let r = self.l[a];
+            for k in 0..LANES {
+                let v = r[0] * x[k] as f32 + r[1] * y[k] as f32 + r[2] * z[k] as f32 + r[3];
+                out.point[a][k] = nearest(v / self.spacing, i32::MAX).0;
+            }
+        }
+        out
+    }
+}
+
+/// What the memory holds for some samples: the image one voxel after and before on each axis, the
+/// class's mean less the voxel, and the class's inverse variance.
+#[derive(Default)]
+struct Fetched {
+    after: [[f32; LANES]; 3],
+    before: [[f32; LANES]; 3],
+    off: [f32; LANES],
+    weight: [f32; LANES],
+}
+
+/// The gradient's nine terms: the image's slope on one axis times the weighted difference times the
+/// voxel's place on another.
+struct Products<'a> {
+    fetched: &'a Fetched,
+    at: &'a [[i32; LANES]; 3],
+    sizes: [f32; 3],
+}
+
+impl Kernel for Products<'_> {
+    type Out = [[f32; LANES]; 9];
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> [[f32; LANES]; 9] {
+        let f = self.fetched;
+        let mut out = [[0f32; LANES]; 9];
+        for r in 0..3 {
+            for c in 0..3 {
+                for k in 0..LANES {
+                    let g = (f.after[r][k] - f.before[r][k]) / self.sizes[r];
+                    out[3 * r + c][k] = g * (f.weight[k] * (f.off[k] * self.at[c][k] as f32));
+                }
+            }
+        }
+        out
+    }
+}
+
 /// The parameters (from 1) of a transform's first three rows, and back.
 fn parameters(l: &Rows) -> Vec<f32> {
     let mut p = vec![0.0];
@@ -109,88 +254,44 @@ fn transform(p: &[f32]) -> Rows {
     l
 }
 
-impl<V: Copy + Into<f32> + Sync> Problem<'_, V> {
+impl Alignment<'_> {
     /// Minus the criterion of the parameters.
-    fn cost(&self, p: &[f32]) -> f32 {
-        single::inverse(&transform(p)).map_or(f32::INFINITY, |m| -self.exact.value(self.grid, &m))
+    fn cost<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32]) -> f32 {
+        single::inverse(&transform(p)).map_or(f32::INFINITY, |m| -self.exact.value(grid, &m))
     }
 
-    /// FreeSurfer's gradient at the parameters.
-    fn gradient(&self, p: &[f32], out: &mut [f32]) {
+    /// FreeSurfer's gradient at the parameters: a sum over the samples in their order, in single
+    /// precision.
+    fn gradient<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32], out: &mut [f32]) {
         let l = transform(p);
         let Some(m) = single::inverse(&l) else {
             return;
         };
-        let s = self.samples;
-        let spacing = self.atlas.prior_spacing;
-        let [w, h, d] = self.grid.extent;
-        let [sx, sy, sz] = self.sizes.map(|v| 2.0 * v);
-        let value = |x: i64, y: i64, z: i64| -> f32 {
-            let inside = |v: i64, n: usize| v >= 0 && v < n as i64;
-            if inside(x, w) && inside(y, h) && inside(z, d) {
-                self.grid.data[(z as usize * h + y as usize) * w + x as usize].into()
-            } else {
-                self.outside
-            }
-        };
-        let pieces: Vec<(Vec<[f32; 9]>, f64)> = (0..s.len().div_ceil(PIECE))
-            .into_par_iter()
-            .map(|k| {
-                let (mut terms, mut det) = (Vec::with_capacity(PIECE), 0.0f64);
-                for i in k * PIECE..((k + 1) * PIECE).min(s.len()) {
-                    let at = [0, 1, 2].map(|a| f32::from(s.point[a][i]) * spacing);
-                    let q = single::place(&m, at).map(f32::round);
-                    let ok = (0..3).all(|a| q[a] >= 0.0 && q[a] < self.grid.extent[a] as f32);
-                    if !ok {
-                        continue;
-                    }
-                    let [x, y, z] = q.map(|v| v as i64);
-                    // the class of the sample's label at the node of the prior point nearest to
-                    // where the transform puts the voxel (observed)
-                    let v = single::place(&l, q);
-                    let node = [0, 1, 2].map(|a| {
-                        let last = self.atlas.prior_dims[a] - 1;
-                        let p = (v[a] / spacing).round().max(0.0) as usize;
-                        self.atlas.node_of_prior(p.min(last), a)
-                    });
-                    let n = self.atlas.node_index(node[0], node[1], node[2]);
-                    let (mean, weight) = match self.atlas.class_of(n, s.label[i]) {
-                        Some(c) => {
-                            let v = self.atlas.class_cov[c * self.atlas.ncov()];
-                            let inverse = (1.0 / f64::from(v)) as f32;
-                            if v == 0.0 || !inverse.is_finite() {
-                                continue;
-                            }
-                            det += f64::from(inverse);
-                            (self.atlas.class_mean[c * self.atlas.ninputs], inverse)
-                        }
-                        None => (0.0, 1.0),
-                    };
-                    let slope = [
-                        (value(x + 1, y, z) - value(x - 1, y, z)) / sx,
-                        (value(x, y + 1, z) - value(x, y - 1, z)) / sy,
-                        (value(x, y, z + 1) - value(x, y, z - 1)) / sz,
-                    ];
-                    let off = mean - value(x, y, z);
-                    let mut t = [0f32; 9];
-                    for (r, g) in slope.into_iter().enumerate() {
-                        for (c, v) in q.into_iter().enumerate() {
-                            t[3 * r + c] = g * (weight * (off * v));
-                        }
-                    }
-                    terms.push(t);
-                }
-                (terms, det)
-            })
-            .collect();
+        let n = self.samples.len();
+        let pieces = n.div_ceil(PIECE);
+        // as many pieces at a time as there are threads, their terms added in the samples' order
+        let batch = rayon::current_num_threads().max(1);
+        let mut rooms: Vec<Terms> = (0..batch.min(pieces)).map(|_| Terms::default()).collect();
         let (mut sum, mut det) = ([0f32; 9], 0.0f64);
-        for (terms, d) in &pieces {
-            for t in terms {
-                sum.iter_mut().zip(t).for_each(|(a, b)| *a += b);
+        for first in (0..pieces).step_by(batch) {
+            let count = batch.min(pieces - first);
+            rooms[..count]
+                .par_iter_mut()
+                .enumerate()
+                .for_each(|(k, room)| {
+                    let k = first + k;
+                    self.terms(grid, (&l, &m), k * PIECE..((k + 1) * PIECE).min(n), room);
+                });
+            for room in &rooms[..count] {
+                for t in &room.terms {
+                    for (s, t) in sum.iter_mut().zip(t) {
+                        *s = t.iter().fold(*s, |a, v| a + v);
+                    }
+                }
+                det += room.det;
             }
-            det += d;
         }
-        let n = s.len().max(1) as f64;
+        let n = n.max(1) as f64;
         let scale = (self.dt / (det / n * n)) as f32;
         for r in 0..3 {
             for c in 0..3 {
@@ -199,20 +300,134 @@ impl<V: Copy + Into<f32> + Sync> Problem<'_, V> {
         }
     }
 
+    /// The gradient's terms of the samples `rows`, 0 for those outside the volume.
+    fn terms<V: Voxel>(
+        &self,
+        grid: Grid<'_, V>,
+        (l, m): (&Rows, &Rows),
+        rows: std::ops::Range<usize>,
+        room: &mut Terms,
+    ) {
+        room.terms.clear();
+        room.det = 0.0;
+        for first in rows.clone().step_by(LANES) {
+            let count = LANES.min(rows.end - first);
+            // where the inverse puts each sample, and the prior point nearest to where the transform
+            // puts that voxel back
+            let place = wide::run(There {
+                at: [0, 1, 2].map(|a| {
+                    let mut v = [0f32; LANES];
+                    for (v, &p) in v
+                        .iter_mut()
+                        .zip(&self.samples.point[a][first..first + count])
+                    {
+                        *v = f32::from(p) * self.atlas.prior_spacing;
+                    }
+                    v
+                }),
+                extent: grid.extent.map(|v| v as i32),
+                spacing: self.atlas.prior_spacing,
+                l,
+                m,
+            });
+            let mut fetched = Fetched::default();
+            for k in 0..count {
+                if place.inside[k] != 0 {
+                    self.fetch(grid, first + k, k, &place, &mut fetched, &mut room.det);
+                }
+            }
+            let sizes = self.sizes.map(|v| 2.0 * v);
+            room.terms.push(wide::run(Products {
+                fetched: &fetched,
+                at: &place.voxel,
+                sizes,
+            }));
+        }
+    }
+
+    /// One sample's class and the image around its voxel.
+    #[inline]
+    fn fetch<V: Voxel>(
+        &self,
+        grid: Grid<'_, V>,
+        i: usize,
+        k: usize,
+        place: &Place,
+        out: &mut Fetched,
+        det: &mut f64,
+    ) {
+        let (atlas, c) = (self.atlas, self.classes);
+        let node = [0, 1, 2].map(|a| {
+            let p = place.point[a][k].max(0) as usize;
+            c.nodes[a][p.min(c.nodes[a].len() - 1)]
+        });
+        let n = atlas.node_index(node[0], node[1], node[2]);
+        let (mean, weight) = if c.own[i] == n as u32 {
+            *det += f64::from(c.inverse[i]);
+            (self.samples.mean[i], c.inverse[i])
+        } else {
+            match atlas.class_of(n, self.samples.label[i]) {
+                Some(c) => {
+                    let v = inverse(atlas.class_cov[c * atlas.ncov()]);
+                    *det += f64::from(v);
+                    (atlas.class_mean[c * atlas.ninputs], v)
+                }
+                None => (0.0, 1.0),
+            }
+        };
+        let [x, y, z] = [0, 1, 2].map(|a| place.voxel[a][k] as usize);
+        let here = grid.at(x, y, z);
+        let around = |inside: bool, at: usize| -> f32 {
+            if inside {
+                grid.data[at].into()
+            } else {
+                self.outside
+            }
+        };
+        for (a, v) in [x, y, z].into_iter().enumerate() {
+            let s = grid.stride[a];
+            out.after[a][k] = around(v + 1 < grid.extent[a], here + s);
+            out.before[a][k] = around(v > 0, here.wrapping_sub(s));
+        }
+        let here: f32 = grid.data[here].into();
+        out.off[k] = mean - here;
+        out.weight[k] = weight;
+    }
+
     /// The alignment of `l`; its steps are numbered from `first`.
-    pub fn run(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Aligned, Stop> {
+    pub fn run<V: Voxel>(
+        &self,
+        p: &mut Process,
+        grid: Grid<'_, V>,
+        l: &Rows,
+        first: i32,
+    ) -> Result<Aligned, Stop> {
+        // every sample again and again: the volume in the order they stand in
+        let mut room = Vec::new();
+        let grid = if self.samples.len() > MANY {
+            grid.turned(&mut room)
+        } else {
+            grid
+        };
         let mut at = parameters(l);
-        let mut value = self.cost(&at);
+        let mut value = self.cost(grid, &at);
         let mut log = Vec::new();
         let mut steps = 0;
         if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
             let mut g = vec![0f32; 13];
-            self.gradient(&at, &mut g);
+            self.gradient(grid, &at, &mut g);
             eprintln!(
                 "start {:?} value {value:?} gradient {:?}",
                 &at[1..],
                 &g[1..]
             );
+            for _ in 0..3 {
+                let a = std::time::Instant::now();
+                self.cost(grid, &at);
+                let b = std::time::Instant::now();
+                self.gradient(grid, &at, &mut g);
+                eprintln!("cost {:?} gradient {:?}", b - a, b.elapsed());
+            }
         }
         for round in 1..=ROUNDS {
             if round > 1 {
@@ -248,8 +463,13 @@ impl<V: Copy + Into<f32> + Sync> Problem<'_, V> {
                     self.tolerance as f32,
                     &mut iterations,
                     &mut value,
-                    &mut |x: &[f32]| self.cost(x),
-                    &mut |x: &[f32], g: &mut [f32]| self.gradient(x, g),
+                    &mut |x: &[f32]| {
+                        if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
+                            eprintln!("evaluated");
+                        }
+                        self.cost(grid, x)
+                    },
+                    &mut |x: &[f32], g: &mut [f32]| self.gradient(grid, x, g),
                     Some(&mut step),
                     None,
                 )?;

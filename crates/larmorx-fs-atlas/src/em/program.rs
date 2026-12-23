@@ -14,9 +14,9 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process, Stop};
 
 use super::affine;
-use super::align::{Aligned, Problem};
+use super::align::{Aligned, Alignment, Classes};
 use super::cli::{self, Parsed, Rows, Settings, f};
-use super::criterion::{Grid, Single};
+use super::criterion::{Grid, Single, Voxel};
 use super::help::HELP;
 use super::samples::{self, Samples, Thinning};
 use super::search::{Ranges, Search, halved};
@@ -375,7 +375,7 @@ fn register(
                 &thinned,
                 (spacing, pass),
                 origin,
-                Grid { data, extent },
+                Grid::new(data, extent),
                 &mut l,
                 &mut step,
             ),
@@ -386,7 +386,7 @@ fn register(
                 &thinned,
                 (spacing, pass),
                 origin,
-                Grid { data, extent },
+                Grid::new(data, extent),
                 &mut l,
                 &mut step,
             ),
@@ -580,14 +580,14 @@ fn value(
         return f64::NEG_INFINITY;
     };
     f64::from(with_voxels(input, |v| match v {
-        Voxels::Bytes(data) => exact.value(Grid { data, extent }, &m),
-        Voxels::Values(data) => exact.value(Grid { data, extent }, &m),
+        Voxels::Bytes(data) => exact.value(Grid::new(data, extent), &m),
+        Voxels::Values(data) => exact.value(Grid::new(data, extent), &m),
     }))
 }
 
 /// One pass's search (§4.6), its lines printed; `l` becomes the best transform.
 #[allow(clippy::too_many_arguments)]
-fn search<V: Copy + Into<f32> + Send + Sync>(
+fn search<V: Voxel>(
     p: &mut Process,
     s: &Settings,
     atlas: &Atlas,
@@ -636,7 +636,8 @@ fn search<V: Copy + Into<f32> + Send + Sync>(
         );
         *step += 1;
     }
-    if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse::<usize>().ok()) {
+    if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse::<usize>().ok())
+    {
         // scans of three sizes around the transform a file holds (12 numbers), the least time of n
         let at: Vec<f32> = std::env::var("LARMORX_EMREG_AT")
             .unwrap_or_default()
@@ -649,7 +650,11 @@ fn search<V: Copy + Into<f32> + Send + Sync>(
         let now = search.value(l);
         let mut k = 1.0;
         for _ in 0..3 {
-            let (a, t, e) = (s.max_angle * k, 15.0 * k, 0.15 * k * if k < 0.1 { 0.25 } else { 1.0 });
+            let (a, t, e) = (
+                s.max_angle * k,
+                15.0 * k,
+                0.15 * k * if k < 0.1 { 0.25 } else { 1.0 },
+            );
             let r = Ranges {
                 scale: (1.0 - e, 1.0 + e),
                 angle: (-a, a),
@@ -664,7 +669,11 @@ fn search<V: Copy + Into<f32> + Send + Sync>(
                 found = search.scan(l, &r, now);
                 least = least.min(since.elapsed().as_secs_f64());
             }
-            eprintln!("BENCH k {k} least {:.1} ms best {:?} from {now}", least * 1e3, found.map(|f| f.1));
+            eprintln!(
+                "BENCH k {k} least {:.1} ms best {:?} from {now}",
+                least * 1e3,
+                found.map(|f| f.1)
+            );
             k *= 0.25;
         }
         std::process::exit(0);
@@ -800,33 +809,20 @@ fn align(
     let extent = [g.width, g.height, g.depth].map(|v| v as usize);
     let sizes = [g.xsize, g.ysize, g.zsize];
     let outside = input.outside_val as f32;
-    let (dt, rigid) = (s.dt, s.rigid);
-    let samples = set;
+    let classes = &Classes::new(atlas, set);
+    let run = Alignment {
+        atlas,
+        samples: set,
+        exact,
+        sizes,
+        outside,
+        tolerance,
+        dt: s.dt,
+        classes,
+    };
     let done = with_voxels(input, |v| match v {
-        Voxels::Bytes(data) => Problem {
-            atlas,
-            samples,
-            exact,
-            grid: Grid { data, extent },
-            sizes,
-            outside,
-            tolerance,
-            dt,
-            rigid,
-        }
-        .run(p, l, step),
-        Voxels::Values(data) => Problem {
-            atlas,
-            samples,
-            exact,
-            grid: Grid { data, extent },
-            sizes,
-            outside,
-            tolerance,
-            dt,
-            rigid,
-        }
-        .run(p, l, step),
+        Voxels::Bytes(data) => run.run(p, Grid::new(data, extent), l, step),
+        Voxels::Values(data) => run.run(p, Grid::new(data, extent), l, step),
     })?;
     line(
         p,

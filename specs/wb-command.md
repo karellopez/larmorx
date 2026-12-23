@@ -393,7 +393,7 @@ What cannot be made: `failed to open file '<name>', unable to create file` (`com
 ## 10. Validation
 
 The suites `workbench-*` (`larmorx_validation.parity.workbench*`, open to the implementer) run about
-3,400 chosen lines, lines drawn with files made for them, and recorded heads, and compare exit
+3,900 chosen lines, lines drawn with files made for them, and recorded heads, and compare exit
 status, both streams and every file (a volume decompressed, without its date). They judge the replica
 byte for byte (the default of a command that uses `exp` or `pow` may differ from Workbench in their last
 bit, GLIBC-07). A clean room is judged on: the exit status; the first line of an error, but for the XML

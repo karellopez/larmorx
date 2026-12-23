@@ -27,12 +27,37 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 
 
+def registrations(heads: list[dict]) -> list[str]:
+    """How far fMRIPrep's registrations are from FreeSurfer's (``validation/probes/fs-segreg/heads.py``)."""
+    mm = lambda c: "the same" if c["same"] else f"{c['mean_mm']:.4f} / {c['max_mm']:.4f}"  # noqa: E731
+    rows = []
+    for h in heads:
+        spread = [
+            max((h[k] for k in h if k.startswith(kind)), key=lambda c: c["mean_mm"]) for kind in ("voxels", "start")
+        ]  # fmt: skip
+        rows.append(f"| {h['run']} | {h['cost']:.4f} | {mm(h['reproduce'])} | {mm(h['fix'])} | {mm(spread[0])} | {mm(spread[1])} |")  # fmt: skip
+    return [
+        "## The registrations of real heads",
+        "",
+        "fMRIPrep's call of `bbregister` (from `mri_coreg`'s LTA, 6 parameters) on a BOLD reference of each head: how far apart two "
+        "registrations put the vertices of the white surfaces, mean / largest, in mm (`validation/probes/fs-segreg/heads.py`). The last two "
+        "columns are FreeSurfer against itself, the farthest of three draws: one voxel in a thousand moved by a thousandth of the "
+        "volume's mean; the first registration moved by 0.01 mm and 0.01 degrees.",
+        "",
+        "| head | FreeSurfer's cost | `reproduce` | the default | FreeSurfer, voxels moved | FreeSurfer, start moved |",
+        "|---|---|---|---|---|---|",
+        *rows,
+        "",
+    ]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("program")
     ap.add_argument("--log", type=Path, required=True)
     ap.add_argument("--replay", nargs="*", default=[], help="<mode>:<folder of reports>")
     ap.add_argument("--speed", type=Path)
+    ap.add_argument("--heads", type=Path, help="fs-segreg/heads.py's distances")
     ap.add_argument("--load", required=True)
     ap.add_argument("--commit", required=True)
     a = ap.parse_args()
@@ -84,6 +109,7 @@ def main() -> int:
         "open_probe": {"counts": counts, "default_notices": notices, "passed": "COMPARE-PASS" in log},
         "golden": golden,
         "memory": memory,
+        "heads": json.loads(a.heads.read_text(encoding="utf-8")) if a.heads else [],
         "speed": speed,
         "speed_load": a.load,
     }  # fmt: skip
@@ -163,6 +189,8 @@ def main() -> int:
                 x = sum(r["port_s"] for r in rows) / sum(r["official_s"] for r in rows)
                 ratios.append(f"{t} thread{'s' if t != '1' else ''} {x:.2f}")
         md += ["", f"larmorx's time as a part of FreeSurfer's, all calls together: {'; '.join(ratios)}.", ""]  # fmt: skip
+    if rec["heads"]:
+        md += registrations(rec["heads"])
     md += [
         "## Defects",
         "",

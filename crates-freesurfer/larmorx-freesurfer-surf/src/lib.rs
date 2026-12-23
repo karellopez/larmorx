@@ -135,6 +135,7 @@ pub mod mrisp_make;
 pub mod mrisurf;
 pub mod names;
 pub mod nbhd;
+pub mod nearfaces;
 pub mod overlap;
 pub mod par;
 pub mod patchread;

@@ -42,7 +42,9 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mht::{Mht, VOXEL_RES, triangle_voxels};
 use larmorx_freesurfer_surf::mris::Mris;
-use larmorx_freesurfer_surf::tritri::tri_tri_intersect;
+use larmorx_freesurfer_surf::nearfaces::{
+    Batch, FAR, Grid, Item, LANES, MAX_BOX, TAME, VoxBox, apart, box_of, dot, meet, one_side, plane, vox_box,
+};
 use larmorx_freesurfer_surf::par;
 
 use crate::layout::Layout;
@@ -57,17 +59,6 @@ const MIN_NBR_DIST: f64 = 0.01;
 const NO_TURN: u32 = u32::MAX;
 /// The bits of a vertex number in a rank.
 const VNO_BITS: u32 = 25;
-/// Coordinates beyond this (mm) take the one-by-one path (the table ends at 1,000 mm).
-const FAR: f32 = 900.0;
-/// A face's box of more voxels takes the one-by-one path.
-const MAX_BOX: i64 = 4096;
-/// The longest face box (voxels) of a surface whose faces apart need no exact test ([`meet`]).
-const TAME: i64 = 16;
-/// The gap between two boxes, in mm, past which the triangles are apart.
-const APART: f32 = 1e-3;
-/// `EPSILON` (`tritri.cpp`).
-const EPSILON: f64 = 0.000001;
-
 type P = [f32; 3];
 
 /// A surface in motion, its vertices by their places in a [`Layout`].
@@ -212,303 +203,6 @@ fn c_int(x: f32) -> i32 {
     }
 }
 
-/// A face's box in voxels (both ends inside), each end's three numbers in the lower three 16-bit
-/// fields of a word.
-#[derive(Clone, Copy, Debug, Default)]
-struct VoxBox {
-    lo: u64,
-    hi: u64,
-}
-
-/// The top bits of the three fields (a voxel number is below 2,000).
-const TOPS: u64 = 0x8000_8000_8000;
-
-/// Three numbers in one word.
-#[inline]
-fn pack(v: [i32; 3]) -> u64 {
-    (v[0] as u64 & 0xffff) | (v[1] as u64 & 0xffff) << 16 | (v[2] as u64 & 0xffff) << 32
-}
-
-/// The number in field `k`.
-#[inline]
-fn field(w: u64, k: usize) -> i32 {
-    (w >> (16 * k)) as i32 & 0xffff
-}
-
-impl VoxBox {
-    fn lo(&self) -> [i32; 3] {
-        std::array::from_fn(|k| field(self.lo, k))
-    }
-
-    fn hi(&self) -> [i32; 3] {
-        std::array::from_fn(|k| field(self.hi, k))
-    }
-
-    /// Whether the box is at most [`SMALL`] voxels long.
-    #[inline]
-    fn small(&self) -> bool {
-        let (lo, hi) = (self.lo(), self.hi());
-        (0..3).all(|k| hi[k] - lo[k] < SMALL)
-    }
-
-    /// Whether two boxes share a voxel: no field of one's start is above the other's end (each
-    /// difference keeps the top bit lent to it). The fourth fields are not looked at.
-    #[inline]
-    fn touches(&self, b: &VoxBox) -> bool {
-        const F: u64 = 0xffff_ffff_ffff;
-        ((self.hi & F | TOPS) - (b.lo & F)) & ((b.hi & F | TOPS) - (self.lo & F)) & TOPS == TOPS
-    }
-}
-
-/// The faces by place, in cells of 2 x 2 x 2 voxels: a face whose box is at most [`SMALL`] voxels
-/// long is listed once, in the cell of its box's first voxel, and looked for from as far before a
-/// box as that; the others are listed in every cell of their boxes.
-#[derive(Debug, Default)]
-struct Grid {
-    small: Lists,
-    large: Lists,
-}
-
-/// See [`Grid`].
-const SMALL: i32 = 3;
-
-/// A face's box with its number in the fourth fields.
-#[derive(Clone, Copy, Debug, Default)]
-struct Item(VoxBox);
-
-impl Item {
-    fn new(vox: VoxBox, fno: u32) -> Item {
-        let f = u64::from(fno);
-        Item(VoxBox {
-            lo: vox.lo | (f & 0xffff) << 48,
-            hi: vox.hi | (f >> 16) << 48,
-        })
-    }
-
-    #[inline]
-    fn fno(&self) -> usize {
-        (self.0.lo >> 48 | self.0.hi >> 48 << 16) as usize
-    }
-}
-
-/// Faces listed in cells, in slabs along x (one per thread).
-#[derive(Debug, Default)]
-struct Lists {
-    lo: [i32; 3],
-    dims: [i32; 3],
-    /// Each x's slab.
-    slab_of: Vec<u32>,
-    slabs: Vec<Slab>,
-}
-
-#[derive(Debug, Default)]
-struct Slab {
-    /// Its first x.
-    x0: i32,
-    off: Vec<u32>,
-    faces: Vec<Item>,
-}
-
-impl Lists {
-    /// The faces listed in the cells `place` gives for their boxes, on `threads` threads.
-    fn fill(
-        &mut self,
-        boxes: &[VoxBox],
-        place: impl Fn(&VoxBox) -> Option<VoxBox> + Sync,
-        threads: usize,
-    ) {
-        let ps = par::parts(threads, boxes.len());
-        let ends = par::run_parts(&ps, vec![(); ps.len()], |a, b, ()| {
-            let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
-            for b in boxes[a..b].iter().filter_map(&place) {
-                let (l, h) = (b.lo(), b.hi());
-                for k in 0..3 {
-                    lo[k] = lo[k].min(l[k]);
-                    hi[k] = hi[k].max(h[k]);
-                }
-            }
-            (lo, hi)
-        });
-        let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
-        for (a, b) in ends {
-            for k in 0..3 {
-                lo[k] = lo[k].min(a[k]);
-                hi[k] = hi[k].max(b[k]);
-            }
-        }
-        if lo[0] > hi[0] {
-            *self = Lists::default();
-            return;
-        }
-        self.lo = lo;
-        self.dims = std::array::from_fn(|k| hi[k] - lo[k] + 1);
-        let nx = self.dims[0] as usize;
-        // the slabs' bounds: about as many faces in each
-        let mut count = vec![0u32; nx];
-        let mut total = 0u64;
-        for b in boxes.iter().filter_map(&place) {
-            count[(field(b.lo, 0) - lo[0]) as usize] += 1;
-            total += 1;
-        }
-        let t = threads.max(1).min(nx);
-        let mut starts = vec![0usize];
-        let mut sum = 0u64;
-        for (x, &c) in count.iter().enumerate() {
-            if starts.len() < t && sum * t as u64 >= total * starts.len() as u64 && x > 0 {
-                starts.push(x);
-            }
-            sum += u64::from(c);
-        }
-        self.slab_of.clear();
-        for x in 0..nx {
-            let s = starts.partition_point(|&a| a <= x) - 1;
-            self.slab_of.push(s as u32);
-        }
-        self.slabs.resize_with(starts.len(), Slab::default);
-        let (dy, dz) = (self.dims[1] as usize, self.dims[2] as usize);
-        let ends: Vec<usize> = starts[1..].iter().copied().chain([nx]).collect();
-        let parts: Vec<(usize, usize)> = starts.iter().copied().zip(ends).collect();
-        par::run_parts(&parts, self.slabs.iter_mut().collect(), |x0, x1, s| {
-            s.x0 = x0 as i32;
-            let cells = (x1 - x0) * dy * dz;
-            s.off.clear();
-            s.off.resize(cells + 1, 0);
-            // each box's cells inside this slab
-            let each = |f: &mut dyn FnMut(usize, Item)| {
-                for (fno, &vox) in boxes.iter().enumerate() {
-                    let Some(b) = place(&vox) else { continue };
-                    let item = Item::new(vox, fno as u32);
-                    let (l, h) = (b.lo(), b.hi());
-                    for x in (l[0] - lo[0]).max(x0 as i32)..=(h[0] - lo[0]).min(x1 as i32 - 1) {
-                        for y in l[1]..=h[1] {
-                            let row = ((x - x0 as i32) as usize * dy + (y - lo[1]) as usize) * dz;
-                            for z in l[2]..=h[2] {
-                                f(row + (z - lo[2]) as usize, item);
-                            }
-                        }
-                    }
-                }
-            };
-            each(&mut |c, _| s.off[c] += 1);
-            let mut at = 0u32;
-            for o in s.off.iter_mut() {
-                let c = *o;
-                *o = at;
-                at += c;
-            }
-            s.faces.clear();
-            s.faces.resize(at as usize, Item::default());
-            let (off, faces) = (&mut s.off, &mut s.faces);
-            each(&mut |c, f| {
-                faces[off[c] as usize] = f;
-                off[c] += 1;
-            });
-            // (each cell's start is where the one before it ended)
-            for c in (1..=cells).rev() {
-                off[c] = off[c - 1];
-            }
-            off[0] = 0;
-        });
-    }
-
-    /// `f(faces)` for each run along z of the cells `lo..=hi`: the faces listed there.
-    #[inline]
-    fn runs(&self, lo: [i32; 3], hi: [i32; 3], mut f: impl FnMut(&[Item])) {
-        let clip = |k: usize| {
-            (
-                (lo[k] - self.lo[k]).max(0),
-                (hi[k] - self.lo[k]).min(self.dims[k] - 1),
-            )
-        };
-        let ((x0, x1), (y0, y1), (z0, z1)) = (clip(0), clip(1), clip(2));
-        if z0 > z1 {
-            return;
-        }
-        let (dy, dz) = (self.dims[1] as usize, self.dims[2] as usize);
-        for x in x0..=x1 {
-            let s = &self.slabs[self.slab_of[x as usize] as usize];
-            for y in y0..=y1 {
-                let row = ((x - s.x0) as usize * dy + y as usize) * dz;
-                let (a, b) = (s.off[row + z0 as usize], s.off[row + z1 as usize + 1]);
-                f(&s.faces[a as usize..b as usize]);
-            }
-        }
-    }
-}
-
-impl Grid {
-    /// The faces of the boxes listed, on `threads` threads.
-    fn fill(&mut self, boxes: &[VoxBox], threads: usize) {
-        self.small.fill(
-            boxes,
-            |b| {
-                let c = pack(b.lo().map(cell));
-                b.small().then_some(VoxBox { lo: c, hi: c })
-            },
-            threads,
-        );
-        self.large.fill(
-            boxes,
-            |b| {
-                (!b.small()).then_some(VoxBox {
-                    lo: pack(b.lo().map(cell)),
-                    hi: pack(b.hi().map(cell)),
-                })
-            },
-            threads,
-        );
-    }
-
-    /// The faces whose boxes share a voxel with `q`, once each, put in `near`.
-    #[inline]
-    fn near(&self, q: VoxBox, near: &mut Vec<Item>) {
-        near.clear();
-        let hi = q.hi().map(cell);
-        let from = q.lo().map(|l| cell(l - SMALL + 1));
-        self.small.runs(from, hi, |l| {
-            let n = near.len();
-            near.resize(n + l.len(), Item::default());
-            let mut k = n;
-            let to = &mut near[..];
-            for &g in l {
-                // (written always, kept when it is near: no branch)
-                to[k] = g;
-                k += usize::from(g.0.touches(&q));
-            }
-            near.truncate(k);
-        });
-        if self.large.dims[0] == 0 {
-            return;
-        }
-        // (a face listed in several cells is met several times)
-        let n = near.len();
-        self.large.runs(q.lo().map(cell), hi, |l| {
-            for &g in l {
-                if g.0.touches(&q) && near[n..].iter().all(|h| h.fno() != g.fno()) {
-                    near.push(g);
-                }
-            }
-        });
-    }
-}
-
-/// The cell of a voxel along an axis.
-#[inline]
-fn cell(v: i32) -> i32 {
-    v >> 1
-}
-
-/// The voxel box of a box in mm, a little widened (a point of a face computed along its edges can
-/// fall just outside its corners' box).
-#[inline]
-fn vox_box(lo: P, hi: P) -> VoxBox {
-    let v = |x: f64| (x + 1000.0) as i32;
-    VoxBox {
-        lo: pack(lo.map(|x| v(f64::from(x) - 1e-5))),
-        hi: pack(hi.map(|x| v(f64::from(x) + 1e-5))),
-    }
-}
-
 /// A face near a vertex: its corners and where they are at the vertex's turn.
 #[derive(Clone, Copy)]
 struct Near {
@@ -543,15 +237,7 @@ impl Scratch {
         Scratch {
             g,
             near: Vec::new(),
-            batch: Box::new(Batch {
-                n: 0,
-                item: [Item::default(); LANES],
-                corner: [[0; LANES]; 3],
-                p: [[0.0; LANES]; 9],
-                plane: [[0.0; LANES]; 4],
-                margin: [0.0; LANES],
-                out: [0; LANES],
-            }),
+            batch: Box::default(),
             sides: Vec::new(),
             missed: 0,
             extra: 0,
@@ -686,188 +372,6 @@ struct Ctx<'a> {
     near: f32,
     /// No face's box is longer than [`TAME`] voxels.
     tame: bool,
-}
-
-/// The box of three points.
-#[inline]
-fn box_of(p: [P; 3]) -> (P, P) {
-    let mut lo = p[0];
-    let mut hi = p[0];
-    for q in &p[1..] {
-        for k in 0..3 {
-            lo[k] = lo[k].min(q[k]);
-            hi[k] = hi[k].max(q[k]);
-        }
-    }
-    (lo, hi)
-}
-
-/// Whether two triangles' boxes are more than [`APART`] apart.
-#[inline]
-fn apart(p: [P; 3], q: [P; 3]) -> bool {
-    let ((a, b), (c, d)) = (box_of(p), box_of(q));
-    (0..3).any(|k| c[k] - b[k] > APART || a[k] - d[k] > APART)
-}
-
-#[inline]
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-/// The plane of a triangle as `tri_tri_intersect` makes it: its normal (twice its area long) and
-/// `-normal . v0`.
-#[inline]
-fn plane(v: [[f64; 3]; 3]) -> ([f64; 3], f64) {
-    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    let (e1, e2) = (sub(v[1], v[0]), sub(v[2], v[0]));
-    let n = [
-        e1[1] * e2[2] - e1[2] * e2[1],
-        e1[2] * e2[0] - e1[0] * e2[2],
-        e1[0] * e2[1] - e1[1] * e2[0],
-    ];
-    (n, -dot(n, v[0]))
-}
-
-/// `tri_tri_intersect`'s first answer: the three signed distances from a plane on one side of it.
-#[inline]
-fn one_side(d: [f64; 3]) -> bool {
-    d[0] * d[1] > 0.0 && d[0] * d[2] > 0.0 && d.iter().any(|d| d.abs() > EPSILON)
-}
-
-/// The near faces taken together.
-const LANES: usize = 64;
-
-/// Near faces in columns: what tells, for many at once, that a moved face cannot meet them.
-struct Batch {
-    n: usize,
-    item: [Item; LANES],
-    corner: [[u32; LANES]; 3],
-    /// Their corners' places less the vertex's.
-    p: [[f32; LANES]; 9],
-    /// Their planes: the normal and the distance of the vertex's place; the margin of a side.
-    plane: [[f32; LANES]; 4],
-    margin: [f32; LANES],
-    /// Not 0: the moved face in hand cannot meet it.
-    out: [u32; LANES],
-}
-
-impl Batch {
-    #[inline]
-    fn put(&mut self, g: Item, corners: [u32; 3], p: [P; 3], o: P) {
-        let i = self.n % LANES;
-        self.item[i] = g;
-        for c in 0..3 {
-            self.corner[c][i] = corners[c];
-            for k in 0..3 {
-                self.p[3 * c + k][i] = p[c][k] - o[k];
-            }
-        }
-        self.n = i + 1;
-    }
-
-    /// The faces' planes, in `float` ([`Batch::one_side_for_certain`]).
-    fn planes(&mut self, reach: f32) {
-        let p = &self.p;
-        for i in 0..self.n.min(LANES) {
-            let e = |a: usize| p[a][i] - p[a % 3][i];
-            let (a0, a1, a2) = (e(3), e(4), e(5));
-            let (b0, b1, b2) = (e(6), e(7), e(8));
-            let n0 = a1 * b2 - a2 * b1;
-            let n1 = a2 * b0 - a0 * b2;
-            let n2 = a0 * b1 - a1 * b0;
-            self.plane[0][i] = n0;
-            self.plane[1][i] = n1;
-            self.plane[2][i] = n2;
-            self.plane[3][i] = -(n0 * p[0][i] + n1 * p[1][i] + n2 * p[2][i]);
-            // (the sum of the squares is at least the largest one)
-            let e2 = (a0 * a0 + a1 * a1 + a2 * a2) + (b0 * b0 + b1 * b1 + b2 * b2);
-            self.margin[i] = 1e-5 * e2 * reach + 2e-6;
-        }
-    }
-
-    /// The faces that share a corner with the moved face `f` (other than `me`, which none has) or
-    /// no voxel.
-    #[inline]
-    fn cannot_meet(&mut self, f: &Side, me: u32) {
-        let mut other = f.corners.into_iter().filter(|&c| c != me);
-        let a = other.next().unwrap_or(u32::MAX);
-        let b = other.next().unwrap_or(u32::MAX);
-        let c = &self.corner;
-        for i in 0..self.n.min(LANES) {
-            let share = (c[0][i] == a)
-                | (c[1][i] == a)
-                | (c[2][i] == a)
-                | (c[0][i] == b)
-                | (c[1][i] == b)
-                | (c[2][i] == b);
-            self.out[i] = u32::from(share);
-        }
-        for i in 0..self.n.min(LANES) {
-            self.out[i] |= u32::from(!f.vox.touches(&self.item[i].0));
-        }
-    }
-
-    /// The faces that lie, for certain, on one side of the plane of the moved face `f`, or that
-    /// leave it on one side of theirs: `tri_tri_intersect` then answers no at its first or second
-    /// question, in `double`. In `float`, relative to a point near them all (`o`), with a margin
-    /// above the arithmetic's error: with `e` a triangle's longest side and `reach` the farthest
-    /// corner's distance, its normal is within `5e-7 e^2` and a distance from its plane within `6e-6
-    /// e^2 reach` of the exact value.
-    #[inline]
-    fn one_side_for_certain(&mut self, f: &[P; 3], o: P, reach: f32) {
-        let sub = |a: P, b: P| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        let (e1, e2) = (sub(f[1], f[0]), sub(f[2], f[0]));
-        let n = [
-            e1[1] * e2[2] - e1[2] * e2[1],
-            e1[2] * e2[0] - e1[0] * e2[2],
-            e1[0] * e2[1] - e1[1] * e2[0],
-        ];
-        let v = f.map(|p| sub(p, o));
-        let d = -(n[0] * v[0][0] + n[1] * v[0][1] + n[2] * v[0][2]);
-        let e = e1.iter().chain(&e2).fold(0f32, |m, x| m.max(x.abs()));
-        let m = 1e-5 * e * e * reach + 2e-6;
-        let c = &self.p;
-        for i in 0..self.n.min(LANES) {
-            let at = |k: usize| n[0] * c[k][i] + n[1] * c[k + 1][i] + n[2] * c[k + 2][i] + d;
-            let (a, b, c) = (at(0), at(3), at(6));
-            let above = (a > m) & (b > m) & (c > m);
-            let below = (a < -m) & (b < -m) & (c < -m);
-            self.out[i] |= u32::from(above | below);
-        }
-        let q = &self.plane;
-        for i in 0..self.n.min(LANES) {
-            let at = |v: P| q[0][i] * v[0] + q[1][i] * v[1] + q[2][i] * v[2] + q[3][i];
-            let (a, b, c, m) = (at(v[0]), at(v[1]), at(v[2]), self.margin[i]);
-            let above = (a > m) & (b > m) & (c > m);
-            let below = (a < -m) & (b < -m) & (c < -m);
-            self.out[i] |= u32::from(above | below);
-        }
-    }
-}
-
-/// `tri_tri_intersect(v, u)` where `u` is not on one side of `v`'s plane (its normal `n1`, the
-/// distances `du`). `apart`: the triangles' boxes are more than [`APART`] mm apart along an axis.
-///
-/// Two triangles apart do not meet, and the routine says so unless it takes a corner to lie in the
-/// other's plane: it compares the pieces of the line the planes share, and each piece's ends are
-/// computed on the triangle's own edges, to better than a thousandth of [`APART`] while every
-/// distance from the planes is above its `EPSILON` and the triangles are of ordinary size. So it
-/// is only asked where a distance is that small or the boxes are not apart.
-#[inline]
-fn meet(v: [[f64; 3]; 3], n1: [f64; 3], du: [f64; 3], u: [[f64; 3]; 3], apart: bool) -> bool {
-    if apart {
-        let (n2, d2) = plane(u);
-        let dv = v.map(|v| dot(n2, v) + d2);
-        if one_side(dv) {
-            return false;
-        }
-        let clear = |d: [f64; 3]| d.iter().all(|d| d.abs() > EPSILON);
-        let small = |n: [f64; 3]| n.iter().all(|n| n.abs() < 100.0);
-        if clear(du) && clear(dv) && small(n1) && small(n2) {
-            return false;
-        }
-    }
-    tri_tri_intersect(v[0], v[1], v[2], u[0], u[1], u[2]) != 0
 }
 
 impl Ctx<'_> {
@@ -1081,7 +585,12 @@ impl Ctx<'_> {
         let topo = self.topo;
         for j in 0..s.sides.len() {
             let f = &s.sides[j];
-            s.batch.cannot_meet(f, me);
+            // (none of the near faces has the vertex itself)
+            let mut shared = [u32::MAX; 2];
+            for (s, c) in shared.iter_mut().zip(f.corners.into_iter().filter(|&c| c != me)) {
+                *s = c;
+            }
+            s.batch.cannot_meet(&shared, &f.vox);
             if self.tame {
                 s.batch.one_side_for_certain(&f.p, new, reach);
             }
@@ -1353,10 +862,8 @@ impl Stepper {
                     }
                 }
                 *b = vox_box(a, z);
-                let (l, h) = (b.lo(), b.hi());
-                let size = |k: usize| i64::from(h[k] - l[k] + 1);
-                large |= size(0) * size(1) * size(2) > MAX_BOX;
-                tame &= size(0).max(size(1)).max(size(2)) <= TAME;
+                large |= b.count() > MAX_BOX;
+                tame &= b.tame();
             }
             (large, tame)
         });

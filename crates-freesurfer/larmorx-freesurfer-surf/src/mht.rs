@@ -147,7 +147,9 @@ pub struct Mht {
 /// the voxels those faces touched before or touch after; the others keep theirs. FreeSurfer makes
 /// the whole table and tests every face again at each step of its removal of intersections.
 pub struct Crossings {
-    mht: Mht,
+    /// Made when a vertex first moves (relay 79: the first answers come from
+    /// [`crate::nearfaces`]).
+    mht: Option<Mht>,
     hit: Vec<bool>,
     /// The step a face was last put on `again`.
     stamp: Vec<u32>,
@@ -159,12 +161,18 @@ pub struct Crossings {
 impl Crossings {
     /// The table of the current positions and every face's answer.
     pub fn new(g: &mut Globals, err: &mut dyn Write, mris: &Mris) -> Result<Crossings, Fatal> {
-        let mht = Mht::create_face_table(g, err, mris)?;
         let n = usize::try_from(mris.nfaces).unwrap_or(0);
-        let mut hit = Vec::with_capacity(n);
-        for fno in 0..mris.nfaces {
-            hit.push(mht.does_face_intersect(g, err, mris, fno)? != 0);
-        }
+        let (mht, hit) = match crate::nearfaces::crossing_faces(g, mris)? {
+            Some(hit) => (None, hit),
+            None => {
+                let mht = Mht::create_face_table(g, err, mris)?;
+                let mut hit = Vec::with_capacity(n);
+                for fno in 0..mris.nfaces {
+                    hit.push(mht.does_face_intersect(g, err, mris, fno)? != 0);
+                }
+                (Some(mht), hit)
+            }
+        };
         Ok(Crossings {
             mht,
             hit,
@@ -188,6 +196,9 @@ impl Crossings {
         mris: &Mris,
         vnos: &[usize],
     ) -> Result<(), Fatal> {
+        if self.mht.is_none() {
+            self.mht = Some(Mht::create_face_table(g, err, mris)?);
+        }
         self.step += 1;
         let step = self.step;
         self.again.clear();
@@ -222,8 +233,9 @@ impl Crossings {
             let fno = self.moved[i];
             self.touch(g, err, mris, fno, Some(true))?;
         }
+        let mht = self.mht.as_ref().expect("made before the move");
         for &fno in &self.again {
-            self.hit[fno as usize] = self.mht.does_face_intersect(g, err, mris, fno)? != 0;
+            self.hit[fno as usize] = mht.does_face_intersect(g, err, mris, fno)? != 0;
         }
         Ok(())
     }
@@ -240,6 +252,8 @@ impl Crossings {
     ) -> Result<(), Fatal> {
         let (stamp, again, step) = (&mut self.stamp, &mut self.again, self.step);
         self.mht
+            .as_mut()
+            .expect("made before the move")
             .face_with_near(g, err, mris, fno, change, &mut |f| {
                 if stamp[f as usize] != step {
                     stamp[f as usize] = step;

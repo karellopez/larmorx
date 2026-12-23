@@ -161,9 +161,9 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    `i`'s vertices are re-marked, its border rebuilt (the unmarked 1-hop neighbours in order) and `i` examined again.
    Empty defects dropped (order kept). Reports `<n> defects to be corrected ` (with a space before the line's end).
 7. Marks cleared. For each defect: its marks cleared; outside `-keep` (the default), the **degenerate** vertices
-   discarded (for each kept defect vertex in order, then each border vertex, every later kept defect vertex whose
-   squared canonical distance (`float`) is below 0.01 is discarded), then the **proximal** ones (the same with the
-   original positions and 0.75), then every kept vertex in a face of negative area; with `-keep` all kept, then the
+   discarded (for each kept defect vertex in order, every later kept defect vertex whose
+   squared canonical distance (`float`) is below 0.01 is discarded; the border vertices, whose turn comes last, discard nothing), then the **proximal** ones (the same with the
+   original positions, not smoothed yet, and a squared distance of 0.75), then every kept vertex in a face of negative area (on the canonical positions); with `-keep` all kept, then the
    degenerate ones discarded. Its **convex hull**: the border, then each border vertex's 1-hop neighbours that are
    neither in the defect nor in the hull (in order).
 8. Reports `<n> vertices coincident` (pairs of kept defect or border vertices at equal current positions, each
@@ -212,15 +212,15 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    loglikelihood: <f>  (<f/2>)`, `      -vertex     loglikelihood: <v>  (<v/2>)`, `      -normal dot loglikelihood:
    <c>  (<c>)`, `      -quad curv  loglikelihood: <q>  (<q/2>)`, `      Total Loglikelihood : <f+v+c+q in float>`.
 5. Per defect (only `-correct_defect`'s when given), before its retessellation: with all defects marked, the **white,
-   gray, border and gradient histograms** (256 bins): over the vertices two neighbourhood rings (each ring `vtotal`)
-   from the convex hull's vertices, unmarked, each once: the gradient `val2 - val2bak` (`float`, widened) sets the
+   gray, border and gradient histograms** (256 bins): over the unmarked vertices reached from the convex hull's by twice a step
+   to a neighbour in use (`vtotal`: up to two edges a step, so four in all; the way may lead over defect vertices), each once: the gradient `val2 - val2bak` (`float`, widened) sets the
    gradient histogram's range (one empty bin at each end: bin size `(max - min) / 254`, bins from `min - size`); each
    vertex's `nint(val2)`, `nint(val2bak)`, `nint(val)` counted in the white, gray and border histograms, its gradient
    at `(int)((grad - bins[0]) / size)`; bins clamped to `[0, 255]` (§5: FS-1528); empty bins 0.1; all divided by the
    vertex count; each histogram smoothed (sigma 2) from a copy of itself.
 6. Reports `CORRECTING DEFECT <n> (vertices=<n>, convex hull=<n>, v0=<first vertex>)`. Outside the greedy search the
    **defect statistics**: the white and gray histograms' means over their bins holding at least 1 % of their largest
-   count (each bin's value its index minus half the bin size), `float` sums: the defect's white and gray means, and the
+   count (each bin's value its index minus half the bin size, **which is 0 here**: nothing sets it, so the value is the index), `float` sums: the defect's white and gray means, and the
    `float` logs of the histograms' counts at their `nint`s (clamped); the curvature histograms' means.
 7. **The edge table**: the defect's kept vertices then its border; for every pair in order (i < j): the mean of the two
    vertices' original-surface normals (each the normalized sum of the vertex's face normals; `float`), normalized (a
@@ -258,7 +258,7 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    coordinate `min + (float)i / s`, a position's voxel `(int)(s * (x - min) + 0.5)` (product in `float`, sum in
    `double`, toward zero). Every voxel then holds the brain volume sampled (trilinear, surface RAS to voxel as §4) at
    its position, truncated to a byte (§5: FS-1530), and two `float` volumes: the white term `logf(white count at
-   nint(min(val, white mean)))`, the gray term `logf(gray count at nint(max(val, gray mean)))` (the defect's means of
+   nint(min(val, white mean)))`, the gray term `logf(gray count at nint(max(val, gray mean)))` (`val` the sampled `double` itself, not the byte; the defect's means of
    §4.6; §5: FS-1529). (FreeSurfer first marks the voxels the edges cross in the byte volume, then overwrites them.)
 6. **The saved state**: the corrected surface's face count and, for the defect's vertices then its **convex hull**
    (not its border), unless ripped: the neighbourhood sizes and counts, the neighbour list, the faces and their
@@ -389,7 +389,8 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
      that fails). A singular `UᵀU` gives 0 and 0. Then §4's curvature term over the patch vertices.
    - Normal: §4's normal-dot term over the patch vertices (their vertex normals as they are now).
    - Less 10,000,000 when some patch vertex and one of its 1-hop neighbours do not share exactly two faces.
-7. **The volume term.** At the first call of the run `FREESURFER_SUPPRESS_using_computeDefectContext` is looked at
+7. **The volume term.** The surface is the corrected one as it stands: the earlier defects' patches are in it, **the later defects are still holes**; an edge with one face
+   takes that face's normal twice. A face away from the patch has the normal of its original positions (not turned as §3's). At the first call of the run `FREESURFER_SUPPRESS_using_computeDefectContext` is looked at
    (set: `Suppressing using computeDefectContext` on standard error; the result is the same). For every face of the
    surface whose original corners' box, in voxels of the defect volume (`(int)(s (x - min) + 0.5)` as §4b 5) and
    widened by `delta = (int)(2 s)` voxels each way, overlaps the volume: for every voxel of that clamped box, the

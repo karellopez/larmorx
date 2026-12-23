@@ -115,6 +115,10 @@ static V3 face_normal(int f, V3 *middle)
   return m;
 }
 static std::vector<char> in;                  // the defects' vertices
+static std::vector<V3> spherical, original;   // the sphere's positions; the original ones, not smoothed
+static std::vector<V3> smoothed;              // smoothed
+static std::vector<char> inverted;            // in a face turned inside out on the sphere
+static std::vector<std::vector<int>> before;  // the neighbours before the correction
 static std::vector<f32> white, gray, map, J;  // inside and outside intensities; the curvatures' map; the joint histogram
 static f32 lo1, lo2, s1, s2;
 static HISTOGRAM *h;                          // the normals' dots
@@ -144,10 +148,19 @@ static bool statistics(const char *round, const char *orig, const char *volume, 
   fclose(fp);
   normals();
   std::vector<V3> there = n;  // on the sphere
+  spherical = p;
+  inverted.assign(nv, 0);
+  for (int f = 0; f < nf; f++) {
+    V3 q, a = p[face[3 * f]], b = p[face[3 * f + 1]], c = p[face[3 * f + 2]], m = cross94(b - a, c - a);
+    q = {(a.x + b.x) + c.x, (a.y + b.y) + c.y, (a.z + b.z) + c.z};
+    if ((q.x * m.x + q.y * m.y) + q.z * m.z < 0) for (int k = 0; k < 3; k++) inverted[face[3 * f + k]] = 1;
+  }
   // the original surface: the same triangles, its own positions (a read moves a vertex without a normal: none here)
   std::vector<std::vector<int>> one = nb;
   at.clear(); corner.clear(); nb.clear();
   if (!read_surface(orig)) return false;
+  original = p;
+  before = nb;
   // §3 step 9
   white.assign(nv, 0); gray = white;
   for (int v = 0; v < nv; v++) {
@@ -189,6 +202,7 @@ static bool statistics(const char *round, const char *orig, const char *volume, 
     }
     p = to;
   }
+  smoothed = p;
   normals();
   h = HISTOalloc(100);
   f32 lo = 100000, hi = -100000;

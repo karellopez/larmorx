@@ -490,12 +490,16 @@ _FSTIME = re.compile(r"(?m)^@#@FSTIME +\S+ (\S+) N \d+ e ([0-9.]+) .*$")
 NOTICE = "larmorx: "
 
 
+#: What the system counts for a program (getrusage), and a level's seconds in mri_ca_register.
+_USAGE = re.compile(r"( ru_\w+| tsec| tmin =) +[0-9.]+")
+
+
 def parts_of(text: str, ctx: fsfiles.Context, side: int) -> list[tuple[str, float, list[str]]]:
     """recon-all's terminal output cut where a program ends: the program, its seconds, the
     lines (masked) since the one before."""
     out, pos = [], 0
     for m in _FSTIME.finditer(text):
-        body = fsfiles.mask_text(text[pos : m.start()], ctx, side, log=True)
+        body = _USAGE.sub(r"\1 …", fsfiles.mask_text(text[pos : m.start()], ctx, side, log=True))
         lines = [x for x in body.splitlines() if not x.startswith(NOTICE)]
         out.append((os.path.basename(m.group(1)), float(m.group(2)), lines))
         pos = m.end()
@@ -514,13 +518,16 @@ def messages(args: argparse.Namespace) -> int:
         parts_of((r.root / "recon-all.out").read_text(errors="replace"), ctx, k)
         for k, r in enumerate((rec, new))
     )
-    differ, result = 0, []
+    differ, mixed, result = 0, 0, []
     for k, (x, y) in enumerate(zip(a, b, strict=False), start=1):
         if x[0] != y[0]:
             print(f"part {k}: {x[0]} against {y[0]}: the programs' order differs")
             return 1
         ca, cb = collections.Counter(x[2]), collections.Counter(y[2])
         gone, added = list((ca - cb).elements()), list((cb - ca).elements())
+        letters = [collections.Counter("".join("".join(z).split())) for z in (gone, added)]
+        # a line of one stream inside another's: the pipe's order, not the text
+        order = bool(gone or added) and letters[0] == letters[1]
         result.append(
             {
                 "part": k,
@@ -529,15 +536,21 @@ def messages(args: argparse.Namespace) -> int:
                 "lines": len(x[2]),
                 "only FreeSurfer's": gone,
                 "only this run's": added,
+                "only the streams' order": order,
             }
         )
-        if gone or added:
+        if order:
+            mixed += 1
+        elif gone or added:
             differ += 1
             print(f"part {k} {x[0]}: {len(gone)} lines only FreeSurfer's, {len(added)} only ours")
             for sign, lines in (("-", gone), ("+", added)):
                 for line in lines[: args.lines]:
                     print(f"   {sign} {line[:200]}")
-    print(f"{len(result)} programs ended in both; the messages of {differ} differ")
+    print(
+        f"{len(result)} programs ended in both; the messages of {differ} differ, of {mixed} more only "
+        "in where one stream's lines stand in the other's"
+    )
     if args.json:
         Path(args.json).write_text(json.dumps(result, indent=1))
     return 0

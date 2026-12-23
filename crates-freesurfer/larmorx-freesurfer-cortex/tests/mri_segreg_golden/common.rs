@@ -74,7 +74,7 @@ const CASES: [&str; 20] = [
 ];
 
 /// Each call's words, kept for the whole run.
-fn split(calls: &[&'static str]) -> &'static [&'static [&'static str]] {
+pub fn split(calls: &[&'static str]) -> &'static [&'static [&'static str]] {
     let words: Vec<&'static [&'static str]> = calls
         .iter()
         .map(|c| &*Vec::leak(c.split_whitespace().collect()))
@@ -83,7 +83,7 @@ fn split(calls: &[&'static str]) -> &'static [&'static [&'static str]] {
 }
 
 /// The lines that name the machine, the user, the folder, the seed from the clock and the time a step took.
-fn mask(text: &str) -> String {
+pub fn mask(text: &str) -> String {
     let own = [
         "cd ",
         "sysname ",
@@ -219,7 +219,7 @@ fn label(points: &[[i32; 3]], take: impl Fn(&[i32; 3]) -> bool) -> Vec<u8> {
     t.into_bytes()
 }
 
-fn inputs() -> Vec<(String, Vec<u8>)> {
+pub fn inputs() -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut put = |name: &str, b: Vec<u8>| out.push((name.to_owned(), b));
     for (subject, n, scale) in [("a", 10, 2.0f32), ("b", 33, 0.625)] {

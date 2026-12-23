@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! The cost of a registration (`mri_segreg/mri_segreg.cpp` 2122-2390: `VertexCost`, `GetSurfCosts`): the
+//! The cost of a registration (`mri_segreg/mri_segreg.cpp` 2094-2320, 2360-2399: `VertexCost`, `GetSurfCosts`, `RelativeSurfCost`): the
 //! volume's values at each vertex moved into the white matter and into the cortex, their contrast in
 //! percent, `1 + tanh` of it, and the means over the vertices of both hemispheres.
 //!

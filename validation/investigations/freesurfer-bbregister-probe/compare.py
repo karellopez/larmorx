@@ -269,9 +269,10 @@ def geometry(name: str, img) -> str:
 CLOCK = (
     *segreg.TIMES,
     (r"(tmp\.bbregister|islta|init\.reg|reg0|spmregister)\.\d+", r"\1.PID"),
-    (r"(OptTime\w+) .*", r"\1 T"),
+    (r"((?:Opt|Run)Time(?:Sec|Min)) +.*", r"\1 T"),
     (r"(?m)^(Started at|Ended   at|#I# \w+) .*$", r"\1 T"),
     (r"(BBR-Run-Time-Sec) \d+", r"\1 T"),
+    (r"(Registration took) .*", r"\1 T"),
     (r"(?m)^\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \w+ \d{4}$", "DATE"),
 )
 

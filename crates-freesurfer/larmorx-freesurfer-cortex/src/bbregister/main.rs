@@ -501,7 +501,6 @@ fn best(sh: &mut Sh, s: &Script) -> Flow {
     s.tee(sh, "MM mincost -------------------------");
     let dir = s.tmp(&format!("init.{winner}"));
     let to = csh::dirname(&s.outreg);
-    sh.tee_echo(&s.lf, &words(&format!("cp {dir}/{base}* {to}")));
     let mut names: Vec<String> = std::fs::read_dir(sh.path(&dir))
         .map(|d| {
             d.filter_map(Result::ok)
@@ -511,6 +510,12 @@ fn best(sh: &mut Sh, s: &Script) -> Flow {
         })
         .unwrap_or_default();
     names.sort();
+    let mut cmd = Cmd::new("cp");
+    for n in &names {
+        cmd.add("", &format!("{dir}/{n}"));
+    }
+    cmd.add("", &to);
+    sh.tee_echo(&s.lf, &cmd.0);
     for n in names {
         if cp(sh, &format!("{dir}/{n}"), &to) != 0 {
             return Err(1);
@@ -898,7 +903,8 @@ fn last(sh: &mut Sh, s: &Script, started: &str, begun: i64) -> Flow {
 /// `--cost-fail`: an error when the final cost is above the threshold. FS-2055, FS-2056.
 fn cost_fail(sh: &mut Sh, s: &Script, threshold: &str) -> Flow {
     if s.o.init_best && sh.reproduce() {
-        return sh.stop("MinCostFile: Undefined variable.");
+        let _ = writeln!(sh.err, "MinCostFile: Undefined variable.");
+        return bc_error(sh);
     }
     let (_, text) = sh.cat(&format!("{}.mincost", s.outreg));
     let cost = words(&String::from_utf8_lossy(&text))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! The two surfaces of each hemisphere (`mri_segreg/mri_segreg.cpp` 1896-2120, `MRISbbrSurfs`, and `main`'s
+//! The two surfaces of each hemisphere (`mri_segreg/mri_segreg.cpp` 1882-2081, `MRISbbrSurfs`, and `main`'s
 //! cortex labels): the surface moved into the white matter and into the cortex along its normals, and
 //! the vertices that count (the cortex label, the masks, a label). Only the positions are kept.
 

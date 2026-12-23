@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! `mri_segreg`'s command line (`mri_segreg/mri_segreg.cpp` 1010-1830: `parse_commandline`,
+//! `mri_segreg`'s command line (`mri_segreg/mri_segreg.cpp` 1031-1803: `parse_commandline`,
 //! `print_usage`, `print_help`, `check_options`, `dump_options`): the options in the order the program
 //! compares them; the files some of them read at once (the registration, the masks, a label, a
 //! contrast to aim at, the shift map's registration); the settings' checks and their report.

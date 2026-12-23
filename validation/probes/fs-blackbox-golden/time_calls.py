@@ -36,6 +36,11 @@ B1 = "--subsamp-brute 100 --subsamp 100 --tol 1e-4 --tol1d 1e-3 --brute -4 4 4 -
 B2 = ("--interp trilinear --wm-proj-abs 2 --tol 1e-8 --tol1d 1e-3 --c0 0 --mincost out.mincost --dof 6 --nmax 36 --param out.param "
       "--surf white --brute -0.1 0.1 0.1 --cur-reg cur.dat --gm-proj-frac 0.5 --nsub 1 --gm-gt-wm 0.5 --initcost i.txt")  # fmt: skip
 CALLS = {
+    "bbregister": {
+        "fMRIPrep's call": "--s sub-01 --mov bold.nii.gz --t2 --6 --reg b.dat --lta b.lta --initcost b.initcost --init-reg coreg.lta",
+        "sMRIPrep's kind (mri_coreg first)": "--s sub-01 --mov bold.nii.gz --t2 --6 --reg b.dat --lta b.lta --init-coreg --gm-proj-abs 2 "
+        "--wm-proj-abs 1",
+    },
     "mri_segreg": {
         "bbregister's pass 1": f"--mov template.mgh --init-reg reg.dat --out-reg p1.dat {B1} --gm-gt-wm 0.5",
         "bbregister's pass 2": f"--mov template.mgh --init-reg reg.dat --out-reg out.dat {B2}",

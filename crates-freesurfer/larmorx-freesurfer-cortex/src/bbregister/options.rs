@@ -503,7 +503,7 @@ pub fn check(sh: &mut Sh, o: &mut Options) -> Flow {
     if o.cost_fail.is_some() && o.init_best {
         sh.notice(
             &FS_2055,
-            format!("{NAME}: --cost-fail with --init-best: FreeSurfer ends with 'MinCostFile: Undefined variable.' at its end"),
+            format!("{NAME}: --cost-fail with --init-best: FreeSurfer says 'MinCostFile: Undefined variable.' and never fails"),
         );
     }
     Ok(())

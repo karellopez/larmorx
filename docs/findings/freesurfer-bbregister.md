@@ -17,7 +17,7 @@ On the volume crate's shell model (`script.rs`), the programs in the same proces
 ## 2. The defects
 
 - **FS-2054.** `set IncludeZeroVoxels = 1` in both branches.
-- **FS-2055.** With `--init-best` the script goes to `final:` past the line that sets `MinCostFile`; `--cost-fail`'s block reads it.
+- **FS-2055.** With `--init-best` the script goes to `final:` past the line that sets `MinCostFile`; `--cost-fail`'s block reads it: an empty cost, so `bc`'s syntax error and no failure.
 - **FS-2056.** `echo "$FinalCost > $CostFailThresh" | bc -l`: `bc` knows no exponents and no leading `+`: `(standard_in) 1: syntax error`, an empty answer, which `if` takes for false.
 - FS-1926 through `mri_segreg`: `--init-surf-cost-only` stands before `--mask`, `--no-cortex-label`, `--vsm` in both lists, `--penalty-abs` before `--initcost`: with `--abs --initcost <f>` FreeSurfer's script fails (`ERROR: Option <f> unknown`).
 - FS-1931 through `mri_segreg`: `--nearest` is without effect unless `--no-brute2` is given.

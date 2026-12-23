@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! `mri_segreg`'s program (`mri_segreg/mri_segreg.cpp` 383-1008, 1840-1893, 2392-2440: `main`,
+//! `mri_segreg`'s program (`mri_segreg/mri_segreg.cpp` 353-1025, 1806-1877, 2323-2357: `main`,
 //! `compute_powell_cost`, `MinPowell`): the entry point [`run`] (registered as `mri_segreg` in the
 //! crate's `PROGRAMS`) and [`main`]; the command line is [`super::options`], the surfaces [`super::surfs`], the
 //! cost [`super::cost`].

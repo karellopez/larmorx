@@ -211,6 +211,24 @@ _RUN_WORDS = {
 }
 
 
+#: Longer than any provenance run.
+_MARGIN = 1 << 16
+
+
+def _around_what_differs(a: bytes, b: bytes) -> tuple[bytes, bytes, int]:
+    """The two files from a little before their first difference to a little after their last, and
+    where that starts: a run that lies in the equal ends is the same on both sides."""
+    n = min(len(a), len(b))
+    x, y = np.frombuffer(a, np.uint8, n), np.frombuffer(b, np.uint8, n)
+    d = np.flatnonzero(x != y)
+    start = max(0, (int(d[0]) if d.size else n) - _MARGIN)
+    x, y = np.frombuffer(a, np.uint8)[len(a) - n :], np.frombuffer(b, np.uint8)[len(b) - n :]
+    d = np.flatnonzero(x != y)
+    tail = max(0, (n - 1 - int(d[-1]) if d.size else n) - _MARGIN)
+    tail = min(tail, n - start)
+    return a[start : len(a) - tail], b[start : len(b) - tail], start
+
+
 def _padded(x: bytes, y: bytes, longer: int) -> bool:
     """Whether the bytes after a run are the same text in a field of fixed length: ``x`` holds
     ``longer`` more NUL bytes after it than ``y`` (a morph names its atlas so: 512 or 1,024 bytes)."""
@@ -226,6 +244,7 @@ def masked_binary(a: bytes, b: bytes, ctx: Context) -> tuple[bool, str]:
     """Whether ``a`` and ``b`` are the same apart from provenance; the reason either way."""
     if a == b:  # a volume's voxels: nothing to look for in 16 million equal bytes
         return True, "only provenance differs"
+    a, b, cut = _around_what_differs(a, b)
     pattern = _binary_pattern(ctx)
     la, ra = _split(a, pattern)
     lb, rb = _split(b, pattern)
@@ -255,7 +274,7 @@ def masked_binary(a: bytes, b: bytes, ctx: Context) -> tuple[bool, str]:
                 re.sub(rb"[^\x20-\x7e]+", b" ", x[max(0, first - 40) : first + 40]).decode().strip()
             )
             return False, (
-                f"bytes outside the provenance records differ (near offset {where + first}: "
+                f"bytes outside the provenance records differ (near offset {cut + where + first}: "
                 f"{near[:80]!r})"
             )
     return True, _words(ra, rb)
@@ -326,7 +345,12 @@ def structured(kind: str, a: bytes, b: bytes, ctx: Context) -> tuple[bool, str] 
         ra, rb = _records(a, start_a), _records(b, start_b)
         if ra is None or rb is None:
             continue
-        same, why = masked_binary(a[:start_a], b[:start_b], ctx)
+        if kind == "mgh":  # a header and voxels: no text in them
+            same, why = a[:start_a] == b[:start_b], "only provenance differs"
+            if not same:
+                return False, "before the records: the header or the voxels differ"
+        else:
+            same, why = masked_binary(a[:start_a], b[:start_b], ctx)
         if not same:
             return False, f"before the records: {why}"
         if [t for t, _ in ra] != [t for t, _ in rb]:
@@ -354,6 +378,33 @@ def structured(kind: str, a: bytes, b: bytes, ctx: Context) -> tuple[bool, str] 
                     parts.append(piece)
         return True, "only provenance differs" + (": " + ", ".join(parts) if parts else "")
     return None
+
+
+def _morph_nodes(data: bytes) -> np.ndarray | None:
+    """A morph's nodes as 8.2.0 writes them (observed: 24 bytes, the grid's size in the second to the
+    fourth number, then nine 4-byte big-endian numbers a node: the atlas's position, the morph's,
+    the prior's place): the positions, ``(nodes, 3)``; ``None`` when the file is laid out otherwise."""
+    if len(data) < 24:
+        return None
+    n = np.prod(np.frombuffer(data, ">i4", 3, 4), dtype=np.int64)
+    if n <= 0 or len(data) < 24 + 36 * n:
+        return None
+    return np.frombuffer(data, ">f4", 9 * int(n), 24).reshape(-1, 9)[:, 3:6]
+
+
+def _morph(a: bytes, b: bytes, ctx: Context) -> tuple[bool, str] | None:
+    """Two morphs: the nodes number for number, the rest (the volumes it names) masked."""
+    na, nb = _morph_nodes(a), _morph_nodes(b)
+    if na is None or nb is None or len(na) != len(nb):
+        return None
+    end = 24 + 36 * len(na)
+    if a[:end] == b[:end]:
+        return masked_binary(a[end:], b[end:], ctx)
+    d = np.linalg.norm(na.astype(np.float64) - nb.astype(np.float64), axis=1)
+    return False, (
+        f"{int(np.count_nonzero(d))} of {len(d)} nodes moved, by {d.mean():.3g} voxels on average, "
+        f"at most {d.max():.3g}"
+    )
 
 
 # ------------------------------------------------------------------------------------------------
@@ -488,7 +539,10 @@ def compare(
         if ma == mb:
             return Comparison(PROVENANCE, kind, "only provenance differs")
         return Comparison(LOG if kind == "log" else DIFFERS, kind, _text_detail(ma, mb))
-    found = structured(kind, da, db, ctx) if kind in ("mgh", "surface") else None
+    if kind == "m3z":
+        found = _morph(da, db, ctx)
+    else:
+        found = structured(kind, da, db, ctx) if kind in ("mgh", "surface") else None
     same, why = found if found is not None else masked_binary(da, db, ctx)
     if same:
         return Comparison(PROVENANCE, kind, why)

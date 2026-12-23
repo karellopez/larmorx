@@ -90,6 +90,22 @@ def test_a_path_in_a_field_of_fixed_length_is_provenance():
     assert not ff.masked_binary(field(REC), field(REP, after=b"\0\x01"), ctx())[0]
 
 
+def test_a_morphs_nodes_are_measured(tmp_path):
+    def morph(path: Path, home: str, moved: float) -> Path:
+        head = np.array([1.0], ">f4").tobytes() + np.array([2, 2, 2, 1], ">i4").tobytes()
+        nodes = np.arange(8 * 9, dtype=">f4").reshape(8, 9)
+        nodes[5, 3] += moved
+        body = head + np.array([0.1], ">f4").tobytes() + nodes.tobytes()
+        path.write_bytes(gzip.compress(body + (home + "/a.gca").encode().ljust(512, b"\0")))
+        return path
+
+    a = morph(tmp_path / "a.m3z", REC, 0)
+    assert ff.compare(a, morph(tmp_path / "b.m3z", REP, 0), ctx()).verdict == ff.PROVENANCE
+    c = ff.compare(a, morph(tmp_path / "c.m3z", REP, 0.5), ctx())
+    assert c.verdict == ff.DIFFERS, c
+    assert "1 of 8 nodes moved, by 0.0625 voxels on average, at most 0.5" in c.detail, c
+
+
 def test_a_length_field_must_follow_the_masked_run(tmp_path):
     text_a, text_b = f"{REC}/x.xfm\0".encode(), f"{REP}/x.xfm\0".encode()
     good = ff.masked_binary(record(31, text_a), record(31, text_b), ctx())

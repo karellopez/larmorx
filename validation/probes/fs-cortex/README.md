@@ -3,7 +3,7 @@
 **Closed to FreeSurfer clean-room implementers** (it runs the replica).
 
 One harness (`harness.py`: the golden cases' official value, the calls on the recorded runs, the Linux-only cases, the timings)
-and one short module per program: `mrisp_paint.py` (queue item 3.5-16). `record.py` makes a program's validation record from
+and one short module per program (`mrisp_paint.py`, `mris_curvature_stats.py`, ..., `mri_cor2label.py`). `record.py` makes a program's validation record from
 their outputs. The earlier programs of the wave have folders of their own (`fs-autodet-gwstats`, `fs-curvature`,
 `fs-jacobian`), with the same commands.
 
@@ -22,3 +22,7 @@ python -P validation/probes/fs-cortex/record.py <program> --replays replays.txt 
   --extra extra.log --memory memory.log --times times.json --golden <reproduce sha> --golden-fix <fix sha> \
   --beside "<what else ran>"
 ```
+
+`deep_cortex.py <larmorx-freesurfer>`: whether the correction of FS-1647 (`mri_relabel_hypointensities`) gives the right labels: the
+voxels it changes on every recorded run, their distance to the white surface, their intensity against the head's white matter,
+cortex and hypointensities, the ribbon's label and the final segmentation's.

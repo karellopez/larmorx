@@ -8,7 +8,7 @@
 # the unit oracle's library, as the unit oracle maps its own (fs-gcam's build.sh does the same).
 # Output: <workspace>/oracles/freesurfer-8.2.0-probes/fs-calabel/fscalabel.
 #
-#   validation/probes/fs-calabel/build.sh [<workspace>]
+#   validation/probes/fs-calabel/build.sh [<workspace> [fscalabel|fscalabel_tl ...]]
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 ws=${1:-$(cd "$here/../../../.." && pwd)}
@@ -34,17 +34,22 @@ flags=(-DHAVE_OPENGL -DHAVE_OPENMP -DHAVE_ZLIB -DITK_USE_SYSTEM_ZLIB -DLinux -DU
 # build generates from the .xml) is not needed by the probe: an empty one
 printf 'static unsigned char mri_ca_label_help_xml[] = {0};\nstatic unsigned int mri_ca_label_help_xml_len = 0;\n' \
   > "$out/mri_ca_label.help.xml.h"
-"$gcc" "${flags[@]}" -I"$out" -I"$ws/tags/freesurfer-8.2.0/mri_ca_label" -c "$here/fscalabel.cpp" -o "$out/fscalabel.o"
 libs=("$b/utils/libutils.a")
 for p in jpeg/libjpeg tiff/libtiff xml2/libxml2 minc/libminc netcdf/libnetcdf nrrdio/libnrrdio \
   dicom/libdicom cephes/libcephes nifti/libnifti dcm2niix/libdcm2niixfs gifti/libgifti expat/libexpat; do
   libs+=("$b/packages/$p.a")
 done
 for l in vnl_algo vnl v3p_netlib netlib vcl; do libs+=("$itk/lib/libitk$l-4.13.a"); done
-"$gcc" -fopenmp -fdata-sections -ffunction-sections -Wl,--gc-sections -O3 "$out/fscalabel.o" -o "$out/fscalabel" \
-  "${libs[@]}" /usr/lib/x86_64-linux-gnu/libz.so -lm \
-  "$ws/oracles/toolchains/gcc-8.4-ubuntu/usr/lib/gcc/x86_64-linux-gnu/8/libgomp.so" \
-  /lib/x86_64-linux-gnu/libpthread.a -lcrypt -lrt
-sha256sum "$out/fscalabel" "$here/fscalabel.cpp" > "$out/BUILD_INFO.txt"
+# fscalabel, then fscalabel_tl (its one change: the memory -tl's samples lack); names given after the
+# workspace build only those
+shift || true
+for p in ${*:-fscalabel fscalabel_tl}; do
+  "$gcc" "${flags[@]}" -I"$out" -I"$ws/tags/freesurfer-8.2.0/mri_ca_label" -c "$here/$p.cpp" -o "$out/$p.o"
+  "$gcc" -fopenmp -fdata-sections -ffunction-sections -Wl,--gc-sections -O3 "$out/$p.o" -o "$out/$p" \
+    "${libs[@]}" /usr/lib/x86_64-linux-gnu/libz.so -lm \
+    "$ws/oracles/toolchains/gcc-8.4-ubuntu/usr/lib/gcc/x86_64-linux-gnu/8/libgomp.so" \
+    /lib/x86_64-linux-gnu/libpthread.a -lcrypt -lrt
+done
+sha256sum "$out/fscalabel" "$out/fscalabel_tl" "$here/fscalabel.cpp" "$here/fscalabel_tl.cpp" > "$out/BUILD_INFO.txt"
 "$gcc" --version | head -1 >> "$out/BUILD_INFO.txt"
-echo "built $out/fscalabel"
+echo "built in $out"

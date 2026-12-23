@@ -52,7 +52,8 @@ two classic recordings, one with intersections no smoothing removes, one thread)
 (``MRIS_EULER_NUMBER_CASES``, 2026-12-20: recon-all's call on two classic recordings and ``-p`` on
 one, one thread), ``mris_remesh`` (``MRIS_REMESH_CASES``, 2026-12-20: recon-all's call on two
 classic recordings, one thread), ``mris_fix_topology`` (``MRIS_FIX_TOPOLOGY_CASES``, 2026-12-21:
-recon-all's call on ds000005's right hemisphere, one thread), ``mris_register``
+recon-all's call on ds000005's right hemisphere, one thread), ``mri_ca_label`` (``MRI_CA_LABEL_CASES``,
+2026-12-22: recon-all's call with small windows and one Gibbs pass, 4 threads), ``mris_register``
 (2026-12-22: recon-all's call on ds000005's left hemisphere with one step a round, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
@@ -4820,6 +4821,108 @@ def test_mri_ca_register_replica_needs_no_more_memory_than_freesurfer(tmp_path, 
                 assert c.same, f"mri_ca_register {name} ({mode}) {out}: {c.verdict} {c.detail}"
 
 
+#: ``mri_ca_label`` (track A's relay 80): recon-all's call on ds000005's classic recording with windows of
+#: one voxel and one Gibbs pass (``-relabel_unlikely 1 .3 -n 1``: the same volumes, atlas, morph and
+#: tables are held; the whole call takes FreeSurfer 26 minutes, its peaks there 2,045 to 2,078 MiB
+#: against 1,738 to 1,757), on 4 threads, both D13 modes; ``reproduce``'s labels and label intensities
+#: FreeSurfer's.
+MRI_CA_LABEL_CASES = [
+    (
+        "recon-all-short",
+        [
+            "-relabel_unlikely",
+            "1",
+            ".3",
+            "-n",
+            "1",
+            "-prior",
+            "0.5",
+            "-align",
+            "norm.mgz",
+            "transforms/talairach.m3z",
+            "{fsh}/average/RB_all_2020-01-02.gca",
+            "aseg.auto_noCCseg.mgz",
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "args"), MRI_CA_LABEL_CASES)
+def test_mri_ca_label_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, args):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_ca_label" if ws else None
+    mri = (
+        ws / "oracles" / "freesurfer-8.2.0" / "runs" / "ds000005-sub-01-classic" / "subjects"
+        / "sub-01" / "mri"
+        if ws
+        else None
+    )  # fmt: skip
+    if exe is None or not exe.is_file() or mri is None or not (mri / "norm.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 classic recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    words = [a.format(fsh=exe.parent.parent) for a in args]
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "4",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            (d / "transforms").mkdir(parents=True)
+            for f in ("norm.mgz", "transforms/talairach.m3z"):
+                shutil.copyfile(mri / f, d / f)
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mri_ca_label", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (
+            r"mri_ca_label (utimesec|stimesec|ru_\w+)\s+\S+",
+            r"mri_ca_label took \d+ minutes and \d+ seconds",
+            r"GCAmapRenormalizeWithAlignment\(\) took \S+ min",
+        ),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)()
+        cmd = [str(lx), "--n-threads", "4", "--upstream-defects", mode, "freesurfer"]
+        code, mib = _peak([*cmd, "mri_ca_label", *words], env, r_dir)
+        assert code == 0
+        print(f"mri_ca_label {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mri_ca_label {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            for out in ("aseg.auto_noCCseg.mgz", "aseg.auto_noCCseg.label_intensities.txt"):
+                c = fsfiles.compare(
+                    o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
+                )
+                assert c.same, f"mri_ca_label {name} ({mode}) {out}: {c.verdict} {c.detail}"
+
+
 #: ``mri_tessellate``: recon-all's two calls (the left hemisphere 255, the right 127) on ds000005
 #: sub-01's classic filled volume (``filled.mgz``: recon-all's ``filled-pretess255.mgz`` and
 #: ``127`` are removed after the step; the filled volume has the same size and labels), one thread.
@@ -6159,6 +6262,14 @@ CORTEX_CASES = [
     ("mri_brainvol_stats", "ds004173", "ds004173-sub-603309-classic"),
     ("mri_relabel_hypointensities", "ds000005", "ds000005-sub-01-classic"),
     ("mri_relabel_hypointensities", "ds004173", "ds004173-sub-603309-classic"),
+    ("mris_label2annot", "ds000005", "ds000005-sub-01-classic"),
+    ("mris_label2annot", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_surf2volseg", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_surf2volseg", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_cor2label", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_cor2label", "ds004173", "ds004173-sub-603309-classic"),
+    ("mris_convert", "ds000005", "ds000005-sub-01-classic"),
+    ("mris_convert", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 
@@ -6433,3 +6544,222 @@ def test_mri_info_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, opti
     assert code == mine_code == 0 and "frame" in out
     print(f"mri_info {options}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: The clean rooms of FreeSurfer's programs that write (2026-12-22), on volumes of 256³ voxels: their
+#: calls in recon-all.
+FS_WRITERS_CASES = [
+    ("lta_convert", "--inlta identity.nofile --src bytes.mgz --trg bytes.mgz --outlta out.lta"),
+    ("mri_add_xform_to_header", "-c t.xfm bytes.mgz out.mgz"),
+    ("mri_make_uchar", "float.mgh t.xfm out.mgh"),
+    ("mri_mask", "-T 5 bytes.mgz bytes.mgz out.mgh"),
+    ("mri_mask", "-bb 3 bytes.mgz bytes.mgz out.mgh"),
+    ("mri_mask", "-oval 1 -invert float.mgh bytes.mgz out.mgh"),
+    ("AntsN4BiasFieldCorrectionFs", "-i bytes.mgz -o out.mgz -d uchar -t 2 1 1 1"),
+    ("AntsN4BiasFieldCorrectionFs", "-i float.mgh -m bytes.mgz -o out.mgh -t 1 1"),
+    ("AntsDenoiseImageFs", "-i few.mgz -o out.mgz"),
+    ("mri_pretess", "bytes.mgz wm bytes.mgz out.mgz"),
+    ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
+    ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
+]
+
+
+@pytest.mark.parametrize(("program", "line"), FS_WRITERS_CASES)
+def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
+    tmp_path, program, line
+):
+    """FreeSurfer's programs that write volumes and transforms against their clean rooms through the
+    Python entry point, on a coronal head-sized volume of bytes and of floats."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_make_uchar")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    far = np.abs(np.arange(256) - 128)
+    data = np.minimum.outer(np.minimum.outer(220 - far, 220 - far), 220 - far) // 2
+    mgh = suite.mgh
+    mgh.write(tmp_path / "bytes.mgz", mgh.mgh(np.where(data > 60, data, 0), kind=mgh.UCHAR))
+    mgh.write(tmp_path / "few.mgz", mgh.mgh(np.where(data > 98, data, 0), kind=mgh.UCHAR))
+    mgh.write(tmp_path / "float.mgh", mgh.mgh(data * 0.75))
+    (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
+    call = [program, *line.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{program} {line}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,
+#: left hemisphere) on ds000005 sub-01 (classic), one thread; the annotation compared with FreeSurfer's
+#: (``reproduce``).
+MRIS_CA_LABEL_CASES = ["DKaparc"]
+
+
+@pytest.mark.parametrize("atlas", MRIS_CA_LABEL_CASES)
+def test_mris_ca_label_replica_needs_no_more_memory_than_freesurfer(tmp_path, atlas):
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_ca_label" if ws else None
+    run = "ds000005-sub-01-classic"
+    sub = ws / "oracles/freesurfer-8.2.0/runs" / run / "subjects/sub-01" if ws else None
+    if exe is None or not exe.is_file() or not (sub / "surf/lh.sphere.reg").is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {run} recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        "SUBJECTS_DIR": ".",
+        **freesurfer_env(),
+    }
+    inputs = (
+        "surf/lh.smoothwm",
+        "surf/lh.sphere.reg",
+        "mri/aseg.presurf.mgz",
+        "label/lh.cortex.label",
+    )
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for rel in inputs:
+                (d / "s" / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(sub / rel, d / "s" / rel)
+
+        reset()
+        return reset
+
+    gcs = str(ws / FS_HOME / "average" / f"lh.{atlas}.atlas.acfb40.noaparc.i12.2016-08-02.gcs")
+    words = [
+        "-l",
+        "s/label/lh.cortex.label",
+        "-aseg",
+        "s/mri/aseg.presurf.mgz",
+        "-seed",
+        "1234",
+        "s",
+        "lh",
+    ]
+    words += ["lh.sphere.reg", gcs, "./out.annot"]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_ca_label", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (r"classification took \d+ minutes and \d+ seconds",),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_ca_label"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(f"mris_ca_label {atlas} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mris_ca_label {atlas} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            assert (o_dir / "out.annot").read_bytes() == (r_dir / "out.annot").read_bytes()
+
+
+#: Wave 3.5's programs from track G's relay 4 on (queue items 3.5-19, ...), on ds000005 sub-01 (classic), one thread: the
+#: program, its words, the subject's files it needs (in ``s/``) and the files it writes, compared with FreeSurfer's
+#: (``reproduce``); ``{fs}`` is FreeSurfer's home.
+FREESURFER_CORTEX_CASES = {
+    "mris_volmask": (
+        "mris_volmask",
+        "--aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 "
+        "--label_right_ribbon 42 --save_ribbon --parallel s",
+        ("surf/lh.white", "surf/lh.pial", "surf/rh.white", "surf/rh.pial", "mri/aseg.presurf.mgz"),
+        ("s/mri/ribbon.mgz", "s/mri/lh.ribbon.mgz", "s/mri/rh.ribbon.mgz"),
+        (r"mris_volmask took [0-9.]+ seconds", r"\[thread \d\] [^\n]*"),
+    ),
+    "mri_surf2surf": (
+        "mri_surf2surf",
+        "--srcsubject s --trgsubject ico --trgicoorder 7 --hemi lh --sval thickness --sfmt curv --fwhm-src 5 "
+        "--label-src lh.cortex.label --tval out.mgh",
+        ("surf/lh.sphere.reg", "surf/lh.white", "surf/lh.thickness", "label/lh.cortex.label"),
+        ("out.mgh",),
+        (),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", FREESURFER_CORTEX_CASES)
+def test_freesurfer_cortex_replica_needs_no_more_memory_than_freesurfer(tmp_path, name):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    program, words, inputs, outputs, volatile = FREESURFER_CORTEX_CASES[name]
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / program if ws else None
+    run = "ds000005-sub-01-classic"
+    sub = ws / "oracles/freesurfer-8.2.0/runs" / run / "subjects/sub-01" if ws else None
+    if exe is None or not exe.is_file() or not (sub / inputs[0]).is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {run} recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        "SUBJECTS_DIR": ".",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for rel in inputs:
+                (d / "s" / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(sub / rel, d / "s" / rel)
+
+        reset()
+        return reset
+
+    args = [w.replace("{fs}", str(ws / FS_HOME)) for w in words.split()]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        [program, *args], env, "freesurfer", fresh(o_dir), o_dir, volatile, "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", program]
+        code, mib = _peak([*cmd, *args], env, r_dir)
+        assert code == 0
+        print(f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"{name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            for out in outputs:
+                c = fsfiles.compare(
+                    o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
+                )
+                assert c.same, f"{name} ({mode}) {out}: {c.verdict} {c.detail}"

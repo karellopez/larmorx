@@ -1,0 +1,63 @@
+USAGE: mri_surf2surf 
+
+   --srcsubject source subject
+   --sval path of file with input values 
+   --sval-xyz  surfname : use xyz of surfname as input 
+   --projfrac surfname 0.5 : use projected xyz of surfname as input 
+   --projabs  surfname 0.5 : use projected xyz of surfname as input 
+   --sval-tal-xyz  surfname : use tal xyz of surfname as input 
+   --sval-area surfname : use vertex area of surfname as input 
+   --sval-annot annotfile : map annotation 
+   --sval-nxyz surfname : use surface normals of surfname as input 
+   --patch srcpatchfile targsurf ndilations
+   --sfmt   source format
+   --reg register.dat <volgeom> : apply register.dat to sval-xyz
+   --reg-inv register.dat <volgeom> : apply inv(register.dat) to sval-xyz
+   --srcicoorder when srcsubject=ico and src is .w
+   --trgsubject target subject
+   --trgicoorder when trgsubject=ico
+   --tval path of file in which to store output values (or use --o)
+   --tval-xyz volume: save tval as a surface file with source xyz (volume for geometry)
+   --tfmt target format
+   --trgdist distfile : save distance from source to target vtx
+   --s subject : use subject as src and target
+   --hemi       hemisphere : (lh or rh) for both source and targ
+   --srchemi    hemisphere : (lh or rh) for source
+   --trghemi    hemisphere : (lh or rh) for target
+   --dual-hemi  : assume source ?h.?h.surfreg file name
+   --jac  : turn on jacobian correction, needed when applying to area or volume 
+   --surfreg    source and targ surface registration (sphere.reg)  
+   --srcsurfreg source surface registration (sphere.reg)  
+   --trgsurfreg target surface registration (sphere.reg)  
+   --mapmethod  nnfr or nnf
+   --frame      save only nth frame (with --trg_type paint)
+   --fwhm-src fwhmsrc: smooth the source to fwhmsrc
+   --fwhm-trg fwhmtrg: smooth the target to fwhmtrg
+   --nsmooth-in N  : smooth the input
+   --nsmooth-out N : smooth the output
+   --cortex : use ?h.cortex.label as a smoothing mask
+   --no-cortex : do NOT use ?h.cortex.label as a smoothing mask (default)
+   --label-src label : source smoothing mask
+   --label-invert  : invert source smoothing label
+   --label-trg label : target smoothing mask
+     --mul Mul : Multiply the input by the given value
+     --div Div : Divide the input by the given value
+   --reshape  reshape output to multiple 'slices'
+   --reshape-factor Nfactor : reshape to Nfactor 'slices'
+   --reshape3d : reshape fsaverage (ico7) into 42 x 47 x 83
+   --split : output each frame separately
+   --synth : replace input with WGN
+   --ones  : replace input with 1s
+   --normvar : rescale so that stddev=1 (good with --synth)
+   --seed seed : seed for synth (default is auto)
+   --prune - remove any voxel that is zero in any time point (for smoothing)
+   --no-prune - do not prune (default)
+   --proj-surf surf projmagfile scale outsurf : project vertices by mag*scale at each vertex
+   --proj-norm sourcesurf distmm outsurf : project vertices by distmm at each vertex
+
+   --reg-diff reg2 : subtract reg2 from --reg (primarily for testing)
+   --rms rms.dat   : save rms of reg1-reg2 (primarily for testing)
+   --rms-mask mask : only compute rms in mask (primarily for testing)
+
+@VERSION@
+

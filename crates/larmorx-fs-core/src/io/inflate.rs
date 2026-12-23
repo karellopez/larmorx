@@ -15,7 +15,7 @@ const INPUT: usize = 128 * 1024;
 const OUTPUT: usize = 256 * 1024;
 const FIRST: usize = 32 * 1024;
 /// A member's header is read from this many bytes at most.
-const HEADER: usize = 4096;
+pub(super) const HEADER: usize = 4096;
 
 /// What a step ended with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,31 +179,32 @@ impl Fast {
         true
     }
 
-    /// A member's header: a plain one (no header CRC; its name, comment and extra field short).
     fn member_header(&mut self) -> bool {
-        let b = &self.input[self.in_pos..self.in_len];
-        if b.len() < 18 || b[..3] != [0x1f, 0x8b, 8] || b[3] & 0xe2 != 0 {
+        let Some(n) = header_length(&self.input[self.in_pos..self.in_len]) else {
             return false;
-        }
-        let mut at = 10;
-        if b[3] & 4 != 0 {
-            at += 2 + usize::from(u16::from_le_bytes([b[10], b[11]]));
-        }
-        for text in [8, 16] {
-            if b[3] & text != 0 {
-                let Some(n) = b.get(at..).and_then(|b| b.iter().position(|&c| c == 0)) else {
-                    return false;
-                };
-                at += n + 1;
-            }
-        }
-        if at >= b.len().min(HEADER) {
-            return false;
-        }
-        self.in_pos += at;
+        };
+        self.in_pos += n;
         self.crc.reset();
         self.inflate.reset(false);
         self.stage = Stage::Data;
         true
     }
+}
+
+/// The length of the member's header that `b` begins with: a plain one (no header CRC; its name, comment and
+/// extra field short).
+pub(super) fn header_length(b: &[u8]) -> Option<usize> {
+    if b.len() < 18 || b[..3] != [0x1f, 0x8b, 8] || b[3] & 0xe2 != 0 {
+        return None;
+    }
+    let mut at = 10;
+    if b[3] & 4 != 0 {
+        at += 2 + usize::from(u16::from_le_bytes([b[10], b[11]]));
+    }
+    for text in [8, 16] {
+        if b[3] & text != 0 {
+            at += b.get(at..)?.iter().position(|&c| c == 0)? + 1;
+        }
+    }
+    (at < b.len().min(HEADER)).then_some(at)
 }

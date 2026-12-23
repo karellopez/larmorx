@@ -152,7 +152,7 @@ pub fn compute_closer_label(
                         let label = atlas_to_region(g, r, gca, &tal, transform, at)?;
                         if label == -1 {
                             without += 1;
-                            if !g.notices.reproduce() {
+                            if r.corrects(g, &FS_1661) {
                                 continue;
                             }
                         }
@@ -422,7 +422,16 @@ fn analyse_csf(
 /// The grey matter's counts `tab` without the fluid's share: 0 under the fluid's value; from it
 /// on, less the fluid's count times `tmp / buff` (the two histograms' counts around the fluid's
 /// value), at least 0. FS-1663: `buff` 0.
-fn subtract_csf(g: &mut Globals, tab: &mut [u64], csf: &[u64], at: i32, tmp: f32, buff: f32) {
+/// `corrected`: whether it is.
+fn subtract_csf(
+    g: &mut Globals,
+    corrected: bool,
+    tab: &mut [u64],
+    csf: &[u64],
+    at: i32,
+    tmp: f32,
+    buff: f32,
+) {
     let from = at.clamp(0, 256) as usize;
     tab[..from].fill(0);
     if buff == 0.0 {
@@ -431,7 +440,7 @@ fn subtract_csf(g: &mut Globals, tab: &mut [u64], csf: &[u64], at: i32, tmp: f32
             "mri_watershed: a region without counts around the cerebrospinal fluid's value: \
              FreeSurfer divides 0 by 0 and every count of its grey matter becomes 2^63",
         );
-        if !g.notices.reproduce() {
+        if corrected {
             return;
         }
     }
@@ -456,7 +465,8 @@ fn analyse_gm(g: &mut Globals, r: &mut Run, hists: &mut Hists, v: &mut MriVariab
         buff += hists.below(g, i, at + k) as f32;
     }
     let csf = hists.table(i).to_vec();
-    subtract_csf(g, hists.table_mut(GM + i), &csf, at, tmp, buff);
+    let corrected = r.corrects(g, &FS_1663);
+    subtract_csf(g, corrected, hists.table_mut(GM + i), &csf, at, tmp, buff);
 
     lisse(&mut v.gmnumber);
     let mut tmp = 0.0f32;
@@ -481,7 +491,7 @@ fn analyse_gm(g: &mut Globals, r: &mut Run, hists: &mut Hists, v: &mut MriVariab
         };
     }
     // the fluid's counts around its value, summed again
-    subtract_csf(g, &mut v.gmnumber, &csf, at, tmp, buff);
+    subtract_csf(g, corrected, &mut v.gmnumber, &csf, at, tmp, buff);
 
     let gmn = &mut v.gmnumber;
     let peak = find_max_index(gmn);

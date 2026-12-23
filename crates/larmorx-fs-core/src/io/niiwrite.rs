@@ -582,6 +582,21 @@ impl Process {
                 );
             }
             let mut narrowed = vec![0u8; if long { row * h } else { 0 }];
+            if !long && row > 0 {
+                let from = &voxels[..slices * stored * h];
+                let fill = |at: u64, to: &mut [u8]| {
+                    to.copy_from_slice(&from[at as usize..][..to.len()]);
+                };
+                match fp.write_volume(from.len() as u64, &fill) {
+                    None => {}
+                    Some(Ok(())) => return Ok(self.nii_close(form, fp, "writing data to", name)),
+                    Some(Err(e)) => {
+                        self.errno = e;
+                        let _ = fp.close();
+                        return Ok(self.nii_write_failed(form, "writing data to", name));
+                    }
+                }
+            }
             // a row at a time where a full disk's answer depends on it (a compressed file)
             let plain = matches!(fp, ZnzFile::Plain(_));
             for k in 0..slices {

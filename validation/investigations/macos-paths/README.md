@@ -9,5 +9,5 @@ two tests, the second hidden behind the first, as `cargo test` stops at the firs
     validation/investigations/macos-paths/run.sh -p larmorx-fs-core          # in the repository's root
     ( cd crates-freesurfer && ../validation/investigations/macos-paths/run.sh -p larmorx-freesurfer-cortex )
 
-A test that fails here leaves its long case out on macOS (`cfg(not(target_os = "macos"))`, with the reason); one compiled for Linux only fails here and
+`known.txt` lists the tests that fail here and are right; one that is not in it is new. A test that fails here leaves its long case out on macOS (`cfg(not(target_os = "macos"))`, with the reason); one compiled for Linux only fails here and
 is right. It knows nothing else of macOS: file systems that ignore case, `/private/tmp`, the C library.

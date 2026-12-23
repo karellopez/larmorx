@@ -87,7 +87,8 @@ a 16-byte `Cell`): no visible effect, and no type-1 cell is left when `-wat` rea
   `MRISCorrectSurface`, `generateFinalMRI`, `computeCOG` and `MRISFineSegmentation`'s second validation
   never run. With the marks averaged: 6.82, 13.06, 3.51, 0.00, 0.00 and 61.18 % of wrong vertices on
   the six heads (FreeSurfer prints 0.00 for all): the shape is refused on ds005454-sub-16 only, whose
-  strip is wrong anyway; on the five others the output has the same bytes.
+  strip is wrong anyway; on the five others the output has the same bytes. Kept in both modes (rule C):
+  the correction brings no gain (section 5). The reads are inside the surface's tables.
 - **FS-1665.** `writeSurface` sets `useRealRAS`, `MRISwrite` stores scanner coordinates, and `MRISread`
   (8.2.0: `dotkrRasConvert`) turns them into tkregister ones; `label_voxels` then calls
   `MRISpeelBrain` with `myWorldToVoxel = MRIworldToVoxel`.
@@ -150,7 +151,33 @@ glibc's three functions kept the default gives FreeSurfer's bytes). The validati
 case with and without them. Against fMRIPrep's masks of the same heads
 (`validation/probes/fs-watershed/against_fmriprep.py`) FreeSurfer's and the default's have the same Dice
 to 0.001 (0.944, 0.957, 0.954, 0.936 to 0.937, 0.940); on ds005454-sub-16, where the strip fails (0.52),
-FS-1664's correction alone gives 0.514 and the default 0.492: neither is a brain.
+FS-1664's correction alone gives 0.514 and the default of relay 2, which had it, 0.492: neither is a brain.
+
+**How far FreeSurfer's own brain moves when its input changes by nothing that matters** (relay 3,
+`validation/probes/fs-watershed/input_spread.py`; the table in the validation record): the official
+program on `T1.mgz` with some voxels inside the head one unit higher or lower. One voxel changes
+nothing, on any head and at any of the 36 places tried (also within three voxels of the brain's edge):
+its byte would have to cross a threshold where a vertex looks. A hundred voxels move the
+brain on 13 of 18 draws, to Dice 0.9950 to 0.9962 on ds000005-sub-01, where the default is at
+0.9963; one voxel in a thousand, or in a hundred, moves it further than the default does on the five
+heads whose strip works (Dice 0.9846 to 0.9979). On ds005454-sub-16 it moves to 0.946 to 0.962; the
+default, with FS-1661 corrected there, is at 0.9495 (0.9283 while FS-1664 was corrected too).
+So on those five heads the default is outside the spread of one voxel and inside that of rounding
+noise.
+Whether it keeps the correctly rounded functions is the user's decision (asked 2026-12-22).
+
+**Each correction alone** (`validation/probes/fs-watershed/corrections.py`), against the v8 stream's
+brain mask of the same head (another method):
+
+- FS-1663 reaches ds004173-sub-603309 only: Dice 0.9556 without it, 0.9560 with it, a change below the
+  noise above: no loss, and the correction stays.
+- FS-1661 reaches ds005454-sub-16 only, whose strip fails in FreeSurfer too: 0.5282 without it, 0.5154
+  with it. No gain, but FreeSurfer reads and writes outside its tables there, which the default never
+  does (D13): the correction stays.
+- FS-1664 reaches ds005454-sub-16 only: 0.5282 without it, 0.5215 with it (and, among the open probe's option
+  cases, the native volume with the atlas: Dice 0.9876 with FreeSurfer's brain, 0.9901 without it). No gain on
+  any head: rule C, the
+  default keeps FreeSurfer's behaviour (the orchestrator, 2026-12-22; until then it was corrected).
 
 ## 6. Speed
 

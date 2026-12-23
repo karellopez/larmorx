@@ -7,6 +7,8 @@
 
 use super::cstream::CFile;
 use super::gz::GzFile;
+use super::pargz::Convert;
+use super::quickgz::Fill;
 
 /// A znz file ([`ZnzFile::open`]).
 pub enum ZnzFile {
@@ -62,6 +64,16 @@ impl ZnzFile {
         }
     }
 
+    /// A volume's voxels, the file's next bytes, turned by `convert` into `to` on `threads` threads: `true` when
+    /// they are all there, the file after them. `false` for one thread, a small volume and a file that must be
+    /// read by the C library's or zlib's own rules: nothing was read then (`to` holds anything).
+    pub(crate) fn volume(&mut self, to: &mut [u8], convert: &Convert<'_>, threads: usize) -> bool {
+        match self {
+            ZnzFile::Plain(f) => f.volume(to, convert, threads),
+            ZnzFile::Compressed(g) => g.volume(to, convert, threads),
+        }
+    }
+
     /// `znzwrite(buf, size, nmemb, file)` of the first `size x nmemb` bytes: the count of
     /// members written, and the failure's `errno`.
     pub fn write(&mut self, buf: &[u8], size: usize, nmemb: usize) -> (i32, Option<i32>) {
@@ -88,6 +100,15 @@ impl ZnzFile {
             && bytes >= 1 << 20
         {
             g.large(threads);
+        }
+    }
+
+    /// `len` bytes of a volume's voxels that `fill` makes, written: whether they were, or the failure's `errno`.
+    /// `None` where they must be written slice by slice: a plain file, or a compressed one of zlib's own bytes.
+    pub(crate) fn write_volume(&mut self, len: u64, fill: Fill<'_>) -> Option<Result<(), i32>> {
+        match self {
+            ZnzFile::Plain(_) => None,
+            ZnzFile::Compressed(g) => g.write_volume(len, fill),
         }
     }
 

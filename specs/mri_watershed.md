@@ -481,8 +481,8 @@ last.
    half the sum of the two fields' (value - mean)² / variance; wrong when s is 25 or more. The marks
    (1 or 0) are averaged with the neighbours' three times and those under 1 cleared, averaged five
    times and set to 1 where they are above 0 and s is above 25, averaged three times; those above 0
-   are wrong. FS-1664: in FreeSurfer the neighbours count as 0 in these averages, so none ever
-   survives. `\n      the sse mean is <%5.2f>, its var is <%5.2f>   \n      before
+   are wrong. FS-1664 (kept in both modes): the neighbours count as 0 in these averages, so none ever
+   survives, and what follows for a refused shape never happens. `\n      the sse mean is <%5.2f>, its var is <%5.2f>   \n      before
    Erosion-Dilatation <%5.2f>% of inacurate vertices\n      after  Erosion-Dilatation <%5.2f>% of
    inacurate vertices` (the second number the root of the variance). More than 20 %: `\n            <p>%
    of 'positive' inacurate vertices\n            <q>% of 'negative' inacurate vertices` (farther from
@@ -603,7 +603,7 @@ FS-1655 (a 51st `-mask`), FS-1659 (`-no_ta`, `-no_seedpt`, `-no_wta` without eff
 change from run to run), FS-1657 (the complement search's reading and crash), FS-1658 (searches
 outside the volume). The template deformation's: FS-1660 (the printed counts), FS-1661 (a vertex
 without a region), FS-1662 (values before the histograms), FS-1663 (a division of 0 by 0), FS-1664
-(the marks' erosion), FS-1665 (the labels' coordinates), FS-1666 (long surface names); the
+(the marks' erosion: no switch, FreeSurfer's behaviour in both modes), FS-1665 (the labels' coordinates), FS-1666 (long surface names); the
 program's: FS-1667 (`-keep`'s slices), FS-1668 and FS-1669 (the atlas's transform), FS-1670 (`-dark`
 below 0), FS-1671 (more than 20 exclusion masks: a crash, status 139; every mask applied by default).
 Each with its `reproduce` switch as `defects.rs` says.

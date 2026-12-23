@@ -1,0 +1,278 @@
+{
+ "about": {
+  "rounds": 5,
+  "values": "[ms by the clock, ms of the processor]"
+ },
+ "calls": {
+  "lta_convert": {
+   "load": 26.7,
+   "calls": {
+    "--inlta identity.nofile --src rawavg.mgz --trg orig.mgz --outlta out.lta --subject bert": {
+     "freesurfer": [
+      105.8,
+      105.5
+     ],
+     "larmorx": [
+      25.0,
+      24.7
+     ]
+    },
+    "--src orig.mgz --trg orig.mgz --inxfm transforms/talairach.xfm --outlta out.lta --subject fsaverage --ltavox2vox": {
+     "freesurfer": [
+      102.2,
+      101.9
+     ],
+     "larmorx": [
+      35.4,
+      35.1
+     ]
+    }
+   }
+  },
+  "mri_add_xform_to_header": {
+   "load": 26.9,
+   "calls": {
+    "-c transforms/talairach.xfm nu.mgz out.mgz": {
+     "freesurfer": [
+      1113.0,
+      1107.8
+     ],
+     "larmorx": [
+      154.5,
+      153.9
+     ]
+    },
+    "-c transforms/talairach.xfm nu.mgz out.mgh": {
+     "freesurfer": [
+      352.9,
+      351.3
+     ],
+     "larmorx": [
+      64.8,
+      64.3
+     ]
+    }
+   }
+  },
+  "mri_make_uchar": {
+   "load": 26.6,
+   "calls": {
+    "nu.mgz transforms/talairach.xfm out.mgz": {
+     "freesurfer": [
+      4575.4,
+      4574.6
+     ],
+     "larmorx": [
+      316.2,
+      304.4
+     ]
+    },
+    "nu.mgz transforms/talairach.xfm out.mgh": {
+     "freesurfer": [
+      3734.6,
+      3679.8
+     ],
+     "larmorx": [
+      212.6,
+      212.2
+     ]
+    }
+   }
+  },
+  "mri_mask": {
+   "load": 26.6,
+   "calls": {
+    "-T 5 brain.mgz brainmask.mgz out.mgz": {
+     "freesurfer": [
+      947.0,
+      904.5
+     ],
+     "larmorx": [
+      133.1,
+      132.6
+     ]
+    },
+    "-T 5 brain.mgz brainmask.mgz out.mgh": {
+     "freesurfer": [
+      856.5,
+      856.1
+     ],
+     "larmorx": [
+      166.3,
+      166.0
+     ]
+    },
+    "T1.mgz synthstrip.mgz out.mgz": {
+     "freesurfer": [
+      769.2,
+      767.2
+     ],
+     "larmorx": [
+      122.9,
+      122.5
+     ]
+    },
+    "T1.mgz synthstrip.mgz out.mgh": {
+     "freesurfer": [
+      747.6,
+      747.0
+     ],
+     "larmorx": [
+      126.5,
+      124.5
+     ]
+    },
+    "-bb 3 orig.mgz orig.mgz out.mgz": {
+     "freesurfer": [
+      1704.1,
+      1701.8
+     ],
+     "larmorx": [
+      242.4,
+      236.0
+     ]
+    },
+    "-bb 3 orig.mgz orig.mgz out.mgh": {
+     "freesurfer": [
+      734.7,
+      731.0
+     ],
+     "larmorx": [
+      137.1,
+      136.6
+     ]
+    },
+    "-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgz": {
+     "freesurfer": [
+      1648.4,
+      1642.7
+     ],
+     "larmorx": [
+      293.7,
+      292.8
+     ]
+    },
+    "-oval 1 -invert brain.finalsurfs.mgz vsinus.mgz out.mgh": {
+     "freesurfer": [
+      1637.0,
+      1569.9
+     ],
+     "larmorx": [
+      263.3,
+      262.9
+     ]
+    },
+    "-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgz": {
+     "freesurfer": [
+      1205.7,
+      1203.9
+     ],
+     "larmorx": [
+      450.6,
+      450.2
+     ]
+    },
+    "-T .001 -crop-to-fov-mm 80 80 80 nu.mgz mca-dura.mgz out.mgh": {
+     "freesurfer": [
+      1340.6,
+      1302.2
+     ],
+     "larmorx": [
+      450.1,
+      449.6
+     ]
+    }
+   }
+  },
+  "mri_pretess": {
+   "load": 59.8,
+   "calls": {
+    "wm.asegedit.mgz wm norm.mgz out.mgz": {
+     "freesurfer": [
+      2741.6,
+      2623.1
+     ],
+     "larmorx": [
+      202.6,
+      176.1
+     ]
+    },
+    "wm.asegedit.mgz wm norm.mgz out.mgh": {
+     "freesurfer": [
+      3154.5,
+      2739.5
+     ],
+     "larmorx": [
+      216.6,
+      191.5
+     ]
+    },
+    "filled.mgz 255 norm.mgz out.mgz": {
+     "freesurfer": [
+      2116.2,
+      1749.4
+     ],
+     "larmorx": [
+      166.5,
+      144.0
+     ]
+    },
+    "filled.mgz 255 norm.mgz out.mgh": {
+     "freesurfer": [
+      1860.6,
+      1700.5
+     ],
+     "larmorx": [
+      187.2,
+      152.2
+     ]
+    }
+   }
+  },
+  "mri_binarize": {
+   "load": 57.8,
+   "calls": {
+    "--i orig.mgz --min -1 --o out.mgz": {
+     "freesurfer": [
+      2135.7,
+      1660.6
+     ],
+     "larmorx": [
+      226.3,
+      197.1
+     ]
+    },
+    "--i orig.mgz --min -1 --o out.mgh": {
+     "freesurfer": [
+      1631.9,
+      1459.3
+     ],
+     "larmorx": [
+      294.9,
+      230.7
+     ]
+    },
+    "--i aseg.mgz --match 3 42 --inv --o out.mgz": {
+     "freesurfer": [
+      2834.3,
+      2299.8
+     ],
+     "larmorx": [
+      345.5,
+      248.8
+     ]
+    },
+    "--i aseg.mgz --match 3 42 --inv --o out.mgh": {
+     "freesurfer": [
+      2471.8,
+      1995.8
+     ],
+     "larmorx": [
+      368.3,
+      306.3
+     ]
+    }
+   }
+  }
+ }
+}

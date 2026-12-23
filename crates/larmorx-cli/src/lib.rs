@@ -1089,9 +1089,11 @@ mod tests {
             );
             for tool in *tools {
                 let (code, _, err) = run_capture(&["lx", family, tool]);
-                // (extracttxt's own usage exits 2, as FSL's script does)
+                // (extracttxt's own usage exits 2, as FSL's script does; so do FreeSurfer's newer
+                // programs without an input they need)
+                let own = err.starts_with("error: missing required input");
                 assert!(
-                    code != EXIT_USAGE || !err.starts_with("error:"),
+                    code != EXIT_USAGE || own || !err.starts_with("error:"),
                     "{family} {tool}: {err}"
                 );
                 assert!(!err.contains("unknown"), "{family} {tool}: {err}");

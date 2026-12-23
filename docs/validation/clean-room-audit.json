@@ -1,5 +1,5 @@
 {
- "dossier": "2026-12-23-fs-b169-ci-fix",
+ "dossier": "2026-12-23-fs-b170",
  "edits": [
   {
    "added": null,
@@ -120,14 +120,31 @@
     "FreeSurfer's core services (larmorx-fs-core)"
    ],
    "what": "not the orchestrator's: the library clean room's own implementer (relay 6, a8f037bd0d7f29445) joined its fix for Windows and macOS with its running work, in its own branch, and solved a two-line conflict in its own file (io/mriread.rs); the audit's table of commits names it as the maker, while the list of merges with lines of their own puts every one under the orchestrator"
+  },
+  {
+   "added": 3,
+   "agent": "orchestrator",
+   "comments_or_blank": 1,
+   "commit": "07ebe5962",
+   "date": "2026-12-23",
+   "description": "ORCHESTRATOR",
+   "judged": true,
+   "judgement": "a clean-room implementer's edit of a test (a path longer than macOS allows left out there); the orchestrator only merged it",
+   "relevant_content_before": 659,
+   "removed": 1,
+   "role": "orchestrator",
+   "tools": [
+    "FreeSurfer's core services (larmorx-fs-core)"
+   ],
+   "what": "the library clean room's own commit (its relay 6, agent a8f037bd0d7f29445, transcript line 1045, 2026-12-23T01:21:10Z: the script that changes the three lines of crates/larmorx-fs-core/tests/defects_io30.rs and commits them in its own folder, 13 seconds before the commit's date), not the orchestrator's: the audit infers the maker from the first printed hash, and the implementer's commit was quiet while the orchestrator's merge printed it nine minutes later"
   }
  ],
  "evidence": {
-  "accesses": 720309,
-  "agents": 731,
+  "accesses": 733401,
+  "agents": 736,
   "archive_checksums_differ": 0,
-  "archive_checksums_matched": 1089,
-  "archived_files": 1089,
+  "archive_checksums_matched": 1110,
+  "archived_files": 1110,
   "archives": {
    "2026-11-05-session-transcripts": {
     "files": 244,
@@ -904,32 +921,40 @@
    "2026-12-23-session-transcripts-fs-b169-ci-fix": {
     "files": 27,
     "sha256": "a1fd8a7755e5f25cc873a82f1e58b060caccb9f40f802caf2e8bcd2471a14ad8"
+   },
+   "2026-12-23-session-transcripts-fs-b169-ci-fix2": {
+    "files": 16,
+    "sha256": "4ace50ee31b2ba23a023302d9b86a56d865f8162ff2a70961f6b33204a5fa438"
+   },
+   "2026-12-23-session-transcripts-fs-b170": {
+    "files": 26,
+    "sha256": "87c7b0a2a332344e8e074ed411ffd19a81f4cb28bf2a3272d577a7c5ce93c3b7"
    }
   },
-  "commits_printed": 7405,
-  "distinct_transcripts": 735,
+  "commits_printed": 7510,
+  "distinct_transcripts": 740,
   "first_record": "2026-10-09 11:38 UTC",
   "gaps": {
-   "agents_without_worktree": 622,
-   "bad_lines": 6,
-   "calls_without_result": 162,
+   "agents_without_worktree": 627,
+   "bad_lines": 8,
+   "calls_without_result": 179,
    "compaction_parent_missing": 9,
-   "compactions": 134,
-   "refused_calls": 1877,
+   "compactions": 137,
+   "refused_calls": 1879,
    "refused_calls_restricted_accesses": 795,
    "request_only_calls": 0,
    "results_without_call": 0,
-   "unresolved_paths": 21147
+   "unresolved_paths": 23202
   },
-  "last_record": "2026-12-22 23:37 UTC",
-  "live_files": 735,
-  "live_files_also_archived": 730,
+  "last_record": "2026-12-23 03:21 UTC",
+  "live_files": 740,
+  "live_files_also_archived": 739,
   "sessions": 4,
-  "tool_calls": 194683,
+  "tool_calls": 196410,
   "tool_calls_by_tool": [
    [
     "Agent",
-    733
+    738
    ],
    [
     "Artifact",
@@ -941,7 +966,7 @@
    ],
    [
     "Bash",
-    174054
+    175746
    ],
    [
     "CronCreate",
@@ -969,7 +994,7 @@
    ],
    [
     "Read",
-    3673
+    3679
    ],
    [
     "ReadNotifications",
@@ -977,7 +1002,7 @@
    ],
    [
     "SendMessage",
-    267
+    278
    ],
    [
     "SendUserFile",
@@ -989,7 +1014,7 @@
    ],
    [
     "SubagentHandback",
-    755
+    761
    ],
    [
     "TaskOutput",
@@ -997,11 +1022,11 @@
    ],
    [
     "TaskStop",
-    427
+    430
    ],
    [
     "ToolSearch",
-    346
+    350
    ],
    [
     "WebFetch",
@@ -1020,9 +1045,9 @@
     1
    ]
   ],
-  "transcript_bytes": 13706174755,
-  "transcript_files": 1824,
-  "unique_paths": 128335
+  "transcript_bytes": 14644294404,
+  "transcript_files": 1850,
+  "unique_paths": 131177
  },
  "levels": [
   [
@@ -1103,7 +1128,7 @@
  "made_from": {
   "scan": "scan",
   "similarity_commit": "6e18b57d-dirty",
-  "verdicts_repository": "668833d7a"
+  "verdicts_repository": "84ebee950"
  },
  "overview": {
   "agents_by_role": [
@@ -1113,7 +1138,7 @@
    ],
    [
     "clean-room implementer",
-    144
+    146
    ],
    [
     "documentation",
@@ -1125,7 +1150,7 @@
    ],
    [
     "other",
-    195
+    198
    ],
    [
     "replica author",
@@ -1139,18 +1164,18 @@
   "attributed_by": [
    [
     "printed",
-    496
+    511
    ],
    [
     "subject",
-    84
+    105
    ]
   ],
-  "commits": 580,
+  "commits": 616,
   "commits_by_role": [
    [
     "clean-room implementer",
-    576
+    611
    ],
    [
     "integration",
@@ -1158,10 +1183,10 @@
    ],
    [
     "orchestrator",
-    3
+    4
    ]
   ],
-  "implementers": 144,
+  "implementers": 146,
   "register_restricted_lines": 1489,
   "single_file_scopes": {
    "checked": 83,
@@ -5608,6 +5633,28 @@
    ],
    "shown": "the volume programs' clean-room chain's handoff of its relay 6, whole: ten questions for the specification (behaviour seen in black-box runs of lta_convert and mri_mask) and eight requests to the shared clean-room library (speed of a crop, rows copied, functions made public, one wrong answer on damaged files)",
    "time": "2026-12-22 22:12 UTC"
+  },
+  {
+   "agent": "a8f037bd0d7f29445",
+   "declared": "yes",
+   "description": "Library clean room relay 6",
+   "files": [
+    "<scratch>/fs-cleanroom-4/HANDOFF-relay7.md"
+   ],
+   "judged": true,
+   "judgement": "no slip: the orchestrator's entry of 2026-12-23 00:57 told this agent to read that section (judged by the orchestrator from the call and its whole output, batch 170, 2026-12-23)",
+   "kind": "restricted material",
+   "line": 1214,
+   "nature": "behaviour seen from outside and requests, written by a clean-room implementer who opens no restricted material",
+   "register": null,
+   "rules": [
+    [
+     "R18 content (all)",
+     1
+    ]
+   ],
+   "shown": "one section of the volume programs' clean-room chain's handoff of its relay 7: four requests to the shared clean-room library (a volume whose first voxel is no number, functions that go voxel by voxel, options that wait for surfaces, a file to take over), then lines of its own build",
+   "time": "2026-12-23 01:29 UTC"
   }
  ],
  "tools": [
@@ -11587,7 +11634,7 @@
     {
      "group": "the clean-room code",
      "run": 86,
-     "seen": 4922,
+     "seen": 4923,
      "written": 779
     },
     {
@@ -11610,15 +11657,15 @@
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 3747,
-     "seen": 3144,
-     "written": 1105
+     "run": 4133,
+     "seen": 3349,
+     "written": 1245
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
-     "run": 1088,
-     "seen": 2304,
-     "written": 554
+     "run": 1175,
+     "seen": 2648,
+     "written": 567
     },
     {
      "group": "restricted material (by rule and kind below)",
@@ -11628,17 +11675,21 @@
     }
    ],
    "cannot_see": {
-    "compactions": 0,
-    "listings": 628,
-    "program_runs": 4283,
-    "unresolved": 2048,
+    "compactions": 1,
+    "listings": 642,
+    "program_runs": 4607,
+    "unresolved": 2065,
     "without_worktree": 31
    },
-   "commits": 207,
+   "commits": 226,
    "commits_by_role": [
     [
      "clean-room implementer",
-     207
+     225
+    ],
+    [
+     "orchestrator",
+     1
     ]
    ],
    "family": "FreeSurfer",
@@ -11957,15 +12008,26 @@
     },
     {
      "agent": "a8f037bd0d7f29445",
-     "commits": 10,
+     "commits": 28,
      "description": "Library clean room relay 6",
      "first": "2026-12-22",
-     "last": "2026-12-22"
+     "last": "2026-12-23"
     }
    ],
-   "last": "2026-12-22",
+   "last": "2026-12-23",
    "name": "FreeSurfer's core services (larmorx-fs-core)",
-   "other_roles": [],
+   "other_roles": [
+    {
+     "agent": "orchestrator",
+     "commits": [
+      "07ebe5962"
+     ],
+     "description": "ORCHESTRATOR",
+     "relevant_content_before": 659,
+     "role": "orchestrator",
+     "touches": 1
+    }
+   ],
    "restricted": [
     {
      "after": 0,
@@ -12000,7 +12062,7 @@
      "scope": "this family"
     },
     {
-     "after": 0,
+     "after": 1,
      "agents": 1,
      "before": 2,
      "level": "content",
@@ -12008,7 +12070,7 @@
      "scope": "this family"
     },
     {
-     "after": 0,
+     "after": 1,
      "agents": 3,
      "before": 3,
      "level": "names",
@@ -12106,7 +12168,8 @@
     40,
     43,
     46,
-    47
+    47,
+    48
    ],
    "verdict": {
     "status": "reviewed (every finding judged)",
@@ -12268,19 +12331,19 @@
     {
      "group": "the behaviour specs (specs/)",
      "run": 0,
-     "seen": 27,
+     "seen": 28,
      "written": 0
     },
     {
      "group": "the clean-room code",
      "run": 0,
-     "seen": 28,
+     "seen": 32,
      "written": 0
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
      "run": 0,
-     "seen": 86,
+     "seen": 88,
      "written": 1
     },
     {
@@ -12291,41 +12354,41 @@
     },
     {
      "group": "oracle outputs and inputs",
-     "run": 90,
-     "seen": 125,
+     "run": 183,
+     "seen": 139,
      "written": 34
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 586,
-     "seen": 90,
+     "run": 743,
+     "seen": 112,
      "written": 13
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
-     "run": 770,
-     "seen": 2307,
-     "written": 375
+     "run": 1054,
+     "seen": 3025,
+     "written": 481
     },
     {
      "group": "restricted material (by rule and kind below)",
      "run": 0,
-     "seen": 12,
+     "seen": 13,
      "written": 6
     }
    ],
    "cannot_see": {
     "compactions": 0,
-    "listings": 123,
-    "program_runs": 1137,
-    "unresolved": 641,
-    "without_worktree": 4
+    "listings": 161,
+    "program_runs": 1510,
+    "unresolved": 911,
+    "without_worktree": 5
    },
-   "commits": 22,
+   "commits": 30,
    "commits_by_role": [
     [
      "clean-room implementer",
-     22
+     30
     ]
    ],
    "family": "FreeSurfer",
@@ -12360,9 +12423,16 @@
      "description": "Volume clean room relay 7",
      "first": "2026-12-22",
      "last": "2026-12-22"
+    },
+    {
+     "agent": "a8e2664ea8c3d7716",
+     "commits": 8,
+     "description": "Volume clean room relay 8",
+     "first": "2026-12-23",
+     "last": "2026-12-23"
     }
    ],
-   "last": "2026-12-22",
+   "last": "2026-12-23",
    "name": "FreeSurfer's volume programs (larmorx-fs-volumes)",
    "other_roles": [],
    "restricted": [
@@ -12408,8 +12478,8 @@
     },
     {
      "after": 0,
-     "agents": 1,
-     "before": 1,
+     "agents": 2,
+     "before": 2,
      "level": "clean-writer",
      "rule": "R18",
      "scope": "written by clean-room implementers only"
@@ -12421,7 +12491,7 @@
    ],
    "verdict": {
     "status": "clean, with notes",
-    "words": "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file and mri_info so far), written by the fourth clean-room chain from specs/getfullpath.md, specs/fs_temp_file.md, specs/mri_info.md, the library clean room's crates and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
+    "words": "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess and mri_binarize so far), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
    }
   },
   {
@@ -12429,19 +12499,19 @@
     {
      "group": "the behaviour specs (specs/)",
      "run": 0,
-     "seen": 270,
+     "seen": 282,
      "written": 0
     },
     {
      "group": "the clean-room code",
      "run": 2,
-     "seen": 1370,
+     "seen": 1381,
      "written": 67
     },
     {
      "group": "larmorx's other files (records, documents, tests, permissive ports)",
-     "run": 391,
-     "seen": 562,
+     "run": 395,
+     "seen": 648,
      "written": 49
     },
     {
@@ -12459,20 +12529,20 @@
     {
      "group": "oracle outputs and inputs",
      "run": 19,
-     "seen": 879,
+     "seen": 962,
      "written": 55
     },
     {
      "group": "the agent's own scratch notes, task outputs and memory",
-     "run": 1371,
-     "seen": 900,
-     "written": 327
+     "run": 1979,
+     "seen": 1254,
+     "written": 469
     },
     {
      "group": "the system, the home directory, the workspace and the archive",
-     "run": 227,
-     "seen": 694,
-     "written": 97
+     "run": 294,
+     "seen": 944,
+     "written": 151
     },
     {
      "group": "restricted material (by rule and kind below)",
@@ -12483,16 +12553,16 @@
    ],
    "cannot_see": {
     "compactions": 0,
-    "listings": 241,
-    "program_runs": 1414,
-    "unresolved": 291,
-    "without_worktree": 13
+    "listings": 268,
+    "program_runs": 1952,
+    "unresolved": 406,
+    "without_worktree": 14
    },
-   "commits": 61,
+   "commits": 70,
    "commits_by_role": [
     [
      "clean-room implementer",
-     61
+     70
     ]
    ],
    "family": "FreeSurfer",
@@ -12611,9 +12681,16 @@
      "description": "Clean room relay 38 mri_ca_register",
      "first": "2026-12-22",
      "last": "2026-12-22"
+    },
+    {
+     "agent": "a51de42d4bb4d344d",
+     "commits": 9,
+     "description": "Clean room relay 39 left lean",
+     "first": "2026-12-23",
+     "last": "2026-12-23"
     }
    ],
-   "last": "2026-12-22",
+   "last": "2026-12-23",
    "name": "FreeSurfer's mri_ca_register, a program-level clean room (larmorx-fs-atlas)",
    "other_roles": [],
    "restricted": [

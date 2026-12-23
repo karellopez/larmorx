@@ -64,6 +64,9 @@ pub(crate) enum Src<'a> {
     Znz(&'a mut ZnzFile),
 }
 
+/// A tag's length that cannot be allocated anywhere: 1 TiB (a flipped bit of its number's upper bytes gives more).
+const NO_MEMORY_HOLDS: i64 = 1 << 40;
+
 impl Process {
     // ---- §11: the tag starts ------------------------------------------------------------------
 
@@ -222,7 +225,9 @@ impl Process {
         tag_text: &str,
         len: i64,
     ) -> Result<i32, Stop> {
-        if len < 0 {
+        // a length no machine holds ends FreeSurfer on every one, as a negative one does; between what the file
+        // holds and that, the machine decides (FS-178)
+        if !(0..NO_MEMORY_HOLDS).contains(&len) {
             return Err(self.skip_failed(who, tag_text, len));
         }
         let (n, short) = self.skip_bytes(src, len as u64);

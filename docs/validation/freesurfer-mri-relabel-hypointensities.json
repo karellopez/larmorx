@@ -2,7 +2,7 @@
  "name": "freesurfer-mri-relabel-hypointensities",
  "tool": "mri_relabel_hypointensities (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "30d0325dfbfb",
+ "larmorx_commit": "416a3dba00b9",
  "generated": "2026-12-22",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_relabel_hypointensities/: the program) on larmorx-freesurfer-surf (MRISread, the vertices' hash table) and larmorx-freesurfer-volume, the larmorx-freesurfer program",
@@ -185,13 +185,13 @@
   {
    "case": "mri_relabel_hypointensities ds000005",
    "mode": "reproduce",
-   "larmorx_mib": 225.2,
+   "larmorx_mib": 226.5,
    "freesurfer_mib": 447.7
   },
   {
    "case": "mri_relabel_hypointensities ds000005",
    "mode": "fix",
-   "larmorx_mib": 367.8,
+   "larmorx_mib": 368.4,
    "freesurfer_mib": 447.7
   },
   {
@@ -203,7 +203,7 @@
   {
    "case": "mri_relabel_hypointensities ds004173",
    "mode": "fix",
-   "larmorx_mib": 372.5,
+   "larmorx_mib": 373.5,
    "freesurfer_mib": 447.1
   }
  ],
@@ -267,6 +267,6 @@
     "exit_ok": true
    }
   ],
-  "beside": "other agents' relays and this relay's own probes and builds; machine load 45.49 to 39.01 (3 rounds, 18:17 to 18:27)"
+  "beside": "other agents' relays and that relay's own probes and builds (relay 2 of track F, the same program); machine load 45.49 to 39.01 (3 rounds)"
  }
 }

@@ -1252,12 +1252,15 @@ fn with_frames(g: &mut Globals, r: &mut Run, src: &Mri, nframes: usize) -> Resul
 /// input gets the frames first, as `mri_ca_train` builds them, and the gradients are stored.
 /// FS-1421: the filters read the smoothed input's first frame and write frame `i` of a one-frame
 /// result (FS-555): by default each input's own gradient (its frame alone, filtered into frame 0).
-fn gradient_inputs(
+///
+/// `mri_ca_label` (`framed`) does the same with an input that has the frames already: only FS-1421.
+pub(crate) fn gradient_inputs(
     g: &mut Globals,
     r: &mut Run,
     mut mri_inputs: Mri,
     gca: &Gca,
     ninputs: usize,
+    framed: bool,
 ) -> Result<Mri, Fatal> {
     use larmorx_freesurfer_filter::sobel::{mri_x_sobel, mri_y_sobel, mri_z_sobel};
     let kernel = mri_gaussian1d(g, r.out, r.err, 1.0, 30)?;
@@ -1293,7 +1296,8 @@ fn gradient_inputs(
         .collect();
     let nframes = ninputs * (1 + axes.len());
     let fix = !g.notices.reproduce();
-    if fix {
+    let name = g.progname.clone();
+    if fix && !framed {
         g.notices.add(
             &FS_1419,
             format!("{NAME}: an atlas with {} gradient inputs: FreeSurfer's input has no frames for them (the copies fail) and its registration reads past the input's frames; larmorx gives the input the frames and stores the gradients", nframes - ninputs),
@@ -1307,7 +1311,7 @@ fn gradient_inputs(
             let (src, frame) = if fix && i > 0 {
                 g.notices.add(
                     &FS_1421,
-                    format!("{NAME}: input {i}'s gradient: FreeSurfer filters the first input and writes past a one-frame result; larmorx filters input {i}"),
+                    format!("{name}: input {i}'s gradient: FreeSurfer filters the first input and writes past a one-frame result; larmorx filters input {i}"),
                 );
                 own = mri_copy_frame(g, r.out, r.err, Pair::New(&smooth), i as i32, 0)?
                     .into_new()
@@ -1336,7 +1340,7 @@ fn gradient_inputs(
         }
         start += ninputs;
     }
-    if !fix {
+    if !fix && !framed {
         g.notices.add(
             &FS_1419,
             format!("{NAME}: an atlas with {} gradient inputs: FreeSurfer's registration reads past the input's frames (memory contents); larmorx reads zeros there", nframes - ninputs),
@@ -2683,7 +2687,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_unify_variance(&mut gca);
     }
     if gca.flags & GCA_GRAD != 0 {
-        mri_inputs = gradient_inputs(g, r, mri_inputs, &gca, ninputs)?;
+        mri_inputs = gradient_inputs(g, r, mri_inputs, &gca, ninputs, false)?;
     }
     if o.remove_bright {
         remove_bright_stuff(g, r, &mut mri_inputs, &gca, &mut transform)?;

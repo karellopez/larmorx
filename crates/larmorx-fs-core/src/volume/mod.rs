@@ -27,6 +27,7 @@ pub mod aseg;
 pub mod binvol;
 pub mod bright;
 pub mod cma;
+pub mod cma_names;
 pub mod conform;
 pub mod crops;
 pub mod deriv;

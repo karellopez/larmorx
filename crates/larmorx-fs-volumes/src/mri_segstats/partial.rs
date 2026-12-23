@@ -133,9 +133,12 @@ const NOTHING: Share = Share { to: 0, part: 0.0 };
 /// The half width of the windows, and their width.
 const REACH: usize = 7;
 const WINDOW: usize = 2 * REACH + 1;
-/// A cube of voxels worked through together, and with the windows around it.
-const CUBE: usize = 32;
-const PADDED: usize = CUBE + 2 * REACH;
+/// The columns, rows and slices of a block worked through together, and with the windows around it: rows
+/// of 64, whole vectors of any width.
+const BLOCK: [usize; 3] = [48, 32, 32];
+const PADDED: [usize; 3] = [64, BLOCK[1] + 2 * REACH, BLOCK[2] + 2 * REACH];
+/// The numbers of a row worked on together.
+const LANES: usize = 16;
 
 /// The corrected volume of every wanted label.
 pub struct Volumes<'a> {
@@ -199,20 +202,20 @@ impl Work for Volumes<'_> {
             border: &self.border.voxels,
             of: &self,
         };
-        let cubes: Vec<[usize; 3]> = (0..size[2])
-            .step_by(CUBE)
-            .flat_map(|z| (0..size[1]).step_by(CUBE).map(move |y| [y, z]))
-            .flat_map(|[y, z]| (0..size[0]).step_by(CUBE).map(move |x| [x, y, z]))
+        let blocks: Vec<[usize; 3]> = (0..size[2])
+            .step_by(BLOCK[2])
+            .flat_map(|z| (0..size[1]).step_by(BLOCK[1]).map(move |y| [y, z]))
+            .flat_map(|[y, z]| (0..size[0]).step_by(BLOCK[0]).map(move |x| [x, y, z]))
             .collect();
         // the shares of the voxels of the border, in the order of their bits
         let ranks = Ranks::of(&self.border.voxels);
         let mut all = vec![NOTHING; ranks.count];
         let found: Vec<Vec<(u32, Share)>> = parallel(self.threads, || {
-            let each = cubes.into_par_iter();
+            let each = blocks.into_par_iter();
             each.map_init(Room::<C>::new, |room, at| match self.whole {
-                Whole::Bytes => shares.of_cube::<C, u32>(room, at, &ranks),
-                Whole::Small => shares.of_cube::<C, i64>(room, at, &ranks),
-                Whole::No => shares.of_cube_in_order(room, at, &ranks),
+                Whole::Bytes => shares.of_block::<C, u32>(room, at, &ranks),
+                Whole::Small => shares.of_block::<C, i64>(room, at, &ranks),
+                Whole::No => shares.of_block_in_order(room, at, &ranks),
             })
             .collect()
         });
@@ -314,6 +317,7 @@ impl Volumes<'_> {
 /// A window's sum and count of a label's voxels in one number: the sum times 4096, and the count.
 trait Packed: Copy + Default + Send + 'static {
     fn of(value: f32) -> Self;
+    fn of_byte(value: u8) -> Self;
     fn plus(self, other: Self) -> Self;
     fn minus(self, other: Self) -> Self;
     /// The sum and the count.
@@ -325,6 +329,10 @@ impl Packed for u32 {
     fn of(value: f32) -> u32 {
         // (a byte: 255 times 3375 voxels is below 2^20)
         ((value as i32) << 12) as u32 + 1
+    }
+    #[inline(always)]
+    fn of_byte(value: u8) -> u32 {
+        (u32::from(value) << 12) + 1
     }
     #[inline(always)]
     fn plus(self, other: u32) -> u32 {
@@ -345,6 +353,10 @@ impl Packed for i64 {
         (i64::from(value as i32) << 12) + 1
     }
     #[inline(always)]
+    fn of_byte(value: u8) -> i64 {
+        (i64::from(value) << 12) + 1
+    }
+    #[inline(always)]
     fn plus(self, other: i64) -> i64 {
         self + other
     }
@@ -359,10 +371,9 @@ impl Packed for i64 {
 
 /// A voxel whose share is asked for.
 struct Asking {
-    /// Its place in the padded cube.
+    /// Its place in the padded block.
     at: [usize; 3],
     rank: u32,
-    own: u32,
     /// Its answers: its own label's, then those of its [`Asking::others`] neighbour labels.
     first: usize,
     others: usize,
@@ -394,10 +405,11 @@ struct Room<C> {
     row: Vec<f32>,
     asking: Vec<Asking>,
     answers: Vec<Answer>,
+    /// The block's labels, ascending.
     labels: Vec<Label>,
     used: usize,
-    /// Each code's place in `labels`, or in a window's sums.
-    of_code: Vec<u32>,
+    /// Each code's bit among 64 of the block's labels, or its place in a window's sums.
+    of_code: Vec<u64>,
     work: Vec<u32>,
     large_work: Vec<i64>,
 }
@@ -452,148 +464,270 @@ struct Shares<'a> {
     of: &'a Volumes<'a>,
 }
 
+/// The place in a padded block.
+#[inline(always)]
+fn place([x, y, z]: [usize; 3]) -> usize {
+    x + PADDED[0] * (y + PADDED[1] * z)
+}
+
 impl Shares<'_> {
     fn takes_part(&self, code: usize) -> bool {
         (0..self.of.limit).contains(&self.seg.labels[code])
     }
 
-    /// The padded cube's rows: `row` gives the place of the row in the volume, the columns read of it, and
-    /// the place of the row in the cube. A window over the volume's edge counts the edge's voxels again.
-    fn rows(&self, [x, y, z]: [usize; 3], mut row: impl FnMut(usize, usize)) {
-        let [w, h, _] = self.seg.size;
-        let inside = |from: usize, i: usize, n: usize| (from + i).saturating_sub(REACH).min(n - 1);
-        for k in 0..PADDED {
-            for j in 0..PADDED {
-                let at = w * (inside(y, j, h) + h * inside(z, k, self.seg.size[2]));
-                row(at, PADDED * (j + PADDED * k));
-            }
-        }
-        debug_assert!(x < w);
-    }
-
-    /// Reads a padded cube of `values` by its rows.
+    /// Reads a padded block by its rows. A window over the volume's edge counts the edge's voxels again.
     fn padded<T: Copy + Default>(
         &self,
         at: [usize; 3],
         to: &mut Vec<T>,
-        read: impl Fn(usize, &mut [T]),
+        mut read: impl FnMut(usize, &mut [T]),
     ) {
-        to.resize(PADDED * PADDED * PADDED, T::default());
-        let w = self.seg.size[0];
+        let [w, h, d] = self.seg.size;
+        to.resize(PADDED.iter().product(), T::default());
         // the columns there are, and where they stand in a row
-        let (first, last) = (at[0].saturating_sub(REACH), (at[0] + CUBE + REACH).min(w));
+        let first = at[0].saturating_sub(REACH);
         let start = first + REACH - at[0];
+        let last = (at[0] + PADDED[0] - REACH).min(w);
         let end = start + last - first;
-        self.rows(at, |from, row| {
-            let row = &mut to[row..][..PADDED];
-            read(from + first, &mut row[start..end]);
+        let inside = |from: usize, i: usize, n: usize| (from + i).saturating_sub(REACH).min(n - 1);
+        for (k, row) in to.chunks_exact_mut(PADDED[0]).enumerate() {
+            let [y, z] = [
+                inside(at[1], k % PADDED[1], h),
+                inside(at[2], k / PADDED[1], d),
+            ];
+            read(w * (y + h * z) + first, &mut row[start..end]);
             let (left, right) = (row[start], row[end - 1]);
             row[..start].fill(left);
             row[end..].fill(right);
-        });
+        }
     }
 
-    /// The voxels of the cube's border that a wanted label asks for, with their labels to look at.
-    fn ask<C: Code>(&self, room: &mut Room<C>, at @ [x0, y0, z0]: [usize; 3], ranks: &Ranks) {
-        let [w, h, d] = self.seg.size;
+    /// The voxels of the block's border that a wanted label asks for, with the labels to look at.
+    fn ask<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], ranks: &Ranks) {
+        let size = self.seg.size;
         room.asking.clear();
         room.answers.clear();
-        let (word, shift) = (x0 / 64, x0 % 64);
-        let mask = (1u64 << CUBE) - 1;
-        let mut read = false;
-        debug_assert!(x0 < w);
-        for z in z0..(z0 + CUBE).min(d) {
-            for y in y0..(y0 + CUBE).min(h) {
-                let k = self.border.row_at(y as i32, z as i32) + word;
-                let bits = self.border.words()[k];
-                let mut left = bits >> shift & mask;
+        room.used = 0;
+        let few = BLOCK[0].min(size[0] - at[0]);
+        let mut labels = None;
+        for z in 0..BLOCK[2].min(size[2] - at[2]) {
+            for y in 0..BLOCK[1].min(size[1] - at[1]) {
+                let row = [at[0], at[1] + y, at[2] + z].map(|n| n as i32);
+                let (mut left, mut rank) = self.border.few(row, few, &ranks.before);
                 if left == 0 {
                     continue;
                 }
-                if !std::mem::replace(&mut read, true) {
+                let bits = *labels.get_or_insert_with(|| {
                     let mut codes = std::mem::take(&mut room.codes);
                     self.padded(at, &mut codes, |k, row| self.seg.read(k, row));
                     room.codes = codes;
-                }
-                let mut rank = ranks.before[k] + (bits & ((1 << shift) - 1)).count_ones();
+                    self.labels_of(room)
+                });
                 while left != 0 {
-                    let x = left.trailing_zeros() as usize;
+                    let place = [left.trailing_zeros() as usize + REACH, y + REACH, z + REACH];
                     left &= left - 1;
-                    let place = [x + REACH, y - y0 + REACH, z - z0 + REACH];
-                    self.ask_one(room, place, rank);
+                    match bits {
+                        Some(bits) => self.ask_of_64(room, place, rank, bits),
+                        None => self.ask_of_any(room, place, rank),
+                    }
                     rank += 1;
                 }
             }
         }
     }
 
-    fn ask_one<C: Code>(&self, room: &mut Room<C>, at @ [x, y, z]: [usize; 3], rank: u32) {
-        let k = x + PADDED * (y + PADDED * z);
+    /// Gives each label of the block a bit, ascending: the bits of the wanted ones and of label 0; none
+    /// where there are more than 64.
+    fn labels_of<C: Code>(&self, room: &mut Room<C>) -> Option<Bits64> {
+        room.of_code.resize(self.of.wanted.len(), 0);
+        let mut codes: Vec<u32> = Vec::with_capacity(64);
+        for row in room.codes.chunks_exact(PADDED[0]) {
+            if all_same(row) && room.of_code[row[0].index()] != 0 {
+                continue;
+            }
+            for code in row {
+                let seen = &mut room.of_code[code.index()];
+                if *seen == 0 {
+                    *seen = 1;
+                    codes.push(code.index() as u32);
+                }
+            }
+        }
+        for &code in &codes {
+            room.of_code[code as usize] = 0;
+        }
+        codes.retain(|&code| self.takes_part(code as usize));
+        codes.sort_unstable();
+        while room.labels.len() < codes.len() {
+            room.labels.push(Label::default());
+        }
+        for (label, &code) in room.labels.iter_mut().zip(&codes) {
+            label.code = code;
+            label.places.clear();
+        }
+        room.used = codes.len();
+        if codes.len() > 64 {
+            for (k, &code) in (1..).zip(&codes) {
+                room.of_code[code as usize] = k;
+            }
+            return None;
+        }
+        let mut bits = Bits64::default();
+        for (k, &code) in codes.iter().enumerate() {
+            room.of_code[code as usize] = 1 << k;
+            bits.wanted |= u64::from(self.of.wanted[code as usize]) << k;
+            bits.zero |= u64::from(self.seg.labels[code as usize] == 0) << k;
+        }
+        Some(bits)
+    }
+
+    /// Forgets the block's labels.
+    fn forget<C: Code>(room: &mut Room<C>) {
+        for label in &room.labels[..room.used] {
+            room.of_code[label.code as usize] = 0;
+        }
+    }
+
+    /// One voxel's questions, the labels around it found as a set of bits.
+    #[inline(always)]
+    fn ask_of_64<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], rank: u32, bits: Bits64) {
+        const ROW: usize = PADDED[0];
+        const SLICE: usize = PADDED[0] * PADDED[1];
+        let k = place(at);
         let own = room.codes[k];
-        let first = room.answers.len();
-        room.answers.push(Answer {
-            code: own.index() as u32,
-            ..Answer::default()
-        });
-        let mut wanted = self.of.wanted[own.index()];
-        let mut last = own;
-        let mut listed = 0;
-        for (dz, dy) in (0..3).flat_map(|z| (0..3).map(move |y| (z, y))) {
-            let row = k + PADDED * (dy + PADDED * dz) - PADDED * (1 + PADDED) - 1;
-            for (dx, &code) in room.codes[row..row + 3].iter().enumerate() {
-                let beside =
-                    usize::from(dx != 1) + usize::from(dy != 1) + usize::from(dz != 1) == 1;
-                // (at the volume's edge a neighbour that is not there is the voxel itself)
-                if code == own || code == last && !beside {
-                    continue;
-                }
-                last = code;
-                listed += usize::from(beside);
-                if !self.takes_part(code.index()) {
-                    continue;
-                }
-                wanted |= beside && self.of.wanted[code.index()];
-                let code = code.index() as u32;
-                match room.answers[first + 1..]
-                    .iter_mut()
-                    .find(|a| a.code == code)
-                {
-                    Some(answer) => answer.beside |= beside,
-                    None => room.answers.push(Answer {
-                        code,
-                        beside,
-                        ..Answer::default()
-                    }),
-                }
-            }
+        let around = &room.codes[k - SLICE - ROW - 1..][..2 * (SLICE + ROW + 1) + 1];
+        let bit = |code: C| room.of_code[code.index()];
+        let mut all = 0;
+        for row in [0, ROW, 2 * ROW]
+            .map(|y| [y, y + SLICE, y + 2 * SLICE])
+            .as_flattened()
+        {
+            all |= bit(around[*row]) | bit(around[row + 1]) | bit(around[row + 2]);
         }
-        // (the places for neighbours that FreeSurfer leaves empty hold 0, as if label 0 were beside)
-        if self.of.lists && listed < 6 {
-            let zero = room.answers[first + 1..].iter_mut();
-            for a in zero.filter(|a| self.seg.labels[a.code as usize] == 0) {
-                a.beside = true;
-                wanted |= self.of.wanted[a.code as usize];
-            }
+        let centre = SLICE + ROW + 1;
+        let six = [1, ROW, SLICE].map(|step| [around[centre - step], around[centre + step]]);
+        let mut beside = six.as_flattened().iter().fold(0, |b, &code| b | bit(code));
+        let mine = bit(own);
+        let others = all & !mine;
+        // (the places for neighbours that FreeSurfer's lists leave empty hold 0, as if label 0 were beside)
+        if self.of.lists
+            && others & bits.zero & bits.wanted != 0
+            && six.as_flattened().iter().any(|&code| code == own)
+        {
+            beside |= bits.zero;
         }
-        if !wanted {
-            room.answers.truncate(first);
+        if !self.of.wanted[own.index()] && others & beside & bits.wanted == 0 {
             return;
         }
-        if !self.takes_part(own.index()) {
+        let first = room.answers.len();
+        if mine == 0 {
             self.of.below.store(true, Ordering::Relaxed);
         }
-        room.answers[first + 1..].sort_unstable_by_key(|a| a.code);
+        self.own_question(room, at, own.index() as u32, mine.trailing_zeros() as usize);
+        let mut left = others;
+        while left != 0 {
+            let k = left.trailing_zeros() as usize;
+            left &= left - 1;
+            let label = &mut room.labels[k];
+            label.places.push((at, room.answers.len()));
+            room.answers.push(Answer {
+                code: label.code,
+                beside: beside >> k & 1 != 0,
+                ..Answer::default()
+            });
+        }
         room.asking.push(Asking {
             at,
             rank,
-            own: own.index() as u32,
             first,
-            others: room.answers.len() - first - 1,
+            others: others.count_ones() as usize,
         });
     }
 
-    /// The shares of a cube's voxels, for intensities whose sums are exact.
-    fn of_cube<C: Code, P: Packed>(
+    /// The question about a voxel's own label, the block's `k`th (a label that takes no part is not one
+    /// of the block's: then added to them).
+    fn own_question<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], code: u32, k: usize) {
+        let k = if k < room.used && room.labels[k].code == code {
+            k
+        } else {
+            let all = room.labels[..room.used].iter();
+            let known = all.enumerate().find(|(_, l)| l.code == code);
+            known.map(|(k, _)| k).unwrap_or_else(|| {
+                if room.labels.len() == room.used {
+                    room.labels.push(Label::default());
+                }
+                let label = &mut room.labels[room.used];
+                label.code = code;
+                label.places.clear();
+                room.used += 1;
+                room.used - 1
+            })
+        };
+        room.labels[k].places.push((at, room.answers.len()));
+        room.answers.push(Answer {
+            code,
+            ..Answer::default()
+        });
+    }
+
+    /// [`Shares::ask_of_64`] for a block of any number of labels.
+    fn ask_of_any<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], rank: u32) {
+        let k = place(at);
+        let own = room.codes[k];
+        let mut others: Vec<(u32, bool)> = Vec::with_capacity(26);
+        let mut alike = false;
+        for [dx, dy, dz] in (0..27).map(|n| [n % 3, n / 3 % 3, n / 9]) {
+            let from = k + place([dx, dy, dz]) - place([1; 3]);
+            let code = room.codes[from];
+            let beside = [dx, dy, dz].iter().filter(|&&n| n != 1).count() == 1;
+            alike |= beside && code == own;
+            if code == own || room.of_code[code.index()] == 0 {
+                continue;
+            }
+            let code = code.index() as u32;
+            match others.iter_mut().find(|o| o.0 == code) {
+                Some(other) => other.1 |= beside,
+                None => others.push((code, beside)),
+            }
+        }
+        for (code, beside) in &mut others {
+            *beside |= self.of.lists && alike && self.seg.labels[*code as usize] == 0;
+        }
+        let wanted = |code: u32| self.of.wanted[code as usize];
+        if !wanted(own.index() as u32) && !others.iter().any(|&(code, b)| b && wanted(code)) {
+            return;
+        }
+        others.sort_unstable();
+        let first = room.answers.len();
+        let mine = room.of_code[own.index()];
+        if mine == 0 {
+            self.of.below.store(true, Ordering::Relaxed);
+        }
+        self.own_question(
+            room,
+            at,
+            own.index() as u32,
+            (mine as usize).wrapping_sub(1),
+        );
+        for &(code, beside) in &others {
+            let k = room.of_code[code as usize] as usize - 1;
+            room.labels[k].places.push((at, room.answers.len()));
+            room.answers.push(Answer {
+                code,
+                beside,
+                ..Answer::default()
+            });
+        }
+        room.asking.push(Asking {
+            at,
+            rank,
+            first,
+            others: others.len(),
+        });
+    }
+
+    /// The shares of a block's voxels, for intensities whose sums are exact.
+    fn of_block<C: Code, P: Packed>(
         &self,
         room: &mut Room<C>,
         at: [usize; 3],
@@ -603,44 +737,33 @@ impl Shares<'_> {
         Room<C>: Buffers<P>,
     {
         self.ask(room, at, ranks);
+        Self::forget(room);
         if room.asking.is_empty() {
             return Vec::new();
         }
-        // the questions by label
-        room.of_code.resize(self.of.wanted.len(), NONE);
-        room.used = 0;
-        for a in &room.asking {
-            for k in a.first..=a.first + a.others {
-                let code = room.answers[k].code;
-                let label = &mut room.of_code[code as usize];
-                if *label == NONE {
-                    *label = room.used as u32;
-                    if room.labels.len() == room.used {
-                        room.labels.push(Label::default());
-                    }
-                    room.labels[room.used].code = code;
-                    room.labels[room.used].places.clear();
-                    room.used += 1;
-                }
-                room.labels[*label as usize].places.push((a.at, k));
-            }
-        }
         let mut packed = std::mem::take(Buffers::<P>::packed(room));
         let mut work = std::mem::take(Buffers::<P>::work(room));
-        let mut floats = std::mem::take(&mut room.row);
-        floats.resize(PADDED, 0.0);
-        let floats = std::cell::RefCell::new(floats);
-        self.padded(at, &mut packed, |k, row: &mut [P]| {
-            let mut floats = floats.borrow_mut();
-            let floats = &mut floats[..row.len()];
-            self.of.intensity.read(k, floats);
-            for (to, &v) in row.iter_mut().zip(&*floats) {
-                *to = P::of(v);
-            }
-        });
-        room.row = floats.into_inner();
-        for label in &room.labels[..room.used] {
-            room.of_code[label.code as usize] = NONE;
+        if let Some(bytes) = self.of.intensity.bytes() {
+            self.padded(at, &mut packed, |k, row: &mut [P]| {
+                for (to, &v) in row.iter_mut().zip(&bytes[k..]) {
+                    *to = P::of_byte(v);
+                }
+            });
+        } else {
+            let floats = &mut room.row;
+            floats.resize(PADDED[0], 0.0);
+            self.padded(at, &mut packed, |k, row: &mut [P]| {
+                let floats = &mut floats[..row.len()];
+                self.of.intensity.read(k, floats);
+                for (to, &v) in row.iter_mut().zip(&*floats) {
+                    *to = P::of(v);
+                }
+            });
+        }
+        for label in room.labels[..room.used]
+            .iter()
+            .filter(|l| !l.places.is_empty())
+        {
             wide::run(Slide {
                 codes: &room.codes,
                 packed: &packed,
@@ -650,9 +773,11 @@ impl Shares<'_> {
             });
         }
         let out = room.asking.iter().map(|a| {
-            let [x, y, z] = a.at;
-            let value = packed[x + PADDED * (y + PADDED * z)].parts().0;
-            (a.rank, share(a, &room.answers[a.first..], value))
+            let value = packed[place(a.at)].parts().0;
+            (
+                a.rank,
+                share(&room.answers[a.first..=a.first + a.others], value),
+            )
         });
         let out = out.collect();
         *Buffers::<P>::packed(room) = packed;
@@ -660,36 +785,35 @@ impl Shares<'_> {
         out
     }
 
-    /// [`Shares::of_cube`] for any intensities: every window summed in FreeSurfer's order, columns
+    /// [`Shares::of_block`] for any intensities: every window summed in FreeSurfer's order, columns
     /// outermost and slices innermost.
-    fn of_cube_in_order<C: Code>(
+    fn of_block_in_order<C: Code>(
         &self,
         room: &mut Room<C>,
         at: [usize; 3],
         ranks: &Ranks,
     ) -> Vec<(u32, Share)> {
         self.ask(room, at, ranks);
+        Self::forget(room);
         if room.asking.is_empty() {
             return Vec::new();
         }
         let mut values = std::mem::take(&mut room.values);
         self.padded(at, &mut values, |k, row| self.of.intensity.read(k, row));
-        // the cube with its slices innermost: codes and values
-        let turned_place = |[x, y, z]: [usize; 3]| z + PADDED * (y + PADDED * x);
+        // the block with its slices innermost: codes and values
+        let turned_place = |[x, y, z]: [usize; 3]| z + PADDED[2] * (y + PADDED[1] * x);
         let mut codes = vec![C::default(); values.len()];
         let mut turned = vec![0f32; values.len()];
-        for z in 0..PADDED {
-            for y in 0..PADDED {
-                let row = PADDED * (y + PADDED * z);
-                for x in 0..PADDED {
+        for z in 0..PADDED[2] {
+            for y in 0..PADDED[1] {
+                let row = place([0, y, z]);
+                for x in 0..PADDED[0] {
                     let to = turned_place([x, y, z]);
                     (codes[to], turned[to]) = (room.codes[row + x], values[row + x]);
                 }
             }
         }
         // (the voxels of the other labels are added where nobody looks)
-        room.of_code.resize(self.of.wanted.len(), 0);
-        room.of_code.fill(0);
         let mut out = Vec::with_capacity(room.asking.len());
         let mut sums = [(0f32, 0u32); 28];
         for a in &room.asking {
@@ -715,27 +839,33 @@ impl Shares<'_> {
                 room.of_code[answer.code as usize] = 0;
                 (answer.count, answer.mean) = (count, div32(sum, count as f32));
             }
-            out.push((a.rank, share(a, answers, turned[turned_place(a.at)])));
+            out.push((a.rank, share(answers, turned[turned_place(a.at)])));
         }
-        room.of_code.fill(NONE);
         room.values = values;
         out
     }
 }
 
+/// Sets of the labels of a block.
+#[derive(Clone, Copy, Default)]
+struct Bits64 {
+    wanted: u64,
+    /// Label 0.
+    zero: u64,
+}
+
 /// What a border voxel of intensity `value` gives to its own label and to a neighbour's: the neighbour
 /// is, of the labels around it whose mean lies on the other side of its intensity than its own label's,
 /// the first of the most voxels in the window.
-fn share(asking: &Asking, answers: &[Answer], value: f32) -> Share {
+fn share(answers: &[Answer], value: f32) -> Share {
     let own = answers[0].mean;
     let mut neighbour: Option<&Answer> = None;
-    for a in &answers[1..=asking.others] {
+    for a in &answers[1..] {
         let across = mul32(sub32(a.mean, value), sub32(own, value)) < 0.0;
         if across && neighbour.is_none_or(|n| a.count > n.count) {
             neighbour = Some(a);
         }
     }
-    debug_assert_eq!(asking.own, answers[0].code);
     let Some(n) = neighbour else {
         return Share { to: OWN, part: 1.0 };
     };
@@ -772,25 +902,31 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
                 high[k] = high[k].max(at[k]);
             }
         }
-        let first = low.map(|n| n - REACH);
-        let columns = high[0] - low[0] + WINDOW;
+        let mut first = low.map(|n| n - REACH);
+        let columns = (high[0] - low[0] + WINDOW).next_multiple_of(LANES);
+        first[0] = first[0].min(PADDED[0] - columns);
         let [rows, slices] = [1, 2].map(|k| high[k] - low[k] + 1);
         let (rows_in, slices_in) = (rows + WINDOW - 1, slices + WINDOW - 1);
         // each slice's rows summed by 15, the running sums of a plane, a slice's own voxels
         let plane = rows * columns;
-        self.work.clear();
         let room = plane * (slices_in + 1) + rows_in * columns + columns;
-        self.work.resize(room, P::default());
+        if self.work.len() < room {
+            self.work.resize(room, P::default());
+        }
         let (summed, rest) = self.work.split_at_mut(plane * slices_in);
         let (run, rest) = rest.split_at_mut(plane);
-        let (own, sum) = rest.split_at_mut(rows_in * columns);
+        let (own, rest) = rest.split_at_mut(rows_in * columns);
+        let sum = &mut rest[..columns];
         for (s, summed) in summed.chunks_exact_mut(plane).enumerate() {
             for (r, own) in own.chunks_exact_mut(columns).enumerate() {
-                let from = first[0] + PADDED * (first[1] + r + PADDED * (first[2] + s));
-                let codes = &self.codes[from..][..columns];
-                let packed = &self.packed[from..][..columns];
-                for ((to, c), &v) in own.iter_mut().zip(codes).zip(packed) {
-                    *to = if *c == code { v } else { P::default() };
+                let from = place([first[0], first[1] + r, first[2] + s]);
+                let codes = self.codes[from..][..columns].as_chunks::<LANES>().0;
+                let packed = self.packed[from..][..columns].as_chunks::<LANES>().0;
+                let own = own.as_chunks_mut::<LANES>().0;
+                for ((to, c), v) in own.iter_mut().zip(codes).zip(packed) {
+                    for k in 0..LANES {
+                        to[k] = if c[k] == code { v[k] } else { P::default() };
+                    }
                 }
             }
             sum.fill(P::default());
@@ -803,6 +939,7 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
                 take(sum, &own[r * columns..][..columns]);
             }
         }
+        run.fill(P::default());
         for slice in summed.chunks_exact(plane).take(WINDOW - 1) {
             add(run, slice);
         }
@@ -815,9 +952,15 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
                     break;
                 }
                 left = rest;
-                let from = (at[1] - low[1]) * columns + at[0] - low[0];
-                let window = &run[from..from + WINDOW];
-                let total = window.iter().fold(P::default(), |a, &b| a.plus(b));
+                let row = &run[(at[1] - low[1]) * columns..][..columns];
+                let from = at[0] - REACH - first[0];
+                let total = if let Some(window) = row[from..].first_chunk::<LANES>() {
+                    let all = window.iter().fold(P::default(), |a, &b| a.plus(b));
+                    all.minus(window[WINDOW])
+                } else {
+                    let window = row[from..from + WINDOW].iter();
+                    window.fold(P::default(), |a, &b| a.plus(b))
+                };
                 let (sum, count) = total.parts();
                 let to = &mut self.answers[*answer];
                 (to.count, to.mean) = (count, sum / count as f32);
@@ -827,16 +970,23 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
     }
 }
 
+/// Rows of whole [`LANES`].
 #[inline(always)]
 fn add<P: Packed>(to: &mut [P], from: &[P]) {
-    for (a, &b) in to.iter_mut().zip(from) {
-        *a = a.plus(b);
+    let from = from.as_chunks::<LANES>().0;
+    for (a, b) in to.as_chunks_mut::<LANES>().0.iter_mut().zip(from) {
+        for k in 0..LANES {
+            a[k] = a[k].plus(b[k]);
+        }
     }
 }
 
 #[inline(always)]
 fn take<P: Packed>(to: &mut [P], from: &[P]) {
-    for (a, &b) in to.iter_mut().zip(from) {
-        *a = a.minus(b);
+    let from = from.as_chunks::<LANES>().0;
+    for (a, b) in to.as_chunks_mut::<LANES>().0.iter_mut().zip(from) {
+        for k in 0..LANES {
+            a[k] = a[k].minus(b[k]);
+        }
     }
 }

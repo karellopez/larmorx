@@ -51,7 +51,7 @@ Options (before the family; each one given wins over the environment variable it
   -h, --help               Print this help
   -V, --version            Print the version
 ",
-        version = env!("CARGO_PKG_VERSION"),
+        version = env!("LARMORX_NC_TKREGISTER2_PEP440_VERSION"),
     )
 }
 
@@ -72,7 +72,11 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let given = given.overrides();
     let args = &args[k..];
     let written = match args.first().map(String::as_str) {
-        Some("-V" | "--version") => writeln!(out, "{NAME} {}", env!("CARGO_PKG_VERSION")),
+        Some("-V" | "--version") => writeln!(
+            out,
+            "{NAME} {}",
+            env!("LARMORX_NC_TKREGISTER2_PEP440_VERSION")
+        ),
         Some("--license" | "--licence") => out.write_all(LICENSE.as_bytes()),
         Some("-h" | "--help") => out.write_all(usage().as_bytes()),
         Some(FAMILY) => {

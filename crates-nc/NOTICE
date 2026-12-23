@@ -18,6 +18,15 @@ is not endorsed by the University of Oxford. For commercial use of FSL, contact 
 University Innovation (fsl@innovation.ox.ac.uk, Reference Project 9564, FSL).
 
 
+The larmorx-nc package also holds a second program, larmorx-nc-tkregister2, apart from the first in
+every way: a translation of one FreeSurfer program, tkregister2_cmdl, under the FreeSurfer/CorTechs
+Software License Agreement (non-commercial internal research and educational purposes by
+not-for-profit entities), which links FreeSurfer's libraries (the FreeSurfer Software License)
+and no FSL code; the first links none of it. Its licences and notices are in larmorx-nc-tkregister2/
+(LICENSE, NOTICE, LICENSES/). This product includes FreeSurfer developed by CorTechs Labs, Inc. and The
+General Hospital Corporation. The rest of this file is about the first program.
+
+
 Translated works
 ================
 

@@ -7,6 +7,11 @@
 # builds it and no Apache crate can depend on it. Its crates use the Apache crates by path
 # (Apache-2.0 code may be included in this work, with its notices: LICENSES/). It never links
 # the GPL workspace (crates-gpl/): the FSL Licence's conditions and the GPL exclude each other.
+#
+# One member is not FSL's: larmorx-nc-tkregister2, FreeSurfer's tkregister2_cmdl under CorTechs'
+# non-commercial agreement (LicenseRef-FreeSurfer-CorTechs), a program of its own that links
+# FreeSurfer's library crates (crates-freesurfer/) and none of the others here (P-11,
+# docs/freesurfer/third-party.md; its tests/notices.rs).
 [workspace]
 resolver = "3"
 members = [

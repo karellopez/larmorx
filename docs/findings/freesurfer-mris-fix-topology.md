@@ -199,7 +199,7 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
 - FS-1563: `defectSmooth`'s types 2 and 4+ sum the neighbours' offsets in `for (n = 0; n < vnum; n++) { ...; n++; }`
   (`// ATH is this supposed to be incremented again?`): every other neighbour, divided by the final counter (the count
   rounded up to even). Class c on every `-ga` run (it shapes every candidate patch, so the search's choice). Kept in both
-  modes: measured, no gain (rule C; "Rule D's measurement" below).
+  modes: measured, no gain (rule C; section 8).
 - FS-1564: the selection's fill-out loop (12988-13000) draws the remaining crossover parents with
   `exp(dp->fitness / two_sigma_sq) / fitness_norm`, where the first loop and `fitness_norm` use `exp((dp->fitness -
   best) / two_sigma_sq)`: the fitnesses are negative log-likelihoods of tens, so the weights are near 0 (or overflow)
@@ -391,3 +391,27 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
   alternating, 3 rounds, medians, load 20 to 27 beside the other relays): FreeSurfer 121.4 / 69.0 / 68.8 s, the port
   68.6 / 57.5 / 60.8 s at 1 / 4 / 8 threads. The port gains nothing from 4 to 8 threads: only the volume term's
   distances run on threads (section 5), the crossing tests of the retessellation do not.
+
+## 8. The four behaviours of the genetic search measured (relays 80 and 81): kept
+
+FS-1563, FS-1564, FS-1567 and FS-1568 shape every recon-all run, and nobody could say whether correcting them helps (rule D). Measured with
+a build in which each can be corrected (`validation/probes/fs-fix-topology/rule_d.py`): recon-all's recorded calls on 24 hemispheres
+(six heads, both streams), each defect's best patch compared with the one FreeSurfer's behaviour finds with the recorded seed (1234). The fitness is a
+log-likelihood (higher is better; from -66 to -116 for nine defects in ten here); `p`: how likely so uneven a split is by chance. Of the 764 defects 15 are left
+out: no search found an acceptable patch for them, whatever was corrected.
+
+| Corrected | Seed | Hemispheres | Defects | Better | Worse | Same | p | Mean difference (its error) | Median size |
+|---|---|---|---|---|---|---|---|---|---|
+| all four | 1234 | 24 | 749 | 359 | 380 | 10 | 0.46 | -0.002 (0.066) | 0.494 |
+| FS-1563 (the full mean) | 1234 | 24 | 749 | 345 | 395 | 9 | 0.07 | -0.119 (0.070) | 0.472 |
+| FS-1564 (weights relative to the best) | 1234 | 24 | 749 | 361 | 352 | 36 | 0.76 | +0.022 (0.065) | 0.402 |
+| FS-1567 (the unused vertices counted) | 1234 | 24 | 749 | 0 | 0 | 749 | 1.00 | +0.000 (0.000) | 0.000 |
+| FS-1568 (the fitness compared) | 1234 | 24 | 749 | 194 | 187 | 368 | 0.76 | +0.054 (0.043) | 0.013 |
+| nothing: FreeSurfer, another seed | 1235 | 24 | 749 | 370 | 345 | 34 | 0.37 | +0.121 (0.061) | 0.428 |
+
+- **No correction finds better patches**, alone or together: the mean differences are within twice their errors of 0. FS-1563's full mean
+  finds worse patches a little more often (395 to 345). FS-1567 changes no patch.
+- What each correction does change is which patch is found, by about as much as another seed does or less: FreeSurfer's
+  own search with seed 1235 differs by 0.43 in the middle, and comes out 0.12 better on average by chance alone.
+- So the four stay FreeSurfer's in both modes (rule C). The other seeds' runs (1235, 1236) serve only as this measure of the
+  search's own spread.

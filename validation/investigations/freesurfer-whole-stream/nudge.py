@@ -26,24 +26,32 @@ def main() -> int:
     p.add_argument("--seed", type=int, default=1)
     a = p.parse_args()
     img = nib.load(a.t1w)
-    raw = np.array(img.dataobj.get_unscaled())
-    if raw.dtype.kind not in "iu":
-        print(f"{a.t1w}: {raw.dtype}: not whole numbers")
+    given = np.asarray(img.dataobj.get_unscaled())
+    if given.dtype.kind not in "iu":
+        print(f"{a.t1w}: {given.dtype}: not whole numbers")
         return 1
+    # one row of numbers of its own: the image's array is in Fortran's order, whose ravel() is a copy
+    raw = given.ravel(order="F").copy()
     rng = np.random.default_rng(a.seed)
     low, high = np.iinfo(raw.dtype).min, np.iinfo(raw.dtype).max
-    inside = np.flatnonzero((raw.ravel() != 0) & (raw.ravel() > low) & (raw.ravel() < high))
+    inside = np.flatnonzero((raw != 0) & (raw > low) & (raw < high))
     chosen = rng.choice(inside, size=max(1, round(a.share * inside.size)), replace=False)
-    raw.ravel()[chosen] += rng.choice(np.array([-1, 1]), size=chosen.size).astype(raw.dtype)
+    raw[chosen] += rng.choice(np.array([-1, 1]), size=chosen.size).astype(raw.dtype)
+    raw = raw.reshape(given.shape, order="F")
     head = img.header.copy()
     out = type(img)(raw, None, head)
     out.header.set_slope_inter(*img.header.get_slope_inter())
     a.out.parent.mkdir(parents=True, exist_ok=True)
     nib.save(out, a.out)
+    # what counts is the file written against the image given
     again = nib.load(a.out)
-    same = np.array_equal(np.array(again.dataobj.get_unscaled()), raw)
-    print(f"{a.out}: {chosen.size} of {raw.size} voxels moved by one unit; read back: {same}")
-    return 0 if same and np.array_equal(again.affine, img.affine) else 1
+    moved = np.asarray(again.dataobj.get_unscaled()).astype(np.int64) - given.astype(np.int64)
+    n, sizes = int(np.count_nonzero(moved)), np.unique(np.abs(moved)).tolist()
+    good = n == chosen.size and sizes == [0, 1] and np.array_equal(again.affine, img.affine)
+    print(f"{a.out}: {n} of {raw.size} voxels differ from the image given, by {sizes}")
+    if not good:
+        print(f"WRONG: {chosen.size} voxels should differ, by one unit each")
+    return 0 if good else 1
 
 
 if __name__ == "__main__":

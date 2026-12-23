@@ -1080,7 +1080,8 @@ class Gen(vol.Gen23):
                     ops.append(r.choice([f"nearf {self.p3(p, True)} {f64(most)} {shells} {r.choice([0, 1, 1, -1])}", f"nearf {self.p3(p, True)} {f64(most)} {shells} 1",
                                          f"brute {self.p3(p)} 4", f"bucket {self.p3(p)}"]))  # fmt: skip
             L.append(self.smp(m, ops))
-        return [Batch("stnear", "stnear", L, both=TABLED)]
+        # without the guard allocator: a table of many lists runs into its limit of memory maps
+        return [Batch("stnear", "stnear", L, guards=False, both=TABLED)]
 
     def sthits(self) -> list[Batch]:
         """Faces that meet, on surfaces with folds: tested, marked, after a move, on the sphere."""
@@ -1115,7 +1116,7 @@ class Gen(vol.Gen23):
                 n = len(m[1])
                 ops = ["kind 4", f"pos {self.pts(b)}", "save 3", "metric", f"table 0 4 {f32(r.choice([1.0, 1.0, 2.0]))}", *(f"over {r.randrange(n)}" for _ in range(r.choice([2, 6])))]  # fmt: skip
             L.append(self.smp(m, ops))
-        return [Batch("sthits", "sthits", L, both=TABLED)]
+        return [Batch("sthits", "sthits", L, guards=False, both=TABLED)]
 
     def strules(self) -> list[Batch]:
         """Fixed cases of the table and its searches, and pairs of triangles."""

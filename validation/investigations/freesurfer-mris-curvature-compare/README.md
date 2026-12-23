@@ -19,4 +19,4 @@ $B speed --candidate '<command line>' --head <head> --hemi lh --threads 1,4,8   
 
 ## Results
 
-- 2026-12-23 (relay 47 of the spec writer): larmorx's replica as the candidate: `cases` 44 of 44 equal under `reproduce`; @@RECORDED@@
+- 2026-12-23 (relay 47 of the spec writer): larmorx's replica as the candidate: `cases` 44 of 44 equal under `reproduce`; `recorded` 24 of 24 equal in its default mode, and FreeSurfer's own runs give recon-all's files (`oracles/logs/fs-curvature-compare-r47-2026-12-23.log`). In its default mode 7 of the 44 cases differ, each a corrected defect or the exactly rounded arccosine of `-curvs`.

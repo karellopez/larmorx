@@ -206,18 +206,24 @@ class Corrected:
     def points(self, d: int, step: float = 0.1) -> tuple[np.ndarray, np.ndarray]:
         """Points spread evenly over defect ``d``'s patch and the area each stands for."""
         p = self.xyz[self.patch[self.defect == d]]
+        if not len(p):
+            return np.zeros((0, 3)), np.zeros(0)
+        a, b = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+        area = 0.5 * np.linalg.norm(np.cross(a, b), axis=1)
+        longest = np.sqrt(np.max([(x**2).sum(1) for x in (a, b, p[:, 2] - p[:, 1])], axis=0))
+        cuts = np.maximum(1, np.ceil(longest / step)).astype(int)
         out, w = [], []
-        for t in p:
-            sides = [np.linalg.norm(t[i] - t[j]) for i, j in ((0, 1), (1, 2), (2, 0))]
-            area = 0.5 * float(np.linalg.norm(np.cross(t[1] - t[0], t[2] - t[0])))
-            n = max(1, int(np.ceil(max(sides) / step)))
+        for n in np.unique(
+            cuts
+        ):  # each side cut into n parts: n * n small triangles, one point in the middle of each
+            f = cuts == n
             i, j = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
             low, high = i + j < n, i + j < n - 1
-            u = np.concatenate([(i[low] + 1 / 3) / n, (i[high] + 2 / 3) / n])
-            v = np.concatenate([(j[low] + 1 / 3) / n, (j[high] + 2 / 3) / n])
-            out.append(t[0] + u[:, None] * (t[1] - t[0]) + v[:, None] * (t[2] - t[0]))
-            w.append(np.full(len(u), area / len(u)))
-        return (np.concatenate(out), np.concatenate(w)) if out else (np.zeros((0, 3)), np.zeros(0))
+            u = np.concatenate([(i[low] + 1 / 3) / n, (i[high] + 2 / 3) / n])[None, :, None]
+            v = np.concatenate([(j[low] + 1 / 3) / n, (j[high] + 2 / 3) / n])[None, :, None]
+            out.append((p[f, 0][:, None] + u * a[f][:, None] + v * b[f][:, None]).reshape(-1, 3))
+            w.append(np.repeat(area[f] / (n * n), n * n))
+        return np.concatenate(out), np.concatenate(w)
 
 
 def apart(a: Corrected, b: Corrected) -> list[dict]:

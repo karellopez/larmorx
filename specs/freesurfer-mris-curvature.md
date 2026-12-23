@@ -80,7 +80,7 @@ No value stays the same, and nearly all move by under a hundredth of a deviation
 A model written from §3 and the sections of §2 (`validation/investigations/freesurfer-mris-curvature-spec-check/`, **closed** to the clean room: by this text's own writer; it calls the library functions named in §2's last sentence), plain loops, one thread, gives **all 48 recorded files bit for bit** **(observed)**, and every line
 of the two streams with a number stands in recon-all's logs. It found two gaps of surfio §140, closed since: a ring the list holds already is asked for again, and the draw that is kept counts as a try.
 
-The tool itself was checked with larmorx's replica as the candidate: @@REPLICA@@
+The tool itself was checked with larmorx's replica as the candidate: `recorded` 24 of 24 equal in its default mode (and FreeSurfer's own runs there give recon-all's files), `cases` 44 of 44 under `reproduce`.
 
 ## 5. The speed plan
 

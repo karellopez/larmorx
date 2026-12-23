@@ -108,23 +108,42 @@ static V3 face_normal(int f, V3 *middle)
   if ((((a.x + b.x) + c.x) * m.x + ((a.y + b.y) + c.y) * m.y) + ((a.z + b.z) + c.z) * m.z < 0) m = {-m.x, -m.y, -m.z};
   return m;
 }
-int main(int argc, char **argv)
+static std::vector<char> in;                  // the defects' vertices
+static std::vector<f32> white, gray, map, J;  // inside and outside intensities; the curvatures' map; the joint histogram
+static f32 lo1, lo2, s1, s2;
+static HISTOGRAM *h;                          // the normals' dots
+static int cell2(int v) { return bin((K1[v] - lo1) / s1, 99) * 100 + bin((K2[v] - lo2) / s2, 99); }
+static f64 dots_at(int v)  // the mean log-likelihood of a vertex's normal against its neighbours' offsets
 {
-  if (argc != 4 || !defects(argv[1], "/dev/null", "/dev/null", "/dev/null")) return 1;
-  std::vector<char> in(nv, 0);
+  f64 s = 0;
+  for (int w : nb[v]) {
+    V3 d = p[w] - p[v], m = n[v];
+    f32 x = (d.x * m.x + d.y * m.y) + d.z * m.z;
+    s += logf(h->counts[std::min(99, std::max(0, (int)floor((x - h->bins[0]) / h->bin_size + 0.5)))]);
+  }
+  return nb[v].empty() ? 0 : s / nb[v].size();
+}
+static f64 likely(V3 q, V3 m)  // the joint histogram half a millimetre in and out
+{
+  return log(joint_at(J, sampled(q.x - .5 * m.x, q.y - .5 * m.y, q.z - .5 * m.z), sampled(q.x + .5 * m.x, q.y + .5 * m.y, q.z + .5 * m.z)));
+}
+static bool statistics(const char *round, const char *orig, const char *volume, bool say)
+{
+  if (!defects(round, "/dev/null", "/dev/null", "/dev/null")) return false;
+  in.assign(nv, 0);
   for (Defect &d : D) for (int v : d.in) in[v] = 1;
   brain.resize(256 * 256 * 256);
-  FILE *fp = fopen(argv[3], "rb");
-  if (!fp || fread(brain.data(), 1, brain.size(), fp) != brain.size()) return 1;
+  FILE *fp = fopen(volume, "rb");
+  if (!fp || fread(brain.data(), 1, brain.size(), fp) != brain.size()) return false;
   fclose(fp);
   normals();
   std::vector<V3> there = n;  // on the sphere
   // the original surface: the same triangles, its own positions (a read moves a vertex without a normal: none here)
   std::vector<std::vector<int>> one = nb;
   at.clear(); corner.clear(); nb.clear();
-  if (!read_surface(argv[2])) return 1;
+  if (!read_surface(orig)) return false;
   // §3 step 9
-  std::vector<f32> white(nv, 0), gray(nv, 0);
+  white.assign(nv, 0); gray = white;
   for (int v = 0; v < nv; v++) {
     if (in[v]) continue;
     V3 q = p[v], m = n[v];
@@ -143,12 +162,12 @@ int main(int argc, char **argv)
   K1.assign(nv, 0); K2 = K1;
   for (int v = 0; v < nv; v++) if (in[v]) n[v] = there[v];  // ripped when the normals were computed: they keep the sphere's
   fundamental(nb2);
-  f32 lo1 = 100000, hi1 = -100000, lo2 = 100000, hi2 = -100000;
+  f32 hi1 = -100000, hi2 = -100000, sum = 0;
+  lo1 = lo2 = 100000;
   for (int v = 0; v < nv; v++) lo1 = std::min(lo1, K1[v]), hi1 = std::max(hi1, K1[v]), lo2 = std::min(lo2, K2[v]), hi2 = std::max(hi2, K2[v]);
   lo1 = std::max(-3.0f, lo1); hi1 = std::min(3.0f, hi1); lo2 = std::max(-3.0f, lo2); hi2 = std::min(3.0f, hi2);
-  f32 s1 = (hi1 - lo1) / 100.0f, s2 = (hi2 - lo2) / 100.0f, sum = 0;
-  std::vector<f32> map(100 * 100, 0);
-  auto cell2 = [&](int v) { return bin((K1[v] - lo1) / s1, 99) * 100 + bin((K2[v] - lo2) / s2, 99); };
+  s1 = (hi1 - lo1) / 100.0f; s2 = (hi2 - lo2) / 100.0f;
+  map.assign(100 * 100, 0);
   for (int v = 0; v < nv; v++) map[cell2(v)] += 1.0f;
   for (f32 &x : map) if (fabsf(x) < 1.1920929e-07f) x = 0.1;
   for (f32 x : map) sum += x;
@@ -165,7 +184,7 @@ int main(int argc, char **argv)
     p = to;
   }
   normals();
-  HISTOGRAM *h = HISTOalloc(100);
+  h = HISTOalloc(100);
   f32 lo = 100000, hi = -100000;
   auto odd = [&](int v, int w) { V3 d = p[w] - p[v], m = n[v]; return d.x * m.x + d.y * m.y * d.z * m.z; };  // FS-627, kept
   for (int v = 0; v < nv; v++) for (int w : nb[v]) { f32 x = odd(v, w); lo = std::min(lo, x); hi = std::max(hi, x); }
@@ -180,7 +199,7 @@ int main(int argc, char **argv)
   raw->bin_size = h->bin_size;
   HISTOsmooth(raw, h, 2.0);
   // §4 step 3
-  std::vector<f32> J(256 * 256, 0);
+  J.assign(256 * 256, 0);
   for (int v = 0; v < nv; v++) if (!in[v]) J[(int)(white[v] + 0.5f) + 256 * (int)(gray[v] + 0.5f)] += 1.0f;
   for (f32 &x : J) if (x < 1.1920929e-07f) x = 0.1;
   sum = 0;
@@ -194,29 +213,24 @@ int main(int argc, char **argv)
     if (in[v]) continue;
     count++;
     quad += logf(map[cell2(v)]);
-    f64 s = 0;
-    for (int w : nb[v]) {
-      V3 d = p[w] - p[v], m = n[v];
-      f32 x = (d.x * m.x + d.y * m.y) + d.z * m.z;
-      s += logf(h->counts[std::min(99, std::max(0, (int)floor((x - h->bins[0]) / h->bin_size + 0.5)))]);
-    }
-    if (!nb[v].empty()) dots += s / nb[v].size();
-    V3 q = p[v], m = n[v];
-    f64 i = sampled(q.x - .5 * m.x, q.y - .5 * m.y, q.z - .5 * m.z), o = sampled(q.x + .5 * m.x, q.y + .5 * m.y, q.z + .5 * m.z);
-    verts += log(joint_at(J, i, o));
+    dots += dots_at(v);
+    verts += likely(p[v], n[v]);
   }
   for (int f = 0; f < nf; f++) {
     if (in[face[3 * f]] || in[face[3 * f + 1]] || in[face[3 * f + 2]]) continue;
     cf++;
     V3 q, m = face_normal(f, &q);
-    f64 i = sampled(q.x - .5 * m.x, q.y - .5 * m.y, q.z - .5 * m.z), o = sampled(q.x + .5 * m.x, q.y + .5 * m.y, q.z + .5 * m.z);
-    faces += log(joint_at(J, i, o));
+    faces += likely(q, m);
   }
   quad /= count; dots /= count; verts /= count; faces /= cf;
+  if (!say) return true;
   printf("      -face       loglikelihood: %2.4f  (%2.4f)\n", faces, faces / 2);
   printf("      -vertex     loglikelihood: %2.4f  (%2.4f)\n", verts, verts / 2);
   printf("      -normal dot loglikelihood: %2.4f  (%2.4f)\n", dots, dots);
   printf("      -quad curv  loglikelihood: %2.4f  (%2.4f)\n", quad, quad / 2);
   printf("      Total Loglikelihood : %2.4f\n", (f32)(faces + verts + dots + quad));
-  return 0;
+  return true;
 }
+#ifndef NO_STATISTICS_MAIN
+int main(int argc, char **argv) { return argc == 4 && statistics(argv[1], argv[2], argv[3], true) ? 0 : 1; }
+#endif

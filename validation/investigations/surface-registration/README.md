@@ -53,7 +53,11 @@ depth alone.
 - **On the other stream's surfaces** (v8, never used to choose a price; complete in all six heads) the picture is the
   same: more agreement and less distortion than FreeSurfer, FreeSurfer a little ahead in thickness and place.
 - **The same person twice**: on five heads larmorx and FreeSurfer put a point of the standard equally near to the same
-  place; where one of the two sets of surfaces is damaged (ds005454) larmorx is nearer.
+  place; where one of the two sets of surfaces is damaged (ds005454) larmorx is nearer. On the three hemispheres MSM ran
+  too, larmorx is nearest and MSM farthest.
+- **An input changed by nothing real** (the last bit of its coordinates, or the sphere turned by one degree) moves MSM's
+  answer by about a millimetre and larmorx's by a few hundredths. The differences between the methods above are far
+  larger than that.
 - **More distortion buys folds, not anatomy**: below a price of about 0.5 the folds keep agreeing better while the place in
   the head gets worse. That is why 0.5 is the default.
 - **Not shown**: the prices were chosen on these same six heads, so other people's heads must confirm them; no map of function
@@ -186,12 +190,13 @@ Each cell: FreeSurfer 8.2.0 / MSM (fMRIPrep's) / larmorx, gentle / larmorx.
 
 ### The same person twice (surfaces of recon-all's classic and v8 streams)
 
-|  | 12 hemispheres: mean (mm) | 95 % below | without ds005454: mean | 95 % below |
-| --- | --- | --- | --- | --- |
-| only turned (the start) | 6.44 | 12.73 | 3.10 | 6.83 |
-| FreeSurfer 8.2.0 | 4.50 | 10.91 | 1.70 | 5.43 |
-| larmorx, gentle | 4.63 | 10.22 | 1.88 | 5.11 |
-| larmorx | 3.95 | 9.71 | 1.77 | 5.33 |
+|  | 12 hemispheres: mean (mm) | 95 % below | without ds005454: mean | 95 % below | the 3 that MSM ran: mean | 95 % below |
+| --- | --- | --- | --- | --- | --- | --- |
+| only turned (the start) | 6.44 | 12.73 | 3.10 | 6.83 | 2.22 | 5.31 |
+| FreeSurfer 8.2.0 | 4.50 | 10.91 | 1.70 | 5.43 | 1.35 | 4.39 |
+| MSM (fMRIPrep's) |  |  |  |  | 1.69 | 4.14 |
+| larmorx, gentle | 4.63 | 10.22 | 1.88 | 5.11 | 1.26 | 3.48 |
+| larmorx | 3.95 | 9.71 | 1.77 | 5.33 | 1.16 | 3.37 |
 
 ### The first table again, on the v8 stream's surfaces of the six heads
 
@@ -233,6 +238,8 @@ Each cell: FreeSurfer 8.2.0 / MSM (fMRIPrep's) / larmorx, gentle / larmorx.
 
 |  | hemispheres | mean (mm) | 95 % below | largest |
 | --- | --- | --- | --- | --- |
+| msm and msm-bit | 3 | 0.92 | 2.07 | 3.54 |
+| msm and msm-turn | 3 | 0.97 | 1.95 | 3.64 |
 | ours and ours-bit | 12 | 0.03 | 0.08 | 0.17 |
 | ours and ours-turn | 12 | 0.03 | 0.08 | 0.42 |
 | freesurfer and msm | 12 | 4.50 | 9.66 | 17.57 |

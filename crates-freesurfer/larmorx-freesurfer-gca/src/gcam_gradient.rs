@@ -28,6 +28,9 @@ use crate::gcam::{
 use crate::gcam_energy::gcam_compute_sse;
 use crate::gcam_init::gc_of;
 use crate::gcam_label::gcam_label_term;
+use crate::gcam_option_terms::{
+    gcam_area_term, gcam_distance_term, gcam_likelihood_term, gcam_map_term,
+};
 use crate::gcam_parms::GcamParms;
 use crate::gcam_slabs::parts_mut;
 use crate::gcam_snapshot::{write_gradient_files, write_ygrad};
@@ -343,21 +346,17 @@ pub fn fix_borders(gcam: &mut Gcam) {
     }
 }
 
-/// The terms `mri_ca_register` never weights by default: each one's weight must be 0
-/// (`DZERO`; the expansion and multiscale weights `FZERO`), else the term is not ported yet.
+/// The terms that no option of `mri_ca_register` weighs: each one's weight must be 0
+/// (`DZERO`; the expansion and multiscale weights `FZERO`), else the term is not ported.
 fn unported_terms(parms: &GcamParms) -> Option<&'static str> {
     [
-        ("map", dzero(parms.l_map)),
         ("area intensity", dzero(parms.l_area_intensity)),
         ("binary", dzero(parms.l_binary)),
         ("expansion", fzero(parms.l_expansion)),
-        ("likelihood", dzero(parms.l_likelihood)),
         ("distance transform", dzero(parms.l_dtrans)),
         ("multiscale", fzero(parms.l_multiscale)),
-        ("distance", dzero(parms.l_distance)),
         ("elastic", dzero(parms.l_elastic)),
         ("area smoothness", dzero(parms.l_area_smoothness)),
-        ("area", dzero(parms.l_area)),
         ("L-smoothness", dzero(parms.l_lsmoothness)),
         ("spring", dzero(parms.l_spring)),
     ]
@@ -390,9 +389,9 @@ pub fn gcam_compute_gradient(
 /// properties, then the terms in FreeSurfer's order (map, label, area intensity, binary,
 /// expansion, likelihood, distance transform, log-likelihood, multiscale, distance, elastic, area
 /// smoothness, area, smoothness, L-smoothness, spring, Jacobian), the magnitude limit, the
-/// smoothing over `navgs` and the faces. The terms this port has not yet (any weight other than
-/// the label, log-likelihood, smoothness and Jacobian ones) and the gradient files that
-/// `DIAG_WRITE` asks for end the program as not ported yet.
+/// smoothing over `navgs` and the faces. The terms no option of `mri_ca_register` weighs (area
+/// intensity, binary, expansion, distance transform, multiscale, elastic, area smoothness,
+/// L-smoothness, spring) end the program as not ported.
 #[allow(clippy::too_many_arguments)]
 fn gcam_compute_gradient_work(
     g: &mut Globals,
@@ -418,6 +417,7 @@ fn gcam_compute_gradient_work(
     }
     gcam_clear_gradient(gcam);
     gcam_compute_metric_properties(g, out, err, env, gcam)?;
+    gcam_map_term(g, out, err, gcam, gca, mri, mri_smooth, parms.l_map)?;
     gcam_label_term(
         g,
         out,
@@ -429,6 +429,17 @@ fn gcam_compute_gradient_work(
         parms.label_dist,
         parms.twm.as_ref(),
     )?;
+    gcam_likelihood_term(
+        g,
+        out,
+        err,
+        env,
+        gcam,
+        gca,
+        mri,
+        parms.l_likelihood,
+        parms.sigma,
+    )?;
     gcam_log_likelihood_term(
         g,
         out,
@@ -439,6 +450,8 @@ fn gcam_compute_gradient_work(
         mri_smooth,
         parms.l_log_likelihood,
     )?;
+    gcam_distance_term(g, out, gcam, parms.l_distance);
+    gcam_area_term(g, out, gcam, parms.l_area);
     gcam_smoothness_term(g, out, gcam, parms.l_smoothness);
     gcam_jacobian_term(g, out, err, gcam, parms.l_jacobian, parms.ratio_thresh);
     gcam_limit_gradient_magnitude(g, out, err, gcam, gca, parms, mri)?;

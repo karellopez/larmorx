@@ -48,19 +48,19 @@ const AREA_NEIGHBORS: usize = 8;
 /// `MAX_EXP` (gcamorph.cpp 234).
 const MAX_EXP: f64 = 200.0;
 
-fn fzero(x: f64) -> bool {
+pub(crate) fn fzero(x: f64) -> bool {
     x.abs() < f64::from(f32::EPSILON)
 }
 
 /// `DZERO(x)` (`include/macros.h`): `|x| < 1e-15`.
-fn dzero(x: f64) -> bool {
+pub(crate) fn dzero(x: f64) -> bool {
     x.abs() < 1e-15
 }
 
 /// Every node's new gradient `f(gcam, x, y, z, text)` (x slowest), computed from the unchanged
 /// morph on `threads` threads in chunks of columns ([`slab_rounds`]) and stored after each round;
 /// the text each node printed written in node order.
-fn per_node(
+pub(crate) fn per_node(
     threads: usize,
     out: &mut dyn Write,
     gcam: &mut Gcam,
@@ -101,7 +101,7 @@ pub fn gcam_clear_gradient(gcam: &mut Gcam) {
 }
 
 /// `node->dx += d` for a `double` `d`: the `float` widened, the sum narrowed (the new values).
-fn add_grad(n: &GcamNode, d: [f64; 3]) -> [f32; 3] {
+pub(crate) fn add_grad(n: &GcamNode, d: [f64; 3]) -> [f32; 3] {
     [
         sse::add64(f64::from(n.dx), d[0]) as f32,
         sse::add64(f64::from(n.dy), d[1]) as f32,
@@ -110,7 +110,7 @@ fn add_grad(n: &GcamNode, d: [f64; 3]) -> [f32; 3] {
 }
 
 /// A node's gradient as it stands.
-fn grad_of(n: &GcamNode) -> [f32; 3] {
+pub(crate) fn grad_of(n: &GcamNode) -> [f32; 3] {
     [n.dx, n.dy, n.dz]
 }
 
@@ -287,7 +287,7 @@ fn smoothness_at(
 }
 
 /// `GCAMN_SUB(a, b, v)`: `a - b` per axis in `double`, stored as `float`.
-fn sub3(a: &GcamNode, b: &GcamNode) -> [f32; 3] {
+pub(crate) fn sub3(a: &GcamNode, b: &GcamNode) -> [f32; 3] {
     [
         sse::sub64(a.x, b.x) as f32,
         sse::sub64(a.y, b.y) as f32,
@@ -296,7 +296,7 @@ fn sub3(a: &GcamNode, b: &GcamNode) -> [f32; 3] {
 }
 
 /// `V3_CROSS_PRODUCT(a, b, c)` in `float`.
-fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+pub(crate) fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [
         sse::sub(sse::mul(a[1], b[2]), sse::mul(a[2], b[1])),
         sse::sub(sse::mul(a[2], b[0]), sse::mul(a[0], b[2])),
@@ -304,7 +304,7 @@ fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-fn add3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+pub(crate) fn add3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [
         sse::add(a[0], b[0]),
         sse::add(a[1], b[1]),
@@ -312,7 +312,7 @@ fn add3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-fn scale3(a: [f32; 3], s: f32) -> [f32; 3] {
+pub(crate) fn scale3(a: [f32; 3], s: f32) -> [f32; 3] {
     [sse::mul(a[0], s), sse::mul(a[1], s), sse::mul(a[2], s)]
 }
 

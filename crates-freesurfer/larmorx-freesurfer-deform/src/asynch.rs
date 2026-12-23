@@ -26,8 +26,10 @@
 //! The table of faces outlives a rejected step (FS-1862): FreeSurfer puts the vertices back where
 //! they were but not the table, so the next try looks faces up in the voxels of the rejected
 //! positions until one of their vertices takes its turn, and can let two of them meet. The port
-//! keeps the earlier tries of the iteration and works those lists out for `reproduce`; by default
-//! two faces that meet are seen where they are.
+//! does the same in both modes (it keeps the earlier tries of the iteration and works those lists
+//! out): on recon-all's surfaces looking where the faces are brings nothing, since the end of the
+//! placement removes the faces that meet either way. [`Stepper::where_they_are`] looks there, for
+//! the tests that measure it.
 //!
 //! FS-1861: a vertex of a box whose changed step would leave the box is put off to the last group
 //! by FreeSurfer, but its lists are linked wrongly: the last group is then replaced by the rest of
@@ -51,6 +53,7 @@ use larmorx_freesurfer_surf::nearfaces::{
     plane, vox_box,
 };
 use larmorx_freesurfer_surf::par;
+use larmorx_freesurfer_surf::views::CURRENT_VERTICES;
 
 use crate::layout::Layout;
 
@@ -283,6 +286,11 @@ pub struct Stepper {
     pub counts: Counts,
     /// Every step one by one (the tests').
     slow: bool,
+    /// The faces looked for where they are at every try (FS-1862 corrected). No program sets it:
+    /// what the correction would change is measured with it.
+    pub where_they_are: bool,
+    /// The resolution of FreeSurfer's table of faces (mm).
+    res: f32,
 }
 
 /// `minNeighborDistance(mris)`.
@@ -373,6 +381,9 @@ struct Ctx<'a> {
     near: f32,
     /// No face's box is longer than [`TAME`] voxels.
     tame: bool,
+    where_they_are: bool,
+    /// The table's resolution ([`Stepper::set_resolution`]).
+    res: f32,
 }
 
 impl Ctx<'_> {
@@ -630,8 +641,8 @@ impl Ctx<'_> {
     /// Whether FreeSurfer's table lists the face `near` in one of the voxels of the triangle `v`
     /// at the turn of rank `rank`: the face's voxels when the table was made, then at the turn of
     /// each of its corners those of its place taken out and those of its new place put in (the
-    /// earlier tries of the iteration first, whose ends the table keeps). By default whether they
-    /// share a voxel where they are (FS-1862).
+    /// earlier tries of the iteration first, whose ends the table keeps); or whether they
+    /// share a voxel where they are (FS-1862, [`Stepper::where_they_are`]).
     fn listed(
         &self,
         v: [[f64; 3]; 3],
@@ -640,8 +651,8 @@ impl Ctx<'_> {
         s: &mut Scratch,
     ) -> Result<bool, Fatal> {
         let mut sink = std::io::sink();
-        let mine = triangle_voxels(&mut s.g, &mut sink, VOXEL_RES, v)?;
-        let now = triangle_voxels(&mut s.g, &mut sink, VOXEL_RES, near.p)?;
+        let mine = triangle_voxels(&mut s.g, &mut sink, self.res, v)?;
+        let now = triangle_voxels(&mut s.g, &mut sink, self.res, near.p)?;
         let share = |l: &[[i32; 3]]| l.iter().any(|x| mine.contains(x));
         if self.tries.len() == 1 {
             return Ok(share(&now));
@@ -652,7 +663,7 @@ impl Ctx<'_> {
             let t = near.corners.map(|c| turns[c as usize]);
             let mut p = t.map(|t| t.at[0].map(f64::from));
             if k == 0 {
-                list = triangle_voxels(&mut s.g, &mut sink, VOXEL_RES, p)?;
+                list = triangle_voxels(&mut s.g, &mut sink, self.res, p)?;
             }
             let mut order = [0usize, 1, 2];
             order.sort_by_key(|&i| t[i].rank);
@@ -660,10 +671,10 @@ impl Ctx<'_> {
                 if t[i].rank == NO_TURN || (last && t[i].rank >= rank) {
                     continue;
                 }
-                let before = triangle_voxels(&mut s.g, &mut sink, VOXEL_RES, p)?;
+                let before = triangle_voxels(&mut s.g, &mut sink, self.res, p)?;
                 list.retain(|x| !before.contains(x));
                 p[i] = t[i].at[1].map(f64::from);
-                for x in triangle_voxels(&mut s.g, &mut sink, VOXEL_RES, p)? {
+                for x in triangle_voxels(&mut s.g, &mut sink, self.res, p)? {
                     if !list.contains(&x) {
                         list.push(x);
                     }
@@ -673,7 +684,7 @@ impl Ctx<'_> {
         let (r, fresh) = (share(&list), share(&now));
         s.missed += u32::from(fresh && !r);
         s.extra += u32::from(r && !fresh);
-        Ok(if s.g.notices.reproduce() { r } else { fresh })
+        Ok(if self.where_they_are { fresh } else { r })
     }
 }
 
@@ -682,8 +693,15 @@ impl Stepper {
     pub fn new(slow: bool) -> Stepper {
         Stepper {
             slow,
+            res: VOXEL_RES,
             ..Default::default()
         }
+    }
+
+    /// The table of faces made at `res` mm from the next iteration on
+    /// (`MHTcreateFaceTable_Resolution`), not at [`VOXEL_RES`].
+    pub fn set_resolution(&mut self, res: f32) {
+        self.res = res;
     }
 
     /// A new iteration: the table of faces made again from the current positions
@@ -898,6 +916,8 @@ impl Stepper {
                 sub: *sub,
                 near,
                 tame,
+                where_they_are: self.where_they_are,
+                res: self.res,
             };
             let items: Vec<_> = par::cut(&mut self.out, &ps)
                 .into_iter()
@@ -950,6 +970,8 @@ impl Stepper {
                 sub: *sub,
                 near,
                 tame,
+                where_they_are: self.where_they_are,
+                res: self.res,
             };
             // (short lists of long work: parts from 256 items on)
             let pieces = |n: usize| -> Vec<(usize, usize)> {
@@ -1035,8 +1057,8 @@ impl Stepper {
         Ok(true)
     }
 
-    /// FreeSurfer's table as the iteration's earlier tries left it; by default one of the current
-    /// positions (FS-1862).
+    /// FreeSurfer's table as the iteration's earlier tries left it (FS-1862), or one of the current
+    /// positions with [`Stepper::where_they_are`].
     fn table_after_tries(
         &mut self,
         g: &mut Globals,
@@ -1047,8 +1069,8 @@ impl Stepper {
         if let Some(t) = self.table.take() {
             return Ok(t);
         }
-        if self.tries.is_empty() || !g.notices.reproduce() {
-            return Mht::create_face_table(g, io.err, mris);
+        if self.tries.is_empty() || self.where_they_are {
+            return Mht::create_face_table_resolution(g, io.err, mris, CURRENT_VERTICES, self.res);
         }
         let n = self.tries[0].len();
         let here: Vec<P> = (0..n)
@@ -1068,7 +1090,13 @@ impl Stepper {
             }
             let table = match &mut table {
                 Some(t) => t,
-                None => table.insert(Mht::create_face_table(g, io.err, mris)?),
+                None => table.insert(Mht::create_face_table_resolution(
+                    g,
+                    io.err,
+                    mris,
+                    CURRENT_VERTICES,
+                    self.res,
+                )?),
             };
             let mut order: Vec<usize> = (0..n).filter(|&v| turns[v].rank != NO_TURN).collect();
             order.sort_by_key(|&v| turns[v].rank);
@@ -1146,8 +1174,7 @@ impl Stepper {
                 *last = if g.notices.reproduce() { at } else { vno + 1 };
             }
         }
-        // (by default the next try makes its own: FS-1862)
-        if g.notices.reproduce() {
+        if !self.where_they_are {
             self.table = Some(table);
         }
         Ok(())

@@ -2,9 +2,9 @@
 
 Status: **in part** (queue items 3.5-07 to 3.5-11, track D as the spec writer): the command line, the three map modes, the
 statistics, the volume's preprocessing, the vertices that must not move and the target intensities (relay 78), the
-positioning and the output (relay 79); the multimodal targets, the point sets, `--fit`, `--hinge` and `--spring_nzr` follow
-(§10). Behaviour, maths, conventions and messages
-only, for the clean room, which works from this file, the library modules' specs and black-box runs of the official
+positioning and the output (relay 79), the targets on a T2 or FLAIR volume, the point sets, `--fit`, `--hinge` and
+`--spring_nzr` (relay 80, §10); the refinement on several volumes (`--mm-refine`) follows (§10.6). Behaviour, maths,
+conventions and messages only, for the clean room, which works from this file, the library modules' specs and black-box runs of the official
 program:
 
 - `specs/freesurfer-io.md` (volumes, labels), `specs/freesurfer-surfio.md` (surfaces, vertex positions, annotations, the
@@ -154,7 +154,7 @@ scale, every triangle larger than the mean area plus `z` deviations to the mean.
 
 ## 6. The defects (`larmorx_core::defects`)
 
-FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1866: their texts there.
+FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1876: their texts there.
 
 ## 7. Threads
 
@@ -239,7 +239,9 @@ away from the part's borders; then all the others. Within a group by vertex numb
 part's, so the parts can be done in any order or side by side.) A clean room may choose another order or test: the result is
 judged on the whole surface.
 
-FS-1861 and FS-1862 are two mistakes of this step; the default corrects both.
+FS-1861 is a mistake of this step, corrected by default. FS-1862 is another, kept: after a step taken back (its error rose), the
+next, shorter try looks for some faces where the step taken back had put them, so two faces can now and then pass through each
+other; seeing them brings nothing to the finished surfaces, so a clean room may simply test the faces where they are.
 
 ### 9.4 The errors
 
@@ -274,6 +276,112 @@ One head's left hemisphere (ds000005, 123,004 vertices), two draws of the change
 average (95th percentile 0.07 mm, largest 1.7 mm), the pial one by 0.08 mm (0.27 mm, 3.4 mm); more than 93 % of the
 vertices move.
 
-## 10. The multimodal targets, the point sets, `--fit`, `--hinge`, `--spring_nzr`
+## 10. The edges' forces, `--fit`, the point sets, the targets on a T2 or FLAIR volume
 
-To be written with the replica's (relay 80).
+### 10.1 The edges' forces: `--hinge <w>`, `--spring_nzr <w>`
+
+Two terms of §9.2, between the spring (5) and the repulsion (6); a weight not above 0 adds nothing. They do not enter the
+errors of §9.4. An edge has two ends and two faces, each face a third corner.
+
+- **`--spring_nzr`**, first: a spring with a resting length. `L0`: the mean length of the edges none of whose four
+  corners is frozen, measured once before the first scale (after the ripping). Cost: the mean of `(L - L0)^2` over the edges
+  with an unfrozen end, times the weight; the gradient of an end `a` at `p_a`: `-2 w / N * sum over its edges of (L - L0) / L
+  * (p_a - p_b)`.
+- **`--hinge`**: the angle between an edge's two faces. With `c` the dot product of their unit normals (kept within [-1,
+  1]), the cost is the mean of `(1 - c)^2` over the `N` edges none of whose four corners is frozen, times the weight; each
+  of the four corners moves against the derivative of that sum with respect to its place.
+
+After the averages (term 4) of each gradient, one line each: `#@% <n> spring_nzr cost L0=<%g>, weight=<%g>, cost =
+<%14.12f>` and `#@% <n> hinge cost weight=<%g>, cost = <%14.12f>`, `n` the iteration (`%2d`).
+
+An edge of no length or a face of no area gives its corners no number: they stay where they are at that step (FS-1867).
+
+### 10.2 `--fit <surf> <volume> <target surf> <location> <hinge> <spring_nzr> <repulse> <times> <out>`
+
+Runs where the option stands and ends the program (fewer than nine values: `ERROR: usage --fit inputsurf mri targsurf loc
+hin nzr rep iters outsurf`, status 1). The surface is moved `<times>` times by §9.1 with only these weights, no averages, at
+most 10 iterations each, the tolerance's rule of `--location`; the location's targets are the vertices' own starting
+places: the target surface is never read (FS-1869). The volume gives only its voxel size. Prints the four quality lines
+(§3), with `<spring_nzr>` above 0 `edge len <%g>` (`L0`, every edge), for each time `#@# nthiter <k>
+====================================` and the quality lines after it, and once more at the end. Status 0; a surface or
+volume that does not read: FS-1868; a surface that cannot be written: FS-1558.
+
+### 10.3 `--tps <w> <file> <hops> <fill> <by angle> <degrees> <by distance> <mm>`: points the surface should pass through
+
+The file is a JSON point set (`specs/freesurfer-io.md`): `points`, each with `coordinates` `x`, `y`, `z`, and `vox2ras`, `tkreg` for
+the surface's own coordinates, anything else for scanner coordinates (converted with the surface's volume geometry).
+`loading point set <file>`, then the values as read (`TargetPointSet w=..., npoints=..., ...`). `ERROR: <file> does not exist or is
+not readable`, or an empty set (`error: could not read point set`): status 1; not JSON or not a point set: FS-1870.
+
+At every gradient and every error the points are mapped again:
+
+1. each point goes to the unfrozen vertex nearest to it; several points of one vertex are averaged;
+2. each such vertex passes its target on to the vertices fewer than `<hops>` links away that are not themselves nearest to
+   a point; a vertex that receives several takes their mean (FreeSurfer keeps to the neighbours of the vertices nearest at
+   the first mapping: FS-1871);
+3. `<fill>` not 0: the vertices so far split the rest of the surface into connected groups; every group but the one of
+   largest area is pulled too, each vertex to the target nearest to it;
+4. `<by angle>` not 0: a vertex is left out when the line to its target is more than `<degrees>` off its normal's (either
+   way);
+5. `<by distance>` not 0: a vertex closer than `<mm>` to its target is left out.
+
+Gradient (after term 3 of §9.2): the weight times the unit vector to the target. Error (added to `e`): the weight times the sum
+of the squared distances. A weight of 0 does nothing; below 0: FS-1872.
+
+After the last scale, from the last mapping: `--tps-targetpointset <file>` (the targets; `value` the vertex, `count` its points,
+`index` from 1), `--tps-vertexpointset` (the vertices where they end; `value` the distance), `--tps-mask` (a volume, 1 at the
+vertices pulled), `--tps-vector` (a TrackVis file: ten points from each vertex to its target, voxel size and extent from the
+surface's geometry, `intensity` 0), `--tps-patch` (a patch of those vertices and the ones fewer than 3 links away). `--tps-debug`
+prints every step of the mapping.
+
+### 10.4 `--mmvol <volume> T2|FLAIR`: the pial surface's targets on a second contrast
+
+recon-all's `-T2pial` and `-FLAIRpial` (fMRIPrep's too when it has a T2w image): the pial surface from `pial.T1`, the white
+surface given. It sets `--pial` and, unless given: intensity 0, location 0.5, repulsion 0.025, normal spring 1, curvature 0.5,
+averages from 4 down to 2, and the tolerance's rule of `--location`. The targets of §5 are not made; at each scale, for
+each unfrozen vertex `p` with its white place `q`:
+
+**The cortex's range.** From the voxels of the segmentation's cortex (either hemisphere) in the cube of 7 mm around `p`; for a
+T2, cortex whose T1 is more than T2 / 1.1 is not counted. Their histogram (bins of about 1 between the cube's darkest and
+brightest voxel) smoothed with a Gaussian of 4 bins; `P` its peak, `h(P)` its height, `m` and `s` the mean and width of a
+Gaussian fitted to its middle.
+
+| | T2 | FLAIR |
+|---|---|---|
+| darkest inside | first bin down from `P` under `0.1 h(P)`, at most `m - s`, at least 110 | first bin down under `0.01 h(P)`, at least 50 |
+| brightest inside | first bin up under `0.01 h(P)`, at least `m + 2 s`, at most 300 | 200 |
+| darkest outside | first bin down under `0.5 h(P)`, at most 130 | first bin down under `0.5 h(P)`, at least 10 |
+| brightest outside | first bin up under `0.5 h(P)`, at most 300 | 50 |
+
+(110, 300, 130, 300 and 50, 200, 10, 50: `--mm_min_inside`, `--mm_max_inside`, `--mm_min_outside`, `--mm_max_outside`, after
+`--mmvol`.) A FLAIR's two lower bounds are 20 higher where the cerebellum's cortex is within 3 voxels. A limit never reached
+going up stays the previous vertex's.
+
+**Inside**: from `q` towards `p`, from 0.5 mm (or half the way), every 0.1 mm (at most half a voxel), at the places more than 1 mm
+outside the white surface: the first whose intensity leaves [darkest, brightest inside] is the end of the cortex. Dark
+values above three quarters of the darkest outside do not count before a value has reached the darkest inside. It also ends
+at a voxel of the other hemisphere; for a T2, 1 voxel or more from the white surface, where the intensity falls below `m - 2 s`,
+or rises above `m + 2 s` and is under the darkest inside 1 mm further. The target: that place, half a step back.
+
+**Outside**, when nothing ended it inside: from `p` along its normal (of the surface smoothed twice), every 0.1 mm to 3 mm,
+once outside the white surface. It ends at an intensity above the brightest inside, or under the darkest inside more than
+1.2 mm from the white surface; at the other hemisphere's tissue; at an unlabelled voxel no farther from the other
+hemisphere's cortex than from its own (0.1 mm); where the distance to the pial surface falls by more than a step (no target if
+the intensity is still within the outside range). It is given up when the line comes back to the pial or the white surface
+or meets the cerebellum's cortex. The target: the step before the end. Given up or no end within 3 mm: 0.5 mm outwards when
+the volume there lies within the outside range and the voxel is not the cerebellum's or the other hemisphere's; else where the vertex is
+(where the input pial surface was, if no scale has found a target for it).
+
+Distances to surfaces: signed maps on a grid of half a voxel, linearly interpolated. A clean room may make them otherwise.
+
+Without `--seg`, with volumes of other sizes or an unsupported type: FS-1875. The last line: `<n> surface locations found to
+contain inconsistent values (<n> in, <n> out)`.
+
+### 10.5 Validation (for the clean room)
+
+10.1 and 10.3 against black-box runs on one head: the distance between the surfaces beside §9.7's; `--fit` likewise. 10.4 with a T2
+volume: the targets (`--target`) and the surface, beside FreeSurfer's own with 1 % of the T2's voxels changed by 1.
+
+### 10.6 `--mm-refine`
+
+To be written with the replica's (relay 81). recon-all does not use it.

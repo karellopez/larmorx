@@ -19,6 +19,7 @@
 //! `mri_surf2volseg` (3.5-02), `mri_cor2label` (3.5-05), `mris_convert` (3.5-22), `mri_vol2surf`
 //! (3.5-04), `mris_place_surface` (3.5-07 to 3.5-11, in part), and the tcsh scripts of [`scripts`];
 //! `PROVENANCE.md` lists what each item translates
+//! (3.5-07 to 3.5-11); `PROVENANCE.md` lists what each item translates
 //! (`docs/freesurfer/queue.md`).
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).

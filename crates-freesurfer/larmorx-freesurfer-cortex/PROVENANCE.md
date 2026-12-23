@@ -67,7 +67,7 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 | `src/scripts/pctsurfcon.rs`, `help/pctsurfcon.txt`, `help/pctsurfcon-help.txt` | `scripts/pctsurfcon` 1-394 (queue item 3.5-33); `scripts/reg2subject`, `scripts/IsLTA` (what they answer) | the whole script |
 | `src/scripts/mod.rs` | (no FreeSurfer code) | what the scripts share: the programs they run, a pipe of both streams, `ls -l`'s line |
 | `src/cmdline.rs` | (no FreeSurfer code; `larmorx-freesurfer-volumes`' since relay 5, named here again) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
-| `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but `--mmvol`, `--mm-refine`, `--tps`, `--fit`, `--hinge`, `--spring_nzr`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
+| `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`, `multimodal.rs`, `mmrange.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but `--mm-refine`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 8837-9574, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScomputePialTargetLocationsMultiModal`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relays 78 to 80 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
 | `src/mris_place_surface/mris_place_surface.help.xml` | `mris_make_surfaces/mris_place_surface.help.xml` | copied as it is (the help's text) |
 | `src/stdout.rs` | (no FreeSurfer code; `larmorx-freesurfer-volumes`' since relay 5, named here again) | the run's standard output with what had been flushed before a crash, and before each message on standard error (the order of the two in one pipe) |
 | `src/scripts/rca_surfreg.rs` | `scripts/rca-surfreg` (queue item 3.5-31; relay 5 of track F) | the script but `--josa`'s `josareg`; FS-2136 to FS-2138 |
@@ -92,11 +92,17 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 - `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585, FS-1589 and FS-1763 to FS-1766 follow D13; FS-1583, FS-1587,
   FS-1588, FS-1590, FS-1761 and FS-1768 (searches and rounds without end, memory) are corrected or refused in both modes;
   FS-1586, FS-1762, FS-1767 and FS-1769 are kept in both.
+- `mri_surf2surf`: FS-1911 to FS-1924 follow D13 (FS-1914 an error in both modes); the nearest vertices are searched on the threads.
+- `mris_volmask`: FS-1698, FS-1699 and FS-1900 to FS-1910 follow D13; the lines of `--parallel`'s threads come in the
+  surfaces' order.
+- `mris_ca_label`: FS-1681 to FS-1697 follow D13; `-A`, `-NORM` and `-SULC` are compiled out of FreeSurfer's program and
+  unknown options here too.
 - `mris_label2annot`: FS-1648, FS-1649 and FS-1940 to FS-1946 follow D13 (`label2annotation`, which nothing calls, left out).
 - `mri_surf2volseg`: FS-1947 to FS-1954 follow D13; the closest vertices found by small cells (the same vertices and distances); the columns' numbers printed in their order.
 - `mris_convert`: FS-1962 to FS-1971 follow D13; a surface only written again is read without its areas and distances.
 - `mri_cor2label`: FS-1955 to FS-1961 follow D13; the label has the places it needs, not one for each voxel.
-- `mris_place_surface`: FS-1140 to FS-1560 and FS-1861 to FS-1866 as listed follow D13 (FS-1235, FS-1479, FS-1480 and FS-1864 the same in both modes).
+- `mris_place_surface`: FS-1140 to FS-1560 and FS-1861 to FS-1876 as listed follow D13 (FS-1235, FS-1479, FS-1480, FS-1862, FS-1864, FS-1867,
+  FS-1869, FS-1874 and FS-1876 the same in both modes).
 - `mri_vol2surf`: FS-1978 to FS-1994 follow D13; a step without end is refused in both modes.
 - The scripts: FS-1972 to FS-1977, FS-1995 and FS-1996 follow D13; tcsh's own traces (`--debug`) and its reading of names again (FS-1277) are not reproduced.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

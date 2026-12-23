@@ -3852,7 +3852,7 @@ defects! {
     FS_1553 = "FS-1553", "FreeSurfer", true,
         "some options of mris_place_surface (--mm-min-p-grey, --mm-refine, --location-mov-len, --n_averages, --subiters, --shrink) are not checked for their values: given last, FreeSurfer reads a missing argument and crashes (status 139); larmorx ends with an error naming the option by default (status 1)";
     FS_1554 = "FS-1554", "FreeSurfer", true,
-        "a number of mris_place_surface's --curv-map (the averages), --thickness (the neighbourhood, the maximum) or --location-mov-len that does not read as a number is used unset (memory contents); larmorx ends with an error by default (rule B); reproduce: 0";
+        "a number of mris_place_surface's --curv-map (the averages), --thickness (the neighbourhood, the maximum), --fit (the iterations) or --location-mov-len that does not read as a number is used unset (memory contents); larmorx ends with an error by default (rule B); reproduce: 0";
     FS_1555 = "FS-1555", "FreeSurfer", true,
         "mris_place_surface takes the white surface's lowest border intensity from its factor between the gray and white means (1 by default: the gray mean): the value --white_border_low gives is never used, and without a statistics file (--adgws-in) the limit is 0 instead of the one it has just computed, a given --white_border_low_factor being replaced too; larmorx uses the given value, the given factor and the computed limit by default (rule A), noted when they differ (reproduce: FreeSurfer's)";
     FS_1556 = "FS-1556", "FreeSurfer", true,
@@ -3860,7 +3860,7 @@ defects! {
     FS_1557 = "FS-1557", "FreeSurfer", true,
         "mris_place_surface --fill-lat-vents writes two working volumes, bin0.mgz and bin.mgz, into the current folder (a leftover of its development), over any file of that name; larmorx does not write them by default (reproduce: written)";
     FS_1558 = "FS-1558", "FreeSurfer", true,
-        "mris_place_surface ends with status 0 when a second output (--ripflag-out, --local-max, --target, --adgws-out, the --tps files) cannot be written; larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
+        "mris_place_surface ends with status 0 when a second output (--ripflag-out, --local-max, --target, --adgws-out, the --tps files), or --fit's surface, cannot be written; larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
     FS_1559 = "FS-1559", "FreeSurfer", true,
         "mris_place_surface does not check that it was given an input volume (--invol) and a hemisphere (--lh or --rh): without the first, or without the second where the midline is frozen, it crashes (status 139); larmorx ends with an error by default (status 1)";
     FS_1560 = "FS-1560", "FreeSurfer", true,
@@ -3870,7 +3870,7 @@ defects! {
     FS_1861 = "FS-1861", "FreeSurfer", true,
         "a surface placement's step moves the vertices part by part of the surface's bounding box, then those between the parts; when a neighbour closer than 0.01 mm turns a vertex's step so that it would leave its part, FreeSurfer moves the part's later vertices twice and none of those between the parts; larmorx moves each vertex once by default (reproduce: FreeSurfer's result on one thread), noted";
     FS_1862 = "FS-1862", "FreeSurfer", true,
-        "a surface placement's step tried again after its error rose looks for meeting faces where the rejected try had put them, until they move again, so two faces can be moved through each other; larmorx looks where they are by default (reproduce: as FreeSurfer), noted where it matters";
+        "a surface placement's step tried again after its error rose looks for meeting faces where the rejected try had put them, until they move again, so two faces can be moved through each other; kept in both modes (the end of the placement removes the faces that meet either way: looking where they are brings nothing on whole heads), noted where it matters";
     FS_1863 = "FS-1863", "FreeSurfer", true,
         "mris_place_surface --location-mov-len has no effect in FreeSurfer: the force towards the target locations keeps its own longest step, 0.25 mm; larmorx uses the length given by default (reproduce: 0.25), noted";
     FS_1864 = "FS-1864", "FreeSurfer", true,
@@ -3879,6 +3879,26 @@ defects! {
         "mris_place_surface --cover-seg frees the volume the surface is then positioned on, except for a pial surface with --wm: FreeSurfer crashes or ends with an error of memory contents; larmorx keeps the volume by default (reproduce: status 139 at the first positioning), noted";
     FS_1866 = "FS-1866", "FreeSurfer", true,
         "mris_place_surface prints the weights --repulse and --surf-repulse give and then places the white surface with 5 and 0 all the same, and the pial one with 5 for --surf-repulse 0; larmorx uses the weights given by default (reproduce: FreeSurfer's), noted";
+    FS_1867 = "FS-1867", "FreeSurfer", true,
+        "mris_place_surface with --hinge or --spring_nzr (and --fit): an edge without length or a face without area gives its vertices no number for a gradient (the cost printed is -nan), and they stay where they are while the others move; kept in both modes, noted";
+    FS_1868 = "FS-1868", "FreeSurfer", true,
+        "mris_place_surface --fit goes on without the input surface or the volume when one does not read, and crashes (status 139); larmorx ends with status 1 after the reader's messages by default (reproduce: status 139)";
+    FS_1869 = "FS-1869", "FreeSurfer", true,
+        "mris_place_surface --fit never reads the target surface it is given: the location's force pulls each vertex back to where it started; kept in both modes (an unfinished option of FreeSurfer's), noted";
+    FS_1870 = "FS-1870", "FreeSurfer", true,
+        "mris_place_surface --tps with a file that is not JSON, or whose points, coordinates or vox2ras are not what they must be, ends with an uncaught exception (an abort, status 134), for the coordinates only at the first positioning; larmorx ends with an error naming what is wrong and status 1 by default (reproduce: status 134)";
+    FS_1871 = "FS-1871", "FreeSurfer", true,
+        "mris_place_surface --tps pulls the neighbours of the vertex nearest to each point; when another vertex becomes the nearest one while the surface moves, FreeSurfer goes on pulling the neighbours of the first one; larmorx those of the vertex nearest now by default (reproduce: as FreeSurfer), noted";
+    FS_1872 = "FS-1872", "FreeSurfer", true,
+        "mris_place_surface --tps crashes (status 139) with a weight below 0, and when it writes --tps-vector for points in the surface's own coordinates (tkreg) or --tps-mask, --tps-vector or --tps-patch with a weight of 0; larmorx writes these files by default and refuses a weight below 0 (reproduce: status 139)";
+    FS_1873 = "FS-1873", "FreeSurfer", true,
+        "mris_place_surface --tps with a point farther than 10 m from every vertex (or a surface with every vertex frozen) pulls the vertex -1, in memory it does not own, and aborts in the end (status 134); larmorx ends with an error by default (status 1; reproduce: status 134 at the first positioning)";
+    FS_1874 = "FS-1874", "FreeSurfer", true,
+        "mris_place_surface --mmvol: where a limit of the cortex's intensities lies below the darkest one within 7 mm of a vertex (or no cortex is that near), FreeSurfer reads the number before its histogram's list, which holds the list's size: 0, or a number next to it; larmorx takes the same number, in both modes, noted";
+    FS_1875 = "FS-1875", "FreeSurfer", true,
+        "mris_place_surface --mmvol does not check that it was given a segmentation (--seg), that the volumes are of the same size and that the T2 or FLAIR volume is of bytes, shorts or floats: it crashes (status 139) or reads outside them; larmorx ends with an error by default (status 1)";
+    FS_1876 = "FS-1876", "FreeSurfer", true,
+        "mris_place_surface --mmvol with a FLAIR volume fits a Gaussian to the intensities around each vertex that nothing reads; where the histogram ends before the fit's search does, it reads memory past the lists and, by what that memory holds, may crash or never end (seen on a small synthetic head: 13 of 20 identical runs); larmorx does not make that fit, in both modes";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

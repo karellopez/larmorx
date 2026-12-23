@@ -31,7 +31,8 @@ movie.byu and triangle-file readers, the quadrangle of two triangles, STL read a
 11** (queue item 3.1-48, §73-78): the binary triangle and quadrangle surface files, read and written,
 with their tags; **made ready for the clean rooms, with the names and the reading of a surface (§60, §73 to §79, §82, §85, §86), by
 the spec finisher's relay 44: the open plan is §170; what a read computes and the steps the surface programs repeat (§16, §18 to §21, §25 to §28,
-§38 to §42, §87, §88, §90, §104.1, §152.2) by its relay 46: the open plan is §171**; **part 12** (queue item 3.1-48, §79-84): a surface file's type from its name, the
+§38 to §42, §87, §88, §90, §104.1, §152.2), and curvature files, values, annotations and GIFTI surfaces (§57, §58, §60, §80, §81, §107,
+§109, §122, §124.4, §124.5, §124.8 to §124.11) by its relay 46: the open plans are §171 and §172**; **part 12** (queue item 3.1-48, §79-84): a surface file's type from its name, the
 curvature and annotation file names, a surface written in the format its name says, the ASCII patch,
 a surface file's vertex positions only. Later parts: reading surfaces through their format's identification (with the
 GIFTI surfaces of 3.1-26), curvatures, patches,
@@ -4248,6 +4249,9 @@ and `min_curv` from the values (the first voxel starts both; a NaN never replace
 that; 10,000 and -10,000 when the volume has no voxel); `NO_ERROR`. A negative frame reads before
 the volume's first frame (FS-52 or FS-53).
 
+**The surface's `max_curv` and `min_curv`** come from the volumes above, the old binary format and VTK files only: a text or a GIFTI file
+leaves them as they were (0 and 0 after `MRISread`) (**(observed)**).
+
 **122.4 `MRIread`** as the MGH and NIfTI branch uses it: a name holding `*` becomes the first path
 the C library's `glob` finds for it (sorted; none: the name as it is); the volume is read with every
 frame and its voxels (`specs/freesurfer-io.md` §42's `mri_read`, its messages); then every voxel that is
@@ -6466,3 +6470,69 @@ specification says so) may compute them its own way.
 - The averaging passes are where the time goes (1,024 or 16,384 passes a step): vertices renumbered so that neighbours lie together, several
   passes per block of vertices.
 - What nobody asks for need not be computed: FreeSurfer computes the angles, the mean distance and the box at every step.
+
+## 172. Validation plan: files of one number per vertex, annotations, GIFTI surfaces (black box)
+
+Made ready for the clean rooms by the spec finisher's relay 46 (2026-12-23): §57 and §58 (curvatures as text, the old binary format, the
+arrays), §60 and §80 (the names; `FS_GII`), §122 (`MRISreadCurvatureFile`, `MRISwriteCurvature`), §124.4 and §124.5 (`MRISreadValues`), §81 and §124.8 to
+§124.11 (annotations read and written), §107 and §109.1 to §109.4 (GIFTI surfaces read and written). Of the other formats a surface can be written in, `sgwr` reads back what was written:
+text, VTK, STL, movie.byu and `.tri` (§54, §62, §63, §66, §67, §70, §71, §89); files of those formats made by others have no cases of their own. Not here: §109.5 to §109.7 and §110 (volumes), overlays, a
+group-average area's volume (§124.12), an annotation's GIFTI form with colours (`writect` false: two cases in a hundred).
+
+**What each program needs.** `mris_register`: `?h.sulc` read (the new binary format). `mris_inflate`: `?h.sulc` written. `mris_ca_label`, `mris_anatomical_stats`: annotations written and
+read, with their colour table. `mri_segstats`, `mri_surf2surf`, `mris_convert` (fMRIPrep's GIFTI surfaces and shapes): the rest.
+
+**Traps.**
+
+1. The new binary format is known by its first three bytes, **the name's ending decides everything else**: `?h.curv.mgh` is a volume whatever it holds.
+2. The text of `errno` stands before many messages, and an earlier test of a file leaves it: a curvature of the old format with a wrong count says `No such file or directory` first,
+   because the GIFTI rule had looked for `<name>.gii`.
+3. The frame number stays set for the process (§47), and a file that stops short of what it announces gives `freadFloat: fread failed` once per missing number (FS-167).
+4. Written GIFTI files are compared by their values: zlib's bytes are free (§109.1).
+
+### 172.1 The probe
+
+`fs_surfio_probe` (§170.1's, built once more): `crd`, `cwr` (curvatures), `cvv`, `cvw` (the arrays), `vrd` (values), `ard`, `awr` (annotations), `srr` (a surface read,
+written under another name, and that read again); `srd` and `swr` with GIFTI names. A written `.gii` file is printed with its data decompressed and the user's name as `u`, a compressed volume
+decompressed; the working folder's own path as `<work>` in the two streams.
+
+### 172.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `705a1245...` (built from larmorx `7b3fe2e52`), five passes (2026-12-23: the cache refreshed, twice from it, twice without it; log
+`oracles/logs/fs-surfio-probe-r46b-2026-12-23.log`); they agree, and the groups of §170 and §171 keep their hashes on this build:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `scrd` | 57, 58, 60, 80, 122.2, 122.3 | 260 | 0 | 0 | 0 | `28ab78c6d5f444b73cd170e999ae183f2e7d7996e4a5265bc212d80923a24c7c` |
+| `scwr` | 60, 80, 122.1 | 160 | 0 | 3 | 0 | `4660c166ecb90ff68d9cc6db2701f8359dc92d4acacb257880aacf9e478ced76` |
+| `svec` | 58, 124.4, 124.5 | 200 | 3 | 0 | 0 | `a630f71b7556dd259e28a1b4d2a1578ca301832b3a4a7a528654c0870cbbd4fa` |
+| `sgii` | 107 | 240 | 11 | 0 | 0 | `f17c90f2d498da0663620d5f6571834303d72d3f271f353fd71e281bc5606508` |
+| `sgwr` | 109, 54, 63, 66, 71 | 160 | 0 | 0 | 0 | `f7a81071ef67fce3e053db50dba1dbccd584192d7bfc49771e59d6396f696800` |
+| `sand` | 81, 107.3, 107.4, 124.8 to 124.10 | 200 | 1 | 0 | 0 | `2fc49c4bda0639dd9156731c05869e04411ad0772b4f4e1a05d8800f02d6418e` |
+| `sanw` | 81, 109.4, 124.11 | 120 | 9 | 0 | 0 | `a7e664ebb8f277621ebb66d5a0c0ffd49785db47d6fc96119f4114202e414bcc` |
+| `svreal` | all | 36 | 0 | 0 | 0 | `af4c8daaa12a7288963e34904df284a8b57a64239318a587f10a3be1f17cbefd` |
+| all | | 1,376 | 24 | 3 | 0 | |
+
+With `--seed 13`, without the cache: `scrd` `5fba82ee...` (0 memory or crash lines, 0 exits), `scwr` `372136c6...` (0 memory or crash lines, 5 exits), `svec` `5ad52097...` (12 memory or crash lines, 0 exits), `sgii` `35a1085c...` (6 memory or crash lines, 0 exits), `sgwr` `38ec2871...` (0 memory or crash lines, 0 exits), `sand` `73602260...` (2 memory or crash lines, 0 exits), `sanw` `a9d23c93...` (5 memory or crash lines, 0 exits) (**(observed)**).
+
+The groups: `scrd` (260: curvature files in the new, old, text, MGH, MGZ, GIFTI and VTK forms, of six number types, one or two frames, under ten names that need the hemisphere, the folder, both or
+neither; wrong counts, files cut anywhere, NaN and infinite values, missing files, the frame from the call or from the environment). `scwr` (160: the same written in eight forms for left, right, both and no hemisphere; a GIFTI form
+there already; `FS_GII`). `svec` (200: the arrays and `MRISreadValues`; w files with vertices left out or outside the surface). `sgii` (240: GIFTI surfaces with and without their geometry, hemisphere, command lines and
+coordinate systems, by rows or columns, three encodings, both byte orders, faces outside the surface; shapes, labels, statistics or colours beside them, arrays of a wrong length or missing; two other versions; cut files). `sgwr` (160: surfaces written
+as GIFTI, and in five other forms, and read back). `sand` (200: annotations with tables of both versions or none, entries out of order or outside the surface; GIFTI labels; volumes of labels; a table given by the
+caller). `sanw` (120: written in four forms, with and without a table). `svreal` (36: six curvature files, two annotations and the white surface of each hemisphere of two recorded heads, as hashes).
+
+### 172.3 The comparison
+
+As §170.3, with FS-53, FS-138, FS-148, FS-149, FS-381, FS-391, FS-392, FS-393 and FS-625 besides in both modes. `sgii` and `sgwr` run without the guard allocator: FreeSurfer copies 1,024 bytes of a
+volume geometry's name whatever its length (FS-381), and the guard would stop it at every file. The crashes: `cvw` of a missing file (FS-138), a GIFTI file without a version or a data space (FS-395, FS-387) or with a
+face outside the surface (FS-383), labels written without a colour table (FS-398), a cut colour table. The probe as its own candidate: no unexplained difference in either mode (**(observed)**, the same log).
+
+**The check of this text.** A model of the readers of curvatures and values, written from §57, §58, §60, §80, §122 and §124.5 (outside the repository), gives 182 of `scrd`'s 260 lines and 183 of `svec`'s 200 equal in
+every byte of the result and of both streams at seed 7; no line differs but two whose message begins with the text of an `errno` the model does not carry (trap 2); the rest are forms it does not model (GIFTI, VTK, cut files).
+The annotations and GIFTI surfaces were read through, not modelled.
+
+### 172.4 For speed (what is free)
+
+A curvature file is one read and one conversion of the byte order; its range comes from the same pass. A GIFTI surface's time is in base64 and zlib: both arrays at once on two threads. Annotations: a table from colour to
+entry instead of a search per vertex.

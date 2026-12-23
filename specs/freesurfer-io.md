@@ -112,7 +112,8 @@ volume's axes reordered, the selective-average headers, a label's overlap with a
 stacked autoencoders; **part 38** (§154-155): transforms applied backwards, converted and composed; **part 39**
 (§156-159): warp volumes without their geometries, volumes resampled through morphs, transforms composed and
 inverted in place; **part 40** (§160-161): a volume's four dimensions reordered; **part 41** (§162-163): a surface
-moved through a transform; **part 42** (§164-165): GE ROI series read.
+moved through a transform; **part 42** (§164-165): GE ROI series read. **Part 24's §119 (curvature files and annotations as volumes) and part 35's
+§148 (TIFF images read) are ready for the clean rooms: the open plan is §170** (sections 166 to 169 are left to the replica tracks).
 
 ## 1. Conventions
 
@@ -8362,3 +8363,27 @@ Returns 0; every failure ends the program (`ErrorExit`, code `ERROR_BADPARM`, th
   file`, four-digit slice names.
 - Black box: FreeSurfer 8.2.0's `mri_convert --roi --in_k_count <n> <first slice> <out>.mgz` on such series, the
   outputs compared byte for byte.
+
+## 170. Validation plan: curvature files and annotations as volumes, TIFF images read (black box)
+
+Made ready for the clean rooms by the spec finisher's relay 46 (2026-12-23): §119's `MRISreadCurvAsMRI` and `ReadAnnotAsMRISeg`, and §148's items
+1 to 4 (TIFF images read through `MRIread`: pages, layouts, orientation, resolutions, stripped pages). The library's clean room had written both of §119's readers from the text: nothing was missing for the first. Not here: tiled
+pages and separate planes (§148 items 3 and 5: FreeSurfer's outcome is mostly memory contents), `FS_TIFF_DEBUG`, writing (item 7).
+
+- **The TIFF file itself** (directories, fields, codecs, libtiff's messages) is the main package's `larmorx_io::tiff`; what is FreeSurfer's is which pages, which layouts, and that **a page's first row is the image's row 0 only with the orientation 4
+  (bottom-left); with 1 (top-left, also when the field is missing) it is the last row**. 32-bit samples are floats whatever the file's sample format says: FreeSurfer's own files say signed integers (tag 339 = 2) and hold floats.
+- **`mris_register`'s atlases** (`?h.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif`): nine pages of 256 x 512 floats, little-endian, one Deflate strip a page (codec 32946), orientation 4, sample format 2.
+- **The probe**: `fs_io_probe` as it is (`21ca7868...`), its command `mrr` (part 30). `compare.py --groups ival,itif`.
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `ival` | 119 | 200 | 3 | 1 | 0 | `6ec46b57a9e17f1cab5f65115240306c76c7677adad3cc389ebd770541ae23ba` |
+| `itif` | 148 | 240 | 21 | 48 | 0 | `a6298af9a3de3f090cc30216e63ada4e4714647b88bd4a071ec75f2efbff539c` |
+
+Five passes that agree (2026-12-23: the cache refreshed, twice from it, twice without it; log `oracles/logs/fs-io-probe-r46-2026-12-23.log`). With `--seed 13`, without the cache: `ival` `cfc61168...` (4 memory or crash lines, no exit), `itif` `dee7e090...` (20, 41 exits). The
+probe as its own candidate: every line identical in either mode (**(observed)**).
+
+`ival` (curvature files of one to twelve values in the new and the old format, cut, with other counts of values per vertex, non-finite values, vertex counts of 0, -1 and too many; annotations with tables of both versions, none or another tag, entries
+out of order or outside). `itif` (one to three pages of 1 to 9 by 1 to 7 pixels: bytes, 16-bit and 32-bit integers, floats, doubles, bits, three and four samples; none, LZW, PackBits and both Deflate codes; strips of one row, two or all; orientations 1, 4
+and 3; three resolution units; both byte orders; a page of another size; pages asked for with `#n` and `#a:b`, one in twenty past the last; cut files). Both-mode defects: part 15's, FS-49, FS-53, FS-167; FS-814, FS-863, FS-867, FS-871, FS-873. The exits: doubles, the third
+orientation, pages of other sizes. The crashes: pages past the last (FS-864), files cut in their directory.

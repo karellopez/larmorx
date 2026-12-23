@@ -1037,7 +1037,7 @@ class Gen(vol.Gen23):
                 a, labels, r.choice([' Version="1.0"'] * 9 + [' Version="1"', ' Version="2.0"'])
             )
             if r.random() < 0.04:
-                g = g[: r.randrange(200, len(g))]
+                g = g[: r.randrange(min(200, len(g) - 1), len(g))]
             n = r.choice(["surf/lh.x.gii", "lh.white.surf.gii", "surf/rh.pial.gii", "X.GII"])
             if r.random() < 0.7:
                 L.append(f"{SIDE}srd {files((n, g))} {xs(n)} {r.choice([0, 1])}")

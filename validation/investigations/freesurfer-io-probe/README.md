@@ -918,6 +918,9 @@ Part 3's groups (relay 26 of the spec finisher):
   the end of a file (the spec's §137.1 gives the new hashes and counts); seed 13 without the cache. The probe as its
   own candidate: no unexplained line with `--mode fix`, three with `--mode reproduce` (FS-245's memory contents,
   `imat4` and `irules5`) (log `oracles/logs/fs-io-probe-r42-final-2026-12-22.log`).
+- Relay 46 of track E (2026-12-23), the same probe (`21ca7868...`): two groups on part 30's `mrr`: `ival` (200 calls, §119: curvature files and annotations read as volumes; 3 memory or crash lines, 1 exit) and `itif` (240,
+  §148: TIFF images; 21 and 48), five passes that agree, seed 13, the probe as its own candidate: every line identical in either mode (log `oracles/logs/fs-io-probe-r46-2026-12-23.log`; the spec's §170). The TIFF files are made by the
+  loop itself, from the TIFF 6.0 specification.
 - Relay 43 (2026-12-22), the prebuilt probe from `bc15f71f` (`21ca7868...`: the calls of transforms, `GCAMread`,
   `GCAMwrite`, `MRIreorder`, `MRIreorder4`, `LabelRemoveOverlap`; `licence_reach.py`: `trn` and `gcw` join
   `LICENCE_COMMANDS`): parts 34, 36, 38 and 39's five groups (2,200 calls: `itrl` 400 with 25 memory or crash lines

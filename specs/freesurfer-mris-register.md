@@ -82,7 +82,7 @@ Other options than recon-all's: the options spec. A first clean room may answer 
   then one 32-bit big-endian float a vertex).
 - **The atlas**: a TIFF file of nine pages (`specs/freesurfer-io.md`'s images), each 256 columns by 512 rows of 32-bit floats **though the file does not say
   that its numbers are floats** (a reader that trusts the tags takes integers). **The rows are stored from the last to the first (MUST)**: the page's first
-  row is row 511 of the map (the page's orientation tag is top-left, and FreeSurfer's images count rows from the bottom). A `.mgz` or NIfTI map: the
+  row is row 511 of the map (the page's orientation tag is 4, bottom-left; a page that says top-left would hold row 0 first: `specs/freesurfer-io.md` §148 item 4). A `.mgz` or NIfTI map: the
   options spec. Pages 0 to 2 belong to the inflated surface's curvature (not used here), **3, 4, 5** to the sulcal depth, **6, 7, 8** to the smoothed white
   surface's curvature: the average, its variance over the subjects, the count of subjects (40 in the first element; not used).
 - **The output** (MUST): `specs/freesurfer-mris-sphere.md` §3.2: the same vertices in the same order at their new places on the sphere of 100 mm, the
@@ -356,5 +356,5 @@ Not defects but worth knowing: one ill-conditioned vertex sets a feature's scale
 2. **The official runs** still under way (§6.4): the numbers stay when each is equal to the replica's; `register.py band --write --again` measures them once more.
 3. **A better first search**: where FreeSurfer's ends in the worse of two places (one of twelve hemispheres) a finer or repeated search is an improvement a user would want (D11). Which of the two the clean room's default takes: item 5 of the rule allows both.
 4. **The epochs that change nothing** (§4.5): leaving them out was tried on two surfaces only.
-5. **The library a clean room needs first**: surface files (`specs/freesurfer-surfio.md` §170, READY); curvature files read (its §80, §122) and TIFF images read (`specs/freesurfer-io.md` §148 and what it names) are stated and have no open cases yet.
+5. **The library a clean room needs first**: surface files (`specs/freesurfer-surfio.md` §170), what is computed on them (§171), curvature files read (§172) and TIFF images read (`specs/freesurfer-io.md` §148, §170): all READY since relay 46.
 6. **Speed**: every time in this file was taken beside other jobs or read from FreeSurfer's own log: a first estimate.

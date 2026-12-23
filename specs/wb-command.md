@@ -292,7 +292,7 @@ can't generate the FSL space for it`.
 
 The suites `workbench-metric-mask`, `workbench-surface-apply-affine` and
 `workbench-surface-sphere-project-unproject` (`larmorx_validation.parity.workbench*`, open to the
-implementer) run 420 chosen lines, lines drawn with files made for them, and recorded heads, and
+implementer) run 547 chosen lines, lines drawn with files made for them, and recorded heads, and
 compare exit status, both streams and every file. They judge the replica byte for byte. A clean room
 is judged on: the exit status; the first line of an error, but for the XML parser's own texts; which
 messages are printed; the files' metadata, label table and palettes as XML content; the arrays'

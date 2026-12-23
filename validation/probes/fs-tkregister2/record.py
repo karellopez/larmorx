@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     t += [
         "",
-        f"Both programs in turns in one box, one thread each (FreeSurfer's has none more), load {real['load'][0]:.0f} of 32 threads, beside "
+        f"Both programs in turns in one box, one thread each (all FreeSurfer's program has), load {real['load'][0]:.0f} of 32 threads, beside "
         f"{a.beside}: a first estimate.",
         "",
         "| Call | FreeSurfer, median ms | larmorx, median ms | Runs |",

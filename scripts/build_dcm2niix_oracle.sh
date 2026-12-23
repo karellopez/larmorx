@@ -10,7 +10,9 @@
 #   (-DUSING_DCM2NIIXFSWRAPPER) compile it (FreeSurfer also sets -DUSING_MGH_NIFTI_IO, which takes the
 #   matrix and byte-swap functions from its own copy of nifticlib: the reader uses the swaps only);
 # - <out>/bin/header_dump_pattern, header_dump_fs_pattern: the same with every uninitialised local
-#   variable filled with a pattern (the two above: with zeros), to find values never set.
+#   variable filled with a pattern (the two above: with zeros), to find values never set;
+# - <out>/bin/header_dump_fs82, where FreeSurfer 8.2.0's unit oracle exists: the harness on
+#   FreeSurfer's own library (its copy of the source, its compiler GCC 8.4.0).
 #
 # The compiler is the ANTs oracle's (conda-forge GCC 14.3, oracles/toolchains/gcc-14.3).
 #
@@ -28,7 +30,7 @@ while [[ $# -gt 0 ]]; do
     --source) SRC="$2"; shift 2 ;;
     --toolchain) TOOLS="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -53,6 +55,13 @@ dump header_dump -ftrivial-auto-var-init=zero
 dump header_dump_pattern -ftrivial-auto-var-init=pattern
 dump header_dump_fs -ftrivial-auto-var-init=zero "${FS[@]}"
 dump header_dump_fs_pattern -ftrivial-auto-var-init=pattern "${FS[@]}"
+UNIT="$WS/oracles/freesurfer-8.2.0-unit"
+if [[ -f "$UNIT/build/fs/packages/dcm2niix/libdcm2niixfs.a" ]]; then
+  LIB="$UNIT/build/fs/packages"
+  "$UNIT/toolchain/bin/g++" -O2 -w "${OPTIONS[@]}" "${FS[@]}" -DUSING_MGH_NIFTI_IO -I"$C" \
+    "$OUT/build/header_dump.cpp" "$LIB/dcm2niix/libdcm2niixfs.a" "$LIB/nifti/libnifti.a" -lz \
+    -o "$OUT/bin/header_dump_fs82"
+fi
 
 {
   echo "dcm2niix v1.0.20241211 (github.com/rordenlab/dcm2niix, tag v1.0.20241211), built $(date -Iseconds)"
@@ -61,6 +70,6 @@ dump header_dump_fs_pattern -ftrivial-auto-var-init=pattern "${FS[@]}"
   echo "flags: ${FLAGS[*]} ${OPTIONS[*]}"
   echo "FreeSurfer's flags for header_dump_fs*: ${FS[*]}"
   echo "script: scripts/build_dcm2niix_oracle.sh at $(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
-  ( cd "$OUT/bin" && sha256sum dcm2niix header_dump header_dump_pattern header_dump_fs header_dump_fs_pattern )
+  ( cd "$OUT/bin" && sha256sum dcm2niix header_dump* )
 } > "$OUT/BUILD_INFO.txt"
 cat "$OUT/BUILD_INFO.txt"

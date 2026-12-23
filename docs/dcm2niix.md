@@ -18,6 +18,7 @@ Compared with the program itself, every field of its structures (floating point 
 | the public validation sets, whole | the release | 36,989 | 36,989 | 0 | 0 |
 | ... up to 12 files of each folder | every element listed (`-v 2`) | 2,720 | 2,720 | 0 | 0 |
 | ... the same files | FreeSurfer's build | 2,720 | 2,720 | 0 | 0 |
+| ... the same files | FreeSurfer 8.2.0's own library | 2,720 | 2,720 | 0 | 0 |
 | nibabel's samples | every element listed | 9 | 9 | 0 | 0 |
 | made from nothing | every element listed | 12,000 | 11,780 | 0 | 220 |
 | ... the first of them | FreeSurfer's build | 4,000 | 3,920 | 0 | 80 |
@@ -66,7 +67,7 @@ FreeSurfer's programs read DICOM after part 4, everyone after part 7.
 
 ## How it is checked
 
-- **The oracles.** The program built from the same release with FreeSurfer's options (`scripts/build_dcm2niix_oracle.sh`, conda-forge GCC 14.3; `oracles/dcm2niix-1.0.20241211`, its `BUILD_INFO.txt`), and a harness from the same source that prints every field of the reader's structures. FreeSurfer 8.2.0's own programs for part 4: their version line is `v1.0.20241211  GCC8.4.0 x86-64`, with neither JPEG 2000 nor JPEG-LS (FreeSurfer installs no `dcm2niix` or `dcm2fsm` program).
+- **The oracles.** The program built from the same release with FreeSurfer's options (`scripts/build_dcm2niix_oracle.sh`, conda-forge GCC 14.3; `oracles/dcm2niix-1.0.20241211`, its `BUILD_INFO.txt`), and a harness from the same source that prints every field of the reader's structures; the same harness on FreeSurfer 8.2.0's own library (its copy of the source, its compiler GCC 8.4.0: the unit oracle's build). FreeSurfer's programs for part 4: their version line is `v1.0.20241211  GCC8.4.0 x86-64`, with neither JPEG 2000 nor JPEG-LS (FreeSurfer installs no `dcm2niix` or `dcm2fsm` program).
 - **Uninitialised memory.** The harness is built twice, its unset memory filled with zeros and with a pattern: a field that differs between the two was never set by the program. A third build with the address sanitizer names the places.
 - **The data.** 49 public validation sets of dcm2niix's authors (github.com/neurolabusc, BSD or CC0 licences: `validation/investigations/dcm2niix/dcm_qa.tsv`, each at a fixed commit with its SHA-256), 54,627 files of Siemens (VB to XA), GE, Philips, Canon, Toshiba, United Imaging, Bruker, Mediso and others; nibabel's samples; files made from nothing and real headers with faults (`made_up.py`). Four of the authors' repositories name no licence and are not used.
 - **On every platform**: `crates/larmorx-dcm2niix/tests/header_golden.rs`, 480 files the test makes itself, whose hashes are the program's own.

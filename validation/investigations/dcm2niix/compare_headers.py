@@ -10,6 +10,8 @@ the program's structures, floating point by its bits, and what both print. The h
 the second time with its uninitialised memory filled with a pattern: a field that differs between
 the two runs was never set by the program and is counted apart.
 
+``--theirs <oracle>/bin/header_dump_fs82 --freesurfer`` compares with FreeSurfer 8.2.0's own library.
+
 ``--reproduce`` (the default) compares larmorx with the defects reproduced; ``--fix`` counts, per
 defect, the files a correction changes. ``--freesurfer`` compares the reader as FreeSurfer builds it,
 ``--verbose N`` what it prints then, ``--per-folder N`` at most N files of each folder, evenly
@@ -77,11 +79,12 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
     options = ["--verbose", str(args.verbose), "--compress", str(int(args.jpeg2000))]
     options += ["--ignore-trigger-times", str(int(args.ignore_trigger_times))]
     port = [str(args.port), *options, "--freesurfer", str(int(args.freesurfer))]
-    theirs = run([str(home / name), *options], batch)
+    zeros = run([str(home / name), *options], batch)
+    theirs = run([str(args.theirs), *options], batch) if args.theirs else zeros
     pattern = run([str(home / f"{name}_pattern"), *options], batch, 165)
     ours = run([*port, "--reproduce", str(int(not args.fix))], batch)
     unset, different, noted, same = collections.Counter(), [], collections.Counter(), 0
-    if "" in theirs or "" in pattern or "" in ours:
+    if any("" in of for of in (zeros, theirs, pattern, ours)):
         if len(batch) == 1:
             if "" in ours:
                 return unset, [(str(batch[0]), [("larmorx ended", ours[""])])], noted, 0
@@ -92,21 +95,21 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
             unset, different, noted, same = unset + u, different + d, noted + n, same + s
         return unset, different, noted, same
     for path in map(str, batch):
-        a, p, b = theirs[path], pattern[path], ours[path]
+        z, a, p, b = zeros[path], theirs[path], pattern[path], ours[path]
         changed = []
         for what, i in (("printed", 0), ("errors", 1)):
-            for x, y, z in itertools.zip_longest(*(t[i].splitlines() for t in (a, p, b))):
-                if x != z and x == y:
-                    changed.append((what, x, z))
+            for line in itertools.zip_longest(*(t[i].splitlines() for t in (a, b, z, p))):
+                if line[0] != line[1] and line[2] == line[3]:
+                    changed.append((what, *line[:2]))
                     break
-        x, y, z = dict(a[3]), dict(p[3]), dict(b[3])
-        for field in dict.fromkeys([*x, *z]):
-            if x.get(field) == z.get(field):
+        said, found, zero, filled = (dict(t[3]) for t in (a, b, z, p))
+        for field in dict.fromkeys([*said, *found]):
+            if said.get(field) == found.get(field):
                 continue
-            if x.get(field) != y.get(field):
+            if zero.get(field) != filled.get(field):
                 unset[re.sub(r"\[\d+\]", "", field)] += 1
             else:
-                changed.append((field, x.get(field), z.get(field)))
+                changed.append((field, said.get(field), found.get(field)))
         if changed and len(batch) > 1 and not args.fix:
             # Memory left by the file before it? Alone, the program begins with none.
             u, changed, _, _ = compare([Path(path)], args)
@@ -130,6 +133,7 @@ def main() -> int:
     ap.add_argument("--data", nargs="+", type=Path, default=[inputs / "qa"])
     ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/header_fields")
+    ap.add_argument("--theirs", type=Path, help="another build of the harness to compare with")
     ap.add_argument("--fix", action="store_true")
     ap.add_argument("--reproduce", action="store_true", help="the default")
     ap.add_argument("--freesurfer", action="store_true")

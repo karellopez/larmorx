@@ -3,8 +3,7 @@
 // 2026 Karel Lopez Vilaret.
 //! recon-all's steps (`scripts/recon-all` 1190-5896), in the script's order.
 //!
-//! Ported: every step from the inputs to the pial surfaces (`-pial`, `-T2pial`), and the measures of the
-//! surfaces that every call brings up to date (`surface_measures.rs`). [`WAITING`] lists the switches whose
+//! Ported: every step but the longitudinal stream's start and `-restart`. [`WAITING`] lists the switches whose
 //! steps are not ported yet, [`WANTED`] the programs a switch needs that have no port yet.
 
 use larmorx_freesurfer_volumes::script::Flow;
@@ -12,31 +11,7 @@ use larmorx_freesurfer_volumes::script::Flow;
 use super::Recon;
 
 /// The switches of steps that are not ported yet, with the flag that asks for each.
-const WAITING: &[(&str, &str)] = &[
-    ("longitudinal", "-long"),
-    ("DoCurvStats", "-curvstats"),
-    ("DoCortRibbonVolMask", "-cortribbon"),
-    ("DoCortParc2", "-cortparc2"),
-    ("DoCortParc3", "-cortparc3"),
-    ("DoPctSurfCon", "-pctsurfcon"),
-    ("DoRelabelHypos", "-hyporelabel"),
-    ("DoAPas2ASeg", "-apas2aseg"),
-    ("DoAParc2ASeg", "-aparc2aseg"),
-    ("DoWMParc", "-wmparc"),
-    ("DoParcStats", "-parcstats"),
-    ("DoParcStats2", "-parcstats2"),
-    ("DoParcStats3", "-parcstats3"),
-    ("DoAParcASegStats", "-aparc+aseg-stats"),
-    ("DoSegStats", "-segstats"),
-    ("DoBaLabels", "-balabels"),
-    ("DoLabelV1", "-label-v1"),
-    ("DoLabelExvivoEC", "-label-exvivo-ec-avg"),
-    ("DoLocalGyriIndex", "-lgi"),
-    ("DoQdecCache", "-qcache"),
-    ("DoVnoMatchCheck", "-vno-check"),
-    ("DoSubfields", "-subfields"),
-    ("DoRestart", "-restart"),
-];
+const WAITING: &[(&str, &str)] = &[("longitudinal", "-long"), ("DoRestart", "-restart")];
 
 /// The programs that the steps of a switch run and that had no port when this was written, with the flag
 /// that asks for them (a run needs each of them ported or on the user's `PATH`).
@@ -76,6 +51,25 @@ const WANTED: &[(&str, &str, &[&str])] = &[
     ("DoConf2Hires", "-conf2hires", &["conf2hires"]),
     ("DoT2pial", "-T2pial", &["bbregister"]),
     ("DoFLAIRpial", "-FLAIRpial", &["bbregister"]),
+    ("DoPctSurfCon", "-pctsurfcon", &["pctsurfcon"]),
+    ("DoLabelV1", "-label-v1", &["predict_v1.sh"]),
+    (
+        "DoLabelExvivoEC",
+        "-label-exvivo-ec-avg",
+        &["mris_spherical_average"],
+    ),
+    ("DoLocalGyriIndex", "-lgi", &["mris_compute_lgi"]),
+    ("DoQdecCache", "-qcache", &["mris_preproc"]),
+    ("DoVnoMatchCheck", "-vno-check", &["vno_match_check"]),
+    (
+        "DoSubfields",
+        "-subfields",
+        &[
+            "segmentHA_T1.sh",
+            "segmentThalamicNuclei.sh",
+            "segmentBS.sh",
+        ],
+    ),
 ];
 
 /// The switches of [`WANTED`] that say how a step works: they count when the step runs.
@@ -96,9 +90,6 @@ impl Recon<'_, '_> {
             .filter(|(switch, _)| self.v.on(switch))
             .map(|(_, flag)| *flag)
             .collect();
-        if !self.v.words("TermScriptList").is_empty() {
-            waiting.push("-termscript");
-        }
         if self.v.on("DoCreateBaseInput") && self.v.on("DoCreateBaseSubj") {
             waiting.push("-base");
         }
@@ -199,6 +190,25 @@ impl Recon<'_, '_> {
         self.own_voxels()?;
         self.white_and_pial()?;
         self.second_image()?;
-        self.surface_measures()
+        self.surface_measures()?;
+        self.curvature_table()?;
+        self.ribbon()?;
+        self.more_parcellations()?;
+        self.contrast_table()?;
+        self.dark_voxels()?;
+        self.last_segmentation()?;
+        self.brain_volumes()?;
+        self.segmentation_of_cortex()?;
+        self.segmentation_of_white()?;
+        self.parcel_tables()?;
+        self.segmentation_table()?;
+        self.cortex_segmentation_table()?;
+        self.brodmann_areas()?;
+        self.visual_cortex()?;
+        self.entorhinal_cortex()?;
+        self.folding_index()?;
+        self.smoothed_measures()?;
+        self.vertex_check()?;
+        self.other_scripts()
     }
 }

@@ -54,17 +54,13 @@ UNSEEN = {
     "mri_mask": ("mri/brainmask.mgz",),
 }
 # recon-all's own records of the machine and the session, and the run's date
-# (unknown-args.txt: the arguments, `-all` in the recording; the registration's quality: the recorded
-# session's language made awk read and write it with a comma, 0,00000: FS-1679)
-OWN = {"scripts/recon-all.env", "touch/nu.touch", "scripts/unknown-args.txt",
-       "mri/transforms/talairach_avi_QA.log"}  # fmt: skip
+# (the registration's quality: the recorded session's language made awk read and write it with a comma,
+# 0,00000: FS-1679)
+OWN = {"scripts/recon-all.env", "touch/nu.touch", "mri/transforms/talairach_avi_QA.log"}
 # the recorder's own exclusions (its README), and what a run without the version files leaves
 RECORDS = ("scripts/recon-all", "scripts/IsRunning", "scripts/lastcall", "scripts/build-stamp",
            "scripts/csurfdir", "tmp/", "trash/")  # fmt: skip
 VOLUME_FLAGS = ["-autorecon1", "-autorecon2-volonly"]
-# the ported part of -all: up to the pial surfaces and their measures
-PLAYED = ["-autorecon1", "-autorecon2", "-nocurvstats", "-sphere", "-surfreg", "-jacobian_white",
-          "-avgcurv", "-cortparc", "-whitesurfs", "-pialsurfs"]  # fmt: skip
 
 
 def sha(p: Path) -> str:
@@ -180,9 +176,9 @@ def environment(run: str) -> dict[str, str]:
     return env
 
 
-def commands(text: str, end: str = "#@# Curvature Stats") -> list[str]:
-    """The list of commands up to the first step after the surfaces, the titles without their dates."""
-    lines = text.split(end)[0].splitlines()
+def commands(text: str) -> list[str]:
+    """The list of commands, the titles without their dates."""
+    lines = text.splitlines()
     # (the session's language decides the date's form)
     day = r"\s+(\w{3} \d+ \w{3} \d{4} [\d:]{8} \S+|\w{3} \w{3} +\d+ [\d:]{8} \S+ \d{4})\s*$"
     rows = [re.sub(day, "", x) if x.startswith("#") else x for x in lines]
@@ -201,8 +197,6 @@ def steps(run: str, root: Path) -> dict:
     shutil.copy(recorded / "recon-all.log", work / "recon-all.log")
     (work / "at").write_text("0")
     call = told(run, "command").split()[1:]
-    k = call.index("-all")
-    call[k : k + 1] = PLAYED
     player = [sys.executable, "-P", str(Path(__file__).resolve()), "play", run, str(work)]
     r = subprocess.run(
         [*inside(run, work), str(EXAMPLE), "played", str(len(player)), *player, *call],
@@ -214,7 +208,7 @@ def steps(run: str, root: Path) -> dict:
     ours = commands(list_.read_text() if list_.exists() else "")
     theirs = commands((recorded / "recon-all.cmd").read_text())
     bad = [x for x in calls if not re.match(r"step \d+ \S+: 0 differences$|unseen ", x)]
-    # the state after the last step: the next recorded step's before it
+    # the state after the last step (the recording ends with one more, `final`, for it)
     after = sorted((RUNS / run / "record" / "steps").glob("*.json"))[done]
     after = json.loads(after.read_text())
     last = differences(state_of(work / "subjects" / name), after["before"])
@@ -223,7 +217,7 @@ def steps(run: str, root: Path) -> dict:
     if r.returncode != 0:
         end = [*r.stdout.splitlines()[-12:], *r.stderr.splitlines()[-5:]]
         rows = [f"status {r.returncode}", *end, *rows]
-    out = {"run": run, "status": r.returncode, "steps": done, "next": after["argv"][0], "rows": rows,
+    out = {"run": run, "status": r.returncode, "steps": done, "next": after["argv"][0] if after["argv"] else "the end", "rows": rows,
            "unseen": sum(x.startswith("unseen") for x in calls), "commands": len(theirs)}  # fmt: skip
     shutil.rmtree(work)
     return out
@@ -250,6 +244,12 @@ def skeleton(run: str, to: Path) -> str:
 
 # what sMRIPrep asks for step by step, whole streams, and everything made again
 DONTRUN = [
+    ["-all"],
+    ["-all", "-force-update"],
+    ["-autorecon-hemi", "lh", "-noparcstats", "-noparcstats2", "-noparcstats3", "-nohyporelabel", "-nobalabels"],
+    ["-cortribbon", "-parallel"],
+    ["-autorecon-hemi", "rh", "-nohyporelabel"],
+    ["-autorecon3"],
     [*VOLUME_FLAGS],
     [*VOLUME_FLAGS, "-force-update"],
     ["-autorecon1", "-noskullstrip", "-noT2pial", "-noFLAIRpial"],

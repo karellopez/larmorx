@@ -357,6 +357,12 @@ const EXPERT4: &str = "mri_pretess -g\nmri_tessellate -n\nmris_extract_main_comp
     PlaceT1PialSurf --k\nPlaceMMPialSurf --l\nReposWhiteSurf --m\nReposPialSurf --o\nbbregister --p\n\
     whitecurv --q\npialarea --r\nvertexvol --s2\nrca-topofit --t\n";
 
+/// Expert options for every program of the last steps.
+const EXPERT5: &str = "mris_curvature_stats --a\nmris_volmask --b\nmris_ca_label -c\npctsurfcon --d\n\
+    mri_relabel_hypointensities -e\nmri_surf2volseg-aseg --f\nmri_surf2volseg-aparc+aseg --g\n\
+    mri_surf2volseg-aparc.a2009s+aseg --h\nmri_surf2volseg-wmparc --i\nmri_segstats --j\n\
+    mris_anatomical_stats -k\n";
+
 /// The files of recon-all's fixture: the installation's atlases (empty: recon-all looks only whether
 /// they are there), inputs, expert options.
 const RECON_FILES: &[(&str, &str)] = &[
@@ -399,6 +405,7 @@ const RECON_FILES: &[(&str, &str)] = &[
     ("in/expert2", "mri_normalize -a\nmri_normalize -b\n"),
     ("in/expert3", EXPERT3),
     ("in/expert4", EXPERT4),
+    ("in/expert5", EXPERT5),
     ("in/license.txt", "nothing\n"),
     ("subjects/base1/base-tps", "tp1\ntp2\n"),
     ("subjects/badbase/base-tps", "tp1\nbadbase\n"),
@@ -533,6 +540,56 @@ const SURFACES: &[&str] = &[
     "label/<h>.cortex+hipamyg.label",
     "label/<h>.aparc.annot",
     "mri/stopmask.scm.mgz",
+];
+/// What the last steps left (`ended`, and `again`: the files of [`AGAIN`] edited after it).
+const ENDED: &[&str] = &[
+    "surf/lh.sulc",
+    "surf/rh.sulc",
+    "mri/ribbon.mgz",
+    "mri/aseg.presurf.hypos.mgz",
+    "mri/aseg.mgz",
+    "mri/aparc+aseg.mgz",
+    "mri/aparc.a2009s+aseg.mgz",
+    "mri/aparc.DKTatlas+aseg.mgz",
+    "mri/wmparc.mgz",
+    "label/lh.aparc.a2009s.annot",
+    "label/rh.aparc.a2009s.annot",
+    "label/lh.aparc.DKTatlas.annot",
+    "label/rh.aparc.DKTatlas.annot",
+    "label/lh.BA_exvivo.annot",
+    "label/rh.BA_exvivo.thresh.annot",
+    "label/lh.mpm.vpnl.annot",
+];
+/// The files of `again` that are newer than what is made from them, and by how much.
+const AGAIN: &[(&str, u64)] = &[
+    ("mri/aseg.mgz", 50),
+    ("surf/rh.pial", 60),
+    ("label/lh.aparc.a2009s.annot", 70),
+];
+/// The average subject's labels that `-balabels` needs.
+const AVERAGE: &[&str] = &[
+    "BA1_exvivo",
+    "BA2_exvivo",
+    "BA3a_exvivo",
+    "BA3b_exvivo",
+    "BA4a_exvivo",
+    "BA4p_exvivo",
+    "BA6_exvivo",
+    "BA44_exvivo",
+    "BA45_exvivo",
+    "V1_exvivo",
+    "V2_exvivo",
+    "MT_exvivo",
+    "entorhinal_exvivo",
+    "perirhinal_exvivo",
+    "FG1.mpm.vpnl",
+    "FG2.mpm.vpnl",
+    "FG3.mpm.vpnl",
+    "FG4.mpm.vpnl",
+    "hOc1.mpm.vpnl",
+    "hOc2.mpm.vpnl",
+    "hOc3v.mpm.vpnl",
+    "hOc4v.mpm.vpnl",
 ];
 /// The files of `moved` that are newer than what is made from them, and by how much.
 const MOVED: &[(&str, u64)] = &[
@@ -1419,6 +1476,231 @@ pub fn surface_run_cases() -> Vec<Case> {
     v
 }
 
+/// recon-all's last steps and whole streams with `-dontrun`, sMRIPrep's calls among them.
+pub fn last_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let old = "-no-v8 -dontrun";
+    for s in ["surfs", "ended", "again"] {
+        for a in [
+            "-all",
+            "-autorecon3",
+            "-autorecon3 -parallel",
+            "-autorecon3 -hemi lh",
+            "-autorecon3 -hemi rh -force-update -notime",
+            "-autorecon3 -expert in/expert5 -xopts-overwrite -nosurfreg",
+            "-autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels",
+            "-autorecon-hemi rh -nohyporelabel",
+            "-cortribbon -parallel",
+            "-autorecon-pial",
+            "-curvstats -gii",
+            "-cortparc2 -cortparc3 -no-use-aseg -randomness",
+            "-hyporelabel -nowmsa",
+            "-apas2aseg -aparc2aseg -wmparc",
+            "-wmparc -force-update",
+            "-parcstats -no-th3",
+            "-parcstats2 -parcstats3 -noaseg",
+            "-segstats -gii",
+            "-aparc+aseg-stats",
+            "-balabels",
+            "-label-v1",
+            "-label-exvivo-ec-avg",
+            "-lgi",
+            "-qcache -measure thickness -fwhm 10",
+            "-qcache -measure curv.mgz -measuredir <D>/other -no-smooth-cortex-only",
+            "-vno-check",
+            "-subfields",
+            "-termscript my-script",
+        ] {
+            v.push(c("recon-all", &format!("-s {s} {a} {old}")));
+        }
+    }
+    v.push(c("recon-all", "-s ended -all -dontrun"));
+    v.push(c("recon-all", "-s tp1 -autorecon3 -no-v8 -dontrun"));
+    for average in ["old", "whole"] {
+        for a in ["-balabels", "-qcache -parallel"] {
+            v.push(c("recon-all", &format!("-s ended {a} {old}")).file("average.txt", average));
+        }
+    }
+    v
+}
+
+/// Whole real runs of recon-all with stand-ins, from the image to the last table; the last steps, a failure at each
+/// of their programs.
+pub fn last_run_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let r = |a: &str, fail: &str| c("recon-all", a).file("fail.txt", fail);
+    for a in [
+        "-s new -i v/one.mgz -all -no-v8",
+        "-s new -i v/one.mgz -all",
+        "-s new -i v/one.mgz -all -no-v8 -parallel -nocurvHK",
+        "-s ended -all -no-v8",
+        "-s again -all -no-v8 -T2 v/two.mgz -T2pial",
+        "-s again -autorecon3 -no-v8 -parallel",
+        "-s again -autorecon3 -no-v8 -hemi lh",
+        "-s surfs -autorecon3 -no-v8 -gii",
+        "-s ended -autorecon3 -no-v8 -expert in/expert5 -xopts-overwrite -nosurfreg",
+        "-s ended -autorecon-hemi lh -no-v8 -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels",
+        "-s ended -cortribbon -parallel -no-v8",
+        "-s ended -aparc+aseg-stats -lgi -vno-check -subfields -no-v8",
+        "-s ended -aparc+aseg-stats -lgi -vno-check -parallel -no-v8",
+        "-s ended -label-exvivo-ec-avg -no-v8",
+        "-s ended -label-v1 -no-v8",
+        "-s ended -termscript my-script -termscript my-script -no-v8",
+        "-s ended -qcache -measure thickness -fwhm 10 -no-v8",
+        "-s ended -qcache -parallel -no-v8",
+        "-s ended -hyporelabel -nowmsa -no-v8",
+    ] {
+        v.push(r(a, ""));
+    }
+    v.push(r("-s ended -label-v1 -no-v8", "").file("subjects/V1_average/x", ""));
+    v.push(
+        r(
+            "-s ended -qcache -measure thickness -measuredir <D>/other -fwhm 10 -no-v8",
+            "",
+        )
+        .file("other/tmp.mris_preproc.12/x", ""),
+    );
+    for average in ["old", "whole"] {
+        v.push(r("-s ended -balabels -no-v8", "").file("average.txt", average));
+        v.push(r("-s ended -balabels -parallel -no-v8", "").file("average.txt", average));
+        v.push(r("-s ended -qcache -measure curv -no-v8", "").file("average.txt", average));
+    }
+    for prog in [
+        "mris_curvature_stats",
+        "mris_volmask",
+        "mris_ca_label",
+        "pctsurfcon",
+        "mri_relabel_hypointensities",
+        "mri_surf2volseg",
+        "mri_brainvol_stats",
+        "mri_segstats",
+        "mris_anatomical_stats",
+        "mri_label2label",
+        "mris_label2annot",
+        "mris_compute_lgi",
+        "vno_match_check",
+        "mris_preproc",
+        "mri_surf2surf",
+        "segmentBS.sh",
+        "my-script",
+        "mris_spherical_average",
+        "predict_v1.sh",
+    ] {
+        let a = "-s again -autorecon3 -aparc+aseg-stats -label-exvivo-ec-avg -lgi -qcache -measure curv -vno-check \
+                 -subfields -termscript my-script -label-v1 -no-v8";
+        for k in [1, 2, 5] {
+            v.push(r(a, &format!("{prog} {k} {k}")).file("subjects/V1_average/x", ""));
+        }
+        v.push(
+            r(&format!("{a} -parallel"), &format!("{prog} /lh 1"))
+                .file("subjects/V1_average/x", ""),
+        );
+    }
+    v
+}
+
+/// Random runs with stand-ins of recon-all's groups and last steps.
+pub fn random_last_cases(seed: u64) -> Vec<Case> {
+    let mut state = seed;
+    let mut next = |n: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((state >> 33) as usize) % n
+    };
+    let subjects = ["surfs", "ended", "again", "made"];
+    (0..200)
+        .map(|k| {
+            let mut a = format!("-s {}", subjects[next(subjects.len())]);
+            for _ in 0..1 + next(6) {
+                a.push(' ');
+                a.push_str(LAST_FLAGS[next(LAST_FLAGS.len())]);
+            }
+            let parallel = next(4) == 0;
+            if parallel {
+                a.push_str(" -parallel -nocurvHK");
+            }
+            if next(4) > 0 {
+                a.push_str(" -no-v8");
+            }
+            if k % 5 == 4 {
+                a.push_str(" -dontrun");
+            }
+            let fail = if next(3) == 0 {
+                let p = stand_in::PROGRAMS[next(stand_in::PROGRAMS.len())];
+                if parallel {
+                    format!("{p} /{} 1", ["lh", "rh"][next(2)])
+                } else {
+                    format!("{p} {} {}", 1 + next(4), 1 + next(3))
+                }
+            } else {
+                String::new()
+            };
+            let case = c("recon-all", &a).file("fail.txt", &fail);
+            match next(3) {
+                0 => case.file("average.txt", "old"),
+                1 => case.file("average.txt", "whole"),
+                _ => case,
+            }
+        })
+        .collect()
+}
+
+const LAST_FLAGS: &[&str] = &[
+    "-all",
+    "-autorecon2",
+    "-autorecon3",
+    "-autorecon-pial",
+    "-autorecon-hemi lh",
+    "-hemi rh",
+    "-lh",
+    "-rh",
+    "-force-update",
+    "-notime",
+    "-gii",
+    "-noaseg",
+    "-no-use-aseg",
+    "-nowmsa",
+    "-randomness",
+    "-openmp 2",
+    "-expert in/expert5 -xopts-overwrite",
+    "-curvstats",
+    "-nocurvstats",
+    "-cortribbon",
+    "-nocortribbon",
+    "-cortparc2",
+    "-nocortparc2",
+    "-cortparc3",
+    "-pctsurfcon",
+    "-hyporelabel",
+    "-nohyporelabel",
+    "-apas2aseg",
+    "-aparc2aseg",
+    "-noaparc2aseg",
+    "-wmparc",
+    "-nowmparc",
+    "-parcstats",
+    "-noparcstats",
+    "-parcstats2",
+    "-parcstats3",
+    "-no-th3",
+    "-th3",
+    "-segstats",
+    "-aparc+aseg-stats",
+    "-balabels",
+    "-nobalabels",
+    "-lgi",
+    "-label-exvivo-ec-avg",
+    "-qcache -measure thickness",
+    "-fwhm 10",
+    "-vno-check",
+    "-subfields",
+    "-termscript my-script",
+    "-stopmask-scm",
+    "-T2pial",
+    "-nosurfreg",
+];
+
 /// Random runs with stand-ins: a subject in a random state, one to six flags of the steps on the
 /// volumes, a program that fails in one of three.
 pub fn random_run_cases(seed: u64) -> Vec<Case> {
@@ -1963,14 +2245,42 @@ pub fn write_fixture(dir: &Path, case: &Case) {
                 put(dir, "v/other.mgz", volume(MRI_UCHAR, [20, 18, 15], f));
                 put(dir, "v/four.mgz", volume(MRI_FLOAT, [8, 8, 8 * 4], f));
             }
-            for s in ["made", "late", "surfs", "moved"] {
+            // the installation's average subject; the subjects folder's own, whole or of an older version
+            let average = |dir: &Path, at: &str, thresh: bool| {
+                for l in AVERAGE {
+                    for h in ["lh", "rh"] {
+                        text(dir, &format!("{at}/label/{h}.{l}.label"), "a label\n");
+                        if thresh {
+                            text(
+                                dir,
+                                &format!("{at}/label/{h}.{l}.thresh.label"),
+                                "a label\n",
+                            );
+                        }
+                    }
+                }
+            };
+            if case.args.iter().any(|a| a == "ended" || a == "again") {
+                average(dir, "fsh/subjects/fsaverage", true);
+                match case.files.iter().find(|f| f.0 == "average.txt") {
+                    Some(f) if f.1 == "old" => average(dir, "subjects/fsaverage", false),
+                    Some(f) if f.1 == "whole" => average(dir, "subjects/fsaverage", true),
+                    _ => {}
+                }
+            }
+            for s in ["made", "late", "surfs", "moved", "ended", "again"] {
                 if !case.args.iter().any(|a| a == s) {
                     continue;
                 }
                 for f in MADE {
                     text(dir, &format!("subjects/{s}/{f}"), "");
                 }
-                if s == "surfs" || s == "moved" {
+                if s == "ended" || s == "again" {
+                    for f in ENDED {
+                        text(dir, &format!("subjects/{s}/{f}"), "");
+                    }
+                }
+                if ["surfs", "moved", "ended", "again"].contains(&s) {
                     for f in SURFACES {
                         for h in ["lh", "rh"] {
                             text(dir, &format!("subjects/{s}/{}", f.replace("<h>", h)), "");
@@ -1986,7 +2296,7 @@ pub fn write_fixture(dir: &Path, case: &Case) {
             }
             if replaced(case) {
                 // (recon-all reads the size of these)
-                for s in ["made", "late", "surfs", "moved"] {
+                for s in ["made", "late", "surfs", "moved", "ended", "again"] {
                     if case.args.iter().any(|a| a == s) {
                         for f in ["orig/001", "rawavg", "orig"] {
                             let to = dir.join(format!("subjects/{s}/mri/{f}.mgz"));
@@ -1996,6 +2306,11 @@ pub fn write_fixture(dir: &Path, case: &Case) {
                             touch(&to, 0);
                         }
                     }
+                }
+            }
+            if case.args.iter().any(|a| a == "again") {
+                for (f, dt) in AGAIN {
+                    touch(&dir.join("subjects/again").join(f), *dt);
                 }
             }
             if case.args.iter().any(|a| a == "moved") {

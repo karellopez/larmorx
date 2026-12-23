@@ -46,6 +46,8 @@ pub(super) enum Title {
     Parcellation,
     /// The short rule, then an empty line.
     Apart,
+    /// An empty line, then a parcellation's rule.
+    Below,
 }
 
 impl Recon<'_, '_> {
@@ -60,9 +62,10 @@ impl Recon<'_, '_> {
             Title::Usual => RULE,
             Title::Short | Title::Apart => SHORT_RULE,
             Title::Shorter => SHORTER_RULE,
-            Title::Parcellation => PARCELLATION_RULE,
+            Title::Parcellation | Title::Below => PARCELLATION_RULE,
         };
-        self.log("LF CF", rule);
+        let above = if how == Title::Below { "\n" } else { "" };
+        self.log_text("LF CF", &format!("{above}{rule}\n"));
         let before = if how == Title::Apart { "\n" } else { "" };
         let line = format!("{before}#@# {what} {}\n", self.sh.date());
         self.log_text("SF LF CF", &line);

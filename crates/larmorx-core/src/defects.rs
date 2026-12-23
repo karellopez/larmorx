@@ -4078,11 +4078,13 @@ defects! {
     FS_1832 = "FS-1832", "FreeSurfer", true,
         "recon-all's log says 'StopMaskSCM update not needed' after the stop mask was made as well as when it was not; corrected: only when it was not";
     FS_1833 = "FS-1833", "FreeSurfer", true,
-        "recon-all -curvHK -parallel on a subject with the links lh.white.H, lh.white.K (rh.) of an earlier run removes each link and makes it again at the same time: the link may be lost, and the run ends with an error or without the link (a race); larmorx removes it first, noted";
+        "recon-all -curvHK -parallel (-all, -autorecon2) removes the links lh.white.H, lh.white.K (rh.) and makes them again at the same time: now and then one is lost, and the run ends with 'Cannot find lh.white.H' or without the link (a race); larmorx removes them first, in both modes, noted";
     FS_1834 = "FS-1834", "FreeSurfer", true,
         "recon-all -surfreg (-all, -autorecon3) with an expert-options file stops with 'if: Expression Syntax.', without its error exit, before the surface registration; corrected: rca-surfreg gets the file";
     FS_1835 = "FS-1835", "FreeSurfer", true,
         "recon-all loses the expert options of a program when they are -n alone (mri_tessellate -n, mri_watershed -n): the program runs without them; corrected: it gets -n";
+    FS_1836 = "FS-1836", "FreeSurfer", true,
+        "recon-all -wmparc gives mri_segstats (stats/wmparc.stats) the expert options meant for mri_surf2volseg-wmparc, not its own, and prints the command without them; corrected: its own, printed";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

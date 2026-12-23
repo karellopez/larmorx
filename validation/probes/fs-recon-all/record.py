@@ -34,11 +34,21 @@ SETS = {
     "volumes": "every step on the volumes (from -synthstrip to -fill), printed with -dontrun: on a new subject, on one an "
     "earlier run made and on one with newer files, with every flag of theirs, both streams, sMRIPrep's calls; and real "
     "runs that end at their first program; the same",
+    "surfaces": "every step on the surfaces, printed with -dontrun: on a new subject, on one an earlier run made and on one with "
+    "newer files, with every flag of theirs; the same",
+    "last": "whole streams (-all) and the last steps (from -curvstats to -termscript), printed with -dontrun, sMRIPrep's "
+    "calls among them; the same",
     "runs": "whole real runs with stand-ins in the programs' places (each writes down its call and makes its files): both "
     "streams, the retries of the Talairach check, edits, a failure at the first and at the second call of every program; "
     "the same, and each program's arguments, folder and thread counts",
+    "surface-runs": "real runs of the steps on the surfaces with stand-ins: one hemisphere after the other and side by side, the "
+    "second fix of the topology, a person's points, a failure at three calls of every program; the same",
+    "last-runs": "real runs with stand-ins of recon-all -all from the image to the last table, and of the last steps, a "
+    "failure at three calls of every program; the same",
     "random-runs": "random real runs with stand-ins: a subject in one of five states, one to six flags, a program that "
     "fails in a third of them, a quarter with -dontrun; the same",
+    "random-surfaces": "the same for the steps on the surfaces",
+    "random-last": "the same for the groups of steps and the last ones",
     "calls": "recon-all's calls: sMRIPrep's and the reference runs', the longitudinal stream's, every refusal; the "
     "status, the messages and every variable of the script once its checks are done",
     "flags": "every flag of recon-all by each of its names and every parameter, in both streams; the same",
@@ -122,22 +132,23 @@ def main() -> int:
     seen = sum(r["steps"] for r in played)
     calls = sum(sum(n for k, n in r["counts"].items() if k != "commands") for r in printed)
     alike = sum(r["counts"].get("identical", 0) for r in printed)
-    text = f"""# Validation: FreeSurfer's `recon-all` (up to `-fill`), its helpers and `mri_seg_diff` (replica)
+    text = f"""# Validation: FreeSurfer's `recon-all`, its helpers and `mri_seg_diff` (replica)
 
 Status `experimental`. Generated {day} on Linux x86_64 from commit `{stamp}` with
-`validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-03 and 3.7-07 to 3.7-13).
+`validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-05 and 3.7-07 to 3.7-13).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer
   [--upstream-defects reproduce|fix] freesurfer recon-all ...`).
 - **Reference:** FreeSurfer 8.2.0's official scripts and `mri_seg_diff` (Ubuntu 22.04, `/bin/tcsh` 6.21.00).
-- **Not in this record:** the steps on the surfaces (`-tessellate` and after) and the longitudinal stream: recon-all's port stops
-  before it writes anything when a call asks for one, and names it.
+- **Not in this record:** the longitudinal stream (`-base`, `-long`) and `-restart`: recon-all's port stops before it writes anything when a call asks
+  for one, and names it. The programs themselves: each has its own record; whole heads with larmorx's programs:
+  `validation/investigations/freesurfer-whole-stream`.
 
 ## Against the official programs
 
 `reproduce` must give FreeSurfer's result; the default may differ only where it names a defect it corrects. "Not
-reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), and the place of an error message among a failing
-program's lines, for the programs that write theirs at their end. In the whole runs (all sets but the last three) every file's mode is compared too.
+reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), the place of an error message among a failing
+program's lines, for the programs that write theirs at their end, and the links of `-curvHK -parallel`, which FreeSurfer now and then loses (FS-1833). In the whole runs (all sets but the last three) every file's mode is compared too.
 
 | Set | What is compared | Cases | `reproduce` identical | not reproduced | different | default identical | different, with a notice | without |
 |---|---|---|---|---|---|---|---|---|
@@ -152,10 +163,10 @@ Recorded: `tests/recon_official.rs` (the digests of the official runs; the defau
 Six heads, each recorded three times (the classic stream with 4 threads and with 1, FreeSurfer 8's stream). larmorx's recon-all ran from the
 T1-weighted image with every program played from the recording (`recorded.py steps`): {same} of {len(played)} runs without a difference in {seen}
 recorded calls: the program, its arguments, folder and environment, every file of the subject's folder before the call, the list of commands and the
-state at the end. (Not compared: the environment's dump, `touch/nu.touch`'s date, `unknown-args.txt`, and `talairach_avi_QA.log`, which the
+state at the end. (Not compared: the environment's dump, `touch/nu.touch`'s date, and `talairach_avi_QA.log`, which the
 recorded session's language made `0,00000`: FS-1679.)
 
-`-dontrun` on the finished recorded subjects (`recorded.py dontrun`: every name, link and time), six calls each, sMRIPrep's among them, against
+`-dontrun` on the finished recorded subjects (`recorded.py dontrun`: every name, link and time), twelve calls each, sMRIPrep's among them, against
 the official script: {alike} of {calls} identical, output and folder.
 
 ## `mri_seg_diff` on the recorded heads

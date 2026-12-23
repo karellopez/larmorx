@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::Settings;
+use larmorx_freesurfer_volumes::csh::basename;
 use larmorx_freesurfer_volumes::script::Sh;
 
 use crate::common::{copy, external};
@@ -68,11 +69,11 @@ pub fn run(sh: &mut Sh, prog: &str, args: &[String], sink: &mut dyn FnMut(&[u8])
         return status;
     }
     if registry::find(prog).is_none()
-        && let (true, path) = sh.which_line(prog)
+        && let Some(path) = elsewhere(sh, prog)
     {
         let _ = writeln!(
             sh.err,
-            "larmorx: {}: {prog} is not ported: {path} runs",
+            "larmorx: {}: {path} runs (larmorx has no port of {prog})",
             sh.name
         );
         return apart(sh, &[path.as_str()], "", args, sink);
@@ -86,13 +87,22 @@ pub fn there_is(sh: &mut Sh, prog: &str) -> bool {
         || registry::find(prog).is_some()
         || APART.iter().any(|(p, _)| *p == prog)
         || FILE_COMMANDS.contains(&prog)
-        || sh.which_line(prog).0
+        || elsewhere(sh, prog).is_some()
+}
+
+/// A program of the user's: a file, or a name on the `PATH`.
+fn elsewhere(sh: &mut Sh, prog: &str) -> Option<String> {
+    if prog.contains('/') {
+        return sh.exists(prog).then(|| prog.to_owned());
+    }
+    let (found, path) = sh.which_line(prog);
+    found.then_some(path)
 }
 
 /// The system's commands the steps use on files.
-const FILE_COMMANDS: &[&str] = &["cp", "rm", "ln"];
+const FILE_COMMANDS: &[&str] = &["cp", "rm", "ln", "mv"];
 
-/// `cp [-p] from to`, `rm [-f] names...` or `ln -s to name` (GNU's), its messages on the shell's standard error: its
+/// `cp [-p] from to`, `rm [-f | -Rf] names...`, `ln -s to [name]` or `mv -f [-v] from to` (GNU's), its messages on the shell's standard error: its
 /// status; `None` for another command.
 pub fn file_command(sh: &mut Sh, prog: &str, args: &[String]) -> Option<u8> {
     let (flags, names): (Vec<&String>, Vec<&String>) =
@@ -101,16 +111,33 @@ pub fn file_command(sh: &mut Sh, prog: &str, args: &[String]) -> Option<u8> {
     match (prog, &names[..]) {
         ("cp", [from, to]) => Some(copy(sh, from, to, has("-p"))),
         ("ln", [to, name]) => Some(link(sh, to, name)),
+        ("ln", [to]) => Some(link(sh, to, &basename(to))),
+        ("mv", [from, to]) => {
+            let status = sh.mv(from, to);
+            if status == 0 && has("-v") {
+                let to = if sh.path(to).is_dir() {
+                    format!("{to}/{}", basename(from))
+                } else {
+                    (*to).clone()
+                };
+                let _ = writeln!(sh.err, "renamed '{from}' -> '{to}'");
+            }
+            Some(status)
+        }
         ("rm", names) => {
             let mut status = 0;
             for n in names {
                 let there = std::fs::symlink_metadata(sh.path(n)).is_ok();
-                if has("-f") {
+                if has("-Rf") {
+                    sh.rm_rf(n);
+                } else if has("-f") {
                     sh.rm_f(n);
                 } else {
                     sh.rm(n);
                 }
-                if std::fs::symlink_metadata(sh.path(n)).is_ok() || !(there || has("-f")) {
+                if std::fs::symlink_metadata(sh.path(n)).is_ok()
+                    || !(there || has("-f") || has("-Rf"))
+                {
                     status = 1;
                 }
             }

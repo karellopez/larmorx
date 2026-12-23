@@ -69,9 +69,33 @@ impl Recon<'_, '_> {
         self.kept(&files)
     }
 
+    /// A step with a command for each of `kinds` on each hemisphere.
+    pub(super) fn each_of(
+        &mut self,
+        step: &Each,
+        title: Title,
+        kinds: &[&str],
+        make: impl Fn(&mut Self, &str, &str) -> Vec<String>,
+    ) -> Flow {
+        let mut files = Vec::new();
+        for hemi in self.hemispheres() {
+            self.title_as(title, &format!("{} {hemi}", step.title));
+            let folder = self.of_subject(step.folder);
+            self.cd(&folder)?;
+            self.folder();
+            for kind in kinds {
+                let c = make(self, &hemi, kind);
+                self.command(c);
+                self.run_or_keep(format!("{}_{hemi}_{kind}.cmd", step.file), &mut files)?;
+            }
+            self.touched(&format!("{hemi}.{}", step.touch))?;
+        }
+        self.kept(&files)
+    }
+
     /// Runs the command, or with `-parallel` writes it into `file`, to run beside the others at the step's
     /// end ([`Recon::kept`]).
-    fn run_or_keep(&mut self, file: String, files: &mut Vec<String>) -> Flow {
+    pub(super) fn run_or_keep(&mut self, file: String, files: &mut Vec<String>) -> Flow {
         if !self.v.on("DoParallel") {
             return self.go(Timed::Asked);
         }
@@ -82,7 +106,7 @@ impl Recon<'_, '_> {
     }
 
     /// The commands kept by [`Recon::run_or_keep`], side by side.
-    fn kept(&mut self, files: &[String]) -> Flow {
+    pub(super) fn kept(&mut self, files: &[String]) -> Flow {
         if self.v.on("RunIt") && self.v.on("DoParallel") && self.batch(files, true) != 0 {
             return self.error_exit();
         }

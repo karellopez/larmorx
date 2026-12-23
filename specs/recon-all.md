@@ -1,6 +1,6 @@
 # `recon-all`, its helpers and `mri_seg_diff`: behaviour (FreeSurfer 8.2.0)
 
-Status: the calls, the checks, the records and the steps on the volumes (sections 1 to 8, up to `-fill`); **the steps on the surfaces are
+Status: the calls, the checks, the records and every step (sections 1 to 9); **the longitudinal stream (`-base`, `-long`) and `-restart` are
 not specified yet** (each program of a step has its own spec). Behaviour only, from the public command line, the documentation
 and black-box runs. Program level: a clean room makes its own design and is judged on what a caller sees.
 
@@ -26,7 +26,7 @@ folder's>`.
 - The public help (`recon-all -help`) lists the flags. A flag of a step (`-fill`, `-nofill`) turns that step on or off;
   a flag of a group (`-all`, `-autorecon1`, `-autorecon2`, `-autorecon2-cp`, `-autorecon2-wm`, `-autorecon3`,
   `-autorecon-hemi <h>`, `-autorecon-pial`, ...) turns a set of steps on, some of them off. Which steps: the open
-  comparison of section 9 gives every flag's effect as the set of steps the official program then prints.
+  comparison of section 10 gives every flag's effect as the set of steps the official program then prints.
 - `-i`, `-T2`, `-FLAIR`, `-xmask` name files: `ERROR: cannot find <x>` and the error exit when missing; made full names
   (the folder's physical name). `-i` refuses a folder.
 - `-s`, `-subjid`, `-base`, `-tp`, `-long`: a subject's name, without its folder and its last `/`.
@@ -165,7 +165,38 @@ result is missing or older than its sources, or with `-force-update`; every othe
 
 Programs of a step run on the call's threads; each command's output and its `fs_time` lines go into the log as they come. The files a run makes can be written by the owner's group (the mask 002, or `-umask`'s).
 
-## 9. How to check a clean room
+## 9. The steps on the surfaces, and the tables
+
+Each for the hemispheres of the call (`-hemi <h>`, `-lh`, `-rh`), the left one first; the programs' folder is `scripts/` unless said, files are in `surf/` (`<h>.<name>`). `(new)` as in section 8; those
+steps print `cd <mri>` and their command, or `   Update not needed`. With `-parallel` the steps marked `(||)` run both hemispheres side by side when the commands of all have been printed; each one's output reaches the log when all have
+ended, and one that fails stops recon-all then.
+
+1. `-tessellate`: `mri_pretess <x> filled.mgz <255 or 127> norm.mgz <temporary>`, `mri_tessellate <x>`, the temporary file removed, `mris_extract_main_component <x>`: `orig.nofix` (`-decimate`: first `orig.nofix.predec`, then `mris_remesh
+   --desired-face-area 0.5`). `-smooth1` (||): `mris_smooth -nw -seed 1234 <x>`: `smoothwm.nofix`. `-inflate1` (||): `mris_inflate -no-save-sulc <x>`: `inflated.nofix`. `-qsphere` (||): `mris_sphere -q -p 6 -a 128 -seed 1234 <x>`: `qsphere.nofix`.
+2. `-fix` (||): `mris_fix_topology -threads 1 -mgz -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -ga -seed 1234 <x> <s> <h>` (`-out orig` with `-no-remesh`). `mris_euler_number` on the result: a `total defect index` that is not 0 gives the
+   hemisphere, from `orig.nofix`, to `mris_topo_fixer` (`-use-new-fixer`: both at once, without the first program). Then `defect2seg --s <s> --cortex`, `mris_remesh --remesh --iters 3` (`orig.premesh` to `orig`), `mris_remove_intersection <x>` on `orig`, and
+   `inflated` is removed.
+3. `-autodetgwstats` (new; in `mri/`): `mris_autodet_gwstats --o autodet.gw.stats.<h>.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf orig.premesh <x>`. `-stopmask-scm` (new): `mri_stopmask`. `-white-preaparc` (new): `mris_place_surface --adgws-in <limits> --wm wm.mgz
+   --threads <n> --invol brain.finalsurfs.mgz --<h> --i orig --o white.preaparc --white --seg aseg.presurf.mgz` (`--restore-255` with `-fix-ento-wm` or `-fix-acj`) `--nsmooth 5 <x>`. `-cortex-label`: `label-cortex --s <s> --<h>` (`--fix-ga`) always; `mri_label2label
+   --label-cortex white.preaparc aseg.presurf.mgz 1 label/<h>.cortex+hipamyg.label` (new).
+4. `-smooth2` (||): `mris_smooth -n 3 -nw -seed 1234`: `smoothwm`. `-inflate2` (||): `inflated`. `-curvHK` (||; in `surf/`): `mris_curvature -w` on `white.preaparc`, `white.H` and `white.K` as links to its files, `mris_curvature -thresh .999 -n -a 5 -w -distances 10 10` on
+   `inflated`; a missing `white.H` or `inflated.H` is an error.
+5. `-sphere` (||): `mris_sphere -threads <n> -seed 1234 <x>`: `sphere`. `-surfreg`: `rca-surfreg --s <s> --threads <n> --tif-path <folder> --tif-name <atlas>` (one hemisphere: `--<h>`; `--expert <file>`): `sphere.reg`. `-jacobian_white`, `-jacobian_dist0`, `-avgcurv` (||).
+   `-cortparc` (||): `mris_ca_label -l <cortex label> -aseg aseg.presurf.mgz -seed 1234 <x> <s> <h> sphere.reg <atlas> aparc.annot`.
+6. `-whitesurfs` (new; in `mri/`): `mris_place_surface` from `white.preaparc` with the cortex label and `aparc.annot`: `white`. `-pialsurfs` (new): from `white`: `pial.T1`, and `pial` a link to it. `surf/repos.<h>.<surface>.json`, a person's points, moves the surface once it is made
+   (`mris_reposition_surface`). `-T2pial`, `-FLAIRpial`: unless `T2.mgz` is there, `bbregister` of `orig/T2raw.mgz` to the subject (an edited `T2raw.lta` stays), the image on `orig.mgz`'s grid, normalized near the white surface; masked by `brain.finalsurfs.mgz`; then the pial surface from
+   `pial.T1` with it, `pial` a link to that one. `-conf2hires` in the place of all three. `-high-myelin <f>`: the average subject's label on the subject first.
+7. In every call, for the surfaces that are there (new): the curvature and the area of `white` and `pial` (`curv`, `area`, `curv.pial`, `area.pial`), `thickness`, and `vertexvol --s <s> --<h> --th3` (`area.mid`, `volume`).
+8. `-curvstats` (in `surf/`), `-cortribbon` (`mris_volmask ... --save_ribbon --parallel <x> <s>`: `ribbon.mgz`), `-cortparc2`, `-cortparc3` (||, the atlases `a2009s`, `DKTatlas`), `-pctsurfcon` (||), `-hyporelabel` (`mri_relabel_hypointensities`: `aseg.presurf.hypos.mgz`; its copy with `-nowmsa`).
+9. `mri_surf2volseg` (new) for `-apas2aseg` (`aseg.mgz`, from the last one and `ribbon.mgz`), `-aparc2aseg` (`aparc+aseg.mgz`, `aparc.a2009s+aseg.mgz`, `aparc.DKTatlas+aseg.mgz`; first labels 1000 and 2000, 11100 and 12100, 1000 and 2000) and `-wmparc` (`wmparc.mgz`; 3000 and 4000), each with both hemispheres' cortex
+   label, white and pial surface; between the first and the others `mri_brainvol_stats --subject <s>`, when a table is asked for and both hemispheres are; `-wmparc`'s table by `mri_segstats`.
+10. Tables: `-parcstats` (||: `aparc.stats` on `white`, `aparc.pial.stats` on `pial`), `-parcstats2`, `-parcstats3` (||) by `mris_anatomical_stats -th3 -mgz -cortex <label> -f <table> -b -a <annot> -c <colours> <x> <s> <h> <surface>`; `-segstats` by `mri_segstats` (`aseg.stats`; `--etiv` with a
+   `talairach.xfm`, `--supratent` with a ribbon, `--surf-wm-vol` and `--surf-ctx-vol --totalgray` with the surfaces, `--euler` with `orig.nofix`; a line for each that is missing); `-aparc+aseg-stats`. One hemisphere: no global numbers.
+11. `-balabels` (in `label/`): `fsaverage` in the subjects folder is made a link to the installation's when missing, or when it has no `lh.entorhinal_exvivo.thresh.label` (the old one is removed). For each hemisphere 22 labels of it on the subject (`mri_label2label --regmethod surface`; || in groups of 5, 4, 5 and 8), an
+   annotation of the last 8, the first 14 once more with their `.thresh` form, two annotations and two tables of them. A label the average subject does not have is an error.
+12. `-label-v1`, `-label-exvivo-ec-avg`, `-lgi` (||), `-qcache` (||: `mris_preproc`, then `mri_surf2surf --prune` for each measure and width), `-vno-check` (||), `-subfields`, `-termscript <program>` (each run in the subjects folder with the subject as its argument).
+
+## 10. How to check a clean room
 
 Black box, without the replica's probes: run the official `recon-all -dontrun` and the clean room's on an empty subject folder,
 for every flag of the help, and compare the commands printed (dates, process numbers and the system's lines apart); the
@@ -176,6 +207,6 @@ records of section 4 file by file; each refusal of section 3. sMRIPrep's calls: 
 Real runs in seconds: a folder of stand-ins in front of the installation's programs on the `PATH`, each of which writes its call into a list, makes its output files and ends with a status the test chooses; the official script
 and the clean room then run every step, the ones that fail among them, and the lists, the logs and the folders are compared. The recorded runs (`oracles/freesurfer-8.2.0/runs`) give each step's arguments, folder and files.
 
-## 10. Corrected by default
+## 11. Corrected by default
 
-FS-1805 to FS-1831 (`larmorx.upstream_defects()`): each with a notice; `reproduce` gives the original's result.
+FS-1805 to FS-1836 (`larmorx.upstream_defects()`): each with a notice; `reproduce` gives the original's result.

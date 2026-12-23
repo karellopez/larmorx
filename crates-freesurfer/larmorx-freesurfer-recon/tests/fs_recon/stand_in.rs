@@ -26,6 +26,7 @@ pub const PROGRAMS: &[&str] = &[
     "lta_convert",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_brainvol_stats",
     "mri_ca_label",
     "mri_ca_normalize",
     "mri_ca_register",
@@ -45,47 +46,65 @@ pub const PROGRAMS: &[&str] = &[
     "mri_normalize",
     "mri_nu_correct.mni",
     "mri_pretess",
+    "mri_relabel_hypointensities",
     "mri_remove_neck",
     "mri_robust_template",
     "mri_seg_diff",
     "mri_segment",
+    "mri_segstats",
+    "mri_stopmask",
+    "mri_surf2surf",
+    "mri_surf2volseg",
     "mri_synthseg",
     "mri_synthsr",
-    "mri_stopmask",
     "mri_synthstrip",
     "mri_tessellate",
     "mri_vol2vol",
     "mri_vsinus_seg",
     "mri_watershed",
+    "mris_anatomical_stats",
     "mris_apply_reg",
     "mris_autodet_gwstats",
     "mris_ca_label",
+    "mris_compute_lgi",
     "mris_curvature",
+    "mris_curvature_stats",
     "mris_euler_number",
     "mris_extract_main_component",
     "mris_fix_topology",
     "mris_inflate",
     "mris_jacobian",
+    "mris_label2annot",
     "mris_place_surface",
+    "mris_preproc",
     "mris_register",
     "mris_remesh",
     "mris_remove_intersection",
     "mris_reposition_surface",
     "mris_smooth",
     "mris_sphere",
+    "mris_spherical_average",
     "mris_topo_fixer",
+    "mris_volmask",
     "mrisp_paint",
+    "my-script",
+    "pctsurfcon",
+    "predict_v1.sh",
     "rca-surfreg",
     "rca-talairach",
     "run_samseg",
     "samseg",
     "samseg2recon",
     "seg2cc",
+    "segmentBS.sh",
+    "segmentHA_T1.sh",
+    "segmentThalamicNuclei.sh",
     "talairach",
     "talairach_afd",
     "talairach_avi",
     "topofit",
     "vertexvol",
+    "vno_match_check",
 ];
 
 /// `mri_entowm_seg`'s table of a head.
@@ -200,7 +219,43 @@ impl Call<'_> {
             to
         };
         match self.prog {
-            "talairach_afd" | "mri_log_likelihood" | "mris_euler_number" => {}
+            "talairach_afd" | "mri_log_likelihood" | "mris_euler_number" | "vno_match_check"
+            | "my-script" => {}
+            "mris_anatomical_stats" => {
+                self.write(self.after("-f").expect("a table"), text);
+            }
+            "mris_curvature_stats" => self.write(self.after("-o").expect("a table"), text),
+            "mris_volmask" => {
+                let d = (self.env)("SUBJECTS_DIR");
+                let s = self.args.last().expect("a subject");
+                self.write(&format!("{d}/{s}/mri/ribbon.mgz"), text);
+            }
+            "mri_brainvol_stats" => {
+                let d = (self.env)("SUBJECTS_DIR");
+                self.write(&format!("{d}/{}/stats/brainvol.stats", self.args[1]), text);
+            }
+            "mris_label2annot" => {
+                let of = |f: &str| self.after(f).expect("a word").to_owned();
+                self.write(
+                    &of_subject(&format!("label/{}.{}.annot", of("--hemi"), of("--a"))),
+                    text,
+                );
+            }
+            "pctsurfcon" => {
+                let h = self.args[2].trim_matches('-').trim_end_matches("-only");
+                self.write(&of_subject(&format!("surf/{h}.w-g.pct.mgh")), text);
+            }
+            "predict_v1.sh" => {
+                let h = self.after("-h").expect("a hemisphere");
+                self.write(&format!("{h}.v1.prob.label"), text);
+            }
+            "mris_compute_lgi" => {
+                self.write(&format!("{}_lgi", self.args[1]), text);
+            }
+            "segmentBS.sh" | "segmentHA_T1.sh" | "segmentThalamicNuclei.sh" => {
+                let d = (self.env)("SUBJECTS_DIR");
+                self.write(&format!("{d}/{}/mri/{}.mgz", self.args[0], self.prog), text);
+            }
             "mri_convert" => {
                 // a real volume stays one: recon-all asks for its size
                 let from = std::fs::read(self.cwd.join(&self.args[0])).unwrap_or_default();
@@ -302,6 +357,10 @@ impl Call<'_> {
                     "--trg",
                     "--lta",
                     "-jacobian",
+                    "--trglabel",
+                    "--sum",
+                    "--tval",
+                    "--out",
                 ] {
                     if let Some(to) = self.after(f) {
                         self.write(to, text);

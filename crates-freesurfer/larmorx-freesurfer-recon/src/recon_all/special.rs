@@ -239,7 +239,7 @@ impl Recon<'_, '_> {
                 let there = if s.contains('/') {
                     self.sh.exists(&s)
                 } else {
-                    self.sh.which_line(&s).0
+                    self.sh.which_line(&s).0 || crate::runner::stand_in()
                 };
                 if !there {
                     self.sh.say(&format!(

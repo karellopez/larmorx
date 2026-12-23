@@ -168,26 +168,35 @@ impl Recon<'_, '_> {
             touch: "aparc.touch",
         };
         self.each_with(&step, Title::Parcellation, false, |r, hemi| {
-            let mut c = words("mris_ca_label");
-            if r.v.on("UseAseg") {
-                c.push("-l".into());
-                c.push(format!("../label/{hemi}.cortex.label"));
-                c.push("-aseg".into());
-                c.push(format!("../mri/{}", r.v.text("AsegForSurf")));
-            }
-            r.seed(&mut c);
-            c.extend(r.expert("mris_ca_label"));
-            if r.v.on("longitudinal") {
-                let base = r.v.text("longbasedir");
-                c.extend(words("-long -R"));
-                c.push(format!("{base}/label/{hemi}.aparc.annot"));
-            }
-            c.extend([r.v.text("subjid"), hemi.to_owned()]);
-            c.push(format!("../surf/{hemi}.sphere.reg"));
-            c.push(format!("{}/{hemi}.{}", r.v.text("GCSDIR"), r.v.text("GCS")));
-            c.push(format!("../label/{hemi}.aparc.annot"));
-            c
+            r.parcelling(hemi, "GCS", "aparc")
         })
+    }
+
+    /// `mris_ca_label` with the atlas a variable names, into the annotation `name`.
+    pub(super) fn parcelling(&mut self, hemi: &str, atlas: &str, name: &str) -> Vec<String> {
+        let mut c = words("mris_ca_label");
+        if self.v.on("UseAseg") {
+            c.push("-l".into());
+            c.push(format!("../label/{hemi}.cortex.label"));
+            c.push("-aseg".into());
+            c.push(format!("../mri/{}", self.v.text("AsegForSurf")));
+        }
+        self.seed(&mut c);
+        c.extend(self.expert("mris_ca_label"));
+        if self.v.on("longitudinal") {
+            let base = self.v.text("longbasedir");
+            c.extend(words("-long -R"));
+            c.push(format!("{base}/label/{hemi}.{name}.annot"));
+        }
+        c.extend([self.v.text("subjid"), hemi.to_owned()]);
+        c.push(format!("../surf/{hemi}.sphere.reg"));
+        c.push(format!(
+            "{}/{hemi}.{}",
+            self.v.text("GCSDIR"),
+            self.v.text(atlas)
+        ));
+        c.push(format!("../label/{hemi}.{name}.annot"));
+        c
     }
 
     /// The average subject's label of the densely myelinated cortex on the subject.

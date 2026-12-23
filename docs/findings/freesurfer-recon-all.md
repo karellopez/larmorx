@@ -1,9 +1,9 @@
 # FreeSurfer's `recon-all` and its helpers: findings
 
 **Closed to FreeSurfer clean-room implementers** (written from FreeSurfer 8.2.0's `scripts/recon-all` and
-its helpers; `docs/porting-guide.md` §1). The behaviour is in `specs/recon-all.md`. Queue items 3.7-01 to 3.7-03 and 3.7-07
-to 3.7-13 (track A, relays 81 and 82): the command line, the records and every step on the volumes, up to `-fill`; the steps on
-the surfaces are not ported yet.
+its helpers; `docs/porting-guide.md` §1). The behaviour is in `specs/recon-all.md`. Queue items 3.7-01 to 3.7-05 and 3.7-07
+to 3.7-13 (track A, relays 81 and 82): the command line, the records and every step; the longitudinal stream's start (`-base`, `-long`) and
+`-restart` are not ported yet.
 
 ## How it was compared
 
@@ -15,7 +15,7 @@ the surfaces are not ported yet.
   (`validation/probes/fs-recon-all/variables.py`). About 280 variables a call, compared by name.
 - Every official run has a `/tmp` of its own (`bwrap`): the script leaves files there.
 
-- **Real runs in seconds** (relay 82): both sides run with the same stand-ins for the 40 programs of the steps
+- **Real runs in seconds** (relay 82): both sides run with the same stand-ins for the 80 programs of the steps
   (`tests/fs_recon/stand_in.rs`): each writes down its arguments, folder and thread counts, makes its program's files (a line that names
   the call) and ends with the status the case asks for. The official script finds them on its `PATH`, the port through a hook of its
   runner (`runner::with_stand_in`). So whole streams, a failure at every program, the Talairach check's retries, FreeSurfer 8's
@@ -56,9 +56,14 @@ settings before the arguments. 31 blocks have a function of their own.
 | FS-1826 | `vols: Subscript out of range.` | line 2892: `$vols[1]` of a table that is not there; with `-dontrun` it never is on a new subject, so FreeSurfer 8's stream (the default) cannot be printed past this step |
 | FS-1827 | a failed `mri_ca_label` is not noticed | line 3039 tests the status of the `touch` or `rm -f` after it |
 | FS-1828 | `-long`: `mri_normalize` gets `mri_nu_correct.mni`'s expert options | lines 2127, 2184: `xopts` is set twice before it is used |
-| FS-1829 | the error file names the wrong command | the skull registration is `cmd2`; the error exit prints `cmd` |
+| FS-1829 | the error file names the wrong command | the skull registration is `cmd2`, the second image's commands `bbcmd`, `mapcmd`, `normcmd`, `maskcmd`; the error exit prints `cmd` |
 | FS-1830 | `csvprint`: `IndexError` on a row one value short | `if(len(row)<i)` where `<=` was meant |
 | FS-1831 | a failed `mri_log_likelihood` is not noticed | line 2509 tests the status of `rm -f ll_tmp` |
+| FS-1832 | `StopMaskSCM update not needed` after the mask was made | line 3920: the `echo` stands after the `endif` it belongs before (and a stray `endif` follows) |
+| FS-1833 | `-curvHK -parallel` may lose `lh.white.H` | lines 4110-4121: `rm -f` and `ln -s` of one name are two of the jobs that `reconbatchjobs` starts at once. Seen twice in our 167 comparisons: once `Cannot find lh.white.H` and the end, once the link gone without a word |
+| FS-1834 | `if: Expression Syntax.` at `-surfreg` with an expert file | line 4220: `if($XOptsFile)` where `$#XOptsFile` was meant. So **`-all -expert <file>` can never finish in 8.2.0** (sMRIPrep gives `-expert` with `mris_inflate -n 50` for every T1w image with voxels under 1 mm: with 8.2.0 its `-autorecon-hemi` stops there; fMRIPrep 25.2.6 ships 7.3.2) |
+| FS-1835 | an expert line that holds `-n` alone is lost | `fsr-getxopts` ends with `echo "$optslist"` |
+| FS-1836 | `-wmparc`: `mri_segstats` gets `mri_surf2volseg-wmparc`'s expert options | line 5165: `$xopts` is still the volume's, and it is added after the command was printed |
 
 FS-1274 (a subject whose name holds `-help` or `-version`: `sub-version2` makes recon-all print its build stamp and
 end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here they reach the subject's name.
@@ -80,7 +85,13 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
   cannot read that, the z-score is empty, and tcsh takes `( < -9)` for false: every registration passes the second half of the check. So it was in
   all twelve recorded classic runs (a Spanish session: `TalAviQA: 0,00000`, `z-score: `). The port reads the number with its point in both modes
   (`extract_talairach_avi_QA.awk`), so its check works in every language.
-- `UpdateNeeded` decides about 13 steps only; the others run whenever they are asked for.
+- The steps on the surfaces: `hemispheres.rs` (how a step runs for each hemisphere, and up to `-curvHK`), `placement.rs`, `registration.rs`,
+  `surface_measures.rs` (no switch asks for these: every call brings the measures of the finished surfaces up to date), `statistics.rs`, `last_steps.rs`.
+- FreeSurfer 8's options file has a line `T1PialSurf`; the script asks for `PlaceT1PialSurf`: that line never does anything. Its `--restore-255` comes by
+  another way (`-fix-ento-wm`), its `--outvol mrisps.pial.mgz` not. Kept (rule C: only a volume for looking at is missing).
+- With `-parallel` the first command files of `-balabels`' second half have the names of its first half's; harmless, they are read before.
+- The end of `-qcache` prints `rm: No match.` when `mris_preproc` left nothing to remove. Kept.
+- `UpdateNeeded` decides about the files' times in some 40 places; the other steps run whenever they are asked for.
 - With `-dontrun` the script still writes every touch file, `nu.touch`'s date, `synthseg.tiv.dat`, `-multistrip`'s command files, the link of
   `-skip-nu-intensity-cor` and the copy of an edited `talairach.xfm`; the port does too.
 - `reconbatchjobs` (bash: commands side by side, all at once, their output into the log at the end) is `Recon::batch`: threads of one process.

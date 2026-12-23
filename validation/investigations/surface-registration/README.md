@@ -35,9 +35,185 @@ depth alone.
   120,000): its folds fit several places nearly as well, so the tables are also given without it.
 - A few triangles are squeezed below what single-precision files hold; turning the sphere alone "turns over" some of them.
 
+- The standard errors of the pairs' differences are smaller than the truth (30 pairs, but six heads).
+
+## What the tables say
+
+- **At MSM's own distortion** (*larmorx, gentle*) the folds agree better with the standard in every hemisphere, and the
+  same points lie nearer to each other in the head in ten of twelve; thickness and contrast agree as well or slightly
+  better. MSM takes half an hour a hemisphere, this a few seconds.
+- **At its default price** larmorx distorts more than MSM and less than FreeSurfer, in every hemisphere, and its folds
+  agree better with the standard than those of both. Against MSM the maps that nobody saw agree better too. Against
+  FreeSurfer it is a draw on five heads: FreeSurfer is a little ahead in thickness and in the place in the head (it
+  aligns three maps, not one), larmorx in contrast and in the amount of cortex; on ds005454, whose surfaces lack
+  cortex, larmorx is clearly ahead.
+- **More distortion buys folds, not anatomy**: below a price of about 0.5 the folds keep agreeing better while the place in
+  the head gets worse. That is why 0.5 is the default.
+- **Not shown**: the prices were chosen on these same six heads, so other heads must confirm them; no map of function
+  (the best judge) was tried; six heads are few.
+
 ## Results
 
 <!-- tables: made by tables.py -->
+
+### The registrations on the six heads (12 hemispheres, 30 pairs)
+
+|  | only turned (the start) | FreeSurfer 8.2.0 | MSM (fMRIPrep's) | larmorx, gentle | larmorx |
+| --- | --- | --- | --- | --- | --- |
+| folds: agreement with the standard's (higher is better) | 0.613 | 0.806 | 0.757 | 0.791 | **0.841** |
+| folds: agreement between two heads (sulcal depth) (higher is better) | 0.393 | 0.697 | 0.584 | 0.625 | **0.715** |
+| folds: the same for the curvature (higher is better) | 0.074 | **0.292** | 0.216 | 0.220 | 0.287 |
+| not seen: thickness, between two heads (higher is better) | 0.191 | 0.233 | 0.218 | 0.228 | **0.236** |
+| not seen: grey-white contrast, between two heads (higher is better) | 0.098 | 0.119 | 0.117 | 0.122 | **0.133** |
+| not seen: distance of the same point in the head (mm) (lower is better) | 7.60 | 6.44 | 6.69 | 6.41 | **6.21** |
+| not seen: amount of cortex at each point, from the average's (lower is better) | 0.432 | 0.470 | 0.400 | **0.394** | 0.417 |
+| parcels of `aparc` that agree (drawn with FreeSurfer's) (higher is better) | 0.743 | 0.972 | 0.885 | 0.851 | 0.864 |
+| parcels of `aparc.a2009s` (the same) (higher is better) | 0.563 | 0.887 | 0.754 | 0.728 | 0.756 |
+| area changed, mean (1 = doubled or halved) (lower is better) | 0.000 | 0.364 | **0.134** | 0.137 | 0.219 |
+| area changed, 95 % below (lower is better) | 0.000 | 0.910 | 0.309 | **0.285** | 0.537 |
+| area changed, 99 % below (lower is better) | 0.000 | 1.250 | 0.377 | **0.340** | 0.740 |
+| shape changed, mean (lower is better) | 0.000 | 0.528 | **0.251** | 0.258 | 0.373 |
+| shape changed, 95 % below (lower is better) | 0.000 | 1.110 | **0.441** | 0.459 | 0.761 |
+| shape changed, 99 % below (lower is better) | 0.000 | 1.499 | **0.515** | 0.553 | 0.999 |
+| triangles newly turned over, in all (lower is better) | 9 | 66 | 35 | **14** | 17 |
+
+### The same without ds005454, whose surfaces lack much of the cortex
+
+|  | only turned (the start) | FreeSurfer 8.2.0 | MSM (fMRIPrep's) | larmorx, gentle | larmorx |
+| --- | --- | --- | --- | --- | --- |
+| folds: agreement with the standard's (higher is better) | 0.656 | 0.829 | 0.791 | 0.818 | **0.856** |
+| folds: agreement between two heads (sulcal depth) (higher is better) | 0.447 | 0.738 | 0.634 | 0.674 | **0.741** |
+| folds: the same for the curvature (higher is better) | 0.095 | **0.325** | 0.245 | 0.251 | 0.305 |
+| not seen: thickness, between two heads (higher is better) | 0.208 | **0.257** | 0.245 | 0.247 | 0.251 |
+| not seen: grey-white contrast, between two heads (higher is better) | 0.118 | 0.141 | 0.141 | 0.139 | **0.148** |
+| not seen: distance of the same point in the head (mm) (lower is better) | 6.99 | **5.67** | 6.02 | 5.87 | 5.82 |
+| not seen: amount of cortex at each point, from the average's (lower is better) | 0.417 | 0.449 | 0.385 | **0.379** | 0.396 |
+| parcels of `aparc` that agree (drawn with FreeSurfer's) (higher is better) | 0.784 | 0.973 | 0.907 | 0.916 | 0.926 |
+| parcels of `aparc.a2009s` (the same) (higher is better) | 0.612 | 0.891 | 0.787 | 0.806 | 0.830 |
+| area changed, mean (1 = doubled or halved) (lower is better) | 0.000 | 0.338 | **0.126** | 0.128 | 0.197 |
+| area changed, 95 % below (lower is better) | 0.000 | 0.850 | 0.293 | **0.270** | 0.489 |
+| area changed, 99 % below (lower is better) | 0.000 | 1.181 | 0.358 | **0.326** | 0.674 |
+| shape changed, mean (lower is better) | 0.000 | 0.502 | **0.243** | 0.249 | 0.355 |
+| shape changed, 95 % below (lower is better) | 0.000 | 1.060 | **0.429** | 0.444 | 0.729 |
+| shape changed, 99 % below (lower is better) | 0.000 | 1.446 | **0.505** | 0.535 | 0.953 |
+| triangles newly turned over, in all (lower is better) | 9 | 64 | 35 | **14** | 17 |
+
+### Hemisphere by hemisphere
+
+Each cell: FreeSurfer 8.2.0 / MSM (fMRIPrep's) / larmorx, gentle / larmorx.
+
+| head | who | folds' agreement | place in the head (mm) | area changed | shape changed |
+| --- | --- | --- | --- | --- | --- |
+| ds000005 L | adult, 3 T | 0.86 / 0.85 / 0.87 / 0.89 | 4.79 / 5.14 / 4.99 / 4.96 | 0.25 / 0.10 / 0.10 / 0.16 | 0.39 / 0.23 / 0.23 / 0.31 |
+| ds000005 R | adult, 3 T | 0.86 / 0.84 / 0.87 / 0.89 | 5.05 / 5.32 / 5.25 / 5.15 | 0.26 / 0.11 / 0.11 / 0.17 | 0.41 / 0.23 / 0.24 / 0.33 |
+| ds000228 L | child of 3.5 years | 0.83 / 0.81 / 0.83 / 0.87 | 5.65 / 5.72 / 5.72 / 5.55 | 0.30 / 0.13 / 0.13 / 0.20 | 0.44 / 0.23 / 0.25 / 0.36 |
+| ds000228 R | child of 3.5 years | 0.84 / 0.80 / 0.82 / 0.86 | 6.21 / 6.50 / 6.51 / 6.32 | 0.45 / 0.22 / 0.20 / 0.25 | 0.54 / 0.25 / 0.25 / 0.37 |
+| ds002422 L | adult, 1.5 T | 0.81 / 0.75 / 0.79 / 0.83 | 5.85 / 6.20 / 5.93 / 5.96 | 0.33 / 0.08 / 0.10 / 0.18 | 0.53 / 0.26 / 0.27 / 0.38 |
+| ds002422 R | adult, 1.5 T | 0.82 / 0.78 / 0.81 / 0.84 | 5.63 / 5.94 / 5.81 / 5.82 | 0.37 / 0.11 / 0.10 / 0.18 | 0.54 / 0.25 / 0.26 / 0.36 |
+| ds004173 L | strong motion | 0.82 / 0.78 / 0.80 / 0.85 | 6.35 / 6.89 / 6.54 / 6.64 | 0.43 / 0.14 / 0.14 / 0.22 | 0.59 / 0.26 / 0.26 / 0.38 |
+| ds004173 R | strong motion | 0.82 / 0.78 / 0.81 / 0.85 | 5.68 / 6.33 / 6.09 / 5.92 | 0.38 / 0.10 / 0.10 / 0.19 | 0.54 / 0.24 / 0.26 / 0.36 |
+| ds005003 L | glioma | 0.79 / 0.73 / 0.77 / 0.82 | 6.16 / 6.19 / 6.05 / 6.06 | 0.31 / 0.12 / 0.13 / 0.21 | 0.55 / 0.24 / 0.25 / 0.37 |
+| ds005003 R | glioma | 0.83 / 0.79 / 0.82 / 0.85 | 5.37 / 5.94 / 5.78 / 5.77 | 0.30 / 0.15 / 0.15 / 0.22 | 0.47 / 0.24 / 0.23 / 0.34 |
+| ds005454 L | adult, 3 T | 0.74 / 0.64 / 0.70 / 0.79 | 8.66 / 8.83 / 8.67 / 8.10 | 0.45 / 0.16 / 0.16 / 0.28 | 0.63 / 0.29 / 0.31 / 0.44 |
+| ds005454 R | adult, 3 T | 0.65 / 0.53 / 0.61 / 0.75 | 11.88 / 11.27 / 9.53 / 8.28 | 0.53 / 0.19 / 0.21 / 0.38 | 0.68 / 0.29 / 0.29 / 0.48 |
+
+### larmorx less FreeSurfer, one by one
+
+|  | mean difference | standard error | better in |
+| --- | --- | --- | --- |
+| folds: agreement with the standard's | +0.0350 | 0.0065 | 12 of 12 |
+| folds: agreement between two heads (sulcal depth) | +0.0178 | 0.0054 | 21 of 30 |
+| folds: the same for the curvature | -0.0047 | 0.0057 | 10 of 30 |
+| not seen: thickness, between two heads | +0.0029 | 0.0039 | 12 of 30 |
+| not seen: grey-white contrast, between two heads | +0.0135 | 0.0029 | 24 of 30 |
+| not seen: distance of the same point in the head (mm) | -0.2281 | 0.3148 | 4 of 12 |
+| not seen: amount of cortex at each point, from the average's | -0.0535 | 0.0046 | 12 of 12 |
+| parcels of `aparc` that agree (drawn with FreeSurfer's) | -0.1088 | 0.0178 | 0 of 30 |
+| parcels of `aparc.a2009s` (the same) | -0.1312 | 0.0205 | 0 of 30 |
+| area changed, mean (1 = doubled or halved) | -0.1451 | 0.0136 | 12 of 12 |
+| area changed, 95 % below | -0.3728 | 0.0367 | 12 of 12 |
+| area changed, 99 % below | -0.5097 | 0.0547 | 12 of 12 |
+| shape changed, mean | -0.1551 | 0.0144 | 12 of 12 |
+| shape changed, 95 % below | -0.3498 | 0.0356 | 12 of 12 |
+| shape changed, 99 % below | -0.5000 | 0.0571 | 12 of 12 |
+
+### larmorx, gentle, less MSM, one by one
+
+|  | mean difference | standard error | better in |
+| --- | --- | --- | --- |
+| folds: agreement with the standard's | +0.0343 | 0.0050 | 12 of 12 |
+| folds: agreement between two heads (sulcal depth) | +0.0413 | 0.0040 | 29 of 30 |
+| folds: the same for the curvature | +0.0047 | 0.0033 | 18 of 30 |
+| not seen: thickness, between two heads | +0.0100 | 0.0041 | 17 of 30 |
+| not seen: grey-white contrast, between two heads | +0.0045 | 0.0032 | 17 of 30 |
+| not seen: distance of the same point in the head (mm) | -0.2818 | 0.1356 | 10 of 12 |
+| not seen: amount of cortex at each point, from the average's | -0.0069 | 0.0026 | 10 of 12 |
+| parcels of `aparc` that agree (drawn with FreeSurfer's) | -0.0333 | 0.0141 | 16 of 30 |
+| parcels of `aparc.a2009s` (the same) | -0.0255 | 0.0159 | 19 of 30 |
+| area changed, mean (1 = doubled or halved) | +0.0032 | 0.0032 | 4 of 12 |
+| area changed, 95 % below | -0.0244 | 0.0149 | 8 of 12 |
+| area changed, 99 % below | -0.0366 | 0.0231 | 8 of 12 |
+| shape changed, mean | +0.0071 | 0.0025 | 3 of 12 |
+| shape changed, 95 % below | +0.0177 | 0.0047 | 2 of 12 |
+| shape changed, 99 % below | +0.0381 | 0.0106 | 2 of 12 |
+
+### larmorx less MSM, one by one
+
+|  | mean difference | standard error | better in |
+| --- | --- | --- | --- |
+| folds: agreement with the standard's | +0.0846 | 0.0141 | 12 of 12 |
+| folds: agreement between two heads (sulcal depth) | +0.1309 | 0.0073 | 30 of 30 |
+| folds: the same for the curvature | +0.0714 | 0.0045 | 30 of 30 |
+| not seen: thickness, between two heads | +0.0180 | 0.0041 | 24 of 30 |
+| not seen: grey-white contrast, between two heads | +0.0158 | 0.0034 | 27 of 30 |
+| not seen: distance of the same point in the head (mm) | -0.4775 | 0.2341 | 12 of 12 |
+| not seen: amount of cortex at each point, from the average's | +0.0166 | 0.0045 | 0 of 12 |
+| parcels of `aparc` that agree (drawn with FreeSurfer's) | -0.0213 | 0.0123 | 20 of 30 |
+| parcels of `aparc.a2009s` (the same) | +0.0023 | 0.0129 | 21 of 30 |
+| area changed, mean (1 = doubled or halved) | +0.0845 | 0.0115 | 0 of 12 |
+| area changed, 95 % below | +0.2278 | 0.0280 | 0 of 12 |
+| area changed, 99 % below | +0.3629 | 0.0402 | 0 of 12 |
+| shape changed, mean | +0.1221 | 0.0080 | 0 of 12 |
+| shape changed, 95 % below | +0.3194 | 0.0169 | 0 of 12 |
+| shape changed, 99 % below | +0.4834 | 0.0285 | 0 of 12 |
+
+### What more or less distortion buys (larmorx at other prices; without ds005454)
+
+| price | agreement with the standard's folds | folds, two heads | thickness, two heads | contrast, two heads | place in the head (mm) | amount of cortex | area changed | shape changed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.1 | 0.918 | 0.859 | 0.254 | 0.150 | 6.29 | 0.522 | 0.416 | 0.819 |
+| 0.2 | 0.896 | 0.815 | 0.253 | 0.152 | 5.99 | 0.442 | 0.300 | 0.587 |
+| 0.3 | 0.878 | 0.780 | 0.252 | 0.150 | 5.89 | 0.415 | 0.249 | 0.472 |
+| 0.5 | 0.856 | 0.741 | 0.251 | 0.148 | 5.82 | 0.396 | 0.197 | 0.355 |
+| 0.8 | 0.834 | 0.702 | 0.251 | 0.145 | 5.80 | 0.386 | 0.160 | 0.271 |
+| 1.5 | 0.807 | 0.654 | 0.248 | 0.141 | 5.85 | 0.382 | 0.123 | 0.186 |
+| 3 | 0.779 | 0.608 | 0.243 | 0.135 | 5.99 | 0.385 | 0.093 | 0.120 |
+| FreeSurfer 8.2.0 | 0.829 | 0.738 | 0.257 | 0.141 | 5.67 | 0.449 | 0.338 | 0.502 |
+| MSM (fMRIPrep's) | 0.791 | 0.634 | 0.245 | 0.141 | 6.02 | 0.385 | 0.126 | 0.243 |
+| larmorx, gentle | 0.818 | 0.674 | 0.247 | 0.139 | 5.87 | 0.379 | 0.128 | 0.249 |
+
+### How far apart two registrations put the same point
+
+|  | hemispheres | mean (mm) | 95 % below | largest |
+| --- | --- | --- | --- | --- |
+| ours and ours-bit | 12 | 0.03 | 0.08 | 0.17 |
+| ours and ours-turn | 12 | 0.03 | 0.08 | 0.42 |
+| freesurfer and msm | 12 | 4.50 | 9.66 | 17.57 |
+| freesurfer and ours | 12 | 5.54 | 14.88 | 24.87 |
+| msm and gentle | 12 | 4.18 | 9.72 | 13.45 |
+| msm and ours | 12 | 5.18 | 12.60 | 19.44 |
+
+### Speed
+
+|  | 1 thread | 4 threads | 8 threads |
+| --- | --- | --- | --- |
+| FreeSurfer's `mris_register` (its recordings) | 513 | 281 |  |
+| MSM (it has one thread) | 1852 |  |  |
+| larmorx, the whole program with its files | 2.90 | 1.79 | 1.68 |
+| larmorx, the registration alone | 2.27 | 1.17 | 1.07 |
+
+Seconds a hemisphere, means. First estimates: the machine (32 logical processors) had a load of 40 from other jobs.
+
 <!-- end of the tables -->
 
 ## Running it

@@ -49,7 +49,7 @@ ROWS = (
     ("shape_mean", "shape changed, mean", "{:.3f}", "lower"),
     ("shape_p95", "shape changed, 95 % below", "{:.3f}", "lower"),
     ("shape_p99", "shape changed, 99 % below", "{:.3f}", "lower"),
-    ("folded", "triangles newly turned over, all twelve", "{:d}", "lower"),
+    ("folded", "triangles newly turned over, in all", "{:d}", "lower"),
 )
 #: The same method at other prices of distortion (shape and area alike; ``ours`` is 0.5).
 LADDER = ("price-0.1", "price-0.2", "price-0.3", "price-0.5", "price-0.8", "price-1.5", "price-3")
@@ -92,7 +92,8 @@ def main_table(results: dict, without: str = "") -> str:
 
 
 def differences(results: dict, one: str, other: str) -> str:
-    """``other`` less ``one``, hemisphere by hemisphere or pair by pair."""
+    """``other`` less ``one``, hemisphere by hemisphere or pair by pair. (The pairs share heads: their
+    standard error is smaller than the truth; the page says so.)"""
     rows = []
     for key, text, _, better in ROWS:
         if key == "folded":

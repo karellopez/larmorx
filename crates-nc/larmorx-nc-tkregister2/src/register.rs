@@ -295,6 +295,54 @@ fn header(g: &mut Globals, r: &mut Run, name: &str, fmt: i32) -> Result<Option<M
     mri_read_header(g, r.out, r.err, &env, r.dir, name, fmt)
 }
 
+/// What the reader of a header printed and left in `errno`, for the times FreeSurfer reads the same
+/// file again (for a compressed volume each time is the whole file: its last lines stand behind the
+/// voxels).
+struct Said {
+    out: Vec<u8>,
+    err: Vec<u8>,
+    errno: i32,
+}
+
+/// Writes to the run's stream and keeps a copy.
+struct Tee<'a>(&'a mut dyn Write, Vec<u8>);
+
+impl Write for Tee<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.1.extend_from_slice(b);
+        self.0.write(b)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl Said {
+    /// [`header`], with what it said.
+    fn read(
+        g: &mut Globals,
+        r: &mut Run,
+        name: &str,
+        fmt: i32,
+    ) -> Result<Option<(Mri, Said)>, Fatal> {
+        let env = r.env.clone();
+        let mut out = Tee(&mut *r.out, Vec::new());
+        let mut err = Tee(&mut *r.err, Vec::new());
+        let m = mri_read_header(g, &mut out, &mut err, &env, r.dir, name, fmt)?;
+        let (out, err) = (out.1, err.1);
+        let errno = g.errno;
+        Ok(m.map(|m| (m, Said { out, err, errno })))
+    }
+
+    /// What reading the file again prints.
+    fn again(&self, g: &mut Globals, r: &mut Run) {
+        let _ = r.out.write_all(&self.out);
+        let _ = r.err.write_all(&self.err);
+        g.errno = self.errno;
+    }
+}
+
 /// `MRIisConformant(vol)`: 256^3 voxels of 1 mm, columns to the left, rows down, slices forward (each
 /// number within 0.001).
 fn is_conformant(v: &VolGeom) -> bool {
@@ -629,18 +677,19 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
     let targ_fmt = identify(g, r, &targ_path, o.targ_vol_fmt)?;
     let mov_name = o.mov_vol_id.clone().unwrap_or_default();
     let mov_fmt = identify(g, r, &mov_name, o.mov_vol_fmt)?;
-    // both volumes must read; the headers are read again below, as FreeSurfer does (the readers'
-    // messages come twice)
-    for (name, fmt) in [(&targ_path, targ_fmt), (&mov_name, mov_fmt)] {
-        if header(g, r, name, fmt)?.is_none() {
+    // both volumes must read; FreeSurfer reads the headers again below (the readers' messages come
+    // twice)
+    let held = |g: &mut Globals, r: &mut Run, name: &str, fmt: i32| {
+        Said::read(g, r, name, fmt)?.ok_or_else(|| {
             let _ = writeln!(r.out, "ERROR: could not read {name} as {fmt}");
-            return Err(Fatal::Exit(1));
-        }
-    }
-    let _ = writeln!(r.out, "INFO: loading target {targ_path}");
-    let Some(mut targ) = header(g, r, &targ_path, targ_fmt)? else {
-        return Err(Fatal::Exit(1));
+            Fatal::Exit(1)
+        })
     };
+    let (mut targ, targ_said) = held(g, r, &targ_path, targ_fmt)?;
+    let (mut mov, mov_said) = held(g, r, &mov_name, mov_fmt)?;
+    let _ = writeln!(r.out, "INFO: loading target {targ_path}");
+    targ_said.again(g, r);
+    let as_read = targ.vg.clone();
     if o.conform_target {
         conform_target(g, r, &mut targ)?;
     }
@@ -677,8 +726,10 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
         );
         let cor = cor_grid(g, r, &targ.vg)?;
         mtc = to_cor(g, r, &targ.vg, &cor.vg)?;
-        targ0 = own_header(g, r, o, &targ_path, targ_fmt)?.vg.clone();
+        let oriented = targ.vg.clone();
         targ = cor;
+        targ_said.again(g, r);
+        targ0 = own_geometry(g, o, as_read, &oriented);
     }
     let inv_mtc = inverse(g, r, Some(&mtc))?;
 
@@ -695,10 +746,7 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
     let _ = writeln!(r.out, "Ttarg: --------------------");
     print_matrix(g, r, Some(&ttarg));
     let _ = writeln!(r.out, "INFO: loading movable {mov_name}");
-    let Some(mut mov) = header(g, r, &mov_name, mov_fmt)? else {
-        let _ = writeln!(r.out, "ERROR: could not read {mov_name}");
-        return Err(Fatal::Exit(1));
-    };
+    mov_said.again(g, r);
     if let Some(ostr) = &o.mov_ostr {
         set_orientation(g, r, &mut mov, "mov", ostr);
     }
@@ -888,31 +936,24 @@ fn to_cor(g: &mut Globals, r: &mut Run, targ: &VolGeom, cor: &VolGeom) -> Result
     Ok(m.expect("4 x 4 matrices"))
 }
 
-/// `targ_vol0`: the header of a target that is not conformed, read once more. FS-1775: what was
-/// changed since (`--targ-orientation`; `--fstal`'s centre, undone when the files are written) is
-/// lost; by default the orientation is kept.
-fn own_header(
-    g: &mut Globals,
-    r: &mut Run,
-    o: &Options,
-    path: &str,
-    fmt: i32,
-) -> Result<Mri, Fatal> {
-    let Some(mut m) = header(g, r, path, fmt)? else {
-        // the file read a moment ago: only a file changed meanwhile
-        let _ = writeln!(r.out, "ERROR: could not read {path} as {fmt}");
-        return Err(Fatal::Exit(1));
-    };
+/// `targ_vol0`: the geometry of a target that is not conformed, which FreeSurfer reads from its file
+/// once more. FS-1775: what was changed since (`--targ-orientation`; `--fstal`'s centre, undone when
+/// the files are written) is lost; by default the orientation is kept.
+fn own_geometry(g: &mut Globals, o: &Options, as_read: VolGeom, oriented: &VolGeom) -> VolGeom {
+    let mut own = as_read;
     if let Some(ostr) = &o.targ_ostr {
         g.notices.add(
             &FS_1775,
             format!("--targ-orientation {ostr}: FreeSurfer forgets it in the outputs' geometry of the target"),
         );
         if g.notices.fix() {
-            orientation_string_to_dircos(g, &mut std::io::sink(), &mut m, ostr.as_bytes());
+            let v = oriented;
+            (own.x_r, own.x_a, own.x_s) = (v.x_r, v.x_a, v.x_s);
+            (own.y_r, own.y_a, own.y_s) = (v.y_r, v.y_a, v.y_s);
+            (own.z_r, own.z_a, own.z_s) = (v.z_r, v.z_a, v.z_s);
         }
     }
-    Ok(m)
+    own
 }
 
 /// `--det <file>`: the determinant (`%lf`). FS-1781: a file that cannot be created: FreeSurfer writes

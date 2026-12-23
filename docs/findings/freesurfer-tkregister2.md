@@ -42,7 +42,7 @@ last digit.
   own message says "Use setenv or -sd". Rule A. (The other programs of FreeSurfer read `--sd` this way too, but then read the variable
   again.)
 - **FS-1771**: the `if(Mrot)` and `if(Mtrans)` blocks come right after `read_reg` and `--identity`; with any other source `RegMat` is still
-  `NULL`: `MatrixPrint: mat = NULL!`, then `MatrixMultiply: m2 is null` ends the program (status 252). Rule A: applied when the registration
+  `NULL`: `MatrixPrint: mat = NULL!`, then `MatrixMultiply: m2 is null` ends the program (status 252); with `--identity` and another source the identity is turned and then replaced, without a word. Rule A: applied when the registration
   exists, before it is printed. For the talairach mode this turns the `.xfm`'s matrix itself.
 - **FS-1772** (`write_reg` and its helpers): each prints its message and returns; `exit(0)` follows. Rule A (as FS-1396, FS-1488).
 - **FS-1775**: `targ_vol0 = MRIreadHeader(targ_vol_path, ...)` for a target that is not conformed forgets `MRIorientationStringToDircos`.

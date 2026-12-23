@@ -204,7 +204,7 @@ By default larmorx corrects each, with a notice when the result changes; `reprod
 | ID | FreeSurfer | Default |
 |---|---|---|
 | FS-1770 | `--sd` has no effect; without `SUBJECTS_DIR` the program stops even with `--sd` | the folder used from the option on |
-| FS-1771 | `--rot`, `--trans` with a registration that is not a file's or the identity: applied to nothing, errors, status 252 | applied to `R'` when it is computed, the lines of §2.3 there |
+| FS-1771 | `--rot`, `--trans` with a registration that is not a file's or the identity: applied to nothing, errors, status 252 (with `--identity` beside another source: the identity turned, then replaced) | applied to `R'` when it is computed, the lines of §2.3 there |
 | FS-1772 | an output that cannot be created: status 0 | the same messages, the other files, status 1 |
 | FS-1773 | `--int`: `R'` is taken as the intermediate chain without `inv(C)`: wrong for a target that is not coronal | right |
 | FS-1774 | `--vox2vox`: `R' = Km V inv(Kc)`: wrong for every target that is not conformed | right |

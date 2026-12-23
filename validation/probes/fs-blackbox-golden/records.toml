@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# What record.py says of each program (closed to FreeSurfer clean-room implementers).
+
+[mris_volmask]
+queue = "3.5-19 (mris_volmask, the whole program)"
+where = "`src/mris_volmask/`) on larmorx-freesurfer-surf's `distfield`, `obbtree` and `ribbonseg"
+steps = "The cortical ribbon (`ribbon.mgz`, `lh.ribbon.mgz`, `rh.ribbon.mgz`; one call a run, both hemispheres, `--parallel`)"
+default = "the corrections concern failures and refused inputs only, so the masks are FreeSurfer's"
+probe = "every option, message and failure on a made subject of 642 vertices a surface (crossing surfaces, surfaces near, across and outside the volume's faces, other geometries), recon-all's call on a recorded head, and subjects drawn at random"
+golden = "fifteen cases on two hemispheres of a few hundred vertices in a volume of 26 x 22 x 20 voxels, made with exact coordinates"
+threads = "FreeSurfer starts four threads with `--parallel`, whatever `OMP_NUM_THREADS` says, and one without it: its one-thread time is that of the same call without `--parallel`, and it has no more than four, so the 8-thread column compares its four with eight of larmorx's."
+defects = "FS-1698, FS-1699 and FS-1900 to FS-1910"
+
+[mri_surf2surf]
+queue = "3.5-23 (mri_surf2surf, the whole program)"
+where = "`src/mri_surf2surf/`) on larmorx-freesurfer-surf's `resample` and `surfsmooth"
+steps = ""
+default = ""
+probe = "every option, message and failure on three made subjects (2,562 and 642 vertices), calls drawn at random, and seven calls on a recorded head and fsaverage5: `bbregister`'s RMS check (fMRIPrep's only call), a thickness taken to fsaverage5 and back, smoothed, an area to an icosahedron, an annotation, a surface between the white and the pial (one case, which ends by what the official program's memory held, by its exit status only with `reproduce`)"
+golden = "nineteen calls on two subdivided octahedra of 402 and 258 vertices, made with exact coordinates"
+threads = "FreeSurfer's program has no threads of its own (the library's metric properties run on `OMP_NUM_THREADS`)."
+defects = "FS-1911 to FS-1924"

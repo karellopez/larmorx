@@ -60,6 +60,8 @@ def main() -> int:
     ap.add_argument("--threads", nargs="+", type=int, default=[1, 4, 8])
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--mode", default="reproduce")
+    ap.add_argument("--drop-at-1", nargs="*", default=[], help="words left out of both command lines at one thread "
+                    "(a program's own --parallel, which starts threads whatever OMP_NUM_THREADS says)")  # fmt: skip
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--json", type=Path, required=True)
     a = ap.parse_args()
@@ -79,9 +81,10 @@ def main() -> int:
                     shutil.rmtree(dest)
                 rb = replay.rebuild(rec, step, dest, threads=n)
                 fs = package.launcher(rb.argv[0], rb.env["FREESURFER_HOME"])
-                official = [str(fs), *rb.argv[1:]]
+                argv = [w for w in rb.argv if n > 1 or w not in a.drop_at_1]
+                official = [str(fs), *argv[1:]]
                 port = [str(a.bin.resolve()), "--n-threads", str(n), "--upstream-defects",
-                        a.mode, "freesurfer", *rb.argv]  # fmt: skip
+                        a.mode, "freesurfer", *argv]  # fmt: skip
                 base = [str(a.base.resolve()), *port[1:]] if a.base else None
                 t_fs, t_port, t_base, codes = [], [], [], set()
                 for _ in range(a.rounds):

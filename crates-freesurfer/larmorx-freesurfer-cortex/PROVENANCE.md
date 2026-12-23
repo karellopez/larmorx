@@ -13,7 +13,8 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 The crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`); each item that brings code adds its
 files and functions here, with the third-party code it found in them (CLAUDE.md rule 3: each ported file is audited
-for third-party code first; none found so far: the files below are MGH's own).
+for third-party code first; none found so far: the files below are MGH's own; Geometric Tools' distance, which
+`mris_volmask` includes, is in larmorx-freesurfer-surf).
 
 | larmorx | FreeSurfer 8.2.0 | Notes |
 |---|---|---|
@@ -29,6 +30,13 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/mris_register/mris_register.help.xml` | `mris_register/mris_register.help.xml` | copied as it is (the help's text) |
 | `src/mrisp_paint/main.rs` | `mrisp_paint/mrisp_paint.cpp` 1-387 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`) (queue item 3.5-16, relay 1 of track F) | the options, the reads, the map's sampling (fs.surf's `mrisp`, `utils/mrisp.cpp`), `-variance`'s comparison (`utils/field_code.cpp`: fs.surf's `field_code`), the averages and the writers; FS-1614 to FS-1621 |
 | `src/mrisp_paint/mrisp_paint.help.xml` | `mrisp_paint/mrisp_paint.help.xml` | copied as it is (the help's text) |
+| `src/program.rs` | (no FreeSurfer code; `include/version.h`'s and `utils/diag.cpp`'s callers' order; relay 2 of track F) | what the programs share around their `main` |
+| `src/mris_ca_label/main.rs` | `mris_ca_label/mris_ca_label.cpp` 1-615 (`main`, `get_option`, `usage_exit`, `print_help`, `print_version`, `relabel_unknowns_with_cortex_label`) (queue item 3.5-17, relay 3 of track G) | the options, the run and the cortex label's correction, on fs.surf's `gcsa` |
+| `src/mris_ca_label/mris_ca_label.help.xml` | `mris_ca_label/mris_ca_label.help.xml` | copied as it is (the help's text) |
+| `src/mris_volmask/main.rs`, `signed.rs`, `options.rs` | `mris_volmask/mris_volmask.cpp` 1-1017 (`main`, `IoParams`, `LoadInputFiles`, `InitVolmask`, `ComputeSurfaceDistanceFunction`, `CreateHemiMask`, `CombineMasks`, `FilterLabel`, the savers), `mris_volmask/cmd_line_interface.cpp` 108-278 and `.h` (`CCmdLineInterface::Parse`, `PrintHelp`) (queue item 3.5-19, relay 4 of track G) | the options, the inputs, the masks; the signs from the rows' runs instead of a queue of allocated points (`signed.rs`; FreeSurfer's loop kept as `plain`), on fs.surf's `distfield`, `obbtree` and `ribbonseg`; `CCmdLineInterface::print` is never called |
+| `src/mris_volmask/mris_volmask.help.xml` | `mris_volmask/mris_volmask.help.xml` | copied as it is (the help's text) |
+| `src/mri_surf2surf/main.rs`, `options.rs` | `mri_surf2surf/mri_surf2surf.cpp` 466-1783, 2150-2520 (`main`, `parse_commandline`, `dump_options`, `print_version`, `argnerr`, `check_options`, `singledash`, `GetNVtxsFromWFile`, `GetNVtxsFromValFile`, `GetICOOrderFromValFile`, `dump_surf`), 2850-3035 (`DumpSurface`, `MRIleftRightRevMatrix`, `NormVar`) (queue item 3.5-23, relay 4 of track G) | the options, the source's values, the output; on fs.surf's `resample` and `surfsmooth`; the smoothing functions the program never calls are not translated (`docs/findings/freesurfer-mri-surf2surf.md` §4) |
+| `src/mri_surf2surf/usage.txt`, `help.txt` | `mri_surf2surf/mri_surf2surf.cpp` 1784-2149 (`print_usage`, `print_help`) | the texts as they are (the version's place marked) |
 | `src/mris_curvature_stats/{main,options,filters,stats}.rs` | `mris_curvature_stats/mris_curvature_stats.cpp` 1-3386 (`main`, `get_option`, `outputFileNames_create`, `outputFiles_open`, `outputFiles_close`, `LABEL_RipSurface`, `surface_applyFilter`, `MRIS_surfaceRipFlags_filter[Vertex]`, `MRIS_curvatureStats_analyze`, `MRIS_curvatures_prepare`, `MRISvertexAreaPostProcess`, `MRIS_minMaxCurve_report`, `MRISminMaxCurvaturesSearch`, `MRIS_surfaceIntegrals_report`, `MRIS_surfaceIntegral_compute`, `LABEL_save`, `MRISvertexCurvature_set`, `histogram_wrapper`, `histogram_create`, `AlmostEqual2sComplement`) (queue item 3.5-18, relay 2 of track F) | the whole program; FS-1623 to FS-1634 |
 | `src/mris_curvature_stats/help.txt` | the string of `print_help` in `mris_curvature_stats.cpp` | copied as it is (the help's text) |
 | `src/mris_anatomical_stats/{main,options,table}.rs` | `mris_anatomical_stats/mris_anatomical_stats.cpp` 1-1742 (`main`, `get_option`, `print_usage`, `print_help`, `print_version`, `MRIScomputeAbsoluteCurvatureMarked`, `MRIScomputeCurvatureIndicesMarked`; the functions nothing calls left out) (queue item 3.5-20, relay 2 of track F) | the whole program, its structures' sums in one pass; FS-1635 to FS-1642 |
@@ -55,6 +63,11 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
 - `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
+- `mri_surf2surf`: FS-1911 to FS-1924 follow D13 (FS-1914 an error in both modes); the nearest vertices are searched on the threads.
+- `mris_volmask`: FS-1698, FS-1699 and FS-1900 to FS-1910 follow D13; the lines of `--parallel`'s threads come in the
+  surfaces' order.
+- `mris_ca_label`: FS-1681 to FS-1697 follow D13; `-A`, `-NORM` and `-SULC` are compiled out of FreeSurfer's program and
+  unknown options here too.
 - `mris_curvature_stats`: FS-1623 to FS-1634 follow D13 (the filters per map, `-b`, `-z` with `-G`, the region's extremes and histograms).
 - `mris_anatomical_stats`: FS-1635 to FS-1642 follow D13 (`-i`'s range, `-log` for every structure, a missing thickness refused).
 - `mri_relabel_hypointensities`: FS-1643 to FS-1647 follow D13; the distances to the surface are computed only when they decide a voxel.

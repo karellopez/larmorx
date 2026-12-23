@@ -658,10 +658,14 @@ pub fn mri_add_command_line(
     NO_ERROR
 }
 
-/// The formats [`mri_read`] does not read yet: their names.
-fn not_ported(mtype: i32) -> Option<&'static str> {
+/// The formats [`mri_read`] does not read yet: their names (DICOM as every program reads it by
+/// default, with dcm2niix).
+fn not_ported(g: &Globals, mtype: i32) -> Option<&'static str> {
     use crate::identify::*;
     Some(match mtype {
+        DICOM_FILE | SIEMENS_DICOM_FILE if g.dicom.reader.use_dcm2niix => {
+            "DICOM (FreeSurfer reads them with dcm2niix)"
+        }
         DICOM_FILE | SIEMENS_DICOM_FILE => "DICOM",
         _ => return None,
     })
@@ -897,7 +901,23 @@ pub fn mri_read(
         start_frame = -1;
         end_frame = -1;
         r
-    } else if let Some(name) = not_ported(mtype) {
+    } else if mtype == identify::SIEMENS_DICOM_FILE && !g.dicom.reader.use_dcm2niix {
+        let _ = writeln!(out, "mriio.cpp: starting sdcmLoadVolume()");
+        let r = crate::dicomread::siemens::load_volume(
+            g,
+            out,
+            err,
+            env,
+            dir,
+            &copy,
+            volume_flag,
+            start_frame,
+        )?;
+        // sdcmLoadVolume chose the frame
+        start_frame = -1;
+        end_frame = 0;
+        r
+    } else if let Some(name) = not_ported(g, mtype) {
         let _ = writeln!(
             err,
             "larmorx-freesurfer: reading {name} volumes is not ported yet ({copy})"

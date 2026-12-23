@@ -4297,6 +4297,26 @@ defects! {
         "fscalc with a negative number as its first input ends with 'ERROR: cannot find -2.5' (the test for a file name takes it for an option); corrected: a constant volume, as for any other number";
     FS_2014 = "FS-2014", "FreeSurfer", true,
         "fscalc with a first input that is neither a file nor a number (a misspelled name without an extension) computes with a volume of 1s, status 0; by default the error of a missing file, status 1";
+    FS_2015 = "FS-2015", "FreeSurfer", true,
+        "FreeSurfer's own reading of a Siemens DICOM series (mri_convert --no-dcm2niix) with a file whose header does not read (its diffusion direction missing): FreeSurfer goes on without the list and crashes (status 139); by default an error, no volume";
+    FS_2016 = "FS-2016", "FreeSurfer", true,
+        "FreeSurfer's own reading of one frame (mri_convert -nth) of a Siemens DICOM series with fewer files than that number: FreeSurfer reads past its list and crashes; by default the error of a frame that is not there, no volume";
+    FS_2017 = "FS-2017", "FreeSurfer", true,
+        "FreeSurfer's own reading of one frame (mri_convert -nth) of a Siemens mosaic series: every frame is written, into a volume of one frame (memory it does not own from the second on); by default the frame asked for";
+    FS_2018 = "FS-2018", "FreeSurfer", true,
+        "a Siemens DICOM file whose name holds a blank or another character the shell reads: FreeSurfer runs a command on the name and finds no protocol in the file (no slice direction, an error for a mosaic); corrected: the file's protocol";
+    FS_2019 = "FS-2019", "FreeSurfer", true,
+        "a Siemens DICOM file with fewer pixels than its rows and columns say: FreeSurfer reads past them (memory it does not own); larmorx takes 0 there in both modes, noted";
+    FS_2130 = "FS-2130", "FreeSurfer", true,
+        "a Siemens DICOM file with pixels of 8 or 32 bits: FreeSurfer reads them as 16-bit numbers, an image of noise; by default an error, no volume";
+    FS_2131 = "FS-2131", "FreeSurfer", true,
+        "a Siemens diffusion mosaic without lRepetitions: the volumes expected are twice the directions less one, not the directions and the volumes without diffusion weighting; corrected (only the warning of a truncated run and its error flag depend on it)";
+    FS_2132 = "FS-2132", "FreeSurfer", true,
+        "a Siemens DICOM file without its echo time, repetition time, field strength or echo number: FreeSurfer gives the number it read before it (the flip angle, the echo time, ...); corrected: 0";
+    FS_2133 = "FS-2133", "FreeSurfer", true,
+        "a Siemens DICOM series of one position without the text protocol: the slice direction is 0 / 0 (not a number); corrected: the cross product of the image's two directions";
+    FS_2134 = "FS-2134", "FreeSurfer", true,
+        "a Siemens DICOM file with compressed pixel data (JPEG, run lengths), read by FreeSurfer's own loader: its command to decompress them is one the system's sh does not accept (Syntax error: Bad fd number), so the run always ends with '<temporary file> is not a dicom file', status 1; larmorx says that the pixel data are compressed, status 1, in both modes";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     FS_1650 = "FS-1650", "FreeSurfer", true,

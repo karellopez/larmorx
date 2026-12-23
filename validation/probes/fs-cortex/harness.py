@@ -90,14 +90,16 @@ class Spec:
     #: A tcsh script (its streams hold the date, process numbers, the machine): the calls on the
     #: recorded runs compared by status and outputs, the extra cases' streams masked as the golden's.
     script: bool = False
+    #: The name of the cases (their folder, the example), when it is not the program's.
+    name: str = ""
 
     @property
     def tag(self) -> str:
-        return "fs-" + self.program.replace("_", "-")
+        return "fs-" + (self.name or self.program).replace("_", "-")
 
     @property
     def example(self) -> str:
-        return f"fs_{self.program.replace('-', '_')}_golden"
+        return f"fs_{(self.name or self.program).replace('-', '_')}_golden"
 
 
 def curvature_values(p: Path) -> np.ndarray:

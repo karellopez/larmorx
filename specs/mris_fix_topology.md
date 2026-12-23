@@ -507,7 +507,9 @@ positions; the statistics again; `tessellation finished, orienting corrected sur
 <c> crossovers (<%2.1f>%), <k> vertices were eliminated` (the percentages in `float`; without any mutation or crossover
 only `<k> vertices were eliminated`; `k` the eliminated vertices of the patches kept); `building final
 representation...`, the surface rebuilt without ripped vertices and faces (`<n> vertices and <n> faces have been
-removed from triangulation`). Then the program: the intersections removed (by default; `-int` keeps them), `after
+removed from triangulation`). Then the program: the intersections removed (by default; `-int` keeps them), **but from the current positions, which are not
+those written** (§5: FS-1756: its lines end with `terminating search with 0 intersecting`, the file holds its crossing faces, and `-int`
+gives the same file: observed), `after
 topology correction, eno=<x> (nv=<n>, nf=<n>, ne=<n>, g=<(2 - x) / 2>)`, the white-matter volume's geometry, with
 `-wi` the inflated positions written to `<hemi>.<inflated name><suffix>` first, then `writing corrected surface to
 <sdir>/<subject>/<surf dir>/<hemi>.<out name><suffix>...` and the file (original positions); the orientation changes
@@ -675,7 +677,7 @@ FreeSurfer writes past its lists; larmorx: the lists grow, both modes), FS-1563 
 smoothing: kept), FS-1564 (the remaining parents' weights not relative to the best: kept), FS-1565 (a rank never given:
 larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfer loops forever; larmorx: an error),
 FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
-FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
+FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
 an error), FS-1571 (a condition message of 256 to 1,023 bytes, as when a long folder's existing file is identified:
 FreeSurfer aborts; larmorx keeps 256 bytes), FS-1572 (the random search without iterations: FreeSurfer crashes; larmorx:
 an error), FS-1573 (`-variable 1`: a walk before the start of a neighbour list; larmorx skips those places), FS-1574

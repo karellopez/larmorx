@@ -1,20 +1,20 @@
 # `mris_fix_topology` (FreeSurfer 8.2.0): program-level behaviour spec
 
-**A program-level spec, BEGUN** (after `specs/freesurfer-mris-sphere.md` and `specs/freesurfer-mris-register.md`, whose way it follows): it says what recon-all's calls must achieve, what of FreeSurfer's way there is free, how far FreeSurfer's own runs lie apart, and how a candidate is to be judged. Written by the spec writer (FreeSurfer's
-foundations, track E, relay 47, 2026-12-23) from FreeSurfer 8.2.0's source, black-box runs of the official program and the replica author's `specs/mris_fix_topology.md` (**"the options spec"** below, with its section); behaviour, maths, conventions, messages and the validation plan, never code or routines
+**A program-level spec** (after `specs/freesurfer-mris-sphere.md` and `specs/freesurfer-mris-register.md`, whose way it follows): it says what recon-all's calls must achieve, what of FreeSurfer's way there is free, how far FreeSurfer's own runs lie apart, and how a candidate is to be judged. Written by the spec writer (FreeSurfer's
+foundations, track E, relays 47 and 48, 2026-12-23) from FreeSurfer 8.2.0's source, black-box runs of the official program and the replica author's `specs/mris_fix_topology.md` (**"the options spec"** below, with its section); behaviour, maths, conventions, messages and the validation plan, never code or routines
 (`docs/porting-guide.md` §1). What black-box runs confirmed is marked **(observed)**.
 
 **The two specs.** The options spec holds every option, message, file and defect, operation by operation, as the replica proves it (36 of 36 recorded steps): it is complete and stays the reference. This file says which of it a clean room must keep and which it may do its own way.
 
 | Part | State |
 |---|---|
-| §1 Where it runs, §2 The reading path | READY: the options spec's §2 to §4c checked by a model (§5.3) |
-| §3 What must hold and what is free | written; **the orchestrator's word wanted on the frees (§3.3)** |
+| §1 Where it runs, §2 The reading path | READY: the options spec's §2 to §4c checked by models (§5.3), the making of a patch included |
+| §3 What must hold and what is free | **DECIDED** (the orchestrator, 2026-12-23) |
 | §4 The random numbers | READY |
-| §5 FreeSurfer's own spread | first numbers (two runs on eight hemispheres of twelve; the others under way); the next relay completes them |
-| §6 The judging rule | **a FIRST DESIGN, not to be used**: its measures are there and tried on FreeSurfer's own runs, its limits wait for §5 |
+| §5 FreeSurfer's own spread | READY: seven runs on each of the twelve hemispheres |
+| §6 The judging rule | **FINAL** (2026-12-23, before any candidate existed) |
 | §7 The speed plan | first estimates |
-| §8 What is left to do | the plan of the next relays |
+| §8 What is left to do | |
 
 **Whoever implements it must not open** FreeSurfer's source, the replica crates (`crates-freesurfer/`), the findings `docs/findings/freesurfer-*.md`, `docs/freesurfer/`, the closed probes (`validation/probes/fs-*`), nor `docs/parts/`. Allowed: this file, the other specs, the papers, FreeSurfer's documentation and black-box runs of the
 official program.
@@ -68,22 +68,24 @@ only recon-all's calls answers the others with a clear error and status 1, lists
 |---|---|
 | **The defects**: which vertices belong to which, the border, the hull, the kept vertices (options spec §3): **bit for bit**, the three files byte for byte | nothing random reaches them; they are what quality checks count; every later number depends on them |
 | **The surface outside them**: every vertex and face that is in no defect, unmoved but for the smoothing of options spec §3 step 10, in the input's order: bit for bit | it is most of the cortex |
-| **A sphere**: Euler number 2, each edge in two faces, no two faces that cut each other (options spec §4e, §154), the normals outward | the program's purpose |
+| **A sphere**: Euler number 2, each edge in two faces, the normals outward, **no two faces that cut each other in the file** | the program's purpose. FreeSurfer's own files do not keep the last: it takes the crossings out of positions it does not write (FS-1756; 1 to @@XMAX@@ pairs of crossing faces a file: observed). The clean room takes them out of those it writes (`specs/freesurfer-surfio.md` §154), or never makes them |
 | **A patch's vertices** are the defect's own and its border's, joined by edges that do not cross on the sphere | a clean room that made up vertices would give a surface with another meaning (and `mris_remesh` spreads them evenly afterwards anyway) |
 | **The fitness**: its five terms, their weights, the statistics they rest on (options spec §4.3 to §4.6, §4c.6 and .7) | it says what a good patch is; the judging rule measures with it |
 | **The last patch's positions** come from its smoothing and its matching (options spec §4c.2, .3), as every scored patch's do | the fitness is that of the moved patch |
 | The lines and files of the options spec for the call; the counts of the search's own lines are the candidate's | recon-all's log is read by people and by tools |
 
-### 3.3 FREE
+### 3.3 FREE (decided by the orchestrator, 2026-12-23: all of it, as listed)
 
 - **The search**: how orders are proposed, how many are scored, in what order, on how many threads, when it ends, which vertices are dropped. Its answer is judged by the fitness it reaches and by where the patch lies (§6), not by its path.
 - **The random numbers** (§4). A clean room uses its own stream per defect, from the call's seed and the defect's number: then one defect's search does not change the next one's, and defects can be searched side by side.
-- **The arithmetic of the scoring**: any precision that leaves the choice between patches to more than its error.
+- **The arithmetic of the making and the scoring**: any precision that leaves the choice between patches to more than its error. It cannot be FreeSurfer's by coming near it: the 25 rounds of smoothing and 40 of matching blow up a last digit wherever a patch folds. With one rounding of the face normals changed, 26 of 175 first patches had a vertex more than 0.01 mm elsewhere (the largest 0.53 mm), 23 another fitness by more than 0.01, one by 8.7
+  **(observed**, in the closed model). A smoothing that does not do that (smaller steps, normals of the patch as a whole) is welcome where the fitness confirms it.
+- **The cost that orders the edges first** (options spec §4.7): FreeSurfer's knows no intensity for the defect's own vertices (FS-1755). With the defect's mean white and gray in their place the first patch is fitter by 1.2 on average, with plain lengths on the sphere by 0.8 (178 defects, eight hemispheres, in the closed model), of the 6.8 the search then gains: a better start for nothing.
 - **The crossing test's grid** (options spec §4b.9): FreeSurfer's filter now and then lets a crossing pass or sees one that is none. A clean room tests exactly (the orientation of three points on the sphere, `double`, with a rule for ties); so its patches have no crossing at all.
 - **FS-1564, FS-1567, FS-1568** (the parents' weights, the elimination's counts) belong to the search.
 - **Which neighbours the smoothing looks at** (FS-1563): FreeSurfer takes every other one in the order their edges were added, an accident of the search. A clean room takes all of them, with the same formula: to be confirmed by the fitness its patches reach.
 
-**Better always passes**: a higher fitness is the program's own aim. Two dangers in it, for §6 to watch: a search that climbs further than FreeSurfer's may use fewer vertices (the elimination) and so give coarser patches, and may cut off a real gyrus where the intensities are poor.
+**Better passes, only while three things hold too** (§6): the surface is one sphere without a crossing; its patches are not coarser than FreeSurfer's; and the white surface that grows from it lies no further from FreeSurfer's than FreeSurfer's own runs lie from each other. A search that climbs further than FreeSurfer's may drop more vertices, and may cut off a real gyrus where the intensities are poor: a higher score that does so is a loss.
 
 ## 4. The random numbers: which draws reach the result
 

@@ -205,9 +205,9 @@ def one(head: str, hemi: str, variant: str, against: str = "recorded") -> dict |
 SHOWN = ("registered.mean", "registered.p95", "labels.aparc.agree", "labels.aparc.dice", "labels.aparc.a2009s.agree", "jacobian",
          "atlas.sulc_r", "atlas.curv_r", "sphere.folded", "sphere.distance_error", "sphere.area_error")  # fmt: skip
 #: FreeSurfer's runs of a surface that the rule knows (the spec's section 6.3).
-RUNS_OF = ("recorded", "e1", "e2", "a1", "a2")
+RUNS_OF = ("recorded", "e1", "e2", "e3", "a1", "a2", "a3")
 #: Pairs measured besides every run against the recorded one.
-PAIRED = {"own": RUNS_OF[1:], "s": ("s1", "s2", "s3", "s4"), "e3": ("e3",), "r": ("r1", "r2")}
+PAIRED = {"own": RUNS_OF[1:], "s": ("s1", "s2", "s3", "s4"), "r": ("r1", "r2")}
 
 
 def pairs_there(head: str, hemi: str) -> list[tuple[str, str]]:
@@ -252,7 +252,7 @@ OWN = (("atlas.sulc_r", "more"), ("atlas.curv_r", "more"), ("sphere.folded", "le
 Z = 2.3263
 #: A registration in another place: more than this from another of FreeSurfer's, on average (mm).
 ELSEWHERE = 5.0
-#: What the ten pairs of FreeSurfer's five runs, and its four differences from the recorded one, count for in a margin
+#: What the 21 pairs of FreeSurfer's seven runs, and its six differences from the recorded one, count for in a margin
 #: (``chance``: the largest that keep a program exactly as good as FreeSurfer within each limit in 98 % of trials).
 COUNT = {"pairs": 1.5, "runs": 4.0}
 
@@ -288,7 +288,7 @@ def elsewhere() -> set[str]:
 
 
 def values_of(t: np.ndarray, own: bool) -> np.ndarray:
-    """FreeSurfer's own values of a surface: the ten pairs, or the four runs less the recorded one."""
+    """FreeSurfer's own values of a surface: every pair of its runs, or the others less the recorded one."""
     return t[1:, 0] if own else t[np.tril_indices(len(t), -1)]
 
 
@@ -325,8 +325,8 @@ def limits(_args: argparse.Namespace) -> int:
 
 
 GROUPS = {
-    "a last bit of the sphere": ("e1", "e2", "e2~e1", "e3"),
-    "its exact arctangent": ("a1", "a2~e1"),
+    "a last bit of the sphere": ("e1", "e2", "e3", "e2~e1", "e3~e1", "e3~e2"),
+    "its exact arctangent": ("a1", "a2~e1", "a3~e2"),
     "the sphere turned 5 degrees": ("r1", "r2"),
     "another sphere (mris_sphere's seeds)": ("s1", "s2", "s3", "s4"),
 }
@@ -381,38 +381,43 @@ def fitted(v: np.ndarray, rng: np.random.Generator, m: int) -> float:
     lo, hi = 0.0, 3.0
     for _ in range(30):
         sigma = (lo + hi) / 2
-        q = pairs_drawn(sigma, 3000, len(v), m, rng)
+        q = apart(np.exp(sigma * rng.standard_normal((3000, len(v), m))))
         less = math.sqrt((q.var(-1, ddof=1) / q.mean(-1) ** 2).mean()) < scatter
         lo, hi = (sigma, hi) if less else (lo, sigma)
     return sigma
 
 
-def pairs_drawn(sigma: float, k: int, n: int, m: int, rng: np.random.Generator) -> np.ndarray:
-    r = np.exp(sigma * rng.standard_normal((k, n, m)))
+def apart(r: np.ndarray) -> np.ndarray:
+    """The distances between every two runs that lie ``r`` from their surface's centre, in directions of their own."""
+    m = r.shape[-1]
     return np.stack([np.hypot(r[..., i], r[..., j]) for i in range(m) for j in range(i)], -1)
 
 
 def chance(args: argparse.Namespace) -> int:
-    """Each averaged distance's limit simulated whole for several counts of the ten pairs, the differences' alike; then every
+    """Each averaged distance's limit simulated whole for several counts of the pairs, the differences' alike; then every
     measure at once, FreeSurfer's own other runs drawn in the candidate's place; then a program a factor further away."""
     rng, m, runs, out = np.random.default_rng(1), len(RUNS_OF), len(TRIAL), elsewhere()
-    counts, low = (10, 5, 4, 3, 2.5, 2, 1.5, 1, 0.5), {}
+    counts, low = (21, 10, 7, 5, 4, 3, 2.5, 2, 1.5, 1, 0.5), {}
     for name, better in POOLED:
         v = np.array(
             [values_of(t, False) for s, t in tables_of(name, False).items() if s not in out]
         )
         v = v if better == "less" else 1 - v
         n, sigma, centre = len(v), fitted(v, rng, m), v.mean(axis=1)
-        weight, q = centre / centre.mean(), pairs_drawn(sigma, args.draws, len(v), m, rng)
-        a, b = (np.exp(sigma * rng.standard_normal((args.draws, n, runs))) for _ in range(2))
-        mine = (np.hypot(a, b).mean(-1) * weight).mean(-1)
+        weight = centre / centre.mean()
+        theirs = np.exp(
+            sigma * rng.standard_normal((args.draws, n, m))
+        )  # FreeSurfer's runs; the first three are the trial's
+        q = apart(theirs)
+        mine = np.exp(sigma * rng.standard_normal((args.draws, n, runs)))
+        mine = (np.hypot(mine, theirs[..., :runs]).mean(-1) * weight).mean(-1)
         mean, var = (q.mean(-1) * weight).mean(-1), (q.var(-1, ddof=1) * weight**2).sum(-1)
         text = []
         for c in counts:
             share = float((mine <= mean + Z * np.sqrt(var * (1 / c + 1 / runs)) / n).mean())
             low[c] = min(low.get(c, 1.0), share)
             text.append(f"{c:g} {share:.3f}")
-        print(f"{name:26s} within its limit, the ten pairs counted as " + ", ".join(text))
+        print(f"{name:26s} within its limit, the pairs counted as " + ", ".join(text))
     best = max((c for c in counts if low[c] >= 0.98), default=None)
     print(f"the largest count that keeps every distance at 98 %: {best} (used: {COUNT['pairs']:g})")
     n = 12 - len(out)
@@ -420,13 +425,13 @@ def chance(args: argparse.Namespace) -> int:
     own = x[..., 1:] - x[..., :1]
     mine = (rng.standard_normal((args.draws, n, runs)) - x[..., :runs]).mean(-1).mean(-1)
     text, best = [], None
-    for c in (4, 3, 2.5, 2, 1.5, 1):
+    for c in (6, 5, 4, 3, 2.5, 2, 1.5, 1):
         share = float(
             (mine <= Z * np.sqrt(own.var(-1, ddof=1).sum(-1) * (1 / c + 1 / runs)) / n).mean()
         )
         best = c if best is None and share >= 0.98 else best
         text.append(f"{c:g} {share:.3f}")
-    print("a difference within its limit, FreeSurfer's four counted as " + ", ".join(text) + f"; the largest at 98 %: {best} (used: {COUNT['runs']:g})")  # fmt: skip
+    print("a difference within its limit, FreeSurfer's six counted as " + ", ".join(text) + f"; the largest at 98 %: {best} (used: {COUNT['runs']:g})")  # fmt: skip
     ok, picks = np.ones(args.draws, bool), {}
     for name, better, own_ in names():
         q, got = limit_of(name, better, own_), []

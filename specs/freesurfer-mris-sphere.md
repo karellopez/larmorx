@@ -168,7 +168,7 @@ neighbours per vertex (about 76).
 **The sphere turns.** A vertex pulled by a drawn neighbour does not pull it back, so the pulls of a draw have a small
 net turning moment, and the sphere drifts around its centre as it relaxes: by 5 to 23 mm between seeds on fsaverage4
 **(observed)**, by about 1 to 2 mm on the recorded heads (§6.4: the displacement with and without the best rotation).
-The programs that read the sphere align it first (`mris_register` searches rotations up to 64 degrees), so the turn
+The programs that read the sphere align it first (`mris_register` begins with a search over rotations up to 32 degrees about each axis), so the turn
 has no meaning of its own: §6.2 measures a sphere after the best rotation.
 
 ### 4.4 The energy (MUST)

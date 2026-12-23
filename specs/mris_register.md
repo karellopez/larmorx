@@ -1,7 +1,8 @@
 # `mris_register` (FreeSurfer 8.2.0): behaviour spec
 
 Status: recon-all's call and every option but `-L` (queue items 3.5-13 and 3.5-14; relays 78 and 79 of track C). Written by the replica's author as the spec writer: behaviour, maths, conventions and messages, for the
-clean room, which works from this file, the library modules' specs and black-box runs of the official program only:
+clean room, which works from this file, the library modules' specs and black-box runs of the official program only. **For recon-all's call the clean room follows
+`specs/freesurfer-mris-register.md`** (program level: the method as mathematics, what is free, the judging rule); this file is its "options spec":
 
 - `specs/mrisp_paint.md` §3: the map on the sphere, its reading and its sampling at a surface's vertices ("sampling
   A" below);
@@ -108,7 +109,8 @@ the version, then two blanks and the version.
    from label <name>`.
 3. `-rotate`. `-c`: reports `reading source curvature from <f>`.
 4. The template. Reports `reading template parameterization from <template>...`; the map read (none: `mris_register: could not
-   open template file <name>`, an error). For each surface k (0 the inflated, 1 the sulcal depth, 2 the smoothed white one)
+   open template file <name>`, an error). A TIFF's pages hold the map's rows from the last to the first (`specs/freesurfer-io.md`'s stripped pages: the first row
+   of a top-left page is row 511). For each surface k (0 the inflated, 1 the sulcal depth, 2 the smoothed white one)
    frame 3k is a mean, 3k + 1 its variance.
    **With `-1`** instead: reports `reading spherical surface <template>...`, reads it; the two letters before the first `.` of its
    last name part are its hemisphere (no `.`: `mris_register: could no scan hemi from <name>`, an error); a map of `nint(256 s)`
@@ -123,7 +125,9 @@ the version, then two blanks and the version.
    parameterized sphere from now on), its metric properties; more negative faces than `nint(0.8 faces)`: prints `!!!!!!!!!
    everted surface detected - correcting !!!!!!!!!!!!!!` (two blanks before `everted`) and everted back.
 6. The original positions `<hemi>.smoothwm` beside the surface (their distances, areas and angles are what the
-   registration keeps; a failure: prints `ERROR <n> from MRISreadOriginalProperties().`, status 1), the canonical ones
+   registration keeps; a failure: prints `ERROR <n> from MRISreadOriginalProperties().`, status 1). **`orig_area` of every scale below is the sphere's own total area** at this
+   moment (its faces' sum), not the original surface's: the area and distance scales are 1 but for the fourth decimal (**observed**: 125659.05 over 125663.70), so the
+   original distances and areas are compared unscaled. Then the canonical positions
    `<hemi>.sphere` (`mris_register: could not read canon surface <name>`, an error). `-reverse` mirrors both. `-sreg`'s positions.
 
 ## 3. The registration
@@ -141,7 +145,7 @@ blank at its end), the parameters' log, `--------------------`.
    rigidly align the surface`), 0 with `-inflated`, else 1.
 4. For each surface k up to 2 (or `-nsurfaces` - 1; without `-curv` only up to the first aligned one):
    a. Its curvature: with a file's name prints `<k> Reading <hemi>.<name>`, reads it (`MRISregister: could not read curvature file
-      '<name>'`, an error); else prints `<k> Reading <surface>`, reads that surface's positions (`MRISregister: could not read
+      '<name>'`, an error that ends the program with status **0** and no output, FS-1752; status 1 by default); else prints `<k> Reading <surface>`, reads that surface's positions (`MRISregister: could not read
       surface file <name>`, an error), and takes the mean curvature on the surface's largest neighbourhood, the positions and the
       neighbourhood of 1 then put back. Normalized (minus its mean, over its standard deviation; each normalization prints
       `curvature mean = %2.3f, std = %2.3f`), `-trinarize`d. This is the surface's curvature `C`.
@@ -325,6 +329,8 @@ files)**.
 - FS-1588: `-annot` without a colour table: compared with memory never set. An error, both modes.
 - FS-1589: `-keep-label` with a vertex the surface does not have: prints `ERROR: MRISlabel2Mask(): label vertex <n> is >= nvertices <m>`,
   then crashes (139). Default: status 1.
+- FS-1752: a curvature file of the registration that cannot be read (`?h.sulc` missing): the error is reported, nothing is written and the status is 0 **(observed)**. Default (rule A): the
+  same message, status 1; `reproduce`: 0.
 - FS-1590: `-inflated` with averages other than 256 × 4^k: FreeSurfer's rounds never end. Here the last round is the last with at least 256
   averages (or the first), both modes.
 - FS-1760: with long-range distances (`-vnum`, `-multi_scale`) FreeSurfer writes the current distances over other vertices': on small

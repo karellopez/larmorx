@@ -77,7 +77,7 @@ def main() -> int:
         "".join(
             s
             for s in said.splitlines(True)
-            if "rotation" in s or "steps," in s and "averages" not in s
+            if "rotation" in s or ("steps," in s and "averages" not in s)
         ),
         end="",
     )

@@ -48,6 +48,44 @@ impl Moved {
         Ok(value as f32)
     }
 
+    /// The value between the source's voxels.
+    pub fn between(&self, p: &mut Process, source: &Mri, at: [i32; 3]) -> Result<f32, Stop> {
+        self.sample(p, source, at, sample_type::TRILINEAR)
+    }
+
+    /// Each voxel of a row that lies near the box, with its place in the source.
+    #[inline(always)]
+    pub fn each_near<T>(
+        &self,
+        within: [[i32; 2]; 3],
+        [y, z]: [i32; 2],
+        row: &mut [T],
+        mut each: impl FnMut(usize, &mut T, [f64; 3]),
+    ) {
+        if self.passes_by(within, [y, z], row.len()) {
+            return;
+        }
+        for (x, v) in row.iter_mut().enumerate() {
+            let at = self.at([x as i32, y, z]).map(f64::from);
+            let near = |k: usize| {
+                let [a, b] = within[k].map(f64::from);
+                (a - 1.0..=b + 1.0).contains(&at[k])
+            };
+            if near(0) & near(1) & near(2) {
+                each(x, v, at);
+            }
+        }
+    }
+
+    /// Whether a row passes by a box of the source.
+    fn passes_by(&self, within: [[i32; 2]; 3], [y, z]: [i32; 2], length: usize) -> bool {
+        let ends = [self.at([0, y, z]), self.at([length as i32, y, z])];
+        (0..3).any(|k| {
+            let [a, b] = [ends[0][k], ends[1][k]];
+            a.max(b) < within[k][0] as f32 - 2.0 || a.min(b) > within[k][1] as f32 + 2.0
+        })
+    }
+
     /// The voxel between the source's, as a byte.
     pub fn byte(&self, p: &mut Process, source: &Mri, at: [i32; 3]) -> Result<u8, Stop> {
         Ok(to_byte(self.sample(
@@ -68,12 +106,7 @@ impl Moved {
         [y, z]: [i32; 2],
         row: &mut [u8],
     ) -> bool {
-        let ends = [self.at([0, y, z]), self.at([row.len() as i32, y, z])];
-        let passes_by = (0..3).any(|k| {
-            let [a, b] = [ends[0][k], ends[1][k]];
-            a.max(b) < within[k][0] as f32 - 2.0 || a.min(b) > within[k][1] as f32 + 2.0
-        });
-        if passes_by {
+        if self.passes_by(within, [y, z], row.len()) {
             return false;
         }
         // (a half goes away from 0; half a voxel past the last one is still inside where the count of

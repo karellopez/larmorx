@@ -6,6 +6,7 @@
 //! fornix taken off ([`fornix`]); without one (§3) it is found in the white matter ([`white`]). Then
 //! it is divided and labelled ([`divide`], §4).
 
+mod cut;
 mod divide;
 mod fornix;
 mod options;

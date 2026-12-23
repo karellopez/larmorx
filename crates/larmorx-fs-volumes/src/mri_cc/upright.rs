@@ -2,7 +2,7 @@
 //! The corpus callosum in the volume made upright (`specs/mri_cc.md` §2.3, §2.4, §2.6): the white
 //! matter of one side that touches the other's, the slab around its best slice, without the fornix.
 
-use larmorx_core::defects::{FS_1201, FS_1215};
+use larmorx_core::defects::{FS_53, FS_1201, FS_1215};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
@@ -258,11 +258,13 @@ pub fn callosum(
 
 /// The slab inside the volume's columns, or the end (FS-1215).
 pub fn slab_fits(p: &mut Process, x: i32, thickness: i32, width: i32) -> Result<(), Stop> {
-    if x.wrapping_add(thickness) < width && x.wrapping_sub(thickness) >= 0 {
+    if x.wrapping_add(thickness) < width {
         return Ok(());
     }
     if p.mode().reproduce() {
+        // (FreeSurfer's slab goes on in the next rows, and past the last one out of the volume)
         p.note(&FS_1215, "only the volume's own columns");
+        p.note(&FS_53, "a slab past the volume's columns");
         return Ok(());
     }
     p.note(&FS_1215, "an error");

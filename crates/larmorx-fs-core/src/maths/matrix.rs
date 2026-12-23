@@ -383,8 +383,9 @@ impl Process {
     }
 
     /// `MatrixMultiplyD(m1, m2, m3)` (§2.5): the product accumulated in double. FS-15, FS-16.
-    /// An output that is also an input: pass a copy of that input as the input (FreeSurfer copies
-    /// it first, step 4) and the matrix itself as `m3`.
+    /// An output that is also an input: pass a copy of that input made by [`Process::matrix_copy`] as the
+    /// input (FreeSurfer copies it so first, step 4: a complex one with FS-14) and the matrix itself as
+    /// `m3`.
     pub fn matrix_multiply_d(
         &mut self,
         m1: Option<&Matrix>,
@@ -608,7 +609,8 @@ fn complex_element(
                     sse::widen(bi),
                 );
                 let (t_re, t_im) = if !a.is_complex() {
-                    (sse::mul64(x, u), sse::mul64(x, v))
+                    // of two NaNs the complex number's in the real part, the real one's in the other (measured)
+                    (sse::mul64(u, x), sse::mul64(x, v))
                 } else if !b.is_complex() {
                     (sse::mul64(x, u), sse::mul64(y, u))
                 } else {
@@ -623,7 +625,7 @@ fn complex_element(
             }
             Accumulate::Float => {
                 let (t_re, t_im) = if !a.is_complex() {
-                    (sse::mul32(ar, br), sse::mul32(ar, bi))
+                    (sse::mul32(br, ar), sse::mul32(ar, bi))
                 } else if !b.is_complex() {
                     (sse::mul32(ar, br), sse::mul32(ai, br))
                 } else {

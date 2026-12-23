@@ -8,12 +8,13 @@
 
 use larmorx_core::defects::{
     FS_13, FS_230, FS_231, FS_232, FS_233, FS_234, FS_235, FS_236, FS_237, FS_238, FS_239, FS_240,
-    FS_241, FS_243, FS_244, FS_245, FS_246, FS_248,
+    FS_241, FS_243, FS_244, FS_245, FS_246, FS_248, FS_1720,
 };
 use larmorx_core::zlib::{Inflate, Z_BUF_ERROR, Z_DATA_ERROR, Z_NO_FLUSH, Z_OK, Z_STREAM_END};
 
 use super::cstream::CFile;
 use super::errno::ENOMEM;
+use super::tags::EFAULT;
 use crate::maths::matrix::{MATRIX_COMPLEX, MATRIX_REAL, Matrix};
 use crate::maths::{Output, Returned};
 use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
@@ -376,6 +377,21 @@ impl Process {
             let m = format!("matReadHeader: couldn't allocate {count} bytes for name");
             self.errno = ENOMEM;
             self.error_exit(codes::NO_MEMORY, m.as_bytes())?;
+            return Ok(false);
+        }
+        if h.namlen == -1 {
+            // no byte is allocated, and the system refuses a read of -1 bytes: only what the stream's buffer held
+            // of the file is read (into no memory at all in FreeSurfer)
+            let (_, got) = self.mat_name(src, 4096 - 20);
+            if got > 24 {
+                self.note(
+                    &FS_1720,
+                    "a variable's name of -1 bytes refused, nothing written past its memory",
+                );
+            }
+            self.errno = EFAULT;
+            let m = format!("matfile: only read {got} bytes of name (4294967295 specified)\n");
+            self.error_printf(codes::BAD_FILE, m.as_bytes());
             return Ok(false);
         }
         let want = h.namlen.max(0) as usize;

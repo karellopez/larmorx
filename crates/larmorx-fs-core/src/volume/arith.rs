@@ -3,11 +3,11 @@
 //! ranges, scaling, thresholds, binarising and signs, and the functions of two volumes; FS-289
 //! to FS-292 and FS-296.
 
-use larmorx_core::defects::{FS_265, FS_291, FS_292, FS_296, FS_332};
+use larmorx_core::defects::{FS_265, FS_289, FS_291, FS_292, FS_296, FS_332};
 
 use super::{Dst, VolOut, Vols};
 use crate::mri::voxels::Place;
-use crate::mri::{Mri, Region, types};
+use crate::mri::{Mri, Region, VolGeom, types};
 use crate::process::{Process, Stop, codes};
 use crate::sse;
 
@@ -809,7 +809,8 @@ impl Process {
                 for x in 0..g.width {
                     let va = self.mri_get_vox_val(v.a(), x, y, z, 0, 0)?;
                     let vb = self.mri_get_vox_val(v.b(), x, y, z, 0, 0)?;
-                    self.mri_set_vox_val(v.d_mut(), x, y, z, 0, sse::mul32(va, vb), 0)?;
+                    // of two NaNs the second volume's (observed)
+                    self.mri_set_vox_val(v.d_mut(), x, y, z, 0, sse::mul32(vb, va), 0)?;
                 }
             }
         }
@@ -883,7 +884,8 @@ impl Process {
                     for x in 0..i64::from(g.width) {
                         if direct_src {
                             let ea = self.direct_get(v.a(), ka, x, y, z, f, what)?;
-                            let eb = self.direct_get(v.b(), kb, x, y, z, f, what)?;
+                            let (zb, fb) = self.frame_place(v.b(), &g, z, f, what);
+                            let eb = self.direct_get(v.b(), kb, x, y, zb, fb, what)?;
                             if !add {
                                 last_f = sse::sub32(ea.to_f32(), eb.to_f32());
                                 last_is_float = true;
@@ -918,12 +920,30 @@ impl Process {
                             };
                             int_bytes(kd, i)
                         };
-                        self.direct_put(v.d_mut(), x, y, z, f, &bytes, what)?;
+                        let (zd, fd) = self.frame_place(v.d(), &g, z, f, what);
+                        self.direct_put(v.d_mut(), x, y, zd, fd, &bytes, what)?;
                     }
                 }
             }
         }
         Ok(v.out())
+    }
+
+    /// Where the frames of a volume walked with another's extent lie: FreeSurfer's sum and difference count
+    /// every volume's slices over the first one's depth (observed); by default a frame is where the volume has it
+    /// (FS-289).
+    fn frame_place(&mut self, m: &Mri, first: &VolGeom, z: i64, f: i64, what: &str) -> (i64, i64) {
+        if f == 0 || m.geom.depth == first.depth {
+            return (z, f);
+        }
+        if self.mode().reproduce() {
+            return (z + f * i64::from(first.depth), 0);
+        }
+        self.note(
+            &FS_289,
+            format!("{what}(): a volume of another depth: its own frames' slices (FreeSurfer: counted over the first volume's depth)"),
+        );
+        (z, f)
     }
 
     /// `MRIdivide(a, b, dst)` (§10; FS-292 for three byte volumes).
@@ -1027,7 +1047,8 @@ impl Process {
                     let ea = self.direct_get(v.a(), types::UCHAR, x, y, z, 0, name)?;
                     let eb = self.direct_get(v.b(), types::UCHAR, x, y, z, 0, name)?;
                     let p = sse::mul32(ea.to_f32(), sse::div32(eb.to_f32(), s));
-                    let i = self.nint(sse::widen(p)).clamp(0, 255);
+                    // clipped, then rounded (observed)
+                    let i = self.nint(sse::widen(clip(p, 0.0, 255.0))).clamp(0, 255);
                     self.direct_put(v.d_mut(), x, y, z, 0, &[i as u8], name)?;
                 }
             }

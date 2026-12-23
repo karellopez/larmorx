@@ -220,7 +220,9 @@ fn fs249_a_long_pattern_is_used_whole() {
         let mut m = floats(&mut p, [2, 2, 2], 1, &[]);
         assert_eq!(p.mri_write(&mut m, &d.name("a.mgh"), -1), Ok(0));
         let long = d.name(&format!("{}a*.mgh", "./".repeat(600)));
-        assert!(p.mri_read_whole(&long).expect("no end").is_some());
+        let found = p.mri_read_whole(&long).expect("no end").is_some();
+        // macOS refuses a path of more than 1,024 bytes (its PATH_MAX): nothing is found there
+        assert_eq!(found, !cfg!(target_os = "macos"));
         assert!(noted(&p, "FS-249"));
     }
 }

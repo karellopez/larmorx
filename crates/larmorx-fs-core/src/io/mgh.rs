@@ -36,6 +36,8 @@ pub struct MorphParts {
     /// The source (image) and target (atlas) geometries.
     pub image: StoredGeom,
     pub atlas: StoredGeom,
+    /// Whether the file gave the geometries (tag 10 or 15).
+    pub geometries: bool,
     pub affine: Option<Matrix>,
     /// A label for each voxel, x slowest.
     pub labels: Option<Vec<i32>>,
@@ -867,6 +869,7 @@ impl Process {
                     let shearless = t == tag::GCAMORPH_GEOM;
                     let mut p = std::mem::take(m.morph_mut());
                     self.fst_read_gcamorph_geom(&mut io, &mut p.image, &mut p.atlas, shearless);
+                    p.geometries = true;
                     if info {
                         self.put_out(if shearless {
                             b"[DEBUG] MRITAGread() TAG_GCAMORPH_GEOM\n".as_slice()

@@ -2,11 +2,12 @@
 //! The C library's `glob(pattern, 0, NULL, &g)` in the C locale (POSIX.1-2017's `glob` and
 //! `fnmatch`; spec §10's file name from a wildcard): `*`, `?`, bracket expressions (`[...]`,
 //! `[!...]`, ranges, classes), `\` escapes; a leading `.` of a name matched only by a literal
-//! `.`; the matches sorted in byte order; `.` and `..` among a directory's names.
+//! `.`; the matches sorted in byte order; `.` and `..` among a directory's names. On Windows, where a name can
+//! hold neither `*` nor `?`, `\` parts folders and escapes nothing.
 
 use std::path::Path;
 
-use crate::files::path_of;
+use crate::files::{is_separator, last_separator, path_of};
 use crate::io::errno::ENOTDIR;
 use crate::io::errno_of;
 
@@ -17,11 +18,16 @@ fn is_magic(c: u8) -> bool {
     matches!(c, b'*' | b'?' | b'[')
 }
 
+/// Whether a byte takes the wildcard after it as it is.
+fn escapes(c: u8) -> bool {
+    c == b'\\' && !is_separator(c)
+}
+
 /// Whether a pattern holds an unescaped wildcard.
 fn has_magic(p: &[u8]) -> bool {
     let mut i = 0;
     while i < p.len() {
-        if p[i] == b'\\' {
+        if escapes(p[i]) {
             i += 2;
             continue;
         }
@@ -38,7 +44,7 @@ fn unescape(p: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(p.len());
     let mut i = 0;
     while i < p.len() {
-        if p[i] == b'\\' && i + 1 < p.len() {
+        if escapes(p[i]) && i + 1 < p.len() {
             i += 1;
         }
         out.push(p[i]);
@@ -204,9 +210,16 @@ fn names(dir: &Path, errno: &mut i32) -> Vec<Vec<u8>> {
 }
 
 fn exists(p: &[u8], errno: &mut i32) -> bool {
-    std::fs::symlink_metadata(path_of(p))
-        .map_err(|e| keep(errno, &e))
-        .is_ok()
+    let path = path_of(p);
+    let Err(e) = std::fs::symlink_metadata(&path) else {
+        return true;
+    };
+    // a name below a file: Windows says it is not found, where Linux says the file is no folder
+    let below = cfg!(windows) && path.parent().is_some_and(Path::is_file);
+    if !below {
+        keep(errno, &e);
+    }
+    false
 }
 
 fn expand(pattern: &[u8], errno: &mut i32) -> Vec<Vec<u8>> {
@@ -218,8 +231,7 @@ fn expand(pattern: &[u8], errno: &mut i32) -> Vec<Vec<u8>> {
             Vec::new()
         };
     }
-    let (dirs, base): (Vec<Option<Vec<u8>>>, &[u8]) = match pattern.iter().rposition(|&c| c == b'/')
-    {
+    let (dirs, base): (Vec<Option<Vec<u8>>>, &[u8]) = match last_separator(pattern) {
         None => (vec![None], pattern),
         Some(i) => {
             let d = &pattern[..i];
@@ -233,13 +245,15 @@ fn expand(pattern: &[u8], errno: &mut i32) -> Vec<Vec<u8>> {
             (dirs, &pattern[i + 1..])
         }
     };
+    // the folder's own separator (`/` for the root)
+    let between = last_separator(pattern).map_or(b'/', |i| pattern[i]);
     let mut out = Vec::new();
     for d in dirs {
         let join = |name: &[u8]| -> Vec<u8> {
             match &d {
                 None => name.to_vec(),
                 Some(d) if d == b"/" => [b"/", name].concat(),
-                Some(d) => [d.as_slice(), b"/", name].concat(),
+                Some(d) => [d.as_slice(), &[between], name].concat(),
             }
         };
         if !has_magic(base) {

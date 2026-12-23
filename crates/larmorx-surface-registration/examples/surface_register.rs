@@ -7,6 +7,7 @@ use std::path::Path;
 
 use larmorx_surface_registration::energy::Price;
 use larmorx_surface_registration::register::{Input, Options, Stage, register};
+use larmorx_surface_registration::rotation::Search;
 use larmorx_surface_registration::surface::{Surface, read_map};
 
 fn numbers(text: &str) -> Vec<f64> {
@@ -40,10 +41,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--enough" => o.enough = value.parse()?,
             "--tolerance" => o.tolerance = value.parse()?,
             "--iterations" => o.iterations = value.parse()?,
+            "--together" => o.together = value.parse()?,
+            "--flatten" => o.flatten = Some(value.parse()?),
             "--weight" => weight = Some(read_map(Path::new(value))?),
             "--rotation" => {
                 o.rotation = match numbers(value)[..] {
-                    [reach, apart] => Some((reach, apart)),
+                    [reach, apart, starts] => Some(Search {
+                        reach,
+                        apart,
+                        starts: starts as usize,
+                    }),
                     _ => None,
                 }
             }
@@ -81,6 +88,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let seconds = clock.elapsed().as_secs_f64();
     println!("rotation correlation {:.4}", done.rotated);
+    let starts = done.starts.iter().map(|s| format!("{:.4} {:.5}", s.0, s.1));
+    println!("starts {}", starts.collect::<Vec<_>>().join(", "));
     for r in &done.reports {
         println!(
             "level {} correlation {:.4} -> {:.4} maps {:.5} -> {:.5} price {:.5} -> {:.5} steps {} iterations {} seconds {:.3}",

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The registration: the best rotation, then the movement from coarse meshes to fine ones.
 
+use rayon::prelude::*;
+
 use crate::energy::{Energy, Parts, Price, System};
 use crate::icosphere::Icosphere;
 use crate::locate::Mesh;
 use crate::maps::{Field, LevelMap, moments, pyramid};
-use crate::rotation::{Matrix, search, turn};
+use crate::rotation::{Matrix, Search, search, turn};
 use crate::solve::Solver;
 use crate::surface::Surface;
 use crate::vec3::{V3, add, cross, dot, scale, unit};
@@ -31,9 +33,14 @@ pub struct Options {
     /// The linear systems: the residual asked for, the most iterations.
     pub tolerance: f64,
     pub iterations: usize,
-    /// The search for the rotation: angles up to the first, the second between them (degrees);
-    /// none when the spheres already lie on each other.
-    pub rotation: Option<(f64, f64)>,
+    /// The search for the rotation; none when the spheres already lie on each other.
+    pub rotation: Option<Search>,
+    /// Up to this level the movement is found from each of the search's rotations, and the one
+    /// with the lowest energy goes on.
+    pub together: usize,
+    /// Takes away from both maps what changes slowly over the sphere: their averages at this level
+    /// (2: over about 30 mm), read between its vertices. None: the maps as they are.
+    pub flatten: Option<usize>,
     /// The threads (0: every logical CPU). The result does not depend on it.
     pub n_threads: usize,
 }
@@ -54,7 +61,13 @@ impl Default for Options {
             enough: 1e-4,
             tolerance: 1e-2,
             iterations: 100,
-            rotation: Some((48.0, 12.0)),
+            rotation: Some(Search {
+                reach: 72.0,
+                apart: 12.0,
+                starts: 6,
+            }),
+            together: 4,
+            flatten: None,
             n_threads: 0,
         }
     }
@@ -86,6 +99,9 @@ pub struct Registration {
     pub rotation: Matrix,
     /// The maps' correlation after the rotation alone.
     pub rotated: f64,
+    /// Of each rotation started from: the maps' correlation with it, and the energy after the
+    /// coarse stages.
+    pub starts: Vec<(f64, f64)>,
     pub reports: Vec<Report>,
     /// How many of the person's vertices were moved afterwards to turn triangles back.
     pub unfolded: usize,
@@ -138,46 +154,100 @@ fn standard(m: &LevelMap) -> LevelMap {
     }
 }
 
+/// `maps` less their averages at `level`.
+fn flatten(ico: &Icosphere, maps: Vec<LevelMap>, level: usize) -> Vec<LevelMap> {
+    let slow = Field::new(ico, level, &maps[level].value);
+    maps.into_iter()
+        .map(|m| {
+            let mut value = vec![0.0; m.value.len()];
+            fill(&mut value, |i| m.value[i] - slow.at(ico, ico.points[i]).0);
+            LevelMap { value, ..m }
+        })
+        .collect()
+}
+
 fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registration, Error> {
     let last = options.stages[options.stages.len() - 1].level;
     // the maps are taken over one level finer than the last mesh, and averaged down from there
     let ico = Icosphere::new((last + 1).max(5));
     let mesh = Mesh::new(person.sphere, "the person's sphere")?;
-    let maps = pyramid(&mesh, person.map, person.weight, &ico);
+    let flat = |maps: Vec<LevelMap>| match options.flatten {
+        Some(level) => flatten(&ico, maps, level),
+        None => maps,
+    };
+    let maps = flat(pyramid(&mesh, person.map, person.weight, &ico));
     let target = Mesh::new(reference.sphere, "the reference's sphere")?;
-    let targets = pyramid(&target, reference.map, reference.weight, &ico);
+    let targets = flat(pyramid(&target, reference.map, reference.weight, &ico));
     let field = |level: usize| Field::new(&ico, level, &standard(&targets[level]).value);
 
     let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let (rotation, rotated) = match options.rotation {
-        Some((reach, apart)) => search(&ico, &standard(&maps[4]), &field(4), reach, apart),
-        None => (identity, f64::NAN),
+    let starts = match options.rotation {
+        Some(how) => {
+            let level = |l: usize| (standard(&maps[l]), field(l));
+            let ((a, b), (c, d)) = (level(3), level(4));
+            search(&ico, (&a, &b), (&c, &d), how)
+        }
+        None => vec![(identity, f64::NAN)],
     };
 
+    // the coarse stages from every start, the rest from the best
+    let split = options
+        .stages
+        .iter()
+        .take_while(|s| s.level <= options.together)
+        .count();
+    let split = if starts.len() > 1 {
+        split.max(1)
+    } else {
+        split
+    };
+    let (coarse, fine) = options.stages.split_at(split);
     let first = options.stages[0].level;
-    let mut y: Vec<V3> = vec![[0.0; 3]; ico.levels[first].vertices];
-    fill(&mut y, |i| unit(turn(&rotation, ico.points[i])));
-    let mut reports = Vec::new();
-    let mut system = System::default();
-    let mut solver = Solver::default();
-    for stage in &options.stages {
-        for l in &ico.levels[first..=stage.level] {
-            if l.vertices > y.len() {
-                refine(&mut y, &l.parents);
+    let walk = |stages: &[Stage], y: &mut Vec<V3>, reports: &mut Vec<Report>| {
+        let mut system = System::default();
+        let mut solver = Solver::default();
+        for stage in stages {
+            for l in &ico.levels[first..=stage.level] {
+                if l.vertices > y.len() {
+                    refine(y, &l.parents);
+                }
             }
+            let field = field(stage.level);
+            let energy = Energy::new(&ico, stage.level, &maps[stage.level], &field, stage.price);
+            reports.push(descend(
+                &energy,
+                stage,
+                options,
+                &ico,
+                y,
+                &mut system,
+                &mut solver,
+            ));
         }
-        let field = field(stage.level);
-        let energy = Energy::new(&ico, stage.level, &maps[stage.level], &field, stage.price);
-        reports.push(descend(
-            &energy,
-            stage,
-            options,
-            &ico,
-            &mut y,
-            &mut system,
-            &mut solver,
-        ));
+    };
+    let mut ways: Vec<(Vec<V3>, Vec<Report>)> = starts
+        .par_iter()
+        .map(|(rotation, _)| {
+            let mut y: Vec<V3> = vec![[0.0; 3]; ico.levels[first].vertices];
+            fill(&mut y, |i| unit(turn(rotation, ico.points[i])));
+            let mut reports = Vec::new();
+            walk(coarse, &mut y, &mut reports);
+            (y, reports)
+        })
+        .collect();
+    let energies: Vec<f64> = ways
+        .iter()
+        .map(|w| w.1.last().map_or(0.0, |r| r.after.maps + r.after.price))
+        .collect();
+    let mut best = 0;
+    for (i, e) in energies.iter().enumerate() {
+        if *e < energies[best] {
+            best = i;
+        }
     }
+    let (rotation, rotated) = starts[best];
+    let (mut y, mut reports) = ways.swap_remove(best);
+    walk(fine, &mut y, &mut reports);
 
     // the person's own vertices move with the triangles of the last mesh
     let faces = &ico.levels[last].faces;
@@ -199,6 +269,7 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         },
         rotation,
         rotated,
+        starts: starts.iter().map(|s| s.1).zip(energies).collect(),
         reports,
         unfolded,
     })
@@ -211,7 +282,6 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
 /// sphere already (a surface may arrive with some, in places squeezed to a point) are carried along
 /// as they are. How many vertices moved.
 fn unfold(points: &mut [V3], before: &[V3], faces: &[[u32; 3]]) -> usize {
-    use rayon::prelude::*;
     // as a file of single-precision numbers will hold them
     let held = |p: V3| p.map(|v| f64::from(v as f32));
     let over = |points: &[V3], f: usize| {

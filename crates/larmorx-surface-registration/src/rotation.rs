@@ -105,24 +105,41 @@ fn score(ico: &Icosphere, person: &LevelMap, reference: &Field, m: &Matrix, step
     Sums { correlation, step }
 }
 
-/// The best rotation and the maps' correlation with it. The grid covers every axis with angles up
-/// to `reach` degrees, `apart` degrees between neighbours.
+/// How to search.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Search {
+    /// Rotations of every axis up to this angle (degrees).
+    pub reach: f64,
+    /// The angle between neighbours of the grid (degrees).
+    pub apart: f64,
+    /// How many different rotations to give back at most.
+    pub starts: usize,
+}
+
+/// The rotations that lay the maps on each other best, the best first, and the maps' correlation
+/// with each: every rotation of the grid tried on the coarse maps, the best ones improved on the
+/// fine ones, those that end within a third of the grid's step of a better one left out.
 pub fn search(
     ico: &Icosphere,
-    person: &LevelMap,
-    reference: &Field,
-    reach: f64,
-    apart: f64,
-) -> (Matrix, f64) {
-    // tan(angle / 4) is a quarter of the angle within 1 % up to 40 degrees
-    let unit = apart.to_radians() / 4.0;
-    let steps = (reach / apart).round() as i32;
+    coarse: (&LevelMap, &Field),
+    fine: (&LevelMap, &Field),
+    how: Search,
+) -> Vec<(Matrix, f64)> {
+    let tangent = |degrees: f64| larmorx_core::math::tan(degrees.to_radians() / 4.0);
+    let steps = (how.reach / how.apart).ceil() as i32;
     let mut grid = Vec::new();
     for x in -steps..=steps {
         for y in -steps..=steps {
             for z in -steps..=steps {
-                if x * x + y * y + z * z <= steps * steps {
-                    grid.push(matrix([x, y, z].map(|v| f64::from(v) * unit)));
+                let v = [x, y, z].map(f64::from);
+                let n = dot(v, v).sqrt();
+                if n * how.apart <= how.reach {
+                    let size = if n > 0.0 {
+                        tangent(n * how.apart) / n
+                    } else {
+                        0.0
+                    };
+                    grid.push(matrix(v.map(|v| v * size)));
                 }
             }
         }
@@ -130,21 +147,25 @@ pub fn search(
     let mut tried: Vec<(f64, usize)> = grid
         .par_iter()
         .enumerate()
-        .map(|(i, m)| (score(ico, person, reference, m, false).correlation, i))
+        .map(|(i, m)| (score(ico, coarse.0, coarse.1, m, false).correlation, i))
         .collect();
     tried.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    let refined: Vec<(Matrix, f64)> = tried
+    let mut refined: Vec<(Matrix, f64)> = tried
         .par_iter()
-        .take(8)
-        .map(|&(_, i)| refine(ico, person, reference, grid[i], 12))
+        .take(4 * how.starts.max(1) + 4)
+        .map(|&(_, i)| refine(ico, fine.0, fine.1, grid[i], 12))
         .collect();
-    let mut best = refined[0];
-    for r in &refined[1..] {
-        if r.1 > best.1 {
-            best = *r;
+    refined.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // 1 + 2 cos(angle) is the trace of the one rotation times the other's reverse
+    let near = 1.0 + 2.0 * larmorx_core::math::cos((how.apart / 3.0).to_radians());
+    let mut kept: Vec<(Matrix, f64)> = Vec::new();
+    for r in refined {
+        let same = |k: &(Matrix, f64)| (0..3).map(|i| dot(k.0[i], r.0[i])).sum::<f64>() > near;
+        if kept.len() < how.starts.max(1) && !kept.iter().any(same) {
+            kept.push(r);
         }
     }
-    best
+    kept
 }
 
 /// `m` improved by at most `most` Gauss-Newton steps, each halved until it helps.
@@ -204,7 +225,13 @@ mod tests {
             value: ico.points.iter().map(|&p| map(turn(&truth, p))).collect(),
             weight: vec![1.0; ico.points.len()],
         };
-        let (found, correlation) = search(&ico, &person, &field, 48.0, 12.0);
+        let how = Search {
+            reach: 48.0,
+            apart: 12.0,
+            starts: 3,
+        };
+        let found = search(&ico, (&person, &field), (&person, &field), how);
+        let (found, correlation) = found[0];
         assert!(correlation > 0.99999);
         for i in 0..3 {
             for j in 0..3 {

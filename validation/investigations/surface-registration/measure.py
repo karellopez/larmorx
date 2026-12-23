@@ -6,16 +6,24 @@ CIFTI files use, inside its cortex mask.
 Of each hemisphere:
 
 - ``fit``: the correlation of the sulcal depth with fsLR's reference map (what every method raises);
+- ``place``: where in the head the points of the standard come to lie: the head's middle surface at
+  fsLR's vertices, laid on fsLR's own average middle surface by the best affine transform; the mean
+  distance left (mm). No method saw a position in the head: a registration that lays the wrong folds
+  on each other shows here;
 - ``folded``: triangles turned over that the sphere did not have turned over before; ``folded_all``;
 - ``area_*``, ``shape_*``: how far each triangle's area and shape changed from the sphere before the
   registration: the absolute logarithm to base 2 of the area ratio, and of the larger over the
   smaller stretch (1: doubled or halved), each triangle counted by its area: mean, 95 % and 99 %
-  below, the largest.
+  below, the largest (of the triangles above a hundredth of the middle size: in smaller ones the
+  file's single precision decides).
 
 Of each pair of heads (15 a hemisphere), where both have cortex:
 
 - ``sulc``, ``curv``: the correlation of the two heads' folds;
-- ``thickness``, ``contrast`` (the grey-white contrast): the same for maps no method saw;
+- ``thickness``, ``contrast`` (the grey-white contrast): the same for maps no method saw, after
+  what each head's own folding explains of them is taken away (a second-degree fit on its sulcal
+  depth and curvature). Without that they rise with any better match of folds, the wrong ones
+  included: the cortex is thicker on every gyrus. ``thickness_raw``, ``contrast_raw``: before;
 - ``aparc``, ``a2009s``: the share of the cortex where both heads have the same parcel. FreeSurfer drew
   these parcels with its own registration, so they favour it.
 
@@ -37,6 +45,7 @@ from common import (
     WORK,
     Locator,
     distortion,
+    face_volumes,
     folder,
     fslr,
     load_head,
@@ -65,9 +74,30 @@ def target(hemi: str):
     return xyz, mask, sample(read_map(ref_sulc(hemi)), faces, face, weight)
 
 
+def unfolded(values: np.ndarray, sulc: np.ndarray, curv: np.ndarray, known: np.ndarray):
+    """``values`` less their second-degree fit on the head's own sulcal depth and curvature."""
+    s = (sulc - sulc[known].mean()) / sulc[known].std()
+    # the curvature's few extreme values (thin triangles) are cut
+    c = np.clip((curv - curv[known].mean()) / curv[known].std(), -3, 3)
+    fit = np.stack([np.ones_like(s), s, c, s * s, s * c, c * c], axis=1)
+    return values - fit @ np.linalg.lstsq(fit[known], values[known], rcond=None)[0]
+
+
 @lru_cache
 def head_of(head: str, hemi: str):
     return load_head(head, hemi)
+
+
+@lru_cache
+def middle_of(hemi: str) -> np.ndarray:
+    return read_surface(fslr(hemi, "middle"))[0]
+
+
+def place(points: np.ndarray, hemi: str, known: np.ndarray) -> float:
+    to = middle_of(hemi)[known]
+    base = np.c_[points[known], np.ones(known.sum())]
+    left = base @ np.linalg.lstsq(base, to, rcond=None)[0] - to
+    return float(np.linalg.norm(left, axis=1).mean())
 
 
 def correlation(a: np.ndarray, b: np.ndarray) -> float:
@@ -90,9 +120,12 @@ def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
     maps = {k: sample(h.maps[k], faces, face, weight) for k in (*SEEN, *UNSEEN)}
     maps |= {k: sample_label(h.maps[k], faces, face, weight) for k in PARCELS}
     maps["cortex"] = sample(h.maps["cortex"].astype(float), faces, face, weight) > 0.999
+    known = mask & maps["cortex"]
+    for k in UNSEEN:
+        maps[f"{k}_raw"] = maps[k]
+        maps[k] = unfolded(maps[k], maps["sulc"], maps["curv"], known)
+    middle = np.einsum("ijk,ij->ik", h.maps["middle"][faces[face]], weight)
     j0, _, _ = distortion(h.sphere, h.sphere, faces)
-    from common import face_volumes
-
     before = face_volumes(h.sphere, faces) <= 0
     after = face_volumes(moved, faces) <= 0
     j, r, share = distortion(h.sphere, moved, faces)
@@ -101,6 +134,7 @@ def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
     share = share[good]
     out = {
         "fit": correlation(maps["sulc"][mask], reference[mask]),
+        "place": place(middle, hemi, known),
         "folded": int((after & ~before).sum()),
         "folded_all": int(after.sum()),
         "folded_before": int(before.sum()),
@@ -109,7 +143,7 @@ def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
         out[f"{name}_mean"] = float(np.average(v, weights=share))
         out[f"{name}_p95"] = quantile(v, share, 0.95)
         out[f"{name}_p99"] = quantile(v, share, 0.99)
-        out[f"{name}_max"] = float(v.max())
+        out[f"{name}_max"] = float(v[share > 0.01 * np.median(share)].max())
     return out, maps
 
 
@@ -118,7 +152,8 @@ def pairs(maps: dict[str, dict], hemi: str) -> dict[str, dict]:
     out = {}
     for a, b in itertools.combinations(maps, 2):
         both = mask & maps[a]["cortex"] & maps[b]["cortex"]
-        row = {k: correlation(maps[a][k][both], maps[b][k][both]) for k in (*SEEN, *UNSEEN)}
+        names = (*SEEN, *UNSEEN, *(f"{k}_raw" for k in UNSEEN))
+        row = {k: correlation(maps[a][k][both], maps[b][k][both]) for k in names}
         row |= {k: float((maps[a][k][both] == maps[b][k][both]).mean()) for k in PARCELS}
         out[f"{a} {b} {hemi}"] = row
     return out
@@ -165,6 +200,9 @@ COLUMNS = {
     "curv": "{:.4f}",
     "thickness": "{:.4f}",
     "contrast": "{:.4f}",
+    "thickness_raw": "{:.4f}",
+    "contrast_raw": "{:.4f}",
+    "place": "{:.2f}",
     "aparc": "{:.4f}",
     "a2009s": "{:.4f}",
     "area_mean": "{:.3f}",

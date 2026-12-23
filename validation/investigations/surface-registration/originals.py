@@ -9,7 +9,8 @@ with, on fsLR's sphere, as sMRIPrep 0.19.2 (fMRIPrep 25.2.6) makes them.
   --conf=MSMSulcStrainFinalconf`` with the turned sulcal depth and fsLR's reference map.
 - ``spread``: MSM again on inputs that differ by nothing real: ``bit`` (every coordinate of its
   start sphere moved by one unit in its last place, up or down at random) and ``turn`` (its start
-  sphere turned by one degree about an axis): how far MSM's own answer moves.
+  sphere turned by one degree about an axis): how far MSM's own answer moves. Without names: the
+  left hemispheres of three heads (each run takes half an hour).
 
 Every program runs from fMRIPrep 25.2.6's image, as a black box, on one thread, through the
 oracle cache. The results go beside the inputs (``<method>.surf.gii``, ``<method>.json``: the
@@ -37,6 +38,8 @@ from common import (
     write_surface,
 )
 
+#: Whose left hemispheres ``spread`` runs: an adult, the child, the glioma.
+SPREAD = ("ds000005", "ds000228", "ds005003")
 CONF = WORK / "smriprep" / "msm" / "MSMSulcStrainFinalconf"
 
 
@@ -144,8 +147,11 @@ def main() -> None:
     p.add_argument("--jobs", type=int, default=3)
     a = p.parse_args()
     steps = {"fs": ["fs"], "msm": ["start", "msm"], "spread": ["msm-bit", "msm-turn"]}[a.step]
+    heads, hemis = a.heads or HEADS, HEMIS
+    if a.step == "spread" and not a.heads:
+        heads, hemis = SPREAD, ("L",)
     for step in steps:
-        jobs = [(step, h, x) for h in (a.heads or HEADS) for x in HEMIS]
+        jobs = [(step, h, x) for h in heads for x in hemis]
         with ProcessPoolExecutor(a.jobs) as pool:
             for text in pool.map(one, jobs):
                 print("done", text, flush=True)

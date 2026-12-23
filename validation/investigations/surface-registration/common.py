@@ -68,6 +68,7 @@ def fslr(hemi: str, what: str) -> Path:
     return base / {
         "sphere": f"tpl-fsLR_hemi-{hemi}_den-32k_sphere.surf.gii",
         "roi": f"tpl-fsLR_hemi-{hemi}_den-32k_desc-nomedialwall_dparc.label.gii",
+        "middle": f"tpl-fsLR_den-32k_hemi-{hemi}_midthickness.surf.gii",
         "area": f"tpl-fsLR_hemi-{hemi}_den-32k_desc-vaavg_midthickness.shape.gii",
         "inflated": f"tpl-fsLR_den-32k_hemi-{hemi}_inflated.surf.gii",
         "very_inflated": f"tpl-fsLR_den-32k_hemi-{hemi}_veryinflated.surf.gii",

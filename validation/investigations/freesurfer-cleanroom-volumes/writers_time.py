@@ -39,6 +39,15 @@ CALLS = {
         "--i {mri}/orig.mgz --min -1 --o {o}.{x}",
         "--i {mri}/aseg.mgz --match 3 42 --inv --o {o}.{x}",
     ],
+    "mri_edit_wm_with_aseg": [
+        "-keep-in {mri}/wm.seg.mgz {mri}/brain.mgz {mri}/aseg.presurf.mgz {o}.{x}",
+        "-sa-fix-acj {mri}/aseg.presurf.mgz 255 255 {mri}/brain.finalsurfs.mgz {o}.{x}",
+    ],
+    "mris_calc": [
+        "-o {o}.{x} {mri}/orig.mgz mul 1.09",
+        "-o {o}.{x} {mri}/nu.mgz sub {mri}/orig.mgz",
+        "{mri}/norm.mgz stats",
+    ],
     "mri_pretess": [
         "{mri}/wm.asegedit.mgz wm {mri}/norm.mgz {o}.{x}",
         "{mri}/filled.mgz 255 {mri}/norm.mgz {o}.{x}",
@@ -59,6 +68,13 @@ def one(command: list[str], env: dict[str, str]) -> tuple[float, float]:
     clock, after = time.perf_counter() - start, resource.getrusage(resource.RUSAGE_CHILDREN)
     used = after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime
     return 1e3 * clock, 1e3 * used
+
+
+def outputs(folder: Path) -> list[bytes]:
+    """The programs' outputs, a command line kept in them, which names them, apart."""
+    line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
+    files = sorted(folder.glob("[fl][ra]*.*"))
+    return [re.sub(line, b"", content(p.read_bytes()), flags=re.DOTALL) for p in files]
 
 
 def main() -> int:
@@ -88,13 +104,16 @@ def main() -> int:
                         ):
                             words = call.format(mri=mri, tmp=tmp, o=tmp / who, x=x).split()
                             times[who].append(one([*first, *words], env))
-                    # (a command line kept in the output, which names it, apart)
-                    line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
-                    written = [
-                        re.sub(line, b"", content(p.read_bytes()), flags=re.DOTALL)
-                        for p in sorted(tmp.glob("[fl][ra]*.*"))
-                    ]
-                    assert len(written) == 2 and written[0] == written[1], call
+                    written = outputs(tmp)
+                    if len(set(written)) > 1:
+                        # (a defect corrected changes the default's output: the other mode's is the same)
+                        words = call.format(mri=mri, tmp=tmp, o=tmp / "larmorx", x=x).split()
+                        again = {**env, "LARMORX_UPSTREAM_DEFECTS": "reproduce"}
+                        one([larmorx, "freesurfer", program, *words], again)
+                        written = outputs(tmp)
+                    # (a program that only prints writes none)
+                    assert "{o}" not in call or len(written) == 2, call
+                    assert len(set(written)) <= 1, call
                     for p in tmp.glob("[fl][ra]*.*"):
                         p.unlink()
                     name = call.replace("{mri}/", "").replace("{tmp}/", "").replace("{o}.{x}", f"out.{x}").replace("{o}", "out")  # fmt: skip

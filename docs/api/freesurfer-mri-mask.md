@@ -17,7 +17,8 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-mask.md)). By default it differs only where a defect below is corrected.
 
-**Formats.** `.mgz`, `.mgh` and NIfTI files are read and written; a name of another format ends with a line that says so.
+**Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders and bshort or bfloat slices are read and written
+([the comparison](../validation/freesurfer-formats.md)); a name of another format ends with a line that says so.
 A mask can be moved by any linear transform; by a morph (`.m3z`) not yet.
 
 ## Python

@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mri_add_xform_to_header (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_add_xform_to_header, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-add-xform --tier standard`
+- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-add-xform --tier standard`
 - **Original programs:** 1505 runs: 0 from the oracle cache, 1505 run (1505 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 209 chosen lines (every option, kind of input, transform and output, and the failures), seeded lines on seeded volumes, and recon-all's two calls on the recorded heads: exit status, both streams and every file written.
@@ -36,7 +36,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (39923dcc7636) |
+| larmorx | 0.1.0rc1 (5c316f9a42e9) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -45,7 +45,7 @@
 
 ## Notes
 
-The clean room was written from `specs/mri_add_xform_to_header.md` and runs of FreeSurfer's program. COR folders are not read yet (the library's reader comes later); a folder as the output gets its `COR-.info`.
+The clean room was written from `specs/mri_add_xform_to_header.md` and runs of FreeSurfer's program. A COR folder as the input, and the other formats: the record `freesurfer-formats`.
 
 ## All cases
 

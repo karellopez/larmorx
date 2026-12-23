@@ -6660,6 +6660,9 @@ FS_WRITERS_CASES = [
     ("AntsN4BiasFieldCorrectionFs", "-i float.mgh -m bytes.mgz -o out.mgh -t 1 1"),
     ("AntsDenoiseImageFs", "-i few.mgz -o out.mgz"),
     ("mri_pretess", "bytes.mgz wm bytes.mgz out.mgz"),
+    ("mri_edit_wm_with_aseg", "-keep-in bytes.mgz bytes.mgz bytes.mgz out.mgz"),
+    ("mris_calc", "-o out.mgz bytes.mgz mul float.mgh"),
+    ("mris_calc", "float.mgh stats"),
     ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
     ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
 ]

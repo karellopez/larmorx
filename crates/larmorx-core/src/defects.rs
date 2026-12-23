@@ -4605,6 +4605,8 @@ defects! {
         "label-cortex ends with 'FREESURFER: Undefined variable.' (status 1) when the environment does not set FREESURFER, which only the v8 options (FS_V8_XOPTS) need; corrected: FREESURFER_HOME taken for it";
     FS_1996 = "FS-1996", "FreeSurfer", true,
         "label-cortex --hip-amyg with the v8 options (FS_V8_XOPTS) and their file missing gives the message 'ERROR: cannot find ...' to mri_label2label as its next arguments, which then fails on a volume named ERROR:; corrected: the message, status 1";
+    FS_1740 = "FS-1740", "FreeSurfer", true,
+        "mri_edit_wm_with_aseg's search for paths from the hippocampus, amygdala and inferior lateral ventricle to cortex never ends on some segmentations of the left hemisphere that are not of bytes: its marks are written as bytes and read as values (FS-1234), so a sweep marks the same voxels again and again; larmorx ends that search without a path, in both modes";
 }
 
 /// The register entry with ID `id`.

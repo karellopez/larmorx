@@ -22,8 +22,8 @@ heads. By default the exponential is correctly rounded instead of the C library'
 volume of floats; and the defects below are corrected.
 
 **Speed.** recon-all's call takes some three times less of the processor's time than FreeSurfer's, and the filter runs on
-as many threads as it is given; [the record](../validation/freesurfer-ants-denoise.md) has the figures. **Formats.** `.mgz`,
-`.mgh` and NIfTI files.
+as many threads as it is given; [the record](../validation/freesurfer-ants-denoise.md) has the figures. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
+comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 

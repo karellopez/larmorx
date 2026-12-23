@@ -259,6 +259,22 @@ const GOLDEN: &[(&str, &str)] = &[
         "read30.reproduce",
         "bfe95a953b5c378dca9c1cfce32eb72734099c37f41249628842238b73fde45b",
     ),
+    (
+        "ana16.fix",
+        "92d79ddd8e948dfd136469a065023146d2bf0f62425ff17af0f49483b6a3b10a",
+    ),
+    (
+        "ana16.reproduce",
+        "1357da0e7a0549551ef972c42f1177a8812999312372846e56cd5af038d3beaf",
+    ),
+    (
+        "cor19.fix",
+        "e2756ee60c46c90ef8451ad075d605ec22965ead369f00e95ed2761f5daf8f4e",
+    ),
+    (
+        "cor19.reproduce",
+        "183f8647170af70e1fe477d2e4f00ef65706cdedbfdd7fe063edaa75ac18d53a",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -2868,6 +2884,248 @@ fn nii15(g: &mut G) -> Vec<String> {
     v
 }
 
+/// §101 and §102: ANALYZE pairs and SPM series of every data type in both byte orders, with orientation codes,
+/// `.mat` files, scale factors and voxel offsets, read; volumes written as pairs, series and 4D pairs.
+fn ana16(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..120 {
+        let big = g.one_in(3);
+        let (code, size) = [
+            (2, 1),
+            (4, 2),
+            (512, 2),
+            (8, 4),
+            (768, 4),
+            (16, 4),
+            (64, 8),
+            (32, 8),
+        ][g.int(0, 7) as usize];
+        let e = [g.int(1, 4), g.int(1, 3), g.int(1, 3), g.int(1, 2)];
+        let mut h = vec![0u8; 348];
+        let mut put = |at: usize, b: &[u8]| {
+            for (k, x) in b.iter().enumerate() {
+                h[at + if big { b.len() - 1 - k } else { k }] = *x;
+            }
+        };
+        put(0, &348i32.to_le_bytes());
+        for (i, n) in [4, e[0], e[1], e[2], e[3]].into_iter().enumerate() {
+            put(40 + 2 * i, &(n as i16).to_le_bytes());
+        }
+        put(70, &(code as i16).to_le_bytes());
+        let offset = [0.0f32, 0.0, 0.0, 4.0, -2.0, 1e10, f32::NAN][g.int(0, 6) as usize];
+        put(108, &offset.to_bits().to_le_bytes());
+        let scale = [1.0f32, 0.0, 0.5, -3.0][g.int(0, 3) as usize];
+        put(112, &scale.to_bits().to_le_bytes());
+        for i in 1..5 {
+            put(
+                76 + 4 * i,
+                &(g.int(-8, 24) as f32 / 8.0).to_bits().to_le_bytes(),
+            );
+        }
+        h[252] = [0, 1, 2, 3, 4, 5, 255, 6][g.int(0, 7) as usize];
+        let count = (e[0] * e[1] * e[2]) as usize;
+        let mut data: Vec<u8> = Vec::new();
+        for _ in 0..count * e[3] as usize {
+            let b: Vec<u8> = match code {
+                16 => (g.int(-300, 300) as f32 / 8.0).to_le_bytes().to_vec(),
+                64 => (g.int(-900, 900) as f64 / 7.0).to_le_bytes().to_vec(),
+                _ => (0..size).map(|_| g.int(0, 255) as u8).collect(),
+            };
+            if big {
+                data.extend(b.iter().rev());
+            } else {
+                data.extend(b);
+            }
+        }
+        if g.one_in(8) {
+            data.truncate(data.len() / 2);
+        }
+        let read = if g.one_in(5) { "mrh" } else { "mrd" };
+        let series = g.one_in(3);
+        let (stem, pre) = if series {
+            let first = g.pick(&["", "+env=SPM_START_FRAME=1 "]);
+            ("w/a001", format!("+zpi=3 {first}"))
+        } else {
+            ("w/a", g.pick(&["", "", "+gdiag=10000 "]).to_owned())
+        };
+        let mut files = vec![
+            case_file(&format!("{stem}.hdr"), &h, false, 0),
+            case_file(&format!("{stem}.img"), &data, false, 0),
+        ];
+        if series && g.one_in(2) {
+            files.push(case_file("w/a002.img", &data, false, 0));
+        }
+        if g.one_in(3) {
+            // a version 4 file of one 4 x 4 matrix
+            let mut m = Vec::new();
+            for n in [0i32, 4, 4, 0, 2] {
+                m.extend(n.to_le_bytes());
+            }
+            m.extend(b"M\0");
+            for _ in 0..16 {
+                m.extend((g.int(-16, 16) as f64 / 4.0).to_le_bytes());
+            }
+            files.push(case_file(&format!("{stem}.mat"), &m, false, 0));
+        }
+        let name = if series { "w/a" } else { "w/a.img" };
+        v.push(format!(
+            "{pre}{read} 2 1 {} {}",
+            io_cmd::hexbytes(name.as_bytes()),
+            files.join(",")
+        ));
+    }
+    let types = [0, 1, 2, 3, 3, 4, 7, 10];
+    for _ in 0..70 {
+        let vol = vol13(g, &types, &[1, 2]);
+        let name = g.pick(&["w/o.img", "w/o.img", "w/o", "w/o.dat", "w/m/o.img"]);
+        v.push(format!(
+            "+zpo={} mwx {} -1 {} - {vol}",
+            g.int(-1, 4),
+            [2, 16][g.int(0, 1) as usize],
+            io_cmd::hexbytes(name.as_bytes())
+        ));
+    }
+    v
+}
+
+/// §104 and §105: COR folders and bshort and bfloat volumes, with and without their geometry files, read and
+/// written.
+fn cor19(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let eighth = |g: &mut G| g.int(-64, 64) as f64 / 8.0;
+    for _ in 0..60 {
+        let (w, h, n, first) = (g.int(1, 4), g.int(1, 3), g.int(1, 3), g.int(-1, 2));
+        let mut lines = vec![
+            format!("imnr0 {first}"),
+            format!("imnr1 {}", first + n - 1),
+            "ptype 2".to_owned(),
+            format!("x {w}"),
+            format!("y {h}"),
+            format!("fov {}", eighth(g)),
+            "thick 0.001".to_owned(),
+            format!("psiz {}", g.pick(&["0.001", "0.002"])),
+            "locatn 0".to_owned(),
+        ];
+        for k in [
+            "strtx", "endx", "strty", "endy", "strtz", "endz", "tr", "te", "ti",
+        ] {
+            lines.push(format!("{k} {}", eighth(g)));
+        }
+        lines.push(
+            g.pick(&["flip angle 30", "flip 7", "flip_angle 90.5"])
+                .to_owned(),
+        );
+        if !g.one_in(4) {
+            lines.push(format!("ras_good_flag {}", g.int(0, 1)));
+            for k in ["x_ras", "y_ras", "z_ras", "c_ras"] {
+                lines.push(format!("{k} {} {} {}", eighth(g), eighth(g), eighth(g)));
+            }
+        }
+        if g.one_in(5) {
+            let k = g.int(0, lines.len() as i64 - 1) as usize;
+            lines.remove(k);
+        }
+        let mut files = vec![dent("w/c")];
+        let info = lines.join("\n") + "\n";
+        files.push(case_file("w/c/COR-.info", info.as_bytes(), false, 0));
+        for k in 0..n {
+            let len = if g.one_in(12) { 0 } else { w * h };
+            let b: Vec<u8> = (0..len).map(|_| g.int(0, 255) as u8).collect();
+            files.push(case_file(
+                &format!("w/c/COR-{:03}", first + k),
+                &b,
+                false,
+                0,
+            ));
+        }
+        let name = g.pick(&["w/c", "w/c/", "w/c/COR-001"]);
+        let read = if g.one_in(4) { "mrh" } else { "mrd" };
+        let pre = g.pick(&["", "", "+gdiag=10000040 "]);
+        v.push(format!(
+            "{pre}{read} -1 1 {} {}",
+            io_cmd::hexbytes(name.as_bytes()),
+            files.join(",")
+        ));
+    }
+    for _ in 0..60 {
+        let float = g.one_in(2);
+        let ext = if float { "bfloat" } else { "bshort" };
+        let (w, h, n, nf) = (g.int(1, 3), g.int(1, 3), g.int(1, 3), g.int(1, 2));
+        let little = g.int(0, 1);
+        let mut files = Vec::new();
+        for k in 0..n {
+            let head = format!("{h} {w} {nf} {little}\n");
+            files.push(case_file(
+                &format!("w/b_{k:03}.hdr"),
+                head.as_bytes(),
+                false,
+                0,
+            ));
+            let mut b = Vec::new();
+            for _ in 0..w * h * nf {
+                let x = if float {
+                    (g.int(-900, 900) as f32 / 16.0).to_le_bytes().to_vec()
+                } else {
+                    (g.int(-9000, 9000) as i16).to_le_bytes().to_vec()
+                };
+                if little == 1 {
+                    b.extend(x);
+                } else {
+                    b.extend(x.iter().rev());
+                }
+            }
+            if g.one_in(15) {
+                b.pop();
+            }
+            files.push(case_file(&format!("w/b_{k:03}.{ext}"), &b, false, 0));
+        }
+        if g.one_in(2) {
+            let mut t = format!(
+                "  cols: {w}\nrows: {h}\n nslices: {n}\nslice_thick: 2.5\nimage_tr: 1.5\nflip_angle: 9\n"
+            );
+            for c in ["top_left", "top_right", "bottom_right", "normal"] {
+                for k in ["r", "a", "s"] {
+                    t += &format!("{c}_{k}: {}\n", eighth(g));
+                }
+            }
+            t += g.pick(&["", "image_te: 0.5", "other: 1\n"]);
+            files.push(case_file("w/b.bhdr", t.as_bytes(), false, 0));
+        }
+        let name = g
+            .pick(&["w/b_000.EXT", "w/b.EXT", "w/b.bhdr", "w/b_001.EXT"])
+            .replace("EXT", ext);
+        let read = if g.one_in(4) { "mrh" } else { "mrd" };
+        v.push(format!(
+            "{read} -1 1 {} {}",
+            io_cmd::hexbytes(name.as_bytes()),
+            files.join(",")
+        ));
+    }
+    for _ in 0..60 {
+        let (kind, name) = [
+            (0, "w/c"),
+            (0, "w/m/c"),
+            (8, "w/o_000.bshort"),
+            (8, "w/o.bshort"),
+            (9, "w/o_000.bfloat"),
+            (9, "w/o_001"),
+            (23, "w/o.bhdr"),
+        ][g.int(0, 6) as usize];
+        let types: &[i64] = if kind == 0 {
+            &[0, 0, 0, 3]
+        } else {
+            &[0, 1, 3, 4, 4, 10]
+        };
+        let vol = vol13(g, types, &[1, 1, 2]);
+        let pre = g.pick(&["", "", "+env=BFILE_LITTLE_ENDIAN=1 "]);
+        v.push(format!(
+            "{pre}mwx {kind} -1 {} - {vol}",
+            io_cmd::hexbytes(name.as_bytes())
+        ));
+    }
+    v
+}
+
 /// Labels, control points, annotation tables, point sets, registration files and a label's coordinates
 /// (parts 10 to 12).
 fn lab10(g: &mut G) -> Vec<String> {
@@ -3279,7 +3537,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 29] = [
+    let groups: [(&str, Make); 31] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -3309,6 +3567,8 @@ fn io_cases() {
         ("nii15", nii15),
         ("lab10", lab10),
         ("read30", read30),
+        ("ana16", ana16),
+        ("cor19", cor19),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

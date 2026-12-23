@@ -91,7 +91,7 @@ recording's**: 214 the same bytes, 115 but for provenance, 6 logs or command lin
 other work (load 35 to 48).
 
 - The one exception is `talairach_avi`: larmorx has a clean room of it alone, whose matrix is not FreeSurfer's to the last digit (0.6 s against 19;
-  entries within 0.0008 of FreeSurfer's, the shifts within 0.001 mm on this head), so FreeSurfer's own script answered here, by a two-line
+  entries within 0.0003 of FreeSurfer's, the shifts within 0.0009 mm on this head), so FreeSurfer's own script answered here, by a two-line
   `larmorx` in the tree's `bin/`: `[ "$1 $2" = "freesurfer talairach_avi" ] && shift 2 && exec talairach_avi "$@"`.
 - **Messages:** of 195 programs 187 printed FreeSurfer's lines (twelve of them with a line of standard error at another place); the other
   eight: the three with numbers from memory (`mri_convert`, `mri_nu_correct.mni`, `mri_watershed`), the date and size of the tree's scripts in four, and `TalAviQA: 0,00000` in FreeSurfer's log,

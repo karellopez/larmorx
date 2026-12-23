@@ -93,10 +93,12 @@ pub const TOOLS: &[&str] = &[
     "lta_convert",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_edit_wm_with_aseg",
     "mri_info",
     "mri_make_uchar",
     "mri_mask",
     "mri_pretess",
+    "mris_calc",
     "talairach_avi",
 ];
 

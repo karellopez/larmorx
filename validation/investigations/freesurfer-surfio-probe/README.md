@@ -68,4 +68,8 @@ by its own switch (`SURFER_SIDEDOOR`), and the loop refuses a level above 0 on t
 
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
-@@README@@
+- Relay 44 (2026-12-23), the prebuilt probe from `91660c2a4` (`5c1500d9...`; a second build gave the same bytes): eight groups (1,335 calls,
+  43 memory or crash lines, 92 exits) in five passes at seed 7 that agree on every group (the cache refreshed, twice from it, twice
+  without it); seed 13 without the cache; the probe as its own candidate: every line identical in either mode (log
+  `oracles/logs/fs-surfio-probe-r44-2026-12-23.log`; the spec's §170.2). A pass takes 80 to 95 seconds beside other jobs.
+- `licence_reach.py` on this build: the list above.

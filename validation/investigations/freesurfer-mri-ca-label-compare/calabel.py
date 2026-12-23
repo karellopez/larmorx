@@ -14,6 +14,8 @@ Variants of the inputs:
   -1 with probability 1/8, kept within 1 to 255 (seed ``k``), the recorded morph;
 - ``b<k>``: one last bit in the morph: in 1 % of its nodes the three coordinates of the current position moved to the
   next larger or smaller 32-bit number (seed ``k``), the recorded image;
+- ``steps``: the recorded files with ``STEPS`` before recon-all's arguments: the labels after each step of the method as
+  volumes beside the output (the spec's section 6.3) and the renormalised atlas; the labels are the recorded ones;
 - ``p<k>``: the recorded image with the morph FreeSurfer's ``mri_ca_register`` gives for the image ``n<k>``: runs of that
   program's own comparison tool, read where it left them.
 
@@ -49,6 +51,8 @@ from larmorx_validation import oracle_cache  # noqa: E402
 BAND_FILE = HERE / "band.json"
 OUT = "aseg.auto_noCCseg.mgz"
 INTENSITIES = "aseg.auto_noCCseg.label_intensities.txt"
+#: The program's own options that write what each step leaves (the spec's sections 2.1 and 6.3).
+STEPS = ["-w", "1", "step", "-write_renorm", "renorm.gca"]
 #: The structures judged: those of at least this many voxels in FreeSurfer's labels on the recorded input.
 MIN_VOXELS = 100
 
@@ -114,7 +118,11 @@ def job(args: argparse.Namespace) -> int:
     mri = prepare(args.head, args.variant)
     t0 = time.monotonic()
     p = oracle_cache.run(
-        ["mri_ca_label", *careg.fill(careg.LABEL_ARGS)],
+        [
+            "mri_ca_label",
+            *(STEPS if args.variant == "steps" else []),
+            *careg.fill(careg.LABEL_ARGS),
+        ],
         env=official_env(args.threads, home),
         cwd=mri,
         outputs=[mri],

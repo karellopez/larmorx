@@ -6306,7 +6306,22 @@ besides.
 
 ### 170.2 The groups and their reference hashes
 
-@@HASHES@@
+`compare.py refs` on the probe `5c1500d9...` (built from larmorx `91660c2a4`), five passes (2026-12-23: the cache refreshed, twice from
+it, twice without it; log `oracles/logs/fs-surfio-probe-r44-2026-12-23.log`); they agree:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `stri` | 73, 74, 85, 86 | 260 | 1 | 31 | 0 | `85bf592d1698b203aa8f4e8d650aa5f6da9b96372e7eda52931d0899cce51e83` |
+| `squa` | 73, 75, 85, 86 | 200 | 21 | 13 | 0 | `f23a5085c3196f3ac42b2bf8458a15b6ad34527519ca8541562dc664900db950` |
+| `snam` | 60, 79, 85, 86 | 251 | 6 | 14 | 0 | `761a2b1305163aa035f7a5750fcdb71bd600cb15bfaf361e24bc1ad9afb4faab` |
+| `swri` | 76, 77, 82 | 225 | 0 | 24 | 0 | `e5e850c1260eb84e840968a4c29e9005591ec93e1b0f16163cc67ddccf8461ef` |
+| `srwt` | 73 to 77, 82, 85, 90 | 140 | 0 | 1 | 0 | `8198bf500624ebfb12309b7bc5a81c0a78cdfad49d3d11926f853f0578f9464f` |
+| `spos` | 83, 124.6 | 125 | 0 | 0 | 0 | `1489ae6faf8a27cafa74c4ceba7cced2d67f17929e9c6849af61f618f8817967` |
+| `srules` | 73, 74, 86, 90, 92 | 98 | 15 | 9 | 0 | `56d5413ec9124d26be7f7323784f5611d6eef613a09617927ddd4776d62d0e4d` |
+| `sreal` | 73, 74, 76, 85 | 36 | 0 | 0 | 0 | `c0f970d17b7e11d8046dab00dbc9d47861822209b90b689a7b8f1c5cdb5a170a` |
+| all | | 1,335 | 43 | 92 | 0 | |
+
+(`snam`, `srules` and `sreal` hold fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache: `stri` `c7816c50...` (0); `squa` `51714094...` (27); `swri` `b580958b...` (0); `srwt` `07534da4...` (0); `spos` `38ecfd18...` (0) (**(observed)**).
 
 The groups: `stri` (260: triangle files of 4 to 66 vertices, closed or open, renumbered; the tags as FreeSurfer writes
 them or in any order with others among them, now and then cut; creator lines of five kinds; coordinates at and past
@@ -6333,7 +6348,12 @@ without a vertex (failed assertions of the computations that follow the reading:
 The probe as its own candidate: no unexplained difference in either mode (**(observed)**, the same log).
 
 The spec finisher read the sections as a clean-room reader and compared that reading with the probe's lines (a model
-outside the repository, under `reproduce`): @@MODEL@@
+outside the repository, under `reproduce`): the 1,174 lines of every group but `spos` and `sreal`, at the seeds 7 and 13. At
+seed 7: 852 lines equal in every byte of the result and of both streams; 217 equal but for the last digits of coordinates moved to
+tkregister space or of the matrix tag's text (the model computes those in double: the exact products are fs.mri's and fs.maths',
+compared there); 21 where a vertex of a zero normal has moved by at most 0.007 mm (§86 item 7, not modelled); 38
+memory or crash lines; 46 not modelled (files cut inside a number: fs.io's rules; the Talairach transform's texts; names of 300 bytes
+or more; a geometry whose matrix has no inverse when written). At seed 13 likewise: 839, 229, 14, 43 and 49. No other difference.
 
 ### 170.4 For speed (what is free)
 

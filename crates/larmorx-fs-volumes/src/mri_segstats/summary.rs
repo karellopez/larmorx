@@ -4,7 +4,7 @@
 
 use larmorx_core::defects::FS_1106;
 use larmorx_fs_core::mri::{Mri, types};
-use larmorx_fs_core::sse::{mul64, narrow, widen};
+use larmorx_fs_core::sse::{add64, div64, mul64, narrow, sub64, widen};
 use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::volume::cma::BRAIN_VOLUME_MEASURES;
 use larmorx_fs_core::{Process, Stop};
@@ -373,13 +373,14 @@ pub(super) fn waves(
         if o.sums {
             wave.iter_mut().for_each(|v| *v = mul64(*v, times));
         }
-        let sum = wave.iter().fold(0.0, |s, v| s + v);
-        let mean = sum / frames as f64;
+        let sum = wave.iter().fold(0.0, |s, &v| add64(s, v));
+        let mean = div64(sum, frames as f64);
         if o.remove_mean {
-            wave.iter_mut().for_each(|v| *v -= mean);
+            wave.iter_mut().for_each(|v| *v = sub64(*v, mean));
         }
-        if let Some(norm) = o.norm_mean {
-            wave.iter_mut().for_each(|v| *v *= norm / mean);
+        if let Some(norm) = o.norm_mean.filter(|&n| n != 0.0) {
+            let by = div64(norm, mean);
+            wave.iter_mut().for_each(|v| *v = mul64(*v, by));
         }
         means.push(mean);
         waves.push(wave);

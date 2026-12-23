@@ -23,7 +23,7 @@ PYTHONPATH=python:validation/src scripts/orchestration/boxed.sh 12 python -m lar
 |---|---|---|
 | recon-all's four calls on the six recorded heads (every coordinate, face and tag of the surfaces, every sulcal depth) | 24 | 24, in both modes |
 | the open tool's short calls on fsaverage5 (every option that changes a number, the lines that end early) | 58 | 58 with `reproduce` (one of them FreeSurfer's crash); by default all but the two whose message has FS-01's byte 0 |
-| the parity suite's chosen lines (every option, flag, kind of surface and failure, the sphere, the exploding form) | 210 | 210: 204 the same, 6 where FreeSurfer crashes or answers from memory |
+| the parity suite's chosen lines (every option, flag, kind of surface and failure, the sphere, the exploding form) | 217 | 217: 203 the same in both modes, 14 where FreeSurfer crashes, answers from memory, or the default corrects a defect |
 | surfaces and options drawn by seed (12 to 642 vertices, some with two vertices at one place) | 4,640 | 4,640 |
 
 Its two ways (term by term for every option, one pass over the neighbours for recon-all's) give the same numbers on 1, 3 and 8 threads and with vectors of 16, 32 and

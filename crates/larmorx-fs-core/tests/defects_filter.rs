@@ -381,3 +381,66 @@ fn a_window_of_an_odd_height() {
     assert!(n > 0);
     assert_eq!(at[0], 13.5);
 }
+
+/// The soap bubble and the Voronoi diagram on rows longer than the blocks of 64 and 16 voxels they are worked on in: the same bits on every
+/// number of threads, with every vector width and for one pass at a time (its answers beside FreeSurfer's:
+/// `validation/investigations/freesurfer-cleanroom-filter/wide_rows.py`).
+#[test]
+fn the_bubble_on_long_rows() {
+    use larmorx_core::wide::{self, Width};
+    let n = [150, 7, 9];
+    let value =
+        |x: i32, y: i32, z: i32| ((x * 7919 + y * 104_729 + z * 1_299_709) % 1000) as f32 / 7.0;
+    let marked = |x: i32, y: i32, z: i32| u8::from((x * 31 + y * 17 + z * 101) % 23 == 0 && x > 20);
+    for (passes, limit) in [(13, -1.0), (13, 9.0), (4, 1.0)] {
+        let mut first: Option<Vec<u8>> = None;
+        for width in [Width::Ordinary, Width::Avx2, Width::Avx512] {
+            wide::limit(width);
+            for threads in [1, 4] {
+                let (mut p, _, _) = proc(Fix);
+                let mut m = volume(&mut p, n, types::FLOAT, value);
+                let mut c = volume(&mut p, n, types::UCHAR, |x, y, z| marked(x, y, z).into());
+                p.mri_soap_bubble(&mut m, &mut c, Dst::Src, passes, limit, threads)
+                    .expect("no end");
+                let got = m.voxels.expect("voxels");
+                match &first {
+                    None => first = Some(got),
+                    Some(f) => assert!(*f == got, "{passes} {limit} {width:?} {threads}"),
+                }
+            }
+        }
+        wide::limit(Width::Avx512);
+        // the plain loop over the last pass: every voxel between the box's edges the mean of the 27 before
+        let (mut p, _, _) = proc(Fix);
+        let mut before = volume(&mut p, n, types::FLOAT, value);
+        let mut c = volume(&mut p, n, types::UCHAR, |x, y, z| marked(x, y, z).into());
+        if limit < 0.0 {
+            p.mri_soap_bubble(&mut before, &mut c, Dst::Src, passes - 1, limit, 1)
+                .expect("no end");
+            let v = values(&mut p, &before);
+            let at = |x: i32, y: i32, z: i32| {
+                let near = |c: i32, e: i32| c.clamp(0, e - 1);
+                v[(near(z, n[2]) * n[1] * n[0] + near(y, n[1]) * n[0] + near(x, n[0])) as usize]
+            };
+            let after = first.expect("a volume");
+            for (i, b) in after.as_chunks::<4>().0.iter().enumerate() {
+                let i = i as i32;
+                let (x, y, z) = (i % n[0], i / n[0] % n[1], i / n[0] / n[1]);
+                // (the passes' box starts at the control points' and grows a voxel a pass)
+                if x < 21 {
+                    continue;
+                }
+                let mut sum = 0f32;
+                for k in 0..27 {
+                    sum += at(x + k % 3 - 1, y + k / 3 % 3 - 1, z + k / 9 - 1);
+                }
+                let expected = if marked(x, y, z) == 1 {
+                    at(x, y, z)
+                } else {
+                    sum / 27.0
+                };
+                assert_eq!(f32::from_le_bytes(*b), expected, "{x} {y} {z}");
+            }
+        }
+    }
+}

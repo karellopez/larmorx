@@ -73,7 +73,7 @@ asked for).
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
 | `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
 
-Surfaces are read and written in FreeSurfer's binary formats; a GIFTI, VTK or text surface is refused for now.
+Surfaces are read and written in FreeSurfer's binary format of triangles; quadrangle, GIFTI, VTK and text surfaces are refused for now.
 
 ## Defects of FreeSurfer's `mris_inflate`
 

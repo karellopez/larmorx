@@ -13,7 +13,7 @@ use larmorx_fs_core::volume::talairach::transform_with_matrix;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::team;
-use larmorx_fs_surf::{Hemisphere, Surface, names, read, terms, values, write};
+use larmorx_fs_surf::{Hemisphere, Surface, kind, names, read, terms, values, write};
 
 mod explode;
 mod fast;
@@ -65,6 +65,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.error_exit(codes::NO_FILE, &t)?;
         return Ok(1);
     };
+    if surface.kind != kind::TRIANGLE {
+        // (FreeSurfer first takes a quadrangle file's diagonal links away)
+        return Err(Inflation::not_yet(p, "surfaces of quadrangles"));
+    }
     match o.side {
         Some(0) => surface.hemisphere = Hemisphere::Left,
         Some(_) => surface.hemisphere = Hemisphere::Right,

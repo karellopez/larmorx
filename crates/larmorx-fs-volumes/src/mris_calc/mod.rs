@@ -20,7 +20,7 @@ use larmorx_fs_core::clib::{atof, atoi, strerror};
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::io::format::type_to_string;
 use larmorx_fs_core::io::ftype;
-use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::narrow;
@@ -28,10 +28,10 @@ use larmorx_fs_core::{Process, Stop};
 
 use crate::input::Reader;
 use crate::text::doubles;
-use crate::voxels::{PIECE, Reading, in_pieces};
+use crate::voxels::{PIECE, Reading, in_pieces, like as like_it};
 use actions::{ACTIONS, Action, Work};
 use statistics::{Statistics, range};
-use values::{Kind, Values, place, shape_of, volume_like};
+use values::{Kind, Values, place, shape_of};
 
 const PROGRAM: &str = "mris_calc";
 const HELP: &[u8] = include_bytes!("help.txt");
@@ -837,7 +837,9 @@ fn compute(
     let work = Work::new(Libm::new(p.mode()), p.mode().reproduce());
     let count = one.values.count();
     let mut volume = match &last.volume {
-        Some(like) if matches!(one.values, Values::Volume(_)) => Some(volume_like(p, like)?),
+        Some(like) if matches!(one.values, Values::Volume(_)) => {
+            Some(like_it(p, like, types::FLOAT, like.nframes)?)
+        }
         _ => None,
     };
     let mut curve = Vec::new();

@@ -67,11 +67,13 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
         // the atlas is an argument, a file the caller has
         data: |_| None,
     },
+    volumes("mri_concat"),
     volumes("mri_edit_wm_with_aseg"),
     volumes("mri_info"),
     volumes("mri_make_uchar"),
     volumes("mri_mask"),
     volumes("mri_pretess"),
+    volumes("mri_segstats"),
     volumes("mris_calc"),
     CleanRoom {
         tool: "talairach_avi",
@@ -104,11 +106,13 @@ pub const TOOLS: &[&str] = &[
     "mri_add_xform_to_header",
     "mri_binarize",
     "mri_ca_register",
+    "mri_concat",
     "mri_edit_wm_with_aseg",
     "mri_info",
     "mri_make_uchar",
     "mri_mask",
     "mri_pretess",
+    "mri_segstats",
     "mris_calc",
     "talairach_avi",
 ];

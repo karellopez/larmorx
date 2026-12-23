@@ -1,38 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""golden_union.py: tests/golden/golden.json in a merge: the cases of both sides, joined as data. Stops when both sides changed one case differently."""
+"""golden_union.py <out.json> <sha>: tests/golden/golden.json of HEAD and of the merged commit, joined as data.
+
+Reads the commits themselves (a merge with several common ancestors has no readable ancestor in the index). A case that one
+side alone changed is that side's; the tool stops when both changed one case differently, or when each side holds another
+ancestor's version of it."""
 
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 P = "tests/golden/golden.json"
+OUT, SHA = sys.argv[1:3]
 
 
-def show(stage):
-    return subprocess.run(
-        ["git", "show", f":{stage}:{P}"], capture_output=True, text=True, check=True
-    ).stdout
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
 
 
-base, ours, theirs = (json.loads(show(s)) for s in (1, 2, 3))
+def read(commit):
+    return json.loads(git("show", f"{commit}:{P}"))
 
 
-def join(b, o, t, path=""):
+def join(bases, o, t, path=""):
     out = {}
     for k in list(o) + [k for k in t if k not in o]:
-        x, y, z = b.get(k), o.get(k), t.get(k)
+        y, z = o.get(k), t.get(k)
+        olds = [b.get(k) for b in bases]
         if y == z:
             out[k] = y
-        elif y == x:
-            v = z
-            out.update({k: v} if v is not None else {})
-        elif z == x:
-            v = y
-            out.update({k: v} if v is not None else {})
         elif isinstance(y, dict) and isinstance(z, dict) and path.count("/") < 1:
-            out[k] = join(x or {}, y, z, f"{path}/{k}")
+            out[k] = join([x or {} for x in olds], y, z, f"{path}/{k}")
+        elif y in olds and z not in olds:
+            if z is not None:
+                out[k] = z
+        elif z in olds and y not in olds:
+            if y is not None:
+                out[k] = y
         elif not isinstance(y, dict) and not path:
             out[k] = y
             print("top-level value kept from ours:", k, str(y)[:60], "| theirs", str(z)[:60])
@@ -41,8 +45,14 @@ def join(b, o, t, path=""):
     return out
 
 
-new = join(base, ours, theirs)
-lines = show(2)
-sys.path.insert(0, "tests/golden")
-print({k: (len(v) if isinstance(v, dict) else v) for k, v in new.items()}.__repr__()[:400])
-Path(sys.argv[1]).write_text(json.dumps(new))
+ours, theirs = read("HEAD"), read(SHA)
+joined = join([read(b) for b in git("merge-base", "--all", "HEAD", SHA).split()], ours, theirs)
+with open(OUT, "w") as f:
+    json.dump(joined, f)
+
+
+def count(d):
+    return sum(len(v) for v in d.values() if isinstance(v, dict))
+
+
+print("cases:", count(ours), "ours,", count(theirs), "theirs,", count(joined), "joined")

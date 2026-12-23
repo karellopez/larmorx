@@ -1,0 +1,212 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "803ec77f9fd4",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 3265
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 3265,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mri_concat, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "50 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 50
+   },
+   "seconds": 1.458,
+   "status": "pass"
+  },
+  {
+   "case": "work",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "320 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 316
+   },
+   "seconds": 11.356,
+   "status": "pass"
+  },
+  {
+   "case": "values",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "172 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 155
+   },
+   "seconds": 5.71,
+   "status": "pass"
+  },
+  {
+   "case": "inputs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "50 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 39
+   },
+   "seconds": 1.504,
+   "status": "pass"
+  },
+  {
+   "case": "masks",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "49 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 37
+   },
+   "seconds": 1.546,
+   "status": "pass"
+  },
+  {
+   "case": "output",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "17 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 14
+   },
+   "seconds": 0.474,
+   "status": "pass"
+  },
+  {
+   "case": "zconcat",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "15 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 5
+   },
+   "seconds": 0.407,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "80 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 76
+   },
+   "seconds": 3.156,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "2500 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 2361
+   },
+   "seconds": 102.245,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 40.366,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 35.771,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 44.489,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-concat",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 12,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

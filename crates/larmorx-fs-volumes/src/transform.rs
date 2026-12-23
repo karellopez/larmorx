@@ -15,6 +15,7 @@ use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, VolGeom};
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::volume::ltaread::{Found, RegisterRead, TransformInputs};
 use larmorx_fs_core::{Process, Stop};
 
@@ -187,6 +188,7 @@ pub fn apart<T>(p: &mut Process, f: impl FnOnce(&mut Process) -> T) -> (T, Vec<u
     q.progname.clone_from(&p.progname);
     (q.gdiag, q.gdiag_no, q.gvoxel) = (p.gdiag, p.gdiag_no, p.gvoxel);
     (q.errno, q.mnc_count) = (p.errno, p.mnc_count);
+    q.set_io_threads(thread_count(q.env.get("OMP_NUM_THREADS")));
     let given = f(&mut q);
     (p.errno, p.gerror, p.mnc_count) = (q.errno, q.gerror, q.mnc_count);
     for n in q.take_notices().into_vec() {

@@ -181,8 +181,8 @@ def test_cli_matches_the_python_api(tmp_path, capsys):
         (["-d", "2", "-e", "2", "-i", "a", "-r", "b", "-o", "c"], "not implemented for 2-D tensor"),
         (["-o", "Linear", "-t", "identity"], "An output parameter is required"),
         (["-o", "DisplacementField[x.nii.gz]"], "A reference image is required"),
-        (["--nope"], "Invalid flag"),
-        (["-r", "b", "-o", "c"], "An input image is required"),
+        (["--nope"], "Invalid command line flags found"),
+        (["-r", "b", "-o", "c"], "file b does not exist"),
     ],
 )
 def test_cli_errors(args, message, capsys):

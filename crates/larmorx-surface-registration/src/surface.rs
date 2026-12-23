@@ -58,7 +58,7 @@ fn values(path: &Path, a: &DataArray, per: usize) -> Result<Vec<f64>, Error> {
             .collect(),
         t => return Err(bad(format!("data type {t} is not read"))),
     };
-    if v.len() % per != 0 {
+    if !v.len().is_multiple_of(per) {
         return Err(bad(format!("{} values, not groups of {per}", v.len())));
     }
     // column by column (GIFTI's ColumnMajorOrder, 2) to row by row

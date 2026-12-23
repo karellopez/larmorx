@@ -38,6 +38,8 @@ pub struct Options {
     /// Up to this level the movement is found from each of the search's rotations, and the one
     /// with the lowest energy goes on.
     pub together: usize,
+    /// How much each map counts (1 where the list ends before the maps do).
+    pub importance: Vec<f64>,
     /// Takes away from both maps what changes slowly over the sphere: their averages at this level
     /// (2: over about 30 mm), read between its vertices. None: the maps as they are.
     pub flatten: Option<usize>,
@@ -65,6 +67,7 @@ impl Options {
                 starts: 6,
             }),
             together: 4,
+            importance: Vec::new(),
             flatten: None,
             n_threads: 0,
         }
@@ -93,11 +96,13 @@ impl Default for Options {
     }
 }
 
-/// A sphere and a map on it. The sphere's radius does not matter.
+/// A sphere and the maps on it, the same ones in the same order for the person and the reference.
+/// The sphere's radius does not matter.
 pub struct Input<'a> {
     pub sphere: &'a Surface,
-    pub map: &'a [f64],
-    /// Each vertex's weight, 0 to 1 (0: the map is not known there).
+    /// Each map: a value for each vertex.
+    pub maps: Vec<&'a [f64]>,
+    /// Each vertex's weight, 0 to 1 (0: the maps are not known there).
     pub weight: Option<&'a [f64]>,
 }
 
@@ -130,16 +135,21 @@ pub struct Registration {
 fn check(input: &Input, name: &str) -> Result<(), Error> {
     let n = input.sphere.points.len();
     let bad = |m: String| Err(Error::Input(format!("{name}: {m}")));
-    if input.map.len() != n {
-        return bad(format!("{} values for {n} vertices", input.map.len()));
+    if input.maps.is_empty() {
+        return bad("no map".to_owned());
     }
-    if input.map.iter().any(|v| !v.is_finite()) {
-        return bad("a value of the map is not a number".to_owned());
-    }
-    if let Some(w) = input.weight {
-        if w.len() != n || w.iter().any(|v| !(0.0..=1.0).contains(v)) {
-            return bad("the weights are not one number from 0 to 1 for each vertex".to_owned());
+    for map in &input.maps {
+        if map.len() != n {
+            return bad(format!("{} values for {n} vertices", map.len()));
         }
+        if map.iter().any(|v| !v.is_finite()) {
+            return bad("a value of the map is not a number".to_owned());
+        }
+    }
+    if let Some(w) = input.weight
+        && (w.len() != n || w.iter().any(|v| !(0.0..=1.0).contains(v)))
+    {
+        return bad("the weights are not one number from 0 to 1 for each vertex".to_owned());
     }
     Ok(())
 }
@@ -152,6 +162,13 @@ pub fn register(
 ) -> Result<Registration, Error> {
     check(person, "the person's sphere")?;
     check(reference, "the reference's sphere")?;
+    if person.maps.len() != reference.maps.len() {
+        return Err(Error::Input(format!(
+            "{} maps of the person and {} of the reference",
+            person.maps.len(),
+            reference.maps.len()
+        )));
+    }
     if options.stages.is_empty() || options.stages.iter().any(|s| !(1..=8).contains(&s.level)) {
         return Err(Error::Input("a stage's level is from 1 to 8".to_owned()));
     }
@@ -195,15 +212,24 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         Some(level) => flatten(&ico, maps, level),
         None => maps,
     };
-    let maps = flat(pyramid(&mesh, person.map, person.weight, &ico));
+    let all = |mesh: &Mesh, input: &Input| -> Vec<Vec<LevelMap>> {
+        let maps = input.maps.iter();
+        maps.map(|map| flat(pyramid(mesh, map, input.weight, &ico)))
+            .collect()
+    };
+    let maps = all(&mesh, person);
     let target = Mesh::new(reference.sphere, "the reference's sphere")?;
-    let targets = flat(pyramid(&target, reference.map, reference.weight, &ico));
-    let field = |level: usize| Field::new(&ico, level, &standard(&targets[level]).value);
+    let targets = all(&target, reference);
+    let field = |m: usize, level: usize| {
+        let map: &LevelMap = &targets[m][level];
+        Field::new(&ico, level, &standard(map).value)
+    };
 
     let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     let starts = match options.rotation {
         Some(how) => {
-            let level = |l: usize| (standard(&maps[l]), field(l));
+            // (by the first map alone)
+            let level = |l: usize| (standard(&maps[0][l]), field(0, l));
             let ((a, b), (c, d)) = (level(3), level(4));
             search(&ico, (&a, &b), (&c, &d), how)
         }
@@ -232,8 +258,16 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
                     refine(y, &l.parents);
                 }
             }
-            let field = field(stage.level);
-            let energy = Energy::new(&ico, stage.level, &maps[stage.level], &field, stage.price);
+            let fields: Vec<Field> = (0..maps.len()).map(|m| field(m, stage.level)).collect();
+            let pairs: Vec<(&LevelMap, &Field, f64)> = fields
+                .iter()
+                .enumerate()
+                .map(|(m, f)| {
+                    let much = options.importance.get(m).copied().unwrap_or(1.0);
+                    (&maps[m][stage.level], f, much)
+                })
+                .collect();
+            let energy = Energy::new(&ico, stage.level, &pairs, stage.price);
             reports.push(descend(
                 &energy,
                 stage,
@@ -257,7 +291,7 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         .collect();
     let energies: Vec<f64> = ways
         .iter()
-        .map(|w| w.1.last().map_or(0.0, |r| r.after.maps + r.after.price))
+        .map(|w| w.1.last().map_or(0.0, |r| r.after.total()))
         .collect();
     let mut best = 0;
     for (i, e) in energies.iter().enumerate() {
@@ -398,11 +432,11 @@ fn descend(
     let clock = std::time::Instant::now();
     let n = energy.vertices();
     let ring = &ico.levels[stage.level].ring;
-    let mut read = vec![[0.0; 4]; n];
-    let mut next_read = vec![[0.0; 4]; n];
+    let mut read = Vec::new();
+    let mut next_read = Vec::new();
     let mut next = vec![[0.0; 3]; n];
     let before = energy.at(y, &mut read);
-    let mut now = before;
+    let mut now = before.clone();
     let (mut steps, mut iterations) = (0, 0);
     while steps < stage.steps {
         energy.system(y, &read, system);
@@ -416,7 +450,7 @@ fn descend(
         if fall >= 0.0 {
             break;
         }
-        let total = now.maps + now.price;
+        let total = now.total();
         let mut length = 1.0;
         let mut found = None;
         for _ in 0..20 {
@@ -428,7 +462,7 @@ fn descend(
                 ))
             });
             let parts = energy.at(&next, &mut next_read);
-            if parts.maps + parts.price <= total + 1e-4 * length * fall {
+            if parts.total() <= total + 1e-4 * length * fall {
                 found = Some(parts);
                 break;
             }
@@ -437,7 +471,7 @@ fn descend(
         let Some(parts) = found else { break };
         std::mem::swap(y, &mut next);
         std::mem::swap(&mut read, &mut next_read);
-        let lower = total - (parts.maps + parts.price);
+        let lower = total - parts.total();
         now = parts;
         steps += 1;
         if lower < options.enough * total {
@@ -458,10 +492,7 @@ fn descend(
 mod tests {
     use super::*;
     use crate::rotation::matrix;
-    use larmorx_core::fnv::fnv1a_64;
-
-    /// FNV-1a's start.
-    const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    use larmorx_core::fnv::{FNV64_OFFSET, fnv1a_64};
 
     /// A bumpy map: polynomials of the position, so that every platform makes the same numbers.
     fn bumps(p: V3) -> f64 {
@@ -519,12 +550,12 @@ mod tests {
         register(
             &Input {
                 sphere: &h.person,
-                map: &h.map,
+                maps: vec![&h.map],
                 weight: None,
             },
             &Input {
                 sphere: &h.reference,
-                map: &h.target,
+                maps: vec![&h.target],
                 weight: None,
             },
             options,
@@ -560,7 +591,7 @@ mod tests {
             .iter()
             .map(|&p| turn(&done.rotation, p))
             .collect();
-        assert!(done.reports[3].after.correlation > 0.995);
+        assert!(done.reports[3].after.correlations[0] > 0.995);
         // from about 4 mm after the rotation to well under one
         assert!(apart(&turned) > 2.5, "{}", apart(&turned));
         assert!(
@@ -576,7 +607,7 @@ mod tests {
         // a higher price: less movement, less agreement
         let stiff = run_on(&h, &quick(2.0));
         let (a, b) = (&done.reports[3].after, &stiff.reports[3].after);
-        assert!(b.correlation < a.correlation && b.price / 2.0 < a.price / 0.02);
+        assert!(b.correlations[0] < a.correlations[0] && b.price / 2.0 < a.price / 0.02);
     }
 
     #[test]
@@ -599,7 +630,11 @@ mod tests {
         }
         // the same bits on every platform: a check sum recorded on Linux x86-64
         let bytes: Vec<u8> = one.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
-        assert_eq!(fnv1a_64(FNV_BASIS, &bytes), 0, "the result changed");
+        assert_eq!(
+            fnv1a_64(FNV64_OFFSET, &bytes),
+            0x143c_3cba_3017_1505,
+            "the result changed"
+        );
     }
 
     #[test]
@@ -646,12 +681,12 @@ mod tests {
         let error = |map: &[f64], weight: Option<&[f64]>, o: &Options| {
             let input = Input {
                 sphere: &h.person,
-                map,
+                maps: vec![map],
                 weight,
             };
             let reference = Input {
                 sphere: &h.reference,
-                map: &h.target,
+                maps: vec![&h.target],
                 weight: None,
             };
             register(&input, &reference, o).err().unwrap().to_string()

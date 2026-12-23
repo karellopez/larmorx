@@ -9,9 +9,9 @@
 //! `shape (Q / 2J - 1) + area ((J + 1/J) / 2 - 1)`:
 //!
 //! 0 for a triangle that only turned, the same for a stretch and its reverse, infinite at `J = 0`.
-//! The price of the movement is the mean over the sphere; the maps' part is half the mean square
-//! of the difference between the two maps after the best straight line (both of spread 1, so half
-//! of 1 minus the square of their correlation).
+//! The price of the movement is the mean over the sphere; a map's part is half the mean square
+//! of the difference between the person's and the reference's after the best straight line (both of
+//! spread 1, so half of 1 minus the square of their correlation), times the map's importance.
 
 use rayon::prelude::*;
 
@@ -48,6 +48,7 @@ pub type Block = [f64; 4];
 
 /// A step's linear system: one row of blocks for each vertex (itself, then its neighbours in the
 /// ring's order), and the right-hand side.
+#[derive(Default)]
 pub struct System {
     pub own: Vec<Block>,
     pub off: Vec<[Block; 6]>,
@@ -57,14 +58,31 @@ pub struct System {
 }
 
 /// The parts of an energy.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Parts {
-    /// The maps' part: half of the mean square difference after the straight line.
+    /// The maps' part: half of the mean square difference after the straight line, each map's
+    /// times its importance.
     pub maps: f64,
     /// The movement's price.
     pub price: f64,
-    /// The maps' correlation.
-    pub correlation: f64,
+    /// Each map's correlation with the reference's.
+    pub correlations: Vec<f64>,
+}
+
+impl Parts {
+    /// The energy.
+    pub fn total(&self) -> f64 {
+        self.maps + self.price
+    }
+}
+
+/// One map: the person's (mean 0, spread 1 under `weight`) and the reference's.
+struct Pair<'a> {
+    person: Vec<f64>,
+    /// Each vertex's weight; they add up to 1.
+    weight: Vec<f64>,
+    importance: f64,
+    reference: &'a Field,
 }
 
 /// The energy of one level.
@@ -72,15 +90,11 @@ pub struct Energy<'a> {
     ico: &'a Icosphere,
     level: &'a Level,
     rest: Vec<Rest>,
-    /// The person's map (mean 0, spread 1 under `weight`).
-    person: Vec<f64>,
-    /// Each vertex's weight in the maps' part; they add up to 1.
-    weight: Vec<f64>,
-    reference: &'a Field,
+    maps: Vec<Pair<'a>>,
     price: Price,
 }
 
-/// What the maps give at one place of the vertices: the straight line and what it leaves.
+/// What a map gives at one place of the vertices: the straight line and what it leaves.
 struct Fit {
     gain: f64,
     offset: f64,
@@ -89,11 +103,11 @@ struct Fit {
 }
 
 impl<'a> Energy<'a> {
+    /// The energy of `level`, with each map's person's side, reference and importance.
     pub fn new(
         ico: &'a Icosphere,
         level: usize,
-        person: &LevelMap,
-        reference: &'a Field,
+        maps: &[(&LevelMap, &'a Field, f64)],
         price: Price,
     ) -> Energy<'a> {
         let l = &ico.levels[level];
@@ -123,26 +137,35 @@ impl<'a> Energy<'a> {
                 share: area[f] / whole,
             }
         });
-        // a vertex counts by a third of its triangles' areas and by its map's weight
-        let mut weight = vec![0.0; l.vertices];
-        fill(&mut weight, |v| {
-            let around = l.around[v].iter().filter(|s| s.0 != u32::MAX);
-            person.weight[v] * around.map(|s| area[s.0 as usize]).sum::<f64>()
-        });
-        let [w] = sum(weight.len(), |i| [weight[i]]);
-        weight.iter_mut().for_each(|v| *v /= w.max(1e-300));
-        let [mean, square] = sum(weight.len(), |i| {
-            let v = person.value[i];
-            [weight[i] * v, weight[i] * v * v]
-        });
-        let spread = (square - mean * mean).max(1e-300).sqrt();
+        let maps = maps
+            .iter()
+            .map(|&(person, reference, importance)| {
+                // a vertex counts by a third of its triangles' areas and by its map's weight
+                let mut weight = vec![0.0; l.vertices];
+                fill(&mut weight, |v| {
+                    let around = l.around[v].iter().filter(|s| s.0 != u32::MAX);
+                    person.weight[v] * around.map(|s| area[s.0 as usize]).sum::<f64>()
+                });
+                let [w] = sum(weight.len(), |i| [weight[i]]);
+                weight.iter_mut().for_each(|v| *v /= w.max(1e-300));
+                let [mean, square] = sum(weight.len(), |i| {
+                    let v = person.value[i];
+                    [weight[i] * v, weight[i] * v * v]
+                });
+                let spread = (square - mean * mean).max(1e-300).sqrt();
+                Pair {
+                    person: person.value.iter().map(|v| (v - mean) / spread).collect(),
+                    weight,
+                    importance,
+                    reference,
+                }
+            })
+            .collect();
         Energy {
             ico,
             level: l,
             rest,
-            person: person.value.iter().map(|v| (v - mean) / spread).collect(),
-            weight,
-            reference,
+            maps,
             price,
         }
     }
@@ -152,9 +175,9 @@ impl<'a> Energy<'a> {
     }
 
     /// The straight line from the reference's values `t` to the person's, and what it leaves.
-    fn fit(&self, t: &[[f64; 4]]) -> Fit {
+    fn fit(map: &Pair, t: &[[f64; 4]]) -> Fit {
         let [m, s, c] = sum(t.len(), |i| {
-            let (w, t, p) = (self.weight[i], t[i][0], self.person[i]);
+            let (w, t, p) = (map.weight[i], t[i][0], map.person[i]);
             [w * t, w * t * t, w * t * p]
         });
         let variance = (s - m * m).max(1e-300);
@@ -168,13 +191,6 @@ impl<'a> Energy<'a> {
             maps: 0.5 * (1.0 - 2.0 * gain * c + gain * gain * variance),
             correlation,
         }
-    }
-
-    fn read(&self, y: &[V3], out: &mut [[f64; 4]]) {
-        fill(out, |i| {
-            let (t, g) = self.reference.at(self.ico, y[i]);
-            [t, g[0], g[1], g[2]]
-        });
     }
 
     /// `J` and `Q` of a triangle.
@@ -206,8 +222,8 @@ impl<'a> Energy<'a> {
         e
     }
 
-    /// The energy at `y`; `scratch` holds the reference's values and slopes there afterwards.
-    pub fn at(&self, y: &[V3], scratch: &mut [[f64; 4]]) -> Parts {
+    /// The energy at `y`; `read` holds each reference's values and slopes there afterwards.
+    pub fn at(&self, y: &[V3], read: &mut Vec<Vec<[f64; 4]>>) -> Parts {
         let price = self.price(y);
         if !price.is_finite() {
             return Parts {
@@ -215,27 +231,41 @@ impl<'a> Energy<'a> {
                 ..Parts::default()
             };
         }
-        self.read(y, scratch);
-        let fit = self.fit(scratch);
-        Parts {
-            maps: fit.maps,
+        let mut parts = Parts {
             price,
-            correlation: fit.correlation,
+            ..Parts::default()
+        };
+        read.resize_with(self.maps.len(), Vec::new);
+        for (map, read) in self.maps.iter().zip(read) {
+            read.resize(y.len(), [0.0; 4]);
+            fill(read, |i| {
+                let (t, g) = map.reference.at(self.ico, y[i]);
+                [t, g[0], g[1], g[2]]
+            });
+            let fit = Self::fit(map, read);
+            parts.maps += map.importance * fit.maps;
+            parts.correlations.push(fit.correlation);
         }
+        parts
     }
 
-    /// The system of a step at `y`, from the reference's values and slopes there (`read`, as
+    /// The system of a step at `y`, from the references' values and slopes there (`read`, as
     /// [`Energy::at`] leaves them).
     ///
     /// The shape's part of the matrix is the exact second derivative of `Q - 2J` (a square: the
     /// part of a triangle's deformation that is no turn and no growth) at the present `1/J`; the
     /// area's that of `cosh` of the logarithm of `J` with the logarithm taken as linear; the maps'
     /// that of the square with the map taken as linear. All three are never negative.
-    pub fn system(&self, y: &[V3], read: &[[f64; 4]], out: &mut System) {
+    pub fn system(&self, y: &[V3], read: &[Vec<[f64; 4]>], out: &mut System) {
         let n = self.level.vertices;
         out.frames.resize(n, [[0.0; 3]; 2]);
         fill(&mut out.frames, |i| frame(y[i]));
-        let fit = self.fit(read);
+        let fits: Vec<Fit> = self
+            .maps
+            .iter()
+            .zip(read)
+            .map(|(map, read)| Self::fit(map, read))
+            .collect();
         out.own.resize(n, [0.0; 4]);
         out.off.resize(n, [[0.0; 4]; 6]);
         out.slope.resize(n, [0.0; 2]);
@@ -250,21 +280,20 @@ impl<'a> Energy<'a> {
                 for k in 0..own.len() {
                     let i = piece * PIECE + k;
                     self.row(i, y, frames, &mut own[k], &mut off[k], &mut slope[k]);
-                    // the maps' part
-                    let [t, gx, gy, gz] = read[i];
-                    let g = [gx, gy, gz];
-                    let g = [dot(g, frames[i][0]), dot(g, frames[i][1])];
-                    let left = fit.gain * t + fit.offset - self.person[i];
-                    let (a, b) = (
-                        self.weight[i] * fit.gain * left,
-                        self.weight[i] * fit.gain * fit.gain,
-                    );
-                    slope[k][0] += a * g[0];
-                    slope[k][1] += a * g[1];
-                    own[k][0] += b * g[0] * g[0];
-                    own[k][1] += b * g[0] * g[1];
-                    own[k][2] += b * g[0] * g[1];
-                    own[k][3] += b * g[1] * g[1];
+                    for ((map, fit), read) in self.maps.iter().zip(&fits).zip(read) {
+                        let [t, gx, gy, gz] = read[i];
+                        let g = [gx, gy, gz];
+                        let g = [dot(g, frames[i][0]), dot(g, frames[i][1])];
+                        let left = fit.gain * t + fit.offset - map.person[i];
+                        let w = map.importance * map.weight[i] * fit.gain;
+                        let (a, b) = (w * left, w * fit.gain);
+                        slope[k][0] += a * g[0];
+                        slope[k][1] += a * g[1];
+                        own[k][0] += b * g[0] * g[0];
+                        own[k][1] += b * g[0] * g[1];
+                        own[k][2] += b * g[0] * g[1];
+                        own[k][3] += b * g[1] * g[1];
+                    }
                 }
             });
     }
@@ -286,8 +315,7 @@ impl<'a> Energy<'a> {
         let around = &self.level.around[i];
         let sides = if around[5].0 == u32::MAX { 5 } else { 6 };
         let [t0, t1] = frames[i];
-        for s in 0..sides {
-            let (f, c) = around[s];
+        for (s, &(f, c)) in around[..sides].iter().enumerate() {
             let r = &self.rest[f as usize];
             let c = c as usize;
             // this vertex a, then b (neighbour s) and c (neighbour s + 1), counterclockwise
@@ -368,17 +396,6 @@ impl<'a> Energy<'a> {
     }
 }
 
-impl Default for System {
-    fn default() -> System {
-        System {
-            own: Vec::new(),
-            off: Vec::new(),
-            slope: Vec::new(),
-            frames: Vec::new(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,7 +469,7 @@ mod tests {
     #[test]
     fn a_turn_costs_nothing_and_a_fold_everything() {
         let c = case(3, 0.0);
-        let e = Energy::new(&c.ico, 3, &c.person, &c.field, PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE);
         let turned: Vec<V3> = c
             .ico
             .points
@@ -473,9 +490,9 @@ mod tests {
     #[test]
     fn the_slope_and_the_matrix_are_the_energys() {
         let c = case(3, 0.02);
-        let e = Energy::new(&c.ico, 3, &c.person, &c.field, PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE);
         let n = c.y.len();
-        let mut read = vec![[0.0; 4]; n];
+        let mut read = Vec::new();
         let mut system = System::default();
         e.at(&c.y, &mut read);
         e.system(&c.y, &read, &mut system);
@@ -486,8 +503,8 @@ mod tests {
             let price = |by: f64| e.price(&moved(&c.y, &system.frames, &step, by));
             let mut scratch = read.clone();
             let mut all = |by: f64| {
-                let p = e.at(&moved(&c.y, &system.frames, &step, by), &mut scratch);
-                p.maps + p.price
+                e.at(&moved(&c.y, &system.frames, &step, by), &mut scratch)
+                    .total()
             };
             let along: f64 = (0..n)
                 .map(|i| system.slope[i][0] * step[i][0] + system.slope[i][1] * step[i][1])
@@ -505,10 +522,10 @@ mod tests {
             value: vec![0.0; n],
             weight: vec![1.0; n],
         };
-        let e = Energy::new(&c.ico, 3, &flat, &c.field, PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&flat, &c.field, 1.0)], PRICE);
         let still: Vec<V3> = c.ico.points.clone();
         e.at(&still, &mut read);
-        read.iter_mut().for_each(|r| *r = [0.0; 4]);
+        read[0].iter_mut().for_each(|r| *r = [0.0; 4]);
         e.system(&still, &read, &mut system);
         for _ in 0..3 {
             let step: Vec<[f64; 2]> = (0..n).map(|_| [random(&mut z), random(&mut z)]).collect();
@@ -534,9 +551,9 @@ mod tests {
     #[test]
     fn the_matrix_is_symmetric_and_never_negative() {
         let c = case(3, 0.04);
-        let e = Energy::new(&c.ico, 3, &c.person, &c.field, PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE);
         let n = c.y.len();
-        let mut read = vec![[0.0; 4]; n];
+        let mut read = Vec::new();
         let mut system = System::default();
         assert!(e.at(&c.y, &mut read).price.is_finite());
         e.system(&c.y, &read, &mut system);

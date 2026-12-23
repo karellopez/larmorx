@@ -16,6 +16,13 @@ fn numbers(text: &str) -> Vec<f64> {
         .collect()
 }
 
+fn list(v: &[f64]) -> String {
+    v.iter()
+        .map(|v| format!("{v:.4}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [sphere, map, to, to_map, out, rest @ ..] = &args[..] else {
@@ -27,6 +34,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut shape, mut area, mut steep) = (vec![price.shape], vec![price.area], vec![price.steep]);
     let (mut levels, mut steps) = (vec![2.0, 3.0, 4.0, 5.0, 6.0], vec![30.0]);
     let mut weight = None;
+    // more maps: the person's, the reference's
+    let mut more: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
     for pair in rest.chunks(2) {
         let [name, value] = pair else {
             return Err(format!("{} takes a value", pair[0]).into());
@@ -42,6 +51,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--enough" => o.enough = value.parse()?,
             "--tolerance" => o.tolerance = value.parse()?,
             "--iterations" => o.iterations = value.parse()?,
+            "--maps" => {
+                let (a, b) = value
+                    .split_once(',')
+                    .ok_or("--maps <person's>,<reference's>")?;
+                more.push((read_map(Path::new(a))?, read_map(Path::new(b))?));
+            }
+            "--importance" => o.importance = numbers(value),
             "--together" => o.together = value.parse()?,
             "--flatten" => o.flatten = Some(value.parse()?),
             "--weight" => weight = Some(read_map(Path::new(value))?),
@@ -77,12 +93,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let done = register(
         &Input {
             sphere: &person,
-            map: &a,
+            maps: std::iter::once(&a[..])
+                .chain(more.iter().map(|m| &m.0[..]))
+                .collect(),
             weight: weight.as_deref(),
         },
         &Input {
             sphere: &reference,
-            map: &b,
+            maps: std::iter::once(&b[..])
+                .chain(more.iter().map(|m| &m.1[..]))
+                .collect(),
             weight: None,
         },
         &o,
@@ -93,10 +113,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("starts {}", starts.collect::<Vec<_>>().join(", "));
     for r in &done.reports {
         println!(
-            "level {} correlation {:.4} -> {:.4} maps {:.5} -> {:.5} price {:.5} -> {:.5} steps {} iterations {} seconds {:.3}",
+            "level {} correlation {} -> {} maps {:.5} -> {:.5} price {:.5} -> {:.5} steps {} iterations {} seconds {:.3}",
             r.level,
-            r.before.correlation,
-            r.after.correlation,
+            list(&r.before.correlations),
+            list(&r.after.correlations),
             r.before.maps,
             r.after.maps,
             r.before.price,

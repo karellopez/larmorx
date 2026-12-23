@@ -3,7 +3,8 @@
 [--changed bit|turn] [-- <options of the program>]``: larmorx's own registration of every head, from the sphere before any
 registration, to ``heads/<head>/<L|R>/<method>.surf.gii``; its options, its printed stages and its
 seconds go to ``<method>.json``. ``--changed`` starts from a sphere that differs by nothing real
-(``common.changed``).
+(``common.changed``). ``--also curv:ref-avg_curv`` aligns a second map too: ``<head>/<L|R>/
+curv.shape.gii`` on ``smriprep/<L|R>.ref-avg_curv.shape.gii``.
 
 The program is the crate's example (``cargo build --release -p larmorx-surface-registration
 --example surface_register``)."""
@@ -20,6 +21,7 @@ from common import (
     HEADS,
     HEMIS,
     HERE,
+    WORK,
     changed,
     folder,
     load_head,
@@ -46,6 +48,9 @@ def one(head: str, hemi: str, a: argparse.Namespace, options: list[str]) -> str:
     command = [a.program, sphere, d / "sulc.shape.gii", ref_sphere(hemi)]
     command += [ref_sulc(hemi), d / f"{a.name}.surf.gii", "--threads", a.threads]
     command += ["--structure", {"L": "CortexLeft", "R": "CortexRight"}[hemi], *extra, *options]
+    for pair in a.also:
+        name, reference = pair.split(":")
+        command += ["--maps", f"{d / name}.shape.gii,{WORK}/smriprep/{hemi}.{reference}.shape.gii"]
     command = [str(c) for c in command]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode:
@@ -64,6 +69,7 @@ def main() -> None:
     p.add_argument("--threads", type=int, default=1)
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--weight")
+    p.add_argument("--also", action="append", default=[], metavar="MAP:REFERENCE")
     p.add_argument("--changed", choices=("bit", "turn"))
     p.add_argument("--heads", nargs="*", default=list(HEADS))
     a = p.parse_args(argv[:cut])

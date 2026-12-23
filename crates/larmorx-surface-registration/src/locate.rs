@@ -69,9 +69,9 @@ impl Mesh {
             let n = [cross(b, c), cross(c, a), cross(a, b)];
             let mut low = 0.0;
             let mut out = 3;
-            for k in 0..3 {
+            for (k, &n) in n.iter().enumerate() {
                 // the sine of the angle behind the border's plane
-                let d = dot(p, n[k]) / dot(n[k], n[k]).sqrt().max(1e-300);
+                let d = dot(p, n) / dot(n, n).sqrt().max(1e-300);
                 if d < low {
                     (low, out) = (d, k);
                 }

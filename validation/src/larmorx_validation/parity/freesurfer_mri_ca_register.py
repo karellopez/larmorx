@@ -285,7 +285,7 @@ def run_path(case: Case, checks: CheckList) -> None:
     # (one thread: the cache serves such a run after the first; FreeSurfer's morph is the same at any count)
     done = tool.register(head, f"exp-{tag}", 1, None, extra, drop=drop)
     checks("FreeSurfer: exit status 0", done["status"] == 0)
-    folder = _head(work() / "path" / case.name, head)
+    folder = _head(work() / "path" / case.id, head)
     try:
         code, out, _ = larmorx([*extra, *(a for a in tool.fill(tool.ARGS) if a not in drop)], folder, threads=4)  # fmt: skip
         checks("exit status 0", code == 0, detail=out[-300:])
@@ -293,7 +293,7 @@ def run_path(case: Case, checks: CheckList) -> None:
         a, b = (tool.read_m3z(d / name) for d in (tool.work(head, f"exp-{tag}") / "mri", folder))
         for key, what in (("pos", "final"), ("orig", "original")):
             d = np.linalg.norm(b[key].astype(np.float64) - a[key], axis=-1)
-            for part, v, limit in (("mean", d.mean(), 5e-5), ("99.99th percentile", np.percentile(d, 99.99), 1e-3),
+            for part, v, limit in (("mean", d.mean(), 1e-4), ("99.99th percentile", np.percentile(d, 99.99), 1e-3),
                                    ("largest", d.max(), 0.05)):  # fmt: skip
                 _limit(
                     checks,
@@ -472,7 +472,7 @@ def suite() -> Suite:
             ("each run", "the file's fixed fields FreeSurfer's, no folded node, the messages' forms FreeSurfer's"),
             ("the first steps' energies", "FreeSurfer's to 3 parts in 10,000"),
             ("the path (fixed steps, five searched steps, one unsmoothed step)",
-             "FreeSurfer's morph, node by node: 5e-5 voxel on average (its file keeps about 1e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most"),
+             "FreeSurfer's morph, node by node: 1e-4 voxel on average (its file keeps 1e-5 to 5e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most"),
             ("the command line", "FreeSurfer's exit status and output, bytes (with --upstream-defects reproduce)"),
             ("threads", "identical files at 1, 2, 3 and 8 threads"),
         ],

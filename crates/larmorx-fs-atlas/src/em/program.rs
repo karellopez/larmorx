@@ -48,6 +48,22 @@ fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
     p.put_out(b"\n");
 }
 
+/// A diagnostic (`LARMORX_EMREG_TIMES`): the time since the last mark, on standard error.
+struct Marks(Option<Instant>);
+
+impl Marks {
+    fn new() -> Marks {
+        Marks(crate::diag::switch("LARMORX_EMREG_TIMES").map(|_| Instant::now()))
+    }
+
+    fn mark(&mut self, what: &str) {
+        if let Some(since) = &mut self.0 {
+            eprintln!("TIME {:8.1} ms {what}", since.elapsed().as_secs_f64() * 1e3);
+            *since = Instant::now();
+        }
+    }
+}
+
 /// A run that ends early: the exit status.
 enum End {
     Status(i32),
@@ -195,6 +211,7 @@ fn register(
     threads: usize,
     start: Instant,
 ) -> Result<i32, End> {
+    let mut marks = Marks::new();
     let n = s.names.len();
     let (inputs, atlas_name, out_name) = (&s.names[..n - 2], &s.names[n - 2], &s.names[n - 1]);
     line(
@@ -210,6 +227,7 @@ fn register(
     let since = Instant::now();
     let read = Atlas::read(atlas_name, place);
     took(p, "GCAread", since);
+    marks.mark("the atlas read");
     let mut atlas = match read {
         Ok(a) => a,
         Err(e) => {
@@ -226,6 +244,7 @@ fn register(
             line(p, t);
         }
     }
+    marks.mark("the variances");
     // the inputs, each with the mask (§3.1, §3.2)
     let mut volume: Option<Mri> = None;
     for name in inputs {
@@ -275,7 +294,9 @@ fn register(
     }
     line(p, "freeing gibbs priors...done.");
     // the output's centre, from the input before its intensities change (§3.5)
+    marks.mark("the input and the mask");
     let mut lta = p.lta_alloc(1, Some(&input))?;
+    marks.mark("the output's centre");
     // the starting transform (§3.4)
     let mut l: Rows = match s.start {
         Some(m) => m,
@@ -289,7 +310,9 @@ fn register(
     let likely = model::most_likely(&atlas);
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
+    marks.mark("the most likely labels");
     let origin = model::centre(&atlas, extent);
+    marks.mark("the atlas's centre");
     // the passes (§4.4, §4.6)
     let mut spacing = s.spacing;
     let mut align_tolerance = s.tol.unwrap_or(1e-5);
@@ -305,6 +328,7 @@ fn register(
             let mut draw = || p.random_number(0.0, 1.0).unwrap_or(0.0);
             samples::thinned(&atlas, &near, how, &mut draw)
         };
+        marks.mark("the thinned samples");
         line(p, text);
         stars(p, 48);
         line(
@@ -341,6 +365,7 @@ fn register(
             intensity::multiply(&mut input, scale);
             line(p, format!("initial log_p = {}", f("%2.3f", first)));
         }
+        marks.mark("the intensities");
         p.flush();
         with_voxels(&input, |v| match v {
             Voxels::Bytes(data) => search(
@@ -366,6 +391,7 @@ fn register(
                 &mut step,
             ),
         });
+        marks.mark("the search");
         // §4.7: this pass's alignment, whose result is not kept (FS-1371)
         stars(p, 47);
         line(
@@ -402,8 +428,10 @@ fn register(
         spacing /= 2;
         align_tolerance *= 10.0;
     }
+    marks.mark("the pass's alignment");
     // the last alignment, over every sample
     let (all, without) = samples::every(&atlas, &likely, &near);
+    marks.mark("every sample");
     if without > 0 {
         stars(p, 38);
         line(p, format!("those with gc cannot be found = {without}"));
@@ -434,6 +462,7 @@ fn register(
         step,
         (&log_name, place),
     )?;
+    marks.mark("the last alignment");
     l = done.transform;
     line(p, "final transform:");
     show(p, &l);
@@ -457,6 +486,7 @@ fn register(
         );
         status = i32::from(!p.mode().reproduce());
     }
+    marks.mark("the output");
     let seconds = start.elapsed().as_secs_f64();
     let peak = p.vm_peak();
     line(p, format!("#VMPC# mri_em_register VmPeak  {peak}"));
@@ -557,7 +587,7 @@ fn value(
 
 /// One pass's search (§4.6), its lines printed; `l` becomes the best transform.
 #[allow(clippy::too_many_arguments)]
-fn search<V: Copy + Into<f32> + Sync>(
+fn search<V: Copy + Into<f32> + Send + Sync>(
     p: &mut Process,
     s: &Settings,
     atlas: &Atlas,
@@ -605,6 +635,39 @@ fn search<V: Copy + Into<f32> + Sync>(
             ),
         );
         *step += 1;
+    }
+    if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse::<usize>().ok()) {
+        // scans of three sizes around the transform a file holds (12 numbers), the least time of n
+        let at: Vec<f32> = std::env::var("LARMORX_EMREG_AT")
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        for (v, a) in l.as_flattened_mut().iter_mut().zip(&at) {
+            *v = *a;
+        }
+        let now = search.value(l);
+        let mut k = 1.0;
+        for _ in 0..3 {
+            let (a, t, e) = (s.max_angle * k, 15.0 * k, 0.15 * k * if k < 0.1 { 0.25 } else { 1.0 });
+            let r = Ranges {
+                scale: (1.0 - e, 1.0 + e),
+                angle: (-a, a),
+                shift: (-t, t),
+                scale_steps: 3,
+                angle_steps: 5,
+                shift_steps: 3,
+            };
+            let (mut least, mut found) = (f64::INFINITY, None);
+            for _ in 0..n {
+                let since = Instant::now();
+                found = search.scan(l, &r, now);
+                least = least.min(since.elapsed().as_secs_f64());
+            }
+            eprintln!("BENCH k {k} least {:.1} ms best {:?} from {now}", least * 1e3, found.map(|f| f.1));
+            k *= 0.25;
+        }
+        std::process::exit(0);
     }
     if crate::diag::switch("LARMORX_EMREG_ONLY").is_some() {
         p.flush();

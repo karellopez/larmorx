@@ -23,6 +23,7 @@ use super::affine::Mat;
 use super::cli::Rows;
 use super::samples::Samples;
 
+pub static COUNT: [std::sync::atomic::AtomicU64; 32] = [const { std::sync::atomic::AtomicU64::new(0) }; 32];
 /// The places' units: 2^-20 voxel.
 const PLACE: u32 = 20;
 const ONE: f64 = (1u32 << PLACE) as f64;
@@ -42,6 +43,41 @@ const OUTSIDE: i64 = -1_000_000;
 pub struct Grid<'a, V> {
     pub data: &'a [V],
     pub extent: [usize; 3],
+}
+
+/// The same voxels in cubes of 4 x 4 x 4 (a cache line of bytes), so that places near one another
+/// in any direction are near in memory: a sample's voxels under neighbouring candidates are.
+pub struct Bricks<V> {
+    data: Vec<V>,
+    /// The cubes on each axis.
+    count: [i32; 2],
+}
+
+impl<V: Copy + Send + Sync> Bricks<V> {
+    pub fn new(grid: Grid<'_, V>) -> Bricks<V> {
+        let [w, h, d] = grid.extent;
+        let [bw, bh, bd] = grid.extent.map(|n| n.div_ceil(4));
+        let mut data = vec![grid.data[0]; 64 * bw * bh * bd];
+        // (a slab of cubes is four slices)
+        data.par_chunks_mut(64 * bw * bh)
+            .enumerate()
+            .for_each(|(k, slab)| {
+                for z in 4 * k..(4 * k + 4).min(d) {
+                    for y in 0..h {
+                        let row = &grid.data[(z * h + y) * w..(z * h + y + 1) * w];
+                        let first = 64 * bw * (y / 4) + 16 * (z % 4) + 4 * (y % 4);
+                        for (x4, part) in row.chunks(4).enumerate() {
+                            let at = first + 64 * x4;
+                            slab[at..at + part.len()].copy_from_slice(part);
+                        }
+                    }
+                }
+            });
+        Bricks {
+            data,
+            count: [bw as i32, bh as i32],
+        }
+    }
 }
 
 /// The samples as the criterion reads them, padded with samples that score 0.
@@ -367,7 +403,7 @@ impl Columns {
     #[allow(clippy::too_many_arguments)]
     pub fn scan<V: Copy + Into<f32>>(
         &self,
-        grid: Grid<'_, V>,
+        (grid, bricks): (Grid<'_, V>, &Bricks<V>),
         m: &Mat,
         shifts: &[Shift],
         best: &AtomicI64,
@@ -416,7 +452,7 @@ impl Columns {
         if !room.alive.is_empty() {
             wide::run(Scores {
                 columns: self,
-                grid,
+                bricks,
                 places: &room.places,
                 alive: &mut room.alive,
                 best,
@@ -472,72 +508,79 @@ impl Kernel for Places<'_> {
 }
 
 /// The candidates' sums, block after block; one that cannot reach the best any more leaves `alive`.
-struct Scores<'a, 'g, V> {
+struct Scores<'a, V> {
     columns: &'a Columns,
-    grid: Grid<'g, V>,
+    bricks: &'a Bricks<V>,
     places: &'a [Vec<i32>; 3],
     alive: &'a mut Vec<(Shifted, i64)>,
     best: &'a AtomicI64,
     margin: i64,
 }
 
-impl<V: Copy + Into<f32>> Kernel for Scores<'_, '_, V> {
+impl<V: Copy + Into<f32>> Kernel for Scores<'_, V> {
     type Out = ();
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         let c = self.columns;
-        let (w, h) = (self.grid.extent[0] as i32, self.grid.extent[1] as i32);
+        let [w, h] = self.bricks.count;
         let zero = (BLOCK as i32).wrapping_mul(MAGIC.to_bits() as i32);
         let least = c.least;
-        let data = self.grid.data;
+        let data = &self.bricks.data[..];
+        let mut alive = self.alive.len();
+        let blocks = |v: &'_ [i32], b: usize| -> [i32; BLOCK] { v.as_chunks::<BLOCK>().0[b] };
+        let reals = |v: &'_ [f32], b: usize| -> [f32; BLOCK] { v.as_chunks::<BLOCK>().0[b] };
         for b in 0..c.row.len() / BLOCK {
-            let r = b * BLOCK..(b + 1) * BLOCK;
-            let part = |v: &'_ [i32]| -> [[i32; LANES]; BLOCK / LANES] {
-                let mut out = [[0; LANES]; BLOCK / LANES];
-                out.as_flattened_mut().copy_from_slice(&v[r.clone()]);
-                out
-            };
-            let real = |v: &'_ [f32]| -> [[f32; LANES]; BLOCK / LANES] {
-                let mut out = [[0.0; LANES]; BLOCK / LANES];
-                out.as_flattened_mut().copy_from_slice(&v[r.clone()]);
-                out
-            };
             let (x, y, z) = (
-                part(&self.places[0]),
-                part(&self.places[1]),
-                part(&self.places[2]),
+                blocks(&self.places[0], b),
+                blocks(&self.places[1], b),
+                blocks(&self.places[2], b),
             );
-            let (mean, peak, fall) = (real(&c.mean), real(&c.peak), real(&c.fall));
+            let (mean, peak, fall) = (reals(&c.mean, b), reals(&c.peak, b), reals(&c.fall, b));
             let rest = c.rest[b + 1];
+            COUNT[b.min(31)].fetch_add(alive as u64, Ordering::Relaxed);
             let best = self.best.load(Ordering::Relaxed) - self.margin;
-            self.alive.retain_mut(|(s, sum)| {
+            let mut kept = 0;
+            for j in 0..alive {
+                let (s, sum) = self.alive[j];
                 let [dx, dy, dz] = s.offset;
+                let mut at = [0i32; BLOCK];
+                for k in 0..BLOCK {
+                    let (x, y, z) = (x[k] + dx, y[k] + dy, z[k] + dz);
+                    let brick = (x >> (PLACE + 2))
+                        + w * ((y >> (PLACE + 2)) + h * (z >> (PLACE + 2)));
+                    at[k] = (brick << 6)
+                        | (x >> PLACE & 3)
+                        | (y >> (PLACE - 2) & 12)
+                        | (z >> (PLACE - 4) & 48);
+                }
+                let mut v = [data[0]; BLOCK];
+                for k in 0..BLOCK {
+                    v[k] = data[at[k] as usize];
+                }
                 let mut total = [0i32; LANES];
                 for q in 0..BLOCK / LANES {
-                    let mut at = [0i32; LANES];
-                    for k in 0..LANES {
-                        at[k] = ((x[q][k] + dx) >> PLACE)
-                            + w * (((y[q][k] + dy) >> PLACE) + h * ((z[q][k] + dz) >> PLACE));
-                    }
-                    let mut v = [0f32; LANES];
-                    for k in 0..LANES {
-                        v[k] = data[at[k] as usize].into();
-                    }
-                    for k in 0..LANES {
-                        let d = v[k] - mean[q][k];
-                        let e = peak[q][k] - fall[q][k] * (d * d);
+                    for l in 0..LANES {
+                        let k = q * LANES + l;
+                        let v: f32 = v[k].into();
+                        let d = v - mean[k];
+                        let e = peak[k] - fall[k] * (d * d);
                         let e = if e > least { e } else { least };
-                        total[k] = total[k].wrapping_add((e + MAGIC).to_bits() as i32);
+                        total[l] = total[l].wrapping_add((e + MAGIC).to_bits() as i32);
                     }
                 }
                 let block = total.iter().fold(0i32, |a, &v| a.wrapping_add(v));
-                *sum += i64::from(block.wrapping_sub(zero));
-                *sum + rest >= best
-            });
-            if self.alive.is_empty() {
-                return;
+                let sum = sum + i64::from(block.wrapping_sub(zero));
+                if sum + rest >= best {
+                    self.alive[kept] = (s, sum);
+                    kept += 1;
+                }
+            }
+            alive = kept;
+            if alive == 0 {
+                break;
             }
         }
+        self.alive.truncate(alive);
     }
 }

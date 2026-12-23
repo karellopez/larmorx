@@ -16,7 +16,7 @@ use rayon::prelude::*;
 
 use super::affine::{self, Mat, single};
 use super::cli::Rows;
-use super::criterion::{Best, Columns, Grid, Room, Shift, Single};
+use super::criterion::{Best, Bricks, Columns, Grid, Room, Shift, Single};
 use super::samples::Samples;
 
 /// A search's samples and image.
@@ -24,6 +24,7 @@ pub struct Search<'a, V> {
     columns: Columns,
     exact: Single,
     grid: Grid<'a, V>,
+    bricks: Bricks<V>,
     /// The point the scales and rotations leave where it is (§4.6: the centre of the atlas).
     origin: [f64; 3],
 }
@@ -73,7 +74,7 @@ fn values(lo: f64, hi: f64, steps: i32) -> Vec<f64> {
 /// The transforms of a scan looked at to order the samples.
 const PROBES: usize = 48;
 
-impl<'a, V: Copy + Into<f32> + Sync> Search<'a, V> {
+impl<'a, V: Copy + Into<f32> + Send + Sync> Search<'a, V> {
     /// A search over `samples` of an atlas with a prior point every `spacing` voxels, their scores
     /// clamped at `-clamp`; `whole` tells whether the volume holds whole numbers only.
     pub fn new(
@@ -88,6 +89,7 @@ impl<'a, V: Copy + Into<f32> + Sync> Search<'a, V> {
             columns: Columns::new(samples, spacing, clamp, whole),
             exact: Single::new(samples, spacing, clamp),
             grid,
+            bricks: Bricks::new(grid),
             origin,
         }
     }
@@ -122,7 +124,7 @@ impl<'a, V: Copy + Into<f32> + Sync> Search<'a, V> {
                 })
                 .collect();
             let c = &self.columns;
-            c.scan(self.grid, &m, &shifts, best, margin, room, found);
+            c.scan((self.grid, &self.bricks), &m, &shifts, best, margin, room, found);
         });
         let make = |o: usize| single::mul(&single::translation(shift(o)), l);
         self.decide(near, now, make)
@@ -184,7 +186,7 @@ impl<'a, V: Copy + Into<f32> + Sync> Search<'a, V> {
                     };
                 }
                 let shifts = &shifts[..part.len()];
-                columns.scan(self.grid, &m, shifts, best, margin, room, found);
+                columns.scan((self.grid, &self.bricks), &m, shifts, best, margin, room, found);
             }
         });
         let make = |o: usize| {
@@ -192,6 +194,10 @@ impl<'a, V: Copy + Into<f32> + Sync> Search<'a, V> {
             let turned = single::mul(&single::mul(&scales[s], &turns[t]), l);
             single::mul(&single::translation(moves[k]), &turned)
         };
+        if crate::diag::switch("LARMORX_EMREG_TIMES").is_some() {
+            let c: Vec<u64> = super::criterion::COUNT.iter().map(|c| c.swap(0, Ordering::Relaxed)).collect();
+            eprintln!("BLOCKS total {} of {} blocks {} : {:?}", c.iter().sum::<u64>() as f64 / c[0] as f64, columns.n / 128 + 1, c[0], c);
+        }
         self.decide(near, now, make).map(|(_, l, v)| (l, v))
     }
 

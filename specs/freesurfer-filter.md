@@ -12,7 +12,9 @@ voxel functions they call) and the cited standards.
 order the volume programs need them, **by its relay 42 (2026-12-22)**: **§9, §14, §20, §22 and §39** (what
 `mri_segment` uses, plan §41), **§2 to §6, §10, §11, §13's Sobel derivatives, §24, §26, §28 and §30** (what
 `mri_normalize` uses beside them, plan §42) and **§15** (`mri_fill`'s, plan §43), on one open probe (§41.1), the
-sections read through and checked as models against the probe's lines. §1 holds for all of them, and §8 lists every
+sections read through and checked as models against the probe's lines; **by its relay 43 (2026-12-23)**: **§19** (the
+clusters, islands and holes: `mri_binarize`'s `--remove-islands` and `--fill-holes`) and §22's largest segment
+(`mri_watershed`), plan §44, the same way. §1 holds for all of them, and §8 lists every
 defect. Only the sections named here are ready: the others are the replica author's text, and their plans (§7, §16,
 §18, §21, §25, §27, §29, §31, §34, §36, §38) name the replica's closed probe (`validation/probes/fs-filter/`), which a
 clean room never opens. **Whoever implements it must not open** what `specs/freesurfer-io.md`'s header lists.
@@ -634,8 +636,8 @@ clusterwise p-values (0 unless a caller sets them).
   (no pass limit), whose voxel size becomes the volume's `xsize * ysize * zsize`, whose largest
   member is found with `thsign`, and whose coordinates are computed when `XFM` is given (each
   member's `XFM * [c, r, s, 1]'` by `MatrixMultiply`, the first three elements; FS-571 for a
-  transform that is not 4 x 4). Clusters whose `nmembers * voxsize` (single precision) is below
-  `minsize` are dropped. The rest are sorted by C's `qsort` (glibc's merge sort: ties keep their
+  transform that is not 4 x 4). Clusters whose `nmembers * voxsize` (single precision) is at least
+  `minsize` are kept, the others dropped (a voxel size that is NaN keeps none, **(observed)**). The rest are sorted by C's `qsort` (glibc's merge sort: ties keep their
   order) on: the smaller clusterwise p-value first, then more members, then the larger `|maxval|`.
   With `Gdiag_no > 0`: `INFO: Found <n> voxels in threhold range`, `INFO: Found <n> clusters that
   meet threshold criteria`, `INFO: Found <n> clusters that meet size criteria`, `INFO: Found <n>
@@ -749,7 +751,8 @@ mrisegments`, a negative `m` (with slots) with `MRIsegmentAlloc: could not alloc
   1 percent of maxarea).` and **removes small segments** with `(int)(maxarea * 0.01)`; the label
   map's labels at or above the new count become unlabelled (FS-578). At the end: the heap usage
   message, the same removal message, the removal with `(int)(0.01 * maxarea)`, then the
-  statistics (no compaction besides the removal's).
+  statistics (no compaction besides the removal's). So, but for FS-578 and the messages, the result is the scan's of the
+  truncated values without the segments of less than one hundredth of the largest's voxels (**(observed)**).
 - **Removing small segments** (`MRIremoveSmallSegments(seg, n)`): every slot with fewer than `n`
   voxels is emptied (its area kept), then the table is compacted. **Erasing**
   (`MRIeraseSmallSegments(seg, mri, n)`): every frame of the voxels of each slot with fewer than `n`
@@ -1790,3 +1793,36 @@ every type, and 81 fixed cases (empty and full volumes, two components of one si
 share a face, an edge or a corner, NaNs, a hollow box closed or open by a face, an edge or a corner). The comparison
 as §41.3, FS-561 allowed in both modes. Read as a clean-room reader, §15 gives every line (a model outside the
 repository). `GrassFire6` and `GrassFire18` alone have no command (their outputs are the two above's).
+
+## 44. Validation plan: the clusters, the islands and holes, the largest segment (black box)
+
+Made ready for the clean room by the spec finisher's relay 43 (2026-12-23): §19 (`mri_binarize`'s `--remove-islands` and
+`--fill-holes` use `MRIremoveVolumeIslands` and `MRIremoveVolumeHoles`) and §22's `MRImaxsegment` (`mri_watershed`). The
+probe is §41.1's, rebuilt (`0ad48760...`, from larmorx `203d43ef`) with `clu`, `isl`, `hol` and `cvr`; `mxs` was there. No
+thread. `compare.py refs`, five passes that agree (2026-12-23, log `oracles/logs/fs-filter-probe-r43-2026-12-23.log`):
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `fmxs` | 22 | 120 | 0 | 0 | 0 | `6a7484ecfd78cf0b077d3cee02a64685d8fd6f8d19b1f6a1bc84121987611f1e` |
+| `fclu` | 19 | 240 | 0 | 0 | 0 | `9e7f73ee375073ac399b147754c283391ed9347ffca95e58752ea1ebd04c0f2e` |
+| `fisl` | 19 | 240 | 0 | 0 | 0 | `9090281d6cfc35d129169a7f0fe4ee45bf515f2b31a97658d063b4e8967ad00a` |
+| `frules4` | 19, 22 | 169 | 0 | 0 | 0 | `5b61a263d958019587e7a88088e89feef10c4760302e0d4b124e7d6723eee725` |
+
+With `--seed 13`: `fmxs` `935b40c4...` (0), `fclu` `b3629f2b...` (1), `fisl` `6c141acb...` (0) (**(observed)**). `MRImaxsegment`
+prints the process's memory use: the loop masks that number on both sides and never takes `mxs`'s lines from the cache.
+The groups: `fmxs` (random blobs of four types, fractions and non-finite values among them, up to two operations on the
+segments), `fclu` (blobs with values of both signs and ties, masks about the truncation's edges, every sign, limits above
+and below, a size limit, faces or all neighbours, a transform in half; pruned by distance and by size, written as numbers
+and as values), `fisl` (masks of four fillings and signed blobs, 1 to 100 clusters kept, a new output, the mask itself, a
+given one of another type or extent), `frules4` (fixed: the range test of 12 values under 35 limits and signs; one volume of
+seven voxels under every sign, neighbourhood and four size limits; masks; islands and holes of a hollow ball in four types;
+`mxs` on tables of 9,842 and more segments, where small ones are removed on the way).
+
+The comparison as §41.3; a difference is allowed in both modes on a line where the candidate noted FS-17, FS-52, FS-53,
+FS-58, FS-163, FS-252, FS-570, FS-571, FS-579 or FS-582. The probe as its own candidate: all 769 lines identical in either
+mode. Read as a clean-room reader, §19 gives every line with a plain header (604, by a model outside the repository; it found
+the rule of a voxel size that is NaN), and §22's largest segment is the scan of the truncated values less the segments
+below one hundredth of the largest (126 lines, FreeSurfer's two functions against each other). **Beyond the probe**: whole
+heads (256 voxels a side) in time and memory: FreeSurfer keeps three integers and three floats per member and grows a
+cluster by going over the whole member list; a clean room labels the components in one or two passes over the rows, in
+the same order of numbers (more members first, then the larger magnitude, then the first found).

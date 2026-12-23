@@ -23,11 +23,11 @@ use sha2::{Digest, Sha256};
 const GOLDEN: &[(&str, &str)] = &[
     (
         "other-seeds.fix",
-        "587ec2466371d2e983b3d95242d22aade041edd4b2db3c93335114e13f7c6201",
+        "1ab6d6dfe014848b278ffe40cd45842e3581f5d10a61bfc593f770af02c4c29a",
     ),
     (
         "other-seeds.reproduce",
-        "8aa19ab00e0c4c68516032d352d782146f6de064e104f01e3c2e87535095221e",
+        "b8778d6e483e7b34b28f2880ab1da145735cdfb4e85883b024e8db4fa9299272",
     ),
     (
         "deriv.fix",

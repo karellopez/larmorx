@@ -31,7 +31,7 @@ row, slice); "frame 0" throughout. `WM_MIN_VAL` is 5, `PRETESS_FILL` 215, `WM_ED
    after them: the arguments that follow a handled option move one place towards it and the last
    places keep what was there (FS-07's whole form, as `mri_vol2vol`'s: an option given last stays
    in the arguments and is read again below). When one was handled and the original command line
-   held only it (two words with the program's name), status 0.
+   held nothing but version options (any number of them), status 0 (**observed**).
 2. The command line's report (`getAllInfo` on the arguments as step 1 left them) is kept for the
    output (§4).
 3. The options while the next argument starts with `-`. Each option's text after its first dash is
@@ -184,7 +184,7 @@ done` and an empty line on standard output; status 0.
 FS-1285: a write that fails (a folder that does not exist) still ends with 0 in FreeSurfer
 (`reproduce`), after the writer's messages; by default 1.
 
-The statuses: 0 at the end and for a version option alone; 1 for the help options, an unknown
+The statuses: 0 at the end and for version options alone; 1 for the help options, an unknown
 option, `-test` without a voxel to add, an unreadable `-keep` file, FS-1282's and FS-1285's
 defaults and FS-1281's; 255 for too few arguments and an unreadable input (`ERROR_NOFILE`); 252
 for the extents (`ERROR_BADPARM`); 139 for FS-1281's crash (`reproduce`).

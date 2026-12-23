@@ -801,3 +801,8 @@ What the seeds 13 and 101, and the sweeps of `validation/investigations/freesurf
 - **Messages:** `MRIsincSampleVolumeFrame` and `MRIcubicSampleVolumeFrame` name themselves; with verbose diagnostics (`0x10000000`) the
   `.lta` reader prints `INFO: src volume info present` and `INFO: dst volume info present` on standard error, each when it meets the block.
 - **`DevolveXFM`:** a missing `orig.mgz` leaves `errno` 2, which the next error shows.
+
+## The seed 909 (2026-12-23)
+
+- **`readVolGeom`'s `filename` line** asks for one more word after the name and drops it: where the line ends before one, `errno` becomes 0, whatever a line before it left there (34 after
+  a number too small for a `float`); `filename = abc def` leaves it (*validated*: 14 name lines after a line that sets 34 and after one that does not; the group `vgblock` with the seeds 7 and 909, `vseeds`).

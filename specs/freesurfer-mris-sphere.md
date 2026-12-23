@@ -1,0 +1,387 @@
+# `mris_sphere` (FreeSurfer 8.2.0): program-level behaviour spec
+
+**A program-level spec**, the third after `specs/freesurfer-mri-ca-register.md` and `specs/freesurfer-mri-em-register.md`,
+whose form it keeps. It describes the whole program: what it reads, what it writes, the energy it lowers and how FreeSurfer
+lowers it, so that a clean room can design its own, much faster implementation and be judged on the program's output
+against FreeSurfer's own spread (`docs/porting-guide.md` §3 and "Program-level clean rooms for the heavy programs";
+PLAN.md §11.3). Written by the spec writer (FreeSurfer's foundations, track E, relay 43) from FreeSurfer 8.2.0's source,
+its documentation, black-box runs of the official program and the replica author's `specs/mris_sphere.md` (below);
+behaviour, maths, conventions, messages and the validation plan, never code or routines (`docs/porting-guide.md` §1).
+What black-box runs confirmed is marked **(observed)**.
+
+Each rule of the method is marked:
+
+- **MUST**: the model itself, a default, or a detail measured to move the result: the clean room keeps it.
+- **FREE**: how it is computed (order of operations, data layout, precision, threads, how the energy is lowered, how the
+  folds are removed): the clean room chooses, within what §6 judges.
+
+**The two specs of this program.** `specs/mris_sphere.md` (the replica author's) states every option's effect in full,
+operation by operation, the rare ones included. This file states recon-all's two calls completely, as mathematics, and
+points there for the rest (**"the options spec"** below, with its section). A clean room does not follow the options
+spec's roundings and orders for recon-all's calls: §4 here is enough.
+
+**Status (relay 43 of the spec writer, 2026-12-23).**
+
+| Part | State |
+|---|---|
+| §1 Where it runs, §2 The command line, §3 The files | READY |
+| §4 The method | READY: checked by a model written from this text, against FreeSurfer's energies step by step (§6.5) |
+| §5 Standard output and standard error | READY |
+| §6 The validation plan and FreeSurfer's measured spread | the tool READY; **the judging rule (§6.3) PROPOSED: the orchestrator decides it before any candidate exists** |
+| §7 The speed plan, §8 Defects, §9 Open items | READY |
+
+## 1. Where it runs
+
+`mris_sphere` spreads a closed cortical surface over a sphere of radius 100 mm so that distances along the cortex change as
+little as possible (Fischl, Sereno, Dale 1999, NeuroImage 9:195-207). recon-all runs it twice per hemisphere in both
+streams, in the subject's `scripts` folder (`?h` is `lh` or `rh`):
+
+| Call | Command | Reads | Writes | Read by |
+|---|---|---|---|---|
+| **quick** | `mris_sphere -q -p 6 -a 128 -seed 1234 ../surf/?h.inflated.nofix ../surf/?h.qsphere.nofix` | `?h.inflated.nofix` | `?h.qsphere.nofix` | `mris_fix_topology`: where the quick sphere folds over, the tessellation has a hole or a handle to repair |
+| **full** | `mris_sphere -threads <n> -seed 1234 ../surf/?h.inflated ../surf/?h.sphere` | `?h.inflated`, `?h.smoothwm` | `?h.sphere` | `mris_register`: the start of the registration to the average folding pattern; through it `mris_jacobian`, the parcellations (`mris_ca_label`), every map onto fsaverage |
+
+FreeSurfer's times on the six recorded heads **(observed, recon-all's logs, one thread)**: quick 51 to 174 s, full 286 to
+1,713 s per hemisphere (2.45 hours for the twelve full calls, about a tenth of the classic stream); peak memory 190 to
+250 MB on ds000005-sub-01. The replica: quick 79.7 / 40.3 / 31.7 s against FreeSurfer's 91.2 / 56.3 / 47.3 s at 1 / 4 / 8
+threads (ds000005-sub-01).
+
+**Why the full call's time varies six times**: its last stage (§4.6) runs until no face is folded, or 1,000 steps. On
+five of the twelve recorded surfaces it took all 1,000 and left 7 to 74 folded faces; each step recomputes the whole
+surface though fewer than a few hundred of its 160,000 to 344,000 faces are folded (§7).
+
+## 2. The command line
+
+`mris_sphere [options] <input surface> <output surface>`: the options spec's §1 (every option, its message and default),
+§13 (missing values) and §15 (the help) hold as they are (MUST), with the preparation's messages in its §2. In short:
+
+- options are read while the next argument starts with `-`, compared without case by their whole name, then by their
+  first letter alone; an unknown one, or `-` alone: `unknown option <argument>` on standard error, status 1;
+- not exactly two arguments left: the help (its §15) on standard output, status 1;
+- recon-all's options: `-q` (`doing quick spherical unfolding.`), `-p n` (`limitting unfolding to %d passes`; no effect on the
+  quick call), `-a n` (`using n_averages = %d`), `-seed n`, `-threads n` (`Setting OMP_NUM_THREADS=%d`): their
+  messages on standard error in the arguments' order.
+
+**Exit statuses (observed)**: 0 after a sphere is written and for `--version` (`mris_sphere freesurfer 8.2.0`, standard
+output); 1 for the help, an unknown option and an original surface that cannot be read (`MRISreadOriginalProperties:
+could not read surface file <name>`); 255 for an input that is not there (`mris_sphere: could not read surface file <name>`),
+251 for one that is no surface; 252 for a number that cannot be read after `-tol`; 139 for a missing value, where the
+default gives a clear error and status 1 (the options spec's §13). **An output that cannot be written** (FS-1751): the
+writer's messages, then the usual last lines and status **0** in FreeSurfer; status 1 by default (rule A), 0 with
+`reproduce`.
+
+Other options than recon-all's: the options spec. A first clean room may answer an option it does not have yet with a
+clear error and status 1, listed in its record; the judged calls are recon-all's.
+
+## 3. The files
+
+### 3.1 The input surfaces
+
+Triangle files (`specs/freesurfer-surfio.md` §73, §74 and §85; the other formats a name can choose: its §79 and §86). All
+numbers big-endian:
+
+| Bytes | What |
+|---|---|
+| 3 | `ff ff fe` (not checked by the triangle reader once the format is known) |
+| a line | `created by <user> on <date>`, its newline, then white space up to the next number (an empty line) |
+| 4 + 4 | the vertex count `n`, the face count `m` (32-bit integers; below 0: an error) |
+| 12 n | the vertices' x, y, z (32-bit floats): beyond 10,000 in size or not finite, an error that ends the program |
+| 12 m | the faces' three vertex numbers (32-bit integers, from 0): outside 0 to n - 1, an error that ends the program |
+| tags | a 32-bit number each, until the end of the file: 2 (a 32-bit "real RAS" flag), 20 (a volume geometry block of text lines, without a length: `specs/freesurfer-io.md` §15), 3 (a command line: a 64-bit length, that many bytes), 32 (a group average area: a 64-bit length and a float), 22 to 24 and any other (a 64-bit length and as many bytes: skipped) |
+
+- **The input** gives the positions, the faces, the real-RAS flag, the geometry and the command lines it already holds.
+- **The original surface** (full call only) is `<the input's folder>/<lh|rh>.smoothwm` (`-O` another name; `lh` or `rh`
+  as the input's file name starts): the positions whose distances and areas are to be kept. The same vertex and face
+  counts, else the options spec's §2 errors.
+- A closed surface is assumed (every edge in two faces). `?h.inflated.nofix` has handles and holes: a sphere that covers
+  itself there is its expected result.
+
+### 3.2 The output surface (MUST)
+
+A triangle file (`specs/freesurfer-surfio.md` §76): the same vertices in the same order at their places on the sphere, **the
+same faces in the same order**, each position at 100 mm from the origin (32-bit floats: within 0.00001 **(observed)**);
+the real-RAS flag and the volume geometry of the input (`-no-vol-geom`: without a valid one); the command lines of the
+input, then this program's; the space tags 22 to 24 as that section says. Nothing else is written in recon-all's calls.
+
+## 4. The method
+
+### 4.1 Overview
+
+**Full call (MUST, in this order):**
+
+1. the start: the input scaled, centred and projected onto the sphere (§4.2);
+2. for every vertex, the distances along the original surface to about 76 vertices within seven edges (§4.3);
+3. the energy (§4.4): the squared differences between distances on the sphere and on the original surface, and the area
+   of folded faces;
+4. its descent from smooth to detailed movements (§4.5): first the folds alone, then folds with a tenth of the
+   distances' weight, then with their whole weight; then the small folds again among immediate neighbours;
+5. the last folds removed by smoothing (§4.6).
+
+**Quick call (MUST):** the input scaled and inflated for 300 steps (§4.7), projected, then only the folded area is lowered,
+with a penalty that grows sharper four times (§4.8); no distances, no last stage.
+
+Positions are `p_v`, unit vectors `u_v = p_v / 100`; `n`, `m` the vertex and face counts; `N1(v)` the vertices that share an
+edge with `v`; `A⁰_f` face `f`'s area on the original surface; `A_f` its area on the sphere, negative when its
+corners run the other way round as seen from outside (`(p_1 - p_0) × (p_2 - p_0) · (p_0 + p_1 + p_2) < 0`: a **folded
+face**). **The scale** that compares the two surfaces is a constant: `s = sqrt(A⁰ / (4 π 100²))`, `A⁰` the total area of the
+input surface as read (`mris_inflate` keeps the original surface's: the two agree within 0.001 % on the recorded heads
+**(observed)**), and the sphere's own area, not the sum of its faces' (MUST).
+
+### 4.2 The start (MUST)
+
+1. The input's largest extent along x, y or z; above 75 mm the surface is scaled about 0 by 75 over it (prints `scaling brain by
+   %2.3f...`).
+2. The centre of its bounding box moved to 0.
+3. Each vertex moved along its ray from 0 to 100 mm. No rotation is applied (but §4.3's last item).
+4. When more than 0.8 m faces (rounded) are folded, the surface is inside out: a message, and x is mirrored (the options
+   spec's §4); it does not happen in recon-all's calls.
+
+### 4.3 The distances to keep (full call)
+
+For each vertex `v`, its neighbours `N(v)` with a distance `D_vj` each:
+
+- **the first three rings whole** (the vertices one, two and three edges away): `D_vj` the straight distance on the
+  original surface;
+- **then eight vertices of each ring 3 to 7** (ring r: the vertices whose shortest way to `v` has r edges), ring 3's so for a
+  second time; a ring of eight or fewer whole. They are **drawn at random**, evenly over the ring, each at least 40.5 degrees
+  from those already drawn from that ring, as seen from `v` in space on the original surface; after more refusals in a row
+  than the ring has vertices the angle becomes a quarter smaller. `D_vj` is the length of the shortest path over the edges of the original surface, each edge's length divided by 1.09 (a path of edges is
+  longer than the way across the faces), found ring by ring: the least over the neighbours in the ring before of that
+  neighbour's distance plus the edge, then once more over the neighbours in the same ring; rings 1 and 2 enter it with
+  their straight distances;
+- where each of two vertices has the other, both distances (each vertex's first of the other) become their mean.
+
+**MUST**: the three rings and the five sampled rings, their sizes, the 1.09, and **the way the eight are drawn**: at random and
+apart. **FREE**: the random numbers themselves (`-seed` changes them in FreeSurfer too). On fsaverage4's surface
+**(observed)**, FreeSurfer with four seeds gives spheres 0.6 to 1.5 mm apart once turned onto each other; §6.5's model with
+its own random numbers 0.6 to 0.8 mm from three of them; the same model with eight vertices drawn without the angle 3.2
+to 3.9 mm, with one vertex per 45-degree sector 2.2 to 3.0 mm: another draw is another energy. `q` is the mean count of
+neighbours per vertex (about 76).
+
+**The sphere turns.** A vertex pulled by a drawn neighbour does not pull it back, so the pulls of a draw have a small
+net turning moment, and the sphere drifts around its centre as it relaxes: by 5 to 23 mm between seeds on fsaverage4
+@@TURN@@. The programs that read the sphere align it first (`mris_register` searches rotations up to 64 degrees), so
+the turn has no meaning of its own: §6.2 measures a sphere after the best rotation.
+
+### 4.4 The energy (MUST)
+
+`E = w_d Σ_v Σ_{j ∈ N(v)} (s d_vj - D_vj)² + w_a Σ_{f folded} (s² A_f - A⁰_f)² + w_n Σ_f [ln(1 + exp(K s² A_f)) / K - s² A_f]`
+
+with `d_vj = 100 · angle(u_v, u_j)` the distance along the sphere. The last sum (the **sharp area penalty**: about 0 for a
+face of positive area, `|s² A_f|` for a folded one, the sharper the larger `K`) replaces the second where §4.5 and §4.8 say so.
+The exponent is cut at ±400.
+
+**The direction of descent** is not the exact gradient (MUST: it decides which of many minima is reached):
+
+- distances: `g_v = (w_d / q) Σ_j (d_vj - D_vj / s) e_vj`, `e_vj` the unit vector from `p_v` to `p_j` (the chord), then its part
+  along the surface's normal at `v` taken out (FreeSurfer's vertex normal; `u_v` serves as well: FREE);
+- folded faces (`w_a`), each with `δ = s² A_f - A⁰_f` when `A_f ≤ 0`, else 0: with `a = p_1 - p_0`, `b = p_2 - p_0` and `ν` the
+  face's unit normal turned outwards, its corners get `(b × ν - a × ν) δ`, `-(b × ν) δ`, `(a × ν) δ`;
+- the sharp penalty (`w_n`): the same three moves for every face with `δ = w_n (s² A_f - A⁰_f) / (1 + exp(K s² A_f))`.
+
+### 4.5 The descent of the full call
+
+**One integration** at `c` averages, at most `T` steps, tolerance `τ`:
+
+1. each step: the direction `g` (§4.4); `g` averaged `c` times: each time every vertex takes the mean of its own and its
+   immediate neighbours' values (MUST as a filter: `c` averages spread a movement over about sqrt(c) edges; FREE in how it is
+   computed);
+2. **the step's length**: the energy is computed at `p + t g`, projected back onto the sphere, for `t = 0.001/μ, 0.01/μ, ...`
+   below `12.2/μ` (`μ` the mean length of `g`); the last `t` whose energy is no higher than every one before (the
+   present one included) is kept, `t / 2` and `3 t / 2` are tried, then the lowest point of the parabola through the
+   three when it lies between `t / 10` and `10 t`; the best of all, "no movement" included, is taken (FREE: any line
+   search that lowers `E` as well);
+3. it ends when a step lowers the energy by less than `τ sqrt((c + 1) / 1024)` percent, after `T` steps, or without
+   movement.
+
+**One epoch** with weights `(w_d, w_a)`: one integration at each of `c` = 1024, 256, 64, 16, 4, 1, 0 (MUST: the order from coarse
+to fine), each of at most 25 steps with `τ = 0.5`.
+
+**The full call's descent (MUST, but for the numbers of steps):**
+
+1. **Folds first**: nothing when the folded area is at most 0.005 % of the whole. Else `w_a = 1` and `w_d` = 1e-6, 1e-5, 1e-3, 1e-2,
+   1e-1 in turn, each with integrations at 1024, 256, ..., 0 averages of at most 30 steps, `τ = 0.5`, no momentum steps.
+2. An epoch with `(0.1, 1)`, then one with `(1, 1)`.
+3. **Small folds**: the neighbours cut to the immediate ones with their straight distances (`q` kept); step 1 again
+   with the sharp penalty (`w_n = 1`, `K = 10`, `w_a = 0`) in place of `w_a`, from 32 averages (32, 8, 2, 0), at most 25 steps,
+   `τ = 0.01`.
+
+### 4.6 The last folds (full call)
+
+What FreeSurfer does: while folded faces remain, at most 1,000 times: every corner of a folded face moves 0.99 of its way to the
+mean of its immediate neighbours and back onto the sphere; the factor falls by 5 % after every ten steps without a new
+lowest count; after 50 such steps the corners' neighbours move too (once: the factor 0.99 again).
+
+**MUST**: the vertices that move are those of folded faces and their near surroundings, so that the rest of the sphere stays the
+descent's; no more folded faces are left than FreeSurfer leaves (§6.3). **FREE**: how. A clean room is expected to
+leave **none**: FreeSurfer's steps move all corners at once and circle around the last few dozen folds of area below 1e-6 mm²
+**(observed)**; local solutions (each fold's surroundings flattened alone, a convex target for its vertices) end in a few
+steps.
+
+### 4.7 The inflation of the quick call (MUST)
+
+The surface (scaled to 75 mm, centred) is blown up and smoothed at once, 300 steps. At each step, with `n_v` the vertex
+normal (the mean of its faces' unit normals, made unit length), `μ_v` the mean of `p_j - p_v` over its immediate
+neighbours, `A` the area now and `A⁰` the area at the start:
+
+- **the sphere**: `g_v = 0.025 (1 - r_v / 200) x_v`, `x_v` the unit vector from the centre of the bounding box to `p_v`, `r_v`
+  that distance: outwards until 200 mm;
+- **the smoothing**: `σ_v = sqrt(A⁰ / A) μ_v` added; then the mean over all vertices of `σ_v · n_v`, times `n_v`, taken away, so
+  that smoothing alone does not shrink the surface;
+- **the hollows**: `max(0, n_v · μ_v) n_v` added: a vertex below its neighbours is pushed out;
+- **the movement**: `o ← 0.9 g + 0.9 o`, cut to 1 mm, `p ← p + o`.
+
+It would end early within 1 % of a sphere of 200 mm, which 300 steps do not reach **(observed**: the printed distance falls
+from about 175 to 126 mm**)**. The surface is then scaled by 1/2, centred and projected onto the 100 mm sphere (§4.2 item 3).
+What it is for: the inflated surface still has dents, whose rays from the centre cross it more than once; the
+inflation opens them, so that the projection starts with few folds that are not the mesh's own.
+
+### 4.8 The descent of the quick call (MUST, but for the numbers of steps)
+
+The start is §4.2's with the inflated surface. No distances: `w_n = 1` alone, with `A⁰_f` the
+face areas of the input itself, scaled to 75 mm (no original surface is read). Four epochs with `K` = 10, 40, 160, 640: integrations (§4.5) at `c` = 128, 32, 8, 2, 0 averages of at
+most 25 steps with `τ` = 9.0157; after each but the last (`taking momentum steps...`) an integration of at most 10
+**momentum steps** (`o ← 0.05 sqrt(c + 1) g + 0.9 o`, cut to 1 mm per vertex, `p ← p + o` projected; the same end rule; `o`
+kept from one to the next), then the first integration once more at the same `c` (they lead out of a minimum of the
+line search). An epoch is run again
+while it lowers the energy by more than 9.0157 per step on average as a fraction, which never happens: once each
+**(observed)**. The last folds are left: they mark the defects.
+
+## 5. Standard output and standard error (MUST: the forms)
+
+One line each, in this order; **(e)** on standard error, the others on standard output (recon-all's log mixes the two).
+Numbers that follow the descent are the program's own; a clean room that descends otherwise prints the same kinds of
+lines for its own steps, or leaves out the lines marked (search).
+
+1. (e) the options' messages (§2); `version: 8.2.0`; `available threads: %d`; (e) full: `reading original vertex
+   positions...`; `scaling brain by %2.3f...` when §4.2 scales; (e) quick: `inflating...`, then its lines (2); (e)
+   `projecting onto sphere...`, `surface projected - minimizing metric distortion...`.
+2. Quick, the inflation: `Entering MRISinflateToSphere()`, `inflating to sphere (rms error < 2.00)`, `000: dt: 0.0000, rms
+   radial error=%2.3f, avgs=0`, then every fifth step `%03d/300: dt: 0.9000, rms radial error=%2.3f, avgs=0` (the root mean
+   square of 200 - r_v), an empty line, `spherical inflation complete.`
+3. Quick, (e) the tessellation: `vertex spacing %2.2f +- %2.2f (%2.2f-->%2.2f) (max @ vno %d --> %d)` and `face area %2.2f +-
+   %2.2f (%2.2f-->%2.2f)` (the options spec's §6). Per epoch `epoch %d (K=%2.1f), pass %d, starting sse = %2.2f`, one
+   `taking momentum steps...` per integration but the last, `pass %d complete, delta sse/iter = %2.2f/%d = %2.5f`; at the
+   end `final distance error %%100000.00` (there are no distances: a fixed text).
+4. Full: `MRISunfold() max_passes = 1 -------`, the parameters (39 lines, the options spec's §7 item 1 and
+   `specs/mris_inflate.md` §7: fixed in recon-all's call but for `host=` and the lines `singular matrix in quadratic form`
+   (search)), `--------------------`; `  mrisRemoveNegativeArea()`; `pass 1: epoch 1 of 3 starting distance error %%%2.2f`, `pass 1:
+   epoch 2 of 3 ...`; `unfolding complete - removing small folds...`, `starting distance error %%%2.2f`, `removing remaining
+   folds...`, `final distance error %%%2.2f` (100 Σ|s d_vj - D_vj| / Σ D_vj over the neighbours in use), `MRISunfold() return,
+   current seed %ld`.
+5. Full, §4.6: `-01: dt=0.0000, %3d negative triangles  VmPeak %d`; (search) per step `%03d: dt=%2.4f, %3d negative
+   triangles` (numbered on from the descent's steps) and `expanding nbhd size to 1`; when folds are left `%03d: %d negative
+   triangles`.
+6. (e) `writing spherical brain to <output>`; (e) `spherical transformation took %2.4f hours`; `FSRUNTIME@ mris_sphere %7.4f
+   hours %d threads`; `#VMPC# mris_sphere VmPeak  %d`; `mris_sphere done`.
+
+## 6. The validation plan
+
+### 6.1 The tool
+
+`validation/investigations/freesurfer-mris-sphere-compare/sphere.py` (open; it holds no FreeSurfer code; its README has
+every command). It runs FreeSurfer's programs as black boxes through the oracle-output cache on the six recorded heads'
+own surfaces, both hemispheres (**twelve surfaces**, 79,909 to 172,151 vertices), and a candidate on the same inputs.
+
+### 6.2 The measures
+
+A sphere against FreeSurfer's **on the same input**, vertex by vertex (both hold the same vertices):
+
+- **displacement**: the distance along the sphere between the two places of a vertex, in mm of a sphere of 100 mm radius
+  (neighbouring vertices lie about 1 mm apart), **after the rotation that brings the two spheres closest** (§4.3's last item);
+  mean and 95th percentile; the same without the rotation beside it;
+- **a sphere by itself** (full call): the folded faces; the **distance error**, `100 Σ|s d - D| / Σ D` over 370,000 pairs of
+  vertices up to seven edges apart (2,000 fixed vertices, every vertex around them, `D` the shortest path along the
+  original surface's edges: near FreeSurfer's printed measure, the same pairs for every program); the **area error**, the mean
+  over the surface of `|log2(s² A_f / A⁰_f)|`;
+- **after it** (full call): recon-all's `mris_register` on the sphere: the registered sphere's displacement from the one
+  FreeSurfer's sphere gives; the correlation, over the cortex, of the head's sulcal depth and mean curvature with the
+  atlas's at the registered vertices; the two parcellations (`mris_ca_label`: Desikan-Killiany and Destrieux): the share of
+  vertices with the same label, the mean Dice of the labels;
+- **after it** (quick call): `mris_fix_topology` on the sphere: the vertices it takes for defects (Dice), and the distance
+  between the two corrected surfaces (each vertex to the nearest of the other; mean, share above 1 mm); the folded faces in
+  common (Dice).
+
+### 6.3 The judging rule: PROPOSED (2026-12-23; the orchestrator decides it before any candidate exists)
+
+@@RULE@@
+
+### 6.4 FreeSurfer's spread, measured
+
+FreeSurfer 8.2.0, relay 43, 2026-12-22 and 23 (`sphere.py job`, `band --write`, `limits`; log
+`<workspace>/oracles/logs/fs-mris-sphere-band-2026-12-22.log`). **(observed)**:
+
+- **Threads: no effect.** recon-all's recorded runs at one and at four threads gave the same quick sphere, the same full sphere
+  and the same registered sphere on all twelve surfaces, every number.
+@@SPREAD@@
+
+### 6.5 The check of this text
+
+A model of §4 written from this text alone (`validation/investigations/freesurfer-mris-sphere-spec-check/`, **closed** to the clean
+room: written by this spec's writer), in double precision, with its own random numbers, whole arrays at a time, the parabola of
+§4.5 solved in double and the last folds removed one neighbourhood at a time **(observed)**:
+
+- **Quick call**, ds005454-sub-16's right hemisphere: the inflation's last printed distance equal (126.393 mm); the first
+  energy 8131.3562 against FreeSurfer's 8131.3561; 13, 14, 14 and 15 steps in the four epochs against 13, 14, 13 and 15; the
+  sphere 0.48 mm from FreeSurfer's, where FreeSurfer itself moves by 0.29 mm when a last bit of its input changes (0.41
+  on average over the twelve surfaces); 3,186 folded faces against 3,516, Dice 0.86 (FreeSurfer against itself 0.88).
+- **Full call**, the same surface: FreeSurfer's first 29 energies (its own trace, the variable `FREESURFER_logSSE`)
+  reproduced to five or six digits, the folds' part exactly, the distances' part within 1 % (other draws); the printed
+  distance errors 22.08, 22.08 and 20.76 against 21.86, 21.86 and 20.85; 9 folded faces before the last stage against 14,
+  none after three steps against none after sixteen; the sphere @@MODELFULL@@.
+- **fsaverage4's surface** (2,562 vertices), full call: 0.6 to 0.8 mm from three of FreeSurfer's seeds, as far as they are from each
+  other (§4.3), after 489 energies against 491.
+
+Double precision, another line search and other random numbers therefore stay inside FreeSurfer's own spread; another draw
+**rule** does not (§4.3). The check also corrected the options spec: momentum steps belong to the quick call only, the
+scale is a constant of the run, three rings are kept whole, several exit statuses.
+
+### 6.6 The candidate
+
+```sh
+T=validation/investigations/freesurfer-mris-sphere-compare/sphere.py
+python -P $T candidate --head ds005454-sub-16 --hemi rh --call full --input recorded --tag <tag> --candidate '<the candidate program>' --threads 4 [--after]
+python -P $T trial --tag <tag> --candidate '<the candidate program>' --threads 4 --after
+python -P $T cli --candidate '<the candidate program>'
+```
+
+The candidate is given recon-all's arguments (§1) after its own, in the subject's `scripts` folder beside `surf`. Start with
+ds005454-sub-16's right hemisphere, the smallest (FreeSurfer: 51 s quick, 7 minutes full).
+
+## 7. The speed plan
+
+`sphere.py speed` times FreeSurfer's program (never served from the cache) and the candidate in turns at the same thread
+counts. **The goal: considerably faster than FreeSurfer and than the replica at 1, 4 and 8 threads**, in both calls. Where
+FreeSurfer's time goes **(observed** by the replica's track with a sampling profiler, ds000005-sub-01, one thread**)**, and what
+this text leaves open:
+
+- **The last folds** (§4.6), about 60 % of a full call that runs to its 1,000 steps: every step recomputes the areas, normals
+  and distances of the whole surface twice to move a few hundred vertices. A clean room keeps the faces around the
+  folds only: the stage then costs nothing worth measuring.
+- **The averaging** (§4.5 item 1): 1,024 passes over the surface per step at the coarsest level, 1,364 per sweep of the seven
+  levels. The filter is linear and the same at every step: vertices renumbered so that neighbours lie together in memory,
+  three components beside each other, several passes per block of vertices, threads over blocks; or the same filter by
+  fewer products (a polynomial in the averaging matrix of much lower degree, a coarser mesh for the coarse levels), whose
+  difference §6.3 judges.
+- **The energy** (about nine evaluations per step, 6 to 13 million distances each): distances between unit vectors need no
+  arc tangent table; the pairs in the vertices' new order; threads over pairs with sums that do not depend on the thread
+  count (fixed blocks). The direction needs the same distances as the energy before it.
+- **The drawing of distances** once per run: independent per vertex (a random stream per vertex keeps the result the same
+  at any thread count).
+- FreeSurfer itself gains little from threads (quick 91 / 56 / 47 s at 1 / 4 / 8): the clean room's gain should grow with them.
+
+Memory: FreeSurfer 190 to 250 MB on 120,000 vertices; the pairs alone take 12 bytes each (76 a vertex) with 32-bit numbers:
+a clean room fits in the same.
+
+## 8. Defects
+
+| ID | What FreeSurfer does | Default | `reproduce` |
+|---|---|---|---|
+| FS-1751 | an output that cannot be written: the writer's messages, then the usual last lines and status **0** (§2) | the same lines, status 1 (rule A) | status 0 |
+
+The options spec's §13 has the others: the missing values (FS-1531), numbers beyond an integer (FS-1532), long names (FS-1533,
+FS-1539, FS-1540), `-adaptive`, `-NLDIST`, `-expand`, `-T`, large rings (FS-1534 to FS-1538).
+
+## 9. Open items (after relay 43)
+
+@@OPEN@@

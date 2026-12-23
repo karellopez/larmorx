@@ -184,12 +184,57 @@ fn frames_without_a_field() {
                 .contains(&format!("GCAMwriteMRI({f}): unknown which parameter"))
         );
     }
-    let (mut p, _, e) = proc(Fix);
-    assert!(read(&mut p, &name, "#7").is_err());
-    assert!(
-        e.text()
-            .contains("does not read a morph's node coordinates")
-    );
+}
+
+/// The node coordinates (frames 7, 8 and 9) of a grid laid over its image voxel by voxel, one node moved outside: each image voxel its own
+/// node, that node's voxel the mean of those around it.
+#[test]
+fn node_coordinates() {
+    let d = Dir::new("coordinates");
+    // the image's and the atlas's geometries: 4 x 4 x 4 voxels of 1 mm
+    let mut tags = 10i32.to_be_bytes().to_vec();
+    for _ in 0..2 {
+        tags.extend([1i32, 4, 4, 4].into_iter().flat_map(i32::to_be_bytes));
+        let g = [
+            1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+        ];
+        tags.extend(g.into_iter().flat_map(f32::to_be_bytes));
+        tags.extend([0u8; 512]);
+    }
+    let own = |p: [i32; 3]| {
+        if p == [2, 2, 2] {
+            [3.75, 2.0, 2.0]
+        } else {
+            p.map(|c| c as f32)
+        }
+    };
+    let name = put(&d, "a.m3d", &morph([4, 4, 4], 1, own, &tags));
+    let mut kept = Vec::new();
+    for f in [7, 8, 9] {
+        for threads in [1, 3] {
+            let (mut p, _, _) = proc(Reproduce);
+            p.set_io_threads(threads);
+            let m = read(&mut p, &name, &format!("#{f}"))
+                .expect("no end")
+                .expect("a volume");
+            assert_eq!([m.geom.width, m.geom.height, m.geom.depth], [4, 4, 4]);
+            let v = values(&m);
+            for (i, v) in v
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != 2 * 21 && *i != 2 * 21 + 1)
+            {
+                let at = [i % 4, i / 4 % 4, i / 16];
+                // (the file's integer coordinates are the nodes' places)
+                assert_eq!(*v, at[f - 7] as f32, "frame {f} at {at:?}");
+            }
+            if threads == 1 {
+                kept = v;
+            } else {
+                assert_eq!(kept, v);
+            }
+        }
+    }
 }
 
 /// FS-851: a grid whose nodes no memory holds.

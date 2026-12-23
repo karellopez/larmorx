@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Other seeds, and other numbers, for the comparison loops of fs.maths, fs.mri and fs.volume.
 
     seeds.py run <module> <seed> <groups|all>        compare.py in both modes (fs.core's too)
     seeds.py diff <module> <seed> <groups|all> <mode>  its unexplained lines, gathered by where they differ
     seeds.py nan <module> <seed> <groups|all> <mode>   the same lines with two to four NaNs of different payloads
+    seeds.py scaled maths <seed> <groups|all> <mode>   the same lines with matrices of badly scaled numbers (1e-22 to 1e22),
+                                                       some of them singular
     seeds.py args <module> <seed> <groups|all> <mode>  the same lines with special numbers as the call's last ones
     seeds.py geometry volume <seed> <groups> <mode>    the same lines with geometries that tell apart the two ways
                                                        FreeSurfer sums a voxel-to-RAS translation
@@ -108,6 +111,39 @@ def nan_matrices(rng: random.Random, line: str) -> str | None:
     return " ".join(t) if met else None
 
 
+def scaled_matrices(rng: random.Random, line: str) -> str | None:
+    """The matrices of a line with numbers of very different sizes (by the number, the row or the column), now and then
+    with a column of zeros or one that repeats another: products that overflow, vanish or cancel."""
+    t, i, met = line.split(), 1, 0
+    while i + 3 < len(t):
+        if not all(re.fullmatch(r"\d+", x) for x in t[i : i + 3]) or t[i] not in "12":
+            i += 1
+            continue
+        kind, rows, cols = (int(x) for x in t[i : i + 3])
+        n, first, width = kind * rows * cols, i + 3, kind * cols
+        numbers = t[first : first + n]
+        if n > 1 and len(numbers) == n and all(re.fullmatch(HEX8 + "|0", x) for x in numbers):
+            how, most = rng.choice(["number", "row", "column"]), rng.choice([4, 10, 16, 22])
+            power = [rng.uniform(-most, most) for _ in range(n)]
+            v = []
+            for k in range(n):
+                p = power[k if how == "number" else k // width if how == "row" else k % width]
+                x = rng.choice([1, -1]) * rng.choice([rng.randint(1, 9), rng.uniform(1, 10)])
+                v.append(x * 10.0**p)
+            if rng.random() < 0.4:
+                to, of = rng.randrange(width), rng.choice([-1, rng.randrange(width)])
+                for r in range(rows):
+                    v[r * width + to] = v[r * width + of] if of >= 0 else 0.0
+            if rng.random() < 0.3:
+                v[rng.randrange(n)] = rng.choice([0.0, 1e38, -3e38, 1e-38, 1e-45])
+            t[first : first + n] = [struct.pack(">f", x).hex() for x in v]
+            met += 1
+            i = first + n
+        else:
+            i += 1
+    return "@2 " + " ".join(x for x in t if x[0] != "@") if met else None
+
+
 def nan_numbers(rng: random.Random, line: str) -> str | None:
     """The float arguments of a line with NaNs among them."""
     t = line.split()
@@ -176,7 +212,9 @@ def hard_geometries(rng: random.Random, line: str) -> str | None:
 
 def other_lines(what: str, module: str, seed: int, loop, groups: list[str]):
     rng = random.Random(1000 + seed)
-    if what == "nan":
+    if what == "scaled":
+        makers = (scaled_matrices,)
+    elif what == "nan":
         makers = (nan_matrices, nan_numbers) if module == "maths" else (nan_volumes,)
     else:
         makers = (special_arguments,) if what == "args" else (hard_geometries,)
@@ -237,7 +275,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("what", choices=["run", "diff", "nan", "args", "geometry"])
+    ap.add_argument("what", choices=["run", "diff", "nan", "scaled", "args", "geometry"])
     ap.add_argument("module", choices=["core", "maths", "mri", "volume"])
     ap.add_argument("seed", type=int)
     ap.add_argument("groups")

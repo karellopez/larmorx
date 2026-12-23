@@ -6,13 +6,14 @@ too, in both modes, and the same lines ran again with numbers chosen to tell apa
 Everything runs FreeSurfer's prebuilt probes as black boxes, through the open loops
 (`../freesurfer-<module>-probe/compare.py`) and the oracle-output cache.
 
-`seeds.py` (its docstring holds the calls) has five commands:
+`seeds.py` (its docstring holds the calls) has six commands:
 
 | Command | What it does |
 |---|---|
 | `run` | the module's `compare.py` in both modes |
 | `diff` | its unexplained lines, gathered by the command and the places where the two answers differ |
 | `nan` | the lines again with two to four NaNs of different payloads among their voxels, matrix numbers or arguments: which NaN each sum and product keeps |
+| `scaled` | fs.maths' lines again with numbers of very different sizes in their matrices (1e-22 to 1e22, by the number, the row or the column), four in ten with a column of zeros or a repeated one: products that overflow, vanish or cancel |
 | `args` | the lines again with special numbers (NaNs, infinities, -0, the edges of an `int`, 1e10, the number below a half) as a call's last arguments |
 | `geometry` | the lines again with geometries whose voxel-to-RAS translation has other last bits when it is summed in single and in double precision: which of FreeSurfer's two ways a function takes |
 
@@ -73,3 +74,9 @@ only memory defects of fs.volume (5,536, 5,674 and 5,511 lines: FS-266, FS-890, 
 
 fs.io ran its 89 groups with the same three seeds: one line of 33,334 a seed differed that no seed before had shown (a `.mat` file whose name length is
 -1), corrected, with its own fixed group `ioseeds`: `../freesurfer-cleanroom-io/README.md`.
+
+## The seed 909 (2026-12-23)
+
+The orchestrator's own seed found three lines more: the path in VNL's message of `minverse`, the sign of the NaN of a rotation by an infinity, `errno` after a `filename` line of a
+geometry block. All three corrected (`docs/findings/fs-maths-clean-room.md`, `fs-volume-clean-room.md`), with lines of their own in `mseeds` and `vseeds`; fs.volume's 24,516 calls with the seeds 7, 13 and 909: none
+unexplained in either mode. fs.maths' 28,769 calls with the seed 909: none. `scaled` (above) gives none with the seeds 7, 13, 101 and 909.

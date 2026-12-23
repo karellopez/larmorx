@@ -578,6 +578,8 @@ def _classify_repo(rel: str, op: str) -> Class:
                 # closed to the clean-room implementers of specs/ranlux.md and specs/burkardt-spline.md; the probe
                 # folder freesurfer-ranlux-probe/ holds calls only and stays open
                 "validation/investigations/freesurfer-ranlux-spec-check/",
+                # track E's model of specs/freesurfer-mris-sphere.md (2026-12-23): closed to the surface programs' clean rooms
+                "validation/investigations/freesurfer-mris-sphere-spec-check/",
                 "validation/investigations/freesurfer-spline-spec-check/",
                 # track E's model of specs/freesurfer-mri-em-register.md (2026-12-22): closed to that program's clean room,
                 # whose open tool runs its score.py

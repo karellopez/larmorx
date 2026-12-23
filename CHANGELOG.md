@@ -101,6 +101,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
   recon-all's N4 step takes about a fortieth of the processor's time.
 - **`lx.ants.n4_bias_field_correction` is many times faster**: the B-spline fit, nearly all of its time in three
   dimensions, goes through the voxels in the memory's order. The results are the same, bit for bit.
+- **FreeSurfer's `mri_edit_wm_with_aseg` and `mris_calc`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`):
+  clean rooms of the program that edits the white matter by the subcortical labels, and of the one that does arithmetic on
+  volumes and curvature files, with FreeSurfer's results. recon-all's edit takes about a fiftieth of the processor's time.
+- FreeSurfer's volume programs read and write COR folders, ANALYZE pairs, bshort and bfloat slices beside `.mgz` and NIfTI
+  files.
 
 ### Changed
 

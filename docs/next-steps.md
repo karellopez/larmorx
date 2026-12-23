@@ -2691,7 +2691,9 @@ results and `cbrtf_glibc`'s alike.
   `AntsN4BiasFieldCorrectionFs`, `AntsDenoiseImageFs`, `mri_pretess` and `mri_binarize` but its options about surfaces
   (2026-12-22, relay 7; records [freesurfer-ants-n4](validation/freesurfer-ants-n4.md),
   [freesurfer-ants-denoise](validation/freesurfer-ants-denoise.md), [freesurfer-pretess](validation/freesurfer-pretess.md),
-  [freesurfer-binarize](validation/freesurfer-binarize.md)). Left:
+  [freesurfer-binarize](validation/freesurfer-binarize.md)); `mri_edit_wm_with_aseg`, `mris_calc`, and all of them on COR,
+  ANALYZE, bshort and bfloat volumes (2026-12-23, relay 8; records [freesurfer-edit-wm](validation/freesurfer-edit-wm.md),
+  [freesurfer-calc](validation/freesurfer-calc.md), [freesurfer-formats](validation/freesurfer-formats.md)). Left:
   - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
     `crates/larmorx-cli/src/freesurfer.rs` when it is.
 

@@ -270,7 +270,10 @@ fn sensible(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<(), Fatal> 
             o.crash = true;
         }
     }
-    let endless = |(lo, hi, step): (f64, f64, f64)| lo <= hi && !(lo + step > lo);
+    let endless = |(lo, hi, step): (f64, f64, f64)| {
+        let goes_on = lo + step > lo;
+        lo <= hi && !goes_on
+    };
     let mut loops = Vec::new();
     if o.preopt_1d {
         loops.push(("--1dpreopt", o.preopt));
@@ -811,8 +814,9 @@ fn grid_search(
     let _ = r.out.flush();
     let _ = fp.text.flush();
     let trans = match o.preopt_trans {
-        Some(t) if !(t.2 < 0.0) => t,
-        _ => o.preopt,
+        Some(t) if t.2 < 0.0 => o.preopt,
+        Some(t) => t,
+        None => o.preopt,
     };
     let mut file = Late::open(g, r, o.preopt_file.as_ref())?;
     let begun = std::time::Instant::now();

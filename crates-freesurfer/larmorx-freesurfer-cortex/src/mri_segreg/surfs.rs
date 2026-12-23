@@ -191,7 +191,8 @@ fn side(
             Some(m) => {
                 let v = per_vertex(g, r, &m, n, ["--lh-mask", "--rh-mask"][hemi])?;
                 for (k, v) in keep.iter_mut().zip(v) {
-                    *k &= !(f64::from(v) < 0.5);
+                    let out = f64::from(v) < 0.5;
+                    *k &= !out;
                 }
             }
             None => regions(g, r, sg, &mut wm, &subject, h, left, &mut keep)?,
@@ -337,7 +338,8 @@ pub fn cortex_labels(
         let mask = mask.ok_or(Fatal::Exit(1))?;
         for (c, k) in s.keep.iter_mut().enumerate() {
             let v = mri_get_vox_val(g, r.err, &mask, c as i32, 0, 0, 0, 0)?;
-            *k &= !(f64::from(v) < 0.5);
+            let out = f64::from(v) < 0.5;
+            *k &= !out;
         }
     }
     Ok(())

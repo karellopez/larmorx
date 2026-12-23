@@ -72,14 +72,14 @@ impl<'a> Frames<'a> {
         let v: [f64; 8] =
             std::array::from_fn(|k| f64::from(f32::from_ne_bytes(plane[p.at[k] as usize])));
         let mut s = p.w[0] * v[0];
-        for k in 1..8 {
-            s += p.w[k] * v[k];
+        for (w, v) in p.w.iter().zip(&v).skip(1) {
+            s += w * v;
         }
         if s.is_nan() {
             // (SSE's NaN rules choose its bits)
             s = mul64(p.w[0], v[0]);
-            for k in 1..8 {
-                s = add64(s, mul64(p.w[k], v[k]));
+            for (w, v) in p.w.iter().zip(&v).skip(1) {
+                s = add64(s, mul64(*w, *v));
             }
         }
         s as f32

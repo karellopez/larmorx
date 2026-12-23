@@ -243,7 +243,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_binarize.md` and runs of FreeSurfer's program. Not there yet: `--surf`, `--fix-vol-topo` and `--dilate-vertex`, which need FreeSurfer's surfaces.",
+        notes="The clean room was written from `specs/mri_binarize.md` and runs of FreeSurfer's program. Not there yet: `--dilate-vertex` and `--dilate-vertex-sum`, `--surf-smooth`, and `--surf` of a mask that touches itself by an edge or a corner alone.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option but the three above, kind of volume, and the failures), seeded volumes with seeded options, "
             "and the calls of recon-all's scripts on the six recorded heads: exit status, both streams and every file written.",

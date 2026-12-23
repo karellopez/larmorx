@@ -288,7 +288,7 @@ def suite() -> Suite:
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option but those below, kind of volume, segmentation, control points, and the failures), seeded heads with seeded options: exit status, both streams and every file written.",
             "Recon-all's two calls on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four.",
             "",
-            "**Not yet:** `-surface` and `-interior` (they need surfaces), `-atlas`: one line says so, status 1.",
+            "**Not yet:** `-surface` and `-interior` (they need surfaces): one line says so, status 1.",
             *times_on_threads("mri_normalize T1", "white-time.json"),
             *times_on_threads("mri_normalize brain", "white-time.json"),
         ],

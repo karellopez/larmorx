@@ -410,7 +410,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas), `--ctab-gca` and the brain's volumes computed without the subject's cache are not there yet: one line says so.",
+        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas) and the brain's volumes computed without the subject's cache are not there yet: one line says so.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), "
             "seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.",

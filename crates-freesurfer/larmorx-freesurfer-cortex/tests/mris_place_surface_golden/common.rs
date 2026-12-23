@@ -656,12 +656,40 @@ pub fn write_inputs(dir: &Path) {
     // (lh.bumpy pressed flat, its two sides within 0.6 mm: the time step's cases)
     let mut thin = std::fs::read(dir.join("lh.bumpy")).expect("written before");
     let text = thin.windows(2).position(|w| w == b"\n\n").expect("a text") + 2;
+    let faces = i32::from_be_bytes(thin[text + 4..text + 8].try_into().expect("four")) as usize;
     for v in 0..n as usize {
         let at = text + 8 + 12 * v + 8;
         let z = f32::from_be_bytes(thin[at..at + 4].try_into().expect("four bytes"));
         thin[at..at + 4].copy_from_slice(&(z * 0.046875).to_be_bytes());
     }
     w("lh.thin", &thin);
+    // (the volume's geometry in a surface's last block: `lh.bumpy` and `lh.cube` have none)
+    let mut tag = vec![0u8, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 20];
+    tag.extend(
+        b"valid = 1  # volume info valid\nfilename = t1.mgh\nvolume = 32 32 32\n\
+          voxelsize = 1.0 1.0 1.0\nxras   = -1.0 0.0 0.0\nyras   = 0.0 0.0 -1.0\n\
+          zras   = 0.0 1.0 0.0\ncras   = 0.0 0.0 0.0\n",
+    );
+    for (name, from) in [("lh.vgbumpy", "lh.bumpy"), ("lh.vgcube", "lh.cube")] {
+        let mut b = std::fs::read(dir.join(from)).expect("written before");
+        b.truncate(text + 8 + 12 * n as usize + 12 * faces);
+        b.extend(&tag);
+        w(name, &b);
+    }
+    // a T2 and a FLAIR of the same head: outside it bright in the one, dark in the other
+    let noise = |c: i32, r: i32, s: i32| (c * 7 + r * 13 + s * 29) % 13 - 6;
+    let of_t1 = |outside: i32, f: &dyn Fn(i32) -> i32| {
+        volume(&|c, r, s| {
+            let v = if aseg(c, r, s) == 0 {
+                outside
+            } else {
+                f(i32::from(t1b[place(c, r, s)]))
+            };
+            (v + noise(c, r, s)).clamp(0, 255) as u8
+        })
+    };
+    w("t2.mgh", &of_t1(235, &|v| 250 - v * 27 / 20));
+    w("flair.mgh", &of_t1(22, &|v| 60 + v * 9 / 10 - v * v / 250));
     w("subj/surf/lh.white", &cube);
 }
 
@@ -690,6 +718,14 @@ pub fn mask(out: &str, err: &str) -> String {
         {
             t.push_str(name);
             t.push_str("<t> minutes\n");
+        } else if let Some(p) = ["distance volumes t=", "t = "].iter().find_map(|n| {
+            // (the multimodal targets' clock)
+            let p = l.find(n)?;
+            let own = p == 0 || l.starts_with("   vno = ") || l.starts_with("CPTL: ");
+            (own || n.starts_with('d')).then_some(p + n.len())
+        }) {
+            t.push_str(&l[..p]);
+            t.push_str("<t>\n");
         } else if l.starts_with("writing curvature file ") {
             t.push_str("writing curvature file <name>\n");
         } else {

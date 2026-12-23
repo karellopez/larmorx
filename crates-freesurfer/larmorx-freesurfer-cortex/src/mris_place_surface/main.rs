@@ -75,7 +75,10 @@ use larmorx_freesurfer_surf::views::{
 };
 use larmorx_freesurfer_surf::vpos::read_vertex_positions;
 
-use super::options::{Options, check_options, not_ported, parse_commandline, white_border_low};
+use super::multimodal;
+use super::options::{
+    CONTRAST_FLAIR, Options, check_options, not_ported, parse_commandline, white_border_low,
+};
 use super::preproc::{Volumes, preprocess};
 use super::rip;
 use super::stats;
@@ -279,8 +282,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         r.subjects_dir()
     );
     let _ = r.out.flush();
-    if o.mmvolpath.is_some() || o.use_mm_refine || !o.mmvols.is_empty() {
-        let what = "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)";
+    if o.use_mm_refine || !o.mmvols.is_empty() {
+        let what = "the placement on several volumes (--mm-refine)";
         return Err(not_ported(r, what));
     }
 
@@ -559,7 +562,15 @@ fn place(
         );
         average_vertex_positions(g, &mut io!(r, &env), surf, o.nsmoothsurf)?;
     }
-    if o.use_mm_refine_weights {
+    let mut mmvol = None;
+    if let Some(name) = o.mmvolpath.clone() {
+        let _ = writeln!(r.out, "Reading in multimodal volume {name}");
+        mmvol = mri_read_volume(g, r.out, r.err, &env, r.dir, &name)?;
+        if mmvol.is_none() {
+            return Err(Fatal::Exit(1));
+        }
+    }
+    if mmvol.is_some() || o.use_mm_refine_weights {
         let _ = r.out.write_all(b"Using multi modal weights \n");
         let _ = r.out.flush();
         let p = &mut o.parms.p;
@@ -722,7 +733,31 @@ fn place(
         o.parms.p.n_averages = o.n_averages;
         b.sigma = sigma;
         let mut io = io!(r, &env);
-        if o.cbv_zero {
+        if let Some(t2) = mmvol.as_ref() {
+            let _ = writeln!(
+                io.out,
+                "Computing pial target locations using multimodal ({})",
+                o.mm_contrast_type
+            );
+            let _ = io.out.flush();
+            let flair = o.mm_contrast_type == CONTRAST_FLAIR;
+            let a = multimodal::Args {
+                contrast: o.mm_contrast_type,
+                min_inside: f64::from(o.t2_min_inside),
+                max_inside: f64::from(o.t2_max_inside),
+                min_outside: o.t2_min_outside,
+                max_outside: o.t2_max_outside,
+                max_outward_dist: 3.0,
+                left_inside_pct: if flair { 0.01 } else { 0.1 },
+                right_inside_pct: 0.01,
+                left_outside_pct: 0.5,
+                right_outside_pct: 0.5,
+                wm_weight: 3.0,
+                pial_sigma: f64::from(o.pial_sigma),
+            };
+            let dir = r.dir;
+            multimodal::pial_targets(g, sg, &mut io, dir, surf, t2, seg, &vols.invol, &a)?;
+        } else if o.cbv_zero {
             cbv_zero(g, &mut io, surf, cover.as_ref().unwrap_or(vols.cbv()))?;
         } else {
             let _ = io.out.write_all(b"Computing target border values \n");

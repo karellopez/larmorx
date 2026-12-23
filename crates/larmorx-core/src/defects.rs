@@ -3893,6 +3893,10 @@ defects! {
         "mris_place_surface --tps crashes (status 139) with a weight below 0, and when it writes --tps-vector for points in the surface's own coordinates (tkreg) or --tps-mask, --tps-vector or --tps-patch with a weight of 0; larmorx writes these files by default and refuses a weight below 0 (reproduce: status 139)";
     FS_1873 = "FS-1873", "FreeSurfer", true,
         "mris_place_surface --tps with a point farther than 10 m from every vertex (or a surface with every vertex frozen) pulls the vertex -1, in memory it does not own, and aborts in the end (status 134); larmorx ends with an error by default (status 1; reproduce: status 134 at the first positioning)";
+    FS_1874 = "FS-1874", "FreeSurfer", true,
+        "mris_place_surface --mmvol: where a limit of the cortex's intensities lies below the darkest one within 7 mm of a vertex (or no cortex is that near), FreeSurfer reads the number before its histogram's list, which holds the list's size: 0, or a number next to it; larmorx takes the same number, in both modes, noted";
+    FS_1875 = "FS-1875", "FreeSurfer", true,
+        "mris_place_surface --mmvol does not check that it was given a segmentation (--seg), that the volumes are of the same size and that the T2 or FLAIR volume is of bytes, shorts or floats: it crashes (status 139) or reads outside them; larmorx ends with an error by default (status 1)";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

@@ -505,10 +505,9 @@ fn results(case: &Case) -> BTreeMap<(String, String), String> {
 fn golden() {
     let found: BTreeMap<_, _> = CASES.iter().flat_map(results).collect();
     if std::env::var_os("LARMORX_GOLDEN_RECORD").is_some() {
-        assert!(
-            cfg!(all(target_os = "linux", target_arch = "x86_64")),
-            "the checksums are recorded on Linux x86_64"
-        );
+        if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            panic!("golden checksums are recorded on Linux x86_64 only (CLAUDE.md rule 10)");
+        }
         let mut text = String::from(
             "# SPDX-License-Identifier: GPL-3.0-or-later\n\
              # Golden checksums of larmorx-gpl's wb_command (tests/workbench_golden.rs): SHA-256 of what\n\

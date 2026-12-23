@@ -123,7 +123,7 @@ impl Reg<'_> {
                 let r = self.rms(&e);
                 let neg = e.negative > 0;
                 if trace_search() {
-                    eprintln!("trace try {dt:.6e} rms {r:.9} neg {}", e.negative);
+                    eprintln!("trace try {dt:.6e} rms {r:.15} neg {}", e.negative);
                 }
                 // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
                 // (the same positions, so the same energy; FS-1481)
@@ -169,7 +169,7 @@ impl Reg<'_> {
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
-                eprintln!("trace refine {t:.6e} rms {r:.9} neg {}", e.negative);
+                eprintln!("trace refine {t:.6e} rms {r:.15} neg {}", e.negative);
             }
             pairs[j + 1] = (t, r);
             if r < r_best && (e.negative == 0 || rule <= 0) {
@@ -181,7 +181,7 @@ impl Reg<'_> {
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
-                eprintln!("trace vertex {t:.6e} rms {r:.9} neg {}", e.negative);
+                eprintln!("trace vertex {t:.12e} rms {r:.15} neg {}", e.negative);
             }
             if r < r_best && (e.negative == 0 || rule <= 0) {
                 dt_best = t;

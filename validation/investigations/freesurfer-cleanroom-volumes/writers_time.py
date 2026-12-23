@@ -43,6 +43,11 @@ CALLS = {
         "-keep-in {mri}/wm.seg.mgz {mri}/brain.mgz {mri}/aseg.presurf.mgz {o}.{x}",
         "-sa-fix-acj {mri}/aseg.presurf.mgz 255 255 {mri}/brain.finalsurfs.mgz {o}.{x}",
     ],
+    "mris_calc": [
+        "-o {o}.{x} {mri}/orig.mgz mul 1.09",
+        "-o {o}.{x} {mri}/nu.mgz sub {mri}/orig.mgz",
+        "{mri}/norm.mgz stats",
+    ],
     "mri_pretess": [
         "{mri}/wm.asegedit.mgz wm {mri}/norm.mgz {o}.{x}",
         "{mri}/filled.mgz 255 {mri}/norm.mgz {o}.{x}",
@@ -98,7 +103,9 @@ def main() -> int:
                         re.sub(line, b"", content(p.read_bytes()), flags=re.DOTALL)
                         for p in sorted(tmp.glob("[fl][ra]*.*"))
                     ]
-                    assert len(written) == 2 and written[0] == written[1], call
+                    # (a program that only prints writes none)
+                    assert "{o}" not in call or len(written) == 2, call
+                    assert len(set(written)) <= 1, call
                     for p in tmp.glob("[fl][ra]*.*"):
                         p.unlink()
                     name = call.replace("{mri}/", "").replace("{tmp}/", "").replace("{o}.{x}", f"out.{x}").replace("{o}", "out")  # fmt: skip

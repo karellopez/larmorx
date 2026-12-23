@@ -29,14 +29,13 @@
 //! rotation ([`turn_by_registration`]); `-vsmooth`, `-topology`, `-lap`: the integration's other
 //! terms and steps.
 //!
-//! Not ported yet: `-L` (labels held in place by a classifier's priors; it ends with an error
-//! naming it), which waits for `GCSAread`.
+//! `-L`: labels held in place by a classifier's priors ([`super::held`]).
 //!
 //! Defects (`larmorx_core::defects`): FS-1581 (`-sigma`'s widths), FS-1582 (the blur's weights),
 //! FS-1583 (the search without end), FS-1584 (an option without its value), FS-1585 (names of
 //! 1,024 bytes or more), FS-1586 (`-nonmax`), FS-1587 (`-vnum`'s rings), FS-1588 (`-annot` without a
 //! colour table), FS-1589 (`-keep-label`'s vertices), FS-1768 (more than 50 fields); the
-//! registration's own FS-1760 to FS-1767 and FS-1769.
+//! registration's own FS-1760 to FS-1767 and FS-1769; `-L`'s FS-2020 to FS-2022.
 
 use std::io::Write;
 
@@ -97,6 +96,7 @@ use larmorx_freesurfer_volume::ltaops::lta_change_type;
 use larmorx_freesurfer_volume::ltawrite::lta_read;
 use larmorx_freesurfer_volume::rotmat::lta_mat2rot_mat;
 
+use super::held::{Held, external, read_held};
 use crate::stdout::Stdout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -106,7 +106,7 @@ pub const NAME: &str = "mris_register";
 pub const HELP_XML: &[u8] = include_bytes!("mris_register.help.xml");
 
 /// The status of a process ended by `SIGSEGV`, as a shell reports it.
-const SEGFAULT: i32 = 139;
+pub(super) const SEGFAULT: i32 = 139;
 /// The exit status of an abort (`SIGABRT`: the official build's checked copies).
 const ABORT: i32 = 134;
 /// `STRLEN`.
@@ -169,8 +169,8 @@ pub struct Options {
     pub atlas_size: i32,
     pub overlays: Vec<String>,
     pub use_initial_registration: bool,
-    /// The first option given that is not ported yet, as an error names it.
-    pub unported: Option<String>,
+    /// `-L`'s labels, each held in place by a classifier ([`super::held`]).
+    pub held: Vec<Held>,
 }
 
 impl Default for Options {
@@ -237,7 +237,7 @@ impl Default for Options {
             atlas_size: 3,
             overlays: Vec::new(),
             use_initial_registration: false,
-            unported: None,
+            held: Vec::new(),
         }
     }
 }
@@ -395,16 +395,6 @@ pub fn get_option(
             }
             say!($msg, f(f64::from($field), 3));
             return Ok(1);
-        }};
-    }
-    macro_rules! unported {
-        ($n:expr) => {{
-            o.unported.get_or_insert_with(|| rest[0].clone());
-            let values: usize = $n;
-            for i in 1..=values {
-                val(g, r, i)?;
-            }
-            return Ok(values);
         }};
     }
     if is(g, "-help") || is(g, "-usage") {
@@ -836,7 +826,31 @@ pub fn get_option(
             say!("momentum = {}", f(f64::from(o.parms.momentum as f32), 2));
             Ok(1)
         }
-        Some(b'L') => unported!(3),
+        Some(b'L') => {
+            if rest.len() < 4 && !g.notices.reproduce() {
+                return Err(missing_value(g, r, &rest[0]));
+            }
+            let label = val(g, r, 1)?;
+            let (env, dir) = (r.env, r.dir);
+            let mut io = Io {
+                out: &mut *r.out,
+                err: &mut *r.err,
+                env,
+            };
+            let (classifier, name) = (rest.get(2), rest.get(3));
+            let known = o.held.len();
+            o.held.push(read_held(
+                g,
+                sg,
+                &mut io,
+                dir,
+                known,
+                &label,
+                classifier.map(String::as_str),
+                name.map(String::as_str),
+            )?);
+            Ok(3)
+        }
         Some(b'E') => {
             o.parms.l_external = number!(1) as f32;
             print!(
@@ -1181,9 +1195,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if at + 3 > argv.len() {
         return Err(print_help(g, r));
     }
-    if let Some(name) = &o.unported {
-        let m = format!("{NAME}: option {name} is not ported yet (larmorx)");
-        log::error_exit(g, r.err, ERROR_BADPARM, &m)?;
+    if !o.held.is_empty() {
+        o.parms.external_sse = Some(external(std::mem::take(&mut o.held)));
     }
     let _ = write!(r.out, "{0}\n  {0}\n", get_version());
     let _ = r.out.flush();

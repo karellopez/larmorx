@@ -1,0 +1,380 @@
+{
+ "name": "freesurfer-pctsurfcon",
+ "tool": "pctsurfcon (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "a067f1cf5bb9",
+ "generated": "2026-12-23",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/pctsurfcon.rs: the script) on the shell model of larmorx-freesurfer-volumes, the programs it runs in the same process, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/pctsurfcon) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [
+  {
+   "mode": "reproduce",
+   "threads": 1,
+   "reproduced": 36,
+   "skipped": 0
+  },
+  {
+   "mode": "fix",
+   "threads": 1,
+   "reproduced": 36,
+   "skipped": 0
+  }
+ ],
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-classic-1thread",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-classic-1thread",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-classic-1thread",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-classic-1thread",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-classic-1thread",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-classic-1thread",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 36,
+  "same": 36,
+  "default_same": 36,
+  "default_same_files": 0,
+  "default_largest_difference": "",
+  "forms": {
+   "call": 36
+  },
+  "recorded_same_as_run": 36,
+  "recorded_with_file": 36,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "c8876a10c84c7619ea5ab14b66cc236e786aa99302adcf364c807bb2c96d32f2",
+  "fix": "264e95caa58f47dba3ca4411c0afca99196a0227b8d710d2d4d32586a1b159b1",
+  "official": "c8876a10c84c7619ea5ab14b66cc236e786aa99302adcf364c807bb2c96d32f2"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 38,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 39,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 40,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 41,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 42,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 43,
+   "official_exit": 1,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "own-folder",
+   "verdict": "SAME",
+   "default": "is the same"
+  }
+ ],
+ "memory": [
+  {
+   "case": "pctsurfcon ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 147.1,
+   "freesurfer_mib": 200.4
+  },
+  {
+   "case": "pctsurfcon ds000005",
+   "mode": "fix",
+   "larmorx_mib": 148.3,
+   "freesurfer_mib": 200.4
+  },
+  {
+   "case": "pctsurfcon ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 161.2,
+   "freesurfer_mib": 235.0
+  },
+  {
+   "case": "pctsurfcon ds004173",
+   "mode": "fix",
+   "larmorx_mib": 161.3,
+   "freesurfer_mib": 235.0
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 20.57,
+    "port_s": 12.41,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      4.591,
+      5.972
+     ],
+     "port": [
+      3.0,
+      3.269
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 20.02,
+    "port_s": 12.89,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      4.642,
+      5.507
+     ],
+     "port": [
+      2.612,
+      3.465
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 18.34,
+    "port_s": 10.06,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      4.142,
+      5.265
+     ],
+     "port": [
+      2.216,
+      2.653
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "a first estimate: other agents' builds and tests and this track's own gates (load 25 to 65, 2026-12-23 03:01 to 03:37)"
+ }
+}

@@ -168,17 +168,22 @@ pub fn siemens_read(
 ) -> Result<Option<Mri>, Fatal> {
     let _ = out.write_all(b"Starting siemensRead()\n");
 
-    // a newer .ima is a DICOM: siemensRead unpacks it as a Siemens DICOM (not ported: 3.7-14)
+    // a newer .ima is a DICOM: siemensRead unpacks it as a Siemens DICOM
     if crate::dicom_probe::is_dicom(g, dir, env, out, err, fname) != 0 {
         let _ = out.write_all(
             b"INFO: this looks like a dicom, not an old Siemens .ima file, so I'm going to unpack it as a dicom.\n",
         );
         let _ = out.write_all(b"If this fails, run mri_convert with -it dicom\n");
-        let _ = writeln!(
+        return crate::dicomread::siemens::load_volume(
+            g,
+            out,
             err,
-            "larmorx-freesurfer: reading Siemens DICOM volumes is not ported yet ({fname})"
+            env,
+            dir,
+            fname,
+            read_volume,
+            -1,
         );
-        return Ok(None);
     }
 
     // imaLoadFileInfo: NULL (a bad name) gives siemensRead(): <fname>

@@ -213,7 +213,8 @@ Product (`m1`, `m2`, `m3`):
    i = 1..m1.cols: with `a + ib` = m1's element (b = 0 for a real m1), `c' + id` = m2's (d = 0 for a
    real m2), all widened to double: `re = (float)((double) re + (a c' - b d))`, `im = (float)((double)
    im + (a d + b c'))` (the real m1's form: `a c'` and `a d`; the real m2's: `a c'` and `b c'`), the
-   real-element and complex-element addresses of §2.1.
+   real-element and complex-element addresses of §2.1. Where both factors are NaN: `a c'` of a real m1 keeps m2's (`c'`),
+   its `a d` keeps m1's (`a`) (here and in §8.1).
 
 **FS-15.** FreeSurfer starts each element's sums of step 6 from `m3`'s **current** value, not 0: a
 new `m3` is zero, but a given one adds its earlier contents (and an `m3` that is also an input
@@ -380,8 +381,8 @@ Reading bin b with b < 0 or b ≥ the allocation is **FS-22** (§1's out-of-rang
   allocation; **reproduce:** FreeSurfer's.
 - **Cumulative distributions** (src, dst): first the absolute-value histogram A of src; dst absent: a
   copy of src. **Forward:** for each dst bin b in order whose value v ≥ 0: T = the double sum of A's
-  counts whose `|value| ≤ v` (A's bins in order), `dst.counts[b] = (float) T`; a bin with v < 0 gets
-  0. Then every count of dst becomes `(float)((double) c / T)` with T the **last** sum computed (0
+  counts whose `|value| ≤ v` (A's bins in order), `dst.counts[b] = (float) T`; a bin with v < 0, or NaN, gets
+  0 and leaves T as the last counted bin's. Then every count of dst becomes `(float)((double) c / T)` with T the **last** sum computed (0
   when none: IEEE division). **Reverse:** dst's bins from the last down, A's from the last down,
   `|value| ≥ v`.
 - **Soap bubble** (src, dst, n): dst = a copy of src; the bins whose src count is above 0 are fixed;
@@ -718,7 +719,8 @@ Vectors are matrices whose first column is read (element i is (i, 1)).
   (beyond the array 0, FS-16).
 - **Normalised load** (x, y, z): len = `(float) sqrt(x² + y² + z²)` in double; the unit vector
   `(x inv, y inv, z inv)` with inv = `1 / len` in float, or (1, 0, 0) when len = 0.
-- **Approximate angle** (n, x2, y2, z2, norm): dot = `(float)(n.x x2 + n.y y2 + n.z z2)` in double;
+- **Approximate angle** (n, x2, y2, z2, norm): dot = `(float)(n.x x2 + n.y y2 + n.z z2)` in double (of two NaNs `n.x x2` and `n.y y2`
+  keep n's, `n.z z2` keeps `z2`);
   norm becomes |dot| when that is larger; q = `(double)(dot / norm)` (float division); below
   `0.99f` the result is `(float) acos(q)`, else `(float) sqrt(2 (1 - q))` in double.
 
@@ -808,7 +810,9 @@ into a given matrix, 20 determinants, 22 QR factorizations) holds the ports' bit
 
 In §23 (the groups `melements`, `mregions`, `mvectors`, `mprint`, `minverse`, `primes`, `draws`,
 `mproduct`'s float products). The angles go through `acos` (§7): there a difference of one unit in
-the last place is allowed in both modes until glibc's `acos` is in the main package.
+the last place is allowed in both modes. (There is no specification of glibc's `acos` and none will come: its tables are data
+that no definition reproduces, and the user decided on 2026-11-04 that `acos` stays correctly rounded in `reproduce` too,
+`specs/glibc-dbl.md` §9. How often it differs: 0.071 % of arguments, its §10.3. The allowance stays: item 397.)
 
 
 ## 12. Conventions, part 3: the double matrices' NaN operands
@@ -1407,6 +1411,11 @@ it, and again from the cache:
 | `mfiles` | 18 | 723 | 28 | 0 | 1 | `8f0ce51069988159cef0214e0f1d893466876b02e7c25233935648a8668c1886` |
 | `rfields` | 19 | 16 | 0 | 0 | 0 | `6f26117e696800de35160344e0a49825b4ff992d68dc6a500ca215703240ce15` |
 | all | | 28,711 | 1,769 | 137 | 299 | |
+
+A fixed group since the library's clean room (its relay 6): `mseeds`, the lines of `seed_lines.txt` in the probe's folder, which it had answered
+otherwise than FreeSurfer when the seeds 13 and 101 were run: 35 calls, no memory line, no exit,
+`c5d956d80db0320387c091e439cc3bfc5fcb247bc39fd251d435dca02c5f0a71` at every seed. The loop allows one unit in the last
+place of `acos` in `v3angle` and `xyzangle` (§7).
 
 The groups `eigen`, `svd` and `mfiles` gained the batches `eigen-nonfinite`, `svd-nonfinite` and
 `mfiles-cut` (§17, §18.2; generators of their own, the groups' other cases unchanged) on 2026-11-13;

@@ -1,0 +1,466 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "695020a1b492",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 2197
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 2197,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mri_segstats, run beside larmorx in a folder made for the case; the tables of the recorded recon-all runs",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "100 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 92
+   },
+   "seconds": 4.357,
+   "status": "pass"
+  },
+  {
+   "case": "volumes",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "88 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 83
+   },
+   "seconds": 5.554,
+   "status": "pass"
+  },
+  {
+   "case": "ids",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "51 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 47
+   },
+   "seconds": 2.83,
+   "status": "pass"
+  },
+  {
+   "case": "statistics",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "72 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 70
+   },
+   "seconds": 4.689,
+   "status": "pass"
+  },
+  {
+   "case": "mask",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "28 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 2.072,
+   "status": "pass"
+  },
+  {
+   "case": "partial",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "81 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 67
+   },
+   "seconds": 21.958,
+   "status": "pass"
+  },
+  {
+   "case": "waves",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "62 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 62
+   },
+   "seconds": 3.73,
+   "status": "pass"
+  },
+  {
+   "case": "seg",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "37 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 29
+   },
+   "seconds": 15.736,
+   "status": "pass"
+  },
+  {
+   "case": "registration",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "25 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 2.151,
+   "status": "pass"
+  },
+  {
+   "case": "subject",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "52 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 52
+   },
+   "seconds": 2.976,
+   "status": "pass"
+  },
+  {
+   "case": "alone",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "33 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 30
+   },
+   "seconds": 1.988,
+   "status": "pass"
+  },
+  {
+   "case": "output",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "8 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 0.901,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "60 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 58
+   },
+   "seconds": 7.347,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "1500 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 1436
+   },
+   "seconds": 275.586,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 1.655,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000005-sub-01-v8",
+   "category": "recorded",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 125,
+    "aseg.stats, reproduce": 125,
+    "vsinus.stats, fix": 60,
+    "vsinus.stats, reproduce": 60,
+    "wmparc.stats, fix": 136,
+    "wmparc.stats, reproduce": 136
+   },
+   "reason": "",
+   "seconds": 2.166,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 1.777,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000228-sub-pixar008-v8",
+   "category": "recorded",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 125,
+    "aseg.stats, reproduce": 125,
+    "vsinus.stats, fix": 60,
+    "vsinus.stats, reproduce": 60,
+    "wmparc.stats, fix": 136,
+    "wmparc.stats, reproduce": 136
+   },
+   "reason": "",
+   "seconds": 1.868,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 1.361,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds002422-sub-02-v8",
+   "category": "recorded",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 125,
+    "aseg.stats, reproduce": 125,
+    "vsinus.stats, fix": 60,
+    "vsinus.stats, reproduce": 60,
+    "wmparc.stats, fix": 136,
+    "wmparc.stats, reproduce": 136
+   },
+   "reason": "",
+   "seconds": 2.187,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 2.007,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds004173-sub-603309-v8",
+   "category": "recorded",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 125,
+    "aseg.stats, reproduce": 125,
+    "vsinus.stats, fix": 60,
+    "vsinus.stats, reproduce": 60,
+    "wmparc.stats, fix": 136,
+    "wmparc.stats, reproduce": 136
+   },
+   "reason": "",
+   "seconds": 2.685,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 1.683,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds005003-sub-RS001-v8",
+   "category": "recorded",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 125,
+    "aseg.stats, reproduce": 125,
+    "vsinus.stats, fix": 60,
+    "vsinus.stats, reproduce": 60,
+    "wmparc.stats, fix": 136,
+    "wmparc.stats, reproduce": 136
+   },
+   "reason": "",
+   "seconds": 3.316,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 134,
+    "wmparc.stats, reproduce": 134
+   },
+   "reason": "",
+   "seconds": 1.538,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds005454-sub-16-v8",
+   "category": "recorded",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 125,
+    "aseg.stats, reproduce": 125,
+    "vsinus.stats, fix": 60,
+    "vsinus.stats, reproduce": 60,
+    "wmparc.stats, fix": 136,
+    "wmparc.stats, reproduce": 136
+   },
+   "reason": "",
+   "seconds": 2.367,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-segstats",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 26,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

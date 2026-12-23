@@ -273,6 +273,11 @@ files cut at every byte of the header, of the first element (into FreeSurfer's m
 given one), of a later element and of a complex element's parts (FS-49). Each batch has a generator
 of its own, so the groups' other batches keep their cases.
 
+## The fixed lines of other seeds (2026-12-23)
+
+`mseeds`: the 29 lines of `seed_lines.txt`, which the clean room answered otherwise than FreeSurfer when the groups first ran with the seeds 13 and
+101, and hand lines about the same rules; the same at every seed (`../freesurfer-cleanroom-seeds/`). The older groups' lines and hashes do not change. One unit in the last place is allowed in the two angles through `acos` (`v3angle`, `xyzangle`: §12).
+
 ## Results (2026-11-13, the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
 - `refs`, seed 7, the prebuilt probe (commit 9d8409f9) and guard allocator (commit b43077c4): the

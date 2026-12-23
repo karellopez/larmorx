@@ -29,7 +29,7 @@ crash loses what was not flushed); standard error is not.
 `mri_edit_wm_with_aseg [options] <wm> <T1> <aseg> <output>`.
 
 1. The version options (`--version`, `--all-info`: `specs/freesurfer-core.md`); one of them alone:
-   status 0.
+   status 0; with other arguments they are taken out (FS-07, as `mri_pretess`) but stay in the command line kept in the output.
 2. The arguments, each followed by a blank (`argv[0]` first: `mri_edit_wm_with_aseg` when run by
    name), then a newline, on standard output, flushed.
 3. The diagnostics' variables read (`DiagInit`).
@@ -44,7 +44,7 @@ crash loses what was not flushed); standard error is not.
    - `fcd`: `preserving focal cortical dysplasias - not filling non-wm lesions` on standard error.
    - `lh`, `rh`: `assuming input is only lh` (`rh`) on standard error.
    - `keep-in`: as `keep`, the edits taken from the input (`preserving editing changes in input
-     volume...`).
+     volume...`); a `keep` after it does not take the input back.
    - `fix-scm-ha <n>` (`atoi`): `FixSCM HA <n>` on standard output; the subcortical-mass fix at §3.5.
    - `fix-scm-ha-only <aseg> <scm> <n> <out>`: the two volumes read (either missing: status 1 after
      the reader's message), `FixSubCortMassHA` on the second with the first and `n` dilations
@@ -71,7 +71,7 @@ crash loses what was not flushed); standard error is not.
      default the two values are taken.
    - `debug_voxel <x> <y> <z>` (`atoi`): the debug voxel, `debugging voxel (<x>, <y>, <z>)` on
      standard output.
-   - otherwise by the first letter after the dash: `?`, `h`, `u` the help, status 0; anything else
+   - otherwise (`fillven` in another case, `-FILLVEN`, too) by the first letter after the dash: `?`, `h`, `u` the help, status 0; anything else
      `unknown option <arg>` on standard error, status 1.
    - FS-1239: an option given without all its values (`fillven`, `fix-scm-ha`, `fix-scm-ha-only`,
      `fix-ento-wm`, `sa-fix-ento-wm`, `label-acj`, `fix-acj`, `sa-fix-acj`, `keep-hailvcp`,
@@ -117,7 +117,8 @@ lateral ventricle 5/44, `C` cortex 3/42, `W` cerebral white matter 2/41):
      `(xmin + xmax) / 2` to `xmax` on the right), the unknown voxels of `roi` whose step search
      downward (`0, 1, 0`, up to 6) finds no label of at least 5 within 5 steps (the result is at
      least 6): off.
-   - (slices outermost, then columns, rows) the cortex voxels of `roi` whose same-side amygdala lies
+   - (slices outermost, then columns, rows) the cortex voxels of `roi`, of either side (3 and 42, each by its own
+     side's amygdala 18 or 54, in both hemispheres' searches), whose amygdala lies
      within 2 posterior (step search `0, 0, -1` up to 10 gives at most 2) and not within 9 anterior
      (`0, 0, 1` gives at least 10): off.
    (FreeSurfer's further trim of the lateral and anterior hippocampus removes nothing.)
@@ -147,6 +148,9 @@ lateral ventricle 5/44, `C` cortex 3/42, `W` cerebral white matter 2/41):
 6. At the end: `<n> voxels added to wm to prevent paths from MTL structures to cortex` (both
    hemispheres' count).
 
+FS-1740: on some segmentations that are not of bytes the search never ends in FreeSurfer (the end voxel is not the one
+the marks lead to, FS-1234); a port stops when a round changes nothing.
+
 FS-1234 (kept in both modes): the marks of `hippo` and `filled` and the trims of `roi` are written
 into the working volumes' storage as bytes (byte `x` of row `y` of slice `z`, whatever their type),
 and read back as bytes on the right but by value on the left (`filled` and `roi` in the left
@@ -156,6 +160,13 @@ other voxels and no path is found (`0 voxels added ...` on every recorded head).
 bytes on the recorded heads also adds no voxel.
 
 ### 3.2 The labels (`edit_segmentation`)
+
+**A segmentation that is not of whole numbers** (a `float` one: 3.4, 42.6; the clean room's comparison, 5,000 volumes). Compared by the
+label (the value truncated): each pass' own voxel, the voxel below a ventricle or a hippocampus, the cortex beside it, §3.1's trims of
+`roi`, the medial edge's columns 5 to 10, §3.3's voxel above. Compared exactly (the value equal to the label): every step search
+and every edge (§3.10), the windows of half-width 1 and 2, the lateral amygdala of passes 4 and 6, the diagonal of passes 7 to 9,
+the hippocampus of passes 9 and 10, the label of a path's neighbour (§3.1 item 4), §3.3's two medial voxels. By `nint`: the 125 voxels
+of pass 1.
 
 `filled` is a byte volume like the white matter (zeros); "fill" means: the white matter and
 `filled` set to `AUTO_FILL` at the voxel, the count of voxels turned on increased. The passes:
@@ -179,7 +190,7 @@ bytes on the recorded heads also adds no voxel.
      label is cortex and it is off; `yi` the row below (table); `(xi, yi, z)` likewise. Then, when the
      step search upward (`0, -1, 0` up to 5) finds white matter on within 3: next voxel. The voxels
      `(x, yi, zi)` for the slice behind, then in front (tables) filled when cortex and off (each of
-     these three fills: debug line `changing label (<x>, <y>, <z>) to wm (gm lateral to
+     these four fills, `(xi, y, z)` and `(xi, yi, z)` included: debug line `changing label (<x>, <y>, <z>) to wm (gm lateral to
      inf-lat-vent)` at that voxel). The hippocampus of the side (17 when `L` is 4 or 5, else 53)
      within 9 below (step search `0, 1, 0` up to 10 gives below 10): next voxel. When `nl(3)` and
      `nl(42)` and off: fill. The label `L'` below (`yi`): when cortex, cerebral white matter or

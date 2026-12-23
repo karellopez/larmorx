@@ -132,8 +132,14 @@ impl Golden {
             }
             changed |= given.contains_key(name.as_str());
             std::fs::remove_file(dir.join(&name)).expect("an output");
-            let b = plain(b);
+            let mut b = plain(b);
+            if [".sum", ".lta", ".log"].iter().any(|e| name.ends_with(e)) {
+                // (a summary, a transform and a log name the machine, the time and the user)
+                b = (self.mask)(&String::from_utf8_lossy(&b)).into_bytes();
+            }
             let r = result(&name, &b);
+            // (a process number in a name is masked as in the text)
+            let name = (self.mask)(&name);
             let _ = writeln!(t, "{name}: {} bytes, {}", r.len(), sha256(r));
         }
         if changed {

@@ -199,7 +199,8 @@ number a positive quiet NaN).
 
 Before the action: input 1's, input 2's and (for an action that writes, §5) the output's values are
 kept; the label is read (`specs/freesurfer-io.md`, `LabelRead` with no subject; with the verbose
-messages, `Reading label...` before and `ok` after in the column printer; a label that cannot be
+messages, `Reading label...` before and `ok` after in the column printer, `ok` before the error below too, and `errno` 22 in the
+errors that follow when nothing was written on standard error before; a label that cannot be
 read: after the reader's messages, fatal error `mris_calc: could not read label file <name>`,
 status 255); its points' vertex numbers mark input 1's indices (a vertex number outside input 1's
 values: FS-1125); the inputs and the output become their values at the marked indices, in index
@@ -210,13 +211,13 @@ order. The action runs on those. For an action that writes, the output written i
 
 `size`, `min`, `max`, `mean`, `std`, `sum`, `prod` print one statistic, `stats` all of them, in
 this order, through the column printer (standard error), over input 1's values (inside the label
-with `--label`). With `-o` each statistic printed is also written to the output's name as `%lf`
+with `--label`). With `-o` each statistic printed but `size` is also written to the output's name as `%lf`
 and a new line, each one replacing the file (with `stats` the file ends holding the product: rule
 C, kept). An action that only prints writes no other output.
 
 - `Size`: the count as a 32-bit integer (`%d`).
 - `Min@(index)`: `%f (%d)`: the running minimum: the first value, then every value `<=` it (a NaN
-  never; a NaN first stays), and the index of the last value that set it (the first value's index
+  never; a NaN first stays, and its index is then -1, for `Max` too), and the index of the last value that set it (the first value's index
   0), the index rounded through a float (FS-1126). `Max@(index)`: the same with `>=`, the index not
   rounded.
 - `Mean`: the values summed in double (`a + sum`), the sum rounded to a float, divided in float by
@@ -272,7 +273,7 @@ file:` / the output's name as it then is (`out` without `-o`); `Reading...` (lef
 input1: ` / `Volume`, `Curvature` or `FloatArg`, `ACTION:` / the action, `Size of input2: `, `Type
 of input2: ` (`Unknown` without one). Progress bars on standard output while a curvature file is
 read or written and while `ascii` writes: at the first value the message right-aligned in 50 bytes
-(`Reading <name>`, or the saving message) and ` [` (flushed); at every value whose index `i` has
+(`Reading <name>`, or the saving message, a longer one whole) and ` [` (flushed); at every value whose index `i` has
 `i % f == f - 1` for `f` the count times 0.05 truncated (when `f > 0`) a `#` (flushed); at the last
 value `] ` and `[ ok ]` with a new line (not flushed). A new line on standard output after the
 action.

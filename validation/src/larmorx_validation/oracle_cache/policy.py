@@ -423,6 +423,7 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: ``extract_talairach_avi_QA.awk`` from relay 2 of track G (from their probe's first runs),
 #: ``mris_register`` from relay 78 of track C (as track F's), ``mris_ca_label`` from relay 3 of track G and
 #: ``mris_volmask`` and ``mri_surf2surf`` from its relay 4 (likewise).
+#: ``mri_segreg`` and ``bbregister`` from its relay 5 (likewise), ``mris_expand`` from its relay 6 (likewise).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -432,8 +433,10 @@ EXTENSION_FROM_WHOLE_PATH = (
     "fs_temp_dir",
     "fs_temp_file",
     "fscalc",
+    "fsr-getxopts",
     "fsunit",
     "getfullpath",
+    "label-cortex",
     "lta_convert",
     "mergeseg",
     "mri_add_xform_to_header",
@@ -456,6 +459,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_make_uchar",
     "mri_mask",
     "mri_matrix_multiply",
+    "mri_mergelabels",
     "mri_normalize",
     "mri_nu_correct.mni",
     "mri_pretess",
@@ -466,8 +470,12 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_segstats",
     "mri_surf2volseg",
     "mri_surf2surf",
+    "mri_segreg",
+    "bbregister",
     "mri_tessellate",
+    "mri_vol2surf",
     "mri_vol2vol",
+    "mri_volsynth",
     "mris_anatomical_stats",
     "mris_autodet_gwstats",
     "mri_watershed",
@@ -478,6 +486,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_curvature_stats",
     "mris_defects_pointset",
     "mris_euler_number",
+    "mris_expand",
     "mris_extract_main_component",
     "mris_fix_topology",
     "mris_inflate",
@@ -492,8 +501,20 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_topo_fixer",
     "mris_volmask",
     "mrisp_paint",
+    "pctsurfcon",
+    "rca-surfreg",
     "seg2cc",
     "talairach_afd",
+    "UpdateNeeded",
+    "fs-check-os",
+    "fs-check-version",
+    "fsr-checkxopts",
+    "mri_seg_diff",
+    "csvprint",
+    "rca-config",
+    "rca-config2csh",
+    "recon-all",
+    "vertexvol",
 )
 
 

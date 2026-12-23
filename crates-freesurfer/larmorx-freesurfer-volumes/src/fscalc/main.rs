@@ -13,16 +13,19 @@
 //! its log `fscalc.log` (`--log`, `--nolog`), removed at the end unless `--nocleanup` or
 //! `--tmpdir`; `--no-run` prints the command lines only. Its help ends with `mris_calc -u`'s.
 //!
-//! A first input that is not a file (a number) needs FreeSurfer's `mri_volsynth`, which is not
-//! ported yet: the script stops there with a message (status 1).
+//! A first input that is not a file (a number) becomes a constant volume on the grid of the first
+//! input that is one (`mri_volsynth`).
 //!
 //! FreeSurfer's defects, corrected by default: FS-1274 (`-help`, `-version` inside an argument),
 //! FS-1277 (names read again as shell words; not reproduced: a notice), FS-1278 (lines and
-//! operations through tcsh's `echo`: an operation `-n`).
-
-use larmorx_freesurfer_core::run::Settings;
+//! operations through tcsh's `echo`: an operation `-n`), FS-2013 (a negative number as the first
+//! input), FS-2014 (a word as the first input, taken for 1).
 
 use std::io::Write;
+
+use larmorx_core::cscan::sscanf_f64;
+use larmorx_core::defects::{FS_2013, FS_2014};
+use larmorx_freesurfer_core::run::Settings;
 
 use crate::script::{Flow, Log, Sh};
 use crate::seg2cc::main::{asks, debug_line, dollar0};
@@ -104,6 +107,34 @@ fn has_extension(name: &str) -> bool {
         let suffix = format!(".{e}");
         base != suffix && base.ends_with(&suffix)
     })
+}
+
+/// Whether a first input that is not there is taken for a number: a name without an extension
+/// ([`has_extension`]). FreeSurfer's `basename` takes a name that starts with a dash for its
+/// options, and the name for a file: a negative number is refused (FS-2013); and a word that is no
+/// number is taken for one, which `mri_volsynth` does not read: 1 (FS-2014).
+fn is_constant(sh: &mut Sh, name: &str) -> bool {
+    let number = sscanf_f64(name.as_bytes()).is_some();
+    if name.starts_with('-') && name.len() > 1 {
+        if number {
+            sh.g.notices.add(
+                &FS_2013,
+                format!("fscalc: the first input {name}: FreeSurfer looks for a file"),
+            );
+        }
+        return number && !sh.g.notices.reproduce();
+    }
+    if has_extension(name) {
+        return false;
+    }
+    if !number {
+        sh.g.notices.add(
+            &FS_2014,
+            format!("fscalc: the first input {name} is no file and no number: FreeSurfer takes 1"),
+        );
+        return sh.g.notices.reproduce();
+    }
+    true
 }
 
 /// The script on `args`.
@@ -191,7 +222,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
         }
         c
     } else {
-        if has_extension(&i1) {
+        if !is_constant(sh, &i1) {
             sh.say(&format!("ERROR: cannot find {i1}"));
             return Err(1);
         }
@@ -213,13 +244,6 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
     };
     sh.tee_echo(&lf, &cmd);
     if !o.no_run {
-        if cmd[0] == "mri_volsynth" {
-            let _ = writeln!(
-                sh.err,
-                "larmorx: fscalc: a first input that is a number ({i1}) needs FreeSurfer's mri_volsynth, which is not ported yet"
-            );
-            return Err(1);
-        }
         run_step(sh, &lf, &cmd)?;
     }
     while !inops.is_empty() {

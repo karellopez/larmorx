@@ -1873,7 +1873,8 @@ class Gen8(Gen7):
                 else:
                     d = "self"
                 L.append(f"{cmd} {a} {d}")
-        return [Batch("vbspline", "vbspline", L)]
+        # FS-964: indices never set, which the four runs may find alike
+        return [Batch("vbspline", "vbspline", L, both="FS-964")]
 
     @staticmethod
     def vbsrules() -> list[Batch]:
@@ -6495,7 +6496,8 @@ class Gen20(Gen19):
             t = r.choice([0, 0, 3, 3, 1])
             v = self.binv(r, d, t, box=r.random() < 0.5)
             L.append(f"vtdil {v} 0 {r.choice([1, 1, 1, 2, 255, 0, -1])}")
-        return [Batch("vtopo", "vtopo", L)]
+        # FS-53: a voxel past the buffer, which the four runs may find alike
+        return [Batch("vtopo", "vtopo", L, both="FS-53")]
 
     def vbin(self) -> list[Batch]:
         """§60: FixSubCortMassHA (label patterns with white matter, cortex, background,
@@ -8228,6 +8230,12 @@ class Gen23(Gen22):
             L.append(f"{dg} vlcir {vv} 0 {one} {one} {vl} 0 0 0 0 0 3 2 1")
         return [Batch("vrules27", "vrules27", L)]
 
+    def vseeds(self) -> list[Batch]:
+        """Lines that the clean room answered otherwise when the groups were first run with other seeds (13 and
+        101, 2026-12-22), and hand lines about the same rules (`seed_lines.txt`): the same at every seed."""
+        text = Path(__file__).with_name("seed_lines.txt").read_text(encoding="latin-1")
+        return [Batch("vseeds", "vseeds", text.splitlines())]
+
 
 GROUPS = [
     "vgblock",
@@ -8315,6 +8323,7 @@ GROUPS = [
     "vrules26",
     "vltacre",
     "vrules27",
+    "vseeds",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

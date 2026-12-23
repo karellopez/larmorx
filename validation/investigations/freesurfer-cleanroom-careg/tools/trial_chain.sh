@@ -13,6 +13,7 @@
 set -u
 [ $# -eq 6 ] || { sed -n '12,13p' "$0"; exit 2; }
 TAG=$1 PROG=$2 THREADS=$3 JOBS=$4 HEADS=$5 LOGS=$6
+mkdir -p "$LOGS"
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$HERE/../../freesurfer-mri-ca-register-compare/compare.py
 export PYTHONPATH=$HERE/../../../src

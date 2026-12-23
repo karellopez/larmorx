@@ -49,6 +49,7 @@ printed). Added here:
 | B, a volume | a W, or `b S W`: the W whose buffer's bytes are then the string S from the start (little-endian numbers of the volume's type, columns fastest, then rows, slices, frames). Every volume of a command here is a B, those of a D too |
 | K, weights | n, then n floats |
 | KV, a kernel volume | `g sigma max_len` (`MRIgaussian1d`'s), or a B |
+| a list of clusters (printed) | `null`, or the count, then per cluster: its members, the largest member's place, its value, the voxel size, the members' columns, rows, slices (32-bit integers, one string each) and, with a transform, their x, y, z (floats, likewise) |
 | a segmentation (printed) | `null`, or the count, the table's length, then per segment: its area (float), voxels, label, scan flag, centroid (3 floats), bounds `x0 x1 y0 y1 z0 z1`, ignore flag, and its voxels in order as one string of 16-bit little-endian `x y z` |
 | CP, control points | `none`; `f S`: the text S in a file, `MRI3dUseFileControlPoints` (prints its value, then `control.edited.dat` up to its `written by`, or `nofile`); `l n (x y z)×n`: a label of n points in voxel coordinates (floats), `MRI3dUseLabelControlPoints` (prints its value) |
 
@@ -68,7 +69,10 @@ The spec's sections in brackets.
 | `rwc B B i D` | `MRIreclassifyWMCtxNonPar(norm, seg, nitersmax, D)` (`self` the segmentation, `other` the intensities) [§20] | the result |
 | `amb B B same\|B d d i i` | `MRIclassifyAmbiguousNonPar(norm, seg, statseg, Qwm, Qctx, NdilWM, NdilCtx)` [§20] | the volume, the texts of `wm.pdf.dat` and `ctx.pdf.dat` |
 | `sgm B f f op...` | `MRIsegment(B, lo, hi)`, then the operations in turn [§22] | each operation's value, then the segmentation |
-| `mxs B f f op...` | the same with `MRImaxsegment` | the same |
+| `mxs B f f op...` | the same with `MRImaxsegment` | the same (the loop masks the process's memory use in its messages, and never caches its runs) |
+| `clu B B\|null i f f i f i X op...` | `clustGetClusters` (the volume, the mask, the frame, `thmin`, `thmax`, `thsign`, `minsize`, `AllowDiag`, the transform `X`: `null`, or `m` and 16 floats row by row), then in turn `pds f` (`clustPruneByDistance`), `psz f f` (`clustPruneBySize`: the voxel size, the threshold), each replacing the list when it gives one, `vol B\|self i i` (`clustClusterList2Vol`: the template, the frame, `ValOption`) [§19] | the list; per operation the count and the list, or the volume |
+| `isl B d i D`, `hol B d i d D` | `MRIremoveVolumeIslands(B, thresh, nKeep, D)`, `MRIremoveVolumeHoles(B, thresh, nKeep, FillVal, D)` [§19] | the result |
+| `cvr f f i f...` | `clustValueInRange` of each value (`thmin`, `thmax`, `thsign`) [§19] | an answer each |
 | `plv B i n (i i i)×n` | `MRIcentralPlaneOfLeastVarianceNormalVoxel` (the window) at n voxels [§39] | n directions |
 | `pmd B i n (i f f f)×n` | `MRIcpolvMedianAtVoxel` (the window) of n directions and points | n medians |
 | `pcv B B i f f f n (i i i)×n` | `MRIcpolvMedianCurveVoxel` (intensities, labels; the window, the length, `gray_hi`, `wm_low`) at n voxels | n labels |
@@ -124,4 +128,7 @@ fs.volume probe, after each build): the loop refuses a level above 0 on them, as
   `...-r42-frules1-2026-12-22.log`). The first five passes disagreed on `frules1`: a median over a window of even
   width reads memory FreeSurfer never wrote (FS-1217), and four runs agreed on it by chance; the cases of even width
   were taken out of `pmd`'s fixed ones and the group's passes made again.
+- Relay 43 (2026-12-23), the prebuilt probe from `203d43ef` (`0ad48760...`: the volume clusters, islands, holes): four new groups (769 calls, no
+  memory line, no exit: the spec's §44) in five passes at seed 7 that agree; seed 13 without the cache; the probe as its own candidate: every
+  line identical in either mode (log `oracles/logs/fs-filter-probe-r43-2026-12-23.log`).
 - `licence_reach.py` on this build: the list above.

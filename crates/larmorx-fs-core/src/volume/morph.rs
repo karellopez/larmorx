@@ -11,6 +11,7 @@ use larmorx_core::defects::{FS_493, FS_497};
 
 use super::setops::ext;
 use super::{Dst, VolOut, Vols};
+use crate::filter::{box_extreme_into, extents, frame, frame_mut, plain};
 use crate::maths::Returned;
 use crate::mri::{Mri, types};
 use crate::process::{Process, Stop, codes};
@@ -168,6 +169,11 @@ impl Process {
         let (w, h, d) = e;
         if src.kind == types::UCHAR && dst.kind == types::UCHAR {
             self.walk_needs(e, &[src, dst], name)?;
+            let n = extents(src);
+            if n == extents(dst) && !n.contains(&0) && plain(src, 0) && plain(dst, 0) {
+                box_extreme_into(frame(src, 0), n, false, frame_mut(dst, 0), 1);
+                return Ok(());
+            }
             for z in 0..d {
                 for y in 0..h {
                     for x in 0..w {

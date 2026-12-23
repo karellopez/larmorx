@@ -8,10 +8,21 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+larmorx-core.workspace = true
 larmorx-freesurfer-core.workspace = true
+larmorx-freesurfer-mri.workspace = true
+larmorx-freesurfer-io.workspace = true
+larmorx-freesurfer-volume.workspace = true
 larmorx-freesurfer-volumes.workspace = true
 larmorx-freesurfer-atlas.workspace = true
 larmorx-freesurfer-topology.workspace = true
 larmorx-freesurfer-cortex.workspace = true
 larmorx-freesurfer-classic.workspace = true
 larmorx-freesurfer-networks.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true

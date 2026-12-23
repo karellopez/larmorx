@@ -701,7 +701,8 @@ impl Process {
         if !self.copy_to_dst(&mut v)? {
             return Ok(VolOut::Nothing);
         }
-        let (w, h, d) = ext(v.a());
+        // over the output's extent (observed: a given one of another extent)
+        let (w, h, d) = ext(v.d());
         for x in 0..w {
             for y in 0..h {
                 for z in 0..d {

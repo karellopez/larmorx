@@ -17,8 +17,9 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-add-xform.md)). By default it differs only where a defect below is corrected.
 
-**Inputs.** `.mgz` and `.mgh` files. FreeSurfer also takes a folder of COR slices: larmorx does not read one yet, and says
-so. A folder as the *output* gets its `COR-.info` file, as FreeSurfer writes it.
+**Inputs.** `.mgz` and `.mgh` files, and a folder of COR slices, of which FreeSurfer reads the header alone: only a folder can
+then be the output (it crashes on a file, FS-58; larmorx ends with an error). A folder as the *output* gets its `COR-.info`
+file, as FreeSurfer writes it.
 
 ## Python
 

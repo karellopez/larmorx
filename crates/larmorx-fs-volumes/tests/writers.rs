@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
-//! `freesurfer-pretess`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-calc`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -481,4 +481,192 @@ fn a_mask_of_a_range_or_of_labels() {
         (1, "ERROR: cannot specify threshold and match values\n")
     );
     assert_eq!(run("--i @seg.mgh --min", Fix).0, 255);
+}
+
+#[test]
+fn white_matter_edited_by_the_labels() {
+    let f = Folder::new();
+    let sizes = [30, 26, 24];
+    // a left hemisphere: white matter in cortex, a ventricle, a hippocampus with the amygdala in front of
+    // it over unknown voxels, cerebellum below
+    let labels = |[x, y, z]: [usize; 3]| match (x, y, z) {
+        (4..=6, 13..=15, 4..=14) => 17,
+        (4..=6, 13..=15, 15..=18) => 18,
+        (8..=10, 5..=7, 5..=15) => 4,
+        (3..=8, 16..=17, 3..=19) => 0,
+        (3..=20, 21..=23, 2..=8) => 7,
+        (2..=20, 3..=20, 2..=20) => 2,
+        (1..=22, 2..=24, 1..=22) => 3,
+        _ => 0,
+    };
+    f.volume("aseg.mgh", sizes, |v| labels(v) as u8);
+    f.volume("wm.mgh", sizes, |v| match labels(v) {
+        2 | 7 => 110,
+        3 if v == [22, 20, 20] => 255,
+        _ => 0,
+    });
+    f.volume("t1.mgh", sizes, |[x, y, z]| (100 + x + y + z) as u8);
+    let line = "-keep-in @wm.mgh @t1.mgh @aseg.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_edit_wm_with_aseg", line, Fix);
+    assert_eq!(status, 0, "{err}");
+    let v = f.voxels("o.mgh", 30 * 26 * 24);
+    let at = |[x, y, z]: [usize; 3]| v[x + 30 * (y + 26 * z)];
+    // the ventricle filled, the cerebellum away from the cortex out, white matter and an edit as they were
+    assert_eq!([at([9, 6, 10]), at([10, 22, 5])], [250, 0]);
+    assert_eq!([at([15, 10, 10]), at([22, 20, 20])], [110, 255]);
+    let counts = |out: &str| {
+        let n = out.split("SEG EDIT: ").nth(1)?;
+        let mut words = n.split(' ');
+        Some((
+            words.next()?.parse::<i32>().ok()?,
+            words.nth(3)?.parse::<i32>().ok()?,
+        ))
+    };
+    assert!(
+        counts(&out).is_some_and(|(on, off)| on >= 99 && off > 0),
+        "{out}"
+    );
+    // the junction of the amygdala and the cortex: none here
+    let (status, out, _) = f.run(
+        "mri_edit_wm_with_aseg",
+        "-sa-fix-acj @aseg.mgh 9 8 @t1.mgh @o.mgh",
+        Fix,
+    );
+    assert_eq!(status, 0);
+    assert!(
+        out.contains("nhits = 0\n") && out.contains("MRIfixEntoWM(): 9 8 Level=3\n"),
+        "{out}"
+    );
+    // an output that cannot be written (FS-1240), an option without its values (FS-1239)
+    let line = "@wm.mgh @t1.mgh @aseg.mgh @no/o.mgh";
+    assert_eq!(f.run("mri_edit_wm_with_aseg", line, Fix).0, 1);
+    assert_eq!(f.run("mri_edit_wm_with_aseg", line, Reproduce).0, 0);
+    assert_eq!(f.run("mri_edit_wm_with_aseg", "-fix-acj", Fix).0, 1);
+    assert_eq!(f.run("mri_edit_wm_with_aseg", "-fix-acj", Reproduce).0, 139);
+}
+
+#[test]
+fn arithmetic_on_values() {
+    let f = Folder::new();
+    let sizes = [5, 4, 3];
+    f.volume("a.mgh", sizes, |[x, y, z]| (x + 5 * y + 20 * z) as u8);
+    f.volume("b.mgh", sizes, |[x, _, _]| x as u8);
+    let floats = |name: &str, start: usize| {
+        let b = f.read(name);
+        let numbers = b[start..].as_chunks::<4>().0.iter();
+        let numbers = numbers.map(|b| f32::from_be_bytes(*b));
+        numbers.take(60).collect::<Vec<f32>>()
+    };
+    // a division by 0 gives 0
+    let (status, out, err) = f.run("mris_calc", "-o @o.mgh @a.mgh div @b.mgh", Fix);
+    assert_eq!(status, 0, "{err}");
+    assert!(
+        out.starts_with(
+            "Packing\nDone packing\nPacking\nDone packing\nUnpacking\n#VMPC# mris_calc"
+        )
+    );
+    let v = floats("o.mgh", 284);
+    assert_eq!([v[0], v[1], v[7], v[58]], [0.0, 1.0, 3.5, 58.0 / 3.0]);
+    // the statistics count with the slices fastest
+    let (_, _, err) = f.run("mris_calc", "@a.mgh stats", Fix);
+    let said = |text: &str| {
+        err.lines()
+            .any(|l| l.split_whitespace().eq(text.split(' ')))
+    };
+    assert!(
+        said("Size [ 60 ]") && said("Max@(index) [ 59.000000 (59) ]"),
+        "{err}"
+    );
+    assert!(
+        said("Mean [ 29.500000 ]") && said("zeroCount [ 1.000000 ]"),
+        "{err}"
+    );
+    // a curvature file inside a label
+    let values = [1.5f32, -2.0, 4.0, f32::NAN];
+    let mut b = vec![0xff; 3];
+    for n in [4i32, 9, 1] {
+        b.extend(n.to_be_bytes());
+    }
+    b.extend(values.iter().flat_map(|v| v.to_be_bytes()));
+    std::fs::write(f.path("c.crv"), b).unwrap();
+    f.text("l.label", "#!ascii label\n2\n1 0 0 0 0\n2 0 0 0 0\n");
+    let (status, _, err) = f.run("mris_calc", "-l @l.label -o @o.crv @c.crv sqr", Fix);
+    assert_eq!(status, 0, "{err}");
+    assert_eq!(floats("o.crv", 15), [0.0, 4.0, 16.0, 0.0]);
+    // an action that needs a second input (FS-1122), an output that cannot be written (FS-1120)
+    assert_eq!(f.run("mris_calc", "@c.crv mul", Fix).0, 10);
+    assert_eq!(f.run("mris_calc", "@c.crv mul", Reproduce).0, 139);
+    assert_eq!(f.run("mris_calc", "-o @no/o.crv @c.crv abs", Fix).0, 252);
+    assert_eq!(
+        f.run("mris_calc", "-o @no/o.crv @c.crv abs", Reproduce).0,
+        0
+    );
+}
+
+#[test]
+fn labels_their_volumes_and_statistics() {
+    let f = Folder::new();
+    // two labels side by side, a voxel of the border half way between their intensities
+    f.volume("seg.mgh", [8, 6, 5], |[x, ..]| if x < 4 { 2 } else { 3 });
+    f.volume("in.mgh", [8, 6, 5], |[x, ..]| match x {
+        0..=2 => 100,
+        3 => 60,
+        _ => 20,
+    });
+    let line = "--seg @seg.mgh --sum @x --in @in.mgh --pv @in.mgh";
+    let (status, out, err) = f.run("mri_segstats", line, Fix);
+    assert_eq!((status, err.as_str()), (0, ""), "{out}");
+    assert!(out.contains("\nnhits = 60, maxlabel=3\n") && out.ends_with("mri_segstats done\n"));
+    let text = String::from_utf8(f.read("x")).unwrap();
+    let rows: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+    let words: Vec<Vec<&str>> = rows
+        .iter()
+        .map(|r| r.split_whitespace().collect())
+        .collect();
+    assert_eq!(words[0][1..5], ["2", "120", "106.0", "Seg0002"], "{text}");
+    assert_eq!(
+        words[0][5..9],
+        ["90.0000", "17.3931", "60.0000", "100.0000"]
+    );
+    assert_eq!(words[1][1..5], ["3", "120", "134.0", "Seg0003"]);
+    // the volume is shared out, not changed
+    let line = "--seg @seg.mgh --sum @x --in @in.mgh --regheader --excludeid 2";
+    assert_eq!(f.run("mri_segstats", line, Reproduce).0, 0);
+    let (status, _, err) = f.run("mri_segstats", "--sd s --sum @x --annot a lh b", Fix);
+    assert!(status == 1 && err.contains("larmorx does not"), "{err}");
+}
+
+#[test]
+fn frames_of_several_volumes() {
+    let f = Folder::new();
+    f.volume("a.mgh", [5, 4, 3], |[x, y, z]| (x + 10 * y + z) as u8);
+    f.volume("b.mgh", [5, 4, 3], |[x, ..]| (3 * x) as u8);
+    let run = |line: &str, mode| f.run("mri_concat", line, mode);
+    let floats = |name: &str, count: usize| -> Vec<f32> {
+        let bytes = f.read(name)[284..284 + 4 * count].to_vec();
+        let words = bytes.as_chunks::<4>().0;
+        words.iter().map(|b| f32::from_be_bytes(*b)).collect()
+    };
+    let (status, out, err) = run("@a.mgh @b.mgh --paired-diff --mul 2 --o @o.mgh", Fix);
+    assert_eq!((status, err.as_str()), (0, ""), "{out}");
+    // the voxel [4, 3, 2]: 36 less 12, twice
+    assert_eq!(floats("o.mgh", 60)[59], 48.0);
+    assert_eq!(run("@a.mgh @b.mgh --max-index --o @o.mgh", Fix).0, 0);
+    let (status, _, err) = run("@a.mgh @b.mgh --mean --o @o.mgh", Fix);
+    assert_eq!((status, err.as_str()), (0, ""));
+    assert_eq!(floats("o.mgh", 60)[59], 24.0);
+    let (status, out, err) = run("@a.mgh @b.mgh --combine --paired-diff --o @o.mgh", Fix);
+    assert!(
+        status == 1 && out.ends_with("odd number of frames\n"),
+        "{out}"
+    );
+    assert!(err.contains("FS-1742"));
+    let (status, ..) = run(
+        "@a.mgh @b.mgh --combine --paired-diff --o @o.mgh",
+        Reproduce,
+    );
+    assert_eq!(status, 139);
+    let (_, _, _) = run("@a.mgh --rusage @u --o @o.mgh", Fix);
+    let usage = String::from_utf8(f.read("u")).unwrap();
+    assert!(usage.starts_with("utimesec    ") && usage.lines().count() == 16);
 }

@@ -13,6 +13,7 @@ larmorx_validation parity --oracle-cache`` sets for its worker processes too.
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import gzip
 import hashlib
 import os
@@ -21,6 +22,7 @@ import shutil
 import signal
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from collections import Counter
@@ -199,6 +201,54 @@ TIME = "/usr/bin/time"
 PEAKS_KEPT = 3
 
 
+#: Linux's ``prctl``, loaded before any process is started.
+_PRCTL = ctypes.CDLL(None).prctl if sys.platform == "linux" else None
+
+
+def _limited(
+    command: list[str],
+    env: dict[str, str],
+    cwd: str | None,
+    timeout: float,
+    setup: Callable[[], None] | None,
+) -> tuple[int | None, bytes, bytes]:
+    """A program run in a session of its own, which its time limit ends whole: the program and every
+    process it started. The exit status, ``None`` at the limit, and both streams as far as they
+    were written. The program ends with this process too, however that one ends: a suite that is
+    stopped leaves no endless run behind."""
+    me = os.getpid()
+
+    def child() -> None:
+        if setup is not None:
+            setup()
+        if _PRCTL is not None:
+            _PRCTL(1, signal.SIGKILL, 0, 0, 0)  # PR_SET_PDEATHSIG
+            if os.getppid() != me:
+                os._exit(127)
+
+    p = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+        cwd=cwd,
+        preexec_fn=child,
+        start_new_session=True,
+    )
+    code: int | None = None
+    try:
+        out, err = p.communicate(timeout=timeout)
+        code = p.returncode
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        out, err = p.communicate()
+    except BaseException:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        raise
+    return code, out, err
+
+
 def _execute(
     argv: Sequence[str],
     env: dict[str, str],
@@ -222,19 +272,19 @@ def _execute(
         os.close(fd)
         command = [TIME, "-v", "-o", report, *command]
     start = time.perf_counter()
-    try:
+    where = None if cwd is None else str(cwd)
+    if timeout is None:
         p = subprocess.run(
             command,
             capture_output=True,
             env=env,
-            cwd=None if cwd is None else str(cwd),
-            timeout=timeout,
+            cwd=where,
             check=False,
             preexec_fn=address_space.child_setup(),
         )
         code, out, err = p.returncode, p.stdout, p.stderr
-    except subprocess.TimeoutExpired as e:
-        code, out, err = None, e.stdout or b"", e.stderr or b""
+    else:
+        code, out, err = _limited(command, env, where, timeout, address_space.child_setup())
     done = Completed([str(a) for a in argv], code, out, err, False, time.perf_counter() - start)
     if report is not None:
         text = Path(report).read_text(encoding="utf-8", errors="replace")

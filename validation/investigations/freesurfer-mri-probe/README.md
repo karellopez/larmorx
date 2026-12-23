@@ -161,6 +161,11 @@ line where the candidate noted a defect. Every other difference is unexplained: 
 first three of each group printed. The loop prints, per group, the identical lines and those of
 each allowed kind, and the IDs the candidate noted on the allowed lines.
 
+## The fixed lines of other seeds (2026-12-23)
+
+`seeds`: the 8 lines of `seed_lines.txt`, which the clean room answered otherwise than FreeSurfer when the groups first ran with the seeds 13 and
+101, and hand lines about the same rules; the same at every seed (`../freesurfer-cleanroom-seeds/`). The older groups' lines and hashes do not change. `headers` allows FS-60 in both modes (freed memory that can read the same in the four runs).
+
 ## Results (2026-11-13, the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
 - `refs`, seed 7, the prebuilt probe (commit `2d660905`) with the fs.maths probe's guard allocator:

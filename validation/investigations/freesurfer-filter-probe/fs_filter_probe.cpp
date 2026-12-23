@@ -3,7 +3,7 @@
 // mri_normalize and mri_fill use): the Gaussian kernel and the convolutions, the white-matter border
 // classification, the non-parametric classification, the connected segments, the planes of least variance and
 // the thin strands; the distance maps, the Gaussian smoothing, the Sobel derivatives, the Voronoi diagram, the
-// soap bubble, the intensity normalisation; the connected components. Linked against the unit oracle's
+// soap bubble, the intensity normalisation; the connected components; the volume clusters, islands and holes. Linked against the unit oracle's
 // libutils.a (GCC 8.4.0, FreeSurfer's flags). It holds only calls of FreeSurfer's functions by name and the
 // reading and printing of their arguments, results and the structures' fields: no FreeSurfer code.
 //
@@ -20,6 +20,7 @@
 #include "label.h"
 #include "mrinorm.h"
 #include "mrisegment.h"
+#include "volcluster.h"
 
 // ---- encodings (README.md, "Encodings") ------------------------------------------------------
 
@@ -504,7 +505,92 @@ static bool cc_call(const std::string &c)
   return true;
 }
 
+// ---- the volume clusters (the spec's section 19) ----------------------------------------------------
+
+// a list of clusters: its count, then each one's members, largest member, that member's value, voxel size and
+// members' columns, rows and slices (32-bit little-endian integers, one string each) and, with a transform given, their
+// coordinates (floats, likewise)
+static void putclusters(VOLCLUSTER **l, int n, bool xyz)
+{
+  if (!l) {
+    out("null");
+    return;
+  }
+  puti(n);
+  for (int i = 0; i < n; i++) {
+    const VOLCLUSTER *q = l[i];
+    puti(q->nmembers);
+    puti(q->maxmember);
+    putf(q->maxval);
+    putf(q->voxsize);
+    for (const int *v : {q->col, q->row, q->slc}) out(hexbytes((const char *)v, sizeof(int) * (size_t)q->nmembers));
+    if (xyz)
+      for (const float *v : {q->x, q->y, q->z}) out(hexbytes((const char *)v, sizeof(float) * (size_t)q->nmembers));
+  }
+}
+
+// clu B M frame thmin thmax thsign minsize diag X op...: clustGetClusters(B, frame, ..., M or null, the transform X: null, or `m` and
+// the 16 floats of a 4 x 4 matrix row by row, diag), the list; then
+// in turn: pds d (clustPruneByDistance), psz v t (clustPruneBySize with the voxel size v), each replacing the list when it is not null;
+// vol B f o (clustClusterList2Vol)
+static bool cluster_call(const std::string &c)
+{
+  if (c == "clu") {
+    MRI *a = getb(), *m = getbn();
+    int frame = geti();
+    float lo = getf(), hi = getf();
+    int sign = geti();
+    float least = getf();
+    int diag = geti(), n = -7;
+    MATRIX *x = NULL;
+    if (!take("null")) {
+      if (!take("m")) bad("a transform: null or m and 16 numbers");
+      x = MatrixAlloc(4, 4, MATRIX_REAL);
+      for (int i = 0; i < 16; i++) x->rptr[i / 4 + 1][i % 4 + 1] = getf();
+    }
+    VOLCLUSTER **l = clustGetClusters(a, frame, lo, hi, sign, least, m, &n, x, diag);
+    putclusters(l, n, x != NULL);
+    while (P < T.size()) {
+      std::string op = tok();
+      if (op == "pds" || op == "psz") {
+        float v = getf(), t = op == "psz" ? getf() : 0;
+        int k = -7;
+        VOLCLUSTER **r = op == "pds" ? clustPruneByDistance(l, n, v, &k) : clustPruneBySize(l, n, v, t, &k);
+        puti(k);
+        putclusters(r, k, x != NULL);
+        if (r) {
+          l = r;
+          n = k;
+        }
+      }
+      else if (op == "vol") {
+        MRI *t = take("self") ? a : getb();
+        int f = geti();
+        putv(clustClusterList2Vol(l, n, t, f, geti()));
+      }
+      else
+        bad("an unknown operation on clusters");
+    }
+  }
+  else if (c == "isl" || c == "hol") {
+    MRI *a = getb();
+    double t = getd();
+    int k = geti();
+    double fill = c == "hol" ? getd() : 0;
+    MRI *d = getbd(a);
+    putres(c == "isl" ? MRIremoveVolumeIslands(a, t, k, d) : MRIremoveVolumeHoles(a, t, k, fill, d), a, NULL, d);
+  }
+  else if (c == "cvr") {
+    float lo = getf(), hi = getf();
+    int sign = geti();
+    while (P < T.size()) puti(clustValueInRange(getf(), lo, hi, sign));
+  }
+  else
+    return false;
+  return true;
+}
+
 static bool more_call(const std::string &c)
 {
-  return conv_call(c) || border_call(c) || segment_call(c) || polv_call(c) || map_call(c) || norm_call(c) || cc_call(c);
+  return cluster_call(c) || conv_call(c) || border_call(c) || segment_call(c) || polv_call(c) || map_call(c) || norm_call(c) || cc_call(c);
 }

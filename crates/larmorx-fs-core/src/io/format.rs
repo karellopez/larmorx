@@ -9,7 +9,7 @@
 //! FS-221 (names past FreeSurfer's buffers): both modes use the whole name. FS-222, FS-224: no
 //! answer changes. FS-223, FS-225, FS-226: corrected by default, FreeSurfer's with `reproduce`.
 
-use larmorx_core::defects::{FS_221, FS_222, FS_223, FS_224, FS_225, FS_226};
+use larmorx_core::defects::{FS_221, FS_222, FS_223, FS_225, FS_226};
 
 use super::cstream::CFile;
 use super::errno::EISDIR;
@@ -535,47 +535,25 @@ impl Process {
         let mut h = vec![0u8; SIGNA_HEADER];
         let (got, e) = fp.read_bytes(&mut h);
         if got < SIGNA_HEADER || e.is_some() {
-            self.note(
-                &FS_224,
-                "is_signa of a short file: the file closed (FreeSurfer leaves it open)",
-            );
+            // FS-224: FreeSurfer leaves the file open; no answer changes, so nothing is noted
             self.errno = 0;
             return 0;
         }
-        let reproduce = self.mode().reproduce();
-        let int_at = |p: &mut Process, w: usize| -> i32 {
+        // an integer by its two bytes, or as FreeSurfer reads one whose second byte is 0x80 or more (FS-225)
+        let int_at = |w: usize, own: bool| -> i32 {
             let (b0, b1) = (h[2 * w], h[2 * w + 1]);
-            let right = i32::from(i16::from_be_bytes([b0, b1]));
-            if b1 >= 0x80 {
-                let fs = i32::from(b1) - 256;
-                if fs != right {
-                    p.note(
-                        &FS_225,
-                        format!(
-                            "a Signa integer of bytes {b0:02x} {b1:02x}: {} ({right} by its two bytes, {fs} in FreeSurfer)",
-                            if reproduce { fs } else { right }
-                        ),
-                    );
-                }
-                if reproduce {
-                    return fs;
-                }
+            if own && b1 >= 0x80 {
+                i32::from(b1) - 256
+            } else {
+                i32::from(i16::from_be_bytes([b0, b1]))
             }
-            right
         };
-        let x = int_at(self, 2697);
-        let y = int_at(self, 2698);
-        let ialloc = int_at(self, 2250);
         let fl = |w: usize| signa_float([h[2 * w], h[2 * w + 1], h[2 * w + 2], h[2 * w + 3]]);
         let (tr, te, ti) = (fl(2642), fl(2646), fl(2648));
         let (sx, ex, sy, ey, sz, ez) = (fl(2612), fl(2614), fl(2616), fl(2618), fl(2620), fl(2622));
         let psiz = fl(2699);
         let fov = fl(2199);
-        let ok = 2 < x
-            && x < 10240
-            && 2 < y
-            && y < 10240
-            && 0.0 < tr
+        let floats = 0.0 < tr
             && tr < 1_000_000.0
             && f64::from(fov) > 0.0002
             && fov < 300.0
@@ -585,8 +563,24 @@ impl Process {
             && ti.abs() < 100_000.0
             && te.abs() < 10_000.0
             && ti > 0.0
-            && ialloc >= 0
             && psiz.is_finite();
+        let sizes = 3..10_240;
+        let [right, own] = [false, true].map(|own| {
+            let (x, y, ialloc) = (int_at(2697, own), int_at(2698, own), int_at(2250, own));
+            floats && sizes.contains(&x) && sizes.contains(&y) && ialloc >= 0
+        });
+        let reproduce = self.mode().reproduce();
+        if right != own {
+            self.note(
+                &FS_225,
+                if reproduce {
+                    "a header's integers read as FreeSurfer reads them, which decides whether it is a Signa file"
+                } else {
+                    "a header's integers read by their two bytes, which decides whether it is a Signa file (FreeSurfer reads some otherwise)"
+                },
+            );
+        }
+        let ok = if reproduce { own } else { right };
         i32::from(ok)
     }
 
@@ -764,7 +758,7 @@ impl Process {
     }
 
     /// Whether `name` opens for reading (`errno` set by a failure, kept on success).
-    fn opens(&mut self, name: &[u8]) -> bool {
+    pub(super) fn opens(&mut self, name: &[u8]) -> bool {
         match CFile::open(name, b"r") {
             Ok(_) => true,
             Err(e) => {

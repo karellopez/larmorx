@@ -11,7 +11,7 @@
 //! separate process (`docs/licensing.md`). Its programs so far: `mris_autodet_gwstats` (queue item
 //! 3.5-06), `mris_curvature` (3.5-12), `mris_register` (3.5-13 and 3.5-14, in part), `mris_jacobian`
 //! (3.5-15), `mrisp_paint` (3.5-16), `mris_ca_label` (3.5-17), `mris_curvature_stats` (3.5-18),
-//! `mris_volmask` (3.5-19), `mris_anatomical_stats` (3.5-20), `mri_surf2surf` (3.5-23), `mri_segreg` (3.5-25),
+//! `mris_volmask` (3.5-19), `mris_anatomical_stats` (3.5-20), `mri_surf2surf` (3.5-23), `mri_segreg` (3.5-25), `bbregister` (3.5-34),
 //! `mri_brainvol_stats` (3.5-03), `mri_relabel_hypointensities` (3.5-01); `PROVENANCE.md` lists what each
 //! item translates (`docs/freesurfer/queue.md`).
 //!
@@ -21,6 +21,7 @@
 use larmorx_freesurfer_core::run::Program;
 
 pub mod autodet;
+pub mod bbregister;
 pub mod mri_brainvol_stats;
 pub mod mri_relabel_hypointensities;
 pub mod mri_segreg;
@@ -74,6 +75,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_segreg::main::NAME,
         run: mri_segreg::main::run,
+    },
+    Program {
+        name: bbregister::main::NAME,
+        run: bbregister::main::run,
     },
     Program {
         name: mris_curvature_stats::main::NAME,

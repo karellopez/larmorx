@@ -775,6 +775,7 @@ fn one_search(
     if let Some(d) = dim {
         st.p[d] = best;
     }
+    st.costs(g, r)?;
     both(r, fp, "\n");
     Ok(())
 }
@@ -866,6 +867,7 @@ fn grid_search(
         }
     }
     st.p[..6].copy_from_slice(&best);
+    st.costs(g, r)?;
     let line = "Brute Force --------------------------";
     let p = |k: usize, w: usize| fmt_f(best[k], w, 3);
     let _ = write!(

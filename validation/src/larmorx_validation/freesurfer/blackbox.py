@@ -221,7 +221,8 @@ def main(probe: Probe, doc: str) -> int:
                 masked(out, probe),
                 masked(err, probe),
                 notes,
-                {name: kept / name for name in left},
+                # (a process number in a file's name is masked as in the streams)
+                {probe.mask(name): kept / name for name in left},
             )
         if a.show:
             print(

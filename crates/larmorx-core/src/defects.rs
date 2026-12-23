@@ -4331,6 +4331,12 @@ defects! {
         "mri_segreg --preopt-dim with a parameter the registration does not have: FreeSurfer searches nothing, or writes outside its table; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's search";
     FS_2053 = "FS-2053", "FreeSurfer", true,
         "mri_segreg --label or --surf as the last word, without its value: FreeSurfer crashes, or looks for the surface (null); larmorx says what is missing by default, noted; reproduce: FreeSurfer's end";
+    FS_2054 = "FS-2054", "FreeSurfer", true,
+        "bbregister --no-include-zero-voxels includes them (the same setting as --include-zero-voxels); larmorx leaves them out by default (rule A), noted; reproduce: FreeSurfer's setting";
+    FS_2055 = "FS-2055", "FreeSurfer", true,
+        "bbregister --cost-fail with --init-best: FreeSurfer ends with 'MinCostFile: Undefined variable.' and status 1 after the registration is written, whatever its cost; larmorx compares the cost of the registration kept by default (rule A), noted; reproduce: FreeSurfer's end";
+    FS_2056 = "FS-2056", "FreeSurfer", true,
+        "bbregister --cost-fail with a threshold bc does not read (1e-3, +1): FreeSurfer prints bc's syntax error and ends with tcsh's and status 1 after the registration is written; larmorx reads the number by default (rule A), noted; reproduce: FreeSurfer's end";
     FS_1978 = "FS-1978", "FreeSurfer", true,
         "mri_vol2surf --interp sinc on a volume of several frames gives every frame the first one's values; corrected: each frame sampled";
     FS_1979 = "FS-1979", "FreeSurfer", true,

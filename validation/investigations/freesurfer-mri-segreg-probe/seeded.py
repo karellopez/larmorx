@@ -17,12 +17,16 @@ import shlex
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
-import compare
-from larmorx_validation import oracle_cache
-from larmorx_validation.freesurfer.blackbox import split_notices
-from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
-from larmorx_validation.oracle_cache.store import workspace
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import compare  # noqa: E402
+from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.freesurfer.blackbox import split_notices  # noqa: E402
+from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 CALLS = {
     "rotation": ["--rot-rand", "3"],

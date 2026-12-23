@@ -60,13 +60,13 @@ The conditional parts for FreeSurfer (`USING_DCM2NIIXFSWRAPPER`) that the releas
 | ... the frames (4,930 to 5,102, 7,990 to 8,226) | `src/read/frames.rs` |
 | ... the rest (7,766 to 8,501) | `src/read/finish.rs` |
 | `remove_specialchars` (8,529) | `src/read/public.rs` |
-| `headerDcm2Nii` (1,612), `headerDcm2Nii2`, `headerDcm2NiiSForm`, `set_nii_header_x`, `setQSForm`, `noNaN`, `verify_slice_dir` (302 to 716) | `src/orient.rs` |
-| `nii_loadImgXL` (3,785), `nii_iVaries`, `nii_reorderSlicesX`, `nii_demosaic` (2,791 to 3,165) | `src/voxels/mod.rs` |
-| `nii_loadImgCore`, `nii_loadImgJPEGC3`, `decode_JPEG_SOF_0XC3_stack`, `nii_loadImgJPEG50`, `nii_loadImgRLE`, `nii_loadImgPMSCT_RLE1` (2,963, 3,291 to 3,739) | `src/voxels/source.rs`, `src/voxels/run_lengths.rs` |
-| `conv1bit16bit`, `conv12bit16bit`, `nii_byteswap`, `nii_rgb2planar`, `nii_planar2rgb`, `nii_flipY`, `nii_flipImgY`, `nii_flipZ` (2,834 to 3,177) | `src/voxels/arrange.rs` |
+| `headerDcm2Nii` (1,612), `headerDcm2Nii2`, `headerDcm2NiiSForm`, `set_nii_header_x`, `setQSForm`, `noNaN`, `verify_slice_dir` (304 to 716) | `src/orient.rs` |
+| `nii_loadImgXL` (3,790), `nii_iVaries`, `nii_reorderSlicesX`, `nii_demosaic` (2,765 to 3,160) | `src/voxels/mod.rs` |
+| `nii_loadImgCore`, `nii_loadImgJPEGC3`, `decode_JPEG_SOF_0XC3_stack`, `nii_loadImgJPEG50`, `nii_loadImgRLE`, `nii_loadImgPMSCT_RLE1` (2,961, 3,331 to 3,725) | `src/voxels/source.rs`, `src/voxels/run_lengths.rs` |
+| `conv1bit16bit`, `conv12bit16bit`, `nii_byteswap`, `nii_rgb2planar`, `nii_planar2rgb`, `nii_flipY`, `nii_flipImgY`, `nii_flipZ` (2,823 to 3,175) | `src/voxels/arrange.rs` |
 | `decode_JPEG_SOF_0XC3` (`jpg_0XC3.cpp`) | `src/voxels/lossless.rs` |
-| NanoJPEG (`ujpeg.cpp`, from line 233 on) | `src/voxels/lossy.rs` |
-| `nifti_dicom2mat`, `nifti_mat44_to_quatern`, `nifti_mat33_polar` and what they call (`nifti1_io_core.cpp`, 150 to 575) | `src/matrix.rs` |
+| NanoJPEG (`ujpeg.cpp`, from line 246 on) | `src/voxels/lossy.rs` |
+| `nifti_dicom2mat`, `nifti_mat44_to_quatern`, `nifti_mat33_polar` and what they call (`nifti1_io_core.cpp`, 159 to 573) | `src/matrix.rs` |
 
 Not ported: `xform_mat`, `maxCol`, `sign` and `set_nii_header` (compiled out in the original), the JasPer and TurboJPEG readers.
 

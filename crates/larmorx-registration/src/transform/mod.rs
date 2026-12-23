@@ -73,7 +73,7 @@ impl<R: Real, const D: usize> Xfm<R, D> {
         match self {
             Xfm::Identity => *p,
             Xfm::Translation { offset } => std::array::from_fn(|i| p[i] + offset[i]),
-            Xfm::Linear(l) => matrix_point(&l.matrix, p, &l.offset),
+            Xfm::Linear(l) => l.transform_point(p),
             Xfm::Field(f) => f.transform_point(p),
             Xfm::BSpline(b) => b.transform_point(p),
         }

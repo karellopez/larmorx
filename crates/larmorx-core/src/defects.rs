@@ -1143,6 +1143,10 @@ defects! {
         "ITK's composite transform turns a diffusion tensor by its transforms' rotations in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
     ITK_121 = "ITK-121", "ITK", true,
         "ITK applies the scale of a NIfTI file (scl_slope, scl_inter) with several components per voxel to the first part of its values only";
+    ITK_122 = "ITK-122", "ITK", true,
+        "the inverse ITK makes of a ScaleTransform has the inverse scales but the identity matrix: right for points, wrong for everything that uses its matrix (a collapsed affine, tensors, vectors in a chain)";
+    ITK_123 = "ITK-123", "ITK", true,
+        "ITK cannot read a Rigid3DTransform file, which it writes: the class is missing from its list of transforms";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

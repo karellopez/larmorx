@@ -2156,7 +2156,11 @@ fn write_outputs<R: Compute, const D: usize>(
             log.cerr(&format!("Exception Object caught: \n{}\n", e.print()));
             return Err(1);
         }
-        let inverse: Option<Vec<Xfm<R, D>>> = queue.iter().rev().map(invert_xfm).collect();
+        let inverse: Option<Vec<Xfm<R, D>>> = queue
+            .iter()
+            .rev()
+            .map(|t| invert_xfm(t, ctx.notices.mode()))
+            .collect();
         if let Some(inverse) = inverse {
             let data = resample(fixed, moving, &inverse, &interpolation, ctx)
                 .map_err(|e| refuse(log, &e))?;
@@ -2342,7 +2346,11 @@ fn write_transforms<R: Compute, const D: usize>(
         let mut parts = vec![head.clone()];
         parts.extend(to_write.iter().map(|t| xfm_parts(&forward_only(t))));
         write_transform_file(log, ctx.notices, &format!("{prefix}Composite.h5"), &parts);
-        let inverse: Option<Vec<Xfm<R, D>>> = to_write.iter().rev().map(invert_xfm).collect();
+        let inverse: Option<Vec<Xfm<R, D>>> = to_write
+            .iter()
+            .rev()
+            .map(|t| invert_xfm(t, ctx.notices.mode()))
+            .collect();
         if let Some(inverse) = inverse {
             let mut parts = vec![head];
             parts.extend(inverse.iter().map(|t| xfm_parts(&forward_only(t))));

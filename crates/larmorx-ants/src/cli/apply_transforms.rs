@@ -1253,6 +1253,16 @@ fn in_3d<const D: usize>(i: &Interpolator<D>) -> Interpolation {
     }
 }
 
+/// The notice of ITK-122, for a result that uses the matrix of an inverted scale transform.
+fn scale_notice(notices: &mut Notices, what: &str) {
+    let detail = if notices.fix() {
+        format!("{what} takes an inverted scale transform's own matrix; ITK leaves it the identity")
+    } else {
+        format!("{what} takes the identity for an inverted scale transform's matrix, as in ITK")
+    };
+    notices.add(&defects::ITK_122, detail);
+}
+
 /// The chain of `-t`'s transforms: in 3D as the 3D path takes it, else as ITK's queue.
 enum Chain<R, const D: usize> {
     Three(TransformChain),
@@ -1265,6 +1275,19 @@ impl<R: Compute, const D: usize> Chain<R, D> {
         match self {
             Chain::Three(c) => crate::transform_output::chain_parameters(c) == 0,
             Chain::Queue(q) => q.iter().map(Xfm::number_of_parameters).sum::<usize>() == 0,
+        }
+    }
+
+    /// Whether the chain inverts a scale transform (ITK-122).
+    fn inverts_a_scale(&self, inverted: bool) -> bool {
+        match self {
+            Chain::Three(c) => c.inverts_a_scale(),
+            // ITK's queue does not say which transforms were inverted: `inverted` does.
+            Chain::Queue(q) => {
+                inverted
+                    && q.iter()
+                        .any(|t| matches!(t, Xfm::Linear(l) if l.point_scales.is_some()))
+            }
         }
     }
 
@@ -1331,6 +1354,28 @@ fn chain_3d<R: Compute, const D: usize>(
                 }
             }
         };
+        let mut read = Vec::new();
+        classes(std::slice::from_ref(&t), &mut read);
+        if read.iter().any(|c| c == "Rigid3DTransform") {
+            if job.ctx.notices.reproduce() {
+                job.ctx.notices.add(
+                    &defects::ITK_123,
+                    format!("'{name}' holds a Rigid3DTransform: not read, as in ITK"),
+                );
+                log.logger(&format!("Can't read initial transform {name}\n"));
+                return Err(refuse(
+                    log,
+                    &format!(
+                        "{name}: Could not create an instance of \"Rigid3DTransform\" (not a \
+                         transform class ITK registers)"
+                    ),
+                ));
+            }
+            job.ctx.notices.add(
+                &defects::ITK_123,
+                format!("'{name}' holds a Rigid3DTransform and is read; ITK cannot read it"),
+            );
+        }
         if invert && let Err(e) = t.inverse() {
             log.logger(&format!("Inverse does not exist for {name}\n"));
             log.cerr(&format!("Inverse does not exist for {name}: {e}\n"));
@@ -1394,7 +1439,15 @@ fn classes(ts: &[Transform], out: &mut Vec<String>) {
 /// The class `GetInverseTransform` gives ([`larmorx_transform::itk_object`]).
 fn inverse_class(class: &str) -> String {
     match class {
-        "AffineTransform" | "TranslationTransform" | "IdentityTransform" => class,
+        "AffineTransform"
+        | "TranslationTransform"
+        | "IdentityTransform"
+        | "CenteredAffineTransform"
+        | "CenteredEuler3DTransform"
+        | "ScalableAffineTransform"
+        | "ScaleTransform" => class,
+        "ScaleLogarithmicTransform" => "ScaleTransform",
+        "FixedCenterOfRotationAffineTransform" => "ScalableAffineTransform",
         _ => "MatrixOffsetTransformBase",
     }
     .to_owned()
@@ -1614,6 +1667,11 @@ fn apply<R: Compute, const D: usize>(
     } else {
         chain
     };
+    let inverted = p
+        .all("transform")
+        .iter()
+        .any(|f| f.parameters.len() == 2 && param(f, 1).trim() != "0");
+    let scale = chain.inverts_a_scale(inverted);
     // The interpolator is set up whatever the output; Gaussian and MultiLabel sigmas default to
     // the input's spacing, which ANTs reads from the first input image even when there is none.
     let spacing = input
@@ -1644,6 +1702,9 @@ fn apply<R: Compute, const D: usize>(
                      ANTs crashes",
                 ));
             }
+            if scale && matches!(transform, Output::Linear { .. }) {
+                scale_notice(job.ctx.notices, "the collapsed affine transform");
+            }
             return write_transform_output::<R, D>(
                 &mut job,
                 log,
@@ -1662,6 +1723,10 @@ fn apply<R: Compute, const D: usize>(
     };
     let reference = reference.expect("needed for an image");
     log.logger(&format!("Output warped image: {path}\n"));
+    let alone = p.all("transform").len() == 1;
+    if scale && (kind == Kind::Tensor || (kind.is_vector() && !alone)) {
+        scale_notice(job.ctx.notices, "the turning of the image");
+    }
     let result = if kind.is_vector() || kind == Kind::Tensor {
         oriented::<R, D>(
             &mut job,

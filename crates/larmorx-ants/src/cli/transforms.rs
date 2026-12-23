@@ -323,7 +323,7 @@ pub(super) fn initial_composite<R: Compute, const D: usize>(
         if invert {
             let mut inverted = Vec::new();
             for t in transforms.iter().rev() {
-                match invert_xfm(t) {
+                match invert_xfm(t, ctx.notices.mode()) {
                     Some(i) => inverted.push(i),
                     None => {
                         explain_out(log, &format!("Inverse does not exist for {name}\n"));
@@ -780,8 +780,60 @@ pub(super) fn xfm_from_part<R: Compute, const D: usize>(
             p.len()
         ))
     };
+    let numbers = |v: &[R]| -> Vec<f64> { v.iter().map(|x| x.to_f64()).collect() };
+    let centre: [R; D] =
+        std::array::from_fn(|i| part.fixed_parameters.get(i).map_or(R::ZERO, |&c| R::r(c)));
     let kind = match (class, D) {
         ("IdentityTransform", _) => return Ok(Xfm::Identity),
+        ("ScaleTransform", _) => {
+            if p.len() < D {
+                return Err(mismatch(D));
+            }
+            return Ok(Xfm::Linear(LinearXfm::scale_about(
+                class,
+                std::array::from_fn(|i| p[i]),
+                numbers(&p[..D]),
+                part.fixed_parameters.clone(),
+                centre,
+            )));
+        }
+        // Their centre is among the parameters.
+        ("CenteredAffineTransform", 2)
+        | ("CenteredRigid2DTransform", 2)
+        | ("CenteredSimilarity2DTransform", 2) => {
+            let (base, before) = match class {
+                "CenteredAffineTransform" => (Kind::Affine, D * D),
+                "CenteredRigid2DTransform" => (Kind::Rigid2D, 1),
+                _ => (Kind::Similarity2D, 2),
+            };
+            let n = before + 2 * D;
+            if p.len() < n {
+                return Err(mismatch(n));
+            }
+            let mut inner: Vec<R> = p[..before].to_vec();
+            inner.extend_from_slice(&p[before + D..n]);
+            let mut x = LinearXfm::<R, D>::new(base);
+            x.set_parameters(&inner)
+                .map_err(|e| LoadError::Report(e.print()))?;
+            x.set_center(std::array::from_fn(|i| p[before + i]));
+            // `SetFixedParameters` of the 2D classes ignores its argument.
+            let fixed = if class == "CenteredAffineTransform" {
+                let mut f = part.fixed_parameters.clone();
+                f.resize(f.len().max(D), 0.0);
+                for (i, c) in x.center.iter().enumerate() {
+                    f[i] = c.to_f64();
+                }
+                f
+            } else {
+                vec![0.0; D]
+            };
+            x.kind = Kind::Other {
+                class: class.to_owned(),
+                parameters: numbers(&p[..n]),
+                fixed,
+            };
+            return Ok(Xfm::Linear(x));
+        }
         ("TranslationTransform", _) => {
             if p.len() < D {
                 return Err(mismatch(D));
@@ -843,6 +895,7 @@ fn linear_object<R: Compute, const D: usize>(
     );
     // `m_Translation` as the reader set it (not recomputed from the offset).
     x.translation = std::array::from_fn(|i| state.translation[i]);
+    x.point_scales = o.scales.map(|s| std::array::from_fn(|i| s[i]));
     x.known_inverse = o.inverse_matrix.map(|m| {
         (
             x.matrix,
@@ -884,13 +937,16 @@ pub(super) fn flatten<R: Compute, const D: usize>(
 }
 
 /// `GetInverseTransform()` of an initial transform.
-pub(super) fn invert_xfm<R: Compute, const D: usize>(t: &Xfm<R, D>) -> Option<Xfm<R, D>> {
+pub(super) fn invert_xfm<R: Compute, const D: usize>(
+    t: &Xfm<R, D>,
+    mode: UpstreamDefects,
+) -> Option<Xfm<R, D>> {
     match t {
         Xfm::Identity => Some(Xfm::Identity),
         Xfm::Translation { offset } => Some(Xfm::Translation {
             offset: std::array::from_fn(|i| -offset[i]),
         }),
-        Xfm::Linear(l) => l.inverse().map(Xfm::Linear),
+        Xfm::Linear(l) => l.inverse_with(mode.fix()).map(Xfm::Linear),
         Xfm::Field(f) => f.inverse_transform().map(Xfm::Field),
         // BSplineBaseTransform::GetInverse returns false: no inverse.
         Xfm::BSpline(_) => None,

@@ -10,6 +10,10 @@
 //!
 //! - `AffineTransform` inverts to an `AffineTransform`, `TranslationTransform` to a
 //!   `TranslationTransform` (offset negated) and `IdentityTransform` to itself;
+//! - `CenteredAffineTransform` and `CenteredEuler3DTransform` invert to themselves,
+//!   `ScalableAffineTransform` and `FixedCenterOfRotationAffineTransform` to a
+//!   `ScalableAffineTransform`, `ScaleTransform` and `ScaleLogarithmicTransform` to a
+//!   `ScaleTransform` of the inverse scales;
 //! - every other matrix-offset class (`Euler3DTransform`, `VersorRigid3DTransform`,
 //!   `Similarity3DTransform`, `Rigid3DTransform`, `MatrixOffsetTransformBase`) inherits
 //!   `MatrixOffsetTransformBase::GetInverseTransform`, which instantiates the base class: the
@@ -26,10 +30,10 @@
 //! `Examples/antsApplyTransforms.cxx`).
 
 use larmorx_core::defects::{Notice, Notices, UpstreamDefects};
-use larmorx_core::{Grid3, IndexFloor, ItkReal, Precision, same_value};
+use larmorx_core::{Grid3, IndexFloor, ItkReal, Precision, math, same_value};
 use rayon::prelude::*;
 
-use crate::linear::versor;
+use crate::linear::{euler_matrix, log, versor};
 use crate::{BSplineTransform, DisplacementField, LinearKind, LinearTransform, Transform};
 use crate::{TransformChain, TransformError};
 
@@ -208,6 +212,8 @@ pub struct LinearObject<R> {
     /// For an inverse made by `GetInverse`: the inverse of its matrix as ITK keeps it, the
     /// original's matrix (`m_InverseMatrix`).
     pub inverse_matrix: Option<[[R; 3]; 3]>,
+    /// The scale classes' scales: they map `(x − c)·s + c` axis by axis, whatever their matrix.
+    pub scales: Option<[R; 3]>,
 }
 
 /// The class base name ITK reads a linear transform as.
@@ -223,6 +229,13 @@ fn read_class(l: &LinearTransform) -> Result<&'static str, TransformError> {
         "ScaleVersor3DTransform" => "ScaleVersor3DTransform",
         "ScaleSkewVersor3DTransform" => "ScaleSkewVersor3DTransform",
         "ScaleTransform" => "ScaleTransform",
+        "ScaleLogarithmicTransform" => "ScaleLogarithmicTransform",
+        "VersorTransform" => "VersorTransform",
+        "ComposeScaleSkewVersor3DTransform" => "ComposeScaleSkewVersor3DTransform",
+        "CenteredAffineTransform" => "CenteredAffineTransform",
+        "CenteredEuler3DTransform" => "CenteredEuler3DTransform",
+        "ScalableAffineTransform" => "ScalableAffineTransform",
+        "FixedCenterOfRotationAffineTransform" => "FixedCenterOfRotationAffineTransform",
         "TranslationTransform" => "TranslationTransform",
         "IdentityTransform" => "IdentityTransform",
         other => return Err(TransformError::Unsupported(other.to_owned())),
@@ -233,7 +246,7 @@ fn read_class(l: &LinearTransform) -> Result<&'static str, TransformError> {
 /// (`SetFixedParameters` keeps it) with the centre, as `R`, in its first three values; an
 /// `Euler3DTransform`'s is always four values, the fourth its ZYX flag.
 fn matrix_offset_fixed<R: ItkReal>(class: &str, fixed: &[f64], center: &[R; 3]) -> Vec<f64> {
-    if class == "Euler3DTransform" {
+    if class == "Euler3DTransform" || class == "CenteredEuler3DTransform" {
         let zyx = fixed.len() == 4 && fixed[3] != 0.0;
         return vec![
             center[0].to_f64(),
@@ -267,6 +280,7 @@ impl<R: ItkReal> LinearObject<R> {
                     parameters: Vec::new(),
                     fixed_parameters: Vec::new(),
                     inverse_matrix: None,
+                    scales: None,
                 });
             }
             LinearKind::Translation => {
@@ -284,17 +298,21 @@ impl<R: ItkReal> LinearObject<R> {
                     parameters: offset.iter().map(|v| v.to_f64()).collect(),
                     fixed_parameters: Vec::new(),
                     inverse_matrix: None,
+                    scales: None,
                 });
             }
             _ => {}
         }
         let (m, _) = l.with_precision_mode::<R>(mode)?;
-        let center: [R; 3] = if l.fixed_parameters.len() >= 3 {
-            std::array::from_fn(|i| R::from_f64(l.fixed_parameters[i]))
-        } else {
-            [R::ZERO; 3]
-        };
         let p = cast(&l.parameters);
+        let center: [R; 3] = match l.kind {
+            LinearKind::CenteredAffine => [p[9], p[10], p[11]],
+            LinearKind::CenteredEuler3D => [p[3], p[4], p[5]],
+            _ if l.fixed_parameters.len() >= 3 => {
+                std::array::from_fn(|i| R::from_f64(l.fixed_parameters[i]))
+            }
+            _ => [R::ZERO; 3],
+        };
         let (translation, parameters): ([R; 3], Vec<R>) = match l.kind {
             LinearKind::Affine => ([p[9], p[10], p[11]], p.clone()),
             LinearKind::Euler3D => ([p[3], p[4], p[5]], p.clone()),
@@ -320,7 +338,16 @@ impl<R: ItkReal> LinearObject<R> {
             LinearKind::QuaternionRigid => ([p[4], p[5], p[6]], p.clone()),
             // The scales; no translation.
             LinearKind::Scale => ([R::ZERO; 3], p.clone()),
-            LinearKind::ScaleVersor3D | LinearKind::ScaleSkewVersor3D => {
+            // The logarithms of the scales, taken back from them.
+            LinearKind::ScaleLogarithmic => {
+                ([R::ZERO; 3], (0..3).map(|i| log(m.matrix[i][i])).collect())
+            }
+            LinearKind::Versor => ([R::ZERO; 3], p.clone()),
+            LinearKind::CenteredAffine => ([p[12], p[13], p[14]], p.clone()),
+            LinearKind::CenteredEuler3D => ([p[6], p[7], p[8]], p.clone()),
+            LinearKind::ScaleVersor3D
+            | LinearKind::ScaleSkewVersor3D
+            | LinearKind::ComposeScaleSkewVersor3D => {
                 // The versor's components, then the translation, the scales and the skews.
                 let mut norm = (p[0] * p[0]).to_f64();
                 norm += (p[1] * p[1]).to_f64();
@@ -347,12 +374,19 @@ impl<R: ItkReal> LinearObject<R> {
             parameters: parameters.iter().map(|v| v.to_f64()).collect(),
             fixed_parameters: matrix_offset_fixed(class, &l.fixed_parameters, &center),
             inverse_matrix: None,
+            scales: m
+                .scale_about
+                .map(|_| std::array::from_fn(|i| m.matrix[i][i])),
         })
     }
 
     /// `GetInverseTransform()`: see the module documentation. `None` where ITK finds the
     /// matrix singular (ANTs: "Inverse does not exist").
-    pub fn inverse(&self) -> Option<Self> {
+    ///
+    /// `ScaleTransform::GetInverse` sets the inverse's scales and leaves its matrix the identity:
+    /// it maps points rightly, but its matrix is wrong for everything else (ITK-122). `mode`
+    /// corrects or reproduces that.
+    pub fn inverse(&self, mode: UpstreamDefects) -> Option<Self> {
         if self.class == "IdentityTransform" {
             return Some(self.clone());
         }
@@ -370,22 +404,93 @@ impl<R: ItkReal> LinearObject<R> {
                 parameters: offset.iter().map(|v| v.to_f64()).collect(),
                 fixed_parameters: Vec::new(),
                 inverse_matrix: None,
+                scales: None,
             });
         }
-        let inv = state.inverse()?;
-        let class = if self.class == "AffineTransform" {
-            "AffineTransform"
-        } else {
-            "MatrixOffsetTransformBase"
+        if let Some(scales) = self.scales {
+            let s = scales.map(|v| R::from_f64(1.0 / v.to_f64()));
+            let mut inv = MatrixOffsetState::<R>::identity();
+            inv.center = state.center;
+            if mode.fix() {
+                for (i, v) in s.into_iter().enumerate() {
+                    inv.matrix[i][i] = v;
+                }
+            }
+            inv.compute_offset();
+            return Some(LinearObject {
+                class: "ScaleTransform",
+                parameters: s.iter().map(|v| v.to_f64()).collect(),
+                fixed_parameters: self.fixed_parameters.clone(),
+                inverse_matrix: None,
+                state: Some(inv),
+                translation_only: false,
+                scales: Some(s),
+            });
+        }
+        let mut inv = state.inverse()?;
+        let mut inverse_matrix = Some(state.matrix);
+        let numbers = |v: &[R]| -> Vec<f64> { v.iter().map(|x| x.to_f64()).collect() };
+        let (class, parameters) = match self.class {
+            "AffineTransform" => ("AffineTransform", inv.parameters()),
+            "ScalableAffineTransform" | "FixedCenterOfRotationAffineTransform" => {
+                ("ScalableAffineTransform", inv.parameters())
+            }
+            "CenteredAffineTransform" => {
+                let mut p: Vec<f64> = numbers(&inv.matrix.concat());
+                p.extend(numbers(&inv.center));
+                p.extend(numbers(&inv.translation));
+                ("CenteredAffineTransform", p)
+            }
+            "CenteredEuler3DTransform" => {
+                // ComputeMatrixParameters: the angles from the matrix, then the matrix again from
+                // them (its inverse is computed anew when it is asked for); the offset stays.
+                let zyx = self.fixed_parameters.len() == 4 && self.fixed_parameters[3] != 0.0;
+                let angles = euler_angles(&inv.matrix, zyx);
+                inv.matrix = euler_matrix(angles, zyx);
+                inverse_matrix = None;
+                let mut p = numbers(&angles);
+                p.extend(numbers(&inv.center));
+                p.extend(numbers(&inv.translation));
+                ("CenteredEuler3DTransform", p)
+            }
+            _ => ("MatrixOffsetTransformBase", inv.parameters()),
         };
         Some(LinearObject {
             class,
-            parameters: inv.parameters(),
+            parameters,
             fixed_parameters: self.fixed_parameters.clone(),
-            inverse_matrix: Some(state.matrix),
+            inverse_matrix,
             state: Some(inv),
             translation_only: false,
+            scales: None,
         })
+    }
+}
+
+/// `Euler3DTransform::ComputeMatrixParameters`: the angles of a rotation matrix (`asin` and
+/// `cos` of the first in `R`, the rest in double).
+pub(crate) fn euler_angles<R: ItkReal>(m: &[[R; 3]; 3], zyx: bool) -> [R; 3] {
+    let f = |v: R| v.to_f64();
+    let asin = |v: R| R::from_f64(math::asin(v.to_f64()));
+    let atan2 = |y: f64, x: f64| R::from_f64(math::atan2(y, x));
+    if zyx {
+        let y = -asin(m[2][0]);
+        let c = f(y.cos());
+        if c.abs() > 0.00005 {
+            let x = atan2(f(m[2][1]) / c, f(m[2][2]) / c);
+            [x, y, atan2(f(m[1][0]) / c, f(m[0][0]) / c)]
+        } else {
+            [R::ZERO, y, atan2(-f(m[0][1]), f(m[1][1]))]
+        }
+    } else {
+        let x = asin(m[2][1]);
+        let a = f(x.cos());
+        if a.abs() > 0.00005 {
+            let y = atan2(-f(m[2][0]) / a, f(m[2][2]) / a);
+            [x, y, atan2(-f(m[0][1]) / a, f(m[1][1]) / a)]
+        } else {
+            [x, atan2(f(m[1][0]), f(m[0][0])), R::ZERO]
+        }
     }
 }
 
@@ -398,6 +503,15 @@ pub enum ChainObject<'a, R> {
 }
 
 impl TransformChain {
+    /// Whether the chain inverts a transform of ITK's scale classes, whose inverse's matrix ITK
+    /// leaves the identity (ITK-122).
+    pub fn inverts_a_scale(&self) -> bool {
+        self.inverted_from
+            .iter()
+            .flatten()
+            .any(|l| matches!(l.kind, LinearKind::Scale | LinearKind::ScaleLogarithmic))
+    }
+
     /// The chain's transforms as ANTs's `CompositeTransform<R>` holds them, in queue order:
     /// each read as `TransformFileReaderTemplate<R>` reads it and inverted where the chain
     /// inverts it. `mode` corrects or reproduces ITK-10.
@@ -412,7 +526,7 @@ impl TransformChain {
                 Ok(match (t, from) {
                     (Transform::Linear(_), Some(original)) => ChainObject::Linear(
                         LinearObject::<R>::read(original, mode)?
-                            .inverse()
+                            .inverse(mode)
                             .ok_or_else(|| {
                                 TransformError::Invalid("singular linear transform".into())
                             })?,

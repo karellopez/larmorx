@@ -65,9 +65,15 @@ impl Kind {
                     "Rigid2DTransform" => "Rigid2DTransform",
                     "CenteredRigid2DTransform" => "CenteredRigid2DTransform",
                     "CenteredEuler3DTransform" => "CenteredEuler3DTransform",
+                    "CenteredSimilarity2DTransform" => "CenteredSimilarity2DTransform",
+                    "ComposeScaleSkewVersor3DTransform" => "ComposeScaleSkewVersor3DTransform",
+                    "FixedCenterOfRotationAffineTransform" => {
+                        "FixedCenterOfRotationAffineTransform"
+                    }
                     "ScalableAffineTransform" => "ScalableAffineTransform",
-                    "ScaleTransform" => "ScaleTransform",
                     "ScaleLogarithmicTransform" => "ScaleLogarithmicTransform",
+                    "ScaleTransform" => "ScaleTransform",
+                    "VersorTransform" => "VersorTransform",
                     _ => "MatrixOffsetTransformBase",
                 }
             }
@@ -232,6 +238,9 @@ pub struct LinearXfm<R, const D: usize> {
     /// For a transform made by `GetInverse`: its matrix and that matrix's inverse as ITK keeps
     /// it (`m_InverseMatrix`: the original's matrix itself, not an inverse computed again).
     pub known_inverse: Option<(Matrix<R, D>, Matrix<R, D>)>,
+    /// `ScaleTransform` and `ScaleLogarithmicTransform`: the scales. They map
+    /// `(x − c)·s + c` axis by axis, whatever their matrix.
+    pub point_scales: Option<[R; D]>,
 }
 
 /// `vnl_matrix_fixed` product in `R`: each entry starts from the first product.
@@ -268,7 +277,136 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
             shears: [R::ZERO; 3],
             extra_fixed: Vec::new(),
             known_inverse: None,
+            point_scales: None,
         }
+    }
+
+    /// `TransformPoint`: `M·x + offset`, or the scale classes' own.
+    #[inline]
+    pub fn transform_point(&self, p: &[R; D]) -> [R; D] {
+        match &self.point_scales {
+            None => super::matrix_point(&self.matrix, p, &self.offset),
+            Some(s) => std::array::from_fn(|i| (p[i] - self.center[i]) * s[i] + self.center[i]),
+        }
+    }
+
+    /// A `ScaleTransform` (or, with `class`, a `ScaleLogarithmicTransform`) as read from a file:
+    /// its scales on the matrix's diagonal, about `center`; `parameters` as `GetParameters` gives
+    /// them.
+    pub fn scale_about(
+        class: &str,
+        scales: [R; D],
+        parameters: Vec<f64>,
+        fixed: Vec<f64>,
+        center: [R; D],
+    ) -> Self {
+        let matrix: Matrix<R, D> = std::array::from_fn(|i| {
+            std::array::from_fn(|j| if i == j { scales[i] } else { R::ZERO })
+        });
+        let mut t = LinearXfm::new(Kind::Other {
+            class: class.to_owned(),
+            parameters,
+            fixed,
+        });
+        t.matrix = matrix;
+        t.center = center;
+        t.compute_offset();
+        t.point_scales = Some(scales);
+        t
+    }
+
+    /// `GetInverseTransform()` of the classes read from files only, where it is not the base
+    /// class's (`None`: it is): `ScaleTransform` and `ScaleLogarithmicTransform` (a
+    /// `ScaleTransform` of the scales `1/s`; ITK leaves its matrix the identity, ITK-122:
+    /// `exact_scale` gives it its scales), `CenteredAffineTransform`, `ScalableAffineTransform`
+    /// and `FixedCenterOfRotationAffineTransform` (their matrix inverted),
+    /// `CenteredRigid2DTransform` and `CenteredSimilarity2DTransform` (through their parameters).
+    fn inverse_of_other(&self, exact_scale: bool) -> Option<Option<Self>> {
+        let Kind::Other {
+            class,
+            parameters,
+            fixed,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if let Some(scales) = self.point_scales {
+            let s = scales.map(|v| R::from_f64(1.0 / v.to_f64()));
+            let mut out = LinearXfm::scale_about(
+                "ScaleTransform",
+                s,
+                s.iter().map(|v| v.to_f64()).collect(),
+                fixed.clone(),
+                self.center,
+            );
+            if !exact_scale {
+                out.matrix = identity();
+                out.compute_offset();
+            }
+            return Some(Some(out));
+        }
+        let class = match class.as_str() {
+            "CenteredAffineTransform" => "CenteredAffineTransform",
+            "ScalableAffineTransform" | "FixedCenterOfRotationAffineTransform" => {
+                "ScalableAffineTransform"
+            }
+            "CenteredRigid2DTransform" => "CenteredRigid2DTransform",
+            "CenteredSimilarity2DTransform" => "CenteredSimilarity2DTransform",
+            _ => return None,
+        };
+        let numbers = |v: &[R]| -> Vec<f64> { v.iter().map(|x| x.to_f64()).collect() };
+        let Some(inv) = self.inverse_matrix() else {
+            return Some(None);
+        };
+        if class.ends_with("2DTransform") {
+            // The scale 1/s, the angle −a, the translation −(M⁻¹·t), the same centre; the matrix
+            // from the parameters.
+            let similarity = class == "CenteredSimilarity2DTransform";
+            let mut base = LinearXfm::<R, D>::new(if similarity {
+                Kind::Similarity2D
+            } else {
+                Kind::Rigid2D
+            });
+            let first = usize::from(similarity);
+            base.center = self.center;
+            if similarity {
+                base.scale = R::from_f64(1.0 / parameters[0]);
+            }
+            base.angles[0] = -R::from_f64(parameters[first]);
+            base.translation = Self::matrix_vector(&inv, &self.translation).map(|v| -v);
+            base.compute_matrix();
+            base.compute_offset();
+            let mut p = Vec::new();
+            if similarity {
+                p.push(base.scale.to_f64());
+            }
+            p.push(base.angles[0].to_f64());
+            p.extend(numbers(&base.center));
+            p.extend(numbers(&base.translation));
+            let kind = Kind::Other {
+                class: class.to_owned(),
+                parameters: p,
+                fixed: fixed.clone(),
+            };
+            return Some(Some(LinearXfm { kind, ..base }));
+        }
+        let mut out = LinearXfm::<R, D>::new(Kind::Affine);
+        out.center = self.center;
+        out.matrix = inv;
+        out.offset = Self::matrix_vector(&inv, &self.offset).map(|v| -v);
+        out.compute_translation();
+        out.known_inverse = Some((inv, self.matrix));
+        let mut p: Vec<f64> = inv.iter().flat_map(|r| numbers(r)).collect();
+        if class == "CenteredAffineTransform" {
+            p.extend(numbers(&out.center));
+        }
+        p.extend(numbers(&out.translation));
+        out.kind = Kind::Other {
+            class: class.to_owned(),
+            parameters: p,
+            fixed: fixed.clone(),
+        };
+        Some(Some(out))
     }
 
     /// `GetInverseMatrix()`: the inverse kept from `GetInverse`, else [`inverse_r`] of the matrix;
@@ -362,6 +500,15 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
     /// invert to a `MatrixOffsetTransformBase` (ITK's `InvertTransform` with the base type).
     /// `None` for a singular matrix.
     pub fn inverse(&self) -> Option<Self> {
+        self.inverse_with(true)
+    }
+
+    /// [`LinearXfm::inverse`] with the scale classes' defect (ITK-122) corrected (`exact_scale`)
+    /// or as in ITK.
+    pub fn inverse_with(&self, exact_scale: bool) -> Option<Self> {
+        if let Some(out) = self.inverse_of_other(exact_scale) {
+            return out;
+        }
         if matches!(
             self.kind,
             Kind::Euler2D | Kind::Rigid2D | Kind::Similarity2D
@@ -770,7 +917,15 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
                 self.compute_matrix();
                 self.compute_offset();
             }
-            Kind::Other { .. } => {}
+            // Read from a file and never optimised: only what a clone computes anew.
+            Kind::Other { .. } => {
+                if let Some(s) = self.point_scales {
+                    for (i, v) in s.into_iter().enumerate() {
+                        self.matrix[i][i] = v;
+                    }
+                    self.compute_offset();
+                }
+            }
         }
         Ok(())
     }

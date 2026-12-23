@@ -7,7 +7,7 @@
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::linalg::Mat3;
-use larmorx_core::{ItkReal, Precision};
+use larmorx_core::{ItkReal, Precision, math};
 
 use crate::TransformError;
 
@@ -15,9 +15,21 @@ use crate::TransformError;
 /// `_double_3_3`/`_float_3_3` suffix).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinearKind {
-    /// `AffineTransform`, `MatrixOffsetTransformBase`, `Rigid3DTransform`: 9 matrix entries
+    /// `AffineTransform`, `MatrixOffsetTransformBase`, `Rigid3DTransform`,
+    /// `ScalableAffineTransform`, `FixedCenterOfRotationAffineTransform`: 9 matrix entries
     /// (row-major) and 3 translations.
     Affine,
+    /// `CenteredAffineTransform`: 9 matrix entries, the centre, 3 translations.
+    CenteredAffine,
+    /// `CenteredEuler3DTransform`: 3 angles, the centre, 3 translations.
+    CenteredEuler3D,
+    /// `ComposeScaleSkewVersor3DTransform`: versor, 3 translations, 3 scales and 3 skews; the
+    /// rotation times the scales times the skews.
+    ComposeScaleSkewVersor3D,
+    /// `VersorTransform`: a versor.
+    Versor,
+    /// `ScaleLogarithmicTransform`: the logarithms of 3 scales about the centre.
+    ScaleLogarithmic,
     /// `Euler3DTransform`: angles about x, y, z (radians) and 3 translations.
     Euler3D,
     /// `VersorRigid3DTransform`: versor (vector part of a unit quaternion) and 3 translations.
@@ -44,9 +56,16 @@ impl LinearKind {
     pub fn from_itk_name(name: &str) -> Option<LinearKind> {
         let base = name.split('_').next().unwrap_or(name);
         Some(match base {
-            "AffineTransform" | "MatrixOffsetTransformBase" | "Rigid3DTransform" => {
-                LinearKind::Affine
-            }
+            "AffineTransform"
+            | "MatrixOffsetTransformBase"
+            | "Rigid3DTransform"
+            | "ScalableAffineTransform"
+            | "FixedCenterOfRotationAffineTransform" => LinearKind::Affine,
+            "CenteredAffineTransform" => LinearKind::CenteredAffine,
+            "CenteredEuler3DTransform" => LinearKind::CenteredEuler3D,
+            "ComposeScaleSkewVersor3DTransform" => LinearKind::ComposeScaleSkewVersor3D,
+            "VersorTransform" => LinearKind::Versor,
+            "ScaleLogarithmicTransform" => LinearKind::ScaleLogarithmic,
             "Euler3DTransform" => LinearKind::Euler3D,
             "VersorRigid3DTransform" => LinearKind::VersorRigid3D,
             "Similarity3DTransform" => LinearKind::Similarity3D,
@@ -62,14 +81,52 @@ impl LinearKind {
 
     fn n_parameters(self) -> usize {
         match self {
-            LinearKind::Affine => 12,
+            LinearKind::Affine | LinearKind::ComposeScaleSkewVersor3D => 12,
+            LinearKind::CenteredAffine => 15,
+            LinearKind::CenteredEuler3D => 9,
             LinearKind::Euler3D | LinearKind::VersorRigid3D => 6,
             LinearKind::Similarity3D | LinearKind::QuaternionRigid => 7,
             LinearKind::ScaleVersor3D => 9,
             LinearKind::ScaleSkewVersor3D => 15,
-            LinearKind::Translation | LinearKind::Scale => 3,
+            LinearKind::Translation
+            | LinearKind::Scale
+            | LinearKind::ScaleLogarithmic
+            | LinearKind::Versor => 3,
             LinearKind::Identity => 0,
         }
+    }
+}
+
+/// `std::exp` of `R`, correctly rounded.
+pub(crate) fn exp<R: ItkReal>(x: R) -> R {
+    match R::PRECISION {
+        Precision::Double => R::from_f64(math::exp(x.to_f64())),
+        Precision::Float => R::from_f64(f64::from(math::expf(x.to_f64() as f32))),
+    }
+}
+
+/// `std::log` of `R`, correctly rounded.
+pub(crate) fn log<R: ItkReal>(x: R) -> R {
+    match R::PRECISION {
+        Precision::Double => R::from_f64(math::log(x.to_f64())),
+        Precision::Float => R::from_f64(f64::from(math::logf(x.to_f64() as f32))),
+    }
+}
+
+/// `Euler3DTransform::ComputeMatrix`: `Rz·Rx·Ry`, or `Rz·Ry·Rx` with `zyx`.
+pub(crate) fn euler_matrix<R: ItkReal>(a: [R; 3], zyx: bool) -> [[R; 3]; 3] {
+    let (zero, one) = (R::ZERO, R::ONE);
+    // std::cos and std::sin of R.
+    let (cx, sx) = (a[0].cos(), a[0].sin());
+    let (cy, sy) = (a[1].cos(), a[1].sin());
+    let (cz, sz) = (a[2].cos(), a[2].sin());
+    let rx = [[one, zero, zero], [zero, cx, -sx], [zero, sx, cx]];
+    let ry = [[cy, zero, sy], [zero, one, zero], [-sy, zero, cy]];
+    let rz = [[cz, -sz, zero], [sz, cz, zero], [zero, zero, one]];
+    if zyx {
+        mul3(&mul3(&rz, &ry), &rx)
+    } else {
+        mul3(&mul3(&rz, &rx), &ry)
     }
 }
 
@@ -191,7 +248,7 @@ pub(crate) fn versor<R: ItkReal>(
 }
 
 /// `vnl_matrix_fixed` product `a · b` in `R`: each entry starts from the first product.
-fn mul3<R: ItkReal>(a: &[[R; 3]; 3], b: &[[R; 3]; 3]) -> [[R; 3]; 3] {
+pub(crate) fn mul3<R: ItkReal>(a: &[[R; 3]; 3], b: &[[R; 3]; 3]) -> [[R; 3]; 3] {
     std::array::from_fn(|i| {
         std::array::from_fn(|j| {
             let mut acc = a[i][0] * b[0][j];
@@ -238,6 +295,9 @@ impl<R: ItkReal> MatrixOffset<R> {
         let identity = [[one, zero, zero], [zero, one, zero], [zero, zero, one]];
         let center: [R; 3] = match kind {
             LinearKind::Translation | LinearKind::Identity => [zero; 3],
+            // Their centre is among the parameters.
+            LinearKind::CenteredAffine => [p[9], p[10], p[11]],
+            LinearKind::CenteredEuler3D => [p[3], p[4], p[5]],
             _ if fixed_parameters.len() >= 3 => {
                 std::array::from_fn(|i| R::from_f64(fixed_parameters[i]))
             }
@@ -248,23 +308,43 @@ impl<R: ItkReal> MatrixOffset<R> {
                 [[p[0], p[1], p[2]], [p[3], p[4], p[5]], [p[6], p[7], p[8]]],
                 [p[9], p[10], p[11]],
             ),
-            LinearKind::Euler3D => {
-                // Euler3DTransform<R>::ComputeMatrix: std::cos and std::sin of R.
-                let (cx, sx) = (p[0].cos(), p[0].sin());
-                let (cy, sy) = (p[1].cos(), p[1].sin());
-                let (cz, sz) = (p[2].cos(), p[2].sin());
-                let rx = [[one, zero, zero], [zero, cx, -sx], [zero, sx, cx]];
-                let ry = [[cy, zero, sy], [zero, one, zero], [-sy, zero, cy]];
-                let rz = [[cz, -sz, zero], [sz, cz, zero], [zero, zero, one]];
+            LinearKind::Euler3D | LinearKind::CenteredEuler3D => {
                 // The fourth fixed parameter (ComputeZYX) counts only when there are exactly
                 // four (Euler3DTransform::SetFixedParameters).
                 let zyx = fixed_parameters.len() == 4 && fixed_parameters[3] != 0.0;
-                let m = if zyx {
-                    mul3(&mul3(&rz, &ry), &rx)
-                } else {
-                    mul3(&mul3(&rz, &rx), &ry)
-                };
-                (m, [p[3], p[4], p[5]])
+                let t = if kind == LinearKind::Euler3D { 3 } else { 6 };
+                (
+                    euler_matrix([p[0], p[1], p[2]], zyx),
+                    [p[t], p[t + 1], p[t + 2]],
+                )
+            }
+            LinearKind::CenteredAffine => (
+                [[p[0], p[1], p[2]], [p[3], p[4], p[5]], [p[6], p[7], p[8]]],
+                [p[12], p[13], p[14]],
+            ),
+            LinearKind::Versor => {
+                // VersorTransform::SetParameters: Versor::Set of the vector as given (longer than
+                // 1, ITK throws).
+                let ((x, y, z, w), c) = versor([p[0], p[1], p[2]], 0.0, mode)?;
+                corrected |= c;
+                (versor_matrix(x, y, z, w), [zero; 3])
+            }
+            LinearKind::ComposeScaleSkewVersor3D => {
+                // The versor as Similarity3D's; ComputeMatrix: R·(S·K).
+                let mut norm = (p[0] * p[0]).to_f64();
+                norm += (p[1] * p[1]).to_f64();
+                norm += (p[2] * p[2]).to_f64();
+                if norm > 0.0 {
+                    norm = norm.sqrt();
+                }
+                let ((x, y, z, w), c) = versor([p[0], p[1], p[2]], norm, mode)?;
+                corrected |= c;
+                let scale = [[p[6], zero, zero], [zero, p[7], zero], [zero, zero, p[8]]];
+                let skew = [[one, p[9], p[10]], [zero, one, p[11]], [zero, zero, one]];
+                (
+                    mul3(&versor_matrix(x, y, z, w), &mul3(&scale, &skew)),
+                    [p[3], p[4], p[5]],
+                )
             }
             LinearKind::VersorRigid3D => {
                 // VersorRigid3DTransform::SetParameters: the norm of the parameters, summed
@@ -334,10 +414,20 @@ impl<R: ItkReal> MatrixOffset<R> {
                 (m, [p[3], p[4], p[5]])
             }
             // ScaleTransform::ComputeMatrix: the identity with the scales on the diagonal.
-            LinearKind::Scale => (
-                [[p[0], zero, zero], [zero, p[1], zero], [zero, zero, p[2]]],
-                [zero; 3],
-            ),
+            // ScaleLogarithmicTransform: the scales are the exponentials of the parameters.
+            LinearKind::Scale | LinearKind::ScaleLogarithmic => {
+                let s: [R; 3] = std::array::from_fn(|i| {
+                    if kind == LinearKind::Scale {
+                        p[i]
+                    } else {
+                        exp(p[i])
+                    }
+                });
+                (
+                    [[s[0], zero, zero], [zero, s[1], zero], [zero, zero, s[2]]],
+                    [zero; 3],
+                )
+            }
             LinearKind::Translation => (identity, [p[0], p[1], p[2]]),
             LinearKind::Identity => (identity, [zero; 3]),
         };
@@ -354,7 +444,8 @@ impl<R: ItkReal> MatrixOffset<R> {
                 matrix,
                 offset,
                 translation_only: kind == LinearKind::Translation,
-                scale_about: (kind == LinearKind::Scale).then_some(center),
+                scale_about: matches!(kind, LinearKind::Scale | LinearKind::ScaleLogarithmic)
+                    .then_some(center),
             },
             corrected,
         ))
@@ -513,9 +604,10 @@ impl LinearTransform {
             matrix: self.matrix,
             offset: self.offset,
             translation_only: self.kind == LinearKind::Translation,
-            scale_about: (self.kind == LinearKind::Scale).then(|| {
-                std::array::from_fn(|i| self.fixed_parameters.get(i).copied().unwrap_or(0.0))
-            }),
+            scale_about: matches!(self.kind, LinearKind::Scale | LinearKind::ScaleLogarithmic)
+                .then(|| {
+                    std::array::from_fn(|i| self.fixed_parameters.get(i).copied().unwrap_or(0.0))
+                }),
         }
     }
 
@@ -541,13 +633,29 @@ impl LinearTransform {
         self.as_f64().transform_point(p)
     }
 
+    /// What `GetInverse` does to this transform's `inverse` after inverting the matrix: a
+    /// `CenteredEuler3DTransform` takes its angles from the matrix and the matrix from its angles
+    /// again (`ComputeMatrixParameters`), the offset kept; the other classes nothing.
+    pub fn finish_inverse<R: ItkReal>(&self, mut inverse: MatrixOffset<R>) -> MatrixOffset<R> {
+        if self.kind == LinearKind::CenteredEuler3D {
+            let zyx = self.fixed_parameters.len() == 4 && self.fixed_parameters[3] != 0.0;
+            inverse.matrix =
+                euler_matrix(crate::itk_object::euler_angles(&inverse.matrix, zyx), zyx);
+        }
+        inverse
+    }
+
     /// The inverse transform (ITK's `GetInverseTransform`): `M⁻¹`, offset `−M⁻¹·offset`; a
     /// translation's inverse is the translation by `−offset`.
     pub fn inverse(&self) -> Result<LinearTransform, TransformError> {
+        if self.kind == LinearKind::Identity {
+            return Ok(self.clone());
+        }
         let inv = self
             .as_f64()
             .inverse()
             .ok_or_else(|| TransformError::Invalid("singular linear transform".into()))?;
+        let inv = self.finish_inverse(inv);
         if self.kind == LinearKind::Translation {
             return Ok(LinearTransform {
                 itk_name: self.itk_name.clone(),

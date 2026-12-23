@@ -73,11 +73,7 @@ class Folder:
         for p in now:
             if p in self.kept and self.kept[p][0] == self._stamp(p):
                 continue
-            # (the date in a transform file's second line hidden)
-            b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(p.read_bytes()))
-            # (and that of a command line in a volume's tags)
-            b = re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
-            out[str(p.relative_to(self.where))] = b
+            out[str(p.relative_to(self.where))] = undated(p.read_bytes())
             p.unlink()
         for p in self.kept:
             if not p.exists():
@@ -89,6 +85,14 @@ class Folder:
                 d.rmdir()
                 out[f"{d.relative_to(self.where)}/"] = b""
         return out
+
+
+def undated(b: bytes) -> bytes:
+    """A file's content with the dates a program writes hidden: that in a transform file's second
+    line, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
+    file so; a file of a recording is compared with one of them through this function too."""
+    b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(b))
+    return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 
 def content(b: bytes) -> bytes:

@@ -8,7 +8,6 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
 
-use super::extents;
 use crate::voxels::to_byte;
 
 /// The matrix from the new volume's voxels to the source's.

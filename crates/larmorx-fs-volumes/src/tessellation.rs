@@ -126,7 +126,7 @@ impl<'a> Lattice<'a> {
                     if y > 0 { line(f, axis, y - 1, k) } else { 0 }
                 };
                 let (mut any, mut carry) = (0, [0u64; 5]);
-                for k in 0..self.row {
+                for (k, corners) in found.iter_mut().enumerate().take(self.row) {
                     let faces = [0, 1, 2].map(|a| line(&own, a, y, k));
                     let last = [0, 1].map(|a| line(&before, a, y, k));
                     // a word moved by one column: each corner's face, or edge, on its other side
@@ -146,7 +146,7 @@ impl<'a> Lattice<'a> {
                     let above = up(&own, 2, k);
                     let from_y = up(&own, 0, k) | up(&before, 0, k) | above | moved(3, above);
                     let corner = in_z | in_y | in_x | from_z | from_y | moved(4, in_x);
-                    found[k] = corner;
+                    *corners = corner;
                     any |= corner;
                     let ones = |w: u64| i64::from(w.count_ones());
                     parts.corners += ones(corner);

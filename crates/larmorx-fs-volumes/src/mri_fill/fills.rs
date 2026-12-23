@@ -435,7 +435,7 @@ fn join(
     seeds: [[i32; 3]; 2],
 ) -> Result<Mri, Stop> {
     let mut out = p.mri_clone_new(&left)?;
-    let mut to = Grid::of(&mut out)?;
+    let to = Grid::of(&mut out)?;
     let r = Grid::of(&mut right)?;
     let l = Grid::of(&mut left)?;
     let mut meet = None;
@@ -461,7 +461,7 @@ fn join(
             *v = ambiguous;
         }
     }
-    let mut sides = [r, l];
+    let sides = [r, l];
     for side in 0..2 {
         for n in 0..343 {
             let step = [n % 7 - 3, n / 7 % 7 - 3, n / 49 - 3];

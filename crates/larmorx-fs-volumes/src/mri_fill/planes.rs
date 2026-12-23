@@ -242,7 +242,7 @@ fn scale_of(p: &mut Process, m: &Mri, which: Which) -> Result<Scale, Stop> {
     let v = smallest_size(m);
     let looks = which.looks();
     let slices = (15.0 / v).ceil();
-    if !(v >= 0.5 && v < 15.0) {
+    if !(0.5..15.0).contains(&v) {
         p.note(&FS_1293, "an error");
         let text = doubles(
             "mri_fill: voxels of %g mm: a cutting plane is searched with voxels from 0.5 to 15 mm\n",

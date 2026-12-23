@@ -422,11 +422,10 @@ impl Job {
         let given = self.o.callosum;
         let which = Which::Callosum;
         let stats = self.o.statistics;
-        if let Some(world) = self.given_point(p, m, given, "cc")? {
-            if let Some(cut) = planes::find(p, &mut self.space().volume, world, which, true, stats)?
-            {
-                return Ok(cut);
-            }
+        if let Some(world) = self.given_point(p, m, given, "cc")?
+            && let Some(cut) = planes::find(p, &mut self.space().volume, world, which, true, stats)?
+        {
+            return Ok(cut);
         }
         if let Some(seg) = seg {
             return self.callosum_of(p, m, seg);

@@ -105,7 +105,7 @@ to a third of a small defect's vertices, a tenth of a large one's: **most of a l
 
 ### 5.2 How far two runs lie apart
 
-FIRST NUMBERS, from two runs a hemisphere (the seeds 1234 and 1): the spread is the deviation of a defect's fitness between runs; "patches apart" the mean distance between a run's patch and the recorded one (the tool's README says how it is measured; two triangulations of one surface lie about 0.03 mm apart by it).
+FIRST NUMBERS, from two runs a hemisphere (the seeds 1234 and 1): the spread is the deviation of a defect's fitness between runs; "patches apart" the mean distance between a run's patch and the recorded one (the tool's README says how it is measured; two samplings of one surface lie 0.02 mm apart by it (observed)).
 
 | hemisphere | defects | fitness: first patch, kept | its spread between runs | patches apart, mm: mean, largest | vertices in one surface more than in the other |
 |---|---|---|---|---|---|

@@ -15,7 +15,7 @@ $B band --variants s1,s2 --who mine --write                                     
 
 - `--who fs`: FreeSurfer's program; any other name: the runs of `--command` (kept apart by that name). Folders: `<workspace>/oracles/inputs/fs-topology-compare/<head>/`. The recorded heads are read only, copied first.
 - Every run adds `-verbose_low`. No call sets a diagnostic level: the official program's licence check would print the licence file.
-- **A patch's place**: points a tenth of a millimetre apart over both patches; from each the nearest point of the other; the mean over both areas, the distance 95 % stay within, the largest. Two different triangulations of one surface lie about 0.03 mm apart by it.
+- **A patch's place**: points a tenth of a millimetre apart over both patches; from each the nearest point of the other; the mean over both areas, the distance 95 % stay within, the largest. Two samplings of one surface lie 0.02 mm apart by it (observed).
 
 ## Results
 

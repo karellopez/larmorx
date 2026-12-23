@@ -544,6 +544,100 @@ pub fn itk_vector_header(
 
 const INTENT_VECTOR: i32 = 1007;
 
+const INTENT_SYMMATRIX: i32 = 1005;
+
+/// What the components of a multi-component image are, for ITK's NIfTI writer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItkComponents {
+    /// A vector, or the channels of an `itk::VectorImage`: intent `NIFTI_INTENT_VECTOR`.
+    Vector,
+    /// A symmetric matrix held as its upper triangle row by row (`DiffusionTensor3D`,
+    /// `SymmetricSecondRankTensor`): intent `NIFTI_INTENT_SYMMATRIX`, stored as the lower
+    /// triangle row by row, as NIfTI defines it (ITK's `UpperToLowerOrder`).
+    SymmetricMatrix,
+}
+
+/// ITK's `UpperToLowerOrder(dim)` for `components = dim·(dim + 1)/2`: the position in the
+/// upper triangle (row by row) of each element of the lower triangle (row by row). `None` when
+/// no symmetric matrix has that many elements.
+pub fn upper_to_lower_order(components: usize) -> Option<Vec<usize>> {
+    let dim = (1..=components).find(|d| d * (d + 1) / 2 >= components)?;
+    if dim * (dim + 1) / 2 != components {
+        return None;
+    }
+    let mut index = vec![vec![0usize; dim]; dim];
+    let mut k = 0;
+    for i in 0..dim {
+        for j in i..dim {
+            index[i][j] = k;
+            index[j][i] = k;
+            k += 1;
+        }
+    }
+    Some(
+        (0..dim)
+            .flat_map(|i| (0..=i).map(move |j| (i, j)))
+            .map(|(i, j)| index[i][j])
+            .collect(),
+    )
+}
+
+/// Writes an image of several components per voxel as ITK 5.4.5 writes it. `data` holds the
+/// components one after the other (the first component of every voxel, then the second), as the
+/// file does; a symmetric matrix's in ITK's order, its upper triangle row by row. An image of
+/// one component is written as a scalar image, as ITK writes a `VectorImage` of length 1.
+#[allow(clippy::too_many_arguments)]
+pub fn write_itk_components<T: Element>(
+    path: impl AsRef<Path>,
+    geometry: &ItkGeometry,
+    components: usize,
+    kind: ItkComponents,
+    meta: &ItkMeta,
+    data: &[T],
+    options: &WriteOptions,
+) -> Result<(), Error> {
+    let path = path.as_ref();
+    if components == 1 {
+        return write_itk_image(path, geometry, meta, data, options);
+    }
+    if !is_itk_nifti_name(path) {
+        return Err(Error::InvalidArgument(
+            ItkWriteError::BadFileName(path.display().to_string()).to_string(),
+        ));
+    }
+    let mut header = itk_vector_header(geometry, components, T::DATA_TYPE, meta)
+        .map_err(|e| super::super::format_err(path, e.to_string()))?;
+    let voxels: usize = geometry.size.iter().product();
+    if data.len() != voxels * components {
+        return Err(Error::InvalidArgument(format!(
+            "{}: {} values for {voxels} voxels of {components} components",
+            path.display(),
+            data.len()
+        )));
+    }
+    let shape: Vec<usize> = (1..=5).map(|d| header.dim[d] as usize).collect();
+    let invalid = |e: larmorx_core::ndarray::ShapeError| {
+        Error::InvalidArgument(format!("{}: {e}", path.display()))
+    };
+    if kind == ItkComponents::SymmetricMatrix {
+        header.intent_code = INTENT_SYMMATRIX;
+        let order = upper_to_lower_order(components).ok_or_else(|| {
+            Error::InvalidArgument(format!(
+                "{}: no symmetric matrix has {components} elements",
+                path.display()
+            ))
+        })?;
+        let mut stored = Vec::with_capacity(data.len());
+        for c in order {
+            stored.extend_from_slice(&data[c * voxels..(c + 1) * voxels]);
+        }
+        let view = ArrayViewD::from_shape(IxDyn(&shape).f(), &stored).map_err(invalid)?;
+        return super::super::write(path, &header, view, options);
+    }
+    let view = ArrayViewD::from_shape(IxDyn(&shape).f(), data).map_err(invalid)?;
+    super::super::write(path, &header, view, options)
+}
+
 /// Writes an image of vectors as ITK 5.4.5 writes it ([`itk_vector_header`]). `data` holds the
 /// vectors interleaved, as ITK's buffer does (the components of the first voxel, then of the
 /// next, voxels in Fortran order); the file stores them component by component.
@@ -628,6 +722,14 @@ mod tests {
             assert_eq!(h.srow_x[0], -2.0 * d);
             assert_eq!(h.srow_y[0].to_bits(), 0, "{d}: {:?}", h.srow_y);
         }
+    }
+
+    #[test]
+    fn the_lower_triangle_of_a_symmetric_matrix() {
+        // ITK stores a b c / b d e / c e f as a b c d e f, NIfTI as a b d c e f.
+        assert_eq!(upper_to_lower_order(6), Some(vec![0, 1, 3, 2, 4, 5]));
+        assert_eq!(upper_to_lower_order(3), Some(vec![0, 1, 2]));
+        assert_eq!(upper_to_lower_order(5), None);
     }
 
     #[test]

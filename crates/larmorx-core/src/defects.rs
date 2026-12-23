@@ -1123,10 +1123,26 @@ defects! {
         "ClosestSimplifiedHeaderMatrix rounds each element of the direction by itself: turned by 30 to 60 degrees about an axis, two elements of a row become 1 and the header holds no direction (ITK then refuses to read the image)";
     ANTS_186 = "ANTS-186", "ImageMath", true,
         "MajorityVoting counts the votes for a negative label outside its array, in memory it does not own: a crash, or a result that depends on it";
+    ANTS_187 = "ANTS-187", "antsApplyTransforms", true,
+        "antsApplyTransforms turns the vectors of a vector image (-e vector, physical-vector) by the rotations of a chain of transforms in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ANTS_188 = "ANTS-188", "antsApplyTransforms", true,
+        "antsApplyTransforms -e five-dimensional keeps only the last volume along the fourth axis when it has more than one, and crashes with -d 2 and -d 4 (it writes a fourth index into three-dimensional indices, and leaves the fifth unset)";
+    ANTS_189 = "ANTS-189", "antsApplyTransforms", true,
+        "antsApplyTransforms ignores the output type (-u) of a tensor image";
+    ANTS_190 = "ANTS-190", "antsApplyTransforms", true,
+        "antsApplyTransforms checks the file's dimensions and components for scalar images only: with another -e, a file of another kind has its first block read and the rest dropped, or its components mixed into the ones expected, without a word";
+    ANTS_191 = "ANTS-191", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 4 with a tensor image or a time series writes nothing and ends with exit status 0 (it says why only with --verbose 1)";
+    ANTS_192 = "ANTS-192", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 2 checks --time-index against memory after the image's size (it reads the size of a fourth axis from a three-dimensional image)";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
         "ITK's tile filter writes the identity direction instead of its first input's (ImageMath stack2)";
+    ITK_120 = "ITK-120", "antsApplyTransforms", true,
+        "ITK's composite transform turns a diffusion tensor by its transforms' rotations in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ITK_121 = "ITK-121", "ITK", true,
+        "ITK applies the scale of a NIfTI file (scl_slope, scl_inter) with several components per voxel to the first part of its values only";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

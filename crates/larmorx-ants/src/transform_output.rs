@@ -20,14 +20,23 @@
 //! - **Displacement field:** `T(p) − p` on the reference grid (ITK's
 //!   `TransformToDisplacementFieldFilter`), as a `DisplacementFieldTransform_<R>_3_3`.
 
-use larmorx_core::defects::{Notice, UpstreamDefects};
-use larmorx_core::{Grid3, ItkReal, Precision};
+use larmorx_core::defects::{Notice, Notices, UpstreamDefects};
+use larmorx_core::{Grid3, IndexFloor, ItkReal, Precision, same_value};
 use larmorx_io::itk_transform::{ItkTransformParts, Parameters};
+use larmorx_registration::Space;
+use larmorx_registration::transform::{
+    Kind, LinearXfm, Xfm, collapse_linear, inverse_r, matrix_point,
+};
 use larmorx_transform::itk_object::class_name;
 use larmorx_transform::{
     DisplacementField, FieldData, ItkObject, LinearTransform, MatrixOffsetState, ObjectParameters,
     Transform, TransformChain, TransformError,
 };
+
+use crate::cli::transforms::xfm_parts;
+use crate::registration::helper::Compute;
+use crate::reorient::map_point;
+use rayon::prelude::*;
 
 /// What `-o` asks for besides the warped image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -229,4 +238,130 @@ pub fn transform_output(
             ))
         }
     }
+}
+
+/// [`transform_output`] for a chain of any dimension `D`, given as ITK's queue (already with an
+/// identity where it has no parameters).
+pub fn transform_output_nd<R: Compute, const D: usize>(
+    queue: &[Xfm<R, D>],
+    kind: TransformOutput,
+    reference: Option<&Space<D>>,
+    mode: UpstreamDefects,
+    n_threads: usize,
+) -> Result<(Vec<ItkTransformParts>, Vec<Notice>), TransformOutputError> {
+    match kind {
+        TransformOutput::Composite => {
+            let mut parts = vec![ItkTransformParts {
+                name: format!("CompositeTransform_{}_{D}_{D}", R::ITK_NAME),
+                parameters: Parameters::F64(Vec::new()),
+                fixed_parameters: Vec::new(),
+            }];
+            parts.extend(queue.iter().map(xfm_parts));
+            Ok((parts, Vec::new()))
+        }
+        TransformOutput::Linear { invert } => {
+            if !queue.iter().all(Xfm::is_linear) {
+                return Err(TransformOutputError::Ants(
+                    "The transform or set of transforms is not linear.".into(),
+                ));
+            }
+            let total = collapse_linear(queue).ok_or_else(|| {
+                TransformOutputError::Refused(
+                    "an IdentityTransform cannot be collapsed (ANTs crashes: \
+                     CollapseLinearTransforms takes it for a matrix-offset transform)"
+                        .into(),
+                )
+            })?;
+            let total = if invert {
+                let inv = inverse_r(&total.matrix).ok_or_else(|| {
+                    TransformOutputError::Refused(
+                        "the collapsed affine transform is singular, so it has no inverse; ANTs \
+                         crashes"
+                            .into(),
+                    )
+                })?;
+                // SetMatrix(M⁻¹), SetOffset(−(M⁻¹·offset)), centre 0.
+                let mut t = LinearXfm::<R, D>::new(Kind::Affine);
+                t.set_matrix(inv);
+                let zero = [R::r(0.0); D];
+                let moved = matrix_point(&inv, &total.offset, &zero);
+                t.set_offset(moved.map(|v| -v));
+                t
+            } else {
+                total
+            };
+            Ok((vec![xfm_parts(&Xfm::Linear(total))], Vec::new()))
+        }
+        TransformOutput::DisplacementField => {
+            let grid = reference.ok_or_else(|| {
+                TransformOutputError::Ants("A reference image is required.".into())
+            })?;
+            let floor = IndexFloor::new(mode);
+            let vectors = larmorx_core::parallel::with_threads(n_threads, || {
+                displacement_field_nd(queue, grid, &floor)
+            })?;
+            let mut notices = Notices::new(mode);
+            floor.notice(&mut notices, "displacement vectors");
+            let mut fixed: Vec<f64> = grid.size.iter().map(|&n| n as f64).collect();
+            fixed.extend_from_slice(&grid.origin);
+            fixed.extend_from_slice(&grid.spacing);
+            fixed.extend(grid.direction.iter().flatten());
+            Ok((
+                vec![ItkTransformParts {
+                    name: format!("DisplacementFieldTransform_{}_{D}_{D}", R::ITK_NAME),
+                    parameters: values(vectors, R::PRECISION),
+                    fixed_parameters: fixed,
+                }],
+                notices.into_vec(),
+            ))
+        }
+    }
+}
+
+/// ITK's `TransformToDisplacementFieldFilter<Image<Vector<R, D>, D>, R>` on `grid`
+/// ([`TransformChain::displacement_field`] in any dimension): the vectors interleaved.
+fn displacement_field_nd<R: Compute, const D: usize>(
+    queue: &[Xfm<R, D>],
+    grid: &Space<D>,
+    floor: &IndexFloor,
+) -> Vec<f64> {
+    let nx = grid.size[0];
+    let linear = queue.iter().all(Xfm::is_linear);
+    let displacement = |index: &[i64; D], floor: &IndexFloor| -> [f64; D] {
+        let p = grid.index_to_point(index);
+        let mut q: [R; D] = p.map(R::r);
+        for t in queue.iter().rev() {
+            q = map_point(t, &q, floor);
+        }
+        std::array::from_fn(|i| q[i].to_f64() - p[i])
+    };
+    let mut out = vec![0.0f64; D * grid.len()];
+    out.par_chunks_mut(D * nx.max(1))
+        .enumerate()
+        .for_each(|(row, line)| {
+            let mut index = grid.index_of(row * nx);
+            let first = index[0];
+            if linear {
+                let start = displacement(&index, floor);
+                index[0] = first + nx as i64;
+                let end = displacement(&index, floor);
+                for (x, v) in line.chunks_exact_mut(D).enumerate() {
+                    let alpha = x as f64 / nx as f64;
+                    let one_minus = 1.0 - alpha;
+                    for i in 0..D {
+                        v[i] = R::r(one_minus * start[i] + alpha * end[i]).to_f64();
+                    }
+                }
+            } else {
+                for (x, v) in line.chunks_exact_mut(D).enumerate() {
+                    index[0] = first + x as i64;
+                    let d = floor.checked(
+                        |f| displacement(&index, f).map(|c| R::r(c).to_f64()),
+                        |a, b| a.iter().zip(b).all(|(p, q)| same_value(p, q)),
+                    );
+                    v.copy_from_slice(&d);
+                }
+            }
+        });
+    out
 }

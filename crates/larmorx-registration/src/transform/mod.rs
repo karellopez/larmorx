@@ -18,7 +18,7 @@ mod linear;
 mod set_matrix;
 
 pub use bspline::BSplineXfm;
-pub use linear::{Kind, LinearXfm, collapse_linear, inverse_r};
+pub use linear::{Kind, LinearXfm, collapse_linear, inverse_r, mat_mat_r};
 
 use crate::field::FieldXfm;
 use crate::{ItkException, Matrix, Real};
@@ -95,7 +95,7 @@ impl<R: Real, const D: usize> Xfm<R, D> {
         };
         match self {
             Xfm::Identity | Xfm::Translation { .. } => *v,
-            Xfm::Linear(l) => match linear::inverse_r(&l.matrix) {
+            Xfm::Linear(l) => match l.inverse_matrix() {
                 Some(inv) => transposed(&inv),
                 // ITK keeps the last inverse it could compute; a singular matrix has none.
                 None => *v,
@@ -121,6 +121,29 @@ impl<R: Real, const D: usize> Xfm<R, D> {
             Xfm::Linear(l) => l.matrix,
             Xfm::Field(f) => f.jacobian_position(p),
         }
+    }
+
+    /// `ComputeInverseJacobianWithRespectToPosition(p)`: the identity for the identity and a
+    /// translation; a matrix transform's inverse matrix (the identity ITK starts from where the
+    /// matrix is singular: `GetInverseMatrix` keeps the last inverse it could compute); a field's
+    /// approximate inverse Jacobian at the voxel nearest `p` (the identity minus the field's
+    /// gradient); a B-spline transform's Jacobian ([`Xfm::jacobian_position`]) inverted (ITK
+    /// throws there, [`BSplineXfm::no_position_jacobian`]; ITK-35 corrected).
+    pub fn inverse_jacobian_position(&self, p: &[R; D]) -> Matrix<R, D> {
+        let identity = || -> Matrix<R, D> {
+            std::array::from_fn(|i| std::array::from_fn(|j| if i == j { R::ONE } else { R::ZERO }))
+        };
+        match self {
+            Xfm::Identity | Xfm::Translation { .. } => identity(),
+            Xfm::Linear(l) => l.inverse_matrix().unwrap_or_else(identity),
+            Xfm::Field(f) => f.inverse_jacobian_position(p),
+            Xfm::BSpline(b) => linear::inverse_r(&b.jacobian_position(p)).unwrap_or_else(identity),
+        }
+    }
+
+    /// Whether the transform's Jacobian with respect to position is the same everywhere.
+    pub fn has_constant_jacobian(&self) -> bool {
+        !matches!(self, Xfm::Field(_) | Xfm::BSpline(_))
     }
 
     /// `GetNumberOfLocalParameters()`: `D` for a displacement field, else every parameter.

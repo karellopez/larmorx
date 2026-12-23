@@ -229,6 +229,9 @@ pub struct LinearXfm<R, const D: usize> {
     /// `GetInverse` takes its source's fixed parameters (an `Euler3DTransform`'s four, the
     /// ZYX flag last), and `GetFixedParameters` overwrites only the centre.
     pub extra_fixed: Vec<f64>,
+    /// For a transform made by `GetInverse`: its matrix and that matrix's inverse as ITK keeps
+    /// it (`m_InverseMatrix`: the original's matrix itself, not an inverse computed again).
+    pub known_inverse: Option<(Matrix<R, D>, Matrix<R, D>)>,
 }
 
 /// `vnl_matrix_fixed` product in `R`: each entry starts from the first product.
@@ -264,6 +267,16 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
             scales: [R::ONE; 3],
             shears: [R::ZERO; 3],
             extra_fixed: Vec::new(),
+            known_inverse: None,
+        }
+    }
+
+    /// `GetInverseMatrix()`: the inverse kept from `GetInverse`, else [`inverse_r`] of the matrix;
+    /// `None` where ITK finds it singular.
+    pub fn inverse_matrix(&self) -> Option<Matrix<R, D>> {
+        match &self.known_inverse {
+            Some((of, inverse)) if *of == self.matrix => Some(*inverse),
+            _ => inverse_r(&self.matrix),
         }
     }
 
@@ -355,7 +368,7 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
         ) {
             return self.inverse_2d();
         }
-        let inv = inverse_r(&self.matrix)?;
+        let inv = self.inverse_matrix()?;
         let mv: [R; D] = std::array::from_fn(|r| {
             let mut s = R::ZERO;
             for c in 0..D {
@@ -375,6 +388,7 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
             .to_vec();
         out.center = self.center;
         out.matrix = inv;
+        out.known_inverse = Some((inv, self.matrix));
         out.offset = std::array::from_fn(|i| -mv[i]);
         out.compute_translation();
         Some(out)
@@ -386,7 +400,7 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
     /// `−(M⁻¹·translation)` with this transform's inverse matrix (vnl's, in `R`; each row
     /// summed from 0); the matrix and offset recomputed. `None` for a singular matrix.
     fn inverse_2d(&self) -> Option<Self> {
-        let inv = inverse_r(&self.matrix)?;
+        let inv = self.inverse_matrix()?;
         let mut out = LinearXfm::new(self.kind.clone());
         out.extra_fixed = self.extra_fixed.clone();
         out.center = self.center;
@@ -668,6 +682,7 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
     /// `SetParameters`. `Similarity3DTransform`'s throws where ITK's versor does (a vector
     /// part longer than 1 after its normalisation, possible in float).
     pub fn set_parameters(&mut self, p: &[R]) -> Result<(), ItkException> {
+        self.known_inverse = None;
         match &self.kind {
             Kind::Affine | Kind::MatrixOffset => {
                 let mut k = 0;

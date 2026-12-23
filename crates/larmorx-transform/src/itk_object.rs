@@ -205,6 +205,9 @@ pub struct LinearObject<R> {
     pub translation_only: bool,
     pub parameters: Vec<f64>,
     pub fixed_parameters: Vec<f64>,
+    /// For an inverse made by `GetInverse`: the inverse of its matrix as ITK keeps it, the
+    /// original's matrix (`m_InverseMatrix`).
+    pub inverse_matrix: Option<[[R; 3]; 3]>,
 }
 
 /// The class base name ITK reads a linear transform as.
@@ -263,6 +266,7 @@ impl<R: ItkReal> LinearObject<R> {
                     translation_only: false,
                     parameters: Vec::new(),
                     fixed_parameters: Vec::new(),
+                    inverse_matrix: None,
                 });
             }
             LinearKind::Translation => {
@@ -279,6 +283,7 @@ impl<R: ItkReal> LinearObject<R> {
                     translation_only: true,
                     parameters: offset.iter().map(|v| v.to_f64()).collect(),
                     fixed_parameters: Vec::new(),
+                    inverse_matrix: None,
                 });
             }
             _ => {}
@@ -341,6 +346,7 @@ impl<R: ItkReal> LinearObject<R> {
             translation_only: false,
             parameters: parameters.iter().map(|v| v.to_f64()).collect(),
             fixed_parameters: matrix_offset_fixed(class, &l.fixed_parameters, &center),
+            inverse_matrix: None,
         })
     }
 
@@ -363,6 +369,7 @@ impl<R: ItkReal> LinearObject<R> {
                 translation_only: true,
                 parameters: offset.iter().map(|v| v.to_f64()).collect(),
                 fixed_parameters: Vec::new(),
+                inverse_matrix: None,
             });
         }
         let inv = state.inverse()?;
@@ -375,6 +382,7 @@ impl<R: ItkReal> LinearObject<R> {
             class,
             parameters: inv.parameters(),
             fixed_parameters: self.fixed_parameters.clone(),
+            inverse_matrix: Some(state.matrix),
             state: Some(inv),
             translation_only: false,
         })

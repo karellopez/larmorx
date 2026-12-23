@@ -22,8 +22,8 @@ use super::{Error, ReadOptions, Scaling};
 
 mod write;
 pub use write::{
-    ItkMeta, ItkWriteError, is_itk_nifti_name, itk_header, itk_vector_header, write_itk_image,
-    write_itk_vector_image,
+    ItkComponents, ItkMeta, ItkWriteError, is_itk_nifti_name, itk_header, itk_vector_header,
+    upper_to_lower_order, write_itk_components, write_itk_image, write_itk_vector_image,
 };
 
 /// The geometry ITK gives an image read from a NIfTI file.

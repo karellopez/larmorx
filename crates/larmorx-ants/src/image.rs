@@ -32,8 +32,8 @@ use std::path::Path;
 use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::element::Element;
 use larmorx_io::nifti::itk::{
-    GeometrySource, ItkGeometry, ItkImage, ItkMeta, ItkVoxels, read_itk_image,
-    read_itk_image_with_data_from, write_itk_image,
+    GeometrySource, ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels, read_itk_image,
+    read_itk_image_with_data_from, write_itk_components, write_itk_image,
 };
 use larmorx_io::nifti::{self, WriteOptions};
 use rayon::prelude::*;
@@ -486,8 +486,30 @@ pub trait ImageStore {
         notices: &mut Notices,
     ) -> Result<ItkImage, ReadError>;
 
+    /// The geometry of `name` as [`ImageStore::load`] gives it, for a program that never uses the
+    /// image's voxels (a reference image).
+    fn load_geometry(
+        &mut self,
+        name: &str,
+        notices: &mut Notices,
+    ) -> Result<ItkGeometry, ReadError> {
+        self.load(name, 1, notices).map(|i| i.geometry)
+    }
+
     /// Writes `image` to `name`.
     fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String>;
+
+    /// Writes an image of several components per voxel (a vector or a tensor image, an
+    /// `itk::VectorImage`): `image` has the grid's geometry and the components' values one
+    /// component after the other.
+    fn save_components(
+        &mut self,
+        name: &str,
+        image: &OutputImage,
+        components: usize,
+        kind: ItkComponents,
+        n_threads: usize,
+    ) -> Result<(), String>;
 
     /// Writes the text file `name` (the tables and matrices some operations write).
     fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
@@ -508,6 +530,18 @@ pub fn read_with<T: Pixel, S: ImageStore + ?Sized>(
     n_threads: usize,
     notices: &mut Notices,
 ) -> Result<AntsImage<T>, ReadError> {
+    let image = load_with(store, name, n_threads, notices)?;
+    from_itk(image, name, dim, n_threads, notices)
+}
+
+/// The file `name` as [`read_with`] reads it, before the conversion to a pixel type and a
+/// dimension (ANTS-03 for a name of fewer than 3 characters).
+pub fn load_with<S: ImageStore + ?Sized>(
+    store: &mut S,
+    name: &str,
+    n_threads: usize,
+    notices: &mut Notices,
+) -> Result<ItkImage, ReadError> {
     if name.len() < 3 {
         if notices.reproduce() {
             let mut probe = Notices::new(notices.mode());
@@ -524,10 +558,9 @@ pub fn read_with<T: Pixel, S: ImageStore + ?Sized>(
             &defects::ANTS_03,
             format!("the image '{name}' is read like any other name; ANTs reads no name of fewer than 3 characters and goes on without it"),
         );
-        return from_itk(image, name, dim, n_threads, notices);
+        return Ok(image);
     }
-    let image = store.load(name, n_threads, notices)?;
-    from_itk(image, name, dim, n_threads, notices)
+    store.load(name, n_threads, notices)
 }
 
 /// `ReadImage<itk::VectorImage<float, D>>`: the components of a vector image (a NIfTI file
@@ -624,13 +657,39 @@ pub fn from_itk<T: Pixel>(
         name: name.to_owned(),
         message,
     };
-    let g = &image.geometry;
-    let file_voxels: usize = g.size.iter().product();
+    let file_voxels: usize = image.geometry.size.iter().product();
     if image.voxels.len() != file_voxels {
         return Err(unsupported(
             "vector, tensor and multi-component images are not supported yet".into(),
         ));
     }
+    let geometry = geometry_in(&image.geometry, name, dim, notices)?;
+    let count: usize = geometry.size.iter().product();
+    let mode = notices.mode();
+    let (data, undefined) = larmorx_core::parallel::with_threads(n_threads, || {
+        convert_voxels::<T>(image.voxels, count, mode)
+    })
+    .map_err(|e| ReadError::Failed {
+        name: name.to_owned(),
+        message: e.to_string(),
+    })?;
+    conversion_notice::<T>(notices, &format!("'{name}'"), undefined);
+    Ok(AntsImage {
+        data,
+        geometry,
+        meta: image.meta,
+    })
+}
+
+/// The geometry `ImageFileReader<itk::Image<T, dim>>` gives a file of geometry `g` (named
+/// `name`): its first `dim` axes, or its axes followed by axes of one voxel (spacing 1, origin
+/// 0); the direction of a file with more dimensions as ITK-02 says ([`from_itk`]).
+pub fn geometry_in(
+    g: &ItkGeometry,
+    name: &str,
+    dim: usize,
+    notices: &mut Notices,
+) -> Result<ItkGeometry, ReadError> {
     let n = g.ndim;
     let mut geometry = ItkGeometry {
         ndim: dim,
@@ -705,21 +764,7 @@ pub fn from_itk<T: Pixel>(
             ),
         });
     }
-    let count: usize = geometry.size.iter().product();
-    let mode = notices.mode();
-    let (data, undefined) = larmorx_core::parallel::with_threads(n_threads, || {
-        convert_voxels::<T>(image.voxels, count, mode)
-    })
-    .map_err(|e| ReadError::Failed {
-        name: name.to_owned(),
-        message: e.to_string(),
-    })?;
-    conversion_notice::<T>(notices, &format!("'{name}'"), undefined);
-    Ok(AntsImage {
-        data,
-        geometry,
-        meta: image.meta,
-    })
+    Ok(geometry)
 }
 
 /// vnl's determinant of a square matrix of 1 to 4 rows (`vnl_determinant.hxx`: the expansion,
@@ -839,6 +884,30 @@ impl ImageStore for FileStore {
         if notices.reproduce() { clib } else { named }.map_err(failed)
     }
 
+    /// From the header alone.
+    fn load_geometry(
+        &mut self,
+        name: &str,
+        _notices: &mut Notices,
+    ) -> Result<ItkGeometry, ReadError> {
+        let path = Path::new(name);
+        if !path.exists() {
+            return Err(ReadError::Missing(name.to_owned()));
+        }
+        if nifti::NiftiPaths::from_path(path).is_none() {
+            return Err(ReadError::Unsupported {
+                name: name.to_owned(),
+                message: "only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported".into(),
+            });
+        }
+        let failed = |message: String| ReadError::Failed {
+            name: name.to_owned(),
+            message,
+        };
+        let header = nifti::read_header(path).map_err(|e| failed(e.to_string()))?;
+        nifti::itk::itk_geometry(&header).map_err(|e| failed(e.to_string()))
+    }
+
     fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String> {
         let options = WriteOptions {
             n_threads,
@@ -855,6 +924,44 @@ impl ImageStore for FileStore {
             OutputImage::U32(i) => write_itk_image(name, &i.geometry, &i.meta, &i.data, &options),
         };
         result.map_err(|e| e.to_string())
+    }
+
+    fn save_components(
+        &mut self,
+        name: &str,
+        image: &OutputImage,
+        components: usize,
+        kind: ItkComponents,
+        n_threads: usize,
+    ) -> Result<(), String> {
+        let options = WriteOptions {
+            n_threads,
+            ..Default::default()
+        };
+        macro_rules! write {
+            ($i:expr) => {
+                write_itk_components(
+                    name,
+                    &$i.geometry,
+                    components,
+                    kind,
+                    &$i.meta,
+                    &$i.data,
+                    &options,
+                )
+            };
+        }
+        match image {
+            OutputImage::F32(i) => write!(i),
+            OutputImage::F64(i) => write!(i),
+            OutputImage::I32(i) => write!(i),
+            OutputImage::U8(i) => write!(i),
+            OutputImage::I8(i) => write!(i),
+            OutputImage::I16(i) => write!(i),
+            OutputImage::U16(i) => write!(i),
+            OutputImage::U32(i) => write!(i),
+        }
+        .map_err(|e| e.to_string())
     }
 }
 

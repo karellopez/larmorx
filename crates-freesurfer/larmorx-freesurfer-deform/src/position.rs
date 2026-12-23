@@ -28,6 +28,7 @@ use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
+use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
 use larmorx_freesurfer_surf::coords::Io;
@@ -148,7 +149,11 @@ fn show(
     if last_rms >= 0.0 {
         s.push_str(&format!(
             " ({}%)",
-            f(100.0 * (last_rms - e.rms) / last_rms, 2, 3)
+            f(
+                sse::div64(sse::mul64(100.0, sse::sub64(last_rms, e.rms)), last_rms),
+                2,
+                3
+            )
         ));
     }
     s.push('\n');
@@ -756,9 +761,10 @@ impl<'a> Placement<'a> {
                     format!("the target locations' error of {} vertices: FreeSurfer keeps each vertex's last error in a list of {LAST_ERRORS} and writes past it", mris.nvertices),
                 );
             }
-            (loc / f64::from(valid)).sqrt()
+            sse::sqrt64(sse::div64(loc, f64::from(valid)))
         } else {
-            (val / f64::from(hits)).sqrt()
+            // (no vertex with a target: x86-64's NaN, which the lines show as -nan)
+            sse::sqrt64(sse::div64(val, f64::from(hits)))
         };
         if by_location && let Some(n) = n_iter {
             let _ = writeln!(

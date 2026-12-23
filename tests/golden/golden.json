@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "b82b540001ff56d27d85bee2d3fb2c0223d315d8", "date": "2026-12-23", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "b4ec4af18a215baf225cc7b8ffc9696672ffd54e", "date": "2026-12-23", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1061,10 +1061,10 @@
    "a.mgh": {"bytes": 64, "sha256": "bc9442682f4ac869d8e461d9fecf3acac725930677c5d8d6121429ffa21d9cbc"},
    "absent:status": {"dtype": "<f8", "sample": "0000000000e06f40", "sha256": "729bef532e854760af95391c84e7ba32d372f3384227e6d952a809b8b7f35eb5", "shape": [], "sum": "255.0"},
    "absent:stderr": {"bytes": 126, "sha256": "5db593f82431c8b5f86581785578179a58b0d3d725bc2cf8906fb45944669557"},
-   "absent:stdout": {"bytes": 244, "sha256": "378e56ace3eefc2ffb6ff11a5f9f4f6d0d6179404f16a5b71aea01d22d0c2ab9"},
+   "absent:stdout": {"bytes": 243, "sha256": "07e815f7b1e31c7f3866d7e77ffbeed78627db45065d18c9493a4d331bd584ad"},
    "alone:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "alone:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-   "alone:stdout": {"bytes": 624, "sha256": "cf2eda081f4581486d59a149deb8326882d47af513cb0025158eaf4fdcb41972"},
+   "alone:stdout": {"bytes": 623, "sha256": "219c4aa3a64c5abf7d0225760b7ad5e476ff3cf1bc3406adbcf6a4ce3eba0dd5"},
    "b.mgh": {"bytes": 64, "sha256": "54531517e83501cbfc8fc4e8dbc9af0c0021cce8dd8e966aac69ed73d03f751f"},
    "c.mgh": {"bytes": 64, "sha256": "cb87940f175a12f11f25555745b179fb4773f0c19c3b64ad974d3f1d945c319a"},
    "d.mgh": {"bytes": 64, "sha256": "a230b52c18602ceade75ad344a408968c6f28967625224e9a421db55c1936c7c"},
@@ -1078,7 +1078,7 @@
    "label_intensities": {"bytes": 64, "sha256": "a93c084a8c612073694e5f50d5e236b5dabd32acf6629f261de97b2a5f776a53"},
    "no-argument:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "no-argument:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-   "no-argument:stdout": {"bytes": 4651, "sha256": "cc8b37e2ccceb2818dd38a4e99b327d453d5ed35bb7a267e64e0d4f4f4626063"},
+   "no-argument:stdout": {"bytes": 4650, "sha256": "00fc11f060cdc3f0a7b17d59c434d64ba0fced79e2100b18d69a8a88183c232e"},
    "others:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "others:stderr": {"bytes": 57, "sha256": "8431c0caac5e03cf030652e5ad323ec8767b113f0910d1b84d460c8c905bf827"},
    "others:stdout": {"bytes": 1087, "sha256": "7aa74051fcdebef42ca52024d2c5be0226a2fe819514e7b6cbb4726654f44c5c"},
@@ -1303,7 +1303,7 @@
   "cli.freesurfer.mri_em_register": {
    "absent:status": {"dtype": "<f8", "sample": "0000000000e06f40", "sha256": "729bef532e854760af95391c84e7ba32d372f3384227e6d952a809b8b7f35eb5", "shape": [], "sum": "255.0"},
    "absent:stderr": {"bytes": 123, "sha256": "ee287a5dfe5e96d3338a95ee212b022b6da29479bf57fa86addc323d23b1f83f"},
-   "absent:stdout": {"bytes": 235, "sha256": "d70504a0bcfef55475677ce88249a08776d51a3734373c0048c431c2bd768fd3"},
+   "absent:stdout": {"bytes": 234, "sha256": "0771ac88dd045137b78789d4033bd46c4c86fe5703b769014835143949615149"},
    "brain.log": {"bytes": 64, "sha256": "0eebafa0276a5645e9c4898e7b921bfe54c65fd228581b7a7c36c96d0f94ec6b"},
    "brain.lta": {"bytes": 64, "sha256": "451ab30ef0357ff9aabcacb2b53a30e6b844aa6771a7350a49f1470bd78a997a"},
    "brain:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},

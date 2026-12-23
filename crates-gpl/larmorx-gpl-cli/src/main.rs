@@ -279,8 +279,9 @@ fn main() -> ExitCode {
     let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
     ExitCode::from(run(
         args,
-        &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
+        // (not locked: a panic in one of a tool's threads must be able to say so)
+        &mut io::stdout(),
+        &mut io::stderr(),
     ))
 }
 

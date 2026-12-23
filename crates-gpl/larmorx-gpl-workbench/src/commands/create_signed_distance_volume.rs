@@ -225,7 +225,14 @@ struct Measure<'a> {
 impl Measure<'_> {
     /// The signed distance of a point below the limit, and the nearest point.
     #[inline(always)]
-    fn at(&self, p: Vec3, limit: f32, thread: &mut Thread) -> Option<(f32, Nearest)> {
+    fn at(
+        &self,
+        space: &VolumeSpace,
+        voxel: [i64; 3],
+        limit: f32,
+        thread: &mut Thread,
+    ) -> Option<(f32, Nearest)> {
+        let p = space.to_space(voxel);
         let found = self
             .quick
             .search(p, Some(limit), self.needs, &mut thread.mine);
@@ -234,10 +241,10 @@ impl Measure<'_> {
                 .quick
                 .depends_on_collapsed(p, found.map_or(limit, |f| f.0))
         {
-            self.compare(p, limit, &found, other, thread);
+            self.compare(p, voxel, limit, &found, other, thread);
         }
         let (d, nearest) = found?;
-        let mut side = self.sides.sign(p, &nearest, &mut thread.mine.exact);
+        let mut side = self.sides.sign(p, voxel, &nearest, &mut thread.mine.exact);
         if side == 0 {
             thread.counts.sideless += 1;
             if self.fix {
@@ -252,6 +259,7 @@ impl Measure<'_> {
     fn compare(
         &self,
         p: Vec3,
+        voxel: [i64; 3],
         limit: f32,
         found: &Option<(f32, Nearest)>,
         other: &Quick<'_>,
@@ -260,7 +268,7 @@ impl Measure<'_> {
         let theirs = other.search(p, Some(limit), self.needs, &mut thread.other);
         let [a, b] = [found, &theirs].map(|f| {
             f.as_ref().map(|(d, nearest)| {
-                let side = self.sides.sign(p, nearest, &mut thread.mine.exact);
+                let side = self.sides.sign(p, voxel, nearest, &mut thread.mine.exact);
                 (d * side as f32).to_bits()
             })
         });
@@ -335,8 +343,10 @@ fn distances(
         .closest()
         .has_first_edge_without_length()
         .then(|| Quick::new(points, triangles, other_mode(mode)));
+    let mut sides = Sides::new(quick.closest(), vertices, settings.winding);
+    sides.look_along(space);
     let measure = Measure {
-        sides: Sides::new(quick.closest(), vertices, settings.winding),
+        sides,
         needs: if settings.winding == Winding::Normals {
             Needs::Point
         } else {
@@ -494,9 +504,10 @@ impl Kernel for RowsOf<'_, '_> {
                     if asked_only && marks[i] & mark::ASKED == 0 {
                         continue;
                     }
-                    let p = space.to_space([i as i64, j, k]);
-                    if let Some((d, nearest)) = exactly.measure.at(p, exactly.limit, thread)
-                        && exactly.counts(p, &nearest)
+                    let voxel = [i as i64, j, k];
+                    if let Some((d, nearest)) =
+                        exactly.measure.at(space, voxel, exactly.limit, thread)
+                        && exactly.counts(space.to_space(voxel), &nearest)
                     {
                         frame[i] = d;
                         marks[i] |= mark::ASKED | mark::EXACT;
@@ -595,8 +606,7 @@ impl Exactly<'_> {
                     continue;
                 }
                 marks[place] |= mark::ASKED;
-                let p = self.space.to_space(v);
-                if let Some((d, _)) = self.measure.at(p, self.limit, &mut thread) {
+                if let Some((d, _)) = self.measure.at(self.space, v, self.limit, &mut thread) {
                     frame[place] = d;
                     marks[place] |= mark::EXACT;
                     list.push(place);

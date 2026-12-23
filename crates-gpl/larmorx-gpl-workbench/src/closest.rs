@@ -8,6 +8,7 @@
 //! visited wins, so the octree's splits, the order of its children and the heap are the original's.
 
 use larmorx_core::defects::UpstreamDefects;
+use rayon::prelude::*;
 
 use crate::heap::MinHeap;
 use crate::maths::{Vec3, add, cross, dot, length, normalize, scale, sub};
@@ -17,23 +18,34 @@ const SPLIT_AT: usize = 50;
 
 /// One box of the octree: its low, middle and high bounds by axis, and its eight children (x
 /// slowest) or its triangles.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 struct Oct {
     bounds: [[f32; 3]; 3],
     content: Content,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Content {
-    Leaf(Vec<u32>),
+    /// Its triangles, by their place in the octree's list and their number.
+    Leaf(u32, u32),
+    /// The first of its children, which stand one after the other.
     Children(u32),
 }
+
+/// A box on its way into the octree.
+enum Growing {
+    Leaf(Vec<u32>),
+    Children(Box<[(Oct, Growing); 8]>),
+}
+
+/// The lowest and the highest coordinates of a triangle.
+type Bounds = (Vec3, Vec3);
 
 impl Oct {
     fn new(low: Vec3, high: Vec3) -> Oct {
         Oct {
             bounds: std::array::from_fn(|i| [low[i], (low[i] + high[i]) * 0.5, high[i]]),
-            content: Content::Leaf(Vec::new()),
+            content: Content::Leaf(0, 0),
         }
     }
 
@@ -60,6 +72,63 @@ impl Oct {
 
     fn overlaps(&self, (low, high): (Vec3, Vec3)) -> bool {
         (0..3).all(|i| !(high[i] < self.bounds[i][0] || low[i] > self.bounds[i][2]))
+    }
+
+    /// The octree below a box, from the triangles that reach it in their order. The original puts
+    /// one triangle after the other into the tree and looks at a leaf when its count reaches a
+    /// multiple of [`SPLIT_AT`]: the first that says so splits it, and every triangle, before or
+    /// after, then goes on to the children in the same order.
+    fn grow(&self, list: Vec<u32>, bounds: &[Bounds]) -> Growing {
+        let splits = self.is_split(&list, bounds);
+        if !splits {
+            return Growing::Leaf(list);
+        }
+        let mut lists: [Vec<u32>; 8] = Default::default();
+        for &t in &list {
+            let (low, high) = bounds[t as usize];
+            // by axis: whether the triangle reaches the lower and the upper half
+            let reaches: [[bool; 2]; 3] = std::array::from_fn(|i| {
+                let middle = self.bounds[i][1];
+                [!(low[i] > middle), !(high[i] < middle)]
+            });
+            for (which, into) in lists.iter_mut().enumerate() {
+                if reaches[0][which >> 2 & 1] && reaches[1][which >> 1 & 1] && reaches[2][which & 1]
+                {
+                    into.push(t);
+                }
+            }
+        }
+        let many = list.len() > 8192;
+        drop(list);
+        let mut children: Vec<(usize, Vec<u32>)> = lists.into_iter().enumerate().collect();
+        let grow = |(which, list): (usize, Vec<u32>)| {
+            let child = self.child(which);
+            let grown = child.grow(list, bounds);
+            (child, grown)
+        };
+        let grown: Vec<(Oct, Growing)> = if many {
+            children.into_par_iter().map(grow).collect()
+        } else {
+            children.drain(..).map(grow).collect()
+        };
+        let Ok(grown) = <Box<[(Oct, Growing); 8]>>::try_from(grown) else {
+            unreachable!("eight children")
+        };
+        Growing::Children(grown)
+    }
+
+    /// Whether a leaf splits on its way to this list: not where that leaves every triangle in every
+    /// child, nor where it costs too much memory.
+    fn is_split(&self, list: &[u32], bounds: &[Bounds]) -> bool {
+        let (mut total, mut apart) = (0, false);
+        list.chunks_exact(SPLIT_AT).zip(1..).any(|(more, n)| {
+            for &t in more {
+                let reached = self.spread(bounds[t as usize]);
+                total += reached;
+                apart |= reached != 8;
+            }
+            apart && (total as f32) < 3.0 * (n * SPLIT_AT) as f32
+        })
     }
 
     /// How many of its children a box's corners say it reaches.
@@ -109,6 +178,8 @@ pub struct Closest<'a> {
     coordinates: &'a [f32],
     triangles: &'a [i32],
     octs: Vec<Oct>,
+    /// The leaves' triangles.
+    list: Vec<u32>,
 }
 
 impl<'a> Closest<'a> {
@@ -129,12 +200,38 @@ impl<'a> Closest<'a> {
         let mut this = Closest {
             coordinates,
             triangles,
-            octs: vec![Oct::new(low, high)],
+            octs: Vec::new(),
+            list: Vec::new(),
         };
-        for t in 0..(triangles.len() / 3) as u32 {
-            this.insert(0, t, this.bounds(t));
-        }
+        let count = this.count();
+        let bounds: Vec<Bounds> = (0..count).into_par_iter().map(|t| this.bounds(t)).collect();
+        let root = Oct::new(low, high);
+        let grown = root.grow((0..count).collect(), &bounds);
+        this.octs.push(root);
+        this.settle(0, grown);
         this
+    }
+
+    /// Puts a grown box and all below it into the octree.
+    fn settle(&mut self, at: usize, grown: Growing) {
+        match grown {
+            Growing::Leaf(list) => {
+                self.octs[at].content = Content::Leaf(self.list.len() as u32, list.len() as u32);
+                self.list.extend(list);
+            }
+            Growing::Children(children) => {
+                let first = self.octs.len();
+                self.octs[at].content = Content::Children(first as u32);
+                self.octs.extend(children.iter().map(|(oct, _)| *oct));
+                for (k, (_, grown)) in children.into_iter().enumerate() {
+                    self.settle(first + k, grown);
+                }
+            }
+        }
+    }
+
+    fn leaf(&self, (first, count): (u32, u32)) -> &[u32] {
+        &self.list[first as usize..][..count as usize]
     }
 
     /// Every vertex, those of no triangle as well.
@@ -188,54 +285,6 @@ impl<'a> Closest<'a> {
         (low, high)
     }
 
-    fn insert(&mut self, oct: u32, triangle: u32, bounds: (Vec3, Vec3)) {
-        let children = match &mut self.octs[oct as usize].content {
-            Content::Children(first) => *first,
-            Content::Leaf(list) => {
-                list.push(triangle);
-                if list.len() % SPLIT_AT == 0 {
-                    self.split(oct);
-                }
-                return;
-            }
-        };
-        for child in children..children + 8 {
-            if self.octs[child as usize].overlaps(bounds) {
-                self.insert(child, triangle, bounds);
-            }
-        }
-    }
-
-    /// Splits a leaf unless that leaves every triangle in every child, or costs too much memory.
-    fn split(&mut self, oct: u32) {
-        let this = &self.octs[oct as usize];
-        let Content::Leaf(list) = &this.content else {
-            return;
-        };
-        let (mut total, mut apart) = (0, 0);
-        for &t in list {
-            let reached = this.spread(self.bounds(t));
-            total += reached;
-            apart += usize::from(reached != 8);
-        }
-        if apart == 0 || total as f32 >= 3.0 * list.len() as f32 {
-            return;
-        }
-        let children = self.octs.len() as u32;
-        let made: [Oct; 8] = std::array::from_fn(|which| this.child(which));
-        self.octs.extend(made);
-        let content = std::mem::replace(
-            &mut self.octs[oct as usize].content,
-            Content::Children(children),
-        );
-        let Content::Leaf(list) = content else {
-            return;
-        };
-        for t in list {
-            self.insert(oct, t, self.bounds(t));
-        }
-    }
-
     /// The nearest point of the surface and its distance, the first one visited among equally near
     /// ones; with a limit, `None` when none is nearer than it.
     pub(crate) fn search(
@@ -260,9 +309,9 @@ impl<'a> Closest<'a> {
             if !nearer(d, &bound) {
                 continue;
             }
-            match &self.octs[oct as usize].content {
-                Content::Leaf(list) => {
-                    for &t in list {
+            match self.octs[oct as usize].content {
+                Content::Leaf(first, count) => {
+                    for &t in self.leaf((first, count)) {
                         if std::mem::replace(&mut seen[t as usize], *search) == *search {
                             continue;
                         }
@@ -273,7 +322,7 @@ impl<'a> Closest<'a> {
                         }
                     }
                 }
-                &Content::Children(first) => {
+                Content::Children(first) => {
                     for child in first..first + 8 {
                         let d = self.octs[child as usize].distance(p);
                         if nearer(d, &bound) {
@@ -301,7 +350,7 @@ impl<'a> Closest<'a> {
     /// A leaf whose list holds `triangle`: the one around `at`, a point of the triangle.
     pub(crate) fn leaf_holding(&self, triangle: u32, at: Vec3) -> Option<u32> {
         let mut oct = 0;
-        while let &Content::Children(first) = &self.octs[oct as usize].content {
+        while let Content::Children(first) = self.octs[oct as usize].content {
             let b = &self.octs[oct as usize].bounds;
             let half = |i: usize| u32::from(at[i] >= b[i][1]);
             oct = first + 4 * half(0) + 2 * half(1) + half(2);
@@ -332,15 +381,15 @@ impl<'a> Closest<'a> {
         *search += 1;
         let mut stack = vec![0];
         while let Some(oct) = stack.pop() {
-            match &self.octs[oct as usize].content {
-                Content::Leaf(list) => {
-                    for &t in list {
+            match self.octs[oct as usize].content {
+                Content::Leaf(first, count) => {
+                    for &t in self.leaf((first, count)) {
                         if std::mem::replace(&mut seen[t as usize], *search) != *search {
                             each(t);
                         }
                     }
                 }
-                &Content::Children(first) => stack.extend(
+                Content::Children(first) => stack.extend(
                     (first..first + 8).filter(|&child| through(&self.octs[child as usize].bounds)),
                 ),
             }

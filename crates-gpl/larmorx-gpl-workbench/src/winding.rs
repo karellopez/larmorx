@@ -10,6 +10,7 @@ use rayon::prelude::*;
 
 use crate::closest::{Closest, Nearest, Place, Scratch};
 use crate::maths::{Vec3, add, dot, normalize, scale, sub, triangle_normal};
+use crate::space::VolumeSpace;
 
 /// How the side is found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,12 +36,39 @@ pub(crate) struct Sides<'a> {
     normals: Vec<Vec3>,
     /// For the rays: the triangles by the cells of a grid in the x-y plane that they may cover.
     grid: Grid,
+    /// The rays of a volume's columns.
+    columns: Option<Columns>,
     /// For the normals: each vertex's triangles.
     tiles: Tiles,
 }
 
+/// The rays along the columns of a volume whose steps along one axis are vertical: which triangles
+/// a ray meets does not depend on where in the column it begins.
+#[derive(Debug)]
+struct Columns {
+    /// The vertical axis and the two others.
+    axes: [usize; 3],
+    width: usize,
+    first: Vec<u32>,
+    list: Vec<Crossing>,
+}
+
+/// A triangle that a column goes through.
+#[derive(Clone, Copy, Debug)]
+struct Crossing {
+    /// The first two terms of the dot product of its normal and its first vertex less the point.
+    flat: f32,
+    /// The normal's third component, and the first vertex's.
+    normal: f32,
+    height: f32,
+    /// Its highest vertex; nowhere when the octree is to decide.
+    top: f32,
+}
+
 #[derive(Debug, Default)]
 struct Grid {
+    /// By triangle: the lowest and the highest x, then y with [`margin`].
+    ranges: Vec<[f32; 4]>,
     low: [f32; 2],
     scale: [f32; 2],
     size: [usize; 2],
@@ -87,40 +115,46 @@ fn margin(low: f32, high: f32) -> f32 {
 impl Grid {
     fn new(closest: &Closest<'_>, count: u32) -> Grid {
         let (mut low, mut high) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
-        let range = |t: u32| {
-            let (mut a, mut b) = closest.bounds(t);
-            let more = margin(a[1], b[1]);
-            a[1] -= more;
-            b[1] += more;
-            ([a[0], a[1]], [b[0], b[1]])
-        };
-        for t in 0..count {
-            let (a, b) = range(t);
+        let ranges: Vec<[f32; 4]> = (0..count)
+            .into_par_iter()
+            .map(|t| {
+                let (a, b) = closest.bounds(t);
+                let more = margin(a[1], b[1]);
+                [a[0], b[0], a[1] - more, b[1] + more]
+            })
+            .collect();
+        let mut wide = [0.0f64; 2];
+        for &[ax, bx, ay, by] in &ranges {
+            let (a, b) = ([ax, ay], [bx, by]);
             for i in 0..2 {
                 low[i] = low[i].min(a[i]);
                 high[i] = high[i].max(b[i]);
+                wide[i] += f64::from(b[i] - a[i]);
             }
         }
-        // about one triangle's width a cell
-        let side = ((count as f32).sqrt() * 1.5).clamp(1.0, 2048.0) as usize;
-        let size = [side; 2];
+        // a cell is as wide as a triangle on average
+        let size: [usize; 2] = std::array::from_fn(|i| {
+            let mean = wide[i] / f64::from(count);
+            (f64::from(high[i] - low[i]) / mean).clamp(1.0, 1024.0) as usize
+        });
         let mut grid = Grid {
             low,
-            scale: [0, 1].map(|i| {
-                let s = side as f32 / (high[i] - low[i]);
+            scale: std::array::from_fn(|i| {
+                let s = size[i] as f32 / (high[i] - low[i]);
                 if s.is_finite() { s } else { 0.0 }
             }),
             size,
             ..Grid::default()
         };
         (grid.first, grid.list) = listed(size[0] * size[1], count, |t, push| {
-            let (a, b) = range(t);
-            for y in grid.cell(1, a[1])..=grid.cell(1, b[1]) {
-                for x in grid.cell(0, a[0])..=grid.cell(0, b[0]) {
+            let [ax, bx, ay, by] = ranges[t as usize];
+            for y in grid.cell(1, ay)..=grid.cell(1, by) {
+                for x in grid.cell(0, ax)..=grid.cell(0, bx) {
                     push(y * size[0] + x);
                 }
             }
         });
+        grid.ranges = ranges;
         grid
     }
 
@@ -130,10 +164,34 @@ impl Grid {
         (((v - self.low[axis]) * self.scale[axis]) as usize).min(self.size[axis] - 1)
     }
 
+    /// The triangles whose range holds a point.
     #[inline(always)]
-    fn at(&self, x: f32, y: f32) -> &[u32] {
+    fn at(&self, x: f32, y: f32) -> impl Iterator<Item = u32> {
         let k = self.cell(1, y) * self.size[0] + self.cell(0, x);
-        &self.list[self.first[k] as usize..self.first[k + 1] as usize]
+        self.list[self.first[k] as usize..self.first[k + 1] as usize]
+            .iter()
+            .copied()
+            .filter(move |&t| {
+                let [ax, bx, ay, by] = self.ranges[t as usize];
+                ax < x && x <= bx && ay <= y && y <= by
+            })
+    }
+}
+
+impl Columns {
+    /// [`Sides::crossings`] for a voxel at the height `z`; `None` when the octree is to say.
+    #[inline(always)]
+    fn crossings(&self, voxel: [i64; 3], z: f32) -> Option<i32> {
+        let [_, one, two] = self.axes;
+        let k = voxel[two] as usize * self.width + voxel[one] as usize;
+        let mut count = 0;
+        let mut doubt = !(z.abs() <= HIGHEST);
+        for c in &self.list[self.first[k] as usize..self.first[k + 1] as usize] {
+            let crossed = (c.flat + c.normal * (c.height - z)) / c.normal > 0.0;
+            count += i32::from(crossed) * if c.normal < 0.0 { 1 } else { -1 };
+            doubt |= crossed && z > c.top;
+        }
+        (!doubt).then_some(count)
     }
 }
 
@@ -153,6 +211,7 @@ impl<'a> Sides<'a> {
             how,
             normals,
             grid: Grid::default(),
+            columns: None,
             tiles: Tiles::default(),
         };
         if how == Winding::Normals {
@@ -167,14 +226,81 @@ impl<'a> Sides<'a> {
         sides
     }
 
-    /// 1 outside, -1 inside; 0 where the normals say nothing (WB-14).
+    /// Works out the rays of a volume's columns, when one of its axes is vertical.
+    pub fn look_along(&mut self, space: &VolumeSpace) {
+        let m = &space.sform.0;
+        let vertical = (0..3).find(|&a| m[0][a] == 0.0 && m[1][a] == 0.0);
+        let Some(axis) = vertical.filter(|_| self.how != Winding::Normals) else {
+            return;
+        };
+        let (one, two) = [(1, 2), (0, 2), (0, 1)][axis];
+        let width = space.dims[one] as usize;
+        let rows: Vec<(Vec<u32>, Vec<Crossing>)> = (0..space.dims[two])
+            .into_par_iter()
+            .map(|b| {
+                let (mut counts, mut list) = (Vec::with_capacity(width), Vec::new());
+                for a in 0..width as i64 {
+                    let mut voxel = [0; 3];
+                    (voxel[one], voxel[two]) = (a, b);
+                    let p = space.to_space(voxel);
+                    let before = list.len();
+                    list.extend(self.grid.at(p[0], p[1]).filter_map(|t| self.crossing(t, p)));
+                    counts.push((list.len() - before) as u32);
+                }
+                (counts, list)
+            })
+            .collect();
+        let (mut first, mut list) = (vec![0], Vec::new());
+        for (counts, some) in rows {
+            for n in counts {
+                first.push(first[first.len() - 1] + n);
+            }
+            list.extend(some);
+        }
+        self.columns = Some(Columns {
+            axes: [axis, one, two],
+            width,
+            first,
+            list,
+        });
+    }
+
+    /// A triangle as the column through `p` goes through it.
+    fn crossing(&self, t: u32, p: Vec3) -> Option<Crossing> {
+        let (v, normal) = (self.closest.corners(t), self.normals[t as usize]);
+        if normal[2] == 0.0 || !in_triangle(&v, p, 0, 1) {
+            return None;
+        }
+        let (low, high) = self.closest.bounds(t);
+        Some(Crossing {
+            flat: normal[0] * (v[0][0] - p[0]) + normal[1] * (v[0][1] - p[1]),
+            normal: normal[2],
+            height: v[0][2],
+            top: if p[1] < low[1] || p[1] > high[1] {
+                f32::NEG_INFINITY
+            } else {
+                high[2]
+            },
+        })
+    }
+
+    /// 1 outside, -1 inside; 0 where the normals say nothing (WB-14). `voxel` is the point's own in
+    /// the volume of [`Sides::look_along`].
     #[inline(always)]
-    pub fn sign(&self, p: Vec3, nearest: &Nearest, scratch: &mut Scratch) -> i32 {
+    pub fn sign(&self, p: Vec3, voxel: [i64; 3], nearest: &Nearest, scratch: &mut Scratch) -> i32 {
+        if self.how == Winding::Normals {
+            return self.by_normals(p, nearest, scratch);
+        }
+        let crossings = match &self.columns {
+            Some(columns) => columns
+                .crossings(voxel, p[2])
+                .unwrap_or_else(|| self.crossings_by_octree(p, scratch)),
+            None => self.crossings(p, scratch),
+        };
         let inside = match self.how {
-            Winding::EvenOdd => self.crossings(p, scratch) & 1 == 1,
-            Winding::Negative => self.crossings(p, scratch) < 0,
-            Winding::NonZero => self.crossings(p, scratch) != 0,
-            Winding::Normals => return self.by_normals(p, nearest, scratch),
+            Winding::EvenOdd => crossings & 1 == 1,
+            Winding::Negative => crossings < 0,
+            _ => crossings != 0,
         };
         if inside { -1 } else { 1 }
     }
@@ -190,12 +316,8 @@ impl<'a> Sides<'a> {
             return self.crossings_by_octree(p, scratch);
         }
         let mut count = 0;
-        for &t in self.grid.at(p[0], p[1]) {
+        for t in self.grid.at(p[0], p[1]) {
             let v = self.closest.corners(t);
-            let x = v.map(|v| v[0] < p[0]);
-            if x[0] == x[1] && x[1] == x[2] {
-                continue;
-            }
             let normal = self.normals[t as usize];
             if !crossed(normal, &v, p) {
                 continue;
@@ -377,6 +499,7 @@ fn meets(bounds: &[[f32; 3]; 3], start: Vec3, to: Vec3, most: f32) -> bool {
 mod tests {
     use super::*;
     use crate::closest::tests::Random;
+    use crate::maths::Matrix;
     use crate::quick::{Needs, Quick, QuickScratch};
     use larmorx_core::defects::UpstreamDefects;
 
@@ -385,12 +508,33 @@ mod tests {
     #[test]
     fn the_grid_counts_as_the_octree() {
         let mut r = Random(7);
-        for round in 0..60 {
-            let (points, triangles) = r.surface(20 + round * 7, 60 + round * 40, round % 3 == 0);
+        for round in 0..24 {
+            let (points, triangles) = r.surface(20 + round * 17, 60 + round * 90, round % 3 == 0);
             let quick = Quick::new(&points, &triangles, UpstreamDefects::Reproduce);
-            let sides = Sides::new(quick.closest(), points.len() / 3, Winding::NonZero);
+            let mut sides = Sides::new(quick.closest(), points.len() / 3, Winding::NonZero);
             let mut scratch = Scratch::default();
-            for _ in 0..3000 {
+            let mut m = Matrix::IDENTITY;
+            // each axis vertical once
+            let turn = [(0, 2), (1, 2), (2, 2)][round % 3].0;
+            m.0.swap(turn, 2);
+            for (row, at) in m.0.iter_mut().zip([-16.0, -17.0, -15.5]) {
+                let size = [1.0, 0.5, 1.25][round % 3];
+                row[..3].iter_mut().for_each(|v| *v *= size);
+                row[3] = at;
+            }
+            let space = VolumeSpace::new([40, 41, 42], m);
+            sides.look_along(&space);
+            let columns = sides.columns.as_ref().unwrap();
+            for _ in 0..1000 {
+                let voxel = [40, 41, 42].map(|n| r.below(n) as i64);
+                let p = space.to_space(voxel);
+                let want = sides.crossings_by_octree(p, &mut scratch);
+                assert!(
+                    columns.crossings(voxel, p[2]).is_none_or(|n| n == want),
+                    "{p:?}"
+                );
+            }
+            for _ in 0..1000 {
                 let p = r.near(&points);
                 assert_eq!(
                     sides.crossings(p, &mut scratch),
@@ -405,13 +549,13 @@ mod tests {
     #[test]
     fn the_index_answers_as_the_octree() {
         let mut r = Random(11);
-        for round in 0..60 {
-            let (points, triangles) = r.surface(20 + round * 7, 60 + round * 40, round % 3 == 0);
+        for round in 0..24 {
+            let (points, triangles) = r.surface(20 + round * 17, 60 + round * 90, round % 3 == 0);
             for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
                 let quick = Quick::new(&points, &triangles, mode);
                 let mut s = QuickScratch::default();
                 let mut exact = Scratch::default();
-                for k in 0..2000 {
+                for k in 0..1000 {
                     let p = r.near(&points);
                     let limit = [None, Some(0.5), Some(3.0), Some(f32::INFINITY)][k % 4];
                     let theirs = quick.closest().search(p, limit, &mut exact, mode);

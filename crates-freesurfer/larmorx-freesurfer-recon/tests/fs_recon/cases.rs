@@ -2829,10 +2829,10 @@ fn fresh() -> (tempfile::TempDir, PathBuf) {
     (tmp, dir)
 }
 
-/// Whether a debug build, or another system than Linux, runs case `k` of a set of `n`: one of eight, of a
-/// large set one of forty (a few seconds in all).
-pub fn quick(k: usize, n: usize) -> bool {
-    k % (if n >= 280 { 40 } else { 8 }) == 3
+/// Whether a debug build, or another system than Linux, runs case `k` of a set of `n`: one of eight; of a
+/// large set, or of real runs with stand-ins (each waits for the clock), one of forty (a few seconds in all).
+pub fn quick(case: &Case, k: usize, n: usize) -> bool {
+    k % (if n >= 280 || replaced(case) { 40 } else { 8 }) == 3
 }
 
 /// Whether the default's text of a case is the same on every system: the case neither names this

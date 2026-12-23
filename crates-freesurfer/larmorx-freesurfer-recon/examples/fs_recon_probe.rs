@@ -77,7 +77,14 @@ fn played(player: Vec<String>, args: &[String]) -> u8 {
     use larmorx_freesurfer_core::run::Settings;
     let play = move |s: &Settings, prog: &str, args: &[String]| {
         // recon-all's own look at its volumes, the registration's log, the version checks
-        let own = ["mri_info", "cp", "rm", "extract_talairach_avi_QA.awk"];
+        let own = [
+            "mri_info",
+            "cp",
+            "rm",
+            "ln",
+            "mv",
+            "extract_talairach_avi_QA.awk",
+        ];
         if own.contains(&prog) || prog.starts_with("fs-check-") {
             return None;
         }
@@ -121,7 +128,7 @@ fn main() {
                     .collect();
                 println!(
                     "{{\"k\": {k}, \"quick\": {}, \"portable\": {}, \"recorded\": {}, \"stand_in\": {}, \"prog\": {}, \"args\": [{}], \"env\": {{{}}}}}",
-                    cases::quick(k, all.len()),
+                    cases::quick(c, k, all.len()),
                     cases::portable(c),
                     !cases::outside(c),
                     cases::replaced(c),
@@ -182,7 +189,7 @@ fn main() {
                 };
             let all = set(name);
             for (k, c) in all.iter().enumerate() {
-                if cases::quick(k, all.len()) && cases::portable(c) && !cases::outside(c) {
+                if cases::quick(c, k, all.len()) && cases::portable(c) && !cases::outside(c) {
                     println!("@@@ {name} {k} {}\n{}", c.args.join(" "), run(c, mode).0);
                 }
             }

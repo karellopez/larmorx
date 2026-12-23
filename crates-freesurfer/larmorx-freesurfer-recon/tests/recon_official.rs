@@ -10,17 +10,44 @@
 #[path = "fs_recon/cases.rs"]
 mod cases;
 
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use cases::Case;
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
 use sha2::{Digest, Sha256};
 
 type Run = fn(&Case, UpstreamDefects) -> (String, Vec<String>);
 
+/// The cases' texts and the defects each names; real runs with stand-ins wait more than they work: several at
+/// a time.
+fn texts(cases: &[Case], mode: UpstreamDefects, run: Run) -> Vec<(String, Vec<String>)> {
+    let threads = if cases.iter().any(cases::replaced) {
+        8
+    } else {
+        1
+    };
+    let next = AtomicUsize::new(0);
+    let done = Mutex::new(vec![(String::new(), Vec::new()); cases.len()]);
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                loop {
+                    let k = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(c) = cases.get(k) else { break };
+                    let one = run(c, mode);
+                    done.lock().expect("no fault")[k] = one;
+                }
+            });
+        }
+    });
+    done.into_inner().expect("no fault")
+}
+
 /// The digest of the cases' texts, a case with a form the port does not reproduce as `UNMODELLED`.
 fn digest(cases: &[Case], mode: UpstreamDefects, run: Run) -> String {
     let mut h = Sha256::new();
-    for c in cases {
-        let (t, ids) = run(c, mode);
+    for (t, ids) in texts(cases, mode, run) {
         if mode == Reproduce && ids.iter().any(|i| i == "UNMODELLED") {
             h.update(b"UNMODELLED\n");
         } else {
@@ -48,7 +75,7 @@ fn check(cases: Vec<Case>, run: Run, d: &Digests) {
     let some: Vec<Case> = cases
         .into_iter()
         .enumerate()
-        .filter(|(k, c)| (whole || cases::quick(*k, n)) && !cases::outside(c))
+        .filter(|(k, c)| (whole || cases::quick(c, *k, n)) && !cases::outside(c))
         .map(|(_, c)| c)
         .collect();
     // (the script asks for the calculator bc, which a small system may not have)
@@ -100,6 +127,42 @@ const RANDOM_RUNS: Digests = Digests {
     fix: "RANDOM_RUNS fix",
     fix_quick: "RANDOM_RUNS fix_quick",
 };
+const SURFACES: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const SURFACE_RUNS: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const RANDOM_SURFACES: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const LAST: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const LAST_RUNS: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const RANDOM_LAST: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",
     official_quick: "ac2f32cb3d1d04df482cf1e6ddbca8a77ad18dea6933544dd89c267328f3841d",
@@ -148,6 +211,40 @@ fn whole_streams() {
 #[test]
 fn random_streams() {
     check(cases::random_run_cases(82), cases::run_case, &RANDOM_RUNS);
+}
+
+#[test]
+fn surface_steps() {
+    check(cases::surface_cases(), cases::run_case, &SURFACES);
+}
+
+#[test]
+fn surface_streams() {
+    check(cases::surface_run_cases(), cases::run_case, &SURFACE_RUNS);
+}
+
+#[test]
+fn random_surface_streams() {
+    check(
+        cases::random_surface_cases(83),
+        cases::run_case,
+        &RANDOM_SURFACES,
+    );
+}
+
+#[test]
+fn last_steps() {
+    check(cases::last_cases(), cases::run_case, &LAST);
+}
+
+#[test]
+fn last_streams() {
+    check(cases::last_run_cases(), cases::run_case, &LAST_RUNS);
+}
+
+#[test]
+fn random_last_streams() {
+    check(cases::random_last_cases(84), cases::run_case, &RANDOM_LAST);
 }
 
 #[test]

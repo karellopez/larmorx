@@ -2085,6 +2085,8 @@ def test_mri_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
     tool = suite._tool()
     whole = tool.careg.fill(tool.careg.LABEL_ARGS)
     short = ["-nogibbs", *whole[whole.index("norm.mgz") :]]
+    # the lines of its resources (`mri_ca_label utimesec 88.49`, `mri_ca_label ru_maxrss ...`)
+    resources = r"mri_ca_label (?:[us]timesec|ru_\w+) +[0-9.]+"
 
     def fresh(d: Path):
         def reset() -> None:
@@ -2099,7 +2101,7 @@ def test_mri_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
     o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
     official = str(tool.fs_home() / "bin" / suite.TOOL)
     code, fs_mib = _original_peak([official, *short], tool.official_env(1, o_dir), "freesurfer",
-                                  fresh(o_dir), o_dir, tool.careg.VOLATILE, "freesurfer")  # fmt: skip
+                                  fresh(o_dir), o_dir, (*tool.careg.VOLATILE, resources), "freesurfer")  # fmt: skip
     assert code == 0
     cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *whole]
     code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))

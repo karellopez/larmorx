@@ -211,6 +211,17 @@ _RUN_WORDS = {
 }
 
 
+def _padded(x: bytes, y: bytes, longer: int) -> bool:
+    """Whether the bytes after a run are the same text in a field of fixed length: ``x`` holds
+    ``longer`` more NUL bytes after it than ``y`` (a morph names its atlas so: 512 or 1,024 bytes)."""
+    if len(x) - len(y) != longer or longer == 0:
+        return False
+    if longer < 0:
+        x, y, longer = y, x, -longer
+    t = y.find(b"\0")
+    return t >= 0 and x[:t] == y[:t] and not any(x[t : t + longer]) and x[t + longer :] == y[t:]
+
+
 def masked_binary(a: bytes, b: bytes, ctx: Context) -> tuple[bool, str]:
     """Whether ``a`` and ``b`` are the same apart from provenance; the reason either way."""
     if a == b:  # a volume's voxels: nothing to look for in 16 million equal bytes
@@ -233,6 +244,8 @@ def masked_binary(a: bytes, b: bytes, ctx: Context) -> tuple[bool, str]:
                     d = int.from_bytes(x[-w:], "big") - int.from_bytes(y[-w:], "big")
                     ok = d == len(ra[i][1]) - len(rb[i][1])
                     break
+        if not ok and i > 0:
+            ok = _padded(x, y, len(rb[i - 1][1]) - len(ra[i - 1][1]))
         if not ok:
             where = sum(len(s) for s in la[:i]) + sum(len(r) for _, r in ra[:i])
             first = next(

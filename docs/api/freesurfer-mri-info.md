@@ -21,8 +21,9 @@ defect below is corrected.
 
 **Formats.** The command reads `.mgz`, `.mgh` and `.mgh.gz` volumes, warp fields included, and NIfTI files
 (`.nii`, `.nii.gz`, and a pair by its `.hdr` name), with the header FreeSurfer adds to its own; ANALYZE pairs, and bshort
-and bfloat slices ([the comparison](../validation/freesurfer-formats.md)). For a name of another format it ends with exit
-status 1 and a line that says so; GCA morphs (`.m3z`) are not read yet either.
+and bfloat slices ([the comparison](../validation/freesurfer-formats.md)); and GCA morphs (`.m3z`, `.m3d`), whose sizes,
+spacing and two geometries it prints. **Not there yet:** the formats larmorx's FreeSurfer reader does not know (GIFTI, MINC,
+DICOM, AFNI's, SPM's older ones, ...): exit status 1 and a line that says so.
 
 ## Python
 
@@ -103,7 +104,7 @@ larmorx freesurfer mri_info --stats mri/norm.mgz mri/brain.mgz
 - **FS-1146**: `--ysize` and `--zsize` print the column size. Corrected.
 - **FS-1147**: `-it` has no effect. Corrected: the volume is read as the type given, and an unknown type is an
   error.
-- **FS-1148**: a morph whose extension mixes cases (`.M3z`) crashes it. Corrected (morphs are not read yet).
+- **FS-1148**: a morph whose extension mixes cases (`.M3z`) crashes it. Corrected.
 - **FS-1149**: more than 100 volumes write over other settings. Every volume is reported.
 - **FS-1150**: `-it` or `--otags` at the end of the line crashes it. An error, exit status 1.
 - **FS-1151**: `--otags` with a file that cannot be made says nothing. An error, exit status 1.

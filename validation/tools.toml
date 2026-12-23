@@ -702,7 +702,7 @@ id = "freesurfer-mri-info"
 title = "FreeSurfer's mri_info (what a volume's header says)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_info", "lx.freesurfer.mri_info"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_info.md` on MGH, MGZ and NIfTI volumes; the other formats and the morphs as the library's readers come; the replica in `larmorx-freesurfer`, not released yet; FS-1146 to FS-1153 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_info.md` on MGH, MGZ, NIfTI, ANALYZE, bshort, bfloat and COR volumes and GCA morphs; the other formats as the library's readers come; the replica in `larmorx-freesurfer`, not released yet; FS-1146 to FS-1153 corrected by default)"
 validation = "[{freesurfer-mri-info.pass} of {freesurfer-mri-info.compared}](record:freesurfer-mri-info) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls as in its own logs on 18 recordings"
 
 [[record]]
@@ -759,7 +759,7 @@ id = "freesurfer-mask"
 title = "FreeSurfer's mri_mask (a volume masked, or cropped to a mask)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_mask", "lx.freesurfer.mri_mask"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_mask.md`, but a mask moved by a GCA morph, which waits for the library's reader; the replica in `larmorx-freesurfer`, not released yet; FS-1132 to FS-1135 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_mask.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1132 to FS-1135 corrected by default)"
 validation = "[{freesurfer-mask.pass} of {freesurfer-mask.compared}](record:freesurfer-mask) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on 18 recordings"
 
 [[record]]

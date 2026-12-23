@@ -34,6 +34,7 @@ from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import Answer, available, larmorx, official
 from larmorx_validation.parity.freesurfer_lines import CRASHES, capped
+from larmorx_validation.parity.freesurfer_morph import morph
 from larmorx_validation.parity.harness import (
     SKIPPED,
     Case,
@@ -90,6 +91,19 @@ def morph_tags(field: int, *, extra: bool = True) -> list[bytes]:
     ]
 
 
+def morphs() -> dict[str, bytes]:
+    """GCA morphs: every type, tag and kind of name, and damaged ones."""
+    image = ((7, 6, 5), (1, 1.5, 2), mgh.CORONAL, (1, 2, 3))
+    atlas = ((4, 5, 6), (1.25, 1, 0.5), OBLIQUE, (4, -5.5, 6))
+    whole = morph(image, atlas)
+    return {
+        "a.m3z": whole, "a.m3d": morph(image, atlas, packed=False), "UP.M3Z": whole, "UP.M3D": morph(image, atlas, packed=False), "mixed.M3z": whole, "mixed.m3D": morph(image, atlas, packed=False), "x.am3zb": whole,
+        "ras.m3z": morph(image, atlas, kind=1), "seven.m3z": morph(image, atlas, kind=7), "notype.m3z": morph(image, atlas, kind=None), "bare.m3z": morph(None, None, size=(4, 4, 4)), "half.m3z": morph(None, atlas, 2),
+        "tags.m3z": morph(image, atlas, labels=np.arange(120) % 80, affine=MATRIX), "singular.m3z": morph(image, atlas, affine=np.diag([1.0, 0, 1, 1])), "two.m3z": morph(image, atlas, 2), "empty.m3z": morph(image, atlas, size=(0, 3, 3)),
+        "version.m3z": morph(image, atlas, version=1.5), "cut.m3z": whole[:300], "cut.m3d": morph(image, atlas, packed=False)[:700], "text.m3z": b"hello\n", "none.m3z": b"",
+    }  # fmt: skip
+
+
 def volumes() -> dict[str, bytes]:
     """The chosen cases' files."""
     rng = np.random.default_rng(5)
@@ -127,6 +141,7 @@ def volumes() -> dict[str, bytes]:
         "noext": b"x",
         "note.txt": b"text\n",
     }  # fmt: skip
+    out |= morphs()
     for f in range(5):
         out[f"warp{f}.mgz"] = mgh.mgh(field, version=warp, tags=morph_tags(f))
     for kind in (*mgh.STORED, 99):
@@ -382,6 +397,9 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "tags.nii.gz --stats", "plain.nii#1 --stats", "plain.nii@nii --dim", "pair.img@nifti1 --stats", "short.nii",
         "novoxels.nii", "novoxels.nii --stats", "missing.nii", "missing.nii.gz --dim", "all.mgz plain.nii --res",
         "--diag-debug plain.nii", "--diag-debug tags.nii.gz --dim", "FS_SKIP_TAGS=1 tags.nii"]),
+    "morphs": ("the report of a morph, by its name", [
+        *(f"{m} {a}".strip() for m in morphs() for a in ("", "--dim")), "a.m3z all.mgz a.m3d --o out-a", "a.m3z --stats", "a.m3z --format", "a.m3z --otags out-t", "-it mgz a.m3z", "-it m3z a.m3z", "-it m3z all.mgz", "a.m3z@m3z", "missing.m3z",
+        "a.m3z#0", "all.mgz@m3z", "a.m3z --zero-cras", "SHOW_NEG=1 a.m3z", "FS_SKIP_TAGS=1 a.m3z", "dir.m3z", "warp1.mgz@m3z"]),
     "diagnostics": ("--diag-debug: the library's lines and the report's digits", [
         "--diag-debug all.mgz", "--diag-debug bare.mgh --det", "--diag-debug warp1.mgz", "--diag-debug all.mgz --ctab",
         "--diag-debug all.mgz --ctab --o out-a", "--diag-debug all.mgz --otags out-t", "--diag-debug likewarp.mgz --otags out-t",

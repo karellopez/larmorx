@@ -400,6 +400,9 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-280 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register`, `lx.freesurfer.mri_ca_register` | `-VF` with a file that cannot be made crashes before the morph is written | an error, in both modes |
 | FS-1483 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register`, `lx.freesurfer.mri_ca_register` | a line of a `-ri` file that does not read keeps the previous line's numbers | an error that names the line |
 | FS-1486 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register`, `lx.freesurfer.mri_ca_register` | an unsigned 16-bit head is never blurred | blurred as the other types |
+| FS-1375 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | an option without its value: FreeSurfer reads past the arguments (a crash, or `(null)` as the name) | a message, exit status 1 |
+| FS-1381 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-t` with a transform that is not from voxels to voxels: its kind printed as part of a memory address | the kind, in both modes |
+| FS-1488 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register`, `lx.freesurfer.mri_em_register` | an output that cannot be written: a message and exit status 0 | the same message, exit status 1 |
 | FS-1737 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a volume of 32-bit or unsigned 16-bit integers is refused, exit status 1 | registered |
 | FS-1738 | FreeSurfer `talairach_avi` | `larmorx freesurfer talairach_avi` | a transform in the current folder loses its voxel map | the voxel map left beside it |
 | FS-1739 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a blank in a name ends the run with exit status 0 and nothing done | the names as given |

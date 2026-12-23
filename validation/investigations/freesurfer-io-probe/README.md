@@ -919,4 +919,5 @@ Part 3's groups (relay 26 of the spec finisher):
   and 153 exits, `itrm` 400 with 32 and 21, `itrc` 200 with 33 exits, `igcw` 400, `irules34` 800 with 35 and 50) and
   parts 32 and 40's three (530 calls: `ireo` 240 with one memory line, `iro4` 120, `irules32` 170 with 6), five passes
   at seed 7 that agree; seed 13 without the cache (the spec's §159.2 and §141); the probe as its own candidate: no
-  unexplained line in either mode (log `oracles/logs/fs-io-probe-r43-2026-12-22.log`).
+  unexplained line in either mode (log `oracles/logs/fs-io-probe-r43-2026-12-22.log`). The 89 older groups on this build: 81 hashes unchanged,
+  8 moved on memory lines and cut numbers (the spec's §159.1).

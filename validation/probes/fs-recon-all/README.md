@@ -1,0 +1,28 @@
+# fs-recon-all: `recon-all`, its helpers and `mri_seg_diff` against FreeSurfer 8.2.0's official programs
+
+**Closed to FreeSurfer clean-room implementers**: the scripts read FreeSurfer's script and run the replica's example
+(the behaviour is `specs/recon-all.md`, whose section 8 says how a clean room checks itself).
+
+What it shows: the replica `crates-freesurfer/larmorx-freesurfer-recon` gives the official programs' results with
+`--upstream-defects reproduce`, case by case, and by default differs only where it names a defect. Queue items 3.7-01
+and 3.7-07 to 3.7-13, and the first steps of 3.7-02 (track A, relay 81).
+
+- `check.py <set>` (`helpers`, `records`, `steps`): whole runs. The cases, the folder each runs in and the canonical text of a run
+  come from the crate's example `fs_recon_probe` (`tests/fs_recon/cases.rs`), the same for both sides. Every run has a
+  `/tmp` of its own (`bwrap`), because the script leaves files there.
+- `variables.py <set>` (`calls`, `flags`, `random`): recon-all's reading of its arguments. A copy of the official script, made at each
+  run, writes all its variables and its environment after its checks and ends; the port gives its own at the same place.
+- `flags.py [--check]`: the tables `src/recon_all/flags.rs` (361 rows, 478 names) and `defaults.rs` made from the script.
+- `seg_diff_real.py`: `mri_seg_diff` on the six recorded heads.
+- `record.py`: `docs/validation/freesurfer-recon-all.{md,json}`.
+
+```bash
+source scripts/orchestration/env.sh
+(cd crates-freesurfer && cargo build --release -p larmorx-freesurfer-recon -p larmorx-freesurfer-cli --bins --examples)
+for s in helpers records steps; do scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-recon-all/check.py $s --show --json <out>/$s.json; done
+for s in calls flags random; do scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-recon-all/variables.py $s --json <out>/$s.json; done
+scripts/orchestration/boxed.sh 6 python -P validation/probes/fs-recon-all/seg_diff_real.py --json <out>/segdiff.json
+python -P validation/probes/fs-recon-all/record.py <out> --memory <the memory test's output>
+```
+
+The digests the two scripts print go into `tests/recon_official.rs`.

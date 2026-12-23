@@ -534,6 +534,11 @@ degrees 10 and 11, `MRIfreeBSpline`'s three cases, destinations of another exten
 header-only), headers only too, destinations new, of the same shape, of another shape or a source,
 cached matrices as allocated, recomputed or dropped.
 
+## The fixed lines of other seeds (2026-12-23)
+
+`vseeds`: the 54 lines of `seed_lines.txt`, which the clean room answered otherwise than FreeSurfer when the groups first ran with the seeds 13 and
+101, and hand lines about the same rules; the same at every seed (`../freesurfer-cleanroom-seeds/`). The older groups' lines and hashes do not change. `vbspline` allows FS-964 and `vtopo` FS-53 in both modes (memory FreeSurfer does not own that can read the same in the four runs).
+
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
 - Relay 6 (2026-11-16): `refs`, seed 7, the prebuilt probe from commit `77392db5`: the hashes of

@@ -17,8 +17,8 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-lta-convert.md)). By default it differs only where a defect below is corrected.
 
-**Volumes** (`--src`, `--trg`): `.mgz`, `.mgh` and NIfTI files. For a name of another format it ends with a line that
-says so.
+**Volumes** (`--src`, `--trg`): `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, bshort and bfloat slices, COR folders ([the
+comparison](../validation/freesurfer-formats.md)). For a name of another format it ends with a line that says so.
 
 ## Python
 

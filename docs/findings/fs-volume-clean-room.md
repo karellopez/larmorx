@@ -780,3 +780,24 @@ writes through `MRIsetVoxVal`); `MRIextractInto` refuses a tensor source. 6 line
   The probe's groups that reach them are unchanged in both modes (fs.core `random`, fs.maths
   `minimizers`, `vtal`, `vcov`, `vrules19`, `vvoxel`: 0 unexplained).
 - **How we know:** *measured* (2026-11-23, relay 19; the earlier records' counts, group for group).
+
+## Other seeds (2026-12-23)
+
+What the seeds 13 and 101, and the sweeps of `validation/investigations/freesurfer-cleanroom-seeds/`, showed beyond the spec's text
+(*validated*: the fixed group `vseeds`):
+
+- **`LTAvoxelToRasXform` without volumes:** the geometries' matrices are the ones whose translation is summed in single precision
+  (`VGgetVoxelToRasXform`'s way), not `vg_i_to_r`'s; the results differ in the last bits of the translation.
+- **`MRIsubtract`, `MRIadd`** (one type for both): slice `z` of frame `f` is slice `z + f x (the first volume's depth)` of all three
+  volumes, a deeper second or given volume's included.
+- **`MRIscaleAndMultiply`:** clipped to [0, 255] as a float, then rounded: a product past an `int` gives 255.
+- **`MRImultiply`:** of two NaNs the second volume's. **`MRIsegFrameAvg`:** the voxel's, not the running sum's. **`MRImax`:** in single
+  precision, a signalling NaN kept as it is.
+- **`MRIapplySpmWarp`:** a NaN voxel coordinate is not outside: it is sampled (0). **`MRItranslate`:** a NaN column is outside, a
+  NaN row or slice is not.
+- **`MRIchangeType`** (`no_scale` 1): limits that are NaNs never fit: the two warning lines are printed.
+- **`MRIcropAroundCRS`:** a voxel is kept when it equals a label as a number (0.5 is not label 0).
+- **`MRIsetLabelValues`:** walks the output's extent, not the source's.
+- **Messages:** `MRIsincSampleVolumeFrame` and `MRIcubicSampleVolumeFrame` name themselves; with verbose diagnostics (`0x10000000`) the
+  `.lta` reader prints `INFO: src volume info present` and `INFO: dst volume info present` on standard error, each when it meets the block.
+- **`DevolveXFM`:** a missing `orig.mgz` leaves `errno` 2, which the next error shows.

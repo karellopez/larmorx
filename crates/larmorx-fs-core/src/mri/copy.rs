@@ -221,7 +221,13 @@ impl Process {
                         self.error_exit(codes::BAD_PARM, msg.as_bytes())?;
                     }
                 }
-                if src.has_voxels() && !d.has_voxels() {
+                // a type without a value takes nothing, with or without voxels (observed)
+                let takes_none = src.kind != d.kind
+                    && matches!(
+                        d.kind,
+                        types::BITMAP | types::TENSOR | types::DOUBLE_COMPLEX
+                    );
+                if src.has_voxels() && !d.has_voxels() && !takes_none {
                     self.note(
                         &FS_58,
                         "MRIcopy into a destination without voxels: refused (FreeSurfer crashes)",

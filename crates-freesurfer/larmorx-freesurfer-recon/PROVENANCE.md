@@ -11,10 +11,43 @@ built for the official binaries with GCC 8.4.0 (`docs/freesurfer/variation.md`).
 
 ## FreeSurfer files and functions translated
 
-None yet: the crate was created empty by queue item 3.1-01 (`docs/freesurfer/queue.md`). Each
-item that brings code adds its files and functions here, with the third-party code it found in
-them (CLAUDE.md rule 3: each ported file is audited for third-party code first).
+Each queue item adds its files and functions here, with the third-party code it found in them (CLAUDE.md
+rule 3: each ported file is audited for third-party code first). None of the files below holds any.
+
+### recon-all's helpers and `mri_seg_diff` (queue items 3.7-07 to 3.7-13, track A's relay 81)
+
+| FreeSurfer 8.2.0 | What | Module |
+|---|---|---|
+| `scripts/UpdateNeeded` | the whole script | `src/update_needed.rs` (the rule: `larmorx-freesurfer-volumes`' `script.rs`) |
+| `scripts/fsr-checkxopts` | the whole script (FS-1805) | `src/fsr_checkxopts.rs` |
+| `scripts/fs-check-os` | the whole script (FS-1806); its help text copied unchanged | `src/fs_check_os.rs`, `src/fs-check-os.help.txt` |
+| `scripts/fs-check-version` | the whole script, `--test` included; its help text copied unchanged | `src/fs_check_version.rs`, `src/fs-check-version.help.txt` |
+| `scripts/rca-config` | the whole script; the behaviour of Python's `argparse` and of PyYAML that it uses, written from their documentation and from runs of the script | `src/rca_config.rs`, `src/yaml.rs` |
+| `scripts/rca-config2csh` | the whole script | `src/rca_config2csh.rs` |
+| `mri_seg_diff/mri_seg_diff.cpp`; `utils/mri2.cpp` 2994-3066 | `main`, `parse_commandline`, `check_options`, `dump_options`, the usage and help texts; `MRIsegDiff`, `MRIsegMergeDiff` (FS-1807, FS-1808) | `src/mri_seg_diff/` |
+
+### `recon-all` (queue item 3.7-01, track A's relay 81)
+
+| FreeSurfer 8.2.0 `scripts/recon-all` | What | Module |
+|---|---|---|
+| 16-401 | the settings before the arguments, a table made from the script by `validation/probes/fs-recon-all/flags.py` | `src/recon_all/defaults.rs`, `vars.rs` |
+| 402-471, 6033-8198 | the arguments: the options added by files, the parameters, every flag (a table made by the same tool; FS-1809, FS-1812 to FS-1814, FS-1816, FS-1817, FS-1820) | `src/recon_all/parse.rs`, `flags.rs`, `special.rs`, `getxopts.rs` |
+| 8222-8806 | `check_params` (FS-1810, FS-1811, FS-1815) | `src/recon_all/check_params.rs` |
+| 473-1189 | the subject's folders and records, `-superclean`, `-clean-*`, the points, `-show-edits` (FS-1818, FS-1819) | `src/recon_all/start.rs`, `system.rs` |
+| 1238-1610 | the first steps: the inputs, `-motioncor` (FS-1821) | `src/recon_all/first_steps.rs`, `engine.rs` |
+| 1874-1889 | the links that stand for `mri_em_register`'s transforms | `src/recon_all/steps.rs` |
+| 5897-6028 | the end, the error exit | `src/recon_all/finish.rs` |
+| 8810-10128 | the usage and the help, copied unchanged | `src/recon_all/recon-all.usage.txt`, `recon-all.help.txt` |
+| `distribution/etc/recon-config.yaml`, `global-expert-options.v8.txt` | copied unchanged, for an installation without them | `src/recon_all/` |
+
+Not yet: the longitudinal stream's start (1195-1232, 1339-1356) and the steps from 1611 to 5896.
+
+`src/registry.rs`, `src/runner.rs` and `src/common.rs` are larmorx's own.
 
 ## Changes from the originals
 
-None yet.
+- Every correction is a defect of `larmorx_core::defects` with its `reproduce` switch: FS-1805 to FS-1821.
+- The programs of a step run in recon-all's own process (`src/runner.rs`), so no shell is needed; the script's
+  waits of one and two seconds between files are left out (the times differ anyway).
+- There is no script to list (`ls -l $0`) or to copy (`scripts/recon-all.local-copy` holds one line that says so).
+- Python's tracebacks (`rca-config`, `rca-config2csh`) are their last line.

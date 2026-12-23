@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FreeSurfer's programs that change a volume: ``mri_mask``, ``mri_make_uchar``, ``mri_pretess`` and
-``mri_add_xform_to_header`` (FreeSurfer 8.2.0).
+"""FreeSurfer's programs that change a volume: ``mri_mask``, ``mri_make_uchar``, ``mri_pretess``,
+``mri_edit_wm_with_aseg`` and ``mri_add_xform_to_header`` (FreeSurfer 8.2.0).
 
 Clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, each written from ``specs/<program>.md``); ``implementation="replica"``
 raises ``NotImplementedError`` until the package of FreeSurfer's replicas is released.
@@ -20,7 +20,15 @@ from larmorx._replica import ImplementationName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
-__all__ = ["mri_add_xform_to_header", "mri_make_uchar", "mri_mask", "mri_pretess"]
+__all__ = [
+    "mri_add_xform_to_header",
+    "mri_edit_wm_with_aseg",
+    "mri_fix_amygdala_junction",
+    "mri_fix_entorhinal_wm",
+    "mri_make_uchar",
+    "mri_mask",
+    "mri_pretess",
+]
 
 
 def _result(output: str | os.PathLike[str] | None, folder: str) -> str:
@@ -258,6 +266,167 @@ def mri_pretess(
         words = [*options, seg, str(label), norm, out]
         _run.run("mri_pretess", words, upstream_defects=upstream_defects)
         return _run.read_volume(out)
+
+
+def mri_edit_wm_with_aseg(
+    white_matter: Any,
+    intensities: Any,
+    segmentation: Any,
+    output: str | os.PathLike[str] | None = None,
+    *,
+    keep_edits: str | None = None,
+    fill_ventricles: bool = True,
+    keep_dysplasia: bool = False,
+    fill_white_matter: bool = False,
+    hemisphere: str | None = None,
+    subcortical_dilations: int | None = None,
+    entorhinal: tuple[Any, int, float, float] | None = None,
+    amygdala_junction: tuple[Any, float, float] | None = None,
+    medial_structures: tuple[float, float] | None = None,
+    lesions: Any = None,
+    implementation: ImplementationName = "auto",
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> Image:
+    """FreeSurfer's ``mri_edit_wm_with_aseg``: a segmentation of the white matter edited by the labels
+    of the subcortical one, so that the surfaces drawn around it close where they should. Ventricles
+    and deep grey structures are filled, the cerebellum is taken out, and the hippocampus and the
+    amygdala are closed towards the cortex.
+
+    Parameters
+    ----------
+    white_matter
+        A volume of bytes, on from 5 (``wm.seg.mgz``): a file (``.mgz``, ``.mgh`` and NIfTI are read
+        as they are) or an image in memory.
+    intensities, segmentation
+        The T1-weighted volume and the labels (``aseg.presurf.mgz``), on the same grid.
+    output
+        The file to write; the format its name gives.
+    keep_edits
+        The voxels of 255 and of 1, a person's edits, are kept: those of ``"input"``
+        (``-keep-in``) or those of the file ``"output"`` as it is before it is written (``-keep``).
+    fill_ventricles
+        False: the lateral ventricles are filled only beside white matter (``-fillven 0``).
+    keep_dysplasia
+        Hypointensities outside the white matter are left as they are (``-fcd``).
+    fill_white_matter
+        The labels' white matter away from the cortex is on (``-fill-seg-wm``).
+    hemisphere
+        ``"left"`` or ``"right"``: the other one's labels are taken out (``-lh``, ``-rh``).
+    subcortical_dilations
+        The amygdala, the inferior lateral ventricle and the hippocampus further than this many
+        voxels from white matter, cortex and unknown are taken out (``-fix-scm-ha``).
+    entorhinal
+        ``(labels, level, left, right)``: as :func:`mri_fix_entorhinal_wm` (``-fix-ento-wm``).
+    amygdala_junction
+        ``(segmentation, left, right)``: as :func:`mri_fix_amygdala_junction` (``-fix-acj``).
+    medial_structures
+        The values of the hippocampus, amygdala, inferior lateral ventricle and choroid plexus, left
+        and right (``-keep-hailvcp``).
+    lesions
+        A volume whose labels 77, 78, 79 and 99 are lesions to turn on (``-wmsa``).
+
+    Returns
+    -------
+    Image
+        The edited white matter. Failures raise :class:`RuntimeError` with FreeSurfer's message.
+    """
+    _defects.check(upstream_defects)
+    _run.check_implementation("mri_edit_wm_with_aseg", implementation)
+    kept = {None: [], "input": ["-keep-in"], "output": ["-keep"]}
+    sides = {None: [], "left": ["-lh"], "right": ["-rh"]}
+    if keep_edits not in kept:
+        raise ValueError(f'keep_edits is "input", "output" or None, not {keep_edits!r}')
+    if hemisphere not in sides:
+        raise ValueError(f'hemisphere is "left", "right" or None, not {hemisphere!r}')
+    if keep_edits == "output" and output is None:
+        raise ValueError("keep_edits='output' keeps those of the file output: name it")
+    options = [*kept[keep_edits], *sides[hemisphere]]
+    options += [] if fill_ventricles else ["-fillven", "0"]
+    options += ["-fcd"] if keep_dysplasia else []
+    options += ["-fill-seg-wm"] if fill_white_matter else []
+    if subcortical_dilations is not None:
+        options += ["-fix-scm-ha", str(int(subcortical_dilations))]
+    with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
+
+        def volume(image: Any, name: str) -> str:
+            return _run.volume(image, folder, nifti=True, name=f"{name}.mgh")
+
+        if entorhinal is not None:
+            labels, level, *values = entorhinal
+            words = [volume(labels, "entowm"), str(int(level)), *map(_number, values)]
+            options += ["-fix-ento-wm", *words]
+        if amygdala_junction is not None:
+            labels, *values = amygdala_junction
+            options += ["-fix-acj", volume(labels, "acj"), *map(_number, values)]
+        if medial_structures is not None:
+            options += ["-keep-hailvcp", *map(_number, medial_structures)]
+        if lesions is not None:
+            options += ["-wmsa", volume(lesions, "wmsa")]
+        wm, brain = volume(white_matter, "wm"), volume(intensities, "brain")
+        out = _result(output, folder)
+        words = [*options, wm, brain, volume(segmentation, "aseg"), out]
+        _run.run("mri_edit_wm_with_aseg", words, upstream_defects=upstream_defects)
+        return _run.read_volume(out)
+
+
+def _number(value: float) -> str:
+    """A number as a word of a command line, to its last digit."""
+    return repr(float(value))
+
+
+def _stand_alone(
+    option: str,
+    labels: Any,
+    values: Sequence[str],
+    image: Any,
+    output: str | os.PathLike[str] | None,
+    upstream_defects: UpstreamDefectsName,
+) -> Image:
+    with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
+        labels = _run.volume(labels, folder, nifti=True, name="labels.mgh")
+        volume = _run.volume(image, folder, nifti=True, name="image.mgh", frames=True)
+        out = _result(output, folder)
+        words = [option, labels, *values, volume, out]
+        _run.run("mri_edit_wm_with_aseg", words, upstream_defects=upstream_defects)
+        return _run.read_volume(out)
+
+
+def mri_fix_entorhinal_wm(
+    image: Any,
+    labels: Any,
+    level: int,
+    left: float,
+    right: float,
+    output: str | os.PathLike[str] | None = None,
+    *,
+    implementation: ImplementationName = "auto",
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> Image:
+    """``mri_edit_wm_with_aseg -sa-fix-ento-wm``: the voxels of the entorhinal white matter's labels
+    (``entowm.mgz``) set to a value for each hemisphere. ``level``: 1 the labels 3006 and 4006, 2 the
+    labels 3201 and 4201, 3 both. Returns the image."""
+    _defects.check(upstream_defects)
+    _run.check_implementation("mri_edit_wm_with_aseg", implementation)
+    values = [str(int(level)), _number(left), _number(right)]
+    return _stand_alone("-sa-fix-ento-wm", labels, values, image, output, upstream_defects)
+
+
+def mri_fix_amygdala_junction(
+    image: Any,
+    segmentation: Any,
+    left: float,
+    right: float,
+    output: str | os.PathLike[str] | None = None,
+    *,
+    implementation: ImplementationName = "auto",
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> Image:
+    """``mri_edit_wm_with_aseg -sa-fix-acj``: the cortex' voxels beside the amygdala set to a value for
+    each hemisphere. Returns the image."""
+    _defects.check(upstream_defects)
+    _run.check_implementation("mri_edit_wm_with_aseg", implementation)
+    values = [_number(left), _number(right)]
+    return _stand_alone("-sa-fix-acj", segmentation, values, image, output, upstream_defects)
 
 
 def mri_add_xform_to_header(

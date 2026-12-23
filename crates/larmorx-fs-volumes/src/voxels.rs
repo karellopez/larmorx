@@ -218,7 +218,7 @@ fn encode_all(kind: i32, values: &[f32], bytes: &mut [u8]) -> Vec<(usize, f32)> 
 }
 
 /// `each` on every piece of [`PIECE`] items, with the place of its first, on `threads` threads.
-fn in_pieces<T: Send>(threads: usize, items: &mut [T], each: impl Fn(usize, &mut [T]) + Sync) {
+pub fn in_pieces<T: Send>(threads: usize, items: &mut [T], each: impl Fn(usize, &mut [T]) + Sync) {
     let serial = |items: &mut [T]| {
         let pieces = items.chunks_mut(PIECE).enumerate();
         pieces.for_each(|(k, piece)| each(k * PIECE, piece));

@@ -20,7 +20,8 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 
 **Not there yet:** `--surf`, `--fix-vol-topo`, `--dilate-vertex` and `--dilate-vertex-sum`, which need FreeSurfer's
 surfaces: a line says so, exit status 1. **Speed.** recon-all's call takes some fifteen times less of the processor's time
-than FreeSurfer's, reading and writing included. **Formats.** `.mgz`, `.mgh` and NIfTI files.
+than FreeSurfer's, reading and writing included. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
+comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 

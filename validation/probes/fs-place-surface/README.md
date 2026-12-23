@@ -8,7 +8,7 @@ freesurfer mris_place_surface`, `crates-freesurfer/larmorx-freesurfer-cortex/src
 diagnostic level or a diagnostic vertex (`--debug-vertex`) on a FreeSurfer program: its licence check would print the
 licence file.
 
-- `build_unit.sh`, `place_unit.cpp`: FreeSurfer's program (the pinned tag's source, against the unit oracle's library)
+- `build_unit.sh` (both harnesses), `place_unit.cpp`: FreeSurfer's program (the pinned tag's source, against the unit oracle's library)
   with each call of `MRISpositionSurface` replaced by digests of the surface it would receive (24 vertex fields), so
   everything before the positioning is compared in seconds and field by field; the port's twin is the example
   `fs_place_unit` of `larmorx-freesurfer-cortex`.
@@ -19,6 +19,12 @@ licence file.
 - `prog.py --unit`: 36 small synthetic cases of the state before each positioning, the same way, FreeSurfer's side run 20
   times each (`--repeat`): a case whose answer changes is `VARIES` and fails, as it can match by chance (FS-1552's
   third case did; it is hashed with the port's default only). `UNIT-PASS`.
+- `prog.py --placed`: 54 small synthetic placements run whole by the official program (every weight, second output and format
+  the options give), the same way, each also run 20 times directly (`PLACED-PASS`).
+- `step_unit.cpp`, `prog.py --step`: FreeSurfer's time step alone (`mrisAsynchronousTimeStep`) with random gradients, some vertices
+  put within 0.008 mm of a neighbour, four tries on one table of faces, against the port's step that evaluates every vertex at
+  once (1 and 4 threads) and the one that takes them in turn; on 17 synthetic cases and the real surfaces named after it
+  (`STEP-PASS`).
 - `prog.py --defects <larmorx-freesurfer>`: 18 calls that crash the official program or make it use memory never written
   (`DEFECTS-PASS`).
 
@@ -28,7 +34,8 @@ scripts/orchestration/boxed.sh 8 validation/probes/fs-place-surface/build_unit.s
 P=$PWD/crates-freesurfer/target/release/examples/fs_place_unit
 scripts/orchestration/boxed.sh 12 python -m larmorx_validation freesurfer-replay run <run> <step> \
   --work <folder> --command "env PORT=$P CMP_LOG=<log> $PWD/validation/probes/fs-place-surface/cmp_place.sh"
-scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --golden --unit
+scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --golden --unit --placed
+scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --step '<surface> 7 50 4 .5'
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --defects <larmorx-freesurfer>
 ```
 

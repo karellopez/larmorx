@@ -31,7 +31,7 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
     FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387, FS_1441,
-    FS_1444,
+    FS_1444, FS_1488,
 };
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -65,6 +65,8 @@ use larmorx_freesurfer_gca::flash::{
     gca_normalize_means, gca_renormalize_to_flash,
 };
 use larmorx_freesurfer_gca::gca::{GCA_FLASH, GCA_PARAM, Gca, gca_copy_dc_to_mri};
+/// `EFAULT` (Linux's value), `fopen` of a null pointer.
+const EFAULT: i32 = 14;
 /// `GCA_DEFAULT_NOISE_PARAMETER`.
 const GCA_DEFAULT_NOISE_PARAMETER: f64 = 1.0;
 use larmorx_freesurfer_gca::gca_write::gca_write;
@@ -465,17 +467,48 @@ fn usage_exit(g: &mut Globals, r: &mut Run, code: i32) -> Fatal {
 }
 
 /// FS-1375: an option whose `n`-th value is missing: FreeSurfer reads past its arguments and
-/// crashes (`reproduce`); by default a clear error, status 1.
+/// crashes where it reads the value at once (`reproduce`; a name it only keeps: [`past_argv`]); by
+/// default a clear error, status 1.
 fn missing(g: &mut Globals, r: &mut Run, arg: &str, n: usize) -> Fatal {
     g.notices.add(
         &FS_1375,
-        format!("{NAME}: option '{arg}' without its value(s): FreeSurfer reads past its arguments and crashes"),
+        format!("{NAME}: option '{arg}' without its value(s): FreeSurfer reads past its arguments"),
     );
     if g.notices.reproduce() {
         return Fatal::Exit(SEGFAULT);
     }
     let _ = writeln!(r.err, "{NAME}: option {arg} needs {n} value(s)");
     Fatal::Exit(1)
+}
+
+/// FS-1375, a name that FreeSurfer only keeps: with `reproduce` the option's values as its `argv`
+/// gives them past the last argument, `None` for the null pointer at its end (printed as
+/// `(null)`; the option was the last one, so the program then prints its help), an empty text
+/// further on, where FreeSurfer reads the process's environment. By default a clear error.
+fn past_argv(
+    g: &mut Globals,
+    r: &mut Run,
+    rest: &[String],
+    n: usize,
+) -> Result<Vec<Option<String>>, Fatal> {
+    if rest.len() <= n {
+        let end = missing(g, r, &rest[0], n);
+        if !g.notices.reproduce() {
+            return Err(end);
+        }
+    }
+    Ok((1..=n)
+        .map(|i| match i.cmp(&rest.len()) {
+            std::cmp::Ordering::Less => Some(rest[i].clone()),
+            std::cmp::Ordering::Equal => None,
+            std::cmp::Ordering::Greater => Some(String::new()),
+        })
+        .collect())
+}
+
+/// `printf`'s `%s`: a null pointer is `(null)`.
+fn shown(v: &Option<String>) -> &str {
+    v.as_deref().unwrap_or("(null)")
 }
 
 /// The linear transform array of a transform `TransformRead` gave (`parms.lta = transform->xform`).
@@ -688,27 +721,33 @@ pub fn get_option(
         return Ok(6);
     }
     if ieq(g, "T2MASK") {
-        need!(2);
-        o.t2_mask_fname = Some(val(1));
-        o.t2_thresh = atof(val(2).as_bytes());
+        let v = past_argv(g, r, rest, 2)?;
+        let Some(thresh) = &v[1] else {
+            return Err(Fatal::Exit(SEGFAULT));
+        };
+        o.t2_thresh = atof(thresh.as_bytes());
+        o.t2_mask_fname = v[0].clone();
         let _ = writeln!(
             r.out,
             "using T2 volume {} thresholded at {} to mask input volume...",
-            val(1),
+            shown(&v[0]),
             cfmt::f(o.t2_thresh, 6)
         );
         return Ok(2);
     }
     if ieq(g, "AMASK") {
-        need!(3);
-        o.aparc_aseg_fname = Some(val(1));
-        o.t2_mask_fname = Some(val(2));
-        o.t2_thresh = atof(val(3).as_bytes());
+        let v = past_argv(g, r, rest, 3)?;
+        let Some(thresh) = &v[2] else {
+            return Err(Fatal::Exit(SEGFAULT));
+        };
+        o.t2_thresh = atof(thresh.as_bytes());
+        o.aparc_aseg_fname = v[0].clone();
+        o.t2_mask_fname = v[1].clone();
         let _ = writeln!(
             r.out,
             "using aparc+aseg vol {} and T2 volume {} thresholded at {} to mask input volume...",
-            val(1),
-            val(2),
+            shown(&v[0]),
+            shown(&v[1]),
             cfmt::f(o.t2_thresh, 6)
         );
         return Ok(3);
@@ -726,9 +765,13 @@ pub fn get_option(
         return Ok(1);
     }
     if eq("MASK") {
-        need!(1);
-        o.mask_fname = Some(val(1));
-        let _ = writeln!(r.out, "using MR volume {} to mask input volume...", val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.mask_fname = v[0].clone();
+        let _ = writeln!(
+            r.out,
+            "using MR volume {} to mask input volume...",
+            shown(&v[0])
+        );
         return Ok(1);
     }
     if eq("SKULL") {
@@ -743,8 +786,8 @@ pub fn get_option(
         return Ok(0);
     }
     if ieq(g, "rusage") {
-        need!(1);
-        o.rusage_file = Some(val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.rusage_file = v[0].clone();
         return Ok(1);
     }
     if ieq(g, "NOCEREBELLUM") {
@@ -778,14 +821,18 @@ pub fn get_option(
         return Ok(1);
     }
     if eq("DIAG") {
-        need!(1);
-        let f = val(1);
-        let path = match r.dir {
-            Some(d) => d.join(&f),
-            None => std::path::PathBuf::from(&f),
+        let v = past_argv(g, r, rest, 1)?;
+        let f = shown(&v[0]).to_owned();
+        let made = match (&v[0], r.dir) {
+            // fopen of a null pointer: EFAULT
+            (None, _) => Err(EFAULT),
+            (Some(f), Some(d)) => {
+                std::fs::File::create(d.join(f)).map_err(|e| log::errno_of(&e).unwrap_or(0))
+            }
+            (Some(f), None) => std::fs::File::create(f).map_err(|e| log::errno_of(&e).unwrap_or(0)),
         };
-        if let Err(e) = std::fs::File::create(&path) {
-            g.errno = log::errno_of(&e).unwrap_or(0);
+        if let Err(e) = made {
+            g.errno = e;
             log::error_exit(
                 g,
                 r.err,
@@ -839,36 +886,40 @@ pub fn get_option(
         return Ok(1);
     }
     if eq("EXAMPLE") {
-        need!(2);
-        o.example_t1 = Some(val(1));
-        o.example_segmentation = Some(val(2));
+        let v = past_argv(g, r, rest, 2)?;
+        o.example_t1 = v[0].clone();
+        o.example_segmentation = v[1].clone();
         let _ = writeln!(
             r.out,
             "using {} and {} as example T1 and segmentations respectively.",
-            val(1),
-            val(2)
+            shown(&v[0]),
+            shown(&v[1])
         );
         return Ok(2);
     }
     if eq("SAMPLES") {
-        need!(1);
-        o.sample_fname = Some(val(1));
-        let _ = writeln!(r.out, "writing control points to {}...", val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.sample_fname = v[0].clone();
+        let _ = writeln!(r.out, "writing control points to {}...", shown(&v[0]));
         return Ok(1);
     }
     if eq("FSAMPLES") || eq("ISAMPLES") {
-        need!(1);
-        o.transformed_sample_fname = Some(val(1));
-        let _ = writeln!(r.out, "writing transformed control points to {}...", val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.transformed_sample_fname = v[0].clone();
+        let _ = writeln!(
+            r.out,
+            "writing transformed control points to {}...",
+            shown(&v[0])
+        );
         return Ok(1);
     }
     if eq("NSAMPLES") {
-        need!(1);
-        o.normalized_transformed_sample_fname = Some(val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.normalized_transformed_sample_fname = v[0].clone();
         let _ = writeln!(
             r.out,
             "writing  transformed normalization control points to {}...",
-            val(1)
+            shown(&v[0])
         );
         return Ok(1);
     }
@@ -878,22 +929,22 @@ pub fn get_option(
         return Ok(0);
     }
     if ieq(g, "RENORM") || ieq(g, "RENORMALIZE") {
-        need!(1);
-        o.renormalization_fname = Some(val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.renormalization_fname = v[0].clone();
         let _ = writeln!(
             r.out,
             "renormalizing using predicted intensity values in {}...",
-            val(1)
+            shown(&v[0])
         );
         return Ok(1);
     }
     if eq("FLASH_PARMS") {
-        need!(1);
-        o.tissue_parms_fname = Some(val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.tissue_parms_fname = v[0].clone();
         let _ = writeln!(
             r.out,
             "using FLASH forward model and tissue parms in {} to predict intensity values...",
-            val(1)
+            shown(&v[0])
         );
         return Ok(1);
     }
@@ -903,9 +954,9 @@ pub fn get_option(
         return Ok(0);
     }
     if eq("WRITE_MEAN") {
-        need!(1);
-        o.gca_mean_fname = Some(val(1));
-        let _ = writeln!(r.out, "writing gca means to {}...", val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.gca_mean_fname = v[0].clone();
+        let _ = writeln!(r.out, "writing gca means to {}...", shown(&v[0]));
         return Ok(1);
     }
     if eq("PRIOR") {
@@ -1040,9 +1091,13 @@ pub fn get_option(
         return Ok(1);
     }
     if ieq(g, "norm") {
-        need!(1);
-        o.norm_fname = Some(val(1));
-        let _ = writeln!(r.out, "intensity normalizing and writing to {}...", val(1));
+        let v = past_argv(g, r, rest, 1)?;
+        o.norm_fname = v[0].clone();
+        let _ = writeln!(
+            r.out,
+            "intensity normalizing and writing to {}...",
+            shown(&v[0])
+        );
         return Ok(1);
     }
     if ieq(g, "trans") {
@@ -1109,12 +1164,12 @@ pub fn get_option(
             Ok(2)
         }
         b'F' => {
-            need!(1);
-            o.ctl_point_fname = Some(val(1));
+            let v = past_argv(g, r, rest, 1)?;
+            o.ctl_point_fname = v[0].clone();
             let _ = writeln!(
                 r.out,
                 "reading manually defined control points from {}",
-                val(1)
+                shown(&v[0])
             );
             Ok(1)
         }
@@ -1965,7 +2020,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     let _ = writeln!(r.out, "writing output transformation to {out_fname}...");
     let _ = r.out.flush();
-    parms.m_l = write_transform(
+    let written;
+    (parms.m_l, written) = write_transform(
         g, r, &gca, &gca_fname, &mri_in, &mut lta, &parms.m_l, &out_fname,
     )?;
     let p2t = lp.p2t.clone();
@@ -2038,13 +2094,22 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         seconds % 60
     );
     let _ = r.out.flush();
+    if !written {
+        g.notices.add(
+            &FS_1488,
+            format!("{NAME}: the output transform {out_fname} was not written: FreeSurfer ends with status 0"),
+        );
+        if !g.notices.reproduce() {
+            return Err(Fatal::Exit(1));
+        }
+    }
     Ok(())
 }
 
 /// The transform written (`mri_em_register.cpp` 874-913): a header volume of the atlas's grid
 /// (its geometry, the atlas's file name) as the destination; a name ending in `xfm` (without case)
 /// gets the RAS-to-RAS matrix (`converting xform to RAS...`, the matrix before and after), any
-/// other the voxel-to-voxel one; `LTAwriteEx`.
+/// other the voxel-to-voxel one; `LTAwriteEx`. The matrix, and whether the file was written.
 #[allow(clippy::too_many_arguments)]
 fn write_transform(
     g: &mut Globals,
@@ -2055,7 +2120,7 @@ fn write_transform(
     lta: &mut Lta,
     m_l: &Matrix,
     out_fname: &str,
-) -> Result<Matrix, Fatal> {
+) -> Result<(Matrix, bool), Fatal> {
     let mut mri_dst = mri_alloc_header(
         g,
         r.out,
@@ -2099,7 +2164,7 @@ fn write_transform(
     lta.xforms[0].m_l = Some(m.clone());
     get_vol_geom(&mri_in.vg, &mut lta.xforms[0].src);
     get_vol_geom(&mri_dst.vg, &mut lta.xforms[0].dst);
-    lta_write_ex(g, r.out, r.err, r.env, r.dir, lta, out_fname)?;
+    let written = lta_write_ex(g, r.out, r.err, r.env, r.dir, lta, out_fname)? == log::NO_ERROR;
     if lta.ltype == LINEAR_RAS_TO_RAS {
         let _ = writeln!(r.out, "converting xform back to voxel...");
         let _ = r.out.flush();
@@ -2108,7 +2173,8 @@ fn write_transform(
         lta.xforms[0].m_l = Some(back);
         lta.ltype = LINEAR_VOX_TO_VOX;
     }
-    Ok(lta.xforms[0].m_l.clone().expect("the written matrix"))
+    let m_l = lta.xforms[0].m_l.clone().expect("the written matrix");
+    Ok((m_l, written))
 }
 
 /// `-norm`'s normalization (`mri_em_register.cpp` 937-1140), after the samples' log

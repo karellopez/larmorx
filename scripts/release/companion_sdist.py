@@ -36,6 +36,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 #: What the staging copy holds besides the companion's directory.
 SHARED = ("Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE", "LICENSES/", "crates/")
+#: ... and besides: FreeSurfer's library crates, which larmorx-nc's workspace names for its second
+#: program (larmorx-nc-tkregister2; Cargo reads their manifests whatever it builds).
+ALSO = {"nc": ("crates-freesurfer/",), "gpl": ()}
 #: Files of the companion's directory each sdist must hold (globs relative to it), and those it
 #: must not (never distributed).
 REQUIRED = {
@@ -104,7 +107,7 @@ def staged_pyproject(text: str, sub: str) -> str:
 def stage(pkg: str, where: Path) -> Path:
     """Copy what the build needs into ``where``; returns the staging root."""
     sub = f"crates-{pkg}"
-    wanted = (*SHARED, f"{sub}/")
+    wanted = (*SHARED, *ALSO[pkg], f"{sub}/")
     for rel in tracked():
         if not any(rel == w or (w.endswith("/") and rel.startswith(w)) for w in wanted):
             continue

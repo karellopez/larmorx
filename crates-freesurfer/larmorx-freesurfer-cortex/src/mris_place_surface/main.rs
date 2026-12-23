@@ -16,36 +16,42 @@
 //! (`larmorx_freesurfer_deform::border`) and the surface positioned; the medial wall pinned, the
 //! intersections removed, the surface written.
 //!
-//! Not ported yet (relay 79 of track D): the positioning itself (`MRISpositionSurface`), which ends
-//! the program with a message; the multimodal targets (`--mmvol`, `--mm-refine`), `--tps`, `--fit`.
+//! The positioning is `larmorx_freesurfer_deform::position` (relay 79 of track D). Not ported yet:
+//! the multimodal targets (`--mmvol`, `--mm-refine`), `--tps`, `--fit`, `--hinge`, `--spring_nzr`.
 //!
 //! FreeSurfer's threads (`--threads`, `OMP_NUM_THREADS`) run the target intensities' and the metric
 //! properties' loops; the port's run on the same count, one answer for any.
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mris-place-surface.md`): FS-1140 (a working folder of 2,000 bytes or
-//! more), FS-1479 (`--alt-border-low`'s label beyond the surface), FS-1559 (no input volume), and
-//! those of the modules.
+//! more), FS-1479 (`--alt-border-low`'s label beyond the surface), FS-1558 (a second output that
+//! cannot be written), FS-1559 (no input volume), FS-1865 (`--cover-seg` frees the
+//! positioning's volume), FS-1866 (`--repulse` and `--surf-repulse` not heeded), and those of the
+//! modules.
 
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1140, FS_1479, FS_1559, FS_1560};
+use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866};
+use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
-use larmorx_freesurfer_core::utils::resolve;
+use larmorx_freesurfer_core::utils::{get_vm_peak, resolve};
 use larmorx_freesurfer_core::version::{argv2cmdline, get_version, handle_version_option};
 use larmorx_freesurfer_deform::border::{
     BorderArgs, compute_border_values, find_expansion_regions,
 };
 use larmorx_freesurfer_deform::intersect::remove_intersections;
+use larmorx_freesurfer_deform::position::{PlaceArgs, Trace, position_surface};
 use larmorx_freesurfer_deform::shrink::shrink_faces;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_io::label::label_read;
-use larmorx_freesurfer_io::mriio::mri_read_volume;
+use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
+use larmorx_freesurfer_mri::mri::{MRI_INT, mri_alloc};
+use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
 use larmorx_freesurfer_surf::annot::read_annotation;
 use larmorx_freesurfer_surf::coords::{Io, blend_xyz_and_txyz};
@@ -60,15 +66,17 @@ use larmorx_freesurfer_surf::props10::{
 };
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::ripmidline::{GRAY_CSF, GRAY_WHITE};
+use larmorx_freesurfer_surf::surfmri::copy_mris;
 use larmorx_freesurfer_surf::valfilter::average_marked_vals;
 use larmorx_freesurfer_surf::valmarks::{clear_mark2s, set_val2, set_vals};
 use larmorx_freesurfer_surf::views::{
-    ORIGINAL_VERTICES, PIAL_VERTICES, TMP_VERTICES, WHITE_VERTICES,
+    ORIGINAL_VERTICES, PIAL_VERTICES, TARGET_VERTICES, TMP_VERTICES, WHITE_VERTICES,
 };
 use larmorx_freesurfer_surf::vpos::read_vertex_positions;
 
 use super::options::{Options, check_options, not_ported, parse_commandline, white_border_low};
 use super::preproc::{Volumes, preprocess};
+use super::rip;
 use super::stats;
 use super::targets::{cbv_zero, cover_seg};
 use crate::stdout::Stdout;
@@ -100,6 +108,10 @@ pub struct Run<'a, 'p> {
     pub lost: bool,
     /// The unit probe's hook (`None`: the program).
     pub probe: Option<Probe<'p>>,
+    /// The positioning's view for the probes.
+    pub trace: Trace<'p>,
+    /// When the loop over the scales began.
+    start: std::time::Instant,
 }
 
 impl Run<'_, '_> {
@@ -116,16 +128,17 @@ impl Run<'_, '_> {
 /// Standard output is written when the run ends; a crash or an abort (`reproduce`) loses what
 /// FreeSurfer had not written out (all but its full 4,096-byte buffers after its last flush).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    run_probed(args, settings, out, err, None)
+    run_probed(args, settings, out, err, None, Trace::default())
 }
 
-/// [`run`] with the unit probe's hook.
-pub fn run_probed(
+/// [`run`] with the unit probe's hook and view.
+pub fn run_probed<'p>(
     args: &[String],
     settings: &Settings,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    probe: Option<Probe>,
+    probe: Option<Probe<'p>>,
+    trace: Trace<'p>,
 ) -> u8 {
     let mut g = Globals::new(settings.mode);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
@@ -141,6 +154,8 @@ pub fn run_probed(
             dir: settings.dir.as_deref(),
             lost: false,
             probe,
+            trace,
+            start: std::time::Instant::now(),
         };
         let status = match main(&mut g, &mut r, args) {
             Ok(()) => 0,
@@ -249,18 +264,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if o.checkoptsonly {
         return Ok(());
     }
-    if o.surftype == GRAY_WHITE {
-        o.parms.p.l_repulse = 5.0;
-        o.parms.p.l_surf_repulse = 0.0;
-    }
-    if o.surftype == GRAY_CSF {
-        if !o.l_repulse_set {
-            o.parms.p.l_repulse = 0.0;
-        }
-        if o.parms.p.l_surf_repulse == 0.0 {
-            o.parms.p.l_surf_repulse = 5.0;
-        }
-    }
+    repulsion_weights(g, &mut o);
     let version = get_version();
     let _ = write!(
         r.out,
@@ -270,6 +274,10 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = r.out.flush();
     if o.mmvolpath.is_some() || o.use_mm_refine || !o.mmvols.is_empty() {
         let what = "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)";
+        return Err(not_ported(r, what));
+    }
+    if o.parms.l_hinge > 0.0 || o.parms.l_spring_nzr > 0.0 {
+        let what = "the forces between edges and faces (--hinge, --spring_nzr)";
         return Err(not_ported(r, what));
     }
 
@@ -299,6 +307,47 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     // the surface's many lists are released with the process, as FreeSurfer's
     std::mem::forget(surf);
     e
+}
+
+/// The weights of the two repulsions by the surface's kind: the white surface 5 from its own
+/// vertices and 0 from another surface, the pial one 0 (unless `--repulse`) and 5. FS-1866:
+/// FreeSurfer gives the white surface these whatever `--repulse` and `--surf-repulse` said, and the
+/// pial one 5 for `--surf-repulse 0`; by default larmorx keeps the weights given.
+fn repulsion_weights(g: &mut Globals, o: &mut Options) {
+    let p = &mut o.parms.p;
+    let given = (p.l_repulse, p.l_surf_repulse);
+    let official = match o.surftype {
+        GRAY_WHITE => (5.0, 0.0),
+        GRAY_CSF => (
+            if o.l_repulse_set { given.0 } else { 0.0 },
+            if given.1 == 0.0 { 5.0 } else { given.1 },
+        ),
+        _ => return,
+    };
+    let kept = (
+        if o.l_repulse_set { given.0 } else { official.0 },
+        if o.l_surf_repulse_set {
+            given.1
+        } else {
+            official.1
+        },
+    );
+    if kept != official {
+        g.notices.add(
+            &FS_1866,
+            format!(
+                "{NAME}: --repulse or --surf-repulse given, FreeSurfer places the surface with {} and {}",
+                gf(official.0),
+                gf(official.1)
+            ),
+        );
+    }
+    let w = if g.notices.reproduce() {
+        official
+    } else {
+        kept
+    };
+    (p.l_repulse, p.l_surf_repulse) = w;
 }
 
 /// The input surface read and prepared: the blend, the neighbourhood, the smoothing, the metric
@@ -613,8 +662,11 @@ fn place(
     }
 
     let _ = writeln!(r.out, "n_averages {}", o.n_averages);
+    r.start = std::time::Instant::now();
     // `involCBV` once `--cover-seg` has replaced it
     let mut cover = None;
+    // (FS-1865: FreeSurfer has freed the volume the surface is positioned on)
+    let mut freed = false;
     let mut i = 0;
     while o.n_averages >= n_min {
         let _ = writeln!(
@@ -637,6 +689,13 @@ fn place(
             && let Some(cs) = o.mri_cover_seg.as_ref()
         {
             cover = cover_seg(g, &mut io!(r, &env), surf, vols.cbv(), cs, surftype)?;
+            if vols.cbv.is_none() {
+                g.notices.add(
+                    &FS_1865,
+                    format!("{NAME} --cover-seg: FreeSurfer frees the one volume it has for the targets and the positioning, and then positions the surface on it"),
+                );
+                freed = true;
+            }
         }
         o.parms.p.sigma = sigma as f32;
         o.parms.p.n_averages = o.n_averages;
@@ -695,7 +754,22 @@ fn place(
             let _ = r.out.flush();
             match r.probe.as_mut() {
                 Some(f) => f(surf, i),
-                None => return Err(not_ported(r, "the positioning (MRISpositionSurface)")),
+                None if freed && g.notices.reproduce() => return Err(Fatal::Exit(SEGFAULT)),
+                None => position_surface(
+                    g,
+                    sg,
+                    &mut io!(r, &env),
+                    r.dir,
+                    surf,
+                    vols.ps(),
+                    vols.ps(),
+                    &mut o.parms.p,
+                    PlaceArgs {
+                        check_tol: o.parms.check_tol,
+                        location_move_len: o.location_move_len,
+                    },
+                    &mut r.trace,
+                )?,
             }
             let _ = r.out.write_all(b"  done positioning surface\n");
             let _ = r.out.flush();
@@ -707,6 +781,89 @@ fn place(
         sigma /= 2.0;
         i += 1;
     }
-    let _ = vols.ps();
+    if r.probe.is_some() {
+        return Ok(());
+    }
+    drop(vols);
+    finish(g, r, o, surf)
+}
+
+/// The medial wall pinned, the intersections removed, the surface and the second outputs
+/// written. FS-1558: FreeSurfer ends with status 0 when one of those cannot be written; larmorx
+/// with 1 by default, noted.
+fn finish(g: &mut Globals, r: &mut Run, o: &mut Options, surf: &mut Mris) -> Result<(), Fatal> {
+    let env = r.env.clone();
+    let dir = r.dir;
+    if let Some(l) = o.pinlabel.as_ref() {
+        let _ = r.out.write_all(b"Pinning medial wall to white surface\n");
+        rip::pin_medial_wall_to_white(surf, l);
+    }
+    let _ = r.out.write_all(b"Removing intersections\n");
+    let _ = r.out.flush();
+    remove_intersections(g, &mut io!(r, &env), surf, 0)?;
+    let minutes = r.start.elapsed().as_millis() as f32;
+    let name = o.outsurfpath.clone().expect("checked");
+    let _ = write!(
+        r.out,
+        "#ET# mris_place_surface {} minutes\n\n\nWriting output to {name}\n",
+        fmt_f(f64::from(minutes / (60.0 * 1000.0)), 5, 2)
+    );
+    if readwrite::write(g, &mut io!(r, &env), dir, surf, &name)? != 0 {
+        let _ = writeln!(r.out, "ERROR: writing to {name}");
+        return Err(Fatal::Exit(1));
+    }
+    let mut failed: Vec<String> = Vec::new();
+    if let Some(name) = o.ripflagout.clone() {
+        let _ = writeln!(r.out, "Writing ripflagout to {name}");
+        let m = copy_mris(g, &mut io!(r, &env), None, surf, 0, "ripflag")?.into_new();
+        let Some(mut m) = m else {
+            return Err(Fatal::Exit(1));
+        };
+        if mri_write(g, r.out, r.err, &env, dir, &mut m, &name, None, -1)? != 0 {
+            failed.push(name);
+        }
+    }
+    if let Some(name) = o.local_max_file.clone() {
+        let _ = writeln!(r.out, "Writing LocalMaxFoundFlag to {name}");
+        let found = o.cbvo.local_max_found.as_deref().expect("allocated");
+        let n = found.len() as i32;
+        let mut m = mri_alloc(g, r.out, r.err, n, 1, 1, MRI_INT)?;
+        for (i, &v) in found.iter().enumerate() {
+            mri_set_vox_val(g, r.err, &mut m, i as i32, 0, 0, 0, v as f32, 0)?;
+        }
+        if mri_write(g, r.out, r.err, &env, dir, &mut m, &name, None, -1)? != 0 {
+            failed.push(name);
+        }
+    }
+    if let Some(name) = o.target_surface_file.clone() {
+        let mut io = io!(r, &env);
+        save_vertex_positions(g, &mut io, surf, TMP_VERTICES)?;
+        restore_vertex_positions(g, &mut io, surf, TARGET_VERTICES)?;
+        let _ = writeln!(io.out, "writing surface targets to {name}");
+        // (`MRISwrite` answers 1 for an STL file it has written)
+        let e = readwrite::write(g, &mut io, dir, surf, &name)?;
+        restore_vertex_positions(g, &mut io, surf, TMP_VERTICES)?;
+        let stl = name.to_ascii_lowercase().ends_with(".stl");
+        if (e != 0) != stl {
+            failed.push(name);
+        }
+    }
+    let _ = writeln!(
+        r.out,
+        "#VMPC# mris_place_surfaces VmPeak  {}\nmris_place_surface done",
+        get_vm_peak(g)
+    );
+    if !failed.is_empty() {
+        g.notices.add(
+            &FS_1558,
+            format!(
+                "{NAME}: {} could not be written (FreeSurfer ends with status 0)",
+                failed.join(", ")
+            ),
+        );
+        if !g.notices.reproduce() {
+            return Err(Fatal::Exit(1));
+        }
+    }
     Ok(())
 }

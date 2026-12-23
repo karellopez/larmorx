@@ -2922,3 +2922,14 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   new tests on the Windows laptop from another drive letter after its last merge, and `validation/investigations/macos-paths/` makes Linux refuse
   the paths macOS refuses. Found this way: on Windows a volume named with backslashes only was not found (the clean-room library), and every user was
   "unknown user" outside Linux.
+- **`mris_sphere`'s judging rule** (the orchestrator, 2026-12-23, before any clean room of it exists; `specs/freesurfer-mris-sphere.md` §6.3): 72 runs of a candidate on
+  twelve surfaces, judged once as a whole against FreeSurfer's own runs with other seeds; each of the sixteen averaged measures with a one-sided 99 % margin, not the 95 % of the
+  two program-level rules before it, because sixteen measures judged at once would fail a program exactly as good as FreeSurfer in about one trial of three (simulated). Two more of
+  FreeSurfer's seeds first, to narrow the limits by the same formula. One hemisphere on which FreeSurfer's own runs register 18 to 20 mm apart is left out of the averages after the
+  registration, by a test on FreeSurfer's runs alone; there a candidate must come within 5 mm of at least one of FreeSurfer's results.
+- **`mri_em_register`'s label limits** (the orchestrator, 2026-12-23): mean Dice at least 0.9004 and agreement at least 0.9909, the computed numbers, not rounded to the looser side.
+- **`mris_place_surface`'s FS-1862 kept as FreeSurfer has it** (rule C, the orchestrator, 2026-12-23): its correction was measured on the 72 recorded placements: the finished surfaces have as many
+  meeting faces with it as without it, and four of them move away from FreeSurfer's. The default follows with track D's next relay.
+- **The recorded FreeSurfer subjects are read only** (the orchestrator, 2026-12-23): two of its own checks wrote into five of them (a program that saves its result into the subject,
+  another that writes beside its inputs); the three changed files were restored from the recordings' own blobs, and all 6,096 recorded files of the 18 runs were checked by their SHA-256.
+  Checks run on copies; `scripts/orchestration/merge/recordings_check.py` proves the originals.

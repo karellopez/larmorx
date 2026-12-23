@@ -8,7 +8,9 @@
 //! every platform). [`cases`] are the program's runs (the three map modes, the preprocessed volume,
 //! the help, the checks and the failures), compared with FreeSurfer's official program;
 //! [`unit_cases`] the state before each positioning, compared with FreeSurfer's program built with
-//! its positioning replaced (`validation/probes/fs-place-surface/place_unit.cpp`). Shared by the
+//! its positioning replaced (`validation/probes/fs-place-surface/place_unit.cpp`);
+//! [`placed_cases`] whole placements, compared with the official program; [`step_cases`] the time
+//! step alone with random gradients, compared with FreeSurfer's function (`step_unit.cpp`). Shared by the
 //! test `mris_place_surface_golden` and the example `fs_place_surface_golden`, with which
 //! `validation/probes/fs-place-surface/prog.py` runs both.
 #![allow(dead_code)]
@@ -19,13 +21,38 @@ pub mod gw;
 use std::path::Path;
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_cortex::autodet::AutoDetGwStats;
 use larmorx_freesurfer_cortex::mris_place_surface::main::run_probed;
+use larmorx_freesurfer_deform::asynch::{Counts, Motion, Stepper};
+use larmorx_freesurfer_deform::layout::Layout;
+use larmorx_freesurfer_surf::aaa::SurfGlobals;
+use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mris::{Mris, Vertex};
+use larmorx_freesurfer_surf::readwrite;
 use sha2::{Digest, Sha256};
 
-pub use gw::{Case, digest};
+pub use gw::Case;
+
+/// A file's digest ([`gw::digest`]); of a surface written in FreeSurfer's binary format without the
+/// time in its first line (`created by <user> on <time>`).
+pub fn digest(path: &Path) -> String {
+    let Ok(b) = std::fs::read(path) else {
+        return gw::digest(path);
+    };
+    let end = b.iter().position(|&c| c == b'\n').unwrap_or(0);
+    let on = b[..end].windows(4).position(|w| w == b" on ");
+    match on {
+        Some(on) if b.starts_with(b"\xff\xff\xfecreated by ") => {
+            let mut h = Sha256::new();
+            h.update(&b[..on]);
+            h.update(&b[end..]);
+            h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+        }
+        _ => gw::digest(path),
+    }
+}
 
 /// The environment of every run (the probe gives the official program the same values).
 pub const ENV: [(&str, &str); 3] = [
@@ -277,6 +304,131 @@ pub fn unit_cases() -> Vec<Case> {
     .collect()
 }
 
+/// The placements run whole: every case of [`unit_cases`] with its surface, then the weights, the
+/// second outputs and the output formats the recorded calls of recon-all do not use (relay 79 of
+/// track D).
+pub fn placed_cases() -> Vec<Case> {
+    // (`--cover-seg` with one volume for the targets and the positioning frees it: FS-1865)
+    let covers = |c: &Case| c.args.iter().any(|a| a.starts_with("--cover"));
+    let mut v: Vec<Case> = unit_cases().into_iter().filter(|c| !covers(c)).collect();
+    for c in &mut v {
+        let subj = c.args.iter().any(|a| a == "--s");
+        let out = if subj { "subj/surf/lh.out" } else { "lh.out" };
+        c.outputs = vec![out.to_owned()];
+    }
+    let more = [
+        // the weights
+        (WHITE, "--no-rip --intensity 0 --location .5", "lh.out"),
+        (
+            PIAL,
+            "--no-rip --location .3 --location-mov-len .25",
+            "lh.out",
+        ),
+        (WHITE, "--no-rip --spring .4", "lh.out"),
+        (
+            WHITE,
+            "--no-rip --spring 2 --tspring 0 --nspring 0 --curv 0",
+            "lh.out",
+        ),
+        (WHITE, "--no-rip --intensity 0", "lh.out"),
+        (
+            WHITE,
+            "--no-rip --surf-repulse 3 --repulse-surf lh.cube",
+            "lh.out",
+        ),
+        (PIAL, "--no-rip --repulse 2 --surf-repulse 9", "lh.out"),
+        (
+            PIAL,
+            "--no-rip --repulse .5 --mm-weights --intensity .3",
+            "lh.out",
+        ),
+        (
+            WHITE,
+            "--no-rip --intensity 1 --tspring .01 --nspring .01 --curv .1",
+            "lh.out",
+        ),
+        // a surface that pushes through itself
+        (
+            WHITE,
+            "--no-rip --i lh.cube --intensity 3 --repulse 0 --curv 0 --nspring 0",
+            "lh.out",
+        ),
+        (
+            PIAL,
+            "--no-rip --intensity 2 --surf-repulse .1 --curv 0 --nsmooth 1",
+            "lh.out",
+        ),
+        // the distance map of a segmentation
+        (
+            PIAL,
+            "--wm wm.mgh --seg aseg.mgh --cover-seg aseg.mgh",
+            "lh.out",
+        ),
+        (
+            PIAL,
+            "--wm wm.mgh --no-rip --rh --i rh.bumpy --cover_seg aseg.mgh",
+            "lh.out",
+        ),
+        // the second outputs, the formats
+        (
+            PIAL,
+            "--seg aseg.mgh --wm wm.mgh --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label --ripflag-out rip.mgh --local-max lmax.mgh --target lh.targ",
+            "lh.out rip.mgh lmax.mgh lh.targ",
+        ),
+        (
+            WHITE,
+            "--no-rip --o lh.other.gii --target lh.targ.asc",
+            "lh.targ.asc",
+        ),
+        (WHITE, "--no-rip --o lh.out.asc", "lh.out.asc"),
+        (WHITE, "--no-rip --o lh.out.vtk", "lh.out.vtk"),
+        // the writing's failures
+        (WHITE, "--no-rip --o nodir/lh.out", "nodir/lh.out"),
+        (WHITE, "--no-rip --o lh.out.stl", "lh.out.stl"),
+        (
+            WHITE,
+            "--no-rip --ripflag-out nodir/r.mgh --local-max nodir/l.mgh --target nodir/lh.t",
+            "lh.out",
+        ),
+    ];
+    v.extend(more.map(|(base, args, outs)| c(&format!("{base} {args}"), outs)));
+    v
+}
+
+/// A few of them, for the builds without optimization: recon-all's pial call, a target location,
+/// the second outputs.
+pub fn few_placed_cases() -> Vec<Case> {
+    let all = placed_cases();
+    let wanted = |c: &Case| {
+        let has = |x: &str| c.args.iter().any(|a| a == x);
+        (has("--pial") && has("--aparc") && has("--pin-medial-wall"))
+            || (has("--location") && has("--intensity") && !has("--mm-weights"))
+            || has("--ripflag-out")
+    };
+    all.into_iter().filter(wanted).collect()
+}
+
+/// The placements the default is hashed on: recon-all's first call and the cases of the
+/// positioning's own corrections (FS-1558, FS-1863, FS-1865, FS-1866).
+pub fn fix_placed_cases() -> Vec<Case> {
+    let all = placed_cases();
+    let n = all.len();
+    let mut v: Vec<Case> = all
+        .into_iter()
+        .enumerate()
+        .filter(|(k, _)| *k == 0 || *k == n - 1)
+        .map(|(_, c)| c)
+        .collect();
+    for args in [
+        "--intensity 0 --location 1 --location-mov-len 1.5",
+        "--cover-seg aseg.mgh",
+        "--repulse 2 --surf-repulse 3 --repulse-surf lh.cube",
+    ] {
+        v.push(c(&format!("{WHITE} --no-rip {args}"), "lh.out"));
+    }
+    v
+}
+
 /// A case FreeSurfer has no single answer to (FS-1552): at the first scale one vertex is compared
 /// with a sample no vertex has written yet, and 20 identical runs on one thread gave two answers
 /// (15 and 5). Hashed with the default only.
@@ -501,6 +653,15 @@ pub fn write_inputs(dir: &Path) {
     w("subj/mri/aseg.presurf.mgz", &seg);
     w("subj/label/lh.aparc.annot", &aparc);
     let cube = std::fs::read(dir.join("lh.cube")).expect("written before");
+    // (lh.bumpy pressed flat, its two sides within 0.6 mm: the time step's cases)
+    let mut thin = std::fs::read(dir.join("lh.bumpy")).expect("written before");
+    let text = thin.windows(2).position(|w| w == b"\n\n").expect("a text") + 2;
+    for v in 0..n as usize {
+        let at = text + 8 + 12 * v + 8;
+        let z = f32::from_be_bytes(thin[at..at + 4].try_into().expect("four bytes"));
+        thin[at..at + 4].copy_from_slice(&(z * 0.046875).to_be_bytes());
+    }
+    w("lh.thin", &thin);
     w("subj/surf/lh.white", &cube);
 }
 
@@ -523,6 +684,12 @@ pub fn mask(out: &str, err: &str) -> String {
             let p = l.find("finished in ").expect("found");
             t.push_str(&l[..p]);
             t.push_str("finished in <t> min\n");
+        } else if let Some(name) = ["#ET# mris_place_surface ", "positioning took "]
+            .iter()
+            .find(|n| l.starts_with(**n))
+        {
+            t.push_str(name);
+            t.push_str("<t> minutes\n");
         } else if l.starts_with("writing curvature file ") {
             t.push_str("writing curvature file <name>\n");
         } else {
@@ -634,6 +801,7 @@ pub fn probe_args(dir: &Path, args: &[String], mode: UpstreamDefects) -> (String
         &mut out,
         &mut err,
         Some(&mut hook),
+        Default::default(),
     );
     let text = mask(
         &String::from_utf8_lossy(&out),
@@ -667,6 +835,140 @@ pub fn unit_digest(dir: &Path, cases: &[Case], mode: UpstreamDefects) -> String 
         h.update(format!(
             "case {k}\n{lines}{}\n",
             text.trim_end_matches('\n')
+        ));
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The random steps' numbers (`step_unit.cpp`'s generator).
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    /// A whole number of 1/1024ths in [-1, 1).
+    fn fraction(&mut self) -> f32 {
+        ((self.next() >> 53) as i32 - 1024) as f32 / 1024.0
+    }
+
+    fn point(&mut self) -> [f32; 3] {
+        [0; 3].map(|_: i32| self.fraction())
+    }
+}
+
+/// The time step's cases: `<surface> <seed> <pinch> <tries> <step>`.
+pub fn step_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    for seed in 1..=4 {
+        for (name, pinch, step) in [
+            ("lh.cube", 0, ".5"),
+            ("lh.bumpy", 20, ".5"),
+            ("lh.bumpy", 5, ".5"),
+            ("lh.cube", 3, ".4"),
+        ] {
+            v.push(c(&format!("{name} {seed}{pinch} {pinch} 4 {step}"), ""));
+        }
+    }
+    // (a vertex turned aside out of its part of the surface: FS-1861)
+    v.push(c("lh.bumpy 22 20 4 .5", ""));
+    // (faces that meet where the rejected try's voxels do not show it: FS-1862)
+    for args in ["lh.thin 7 5 4 .3", "lh.thin 30 5 4 .8", "lh.thin 17 5 4 .8"] {
+        v.push(c(args, ""));
+    }
+    v
+}
+
+/// The placement's time step alone, with random gradients: one line per try as `validation/
+/// probes/fs-place-surface/step_unit.cpp` prints FreeSurfer's, and the steps' counts. One in
+/// `pinch` vertices (0: none) is first put within 0.008 mm of its first neighbour; each try after
+/// the first starts from the same positions with half the step, the table of faces kept (`s`: how
+/// the step is taken).
+pub fn step_lines(
+    dir: &Path,
+    args: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+    mut s: Stepper,
+) -> (String, Counts) {
+    let mut g = Globals::new(mode);
+    g.threads = threads;
+    let env = Environment::from_pairs(ENV);
+    let (mut out, mut err) = (std::io::sink(), std::io::sink());
+    let mut io = Io {
+        out: &mut out,
+        err: &mut err,
+        env: &env,
+    };
+    let mut sg = SurfGlobals::default();
+    let mut mris = readwrite::read(&mut g, &mut sg, &mut io, Some(dir), &args[0], true)
+        .ok()
+        .flatten()
+        .expect("a surface");
+    let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ args[1].parse::<u64>().expect("a seed"));
+    let pinch: u64 = args[2].parse().expect("a number");
+    let tries: usize = args[3].parse().expect("a number");
+    let mut step: f32 = args[4].parse().expect("a step");
+    let n = mris.nvertices as usize;
+    for v in 0..if pinch > 0 { n } else { 0 } {
+        if !r.next().is_multiple_of(pinch) {
+            continue;
+        }
+        let b = mris.topology(v).v.as_deref().expect("neighbours")[0] as usize;
+        let d = r.point().map(|x| x / 256.0);
+        let b = mris.vertex(b);
+        let p = [b.x + d[0], b.y + d[1], b.z + d[2]];
+        let a = mris.vertex_mut(v);
+        [a.x, a.y, a.z] = p;
+    }
+    for v in 0..n {
+        let a = mris.vertex_mut(v);
+        [a.dx, a.dy, a.dz] = r.point();
+        (a.odx, a.ody, a.odz) = (0.0, 0.0, 0.0);
+        a.cropped = 0;
+    }
+    let lay = Layout::of(&mris).expect("the surface's lists");
+    let mut m = Motion::of(&mris, &lay);
+    let back = m.pos.clone();
+    s.begin();
+    let mut text = String::new();
+    for t in 0..tries {
+        m.pos.clone_from(&back);
+        s.step(&mut g, &mut io, &mut mris, &lay, &mut m, 0.0, step, 0.3)
+            .expect("a step");
+        step *= 0.5;
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        let mut refused = 0;
+        let mut word = |w: u32| {
+            for b in w.to_le_bytes() {
+                h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+            }
+        };
+        for &i in &lay.at {
+            let i = i as usize;
+            for p in [m.pos[i], m.od[i], m.grad[i]] {
+                p.iter().for_each(|x| word(x.to_bits()));
+            }
+            word(m.cropped[i] as u32);
+            refused += i32::from(m.cropped[i] > 0);
+        }
+        text.push_str(&format!("try {t} {h:016x} refused {refused}\n"));
+    }
+    (text, s.counts)
+}
+
+/// The digest of the time step's cases.
+pub fn step_digest(dir: &Path, mode: UpstreamDefects, how: fn() -> Stepper) -> String {
+    inputs_once(dir);
+    let mut h = Sha256::new();
+    for (k, case) in step_cases().iter().enumerate() {
+        h.update(format!(
+            "case {k}\n{}",
+            step_lines(dir, &case.args, mode, 1, how()).0
         ));
     }
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()

@@ -760,3 +760,26 @@ api = "docs/api/freesurfer-mri-pretess.md"
 records = { clean-room = ["freesurfer-pretess"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "mri_edit_wm_with_aseg"
+command = "larmorx freesurfer mri_edit_wm_with_aseg"
+python = "lx.freesurfer.mri_edit_wm_with_aseg"
+does = "Edits the white matter's segmentation by the subcortical labels."
+api = "docs/api/freesurfer-mri-edit-wm-with-aseg.md"
+records = { clean-room = ["freesurfer-edit-wm"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mris_calc"
+command = "larmorx freesurfer mris_calc"
+python = "lx.freesurfer.mris_calc"
+does = "Does arithmetic on the values of volumes and curvature files, and gives their statistics."
+api = "docs/api/freesurfer-mris-calc.md"
+records = { clean-room = ["freesurfer-calc"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]

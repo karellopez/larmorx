@@ -237,19 +237,11 @@ run it and what it showed).
   status 255): it checks only that the reader announces and calls it at that point.
 - Behaviours measured beyond the spec's text: the findings, `docs/findings/fs-volume-clean-room.md`.
 
-## Seed 13 (2026-12-22, relay 5 of the third FreeSurfer clean-room chain)
+## Other seeds (2026-12-23)
 
-The groups were compared with seed 7 only until now. 34 of them again after the crop, the extraction, the transform reader and `errno` changed
-(`vextract`, `vcrops`, `vcoords`, `vheader`, `vrules`, `vsample`, `vltaread`, `vrules4`, `vres`, `vresamp`, `vframes`, `vregion`, `vmri2`, `vfr8`, `vaseg`, `vconf`,
-`vmask`, `vltawr`, `vltaxf`, `vltamisc`, `vltacv`, `vltacre`, `vrules5`, `8`, `15` to `17`, `22`, `24` to `27`, `vstat7`, `vlta54`): seed 7 none unexplained in either mode; **seed 13 ten,
-none of them in what changed**. Corrected: `MRIcubicSampleVolumeFrame`'s message for an unsupported type names itself, not `MRIcubicSampleVolume` (`vsample`, `vresamp`: two). Open, for
-the next relay, the same in both modes but for the last:
-
-- `vmri2`, `mmax`: `MRImax` of float volumes keeps a signalling NaN's bits (`7f800001`); the clean room gives it back quiet (`7fc00001`).
-- `vaseg`, `spmw` (two lines): `MRIapplySpmWarp` leaves one voxel 0 where the clean room samples a value (78.0, 97.0 and 55.0).
-- `vltamisc`, `devxfm` with `+gdiag=10000040`: FreeSurfer prints `INFO: src volume info present` and `INFO: dst volume info present` on standard error.
-
-The groups not named here have not been run with seed 13.
+Every group with the seeds 7, 13 and 101 in both modes, 24,516 calls a seed: none unexplained. The counts, the lines that differed
+before, what they corrected, and the sweeps with NaNs, special arguments and hard geometries:
+[`../freesurfer-cleanroom-seeds/`](../freesurfer-cleanroom-seeds/README.md). The table above is relay 24's, of seed 7.
 
 ## Golden cases, defect tests, speed
 

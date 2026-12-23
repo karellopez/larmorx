@@ -8,6 +8,7 @@
 //! nothing special; the library's functions (`larmorx_fs_core::filter`) do the others.
 
 mod alone;
+mod atlas;
 mod field;
 mod middle;
 mod options;
@@ -54,6 +55,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
     let mut job = Job {
+        outside: o.brain.is_some(),
         points: None,
         o,
         reader: Reader::default(),
@@ -63,6 +65,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let what = [b"could not open source file ", &input[..]].concat();
     let mut src = job.needed(p, Some(input), codes::NO_FILE, &what)?;
     src.cmdlines.push(command);
+    let outside = match job.o.brain.take() {
+        Some(mut brain) => Some(brain.outside(p, &src, threads)?),
+        None => None,
+    };
     if let Some(label) = job.o.label.take() {
         p.mri_3d_use_label_points(&mut src, &label)?;
         job.points = Some(label.points().len() as u64);
@@ -70,7 +76,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if job.o.renorm.is_some() {
         return job.renormalize(p, src, output);
     }
-    job.normalize(p, src, output)
+    job.normalize(p, src, output, outside)
 }
 
 /// The program's settings and what its steps share.
@@ -80,6 +86,8 @@ struct Job {
     /// The control points of a label or a file: how many.
     points: Option<u64>,
     threads: usize,
+    /// Whether an atlas leaves voxels out.
+    outside: bool,
 }
 
 /// What a step gave; the end of the program where FreeSurfer goes on without a volume.
@@ -184,7 +192,13 @@ impl Job {
     }
 
     /// §3.3.
-    fn normalize(&mut self, p: &mut Process, mut src: Mri, output: &[u8]) -> Result<i32, Stop> {
+    fn normalize(
+        &mut self,
+        p: &mut Process,
+        mut src: Mri,
+        output: &[u8],
+        outside: Option<Mri>,
+    ) -> Result<i32, Stop> {
         let mut conformed = p.mri_conformed(&src.geom);
         if self.o.conform && !conformed {
             p.put_out(b"unconformed source detected - conforming...\n");
@@ -207,7 +221,7 @@ impl Job {
         }
         let left_out = match self.o.gradient {
             t if t > 0.0 => Some(self.steep(p, &mut src, t)?),
-            _ => None,
+            _ => outside,
         };
         let left_out = left_out.as_ref();
         if let Some(floats) = p.mri_change_type(&src, types::FLOAT, 0.0, 255.0, 1)? {

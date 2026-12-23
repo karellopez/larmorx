@@ -56,6 +56,7 @@ pub(super) fn serve(job: &Job, p: &Process, m: &Mri) -> bool {
         && p.gvoxel[0] < 0
         && job.o.written.iter().all(Option::is_none)
         && job.o.gradient <= 0.0
+        && !job.outside
         && job.o.prune <= 0
         && job.o.sigma > 0.0
         && is_plain(m)

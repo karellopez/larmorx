@@ -24,7 +24,19 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-binarize"
 PROGRAM = "mri_binarize"
 #: The defects by which FreeSurfer answers from memory that is not the file's.
-MEMORY = ("FS-53", "FS-58", "FS-495", "FS-496", "FS-1020", "FS-1023", "FS-1026", "FS-167", "FS-504")
+MEMORY = (
+    "FS-1021",
+    "FS-1027",
+    "FS-53",
+    "FS-58",
+    "FS-495",
+    "FS-496",
+    "FS-1020",
+    "FS-1023",
+    "FS-1026",
+    "FS-167",
+    "FS-504",
+)
 
 
 def mask(text: str) -> str:
@@ -42,6 +54,19 @@ def patches(rng: np.random.Generator, shape, values) -> np.ndarray:
     return np.repeat(np.repeat(np.repeat(small, 3, 0), 3, 1), 3, 2)[
         : shape[0], : shape[1], : shape[2]
     ]
+
+
+def blobs(rng: np.random.Generator, shape, count: int) -> np.ndarray:
+    """Balls with some voxels missing, away from the volume's faces."""
+    grid = np.stack(np.meshgrid(*[np.arange(n) for n in shape], indexing="ij"), -1)
+    out = np.zeros(shape, bool)
+    for _ in range(count):
+        centre = [rng.integers(2, max(n - 2, 3)) for n in shape]
+        out |= ((grid - centre) ** 2).sum(-1) < rng.uniform(1, 12)
+    out &= rng.random(shape) > rng.choice([0, 0.04, 0.2])
+    inside = np.zeros(shape, bool)
+    inside[1:-1, 1:-1, 1:-1] = True
+    return out & inside
 
 
 def fill(where: Path) -> None:
@@ -66,6 +91,7 @@ def fill(where: Path) -> None:
         "frames.mgz": mgh.mgh(frames), "bframes.mgz": mgh.mgh(abs(frames).clip(0, 255), **byte), "axial.mgz": mgh.mgh(v, **axial), "aseg.mgz": mgh.mgh(seg, kind=mgh.INT, **axial), "turned.mgz": mgh.mgh(seg, **odd_axes, **byte),
         "mask.mgz": mgh.mgh(ball, **byte), "fmask.mgz": mgh.mgh(ball * 0.4 + 0.2), "none.mgz": mgh.mgh(ball * 0, **byte), "small.mgz": mgh.mgh(v[:5]), "merge.mgz": mgh.mgh(rng.integers(0, 300, shape), kind=mgh.INT),
         "fmerge.mgz": mgh.mgh(frames * 1.7), "holes.mgz": mgh.mgh(holes, **byte), "table.mgz": mgh.mgh(seg, kind=mgh.INT, tags=[table, mgh.tag(3, b"mri_x y\0")]), "cut.mgz": mgh.mgh(v)[:900], "text.mgz": b"hello\n",
+        "noise.mgz": mgh.mgh(rng.normal(size=(9, 7, 8)), voxel=(1.25, 0.8, 2), centre=(5, -6, 7)), "two.mgz": mgh.mgh(blobs(rng, (15, 12, 14), 4), **byte), "inner.mgz": mgh.mgh(np.pad(holes[2:-2, 2:-2, 2:-2], 3), **byte),
         "one.mgz": mgh.mgh(np.full((1, 1, 1), 5.0)), "slice.mgz": mgh.mgh(v[:, :, :1]),
     }  # fmt: skip
     for name, b in files.items():
@@ -113,6 +139,13 @@ _LINES: dict[str, tuple[str, list[str]]] = {
         *(f"--crop-around-ras out.mgz {v}.mgz {t} {c} {f}" for v in ("seg", "turned", "aseg") for t in ("nolta", "id.lta") for c, f in (("0 0 0", "5 6 7"), ("1.5 -2 1", "3 3 3 2 3"), ("cras axial.mgz 9", "4 4 4"), ("0 0 0", "40 40 40"))),
         "--crop-around-ras out.mgz missing.mgz nolta 0 0 0 5 5 5", "--crop-around-ras out.mgz seg.mgz missing.lta 0 0 0 5 5 5", "--crop-around-ras out.mgz seg.mgz nolta 0 0 0 5 5 5 2 --i", "--crop-around-ras out.mgz seg.mgz nolta x 0 0 5 5 5",
         "--dilate-vertex", "--dilate-vertex 1 2 3", "--dilate-vertex-sum 1 2 3 4"]),
+    "surfaces": ("the mask's surface", [
+        *(f"--i {v}.mgz {t} --surf {o}" for v, t in (("mask", "--match 1"), ("holes", "--match 1"), ("seg", "--match 2 3 41"), ("none", "--min 1"), ("one", "--min 1"), ("slice", "--min 10"), ("axial", "--min 10"), ("turned", "--match 2 3"), ("frames", "--min 5"), ("noise", "--min 0")) for o in ("lh.x", "rh.x --reverse", "lh.x --o out.mgz --surf-smooth 1", "lh.x --surf-smooth 7 --reverse --count c.txt")),
+        *(f"--i holes.mgz --match 1 --surf {o}" for o in ("out", "x.surf", "./lh.out.mgz", "no/lh.x", "dir", "''", "lh.x.tri", "lh.x --surf-smooth 0", "lh.x --surf-smooth -3", "lh.x --surf-smooth x", "lh.x --binval 3", "lh.x --binval 0", "lh.x --inv", "lh.x --binvalnot 1", "lh.x --merge merge.mgz", "lh.x --dilate 1 --o out.mgz", "lh.x --noverbose", "lh.x --bb 1", "lh.x --uchar --binval 200")),
+        "--i seg.mgz --replaceonly 2 1 --surf lh.x", "--i fseg.mgz --replaceonly 3 1 --surf lh.x --o out.mgz"]),
+    "topology": ("the mask made one sphere", [
+        *(f"--i {v}.mgz {t} --o out.mgz --fix-vol-topo {o}" for v, t in (("holes", "--match 1"), ("inner", "--match 1"), ("noise", "--min 1.5"), ("two", "--min 0.5"), ("mask", "--match 1"), ("seg", "--match 17"), ("frames", "--min 60")) for o in ("", "--binval 3 --uchar", "--binval 3 --binvalnot -1", "--remove-islands", "--surf lh.x")),
+        *(f"--i two.mgz --min 0.5 --o out.mgz --fix-vol-topo {o}" for o in ("--no-fix-vol-topo", "--binval -2", "--binvalnot 1", "--merge merge.mgz", "--dilate 1", "--copy-ctab", "--count c.txt --noverbose", "--bincol")), "--i mask.mgz --match 1 --o out.mgz --fix-vol-topo --dilate 1", "--i two.mgz --match 1 --o out.mgz --fix-vol-topo --bb 0"]),
     "files": ("what cannot be read or written, and in place", [
         *(f"--i {v} --o out.mgz --min 1" for v in ("missing.mgz", "cut.mgz", "text.mgz", "dir", "float.nosuch", "''")), *(f"--i seg.mgz --o {o} --match 2" for o in ("seg.mgz", "out.mgh", "out.nii", "out.nii.gz", "no/out.mgz", "dir", "out.foo", "''"))]),
 }  # fmt: skip
@@ -139,7 +172,15 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     test = str(rng.choice([f"--match {some}", "--wm", "--gm"] if labels else [f"--min {low:.2f}", f"--max {low:.2f}", f"--min {low:.2f} --max {2 * low:.2f}", f"--pct {low:.1f}", f"--rmin {low / 30:.2f}"]))  # fmt: skip
     options = ["--mask rmask.mgz", "--merge rmerge.mgz", "--uchar", "--binval 3", "--binvalnot 1", "--inv", "--zero-edges", "--dilate 1", "--erode 1", "--erode-face 1", "--bb 1", "--remove-islands",
                "--fill-holes", "--count c.txt", "--noverbose", "--frame 0", "--bincol", "--abs", "--replace 2 3", "--no-count"]  # fmt: skip
-    chosen = rng.choice(options, rng.integers(0, 6), replace=False)
+    chosen = list(rng.choice(options, rng.integers(0, 6), replace=False))
+    if rng.random() < 0.25:
+        shape = tuple(int(n) for n in rng.integers(5, 18, 3))
+        mgh.write(where / "r.mgz", mgh.mgh(blobs(rng, shape, int(rng.integers(1, 6))) * 2.0, kind=kind, **how))  # fmt: skip
+        test = "--min 1"
+        few = {"--uchar", "--binval 3", "--binvalnot 1", "--dilate 1", "--bb 1", "--noverbose", "--count c.txt"}  # fmt: skip
+        chosen = [o for o in chosen if o in few] + ["--fix-vol-topo"] * int(rng.random() < 0.7)
+    if rng.random() < 0.3:
+        chosen.append(f"--surf lh.r --surf-smooth {rng.integers(0, 4)}")
     out = rng.choice(["out.mgz", "r.mgz", "out.nii"])
     return " ".join(["OMP_NUM_THREADS=1 --i r.mgz --o", str(out), test, *(str(o) for o in chosen)])
 

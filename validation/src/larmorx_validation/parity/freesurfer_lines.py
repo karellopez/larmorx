@@ -89,9 +89,9 @@ class Folder:
 
 def undated(b: bytes) -> bytes:
     """A file's content with the dates a program writes hidden: that in a transform file's second
-    line, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
+    line or a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
     file so; a file of a recording is compared with one of them through this function too."""
-    b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(b))
+    b = re.sub(rb"(?m)^((?:# |\xff\xff\xfe)created by .* on ).*$", rb"\1*", content(b))
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 
@@ -142,7 +142,7 @@ def run(program: str, line: str, at: Folder, mask: Callable[[str], str] = str) -
     out, notices = [], []
     for who in ("freesurfer", "reproduce", "fix"):
         if who == "freesurfer":
-            with capped():
+            with capped(next((ROOMY[w] for w in words if w in ROOMY), None)):
                 code, *texts = official(program, words, at.where, env)
         else:
             (code, *texts), said = larmorx(program, words, at.where, env, who)
@@ -155,6 +155,8 @@ def run(program: str, line: str, at: Folder, mask: Callable[[str], str] = str) -
 #: (0.6 GiB, a head of floats), far below the memory box of a suite. A run that asks for more is
 #: refused by the system at once; without a cap it could fill the box, and the kernel then kills it.
 CAP = "4G"
+#: The options by which a program asks for address space again and again and uses little of it (FS-1027).
+ROOMY = {"--fix-vol-topo": "1500G"}
 #: The signals a program's own fault raises: illegal instruction, abort, bus error, division by 0,
 #: segmentation fault. SIGKILL is none of them: the memory box's end of a run, no answer of FreeSurfer's.
 CRASHES = (4, 6, 7, 8, 11)
@@ -165,11 +167,11 @@ ENDLESS = ("FS-1162", "FS-1740")
 
 
 @contextlib.contextmanager
-def capped() -> Iterator[None]:
-    """The programs started here get :data:`CAP` of address space each (their runs are never stored in
-    the oracle-output cache: ``official``'s policy)."""
+def capped(size: str | None = None) -> Iterator[None]:
+    """The programs started here get :data:`CAP` (or ``size``) of address space each (their runs are
+    never stored in the oracle-output cache: ``official``'s policy)."""
     before = os.environ.get(address_space.ENV)
-    os.environ[address_space.ENV] = CAP
+    os.environ[address_space.ENV] = size or CAP
     try:
         yield
     finally:

@@ -54,6 +54,7 @@ pub mod mris_calc;
 pub mod segmentation;
 pub mod series;
 pub mod surface;
+pub mod tessellation;
 pub mod text;
 pub mod transform;
 pub mod voxels;

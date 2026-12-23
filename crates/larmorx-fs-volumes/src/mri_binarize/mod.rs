@@ -10,6 +10,9 @@
 mod alone;
 mod options;
 mod steps;
+mod topology;
+
+use std::sync::Arc;
 
 use larmorx_core::defects::{FS_1018, FS_1019, FS_1020, FS_1025};
 use larmorx_fs_core::mri::volume::Region;
@@ -21,10 +24,18 @@ use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
+use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_surf::columns::Columns;
+use larmorx_fs_surf::mesh::Mesh;
+use larmorx_fs_surf::surface::Surface;
+use larmorx_fs_surf::write::mris_write;
+
+use crate::bits::Bits;
 use crate::clusters::{remove_holes, remove_islands};
 use crate::input::Reader;
+use crate::tessellation;
 use crate::text::doubles;
-use larmorx_fs_core::mri::{Mri, types};
+use crate::voxels::Values;
 use options::Options;
 
 const PROGRAM: &str = "mri_binarize";
@@ -371,10 +382,8 @@ fn run(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
         };
     }
     if o.fix_topology {
-        return Err(not_yet(
-            p,
-            "fix a volume's topology (mri_binarize --fix-vol-topo)",
-        ));
+        say(p, "Fixing volume topology");
+        out = topology::fix(p, out, o.inside, threads)?;
     }
     out.ct = o.table.take().or(table).or(out.ct);
     if let Some(name) = &o.output {
@@ -383,13 +392,30 @@ fn run(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
             return Ok(1);
         }
     }
-    if o.surface.is_some() {
-        return Err(not_yet(
-            p,
-            "write FreeSurfer's surfaces (mri_binarize --surf)",
-        ));
+    if let Some(name) = &o.surface {
+        p.put_out(&[b"Creating surface ", &name[..], b"\n"].concat());
+        surface(p, o, &out, name)?;
     }
     total(p, o, &out, count)
+}
+
+/// §3.22: the surface between the voxels of the mask's value and the others.
+fn surface(p: &mut Process, o: &Options, m: &Mri, name: &[u8]) -> Result<i32, Stop> {
+    let size = [m.geom.width, m.geom.height, m.geom.depth];
+    let set = {
+        let (v, on) = (Values::of(m).ok_or(CRASHED)?, o.inside as f32);
+        Bits::of_values(size, &v, |v| v == on)
+    };
+    let mut made = tessellation::tessellate(p, &set)?;
+    let at = tessellation::positions(p, &made, &m.geom)?;
+    if o.reverse {
+        p.put_out(b"Reversing face order\n");
+        made.faces.iter_mut().for_each(|f| f.swap(0, 2));
+    }
+    let mesh = Arc::new(Mesh::new(at.len(), made.faces));
+    let mut s = Surface::new(mesh, Columns::from_triples(at.into_iter()));
+    p.get_vol_geom(&m.geom, &mut s.geometry);
+    mris_write(p, &s, name)
 }
 
 /// §3.23: the last counts, on standard output and in `--count`'s file.

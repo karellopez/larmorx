@@ -4,6 +4,7 @@
 
 use std::sync::Mutex;
 
+use crate::voxels::Values;
 use larmorx_core::parallel::with_threads;
 use rayon::prelude::*;
 
@@ -12,7 +13,7 @@ pub type Step = [i32; 3];
 
 /// A voxel set of a volume, a bit each; every row starts a word, so that a row's 64 voxels and any
 /// neighbours of theirs are two words each.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Bits {
     pub size: [i32; 3],
     /// Words of a row.
@@ -300,6 +301,21 @@ impl Bits {
             }));
         }
         Bits { size, row, words }
+    }
+
+    /// The voxels of a volume's first frame whose value the question is true of.
+    pub fn of_values(size: [i32; 3], values: &Values<'_>, is_in: impl Fn(f32) -> bool) -> Bits {
+        let mut out = Bits::none(size);
+        let [w, h, d] = size.map(|n| n.max(0) as usize);
+        let mut line = vec![0f32; w];
+        for (k, words) in out.words.chunks_mut(out.row).enumerate().take(h * d) {
+            values.read(k * w, &mut line);
+            for (word, part) in words.iter_mut().zip(line.chunks(64)) {
+                let bits = part.iter().enumerate();
+                *word = bits.fold(0, |b, (k, &v)| b | u64::from(is_in(v)) << k);
+            }
+        }
+        out
     }
 
     pub fn count(&self) -> u64 {

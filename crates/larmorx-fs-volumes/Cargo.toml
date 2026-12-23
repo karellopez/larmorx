@@ -10,6 +10,8 @@ repository.workspace = true
 larmorx-core.workspace = true
 # FreeSurfer's core services, mathematics, volumes and files (another clean room of FreeSurfer)
 larmorx-fs-core.workspace = true
+# its surfaces (another clean room of FreeSurfer)
+larmorx-fs-surf.workspace = true
 # larmorx's own N4 and non-local means filters (ITK's, Apache-2.0), which FreeSurfer's two programs wrap
 larmorx-image.workspace = true
 rayon.workspace = true

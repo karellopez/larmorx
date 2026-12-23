@@ -478,6 +478,11 @@ fn join(
     let mut turn = 0;
     loop {
         let (mut filled, mut left_over, mut most) = (0, 0, 0);
+        // (a pass looks at the voxels as the one before left them)
+        let before = Grid {
+            v: &mut to.v.to_vec(),
+            e: to.e,
+        };
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {
@@ -487,7 +492,8 @@ fn join(
                     }
                     let mut n = [0; 2];
                     for a in 0..27 {
-                        let v = i32::from(to.at([x + a % 3 - 1, y + a / 3 % 3 - 1, z + a / 9 - 1]));
+                        let v =
+                            i32::from(before.at([x + a % 3 - 1, y + a / 3 % 3 - 1, z + a / 9 - 1]));
                         (0..2).for_each(|s| n[s] += i32::from(v == values[s]));
                     }
                     let largest = n[0].max(n[1]);

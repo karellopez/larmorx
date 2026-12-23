@@ -10,7 +10,7 @@
 use super::border::{AMBIGUOUS, NOT_WHITE, WHITE};
 use super::planes::{most_white_of, quadrants, sample_of};
 use super::segments::Segmentation;
-use super::{Values, each, extents, frame, frame_mut, plain, values};
+use super::{Values, box_extreme, each, extents, frame, frame_mut, plain, values};
 use crate::maths::histo::DIAG_WRITE;
 use crate::mri::geom::DIAG_SHOW;
 use crate::mri::{Mri, types};
@@ -117,45 +117,6 @@ fn window_counts(
             }
         },
     );
-}
-
-/// The largest (or smallest) value of each voxel's 3 x 3 x 3 neighbourhood inside the volume.
-fn box_extreme(v: &[u8], [w, h, d]: [usize; 3], largest: bool, threads: usize) -> Vec<u8> {
-    let mut out = vec![0u8; v.len()];
-    let n = w * h;
-    let join = move |a: &mut [u8], b: &[u8]| {
-        for (a, &b) in a.iter_mut().zip(b) {
-            *a = if largest { (*a).max(b) } else { (*a).min(b) };
-        }
-    };
-    each(
-        threads,
-        out.chunks_mut(n).enumerate().collect(),
-        |(z, out): (usize, &mut [u8])| {
-            let mut a = v[z * n..][..n].to_vec();
-            if z > 0 {
-                join(&mut a, &v[(z - 1) * n..][..n]);
-            }
-            if z + 1 < d {
-                join(&mut a, &v[(z + 1) * n..][..n]);
-            }
-            let mut r = vec![0u8; w];
-            for y in 0..h {
-                r.copy_from_slice(&a[y * w..][..w]);
-                if y > 0 {
-                    join(&mut r, &a[(y - 1) * w..][..w]);
-                }
-                if y + 1 < h {
-                    join(&mut r, &a[(y + 1) * w..][..w]);
-                }
-                let o = &mut out[y * w..][..w];
-                o.copy_from_slice(&r);
-                join(&mut o[1..], &r[..w - 1]);
-                join(&mut o[..w - 1], &r[1..]);
-            }
-        },
-    );
-    out
 }
 
 /// How far a search along a row's column goes before it meets a value below [`WM_MIN`]: the steps to it, or none.

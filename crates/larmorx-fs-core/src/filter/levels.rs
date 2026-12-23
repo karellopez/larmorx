@@ -854,7 +854,7 @@ impl Process {
         // the outer points one by one, columns outermost
         let mut outside = outside;
         outside.sort_unstable_by_key(|&i| (i % w, i / w % h, i / w / h));
-        let (mut near, mut removed, mut retained, mut examined) = (0i32, 0i32, 0i32, 0);
+        let (mut near, mut removed, mut retained) = (0i32, 0i32, 0i32);
         for i in outside {
             let at = [i % w, i / w % h, i / w / h].map(|c| c as i32);
             let v0 = self.mri_get_vox_val(src, at[0], at[1], at[2], 0, 0)?;
@@ -885,7 +885,7 @@ impl Process {
                 near += 1;
                 continue;
             }
-            examined = 0;
+            let mut examined = 0;
             if v0 > low {
                 continue;
             }

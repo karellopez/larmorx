@@ -37,7 +37,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let mut p = process();
     let volume = |p: &mut Process, name: &str| read(p, folder, name);
     let first = match what.as_str() {
-        "gaussian_uchar" | "reclassify" | "planes" | "strands" => "brain",
+        "gaussian_uchar" | "reclassify" | "planes" | "strands" | "gentle_points" | "control_points" | "normalize_3d" => "brain",
         "border" => "labels",
         "segments" | "distance" | "largest_component" | "islands" => "wm",
         _ => "norm_f",
@@ -75,7 +75,10 @@ pub fn run(args: &[String]) -> ExitCode {
                 "segments" => p.mri_segment(&a, 5.0, 255.0).is_ok(),
                 "distance" => p.mri_distance_transform(&mut a, Dst::New, 110, 10.0, 1, None).is_ok(),
                 "voronoi" => p.mri_voronoi_diagram(&mut a, &mut b, Dst::New, t).is_ok(),
-                "bubble" => p.mri_soap_bubble(&mut a, &mut b, Dst::New, 10, -1.0, t).is_ok(),
+                "bubble" => p.mri_soap_bubble(&mut a, &mut b, Dst::New, 30, -1.0, t).is_ok(),
+                "gentle_points" => p.mri_norm_gently_find_points(&mut a, 110.0, 25.0, 10.0, None, None, t).is_ok(),
+                "control_points" => p.mri_norm_find_control_points(&mut a, 110.0, 25.0, 10.0, None, 2, None, t).is_ok(),
+                "normalize_3d" => p.mri_3d_normalize(None, &mut a, 110.0, Dst::Src, 25.0, 10.0, false, true, 8.0, None, t).is_ok(),
                 "largest_component" => p.largest_component_6(&mut a, t).is_ok(),
                 "islands" => p.mri_remove_volume_islands(&mut a, 5.0, 1, Dst::New, t).is_ok(),
                 other => {

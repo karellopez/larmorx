@@ -63,7 +63,22 @@ CALLS = {
     "segments": (["wm"], f"sgm {{0}} {f32(5)} {f32(255)} rms 100000000", BYTES_OUT),
     "distance": (["wm"], "dtr {0} new 110 " + f32(10) + " 1 null", FLOAT_OUT),
     "voronoi": (["norm_f", "marks"], "vor {0} {1} new", BOTH_OUT),
-    "bubble": (["norm_f", "marks"], "sbb {0} {1} new 10 " + f32(-1), BOTH_OUT),
+    "bubble": (["norm_f", "marks"], "sbb {0} {1} new 30 " + f32(-1), BOTH_OUT),
+    "gentle_points": (
+        ["brain"],
+        f"gcp {{0}} none {f32(110)} {f32(25)} {f32(10)} null null",
+        BYTES_OUT,
+    ),
+    "control_points": (
+        ["brain"],
+        f"fcp {{0}} none {f32(110)} {f32(25)} {f32(10)} null 2 0 null",
+        BYTES_OUT,
+    ),
+    "normalize_3d": (
+        ["brain"],
+        f"n3d {{0}} orig none {f32(110)} self {f32(25)} {f32(10)} 0 1 {f32(8)} 0 null",
+        BYTES_OUT,
+    ),
     "largest_component": (["wm"], "lc6 {0}", BYTES_OUT),
     "islands": (["wm"], "isl {0} " + f64(5) + " 1 new", BYTES_OUT),
 }

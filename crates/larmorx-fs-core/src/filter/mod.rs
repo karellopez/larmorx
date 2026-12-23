@@ -281,3 +281,53 @@ impl Values<'_> {
         }
     }
 }
+
+/// The largest (or smallest) value of each voxel's 3 x 3 x 3 neighbourhood inside the volume.
+pub(crate) fn box_extreme_into(
+    v: &[u8],
+    [w, h, d]: [usize; 3],
+    largest: bool,
+    out: &mut [u8],
+    threads: usize,
+) {
+    let n = w * h;
+    let join = move |a: &mut [u8], b: &[u8]| {
+        for (a, &b) in a.iter_mut().zip(b) {
+            *a = if largest { (*a).max(b) } else { (*a).min(b) };
+        }
+    };
+    each(
+        threads,
+        out.chunks_mut(n).enumerate().collect(),
+        |(z, out): (usize, &mut [u8])| {
+            let mut a = v[z * n..][..n].to_vec();
+            if z > 0 {
+                join(&mut a, &v[(z - 1) * n..][..n]);
+            }
+            if z + 1 < d {
+                join(&mut a, &v[(z + 1) * n..][..n]);
+            }
+            let mut r = vec![0u8; w];
+            for y in 0..h {
+                r.copy_from_slice(&a[y * w..][..w]);
+                if y > 0 {
+                    join(&mut r, &a[(y - 1) * w..][..w]);
+                }
+                if y + 1 < h {
+                    join(&mut r, &a[(y + 1) * w..][..w]);
+                }
+                let o = &mut out[y * w..][..w];
+                o.copy_from_slice(&r);
+                join(&mut o[1..], &r[..w - 1]);
+                join(&mut o[..w - 1], &r[1..]);
+            }
+        },
+    );
+}
+
+/// [`box_extreme_into`] a new volume.
+pub(crate) fn box_extreme(v: &[u8], n: [usize; 3], largest: bool, threads: usize) -> Vec<u8> {
+    let mut out = vec![0u8; v.len()];
+    box_extreme_into(v, n, largest, &mut out, threads);
+    out
+}

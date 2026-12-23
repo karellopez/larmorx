@@ -6,6 +6,7 @@ use larmorx_fs_core::io::{CFile, ftype};
 use larmorx_fs_core::process::{DIAG_VERBOSE, Process, Stop, codes};
 
 use crate::names::{self, c_str, format, text};
+use crate::shape::{Shape, columns, fours, set};
 use crate::surface::{Hemisphere, Surface};
 use crate::triangle::verbose;
 use crate::{quadrangle, settle, space, talairach, triangle};
@@ -35,28 +36,48 @@ enum Depth {
     Contents,
     /// All that shows in the surface: the Talairach transform beside it, the vertices moved (§40), a group's areas.
     Whole,
+    /// The measures a read leaves too.
+    Measured,
 }
 
 /// `MRISread(name, tkregister)`: the surface of a file, or nothing after a message. With `tkregister` (`MRISfastRead`'s
 /// way, and `MRISread`'s default) a surface in scanner coordinates is moved to tkregister's.
 pub fn mris_read(p: &mut Process, name: &[u8], tkregister: bool) -> Result<Option<Surface>, Stop> {
-    read(p, name, tkregister, Depth::Whole)
+    read(p, name, tkregister, Depth::Whole, &mut None)
 }
+
+/// `MRISread(name, tkregister)` with all it computes: the surface and, on `threads` threads, its measures (§171): the
+/// neighbours to three hops, one in use, the distances to them, the normals, the areas, the box.
+pub fn read_shape(
+    p: &mut Process,
+    name: &[u8],
+    tkregister: bool,
+    threads: usize,
+) -> Result<Option<(Surface, Shape)>, Stop> {
+    let mut shape = Some(Err(threads));
+    let surface = read(p, name, tkregister, Depth::Measured, &mut shape)?;
+    Ok(surface.zip(shape.and_then(Result::ok)))
+}
+
+/// The shape a read makes, once it is there; before, the threads it may use.
+type Making = Option<Result<Shape, usize>>;
 
 /// A surface file's own contents, with [`mris_read`]'s messages about them: for a program that needs the vertices, faces and
 /// tags as the file holds them. It neither looks for a Talairach transform nor moves the vertices that have no normal.
 pub fn read_contents(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop> {
-    read(p, name, false, Depth::Contents)
+    read(p, name, false, Depth::Contents, &mut None)
 }
 
 /// The vertices, faces and edges of a surface file (`MRIScomputeEulerNumber` of the surface [`mris_read`] gives, §144.1),
 /// or nothing after a message.
 pub fn counts(p: &mut Process, name: &[u8]) -> Result<Option<Counts>, Stop> {
-    Ok(read(p, name, true, Depth::Contents)?.map(|s| Counts {
-        vertices: s.mesh.vertices(),
-        faces: s.mesh.faces().len(),
-        edges: s.mesh.edges(),
-    }))
+    Ok(
+        read(p, name, true, Depth::Contents, &mut None)?.map(|s| Counts {
+            vertices: s.mesh.vertices(),
+            faces: s.mesh.faces().len(),
+            edges: s.mesh.edges(),
+        }),
+    )
 }
 
 fn read(
@@ -64,6 +85,7 @@ fn read(
     name: &[u8],
     tkregister: bool,
     depth: Depth,
+    shape: &mut Making,
 ) -> Result<Option<Surface>, Stop> {
     let name = c_str(name);
     let mut kind = names::file_name_type(p, name);
@@ -91,7 +113,7 @@ fn read(
             kind = format::GIFTI;
         }
     }
-    let Some(mut s) = by_format(p, &file, kind, depth)? else {
+    let Some(mut s) = by_format(p, &file, kind, depth, shape)? else {
         return Ok(None);
     };
     s.file_real_ras = s.real_ras;
@@ -105,6 +127,13 @@ fn read(
             return Ok(None);
         }
         space::scanner_to_tkregister(p, &mut s)?;
+        if let Some(Ok(shape)) = shape {
+            shape.place(fours(&s.position));
+        }
+    }
+    if let Some(Ok(shape)) = shape {
+        shape.set_hops(p, 3)?;
+        shape.reset_hops(p, 1)?;
     }
     Ok(Some(s))
 }
@@ -129,6 +158,7 @@ fn by_format(
     name: &[u8],
     kind: i32,
     depth: Depth,
+    shape: &mut Making,
 ) -> Result<Option<Surface>, Stop> {
     match kind {
         format::SURFACE_VOLUME => {
@@ -225,7 +255,21 @@ fn by_format(
     if verbose(p) {
         p.put_out(b"finding surface neighbors...");
     }
+    if let Some(Err(threads)) = shape {
+        let mut made = Shape::new(s.mesh.clone(), fours(&s.position), *threads);
+        made.measure_bounds();
+        made.measure_distances(p)?;
+        made.measure_normals_alone(p);
+        *shape = Some(Ok(made));
+    }
     talairach::read(p, &mut s)?;
+    if let Some(Ok(shape)) = shape {
+        shape.radius = shape.mean_radius();
+        shape.measure(p)?;
+        shape.save(p, set::TEMPORARY)?;
+        s.position = columns(&shape.at);
+        return group_areas(p, s, name);
+    }
     // FreeSurfer computes the vertices' normals twice in a read, and each time moves the vertices that have none
     let mesh = s.mesh.clone();
     if settle::settle(&mesh, &mut s.position) > 0 {

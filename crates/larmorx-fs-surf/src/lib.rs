@@ -17,20 +17,30 @@
 //! Everything runs on a [`larmorx_fs_core::Process`], which holds a program's streams, environment and defects' mode.
 #![forbid(unsafe_code)]
 
+pub mod average;
 pub mod columns;
+pub mod distance;
+mod measure;
 pub mod mesh;
+mod moves;
 pub mod names;
 pub mod positions;
 mod quadrangle;
 pub mod read;
+mod real;
+pub mod rings;
 mod settle;
+pub mod shape;
 mod space;
 pub mod surface;
 mod tags;
 mod talairach;
+mod threads;
 mod triangle;
 pub mod write;
 
 pub use columns::Columns;
 pub use mesh::Mesh;
+pub use rings::Rings;
+pub use shape::Shape;
 pub use surface::{Hemisphere, Surface, kind};

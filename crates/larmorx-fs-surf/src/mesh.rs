@@ -58,6 +58,7 @@ pub struct Mesh {
     faces: Vec<[u32; 3]>,
     corners: OnceLock<Lists<Corner>>,
     neighbours: OnceLock<Lists<u32>>,
+    arrangement: OnceLock<std::sync::Arc<crate::average::Arrangement>>,
 }
 
 impl PartialEq for Mesh {
@@ -82,7 +83,14 @@ impl Mesh {
             faces,
             corners: OnceLock::new(),
             neighbours: OnceLock::new(),
+            arrangement: OnceLock::new(),
         }
+    }
+
+    /// The vertices arranged for passes over their neighbours, by the positions of the first caller.
+    pub fn arrangement(&self, at: &[crate::shape::Four]) -> &crate::average::Arrangement {
+        self.arrangement
+            .get_or_init(|| std::sync::Arc::new(crate::average::Arrangement::new(self, at)))
     }
 
     /// The first corner whose vertex number is at or above `vertices` (a file's negative number counts too).
@@ -252,6 +260,25 @@ impl Order {
             new_of[v as usize] = i as u32;
         }
         Order { old_of, new_of }
+    }
+
+    /// The vertex at each place.
+    pub fn old_of(&self) -> &[u32] {
+        &self.old_of
+    }
+
+    /// The place of each vertex.
+    pub fn new_of(&self) -> &[u32] {
+        &self.new_of
+    }
+
+    /// The order that takes this one back.
+    #[must_use]
+    pub fn inverse(&self) -> Order {
+        Order {
+            old_of: self.new_of.clone(),
+            new_of: self.old_of.clone(),
+        }
     }
 
     /// A column of values in the new order.

@@ -77,7 +77,7 @@ pub(crate) type Buckets = Vec<Option<Vec<u32>>>;
 #[inline]
 fn voxel(x: f32, res: f32) -> Option<i32> {
     let v = x / res + 1000.0;
-    (v >= 0.0 && v < 2000.0).then_some(v as i32)
+    (0.0..2000.0).contains(&v).then_some(v as i32)
 }
 
 impl Cells {
@@ -507,12 +507,7 @@ pub(crate) fn intensity<E>(
         inside /= k_total;
         outside /= k_total;
     }
-    let mut del_v = f64::from(val) - val0;
-    if del_v > 5.0 {
-        del_v = 5.0;
-    } else if del_v < -5.0 {
-        del_v = -5.0;
-    }
+    let del_v = (f64::from(val) - val0).clamp(-5.0, 5.0);
     let mut del_i = (outside - inside) / 2.0;
     if fzero(del_i) {
         del_i = -1.0;

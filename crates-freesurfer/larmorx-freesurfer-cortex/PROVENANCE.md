@@ -29,7 +29,7 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/mris_register/mris_register.help.xml` | `mris_register/mris_register.help.xml` | copied as it is (the help's text) |
 | `src/mrisp_paint/main.rs` | `mrisp_paint/mrisp_paint.cpp` 1-387 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`) (queue item 3.5-16, relay 1 of track F) | the options, the reads, the map's sampling (fs.surf's `mrisp`, `utils/mrisp.cpp`), `-variance`'s comparison (`utils/field_code.cpp`: fs.surf's `field_code`), the averages and the writers; FS-1614 to FS-1621 |
 | `src/mrisp_paint/mrisp_paint.help.xml` | `mrisp_paint/mrisp_paint.help.xml` | copied as it is (the help's text) |
-| `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but the positioning, `--mmvol`, `--mm-refine`, `--tps`, `--fit`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
+| `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but `--mmvol`, `--mm-refine`, `--tps`, `--fit`, `--hinge`, `--spring_nzr`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
 | `src/mris_place_surface/mris_place_surface.help.xml` | `mris_make_surfaces/mris_place_surface.help.xml` | copied as it is (the help's text) |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
@@ -40,7 +40,7 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
 - `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
-- `mris_place_surface`: FS-1140 to FS-1560 as listed follow D13 (FS-1235, FS-1479 and FS-1480 the same in both modes).
+- `mris_place_surface`: FS-1140 to FS-1560 and FS-1861 to FS-1866 as listed follow D13 (FS-1235, FS-1479, FS-1480 and FS-1864 the same in both modes).
 - `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585 and FS-1589 follow D13; FS-1583, FS-1587, FS-1588 and FS-1590
   (searches and rounds without end, memory) are corrected or refused in both modes.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

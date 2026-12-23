@@ -337,6 +337,7 @@ pub(crate) fn constant_general(mris: &mut Mris, vno: usize) -> Option<f32> {
 /// ([`Qr`]'s operations on fixed arrays): LINPACK's reflections, each applied to the identity's
 /// columns, whose last elements the factor's last diagonal divides. `None` as [`constant`] says.
 #[inline]
+#[allow(clippy::needless_range_loop)] // LINPACK's indices
 fn last_row(m: [[f32; 5]; 5]) -> Option<[f32; 5]> {
     // (column by column; symmetric)
     let mut x = m;

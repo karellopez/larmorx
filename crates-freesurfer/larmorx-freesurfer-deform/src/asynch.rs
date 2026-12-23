@@ -36,6 +36,9 @@
 //! means. Both run FreeSurfer's one-by-one loop ([`Stepper::one_by_one`]), as do surfaces with
 //! coordinates or faces out of the ordinary and a diagnostic vertex's lines.
 
+// The loops over the three axes index several points at once.
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::defects::{FS_1861, Notices};
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;

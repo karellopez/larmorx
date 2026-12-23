@@ -902,7 +902,7 @@ pub fn step_lines(
     let mut step: f32 = args[4].parse().expect("a step");
     let n = mris.nvertices as usize;
     for v in 0..if pinch > 0 { n } else { 0 } {
-        if r.next() % pinch != 0 {
+        if !r.next().is_multiple_of(pinch) {
             continue;
         }
         let b = mris.topology(v).v.as_deref().expect("neighbours")[0] as usize;

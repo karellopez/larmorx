@@ -74,12 +74,15 @@ pub struct PlaceArgs {
     pub location_move_len: f64,
 }
 
+/// A probe's view of the surface at a named point of a positioning.
+pub type See<'a> = &'a mut dyn FnMut(&str, &Mris, f64);
+
 /// What the probes see of a positioning.
 #[derive(Default)]
 pub struct Trace<'a> {
     /// Called with a name and the surface: `start` after the first error, `grad` after each
     /// gradient, `step` after each step, `metric` after its metric properties.
-    pub see: Option<&'a mut dyn FnMut(&str, &Mris, f64)>,
+    pub see: Option<See<'a>>,
     /// Every step one vertex after the other ([`Stepper::slow`]).
     pub slow: bool,
     /// The steps' counts, added up over the calls.

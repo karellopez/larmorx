@@ -11,6 +11,9 @@
 //! other. The answers are its own. For [`crate::mht::Crossings`] and the surface placement's time
 //! step.
 
+// The loops over a batch index its columns by lane.
+#![allow(clippy::needless_range_loop)]
+
 use std::io::Write;
 
 use larmorx_core::defects::Notices;

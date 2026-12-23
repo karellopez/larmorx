@@ -3,6 +3,7 @@
 //! options spec's §4a, "The EM alignment"): L-BFGS on minus the criterion over the transform's
 //! twelve numbers, with FreeSurfer's gradient, which is not the criterion's own.
 
+use std::cell::Cell;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
@@ -38,6 +39,8 @@ pub struct Alignment<'a> {
     /// `-dt`, which scales the gradient.
     pub dt: f64,
     pub classes: &'a Classes,
+    /// `-rigid`: the rotation part made orthonormal after each round.
+    pub rigid: bool,
 }
 
 /// What the gradient needs of the atlas at each step: the nodes, and each sample's class at its
@@ -107,6 +110,10 @@ impl Shared {
         v.extend_from_slice(bytes);
     }
 
+    fn length(&self) -> usize {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
     fn take(&self) -> Vec<u8> {
         std::mem::take(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
@@ -143,13 +150,35 @@ fn step_lines(step: i32, value: f32, at: &[f32]) -> Vec<u8> {
     .into_bytes()
 }
 
+/// The transform with the columns of its 3 x 3 part made orthonormal one after the other
+/// (Gram-Schmidt, in double precision).
+fn orthonormal(l: &Rows) -> Rows {
+    let mut out = *l;
+    let mut done: Vec<[f64; 3]> = Vec::new();
+    for c in 0..3 {
+        let mut v = [0, 1, 2].map(|r| f64::from(l[r][c]));
+        for d in &done {
+            let along: f64 = v.iter().zip(d).map(|(a, b)| a * b).sum();
+            v.iter_mut().zip(d).for_each(|(a, b)| *a -= along * b);
+        }
+        let length = v.iter().map(|a| a * a).sum::<f64>().sqrt();
+        let v = v.map(|a| a / length);
+        for (r, a) in v.iter().enumerate() {
+            out[r][c] = *a as f32;
+        }
+        done.push(v);
+    }
+    out
+}
+
 /// One piece's terms of the gradient.
 #[derive(Default)]
 struct Terms {
     /// The nine numbers of [`LANES`] samples at a time.
     terms: Vec<[[f32; LANES]; 9]>,
-    /// The sum of the inverse variances.
+    /// The sum of the inverse variances, and how many samples had a part in the gradient.
     det: f64,
+    count: usize,
 }
 
 /// Where the inverse transform puts some samples: the voxel nearest to each, whether the volume has
@@ -183,8 +212,10 @@ impl Kernel for There<'_> {
             let (r, n) = (self.m[a], self.extent[a]);
             for k in 0..LANES {
                 let v = r[0] * x[k] + r[1] * y[k] + r[2] * z[k] + r[3];
-                let (at, inside) = nearest(v, n);
-                out.voxel[a][k] = at;
+                // (the gradient leaves out a sample whose place itself is beyond the outermost voxels'
+                // centres, though the criterion scores it at the nearest voxel: observed)
+                let inside = (v >= 0.0) & (v <= (n - 1) as f32);
+                out.voxel[a][k] = nearest(v, n).0;
                 out.inside[k] &= i32::from(inside);
             }
         }
@@ -255,9 +286,9 @@ fn transform(p: &[f32]) -> Rows {
 }
 
 impl Alignment<'_> {
-    /// Minus the criterion of the parameters.
-    fn cost<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32]) -> f32 {
-        single::inverse(&transform(p)).map_or(f32::INFINITY, |m| -self.exact.value(grid, &m))
+    /// Minus the criterion of the parameters; none for a transform without an inverse.
+    fn cost<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32]) -> Option<f32> {
+        single::inverse(&transform(p)).map(|m| -self.exact.value(grid, &m))
     }
 
     /// FreeSurfer's gradient at the parameters: a sum over the samples in their order, in single
@@ -272,7 +303,7 @@ impl Alignment<'_> {
         // as many pieces at a time as there are threads, their terms added in the samples' order
         let batch = rayon::current_num_threads().max(1);
         let mut rooms: Vec<Terms> = (0..batch.min(pieces)).map(|_| Terms::default()).collect();
-        let (mut sum, mut det) = ([0f32; 9], 0.0f64);
+        let (mut sum, mut det, mut had) = ([0f32; 9], 0.0f64, 0usize);
         for first in (0..pieces).step_by(batch) {
             let count = batch.min(pieces - first);
             rooms[..count]
@@ -289,10 +320,11 @@ impl Alignment<'_> {
                     }
                 }
                 det += room.det;
+                had += room.count;
             }
         }
-        let n = n.max(1) as f64;
-        let scale = (self.dt / (det / n * n)) as f32;
+        // (the mean inverse variance over the samples that had a part, times all of them: observed)
+        let scale = (self.dt / (det / had.max(1) as f64 * n as f64)) as f32;
         for r in 0..3 {
             for c in 0..3 {
                 out[1 + 4 * r + c] = scale * sum[3 * r + c];
@@ -309,7 +341,7 @@ impl Alignment<'_> {
         room: &mut Terms,
     ) {
         room.terms.clear();
-        room.det = 0.0;
+        (room.det, room.count) = (0.0, 0);
         for first in rows.clone().step_by(LANES) {
             let count = LANES.min(rows.end - first);
             // where the inverse puts each sample, and the prior point nearest to where the transform
@@ -333,6 +365,7 @@ impl Alignment<'_> {
             let mut fetched = Fetched::default();
             for k in 0..count {
                 if place.inside[k] != 0 {
+                    room.count += 1;
                     self.fetch(grid, first + k, k, &place, &mut fetched, &mut room.det);
                 }
             }
@@ -394,14 +427,15 @@ impl Alignment<'_> {
         out.weight[k] = weight;
     }
 
-    /// The alignment of `l`; its steps are numbered from `first`.
+    /// The alignment of `l`, its steps numbered from `first`; none when a transform without an
+    /// inverse was met.
     pub fn run<V: Voxel>(
         &self,
         p: &mut Process,
         grid: Grid<'_, V>,
         l: &Rows,
         first: i32,
-    ) -> Result<Aligned, Stop> {
+    ) -> Result<Option<Aligned>, Stop> {
         // every sample again and again: the volume in the order they stand in
         let mut room = Vec::new();
         let grid = if self.samples.len() > MANY {
@@ -410,7 +444,7 @@ impl Alignment<'_> {
             grid
         };
         let mut at = parameters(l);
-        let mut value = self.cost(grid, &at);
+        let mut value = self.cost(grid, &at).unwrap_or(f32::INFINITY);
         let mut log = Vec::new();
         let mut steps = 0;
         if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
@@ -421,13 +455,6 @@ impl Alignment<'_> {
                 &at[1..],
                 &g[1..]
             );
-            for _ in 0..3 {
-                let a = std::time::Instant::now();
-                self.cost(grid, &at);
-                let b = std::time::Instant::now();
-                self.gradient(grid, &at, &mut g);
-                eprintln!("cost {:?} gradient {:?}", b - a, b.elapsed());
-            }
         }
         for round in 1..=ROUNDS {
             if round > 1 {
@@ -440,6 +467,7 @@ impl Alignment<'_> {
             // the minimiser tells of each step while it runs, so its own lines and the steps' go to
             // one place in their order
             let text = Shared::default();
+            let lost: Cell<Option<usize>> = Cell::new(None);
             let mut inner = Process::new(
                 p.env.clone(),
                 p.mode(),
@@ -449,6 +477,9 @@ impl Alignment<'_> {
             {
                 let mut step = |_: i32, v: f32, x: &[f32]| {
                     let now = first + steps;
+                    if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
+                        eprintln!("step {:?} value {v:?}", &x[1..]);
+                    }
                     steps += 1;
                     text.add(&step_lines(now, v, x));
                     log.push(format!(
@@ -464,10 +495,13 @@ impl Alignment<'_> {
                     &mut iterations,
                     &mut value,
                     &mut |x: &[f32]| {
-                        if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
-                            eprintln!("evaluated");
-                        }
-                        self.cost(grid, x)
+                        self.cost(grid, x).unwrap_or_else(|| {
+                            // a transform without an inverse ends the program there
+                            if lost.get().is_none() {
+                                lost.set(Some(text.length()));
+                            }
+                            f32::INFINITY
+                        })
                     },
                     &mut |x: &[f32], g: &mut [f32]| self.gradient(grid, x, g),
                     Some(&mut step),
@@ -475,19 +509,31 @@ impl Alignment<'_> {
                 )?;
             }
             inner.flush();
-            p.put_out(&text.take());
+            let mut said = text.take();
+            if let Some(n) = lost.get() {
+                said.truncate(n);
+                p.put_out(&said);
+                return Ok(None);
+            }
+            p.put_out(&said);
             for n in inner.take_notices().into_vec() {
                 p.note(n.defect, n.detail);
+            }
+            if self.rigid {
+                at = parameters(&orthonormal(&transform(&at)));
             }
             if !((old - value) / old > self.tolerance as f32) {
                 break;
             }
         }
-        Ok(Aligned {
+        if self.rigid {
+            at = parameters(&orthonormal(&transform(&at)));
+        }
+        Ok(Some(Aligned {
             transform: transform(&at),
             value,
             steps,
             log,
-        })
+        }))
     }
 }

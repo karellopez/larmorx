@@ -295,15 +295,16 @@ fn register(
     line(p, "freeing gibbs priors...done.");
     // the output's centre, from the input before its intensities change (§3.5)
     marks.mark("the input and the mask");
-    let mut lta = match intensity::middle(&input, 70) {
-        Some(c) => {
+    let mut lta = match (&s.array, intensity::middle(&input, 70)) {
+        (Some(array), _) => array.clone(),
+        (None, Some(c)) => {
             let mut lta = p.lta_alloc(1, None)?;
             for x in lta.xforms.iter_mut().chain(&mut lta.inv_xforms) {
                 [x.x0, x.y0, x.z0] = c;
             }
             lta
         }
-        None => p.lta_alloc(1, Some(&input))?,
+        (None, None) => p.lta_alloc(1, Some(&input))?,
     };
     marks.mark("the output's centre");
     // the starting transform (§3.4)
@@ -320,12 +321,12 @@ fn register(
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
     marks.mark("the most likely labels");
-    let origin = model::centre(&atlas, extent);
+    let origin = model::centre(&atlas, extent, input.kind);
     marks.mark("the atlas's centre");
     // the passes (§4.4, §4.6)
     let mut spacing = s.spacing;
     let mut align_tolerance = s.tol.unwrap_or(1e-5);
-    let mut step = 0;
+    let mut step = 1;
     let bounds = model::unknown_bounds(&atlas);
     for pass in 0..s.scales.max(0) {
         line(p, &bounds);
@@ -433,11 +434,11 @@ fn register(
                 f("%2.3f", first)
             ),
         );
-        step += 1;
         spacing /= 2;
         align_tolerance *= 10.0;
     }
     marks.mark("the pass's alignment");
+    step += 1;
     // the last alignment, over every sample
     let (all, without) = samples::every(&atlas, &likely, &near);
     marks.mark("every sample");
@@ -643,7 +644,6 @@ fn search<V: Voxel>(
                 f("%4.3f", f64::from(now))
             ),
         );
-        *step += 1;
     }
     if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse::<usize>().ok())
     {
@@ -833,11 +833,21 @@ fn align(
         tolerance,
         dt: s.dt,
         classes,
+        rigid: s.rigid,
     };
     let done = with_voxels(input, |v| match v {
         Voxels::Bytes(data) => run.run(p, Grid::new(data, extent), l, step),
         Voxels::Values(data) => run.run(p, Grid::new(data, extent), l, step),
     })?;
+    let Some(done) = done else {
+        // the C library's last failure is an exponential that became 0
+        p.errno = 34;
+        return Err(fatal(
+            p,
+            codes::BAD_PARM,
+            b"TransformInvert: xform noninvertible ",
+        ));
+    };
     line(
         p,
         format!(

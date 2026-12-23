@@ -58,17 +58,22 @@ pub fn halved((lo, hi): (f64, f64)) -> (f64, f64) {
     (middle - quarter, middle + quarter)
 }
 
-/// The values of a grid of `steps` from `lo` to `hi`.
+/// The values of a grid of `steps` from `lo` to `hi`: `lo`, and the step added while the sum is not
+/// above `hi` (so a rounding may leave the last one out); a range of nothing is its end alone. The
+/// ends and the step are in single precision, the sums in double (observed in the last digits of
+/// FreeSurfer's transforms, with steps that are no binary fractions of the range).
 fn values(lo: f64, hi: f64, steps: i32) -> Vec<f64> {
-    let step = if steps > 1 {
-        (hi - lo) / f64::from(steps - 1)
-    } else {
-        0.0
-    };
+    let (lo, hi) = (f64::from(lo as f32), f64::from(hi as f32));
+    let step = f64::from(((hi - lo) / f64::from(steps - 1)) as f32);
     if step.abs() < f64::from(f32::EPSILON) {
         return vec![hi];
     }
-    (0..steps).map(|i| lo + f64::from(i) * step).collect()
+    let (mut out, mut v) = (Vec::new(), lo);
+    while v <= hi && out.len() < steps.max(1) as usize {
+        out.push(v);
+        v += step;
+    }
+    out
 }
 
 /// The transforms of a scan looked at to order the samples.
@@ -138,7 +143,12 @@ impl<'a, V: Voxel> Search<'a, V> {
     /// candidate, if better than `l`, with its criterion.
     pub fn scan(&self, l: &Rows, r: &Ranges, now: f32) -> Option<(Rows, f32)> {
         let scale = values(r.scale.0, r.scale.1, r.scale_steps);
-        let angle = values(r.angle.0, r.angle.1, r.angle_steps);
+        // (one step of angles is no turn)
+        let angle = if r.angle_steps > 1 {
+            values(r.angle.0, r.angle.1, r.angle_steps)
+        } else {
+            vec![0.0]
+        };
         let shift = values(r.shift.0, r.shift.1, r.shift_steps);
         let (ns, na) = (scale.len(), angle.len());
         let o = self.origin;

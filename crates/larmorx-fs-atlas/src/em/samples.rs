@@ -252,12 +252,13 @@ pub fn thinned(
             }
         }
     }
-    let mean = if known > 0 { sum / known as f64 } else { 0.0 };
-    let line = format!(
-        "total sample mean = {} ({} zeros)",
-        super::cli::f("%2.1f", mean),
-        counts[0]
-    );
+    let mean = if known > 0 {
+        super::cli::f("%2.1f", sum / known as f64)
+    } else {
+        // (0 / 0 as x86-64 has it)
+        "-nan".to_owned()
+    };
+    let line = format!("total sample mean = {mean} ({} zeros)", counts[0]);
     (out, line)
 }
 

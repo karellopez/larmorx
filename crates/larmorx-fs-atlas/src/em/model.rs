@@ -3,6 +3,7 @@
 //! repair, each prior point's most likely label, the points near other labels, the labels' modes and
 //! the centre of the atlas's mean image.
 
+use larmorx_fs_core::mri::types;
 use rayon::prelude::*;
 
 use super::cli::f;
@@ -180,10 +181,10 @@ pub fn mean_and_mode(atlas: &Atlas, label: u16) -> (f64, i32) {
     (mean, at)
 }
 
-/// The centre of mass of the atlas's mean image on the input's voxels (§4.6): a voxel holds, as a
-/// whole number of 0..255, the sum over the labels of its nearest prior point of prior times class
-/// mean.
-pub fn centre(atlas: &Atlas, extent: [usize; 3]) -> [f64; 3] {
+/// The centre of mass of the atlas's mean image on the input's voxels (§4.6): a voxel holds the sum
+/// over the labels of its nearest prior point of prior times class mean, as the input's type `kind`
+/// stores it (a byte a whole number of 0..255, a float the number itself: observed).
+pub fn centre(atlas: &Atlas, extent: [usize; 3], kind: i32) -> [f64; 3] {
     // how many voxels of each axis have a prior point as their nearest, and the sum of their places
     let axes: [Vec<(f64, f64)>; 3] = [0, 1, 2].map(|a| {
         let n = atlas.prior_dims[a];
@@ -197,7 +198,8 @@ pub fn centre(atlas: &Atlas, extent: [usize; 3]) -> [f64; 3] {
         out
     });
     let [nx, ny, nz] = atlas.prior_dims;
-    // (sums of whole numbers: exact, so in any order)
+    // (sums of whole numbers are exact, so in any order; those of real numbers are added in the
+    // points' order)
     let slab = |x: usize| -> [f64; 4] {
         let mut sum = [0.0f64; 4];
         for y in 0..ny {
@@ -211,7 +213,11 @@ pub fn centre(atlas: &Atlas, extent: [usize; 3]) -> [f64; 3] {
                         v += atlas.prior_value[i] * atlas.class_mean[c * atlas.ninputs];
                     }
                 }
-                let v = f64::from(v.round().clamp(0.0, 255.0));
+                let v = f64::from(match kind {
+                    types::UCHAR => v.round().clamp(0.0, 255.0),
+                    types::FLOAT => v,
+                    _ => v.round(),
+                });
                 let (a, b, c) = (axes[0][x], axes[1][y], axes[2][z]);
                 sum[0] += v * a.1 * b.0 * c.0;
                 sum[1] += v * a.0 * b.1 * c.0;
@@ -221,10 +227,10 @@ pub fn centre(atlas: &Atlas, extent: [usize; 3]) -> [f64; 3] {
         }
         sum
     };
-    let [x, y, z, total] = (0..nx).into_par_iter().map(slab).reduce(
-        || [0.0; 4],
-        |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]],
-    );
+    let slabs: Vec<[f64; 4]> = (0..nx).into_par_iter().map(slab).collect();
+    let [x, y, z, total] = slabs.iter().fold([0.0; 4], |a, b| {
+        [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]]
+    });
     let at = [x, y, z];
     if total > 0.0 {
         at.map(|v| v / total)

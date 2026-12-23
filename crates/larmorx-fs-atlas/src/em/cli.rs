@@ -7,6 +7,7 @@ use larmorx_core::defects::{FS_1375, FS_1381};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::clib::{atof, atoi};
+use larmorx_fs_core::mri::lta::Lta;
 use larmorx_fs_core::process::codes;
 
 use crate::cli::{From, scan_int};
@@ -43,8 +44,9 @@ pub struct Settings {
     /// `-noiscale`, `-iscale`.
     pub no_intensity_scale: bool,
     pub intensity_scale: f64,
-    /// `-t`, `-l`: the starting transform.
+    /// `-t`, `-l`: the starting transform, and the (first) file's array, which the output keeps.
     pub start: Option<Rows>,
+    pub array: Option<Lta>,
     /// `-novar`.
     pub novar: bool,
     /// `-threads`.
@@ -78,6 +80,7 @@ impl Default for Settings {
             no_intensity_scale: false,
             intensity_scale: 1.0,
             start: None,
+            array: None,
             novar: false,
             threads: None,
             iterations: 25,
@@ -566,7 +569,7 @@ fn option(
         "T" => {
             let file = given[0].clone().unwrap_or_default();
             match read_transform(p, &file, "xform", place) {
-                Ok(m) => s.start = Some(m),
+                Ok((m, array)) => (s.start, s.array) = (Some(m), Some(array)),
                 Err(status) => return Some(status),
             }
             format!("using previously computed transform {}", text(0))
@@ -589,7 +592,8 @@ fn option(
                     Err(status) => return Some(status),
                 }
             }
-            s.start = Some(super::affine::times_inverse(&both[0], &both[1]));
+            s.start = Some(super::affine::times_inverse(&both[0].0, &both[1].0));
+            s.array = Some(both.swap_remove(0).1);
             String::new()
         }
     };
@@ -604,7 +608,12 @@ fn option(
 }
 
 /// The matrix of `-t`'s or `-l`'s file (§2.4): `-t`'s (`what` = `xform`) must be voxel to voxel.
-fn read_transform(p: &mut Process, name: &[u8], what: &str, place: &Place) -> Result<Rows, i32> {
+fn read_transform(
+    p: &mut Process,
+    name: &[u8],
+    what: &str,
+    place: &Place,
+) -> Result<(Rows, Lta), i32> {
     use larmorx_fs_core::mri::lta::lta_type;
     let exit = larmorx_fs_core::messages::exit_status;
     let lta = match p.lta_read_ex(name, &mut From(place)) {
@@ -643,5 +652,5 @@ fn read_transform(p: &mut Process, name: &[u8], what: &str, place: &Place) -> Re
             }
         }
     }
-    Ok(out)
+    Ok((out, lta))
 }

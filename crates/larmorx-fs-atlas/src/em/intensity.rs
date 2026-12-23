@@ -247,7 +247,8 @@ fn value_at(p: &mut Process, h: &Histogram, peak: i32, what: &str) -> f32 {
         );
         return 0.0;
     }
-    h.bin(peak)
+    // (a whole number, cut: observed with real values)
+    h.bin(peak).trunc()
 }
 
 /// The histogram smoothed with a sigma of 2.

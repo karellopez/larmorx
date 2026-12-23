@@ -121,14 +121,14 @@ def picture(head: str, hemi: str = "L") -> None:
     fig.text(
         0.6, top, "how much each place's area changed", fontsize=style.pt(12), color=theme.ink3
     )
-    for x, cmap, (lo, hi), text in (
-        (0.19, folds, ("gyrus", "sulcus") if False else ("sulcus", "gyrus"), ""),
-        (0.6, change, ("half the area", "twice the area"), ""),
+    for x, cmap, (lo, hi) in (
+        (0.19, folds, ("sulcus", "gyrus")),
+        (0.6, change, ("half the area", "twice the area")),
     ):
         ax = fig.add_axes((x + 0.09, 0.028, 0.16, 0.012))
         ax.imshow(np.linspace(0, 1, 256)[None], aspect="auto", cmap=cmap)
         ax.axis("off")
-        fig.text(x + 0.08, 0.027, lo + text, ha="right", fontsize=style.pt(11), color=theme.ink2)
+        fig.text(x + 0.08, 0.027, lo, ha="right", fontsize=style.pt(11), color=theme.ink2)
         fig.text(x + 0.26, 0.027, hi, fontsize=style.pt(11), color=theme.ink2)
     out = WORK / "pictures" / f"{head}-{hemi}.png"
     out.parent.mkdir(parents=True, exist_ok=True)

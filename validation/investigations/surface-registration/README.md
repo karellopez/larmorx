@@ -284,3 +284,5 @@ python -P timing.py                       # seconds at 1, 4 and 8 threads
 python -P tables.py                       # results/ and this page's tables; --check compares them
 python -P picture.py                      # a picture a hemisphere, outside git
 ```
+
+`curvature_reference.py` keeps an experiment: the curvature as a second map (its page says how to run it).

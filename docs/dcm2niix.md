@@ -13,14 +13,23 @@ Parts 1 and 2 are done: one file at a time. `larmorx_dcm2niix::read_header` give
 
 Compared with the program itself, with the defects reproduced: every field of its structures (floating point by its bits), every message, the 348 bytes of the NIfTI header, and every slice's voxels as loaded, with the scales applied, and with slices and rows turned as a series is.
 
-@@TABLE@@
+| Files | As | Read | The same | Different | The program crashed |
+|---|---|---:|---:|---:|---:|
+| the public validation sets, whole | the release | 36,989 | 36,986 | 0 | 3 |
+| ... up to 12 files of each folder | every element listed (`-v 2`) | 2,720 | 2,717 | 0 | 3 |
+| ... the same files | FreeSurfer 8.2.0's own library | 2,720 | 2,717 | 0 | 3 |
+| nibabel's samples | every element listed | 9 | 9 | 0 | 0 |
+| small images made in every form of voxels | the release; FreeSurfer's own library | 6,000 | 5,456 | 0 | 544 |
+| ... damaged | the release | 6,000 | 5,407 | 0 | 593 |
+| headers made from nothing | every element listed | 12,000 | 11,780 | 0 | 220 |
+| real headers with faults | `-v 1` | 6,000 | 5,634 | 0 | 366 |
 
-A value the program never sets (memory left as it was) is counted apart where larmorx's is another. Where the program crashes, larmorx reads on or says what is wrong; the address sanitizer and the sources name the causes (DCM-13, 17, 19, 22, 26, 31).
+The last two rows are part 1's, headers only. A value the program never sets (memory left as it was) is counted apart where larmorx's is another; every image it touches has a defect noted. Where the program crashes, larmorx reads on or says what is wrong; the address sanitizer and the sources name the causes (DCM-13, 17, 19, 22, 26, 31).
 
 By default, with the defects corrected:
 
 - 1,388 of the 36,989 headers change: the in-plane acceleration of 630 Siemens files (DCM-24), GE table positions that were never told in 422 (DCM-11), a flag of 328 phase images (DCM-09), and 8 files for the rest ([`dcm2niix-headers.md`](findings/dcm2niix-headers.md));
-- the images of 10 change: 6 compressed multi-frame files, of which the program decodes a part or crashes, and 4 whose colours are luminance and chrominance ([`dcm2niix-voxels.md`](findings/dcm2niix-voxels.md)). **They are right**: the public sets hold the same images in other forms, and each compressed form gives its uncompressed one, each colour form the picture it was made from; and of @@TRUTH@@ made files whose voxels are known, every one comes out as it was made.
+- the images of 10 change: 6 compressed multi-frame files, of which the program decodes a part or crashes, and 4 whose colours are luminance and chrominance ([`dcm2niix-voxels.md`](findings/dcm2niix-voxels.md)). **They are right**: the public sets hold the same images in other forms, and each compressed form gives its uncompressed one, each colour form the picture it was made from; and of 4,545 made files whose voxels are known, every one comes out as it was made (22 multi-frame ones in the disk's order, where the program's reader finds no other).
 
 ## The design
 

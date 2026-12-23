@@ -44,3 +44,17 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 ## FreeSurfer's build
 
 FreeSurfer links its own copy of nifticlib instead of dcm2niix's C++ copy of the same functions. Its `fabs` of a `float` is a `double` there, so the norms in the search for the nearest rotation are summed in another precision, and the quaternion can differ in its last bits. The header's rows (the sform) are the same.
+
+## Speed and memory
+
+Headers and voxels read, nothing printed, one thread on both sides, three rounds in turn, medians; load 45 to 55, a first estimate (`header_dump --only-read 1`, `header_fields --only-read 1`):
+
+| Files | The program | larmorx | Memory, MB |
+|---|---:|---:|---|
+| 12,000 single images (GE, Philips) | 2.25 s | 0.64 s | 11.0 / 2.8 |
+| 253 mosaics and multi-frame files (Siemens, United Imaging) | 0.20 s | 0.09 s | 16.7 / 14.8 |
+| 754 multi-frame files in lossless JPEG (Siemens XA) | 1.97 s | 0.67 s | 17.1 / 11.9 |
+| 120 multi-frame files in run lengths (Philips) | 0.61 s | 0.28 s | 11.8 / 8.8 |
+| 4,000 small lossy JPEG images | 0.88 s | 0.25 s | 11.2 / 2.3 |
+
+The program reads a compressed file whole for each frame and copies an image to order it; larmorx reads each frame once, into its place.

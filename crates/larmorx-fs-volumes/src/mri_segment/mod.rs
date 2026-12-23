@@ -2,11 +2,12 @@
 //! `mri_segment` (`specs/mri_segment.md`): the white matter of a normalised T1-weighted volume.
 //!
 //! [`program`] reads the command line ([`options`], §1) and follows FreeSurfer's steps (§3);
-//! [`levels`] holds the thresholds and the first labels (§2), [`steps`] what is then done to the
+//! [`levels`] holds the thresholds and the first labels (§2; [`local`] the histogram around a voxel), [`steps`] what is then done to the
 //! segmentation voxel by voxel, [`filled`] the basal ganglia and the ventricles.
 
 mod filled;
 mod levels;
+mod local;
 mod options;
 mod steps;
 

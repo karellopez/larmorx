@@ -13,6 +13,7 @@ use larmorx_fs_core::sse::{narrow, widen};
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
+use super::local::{self, Limits};
 use super::options::{Labels, Options};
 use super::{extents, failed, made};
 use crate::input::{Reader, to_int};
@@ -91,6 +92,7 @@ fn labelled(
     window: i32,
     into: Option<Mri>,
     then: &str,
+    threads: usize,
 ) -> Result<Mri, Stop> {
     let mut labels = match into {
         Some(mut labels) => {
@@ -104,7 +106,15 @@ fn labelled(
     };
     p.put_out(then.as_bytes());
     let [low, high, gray] = [low, high, gray].map(|v| to_int(p, widen(v)));
-    p.mri_histo_segment(m, Dst::Given(&mut labels), low, high, gray, window, 3.0)?;
+    let limits = Limits {
+        wm_low: low,
+        wm_hi: high,
+        gray_hi: gray,
+    };
+    let bytes = labels.kind == types::UCHAR;
+    if !bytes || !local::relabel(p, m, &mut labels, limits, window, threads)? {
+        p.mri_histo_segment(m, Dst::Given(&mut labels), low, high, gray, window, 3.0)?;
+    }
     Ok(labels)
 }
 
@@ -138,7 +148,15 @@ fn by_intensity(
     number(p, "gray hi:  ", gray_hi);
     p.put_out(b"Doing initial trinary intensity segmentation \n");
     let then = "Using local statistics to label ambiguous voxels\n";
-    let mut labels = labelled(p, m, [wm_low, o.wm_hi, gray_hi], o.window, mask, then)?;
+    let mut labels = labelled(
+        p,
+        m,
+        [wm_low, o.wm_hi, gray_hi],
+        o.window,
+        mask,
+        then,
+        threads,
+    )?;
     let mut slack = 5.0;
     if o.statistics {
         p.put_out(b"Autodetecting stats\n");
@@ -174,7 +192,15 @@ fn by_intensity(
         p.put_out(b"Redoing initial intensity segmentation...\n");
         drop(labels);
         let then = "Recomputing local statistics to label ambiguous voxels...\n";
-        labels = labelled(p, m, [wm_low, o.wm_hi, gray_hi], o.window, None, then)?;
+        labels = labelled(
+            p,
+            m,
+            [wm_low, o.wm_hi, gray_hi],
+            o.window,
+            None,
+            then,
+            threads,
+        )?;
     }
     limits(p, o, wm_low, gray_hi);
     let levels = Levels {

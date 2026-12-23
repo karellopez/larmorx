@@ -16,13 +16,13 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::sse::{add, div};
 use larmorx_freesurfer_mri::mri::Mri;
 
-use crate::aaa::SurfGlobals;
+use crate::aaa::{MrisStatus, SurfGlobals};
 use crate::coords::{Io, avg_vertex_radius};
-use crate::mp::compute_metric_properties;
+use crate::look::read_to_look;
+use crate::mp::{compute_metric_properties, romp_partials, romp_total};
 use crate::mris::Mris;
 use crate::par;
 use crate::props8::{ExtendedNeighbors, extended_neighbors};
-use crate::readwrite;
 use crate::resample::{store, values_of};
 
 /// `sqrt(log(256.0))`, the width of a Gaussian at half its height over its standard deviation.
@@ -45,13 +45,48 @@ pub fn fwhm2niters(
     surf: &mut Mris,
 ) -> Result<i32, Fatal> {
     compute_metric_properties(g, sg, io, surf)?;
+    Ok(niters_of(g, fwhm, surf))
+}
+
+/// [`fwhm2niters`] with the surface's area known.
+fn niters_of(g: &mut Globals, fwhm: f64, surf: &Mris) -> i32 {
     let mut area = f64::from(div(surf.total_area, surf.nvertices as f32));
     if surf.group_avg_surface_area > 0.0 {
         area *= f64::from(div(surf.group_avg_surface_area, surf.total_area));
     }
     let std = fwhm / fwhm_per_std(g);
     let n = (1.14 * (4.0 * std::f64::consts::PI * (std * std)) / (7.0 * area) + 0.5).floor();
-    Ok(larmorx_freesurfer_core::cstd::double_to_int_x86(n))
+    larmorx_freesurfer_core::cstd::double_to_int_x86(n)
+}
+
+/// `total_area` as `MRIScomputeMetricProperties` leaves it on a surface that is no sphere, from the
+/// positions alone: the unripped faces' areas in `float`, summed in `double` over FreeSurfer's fixed ranges
+/// of faces; `None` when that is not a finite number.
+fn area_of(surf: &Mris) -> Option<f32> {
+    let of = |fno: i32| {
+        let face = surf.face(fno as usize);
+        if face.ripflag != 0 {
+            return 0.0;
+        }
+        let [a, b, c] = face.v.map(|v| {
+            let v = surf.vertex(v as usize);
+            [v.x, v.y, v.z]
+        });
+        let less = |p: [f32; 3], q: [f32; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        let (d, e) = (less(b, a), less(c, a));
+        let n = [
+            d[1] * e[2] - d[2] * e[1],
+            d[2] * e[0] - d[0] * e[2],
+            d[0] * e[1] - d[1] * e[0],
+        ];
+        f64::from((n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt() * 0.5)
+    };
+    let sums: Vec<f64> = romp_partials(0, surf.nfaces)
+        .into_iter()
+        .map(|(lo, hi)| (lo..hi).fold(0.0, |s, f| s + of(f)))
+        .collect();
+    let total = romp_total(0.0, &sums) as f32;
+    total.is_finite().then_some(total)
 }
 
 /// `MRISfwhm2nitersSubj(fwhm, subject, hemi, surfname)`: [`fwhm2niters`] on
@@ -73,10 +108,17 @@ pub fn fwhm2niters_subj(
         return Ok(-1);
     };
     let path = format!("{}/{subject}/surf/{hemi}.{surfname}", sd.to_string_lossy());
-    let Some(mut surf) = readwrite::read(g, sg, io, dir, &path, true)? else {
+    // (relay 6 of track G, speed: only the number of vertices and the area are used)
+    let Some(mut surf) = read_to_look(g, sg, io, dir, &path, true)? else {
         let _ = writeln!(io.out, "ERROR: could not read {path}");
         return Ok(-1);
     };
+    if surf.status == MrisStatus::SURFACE
+        && let Some(a) = area_of(&surf)
+    {
+        surf.total_area = a;
+        return Ok(niters_of(g, fwhm, &surf));
+    }
     // (FreeSurfer computes the metric properties once more here: the same values)
     fwhm2niters(g, sg, io, fwhm, &mut surf)
 }

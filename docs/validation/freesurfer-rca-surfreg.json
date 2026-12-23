@@ -1,0 +1,306 @@
+{
+ "name": "freesurfer-rca-surfreg",
+ "tool": "rca-surfreg (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "9332bfc8b588",
+ "generated": "2026-12-23",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/rca_surfreg.rs: the script) on the shell model of larmorx-freesurfer-volumes, `mris_register` and `fsr-getxopts` in the same process, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/rca-surfreg) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [
+  {
+   "mode": "reproduce",
+   "threads": 4,
+   "reproduced": 18,
+   "skipped": 0
+  },
+  {
+   "mode": "fix",
+   "threads": 4,
+   "differs": 12,
+   "skipped": 0
+  }
+ ],
+ "real": {
+  "runs": [],
+  "calls": 0,
+  "same": 0,
+  "default_same": 0,
+  "default_same_files": 0,
+  "default_largest_difference": "",
+  "forms": {},
+  "recorded_same_as_run": 0,
+  "recorded_with_file": 0,
+  "pass": false
+ },
+ "golden_sha256": {
+  "reproduce": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad",
+  "fix": "798114981b35434c6f68b19b975d3d0845441b8d13bcefef7a71b7286fe6174b",
+  "official": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 38,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 39,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 40,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 41,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 42,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 43,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 44,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 45,
+   "official_exit": 1,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "own-log",
+   "verdict": "SAME",
+   "default": "is the same"
+  }
+ ],
+ "memory": [],
+ "speed": {
+  "rows": [
+   {
+    "threads": 4,
+    "calls": 1,
+    "rounds": 1,
+    "freesurfer_s": 886.82,
+    "port_s": 152.39,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      886.825,
+      886.825
+     ],
+     "port": [
+      152.394,
+      152.394
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "up to 40 jobs of other work (a first estimate; load 34 to 39 on 32 threads)"
+ }
+}

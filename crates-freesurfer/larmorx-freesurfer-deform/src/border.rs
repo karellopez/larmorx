@@ -31,6 +31,7 @@ use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{mul_rows4, rows4x4};
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{get_vm_peak, nint};
+use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri};
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
@@ -1056,6 +1057,9 @@ pub fn compute_border_values(
             s += &format!("  {name} = {};\n", wf(v, 11, 7));
         }
         let (gdiag_no, peak) = (g.gdiag_no, get_vm_peak(g));
+        // (`fscanf` at the end of /proc/self/status leaves `errno` at 0: a later message names no
+        // file)
+        g.errno = 0;
         s += &format!(
             "  sigma = {};\n  max_thickness = {};\n  step_size={};\n  STEP_SIZE={};\n  which = {}\n  thresh = {}\n  flags = {}\n  CBVfindFirstPeakD1={}\n  CBVfindFirstPeakD2={}\n  nvertices={}\n  Gdiag_no={}\n  VMPeak = {}\n",
             g6(a.sigma),
@@ -1109,6 +1113,13 @@ pub fn compute_border_values(
             let _ = io.out.write_all(b"Replacing 255s with 0s\n");
         }
         no_255(g, io, mri_brain)?
+    } else if mri_brain.outside_val != 0.0 {
+        // (a distance map of `--cover-seg`: FreeSurfer's copy forgets the value outside it)
+        let copy = mri_copy(g, io.out, io.err, mri_brain, None)?.into_new();
+        copy.map(|mut c| {
+            c.outside_val = 0.0;
+            c
+        })
     } else {
         None
     };

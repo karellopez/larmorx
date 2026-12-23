@@ -1,0 +1,13 @@
+
+label-cortex
+  --s subject
+  --lh/--rh : hemisphere (default is both)
+  --o outdir (default is subject/label)
+  --fix-ga : fix gyrus ambiens (--no-fix-ga)
+  --thresh thresh : threshold for binarizing x and z normals (0.01)
+  --force-update
+  --dontrun, -dontrun, --no-run, -no-run
+  --hip-amyg : Create ?h.cortex+hipamyg.label needed by RCA
+  --sd SUBJECTS_DIR
+  --help 
+

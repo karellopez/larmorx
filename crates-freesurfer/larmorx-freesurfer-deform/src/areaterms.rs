@@ -260,8 +260,8 @@ struct AngleMoves {
 /// most 0, `l_area (area - orig_area)` (in `float`); its three vertices moved by it as in the
 /// nonlinear term (all in `float`); then with `l_angle` each angle's difference from its original
 /// (`deltaAngle`; 0 for an angle of at least 0 on a plane or a sphere) times `l_angle` moves the
-/// angle's two other vertices along the edges' normals in the face's plane (over the squared edge
-/// lengths; 0 for an edge of length 0) and the angle's vertex by minus their sum. The vertex
+/// angle's two other vertices along the edges' normals in the face's plane (each number times the
+/// weighted difference, then over the squared edge length: `V3_SCALAR_MUL` is a macro without parentheses; 0 for an edge of length 0) and the angle's vertex by minus their sum. The vertex
 /// `Gdiag_no` prints the face's numbers and its moves on standard output (for the angle's first
 /// other vertex FreeSurfer prints the previous move's vector).
 pub fn angle_area_terms(
@@ -335,7 +335,7 @@ pub fn angle_area_terms(
                 v_tmp = if fzero(f64::from(len)) {
                     scale_f(v_tmp, 0.0)
                 } else {
-                    scale_f(v_tmp, div(d, len))
+                    v_tmp.map(|x| div(mul(x, d), len))
                 };
                 mv.va_print[ano] = v_sum;
                 v_sum = cross(n, eb);
@@ -343,7 +343,7 @@ pub fn angle_area_terms(
                 v_sum = if fzero(f64::from(len)) {
                     scale_f(v_sum, 0.0)
                 } else {
-                    scale_f(v_sum, div(d, len))
+                    v_sum.map(|x| div(mul(x, d), len))
                 };
                 let d_vb = v_sum;
                 v_sum = add3(v_tmp, v_sum);

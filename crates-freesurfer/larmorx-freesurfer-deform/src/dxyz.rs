@@ -71,7 +71,7 @@ fn distance_term_scale(mris: &Mris) -> f32 {
 
 /// The METRIC_SCALE scale of the spring terms: 1 for a patch, else `sqrt(orig_area /
 /// total_area)` (in `float`).
-fn spring_scale(mris: &Mris) -> f32 {
+pub(crate) fn spring_scale(mris: &Mris) -> f32 {
     if mris.patch != 0 {
         1.0
     } else {

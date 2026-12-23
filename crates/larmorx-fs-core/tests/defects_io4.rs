@@ -251,7 +251,8 @@ fn fs224_many_short_signa_files() {
             assert_eq!(p.is_signa(&n), 0);
         }
         assert_eq!(p.errno, 0);
-        assert!(noted(&p, "FS-224"));
+        // no answer changes: nothing to tell
+        assert!(!noted(&p, "FS-224"));
     }
 }
 

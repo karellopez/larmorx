@@ -59,6 +59,6 @@ finish sooner than one run of four threads; eight threads on four processors wai
 Relay 41 of the spec writer, 2026-12-22 (the spec's §6.4 has the tables; `band.json` the figures; logs `<workspace>/oracles/logs/fs-em-register-*-2026-12-22.log`): the thread count changes nothing (1, 4 and 8);
 72 runs on changed inputs move FreeSurfer's transform by 1.34 / 2.40 mm on average (mean / 95th percentile in the brain; per head and call 0.01 to 3.9 mm; single runs 0.00 to 7.5), 15 of them not at all;
 the skull stripping's mask by a Dice of 0.991 on average (lowest 0.958), the normalised volume by 0.54 units.
-`rule_chance.py`: a program as good as FreeSurfer passes the rule's displacement part with 0.99 (0.68 with one run
-left out of the limits), one 1.5 times as far with 0.07. `cli`: 25 cases (a value read at once and missing: a crash; a
+`whole_chance.py` (`pairs --write` measures every two of FreeSurfer's runs, `pairs.json`; `chance`): a program as good as FreeSurfer passes the
+whole rule in 82 % of trials with 95 % margins, in 92 % with the rule's 99 %; one 1.25 times as far in 3 %. `rule_chance.py`: the displacements alone. `cli`: 25 cases (a value read at once and missing: a crash; a
 name only kept: `(null)`; a letter's option taken from any word that starts with it).

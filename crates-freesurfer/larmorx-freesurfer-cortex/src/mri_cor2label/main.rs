@@ -122,6 +122,7 @@ fn whole(g: &mut Globals, r: &mut Run, o: &Options) -> Result<(), Fatal> {
         let mut text: Vec<u8> = Vec::new();
         matrix_print(g, Some(&mut text), &mut std::io::sink(), r.err, Some(&m), 5);
         let _ = r.out.write_all(&text);
+        let _ = r.out.flush();
         vox2ras = rows4x4(&m);
     }
     let mut path = o.surf_path.clone();

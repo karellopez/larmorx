@@ -99,6 +99,7 @@ Terms read in full; the files are those the default-path programs reach (full vi
 | `gifti` (gifticlib) | 2 / 7,755 | **public domain** (`distribution/docs/license.gifti.txt`: "The gifticlib code is released into the public domain", Richard Reynolds, NIH/NIMH; the library's history in `gifti_io.c` names him) | portable: this answers the first pass's question 2 |
 | `dcm2niix` (dcm2niixfs) | 10 / 28,347 | Chris Rorden's BSD-3-style terms (`license.dcm2niix.txt`); nifti parts public domain, `ujpeg` MIT, `miniz` Unlicense; the six files without a notice are Rorden's (the licence file covers the package) | portable with notice; DICOM conversion only |
 | `cephes` | 1 / 252 | Stephen L. Moshier's copyright lines; Moshier allowed use under BSD-3-Clause (Debian legal, 2004; SciPy's `xsf` bundles Cephes under that permission, `subprojects/xsf/LICENSES_bundled.txt` in SciPy 1.18.1) | portable with notice |
+| Exocortex.DSP's Fourier transform (inside `utils/fftutils.cpp`, not a package) | 1 / about 300 of 616 | a C translation of `Fourier.cs`, Ben Houston's Exocortex.DSP, BSD-3-Clause (found 2026-12-23 by comparing the two; FreeSurfer's file does not name it) | portable with notice: `larmorx-freesurfer-filter/src/fft.rs`, `crates-freesurfer/NOTICE` |
 
 ITK and VXL are not in `packages/` but are linked statically (code.md §1): see TP-11 and TP-02.
 

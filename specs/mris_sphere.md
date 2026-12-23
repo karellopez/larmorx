@@ -39,7 +39,7 @@ standard error:
 | option | effect | message |
 |---|---|---|
 | `--help`, `--usage` | the help (§15) on standard output, status 1 | |
-| `--version` | the version line on standard error, status 1 | |
+| `--version` | `mris_sphere freesurfer 8.2.0` on standard output, status 0 (**observed**, corrected by the spec writer's relay 43) | |
 | `-dist w` | distance weight (`%f` scan; unchanged when none) | `l_dist = %2.3f` |
 | `-lm` | the binary line search (§5) | `integrating using binary search line minimization` |
 | `-avgs n` | `atoi`: smooth the original positions `n` times | `smoothing original positions %d times before computing metrics` |
@@ -55,7 +55,7 @@ standard error:
 | `-adaptive` | adaptive steps (§5) | `using adaptive time step integration` |
 | `-nbrs n` | neighbourhood size (`atoi`) | `using neighborhood size=%d` |
 | `-name s` | base name (FS-1533 at 1,024 bytes) | `using base name = %s` |
-| `-tol x` | `%e` scan into a float; none: the error `mris_sphere: could not scan tol from <x>` (status 1, ERROR_BADPARM's code as the core spec gives it) | `using tol = %2.2e` |
+| `-tol x` | `%e` scan into a float; none: the error `mris_sphere: could not scan tol from <x>` (status 252, **observed**) | `using tol = %2.2e` |
 | `-error_ratio x`, `-dt_inc x`, `-dt_dec x` | `atof` | `error_ratio=%2.3f`, `dt_increase=%2.3f`, `dt_decrease=%2.3f` |
 | `-NLAREA w`, `-PAREA w`, `-NLDIST w` | `atof` (as float) | `nlarea = %2.3f`, `parea = %2.3f`, `nldist = %2.3f` |
 | `-RADIUS r` | target radius `atof` | `target radius = %2.3f` |
@@ -92,7 +92,7 @@ spring, distance, parallel-area and area weights 0, nonlinear area weight 1, tol
 1. Prints `version: <version>` and `available threads: <n>` (the run's thread count). With an empty base name: the
    output's file name (after its last `/`, cut at its last `#`, then `@`), the part after its first `.` (none:
    `sphere`); a name part of 1,024 bytes or more: FS-1540; a base name so made of 1,024 bytes or more: FS-1539.
-2. The surface read (§85; none: the error `mris_sphere: could not read surface file <name>`, status 1); the command
+2. The surface read (§85; none: the error `mris_sphere: could not read surface file <name>`, status 255 when no file is there, 251 for a file that is no surface: **observed**; its reader's messages first); the command
    line added. With `-D x` (not FZERO): reports `disturbing vertex positions...`, the vertices disturbed by `x` (§45).
 3. Without `-q`: reports `reading original vertex positions...`; the original surface (`<surface's folder>/<lh|rh>.
    <name>`) read as the original positions with their properties (§124); a failure: status 1 after its messages.
@@ -177,6 +177,11 @@ allowedNegativeFaces:<m>) - correcting !!!!!!!!!!!!!!` and the surface everted (
 
 ## 5. The integration step and its terms
 
+**The areas' totals.** On a sphere `total_area` is the sphere's own area `4 π r²` (`specs/freesurfer-surfio.md` §38), whatever
+the faces' sum, and `orig_area` in the full unfolding is the total area of the **input** surface as read, before §2's
+scaling (**observed**; the original surface gives the faces' own original areas), so every scale below is a constant of
+the run.
+
 **The area terms** (in the gradient, after the distance term). The area scale: `orig_area ⊘ total_area` for a sphere
 or a parameterized sphere that is not a patch, else 1.
 
@@ -194,8 +199,8 @@ or a parameterized sphere that is not a patch, else 1.
 - **Angles** (weight `wn_a`, not FZERO): after a face's area moves, for each corner `o` (0, 1, 2) with the two others
   `(a, b)` = (`v2`, `v1`), (`v0`, `v2`), (`v1`, `v0`): `e` = the angle's difference to its original (the core spec's
   angle difference, float), 0 when the angle is ≥ 0 on a plane or a sphere; `e = e ⊗ wn_a`; `ea = a ⊖ o`, `eb = b ⊖
-  o`; `t = (ea × n) ⊗ (e ⊘ |ea|²)` (0 ⊗ ... when FZERO(|ea|²); `|·|²` as `(x⊗x ⊕ y⊗y) ⊕ z⊗z`); `u = (n × eb) ⊗ (e ⊘
-  |eb|²)` likewise; `a` gets `t` added, `b` gets `u` added, `o` gets `t ⊕ u` subtracted. A face with a corner `g`
+  o`; `t = ((ea × n) ⊗ e) ⊘ |ea|²` (`⊗ 0` when FZERO(|ea|²); `|·|²` as `(x⊗x ⊕ y⊗y) ⊕ z⊗z`); `u = ((n × eb) ⊗ e) ⊘
+  |eb|²` likewise; `a` gets `t` added, `b` gets `u` added, `o` gets `t ⊕ u` subtracted. A face with a corner `g`
   prints `face <fno>, ano <k>, orig angle %2.1f, current angle %2.1f, delta %2.1f` (degrees `(360 × x) / (2 M_PI)`,
   the difference before the weight) and `\tv <g>, area/angle term = (...)` for each of `a`, `b`, `o` that is `g`
   (for `a` the previous move's vector, as the official program prints it).
@@ -271,8 +276,10 @@ distance weight the second SSE reads distances that are gone: FreeSurfer crashes
 the spring's; the distance weight; with the show bit the parameters on standard error, with the write bit into the
 log; when the distance weight is not FZERO, `<nlarea|area|parea|spring>/dist = %2.3f` (float ratio) printed with the
 show bit and logged with the write bit. Then for `a = b, b/4, b/16, ...` (integer quarters) until `a` equals 0 (the
-smallest count): an integration with `a`; for `a > 0` with the line minimization, prints `taking momentum steps...`,
-10 momentum steps (an integration), then the line minimization again; the run's step count advanced by each. On a
+smallest count): an integration with `a`; **in the quick unfolding only (§6)**, for `a > 0` with the line minimization,
+prints `taking momentum steps...`, an integration of at most 10 momentum steps, then an integration with the line
+minimization once more, all with `a` (the full unfolding, §7, takes no momentum steps and prints no such line:
+**observed**, stated by the spec writer's relay 43); the run's step count advanced by each. On a
 sphere the integration's scale times `dt_decrease`, at least 1. The averages restored.
 
 ## 6. The quick spherical unfolding (`-q`, not `-L`)
@@ -300,7 +307,8 @@ complete.` and `unfolding took %2.2f hours`; with the write bit the hours, the s
    (`MRISunfold: Truncation on line 2321`), the parameters and the rings; with the show bit the rings on standard
    output and the parameters on standard error.
 2. Each pass: the current positions saved; the original positions' metric properties and their long-range distances
-   sampled (§140.1; the random generator: `-seed`); the current positions back, their metric properties; the
+   sampled (§140.1; the random generator: `-seed`; each vertex's list then holds its first **three** rings whole and
+   up to 8 of each ring 3 to 7 after them, ring 3's a second time: **observed**, 70 entries for a vertex of 5 neighbours); the current positions back, their metric properties; the
    momentum cleared. With `FS_MEASURE_DISTANCES` set: prints `outputting distance errors to distance.log...`, writes
    `distance.log` (for each unripped vertex and each unripped neighbour among its first `vtotal`: `%2.4f  %2.4f`, the
    original positions' distance — float differences squared and summed, the root in double stored as float — and the
@@ -348,6 +356,14 @@ count is remembered with its step; otherwise every 10th step after it `dt × 0.9
 count for the 27th time in a row (and the dilation still 0) widens likewise. The loop ends once the steps since the
 start exceed the limit. Then `%03d: %d negative triangles` when some remain; the log closed; the run's step count
 becomes the steps plus the count at the start.
+
+## 10a. The write and the end (added by the spec writer's relay 43)
+
+Unless `-L`: reports `writing spherical brain to <output>` and writes the surface (`specs/freesurfer-surfio.md` §82). Then
+reports `spherical transformation took %2.4f hours`; prints `FSRUNTIME@ mris_sphere %7.4f hours %d threads`, `#VMPC#
+mris_sphere VmPeak  %d` and `mris_sphere done`; status 0. **FS-1751**: an output that cannot be written gives its writer's
+messages (`error: No such file or directory`, `error: MRISwriteTriangularSurface(<output>): can't create file`), then the
+same end and **status 0 (observed)**. Default: the same lines, status 1 (rule A); `reproduce`: status 0.
 
 ## 11. Diagnostics
 

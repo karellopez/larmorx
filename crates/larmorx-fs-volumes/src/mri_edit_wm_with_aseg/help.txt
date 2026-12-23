@@ -1,0 +1,79 @@
+				Help
+
+NAME
+	mri_edit_wm_with_aseg
+
+SYNOPSIS
+	mri_edit_wm_with_aseg <options> input-wm input-T1/brain aseg output-wm
+
+DESCRIPTION
+	*****************************************
+
+POSITIONAL ARGUMENTS
+	*********************************************
+
+REQUIRED FLAGGED ARGUMENTS
+	******************************************
+
+OPTIONAL FLAGGED ARGUMENTS
+	-fillven
+
+	-fix-scm-ha ndil
+		Remove voxels in amyg, ILV, and parts of hippo
+
+	-fix-scm-ha-only aseg.presurf.mgz SCM ndil out.mgz
+		Standalone: 
+
+	-keep
+		keep edits as found in output volume
+
+	-keep-in
+		keep edits as found in input volume
+
+	-lh
+		erase rh labels from output
+
+	-rh
+
+	-wmsa wmsavol
+		Include WM lessions (77,78,79,99) in WM (good when passing 
+		synthseg (which does not have wmsa) as the aseg 
+		erase lh labels from output
+
+	-fix-ento-wm entowm level lhval rhval
+		Insert lhval rhval where {3,4}006 and {3,4}201 in entowm 
+		volume. For wm.seg use 255. For brain.finalsurfs use 255. For 
+		filled use 255 and 127. 
+
+	-sa-fix-ento-wm entowm level lhval rhval invol outvol
+		Stand-alone version of -fix-ento-wm 
+
+	-fix-acj aseg.presurf lhval rhval
+		Insert lhval rhval at the amygdala-cortical junction. For 
+		wm.seg use 255. For brain.finalsurfs use 255. For filled use 
+		255 and 127. 
+
+	-sa-fix-acj aseg.presurf lhval rhval invol outvol
+		Stand-alone version of -fix-acj 
+
+	-label-acj aseg.presurf outvol
+		Stand-alone option to output the ACJ labels
+
+	-keep-hailvcp
+		Experimental option to keep hippo/amyg/inf lat vent/choroid 
+		plexus in the subcortical mass.
+
+	-fill-seg-wm (-no-fill-seg-wm)
+		Fill WM from seg (excluding voxels adjacent to cortex); off by
+		default
+
+	-debug_voxel Gx Gy Gz
+
+EXAMPLE 1
+	mri_edit_wm_with_aseg -keep-in wm.seg.mgz brain.mgz aseg.mgz 
+	wm.asegedit.mgz
+
+REPORTING
+	Report bugs to <freesurfer@nmr.mgh.harvard.edu>
+
+

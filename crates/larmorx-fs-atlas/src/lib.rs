@@ -12,14 +12,19 @@
 //!   §4.3);
 //! - [`program`]: the program's run and its messages in order (§5).
 //!
+//! [`em`] is a second program of the same kind on the same atlas, `mri_em_register` (the affine
+//! registration that comes before), written from `specs/freesurfer-mri-em-register.md`.
+//!
 //! The defects of the spec's §8 are D13 switches ([`larmorx_core::defects`]).
 #![forbid(unsafe_code)]
 // The grids are walked by their indices as the spec states them (x, y, z; ranks; bins).
 #![allow(clippy::needless_range_loop)]
 
+mod barrier;
 pub mod cli;
 pub mod descent;
 pub mod diag;
+pub mod em;
 pub mod gca;
 pub mod help;
 pub mod image;

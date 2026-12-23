@@ -1228,8 +1228,10 @@ gets `s = sqrt(mean over the nonzero d_q of its 5 × 5 × 5 neighbourhood, clipp
 of (d_q − d)²)` (single precision). The nodes with `0.001 ≤ s ≤ 1e10`, sorted by `s` descending (ties by x, then y,
 then z, each descending), are examined in that order, the first `ceil(5 % of them)`: a label node is removed when a
 node `q` of its 5 × 5 × 5 neighbourhood (indices clamped to the grid) has `d_q ≠ 0`, `|d_q − d| > 3`, `|d| > |d_q|` and
-the opposite sign, with the distances as they stand at that moment; removed: `d = 0`, untrusted, and so are its node
-below and its node above when they are label nodes. A round that removes nothing ends the rounds. Then **the fill**
+the opposite sign, with the distances as they stand at that moment; removed: `d = 0`, untrusted, **the `y` component of its gradient set to
+0** (what step 1 had added to it as a neighbour is lost; the label term is the gradient's first, so nothing else stands there yet), and so its node
+below and its node above when they are label nodes. (The gradient's part was missing until relay 44: the clean room's item 256, seen in
+FreeSurfer's runs and confirmed: it decides signs step 3.2 looks at, 26 of 731 nodes of ds000005-sub-01, and what a filled node removed there keeps.) A round that removes nothing ends the rounds. Then **the fill**
 (passes, at most 100): every untrusted label node with at least one trusted or already-filled node in its 3 × 3 × 3
 neighbourhood (indices clamped) takes the mean of their `d` (as they stood at the pass's start) and counts as filled
 from the next pass; the passes stop when the largest change in one is below 0.05. (Removed nodes stay label nodes.)
@@ -1240,8 +1242,9 @@ from the next pass; the passes stop when the largest change in one is below 0.05
 2. the **anterior/posterior check**, over the nodes with x from the last to the first, then y, then z: a valid label
    node with `0 < x < W_p − 1` whose neighbours `p ± e_x` are not both label nodes is left alone (its z test too);
    when they are, and `g_y(p − e_x) · g_y(p + e_x) > 0` and `g_y(p − e_x) · g_y(p) < 0`, it stops being a label node
-   (`d = 0`). Otherwise, with `0 < z < D_p − 1`, the same with `p ± e_z` (`g_y(p + e_z) · g_y(p − e_z) > 0` and
-   `g_y(p + e_z) · g_y(p) < 0`). `g_y` is the gradient's `y` component as it stands (steps 1 and 3.1's sums, and the
+   (`d = 0`). Otherwise, with `0 < z < D_p − 1`, the same with `p ± e_z`: left alone unless **both are label nodes at that moment** (one the
+   check itself has just removed is none any more, along x too), removed when `g_y(p + e_z) · g_y(p − e_z) > 0` and
+   `g_y(p + e_z) · g_y(p) < 0`. `g_y` is the gradient's `y` component as it stands (steps 1 and 3.1's sums, and the
    removals made so far count). (FreeSurfer exempts manual points by a flag it reads from the morph, never set:
    FS-278);
 3. every label node that is neither position- nor area-invalid: `g_y(p) := λ_L · d_p`, replacing steps 1 and 3.1

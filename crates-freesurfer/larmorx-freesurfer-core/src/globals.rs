@@ -293,6 +293,43 @@ pub struct DicomState {
     /// `IsDICOM`'s `static char file[1024]` (empty at the start) and `static int yes`.
     pub is_dicom_file: Vec<u8>,
     pub is_dicom_yes: i32,
+    /// The DICOM loaders' settings (`include/DICOMRead.h`'s globals).
+    pub reader: DicomReader,
+}
+
+/// `include/DICOMRead.h`'s globals that choose and steer the DICOM loaders, with their initial
+/// values (`mri_convert`'s options set them; queue item 3.7-14, track F).
+#[derive(Clone, Debug)]
+pub struct DicomReader {
+    /// `UseDCM2NIIX` (1): `mri_read` reads DICOM with dcm2niix, not with `DICOMRead.cpp`'s loaders.
+    pub use_dcm2niix: bool,
+    /// `UseDICOMRead2` (1): `DICOMRead2`, not `DICOMRead`, for a file that is not Siemens'.
+    pub use_dicom_read2: bool,
+    /// `SDCMListFile`: the list of a Siemens series' files.
+    pub list_file: Option<String>,
+    /// `SliceResElTag1` (0x88), `SliceResElTag2` (0x50): the elements of group 0x18 that give the
+    /// slices' distance, in the order asked.
+    pub slice_tags: [u16; 2],
+    /// `AutoSliceResElTag` (0): the first of them from the acquisition's type (0018,0023).
+    pub auto_slice_tag: bool,
+    /// `DICOMReadFirstDicomFile`: the first file of the last series read.
+    pub first_file: String,
+    /// `sdfiSameSlicePos`' `static float eps` (0: not set yet).
+    pub same_slice_eps: f32,
+}
+
+impl Default for DicomReader {
+    fn default() -> Self {
+        DicomReader {
+            use_dcm2niix: true,
+            use_dicom_read2: true,
+            list_file: None,
+            slice_tags: [0x88, 0x50],
+            auto_slice_tag: false,
+            first_file: String::new(),
+            same_slice_eps: 0.0,
+        }
+    }
 }
 
 impl Globals {

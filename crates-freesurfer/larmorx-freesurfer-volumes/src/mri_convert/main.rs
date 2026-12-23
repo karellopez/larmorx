@@ -183,10 +183,22 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     status
 }
 
+/// `DICOMRead.h`'s globals that the options set, for the loaders.
+fn dicom_settings(g: &mut Globals, o: &Options) {
+    let d = &o.dicom;
+    let reader = &mut g.dicom.reader;
+    reader.use_dcm2niix = d.use_dcm2niix != 0;
+    reader.use_dicom_read2 = d.use_dicom_read2 != 0;
+    reader.list_file.clone_from(&d.sdcm_list_file);
+    reader.slice_tags = [d.slice_res_el_tag1, d.slice_res_el_tag2].map(|t| t as u16);
+    reader.auto_slice_tag = d.auto_slice_res_el_tag != 0;
+}
+
 /// `main(argc, argv)` (`argv[0]` the program's name): the options ([`parse`]), then the rest of
 /// the program ([`convert`]). `Ok` is status 0.
 pub fn main(g: &mut Globals, r: &mut Run, argv: &[String]) -> Result<(), Fatal> {
     let o = parse(g, r, argv)?;
+    dicom_settings(g, &o);
     check_gdf_stem(g, r, &o)?;
     convert(g, r, o)
 }
@@ -1872,8 +1884,8 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
     drop(mri_template);
 
     if o.first_dicom != 0 {
-        // only a DICOM read fills the name (3.7-14)
-        let first = &o.dicom.first_dicom_file;
+        // only a DICOM read fills the name (dicomread's loaders)
+        let first = &g.dicom.reader.first_file.clone().into_bytes();
         if first.is_empty() {
             let _ = writeln!(r.out, "ERROR: there is no first dicom file");
             return Err(Fatal::Exit(1));

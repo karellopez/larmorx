@@ -15,7 +15,7 @@ number), runs the port (``larmorx-freesurfer --upstream-defects reproduce|fix fr
 <script>``) on the same case, and compares the canonical texts the example makes of each run
 (status, both streams, every file the folder holds; what varies from run to run masked):
 ``reproduce`` must give FreeSurfer's on every case but those holding a form the port does not
-reproduce (``UNMODELLED``: tcsh's reading of a name, ``--debug``'s trace, ``mri_volsynth``),
+reproduce (``UNMODELLED``: tcsh's reading of a name, ``--debug``'s trace),
 ``fix`` may differ only with a notice. ``fs_time``'s lines (left out of the canonical text, which
 every system shares) are compared apart: the same lines, their figures aside. Prints the hashes of
 the recorded test (``tests/fs_scripts_official.rs``). ``--heavy`` adds the cases that conform a

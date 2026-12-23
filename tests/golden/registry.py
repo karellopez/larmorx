@@ -28,6 +28,7 @@ voxels, 4 volumes in 4D):
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import functools
 import gzip
 import hashlib
@@ -10671,6 +10672,115 @@ def _(ctx: Context) -> dict[str, Any]:
     }
 
 
+# FreeSurfer's mri_em_register: the clean room (``crates/larmorx-fs-atlas``, ``src/em``,
+# ``specs/freesurfer-mri-em-register.md``)
+#
+# A synthetic atlas of 8³ nodes and 16³ prior points and a head of 32³ voxels of 1 mm, of plain
+# arithmetic: shells of whole-number radii.
+
+
+def _emr_label(p: np.ndarray) -> np.ndarray:
+    """The structure at points given in whole atlas voxels (the last axis x, y, z)."""
+    q = p - 16
+    r = (q**2).sum(-1)
+    left = q[..., 0] > 0
+    out = np.where(r < 200, 24, 0)
+    out = np.where(r < 150, np.where(left, 3, 42), out)
+    out = np.where(r < 80, np.where(left, 2, 41), out)
+    return np.where((q[..., 0] ** 2 + 4 * q[..., 1] ** 2 + q[..., 2] ** 2) < 20, 4, out)
+
+
+_EMR_MEANS = {0: 6, 2: 107, 41: 106, 3: 64, 42: 65, 4: 24, 24: 38}
+
+
+def _emr_files(folder: Path) -> tuple[np.ndarray, np.ndarray]:
+    """``atlas.gca``, ``head.mgh`` and ``mask.mgh`` in the folder; the head and the mask."""
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 1, 1)
+    for x, y, z in np.ndindex(8, 8, 8):
+        out += struct.pack(">2i", len(_EMR_MEANS), 60 + (x * 5 + y * 3 + z) % 17)
+        for label, mean in _EMR_MEANS.items():
+            out += struct.pack(">i2f", label, mean + (x + 2 * y + 3 * z) % 5, 40 + (x + y * z) % 7)
+    grid = np.stack(np.indices((16, 16, 16)), axis=-1) * 2
+    for i, label in enumerate(_emr_label(grid).ravel()):
+        out += struct.pack(">2iif", 1, 20 + i % 11, label, 1.0)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    (folder / "atlas.gca").write_bytes(out + struct.pack(">3i3f", 32, 32, 32, 1, 1, 1))
+    x, y, z = np.indices((32, 32, 32))
+    label = _emr_label(np.stack([x + 2, y - 1, z + 1], axis=-1))
+    v = (x * 7 + y * 3 + z * 5) % 7 - 3
+    for k, mean in _EMR_MEANS.items():
+        v = v + np.where(label == k, mean, 0)
+    bright = np.isin(label, (2, 41)) & ((x * 5 + y * 11 + z * 3) % 13 == 0)
+    v = v + np.where(bright, 20 + (x * 3 + y * 7 + z * 13) % 100, 0)
+    head = np.where(label == 0, (x + y + z) % 3, np.clip(v, 0, 255)).astype(np.uint8)
+    mask = np.where(label != 0, 80, 0).astype(np.uint8)
+    _car_mgh(folder / "head.mgh", head)
+    _car_mgh(folder / "mask.mgh", mask)
+    return head, mask
+
+
+@case("cli.freesurfer.mri_em_register", covers=("cli:freesurfer mri_em_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mri_em_register`` in recon-all's two forms with a small search
+    (the transform, the log, the messages); rigid, one variance for all and a starting transform; a
+    missing head and a wrong command line; ``--implementation replica``."""
+    _emr_files(ctx.dir)
+    small = ["-steps", "2", "-nscales", "2", "-spacing", "4"]
+    tail = ["head.mgh", "atlas.gca"]
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    out: dict[str, Any] = {}
+    try:
+        for name, globals_, argv in (
+            ("skull", ["--n-threads", "2"], ["-skull", *small, *tail, "skull.lta"]),
+            ("brain", ["--n-threads", "3"], ["-uns", "3", "-mask", "mask.mgh", *small, *tail, "brain.lta"]),
+            ("others", ["--n-threads", "2"], [*small, "-rigid", "-novar", "-t", "skull.lta", "-scales", "2", *tail, "others.lta"]),
+            ("absent", [], ["absent.mgh", "atlas.gca", "x.lta"]),
+            ("unknown", [], ["-qqq"]),
+            ("no-argument", [], []),
+            ("replica", ["--implementation", "replica"], ["-version"]),
+        ):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mri_em_register", *argv], [], None)  # fmt: skip
+            texts = (_car_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for name in ("skull", "brain", "others"):
+        text = (ctx.dir / f"{name}.lta").read_text()
+        kept = "\n".join(s for s in text.split("\n") if not s.startswith("# created by"))
+        out[f"{name}.lta"] = hashlib.sha256(kept.encode()).hexdigest()
+        out[f"{name}.log"] = hashlib.sha256((ctx.dir / f"{name}.log").read_bytes()).hexdigest()
+    return out
+
+
+@case("py.freesurfer.mri_em_register", covers=("lx.freesurfer.mri_em_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_em_register`` of a head of real numbers and its mask in memory, on three
+    threads: every field of the result."""
+    head, mask = _emr_files(ctx.dir)
+    r = lx.freesurfer.mri_em_register(
+        (head.astype(np.float32), _CAR_AFFINE),
+        ctx.dir / "atlas.gca",
+        mask=(mask, _CAR_AFFINE),
+        unknown_spacing=3,
+        angle_steps=2,
+        scale_steps=2,
+        spacing=4,
+        n_threads=3,
+    )
+    return {
+        "matrix": r.matrix,
+        "numbers": json.dumps([r.log_probability, r.intensity_scale, r.samples]),
+        "log": len(r.log.splitlines()) > 50,
+        "implementation": f"{r.implementation.kind} {r.implementation.package}",
+    }
+
+
 # ------------------------------------------------------------------------------------------------
 # FreeSurfer's fs_temp_file and getfullpath: the clean rooms (``crates/larmorx-fs-volumes``). The
 # case's folder is written ``<dir>``, a temporary file's six characters ``XXXXXX``. Names with a
@@ -10869,12 +10979,26 @@ def _fs_inputs(folder: Path) -> None:
     (folder / "t.mat").write_text(f"{rows}\n0 0 0 1\n")
     itk = "Parameters: 1 0.125 0 0 1 0.25 0 0 1 4 5 6\nFixedParameters: 1 2 3\n"
     (folder / "t.txt").write_text(f"#Insight Transform File V1.0\n#Transform 0\n{itk}")
+    names = {0: "Unknown", 2: "White", 3: "Cortex", 7: "Cerebellum", 24: "CSF", 99: "Not-there"}
+    table = "".join(f"{k} {name} {k} {2 * k} 9 0\n" for k, name in names.items())
+    (folder / "lut.txt").write_text(table)
+    subject = folder / "subjects" / "s"
+    for name in ("mri/transforms", "surf"):
+        (subject / name).mkdir(parents=True)
+    (subject / "mri/transforms/talairach.xfm").write_text(_FS_XFM)
+    corners = [(x, y, z) for x in (-9.0, 9.0) for y in (-7.0, 7.0) for z in (-5.0, 5.0)]
+    sides = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    for hemi, lost in (("lh", 0), ("rh", 1)):
+        faces = [f for a, b, c, d in sides[lost:] for f in ((a, b, c), (a, c, d))]
+        content = b"\xff\xff\xfemade here\n\n" + struct.pack(">2i", 8, len(faces))
+        content += np.array(corners, ">f4").tobytes() + np.array(faces, ">i4").tobytes()
+        (subject / f"surf/{hemi}.orig.nofix").write_bytes(content)
 
 
-def _fs_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
+def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> dict[str, Any]:
     """The answers of ``larmorx freesurfer <tool>`` to the lines in the folder of
     :func:`_fs_inputs`, with every file ``out*`` a line writes; ``!`` before a line: the defects
-    reproduced."""
+    reproduced. ``hide``: what a line begins with whose rest is the machine's or the hour's."""
     out: dict[str, Any] = {}
     # the files name the volumes by the folder's whole name, as the system writes it
     here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
@@ -10884,7 +11008,7 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
             b = b.replace(name.encode() + os.sep.encode(), b"<dir>/").replace(
                 name.encode(), b"<dir>"
             )
-        return b
+        return re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
 
     with _fs_files(ctx):
         _fs_inputs(ctx.dir)
@@ -10895,8 +11019,12 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
             words = shlex.split(line.lstrip("!"))
             code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", tool, *words], [], None)  # fmt: skip
             streams = [
-                re.sub(r"took .* seconds", "took", masked(s.encode()).decode()) for s in streams
+                re.sub(r"took .* (seconds|minutes)", "took", masked(s.encode()).decode())
+                for s in streams
             ]
+            # (a line of FreeSurfer's library that begins with the process' name)
+            unseeded = r"(?m)^.*supposed to be reproducible but seed not set\n"
+            streams = [re.sub(unseeded, "", s) for s in streams]
             out.update(_status_outputs(f"{k}", (code, *streams)))
             for path in sorted([*ctx.dir.glob("out*"), *ctx.dir.glob("cor/*")]):
                 content = path.read_bytes()
@@ -11053,6 +11181,180 @@ def _(ctx: Context) -> dict[str, Any]:
     file = lx.freesurfer.ants_denoise_image_fs(ctx.dir / "float.mgh")
     memory = lx.freesurfer.ants_denoise_image_fs((grid, affine), rician=True, n_threads=2)
     return {"file": file.data, "memory": memory.data, "affine": memory.affine}
+
+
+def _fs_edit_inputs(folder: Path) -> None:
+    """A small head for ``mri_edit_wm_with_aseg``: two hemispheres of boxes with the structures of the
+    medial temporal lobe, a white matter with holes, intensities, entorhinal labels, lesions."""
+    rng = np.random.default_rng(8)
+    shape = (30, 26, 24)
+    left = np.zeros((15, *shape[1:]), int)  # columns from the middle outwards
+    for label, x, y, z in [
+        (3, (0, 14), (1, 25), (1, 23)), (2, (1, 12), (3, 22), (3, 21)), (7, (0, 9), (21, 25), (1, 8)), (4, (1, 4), (4, 9), (5, 17)), (31, (2, 4), (8, 10), (6, 9)), (10, (0, 4), (10, 12), (4, 14)),
+        (12, (5, 9), (5, 10), (8, 18)), (28, (0, 3), (12, 14), (6, 12)), (78, (9, 11), (4, 7), (4, 8)), (0, (2, 13), (16, 20), (2, 20)), (3, (4, 9), (16, 19), (3, 13)), (17, (3, 8), (13, 16), (4, 15)),
+        (5, (7, 9), (12, 15), (4, 14)), (18, (3, 9), (12, 16), (14, 19)),
+    ]:  # fmt: skip
+        left[slice(*x), slice(*y), slice(*z)] = label
+    pair = {0: 0, 2: 41, 3: 42, 4: 43, 5: 44, 7: 46, 10: 49, 12: 51, 17: 53, 18: 54, 28: 60, 31: 63, 78: 79}  # fmt: skip
+    right = np.vectorize(pair.get)(np.roll(left, 1, 2))[::-1]
+    labels = np.concatenate([right, left])
+    labels = np.where(rng.random(shape) < 0.01, 0, labels)
+    white = np.isin(labels, (2, 41, 28, 60, 7, 46)) & (rng.random(shape) < 0.8)
+    wm = np.where(white | (rng.random(shape) < 0.05), 110, 0)
+    wm = np.where(rng.random(shape) < 0.02, rng.choice([255, 1], shape), wm)
+    t1 = np.where(white, 110, 60) + rng.integers(-30, 31, shape)
+    names = rng.choice([0, 0, 3006, 3201, 4006, 4201, 77, 99], shape)
+    for name, v, kind, dtype in [
+        ("aseg.mgh", labels, 1, np.int32), ("aseg8.mgh", labels, 0, np.uint8), ("wm.mgh", wm, 0, np.uint8), ("t1.mgh", t1, 0, np.uint8), ("ento.mgh", names, 1, np.int32),
+    ]:  # fmt: skip
+        _fs_volume(folder / name, v.astype(dtype), kind)
+
+
+@case("cli.freesurfer.mri_edit_wm_with_aseg", covers=("cli:freesurfer mri_edit_wm_with_aseg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_edit_wm_with_aseg``: recon-all's calls and every option, the labels as
+    ``int`` and as bytes, both modes (FS-1237 to FS-1240), messages."""
+    _fs_edit_inputs(ctx.dir)
+    v = "wm.mgh t1.mgh aseg.mgh out.mgh"
+    return _fs_lines(ctx, "mri_edit_wm_with_aseg", [
+        f"-keep-in {v}", f"!{v}", "wm.mgh t1.mgh aseg8.mgh out.mgh", f"-keep-in -fix-ento-wm ento.mgh 3 255 127 -fix-acj aseg.mgh 200 100 -fill-seg-wm -fix-scm-ha 1 {v}", f"-lh -fcd -fillven 0 -wmsa ento.mgh {v}",
+        f"-keep-hailvcp 90 80 {v}", "-label-acj aseg.mgh out.mgh", "-fix-scm-ha-only aseg.mgh wm.mgh 1 out.mgh", "-sa-fix-ento-wm ento.mgh 2 255 255 t1.mgh out.mgh", "-sa-fix-acj aseg8.mgh 255 255 t1.mgh out.mgh",
+        "", "-foo", "-fix-acj aseg.mgh 1", "!-fillven", "wm.mgh t1.mgh aseg.mgh no/out.mgh", "aseg.mgh t1.mgh aseg.mgh out.mgh",
+    ])  # fmt: skip
+
+
+@case(
+    "py.freesurfer.mri_edit_wm_with_aseg",
+    covers=(
+        "lx.freesurfer.mri_edit_wm_with_aseg",
+        "lx.freesurfer.mri_fix_amygdala_junction",
+        "lx.freesurfer.mri_fix_entorhinal_wm",
+    ),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_edit_wm_with_aseg`` of files and of an image in memory, and two edits alone."""
+    _fs_edit_inputs(ctx.dir)
+    wm, t1, aseg, ento = (ctx.dir / f"{n}.mgh" for n in ("wm", "t1", "aseg", "ento"))
+    files = lx.freesurfer.mri_edit_wm_with_aseg(wm, t1, aseg, keep_edits="input")
+    every = lx.freesurfer.mri_edit_wm_with_aseg(
+        (files.data, files.affine), t1, ctx.dir / "aseg8.mgh", fill_ventricles=False,
+        keep_dysplasia=True, fill_white_matter=True, hemisphere="right", subcortical_dilations=2,
+        entorhinal=(ento, 1, 20, 30), amygdala_junction=(aseg, 40, 50), medial_structures=(60, 70), lesions=ento,
+    )  # fmt: skip
+    junction = lx.freesurfer.mri_fix_amygdala_junction(t1, aseg, 255, 254)
+    entorhinal = lx.freesurfer.mri_fix_entorhinal_wm(t1, ento, 3, 255, 254)
+    return {"files": files.data, "every": every.data, "junction": junction.data, "entorhinal": entorhinal.data}  # fmt: skip
+
+
+@case("cli.freesurfer.mris_calc", covers=("cli:freesurfer mris_calc",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_calc``: the arithmetic, the C library's functions in both modes
+    (GLIBC-07), values that are no numbers, statistics, a label, text, messages and FS-1120 to FS-1125."""
+    rng = np.random.default_rng(6)
+    odd = [0x7FC00000, 0xFFA00000, 0x7F800000, 0xFF800000, 0x80000000, 1, 0x4F000000]
+    for name in ("a", "b"):
+        v = (rng.integers(-900, 900, 60) / 64).astype(np.float32).view(np.uint32)
+        v = np.where(rng.random(60) < 0.3, rng.choice(odd, 60), v).astype(">u4")
+        head = b"\xff\xff\xff" + struct.pack(">3i", 60, 5, 1)
+        (ctx.dir / f"{name}.crv").write_bytes(head + v.tobytes())
+    (ctx.dir / "l.label").write_text(
+        "#!ascii label  , from subject\n3\n4 0 0 0 0\n9 0 0 0 0\n2 0 0 0 0\n"
+    )
+    (ctx.dir / "far.label").write_text("#!ascii label  , from subject\n1\n400 0 0 0 0\n")
+    two = ("div", "mod", "sub0", "sratio", "pctdiff", "atan2", "bcor", "mag", "masked", "andbw")
+    out = _fs_lines(ctx, "mris_calc", [
+        *(f"-o out.crv a.crv {a} b.crv" for a in two), "-o out.crv a.crv log10", "!-o out.crv a.crv pow b.crv", "-o out.mgh float.mgh mul seg.mgh", "-o out.mgh frames.mgz add 2.5", "!-o out.mgh float.mgh pow 0.3", "-o out.mgh float.mgh pow 0.3",
+        "-o out.mgh float.mgh norm", "-l l.label -o out.crv a.crv sqr", "-l l.label -o out.txt a.crv ascii", "-l far.label a.crv sum", "!-l far.label a.crv sum", "frames.mgz stats", "a.crv stats", "", "-x", "-o", "a.crv mul", "a.crv add float.mgh", "a.crv foo",
+        "-o no/out.crv a.crv sqr", "!-o no/out.crv a.crv sqr", "--verbosity 1 -o out.crv a.crv abs",
+    ])  # fmt: skip
+    # (the peak memory of the process)
+    return {k: _without_peak(v) for k, v in out.items()}
+
+
+def _without_peak(v: Any) -> Any:
+    if isinstance(v, np.ndarray) and v.dtype == np.uint8:
+        return np.frombuffer(re.sub(rb"VmPeak  -?\d+", b"VmPeak  *", v.tobytes()), np.uint8)
+    return re.sub(r"VmPeak  -?\d+", "VmPeak  *", v) if isinstance(v, str) else v
+
+
+@case(
+    "py.freesurfer.mris_calc",
+    covers=("lx.freesurfer.mris_calc", "lx.freesurfer.mris_calc_stats"),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_calc`` of files, images in memory and the values of vertices."""
+    _fs_inputs(ctx.dir)
+    a, b = ctx.dir / "float.mgh", ctx.dir / "seg.mgh"
+    ratio = lx.freesurfer.mris_calc(a, "sratio", b, n_threads=2)
+    scaled = lx.freesurfer.mris_calc((ratio.data, ratio.affine), "mul", 1.5)
+    area = np.arange(40, dtype=np.float32) / 7
+    middle = lx.freesurfer.mris_calc(area, "add", area[::-1].copy())
+    said = lx.freesurfer.mris_calc_stats(middle)
+    numbers = np.array([float(v) for v in dataclasses.astuple(said)])
+    return {"ratio": ratio.data, "scaled": scaled.data, "middle": middle, "said": numbers}
+
+
+@case("cli.freesurfer.mri_concat", covers=("cli:freesurfer mri_concat",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_concat``: every reduction once, a matrix, pairs, weights' errors, types kept,
+    the defects FS-480, FS-1241 and FS-1742, messages."""
+    three = "float.mgh seg.mgh frames.mgz"
+    work = ["--mean", "--median", "--std --mul 2", "--max-index --max-index-add 3", "--vote --keep-datatype", "--fnorm", "--tar1 1", "--conjunct --add -1.5", "--first-non-zero --mask mask.mgz", "--cumsum --prune", "--norm-mean --max-bonfcor", "--paired-diff-norm", "--asl --min", "--gmean 2 --rep 2", "--sort --w none.txt", "--combine --paired-sum", "--pca"]  # fmt: skip
+    return _fs_lines(ctx, "mri_concat", [
+        *(f"{three} {w} --o out.mgh" for w in work), "!seg.mgh frames.mgz --vote-ex0 --o out.mgh", "!frames.mgz --combine --paired-diff --o out.mgh", "seg.mgh other.mgh --o out.mgh", "seg.mgh frames.mgz --no-check --o out.mgh", "--zconcat seg.mgh float.mgh 1 out.mgh",
+        "frames.mgz --rms --o out.nii.gz", "", "--foo --o out.mgh", "seg.mgh --o", "seg.mgh --mean --std --o out.mgh", "seg.mgh --ctab lut.txt --keep-datatype --o out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_concat", covers=("lx.freesurfer.mri_concat",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_concat`` of files and of images in memory, more voxels than a block."""
+    _fs_inputs(ctx.dir)
+    files = [ctx.dir / "float.mgh", ctx.dir / "seg.mgh"]
+    contrast = lx.freesurfer.mri_concat(files, pairs="difference-over-mean", multiply=100)
+    rng = np.random.default_rng(6)
+    series = rng.integers(-900, 900, (31, 29, 9, 5)).astype(np.float32) / 7
+    given = (series, np.eye(4))
+    var = lx.freesurfer.mri_concat(given, reduction="var", n_threads=2)
+    weights = [0.5, 1, -1, 2, 0.1]
+    product = lx.freesurfer.mri_concat(given, matrix=[[1, 0, -1, 0, 0], [0.2] * 5], weights=weights)
+    return {"contrast": contrast.data, "var": var.data, "product": product.data}
+
+
+@case("cli.freesurfer.mri_segstats", covers=("cli:freesurfer mri_segstats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_segstats``: volumes, statistics and waveforms of labels, the partial
+    volumes of bytes and of ``float`` intensities, the mask, replacements and erosion, a registration in
+    both modes (FS-1741), a subject's volumes and holes, the defects, messages."""
+    hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |# +\w+TimeStamp "
+    os.environ["SUBJECTS_DIR"] = "subjects"
+    return _fs_lines(ctx, "mri_segstats", [
+        "--seg seg.mgh --sum out.txt --in float.mgh --snr --ctab lut.txt --empty --ctab-out out.ctab", "--seg seg.mgh --sum out.txt --in frames.mgz --frame 1 --avgwf out.dat --sfavg out.sf --avgwfvol out.mgh --excludeid 0 2", "--seg seg.mgh --sum out.txt --in float.mgh --robust 10 --mul 0.3",
+        "--seg seg.mgh --sum out.txt --pv mask.mgz", "--seg seg.mgh --sum out.txt --pv float.mgh --excludeid 0", "--seg mask.mgz --sum out.txt --pv float.mgh --in float.mgh --sqrt", "--seg seg.mgh --sum out.txt --mask mask.mgz --maskerode 1 --maskinvert --in float.mgh", "!--seg seg.mgh --sum out.txt --mask mask.mgz --maskinvert",
+        "--seg seg.mgh --sum out.txt --replace 2 3 --gtm-default-seg-merge-choroid", "--seg mask.mgz --sum out.txt --seg-erode 1", "--seg mask.mgz --sum out.txt --in float.mgh --regheader", "!--seg mask.mgz --sum out.txt --in float.mgh --regheader", "--seg seg.mgh --sum out.txt --subject s --etiv --euler --stiv 9.5", "--seg-from-input --in float.mgh --sum out.txt --avgwf out.dat --no-newprint",
+        "", "--foo", "--seg seg.mgh", "--seg seg.mgh --sum out.txt --in other.mgh", "--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "!--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "--seg none.mgh --sum out.txt", "--rescale-by-seg float.mgh seg.mgh 50 out.mgh 2 3", "--xfm2etiv t.xfm out.txt", "--annot s lh aparc --sum out.txt",
+    ], hide)  # fmt: skip
+
+
+@case("py.freesurfer.mri_segstats", covers=("lx.freesurfer.mri_segstats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_segstats`` of files and of images in memory, on two threads, blocks of voxels
+    past the first one."""
+    _fs_inputs(ctx.dir)
+    table = ctx.dir / "lut.txt"
+    seg, image = ctx.dir / "seg.mgh", ctx.dir / "frames.mgz"
+    files = lx.freesurfer.mri_segstats(seg, image, colour_table=table, waveforms=True, n_threads=2)
+    rng = np.random.default_rng(8)
+    labels = rng.integers(0, 6, (32, 8, 8)).repeat(2, 0).repeat(5, 1).repeat(5, 2).astype(np.int32)
+    norm = rng.integers(0, 200, labels.shape).astype(np.uint8)
+    given = {"partial_volume": (norm, np.eye(4)), "exclude": [0], "n_threads": 2}
+    memory = lx.freesurfer.mri_segstats((labels, np.eye(4)), (norm, np.eye(4)), **given)
+
+    def rows(s: Any) -> np.ndarray:
+        return np.array([dataclasses.astuple(r)[2:] for r in s.rows], float)
+
+    names = " ".join(r.name for r in files.rows).encode()
+    return {"files": rows(files), "waves": files.waveforms, "names": np.frombuffer(names, np.uint8), "memory": rows(memory)}  # fmt: skip
 
 
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))

@@ -6,6 +6,7 @@ use larmorx_core::defects::{FS_489, FS_490};
 
 use super::sample::sample_type;
 use super::{Dst, VolOut, Vols};
+use crate::filter::{box_extreme_into, extents, frame, frame_mut, plain};
 use crate::maths::Returned;
 use crate::maths::histo::Histogram;
 use crate::mri::{Mri, types};
@@ -80,8 +81,47 @@ impl Process {
         }
         self.direct_needs_voxels(src, name)?;
         self.direct_needs_voxels(dst, name)?;
-        // the source's bytes of frame 0, row by row (each row read as bytes at its own place)
         let (wu, hu, du) = (w as usize, h as usize, d as usize);
+        let n = [wu, hu, du];
+        if src.kind == types::UCHAR
+            && dst.kind == types::UCHAR
+            && extents(dst) == n
+            && plain(src, 0)
+            && plain(dst, 0)
+        {
+            // outside the box the destination keeps its voxels
+            let v = frame(src, 0);
+            let mut lo = [usize::MAX; 3];
+            let mut hi = [0; 3];
+            for (r, row) in v.chunks(wu).enumerate() {
+                let Some(first) = row.iter().position(|&b| b != 0) else {
+                    continue;
+                };
+                let last = row.iter().rposition(|&b| b != 0).unwrap_or(first);
+                for (k, (a, b)) in [(first, last), (r % hu, r % hu), (r / hu, r / hu)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    lo[k] = lo[k].min(a);
+                    hi[k] = hi[k].max(b);
+                }
+            }
+            if lo[0] != usize::MAX {
+                let mut out = vec![0u8; v.len()];
+                box_extreme_into(v, n, true, &mut out, 1);
+                let to = frame_mut(dst, 0);
+                let range = |k: usize| lo[k].saturating_sub(1)..(hi[k] + 2).min(n[k]);
+                for z in range(2) {
+                    for y in range(1) {
+                        let row = (z * hu + y) * wu;
+                        let r = row + range(0).start..row + range(0).end;
+                        to[r.clone()].copy_from_slice(&out[r]);
+                    }
+                }
+                return Ok(());
+            }
+        }
+        // the source's bytes of frame 0, row by row (each row read as bytes at its own place)
         let mut b = vec![0u8; wu * hu * du];
         for z in 0..d {
             for y in 0..h {

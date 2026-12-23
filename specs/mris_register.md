@@ -374,6 +374,22 @@ Black-box, against the official program (never with `-v`, `-w`, never with `DIAG
 
 1. recon-all's call on the 24 recorded hemispheres: the replica gives FreeSurfer's file bit for bit; for a clean room, the
    distance between the two registered spheres vertex by vertex, against the replica's default mode (correctly rounded functions)
-   and one step of the last bit in the input.
+   and FreeSurfer's own spread (§9.1). **One recorded hemisphere has two outcomes** (§9.1): there a clean room is compared with both.
 2. The small subject of `tests/mris_register_golden/common.rs` (162 vertices): every option of §1, the variables of §4 and the
    failures (`validation/probes/fs-register/prog.py --extra`'s cases).
+
+### 9.1 FreeSurfer's own spread when its sphere changes
+
+Measured by the spec writer for `mris_sphere` (`specs/freesurfer-mris-sphere.md` §6.4, `validation/investigations/freesurfer-mris-sphere-compare/`; 2026-12-22 and
+23), so what follows is the spread of the pair of programs: the twelve recorded hemispheres, recon-all's call of `mris_register` on
+FreeSurfer's own spheres made with other `-seed`s, which lie 0.5 to 3.5 mm (mean over the vertices, after the best rotation) from each other. **(observed)**:
+
+- **On eleven of the twelve** the registered spheres lie 0.24 to 1.2 mm from each other on average (0.66 over all pairs; 95th percentile 0.6 to 3.2 mm), 98.2 % of
+  the vertices keep their `aparc` label, 95.6 % their `aparc.a2009s` label. The registration takes most of a sphere's change back.
+- **On ds005454-sub-16's right hemisphere there are two outcomes.** §4c's search ends at (-4.0, 1.0, 12.0) degrees with error 236,636 in the recorded run and at (6.0, -4.0, 20.0),
+  (6.5, -2.0, 19.0) and (7.0, -4.0, 20.0) with 231,862, 229,136 and 235,749 for seeds 1, 2 and 3; the registered spheres of these three lie 1.5 to 2.4 mm from each other and 18.3
+  to 19.6 mm from the recorded one. The recorded outcome fits the atlas less well (rank correlation of the sulcal depth over the cortex 0.642 against 0.677 to 0.714). `docs/findings/fs-mris-register-another-minimum.md`.
+- So the two local minima of the error over the rotations differ by 1 to 3 %, less than the change of the error between two spheres of one head: which one the
+  search (its first grid is coarse, then only around the best) ends in hangs on the input's last digits. **For a clean room**: a finer or a repeated first search is a
+  FREE improvement only where it ends in the outcome of lower error; it is judged by the correlation with the atlas as well as by the distance to FreeSurfer.
+- Bit-equal at 1 and 4 threads on all twelve.

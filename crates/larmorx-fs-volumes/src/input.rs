@@ -5,7 +5,7 @@
 
 use larmorx_core::defects::{FS_17, FS_841};
 use larmorx_fs_core::clib::glob::file_name_from_wildcard;
-use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::io::{errno_of, ftype};
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
@@ -82,6 +82,16 @@ impl Reader {
         message.extend_from_slice(&m.geom.fname);
         message.extend_from_slice(b"...\n");
         p.error_printf(codes::BAD_PARM, &message);
+    }
+}
+
+/// What C reads of a file that `fopen` opens (nothing of a folder), or its `errno`.
+pub fn contents(name: &[u8]) -> Result<Vec<u8>, i32> {
+    const FOLDER: i32 = 21;
+    match std::fs::read(larmorx_fs_core::files::path_of(name)) {
+        Ok(text) => Ok(text),
+        Err(e) if errno_of(&e) == FOLDER => Ok(Vec::new()),
+        Err(e) => Err(errno_of(&e)),
     }
 }
 

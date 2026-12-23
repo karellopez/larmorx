@@ -19,8 +19,8 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 ([the record](../validation/freesurfer-pretess.md)). By default it differs only where a defect below is corrected.
 
 **Speed.** FreeSurfer visits every voxel at least 28 times. Here the label is a bit per voxel, and 64 voxels are looked at
-together: recon-all's calls take some twenty times less of the processor's time. **Formats.** `.mgz`, `.mgh` and NIfTI
-files.
+together: recon-all's calls take some twenty times less of the processor's time. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
+comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 

@@ -52,7 +52,7 @@ fn nverts(mris: &Mris) -> usize {
 
 /// `SseTerms_DistortedSurfaces`' `area_scale`: 1 for a patch, else `orig_area / total_area` (in
 /// `float`).
-fn energy_area_scale(mris: &Mris) -> f64 {
+pub(crate) fn energy_area_scale(mris: &Mris) -> f64 {
     if mris.patch != 0 {
         1.0
     } else {
@@ -622,7 +622,7 @@ pub fn compute_sse(
 }
 
 /// The lines `FREESURFER_logSSE` prints for one call.
-fn log_sse(
+pub(crate) fn log_sse(
     out: &mut dyn Write,
     mris: &Mris,
     parms: &IntegrationParms,

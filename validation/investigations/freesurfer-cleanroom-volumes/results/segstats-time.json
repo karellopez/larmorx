@@ -1,0 +1,80 @@
+{
+ "about": {
+  "rounds": 5,
+  "values": "[ms by the clock, ms of the processor]"
+ },
+ "calls": {
+  "aseg.stats": {
+   "call": "aseg.stats",
+   "load": 54.0,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      136268,
+      116179
+     ],
+     "larmorx": [
+      294,
+      246
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      37806,
+      104935
+     ],
+     "larmorx": [
+      248,
+      273
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      25400,
+      103034
+     ],
+     "larmorx": [
+      200,
+      310
+     ]
+    }
+   }
+  },
+  "wmparc.stats": {
+   "call": "wmparc.stats",
+   "load": 44.1,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      219385,
+      204107
+     ],
+     "larmorx": [
+      322,
+      277
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      95986,
+      174552
+     ],
+     "larmorx": [
+      135,
+      309
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      102533,
+      193367
+     ],
+     "larmorx": [
+      163,
+      350
+     ]
+    }
+   }
+  }
+ }
+}

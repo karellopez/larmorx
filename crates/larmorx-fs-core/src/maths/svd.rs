@@ -5,6 +5,7 @@
 use larmorx_core::defects::{FS_40, FS_43, FS_44, FS_45, FS_46, FS_48};
 use larmorx_core::vnl_svd_f32;
 
+use super::ITK_ROOT;
 use super::Returned;
 use super::inverse::{numbers_rm, write_numbers};
 use super::matrix::{MATRIX_REAL, Matrix};
@@ -12,8 +13,8 @@ use crate::clib::printf::sprintf_f64;
 use crate::process::{Process, Stop, codes};
 use crate::sse;
 
-/// The official build's path of VNL's SVD source, which its messages name.
-const SVD_HXX: &str = "/home/rd521/4.13.2_ubuntu20/itk/4.13.2/src/ITK/Modules/ThirdParty/VNL/src/vxl/core/vnl/algo/vnl_svd.hxx";
+/// The path of VNL's SVD source below [`ITK_ROOT`], which its messages name.
+const SVD_HXX: &str = "Modules/ThirdParty/VNL/src/vxl/core/vnl/algo/vnl_svd.hxx";
 
 /// A decomposition: `U` (rows × cols), the singular values, `V` (cols × cols), row-major.
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +84,7 @@ impl Process {
         };
         let info = info.expect("a failure");
         let mut t = format!(
-            "{SVD_HXX}: suspicious return value ({info}) from SVDC\n{SVD_HXX}: M is {rows}x{cols}\nM = [ ...\n"
+            "{ITK_ROOT}{SVD_HXX}: suspicious return value ({info}) from SVDC\n{ITK_ROOT}{SVD_HXX}: M is {rows}x{cols}\nM = [ ...\n"
         );
         for r in 0..rows {
             for c in 0..cols {

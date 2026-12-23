@@ -1234,7 +1234,8 @@ pub fn xyz_approx_angle_known_length(n: [f32; 3], x2: f32, y2: f32, z2: f32, nor
     let (a, b, c) = (sse::widen(n[0]), sse::widen(n[1]), sse::widen(n[2]));
     let dot = sse::narrow(sse::add64(
         sse::add64(sse::mul64(a, sse::widen(x2)), sse::mul64(b, sse::widen(y2))),
-        sse::mul64(c, sse::widen(z2)),
+        // of two NaNs the vector's (measured)
+        sse::mul64(sse::widen(z2), c),
     ));
     let mut norm = norm;
     if dot.abs() > norm {

@@ -632,9 +632,9 @@ impl Process {
         m: Option<&mut Matrix>,
     ) -> Result<Returned<Matrix>, Stop> {
         let reproduce = self.mode().reproduce();
-        // FreeSurfer reads each number into one stack slot that it then byte-swaps in place: a
-        // short read leaves the slot's other bytes as the previous number left them, swapped
-        // (measured: `mfiles`); the slots start as zeros here (memory never written, §1)
+        // FreeSurfer reads each number over the one before it: a short read keeps the other bytes,
+        // an integer's in the file's order, a double's as the machine holds its value; the slots
+        // start as zeros here (memory never written, §1)
         let mut short = false;
         let mut header = [0i32; 3];
         let mut slot4 = [0u8; 4];
@@ -643,7 +643,6 @@ impl Process {
             short |= b.len() < 4;
             slot4[..b.len()].copy_from_slice(&b);
             *h = i32::from_be_bytes(slot4);
-            slot4.reverse();
         }
         let [kind, rows, cols] = header;
         if short {
@@ -652,7 +651,7 @@ impl Process {
             }
             self.note(
                 &FS_49,
-                "a binary matrix file that ends early: the missing bytes are the previous number's, swapped",
+                "a binary matrix file that ends early: the missing bytes are the previous number's",
             );
         }
         let mut fresh =
@@ -670,6 +669,10 @@ impl Process {
         let total = i64::from(rows.max(0)) * i64::from(cols.max(0)) * per;
         let mut vals = Vec::new();
         let mut slot8 = [0u8; 8];
+        if given {
+            // the first number's last bytes: the columns as the file wrote them
+            slot8[4..].copy_from_slice(&slot4);
+        }
         let mut cut = false;
         for i in 0..total {
             let b = s.read(8);

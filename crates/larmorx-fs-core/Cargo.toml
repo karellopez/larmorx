@@ -11,7 +11,8 @@ larmorx-core.workspace = true
 # gifticlib's image and data-array structures (the main package's GIFTI port), on which fs.io's two
 # GIFTI helpers work (specs/freesurfer-io.md §22)
 larmorx-io.workspace = true
-# an .mgz's header read through zlib's gzip format (DevolveXFM's original volume, spec §63)
+# the voxels of compressed volumes, decoded and encoded faster than zlib 1.2.11 with its bytes (io/pargz.rs,
+# io/quickgz.rs, io/inflate.rs)
 flate2.workspace = true
 # the reproducible sums' pieces on several threads (§19)
 rayon.workspace = true

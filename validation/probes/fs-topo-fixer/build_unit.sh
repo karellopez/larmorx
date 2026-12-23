@@ -28,7 +28,7 @@ done
 for l in vnl_algo vnl v3p_netlib netlib vcl; do libs+=("$itk/lib/libitk$l-4.13.a"); done
 dir=mris_topo_fixer
 flags=(-DHAVE_OPENGL -DHAVE_OPENMP -DHAVE_ZLIB -DITK_USE_SYSTEM_ZLIB -DLinux -DUSING_DCM2NIIXFSWRAPPER
-  -DUSING_MGH_NIFTI_IO -I"$tag/$dir" -I"$b/$dir" -I"$s/include" -I"$b/include" -I"$s/packages/minc"
+  -DUSING_MGH_NIFTI_IO -I"$tag/$dir" -I"$b/$dir" -I"$s/include" -I"$b/include" -I"$tag/utils" -I"$s/packages/minc"
   -I"$s/packages/netcdf" -I"$s/packages/nifti" -isystem "$itk/include/ITK-4.13" -fopenmp -fno-builtin -Wall
   -Wextra -Wno-cpp -Wno-restrict -Wno-format-overflow -Wno-sign-compare -Wno-unused-result
   -Wno-unused-parameter -Wno-bool-compare -Wno-unused-but-set-variable -fPIC -fdata-sections

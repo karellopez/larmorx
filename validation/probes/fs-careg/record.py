@@ -221,12 +221,19 @@ def main(argv: list[str] | None = None) -> int:
             if "grad_reference" in p
             else ""
         )
+        if "warp_reference" in p:
+            ref += (
+                f"; FS-1423's correction against the official program given the same morph under "
+                f"a morph's name: {p['warp_reference_identical']} of {p['warp_reference']} calls "
+                "identical"
+            )
         md.append(
             f"- the port at {p['threads']} thread{'s' if p['threads'] != 1 else ''}: {p['cases']} "
             f"cases; `reproduce` {p['reproduce_identical']} identical"
             + (
-                f", {nmem} where the official program reads memory past a volume (counted "
-                "apart, never compared)"
+                f", {nmem} where the official program's outcome depends on memory contents (it "
+                "reads past a volume or its frames, FS-53 and FS-1419, or writes through a closed "
+                "log and then ends, aborts, crashes or hangs, FS-1420; counted apart)"
                 if nmem
                 else ""
             )

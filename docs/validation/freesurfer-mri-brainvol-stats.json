@@ -1,0 +1,260 @@
+{
+ "name": "freesurfer-mri-brainvol-stats",
+ "tool": "mri_brainvol_stats (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "30d0325dfbfb",
+ "generated": "2026-12-22",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_brainvol_stats/: the program) on larmorx-freesurfer-surf (brainvol: ComputeBrainVolumeStats2; surfvol; MRISread) and larmorx-freesurfer-volume, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_brainvol_stats) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [
+  {
+   "mode": "reproduce",
+   "threads": 1,
+   "reproduced": 18,
+   "skipped": 0
+  },
+  {
+   "mode": "fix",
+   "threads": 1,
+   "reproduced": 18,
+   "skipped": 0
+  }
+ ],
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-classic-1thread",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-classic-1thread",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-classic-1thread",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-classic-1thread",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-classic-1thread",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-classic-1thread",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 18,
+  "same": 18,
+  "default_same": 18,
+  "default_same_files": 0,
+  "default_largest_difference": "",
+  "forms": {
+   "recorded": 18
+  },
+  "recorded_same_as_run": 18,
+  "recorded_with_file": 18,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "dbf43ead18a336a3e425722f68dbc261c090944130d26da048272d98499dde35",
+  "fix": "341473981796ed9eb5ae9df402ad12000af3df75d5f681d866016acc2651c162",
+  "official": "dbf43ead18a336a3e425722f68dbc261c090944130d26da048272d98499dde35"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 2,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 1,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "a-subject-by-path",
+   "verdict": "SAME",
+   "default": "is the same"
+  }
+ ],
+ "memory": [
+  {
+   "case": "mri_brainvol_stats ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 209.1,
+   "freesurfer_mib": 203.7
+  },
+  {
+   "case": "mri_brainvol_stats ds000005",
+   "mode": "fix",
+   "larmorx_mib": 208.3,
+   "freesurfer_mib": 203.7
+  },
+  {
+   "case": "mri_brainvol_stats ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 205.3,
+   "freesurfer_mib": 200.3
+  },
+  {
+   "case": "mri_brainvol_stats ds004173",
+   "mode": "fix",
+   "larmorx_mib": 204.6,
+   "freesurfer_mib": 200.3
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 20.7,
+    "port_s": 17.26,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      4.912,
+      5.508
+     ],
+     "port": [
+      4.052,
+      4.544
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 14.78,
+    "port_s": 14.01,
+    "port_faster_in_every_call": false,
+    "call_medians_s": {
+     "freesurfer": [
+      3.598,
+      3.881
+     ],
+     "port": [
+      3.267,
+      3.686
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 15.87,
+    "port_s": 14.37,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      3.72,
+      4.171
+     ],
+     "port": [
+      3.284,
+      3.806
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "other agents' relays and this relay's own probes and builds; machine load 32.11 to 52.93 (3 rounds, 17:41 to 17:46)"
+ }
+}

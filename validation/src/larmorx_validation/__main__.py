@@ -74,6 +74,8 @@ PARITY_MODULES = {
     "tedana-t2smap-replica": "tedana_t2smap_replica",
     "tedana-t2smap-original": "tedana_t2smap_clean_room",
     "freesurfer-talairach": "freesurfer_talairach",
+    "freesurfer-file-names": "freesurfer_file_names",
+    "freesurfer-mri-info": "freesurfer_mri_info",
     "confounds-linalg": "confounds_linalg",
     "confounds-nipype": "confounds_nipype",
     "confounds-fmriprep": "confounds_fmriprep",

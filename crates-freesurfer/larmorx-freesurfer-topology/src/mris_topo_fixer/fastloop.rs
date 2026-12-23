@@ -30,6 +30,43 @@ fn idx(n: i32) -> usize {
     usize::try_from(n).expect("a face or vertex number outside the surface")
 }
 
+/// Where a face's father on the first front comes from (FS-1547): FreeSurfer gives none to a face
+/// that joins the front with its region ([`FastLoop::update_segment_faces`]) unless it already
+/// waited in the front's queue, so its record keeps what an earlier search on the same records
+/// left there, or, before the first, what the memory held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FatherFrom {
+    /// Never written on these records: FreeSurfer's memory (here 0).
+    Memory,
+    /// An earlier search's father or mark ([`FastLoop::simplify_loop`] marks with 0 to 3).
+    Earlier,
+    /// This search's.
+    Front,
+    /// The region's own (its way back to the clashing face), as larmorx fills it by default.
+    Region,
+}
+
+/// What the loop finder met that FreeSurfer leaves undefined (FS-1547), counted over its searches,
+/// and whether the originals' behaviour is asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LoopNotes {
+    pub reproduce: bool,
+    /// Loops whose way back ran through a face with an earlier search's father (`reproduce`).
+    pub earlier: u32,
+    /// The same with a father never written (`reproduce`).
+    pub memory: u32,
+    /// Loops whose way back never ends (FreeSurfer runs forever; the search finds none here).
+    pub endless: u32,
+    /// Loops whose way back ran through a face given its region's father (the default).
+    pub region: u32,
+    /// Loops whose simplification ran out of faces (FreeSurfer reads before its face records; the
+    /// search finds none here): no input known reaches it.
+    pub stuck: u32,
+    /// Loops whose faces are not one ring (FS-1548): FreeSurfer leaves the end of the ordered
+    /// list unset (0 here with `reproduce`); by default the search finds no loop.
+    pub open: u32,
+}
+
 /// `FaceData`: a face's corners and neighbours (a border's neighbour the extra face `nfaces`),
 /// centroid and the fronts' states.
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +80,7 @@ pub struct FaceData {
     pub fm_state: i32,
     pub nfather: i32,
     pub fm_father: i32,
+    pub father_from: FatherFrom,
     pub val: f64,
     pub val2: f64,
     pub fcc_state: i32,
@@ -64,6 +102,7 @@ impl Default for FaceData {
             fm_state: E_FORBIDDEN,
             nfather: 0,
             fm_father: 0,
+            father_from: FatherFrom::Memory,
             val: 0.0,
             val2: 0.0,
             fcc_state: E_FORBIDDEN,
@@ -175,6 +214,7 @@ pub struct FastLoop<'s> {
     pub final_face: [i32; 2],
     pub nsegments: [i32; 2],
     pub segments: [Segment; 2],
+    pub notes: LoopNotes,
 }
 
 impl<'s> FastLoop<'s> {
@@ -193,6 +233,10 @@ impl<'s> FastLoop<'s> {
             final_face: [0; 2],
             nsegments: [0; 2],
             segments: [Segment::default(), Segment::default()],
+            notes: LoopNotes {
+                reproduce: true,
+                ..LoopNotes::default()
+            },
         };
         fl.init_face_data();
         fl
@@ -238,6 +282,7 @@ impl<'s> FastLoop<'s> {
         let s = &mut self.facedata[idx(seed)];
         s.val = 0.0;
         s.fm_father = -1;
+        s.father_from = FatherFrom::Front;
         for i in 0..3 {
             let f = self.facedata[idx(seed)].f[i];
             self.update_face(f, seed);
@@ -268,6 +313,7 @@ impl<'s> FastLoop<'s> {
             let f = &mut self.facedata[idx(fdst)];
             f.fm_state = E_TRIAL;
             f.fm_father = fsrc;
+            f.father_from = FatherFrom::Front;
             f.nfather = 1;
             f.val = val;
             self.fm_trial_heap.push(&self.facedata, fdst);
@@ -348,8 +394,10 @@ impl<'s> FastLoop<'s> {
 
     /// `_UpdateSegmentFaces(which_segment)`: the segment that does not hold the handle (Euler
     /// number 0 or more of its faces) joins the first front when it stopped growing, every other
-    /// face of the race is reset.
-    fn update_segment_faces(&mut self, which_segment: usize) {
+    /// face of the race is reset. A joining face not yet in the front's queue gets no father in
+    /// FreeSurfer (FS-1547, [`FatherFrom`]); by default its way back goes on through its region to
+    /// `clash`, the face the two races started from.
+    fn update_segment_faces(&mut self, which_segment: usize, clash: i32) {
         let list: Vec<i32> = {
             let s = &self.segments[which_segment];
             s.point_list()[..idx(s.size())].to_vec()
@@ -366,6 +414,15 @@ impl<'s> FastLoop<'s> {
         };
         if self.nsegments[segment_add] == 0 {
             for &f in &add {
+                let face = &mut self.facedata[idx(f)];
+                if !self.notes.reproduce && face.father_from != FatherFrom::Front {
+                    face.fm_father = if face.fcc_father == -1 {
+                        clash
+                    } else {
+                        face.fcc_father
+                    };
+                    face.father_from = FatherFrom::Region;
+                }
                 self.add_alive_face(f);
             }
             for &fno in &add {
@@ -559,6 +616,14 @@ impl<'s> FastLoop<'s> {
         last
     }
 
+    /// The fathers met on a loop's way back that are not the front's (never written, an earlier
+    /// search's, the region's), counted.
+    fn note_fathers(&mut self, met: [bool; 3]) {
+        self.notes.memory += u32::from(met[0]);
+        self.notes.earlier += u32::from(met[1]);
+        self.notes.region += u32::from(met[2]);
+    }
+
     /// `_ExtractFirstLoop(loop, init_fn1, init_fn2)`: the two fathers' chains from the clashing
     /// faces walked towards each other, the gaps between their ends closed around the common
     /// vertices ([`FastLoop::find_face_path`]); 0 when that fails.
@@ -577,10 +642,25 @@ impl<'s> FastLoop<'s> {
                 self.vertexdata[idx(v)].fm_state = 0;
             }
         }
+        // a way back longer than the surface goes round for ever
+        let most = self.surface.nfaces;
+        let mut met = [false; 3];
+        let mut meet = |f: FatherFrom| match f {
+            FatherFrom::Front => {}
+            FatherFrom::Memory => met[0] = true,
+            FatherFrom::Earlier => met[1] = true,
+            FatherFrom::Region => met[2] = true,
+        };
+        let mut endless = false;
         let mut number_of_faces = 0;
         let mut fno = init_fn1;
         while fno != -1 {
             number_of_faces += 1;
+            if number_of_faces > most {
+                endless = true;
+                break;
+            }
+            meet(self.facedata[idx(fno)].father_from);
             self.facedata[idx(fno)].fcc_label = 1;
             for i in 0..3 {
                 let v = self.facedata[idx(fno)].v[i];
@@ -590,13 +670,20 @@ impl<'s> FastLoop<'s> {
             check(out, fno != father);
             if fno == father {
                 let _ = writeln!(out, "ExtractFirstLoop: father same as son...");
+                self.note_fathers(met);
                 return 0;
             }
             fno = father;
         }
+        let first_chain = number_of_faces;
         fno = init_fn2;
-        while fno != -1 {
+        while fno != -1 && !endless {
             number_of_faces += 1;
+            if number_of_faces - first_chain > most {
+                endless = true;
+                break;
+            }
+            meet(self.facedata[idx(fno)].father_from);
             self.facedata[idx(fno)].fcc_label = 2;
             for i in 0..3 {
                 let v = self.facedata[idx(fno)].v[i];
@@ -604,8 +691,17 @@ impl<'s> FastLoop<'s> {
             }
             fno = self.facedata[idx(fno)].fm_father;
         }
+        self.note_fathers(met);
+        if endless {
+            self.notes.endless += 1;
+            return 0;
+        }
         let vno = self.find_common_vertex(init_fn1, init_fn2);
-        self.vertexdata[idx(vno)].fm_state = 0;
+        // with no common vertex FreeSurfer writes this 0 before its records (into zeros), and the
+        // first way round fails below
+        if vno != -1 {
+            self.vertexdata[idx(vno)].fm_state = 0;
+        }
         l.alloc(number_of_faces);
         let final_fn1 = self.walk(l, init_fn1, 1, 2, 3);
         let final_fn2 = self.walk(l, init_fn2, 2, 3, 1);
@@ -749,8 +845,13 @@ impl<'s> FastLoop<'s> {
 
     /// `_OrderLoop(loop)`: the loop's faces from its first one, each next the first neighbour
     /// still in the loop; the list replaced (as long as before; FreeSurfer's assertion prints
-    /// `e` when fewer were reached). The count.
-    fn order_loop(&mut self, out: &mut dyn Write, l: &mut Loop) -> i32 {
+    /// `e` when fewer were reached, and its list's end is never set: FS-1548). Whether the loop
+    /// can be used: with no face it cannot, nor by default when fewer were reached.
+    fn order_loop(&mut self, out: &mut dyn Write, l: &mut Loop) -> bool {
+        if l.npoints < 1 {
+            self.notes.stuck += 1;
+            return false;
+        }
         for n in 0..self.defect_faces.len() {
             self.facedata[idx(self.defect_faces[n])].fcc_state = 0;
         }
@@ -774,19 +875,24 @@ impl<'s> FastLoop<'s> {
             }
         }
         check(out, npoints == idx(l.npoints));
+        let whole = npoints == idx(l.npoints);
         l.points = new_faces;
         l.maxpoints = l.npoints;
-        l.npoints
+        self.notes.open += u32::from(!whole);
+        whole || self.notes.reproduce
     }
 
     /// `_SimplifyLoop(loop)`: the faces with three neighbours in the loop ("triple" faces)
-    /// removed where the loop runs through them twice, then [`FastLoop::order_loop`].
-    fn simplify_loop(&mut self, out: &mut dyn Write, l: &mut Loop) -> i32 {
+    /// removed where the loop runs through them twice, then [`FastLoop::order_loop`]. Whether the
+    /// loop can be used: where the walk needs a face that is not there (FreeSurfer reads the
+    /// record before its first), it cannot.
+    fn simplify_loop(&mut self, out: &mut dyn Write, l: &mut Loop) -> bool {
         for n in 0..self.defect_faces.len() {
             let f = &mut self.facedata[idx(self.defect_faces[n])];
             f.fcc_state = 0;
             f.fm_state = 0;
             f.fm_father = 0;
+            f.father_from = FatherFrom::Earlier;
         }
         let np = idx(l.npoints);
         for n in 0..np {
@@ -816,6 +922,10 @@ impl<'s> FastLoop<'s> {
         check(out, current_face != -1);
         let fd = |s: &Self, f: i32| s.facedata[idx(f)];
         loop {
+            if current_face == -1 {
+                self.notes.stuck += 1;
+                return false;
+            }
             self.facedata[idx(current_face)].fm_father = 1;
             let next_face = fd(self, current_face).f.into_iter().find(|&f| {
                 let d = fd(self, f);
@@ -838,6 +948,10 @@ impl<'s> FastLoop<'s> {
                 } else {
                     fn2 = f;
                 }
+            }
+            if fn1 == -1 || fn2 == -1 {
+                self.notes.stuck += 1;
+                return false;
             }
             if fd(self, fn1).fm_state == 0 {
                 std::mem::swap(&mut fn1, &mut fn2);
@@ -871,6 +985,10 @@ impl<'s> FastLoop<'s> {
                 } else {
                     fn12 = f;
                 }
+            }
+            if fn11 == -1 {
+                self.notes.stuck += 1;
+                return false;
             }
             let mut flist = Loop::default();
             flist.add_point(fn11);
@@ -906,6 +1024,10 @@ impl<'s> FastLoop<'s> {
                 }
             };
             if ending_face == -1 {
+                if fn12 == -1 {
+                    self.notes.stuck += 1;
+                    return false;
+                }
                 if fd(self, fn12).fm_father == 0 {
                     self.facedata[idx(fn1)].fm_father = 1;
                     relabel(self, l, 2);
@@ -948,6 +1070,9 @@ impl<'s> FastLoop<'s> {
             face.fm_state = E_FAR;
             face.fcc_state = E_FAR;
             face.border = false;
+            if face.father_from != FatherFrom::Memory {
+                face.father_from = FatherFrom::Earlier;
+            }
             let v = face.v;
             for vn in v {
                 self.vertexdata[idx(vn)].fm_state = E_FAR;
@@ -1035,12 +1160,14 @@ impl<'s> FastLoop<'s> {
                         return Ok(None);
                     }
                     let mut l0 = std::mem::take(&mut loops[0]);
-                    self.simplify_loop(out, &mut l0);
+                    if !self.simplify_loop(out, &mut l0) {
+                        return Ok(None);
+                    }
                     loops[0] = l0;
                     return Ok(Some(loops));
                 }
             }
-            self.update_segment_faces(which);
+            self.update_segment_faces(which, c);
         }
         let mut loops = [Loop::default(), Loop::default()];
         if self.extract_first_loop(out, &mut loops[0], conflicting_face, stopping_face) == 0 {
@@ -1048,8 +1175,10 @@ impl<'s> FastLoop<'s> {
         }
         let [mut l0, mut l1] = loops;
         self.extract_second_loop(&mut l1, conflicting_face);
-        self.simplify_loop(out, &mut l0);
-        self.simplify_loop(out, &mut l1);
+        let usable = self.simplify_loop(out, &mut l0);
+        if !(self.simplify_loop(out, &mut l1) && usable) {
+            return Ok(None);
+        }
         Ok(Some([l0, l1]))
     }
 
@@ -1114,5 +1243,131 @@ impl<'s> FastLoop<'s> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An octahedron with each face divided in four (32 faces).
+    fn octahedron() -> Surface {
+        let mut v = vec![
+            [2, 0, 0],
+            [-2, 0, 0],
+            [0, 2, 0],
+            [0, -2, 0],
+            [0, 0, 2],
+            [0, 0, -2],
+        ];
+        let mut f = Vec::new();
+        for t in [
+            [0, 2, 4],
+            [2, 1, 4],
+            [1, 3, 4],
+            [3, 0, 4],
+            [2, 0, 5],
+            [1, 2, 5],
+            [3, 1, 5],
+            [0, 3, 5],
+        ] {
+            let mut half = |a: usize, b: usize| {
+                let (p, q): ([i32; 3], [i32; 3]) = (v[a], v[b]);
+                let m = [0, 1, 2].map(|k| i32::midpoint(p[k], q[k]));
+                v.iter().position(|w| *w == m).unwrap_or_else(|| {
+                    v.push(m);
+                    v.len() - 1
+                })
+            };
+            let (ab, bc, ca) = (half(t[0], t[1]), half(t[1], t[2]), half(t[2], t[0]));
+            f.extend([[t[0], ab, ca], [t[1], bc, ab], [t[2], ca, bc], [ab, bc, ca]]);
+        }
+        let mut s = Surface::new(v.len() as i32, f.len() as i32);
+        s.nvertices = v.len() as i32;
+        s.nfaces = f.len() as i32;
+        for (d, p) in s.vertices.iter_mut().zip(&v) {
+            (d.x, d.y, d.z) = (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+        }
+        for (d, t) in s.faces.iter_mut().zip(&f) {
+            d.v = t.map(|a| a as i32);
+        }
+        s.init_surface();
+        s
+    }
+
+    /// FS-1547: a region of three faces (0 to 2, the race started at 2) joins the front that
+    /// clashed at face 9. By default each gets its way back through the region to face 9;
+    /// FreeSurfer gives them none.
+    #[test]
+    fn a_region_that_joins_the_front_gets_its_way_back() {
+        for reproduce in [false, true] {
+            let mut s = octahedron();
+            let all: Vec<i32> = (0..s.nfaces).collect();
+            let mut fl = FastLoop::new(&mut s);
+            fl.notes.reproduce = reproduce;
+            fl.set_defect_list(&all);
+            fl.init_defect();
+            for (f, father) in [(2, -1), (1, 2), (0, 1)] {
+                fl.facedata[f].fcc_father = father;
+                fl.segments[0].add_point(f as i32);
+            }
+            fl.facedata[9].fm_father = -1;
+            fl.facedata[9].father_from = FatherFrom::Front;
+            fl.nsegments = [0, 1];
+            fl.update_segment_faces(0, 9);
+            let fathers = [0, 1, 2].map(|f: usize| fl.facedata[f].fm_father);
+            let from = fl.facedata[1].father_from;
+            let mut l = Loop::default();
+            let mut out = Vec::new();
+            let r = fl.extract_first_loop(&mut out, &mut l, 1, 9);
+            if reproduce {
+                // the unset numbers are 0 here: face 0 its own father, as FreeSurfer checks for
+                assert_eq!((fathers, from), ([0, 0, 0], FatherFrom::Memory));
+                assert_eq!((r, fl.notes.memory, fl.notes.endless), (0, 1, 0));
+                assert_eq!(out, b"eExtractFirstLoop: father same as son...\n");
+                // the second way back has no such check: FreeSurfer goes round for ever
+                fl.facedata[9].fcc_label = 0;
+                assert_eq!(fl.extract_first_loop(&mut out, &mut l, 9, 1), 0);
+                assert_eq!((fl.notes.memory, fl.notes.endless), (2, 1));
+            } else {
+                assert_eq!((fathers, from), ([1, 2, 9], FatherFrom::Region));
+                assert_eq!(
+                    (fl.notes.region, fl.notes.memory, fl.notes.endless),
+                    (1, 0, 0)
+                );
+                // the two faces share no vertex
+                assert_eq!(
+                    (r, out.as_slice()),
+                    (
+                        0,
+                        &b"_FindFacePath: could not find the common vertex! \n"[..]
+                    )
+                );
+            }
+        }
+    }
+
+    /// FS-1548: faces that are not one ring. By default the loop is not used; with `reproduce`
+    /// the places never set hold 0.
+    #[test]
+    fn a_loop_that_is_no_ring_is_not_used() {
+        for reproduce in [false, true] {
+            let mut s = octahedron();
+            let all: Vec<i32> = (0..s.nfaces).collect();
+            // a face and one that is no neighbour of it
+            let far = (1..s.nfaces)
+                .find(|f| !s.faces[0].f.contains(f))
+                .expect("a far face");
+            let mut fl = FastLoop::new(&mut s);
+            fl.notes.reproduce = reproduce;
+            fl.set_defect_list(&all);
+            let mut l = Loop::default();
+            l.add_point(0);
+            l.add_point(far);
+            let mut out = Vec::new();
+            assert_eq!(fl.order_loop(&mut out, &mut l), reproduce);
+            assert_eq!((fl.notes.open, out.as_slice()), (1, &b"e"[..]));
+            assert_eq!(l.points[..2], [0, 0]);
+        }
     }
 }

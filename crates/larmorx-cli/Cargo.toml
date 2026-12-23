@@ -23,6 +23,7 @@ larmorx-ants.workspace = true
 larmorx-core.workspace = true
 larmorx-fs-classic.workspace = true
 larmorx-fs-core.workspace = true
+larmorx-fs-volumes.workspace = true
 larmorx-fsl.workspace = true
 larmorx-mri.workspace = true
 larmorx-tedana.workspace = true

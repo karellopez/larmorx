@@ -1,0 +1,170 @@
+{
+ "tools": [
+  "talairach_afd",
+  "mri_matrix_multiply",
+  "fs_temp_dir",
+  "avi2talxfm",
+  "extract_talairach_avi_QA.awk"
+ ],
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.6-11, 3.6-12, 3.6-13, 3.6-20, 3.6-21",
+ "commit": "f9c0b314bf6a",
+ "date": "2026-12-22",
+ "platform": "Linux x86_64",
+ "cases": {
+  "talairach_afd": {
+   "reproduce": {
+    "SAME": 31
+   },
+   "fix": {
+    "SAME": 23,
+    "FIXED": 8
+   }
+  },
+  "mri_matrix_multiply": {
+   "reproduce": {
+    "SAME": 24,
+    "MEMORY": 2
+   },
+   "fix": {
+    "SAME": 19,
+    "FIXED": 5,
+    "MEMORY": 2
+   }
+  },
+  "fs_temp_dir": {
+   "reproduce": {
+    "SAME": 7
+   },
+   "fix": {
+    "SAME": 7
+   }
+  },
+  "avi2talxfm": {
+   "reproduce": {
+    "SAME": 11
+   },
+   "fix": {
+    "SAME": 9,
+    "FIXED": 2
+   }
+  },
+  "extract_talairach_avi_QA.awk": {
+   "reproduce": {
+    "SAME": 8
+   },
+   "fix": {
+    "SAME": 8
+   }
+  }
+ },
+ "passed": true,
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0007-talairach_afd",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0007-talairach_afd",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0007-talairach_afd",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0007-talairach_afd",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0007-talairach_afd",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0007-talairach_afd",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0007-talairach_afd",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0007-talairach_afd",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0007-talairach_afd",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0007-talairach_afd",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0007-talairach_afd",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0007-talairach_afd",
+   "mode": "fix",
+   "verdict": "reproduced"
+  }
+ ],
+ "golden": {
+  "reproduce": "779901b9c970030536b96a6fefdf0f965dfbb2616dbabd42e1d69dbca3262c4a",
+  "fix": "b94928e745be39b86e5338f630931ae999a9a1bc31d3bcb42e36d78a068822fa",
+  "passed": true
+ },
+ "speed_talairach_afd": {
+  "threads": 1,
+  "freesurfer": [
+   0.0030104569159448147,
+   0.0038457848131656647,
+   0.003577518044039607,
+   0.0034842719323933125,
+   0.004453323082998395,
+   0.003116125939413905,
+   0.003583860117942095,
+   0.003529116977006197,
+   0.003996249055489898
+  ],
+  "port": [
+   0.0024557290598750114,
+   0.002331092953681946,
+   0.002649754984304309,
+   0.0031440090388059616,
+   0.0030774029437452555,
+   0.003868828061968088,
+   0.0024878401309251785,
+   0.002481878036633134,
+   0.003141554072499275
+  ],
+  "exits": [
+   0
+  ]
+ }
+}

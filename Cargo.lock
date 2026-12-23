@@ -252,6 +252,7 @@ dependencies = [
  "larmorx-core",
  "larmorx-fs-classic",
  "larmorx-fs-core",
+ "larmorx-fs-volumes",
  "larmorx-fsl",
  "larmorx-io",
  "larmorx-mri",
@@ -314,6 +315,15 @@ dependencies = [
  "larmorx-io",
  "rayon",
  "sha2",
+]
+
+[[package]]
+name = "larmorx-fs-volumes"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-core",
+ "tempfile",
 ]
 
 [[package]]

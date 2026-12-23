@@ -92,6 +92,8 @@
 //!   `MRISreadPatch` (FS-1006..FS-1010); [`sampled`]: the surface deformation's sampled energies
 //!   with `MRISsampleFaceCoordsCanonical` (FS-1011, FS-1012); [`overlap`]: the ray along a normal
 //!   through the face table's faces and the faces overlapping a face.
+//! - [`mrisp_val`] (relay 2 of track G, for `mri_watershed`): a map on the sphere ([`mrisp`]) sampled in
+//!   a direction.
 #![forbid(unsafe_code)]
 
 pub mod aaa;
@@ -100,6 +102,7 @@ pub mod annot;
 pub mod base;
 pub mod basemisc;
 pub mod binarize;
+pub mod brainvol;
 pub mod cols;
 pub mod coords;
 pub mod cortexlabel;
@@ -129,6 +132,8 @@ pub mod mriflood;
 pub mod mris;
 pub mod mris_mp;
 pub mod mrisp;
+pub mod mrisp_make;
+pub mod mrisp_val;
 pub mod mrisurf;
 pub mod names;
 pub mod nbhd;
@@ -161,6 +166,7 @@ pub mod surfbase;
 pub mod surfmri;
 pub mod surfread;
 pub mod surfvals;
+pub mod surfvol;
 pub mod topology;
 pub mod toprest;
 pub mod trifile;

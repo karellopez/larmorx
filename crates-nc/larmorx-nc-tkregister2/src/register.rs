@@ -142,6 +142,9 @@ pub fn run_with(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
+    // the conversions fs.io's readers and writers call in the crates above it
+    larmorx_freesurfer_volume::image::register_io();
+    larmorx_freesurfer_gca::register_io();
     let mut stdout = Stdout {
         buf: Vec::new(),
         flushed: 0,
@@ -708,7 +711,12 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
                 Some(m)
             }
             Some(v) => {
-                let own = !conformant && corrected(g, &FS_1774, "--vox2vox");
+                let own = !conformant
+                    && corrected(
+                        g,
+                        &FS_1774,
+                        "--vox2vox with a target of another grid than 256^3 of 1 mm: FreeSurfer takes the matrix as one of the resliced target's voxels",
+                    );
                 let from = if own { &targ0 } else { &targ.vg };
                 let m = tkreg_mtx_from_vox2vox(g, r.out, r.err, from, &mov.vg, Some(v))?;
                 if own {
@@ -740,7 +748,13 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
         if o.fscale_2 == 0.0 {
             o.fscale_2 = f64::from(file.intensity);
         }
-        if !conformant && corrected(g, &FS_1773, "--int") {
+        if !same_matrix(&mtc, None)
+            && corrected(
+                g,
+                &FS_1773,
+                "--int with a target of another orientation than a conformed one: FreeSurfer takes the registration as one of the resliced target",
+            )
+        {
             reg = mul(g, r, reg.as_ref(), inv_mtc.as_ref())?;
         }
     } else {
@@ -801,12 +815,20 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
     })
 }
 
+/// Whether two registrations are the same but for the rounding of the products that made them (each
+/// number within 0.001; `None`: the identity): where FreeSurfer's is right its own bits are kept.
+pub fn same_matrix(a: &Matrix, b: Option<&Matrix>) -> bool {
+    (1..=4).all(|i| {
+        (1..=4).all(|j| {
+            let to = b.map_or(if i == j { 1.0 } else { 0.0 }, |b| b.relt(i, j));
+            (f64::from(a.relt(i, j)) - f64::from(to)).abs() < 0.001
+        })
+    })
+}
+
 /// FS-1773, FS-1774: noted; whether the default corrects it.
 fn corrected(g: &mut Globals, d: &'static larmorx_core::defects::Defect, what: &str) -> bool {
-    g.notices.add(
-        d,
-        format!("{what} with a target of another grid than 256^3 of 1 mm: FreeSurfer takes the registration as one of the resliced target"),
-    );
+    g.notices.add(d, what);
     g.notices.fix()
 }
 

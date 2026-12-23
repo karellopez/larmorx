@@ -65,9 +65,6 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    // the conversions fs.io's readers and writers call in the crates above it
-    larmorx_freesurfer_volume::image::register_io();
-    larmorx_freesurfer_gca::register_io();
     let (given, k) = match cli::parse::<ReplicaOnly>(args) {
         Ok(parsed) => parsed,
         Err(message) => return usage_error(&message, err),

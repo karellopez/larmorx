@@ -3990,13 +3990,13 @@ defects! {
     FS_1772 = "FS-1772", "FreeSurfer", true,
         "tkregister2_cmdl ends with status 0 when a file it writes (--reg, --fslregout, --freeview, --ltaout, --xfmout, --fstal's talairach.xfm) cannot be created, after its message; larmorx ends with status 1 by default, after the same messages and the other files";
     FS_1773 = "FS-1773", "FreeSurfer", true,
-        "tkregister2_cmdl --int with a target that is not 256 x 256 x 256 voxels of 1 mm in the coronal orientation writes a registration that is wrong by the difference between the target's own coordinates and those of such a grid (nothing for a coronal volume of another size; the turn between the two for another orientation); larmorx writes the right one by default";
+        "tkregister2_cmdl --int with a target of another orientation than the coronal one of a conformed volume writes a registration that is wrong by the turn between the two; larmorx writes the right one by default";
     FS_1774 = "FS-1774", "FreeSurfer", true,
         "tkregister2_cmdl --vox2vox with a target that is not 256 x 256 x 256 voxels of 1 mm in the coronal orientation takes the matrix as one from the voxels of such a grid, not of the target as its help says; larmorx takes it as the target's by default";
     FS_1775 = "FS-1775", "FreeSurfer", true,
         "tkregister2_cmdl --targ-orientation with a target that is not 256 x 256 x 256 voxels of 1 mm in the coronal orientation: the geometry of the target written into --reg's .lta and --ltaout, and the matrices of --xfmout and --freeview, are the ones of the file's own orientation; larmorx uses the orientation given by default";
     FS_1776 = "FS-1776", "FreeSurfer", true,
-        "tkregister2_cmdl --fstal with --reg, --fslregout, --freeview, --ltaout or --xfmout writes the talairach.xfm's matrix (between scanner coordinates, the target's centre moved to 0) as if it were a tkregister one, with the moved centre as the target's; larmorx writes the registration the .xfm stands for, and the target's own centre, by default";
+        "tkregister2_cmdl --fstal with --ltaout, --xfmout, --freeview or a --reg .lta writes the target's centre as 0, and with a target or an atlas that is not in the conformed coronal orientation, or --no-zero-cras, writes the talairach.xfm's matrix (between scanner coordinates) as if it were a tkregister one into every other output; larmorx writes the registration the .xfm stands for, and the target's own centre, by default (reproduce: FreeSurfer's)";
     FS_1777 = "FS-1777", "FreeSurfer", true,
         "tkregister2_cmdl --gca-skull, a check, writes over the subject's talairach_with_skull.lta at once (the program has no window to save from), and writes the inverse registration, from the atlas to the subject; larmorx keeps the file's direction by default";
     FS_1778 = "FS-1778", "FreeSurfer", true,
@@ -4021,6 +4021,8 @@ defects! {
         "tkregister2_cmdl --lta, --lta-inv, --gca and --gca-skull with a nonlinear morph, or with an .lta that holds no transform, read memory that is not a linear transform (garbage or a crash); larmorx gives a clear error in both modes";
     FS_1788 = "FS-1788", "FreeSurfer", true,
         "tkregister2_cmdl --freeview with --int writes 0 for the movable volume's voxel sizes in the file's second and third lines; larmorx writes the movable's by default";
+    FS_1789 = "FS-1789", "FreeSurfer", true,
+        "tkregister2_cmdl --reg with a name ending in .xfm writes an MNI transform without its matrix, and --ltaout with a name ending in .dat or .reg writes the matrix between voxels into a register.dat, where a tkregister one belongs; larmorx writes the registration in the file's own form by default";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

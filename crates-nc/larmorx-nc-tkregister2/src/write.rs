@@ -13,14 +13,17 @@
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1772, FS_1776, FS_1777, FS_1783, FS_1786, FS_1788};
+use larmorx_core::defects::{FS_1772, FS_1776, FS_1777, FS_1783, FS_1786, FS_1788, FS_1789};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal, strerror};
 use larmorx_freesurfer_core::matrix::Matrix;
+use larmorx_freesurfer_core::utils::file_name_extension;
 use larmorx_freesurfer_io::cfile::CFile;
 use larmorx_freesurfer_io::fio::fio_is_directory;
 use larmorx_freesurfer_io::registerio::regio_write_mincxfm;
-use larmorx_freesurfer_mri::lta::{LINEAR_VOX_TO_VOX, Lta, REGISTER_DAT, lta_alloc};
+use larmorx_freesurfer_mri::lta::{
+    LINEAR_RAS_TO_RAS, LINEAR_VOX_TO_VOX, Lta, REGISTER_DAT, lta_alloc,
+};
 use larmorx_freesurfer_mri::tkreg::{tkreg2fsl, tkreg2native, xfm_crs2xyz_tkreg};
 use larmorx_freesurfer_mri::vol_geom::{VolGeom, xfm_crs2xyz};
 use larmorx_freesurfer_volume::ltaops::lta_change_type;
@@ -28,7 +31,9 @@ use larmorx_freesurfer_volume::ltawrite::lta_write;
 use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
 use crate::options::Options;
-use crate::register::{Run, State, fixed_buffer, inverse, mul, null_stream, print_matrix};
+use crate::register::{
+    Run, State, fixed_buffer, inverse, mul, null_stream, print_matrix, same_matrix,
+};
 
 /// `%13.8f `.
 fn f13(v: f32) -> String {
@@ -58,7 +63,12 @@ pub fn write_reg(g: &mut Globals, r: &mut Run, o: &mut Options, st: &State) -> R
             o.fscale_2 = 0.1;
         }
         make_backup(g, r, &name);
-        let lta = register_dat(g, r, o, &own, &st.mov, targ, false)?;
+        let mut lta = register_dat(g, r, o, &own, &st.mov, targ, false)?;
+        // `LTAwrite` writes a tkregister matrix into no `.xfm`: the file has its head only
+        if extension(g, &name) == "xfm" && ending(g, "--reg", &name, "an .xfm without its matrix") {
+            let env = r.env.clone();
+            lta_change_type(g, r.out, r.err, &env, &mut lta, LINEAR_RAS_TO_RAS)?;
+        }
         write_lta_file(g, r, &lta, &name, &mut failed)?;
     }
     if let Some(name) = o.fslregoutfname.clone() {
@@ -115,10 +125,12 @@ pub fn write_reg(g: &mut Globals, r: &mut Run, o: &mut Options, st: &State) -> R
 }
 
 /// The tkregister matrix and the target's geometry the files are written from. With `--fstal` the
-/// matrix is the `talairach.xfm`'s, between the volumes' own coordinates, and the target's centre
-/// was set to 0: FreeSurfer writes both as they are into the files that hold tkregister matrices
-/// (FS-1776, `reproduce`); by default the registration is the one the `.xfm` stands for, and the
-/// geometry the target's own.
+/// matrix is the `talairach.xfm`'s, between the volumes' own coordinates, and the target's centre was
+/// set to 0. For a conformed target and an atlas like it, centred at 0, that matrix is the tkregister
+/// one, so `--reg` is right (`reg-mni305.2mm`'s call), but the geometry (`--ltaout`, `--xfmout`,
+/// `--freeview`) holds the wrong centre; for another target or atlas, or with `--no-zero-cras`, the
+/// matrix is wrong too (FS-1776, `reproduce`). By default the registration is the one the `.xfm`
+/// stands for, and the geometry the target's own.
 fn outputs<'s>(
     g: &mut Globals,
     r: &mut Run,
@@ -134,13 +146,6 @@ fn outputs<'s>(
     if !o.fstal || !others {
         return Ok((regmat.clone(), &st.targ0));
     }
-    g.notices.add(
-        &FS_1776,
-        "--fstal with another output than the talairach.xfm: FreeSurfer writes the .xfm's matrix as a tkregister one",
-    );
-    if g.notices.reproduce() {
-        return Ok((regmat.clone(), &st.targ0));
-    }
     // R = Kmov inv(Tmov) X Ttarg inv(Ktarg)
     let (mv, tg) = (&st.mov, &st.targ_read);
     let kmov = xfm_crs2xyz_tkreg(g, r.out, r.err, mv)?;
@@ -153,7 +158,32 @@ fn outputs<'s>(
     let m = mul(g, r, m.as_ref(), st.talxfm.as_ref())?;
     let m = mul(g, r, m.as_ref(), Some(&ttarg))?;
     let m = mul(g, r, m.as_ref(), inv_ktarg.as_ref())?;
-    Ok((m.expect("4 x 4 matrices"), &st.targ_read))
+    let m = m.expect("4 x 4 matrices");
+    let matrix = !same_matrix(&m, Some(regmat));
+    let centre = |v: &VolGeom| (v.c_r, v.c_a, v.c_s);
+    let lta = |f: &Option<String>| {
+        f.as_ref()
+            .is_some_and(|f| f.to_ascii_lowercase().ends_with(".lta"))
+    };
+    let geometry = centre(&st.targ0) != centre(tg)
+        && (o.ltaoutfname.is_some()
+            || o.xfmoutfname.is_some()
+            || o.freeviewfname.is_some()
+            || lta(&o.regfname));
+    if matrix || geometry {
+        g.notices.add(
+            &FS_1776,
+            if matrix {
+                "--fstal with another output than the talairach.xfm: FreeSurfer writes the .xfm's matrix as a tkregister one"
+            } else {
+                "--fstal with an output that holds the target's geometry: FreeSurfer writes the target's centre as 0"
+            },
+        );
+    }
+    if g.notices.reproduce() {
+        return Ok((regmat.clone(), &st.targ0));
+    }
+    Ok((if matrix { m } else { regmat.clone() }, tg))
 }
 
 /// The registration as an array of one transform: from the movable to the target by FreeSurfer's
@@ -201,6 +231,21 @@ fn write_lta_file(
     Ok(())
 }
 
+/// The name's ending, in lower case.
+fn extension(g: &mut Globals, name: &str) -> String {
+    file_name_extension(g, name).to_ascii_lowercase()
+}
+
+/// FS-1789: a name whose ending asks `LTAwrite` for a file it does not make from the matrix at hand:
+/// noted; whether the default corrects it.
+fn ending(g: &mut Globals, option: &str, name: &str, what: &str) -> bool {
+    g.notices.add(
+        &FS_1789,
+        format!("{option} {name}: FreeSurfer writes {what}"),
+    );
+    g.notices.fix()
+}
+
 /// FS-1786: `--fslregout` of a registration without an inverse: FreeSurfer reads a null pointer
 /// (status 139: `reproduce`); by default an error, status 1.
 fn no_inverse(g: &mut Globals, r: &mut Run) -> Fatal {
@@ -240,8 +285,20 @@ fn ltaout(
     }
     // (the inverse of a matrix that has none: LTAchangeType's error ends the program)
     let mut lta = register_dat(g, r, o, own, &st.mov, targ, inv)?;
-    let env = r.env.clone();
-    lta_change_type(g, r.out, r.err, &env, &mut lta, LINEAR_VOX_TO_VOX)?;
+    // a register.dat holds a tkregister matrix: `LTAwrite` writes the voxels' one into it
+    let ext = extension(g, name);
+    let dat = ext == "dat" || ext == "reg";
+    if !(dat
+        && ending(
+            g,
+            "--ltaout",
+            name,
+            "the matrix between voxels into a register.dat",
+        ))
+    {
+        let env = r.env.clone();
+        lta_change_type(g, r.out, r.err, &env, &mut lta, LINEAR_VOX_TO_VOX)?;
+    }
     write_lta_file(g, r, &lta, name, failed)
 }
 

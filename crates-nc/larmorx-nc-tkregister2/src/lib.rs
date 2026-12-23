@@ -20,7 +20,7 @@
 //! - [`register`]: the computation ([`register::run`], the program's entry point);
 //! - [`write`]: the files it writes.
 //!
-//! The defects of the original (FS-1770 to FS-1788: `larmorx_core::defects`, the mechanisms in
+//! The defects of the original (FS-1770 to FS-1789: `larmorx_core::defects`, the mechanisms in
 //! `docs/findings/freesurfer-tkregister2.md`) are corrected by default, noted where they change the
 //! result, and reproduced with `--upstream-defects reproduce`.
 #![forbid(unsafe_code)]

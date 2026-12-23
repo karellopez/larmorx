@@ -239,6 +239,11 @@ pub fn files() -> Files {
         "s1/mri/transforms/talairach_with_skull.lta",
         lta(0, &M, nu, atlas, "s1"),
     );
+    // an atlas that is not there (FS-1778)
+    let gone = (&POS, "gone.gca");
+    let l = lta(0, &M, nu, gone, "s2");
+    add("s2/mri/transforms/talairach_with_skull.lta", l);
+    add("s2/mri/nu.mgz", gz(&mgh(&ORIG)));
     add("s1/mri/transforms/talairach.lta", lta(1, &M, nu, atlas, ""));
     add("atlas.mgh", mgh(&POS));
     add("mov.mgh", mgh(&BOLD));
@@ -310,7 +315,10 @@ fn line(env: &[&str], files: &Files, dirs: &[&str], args: &[&str]) -> String {
             let own = !n.contains('/') || n.starts_with("fsh/") || n.starts_with("s1/");
             let named = |x: &str| args.iter().any(|a| a.contains(x));
             if n.contains('/') {
-                own && (args.len() > 1) || named("feat") || (n.starts_with("fsl/") && named("fsl"))
+                own && (args.len() > 1)
+                    || (n.starts_with("s2/") && named("s2"))
+                    || named("feat")
+                    || (n.starts_with("fsl/") && named("fsl"))
             } else {
                 named(n.as_str()) || (n == "atlas.mgh" && named("--gca"))
             }
@@ -524,6 +532,7 @@ pub fn all_cases() -> Vec<String> {
         "--gca s1",
         "--gca-skull s1",
         "--gca-skull s1 --reg o.dat --ltaout-inv",
+        "--gca-skull s2 --reg o.dat",
         "--gca-skull s1 --reg o.dat --ltaout o.lta",
         "--fsl-targ --mov mov.mgh --regheader --reg o.dat",
         "--fsl-targ-lr --mov mov.mgh --regheader --reg o.dat --fslregout o.mat",

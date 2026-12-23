@@ -214,6 +214,9 @@ SMALL: list[tuple[str, list[str]]] = [
 
 #: Cases whose end depends on what the official program's memory held.
 MEMORY: set[str] = {"intensity-missing"}
+#: Cases the official program had not ended after 25 minutes: no averages with a share of the thickness (its coordinates
+#: are then not numbers), a time step of 0 (2^31 steps).
+ENDLESS: set[str] = {"navgs-0-share", "dt-0"}
 #: FreeSurfer's home without its icosahedron.
 HOMES: list[tuple[str, list[str], str | None]] = [
     ("home-empty", by(*Q), "home"),
@@ -372,7 +375,7 @@ def mask(text: str) -> str:
 
 
 def cases(random: int, seed: int) -> list[Case]:
-    out = [Case(n, w, memory=n in MEMORY) for n, w in SMALL]
+    out = [Case(n, w, memory=n in MEMORY) for n, w in SMALL if n not in ENDLESS]
     out += [Case(n, w, env={"FREESURFER_HOME": h}) for n, w, h in HOMES]
     rng = np.random.default_rng(seed)
     out += [Case(f"random-{seed}-{k}", drawn(rng)) for k in range(random)]

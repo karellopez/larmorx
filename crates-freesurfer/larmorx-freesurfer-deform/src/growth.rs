@@ -490,11 +490,9 @@ impl Growing<'_> {
                 d = d.map(|x| x / total);
                 std::array::from_fn(|k| (f64::from(o[k]) + d[k] * dist) as f32)
             } else {
-                [
-                    o[0] + v.nx * distance,
-                    o[1] + v.ny * distance,
-                    o[2] + v.nz * distance,
-                ]
+                // (the normals of the last step's start, for the surfaces after the first)
+                let n = self.nrm[self.lay.at[vno] as usize];
+                std::array::from_fn(|k| o[k] + n[k] * distance)
             };
             [v.targx, v.targy, v.targz] = t;
         }

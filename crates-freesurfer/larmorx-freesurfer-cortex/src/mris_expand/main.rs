@@ -14,7 +14,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_2061, FS_2062, FS_2063, FS_2064, FS_2065};
+use larmorx_core::defects::{FS_2060, FS_2061, FS_2062, FS_2063, FS_2064, FS_2065};
 use larmorx_core::ranlux::Ranlux;
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, double_to_int_x86, fmt_f};
@@ -514,6 +514,23 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             return Err(Fatal::Exit(1));
         }
     }
+    if parms.n_averages < 0 || parms.min_averages < 0 {
+        g.notices.add(
+            &FS_2060,
+            format!(
+                "mris_expand -navgs {} {}: a count of averages below 0: FreeSurfer's spring weight is then not a number",
+                parms.n_averages, parms.min_averages
+            ),
+        );
+        if g.notices.fix() {
+            let _ = writeln!(
+                r.err,
+                "{NAME}: -navgs {} {}: a count of averages below 0",
+                parms.n_averages, parms.min_averages
+            );
+            return Err(Fatal::Exit(1));
+        }
+    }
     let growth = Growth {
         use_thick: o.use_thickness,
         nsurfaces: o.nsurfaces,
@@ -599,6 +616,8 @@ fn read_thickness(
 ) -> Result<(), Fatal> {
     let dir = r.dir;
     let _ = writeln!(r.out, "reading thickness {}...", o.thickness_name);
+    // (FreeSurfer writes its output out while it finds the kind of this file: what a later crash keeps)
+    let _ = r.out.flush();
     let name = &o.thickness_name;
     if read_curvature_file(g, sg, &mut r.io(), dir, mris, name, None, None)? != NO_ERROR {
         return Err(no_file(

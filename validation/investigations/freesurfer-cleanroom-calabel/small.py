@@ -404,9 +404,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
                                  inputs=[d / n for n in _MADE])  # fmt: skip
         else:
             env["PATH"] = "/usr/bin:/bin"
-            env |= {
-                k: v for k, v in os.environ.items() if k.startswith(("LARMORX_CALABEL_", "CA_"))
-            }
+            env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_CALABEL_")}
             command = [*shlex.split(args.candidate), "--upstream-defects", args.mode, *argv]
             p = subprocess.run(command, cwd=d, env=env, capture_output=True, text=True)
         got[who] = read(d, p)

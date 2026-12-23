@@ -154,6 +154,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   or goes on with the name `(null)`. Here the command ends with a message.
 - **FS-1381**: `-t` with a transform of another kind than voxels to voxels. FreeSurfer names the kind by a
   number from its memory. Here it is the kind.
+- **FS-1385**: `-rh`. FreeSurfer prints the white matter's mean before it resets it, a number it never set.
+  Here it is the right hemisphere's mean. The transform is the same.
 - **FS-1488**: a transform that cannot be written. FreeSurfer prints a message and ends with exit status
   0. Here the status is 1.
 

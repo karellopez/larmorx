@@ -424,7 +424,7 @@ FreeSurfer's program as a black box through the oracle-output cache on the six r
 
 ### 7.2 FreeSurfer's spread, measured
 
-FreeSurfer 8.2.0, relays 44 and 45, 2026-12-23 (`calabel.py job` and `band --write`; log `<workspace>/oracles/logs/fs-ca-label-band-2026-12-23.log`). **(observed)**. *Voxels that agree*:
+FreeSurfer 8.2.0, relays 44 to 46, 2026-12-23 (`calabel.py job` and `band --write`; log `<workspace>/oracles/logs/fs-ca-label-band-2026-12-23.log`). **(observed)**. *Voxels that agree*:
 of those labelled in either volume; *mean Dice* and *volume change* (without its sign, per cent of the volume): over the structures of 100 voxels or more in
 FreeSurfer's recorded labels (35 or 36 a head). Each line averages the runs against the recorded one and against each other.
 
@@ -433,27 +433,27 @@ FreeSurfer's recorded labels (35 or 36 a head). Each line averages the runs agai
 |---|---|---|---|---|---|---|
 | ds000005-sub-01 | none: other orders of the visits | 3, 6 | 0.9931 | 0.9854 | 0.837 | 0.75 |
 | ds000005-sub-01 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
-| ds000005-sub-01 | one unit of noise in the image | 1, 1 | 0.9913 | 0.9818 | 0.900 | 1.47 |
+| ds000005-sub-01 | one unit of noise in the image | 2, 3 | 0.9902 | 0.9814 | 0.896 | 1.23 |
 | ds000005-sub-01 | FreeSurfer's morph for that noise | 6, 21 | 0.9648 | 0.9463 | 0.674 | 2.41 |
 | ds000228-sub-pixar008 | none: other orders of the visits | 3, 6 | 0.9915 | 0.9838 | 0.869 | 1.11 |
 | ds000228-sub-pixar008 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
-| ds000228-sub-pixar008 | one unit of noise in the image | 1, 1 | 0.9912 | 0.9910 | 0.969 | 0.42 |
+| ds000228-sub-pixar008 | one unit of noise in the image | 2, 3 | 0.9902 | 0.9874 | 0.936 | 0.54 |
 | ds000228-sub-pixar008 | FreeSurfer's morph for that noise | 6, 21 | 0.9663 | 0.9587 | 0.762 | 1.74 |
 | ds002422-sub-02 | none: other orders of the visits | 3, 6 | 0.9879 | 0.9830 | 0.851 | 0.84 |
 | ds002422-sub-02 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
-| ds002422-sub-02 | one unit of noise in the image | 1, 1 | 0.9894 | 0.9782 | 0.905 | 1.22 |
+| ds002422-sub-02 | one unit of noise in the image | 2, 3 | 0.9885 | 0.9789 | 0.897 | 1.11 |
 | ds002422-sub-02 | FreeSurfer's morph for that noise | 6, 21 | 0.9436 | 0.9305 | 0.729 | 2.76 |
 | ds004173-sub-603309 | none: other orders of the visits | 3, 6 | 0.9889 | 0.9866 | 0.926 | 0.79 |
 | ds004173-sub-603309 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
-| ds004173-sub-603309 | one unit of noise in the image | 1, 1 | 0.9704 | 0.9722 | 0.907 | 2.21 |
+| ds004173-sub-603309 | one unit of noise in the image | 2, 3 | 0.9751 | 0.9750 | 0.890 | 1.99 |
 | ds004173-sub-603309 | FreeSurfer's morph for that noise | 6, 21 | 0.9357 | 0.9405 | 0.794 | 2.43 |
 | ds005003-sub-RS001 | none: other orders of the visits | 3, 6 | 0.9891 | 0.9829 | 0.829 | 1.13 |
 | ds005003-sub-RS001 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
-| ds005003-sub-RS001 | one unit of noise in the image | 1, 1 | 0.9817 | 0.9756 | 0.870 | 1.45 |
+| ds005003-sub-RS001 | one unit of noise in the image | 2, 3 | 0.9839 | 0.9754 | 0.862 | 1.67 |
 | ds005003-sub-RS001 | FreeSurfer's morph for that noise | 6, 21 | 0.9515 | 0.9382 | 0.571 | 2.67 |
 | ds005454-sub-16 | none: other orders of the visits | 3, 6 | 0.9900 | 0.9854 | 0.874 | 0.81 |
 | ds005454-sub-16 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
-| ds005454-sub-16 | one unit of noise in the image | 1, 1 | 0.9806 | 0.9774 | 0.892 | 0.73 |
+| ds005454-sub-16 | one unit of noise in the image | 2, 3 | 0.9830 | 0.9777 | 0.858 | 1.21 |
 | ds005454-sub-16 | FreeSurfer's morph for that noise | 6, 21 | 0.9536 | 0.9454 | 0.739 | 2.53 |
 <!-- end of table -->
 
@@ -463,8 +463,8 @@ What it shows:
 - **The same input, other orders of the visits** (§4.6's rounds and §4.10's later passes): one labelled voxel in a hundred changes (0.7 to 1.3 in a hundred by head), the mean Dice is 0.985.
   FreeSurfer draws its orders from a fixed seed that no option changes, so these runs come from the model of §7.4, which gives FreeSurfer's labels voxel for
   voxel with FreeSurfer's own orders. Which order is drawn is arbitrary: this is the program's own variability on one input.
-- **One unit of noise in the image, the same morph**: about as much on three heads, 1.7 to 2.7 times as much on
-  the other three (0.984 and 0.979 on average).
+- **One unit of noise in the image, the same morph**: 0.9 to 2.2 times as much by head, two noises each
+  (0.985 and 0.979 on average).
 - **The morph that noise gives** (`mri_ca_register`'s spread, `specs/freesurfer-mri-ca-register.md` §6.4): nearly five times as much. That is the registration's
   variability, not this program's, and no yardstick for it: a labelling with a wrong rule can hide in it (§4.5's unknown label's means, treated as the others',
   change 3 % of the labelled voxels before §4.10).
@@ -474,11 +474,11 @@ What it shows:
 Proposed by relay 44, accepted in its form with one addition (equality first); the numbers by relay 45 from FreeSurfer's runs alone. **No part of it changes after a result.**
 
 **Equality comes first.** These labels decide the volumes every study reports, and FreeSurfer's orders are known (§4.12: a seeded generator, already a clean room of `larmorx_core`), so a clean room
-is asked for **FreeSurfer's labels voxel for voxel**, in both modes, on the six heads' recorded inputs, their images with one unit of noise (`n1`) and their morphs with a last bit changed (`b1`): such a
+is asked for **FreeSurfer's labels voxel for voxel**, in both modes, on the six heads' recorded inputs, and their images with one unit of noise, twice (`n1`, `n2`): such a
 candidate passes, and nothing else is asked of it but item 1. It may turn to the statistical way below only with **a measurement in its notes that the exact order costs it more than a third of its speed, and
 with the orchestrator's word**.
 
-**The statistical way**: 18 runs, at one thread count that the report names: on each of the six heads the recorded input, `n1` and `b1`. Each run is measured against **FreeSurfer's run on the same input**.
+**The statistical way**: 18 runs, at one thread count that the report names: on each of the six heads the recorded input, `n1` and `n2`. Each run is measured against **FreeSurfer's run on the same input**.
 The trial is judged once, as a whole; every figure is shown (`calabel.py trial`). It passes when all of these hold:
 
 1. **Each run** ends with status 0; the output's header and geometry are FreeSurfer's; it prints §6.1's forms; the label intensities' file holds the same labels.
@@ -538,10 +538,8 @@ The trial is judged once, as a whole; every figure is shown (`calabel.py trial`)
 **What the limits let through** (`calabel.py chance`): a program as far from FreeSurfer as FreeSurfer's other orders are passes; one 1.1 times as far fails (on the voxels that agree). The limits are narrow because
 FreeSurfer's orders differ from each other by nearly the same amount every time.
 
-**A weak point of the numbers, for the orchestrator** (relay 45; nothing changed for it). The simulation takes a head's three runs as independent. They are not: a last bit of the morph changes none of FreeSurfer's labels
-(§7.2), so `b1` repeats the recorded input's run, and a trial has two independent runs a head, not three. Simulated so, a program exactly as good as FreeSurfer stays within the volume change's limit in 97.2 % of trials (98.8 and 99.0 % for
-the other two) and keeps every structure's volume in 91 %, every structure's Dice in 95 %; 98 % would take `K_V` = 5.0 and `K_D` = 8.5, or a second noise (`n2`) in place of `b1`. It matters only to a candidate that is let
-on the statistical way.
+**The three inputs count as three** (the orchestrator, 2026-12-23): until relay 46 the third was `b1`, a last bit of the morph. That changes none of FreeSurfer's labels (§7.2), so its run repeats the recorded input's, and a program exactly as good
+as FreeSurfer would have kept every structure's volume within the limits in 91 % of trials only. A run that repeats another is no evidence, and wider limits would have been the wrong cure: a second noise (`n2`) took its place, `c`, `K_V` and `K_D` stay. FreeSurfer's two noises change 0.8 to 3.0 % of the labelled voxels against its recorded labels and 1.2 to 2.1 % against each other (§7.2), so the simulation, which takes three independent runs a head, describes the trial as it now is.
 
 **Why other orders are the yardstick** and not noise in the morph: this is what a clean room with its own orders cannot avoid, it is the smallest honest measure of the program's own variability, and a bit-equal
 answer is possible (§7.4), so nothing wider is needed.

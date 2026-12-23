@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "aa968980a8e0b8f12b70ee9045b1f2d1eb7d93cc", "date": "2026-12-23", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "de3ad6da42c4c31d0f4f231429be00442f83885b", "date": "2026-12-23", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1089,7 +1089,7 @@
    "vf.txt": {"bytes": 64, "sha256": "4bd711f44b3a9c802420f6b22c380bad03f48551335e91eb2a65ea29422c8d27"}
   },
   "cli.freesurfer.mri_cc": {
-   "0:out.lta": {"dtype": "|u1", "sample": "2338300a3066300a", "sha256": "e00febd0ba101ff1a98c959a9c5b45f0df33705a02daec715067fe9eb99bec1a", "shape": [1498], "sum": "86192.0"},
+   "0:out.lta": {"dtype": "|u1", "sample": "23306530303d300a", "sha256": "3e280edf252805879703a42d3051878013c7b7f248cc89d96315af67161b2833", "shape": [1465], "sum": "83906.0"},
    "0:out.mgh": {"dtype": "|u1", "sample": "00000000002a0000", "sha256": "b156f1a03e94760f3a87f2e41dd3e5cbdad4c56927881d3e13e59176a2dca18e", "shape": [2627859], "sum": "3885632.0"},
    "0:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "0:stderr": {"bytes": 148, "sha256": "2a00dc596468f1474d307e3dfd9f2c270ddbe798e09f7f95f4021ae98d126031"},

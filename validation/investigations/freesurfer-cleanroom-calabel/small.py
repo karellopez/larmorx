@@ -205,7 +205,9 @@ def morph_bytes() -> bytes:
     q = p @ m[:3, :3].T + m[:3, 3]
     rng = np.random.default_rng(3)
     q = q + rng.integers(-3, 4, size=q.shape) / 10.0
-    nodes = np.zeros((32, 32, 32), dtype=[("orig", ">f4", 3), ("pos", ">f4", 3), ("node", ">i4", 3)])
+    nodes = np.zeros(
+        (32, 32, 32), dtype=[("orig", ">f4", 3), ("pos", ">f4", 3), ("node", ">i4", 3)]
+    )
     nodes["orig"], nodes["pos"] = p, q
     nodes["node"] = grid(32, 1.0)
     text = "Matrix" + "".join(f" {v:10f}" for v in affine().ravel())
@@ -402,7 +404,9 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
                                  inputs=[d / n for n in _MADE])  # fmt: skip
         else:
             env["PATH"] = "/usr/bin:/bin"
-            env |= {k: v for k, v in os.environ.items() if k.startswith(("LARMORX_CALABEL_", "CA_"))}
+            env |= {
+                k: v for k, v in os.environ.items() if k.startswith(("LARMORX_CALABEL_", "CA_"))
+            }
             command = [*shlex.split(args.candidate), "--upstream-defects", args.mode, *argv]
             p = subprocess.run(command, cwd=d, env=env, capture_output=True, text=True)
         got[who] = read(d, p)

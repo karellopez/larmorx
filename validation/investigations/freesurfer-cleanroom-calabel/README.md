@@ -1,0 +1,57 @@
+# freesurfer-cleanroom-calabel: `mri_ca_label`'s program-level clean room against FreeSurfer (open)
+
+The clean room of `specs/mri_ca_label.md` is `crates/larmorx-fs-atlas/src/ca/`. This folder holds what checks it; it holds
+no FreeSurfer code. The official program runs as a black box through the oracle-output cache, and never with a diagnostic
+setting.
+
+- **`candidate/`**: the clean room as a program of its own, for the open tool
+  (`../freesurfer-mri-ca-label-compare/calabel.py`): larmorx's own options first (`--upstream-defects fix|reproduce`,
+  `--n-threads N`), then FreeSurfer's command line. `cargo build --release` in the folder; `fs-calabel-candidate`. With
+  `LARMORX_CALABEL_TIMES=1` it writes the time of its parts on standard error.
+- **`small.py --candidate '<command>' [--only <names>] [--show] [--jobs 4] [--mode fix|reproduce]`**: an atlas of 64³ voxels
+  counted over ten training heads, two heads, a morph and an affine made by seeded random numbers and plain arithmetic;
+  FreeSurfer's program beside the candidate on 68 command lines (the options, the inputs' types, the failures): every file
+  byte by byte (the date in the volumes' command line apart), both streams (times and memory masked), the exit status.
+  FreeSurfer takes 30 to 60 s a case once, then the cache answers; one run of the script at a time (a lock).
+- **`tools/density.py`**: how the density's rounding was found (below).
+
+Every command inside a memory box (`scripts/orchestration/boxed.sh 12 ...`), with `LD_LIBRARY_PATH` as the cache's key holds
+it.
+
+## Results (the reference machine, relay 41, 2026-12-23)
+
+- **The six heads** (`docs/validation/freesurfer-mri-ca-label-clean-room.md`): on the recorded files, with voxels moved by one
+  unit and with the last bit of 1 % of the morph's positions changed, 18 of 18 runs give FreeSurfer's labels voxel for
+  voxel; on the recorded files after every step too (11 to 13 volumes a head), with the renormalised atlas and the label
+  intensities byte for byte and the output line by line.
+- **`small.py`**: 66 of 68 the same with `--mode reproduce`. The others: `-align` with an affine (not made yet) and a file that
+  is no atlas (FreeSurfer crashes).
+- Peak memory about 1.0 GiB, FreeSurfer's 2.0 GiB.
+- Speed, **first estimates on a busy machine** (load about 28 on 32 threads; ds005454): 15.3, 9.9 and 8.1 s at 1, 4 and 8
+  threads. FreeSurfer's program: 1,558, 1,758 and 1,944 s (the orchestrator's figures).
+
+## How it is fast
+
+FreeSurfer asks the transform, the class and the logarithms again at every question about a voxel. Here each is computed
+once: a prior point's classes and the logarithms of its priors, a class's density and the logarithms of its neighbours'
+shares. Then:
+
+- **Labels unlikely at their place** (more than half of FreeSurfer's time). A voxel with its place's likeliest label, which
+  the independent labelling gave it too, starts nothing, so one or two voxels in a hundred are visited. A window's gain is
+  the sum of what each unlikely voxel in it adds, which is kept and only made again when a neighbour's label has changed.
+- **The passes among the neighbours.** Every voxel's best label is computed once on all threads. A pass visits, in
+  FreeSurfer's order, the voxels whose best label is another one, and those beside a voxel that has changed.
+- **The random orders** are permutations of all 16.7 million voxels. The generator's numbers are one long subtraction, made
+  64 bits at a time, and only the places of the voxels that can matter are followed: one bit per place says whether it
+  holds one. On several threads several orders are made at once.
+- **The morph's inverse** is filled as FreeSurfer fills it, additions in its order, four numbers of a voxel or sixteen voxels
+  of a row at a time.
+
+## The density's rounding
+
+The first pass among the neighbours goes from the least sure voxel to the surest: `255 m / s`, cut to a whole number, `m` the
+largest of the classes' densities times priors and `s` their sum. Where one class has everything `m = s`, and `(255 m) / m`
+falls just below 255 for one `m` in seven, by the last bit of `m`. On a head this moves about one voxel; on the small atlas
+with a hemisphere taken out, whose nodes have one class each, some twenty. `tools/density.py` tries 160 ways to compute `m`
+on two such runs: those with `1 / (sqrt(2 pi) sqrt(v))` in front, the squared distance rounded to single precision and glibc's
+exponential give FreeSurfer's labels, every other one changes three voxels or more.

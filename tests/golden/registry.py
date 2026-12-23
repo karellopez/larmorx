@@ -10781,6 +10781,165 @@ def _(ctx: Context) -> dict[str, Any]:
     }
 
 
+# FreeSurfer's mri_ca_label: the clean room (``crates/larmorx-fs-atlas``, ``src/ca``,
+# ``specs/mri_ca_label.md``)
+#
+# An atlas of 8³ nodes and 16³ prior points with the labels beside each class, counted over four heads
+# of 32³ voxels, and a head and a morph of whole numbers.
+
+_CAL_MEANS = {0: 6, 2: 107, 41: 106, 3: 64, 42: 65, 4: 24, 43: 25, 17: 72, 53: 73, 77: 78}
+
+
+def _cal_label(p: np.ndarray) -> np.ndarray:
+    """The structure at points given in whole tenths of an atlas voxel (the last axis x, y, z)."""
+    q = p - 160
+    r = (q**2).sum(-1)
+    left, side = q[..., 0] > 0, np.abs(q[..., 0])
+    y, z = q[..., 1], q[..., 2]
+    out = np.where(r < 19000, np.where(left, 3, 42), 0)
+    out = np.where(r < 10500, np.where(left, 2, 41), out)
+    out = np.where((side - 24) ** 2 + (y + 30) ** 2 + z**2 // 4 < 500, np.where(left, 4, 43), out)
+    return np.where((side - 60) ** 2 + (y - 45) ** 2 + z**2 // 5 < 520, np.where(left, 17, 53), out)
+
+
+def _cal_files(folder: Path) -> tuple[np.ndarray, np.ndarray]:
+    """``atlas.gca``, ``head.mgh`` and ``head.m3z`` in the folder; the head and a mask."""
+    grid = np.stack(np.indices((32, 32, 32)), axis=-1) * 10
+    x, y, z = np.indices((32, 32, 32))
+    heads = []
+    for k, by in enumerate(((0, 0, 0), (7, -4, 5), (-6, 8, -3), (4, 5, -8))):
+        label = _cal_label(grid + np.array(by))
+        spots = (x * 7 + y * 13 + z * 5 + k * 3) % 41 == 0
+        heads.append(np.where(np.isin(label, (2, 41)) & spots, 77, label))
+    padded = [np.pad(h, 1, mode="edge") for h in heads]
+    steps = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+
+    def shares(labels: np.ndarray) -> bytes:
+        seen, n = np.unique(labels, return_counts=True)
+        rows = b"".join(
+            struct.pack(">if", int(k), c / labels.size) for k, c in zip(seen, n, strict=True)
+        )
+        return struct.pack(">i", len(seen)) + rows
+
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 1, 0)
+    for i, j, k in np.ndindex(8, 8, 8):
+        o = np.array([i, j, k]) * 4 + 1
+        blocks = [
+            np.stack([p[tuple(slice(a + d, a + d + 4) for a, d in zip(o, s, strict=True))] for p in padded])
+            for s in ((0, 0, 0), *steps)
+        ]  # fmt: skip
+        labels = np.unique(blocks[0])
+        out += struct.pack(">2i", len(labels), blocks[0].size)
+        for label in labels.tolist():
+            mean = _CAL_MEANS[label] + (i + 2 * j + 3 * k) % 5 / 2
+            out += struct.pack(">i2f", label, mean, 40 + (i + j * k) % 7)
+            here = blocks[0] == label
+            out += b"".join(shares(b[here]) for b in blocks[1:])
+    for i, j, k in np.ndindex(16, 16, 16):
+        block = np.stack(
+            [h[2 * i : 2 * i + 2, 2 * j : 2 * j + 2, 2 * k : 2 * k + 2] for h in heads]
+        )
+        listed = shares(block)
+        out += listed[:4] + struct.pack(">i", block.size) + listed[4:]
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    (folder / "atlas.gca").write_bytes(out + struct.pack(">3i3f", 32, 32, 32, 1, 1, 1))
+
+    away = np.array([11, -7, 4])
+    label = _cal_label(grid + away)
+    noise = (x * 7 + y * 3 + z * 5) % 13 + (x * 5 + y * 11 + z * 3) % 11 - 11
+    head = np.zeros((32, 32, 32), np.int64)
+    for k, mean in _CAL_MEANS.items():
+        head = np.where(label == k, mean * 19 // 20 + noise, head)
+    head = np.where(label == 0, 0, np.clip(head, 1, 255)).astype(np.uint8)
+    _car_mgh(folder / "head.mgh", head)
+    nodes = np.zeros((16, 16, 16), [("p", ">f4", 6), ("node", ">i4", 3)])
+    i, j, k = np.indices((16, 16, 16))
+    place = np.stack([i, j, k], axis=-1)
+    pulled = np.stack([(i * 3 + j) % 7, (j * 5 + k) % 7, (k * 3 + i) % 7], axis=-1) - 3
+    nodes["p"][..., :3] = place * 2
+    nodes["p"][..., 3:] = ((place * 20 - away + pulled) / 10).astype(np.float32)
+    nodes["node"] = place
+    geometry = struct.pack(">4i3f", 1, 32, 32, 32, 1, 1, 1)
+    geometry += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    tags = struct.pack(">i", 10) + 2 * (geometry + b"atlas.gca".ljust(512, b"\0"))
+    morph = struct.pack(">f4if", 1, 16, 16, 16, 2, 0) + nodes.tobytes() + tags
+    (folder / "head.m3z").write_bytes(gzip.compress(morph, 6, mtime=0))
+    return head, np.where(head > 40, 1, 0).astype(np.uint8)
+
+
+@case("cli.freesurfer.mri_ca_label", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mri_ca_label`` in recon-all's form with the labels after each
+    step; a removal, a smaller window, another set of rules and no morph; labels given; the options
+    that change a file; a missing head and a wrong command line; ``--implementation replica``."""
+    _cal_files(ctx.dir)
+    call = ["-relabel_unlikely", "9", ".3", "-prior", "0.5", "-align"]
+    tail = ["head.mgh", "head.m3z", "atlas.gca"]
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    for name in ("OMP_NUM_THREADS", "SUBJECTS_DIR", "FREESURFER_HOME"):
+        os.environ.pop(name, None)
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    out: dict[str, Any] = {}
+    try:
+        for name, globals_, argv in (
+            ("recon-all", ["--n-threads", "2"], ["-w", "1", "step", *call, *tail, "a.mgh"]),
+            ("others", ["--n-threads", "3"], ["-lh", "-nowmsa", "-relabel_unlikely", "5", ".2", "-novar", "-a", "1", *tail, "b.mgh"]),
+            ("alone", [], ["-nogibbs", "-nohippo", "-lscale", "3", "1.03", "head.mgh", "none", "atlas.gca", "c.mgh"]),
+            ("given", ["--n-threads", "2"], ["-r", "c.mgh", *tail, "d.mgh"]),
+            ("inserted", [], ["-sa-insert-from-seg", "a.mgh", "17", "53", "c.mgh", "e.mgh"]),
+            ("absent", [], ["absent.mgh", *tail[1:], "x.mgh"]),
+            ("unknown", [], ["-qqq"]),
+            ("no-argument", [], []),
+            ("replica", ["--implementation", "replica"], ["-version"]),
+        ):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mri_ca_label", *argv], [], None)  # fmt: skip
+            texts = [_car_text(t, *folders) for t in streams]
+            texts[0] = "\n".join(
+                s for s in texts[0].split("\n")
+                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took"))
+            )  # fmt: skip
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for path in sorted(ctx.dir.glob("*.mg[hz]")):
+        if path.name != "head.mgh":
+            data = path.read_bytes()
+            data = gzip.decompress(data) if path.suffix == ".mgz" else data
+            out[path.name] = hashlib.sha256(data[: 284 + 4 * 32**3]).hexdigest()
+    text = (ctx.dir / "a.label_intensities.txt").read_bytes()
+    out["label_intensities"] = hashlib.sha256(text).hexdigest()
+    return out
+
+
+@case("py.freesurfer.mri_ca_label", covers=("lx.freesurfer.mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_ca_label`` of a head of real numbers in memory with a mask, on three threads:
+    every field of the result."""
+    head, mask = _cal_files(ctx.dir)
+    r = lx.freesurfer.mri_ca_label(
+        (head.astype(np.float32) + np.where(head > 0, 0.25, 0).astype(np.float32), _CAR_AFFINE),
+        ctx.dir / "head.m3z",
+        ctx.dir / "atlas.gca",
+        align=True,
+        prior=0.5,
+        relabel_unlikely=(9, 0.3),
+        mask=(mask, _CAR_AFFINE),
+        n_threads=3,
+    )
+    return {
+        "labels": np.asarray(r.labels.data).astype(np.int32),
+        "intensities": json.dumps(
+            {k: [v.name, v.scale, v.offset, v.peak] for k, v in r.label_intensities.items()}
+        ),
+        "log": len(r.log.splitlines()) > 50,
+        "implementation": f"{r.implementation.kind} {r.implementation.package}",
+    }
+
+
 # ------------------------------------------------------------------------------------------------
 # FreeSurfer's fs_temp_file and getfullpath: the clean rooms (``crates/larmorx-fs-volumes``). The
 # case's folder is written ``<dir>``, a temporary file's six characters ``XXXXXX``. Names with a

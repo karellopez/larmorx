@@ -2072,6 +2072,44 @@ def test_mri_em_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
     )
 
 
+def test_mri_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
+    """FreeSurfer's ``mri_ca_label`` on a recorded head as recon-all calls it, without the passes that make
+    it slow (``-nogibbs`` in place of ``-align`` and the relabelling; the memory is the call's: the atlas,
+    the morph and its inverse) on one thread, against its clean room with recon-all's whole call through
+    the Python entry point on eight (2026-12-23)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_ca_label")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    tool = suite._tool()
+    whole = tool.careg.fill(tool.careg.LABEL_ARGS)
+    short = ["-nogibbs", *whole[whole.index("norm.mgz") :]]
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "transforms").mkdir(parents=True)
+            for name in ("norm.mgz", "transforms/talairach.m3z"):
+                shutil.copyfile(tool.subject_mri(suite.SMOKE_HEAD) / name, d / name)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    official = str(tool.fs_home() / "bin" / suite.TOOL)
+    code, fs_mib = _original_peak([official, *short], tool.official_env(1, o_dir), "freesurfer",
+                                  fresh(o_dir), o_dir, tool.careg.VOLATILE, "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *whole]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_ca_label: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_ca_label: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
 # --- fMRIPrep's confound estimation ----------------------------------------------------------------
 
 #: The confounds' part (2026-11-12): fMRIPrep's ``acompcor``, ``tcompcor``, ``dvars`` and

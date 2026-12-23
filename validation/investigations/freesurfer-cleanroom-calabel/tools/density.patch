@@ -1,0 +1,65 @@
+--- a/crates/larmorx-fs-atlas/src/ca/gibbs.rs
++++ b/crates/larmorx-fs-atlas/src/ca/gibbs.rs
+@@ -239,18 +239,59 @@
+     })
+ }
+ 
+-/// How sure the atlas is of voxel `o`'s likeliest class, 0 to 255.
++/// How sure the atlas is of voxel `o`'s likeliest class, 0 to 255, in the form `LARMORX_CALABEL_SURE`
++/// names by four digits: the density, the product with the prior, the share of 255, the distance.
+ fn sureness(f: &Field<'_>, o: usize) -> usize {
++    use larmorx_core::math::{exp_glibc, log_glibc};
++    static HOW: std::sync::OnceLock<[u32; 4]> = std::sync::OnceLock::new();
++    let how = HOW.get_or_init(|| {
++        let digits = crate::diag::text("LARMORX_CALABEL_SURE").unwrap_or_default();
++        let mut of = digits.chars().filter_map(|c| c.to_digit(10));
++        std::array::from_fn(|_| of.next().unwrap_or(0))
++    });
+     let p = f.point[o] as usize;
+     let n = f.table.node[p] as usize;
+     let v = f64::from(f.image[o]);
++    let pi = std::f64::consts::PI;
+     let (mut most, mut sum) = (0.0f64, 0.0f64);
+     for c in f.atlas.class_start[n] as usize..f.atlas.class_start[n + 1] as usize {
+         let prior = f64::from(f.atlas.prior_weight(p, f.atlas.class_label[c]));
+-        let share = f.forms[c].density(v) * prior;
++        let var = f64::from(f.atlas.class_cov[c]);
++        let d = v - f64::from(f.atlas.class_mean[c]);
++        let squared = match how[3] {
++            0 => d * d / var,
++            1 => f64::from((d * d / var) as f32),
++            2 => d * d * f64::from((1.0 / var) as f32),
++            _ => d * d * (1.0 / var),
++        };
++        let root = var.sqrt();
++        let bell = exp_glibc(-0.5 * squared);
++        let density = match how[0] {
++            0 => exp_glibc(-log_glibc(root) - 0.5 * squared),
++            1 => exp_glibc(f64::from((-log_glibc(root)) as f32) - 0.5 * squared),
++            2 => 1.0 / root * bell,
++            3 => bell / root,
++            4 => 1.0 / ((2.0 * pi).sqrt() * root) * bell,
++            5 => 1.0 / (2.0 * pi).sqrt() / root * bell,
++            6 => f64::from((1.0 / root) as f32) * bell,
++            7 => f64::from((1.0 / ((2.0 * pi).sqrt() * root)) as f32) * bell,
++            8 => 1.0 / (2.0 * pi * var).sqrt() * bell,
++            _ => exp_glibc(-0.5 * log_glibc(var) - 0.5 * squared),
++        };
++        let share = match how[1] {
++            0 => density * prior,
++            1 => f64::from((density * prior) as f32),
++            2 => f64::from(density as f32) * prior,
++            _ => f64::from(density as f32 * prior as f32),
++        };
+         most = most.max(share);
+         sum += share;
+     }
+-    let sure = 255.0 * most / sum;
++    let sure = match how[2] {
++        0 => 255.0 * most / sum,
++        1 => 255.0 * (most / sum),
++        2 => f64::from(255.0f32 * most as f32 / sum as f32),
++        _ => 255.0 * f64::from((most / sum) as f32),
++    };
+     if sure.is_finite() { sure as usize } else { 0 }
+ }

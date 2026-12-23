@@ -353,15 +353,15 @@ fn the_program_golden_and_threads() {
     let cases = [
         (
             "-relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3d a.gca o.mgh",
-            "",
+            "e7900daece8e42483708ba72ec2dba6b 1e1be8a6614f4c07c89eef1982704681 b36a057d40f58d1d4c84bc3c016a9e4e",
         ),
         (
             "-relabel_unlikely 5 .2 -novar -lscale 3 1.02 -nocerebellum h.mgh h.m3d a.gca o.mgh",
-            "",
+            "b75b597cc1a7b80ab655cab914c3afb8 e3b0c44298fc1c149afbf4c8996fb924 c55057e13020fc6e111378ed47ff51ef",
         ),
         (
             "-nogibbs -nohippo -a 1 -nowmsa -lh h.mgh none a.gca o.mgh",
-            "",
+            "e5fb403f703f5fa6bac9bd2fb10cd25c e3b0c44298fc1c149afbf4c8996fb924 26d1c6143b883c1506bbdb1d89015bae",
         ),
     ];
     let mut wrong = Vec::new();

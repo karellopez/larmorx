@@ -29,8 +29,8 @@ FILES = [
     "label/{h}.aparc.annot",
 ]
 CWD = "subj/scripts"
-#: Lines of a statistics table that differ in every run, beside :data:`harness.VOLATILE`'s.
-TIMES = ("# ColorTable", "# InVolFile", "# cwd", "# AnnotationFile")
+#: Lines of a statistics table that name the run or its folder, beside :data:`harness.VOLATILE`'s.
+TIMES = ("# ColorTable", "# InVolFile", "# cwd", "# AnnotationFile", "# subjectname", "# Annot ")
 FREESURFER = str(workspace() / FS_HOME)
 
 

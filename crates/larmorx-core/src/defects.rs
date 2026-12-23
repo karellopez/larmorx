@@ -4293,6 +4293,48 @@ defects! {
         "mri_surf2surf --conv with a number of averages instead of a width: FreeSurfer's Gaussian has no width and its values are not numbers; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's values";
     FS_1924 = "FS-1924", "FreeSurfer", true,
         "mri_surf2surf --rms without a registration of a surface's positions and without --tval: FreeSurfer computes no RMS and ends with a message about a file type; larmorx says what is missing by default, noted; reproduce: FreeSurfer's messages";
+    FS_1925 = "FS-1925", "FreeSurfer", true,
+        "mri_segreg --seed with --rot-rand, --trans-rand or --noise: FreeSurfer has taken its random numbers' seed from the clock before it reads --seed, which changes only what it prints; larmorx uses it by default (rule A), noted; reproduce: the clock's seed";
+    FS_1926 = "FS-1926", "FreeSurfer", true,
+        "mri_segreg --penalty-abs, --ignore-neg and --init-surf-cost-only take no value, but FreeSurfer leaves out the word after them (bbregister's --mask or --no-cortex-label, for instance); larmorx reads it by default when it is an option (rule A), noted; reproduce: FreeSurfer's reading";
+    FS_1927 = "FS-1927", "FreeSurfer", true,
+        "mri_segreg --version or --all-info among other options: FreeSurfer prints the version and then reads the last word of the command line once more; larmorx goes on with the words given by default (rule A), noted; reproduce: FreeSurfer's reading";
+    FS_1928 = "FS-1928", "FreeSurfer", true,
+        "mri_segreg --sd: FreeSurfer looks for the cortex labels in the environment's SUBJECTS_DIR, not in the folder given (it warns and goes on without them, or takes another subject's); larmorx takes the folder given by default (rule A), noted; reproduce: FreeSurfer's folder";
+    FS_1929 = "FS-1929", "FreeSurfer", true,
+        "mri_segreg crashes when a text file it writes (the summary, --mincost, --param, --rms, --initcost, --relcost, --cost-eval, --preopt-file, --cf) cannot be opened; larmorx ends with an error, noted (reproduce: the crash's exit status, 139)";
+    FS_1930 = "FS-1930", "FreeSurfer", true,
+        "mri_segreg ends with status 0 when its registration or a volume could not be written; larmorx ends with an error by default (rule B), noted; reproduce: status 0";
+    FS_1931 = "FS-1931", "FreeSurfer", true,
+        "mri_segreg --interp with --brute or --brute_trans: after the search FreeSurfer goes on with the trilinear interpolation whatever was asked (bbregister's --nearest among them); larmorx keeps the one asked by default (rule A), noted; reproduce: the trilinear one";
+    FS_1932 = "FS-1932", "FreeSurfer", true,
+        "mri_segreg --lh-only: FreeSurfer reports 0 for the standard deviation of the surfaces' displacement; larmorx computes it by default (rule A), noted; reproduce: 0";
+    FS_1933 = "FS-1933", "FreeSurfer", true,
+        "mri_segreg --surf-cost-diff: without --surf-cost FreeSurfer writes 0 at every vertex, without --init-surf-cost it crashes; larmorx writes the difference in the first case and ends with an error in the second by default, noted; reproduce: FreeSurfer's zeros, the crash's exit status";
+    FS_1934 = "FS-1934", "FreeSurfer", true,
+        "mri_segreg --surf-cost with --init-surf-cost and a subsampling (--nsub): FreeSurfer leaves the initial cost at the vertices it does not evaluate among the final ones; larmorx writes 0 there by default (rule A), noted; reproduce: FreeSurfer's values";
+    FS_1935 = "FS-1935", "FreeSurfer", true,
+        "mri_segreg --mask: FreeSurfer looks for the right hemisphere's regions in the left annotation's colour table and crashes when the left hemisphere has none (--rh-only, --lh-mask); larmorx takes the right annotation's own by default (rule A), noted; reproduce: the left's, the crash's exit status";
+    FS_1936 = "FS-1936", "FreeSurfer", true,
+        "mri_segreg with a mask or a contrast volume of fewer values than the surface has vertices: FreeSurfer reads past its end; larmorx ends with an error by default, noted (reproduce: 0 for the values missing)";
+    FS_1937 = "FS-1937", "FreeSurfer", true,
+        "mri_segreg --targ-con with a volume that cannot be read: FreeSurfer goes on without it for that hemisphere; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's result";
+    FS_1938 = "FS-1938", "FreeSurfer", true,
+        "mri_segreg --dof other than 3, 6, 9 and 12: FreeSurfer gives the parameters left of a group of three (three rotations, three scales, three shears) what its memory held; larmorx keeps their starting values, noted; below 0 or above 12 it ends with an error by default";
+    FS_1939 = "FS-1939", "FreeSurfer", true,
+        "mri_segreg --frame with a frame the volume does not have: FreeSurfer crashes; larmorx ends with an error, noted (reproduce: the crash's exit status, 139)";
+    FS_2050 = "FS-2050", "FreeSurfer", true,
+        "mri_segreg never ends with --nsub 0, a search with a step of 0 or --brute_trans without --brute (it turns by 0 degrees in steps of 0), and crashes with a negative --nsub; larmorx ends with an error, and searches the translations alone for --brute_trans, by default, noted";
+    FS_2051 = "FS-2051", "FreeSurfer", true,
+        "mri_segreg when no vertex of the surfaces has a value in the volume (zeros, surfaces outside it): FreeSurfer writes the registration it began with and ends with status 0; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's result";
+    FS_2052 = "FS-2052", "FreeSurfer", true,
+        "mri_segreg --preopt-dim with a parameter the registration does not have: FreeSurfer searches nothing, or writes outside its table; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's search";
+    FS_2053 = "FS-2053", "FreeSurfer", true,
+        "mri_segreg --label or --surf as the last word, without its value: FreeSurfer crashes, or looks for the surface (null); larmorx says what is missing by default, noted; reproduce: FreeSurfer's end";
+    FS_1978 = "FS-1978", "FreeSurfer", true,
+        "mri_vol2surf --interp sinc on a volume of several frames gives every frame the first one's values; corrected: each frame sampled";
+    FS_1979 = "FS-1979", "FreeSurfer", true,
+        "mri_vol2surf --interp cubic without --use-new writes 0 at every vertex; corrected: cubic B-splines, as with --use-new";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,

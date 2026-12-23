@@ -19,13 +19,20 @@ MRI_WATERSHED = probe_tool(
     "mri_watershed", "freesurfer-mri-watershed-probe", needs=(HEAD,), timeout=1200
 )
 MRIS_EXPAND = probe_tool("mris_expand", "freesurfer-mris-expand-probe", timeout=1200)
-MRI_SURF2SURF = probe_tool("mri_surf2surf", "freesurfer-mri-surf2surf-probe")
-MRI_SEGREG = probe_tool("mri_segreg", "freesurfer-mri-segreg-probe")
-MRIS_VOLMASK = probe_tool("mris_volmask", "freesurfer-mris-volmask-probe")
-TALAIRACH_AFD = probe_tool("talairach_afd", SMALL, attribute="TALAIRACH_AFD", weight=0.3)
+MRI_SURF2SURF = probe_tool("mri_surf2surf", "freesurfer-mri-surf2surf-probe", timeout=300)
+MRI_SEGREG = probe_tool("mri_segreg", "freesurfer-mri-segreg-probe", timeout=600)
+MRIS_VOLMASK = probe_tool("mris_volmask", "freesurfer-mris-volmask-probe", timeout=300)
+TALAIRACH_AFD = probe_tool(
+    "talairach_afd", SMALL, attribute="TALAIRACH_AFD", timeout=60, weight=0.2
+)
 MRI_MATRIX_MULTIPLY = probe_tool(
-    "mri_matrix_multiply", SMALL, attribute="MATRIX_MULTIPLY", weight=0.3
+    "mri_matrix_multiply", SMALL, attribute="MATRIX_MULTIPLY", timeout=60, weight=0.2
 )
 AVI_QA = probe_tool(
-    "extract_talairach_avi_QA.awk", SMALL, attribute="AVI_QA", name="freesurfer-avi-qa", weight=0.2
+    "extract_talairach_avi_QA.awk",
+    SMALL,
+    attribute="AVI_QA",
+    name="freesurfer-avi-qa",
+    timeout=60,
+    weight=0.1,
 )

@@ -24,7 +24,7 @@
 //! correlation of several fields), [`lap`], [`vsmooth`], [`keeparea`] and [`external`], for its
 //! other options; relay 79 of track D [`position`] (`MRISpositionSurface`), [`placeterms`] (its forces),
 //! [`asynch`] (its time step), [`layout`] and [`shape`], for `mris_place_surface`; relay 6 of track G [`thickness`]
-//! (`MRISminimizeThicknessFunctional`) and [`growth`] (`MRISexpandSurface` whole), for `mris_expand`.
+//! (`MRISminimizeThicknessFunctional`; its search: `spherefaces`) and [`growth`] (`MRISexpandSurface` whole), for `mris_expand`.
 #![forbid(unsafe_code)]
 
 pub mod addface;
@@ -59,6 +59,7 @@ pub mod ripremove;
 pub mod shape;
 pub mod shrink;
 pub mod smooth_sphere;
+mod spherefaces;
 pub mod sse;
 pub mod terms;
 pub mod tess;

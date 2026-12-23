@@ -26,7 +26,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_2058, Notices};
+use larmorx_core::defects::{FS_2058, FS_2066, Notices};
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -51,6 +51,7 @@ use crate::layout::Layout;
 use crate::linemin::apply_gradient;
 use crate::parms::{IntegrationParms, log_integration_parms};
 use crate::project::project_surface;
+use crate::spherefaces::Finder;
 use crate::sse::{energy_area_scale, log_sse};
 use crate::timestep::remove_overlap_with_smoothing;
 
@@ -64,6 +65,8 @@ const PROJECT_ELLIPSOID: i32 = 1;
 /// `MAX_MM`, `MIN_MM` (`include/mrisurf_base.h`): the longest and shortest mean step tried.
 const MAX_MM: f32 = 122.0 / 10.0;
 const MIN_MM: f64 = 0.001;
+/// The status of a process ended by `SIGSEGV`, as a shell reports it.
+const SEGFAULT: i32 = 139;
 /// `MAX_SMALL`, `TOTAL_SMALL`.
 const MAX_SMALL: i32 = 50000;
 const TOTAL_SMALL: f64 = 15000.0;
@@ -119,6 +122,8 @@ fn apart(a: P, b: P) -> f32 {
 struct Lines {
     lay: Layout,
     mht: Mht,
+    /// Its searches made fast.
+    finder: Option<Finder>,
     white: Vec<P>,
     /// The sphere's (canonical) and the pial positions.
     sphere: Vec<P>,
@@ -144,7 +149,7 @@ struct Term {
 }
 
 impl Lines {
-    fn of(mris: &Mris, mht: Mht) -> Option<Lines> {
+    fn of(mris: &Mris, mht: Mht, finder: Option<Finder>) -> Option<Lines> {
         let lay = Layout::of(mris)?;
         let vs = || lay.vno.iter().map(|&v| mris.vertex(v as usize));
         let n = lay.len();
@@ -160,12 +165,24 @@ impl Lines {
             line: vec![None; n],
             lay,
             mht,
+            finder,
         })
     }
 
     /// The face of the point `p` of the sphere: the closest one it falls in within `mm` and as many
-    /// shells of the table, else the closest of all, with `false`.
-    fn face(&self, w: &mut Worker, mris: &Mris, p: P, mm: i32) -> Result<(i32, bool), Fatal> {
+    /// shells of the table, else the closest of all, with `false`. `hint`: a face it may well be
+    /// (-1: none known).
+    fn face(
+        &self,
+        w: &mut Worker,
+        mris: &Mris,
+        p: P,
+        mm: i32,
+        hint: i32,
+    ) -> Result<(i32, bool), Fatal> {
+        if let Some(fno) = self.finder.as_ref().and_then(|f| f.find(p, hint)) {
+            return Ok((fno, true));
+        }
         let q = p.map(f64::from);
         let near = f64::from(mm);
         let (fno, _) = self
@@ -180,9 +197,12 @@ impl Lines {
         if fno < 0 {
             // (FreeSurfer reads the face before the first one)
             w.g.notices.add(
-                &FS_2058,
-                "the thickness functional: no face of the sphere near a vertex: FreeSurfer reads memory before the faces",
+                &FS_2066,
+                "the thickness functional: no face of the sphere within a metre of a vertex: FreeSurfer reads memory before the faces and crashes",
             );
+            if w.g.notices.reproduce() {
+                return Err(Fatal::Exit(SEGFAULT));
+            }
             let _ = w
                 .err
                 .write_all(b"the thickness functional: no face of the sphere near a vertex\n");
@@ -194,6 +214,9 @@ impl Lines {
     /// The barycentric coordinates of `p` in the face `fno` of the sphere, and what
     /// `face_barycentric_coords` returns.
     fn weights(&self, w: &mut Worker, fno: i32, p: P) -> (i32, [f64; 3]) {
+        if let Some((inside, l)) = self.finder.as_ref().and_then(|f| f.weights(fno, p)) {
+            return (if inside { 0 } else { -1 }, l);
+        }
         let [a, b, c] = self.corners(fno).map(|u| self.sphere[u].map(f64::from));
         face_barycentric_coords_raw(&mut w.g, a, b, c, p.map(f64::from))
     }
@@ -244,7 +267,7 @@ impl Lines {
                     }
                     let (x, y, z) = project_point_onto_sphere(v.x, v.y, v.z, radius);
                     pos[i] = [x, y, z];
-                    fno[i] = me.face(&mut w, m, pos[i], 8)?.0;
+                    fno[i] = me.face(&mut w, m, pos[i], 8, fno[i])?.0;
                     line[i] = me.direction(&mut w, lo + i, pos[i], fno[i]);
                 }
                 Ok(())
@@ -302,7 +325,7 @@ impl Lines {
     ) -> Result<f32, Fatal> {
         let (x, y, z) = project_point_onto_sphere(c[0], c[1], c[2], radius);
         let c = [x, y, z];
-        let (fno, _) = self.face(w, mris, c, 4)?;
+        let (fno, _) = self.face(w, mris, c, 4, self.fno[v])?;
         let moved = self.direction(w, v, c, fno);
         let mut sum = f64::from(self.at_vertex(v, v, moved));
         let mut num = 1i32;
@@ -786,7 +809,7 @@ impl Lines {
     /// put on the sphere when it is not there; its face's corners and weights.
     fn end(&self, w: &mut Worker, mris: &Mris, p: P) -> Result<(P, i32, [f64; 3]), Fatal> {
         let p = self.on_sphere(p, mris.radius);
-        let (fno, inside) = self.face(w, mris, p, 8)?;
+        let (fno, inside) = self.face(w, mris, p, 8, -1)?;
         let l = if inside {
             self.weights(w, fno, p).1
         } else {
@@ -870,8 +893,21 @@ pub fn minimize_thickness_functional(
     compute_surface_normals(g, sg, io, mris, WHITE_VERTICES, NORMAL_AVERAGES)?;
     compute_surface_normals(g, sg, io, mris, PIAL_VERTICES, NORMAL_AVERAGES)?;
     metric::store_metric_properties(mris);
-    let vsize = (mris.vg.xsize + mris.vg.ysize + mris.vg.zsize) / 3.0;
+    let mut vsize = (mris.vg.xsize + mris.vg.ysize + mris.vg.zsize) / 3.0;
+    if fzero(f64::from(vsize)) {
+        g.notices.add(
+            &FS_2058,
+            "a surface without volume information: FreeSurfer makes the table of the sphere's faces with voxels of 0 mm, finds no face and crashes; larmorx takes 1 mm",
+        );
+        if g.notices.fix() {
+            vsize = 1.0;
+        }
+    }
     let mht = Mht::create_face_table_resolution(g, io.err, mris, CANONICAL_VERTICES, vsize)?;
+    let finder = Finder::of(g, mris, &mht, &|v| {
+        let v = mris.vertex(v);
+        [v.cx, v.cy, v.cz]
+    });
     if g.gdiag & DIAG_WRITE != 0 {
         ensure_log(
             io,
@@ -887,7 +923,7 @@ pub fn minimize_thickness_functional(
     props6::compute_second_fundamental_form(g, sg, io, dir, mris)?;
     restore_rip_flags(mris);
     valmarks::clear_momentum(mris);
-    let Some(mut lines) = Lines::of(mris, mht) else {
+    let Some(mut lines) = Lines::of(mris, mht, finder) else {
         log::error_exit(
             g,
             io.err,

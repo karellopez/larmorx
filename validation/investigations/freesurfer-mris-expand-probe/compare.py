@@ -89,7 +89,7 @@ SMALL: list[tuple[str, list[str]]] = [
     ("pial-other", by(*Q, "-pial", "lh.groove")),
     ("sphere-missing", by(*Q, surf="alone/lh.white")),
     ("surface-missing", by(surf="lh.nosuch")),
-    ("surface-text", by(surf="notes.txt")),
+    ("surface-volume", by(surf="map.mgz")),
     ("orig", by("-o", "outer", "-s", "0.2", "-navgs", "8", "2", mm="1")),
     ("orig-angle", by("-orig", "outer", "-angle", "0.1", mm="0.5")),
     ("orig-missing", by("-o", "nosuch", mm="0.5")),
@@ -295,7 +295,6 @@ def make_small(ws: Path, d: Path) -> None:
     surface(d / "lh.sheets", flat, f)
     surface(d / "lh.bare", white, f, info=False)
     surface(d / "lh.barepial", white + v * thick(v)[:, None], f, info=False)
-    (d / "notes.txt").write_text("no surface\n", encoding="utf-8")
     keep = np.flatnonzero((v[:, 1] > -0.2) & (v[:, 0] < 0.8))
     write_label(d / "part.label", keep, white)
     write_label(d / "none.label", keep[:0], white)

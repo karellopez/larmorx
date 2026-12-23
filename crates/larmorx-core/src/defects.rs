@@ -4450,7 +4450,7 @@ defects! {
     FS_2057 = "FS-2057", "FreeSurfer", true,
         "mris_expand -thickness (or -tmap) reads FreeSurfer's icosahedron of 163,842 vertices, which it never uses, and stops when it is not there; larmorx does not ask for it by default (reproduce: FreeSurfer's messages and status 1)";
     FS_2058 = "FS-2058", "FreeSurfer", true,
-        "mris_expand -thickness with a sphere on which a vertex has no face near it reads memory before its list of faces; larmorx stops with a message, in both modes, noted";
+        "mris_expand -thickness (or -tmap) of a surface without volume information crashes: it sorts the sphere's faces into voxels of 0 mm and finds none; larmorx takes voxels of 1 mm by default (reproduce: status 139), noted";
     FS_2059 = "FS-2059", "FreeSurfer", true,
         "mris_expand -label with -thickness (or -tmap) expands the whole surface: the marks of the vertices outside the label are taken back before the expansion; larmorx leaves them where they are by default (reproduce: FreeSurfer's surface), noted";
     FS_2060 = "FS-2060", "FreeSurfer", true,
@@ -4465,6 +4465,8 @@ defects! {
         "mris_expand ends with status 0 when its surface cannot be written; larmorx ends with status 1 by default (reproduce: status 0), noted";
     FS_2065 = "FS-2065", "FreeSurfer", true,
         "mris_expand -intensity with a volume it cannot read prints its message from one argument too few (memory); larmorx names the program and the volume, in both modes, noted";
+    FS_2066 = "FS-2066", "FreeSurfer", true,
+        "mris_expand -thickness with a sphere that has no face within a metre of a vertex (every face left out by -label) reads memory before its list of faces and crashes; larmorx stops with a message by default, status 1 (reproduce: status 139), noted";
     FS_1978 = "FS-1978", "FreeSurfer", true,
         "mri_vol2surf --interp sinc on a volume of several frames gives every frame the first one's values; corrected: each frame sampled";
     FS_1979 = "FS-1979", "FreeSurfer", true,

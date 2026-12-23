@@ -232,6 +232,26 @@ impl Growing<'_> {
         }
     }
 
+    /// The vertices whose step is too short to change their coordinates (in the last rounds nearly
+    /// all: they are where they are drawn to) are left out of the step for speed: refused or not, a
+    /// vertex that stays changes nothing (the program gives no momentum, so its step is not read
+    /// again). Returns the vertices left out as they were.
+    fn rest(&mut self, momentum: f32, dt: f32, threads: usize) -> Vec<bool> {
+        let was = self.m.rip.clone();
+        if momentum != 0.0 {
+            return was;
+        }
+        let ps = par::parts(threads, was.len());
+        let (pos, grad) = (&self.m.pos, &self.m.grad);
+        par::run_parts(&ps, par::cut(&mut self.m.rip, &ps), |lo, _, rs| {
+            for (i, r) in rs.iter_mut().enumerate() {
+                let (x, d) = (pos[lo + i], grad[lo + i]);
+                *r |= (0..3).all(|k| (x[k] + dt * d[k]).to_bits() == x[k].to_bits());
+            }
+        });
+        was
+    }
+
     /// The gradient into the surface, or back from it.
     fn put_gradient(&self, mris: &mut Mris) {
         for (&v, d) in self.lay.vno.iter().zip(&self.m.grad) {
@@ -909,6 +929,7 @@ pub fn grow_surface(
                 s.gradient(g, sg, io, dir, mris, parms, spacing)?;
                 average(g, sg, io, mris, &mut s, avgs);
                 let (momentum, dt) = (parms.momentum as f32, parms.dt as f32);
+                let moving = s.rest(momentum, dt, g.threads);
                 stepper.step(
                     g,
                     io,
@@ -919,6 +940,7 @@ pub fn grow_surface(
                     dt,
                     MAX_EXP_MM as f32,
                 )?;
+                s.m.rip = moving;
                 if parms.write_iterations > 0 && (n + 1) % parms.write_iterations == 0 && dwrite {
                     s.m.write(mris, &s.lay, g.threads);
                     write_snapshot(g, io, dir, mris, parms, n + 1)?;

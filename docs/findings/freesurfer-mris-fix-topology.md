@@ -408,10 +408,13 @@ out: no search found an acceptable patch for them, whatever was corrected.
 | FS-1567 (the unused vertices counted) | 1234 | 24 | 749 | 0 | 0 | 749 | 1.00 | +0.000 (0.000) | 0.000 |
 | FS-1568 (the fitness compared) | 1234 | 24 | 749 | 194 | 187 | 368 | 0.76 | +0.054 (0.043) | 0.013 |
 | nothing: FreeSurfer, another seed | 1235 | 24 | 749 | 370 | 345 | 34 | 0.37 | +0.121 (0.061) | 0.428 |
+| all four | 1235 | 24 | 749 | 329 | 410 | 10 | 0.00 | -0.071 (0.064) | 0.464 |
+| nothing: FreeSurfer, another seed | 1236 | 24 | 749 | 362 | 364 | 23 | 0.97 | +0.099 (0.067) | 0.421 |
+| all four | 1236 | 24 | 749 | 333 | 408 | 8 | 0.01 | -0.099 (0.071) | 0.492 |
 
-- **No correction finds better patches**, alone or together: the mean differences are within twice their errors of 0. FS-1563's full mean
-  finds worse patches a little more often (395 to 345). FS-1567 changes no patch.
-- What each correction does change is which patch is found, by about as much as another seed does or less: FreeSurfer's
-  own search with seed 1235 differs by 0.43 in the middle, and comes out 0.12 better on average by chance alone.
-- So the four stay FreeSurfer's in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d.jsonl` (it holds
-  runs with the four corrected and seed 1235 too, stopped when the answer was clear: no better patches there either).
+- **No correction finds better patches**, alone or together. One by one the mean differences are within twice their errors of 0; the four
+  together find a worse patch more often with each of the three seeds (380 to 359, 410 to 329 and 408 to 333, each against seed 1234's
+  uncorrected runs; the last two splits would come by chance less than once in a hundred times). FS-1567 changes no patch.
+- What each correction does change is which patch is found, by about as much as another seed does or less: FreeSurfer's own search
+  with seeds 1235 and 1236 differs by 0.43 and 0.42 in the middle, and comes out 0.12 and 0.10 better on average by chance alone.
+- So the four stay FreeSurfer's in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d.jsonl`.

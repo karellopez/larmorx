@@ -156,9 +156,10 @@ fn orthonormal(l: &Rows) -> Rows {
     let mut out = *l;
     let mut done: Vec<[f64; 3]> = Vec::new();
     for c in 0..3 {
-        let mut v = [0, 1, 2].map(|r| f64::from(l[r][c]));
+        let own = [0, 1, 2].map(|r| f64::from(l[r][c]));
+        let mut v = own;
         for d in &done {
-            let along: f64 = v.iter().zip(d).map(|(a, b)| a * b).sum();
+            let along: f64 = own.iter().zip(d).map(|(a, b)| a * b).sum();
             v.iter_mut().zip(d).for_each(|(a, b)| *a -= along * b);
         }
         let length = v.iter().map(|a| a * a).sum::<f64>().sqrt();
@@ -519,11 +520,11 @@ impl Alignment<'_> {
             for n in inner.take_notices().into_vec() {
                 p.note(n.defect, n.detail);
             }
-            if self.rigid {
-                at = parameters(&orthonormal(&transform(&at)));
-            }
             if !((old - value) / old > self.tolerance as f32) {
                 break;
+            }
+            if self.rigid {
+                at = parameters(&orthonormal(&transform(&at)));
             }
         }
         if self.rigid {

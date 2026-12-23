@@ -55,10 +55,53 @@ pub struct Settings {
     pub iterations: i32,
     pub dt: f64,
     pub momentum: f64,
+    /// `-intensity`, `-dist`, `-area`, `-nlarea`.
+    pub weights: Weights,
     /// The options read whose method this program does not have yet.
     pub unsupported: Vec<String>,
     /// The names after the options (inputs, atlas, output).
     pub names: Vec<Vec<u8>>,
+}
+
+/// The alignments' weights: the intensity term's scales the gradient, the others are printed.
+#[derive(Clone, Copy, Debug)]
+pub struct Weights {
+    pub intensity: f64,
+    pub distance: f64,
+    pub area: f64,
+    pub nonlinear_area: f64,
+}
+
+impl Weights {
+    /// The lines an alignment prints of them (those that are not 0; `whole`: with the compression's
+    /// beside the distance's, as on standard output; observed).
+    pub fn lines(&self, whole: bool) -> String {
+        let mut v = vec![format!("l_intensity = {}", f("%2.4f", self.intensity))];
+        if whole && self.distance != 0.0 {
+            v.push("l_compression = 0.0000".to_owned());
+        }
+        for (name, w) in [
+            ("dist", self.distance),
+            ("area", self.area),
+            ("nlarea", self.nonlinear_area),
+        ] {
+            if w != 0.0 {
+                v.push(format!("l_{name} = {}", f("%2.4f", w)));
+            }
+        }
+        v.join("\n")
+    }
+}
+
+impl Default for Weights {
+    fn default() -> Weights {
+        Weights {
+            intensity: 1.0,
+            distance: 0.0,
+            area: 0.0,
+            nonlinear_area: 0.0,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -86,6 +129,7 @@ impl Default for Settings {
             iterations: 25,
             dt: 5e-6,
             momentum: 0.8,
+            weights: Weights::default(),
             unsupported: Vec::new(),
             names: Vec::new(),
         }
@@ -279,7 +323,10 @@ fn option(
     // whether this option's method is still to come
     let mut later = false;
     let line = match name {
-        "DIST" | "DISTANCE" => format!("l_dist = {}", f("%2.2f", num(0))),
+        "DIST" | "DISTANCE" => {
+            s.weights.distance = num(0);
+            format!("l_dist = {}", f("%2.2f", num(0)))
+        }
         "NOMAP" | "RUSAGE" => String::new(),
         "BIGVENT" => {
             later = true;
@@ -508,14 +555,25 @@ fn option(
             "disabling intensity scaling...".to_owned()
         }
         "ISCALE" => {
+            // (the given scale in place of the histograms')
+            s.no_intensity_scale = true;
             s.intensity_scale = num(0);
             format!("scaling image intensities by {}", f("%2.3f", num(0)))
         }
         "NUM" => format!("finding a total of {} linear transforms", int(0)),
-        "AREA" => format!("l_area = {}", f("%2.2f", num(0))),
-        "NLAREA" => format!("l_nlarea = {}", f("%2.2f", num(0))),
+        "AREA" => {
+            s.weights.area = num(0);
+            format!("l_area = {}", f("%2.2f", num(0)))
+        }
+        "NLAREA" => {
+            s.weights.nonlinear_area = num(0);
+            format!("l_nlarea = {}", f("%2.2f", num(0)))
+        }
         "LEVELS" => format!("levels = {}", int(0)),
-        "INTENSITY" | "CORR" => format!("l_intensity = {}", f("%2.2f", num(0))),
+        "INTENSITY" | "CORR" => {
+            s.weights.intensity = num(0);
+            format!("l_intensity = {}", f("%2.2f", num(0)))
+        }
         "REDUCE" => format!("reducing input images {} times before aligning...", int(0)),
         "NORM" => {
             later = true;

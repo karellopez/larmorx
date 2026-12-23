@@ -12,6 +12,7 @@ transform's numbers, the log and the output (times and memory masked) must be eq
 from __future__ import annotations
 
 import argparse
+import fcntl
 import os
 import re
 import shlex
@@ -47,7 +48,9 @@ def label(p: np.ndarray) -> np.ndarray:
     v = np.sqrt((((p - np.array([16.0, 14.0, 17.0])) / np.array([4.5, 2.5, 5.0])) ** 2).sum(-1))
     out = np.where(v < 1.0, np.where(left, 4, 43), out)
     side = np.abs(p[..., 0] - 16.0) - 5.0
-    h = np.sqrt((side / 2.5) ** 2 + ((p[..., 1] - 20.0) / 2.0) ** 2 + ((p[..., 2] - 13.0) / 4.0) ** 2)
+    h = np.sqrt(
+        (side / 2.5) ** 2 + ((p[..., 1] - 20.0) / 2.0) ** 2 + ((p[..., 2] - 13.0) / 4.0) ** 2
+    )
     return np.where(h < 1.0, np.where(left, 17, 53), out)
 
 
@@ -64,7 +67,9 @@ def atlas_bytes() -> bytes:
             for z in range(16):
                 b.append(struct.pack(">2i", len(CLASSES), 60 + (x * 5 + y * 3 + z) % 17))
                 for k, (m, v) in CLASSES.items():
-                    b.append(struct.pack(">iff", k, m + (x + 2 * y + 3 * z + k) % 5, v + (x + y * z) % 7))
+                    b.append(
+                        struct.pack(">iff", k, m + (x + 2 * y + 3 * z + k) % 5, v + (x + y * z) % 7)
+                    )
     p = grid(32, 2.0)
     here, near = label(p), label(p + 1.0)
     for x in range(32):
@@ -123,9 +128,22 @@ def inputs(d: Path) -> None:
     m = np.where(label(grid(N, 1.0) + np.array([4.0, -2.0, 2.0])) != 0, 60, 0)
     m[:, 40:44] = np.where(m[:, 40:44] > 0, 4, 0)
     (d / "m.mgh").write_bytes(volume_bytes(m))
-    (d / "t.lta").write_text(lta([[1.02, 0.01, 0, 1.5], [0, 0.98, 0.05, -1], [0, -0.04, 1, 0.5], [0, 0, 0, 1]]))
-    (d / "w.lta").write_text(lta([[1.06, 0.05, 0.031, -0.52], [-0.02, 0.99, 0.07, -4.6], [-0.01, -0.02, 1.07, -0.13], [0, 0, 0, 1]]))
-    (d / "u.lta").write_text(lta([[1, 0.02, 0, -0.5], [0, 1, 0, 0.7], [0.01, 0, 1, 0], [0, 0, 0, 1]]))
+    (d / "t.lta").write_text(
+        lta([[1.02, 0.01, 0, 1.5], [0, 0.98, 0.05, -1], [0, -0.04, 1, 0.5], [0, 0, 0, 1]])
+    )
+    (d / "w.lta").write_text(
+        lta(
+            [
+                [1.06, 0.05, 0.031, -0.52],
+                [-0.02, 0.99, 0.07, -4.6],
+                [-0.01, -0.02, 1.07, -0.13],
+                [0, 0, 0, 1],
+            ]
+        )
+    )
+    (d / "u.lta").write_text(
+        lta([[1, 0.02, 0, -0.5], [0, 1, 0, 0.7], [0.01, 0, 1, 0], [0, 0, 0, 1]])
+    )
 
 
 #: Each case: the options, then the inputs.
@@ -168,6 +186,10 @@ CASES = {
     "alignment-alone-3": "-skull -scales 0 -t w.lta h.mgh",
     "alignment-alone-4": "-scales 0 -t w.lta g.mgh",
     "alignment-numbers": "-steps 3 -n 7 -dt 1e-4 -m 0.5 h.mgh",
+    "dist": "-steps 2 -nscales 2 -dist 2 h.mgh",
+    "area": "-steps 2 -nscales 2 -area 1.5 h.mgh",
+    "nlarea": "-steps 2 -nscales 2 -nlarea 2 h.mgh",
+    "intensity": "-steps 2 -nscales 2 -intensity 3 -skull h.mgh",
     "messages-only": "-steps 3 -dist 2 -center -noscale -transonly -num 2 -area 1 -nlarea 2 -levels 3 -intensity 2 "
     "-reduce 2 -debug_label 17 -v 0 -nomap -tr 20 -te 3 -alpha 30 h.mgh",
 }
@@ -204,6 +226,9 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=2)
     args = ap.parse_args()
     root = emreg.ws() / "oracles" / "inputs" / "fs-em-register" / "small"
+    root.mkdir(parents=True, exist_ok=True)
+    lock = (root / "LOCK").open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX)  # one at a time: the folders are shared
     differ = 0
     for name, case in CASES.items():
         if args.only and name not in args.only.split(","):
@@ -222,16 +247,27 @@ def main() -> int:
                 env = emreg.official_env(args.threads, d)
                 env["PATH"] = "/usr/bin:/bin"
                 env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_EMREG_")}
-                p = subprocess.run([*shlex.split(args.candidate), *argv], cwd=d, env=env, capture_output=True, text=True)
+                p = subprocess.run(
+                    [*shlex.split(args.candidate), *argv],
+                    cwd=d,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
             got[who] = read(d, p)
         a, b = got["fs"], got["candidate"]
         off = [k for k in a if a[k] != b[k]]
         differ += bool(off)
-        print(f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}", flush=True)
+        print(
+            f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}",
+            flush=True,
+        )
         for k in off if args.show else ():
             import difflib
 
-            lines = difflib.unified_diff(a[k].splitlines(), b[k].splitlines(), "FreeSurfer", "candidate", lineterm="", n=0)
+            lines = difflib.unified_diff(
+                a[k].splitlines(), b[k].splitlines(), "FreeSurfer", "candidate", lineterm="", n=0
+            )
             print("\n".join("    " + s[:200] for s in list(lines)[: args.show]))
     print(f"{differ} cases differ")
     return 1 if differ else 0

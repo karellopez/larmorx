@@ -225,21 +225,18 @@ pub fn thinned(
                 let Some((prior, point, c)) = found else {
                     continue;
                 };
-                if best.label == 0 {
-                    // an earlier unknown sample within 2 atlas voxels (never above a stride of 2)
-                    if stride <= 2.0 {
-                        let at = point.map(|v| {
-                            ((v as f32 + 0.5) * atlas.prior_spacing).floor().max(0.0) as usize
-                        });
-                        let taken = |u: &[usize; 3]| (0..3).all(|a| u[a].abs_diff(at[a]) <= 2);
-                        if unknown.iter().any(taken) {
-                            continue;
-                        }
-                        unknown.push(at);
-                    }
-                } else {
+                if best.label != 0 {
                     sum += f64::from(best.mean);
                     known += 1;
+                } else if stride < 2.0 {
+                    // an unknown sample within 2 atlas voxels of an earlier one is left out (at a
+                    // stride of 1 point only: observed)
+                    let at = point.map(|v| (v as f32 * atlas.prior_spacing) as usize);
+                    let taken = |u: &[usize; 3]| (0..3).all(|a| u[a].abs_diff(at[a]) <= 2);
+                    if unknown.iter().any(taken) {
+                        continue;
+                    }
+                    unknown.push(at);
                 }
                 counts[usize::from(best.label)] += 1;
                 out.push(

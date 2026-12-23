@@ -237,7 +237,9 @@ fn register(
         }
     };
     if s.novar {
-        crate::model::no_variances(&mut atlas);
+        for t in crate::model::regularize_covariances(&mut atlas, 1.0) {
+            line(p, t);
+        }
     }
     if atlas.ninputs == 1 {
         for t in model::repair_variances(&mut atlas) {
@@ -326,7 +328,7 @@ fn register(
     // the passes (§4.4, §4.6)
     let mut spacing = s.spacing;
     let mut align_tolerance = s.tol.unwrap_or(1e-5);
-    let mut step = 1;
+    let mut step = 0;
     let bounds = model::unknown_bounds(&atlas);
     for pass in 0..s.scales.max(0) {
         line(p, &bounds);
@@ -373,7 +375,9 @@ fn register(
                 }
             };
             intensity::multiply(&mut input, scale);
-            line(p, format!("initial log_p = {}", f("%2.3f", first)));
+            if s.start.is_none() {
+                line(p, format!("initial log_p = {}", f("%2.3f", first)));
+            }
         }
         marks.mark("the intensities");
         p.flush();
@@ -383,7 +387,7 @@ fn register(
                 s,
                 &atlas,
                 &thinned,
-                (spacing, pass),
+                (spacing, pass, first as f32),
                 origin,
                 Grid::new(data, extent),
                 &mut l,
@@ -394,7 +398,7 @@ fn register(
                 s,
                 &atlas,
                 &thinned,
-                (spacing, pass),
+                (spacing, pass, first as f32),
                 origin,
                 Grid::new(data, extent),
                 &mut l,
@@ -421,7 +425,7 @@ fn register(
             step,
             (&log_name, place),
         )?;
-        step += done.steps + 1;
+        step += done.steps;
         line(p, "Resulting transform:");
         show(p, &l);
         let after = value(&atlas, &thinned, clamp, &input, &l, extent);
@@ -438,7 +442,7 @@ fn register(
         align_tolerance *= 10.0;
     }
     marks.mark("the pass's alignment");
-    step += 1;
+    step += 2;
     // the last alignment, over every sample
     let (all, without) = samples::every(&atlas, &likely, &near);
     marks.mark("every sample");
@@ -602,7 +606,7 @@ fn search<V: Voxel>(
     s: &Settings,
     atlas: &Atlas,
     set: &Samples,
-    (spacing, pass): (i32, i32),
+    (spacing, pass, first): (i32, i32, f32),
     origin: [f64; 3],
     grid: Grid<'_, V>,
     l: &mut Rows,
@@ -611,7 +615,13 @@ fn search<V: Voxel>(
     let whole = size_of::<V>() == 1;
     let spacing_voxels = f64::from(atlas.prior_spacing);
     let search = Search::new(set, spacing_voxels, s.clamp, whole, grid, origin);
-    let mut now = search.value(l);
+    // (with a starting transform the first call is held against the criterion before the intensities
+    // were scaled: observed)
+    let mut now = if pass == 0 && s.start.is_some() {
+        first
+    } else {
+        search.value(l)
+    };
     if pass == 0 && s.start.is_none() {
         stars(p, 48);
         line(p, "First Search limited to translation only.");
@@ -644,6 +654,7 @@ fn search<V: Voxel>(
                 f("%4.3f", f64::from(now))
             ),
         );
+        *step += 1;
     }
     if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse::<usize>().ok())
     {
@@ -791,7 +802,7 @@ fn align(
             f("%2.2e", tolerance)
         ),
     );
-    line(p, "l_intensity = 1.0000");
+    line(p, s.weights.lines(true));
     let mut log = match std::fs::File::options()
         .append(true)
         .create(true)
@@ -806,11 +817,12 @@ fn align(
         }
     };
     let mut text = format!(
-        "dt={}, momentum={}, tol={}, niteratons={}\nl_intensity = 1.0000\naligning input volume to GCA.\n",
+        "dt={}, momentum={}, tol={}, niteratons={}\n{}\naligning input volume to GCA.\n",
         f("%2.2e", s.dt),
         f("%2.2f", s.momentum),
         f("%2.2e", tolerance),
-        s.iterations
+        s.iterations,
+        s.weights.lines(false)
     );
     line(p, "Aligning input volume to GCA...");
     line(p, "Transform matrix");
@@ -831,7 +843,7 @@ fn align(
         sizes,
         outside,
         tolerance,
-        dt: s.dt,
+        dt: s.dt * s.weights.intensity,
         classes,
         rigid: s.rigid,
     };

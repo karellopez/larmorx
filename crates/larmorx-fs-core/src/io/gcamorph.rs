@@ -5,6 +5,8 @@
 //! FreeSurfer keeps 264 bytes a node and computes every node's volumes six times over; here a node takes 40 bytes,
 //! and the volumes are computed once a set of positions, only when the field asked for needs them.
 
+use std::sync::{Mutex, PoisonError};
+
 use larmorx_core::defects::{FS_167, FS_851, FS_852, FS_853, FS_854, FS_855};
 
 use super::format::{cstr, ftype};
@@ -72,6 +74,11 @@ fn triple(vj: [f32; 3], vk: [f32; 3], vi: [f32; 3]) -> f32 {
     let [x1, y1, z1] = vj;
     let [x2, y2, z2] = vk;
     let [x3, y3, z3] = vi;
+    let v = x3 * (y1 * z2 - z1 * y2) + y3 * (z1 * x2 - x1 * z2) + z3 * (x1 * y2 - y1 * x2);
+    if !v.is_nan() {
+        return v;
+    }
+    // which NaN it is, by x86-64's rules
     let a = mul32(x3, sub32(mul32(y1, z2), mul32(z1, y2)));
     let b = mul32(y3, sub32(mul32(z1, x2), mul32(x1, z2)));
     let c = mul32(z3, sub32(mul32(x1, y2), mul32(y1, x2)));
@@ -79,7 +86,14 @@ fn triple(vj: [f32; 3], vk: [f32; 3], vi: [f32; 3]) -> f32 {
 }
 
 fn minus(a: [f64; 3], b: [f64; 3]) -> [f32; 3] {
-    [0, 1, 2].map(|k| narrow(sub64(a[k], b[k])))
+    [0, 1, 2].map(|k| {
+        let v = (a[k] - b[k]) as f32;
+        if v.is_nan() {
+            narrow(sub64(a[k], b[k]))
+        } else {
+            v
+        }
+    })
 }
 
 impl Morph {
@@ -116,43 +130,99 @@ impl Morph {
         (0..w * h * d).map(move |i| (i, [i / (h * d), i / d % h, i % d]))
     }
 
-    /// The nodes' volumes at the positions `pos` (§142 item 7), over what `a` holds of them.
-    fn areas(&mut self, pos: &(dyn Fn(usize) -> [f64; 3] + Sync), a: &mut Areas) {
+    /// The nodes' volumes at the positions `pos` (§142 item 7), over what `a` holds of them: one plane of x at a
+    /// time, on any thread (a node reads its neighbours' positions only).
+    fn areas(&mut self, pos: &(dyn Fn(usize) -> [f64; 3] + Sync), a: &mut Areas, threads: usize) {
         let [_, h, d] = self.size;
-        let steps = [h * d, d, 1];
-        for (i, p) in self.walk() {
-            if self.invalid[i] == POSITION_INVALID {
-                continue;
+        let plane = h * d;
+        if plane == 0 {
+            return;
+        }
+        let mut alone = vec![false; self.invalid.len()];
+        let planes = a
+            .area
+            .chunks_exact_mut(plane)
+            .zip(a.next.chunks_exact_mut(plane))
+            .zip(a.previous.chunks_exact_mut(plane))
+            .zip(alone.chunks_exact_mut(plane))
+            .enumerate();
+        let left = Mutex::new(planes);
+        let invalid = &self.invalid;
+        on_threads(threads, &|| {
+            loop {
+                let next = left.lock().unwrap_or_else(PoisonError::into_inner).next();
+                let Some((x, (((area, next), previous), alone))) = next else {
+                    return;
+                };
+                for k in 0..plane {
+                    let i = x * plane + k;
+                    if invalid[i] == POSITION_INVALID {
+                        continue;
+                    }
+                    let v = self.node(pos, i, [x, k / d, k % d]);
+                    let (mut sum, mut count) = (0.0f32, 0);
+                    for (v, to) in v.into_iter().zip([&mut next[k], &mut previous[k]]) {
+                        match v {
+                            Side::Border => *to = 0.0,
+                            Side::Left => {}
+                            Side::Volume(v) => {
+                                *to = v;
+                                sum = narrow(add64(widen(sum), widen(v)));
+                                count += 1;
+                            }
+                        }
+                    }
+                    alone[k] = count == 0;
+                    area[k] = if count == 0 {
+                        0.0
+                    } else {
+                        div32(sum, count as f32)
+                    };
+                }
             }
-            let usable = |n: usize| self.invalid[n] != POSITION_INVALID;
-            let own = pos(i);
-            let (mut sum, mut count) = (0.0f32, 0);
-            if (0..3).any(|k| p[k] + 1 == self.size[k]) {
-                a.next[i] = 0.0;
-            } else if steps.iter().all(|s| usable(i + s)) {
-                let [vi, vj, vk] = steps.map(|s| minus(pos(i + s), own));
-                a.next[i] = triple(vj, vk, vi);
-                sum = narrow(add64(widen(sum), widen(a.next[i])));
-                count += 1;
-            }
-            if p.contains(&0) {
-                a.previous[i] = 0.0;
-            } else if steps.iter().all(|s| usable(i - s)) {
-                let vi = minus(own, pos(i - steps[0]));
-                let vj = minus(pos(i - steps[1]), own);
-                let vk = minus(pos(i - steps[2]), own);
-                a.previous[i] = triple(vj, vk, vi);
-                sum = narrow(add64(widen(sum), widen(a.previous[i])));
-                count += 1;
-            }
-            if count == 0 {
-                self.invalid[i] = AREA_INVALID;
-                a.area[i] = 0.0;
-            } else {
-                a.area[i] = div32(sum, count as f32);
+        });
+        for (v, alone) in self.invalid.iter_mut().zip(alone) {
+            if alone {
+                *v = AREA_INVALID;
             }
         }
     }
+
+    /// A node's volumes towards the next nodes and towards the previous ones.
+    fn node(&self, pos: &dyn Fn(usize) -> [f64; 3], i: usize, p: [usize; 3]) -> [Side; 2] {
+        let [_, h, d] = self.size;
+        let steps = [h * d, d, 1];
+        let usable = |n: usize| self.invalid[n] != POSITION_INVALID;
+        let own = pos(i);
+        let next = if (0..3).any(|k| p[k] + 1 == self.size[k]) {
+            Side::Border
+        } else if steps.iter().all(|s| usable(i + s)) {
+            let [vi, vj, vk] = steps.map(|s| minus(pos(i + s), own));
+            Side::Volume(triple(vj, vk, vi))
+        } else {
+            Side::Left
+        };
+        let previous = if p.contains(&0) {
+            Side::Border
+        } else if steps.iter().all(|s| usable(i - s)) {
+            let vi = minus(own, pos(i - steps[0]));
+            let vj = minus(pos(i - steps[1]), own);
+            let vk = minus(pos(i - steps[2]), own);
+            Side::Volume(triple(vj, vk, vi))
+        } else {
+            Side::Left
+        };
+        [next, previous]
+    }
+}
+
+/// What one side of a node gives.
+enum Side {
+    /// The grid's border: 0.
+    Border,
+    /// A neighbour without a position: what was there stays.
+    Left,
+    Volume(f32),
 }
 
 impl Process {
@@ -551,7 +621,8 @@ impl Process {
             }
         }
         self.morph_original(g, &mut a, &mut original, needed, shown);
-        self.morph_metric(g, false, &mut a, &original[0], needed, shown);
+        // once more at the same positions, which gives the same volumes: only its lines are wanted
+        self.morph_metric(g, false, &mut a, &original[0], needed && shown, shown);
         if g.kind == TYPE_RAS {
             self.morph_to_voxels(g)?;
             for v in g.invalid.iter_mut().filter(|v| **v == AREA_INVALID) {
@@ -585,9 +656,9 @@ impl Process {
         }
         let (orig, now) = (std::mem::take(&mut g.orig), std::mem::take(&mut g.now));
         if at_original {
-            g.areas(&|i| orig[i].map(widen), a);
+            g.areas(&|i| orig[i].map(widen), a, self.io.threads);
         } else {
-            g.areas(&|i| now[i], a);
+            g.areas(&|i| now[i], a, self.io.threads);
         }
         (g.orig, g.now) = (orig, now);
         if shown {
@@ -639,11 +710,15 @@ impl Process {
         needed: bool,
         shown: bool,
     ) {
+        // the volumes at the original positions stay only where the determinant is 0, or beside a node without
+        // a position
+        let singular = widen(g.det).abs() < EPSILON;
+        let kept = shown || singular || g.invalid.contains(&POSITION_INVALID);
         for _ in 0..if shown { 2 } else { 1 } {
-            self.morph_metric(g, true, a, &original[0], needed, shown);
+            self.morph_metric(g, true, a, &original[0], needed && kept, shown);
         }
         if needed {
-            if widen(g.det).abs() < EPSILON {
+            if singular {
                 for (o, v) in original.iter_mut().zip([&a.area, &a.next, &a.previous]) {
                     o.copy_from_slice(v);
                 }
@@ -756,13 +831,10 @@ impl Process {
                     .map(|(k, v)| (f, k * SLICES, v)),
             );
         }
-        let left = std::sync::Mutex::new(frames.into_iter());
+        let left = Mutex::new(frames.into_iter());
         on_threads(self.io.threads, &|| {
             loop {
-                let next = left
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .next();
+                let next = left.lock().unwrap_or_else(PoisonError::into_inner).next();
                 let Some((f, first, to)) = next else { return };
                 let to = to.as_chunks_mut::<4>().0;
                 let count = to.len() / (w * h);

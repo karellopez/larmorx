@@ -14,7 +14,7 @@ cd validation/investigations/freesurfer-cleanroom-surfaces/candidate && cargo bu
 C='env LARMORX_UPSTREAM_DEFECTS=reproduce <target>/release/fs-surfaces-candidate mris_inflate'
 T="scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-mris-inflate-compare/inflate.py"   # PYTHONPATH=validation/src
 $T cases --candidate "$C"; $T recorded --candidate "$C"; $T speed --candidate "$C" --threads 1,4,8
-PYTHONPATH=python:validation/src scripts/orchestration/boxed.sh 12 python -m larmorx_validation run freesurfer-inflate --tier standard   # the suite
+PYTHONPATH=python:validation/src scripts/orchestration/boxed.sh 12 python -m larmorx_validation parity freesurfer-inflate --tier standard   # the suite
 ```
 
 ## `mris_inflate` (2026-12-23): equal

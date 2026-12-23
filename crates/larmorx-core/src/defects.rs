@@ -3870,7 +3870,7 @@ defects! {
     FS_1861 = "FS-1861", "FreeSurfer", true,
         "a surface placement's step moves the vertices part by part of the surface's bounding box, then those between the parts; when a neighbour closer than 0.01 mm turns a vertex's step so that it would leave its part, FreeSurfer moves the part's later vertices twice and none of those between the parts; larmorx moves each vertex once by default (reproduce: FreeSurfer's result on one thread), noted";
     FS_1862 = "FS-1862", "FreeSurfer", true,
-        "a surface placement's step tried again after its error rose looks for meeting faces where the rejected try had put them, until they move again, so two faces can be moved through each other; larmorx looks where they are by default (reproduce: as FreeSurfer), noted where it matters";
+        "a surface placement's step tried again after its error rose looks for meeting faces where the rejected try had put them, until they move again, so two faces can be moved through each other; kept in both modes (the end of the placement removes the faces that meet either way: looking where they are brings nothing on whole heads), noted where it matters";
     FS_1863 = "FS-1863", "FreeSurfer", true,
         "mris_place_surface --location-mov-len has no effect in FreeSurfer: the force towards the target locations keeps its own longest step, 0.25 mm; larmorx uses the length given by default (reproduce: 0.25), noted";
     FS_1864 = "FS-1864", "FreeSurfer", true,

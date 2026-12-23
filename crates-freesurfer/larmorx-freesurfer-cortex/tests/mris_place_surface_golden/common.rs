@@ -653,6 +653,15 @@ pub fn write_inputs(dir: &Path) {
     w("subj/mri/aseg.presurf.mgz", &seg);
     w("subj/label/lh.aparc.annot", &aparc);
     let cube = std::fs::read(dir.join("lh.cube")).expect("written before");
+    // (lh.bumpy pressed flat, its two sides within 0.6 mm: the time step's cases)
+    let mut thin = std::fs::read(dir.join("lh.bumpy")).expect("written before");
+    let text = thin.windows(2).position(|w| w == b"\n\n").expect("a text") + 2;
+    for v in 0..n as usize {
+        let at = text + 8 + 12 * v + 8;
+        let z = f32::from_be_bytes(thin[at..at + 4].try_into().expect("four bytes"));
+        thin[at..at + 4].copy_from_slice(&(z * 0.046875).to_be_bytes());
+    }
+    w("lh.thin", &thin);
     w("subj/surf/lh.white", &cube);
 }
 
@@ -867,20 +876,24 @@ pub fn step_cases() -> Vec<Case> {
     }
     // (a vertex turned aside out of its part of the surface: FS-1861)
     v.push(c("lh.bumpy 22 20 4 .5", ""));
+    // (faces that meet where the rejected try's voxels do not show it: FS-1862)
+    for args in ["lh.thin 7 5 4 .3", "lh.thin 30 5 4 .8", "lh.thin 17 5 4 .8"] {
+        v.push(c(args, ""));
+    }
     v
 }
 
 /// The placement's time step alone, with random gradients: one line per try as `validation/
 /// probes/fs-place-surface/step_unit.cpp` prints FreeSurfer's, and the steps' counts. One in
 /// `pinch` vertices (0: none) is first put within 0.008 mm of its first neighbour; each try after
-/// the first starts from the same positions with half the step, the table of faces kept. `slow`:
-/// one vertex after the other.
+/// the first starts from the same positions with half the step, the table of faces kept (`s`: how
+/// the step is taken).
 pub fn step_lines(
     dir: &Path,
     args: &[String],
     mode: UpstreamDefects,
     threads: usize,
-    slow: bool,
+    mut s: Stepper,
 ) -> (String, Counts) {
     let mut g = Globals::new(mode);
     g.threads = threads;
@@ -921,7 +934,6 @@ pub fn step_lines(
     let lay = Layout::of(&mris).expect("the surface's lists");
     let mut m = Motion::of(&mris, &lay);
     let back = m.pos.clone();
-    let mut s = Stepper::new(slow);
     s.begin();
     let mut text = String::new();
     for t in 0..tries {
@@ -950,13 +962,13 @@ pub fn step_lines(
 }
 
 /// The digest of the time step's cases.
-pub fn step_digest(dir: &Path, mode: UpstreamDefects, slow: bool) -> String {
+pub fn step_digest(dir: &Path, mode: UpstreamDefects, how: fn() -> Stepper) -> String {
     inputs_once(dir);
     let mut h = Sha256::new();
     for (k, case) in step_cases().iter().enumerate() {
         h.update(format!(
             "case {k}\n{}",
-            step_lines(dir, &case.args, mode, 1, slow).0
+            step_lines(dir, &case.args, mode, 1, how()).0
         ));
     }
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()

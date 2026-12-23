@@ -134,10 +134,9 @@ coplanar, thin and touching ones among them, with the routine).
 - **FS-1862**: the table of faces is made once per iteration, before the `do` loop; `MRISrestoreVertexPositions` puts the
   vertices back, not the table. A retry removes each face from the voxels of its restored place (where it is not
   listed) and leaves it in those of the rejected one. 10 of the 72 recorded placements have 1 or 2 pairs of meeting faces
-  that the table does not show. By default the port sees them:
-
-  in six of the ten the vertex's step is refused all the same (another pair meets too) and the surface is FreeSurfer's
-  to the last bit; in four it changes:
+  that the table does not show. **Kept in both modes (rule C, the orchestrator, 2026-12-23): looking where the faces are was
+  measured on the 72 placements and brings nothing.** In 62 it changes no answer; in six of the ten the vertex's step is
+  refused all the same (another pair meets too) and the surface stays the same to the last bit; in four it moves:
 
   | Placement | Vertices that move | Largest | Mean over the surface |
   |---|---|---|---|
@@ -146,8 +145,9 @@ coplanar, thin and touching ones among them, with the routine).
   | ds004173 classic, lh pial | 594 of 118,254 | 0.044 mm | 7.9e-6 mm |
   | ds004173 v8, lh white | 601 of 131,023 | 0.767 mm | 1.8e-4 mm |
 
-  far below FreeSurfer's own variation (§10). The faces still meeting at the end are as many on both sides (6, 0, 156, 0):
-  the program's last step removes most of them either way.
+  far below FreeSurfer's own variation (§10), and the faces still meeting at the end are as many with the correction as
+  without (6, 0, 156, 0): the program's last step removes most of them either way. The corrected table stays in the code for
+  tests alone (`Stepper::where_they_are`, no option sets it); a run that reaches the defect notes it.
 
 ## 9. The order of the vertices in memory
 
@@ -161,12 +161,13 @@ positioning ends (`shape.rs`: the normals and the area alone are computed after 
 ## 10. Checks (relay 79)
 
 - **The recorded placements whole** (white.preaparc, white, pial; six heads, both streams, both hemispheres): 72 of 72
-  reproduced, files and standard output, with `reproduce` at 1 thread and at 4; the default too but for FS-1862's.
+  reproduced, files and standard output, with `reproduce` at 1 thread and at 4, and by default at 4 (relay 80).
 - **Rounding**: with the exactly rounded `exp` and `pow` of the default and everything else as FreeSurfer, 72 of 72 are still
   FreeSurfer's to the last bit: the C library's last bit decides nothing here.
 - **The time step alone** (`prog.py --step`): FreeSurfer's function with random gradients on synthetic and real surfaces, a part
   of their vertices put within 0.008 mm of a neighbour, four tries each on one table: 50 cases (31 synthetic, 19 real),
-  the same positions, steps and refusals as both of the port's ways; 12 of them reach FS-1861 and 5 FS-1862.
+  the same positions, steps and refusals as both of the port's ways; 12 of them reach FS-1861 and 5 FS-1862. Relay 80 adds three
+  on a surface pressed flat (its two sides within 0.6 mm), which reach FS-1862 8 to 12 times each: 20 synthetic cases in the test.
 - **54 synthetic placements** of the official program (every weight, output and format), each run 20 times with one answer.
 - **Real heads** (ds000005, left): `--shrink 0.7`, `--cbv-zero` and, pial, `--cover-seg aseg.presurf.mgz`: identical surfaces and streams.
 - **FreeSurfer's own variation**: its surfaces from the volume with 1 % of the voxels changed by 1, against those from the
@@ -178,7 +179,7 @@ positioning ends (`shape.rs`: the normals and the area alone are computed after 
   | pial, two draws | 93.5 % | 0.074, 0.077 mm | 0.27, 0.27 mm | 2.4, 3.4 mm |
 
   The port's `reproduce` gives each of these four surfaces bit for bit too. The default's distance from FreeSurfer's
-  recorded surfaces is 0 on 68 of the 72 placements and the table of §8 on the other four.
+  recorded surfaces is 0 on all 72 placements.
 
 **First timing estimates** (`time_place.sh`, one round, both programs in turn with the same thread count, other tracks' runs
 beside them, load 50 to 94; seconds; ds000005 classic, left; the same surfaces on both sides):

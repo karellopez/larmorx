@@ -239,7 +239,9 @@ away from the part's borders; then all the others. Within a group by vertex numb
 part's, so the parts can be done in any order or side by side.) A clean room may choose another order or test: the result is
 judged on the whole surface.
 
-FS-1861 and FS-1862 are two mistakes of this step; the default corrects both.
+FS-1861 is a mistake of this step, corrected by default. FS-1862 is another, kept: after a step taken back (its error rose), the
+next, shorter try looks for some faces where the step taken back had put them, so two faces can now and then pass through each
+other; seeing them brings nothing to the finished surfaces, so a clean room may simply test the faces where they are.
 
 ### 9.4 The errors
 

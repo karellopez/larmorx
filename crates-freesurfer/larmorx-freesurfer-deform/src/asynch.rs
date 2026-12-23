@@ -26,8 +26,10 @@
 //! The table of faces outlives a rejected step (FS-1862): FreeSurfer puts the vertices back where
 //! they were but not the table, so the next try looks faces up in the voxels of the rejected
 //! positions until one of their vertices takes its turn, and can let two of them meet. The port
-//! keeps the earlier tries of the iteration and works those lists out for `reproduce`; by default
-//! two faces that meet are seen where they are.
+//! does the same in both modes (it keeps the earlier tries of the iteration and works those lists
+//! out): on recon-all's surfaces looking where the faces are brings nothing, since the end of the
+//! placement removes the faces that meet either way. [`Stepper::where_they_are`] looks there, for
+//! the tests that measure it.
 //!
 //! FS-1861: a vertex of a box whose changed step would leave the box is put off to the last group
 //! by FreeSurfer, but its lists are linked wrongly: the last group is then replaced by the rest of
@@ -283,6 +285,9 @@ pub struct Stepper {
     pub counts: Counts,
     /// Every step one by one (the tests').
     slow: bool,
+    /// The faces looked for where they are at every try (FS-1862 corrected). No program sets it:
+    /// what the correction would change is measured with it.
+    pub where_they_are: bool,
 }
 
 /// `minNeighborDistance(mris)`.
@@ -373,6 +378,7 @@ struct Ctx<'a> {
     near: f32,
     /// No face's box is longer than [`TAME`] voxels.
     tame: bool,
+    where_they_are: bool,
 }
 
 impl Ctx<'_> {
@@ -630,8 +636,8 @@ impl Ctx<'_> {
     /// Whether FreeSurfer's table lists the face `near` in one of the voxels of the triangle `v`
     /// at the turn of rank `rank`: the face's voxels when the table was made, then at the turn of
     /// each of its corners those of its place taken out and those of its new place put in (the
-    /// earlier tries of the iteration first, whose ends the table keeps). By default whether they
-    /// share a voxel where they are (FS-1862).
+    /// earlier tries of the iteration first, whose ends the table keeps); or whether they
+    /// share a voxel where they are (FS-1862, [`Stepper::where_they_are`]).
     fn listed(
         &self,
         v: [[f64; 3]; 3],
@@ -673,7 +679,7 @@ impl Ctx<'_> {
         let (r, fresh) = (share(&list), share(&now));
         s.missed += u32::from(fresh && !r);
         s.extra += u32::from(r && !fresh);
-        Ok(if s.g.notices.reproduce() { r } else { fresh })
+        Ok(if self.where_they_are { fresh } else { r })
     }
 }
 
@@ -898,6 +904,7 @@ impl Stepper {
                 sub: *sub,
                 near,
                 tame,
+                where_they_are: self.where_they_are,
             };
             let items: Vec<_> = par::cut(&mut self.out, &ps)
                 .into_iter()
@@ -950,6 +957,7 @@ impl Stepper {
                 sub: *sub,
                 near,
                 tame,
+                where_they_are: self.where_they_are,
             };
             // (short lists of long work: parts from 256 items on)
             let pieces = |n: usize| -> Vec<(usize, usize)> {
@@ -1035,8 +1043,8 @@ impl Stepper {
         Ok(true)
     }
 
-    /// FreeSurfer's table as the iteration's earlier tries left it; by default one of the current
-    /// positions (FS-1862).
+    /// FreeSurfer's table as the iteration's earlier tries left it (FS-1862), or one of the current
+    /// positions with [`Stepper::where_they_are`].
     fn table_after_tries(
         &mut self,
         g: &mut Globals,
@@ -1047,7 +1055,7 @@ impl Stepper {
         if let Some(t) = self.table.take() {
             return Ok(t);
         }
-        if self.tries.is_empty() || !g.notices.reproduce() {
+        if self.tries.is_empty() || self.where_they_are {
             return Mht::create_face_table(g, io.err, mris);
         }
         let n = self.tries[0].len();
@@ -1146,8 +1154,7 @@ impl Stepper {
                 *last = if g.notices.reproduce() { at } else { vno + 1 };
             }
         }
-        // (by default the next try makes its own: FS-1862)
-        if g.notices.reproduce() {
+        if !self.where_they_are {
             self.table = Some(table);
         }
         Ok(())

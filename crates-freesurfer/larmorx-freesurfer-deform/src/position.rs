@@ -86,6 +86,8 @@ pub struct Trace<'a> {
     pub see: Option<See<'a>>,
     /// Every step one vertex after the other ([`Stepper::slow`]).
     pub slow: bool,
+    /// FS-1862 corrected, to measure it ([`Stepper::where_they_are`]).
+    pub where_they_are: bool,
     /// The steps' counts, added up over the calls.
     pub counts: Counts,
 }
@@ -1061,6 +1063,7 @@ pub fn position_surface(
 
     let mut p = Placement::new(g, io, mris, parms, mri_brain, mri_smooth, args)?;
     let mut stepper = Stepper::new(trace.slow);
+    stepper.where_they_are = trace.where_they_are;
     let mut here = p.errors(g, sg, io, mris, parms, None)?;
     show(g, io, parms, -1, 0.0, &here, -1.0);
     p.show_to(trace, "start", mris, here.sse);
@@ -1181,7 +1184,7 @@ pub fn position_surface(
         g.notices.add(
             &FS_1862,
             format!(
-                "a placement step tried again after its error rose: FreeSurfer looks for the faces where the rejected try put them: {} pairs that meet not seen, {} seen by that alone",
+                "a placement step tried again after its error rose: the faces are looked for where the rejected try put them, as FreeSurfer does: {} pairs that meet not seen, {} seen by that alone",
                 c.missed, c.extra
             ),
         );

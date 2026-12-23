@@ -64,7 +64,7 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 - `mris_curvature`: `-distance`'s lists stop at 5,000 (FS-1604, both modes); FS-1605 to FS-1610 follow D13.
 - `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
-- `mris_place_surface`: FS-1140 to FS-1560 and FS-1861 to FS-1866 as listed follow D13 (FS-1235, FS-1479, FS-1480 and FS-1864 the same in both modes).
+- `mris_place_surface`: FS-1140 to FS-1560 and FS-1861 to FS-1866 as listed follow D13 (FS-1235, FS-1479, FS-1480, FS-1862 and FS-1864 the same in both modes).
 - `mris_curvature_stats`: FS-1623 to FS-1634 follow D13 (the filters per map, `-b`, `-z` with `-G`, the region's extremes and histograms).
 - `mris_anatomical_stats`: FS-1635 to FS-1642 follow D13 (`-i`'s range, `-log` for every structure, a missing thickness refused).
 - `mri_relabel_hypointensities`: FS-1643 to FS-1647 follow D13; the distances to the surface are computed only when they decide a voxel.

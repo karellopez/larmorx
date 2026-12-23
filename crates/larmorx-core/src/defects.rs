@@ -4501,6 +4501,14 @@ defects! {
         "a Siemens DICOM series of one position without the text protocol: the slice direction is 0 / 0 (not a number); corrected: the cross product of the image's two directions";
     FS_2134 = "FS-2134", "FreeSurfer", true,
         "a Siemens DICOM file with compressed pixel data (JPEG, run lengths), read by FreeSurfer's own loader: its command to decompress them is one the system's sh does not accept (Syntax error: Bad fd number), so the run always ends with '<temporary file> is not a dicom file', status 1; larmorx says that the pixel data are compressed, status 1, in both modes";
+    FS_2135 = "FS-2135", "FreeSurfer", true,
+        "a random field rescaled in place (mri_volsynth --rescale) on a template that records command lines: FreeSurfer copies the volume's header onto itself and reads the lines after freeing them (they come out empty, or as other memory); larmorx keeps them in both modes, noted";
+    FS_2136 = "FS-2136", "FreeSurfer", true,
+        "rca-surfreg outside recon-all takes the v8 options (FS_V8_XOPTS not set counts as 1) and then ends with 'FREESURFER: Undefined variable.' (status 1), as only recon-all sets FREESURFER; corrected: FREESURFER_HOME taken for it";
+    FS_2137 = "FS-2137", "FreeSurfer", true,
+        "rca-surfreg with the v8 options and their file missing gives the message 'ERROR: cannot find ...' to mris_register as its next arguments, which then fails on a surface or an atlas named so; corrected: the message, status 1";
+    FS_2138 = "FS-2138", "FreeSurfer", true,
+        "rca-surfreg puts the options an expert-options file gives mris_register after the sphere's name, where mris_register takes the first for the atlas (could not open template file -..., status 1): no such file has ever an effect; corrected: before the names";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     FS_1650 = "FS-1650", "FreeSurfer", true,

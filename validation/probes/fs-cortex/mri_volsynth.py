@@ -13,6 +13,8 @@ smoothed and rescaled, voxel indices, and a curvature file of the left hemispher
 
 from __future__ import annotations
 
+import hashlib
+import re
 import sys
 from pathlib import Path
 
@@ -20,6 +22,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import Call, Spec, main, steps
 
 PROGRAM = "mri_volsynth"
+
+
+def digest(p: Path) -> str:
+    """A volume's SHA-256 without its command lines (tag 3), which ``--rescale`` empties in
+    FreeSurfer's (FS-2135)."""
+    b = p.read_bytes()
+    line = re.search(rb"\0\0\0\x03(?:.{8}ProgramName:|\0{7}\x01\0)", b, re.DOTALL)
+    return hashlib.sha256(b[: line.start()] if line else b).hexdigest()
 
 
 def calls(record: Path, n: int) -> list[Call]:
@@ -51,6 +61,7 @@ SPEC = Spec(
     program=PROGRAM,
     calls=calls,
     time_calls=lambda record: calls(record, 0),
+    digest=digest,
     time_runs=["ds000005-sub-01-classic"],
     extra=[
         ("missing-template", ["--seed", "53", "--template", "missing.mgz", "--o", "x.mgz"]),

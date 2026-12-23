@@ -15,7 +15,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_2005, Notices};
+use larmorx_core::defects::{FS_2005, FS_2135, Notices};
 use larmorx_core::ranlux::{DrawError, Ranlux};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -388,6 +388,12 @@ pub fn rf_rescale(
     drawn: Field,
     rfs: Field,
 ) -> Result<(), Fatal> {
+    if !m.cmdlines.is_empty() {
+        g.notices.add(
+            &FS_2135,
+            format!("RFrescale: the {} command lines kept", m.cmdlines.len()),
+        );
+    }
     let theirs = expected(match rfs {
         Field::F(n, _) => Field::T(n),
         other => other,

@@ -67,6 +67,7 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 | `src/stdout.rs` | (no FreeSurfer code; `larmorx-freesurfer-volumes`' since relay 5, named here again) | the run's standard output with what had been flushed before a crash, and before each message on standard error (the order of the two in one pipe) |
 | `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but the positioning, `--mmvol`, `--mm-refine`, `--tps`, `--fit`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
 | `src/mris_place_surface/mris_place_surface.help.xml` | `mris_make_surfaces/mris_place_surface.help.xml` | copied as it is (the help's text) |
+| `src/scripts/rca_surfreg.rs` | `scripts/rca-surfreg` (queue item 3.5-31; relay 5 of track F) | the script but `--josa`'s `josareg`; FS-2136 to FS-2138 |
 
 ## Changes from the originals
 

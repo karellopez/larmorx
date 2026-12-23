@@ -134,6 +134,10 @@ pub const PROGRAMS: &[Program] = &[
         run: mri_vol2surf::main::run,
     },
     Program {
+        name: scripts::rca_surfreg::NAME,
+        run: scripts::rca_surfreg::run,
+    },
+    Program {
         name: scripts::label_cortex::NAME,
         run: scripts::label_cortex::run,
     },

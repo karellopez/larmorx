@@ -445,7 +445,7 @@ fn write_inputs(dir: &Path) {
     std::fs::create_dir_all(dir.join("home")).expect("a folder");
     std::fs::write(
         dir.join("home").join("FreeSurferColorLUT.txt"),
-        "0 Unknown 0 0 0 0\n",
+        "0 Unknown 0 0 0 0\n1 First 10 20 30 0\n",
     )
     .expect("written");
 }

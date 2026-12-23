@@ -56,7 +56,7 @@ pub struct Golden {
     /// The beginnings of the lines that differ in every run (a time, the machine): only the
     /// beginning is hashed, in the streams and in the outputs; with a `*` first, what such a line
     /// holds anywhere (only that is hashed); with a `!` first, the lines that hold it are left out;
-    /// `=uname` is this machine's `uname -a` line.
+    /// `=uname` is this machine's `uname -a` line, `=folder` a line that starts with a whole folder.
     pub volatile: &'static [&'static str],
     /// Writes the inputs into a folder (the same bytes every time).
     pub inputs: fn(&Path),
@@ -136,6 +136,10 @@ fn steady(text: &str, volatile: &[&str]) -> String {
             // (a folder's name on Windows, in part with backslashes)
             (Some(b'*' | b'!'), part) if cfg!(windows) => l.replace('\\', "/").contains(part),
             (Some(b'*' | b'!'), part) => l.contains(part),
+            // (a line of `pushd` or `popd`: it starts with a whole folder's name)
+            (Some(b'='), "folder") => {
+                l.starts_with('/') || matches!(l.as_bytes(), [_, b':', b'/' | b'\\', ..])
+            }
             (Some(b'='), _) => uname.as_deref() == Some(l.trim_end()),
             _ => l.starts_with(**v),
         };

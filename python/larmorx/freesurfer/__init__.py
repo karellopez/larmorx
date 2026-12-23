@@ -31,6 +31,7 @@ from larmorx.freesurfer.files import fs_temp_file, getfullpath
 from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.itk import ants_denoise_image_fs, ants_n4_bias_field_correction_fs
 from larmorx.freesurfer.masks import mri_binarize
+from larmorx.freesurfer.segstats import SegmentationStatistics, SegmentStatistics, mri_segstats
 from larmorx.freesurfer.talairach import TalairachResult, talairach_avi
 from larmorx.freesurfer.transforms import LinearTransform, lta_convert
 from larmorx.freesurfer.volumes import (
@@ -49,6 +50,8 @@ __all__ = [
     "LabelIntensity",
     "LinearTransform",
     "MriInfo",
+    "SegmentStatistics",
+    "SegmentationStatistics",
     "TalairachResult",
     "ants_denoise_image_fs",
     "ants_n4_bias_field_correction_fs",
@@ -65,6 +68,7 @@ __all__ = [
     "mri_make_uchar",
     "mri_mask",
     "mri_pretess",
+    "mri_segstats",
     "mris_calc",
     "mris_calc_stats",
     "talairach_avi",

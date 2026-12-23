@@ -10,7 +10,7 @@ use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::strings::count_items_in_string;
 use larmorx_fs_core::{Process, Stop};
 
-use super::{CRASHED, HELP, alone};
+use super::{CRASHED, HELP, alone, noted};
 
 /// FreeSurfer's lists hold this many entries.
 const ROOM: usize = 1000;
@@ -249,7 +249,7 @@ pub fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
             b"--annot" | b"--xfm2etiv" => {
                 let needs = if name == b"--annot" { 3 } else { 2 };
                 if after.len() < needs {
-                    p.note(&FS_1105, format!("{needs} arguments"));
+                    noted(p, &FS_1105, &format!("{needs} arguments"), "1 argument");
                     let said = if p.mode().fix() { needs } else { 1 };
                     return Err(p.cmd_arg_n_err(option, said as i32));
                 }
@@ -446,7 +446,12 @@ fn set(p: &mut Process, o: &mut Options, name: &[u8], values: &[Vec<u8>]) -> Res
                 }
             }
             if name.ends_with(b"choroid") {
-                p.note(&FS_1107, "labels 62 and 80");
+                noted(
+                    p,
+                    &FS_1107,
+                    "labels 62 and 80 merged",
+                    "labels 62 and 80 not merged",
+                );
                 if p.mode().reproduce() {
                     o.replace.used -= 2;
                 }
@@ -548,7 +553,12 @@ fn replacements(p: &mut Process, to: &mut Places<(i32, i32)>, name: &[u8]) -> Re
     }
     let mut read = to.used - before;
     if before > 0 {
-        p.note(&FS_1108, "each counted once");
+        noted(
+            p,
+            &FS_1108,
+            "each counted once",
+            "those before it counted twice",
+        );
         if p.mode().reproduce() {
             read = to.used;
         }

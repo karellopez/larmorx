@@ -10,6 +10,7 @@ suites (`python -m larmorx_validation parity freesurfer-file-names`); what is he
 | `labels.py` | the names of FreeSurfer's structure labels, as the official `mri_info` prints them for volumes whose frames hold every label from -200 to 20,000: 328 names, `crates/larmorx-fs-volumes/src/label_names.txt` | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/labels.py` |
 | `info_time.py` | the time of `mri_info` beside FreeSurfer's (`results/info-time.json`) | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/info_time.py <head>/mri target/release/larmorx` |
 | `ants_time.py` | the time of `AntsN4BiasFieldCorrectionFs` and `AntsDenoiseImageFs` on recon-all's calls, on 1, 4 and 8 threads, beside FreeSurfer's (`results/ants-time.json`) | `scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/ants_time.py <head>/mri target/release/larmorx` |
+| `segstats_time.py` | the time of `mri_segstats` on recon-all's `aseg.stats` and `wmparc.stats` of a recorded head, on 1, 4 and 8 threads, beside FreeSurfer's (`results/segstats-time.json`); every table must be the recorded one | `scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/segstats_time.py <recorded head> target/release/larmorx [--only-larmorx]` |
 | `writers_time.py` | the time of the programs that write (`lta_convert`, `mri_add_xform_to_header`, `mri_make_uchar`, `mri_mask`, `mri_edit_wm_with_aseg`, `mris_calc`, `mri_pretess`, `mri_binarize`) on recon-all's calls, beside FreeSurfer's (`results/writers-time.json`, which the records show) | `scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/writers_time.py <recorded v8 head>/mri target/release/larmorx` |
 
 **What the suites added to the specs** (observed 2026-12-22, relay 6; `parity/freesurfer_*.py` holds a line of each):
@@ -29,6 +30,11 @@ suites (`python -m larmorx_validation parity freesurfer-file-names`); what is he
   changes nothing.
 - `mris_calc` (relay 8): `size` writes no file; the least and the largest value's index is -1 where the first value is
   no number; after `Reading label...` comes `ok` even when the label cannot be read.
+- `mri_segstats` (relay 9): label 0's corrected volume also takes from border voxels whose neighbour label it is though none
+  of their six neighbours is 0 (the places of FreeSurfer's list of neighbours left empty hold 0); `--reg` and
+  `--regheader` put the input into a volume of the segmentation's type (FS-1741); `--sfavg` alone is no output; the old
+  table's headers name `StructName` without a colour table too, and `SNR` only with an input; a voxel of `--vox` outside
+  the volume leaves the segmentation 0; without a subject the names begin with `(null)` though `SUBJECTS_DIR` is set.
 - `mri_mask`: `-lh` and `-rh` together take both hemispheres' labels; `-BBEQ`'s pad is stored in the first of the six
   pads; `-crop-crs c r s` prints `c c r`; `-VERSION` prints the version alone; with FS-1135 `MRIfree`'s message comes once.
 

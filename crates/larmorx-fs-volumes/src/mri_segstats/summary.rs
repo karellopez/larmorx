@@ -10,7 +10,7 @@ use larmorx_fs_core::volume::cma::BRAIN_VOLUME_MEASURES;
 use larmorx_fs_core::{Process, Stop};
 
 use super::options::Options;
-use super::{About, Averages, Head, Row, write_file};
+use super::{About, Averages, Head, Row, noted, write_file};
 use crate::text::{doubles, floats};
 
 /// `# <what><value> `, a line.
@@ -163,7 +163,12 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
         );
         let mut invert = i32::from(o.mask_invert);
         if invert != o.mask_frame {
-            p.note(&FS_1106, "whether the mask was inverted");
+            noted(
+                p,
+                &FS_1106,
+                "whether the mask was inverted",
+                "the mask's frame",
+            );
             if p.mode().reproduce() {
                 invert = o.mask_frame;
             }

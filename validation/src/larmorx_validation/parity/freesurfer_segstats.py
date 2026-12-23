@@ -18,7 +18,7 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
-from larmorx_validation.parity.freesurfer_lines import Lines, folder, times
+from larmorx_validation.parity.freesurfer_lines import Lines, folder, times_on_threads
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
@@ -222,7 +222,7 @@ SUB = "SUBJECTS_DIR=subjects"
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the help, versions, unknown options, options short of their values, the checks", [
         "", "--help", "--HELP", "-h", "-U", "--usage", "-u", "--version", "--all-info", "--version --all-info", f"--version {S}", f"{S} --version", "--foo", "-seg x", "-", "x", "--SEG seg.mgz",
-        *(f"--{o}" for o in ("sum o avgwf sumwf sfavg avgwfvol ctab-out seg in i pv mask brainmask ctab ctab-gca frame subject sd talxfm in-intensity-name in-intensity-units masksign maskthresh maskframe maskerode robust seg-erode segbase surf label-thresh synth avgwf-norm-mean stiv seed mul div reg replace replace-file sum-in slabel annot xfm2etiv qa-stats rescale-by-seg vox id excludeid exclude".split())),
+        *(f"--{o}" for o in (["sum", "o", "avgwf", "sumwf", "sfavg", "avgwfvol", "ctab-out", "seg", "in", "i", "pv", "mask", "brainmask", "ctab", "ctab-gca", "frame", "subject", "sd", "talxfm", "in-intensity-name", "in-intensity-units", "masksign", "maskthresh", "maskframe", "maskerode", "robust", "seg-erode", "segbase", "surf", "label-thresh", "synth", "avgwf-norm-mean", "stiv", "seed", "mul", "div", "reg", "replace", "replace-file", "sum-in", "slabel", "annot", "xfm2etiv", "qa-stats", "rescale-by-seg", "vox", "id", "excludeid", "exclude"])),
         "--vox 1", "--vox 1 2", "--replace 1", "--annot a", "--annot a b", "--slabel a b", "--xfm2etiv a", "--qa-stats a", "--rescale-by-seg a b c d", "--ROBUST", "--Seed 5",
         "--seg seg.mgz", "--sum x", "--seg-from-input --sum x", "--seg seg.mgz --avgwf y", "--seg seg.mgz --sum x --etiv", f"{S} --supratent", f"{S} --supratent --surf-ctx-vol", f"{S} --surf-ctx-vol", f"{S} --totalgray", f"{S} --subject s --totalgray", f"{S} --ctab lut.txt --ctab-gca y",
         f"{S} --ctab-out y", f"{S} --ctab lut.txt --ctab-out lut.txt", f"{S} --euler", "--masksign foo", "--masksign ab", "--masksign", f"{S} --debug", f"--DEBUG {S} --Empty --id 2 3 --snr", f"{S} --subject s", "--seed 5x --seed", f"{S} --seed 77 --synth 3 --segbase 4 --label-thresh 1", f"--sd subjects {S} --subject s --etiv"]),
@@ -396,6 +396,7 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), "
             "seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.",
-            *times(PROGRAM),
+            *times_on_threads("aseg.stats", "segstats-time.json"),
+            *times_on_threads("wmparc.stats", "segstats-time.json"),
         ],
     )

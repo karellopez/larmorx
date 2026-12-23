@@ -344,9 +344,10 @@ def times(program: str) -> list[str]:
     return out
 
 
-def times_on_threads(program: str) -> list[str]:
-    """The lines of a record on the time of one of the two ANTs programs (``ants_time.py``)."""
-    path = TIMES.with_name("ants-time.json")
+def times_on_threads(program: str, results: str = "ants-time.json") -> list[str]:
+    """The lines of a record on the time of one of the two ANTs programs (``ants_time.py``), or of
+    another program's call in a file of the same form."""
+    path = TIMES.with_name(results)
     if not path.exists():
         return []
     row = json.loads(path.read_text(encoding="utf-8"))["calls"].get(program)

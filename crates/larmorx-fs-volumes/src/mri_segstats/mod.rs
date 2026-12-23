@@ -15,7 +15,7 @@ mod summary;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use larmorx_core::defects::{FS_469, FS_1111, FS_1113, FS_1115, FS_1116, FS_1118, FS_1741};
+use larmorx_core::defects::{Defect, FS_469, FS_1111, FS_1113, FS_1115, FS_1116, FS_1118, FS_1741};
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::mri::ctab::ColorTable;
@@ -72,6 +72,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let about = About::new(&words);
     report(p, &o, &about);
     run(p, &mut o, &about)
+}
+
+/// A defect's notice: what is done by default, and with `reproduce`.
+fn noted(p: &mut Process, defect: &'static Defect, fixed: &str, theirs: &str) {
+    let reproduce = p.mode().reproduce();
+    p.note(defect, if reproduce { theirs } else { fixed });
 }
 
 /// What larmorx cannot do yet: one line, exit status 1.
@@ -635,7 +641,8 @@ fn onto_segmentation(p: &mut Process, o: &Options, m: &Mri, seg: &Mri) -> Result
     if same {
         return Ok(out);
     }
-    p.note(&FS_1741, "the input's values kept as they are");
+    let theirs = "the input's values as a voxel of the segmentation's type holds them";
+    noted(p, &FS_1741, "the input's values kept as they are", theirs);
     if p.mode().reproduce() {
         for f in 0..m.nframes {
             change(p, &mut out, f, threads, |_, values| {
@@ -777,7 +784,12 @@ fn rows(
                 format!("CTABisEntryValid: index {id} was OOB").as_bytes(),
             );
             let defect = if k == 0 { &FS_1116 } else { &FS_1118 };
-            p.note(defect, "the id refused");
+            noted(
+                p,
+                defect,
+                "the id refused",
+                "the id taken as the one before it",
+            );
             if k > 0 && p.mode().reproduce() {
                 // (the answer for the id before it, which was valid)
                 for what in ["CTABcopyName", "CTABrgbAtIndexi"] {

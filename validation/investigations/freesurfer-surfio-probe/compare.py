@@ -297,7 +297,6 @@ class Gen(vol.Gen23):
             ".bhdr", "_000.bfloat", "_000.bshort", "@tri", "@x@vtk", "#3", ".asc#1", ".white", ".", ".gz", ".pial.T1")  # fmt: skip
 
     def snam(self) -> list[Batch]:
-        r = random.Random(f"{self.seed}-snam")
         L = []
         for base in ("lh.x", "surf/rh.pial", "a.b/lh", "x@y/lh.white", "", "/"):
             L += [f"snt {xs(base + e)}" for e in self.ENDS]
@@ -328,10 +327,8 @@ class Gen(vol.Gen23):
         # the hemisphere from the name; `@` and `#` in a name; a blank; a long name
         for n in ("lh.x", "rh.x", "both.x", "Rh.x", "Bx", "xlh.x", ".lh", "a/rh/x", "a/x", "r", "surf/l", "lh.x@tri", "lh.x#1", "lh.a b", "lh.annot", "x.label", "x.annot", "lh." + "n" * 240):  # fmt: skip
             L.append(f"{SIDE}srd {files((n, good))} {xs(n)} 1")
-        for k in (290, 299, 300, 310, 1000, 1018, 1023):
-            L.append(
-                f"{SIDE}srd {files(('lh.x', good))} {xs('./' * ((k - 4) // 2) + 'lh.x' + ('' if k % 2 == 0 else ''))} 1"
-            )
+        for k in (290, 300, 310, 1000, 1018, 1020, 1022, 1024):  # the name's length
+            L.append(f"{SIDE}srd {files(('lh.x', good))} {xs('./' * ((k - 4) // 2) + 'lh.x')} 1")
         L.append(f"{SIDE}srd {files(('lh.x', good), ('sub/', b''))} {xs('sub/../lh.x')} 1")
         return [Batch("snam", "snam", L, both=MEMORY)]
 

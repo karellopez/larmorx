@@ -79,6 +79,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
         // the atlas is an argument, a file the caller has
         data: |_| None,
     },
+    volumes("mri_fill"),
     volumes("mri_info"),
     volumes("mri_make_uchar"),
     volumes("mri_mask"),
@@ -121,6 +122,7 @@ pub const TOOLS: &[&str] = &[
     "mri_concat",
     "mri_edit_wm_with_aseg",
     "mri_em_register",
+    "mri_fill",
     "mri_info",
     "mri_make_uchar",
     "mri_mask",

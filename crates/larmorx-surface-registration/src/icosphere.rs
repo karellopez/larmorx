@@ -258,14 +258,17 @@ mod tests {
         let ico = Icosphere::new(5);
         let mut z = 7u64;
         let mut next = || {
-            z = z.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            z = z
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (z >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
         };
         for _ in 0..2000 {
             let p = unit([next(), next(), next()]);
             for l in 0..=5 {
                 let s = ico.find(p, l);
-                let [a, b, c] = ico.levels[l].faces[s.face as usize].map(|v| ico.points[v as usize]);
+                let [a, b, c] =
+                    ico.levels[l].faces[s.face as usize].map(|v| ico.points[v as usize]);
                 let q = add(
                     add(scale(a, s.weight[0]), scale(b, s.weight[1])),
                     scale(c, s.weight[2]),

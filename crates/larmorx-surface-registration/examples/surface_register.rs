@@ -96,6 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.seconds
         );
     }
+    println!("vertices moved to unfold {}", done.unfolded);
     println!("seconds {seconds:.3}");
     done.sphere.write_sphere(Path::new(out), &structure)?;
     Ok(())

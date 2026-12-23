@@ -5,7 +5,7 @@ use std::path::Path;
 
 use larmorx_core::cfmt::Silent;
 use larmorx_core::defects::Notices;
-use larmorx_io::gifti::{CoordSystem, DataArray, Gifti, Gifticlib, GiftiImage, NvPairs};
+use larmorx_io::gifti::{CoordSystem, DataArray, Gifti, GiftiImage, Gifticlib, NvPairs};
 
 use crate::Error;
 use crate::vec3::V3;
@@ -29,13 +29,7 @@ fn read(path: &Path) -> Result<GiftiImage, Error> {
         return Err(bad("no such file"));
     }
     Gifti::new()
-        .read_image(
-            path,
-            true,
-            &Gifticlib,
-            &mut Silent,
-            &mut Notices::default(),
-        )
+        .read_image(path, true, &Gifticlib, &mut Silent, &mut Notices::default())
         .ok_or_else(|| bad("not a GIFTI file"))
 }
 
@@ -121,8 +115,14 @@ impl Surface {
     /// Writes the surface as a sphere's GIFTI file; `structure` is `CortexLeft` or `CortexRight`.
     pub fn write_sphere(&self, path: &Path, structure: &str) -> Result<(), Error> {
         let pairs = |items: &[(&str, &str)]| NvPairs {
-            name: items.iter().map(|i| Some(i.0.as_bytes().to_vec())).collect(),
-            value: items.iter().map(|i| Some(i.1.as_bytes().to_vec())).collect(),
+            name: items
+                .iter()
+                .map(|i| Some(i.0.as_bytes().to_vec()))
+                .collect(),
+            value: items
+                .iter()
+                .map(|i| Some(i.1.as_bytes().to_vec()))
+                .collect(),
         };
         let array = |intent, datatype, rows: usize, data: Vec<u8>| DataArray {
             intent,
@@ -170,13 +170,8 @@ impl Surface {
             darray: vec![Some(points), Some(faces)],
             ..GiftiImage::default()
         };
-        let status = Gifti::new().write_image(
-            &mut image,
-            path,
-            true,
-            &mut Silent,
-            &mut Notices::default(),
-        );
+        let status =
+            Gifti::new().write_image(&mut image, path, true, &mut Silent, &mut Notices::default());
         if status != 0 {
             return Err(Error::File(
                 path.display().to_string(),

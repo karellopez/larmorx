@@ -56,13 +56,7 @@ struct Sums {
 }
 
 /// The maps' correlation after the rotation `m`, on `level`'s vertices.
-fn score(
-    ico: &Icosphere,
-    person: &LevelMap,
-    reference: &Field,
-    m: &Matrix,
-    step: bool,
-) -> Sums {
+fn score(ico: &Icosphere, person: &LevelMap, reference: &Field, m: &Matrix, step: bool) -> Sums {
     let n = person.value.len();
     let mut s = [0.0; 6];
     let mut read = Vec::with_capacity(if step { n } else { 0 });
@@ -201,7 +195,11 @@ mod tests {
                 assert!((d - f64::from(u8::from(i == j))).abs() < 1e-14);
             }
         }
-        let field = Field::new(&ico, 4, &ico.points.iter().map(|&p| map(p)).collect::<Vec<_>>());
+        let field = Field::new(
+            &ico,
+            4,
+            &ico.points.iter().map(|&p| map(p)).collect::<Vec<_>>(),
+        );
         let person = LevelMap {
             value: ico.points.iter().map(|&p| map(turn(&truth, p))).collect(),
             weight: vec![1.0; ico.points.len()],
@@ -210,7 +208,10 @@ mod tests {
         assert!(correlation > 0.99999);
         for i in 0..3 {
             for j in 0..3 {
-                assert!((found[i][j] - truth[i][j]).abs() < 1e-3, "{found:?} {truth:?}");
+                assert!(
+                    (found[i][j] - truth[i][j]).abs() < 1e-3,
+                    "{found:?} {truth:?}"
+                );
             }
         }
     }

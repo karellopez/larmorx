@@ -194,10 +194,18 @@ mod tests {
             .collect();
         let p = pyramid(&m, &value, None, &ico);
         assert_eq!(p.len(), 5);
-        assert!(p[4].value.iter().zip(&value).all(|(a, b)| (a - b).abs() < 1e-9));
+        assert!(
+            p[4].value
+                .iter()
+                .zip(&value)
+                .all(|(a, b)| (a - b).abs() < 1e-9)
+        );
         // a constant stays itself, and an unknown value counts for nothing
         let one = pyramid(&m, &vec![3.0; value.len()], None, &ico);
-        assert!(one.iter().all(|l| l.value.iter().all(|v| (v - 3.0).abs() < 1e-12)));
+        assert!(
+            one.iter()
+                .all(|l| l.value.iter().all(|v| (v - 3.0).abs() < 1e-12))
+        );
         let mut known = vec![1.0; value.len()];
         let mut odd = vec![3.0; value.len()];
         (known[500], odd[500]) = (0.0, 1e6);

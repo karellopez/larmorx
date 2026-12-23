@@ -156,9 +156,18 @@ mod tests {
         };
         for (i, &p) in ico.points.iter().enumerate() {
             let q = turned(p);
-            let (a, b) = (mesh.find(q, (i * 7 % 5120) as u32), ico.find(q, 4));
-            assert_eq!(a.face, b.face);
-            assert_eq!(a, mesh.search(q));
+            // (on a border either side will do: the place is compared, not the triangle)
+            let place = |s: Spot| {
+                let [a, b, c] = mesh.corners(s.face);
+                std::array::from_fn::<f64, 3, _>(|k| {
+                    s.weight[0] * a[k] + s.weight[1] * b[k] + s.weight[2] * c[k]
+                })
+            };
+            let by_levels = place(ico.find(q, 4));
+            for found in [mesh.find(q, (i * 7 % 5120) as u32), mesh.search(q)] {
+                let p = place(found);
+                assert!((0..3).all(|k| (p[k] - by_levels[k]).abs() < 1e-9));
+            }
         }
         let all = mesh.find_all(&ico, 4);
         for (v, s) in all.iter().enumerate() {

@@ -14,7 +14,7 @@ midthickness surfaces to fsLR's grids with it, `BARYCENTRIC`.
   sphere` in the place of the metric's.
 - Each new vertex is the weighted mean of *surface-in*'s vertices; one without weights is at the origin.
 - The output is *new-sphere* with these coordinates: its triangles, its label table and its two arrays'
-  metadata stay; its file metadata goes (provenance alone is there); from *surface-in* come the
+  metadata stay; its file metadata goes, but for an entry `UniqueID` (provenance comes beside it); from *surface-in* come the
   structure, `GeometricType` and `AnatomicalStructureSecondary` in the coordinates' metadata, always
   written: `Unknown` and `Invalid` where *surface-in* has none or a word that is none of `Reconstruction`,
   `Anatomical`, `Inflated`, `VeryInflated`, `Spherical`, `SemiSpherical`, `Ellipsoid`, `Flat`, `Hull`;

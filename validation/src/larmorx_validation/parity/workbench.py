@@ -148,6 +148,11 @@ def masked(content: bytes, program: str, by_value: bool) -> bytes:
     return re.sub(rb"<Data>([^<]*)", opened, content)
 
 
+def command_writes_text(words: list[str]) -> bool:
+    """Whether a line's output is no output for Workbench, which then does not check its name first."""
+    return "-surface-affine-regression" in words
+
+
 class Folder:
     """A folder that is made anew from its files for every run."""
 
@@ -176,12 +181,14 @@ class Folder:
                 program, env = found
                 argv = [str(program), *words]
                 name = str(program)
-                random = any(w.startswith("drawn") for w in words)
-                policy = oracle_cache.Policy(
-                    family="workbench",
-                    threads=1,
-                    never="a line drawn with its own files" if random else "",
-                )
+                never = ""
+                if any(w.startswith("drawn") for w in words):
+                    never = "a line drawn with its own files"
+                elif any((at / w).is_dir() and not any((at / w).iterdir()) for w in words if w):
+                    never = "it may put a file in the place of a folder (WB-16)"
+                elif command_writes_text(words) and any("readonly" in w for w in words):
+                    never = "it replaces a file that may not be written"
+                policy = oracle_cache.Policy(family="workbench", threads=1, never=never)
                 p = oracle_cache.run(argv, env=env, cwd=at, outputs=[at], policy=policy, timeout=300, runner="workbench",
                                      inputs=sorted(q for q in at.rglob("*") if q.is_file() and os.access(q, os.R_OK)))  # fmt: skip
             else:
@@ -263,8 +270,11 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
         return "reproduce: " + difference(same, theirs), ""
     if default == theirs:
         # (WB-01 names an argument larmorx reads otherwise, whatever comes of it; a volume stored in a
-        # narrower type or range may not show a voxel that WB-11 changes)
-        hidden = {"WB-01"} | UNDEFINED | ({"WB-11"} if "-nifti-output-" in line else set())
+        # narrower type or range may not show a voxel that WB-11 changes, nor the vertex with the
+        # largest weight that weights changed)
+        hidden = {"WB-01"} | UNDEFINED
+        if "-nifti-output-" in line or "-largest" in line:
+            hidden |= {"WB-11", "WB-18"}
         if set(ids(named)) - hidden:
             return f"a defect named where nothing changed: {named}", ""
         return "", "the same"

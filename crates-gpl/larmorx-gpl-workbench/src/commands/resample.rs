@@ -9,7 +9,6 @@ use rayon::prelude::*;
 
 use super::{Call, Command, Data};
 use crate::Error;
-use crate::files::metadata::MetaData;
 use crate::files::metric::MetricFile;
 use crate::files::surface::SurfaceFile;
 use crate::params::{Kind, Level};
@@ -31,6 +30,8 @@ pub(super) const SURFACE: Command = Command {
     run: run_surface,
 };
 
+/// The metadata entry that says which file one is.
+const UNIQUE_ID: &str = "UniqueID";
 const AREA_SURFACES: &str = "-area-surfs";
 const AREA_METRICS: &str = "-area-metrics";
 const ANY_SHAPE: &str = "-bypass-sphere-check";
@@ -311,9 +312,14 @@ fn run_surface(call: &mut Call<'_, '_>) -> Result<(), Error> {
     let points = resampled(call, &request, |weights| {
         weights.points(surface.coordinates().as_chunks().0)
     })?;
-    // the new sphere's file, but for the coordinates and what says which surface it is
+    // the new sphere's file, but for the coordinates and what says which surface it is; of its own
+    // metadata, a file keeps its `UniqueID` when they are replaced
     let mut out = new;
-    out.gifti.metadata = MetaData::default();
+    let before = std::mem::take(&mut out.gifti.metadata);
+    let id = before.get(UNIQUE_ID);
+    if !id.is_empty() {
+        out.gifti.metadata.set(UNIQUE_ID, id);
+    }
     out.set_structure(surface.structure());
     out.set_types(surface.types());
     out.coordinates_mut().copy_from_slice(points.as_flattened());

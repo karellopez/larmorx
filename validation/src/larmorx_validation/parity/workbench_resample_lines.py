@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.parity.workbench import Command
-from larmorx_validation.parity.workbench_files import array, ball, gifti, surface, write
+from larmorx_validation.parity.workbench_files import array, ball, gifti, meta, surface, write
 from larmorx_validation.parity.workbench_lines import LEFT, METRICS, SPHERES, SURFACES
 
 _METHODS = ("ADAP_BARY_AREA", "BARYCENTRIC")
@@ -44,7 +44,7 @@ def resample_files(where: Path) -> None:
         "in.odd.func.gii": gifti(*(array(np.where(np.arange(n["in"]) % 7 == k, v, np.arange(n["in"]))) for k, v in enumerate((np.nan, np.inf, -0.0, 1e38)))),
         "to.zeros.func.gii": gifti(array(half["to"])), "in.zeros.func.gii": gifti(array(half["in"])), "to.minus.func.gii": gifti(array(half["to"] - 0.5)), "to.nan.func.gii": gifti(array(np.where(half["to"] > 0, np.nan, 1))), "to.nought.func.gii": gifti(array(half["to"] * 0)), "in.nought.func.gii": gifti(array(half["in"] * 0)),
         "in.minus.func.gii": gifti(array(np.arange(n["in"]) - 40.0)), "empty.func.gii": gifti(), "labels.label.gii": METRICS["labels"] if "labels" in METRICS else METRICS["plain"], "in.names.shape.gii": gifti(array(np.arange(n["in"]), names={"Name": "a b", "x": "y"}), array(np.arange(n["in"]) * 0.5), entries={"AnatomicalStructurePrimary": "Nowhere", "Provenance": "by hand"}),
-        "in.pial.surf.gii": surface(_IN[0] * [3, 4, 5], _IN[1], first={"names": {"AnatomicalStructureSecondary": "Pial", "GeometricType": "Pial", "a": "b"}}, second={"names": {"ClosedSurface": "Yes"}}), "in.plain.surf.gii": gifti(array(_IN[0] * 7, intent="POINTSET"), array(_IN[1], intent="TRIANGLE", kind="i4")),
+        "in.pial.surf.gii": surface(_IN[0] * [3, 4, 5], _IN[1], first={"names": {"AnatomicalStructureSecondary": "Pial", "GeometricType": "Pial", "a": "b"}}, second={"names": {"ClosedSurface": "Yes"}}), "unique.surf.gii": SPHERES["to"].replace("<MetaData></MetaData>", meta({"UniqueID": "{3586d388}", "UserName": "x"}), 1), "in.plain.surf.gii": gifti(array(_IN[0] * 7, intent="POINTSET"), array(_IN[1], intent="TRIANGLE", kind="i4")),
         "in.flat.surf.gii": surface(_IN[0] * [1, 1, 0], _IN[1]), "in.point.surf.gii": surface(_IN[0] * 0, _IN[1]), "in.nan.surf.gii": surface(np.where(np.arange(_IN[0].size).reshape(_IN[0].shape) == 13, np.nan, _IN[0]), _IN[1]), "egg.surf.gii": SURFACES["plain"], "far.shape.surf.gii": surface(_IN[0] * 60 + 400, _IN[1]),
     })  # fmt: skip
 
@@ -85,7 +85,7 @@ def _surface(name: str = "in.shape", current: str = "in", new: str = "to", metho
 SURFACE: dict[str, tuple[str, list[str]]] = {
     "calls": ("fMRIPrep's calls", [_surface(f"{a}.shape", a, b) for a, b in _PAIRS] + [_surface() + " -disable-provenance"]),
     "areas": ("the other method", [_surface(f"{a}.shape", a, b, "ADAP_BARY_AREA", f"-area-surfs {a}.shape.surf.gii {b}.shape.surf.gii") for a, b in _PAIRS] + [_surface(method="ADAP_BARY_AREA", more=m) for m in (_AREAS, "-area-metrics in.area.func.gii to.zeros.func.gii", "-area-metrics in.nought.func.gii to.area.func.gii", "")]),
-    "surfaces": ("surfaces of every kind", [_surface(k, new=n) for k in ("in", "in.pial", "in.plain", "in.flat", "in.point", "in.nan", "far.shape", "egg", "to.shape") for n in ("to", "bare", "nowhere", "from")]),
+    "surfaces": ("surfaces of every kind", [_surface(k, new=n) for k in ("in", "in.pial", "in.plain", "in.flat", "in.point", "in.nan", "far.shape", "egg", "to.shape") for n in ("to", "bare", "nowhere", "from", "unique")]),
     "spheres": ("spheres of other sizes, and surfaces that are none", [_surface(k, k, "in", more=m) for k in ("small", "huge", "zero", "off", "beyond", "nan", "inf", "half", "one", "joined-01", "joined-12", "joined-20") for m in ("", "-bypass-sphere-check")] + [_surface(new=k, more=m) for k in ("small", "off", "nan", "inf", "to.shape", "egg") for m in ("", "-bypass-sphere-check")]),
     "arguments": ("wrong arguments and files", ["", _surface(method="NONE"), _surface(out="dir"), _surface(out="readonly.surf.gii"), _surface(out="out.gii"), _surface(out="to.surf.gii"), _surface("nosuch"), _surface(current="nosuch"), _surface(more=_AREAS), _surface(more="-area-surfs in.shape.surf.gii to.shape.surf.gii"), _surface(more=f"{_AREAS} -area-surfs in.shape.surf.gii to.shape.surf.gii"), _surface(method="ADAP_BARY_AREA", more="-area-surfs to.shape.surf.gii in.shape.surf.gii"), _surface(more="-largest"), _surface(more="x"), "!-surface-resample", "!-completion -surface-resample a b c d"]),
 }  # fmt: skip

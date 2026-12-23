@@ -351,10 +351,10 @@ def policy(threads: int) -> oracle_cache.Policy:
     )
 
 
-def official(sub: Path, where: str, argv: list[str], threads: int, log: Path) -> None:
+def official(sub: Path, where: str, argv: list[str], threads: int, log: Path, **more: str) -> None:  # fmt: skip
     """One official program in the run's subject folder, through the cache; every file of the folder
-    is part of the key. Ends the job when it fails."""
-    env = official_env(threads, sub.parent)
+    is part of the key; ``more``: environment variables besides. Ends the job when it fails."""
+    env = {**official_env(threads, sub.parent), **more}
     env["SUBJECTS_DIR"] = str(sub.parent)
     given = [p for d in ("surf", "mri", "label") for p in sorted((sub / d).iterdir())]
     t0 = time.monotonic()

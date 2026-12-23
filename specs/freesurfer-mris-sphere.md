@@ -352,9 +352,9 @@ surface's two or three runs say little about its spread, the average over twelve
 **The rule's chances** (`sphere.py chance`, items 4's displacements): @@CHANCE@@
 
 **What a clean room should expect.** One that follows §4 in its own arithmetic and with its own random numbers should land
-about as far from FreeSurfer as FreeSurfer's seeds do (§6.5's model did, on three surfaces). That is an average near
-FreeSurfer's own, so with the margin alone in hand: item 4 is meant to be passed by a program as good as FreeSurfer, and the
-chances above say how often.
+about as far from FreeSurfer as FreeSurfer's seeds do. §6.5's model averaged 1.52 mm on three surfaces where FreeSurfer's
+other seed averaged 1.37, 11 % more; the limit is 19 % above FreeSurfer's average. **The room is small**: item 4 is made for a program
+as good as FreeSurfer, not for one that is nearly so, and three surfaces do not tell whether the model would pass on twelve.
 A faster descent that lands elsewhere with as little distortion fails item 4 by design unless the registration absorbs
 it; it would be an option the user asks for (D11), judged on the programs that follow.
 
@@ -376,21 +376,28 @@ room: written by this spec's writer), in double precision, with its own random n
 - **Quick call**, ds005454-sub-16's right hemisphere: the inflation's last printed distance equal (126.393 mm); the first
   energy 8131.3562 against FreeSurfer's 8131.3561; 13, 14, 14 and 15 steps in the four epochs against 13, 14, 13 and 15; the
   sphere 0.48 mm from FreeSurfer's, where FreeSurfer itself moves by 0.29 mm when a last bit of its input changes (0.41
-  on average over the twelve surfaces); 3,186 folded faces against 3,516, Dice 0.86 (FreeSurfer against itself 0.88).
+  on average over the twelve surfaces); 3,186 folded faces against 3,516, Dice 0.86 (FreeSurfer against itself 0.88). Three
+  more surfaces, the model's distance and Dice, then FreeSurfer's own with a last bit changed: ds005454-sub-16's left 0.09 mm
+  and 0.93 (0.20, 0.92); ds000228-sub-pixar008's left 0.97 and 0.84 (0.87, 0.82); ds004173-sub-603309's right 0.24 and 0.94
+  (0.27, 0.92). Over the four: 0.44 mm against 0.41.
 - **Full call**, the same surface: FreeSurfer's first 29 energies (its own trace, the variable `FREESURFER_logSSE`)
   reproduced to five or six digits, the folds' part exactly, the distances' part within 1 % (other draws); the printed
   distance errors 22.08, 22.08 and 20.76 against 21.86, 21.86 and 20.85; 9 folded faces before the last stage against 14,
   none after three steps against none after sixteen; the
   sphere after the best rotation 1.6 to 2.5 mm from two of FreeSurfer's seeds (two runs of the model, 1.9 on average), which are
   1.9 mm from each other. The left hemisphere: 0.8 and 1.4 mm, FreeSurfer's two seeds 1.2; 4 folded faces left against 7
-  (this model's simple removal does not end every fold). ds000228-sub-pixar008's left: 1.7 mm from the recorded one, no folds.
+  (this model's simple removal does not end every fold). ds000228-sub-pixar008's left: 1.7 mm from the recorded one, where FreeSurfer's
+  other seed lies 1.0 mm from it; no folds.
 - **fsaverage4's surface** (2,562 vertices), full call: 0.6 to 0.8 mm from three of FreeSurfer's seeds, as far as they are from each
   other (§4.3), after 489 energies against 491.
 
 So double precision, another line search and other random numbers leave the model about as far from FreeSurfer as
-FreeSurfer's seeds are from each other, on the surfaces tried (two hemispheres of one head, one of another, and
-fsaverage4): few, and one or two runs each. The trial of §6.3 is the test, not this. The check also corrected the options spec: momentum steps belong to the quick call only, the
-scale is a constant of the run, three rings are kept whole, several exit statuses.
+FreeSurfer's seeds are from each other (the three surfaces' averages: 1.52 mm from the recorded spheres, FreeSurfer's other
+seed 1.37), on the surfaces tried (two hemispheres of one head, one of another, and
+fsaverage4): few, and one or two runs each. The trial of §6.3 is the test, not this.
+
+The check also corrected the options spec: momentum steps belong to the quick call only, the scale is a constant of the
+run, three rings are kept whole, several exit statuses.
 
 ### 6.6 The candidate
 
@@ -440,4 +447,13 @@ FS-1539, FS-1540), `-adaptive`, `-NLDIST`, `-expand`, `-T`, large rings (FS-1534
 
 ## 9. Open items (after relay 43)
 
-@@OPEN@@
+1. **The limits of §6.3 rest on one of FreeSurfer's other seeds a surface** (and one last-bit run for the quick call). The second
+   ones (`s2`, `e2`) run; `band --write` and `limits` then give the final numbers, `chance` the rule's chances (it refuses to
+   answer from one run a surface). The form of the rule does not change with them, but **a second surface that FreeSurfer
+   registers elsewhere would be left out as well**, by the same test.
+2. **One unit of noise upstream** (`u1`): three surfaces measured, not part of the rule.
+3. **The draw rule** (§4.3): whether another way to draw the eight neighbours is as good. Mixed evidence; a clean room that wants a
+   cheaper draw tries it in a trial.
+4. **FreeSurfer's registration of ds005454-sub-16's right hemisphere** (§6.3): the recorded run sits in the worse of two minima.
+   What this says about `mris_register` belongs to its own specification.
+5. **Speed**: every time in this file was taken beside other jobs or read from FreeSurfer's own log: a first estimate.

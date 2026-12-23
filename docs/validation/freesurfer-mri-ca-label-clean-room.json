@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "8b66fc963cce",
+  "larmorx_commit": "87ead399b9e0",
   "larmorx_testdata_commit": "52e371aab0ac",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -36,7 +36,7 @@
     "the labels after each step (13 volumes): voxels that differ": 0.0
    },
    "reason": "",
-   "seconds": 33.361,
+   "seconds": 26.114,
    "status": "pass"
   },
   {
@@ -49,7 +49,20 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 18.486,
+   "seconds": 13.613,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 12.656,
    "status": "pass"
   },
   {
@@ -62,7 +75,7 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 18.058,
+   "seconds": 12.57,
    "status": "pass"
   },
   {
@@ -75,7 +88,7 @@
     "the labels after each step (13 volumes): voxels that differ": 0.0
    },
    "reason": "",
-   "seconds": 43.984,
+   "seconds": 34.053,
    "status": "pass"
   },
   {
@@ -88,7 +101,20 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 29.67,
+   "seconds": 21.54,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 21.888,
    "status": "pass"
   },
   {
@@ -101,7 +127,7 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 29.44,
+   "seconds": 23.234,
    "status": "pass"
   },
   {
@@ -114,7 +140,7 @@
     "the labels after each step (14 volumes): voxels that differ": 0.0
    },
    "reason": "",
-   "seconds": 51.81,
+   "seconds": 39.481,
    "status": "pass"
   },
   {
@@ -127,7 +153,20 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 34.004,
+   "seconds": 25.31,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 25.72,
    "status": "pass"
   },
   {
@@ -140,7 +179,7 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 36.657,
+   "seconds": 25.284,
    "status": "pass"
   },
   {
@@ -153,7 +192,7 @@
     "the labels after each step (14 volumes): voxels that differ": 0.0
    },
    "reason": "",
-   "seconds": 38.027,
+   "seconds": 31.098,
    "status": "pass"
   },
   {
@@ -166,7 +205,20 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 22.199,
+   "seconds": 16.363,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 15.796,
    "status": "pass"
   },
   {
@@ -179,7 +231,7 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 22.488,
+   "seconds": 15.821,
    "status": "pass"
   },
   {
@@ -192,7 +244,7 @@
     "the labels after each step (14 volumes): voxels that differ": 0.0
    },
    "reason": "",
-   "seconds": 37.227,
+   "seconds": 31.96,
    "status": "pass"
   },
   {
@@ -205,7 +257,20 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 24.421,
+   "seconds": 18.638,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 18.241,
    "status": "pass"
   },
   {
@@ -218,7 +283,7 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 30.62,
+   "seconds": 18.303,
    "status": "pass"
   },
   {
@@ -231,7 +296,7 @@
     "the labels after each step (13 volumes): voxels that differ": 0.0
    },
    "reason": "",
-   "seconds": 37.518,
+   "seconds": 25.108,
    "status": "pass"
   },
   {
@@ -244,7 +309,20 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 21.488,
+   "seconds": 12.961,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 13.419,
    "status": "pass"
   },
   {
@@ -257,7 +335,7 @@
     "the labels": 0.0
    },
    "reason": "",
-   "seconds": 20.803,
+   "seconds": 13.099,
    "status": "pass"
   },
   {
@@ -270,7 +348,7 @@
     "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
    },
    "reason": "",
-   "seconds": 256.32,
+   "seconds": 176.966,
    "status": "pass"
   },
   {
@@ -283,7 +361,7 @@
     "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
    },
    "reason": "",
-   "seconds": 419.222,
+   "seconds": 320.97,
    "status": "pass"
   },
   {
@@ -296,7 +374,7 @@
     "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
    },
    "reason": "",
-   "seconds": 448.11,
+   "seconds": 353.738,
    "status": "pass"
   },
   {
@@ -309,7 +387,7 @@
     "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
    },
    "reason": "",
-   "seconds": 307.687,
+   "seconds": 234.191,
    "status": "pass"
   },
   {
@@ -322,7 +400,7 @@
     "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
    },
    "reason": "",
-   "seconds": 413.008,
+   "seconds": 317.1,
    "status": "pass"
   },
   {
@@ -335,7 +413,7 @@
     "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
    },
    "reason": "",
-   "seconds": 270.302,
+   "seconds": 224.863,
    "status": "pass"
   },
   {
@@ -345,7 +423,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 5.441,
+   "seconds": 4.956,
    "status": "pass"
   },
   {
@@ -355,7 +433,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.557,
+   "seconds": 0.467,
    "status": "pass"
   },
   {
@@ -365,7 +443,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.261,
+   "seconds": 0.292,
    "status": "pass"
   },
   {
@@ -375,7 +453,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.52,
+   "seconds": 0.495,
    "status": "pass"
   },
   {
@@ -385,7 +463,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.647,
+   "seconds": 0.618,
    "status": "pass"
   },
   {
@@ -395,7 +473,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 1.121,
+   "seconds": 1.21,
    "status": "pass"
   },
   {
@@ -405,7 +483,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.892,
+   "seconds": 0.697,
    "status": "pass"
   },
   {
@@ -415,7 +493,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.373,
+   "seconds": 0.317,
    "status": "pass"
   },
   {
@@ -425,7 +503,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.509,
+   "seconds": 0.524,
    "status": "pass"
   },
   {
@@ -435,7 +513,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.451,
+   "seconds": 0.456,
    "status": "pass"
   },
   {
@@ -445,7 +523,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.41,
+   "seconds": 0.368,
    "status": "pass"
   },
   {
@@ -455,7 +533,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.427,
+   "seconds": 0.448,
    "status": "pass"
   },
   {
@@ -465,7 +543,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.558,
+   "seconds": 0.512,
    "status": "pass"
   },
   {
@@ -475,7 +553,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.493,
+   "seconds": 0.457,
    "status": "pass"
   },
   {
@@ -485,7 +563,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.506,
+   "seconds": 0.47,
    "status": "pass"
   },
   {
@@ -495,7 +573,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.626,
+   "seconds": 0.618,
    "status": "pass"
   },
   {
@@ -505,7 +583,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.634,
+   "seconds": 0.701,
    "status": "pass"
   },
   {
@@ -515,7 +593,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.252,
+   "seconds": 0.284,
    "status": "pass"
   },
   {
@@ -525,7 +603,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.508,
+   "seconds": 0.525,
    "status": "pass"
   },
   {
@@ -535,7 +613,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.414,
+   "seconds": 0.609,
    "status": "pass"
   },
   {
@@ -545,7 +623,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.29,
+   "seconds": 0.356,
    "status": "pass"
   },
   {
@@ -555,7 +633,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.265,
+   "seconds": 0.345,
    "status": "pass"
   },
   {
@@ -565,7 +643,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.489,
+   "seconds": 0.676,
    "status": "pass"
   },
   {
@@ -575,7 +653,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.493,
+   "seconds": 0.505,
    "status": "pass"
   },
   {
@@ -585,7 +663,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error",
-   "seconds": 0.479,
+   "seconds": 0.441,
    "status": "expected-divergence"
   },
   {
@@ -595,7 +673,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error",
-   "seconds": 0.252,
+   "seconds": 0.269,
    "status": "expected-divergence"
   },
   {
@@ -605,7 +683,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error",
-   "seconds": 0.245,
+   "seconds": 0.265,
    "status": "expected-divergence"
   },
   {
@@ -615,7 +693,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.244,
+   "seconds": 0.256,
    "status": "pass"
   },
   {
@@ -625,7 +703,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.272,
+   "seconds": 0.251,
    "status": "pass"
   },
   {
@@ -635,7 +713,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.319,
+   "seconds": 0.282,
    "status": "pass"
   },
   {
@@ -645,7 +723,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.365,
+   "seconds": 0.305,
    "status": "pass"
   },
   {
@@ -655,7 +733,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.323,
+   "seconds": 0.275,
    "status": "pass"
   },
   {
@@ -665,7 +743,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.276,
+   "seconds": 0.221,
    "status": "pass"
   },
   {
@@ -675,7 +753,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.522,
+   "seconds": 0.528,
    "status": "pass"
   },
   {
@@ -685,7 +763,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.354,
+   "seconds": 0.232,
    "status": "pass"
   },
   {
@@ -695,7 +773,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.362,
+   "seconds": 0.303,
    "status": "pass"
   },
   {
@@ -705,7 +783,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.323,
+   "seconds": 0.377,
    "status": "pass"
   },
   {
@@ -715,7 +793,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.567,
+   "seconds": 0.478,
    "status": "pass"
   },
   {
@@ -725,7 +803,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.281,
+   "seconds": 0.218,
    "status": "pass"
   },
   {
@@ -735,7 +813,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.241,
+   "seconds": 0.273,
    "status": "pass"
   },
   {
@@ -745,7 +823,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.476,
+   "seconds": 0.56,
    "status": "pass"
   },
   {
@@ -755,7 +833,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.506,
+   "seconds": 0.565,
    "status": "pass"
   },
   {
@@ -765,7 +843,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.428,
+   "seconds": 0.463,
    "status": "pass"
   },
   {
@@ -775,7 +853,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.202,
+   "seconds": 0.199,
    "status": "pass"
   },
   {
@@ -795,7 +873,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.208,
+   "seconds": 0.277,
    "status": "pass"
   },
   {
@@ -805,7 +883,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.39,
+   "seconds": 0.317,
    "status": "pass"
   },
   {
@@ -815,7 +893,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.259,
+   "seconds": 0.324,
    "status": "pass"
   },
   {
@@ -825,7 +903,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.145,
+   "seconds": 0.108,
    "status": "pass"
   },
   {
@@ -835,7 +913,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.089,
+   "seconds": 0.066,
    "status": "pass"
   },
   {
@@ -845,7 +923,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.131,
+   "seconds": 0.08,
    "status": "pass"
   },
   {
@@ -855,7 +933,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.061,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -865,7 +943,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.049,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -875,7 +953,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.053,
+   "seconds": 0.044,
    "status": "pass"
   },
   {
@@ -885,7 +963,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.062,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -895,7 +973,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.046,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -915,7 +993,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.163,
+   "seconds": 0.142,
    "status": "expected-divergence"
   },
   {
@@ -925,7 +1003,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.075,
+   "seconds": 0.061,
    "status": "expected-divergence"
   },
   {
@@ -935,7 +1013,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "a file that is no atlas ends the program with a message; FreeSurfer crashes",
-   "seconds": 0.175,
+   "seconds": 0.1,
    "status": "expected-divergence"
   },
   {
@@ -945,7 +1023,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.101,
+   "seconds": 0.064,
    "status": "expected-divergence"
   },
   {
@@ -955,7 +1033,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.083,
+   "seconds": 0.078,
    "status": "expected-divergence"
   },
   {
@@ -965,7 +1043,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.081,
+   "seconds": 0.08,
    "status": "expected-divergence"
   },
   {
@@ -975,7 +1053,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.061,
+   "seconds": 0.065,
    "status": "expected-divergence"
   },
   {
@@ -985,7 +1063,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.156,
+   "seconds": 0.144,
    "status": "expected-divergence"
   },
   {
@@ -995,7 +1073,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.309,
+   "seconds": 0.245,
    "status": "expected-divergence"
   },
   {
@@ -1005,7 +1083,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.173,
+   "seconds": 0.159,
    "status": "expected-divergence"
   },
   {
@@ -1015,7 +1093,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.062,
+   "seconds": 0.053,
    "status": "expected-divergence"
   },
   {
@@ -1042,7 +1120,7 @@
     }
    ],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.308,
+   "seconds": 0.252,
    "status": "expected-divergence"
   },
   {
@@ -1052,7 +1130,7 @@
    "checks_total": 5,
    "failed_checks": [],
    "reason": "",
-   "seconds": 1.753,
+   "seconds": 1.557,
    "status": "pass"
   }
  ],
@@ -1061,7 +1139,7 @@
   "both-error": 0,
   "expected-divergence": 15,
   "fail": 0,
-  "pass": 78,
+  "pass": 84,
   "skipped": 1
  },
  "tier": "standard"

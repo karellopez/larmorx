@@ -1,6 +1,6 @@
 # Parity: FreeSurfer mri_ca_label: the clean room
 
-**All cases agree.** 94 cases on the `standard` tier: 78 pass, 0 rejected by both, 15 expected divergences, 0 failures, 1 skipped.
+**All cases agree.** 100 cases on the `standard` tier: 84 pass, 0 rejected by both, 15 expected divergences, 0 failures, 1 skipped.
 
 - **Validated:** larmorx freesurfer mri_ca_label (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_label, on the same input (oracle cache)
@@ -23,7 +23,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| head | 18 | 18 | 0 | 0 | 0 |
+| head | 24 | 24 | 0 | 0 | 0 |
 | morphs | 6 | 6 | 0 | 0 | 0 |
 | options | 69 | 53 | 0 | 15 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
@@ -52,7 +52,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (8b66fc963cce) |
+| larmorx | 0.1.0rc1 (87ead399b9e0) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -70,21 +70,27 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 |---|---|---|---|
 | `ds000005-sub-01-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds000005-sub-01-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
+| `ds000005-sub-01-n2` | pass | 5/5 | recon-all's call: voxels moved by one unit, other ones |
 | `ds000005-sub-01-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
 | `ds000228-sub-pixar008-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds000228-sub-pixar008-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
+| `ds000228-sub-pixar008-n2` | pass | 5/5 | recon-all's call: voxels moved by one unit, other ones |
 | `ds000228-sub-pixar008-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
 | `ds002422-sub-02-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds002422-sub-02-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
+| `ds002422-sub-02-n2` | pass | 5/5 | recon-all's call: voxels moved by one unit, other ones |
 | `ds002422-sub-02-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
 | `ds004173-sub-603309-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds004173-sub-603309-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
+| `ds004173-sub-603309-n2` | pass | 5/5 | recon-all's call: voxels moved by one unit, other ones |
 | `ds004173-sub-603309-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
 | `ds005003-sub-RS001-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds005003-sub-RS001-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
+| `ds005003-sub-RS001-n2` | pass | 5/5 | recon-all's call: voxels moved by one unit, other ones |
 | `ds005003-sub-RS001-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
 | `ds005454-sub-16-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds005454-sub-16-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
+| `ds005454-sub-16-n2` | pass | 5/5 | recon-all's call: voxels moved by one unit, other ones |
 | `ds005454-sub-16-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
 | `ds000005-sub-01-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |
 | `ds000228-sub-pixar008-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |

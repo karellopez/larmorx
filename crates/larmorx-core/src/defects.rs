@@ -1399,19 +1399,19 @@ defects! {
         "mapping a segmentation onto another grid with upsampling (MRIaseg2volMU with an upsampling factor) when the segmentation is at neither end of the registration crashes the program after the concatenation's refusal";
     FS_271 = "FS-271", "FreeSurfer", true,
         "mri_ca_register given an option with fewer arguments than it takes reads past the arguments: a crash for a number or a file it reads at once, (null) for a name it only keeps; larmorx ends with 'mri_ca_register: option <argument> needs more arguments' (status 1) by default; reproduce keeps FreeSurfer's (null) and what follows for a kept name, and the message where FreeSurfer crashes (the replica: FreeSurfer's crash, status 139)";
-    FS_272 = "FS-272", "FreeSurfer", true,
+    FS_272 = "FS-272", "FreeSurfer", false,
         "mri_ca_register's Jacobian barrier gives nothing for a first parallelepiped inverted beyond -10 times its original volume but 200 for the second: kept in both modes until measured";
     FS_273 = "FS-273", "FreeSurfer", true,
         "mri_ca_register given more than 100 -ri files writes the 101st name past its table and the count's check then does not fire; larmorx ends with 'too many intensity files specified (max 100)' (status 253) in both modes";
-    FS_274 = "FS-274", "FreeSurfer", true,
+    FS_274 = "FS-274", "FreeSurfer", false,
         "mri_ca_register's renormalisation places each bin of its MR histogram one bin above the values it counts, so its windows keep one value lower than they name and the peak printed is one above: kept in both modes until measured";
-    FS_275 = "FS-275", "FreeSurfer", true,
+    FS_275 = "FS-275", "FreeSurfer", false,
         "mri_ca_register's label term takes the right white matter's class for every white-matter-like node label other than 2, left ones included, so those left nodes are skipped: kept in both modes until measured";
-    FS_276 = "FS-276", "FreeSurfer", true,
+    FS_276 = "FS-276", "FreeSurfer", false,
         "mri_ca_register's label term gives a label whose prior weights sum to 0 undefined (NaN) means and covariances in its regional classifier: such a class never wins, or wins every comparison when it is the first; kept in both modes until measured";
-    FS_277 = "FS-277", "FreeSurfer", true,
+    FS_277 = "FS-277", "FreeSurfer", false,
         "mri_ca_register's label term sets a label node's displacement to the weight times its distance with no limit, discarding the +-1 limit of its earlier step: kept in both modes until measured";
-    FS_278 = "FS-278", "FreeSurfer", true,
+    FS_278 = "FS-278", "FreeSurfer", false,
         "mri_ca_register's label term's anterior/posterior check leaves a removed node the displacement its earlier steps added, and its exemption of manual points reads a flag that is never set: kept in both modes until measured";
     FS_279 = "FS-279", "FreeSurfer", true,
         "mri_ca_register's renormalisation (and mri_ca_label's) builds every input frame's atlas histogram from the classes' first-frame means, so a second frame is fitted against the first frame's intensities; corrected: each frame's own means (reproduce: the first frame's); for an image of bytes the frames after the first never reach a fit in either mode (only the first frame survives the structures' erosion)";
@@ -1419,7 +1419,7 @@ defects! {
         "mri_ca_register -VF with a file that cannot be made writes the vector field through no stream, a crash after the last registration, before the morph is written; larmorx ends there with 'could not open vector field file <file> for writing' (status 255) in both modes";
     FS_1483 = "FS-1483", "FreeSurfer", true,
         "mri_ca_register -ri: a line whose label, scale and offset do not all read keeps the previous line's values for the fields not read (on a file's first line, values never set: memory contents), and a label outside 0 to 5,307 is written outside the tables; corrected: a clear error, status 1 (reproduce keeps the previous line's values on a later line)";
-    FS_1484 = "FS-1484", "FreeSurfer", true,
+    FS_1484 = "FS-1484", "FreeSurfer", false,
         "mri_ca_register -scale_smoothness 0 divides the distance weight by 16 after each pass but the last while the smoothness and elastic weights are divided by 4, and does not restore the distance weight at the registration's end, so each later registration starts from the reduced weight (only with -DIST): kept in both modes until measured";
     FS_1486 = "FS-1486", "FreeSurfer", true,
         "mri_ca_register never blurs a 16-bit unsigned input: its Gaussian convolution into the input's type refuses the type in each of its three passes ('MRIconvolve1d: unsupported dst pixel format 10' on standard error, three lines per blur) and leaves the input as it was, so the registrations' blurs give the unblurred input and -B does nothing; corrected: blurred as the other integer inputs are, each pass rounded to the nearest integer (reproduce: FreeSurfer's lines and the unblurred input)";
@@ -3001,13 +3001,13 @@ defects! {
         "mri_nu_correct.mni stops ('ERROR: OS is missing bc (binary calculator) utility', status 1) when the system has no bc on its PATH, a calculator larmorx does not need (it computes the rescale's ratio itself, as bc prints it); corrected: the script goes on";
     FS_1344 = "FS-1344", "FreeSurfer", true,
         "mri_nu_correct.mni prints its version and stops (status 1, nothing done) when any argument holds the text --version, such as a file name sub-01--version.mgz; corrected: only the argument --version does";
-    FS_1401 = "FS-1401", "FreeSurfer", true,
+    FS_1401 = "FS-1401", "FreeSurfer", false,
         "mri_ca_register's Jacobian gradient term is meant to be limited where one node's gradient grows much larger than the largest one, but the limit never applies in the official build: kept (to be measured)";
     FS_1402 = "FS-1402", "FreeSurfer", true,
         "mri_ca_register's smoothness energy (the deformation's roughness it minimises) is summed in groups whose number follows the thread count, so its last bits depend on the number of threads: larmorx gives the one-thread value for any count";
     FS_1403 = "FS-1403", "FreeSurfer", true,
         "mri_ca_register's label term reads past the deformation's grid (memory contents) when it removes an outlying label distance at a node of the grid's first or last row; larmorx takes the missing neighbour as absent, with a notice";
-    FS_1404 = "FS-1404", "FreeSurfer", true,
+    FS_1404 = "FS-1404", "FreeSurfer", false,
         "mri_ca_register's label term clears label nodes whose medial and lateral (or front and back) neighbours pull the other way, and means to spare the nodes placed by hand (the -twm temporal white matter points), but clears them too: no effect without -twm (not ported yet); kept";
     FS_1405 = "FS-1405", "FreeSurfer", true,
         "mri_ca_register's step search has a diagnostic line ('#FOTS# QuadFit found better minimum ...') that never prints: the diagnostics are off during the search and the line is tested before they come back; larmorx prints nothing either";
@@ -3783,7 +3783,7 @@ defects! {
         "a surface deformation that weighs the distance error (mris_inflate's) ends after more than 100 original distances of 0 beyond its allowance, first listing up to 31 of them; FreeSurfer's list reads each vertex's entries at the position of the distance that failed rather than its own, so it names wrong entries and reads past the end of a vertex's shorter list: larmorx lists each vertex's own zero distances by default (reproduce: FreeSurfer's positions, a position past a vertex's list taken as no zero distance), noted";
     FS_1305 = "FS-1305", "FreeSurfer", true,
         "mris_inflate given an option without its value (the last argument) reads past its arguments and crashes (signal 11; -rusage alone ends with the help instead): larmorx names the option and prints the help (status 1) by default; reproduce: the crash's status";
-    FS_1306 = "FS-1306", "FreeSurfer", true,
+    FS_1306 = "FS-1306", "FreeSurfer", false,
         "a surface deformation's quadratic curvature weight (mris_inflate -curv) never counts in its error sum: the curvature's error is computed and then dropped (0 is added), so a step chosen by the error sum (mris_inflate -lm -curv) ignores the curvature: kept (rule D: measured when the programs that weigh the curvature in their steps are ported)";
     FS_1307 = "FS-1307", "FreeSurfer", true,
         "mris_inflate -explode stops at its first step with a failed assertion (exit status 139, after the tear's report): the torn surface is renumbered while it still holds its vertex distances, which the renumbering refuses, so the exploding inflation never produces a surface unless no step runs (-n 0, a negative -a): larmorx stops at the same place with status 1 by default (FS-03), noted; reproduce: 139";
@@ -3869,7 +3869,7 @@ defects! {
         "mris_place_surface --shrink reads as many faces of a vertex as it has neighbours: at a surface's open edge a vertex has one more neighbour than faces, and FreeSurfer reads past its list (memory); larmorx takes the vertex's own faces, in both modes, noted";
     FS_1861 = "FS-1861", "FreeSurfer", true,
         "a surface placement's step moves the vertices part by part of the surface's bounding box, then those between the parts; when a neighbour closer than 0.01 mm turns a vertex's step so that it would leave its part, FreeSurfer moves the part's later vertices twice and none of those between the parts; larmorx moves each vertex once by default (reproduce: FreeSurfer's result on one thread), noted";
-    FS_1862 = "FS-1862", "FreeSurfer", true,
+    FS_1862 = "FS-1862", "FreeSurfer", false,
         "a surface placement's step tried again after its error rose looks for meeting faces where the rejected try had put them, until they move again, so two faces can be moved through each other; kept in both modes (the end of the placement removes the faces that meet either way: looking where they are brings nothing on whole heads), noted where it matters";
     FS_1863 = "FS-1863", "FreeSurfer", true,
         "mris_place_surface --location-mov-len has no effect in FreeSurfer: the force towards the target locations keeps its own longest step, 0.25 mm; larmorx uses the length given by default (reproduce: 0.25), noted";
@@ -3879,11 +3879,11 @@ defects! {
         "mris_place_surface --cover-seg frees the volume the surface is then positioned on, except for a pial surface with --wm: FreeSurfer crashes or ends with an error of memory contents; larmorx keeps the volume by default (reproduce: status 139 at the first positioning), noted";
     FS_1866 = "FS-1866", "FreeSurfer", true,
         "mris_place_surface prints the weights --repulse and --surf-repulse give and then places the white surface with 5 and 0 all the same, and the pial one with 5 for --surf-repulse 0; larmorx uses the weights given by default (reproduce: FreeSurfer's), noted";
-    FS_1867 = "FS-1867", "FreeSurfer", true,
+    FS_1867 = "FS-1867", "FreeSurfer", false,
         "mris_place_surface with --hinge or --spring_nzr (and --fit): an edge without length or a face without area gives its vertices no number for a gradient (the cost printed is -nan), and they stay where they are while the others move; kept in both modes, noted";
     FS_1868 = "FS-1868", "FreeSurfer", true,
         "mris_place_surface --fit goes on without the input surface or the volume when one does not read, and crashes (status 139); larmorx ends with status 1 after the reader's messages by default (reproduce: status 139)";
-    FS_1869 = "FS-1869", "FreeSurfer", true,
+    FS_1869 = "FS-1869", "FreeSurfer", false,
         "mris_place_surface --fit never reads the target surface it is given: the location's force pulls each vertex back to where it started; kept in both modes (an unfinished option of FreeSurfer's), noted";
     FS_1870 = "FS-1870", "FreeSurfer", true,
         "mris_place_surface --tps with a file that is not JSON, or whose points, coordinates or vox2ras are not what they must be, ends with an uncaught exception (an abort, status 134), for the coordinates only at the first positioning; larmorx ends with an error naming what is wrong and status 1 by default (reproduce: status 134)";
@@ -4017,17 +4017,17 @@ defects! {
         "mris_fix_topology's messages for the weights set through FS_QCURV, FS_CURV, FS_MRI and FS_UNMRI (setting <name> = <value>) print the weight in force before the setting (1.000), not the value set; larmorx prints the value set by default (reproduce: 1.000), noted";
     FS_1562 = "FS-1562", "FreeSurfer", true,
         "mris_fix_topology's genetic search clusters the defect's crossing edges in fixed-size lists (room for 25 more edges at a vertex than its neighbours in the corrected surface, 40 clusters around an edge) and writes past them when a vertex or an edge has more (memory the program does not own); larmorx's lists grow, in both modes, noted";
-    FS_1563 = "FS-1563", "FreeSurfer", true,
+    FS_1563 = "FS-1563", "FreeSurfer", false,
         "mris_fix_topology's genetic search smooths a candidate patch (smoothing types 2 and above, -ga's type 2) from the offsets of every other neighbour of a vertex, divided by the neighbour count rounded up to even (about half the mean offset): kept in both modes (rule C: on 749 defects of 24 recorded hemispheres the full mean found a better patch 345 times and a worse one 395)";
-    FS_1564 = "FS-1564", "FreeSurfer", true,
+    FS_1564 = "FS-1564", "FreeSurfer", false,
         "mris_fix_topology's genetic search draws the parents of the crossovers left after each selected patch's share from weights of the patches' fitnesses not taken relative to the best patch's (their exponentials nearly 0, or overflowing), so nearly every such draw picks the last selected patch: kept in both modes (rule C: on 749 defects of 24 recorded hemispheres weights relative to the best found a better patch 361 times and a worse one 352)";
     FS_1565 = "FS-1565", "FreeSurfer", true,
         "mris_fix_topology's genetic search with 1 patch (-patches 1), or with patches whose fitnesses are equal within FLT_EPSILON only pairwise, reads a rank of the patches that was never given (memory never written); larmorx reads the first patch there, in both modes, noted";
     FS_1566 = "FS-1566", "FreeSurfer", true,
         "mris_fix_topology's genetic search loops forever when every parent chosen for the crossovers is the same patch (with 2 patches, -patches 2, at the first generation); larmorx ends with an error in both modes, named";
-    FS_1567 = "FS-1567", "FreeSurfer", true,
+    FS_1567 = "FS-1567", "FreeSurfer", false,
         "mris_fix_topology's genetic search discards the defect's vertices no patch has used and then, with fewer than 10 vertices left, reports none discarded: the vertex elimination ends and they are left out of the count of eliminated vertices: kept in both modes (rule C: counting them changed no patch of 749 defects of 24 recorded hemispheres)";
-    FS_1568 = "FS-1568", "FreeSurfer", true,
+    FS_1568 = "FS-1568", "FreeSurfer", false,
         "mris_fix_topology's genetic search ends a vertex elimination early by comparing the worst vertex's place in the defect, not its fitness, with a threshold that halves at every elimination of the run: kept in both modes (rule C: on 749 defects of 24 recorded hemispheres the comparison by fitness found a better patch 194 times and a worse one 187)";
     FS_1569 = "FS-1569", "FreeSurfer", true,
         "mris_fix_topology's genetic search with more than 1,000 patches (-patches) writes past its room for 1,000 (memory the program does not own); larmorx's room grows, in both modes, noted";
@@ -4135,7 +4135,7 @@ defects! {
         "mris_register with an option missing its value at the end of the arguments reads a NULL argument and crashes (status 139); larmorx names the option, prints the help and ends with status 1 by default (reproduce: status 139)";
     FS_1585 = "FS-1585", "FreeSurfer", true,
         "mris_register copies some names (the output's last part, -C's file, -infname's surface) into 1,024-byte buffers that the official build checks: a longer name aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: the abort)";
-    FS_1586 = "FS-1586", "FreeSurfer", true,
+    FS_1586 = "FS-1586", "FreeSurfer", false,
         "mris_register -nonmax suppresses nothing: after finding the curvature's local maxima and minima it stores the curvature again, as its map on the sphere gives it, so the option only smooths the curvature a little; kept in both modes (what the suppression would do to a registration is not measured), noted";
     FS_1587 = "FS-1587", "FreeSurfer", true,
         "mris_register -vnum with 200 rings or more writes past its list of 200 rings (memory the program does not own); larmorx ends with an error, in both modes, named";
@@ -4149,7 +4149,7 @@ defects! {
         "mris_register with long-range distances (-vnum above 3 rings, or -multi_scale) keeps each vertex's current distances in a list too short for the neighbours it sampled: they are written over other vertices' distances and over the memory between them. On a small surface it crashes (status 134 or 139), on a whole hemisphere it ends with a result that depends on where its memory lies; larmorx gives every neighbour its place, in both modes, noted";
     FS_1761 = "FS-1761", "FreeSurfer", true,
         "mris_register -vsmooth: the rigid search writes each vertex's error into one place past the end of the list it was given (memory the program does not own), so on a small surface the program aborts at its end (munmap_chunk(): invalid pointer, status 134) after writing its result; larmorx writes nothing there, in both modes, noted";
-    FS_1762 = "FS-1762", "FreeSurfer", true,
+    FS_1762 = "FS-1762", "FreeSurfer", false,
         "mris_register -vsmooth weighs each vertex's distance error by a smoothness that varies over the surface, but not the distances' pull on the vertex (the weight is computed and not used); the step taken is still the one that lowers the weighted error; kept in both modes, noted";
     FS_1763 = "FS-1763", "FreeSurfer", true,
         "mris_register with several fields (-addframe, -overlay, -distance) takes the sphere itself for the original surface, so every original distance is lost: with a distance weight (5 unless -dist changes it) the program ends with 'mrisComputeDistanceError: Too many errors!'; larmorx keeps the original surface and its distances by default, as the registration by one field does (reproduce: FreeSurfer's end), noted";
@@ -4159,11 +4159,11 @@ defects! {
         "mris_register -overlay and -distance: the averages asked for an overlay are announced and never made (the count is read from the field after the last); larmorx averages each overlay as often as asked by default (reproduce: none), noted";
     FS_1766 = "FS-1766", "FreeSurfer", true,
         "mris_register -addframe with a field computed from a surface (0, the inflated surface's curvature, and 2, the smoothed white surface's) stops with a failed assertion (status 139); larmorx computes the curvature over the neighbourhood of 3, as the registration by one field does, by default (reproduce: FreeSurfer's end)";
-    FS_1767 = "FS-1767", "FreeSurfer", true,
+    FS_1767 = "FS-1767", "FreeSurfer", false,
         "mris_register -addframe with a polar weight (l_pcorr above 0) replaces the pull of every other term on every vertex by one and the same vector, the angles of a turn of the whole sphere read as a shift; kept in both modes (nothing tells what a corrected term should weigh), noted";
     FS_1768 = "FS-1768", "FreeSurfer", true,
         "mris_register with more than 50 fields (-addframe, -overlay, -distance) writes past its table of 50 (memory the program does not own); larmorx ends with an error, in both modes, named";
-    FS_1769 = "FS-1769", "FreeSurfer", true,
+    FS_1769 = "FS-1769", "FreeSurfer", false,
         "mris_register's older search for the best rotation (FREESURFER_MRISrigidBodyAlignGlobal_useOld in the environment) adds the centre of its grid of angles twice, so from the second level on it looks around twice the rotation it found; kept in both modes (a variable for looking for errors; the search in use does not), noted";
     FS_1770 = "FS-1770", "FreeSurfer", true,
         "tkregister2_cmdl's --sd has no effect: the program keeps the SUBJECTS_DIR of its environment, and stops when that is not set even if --sd is given; larmorx uses --sd's folder by default (from the option on: before --gca and --gca-skull)";
@@ -4585,7 +4585,7 @@ defects! {
         "mris_expand -label with -thickness (or -tmap) expands the whole surface: the marks of the vertices outside the label are taken back before the expansion; larmorx leaves them where they are by default (reproduce: FreeSurfer's surface), noted";
     FS_2060 = "FS-2060", "FreeSurfer", true,
         "mris_expand -navgs 0 0 makes the spring's weight and the count of its rounds from a logarithm and a quotient of 0: a distance in mm is then not expanded at all, a share of the thickness gives coordinates that are not numbers; larmorx makes its one round without averages by default (reproduce: FreeSurfer's), noted";
-    FS_2061 = "FS-2061", "FreeSurfer", true,
+    FS_2061 = "FS-2061", "FreeSurfer", false,
         "mris_expand takes -R, -surf_repulse, -nltspring and -pangle, and prints their weights, but none of them changes the expansion; kept in both modes, noted";
     FS_2062 = "FS-2062", "FreeSurfer", true,
         "an option of mris_expand given fewer values than it reads crashes it (a NULL argument); larmorx says what is missing by default, status 1 (reproduce: status 139), noted";
@@ -4597,7 +4597,7 @@ defects! {
         "mris_expand -intensity with a volume it cannot read prints its message from one argument too few (memory); larmorx names the program and the volume, in both modes, noted";
     FS_2066 = "FS-2066", "FreeSurfer", true,
         "mris_expand -thickness with a sphere that has no face within a metre of a vertex (every face left out by -label) reads memory before its list of faces and crashes; larmorx stops with a message by default, status 1 (reproduce: status 139), noted";
-    FS_2067 = "FS-2067", "FreeSurfer", true,
+    FS_2067 = "FS-2067", "FreeSurfer", false,
         "mris_expand -thickness replaces the pial position of each vertex in turn while the later ones still read their neighbours': a few vertices' targets are made from positions already replaced; kept in both modes (on a whole head 125 of 123,004 vertices, 0.00001 mm on average), noted";
     FS_2068 = "FS-2068", "FreeSurfer", true,
         "mris_expand -n (several surfaces) with -a and a distance in mm starts from positions it never read, all 0: the surface is lost and the program does not end; larmorx smooths the surface given by default, noted";

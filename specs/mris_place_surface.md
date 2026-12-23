@@ -265,12 +265,14 @@ VmPeak  <kB>`, `mris_place_surface done`, status 0.
 ### 9.6 Validation plan (for the clean room)
 
 The recorded placements of six heads (both hemispheres, white twice and pial): the distance of the clean room's surface
-from FreeSurfer's, vertex by vertex, beside the distance between two FreeSurfer surfaces from the volume with 1 % of its
-voxels changed by 1 (observed, one head: §9.7); no intersecting faces; the thickness made from the two.
+from FreeSurfer's, vertex by vertex, beside the distance between FreeSurfer's surfaces from the volume and from the volume with
+1 % of its voxels changed by 1 (§9.7); no intersecting faces; the thickness made from the two.
 
 ### 9.7 FreeSurfer's own variation (observed)
 
-@VARIATION@
+One head's left hemisphere (ds000005, 123,004 vertices), two draws of the changed voxels: the white surface moves by 0.02 mm on
+average (95th percentile 0.07 mm, largest 1.7 mm), the pial one by 0.08 mm (0.27 mm, 3.4 mm); more than 93 % of the
+vertices move.
 
 ## 10. The multimodal targets, the point sets, `--fit`, `--hinge`, `--spring_nzr`
 

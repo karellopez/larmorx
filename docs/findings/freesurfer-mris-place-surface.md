@@ -136,7 +136,18 @@ coplanar, thin and touching ones among them, with the routine).
   listed) and leaves it in those of the rejected one. 10 of the 72 recorded placements have 1 or 2 pairs of meeting faces
   that the table does not show. By default the port sees them:
 
-@TEN@
+  in six of the ten the vertex's step is refused all the same (another pair meets too) and the surface is FreeSurfer's
+  to the last bit; in four it changes:
+
+  | Placement | Vertices that move | Largest | Mean over the surface |
+  |---|---|---|---|
+  | ds000005 classic, rh white | 220 of 121,436 | 0.336 mm | 3.3e-5 mm |
+  | ds002422 classic, rh white | 626 of 143,286 | 0.152 mm | 1.5e-5 mm |
+  | ds004173 classic, lh pial | 594 of 118,254 | 0.044 mm | 7.9e-6 mm |
+  | ds004173 v8, lh white | 601 of 131,023 | 0.767 mm | 1.8e-4 mm |
+
+  far below FreeSurfer's own variation (§10). The faces still meeting at the end are as many on both sides (6, 0, 156, 0):
+  the program's last step removes most of them either way.
 
 ## 9. The order of the vertices in memory
 
@@ -161,6 +172,12 @@ positioning ends (`shape.rs`: the normals and the area alone are computed after 
 - **FreeSurfer's own variation**: its surfaces from the volume with 1 % of the voxels changed by 1, against those from the
   volume as it is:
 
-@BAND@
+  | ds000005 classic, left | Vertices that move | Mean | 95th percentile | Largest |
+  |---|---|---|---|---|
+  | white.preaparc, two draws | 95.2 % | 0.020, 0.019 mm | 0.073, 0.070 mm | 1.7, 1.6 mm |
+  | pial, two draws | 93.5 % | 0.074, 0.077 mm | 0.27, 0.27 mm | 2.4, 3.4 mm |
+
+  The port's `reproduce` gives each of these four surfaces bit for bit too. The default's distance from FreeSurfer's
+  recorded surfaces is 0 on 68 of the 72 placements and the table of §8 on the other four.
 
 @SPEED@

@@ -46,6 +46,9 @@ folders. The inputs were:
 | `mri_binarize` (`mri_binarize/`; its usage and help), but `--surf`, `--fix-vol-topo` and `--dilate-vertex` | `specs/mri_binarize.md` | 7 |
 | the islands and holes of a volume (`clusters.rs`) | `specs/freesurfer-filter.md` §19 | 7 |
 | a volume's frame as an ITK image, ITK's exceptions (`itk_image.rs`) | `specs/AntsN4BiasFieldCorrectionFs.md` §4, §6 | 7 |
+| `mri_edit_wm_with_aseg` (`mri_edit_wm_with_aseg/`; its help) | `specs/mri_edit_wm_with_aseg.md`; for its library functions `specs/freesurfer-volume.md` §50, §56, §60 | 8 |
+| `mris_calc` (`mris_calc/`; its help) | `specs/mris_calc.md` | 8 |
+| sets of voxels, a bit each (`bits.rs`) | larmorx's own | 7, 8 |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the

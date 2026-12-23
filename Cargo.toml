@@ -1,10 +1,12 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "crates/larmorx-afni-replica/tools/csfft-verify"]
-# The GPL and FSL replica workspaces are their own (docs/licensing.md); this one never builds them.
+# The GPL, FSL and FreeSurfer replica workspaces are their own (docs/licensing.md); this one never
+# builds them (FreeSurfer's is named here because crates-nc's tkregister2 builds its crates by path, and
+# Cargo then looks for their workspace from this one down).
 # The AFNI replicas are in this one since 2026-10-29 (crates/larmorx-afni-replica, CC BY 4.0's
 # attribution in NOTICE); crates-gpl holds only verification tools that keep glibc's LGPL code.
-exclude = ["crates-gpl", "crates-nc"]
+exclude = ["crates-gpl", "crates-nc", "crates-freesurfer"]
 
 [workspace.package]
 # One version for larmorx, larmorx-gpl and larmorx-nc: scripts/release/set_version.py sets it.

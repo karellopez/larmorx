@@ -16,10 +16,20 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use sha2::{Digest, Sha256};
 
-/// One case: its arguments and the files it may write.
+/// One case: its arguments, the files it may write, what it changes in the environment (`NAME=value`,
+/// or `-NAME`: not set).
 pub struct Case {
     pub args: Vec<String>,
     pub outputs: Vec<String>,
+    pub env: Vec<String>,
+}
+
+impl Case {
+    /// The case with its changes of the environment, separated by blanks.
+    pub fn env(mut self, changes: &str) -> Case {
+        self.env = changes.split_whitespace().map(str::to_owned).collect();
+        self
+    }
 }
 
 /// A case from its arguments and outputs, separated by blanks.
@@ -28,6 +38,7 @@ pub fn c(args: &str, outputs: &str) -> Case {
     Case {
         args: words(args),
         outputs: words(outputs),
+        env: Vec::new(),
     }
 }
 
@@ -39,11 +50,13 @@ pub struct Golden {
     pub run: Entry,
     /// The environment of every run (the probe gives the official program the same values).
     pub env: &'static [(&'static str, &'static str)],
-    /// The environment only the port's runs in the test get (the official program has its own).
+    /// The environment only the port's runs in the test get (the official program has its own);
+    /// `<case>` is the case's folder.
     pub port_env: &'static [(&'static str, &'static str)],
     /// The beginnings of the lines that differ in every run (a time, the machine): only the
     /// beginning is hashed, in the streams and in the outputs; with a `*` first, what such a line
-    /// holds anywhere (only that is hashed).
+    /// holds anywhere (only that is hashed); with a `!` first, the lines that hold it are left out;
+    /// `=uname` is this machine's `uname -a` line.
     pub volatile: &'static [&'static str],
     /// Writes the inputs into a folder (the same bytes every time).
     pub inputs: fn(&Path),
@@ -114,13 +127,20 @@ fn digest_xml(text: &str) -> String {
 
 /// `text` with each line that starts as one of `volatile` cut to that beginning.
 fn steady(text: &str, volatile: &[&str]) -> String {
+    let uname = volatile
+        .contains(&"=uname")
+        .then(|| larmorx_freesurfer_volumes::script::uname_a(&Environment::from_pairs([("", "")])));
     let mut t = String::with_capacity(text.len());
     for l in text.split_inclusive('\n') {
-        let is = |v: &&&str| match v.strip_prefix('*') {
-            Some(part) => l.contains(part),
-            None => l.starts_with(**v),
+        let is = |v: &&&str| match (v.as_bytes().first(), &v[1..]) {
+            // (a folder's name on Windows, in part with backslashes)
+            (Some(b'*' | b'!'), part) if cfg!(windows) => l.replace('\\', "/").contains(part),
+            (Some(b'*' | b'!'), part) => l.contains(part),
+            (Some(b'='), _) => uname.as_deref() == Some(l.trim_end()),
+            _ => l.starts_with(**v),
         };
         match volatile.iter().find(is) {
+            Some(v) if v.starts_with('!') => {}
             Some(v) => {
                 t.push_str(v);
                 t.push('\n');
@@ -136,11 +156,11 @@ fn steady(text: &str, volatile: &[&str]) -> String {
 fn mask(out: &str, err: &str, volatile: &[&str]) -> String {
     let mut t = steady(out, volatile);
     t.push_str("--\n");
-    for l in err.split_inclusive('\n') {
-        if !l.starts_with("larmorx: ") {
-            t.push_str(l);
-        }
-    }
+    let own: String = err
+        .split_inclusive('\n')
+        .filter(|l| !l.starts_with("larmorx: "))
+        .collect();
+    t.push_str(&steady(&own, volatile));
     t
 }
 
@@ -148,6 +168,17 @@ impl Golden {
     /// Runs `case` in `dir` (emptied, the inputs written again there) with
     /// `mode`: the exit status and the two streams (masked by [`mask`]).
     pub fn run_case(&self, dir: &Path, case: &Case, mode: UpstreamDefects) -> (u8, String) {
+        self.run_case_on(dir, case, mode, 1)
+    }
+
+    /// [`Golden::run_case`] on `threads` threads.
+    pub fn run_case_on(
+        &self,
+        dir: &Path,
+        case: &Case,
+        mode: UpstreamDefects,
+        threads: usize,
+    ) -> (u8, String) {
         // (what an earlier case wrote is not there, as in the official program's folders)
         for e in std::fs::read_dir(dir).expect("a folder").flatten() {
             let p = e.path();
@@ -158,10 +189,24 @@ impl Golden {
             };
         }
         (self.inputs)(dir);
+        let folder = dir.to_string_lossy();
+        let mut env = Environment::from_pairs(
+            self.env
+                .iter()
+                .chain(self.port_env)
+                .map(|(k, v)| (*k, v.replace("<case>", &folder))),
+        );
+        for change in &case.env {
+            match (change.strip_prefix('-'), change.split_once('=')) {
+                (Some(name), _) => env.remove(name),
+                (None, Some((name, value))) => env.set(name, value),
+                (None, None) => panic!("{change}: not NAME=value or -NAME"),
+            }
+        }
         let settings = Settings {
-            threads: 1,
+            threads,
             mode,
-            env: Environment::from_pairs(self.env.iter().chain(self.port_env).copied()),
+            env,
             dir: Some(dir.to_path_buf()),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -177,9 +222,20 @@ impl Golden {
     /// The digest of `cases` run in `dir` with `mode`: each case's status, masked streams (without
     /// their last new lines, as the probe takes the official's) and outputs' digests.
     pub fn cases_digest(&self, dir: &Path, cases: &[Case], mode: UpstreamDefects) -> String {
+        self.cases_digest_on(dir, cases, mode, 1)
+    }
+
+    /// [`Golden::cases_digest`] on `threads` threads.
+    pub fn cases_digest_on(
+        &self,
+        dir: &Path,
+        cases: &[Case],
+        mode: UpstreamDefects,
+        threads: usize,
+    ) -> String {
         let mut h = Sha256::new();
         for (k, case) in cases.iter().enumerate() {
-            let (status, text) = self.run_case(dir, case, mode);
+            let (status, text) = self.run_case_on(dir, case, mode, threads);
             h.update(format!(
                 "case {k} {status}\n{}\n",
                 text.trim_end_matches('\n')
@@ -198,6 +254,17 @@ impl Golden {
     pub fn reproduce_digest(&self) -> String {
         let dir = tempfile::tempdir().expect("a folder");
         self.cases_digest(dir.path(), &(self.cases)(), UpstreamDefects::Reproduce)
+    }
+
+    /// `reproduce`'s value on `threads` threads: the same.
+    pub fn reproduce_digest_on(&self, threads: usize) -> String {
+        let dir = tempfile::tempdir().expect("a folder");
+        self.cases_digest_on(
+            dir.path(),
+            &(self.cases)(),
+            UpstreamDefects::Reproduce,
+            threads,
+        )
     }
 
     /// The default's value, the `fix_cases` after the cases.
@@ -235,7 +302,12 @@ impl Golden {
                     (self.fix_cases)()
                 };
                 for (k, c) in cases.iter().enumerate() {
-                    println!("{k}\t{}\t{}", c.args.join(" "), c.outputs.join(" "));
+                    println!(
+                        "{k}\t{}\t{}\t{}",
+                        c.args.join(" "),
+                        c.outputs.join(" "),
+                        c.env.join(" ")
+                    );
                 }
             }
             (Some("run"), 5) => {

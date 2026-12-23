@@ -31,7 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 REAL = re.compile(
-    r"^(\S+) ((?:lh|rh)? ?[\w-]+): (SAME|DIFF) \(exit (\d+); the default ([^)]*)\)"
+    r"^(\S+) ([\w-]+(?: [\w-]+)*): (SAME|DIFF) \(exit (\d+); the default ([^)]*)\)"
     r"(?:; == the run's file (\w+))?$",
     re.M,
 )
@@ -91,6 +91,94 @@ ABOUT = {
         "text, paint files: every format, every option, the failures",
         "default": "",
         "memory": "`vertexvol`'s call on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose surface read has OpenMP loops",
+    },
+    "mri_vol2surf": {
+        "item": "3.5-04",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_vol2surf/: the program) on "
+        "larmorx-freesurfer-surf (vol2surf: the sampling; look: the surface read; resample and surfsmooth: "
+        "another subject's vertices, the smoothing) and larmorx-freesurfer-volume, the larmorx-freesurfer "
+        "program",
+        "call": "run by `pctsurfcon`, `label-cortex` and fMRIPrep",
+        "forms": "`pctsurfcon`'s two calls and `label-cortex`'s, both hemispheres, on every run; on the "
+        "heads fMRIPrep ran too, its reference volume through a transform, six points across the cortex "
+        "averaged, on the subject's own vertices and fsaverage5's, and a whole series on one run",
+        "cases": "a surface of 482 vertices partly outside a volume of 8 by 7 by 5 voxels and three frames "
+        "(one voxel not a number, one infinite), a volume of labels, registrations of every kind, a "
+        "voxel-shift map, volume fractions, a second subject: every option, the failures",
+        "default": "",
+        "memory": "the volume 1 mm inside the white surface on ds000005 sub-01's and ds004173 sub-603309's "
+        "classic runs",
+        "threads": "whose surface read has OpenMP loops",
+    },
+    "fsr-getxopts": {
+        "item": "3.5-35",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/fsr_getxopts.rs: the script) on the "
+        "shell model of larmorx-freesurfer-volumes, the programs it runs in the same process, the "
+        "larmorx-freesurfer program",
+        "call": "run by `label-cortex` and `rca-surfreg` with the v8 options",
+        "forms": "",
+        "cases": "three expert-options files (comments, a line that starts with blanks, a key twice, words the "
+        "shell reads again, a last line without a new line)",
+        "default": "",
+        "golden_test": "scripts_golden",
+    },
+    "mri_mergelabels": {
+        "item": "3.5-30",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/mri_mergelabels.rs: the script) on the "
+        "shell model of larmorx-freesurfer-volumes, the programs it runs in the same process, the "
+        "larmorx-freesurfer program",
+        "call": "run by `label-cortex --fix-ga`",
+        "forms": "",
+        "cases": "label files with and without a last new line, a count with blanks, files that are no labels, "
+        "folders, an output among the inputs: every option, the failures",
+        "default": "",
+        "golden_test": "scripts_golden",
+    },
+    "vertexvol": {
+        "item": "3.5-32",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/vertexvol.rs: the script) on the "
+        "shell model of larmorx-freesurfer-volumes, the programs it runs in the same process, the "
+        "larmorx-freesurfer program",
+        "call": "`vertexvol --s <subject> --lh|--rh --th3`",
+        "forms": "",
+        "cases": "a small subject (surfaces of 482 vertices, overlays, a label; one with everything made "
+        "already, one whose folder holds the subject again, for a relative `SUBJECTS_DIR`): every option, the "
+        "failures",
+        "default": "",
+        "golden_test": "scripts_golden",
+        "memory": "the left hemisphere of ds000005 sub-01's and ds004173 sub-603309's classic runs; for "
+        "FreeSurfer the largest of the programs the script runs",
+        "threads": "whose surface read has OpenMP loops",
+    },
+    "label-cortex": {
+        "item": "3.5-28",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/label_cortex.rs: the script) on the "
+        "shell model of larmorx-freesurfer-volumes, the programs it runs in the same process, the "
+        "larmorx-freesurfer program",
+        "call": "`label-cortex --s <subject> --lh|--rh`, in the v8 stream with `--fix-ga`",
+        "forms": "",
+        "cases": "the same small subject with a segmentation and the gyrus ambiens' labels: both streams' calls "
+        "with every intermediate file kept, every option, the failures",
+        "default": "",
+        "golden_test": "scripts_golden",
+        "memory": "the left hemisphere of ds000005 sub-01's v8 and ds004173 sub-603309's classic runs; for "
+        "FreeSurfer the largest of the programs the script runs",
+        "threads": "which `mri_label2label` uses",
+    },
+    "pctsurfcon": {
+        "item": "3.5-33",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/pctsurfcon.rs: the script) on the "
+        "shell model of larmorx-freesurfer-volumes, the programs it runs in the same process, the "
+        "larmorx-freesurfer program",
+        "call": "`pctsurfcon --s <subject> --lh-only|--rh-only`",
+        "forms": "",
+        "cases": "the same small subject with volumes, thickness and annotations, a volume with a registration "
+        "of either kind: every option, the failures",
+        "default": "",
+        "golden_test": "scripts_golden",
+        "memory": "the left hemisphere of ds000005 sub-01's and ds004173 sub-603309's classic runs; for "
+        "FreeSurfer the largest of the programs the script runs",
         "threads": "whose surface read has OpenMP loops",
     },
     "mri_cor2label": {
@@ -267,11 +355,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("program", choices=sorted(ABOUT))
     ap.add_argument("--replays", type=Path, help="none for a program only a script runs")
-    ap.add_argument("--real", type=Path, required=True)
+    # (none of the three for a script no recorded step runs)
+    ap.add_argument("--real", type=Path)
     ap.add_argument("--golden-log", type=Path, required=True)
     ap.add_argument("--extra", type=Path, required=True)
-    ap.add_argument("--memory", type=Path, required=True)
-    ap.add_argument("--times", type=Path, required=True)
+    ap.add_argument("--memory", type=Path)
+    ap.add_argument("--times", type=Path)
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
@@ -285,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
         n = {v: int(k) for k, v in re.findall(r"(\d+) \): (\w+);", counts)}
         replays.append({"mode": mode, "threads": int(threads), **{k.lower(): v for k, v in n.items()},
                         "skipped": int(skipped)})  # fmt: skip
-    real_text = a.real.read_text(encoding="utf-8")
+    real_text = a.real.read_text(encoding="utf-8") if a.real else ""
     rows = REAL.findall(real_text)
     largest = re.search(r"^the default's largest difference (.*)$", real_text, re.M)
     real = {
@@ -295,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         "default_same": sum(r[4] == "the same" for r in rows),
         "default_same_files": sum(r[4] == "the same files, other messages" for r in rows),
         "default_largest_difference": largest[1] if largest else "",
-        "forms": dict(Counter(r[1].split()[-1] for r in rows)),
+        "forms": dict(Counter(re.sub("^(lh|rh) ", "", r[1]) for r in rows)),
         "recorded_same_as_run": sum(r[5] == "True" for r in rows),
         "recorded_with_file": sum(r[5] != "" for r in rows),
         "pass": "REAL-PASS" in real_text,
@@ -309,8 +398,8 @@ def main(argv: list[str] | None = None) -> int:
              for e in EXTRA.findall(a.extra.read_text(encoding="utf-8"))]  # fmt: skip
     pat = re.compile(rf"({program} \S+) \((\w+)\): larmorx ([\d.]+) MiB, FreeSurfer ([\d.]+)")
     memory = [{"case": x[1], "mode": x[2], "larmorx_mib": float(x[3]), "freesurfer_mib": float(x[4])}
-              for x in pat.finditer(a.memory.read_text(encoding="utf-8"))]  # fmt: skip
-    times = speed(json.loads(a.times.read_text(encoding="utf-8")))
+              for x in pat.finditer(a.memory.read_text(encoding="utf-8") if a.memory else "")]  # fmt: skip
+    times = speed(json.loads(a.times.read_text(encoding="utf-8"))) if a.times else []
     payload = {
         "name": name,
         "tool": f"{program} (FreeSurfer 8.2.0)",
@@ -330,6 +419,7 @@ def main(argv: list[str] | None = None) -> int:
         "memory": memory,
         "speed": {"rows": times, "beside": a.beside},
     }
+    script = "golden_test" in about
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{name}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     lines = [
@@ -369,34 +459,47 @@ def main(argv: list[str] | None = None) -> int:
                 lines.append("")
             lines += [x, ""] if not x.startswith("- ") else [x]
         lines.pop() if not lines[-1] else None
+    if a.real:
+        lines += [
+            *([""] if lines[-1] else []),
+            "## The recorded calls, official against the port",
+            "",
+            "The recorded call on every recorded run"
+            + (f" (and {about['forms']})" if about["forms"] else "")
+            + " on the files as the step read "
+            "them, run by the official program (one thread, through the oracle-output cache) and the port "
+            + "in both modes: the exit status, "
+            + ("" if script else "both streams ")
+            + "and the files compared"
+            + (
+                " (its streams hold the date and the process: the golden cases show them)"
+                if script
+                else ""
+            )
+            + ", and the official "
+            "files against the run's own:",
+            "",
+            f"- {real['calls']} calls on {len(real['runs'])} runs ("
+            + ", ".join(f"{v} {k}" for k, v in sorted(real["forms"].items()))
+            + f"): **{real['same']} of {real['calls']} the same** in the official program and "
+            f"`reproduce`; the default the same in {real['default_same']}"
+            + (
+                f", the same files with other messages in {real['default_same_files']}"
+                if real["default_same_files"]
+                else ""
+            )
+            + (f", its largest difference {real['default_largest_difference']}" if largest else "")
+            + ";",
+            f"- the official files equal the run's own for **{real['recorded_same_as_run']} of "
+            f"{real['recorded_with_file']}** recorded calls."
+            if real["recorded_with_file"]
+            else "- no recorded step runs it alone: there is no file of the runs to compare with.",
+        ]
     lines += [
         *([""] if lines[-1] else []),
-        "## The recorded calls, official against the port",
-        "",
-        f"The recorded call on every recorded run (and {about['forms']}) on the files as the step read "
-        "them, run by the official program (one thread, through the oracle-output cache) and the port "
-        "in both modes: the exit status, both streams and the files compared, and the official "
-        "files against the run's own:",
-        "",
-        f"- {real['calls']} calls on {len(real['runs'])} runs ("
-        + ", ".join(f"{v} {k}" for k, v in sorted(real["forms"].items()))
-        + f"): **{real['same']} of {real['calls']} the same** in the official program and "
-        f"`reproduce`; the default the same in {real['default_same']}"
-        + (
-            f", the same files with other messages in {real['default_same_files']}"
-            if real["default_same_files"]
-            else ""
-        )
-        + (f", its largest difference {real['default_largest_difference']}" if largest else "")
-        + ";",
-        f"- the official files equal the run's own for **{real['recorded_same_as_run']} of "
-        f"{real['recorded_with_file']}** recorded calls."
-        if real["recorded_with_file"]
-        else "- no recorded step runs it alone: there is no file of the runs to compare with.",
-        "",
         "## Golden cases",
         "",
-        f"`crates-freesurfer/larmorx-freesurfer-cortex/tests/{program}_golden.rs`: {len(cases)} cases "
+        f"`crates-freesurfer/larmorx-freesurfer-cortex/tests/{about.get('golden_test', program + '_golden')}.rs`: {len(cases)} cases "
         f"on {about['cases']}; on every platform: `reproduce` `{a.golden}`; the official program's "
         f"value on the same inputs (one thread): `{official}` "
         f"({'the same' if official == a.golden else 'DIFFERENT'}); case by case: "
@@ -411,29 +514,31 @@ def main(argv: list[str] | None = None) -> int:
     for e in extra:
         verdict = "the same" if e["verdict"] == "SAME" else e["verdict"]
         lines.append(f"- {e['case']}: `reproduce` {verdict}; the default {e['default']}.")
-    lines += [
-        "",
-        "## Memory",
-        "",
-        f"`tests/parity/test_memory_peak.py` ({about['memory']}, one thread; the rule: at most 10 % "
-        "above FreeSurfer's peak plus 8 MiB):",
-        "",
-    ]
-    for mm in memory:
-        lines.append(
-            f"- {mm['case']} ({mm['mode']}): {mm['larmorx_mib']:.1f} MiB, FreeSurfer "
-            f"{mm['freesurfer_mib']:.1f} MiB."
-        )
-    lines += [
-        "",
-        "## Speed",
-        "",
-        "The recorded call on some runs (both hemispheres), FreeSurfer's program and the port "
-        "alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, "
-        f"{about['threads']}; `--n-threads` for the port), each call's median over the rounds, "
-        f"summed. Beside the timings: {a.beside or 'not stated'}.",
-        "",
-    ]
+    if memory:
+        lines += [
+            "",
+            "## Memory",
+            "",
+            f"`tests/parity/test_memory_peak.py` ({about['memory']}, one thread; the rule: at most 10 % "
+            "above FreeSurfer's peak plus 8 MiB):",
+            "",
+        ]
+        for mm in memory:
+            lines.append(
+                f"- {mm['case']} ({mm['mode']}): {mm['larmorx_mib']:.1f} MiB, FreeSurfer "
+                f"{mm['freesurfer_mib']:.1f} MiB."
+            )
+    if times:
+        lines += [
+            "",
+            "## Speed",
+            "",
+            "The recorded call on some runs (both hemispheres), FreeSurfer's program and the port "
+            "alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, "
+            f"{about['threads']}; `--n-threads` for the port), each call's median over the rounds, "
+            f"summed. Beside the timings: {a.beside or 'not stated'}.",
+            "",
+        ]
     for t in times:
         lines.append(
             f"- {t['threads']} thread{'s' if t['threads'] > 1 else ''}: {t['calls']} calls, "
@@ -447,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     (a.out / f"{name}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {a.out / name}.json and .md from {stamp}")
-    ok = real["pass"] and payload["golden_compare_pass"] and official == a.golden
+    ok = (real["pass"] or not a.real) and payload["golden_compare_pass"] and official == a.golden
     return 1 if stamp.endswith("-dirty") or not ok else 0
 
 

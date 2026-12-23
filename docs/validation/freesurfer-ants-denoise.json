@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "ba9f7d514a21",
+  "larmorx_commit": "5c316f9a42e9",
   "larmorx_testdata_commit": "52e371aab0ac",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 0.727,
+   "seconds": 0.392,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 38
    },
-   "seconds": 7.688,
+   "seconds": 3.702,
    "status": "pass"
   },
   {
@@ -68,9 +68,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 4
+    "how they compare": 5
    },
-   "seconds": 1.002,
+   "seconds": 0.577,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 36
    },
-   "seconds": 3.991,
+   "seconds": 2.043,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 1074
    },
-   "seconds": 94.067,
+   "seconds": 62.086,
    "status": "pass"
   },
   {
@@ -112,7 +112,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 38.708,
+   "seconds": 12.554,
    "status": "pass"
   },
   {
@@ -122,7 +122,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 36.319,
+   "seconds": 12.859,
    "status": "pass"
   },
   {
@@ -132,7 +132,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 38.571,
+   "seconds": 14.433,
    "status": "pass"
   },
   {
@@ -142,7 +142,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 26.904,
+   "seconds": 14.383,
    "status": "pass"
   },
   {
@@ -152,7 +152,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 27.689,
+   "seconds": 13.762,
    "status": "pass"
   },
   {
@@ -162,7 +162,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 22.665,
+   "seconds": 10.548,
    "status": "pass"
   }
  ],

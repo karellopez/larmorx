@@ -810,3 +810,38 @@ id = "freesurfer-pretess"
 larmorx = "`lx.freesurfer.mri_pretess` and `larmorx freesurfer mri_pretess` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_pretess`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-pretess.pass} of {freesurfer-pretess.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-edit-wm"
+title = "FreeSurfer's mri_edit_wm_with_aseg (the white matter edited by the subcortical labels)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_edit_wm_with_aseg", "lx.freesurfer.mri_edit_wm_with_aseg"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_edit_wm_with_aseg.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1237 to FS-1240 corrected by default)"
+validation = "[{freesurfer-edit-wm.pass} of {freesurfer-edit-wm.compared}](record:freesurfer-edit-wm) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on 12 recordings"
+
+[[record]]
+id = "freesurfer-edit-wm"
+larmorx = "`lx.freesurfer.mri_edit_wm_with_aseg` and `larmorx freesurfer mri_edit_wm_with_aseg` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_edit_wm_with_aseg`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-edit-wm.pass} of {freesurfer-edit-wm.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-calc"
+title = "FreeSurfer's mris_calc (arithmetic on volumes and curvature files)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_calc", "lx.freesurfer.mris_calc"]
+how = "clean room, `experimental` (2026-12-23: every option, action, message, exit status and failure case of `specs/mris_calc.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1119 to FS-1126 corrected by default)"
+validation = "[{freesurfer-calc.pass} of {freesurfer-calc.compared}](record:freesurfer-calc) cases: the same exit status, output, messages and files with `reproduce`; by default the same, the defect named, or the C library's last bit (GLIBC-07); the scripts' calls on 12 recordings"
+
+[[record]]
+id = "freesurfer-calc"
+larmorx = "`lx.freesurfer.mris_calc` and `larmorx freesurfer mris_calc` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mris_calc`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-calc.pass} of {freesurfer-calc.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-formats"
+larmorx = "the ten clean rooms of FreeSurfer's volume programs that read volumes, on COR folders, ANALYZE, bshort, bfloat and NIfTI volumes (`crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-formats.pass} of {freesurfer-formats.compared} programs identical)"

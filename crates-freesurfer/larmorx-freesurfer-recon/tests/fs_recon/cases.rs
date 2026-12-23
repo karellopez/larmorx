@@ -1,0 +1,1495 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! The cases of recon-all and its helpers for the probe `validation/probes/fs-recon-all/` and this
+//! crate's tests: the calls, the folder each runs in, and the canonical text of a run (its status, both
+//! streams, every file the folder then holds, what varies from run to run or from machine to machine
+//! masked), the same for the official programs and the port.
+
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::run::{Environment, Settings};
+use larmorx_freesurfer_io::mriio::mri_write;
+use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri, mri_alloc};
+
+/// The fixture's build stamp.
+pub const STAMP: &str = "freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45";
+const CONFIG: &str = include_str!("../../src/recon_all/recon-config.yaml");
+
+/// One call.
+#[derive(Clone, Debug)]
+pub struct Case {
+    pub prog: &'static str,
+    /// `<D>` stands for the case's folder.
+    pub args: Vec<String>,
+    /// Variables set, or taken away (`None`).
+    pub env: Vec<(String, Option<String>)>,
+    /// Text files the case adds or replaces (`<D>`-relative name, text).
+    pub files: Vec<(String, String)>,
+}
+
+impl Case {
+    pub fn env(mut self, k: &str, v: &str) -> Case {
+        self.env.push((k.to_owned(), Some(v.to_owned())));
+        self
+    }
+    pub fn unset(mut self, k: &str) -> Case {
+        self.env.push((k.to_owned(), None));
+        self
+    }
+    pub fn file(mut self, k: &str, v: &str) -> Case {
+        self.files.push((k.to_owned(), v.to_owned()));
+        self
+    }
+}
+
+/// A call from its words (blanks separate them; `_` stands for a blank inside one).
+pub fn c(prog: &'static str, words: &str) -> Case {
+    Case {
+        prog,
+        args: words
+            .split(' ')
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                if prog == "recon-all" {
+                    w.to_owned()
+                } else {
+                    w.replace('_', " ")
+                }
+            })
+            .collect(),
+        env: Vec::new(),
+        files: Vec::new(),
+    }
+}
+
+/// [`c`] with its words as they are.
+pub fn w(prog: &'static str, words: &[&str]) -> Case {
+    Case {
+        prog,
+        args: words.iter().map(|s| (*s).to_owned()).collect(),
+        env: Vec::new(),
+        files: Vec::new(),
+    }
+}
+
+/// The helpers' cases.
+pub fn helper_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    // UpdateNeeded: the fixture's t/old < t/mid < t/new, t/same as old
+    for a in [
+        "",
+        "t/old",
+        "t/old t/mid",
+        "t/mid t/old",
+        "t/old t/same",
+        "t/old t/old",
+        "t/new t/old t/mid",
+        "t/mid t/old t/new t/none",
+        "t/mid t/old t/none t/new",
+        "t/none t/old",
+        "t/none t/none",
+        "t t/old",
+        "t/mid t/a_name",
+    ] {
+        v.push(c("UpdateNeeded", a));
+    }
+    // fsr-checkxopts
+    for a in [
+        "", "x/one", "x/two", "x/blank1", "x/blank2", "x/hash", "x/none", "x/empty", "x", "x/tabs",
+        "x/last",
+    ] {
+        v.push(c("fsr-checkxopts", a));
+    }
+    // fs-check-os
+    let allowed = "subjects/fs-allowed-os.txt";
+    for a in [
+        "",
+        "--help",
+        "a-helper",
+        "--version",
+        "-versions",
+        "--v",
+        "--v --check",
+        "--check",
+        "--no-check --v",
+        "--sd",
+        "--sd <D>/other --v --check",
+        "--nope x",
+        "--v --check --no-check",
+    ] {
+        v.push(c("fs-check-os", a));
+        v.push(c("fs-check-os", a).file(allowed, "Some-Other-OS\nand another\n"));
+    }
+    v.push(
+        c("fs-check-os", "--v")
+            .env("FS_CHECK_OS", "2")
+            .file(allowed, "x\n"),
+    );
+    v.push(c("fs-check-os", "--v").env("FS_CHECK_OS", "a"));
+    v.push(c("fs-check-os", "--v").env("FS_CHECK_OS", ""));
+    v.push(c("fs-check-os", "--v --check").unset("SUBJECTS_DIR"));
+    v.push(c("fs-check-os", "--v --check").unset("FREESURFER_HOME"));
+    // fs-check-version
+    let list = "subjects/fs-allowed-versions.txt";
+    let both = format!("other-version {STAMP}\n");
+    for a in [
+        "",
+        "--help",
+        "--version",
+        "--o",
+        "--s",
+        "--sd",
+        "--log",
+        "--s s1",
+        "--o ans",
+        "--o ans --s s1",
+        "--o ans --s s2",
+        "--o ans --s none",
+        "--o ans --s s1 --require-match",
+        "--o ans --s s2 --require-match",
+        "--o ans --s s2 --no-require-match",
+        "--o ans --require-match",
+        "--o ans --s s1 --log my.log",
+        "--o ans --log x/one",
+        "--o nodir/ans",
+        "--o ans --log nodir/log",
+        "--o ans --sd <D>/other",
+        "--nope a",
+        "--test",
+    ] {
+        v.push(c("fs-check-version", a));
+    }
+    let full = format!("x:{STAMP}:old-version");
+    for req in [
+        "0",
+        "1",
+        "2",
+        "NotSet",
+        STAMP,
+        "a:b",
+        "old-version",
+        full.as_str(),
+        "",
+    ] {
+        for s in ["", " --s s1", " --s s2"] {
+            let a = format!("--o ans{s} --log my.log");
+            v.push(c("fs-check-version", &a).env("REQUIRE_FS_MATCH", req));
+            v.push(
+                c("fs-check-version", &a)
+                    .env("REQUIRE_FS_MATCH", req)
+                    .file(list, &both),
+            );
+        }
+    }
+    for s in ["", " --s s1", " --s s2"] {
+        for text in [both.as_str(), "x\n", "old-version\n", ""] {
+            v.push(c("fs-check-version", &format!("--o ans{s}")).file(list, text));
+        }
+    }
+    v.push(
+        c("fs-check-version", "--o ans --log my.log")
+            .env("PBS_JOBID", "12")
+            .env("SLURM_JOB_ID", "34"),
+    );
+    v.push(c("fs-check-version", "--o ans").unset("SUBJECTS_DIR"));
+    v.push(c("fs-check-version", "--o ans --s s1").unset("SUBJECTS_DIR"));
+    v.push(c("fs-check-version", "--o ans").unset("FREESURFER_HOME"));
+    // rca-config
+    let real = "fsh/etc/recon-config.yaml";
+    for a in [
+        "",
+        "a",
+        "a b",
+        "none.yaml a b",
+        "<R> up un",
+        "<R> up un -s s1 -all",
+        "<R> up un -gca x.gca -no-remesh -decimate -decimation-area 0.7 -i a_b -topofit 2",
+        "<R> up un -gca",
+        "<R> up un -gca -all",
+        "<R> up un -gca -1",
+        "<R> up un -gca -.5 -gca -1.",
+        "<R> up un -gca=y -gca= -ants-n3",
+        "<R> up un -ants-n3=1",
+        "<R> up un -ants",
+        "<R> up un -s -- -gca x -- -y",
+        "<R> up un -gca -- x",
+        "<R> up un -gca a -gca-skull b c -gca d - e",
+        "<R> up un --gca x -a_b",
+        "<R> up un -gca \"q\" -gca-skull it's",
+        "<R> nodir/up un",
+        "<R> up nodir/un",
+        "cfg.yaml up un -n 1 2 3 -m a b c -k -f 2",
+        "cfg.yaml up un -n 1 2",
+        "cfg.yaml up un -m",
+        "cfg.yaml up un -m=1 -z -k",
+        "cfg.yaml up un -n=1",
+    ] {
+        v.push(c("rca-config", &a.replace("<R>", real)));
+    }
+    v.push(c("rca-config", &format!("{real} up un -s s1")).env("FS_RECON_VERSION", "8 (x)"));
+    v.push(c("rca-config", &format!("{real} up un -gca")).env("COLUMNS", "60"));
+    v.push(c("rca-config", &format!("{real} up un -gca")).env("COLUMNS", "2000"));
+    v.push(c("rca-config", &format!("{real} up un")).unset("FREESURFER_HOME"));
+    for text in [
+        "A:\n    value: 1\n    descr: x\n",
+        "A:\n    value: 1\n    flags: -a\n    action: turn\n    descr: x\n",
+        "A:\n    value: 1\n    flags: -a\n    nargs: 0\n    descr: x\n",
+        "A:\n    flags: -a\n    descr: x\n",
+        "A:\n    value: 1\n    flags: -a\n    descr: x\nB:\n    value: 1\n    flags: -a\n    descr: x\n",
+        "",
+    ] {
+        if !text.is_empty() {
+            v.push(c("rca-config", "cfg.yaml up un -a").file("cfg.yaml", text));
+        }
+    }
+    // rca-config2csh
+    for a in ["", "none.yaml", real, "cfg.yaml", "vals.yaml"] {
+        v.push(c("rca-config2csh", a));
+    }
+    v.push(c("rca-config2csh", "cfg.yaml").file("cfg.yaml", "A:\n    flags: -a\n"));
+    // mri_seg_diff
+    for a in [
+        "",
+        "--help",
+        "--version",
+        "-version",
+        "-all-info",
+        "--nope",
+        "-seg1 x",
+        "--seg1",
+        "--diff-in",
+        "--seg1 v/a.mgz",
+        "--seg1 v/a.mgz --diff d.mgz",
+        "--seg1 v/a.mgz --diff d.mgz --diff-in e.mgz",
+        "--seg1 v/a.mgz --diff d.mgz --seg2 v/b.mgz --merged m.mgz",
+        "--seg v/a.mgz --diff-in v/d.mgz",
+        "--seg v/a.mgz --diff-in v/d.mgz --merged m.mgz --seg2 v/b.mgz",
+        "--diff d.mgz --seg2 v/b.mgz",
+        "--checkopts --seg1 v/a.mgz --diff d.mgz --seg2 v/b.mgz",
+        "--checkopts --nocheckopts --seg1 v/a.mgz --diff d.mgz --seg2 v/b.mgz",
+        "--seg1 v/a.mgz --seg2 v/b.mgz --diff d.mgz",
+        "--SEG1 v/a.mgz --Seg2 v/b.mgz --DIFF d.mgz --Debug --seg1 v/b.mgz",
+        "--seg1 v/a.mgz --seg2 v/a.mgz --diff d.mgz",
+        "--seg1 v/a.mgz --seg2 v/a.mgz --diff d.mgz --diff-force",
+        "--seg1 v/a.mgz --seg2 v/b.mgz --diff nodir/d.mgz",
+        "--seg1 v/a.mgz --seg2 v/none.mgz --diff d.mgz",
+        "--seg1 v/none.mgz --seg2 v/b.mgz --diff d.mgz",
+        "--seg1 v/f.mgz --seg2 v/b.mgz --diff d.mgz",
+        "--seg1 v/b.mgz --seg2 v/f.mgz --diff d.nii.gz",
+        "--seg v/a.mgz --diff-in v/d.mgz --merged m.mgz",
+        "--seg v/f.mgz --diff-in v/d.mgz --merged m.mgz",
+        "--seg v/a.mgz --diff-in v/none.mgz --merged m.mgz",
+        "--seg v/a.mgz --diff-in v/d.mgz --merged nodir/m.mgz",
+        "--seg1 v/big.mgz --seg2 v/a.mgz --diff d.mgz",
+    ] {
+        v.push(c("mri_seg_diff", a));
+    }
+    v.push(c("mri_seg_diff", "--seg1 v/a.mgz --seg2 v/b.mgz --diff d.mgz").unset("SUBJECTS_DIR"));
+    v
+}
+
+/// The files of recon-all's fixture: the installation's atlases (empty: recon-all looks only whether
+/// they are there), inputs, expert options.
+const RECON_FILES: &[(&str, &str)] = &[
+    ("fsh/etc/global-expert-options.v8.txt", V8),
+    ("fsh/sources.csh", "# nothing\n"),
+    ("fsh/average/RB_all_2020-01-02.gca", ""),
+    ("fsh/average/RB_all_withskull_2020_01_02.gca", ""),
+    (
+        "fsh/average/RB_all_withskull_2019_10_22.talxfm.mni305.gca",
+        "",
+    ),
+    ("fsh/average/RB_all_2019_10_25.talxfm.mni305.gca", ""),
+    (
+        "fsh/average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif",
+        "",
+    ),
+    (
+        "fsh/average/rh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif",
+        "",
+    ),
+    (
+        "fsh/average/lh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs",
+        "",
+    ),
+    (
+        "fsh/average/rh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs",
+        "",
+    ),
+    ("atlas/my.gca", ""),
+    ("atlas/lh.my.gcs", ""),
+    ("atlas/rh.my.gcs", ""),
+    ("atlas/lh.my.tif", ""),
+    ("atlas/rh.my.tif", ""),
+    ("in/T1.mgz", ""),
+    ("in/T1b.nii.gz", ""),
+    ("in/T2.mgz", ""),
+    ("in/mask.mgz", ""),
+    ("in/twm.dat", "1 2 3\ninfo\nnumpoints 1\nuseRealRAS 1\n"),
+    ("in/expert", "mri_normalize -mprage\nmri_watershed -T 25\n"),
+    ("in/expert2", "mri_normalize -a\nmri_normalize -b\n"),
+    ("in/license.txt", "nothing\n"),
+    ("subjects/base1/base-tps", "tp1\ntp2\n"),
+    ("subjects/badbase/base-tps", "tp1\nbadbase\n"),
+    ("subjects/tp1/x", ""),
+    ("subjects/tp3/x", ""),
+    (
+        "subjects/edited/tmp/control.dat",
+        "1 2 3\n4 5 6\ninfo\nnumpoints 2\nuseRealRAS 1\n",
+    ),
+    (
+        "subjects/edited/tmp/twm.dat",
+        "1 2 3\ninfo\nnumpoints 1\nuseRealRAS 1\n",
+    ),
+    ("subjects/edited/tmp/cw256", ""),
+    ("subjects/edited/scripts/expert-options", "mri_segment -x\n"),
+    (
+        "subjects/edited/scripts/seed-pons.crs.man.dat",
+        "# a point\n1 2 3\n",
+    ),
+    ("subjects/edited/scripts/seed-cc.crs.man.dat", "4 5 6\n"),
+    ("subjects/edited/scripts/recon-all.log", "an old log\n"),
+    (
+        "subjects/edited/scripts/recon-all-status.log",
+        "an old status\n",
+    ),
+    ("subjects/edited/scripts/recon-all.cmd", "an old command\n"),
+    (
+        "subjects/edited/scripts/recon-all.env",
+        "an old environment\n",
+    ),
+    ("subjects/edited/scripts/csurfdir", "/an/older/freesurfer\n"),
+    ("subjects/edited/mri/transforms/talairach.xfm", "a\n"),
+    ("subjects/edited/mri/transforms/talairach.auto.xfm", "b\n"),
+    ("subjects/edited/mri/transforms/T2raw.lta", ""),
+    ("subjects/edited/mri/brainmask.mgz", ""),
+    ("subjects/edited/mri/T2.mgz", ""),
+    ("subjects/edited/mri/wm.mgz", ""),
+    ("subjects/edited/mri/filled.auto.mgz", ""),
+    ("subjects/done/scripts/recon-all.done", "x\n"),
+    ("subjects/running/scripts/IsRunning.lh+rh", "who\n"),
+    ("subjects/runlh/scripts/IsRunning.lh", "who else\n"),
+    ("subjects/synthsr/mri/rawavg.synthsr.mgz", ""),
+    ("subjects/conf2/scripts/DoConf2Hires", ""),
+    ("subjects/oneraw/mri/orig/001.mgz", ""),
+    ("subjects/tworaw/mri/orig/001.mgz", ""),
+    ("subjects/tworaw/mri/orig/002.mgz", ""),
+    ("subjects/hasavg/mri/rawavg.mgz", ""),
+    ("subjects/hasavg/mri/orig.mgz", ""),
+];
+const V8: &str = include_str!("../../src/recon_all/global-expert-options.v8.txt");
+
+/// What a flag that takes arguments is given in the cases of every flag.
+fn some_arguments(flag: &str, needs: usize) -> Vec<String> {
+    let one = match flag {
+        "-license" => "in/license.txt",
+        "-restart" => "restart.tar",
+        "-subject" | "-subjid" | "-sid" | "-s" | "--s" | "-sb" => "tp1",
+        "-sd" => "<D>/subjects",
+        "-i" | "--i" => return vec!["in/T1.mgz".into(), "-s".into(), "new".into()],
+        "-T2" | "-t2" | "-FLAIR" | "-flair" => "in/T2.mgz",
+        "-long" | "-longitudinal" => return vec!["tp1".into(), "base1".into()],
+        "-long-samseg" => return vec!["base1".into(), "tp1".into()],
+        "-base" | "-base-affine" => return vec!["base1".into(), "-tp".into(), "tp1".into()],
+        "-xmask" | "-emregmask" => "in/mask.mgz",
+        "-watershed" => "atlas",
+        "-twm" => "in/twm.dat",
+        "-gca-dir" | "-gcs-dir" | "-avgcurvtifpath" => "<D>/fsh/average",
+        "-gcatrain-iter" => return vec!["atlas/my.gca".into(), "it1".into()],
+        "-hemi" | "-autorecon-hemi" => "rh",
+        "-expert" => "in/expert",
+        "-termscript" => "ls",
+        "-csurfdir" => "fsh",
+        "-patch" => "atlas",
+        "-umask" => "022",
+        "-grp" => "no-such-group",
+        "-waitfor" => "in/T1.mgz",
+        "-done" | "-status" | "-log" | "-notify" => "<D>/record.txt",
+        "-gcs" => "DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs",
+        "-avgcurvtif" => "folding.atlas.acfb40.noaparc.i12.2016-08-02.tif",
+        "-sbatch-account" => "acc",
+        _ if needs == 0 => return Vec::new(),
+        _ if needs == 3 => return vec!["1".into(), "2".into(), "3".into()],
+        _ => "5",
+    };
+    vec![one.to_owned()]
+}
+
+/// Every flag of recon-all by each of its names, in the classic stream and in FreeSurfer 8's; every
+/// parameter of its configuration.
+pub fn flag_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let mut add = |flag: &str, args: Vec<String>| {
+        for stream in ["-no-v8", "-v8"] {
+            let mut case = c("recon-all", stream);
+            case.args.extend(["-s", "s1", "-curvHK"].map(String::from));
+            case.args.push(flag.to_owned());
+            case.args.extend(args.iter().cloned());
+            v.push(case);
+        }
+    };
+    for row in larmorx_freesurfer_recon::recon_all::flags::FLAGS {
+        for flag in row.names {
+            // (another program's queue)
+            if *flag == "-sbatch" {
+                continue;
+            }
+            add(flag, some_arguments(flag, row.needs));
+        }
+    }
+    let config = larmorx_freesurfer_recon::yaml::read(CONFIG).expect("the parameters");
+    for (_, keys) in &config {
+        let flag = larmorx_freesurfer_recon::yaml::get(keys, "flags").expect("a flag");
+        let switch = larmorx_freesurfer_recon::yaml::get(keys, "action").is_some();
+        let value = match flag.show().as_str() {
+            "-gca" => "RB_all_2019_10_25.talxfm.mni305.gca",
+            "-gca-skull" => "RB_all_withskull_2019_10_22.talxfm.mni305.gca",
+            _ => "1",
+        };
+        let args = if switch {
+            Vec::new()
+        } else {
+            vec![value.to_owned()]
+        };
+        add(&flag.show(), args);
+    }
+    v
+}
+
+/// The calls sMRIPrep makes, and the rules between flags.
+pub fn call_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    for a in [
+        // sMRIPrep's
+        "-autorecon1 -i <D>/in/T1.mgz -noskullstrip -noT2pial -noFLAIRpial -openmp 8 -subjid new -sd <D>/subjects",
+        "-autorecon1 -i <D>/in/T1.mgz -i <D>/in/T1b.nii.gz -T2 <D>/in/T2.mgz -noskullstrip -noT2pial -noFLAIRpial -cw256 -hires -openmp 8 -subjid new",
+        "-autorecon1 -i <D>/in/T1.mgz -FLAIR <D>/in/T2.mgz -noskullstrip -noT2pial -noFLAIRpial -openmp 8 -subjid new",
+        "-gcareg -openmp 8 -subjid tp1 -sd <D>/subjects",
+        "-autorecon2-volonly -openmp 8 -subjid tp1",
+        "-autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -openmp 4 -subjid tp1",
+        "-autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -openmp 4 -subjid tp1",
+        "-cortribbon -parallel -openmp 8 -subjid tp1",
+        "-cortribbon -parallel -T2pial -subjid tp1",
+        "-autorecon-hemi lh -nohyporelabel -openmp 4 -subjid tp1",
+        "-autorecon3 -openmp 8 -subjid tp1",
+        "-autorecon3 -expert <D>/in/expert -openmp 8 -subjid tp1",
+        // the reference runs'
+        "-all -s new -i <D>/in/T1.mgz -openmp 4 -itkthreads 4",
+        "-all -s new -i <D>/in/T1.mgz -openmp 4 -itkthreads 4 -no-v8",
+        // the longitudinal stream
+        "-long tp1 base1 -all",
+        "-long tp3 base1 -all",
+        "-long tp3 base1 -all -addtp",
+        "-long tp9 base1 -all",
+        "-long tp1 nobase -all",
+        "-long tp1 tp3 -all",
+        "-long tp1 badbase -all",
+        "-long a.long.b base1 -all",
+        "-long tp1 a.long.b -all",
+        "-long tp1",
+        "-long-samseg base1",
+        "-long-samseg base1 tp3 -autorecon2-samseg -autorecon3",
+        "-s a.long.b -all",
+        "-s xhemi.long.b -all",
+        "-s base1 -all",
+        "-base newbase -tp tp1 -tp tp3 -all",
+        "-base newbase -tp newbase -all",
+        "-base newbase -all",
+        "-base tp1 -tp tp3 -all",
+        "-base base1 -tp tp1 -all -T2 in/T2.mgz",
+        "-base base1 -tp tp1 -all",
+        "-base-affine base1 -base-tp tp1/ -all",
+        // what flags exclude
+        "-s tp1 -T2pial -FLAIRpial",
+        "-s tp1",
+        "-all",
+        "-s nobody -all",
+        "-s tp1 -all -i in/T1.mgz",
+        "-s new -all -i in/none.mgz",
+        "-s new -all -i in",
+        "-s new -all -T2 in/none.mgz",
+        "-s new -all -FLAIR in/none.mgz",
+        "-s new -all -i",
+        "-s tp1 -all -parallel -hemi lh",
+        "-s tp1 -all -hemi ch",
+        "-s tp1 -autorecon-hemi both",
+        "-s tp1 -all -wsless -wsmore",
+        "-s tp1 -all -wsless -wsthresh 10",
+        "-s tp1 -all -wsless -wsthresh 0",
+        "-s tp1 -all -wsthresh 10",
+        "-s tp1 -all -watershed odd",
+        "-s tp1 -all -watershed",
+        "-s tp1 -all -watershed nowatershed -watershed normal",
+        "-s tp1 -all -watershed watershedonly",
+        "-s tp1 -all -watershed watershedtemplate",
+        "-s tp1 -all -synthseg -samseg",
+        "-s tp1 -all -synthseg -cblum-from-synthseg",
+        "-s tp1 -all -synthseg -synthseg-for-surf",
+        "-s tp1 -all -samseg -no-v8",
+        "-s tp1 -all -synthseg-for-surf -no-v8",
+        "-s tp1 -all -topofit 1",
+        "-s tp1 -all -topofit x",
+        "-s tp1 -all -josareg",
+        "-s tp1 -all -fix-ga -no-v8",
+        "-s tp1 -all -no-fix-ento-wm",
+        "-s tp1 -all -no-fix-ga -no-fix-vsinus -no-fix-mca-dura -no-fix-acj",
+        "-s tp1 -all -ants-n3 -skip-nu-intensity-cor",
+        "-s tp1 -all -no-emreg",
+        "-s tp1 -all -gca nothing.gca",
+        "-s tp1 -skullstrip -gca-skull nothing.gca",
+        "-s tp1 -all -gca-dir atlas",
+        "-s tp1 -all -gcs-dir atlas",
+        "-s tp1 -all -gcs-dir atlas -gcs my.gcs",
+        "-s tp1 -all -avgcurvtifpath atlas -avgcurvtif my.tif",
+        "-s tp1 -all -avgcurvtifpath atlas",
+        "-s tp1 -all -washu_mprage",
+        "-s tp1 -all -washu_mprage -no-mprage",
+        "-s tp1 -all -washu_mprage -mprage",
+        "-s tp1 -all -xopts-clean",
+        "-s edited -all -xopts-clean",
+        "-s edited -all -xopts-use",
+        "-s edited -all -expert in/expert",
+        "-s edited -all -expert in/expert -xopts-overwrite",
+        "-s tp1 -all -expert in/expert",
+        "-s tp1 -all -expert in/expert2",
+        "-s tp1 -all -expert in/none",
+        "-s edited -fill -no-allow-filled-edit",
+        "-s edited -fill",
+        "-s tp1 -fill -no-allow-filled-edit",
+        "-s synthsr -all",
+        "-s synthsr -all -synthsr",
+        "-s conf2 -all",
+        "-s conf2 -white",
+        "-s tp1 -all -twm in/none",
+        "-s tp1 -all -xmask in/none",
+        "-s tp1 -all -emregmask in/none",
+        "-s tp1 -all -license in/none",
+        "-s tp1 -all -patch in/none",
+        "-s tp1 -all -csurfdir in/none",
+        "-s tp1 -all -termscript no-such-program",
+        "-s tp1 -gcatrain-iter in/none.gca x",
+        "-s tp1 -gcatrain-iter in/none.gca",
+        "-s tp1 -all -umask 99",
+        "-s tp1 -all -wsseed 1 2",
+        "-s tp1 -all -no-such-flag -x",
+        "-s tp1 -all stray",
+        "-s tp1 -all -gca",
+        "-s tp1/ -all",
+        "-s <D>/subjects/tp1 -all",
+        "-sb sub/tp1 -all",
+        "-s tp1 -measure thickness -measure curv -qcache",
+        "-s tp1 -all -skip-done",
+        "-s done -all -skip-done",
+        "-s tp1 -all -gii",
+        "-s tp1 -make all",
+        "-s tp1 -hippo-subfields",
+        "-s tp1 -brainstem-structures",
+        "-s tp1 -all -brainstem-structures",
+        "-s tp1 -parallel -openmp 2",
+        "-s tp1 -openmp 2 -parallel",
+        "-s tp1 -parallel -itkthreads 3",
+        "-s tp1 -all -notify new/dir/note -waitfor in/T1.mgz",
+        "-s tp1 -all -sd nowhere",
+        "-s tp1 -all -csurfdir fsh -i in/T1.mgz",
+        "-s tp1 -sbatch part",
+        "-s tp1 -deface -emreg-strip -nocerebellum -no-ca-align -no-ca-align-after",
+        "-s sub-helper -all",
+        "-s sub-version2 -all",
+    ] {
+        v.push(c("recon-all", a));
+    }
+    v.push(c("recon-all", "-s tp1 -all").unset("SUBJECTS_DIR"));
+    v.push(c("recon-all", "-s tp1 -all -sd <D>/subjects").unset("SUBJECTS_DIR"));
+    v.push(c("recon-all", "-s tp1 -all").unset("FREESURFER"));
+    v.push(c("recon-all", "-s tp1 -all -no-v8").unset("FREESURFER"));
+    v.push(c("recon-all", "-s tp1 -all").env("FS_V8_XOPTS", "0"));
+    v.push(c("recon-all", "-s tp1 -all").env("FS_OMP_NUM_THREADS", "6"));
+    v.push(c("recon-all", "-s tp1 -all -josareg").env("FS_ALLOW_DEEP", "1"));
+    v.push(c("recon-all", "-s tp1 -all -topofit 1").env("FS_ALLOW_DEEP", "1"));
+    v.push(c("recon-all", "-s tp1 -all -topofit 2 -conf2hires").env("FS_ALLOW_DEEP", "1"));
+    v.push(c("recon-all", "-s tp1 -all -topofit 2").env("FS_ALLOW_DEEP", "1"));
+    v.push(c("recon-all", "-s tp1 -all").env("REQUIRE_FS_MATCH", "a:b"));
+    v.push(c("recon-all", "-s s2 -all").env("REQUIRE_FS_MATCH", "1"));
+    v.push(c("recon-all", "-s tp1 -all").file("subjects/fs-allowed-os.txt", "Other-OS\n"));
+    let global = "subjects/global-expert-options.txt";
+    v.push(c("recon-all", "-s tp1 -all").file(global, "recon-all -no-v8 -cw256\nmri_x -a\n"));
+    v.push(c("recon-all", "-s tp1 -all").file(global, "mri_x -b\nmri_x -a\n"));
+    v.push(
+        c("recon-all", "-s s9 -all -sd other")
+            .file("other/global-expert-options.txt", "recon-all -cw256\n")
+            .file("other/s9/x", ""),
+    );
+    v.push(c("recon-all", "-s tp1 -all -no-v8 -FS").file(global, "recon-all -hires # no\n"));
+    v
+}
+
+/// Whole runs without a step (or with `-dontrun`): the records, the cleaning, the points, the guards.
+pub fn record_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    for a in [
+        "",
+        "-help",
+        "-version",
+        "-s tp1 -parallel -no-v8 -dontrun",
+        "-s tp1 -parallel -no-v8",
+        "-s tp1 -parallel -no-v8 -notime -umask 002 -allowcoredump",
+        "-s edited -parallel -no-v8",
+        "-s edited -parallel -no-v8 -noappend",
+        "-s edited -parallel -no-v8 -noappendlog",
+        "-s edited -parallel -no-v8 -noappendstatus",
+        "-s edited -clean -no-v8 -dontrun",
+        "-s edited -clean -no-v8",
+        "-s edited -clean-T2 -clean-FLAIR -clean-cpwm -no-v8",
+        "-s edited -clean-seed -clean-xopts -no-v8",
+        "-s edited -clean-tal -clean-lta -clean-bm -no-v8",
+        "-s tp1 -clean-seed -clean-lta -no-v8",
+        "-s edited -superclean -no-v8 -dontrun",
+        "-s edited -superclean -no-v8",
+        "-s tp1 -superclean -no-v8",
+        "-s tp1 -parallel -no-v8 -pons-crs 1 2 3 -cc-crs 4 5 6 -lh-crs 7 8 9 -rh-crs 1 1 1 -wsseed 2 2 2",
+        "-s edited -parallel -no-v8 -pons-crs 7 7 7",
+        "-s tp1 -parallel -no-v8 -cw256",
+        "-s edited -show-edits -no-v8 -dontrun",
+        "-s tp1 -show-edits -no-v8 -dontrun -expert in/expert",
+        "-s tp1 -parallel -no-v8 -log <D>/my.log -status <D>/my.status -done <D>/my.done",
+        "-s tp1 -parallel -no-v8 -log in/twm.dat",
+        "-s tp1 -parallel -no-v8 -nolog",
+        "-s tp1 -parallel -no-v8 -notify new/note -waitfor in/T1.mgz",
+        "-s tp1 -clean-cp -hemi lh -no-v8",
+        "-s running -parallel -no-v8",
+        "-s running -parallel -no-v8 -no-isrunning",
+        "-s running -clean-cp -hemi rh -no-v8",
+        "-s runlh -parallel -no-v8",
+        "-s runlh -clean-cp -hemi rh -no-v8",
+        "-s runlh -clean-cp -hemi lh -no-v8",
+        "-s tp1 -parallel -no-v8 -no-emreg -dontrun",
+        "-s tp1 -parallel -no-v8 -no-emreg",
+        "-s tp1 -parallel -no-v8 -no-emreg-aseg",
+        "-s tp1 -parallel -no-v8 -no-ants-n4 -hires",
+        "-s tp1 -parallel -no-v8 -gca nothing.gca",
+        "-s tp1 -parallel -no-v8 -expert in/expert",
+        "-s edited -parallel -no-v8 -expert in/expert -xopts-overwrite",
+        "-s edited -parallel -no-v8 -xopts-clean",
+        "-s tp1 -parallel -no-v8 -twm <D>/in/twm.dat",
+        "-s tp1 -parallel -no-v8 -twm <D>/in/twm.dat -dontrun",
+        "-s tp1 -parallel -no-v8 -twm in/twm.dat",
+        "-s tp1 -parallel -no-v8 -patch atlas",
+        "-s tp1 -parallel -no-v8 -csurfdir fsh",
+        "-s tp1 -parallel -no-v8 -nothing",
+        "-s done -parallel -no-v8",
+        "-s tp1 -parallel -no-v8 -washu_mprage",
+        "-s tp1 -parallel -no-v8 -openmp 2 -itkthreads 3 -chunk -fixvertexarea",
+        "-onlyversions -no-v8",
+        "-onlyversions -s tp1 -no-v8",
+    ] {
+        v.push(c("recon-all", a));
+    }
+    let plain = "-s tp1 -parallel -no-v8";
+    v.push(
+        c("recon-all", plain)
+            .env("PBS_JOBID", "12")
+            .env("SLURM_JOB_ID", "34"),
+    );
+    v.push(
+        c("recon-all", plain)
+            .env("RECONALL_USAGE_FILE", "<D>/usage")
+            .file("usage", "a run\n"),
+    );
+    v.push(c("recon-all", plain).file(
+        "subjects/global-expert-options.txt",
+        "mri_x -a\nrecon-all -cw256\n",
+    ));
+    v
+}
+
+/// recon-all's first steps: the inputs, the average, `orig.mgz`; with `-dontrun` on every flag of
+/// theirs, and run on small volumes.
+pub fn step_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let d = "-no-v8 -dontrun";
+    for a in [
+        format!("-s new -i in/T1.mgz -motioncor {d}"),
+        format!("-s new -i in/T1.mgz -i in/T1b.nii.gz -mc {d}"),
+        format!("-s new -i in/T1.mgz {d}"),
+        format!("-s new -i in/T1.mgz -T2 in/T2.mgz -noT2pial -mc -cw256 {d}"),
+        format!("-s new -i in/T1.mgz -FLAIR in/T2.mgz -noFLAIRpial -mc -cm {d}"),
+        format!("-s new -i in/T1.mgz -xmask in/mask.mgz -mc -hires -cubic -conform-dc {d}"),
+        format!("-s tp1 -mc -notime {d}"),
+        format!("-s tp1 -mc -flirt-motioncor -log <D>/my.log {d}"),
+        format!("-s oneraw -mc {d}"),
+        format!("-s oneraw -mc -force-update -synthsr {d}"),
+        format!("-s tworaw -mc {d}"),
+        format!("-s tworaw -flirt-motioncor {d}"),
+        format!("-s tworaw -mc -cw256 {d}"),
+        format!("-s hasavg -parallel {d}"),
+        format!("-s hasavg -mc {d}"),
+        format!("-s hasavg -parallel -force-update {d}"),
+        format!("-s synthsr -mc -synthsr {d}"),
+        "-s new -i v/one.mgz -mc -cm -no-v8".to_owned(),
+        "-s new -i v/one.mgz -i v/other.mgz -mc -cm -no-v8".to_owned(),
+        "-s new -i in/T1.mgz -mc -no-v8".to_owned(),
+        "-s new -i v/one.mgz -T2 v/two.mgz -noT2pial -xmask v/one.mgz -no-v8".to_owned(),
+        "-s new -i v/four.mgz -mc -cm -no-v8 -notime".to_owned(),
+        "-s tp1 -mc -no-v8".to_owned(),
+    ] {
+        v.push(c("recon-all", &a));
+    }
+    v
+}
+
+/// Whether a case leaves files outside its folder (`-onlyversions` in `/tmp`): only the probe, which
+/// gives each run a `/tmp` of its own, runs it with `reproduce`.
+pub fn outside(case: &Case) -> bool {
+    case.args.iter().any(|a| a == "-onlyversions")
+}
+
+/// Random calls: three to eight flags of every kind, from a seeded generator of its own.
+pub fn random_cases() -> Vec<Case> {
+    let rows = larmorx_freesurfer_recon::recon_all::flags::FLAGS;
+    let mut state = 81u64;
+    let mut next = |n: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((state >> 33) as usize) % n
+    };
+    let mut v = Vec::new();
+    while v.len() < 400 {
+        let mut case = c("recon-all", "-s tp1");
+        for _ in 0..3 + next(6) {
+            let row = &rows[next(rows.len())];
+            let flag = row.names[next(row.names.len())];
+            if matches!(
+                flag,
+                "-sbatch" | "-csurfdir" | "-grp" | "-echo" | "-verbose" | "-debug"
+            ) {
+                continue;
+            }
+            case.args.push(flag.to_owned());
+            case.args.extend(some_arguments(flag, row.needs));
+        }
+        v.push(case);
+    }
+    v
+}
+
+/// The port's variables after its checks, with the environment's (`%NAME`), a line each: the
+/// script's own are dumped at the same place.
+pub fn run_variables(
+    case: &Case,
+    dir: &Path,
+    mode: UpstreamDefects,
+) -> (u8, Vec<u8>, Vec<u8>, String) {
+    let settings = settings_of(case, dir, mode);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let (status, end) = larmorx_freesurfer_recon::recon_all::variables(
+        &args_of(case, dir),
+        &settings,
+        &mut out,
+        &mut err,
+    );
+    let mut t = String::new();
+    if let Some((vars, env)) = end {
+        for (k, w) in vars.iter() {
+            let shown = match w.as_slice() {
+                [one] => one.clone(),
+                many => format!("({})", many.join(" ")),
+            };
+            t.push_str(&format!("{k}\t{shown}\n"));
+        }
+        for (k, v) in env {
+            t.push_str(&format!("%{k}\t{v}\n"));
+        }
+    }
+    (status, out, err, t)
+}
+
+/// tcsh's own variables, the environment's names it copies, and the script's temporary ones that decide
+/// nothing after its checks.
+const SHELL_OWN: &str = "_ cdtohome set addsuffix argv argv0 autologout command csubstnonl cwd dirstack \
+     echo_style edit euid euser gid group history home killring loginsh owd path prompt prompt2 prompt3 \
+     shell shlvl status tcsh term tty uid user version anyerror noglob CPAtlas CustomMaskInputBase \
+     CustomMaskInputDir FlairInVolBase FlairInVolDir GCSHemi InVolBase InVolDir InputVol PWD ProgName \
+     T2InVolBase T2InVolDir arg avgtif checkfile cmd cmdline curgrp f flag filledauto fname \
+     found_longbaseid found_tpNid gcafile grp hasxhemi haslong hemi inputargs n ok tcsh61706 tmp_config \
+     tmp_unknown_args tmpdir ts verbose echo";
+
+/// A dump of recon-all's variables (the script's, or [`run_variables`]'), what one side's shell adds
+/// left out, a line each in the names' order. An empty word and no word look the same.
+pub fn variables_text(dump: &str, dir: &Path) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for l in mask_folders(dump, dir).lines() {
+        let (name, value) = l.split_once('\t').unwrap_or((l, ""));
+        let plain = name.strip_prefix('%');
+        let out = match plain {
+            Some(p) => {
+                NOT_COMPARED.contains(&p)
+                    || p == "RECON_DUMP"
+                    || !p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            }
+            None => SHELL_OWN.split_whitespace().any(|s| s == name),
+        };
+        if !out {
+            let value = if value == "()" { "" } else { value };
+            lines.push(format!("{name}\t{value}\n"));
+        }
+    }
+    lines.sort();
+    lines.concat()
+}
+
+/// The canonical text of recon-all's reading of a case's arguments by the port, and the defects named.
+pub fn variables_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String>) {
+    let (_tmp, dir) = fresh();
+    write_fixture(&dir, case);
+    let (status, out, err, vars) = run_variables(case, &dir, mode);
+    let uname = uname_of(case, &dir);
+    let t = format!(
+        "status {status}\n--out\n{}--err\n{}--variables\n{}",
+        mask(&out, &dir, &uname),
+        mask(&err, &dir, &uname),
+        variables_text(&vars, &dir)
+    );
+    (t, notices(&err))
+}
+
+/// A case whose outcome in FreeSurfer depends on its memory: not compared with it.
+pub fn memory_case(k: &Case) -> bool {
+    k.prog == "mri_seg_diff" && k.args.iter().any(|a| a.contains("small"))
+}
+
+const T0: u64 = 1_700_000_000;
+
+/// Sets a file's modification time to `T0 + dt` seconds.
+fn touch(p: &Path, dt: u64) {
+    let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(T0 + dt);
+    std::fs::File::options()
+        .write(true)
+        .open(p)
+        .expect("the file")
+        .set_modified(t)
+        .expect("a time");
+}
+
+/// Writes a text file of the fixture, its folder made.
+fn text(dir: &Path, name: &str, body: &str) {
+    let p = dir.join(name);
+    std::fs::create_dir_all(p.parent().expect("a folder")).expect("a folder");
+    std::fs::write(&p, body.replace("<D>", &dir.to_string_lossy())).expect("written");
+    touch(&p, 0);
+}
+
+/// A volume of `mtype` on a grid of `n` voxels, 1 mm, with the value `f(x, y, z)`.
+fn volume(mtype: i32, n: [i32; 3], f: impl Fn(i32, i32, i32) -> f64) -> Mri {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut o, mut e) = (std::io::sink(), std::io::sink());
+    let mut m = mri_alloc(&mut g, &mut o, &mut e, n[0], n[1], n[2], mtype).expect("a volume");
+    (m.vg.xsize, m.vg.ysize, m.vg.zsize) = (1.0, 1.0, 1.0);
+    [m.vg.x_r, m.vg.x_a, m.vg.x_s] = [-1.0, 0.0, 0.0];
+    [m.vg.y_r, m.vg.y_a, m.vg.y_s] = [0.0, 0.0, -1.0];
+    [m.vg.z_r, m.vg.z_a, m.vg.z_s] = [0.0, 1.0, 0.0];
+    let bytes = m.bytes_per_vox;
+    let chunk = m.chunk.as_mut().expect("voxels");
+    for z in 0..n[2] {
+        for y in 0..n[1] {
+            for x in 0..n[0] {
+                let i = ((z * n[1] + y) * n[0] + x) as usize * bytes;
+                let v = f(x, y, z);
+                match mtype {
+                    MRI_UCHAR => chunk[i] = v as u8,
+                    MRI_INT => chunk[i..i + 4].copy_from_slice(&(v as i32).to_le_bytes()),
+                    _ => chunk[i..i + 4].copy_from_slice(&(v as f32).to_le_bytes()),
+                }
+            }
+        }
+    }
+    m
+}
+
+fn put(dir: &Path, name: &str, mut m: Mri) {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut o, mut e) = (std::io::sink(), std::io::sink());
+    let p = dir.join(name);
+    std::fs::create_dir_all(p.parent().expect("a folder")).expect("a folder");
+    let env = Environment::default();
+    let s = p.to_str().expect("a UTF-8 name");
+    let st = mri_write(&mut g, &mut o, &mut e, &env, None, &mut m, s, None, -1);
+    assert_eq!(st.ok(), Some(0));
+}
+
+/// Writes the fixture of a case into `dir` (it exists and is empty).
+pub fn write_fixture(dir: &Path, case: &Case) {
+    text(dir, "fsh/build-stamp.txt", &format!("{STAMP}\n"));
+    text(dir, "fsh/etc/recon-config.yaml", CONFIG);
+    std::fs::create_dir_all(dir.join("other")).expect("a folder");
+    std::fs::create_dir_all(dir.join("subjects/s1")).expect("a folder");
+    text(dir, "subjects/s2/scripts/build-stamp.txt", "old-version\n");
+    match case.prog {
+        "UpdateNeeded" => {
+            for (n, dt) in [
+                ("old", 10),
+                ("mid", 20),
+                ("new", 30),
+                ("same", 10),
+                ("a name", 40),
+            ] {
+                text(dir, &format!("t/{n}"), "x\n");
+                touch(&dir.join("t").join(n), dt);
+            }
+        }
+        "fsr-checkxopts" | "fs-check-version" => {
+            for (n, body) in [
+                ("one", "mri_convert -a\nmris_x -b 1\n"),
+                ("two", "mri_convert -a\nmris_x -b 1\n  mri_convert -c\n"),
+                ("blank1", "mri_convert -a\n\nmris_x -b 1\n"),
+                ("blank2", "mri_convert -a\n\nmris_x -b 1\n   \n"),
+                (
+                    "hash",
+                    "mri_convert -a\n#mri_convert -c\nmri_convert -d # x\n",
+                ),
+                ("empty", ""),
+                ("tabs", "a\tb\nc\td\na\te\n"),
+                ("last", "a 1\nb 2\na 3"),
+            ] {
+                text(dir, &format!("x/{n}"), body);
+            }
+        }
+        "rca-config" | "rca-config2csh" => {
+            text(
+                dir,
+                "cfg.yaml",
+                "# a file\nA:\n    value: [1, b, 2.50]\n    flags: -n\n    nargs: 3\n    descr: three\n\
+                 B:\n    value: x # y\n    flags: [-m, -mm]\n    nargs: '+'\n    descr: \"more\"\n\
+                 C:\n    value: yes\n    flags: -k\n    action: disable\n    descr: a switch\n\
+                 D:\n    value:\n    flags: -f\n    descr: none yet\n",
+            );
+            text(
+                dir,
+                "vals.yaml",
+                "A:\n    value: 010\nB:\n    value: 0x1F\nC:\n    value: 1e3\nD:\n    value: 1.5e+3\n\
+                 E:\n    value: .5\nF:\n    value: ~\nG:\n    value: off\nH:\n    value: 'it is'\n\
+                 I:\n    value: say \"x\"\nJ:\n    value: [a, True, 3]\nK:\n    value: 1_000\nL:\n    \
+                 value: -7\nM:\n    value: 1.0e-7\nN:\n    value: 12345678901234567890.5\nO:\n    \
+                 value: []\n",
+            );
+        }
+        "mri_seg_diff" => {
+            let n = [12, 10, 8];
+            let lab =
+                |x: i32, y: i32, z: i32| f64::from([0, 2, 41, 253][((x + 2 * y + z) % 4) as usize]);
+            put(dir, "v/a.mgz", volume(MRI_UCHAR, n, lab));
+            put(
+                dir,
+                "v/b.mgz",
+                volume(MRI_INT, n, |x, y, z| {
+                    if x == 3 && y > 4 {
+                        1000.0
+                    } else {
+                        lab(x, y, z)
+                    }
+                }),
+            );
+            put(
+                dir,
+                "v/f.mgz",
+                volume(MRI_FLOAT, n, |x, y, z| {
+                    lab(x, y, z) - 0.25 * f64::from(z % 3)
+                }),
+            );
+            put(
+                dir,
+                "v/d.mgz",
+                volume(MRI_INT, n, |x, y, _| if x == y { 77.0 } else { 256.0 }),
+            );
+            put(dir, "v/big.mgz", volume(MRI_UCHAR, [14, 11, 9], lab));
+        }
+        "recon-all" => {
+            for (name, body) in RECON_FILES {
+                text(dir, name, body);
+            }
+            if case.args.iter().any(|a| a.starts_with("v/")) {
+                let f = |x: i32, y: i32, z: i32| f64::from((x * 7 + y * 5 + z * 3) % 200);
+                put(dir, "v/one.mgz", volume(MRI_UCHAR, [20, 18, 16], f));
+                put(
+                    dir,
+                    "v/two.mgz",
+                    volume(MRI_UCHAR, [20, 18, 16], |x, y, z| f(y, z, x)),
+                );
+                put(dir, "v/other.mgz", volume(MRI_UCHAR, [20, 18, 15], f));
+                put(dir, "v/four.mgz", volume(MRI_FLOAT, [8, 8, 8 * 4], f));
+            }
+        }
+        _ => {}
+    }
+    for (name, body) in &case.files {
+        text(dir, name, body);
+    }
+}
+
+/// The environment of a case in `dir` (what `check.py` gives both sides).
+pub fn env_of(case: &Case, dir: &Path) -> Vec<(String, String)> {
+    let d = dir.to_string_lossy().into_owned();
+    let mut env: Vec<(String, String)> = [
+        ("FREESURFER_HOME", "<D>/fsh"),
+        ("FREESURFER", "<D>/fsh"),
+        ("SUBJECTS_DIR", "<D>/subjects"),
+        ("HOME", "<D>"),
+        ("PWD", "<D>"),
+        ("LC_ALL", "C"),
+        ("LANG", "C"),
+        ("TZ", "UTC"),
+        ("USER", "probe"),
+        ("FS_DISABLE_LANG", "1"),
+        ("OMP_NUM_THREADS", "1"),
+        ("PATH", "/usr/bin:/bin"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), v.replace("<D>", &d)))
+    .collect();
+    for (k, v) in &case.env {
+        env.retain(|(n, _)| n != k);
+        if let Some(v) = v {
+            env.push((k.clone(), v.replace("<D>", &d)));
+        }
+    }
+    env
+}
+
+pub fn args_of(case: &Case, dir: &Path) -> Vec<String> {
+    let d = dir.to_string_lossy();
+    case.args.iter().map(|a| a.replace("<D>", &d)).collect()
+}
+
+/// The port's run of a case in `dir`: its status and streams.
+pub fn run_port(case: &Case, dir: &Path, mode: UpstreamDefects) -> (u8, Vec<u8>, Vec<u8>) {
+    let settings = settings_of(case, dir, mode);
+    let p = larmorx_freesurfer_recon::registry::find(case.prog).expect("a registered program");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = (p.run)(&args_of(case, dir), &settings, &mut out, &mut err);
+    (status, out, err)
+}
+
+fn settings_of(case: &Case, dir: &Path, mode: UpstreamDefects) -> Settings {
+    let mut env = env_of(case, dir);
+    if cfg!(windows) {
+        // the system's own temporary folder
+        for k in ["TMP", "TEMP"] {
+            if let Ok(v) = std::env::var(k) {
+                env.push((k.to_owned(), v));
+            }
+        }
+    }
+    Settings {
+        threads: 1,
+        mode,
+        env: Environment::from_pairs(env),
+        dir: Some(dir.to_path_buf()),
+    }
+}
+
+/// A date as `date` prints it in the C locale at `b[i..]`: its length.
+fn date_at(b: &[u8], i: usize) -> Option<usize> {
+    // `Www Mmm dd hh:mm:ss Z yyyy`
+    let s = b.get(i..i + 20)?;
+    let shape = b"aaa aaa _d dd:dd:dd ";
+    let fits = s.iter().zip(shape).all(|(&c, &p)| match p {
+        b'a' => c.is_ascii_alphabetic(),
+        b'd' => c.is_ascii_digit(),
+        b'_' => c == b' ' || c.is_ascii_digit(),
+        _ => c == p,
+    });
+    if !fits {
+        return None;
+    }
+    let rest = &b[i + 20..];
+    let z = rest.iter().take_while(|c| !c.is_ascii_whitespace()).count();
+    let tail = rest.get(z..z + 5)?;
+    (z > 0 && tail[0] == b' ' && tail[1..].iter().all(u8::is_ascii_digit)).then_some(20 + z + 5)
+}
+
+/// `tmp.` and its random letters at `b[i..]`: their length (mktemp's ten, FreeSurfer's six).
+fn temp_at(b: &[u8], i: usize) -> Option<usize> {
+    if !b[i..].starts_with(b"tmp.") {
+        return None;
+    }
+    let n = b[i + 4..]
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .count();
+    (n == 6 || n == 10).then_some(4 + n)
+}
+
+/// The names of the case's folder in a text, `<D>`; the official programs' folder, `<FSBIN>`.
+fn mask_folders(t: &str, dir: &Path) -> String {
+    let mut t = t.replace("\r\n", "\n");
+    if let Ok(b) = std::env::var("FS_RECON_PROBE_BIN") {
+        t = t.replace(&b, "<FSBIN>");
+    }
+    let mut names = vec![dir.to_path_buf()];
+    if let Ok(p) = std::fs::canonicalize(dir) {
+        names.push(p);
+    }
+    let mut names: Vec<String> = names
+        .iter()
+        .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_owned())
+        .collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    names.dedup();
+    for n in names {
+        t = t.replace(&n, "<D>").replace(&n.replace('\\', "/"), "<D>");
+    }
+    if cfg!(windows) {
+        // (a backslash before a quote is the script's text)
+        t = t
+            .replace("\\'", "\u{1}")
+            .replace('\\', "/")
+            .replace('\u{1}', "\\'");
+    }
+    if cfg!(windows) {
+        // where Windows keeps temporary files (the case's own folder is below it, and masked)
+        for k in ["TMP", "TEMP"] {
+            if let Ok(v) = std::env::var(k) {
+                t = t.replace(&v.replace('\\', "/"), "/tmp");
+            }
+        }
+    }
+    t.replace("<D>/fsh/bin", "<FSBIN>")
+}
+
+/// A text with what varies masked.
+pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
+    let mut t = mask_folders(&String::from_utf8_lossy(raw), dir);
+    if !uname.is_empty() {
+        t = t.replace(uname, "<uname>");
+    }
+    if let Ok(r) = std::fs::read_to_string("/etc/os-release") {
+        t = t.replace(&r, "");
+        if let Some(l) = r.lines().find(|l| l.starts_with("PRETTY_NAME=")) {
+            let name = l["PRETTY_NAME=".len()..].replace(['"', '(', ')'], "");
+            t = t.replace(&name.replace(' ', "-"), "<os>");
+        }
+    }
+    let mut lines = String::new();
+    let mut traceback = false;
+    let mut last = String::new();
+    for l in t.lines() {
+        // a Python traceback: its last line
+        if l == "Traceback (most recent call last):" {
+            traceback = true;
+            continue;
+        }
+        if traceback && l.starts_with(' ') {
+            continue;
+        }
+        // (an exception inside another's handler)
+        if traceback && l.is_empty() {
+            continue;
+        }
+        traceback = false;
+        // `ls -l` of a file, larmorx's notices
+        if l.starts_with("-rw")
+            || l.starts_with("larmorx: ")
+            || l.starts_with("@#@FSTIME ")
+            || l.starts_with("@#@FSLOADPOST ")
+            // (fs_time's, only where GNU time is installed: the probe compares them apart)
+            || l.starts_with("Command exited with non-zero status ")
+        {
+            continue;
+        }
+        let l = if l.starts_with("pid ") {
+            "pid <n>".to_owned()
+        } else if l.starts_with("ERROR: current group (") {
+            "ERROR: current group <x>".to_owned()
+        } else if let Some(i) = l.find("  ProgramVersion: ") {
+            l[..i].to_owned()
+        } else if ["hostname ", "user     ", "sysname  ", "machine  "]
+            .iter()
+            .any(|k| l.starts_with(k))
+        {
+            format!("{} <x>", &l[..8])
+        } else {
+            l.to_owned()
+        };
+        last.clear();
+        let b = l.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if let Some(n) = date_at(b, i) {
+                last.push_str("<date>");
+                i += n;
+            } else if let Some(n) = temp_at(b, i) {
+                last.push_str("tmp.<x>");
+                i += n;
+            } else {
+                let ch = l[i..].chars().next().expect("a character");
+                last.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+        lines.push_str(&last);
+        lines.push('\n');
+    }
+    mask_number(&in_order(&lines), "fs-check-version-test-")
+}
+
+/// `rm -v`'s lines of files one after the other in order: it takes a folder's files as they come.
+fn in_order(t: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut run: Vec<&str> = Vec::new();
+    for l in t.lines() {
+        if l.starts_with("removed '") {
+            run.push(l);
+            continue;
+        }
+        run.sort_unstable();
+        out.append(&mut run);
+        out.push(l);
+    }
+    run.sort_unstable();
+    out.append(&mut run);
+    out.iter().map(|l| format!("{l}\n")).collect()
+}
+
+/// The digits after `before`, `<n>`.
+fn mask_number(t: &str, before: &str) -> String {
+    let mut parts = t.split(before);
+    let mut o = parts.next().unwrap_or("").to_owned();
+    for p in parts {
+        o.push_str(before);
+        o.push_str("<n>");
+        o.push_str(p.trim_start_matches(|c: char| c.is_ascii_digit()));
+    }
+    o
+}
+
+/// Every file and folder below `dir` (not the installation's), in order, a folder's name with `/`.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut all = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p == dir.join("fsh") || p == dir.join("tmp") {
+                continue;
+            }
+            if p.is_dir() {
+                stack.push(p.clone());
+            }
+            all.push(p);
+        }
+    }
+    all.sort();
+    all
+}
+
+fn hex(h: impl AsRef<[u8]>) -> String {
+    h.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The variables of the environment one side's shell or system adds.
+const NOT_COMPARED: &[&str] = &[
+    "HOSTTYPE",
+    "VENDOR",
+    "OSTYPE",
+    "MACHTYPE",
+    "SHLVL",
+    "LOGNAME",
+    "GROUP",
+    "HOST",
+    "PATH",
+    "PWD",
+    "FS_LICENSE",
+    "TMP",
+    "TEMP",
+];
+/// The lines of tcsh's `limit` and of `free`.
+const SYSTEM_LINES: &[&str] = &[
+    "cputime ",
+    "filesize ",
+    "datasize ",
+    "stacksize ",
+    "coredumpsize ",
+    "memoryuse ",
+    "vmemoryuse ",
+    "descriptors ",
+    "memorylocked ",
+    "maxproc ",
+    "maxlocks ",
+    "maxsignal ",
+    "maxmessage ",
+    "maxnice ",
+    "maxrtprio ",
+    "maxrttime ",
+    "Mem: ",
+    "Swap: ",
+    "               total ",
+];
+
+/// One of recon-all's records, masked: the system's lines out, the environment in order.
+fn record(name: &str, t: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut env: Vec<String> = Vec::new();
+    let is_env = name.ends_with(".env") || name.ends_with(".env.bak");
+    for l in t.lines() {
+        if SYSTEM_LINES.iter().any(|k| l.starts_with(k)) {
+            continue;
+        }
+        // (`free`'s lines stand between two empty ones, `limit`'s where a system tells them)
+        if l.is_empty() && lines.last().is_some_and(String::is_empty) {
+            continue;
+        }
+        if l.starts_with("########") && lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
+        match l.split_once('=') {
+            Some((k, _)) if is_env && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') => {
+                if !NOT_COMPARED.contains(&k) {
+                    env.push(l.to_owned());
+                }
+            }
+            _ => {
+                let k = l.split(' ').next().unwrap_or("");
+                lines.push(match k {
+                    "HOST" | "PROCESSID" | "PROCESSOR" | "OS" if l != k => format!("{k} <x>"),
+                    // (the number's form is compared, not its digits)
+                    "RUNTIME_HOURS" | "#@#%#" => l.replace(|c: char| c.is_ascii_digit(), "n"),
+                    _ => l.to_owned(),
+                });
+            }
+        }
+    }
+    env.sort();
+    lines.extend(env);
+    lines.iter().map(|l| format!("{l}\n")).collect()
+}
+
+/// A file of a run: its text masked, or, of a volume, the digest of what it holds.
+fn content(p: &Path, dir: &Path, uname: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let name = p.to_string_lossy();
+    if name.ends_with(".mgz") || name.ends_with(".nii.gz") {
+        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        let (mut o, mut e) = (std::io::sink(), std::io::sink());
+        let env = Environment::default();
+        let m = larmorx_freesurfer_io::mriio::mri_read_volume(
+            &mut g, &mut o, &mut e, &env, None, &name,
+        );
+        return match m {
+            Ok(Some(m)) => format!(
+                "volume {} {} {} {} type {} {}",
+                m.width,
+                m.height,
+                m.depth,
+                m.nframes,
+                m.mtype,
+                hex(Sha256::digest(m.chunk.as_deref().unwrap_or(&[])))
+            ),
+            _ => "an unreadable volume".to_owned(),
+        };
+    }
+    if name.ends_with("recon-all.local-copy") {
+        return "the script\n".to_owned();
+    }
+    let t = mask(&std::fs::read(p).unwrap_or_default(), dir, uname);
+    if name.contains("scripts") || t.contains("program versions used") {
+        record(&name, &t)
+    } else {
+        t
+    }
+}
+
+/// The canonical text of a run in `dir`.
+pub fn outcome(dir: &Path, status: u8, out: &[u8], err: &[u8], uname: &str) -> String {
+    let out = mask(out, dir, uname);
+    let out = if out.contains("recon-all-run-time-hours") || out.contains("program versions used") {
+        record("", &out)
+    } else {
+        out
+    };
+    let mut t = format!(
+        "status {status}\n--out\n{out}--err\n{}--files\n",
+        mask(err, dir, uname)
+    );
+    for p in walk(dir) {
+        let rel = p.strip_prefix(dir).expect("below");
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        if p.is_dir() {
+            t.push_str(&format!("== {rel}/\n"));
+        } else {
+            t.push_str(&format!("== {rel}\n{}", content(&p, dir, uname)));
+            if !t.ends_with('\n') {
+                t.push('\n');
+            }
+        }
+    }
+    t
+}
+
+/// The defects a run's notices name.
+pub fn notices(err: &[u8]) -> Vec<String> {
+    let t = String::from_utf8_lossy(err);
+    let mut ids: Vec<String> = Vec::new();
+    for l in t.lines().filter(|l| l.starts_with("larmorx: ")) {
+        if l.contains("not reproduced") {
+            ids.push("UNMODELLED".to_owned());
+        }
+        for word in l.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')) {
+            if word
+                .strip_prefix("FS-")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                && !ids.iter().any(|i| i == word)
+            {
+                ids.push(word.to_owned());
+            }
+        }
+    }
+    ids
+}
+
+/// A new folder's physical name (macOS's and Windows' temporary folders have two), and its guard.
+fn fresh() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().expect("a folder");
+    let top = std::fs::canonicalize(tmp.path()).expect("a folder");
+    let top = PathBuf::from(top.to_string_lossy().trim_start_matches(r"\\?\"));
+    let dir = top.join("case");
+    std::fs::create_dir_all(&dir).expect("a folder");
+    (tmp, dir)
+}
+
+/// Whether a debug build, or another system than Linux, runs case `k` of a set of `n`: one of eight, of a
+/// large set one of forty (a few seconds in all).
+pub fn quick(k: usize, n: usize) -> bool {
+    k % (if n > 300 { 40 } else { 8 }) == 3
+}
+
+/// Whether the default's text of a case is the same on every system: the case neither names this
+/// system or its temporary folder, nor runs a program of its own, nor makes a link to a file that is
+/// not there.
+pub fn portable(case: &Case) -> bool {
+    let has = |a: &str| case.args.iter().any(|x| x == a);
+    let system = case.files.iter().any(|f| f.0.contains("allowed-os"));
+    let link = ["-no-emreg", "-no-emreg-aseg", "-no-emreg-strip"]
+        .iter()
+        .any(|a| has(a));
+    !(system || has("--test") || has("-termscript") || (link && !has("-dontrun")))
+}
+
+/// `uname -a` as the case's run prints it (some systems tell their name through the environment).
+fn uname_of(case: &Case, dir: &Path) -> String {
+    let env = Environment::from_pairs(env_of(case, dir));
+    larmorx_freesurfer_volumes::script::uname_a(&env)
+}
+
+/// Runs a case of the port in a fresh folder: its canonical text and the defects it names.
+pub fn run_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String>) {
+    let (_tmp, dir) = fresh();
+    write_fixture(&dir, case);
+    let (status, out, err) = run_port(case, &dir, mode);
+    let uname = uname_of(case, &dir);
+    (outcome(&dir, status, &out, &err, &uname), notices(&err))
+}

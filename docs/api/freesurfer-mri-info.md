@@ -20,9 +20,9 @@ case compared ([the record](../validation/freesurfer-mri-info.md)). By default i
 defect below is corrected.
 
 **Formats.** The command reads `.mgz`, `.mgh` and `.mgh.gz` volumes, warp fields included, and NIfTI files
-(`.nii`, `.nii.gz`, and a pair by its `.hdr` name), with the header FreeSurfer adds to its own. For a name of
-another format, an `.img` one among them, it ends with exit status 1 and a line that says so; GCA morphs
-(`.m3z`) are not read yet either.
+(`.nii`, `.nii.gz`, and a pair by its `.hdr` name), with the header FreeSurfer adds to its own; ANALYZE pairs, and bshort
+and bfloat slices ([the comparison](../validation/freesurfer-formats.md)). For a name of another format it ends with exit
+status 1 and a line that says so; GCA morphs (`.m3z`) are not read yet either.
 
 ## Python
 

@@ -8048,6 +8048,15 @@ Three commands (`../validation/investigations/freesurfer-io-probe/README.md`, "C
 11's `mwr`. FreeSurfer runs with one thread. No line inverts a morph without its geometries (its image is then 256
 voxels a side).
 
+The probe was rebuilt once for these parts and for parts 32 and 40 (from commit bc15f71f, sha256 `21ca7868...`); the 89
+older groups were checked on it (seed 7: the cache refreshed, once without it, the probe as its own candidate; the same log):
+81 of their hashes are the ones recorded before. The new ones: `iread` `20cbf1ed...` (0 memory or crash), `izread`
+`ec648d93...` (79), `irules1` `cfc5afcb...` (51), `ifst` `3bb6f93d...` (16), `imat4` `e17029b0...` (101), `irules5`
+`a5e6d4f8...` (163), `irules9` `c1283cba...` (32) and `irules15` `f8944d23...` (6). Besides memory lines, 90 lines moved
+(`dump_diff.py`: 76 of `iread`, 12 of `irules1`, one each of `irules9` and `irules15`), each a number that the file's end cuts
+or a structure's number from memory (§17.1; FS-49, FS-167): the calls added to the probe moved what FreeSurfer's reads find
+there. No line is unexplained with `--mode reproduce`.
+
 ### 159.2 The groups and their reference hashes
 
 `compare.py refs` on the probe `21ca7868...` (built from larmorx `bc15f71f`), five passes of these groups alone

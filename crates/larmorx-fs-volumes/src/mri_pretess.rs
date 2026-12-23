@@ -15,6 +15,7 @@ use larmorx_fs_core::strings::stricmp;
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::{Process, Stop};
 
+use crate::bits::{Bits, Step, plus};
 use crate::input::Reader;
 use crate::text::doubles;
 use crate::voxels::{Reading, frame};
@@ -305,149 +306,6 @@ fn keep_edits(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<bool, Stop> {
 
 // ---------------------------------------------------------------- the label's voxels
 
-/// A step from a voxel to another: columns, rows, slices.
-type Step = [i32; 3];
-
-/// A voxel set of a volume, a bit each; every row starts a word, so that a row's 64 voxels and any
-/// neighbours of theirs are two words each.
-struct Bits {
-    size: [i32; 3],
-    /// Words of a row.
-    row: usize,
-    words: Vec<u64>,
-}
-
-impl Bits {
-    fn of(size: [i32; 3], bytes: &[u8], is_in: impl Fn(u8) -> bool) -> Bits {
-        let width = size[0].max(1) as usize;
-        let row = width.div_ceil(64);
-        let table: [bool; 256] = std::array::from_fn(|v| is_in(v as u8));
-        let mut words = Vec::with_capacity(bytes.len().div_ceil(width) * row);
-        for line in bytes.chunks(width) {
-            words.extend(line.chunks(64).map(|part| {
-                let bits = part.iter().enumerate();
-                bits.fold(0, |w, (k, &v)| w | u64::from(table[usize::from(v)]) << k)
-            }));
-        }
-        Bits { size, row, words }
-    }
-
-    fn count(&self) -> u64 {
-        self.words.iter().map(|w| u64::from(w.count_ones())).sum()
-    }
-
-    /// The set's voxels, their places in the memory's order.
-    fn places(&self) -> impl Iterator<Item = usize> + '_ {
-        let (width, row) = (self.size[0].max(1) as usize, self.row);
-        let words = self.words.iter().enumerate().filter(|(_, w)| **w != 0);
-        words.flat_map(move |(k, &w)| {
-            let start = k / row * width + k % row * 64;
-            (0..64)
-                .filter(move |b| w >> b & 1 != 0)
-                .map(move |b| start + b)
-        })
-    }
-
-    fn row_at(&self, y: i32, z: i32) -> usize {
-        self.row * (y + self.size[1] * z) as usize
-    }
-
-    fn has(&self, [x, y, z]: [i32; 3]) -> bool {
-        self.words[self.row_at(y, z) + (x / 64) as usize] >> (x % 64) & 1 != 0
-    }
-
-    fn set(&mut self, [x, y, z]: [i32; 3]) {
-        let k = self.row_at(y, z) + (x / 64) as usize;
-        self.words[k] |= 1 << (x % 64);
-    }
-
-    /// Word `k` of the row that starts at `row`, moved so that each voxel's bit is that of its
-    /// neighbour `dx` columns on (0 beyond the row).
-    #[inline(always)]
-    fn moved(&self, row: usize, k: usize, dx: i32) -> u64 {
-        let word = self.words[row + k];
-        match dx {
-            0 => word,
-            1 => {
-                word >> 1
-                    | if k + 1 < self.row {
-                        self.words[row + k + 1] << 63
-                    } else {
-                        0
-                    }
-            }
-            _ => {
-                word << 1
-                    | if k > 0 {
-                        self.words[row + k - 1] >> 63
-                    } else {
-                        0
-                    }
-            }
-        }
-    }
-
-    /// §3's walk for one direction whose voxels lie within `reach` of the first: `found` gives, from
-    /// a function that reads the voxels a step away, which of 64 voxels meet the configuration;
-    /// `each` changes the set at one that does. Passes until one finds nothing; their counts.
-    fn passes(
-        &mut self,
-        reach: Step,
-        found: impl Fn(&dyn Fn(Step) -> u64) -> u64,
-        mut each: impl FnMut(&mut Bits, [i32; 3]) -> i32,
-        mut pass: impl FnMut(i32),
-    ) {
-        let range = |a: usize| {
-            let from = i32::from(reach[a] < 0);
-            from..self.size[a] - i32::from(reach[a] > 0)
-        };
-        let (ys, zs, width) = (range(1), range(2), self.size[0]);
-        // the columns that take part
-        let columns: Vec<u64> = (0..self.row as i32)
-            .map(|k| {
-                let xs = range(0);
-                (0..64)
-                    .filter(|b| xs.contains(&(64 * k + b)))
-                    .fold(0, |w, b| w | 1 << b)
-            })
-            .collect();
-        debug_assert!(width > 0);
-        loop {
-            let mut count = 0;
-            for z in zs.clone() {
-                for y in ys.clone() {
-                    // the rows a step away: nine at most
-                    let rows = [[0, reach[1]], [0, reach[2]]];
-                    let at: [[usize; 2]; 2] = std::array::from_fn(|k| {
-                        std::array::from_fn(|j| self.row_at(y + rows[0][j], z + rows[1][k]))
-                    });
-                    for (k, &column) in columns.iter().enumerate() {
-                        // the voxels of this word not yet passed
-                        let mut left = column;
-                        while left != 0 {
-                            let read = |[dx, dy, dz]: Step| {
-                                let row = at[usize::from(dz != 0)][usize::from(dy != 0)];
-                                self.moved(row, k, dx)
-                            };
-                            let met = found(&read) & left;
-                            if met == 0 {
-                                break;
-                            }
-                            let bit = met.trailing_zeros();
-                            count += each(self, [64 * k as i32 + bit as i32, y, z]);
-                            left &= !(u64::MAX >> (63 - bit));
-                        }
-                    }
-                }
-            }
-            pass(count);
-            if count == 0 {
-                return;
-            }
-        }
-    }
-}
-
 /// The voxels' intensities.
 struct Intensities<'a> {
     frame: Reading<'a>,
@@ -462,10 +320,6 @@ impl Intensities<'_> {
 }
 
 // ---------------------------------------------------------------- the removals
-
-fn plus(p: [i32; 3], d: Step) -> [i32; 3] {
-    [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
-}
 
 /// A removal: its directions, each run by `direction` with a function that prints its passes; the
 /// voxels set.

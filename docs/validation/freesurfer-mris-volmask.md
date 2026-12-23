@@ -14,7 +14,7 @@ The cortical ribbon (`ribbon.mgz`, `lh.ribbon.mgz`, `rh.ribbon.mgz`; one call a 
 
 ## The whole program against the official one
 
-The open probe `validation/investigations/freesurfer-mris-volmask-probe/compare.py` (its README): every option, message and failure on a made subject of 642 vertices a surface (crossing surfaces, surfaces near, across and outside the volume's faces, other geometries), recon-all's call on a recorded head, and subjects drawn at random; the exit status, both streams and every file: `reproduce` 140 the same, 0 different; `fix` 110 the same, 30 different with a notice, 0 without one (COMPARE-PASS).
+The open probe `validation/investigations/freesurfer-mris-volmask-probe/compare.py` (its README): every option, message and failure on a made subject of 642 vertices a surface (crossing surfaces, surfaces near, across and outside the volume's faces, other geometries), recon-all's call on a recorded head, and subjects drawn at random (`--verbose` alone is not compared: it sets a diagnostic flag, which the official programs are never given; it is written from the source); the exit status, both streams and every file: `reproduce` 140 the same, 0 different; `fix` 110 the same, 30 different with a notice, 0 without one (COMPARE-PASS).
 
 ## Golden cases
 

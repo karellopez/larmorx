@@ -273,6 +273,51 @@
      ]
     }
    }
+  },
+  "mri_edit_wm_with_aseg": {
+   "load": 35.4,
+   "calls": {
+    "-keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgz": {
+     "freesurfer": [
+      21554.5,
+      21152.0
+     ],
+     "larmorx": [
+      327.8,
+      324.5
+     ]
+    },
+    "-keep-in wm.seg.mgz brain.mgz aseg.presurf.mgz out.mgh": {
+     "freesurfer": [
+      26560.3,
+      26175.0
+     ],
+     "larmorx": [
+      354.6,
+      354.2
+     ]
+    },
+    "-sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz out.mgz": {
+     "freesurfer": [
+      2051.4,
+      2040.4
+     ],
+     "larmorx": [
+      204.2,
+      203.6
+     ]
+    },
+    "-sa-fix-acj aseg.presurf.mgz 255 255 brain.finalsurfs.mgz out.mgh": {
+     "freesurfer": [
+      2034.7,
+      1533.5
+     ],
+     "larmorx": [
+      203.5,
+      190.4
+     ]
+    }
+   }
   }
  }
 }

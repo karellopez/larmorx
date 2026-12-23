@@ -373,6 +373,7 @@ fn correct(
         return Err(CRASHED);
     };
     let voxels = subsample(&image, &whole, &plan);
+    let odd = unusual(&voxels, inside.as_deref());
     let fitted = n4_lattice(
         &voxels,
         small,
@@ -389,7 +390,7 @@ fn correct(
     for n in &fitted.notices {
         p.note(n.defect, n.detail.clone());
     }
-    if fitted.nonpositive > 0 {
+    if odd {
         let what = format!(
             "{} of the voxels used are 0 or less (or NaN) and stay in the log image as they are, \
              in both modes",
@@ -424,6 +425,24 @@ fn correct(
         },
     )?;
     Ok((out, mask.map(|(on, _)| on)))
+}
+
+/// Whether FS-1335 is worth a notice. The background of an ordinary head is 0, and about half of the voxels
+/// used are it: with a mask, whether more than one in a hundred of its voxels is 0 or less; without one,
+/// whether as many are below 0 (or no number).
+fn unusual(voxels: &[f32], inside: Option<&[f32]>) -> bool {
+    let (odd, used) = match inside {
+        Some(inside) => {
+            let used = || voxels.iter().zip(inside).filter(|(_, on)| **on != 0.0);
+            let odd = used().filter(|(v, _)| v.is_nan() || **v <= 0.0);
+            (odd.count(), used().count())
+        }
+        None => {
+            let odd = voxels.iter().filter(|v| v.is_nan() || **v < 0.0);
+            (odd.count(), voxels.len())
+        }
+    };
+    100 * odd > used
 }
 
 /// The voxels that ITK's shrink filter copies.

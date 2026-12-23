@@ -5,6 +5,8 @@
 //!
 //!     fs_emreg_probe cases <seed> <n>            the case file, on standard output
 //!     fs_emreg_probe golden-cases                the golden cases (`tests/mri_em_register_golden.rs`)
+//!     fs_emreg_probe missing-cases               the options without their values, an output that
+//!                                               cannot be written
 //!     fs_emreg_probe run <cases> fix|reproduce   one line per case: the output, a tab, the
 //!                                               defects the port noted (comma-separated); the
 //!                                               cases side by side on the machine's threads
@@ -34,6 +36,11 @@ fn main() {
         }
         Some("golden-cases") => {
             for line in cases::golden_cases() {
+                println!("{line}");
+            }
+        }
+        Some("missing-cases") => {
+            for line in cases::missing_cases() {
                 println!("{line}");
             }
         }
@@ -70,7 +77,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: fs_emreg_probe cases <seed> <n> | golden-cases | run <cases> fix|reproduce"
+                "usage: fs_emreg_probe cases <seed> <n> | golden-cases | missing-cases | run <cases> fix|reproduce"
             );
             std::process::exit(2);
         }

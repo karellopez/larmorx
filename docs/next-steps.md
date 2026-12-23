@@ -325,6 +325,15 @@ reset on, **one agent at a time**, to save usage:
   (wave 3.7: its helpers, its options with `-dontrun` compared); C `tkregister2_cmdl` (in `crates-nc`, a program of its own); D the
   positioning; F the scripts and `mri_vol2surf`; G `mri_segreg` and `bbregister`; the clean rooms: `mri_ca_register`'s left-right balance (19 misses
   left, 8 right over its trials), then more speed, `mri_edit_wm_with_aseg`, `mris_calc`, the library's older modules.
+- **Batch 171 (2026-12-23):** wave 3.5: `mris_place_surface` places the white and pial surfaces (track D: all 72 recorded placements bit for bit with `reproduce`; a first estimate: 60 s
+  against 506 for a white surface at one thread; its rare options follow), `mri_vol2surf`, `label-cortex`, `pctsurfcon`, `vertexvol`, `mri_mergelabels` and `fsr-getxopts` complete (track F),
+  `mri_segreg` and `bbregister` complete (track G: fMRIPrep's registration of a functional image equal to FreeSurfer's on five heads, no FreeSurfer program needed), `tkregister2_cmdl`
+  complete as a program of its own in `crates-nc` (track C). Wave 3.7 begun (track A): the seven helpers, `mri_seg_diff`, `recon-all`'s command line, checks, records and first steps. The
+  clean rooms: every module of the library compared with three seeds (43 lines corrected or explained), ANALYZE, COR, bshort, bfloat and `.m3z` volumes; `mri_edit_wm_with_aseg` and
+  `mris_calc`. Specifications: `mris_sphere` at program level with its judging rule. The speeds in the records are first estimates. **Next:** A `recon-all`'s steps; C the whole
+  classic stream run with larmorx's programs in FreeSurfer's own script, compared file by file (the first test of all of them together); D the rest of `mris_place_surface`;
+  F `rca-surfreg`, `mri_volsynth`, DICOM; G `mris_expand`; the clean rooms: `mri_em_register`, `mri_segstats` and `mri_concat`, fs.filter; the register's backlog (703 defects of the code's
+  table without a row) by a helper.
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.
@@ -2691,7 +2700,9 @@ results and `cbrtf_glibc`'s alike.
   `AntsN4BiasFieldCorrectionFs`, `AntsDenoiseImageFs`, `mri_pretess` and `mri_binarize` but its options about surfaces
   (2026-12-22, relay 7; records [freesurfer-ants-n4](validation/freesurfer-ants-n4.md),
   [freesurfer-ants-denoise](validation/freesurfer-ants-denoise.md), [freesurfer-pretess](validation/freesurfer-pretess.md),
-  [freesurfer-binarize](validation/freesurfer-binarize.md)). Left:
+  [freesurfer-binarize](validation/freesurfer-binarize.md)); `mri_edit_wm_with_aseg`, `mris_calc`, and all of them on COR,
+  ANALYZE, bshort and bfloat volumes (2026-12-23, relay 8; records [freesurfer-edit-wm](validation/freesurfer-edit-wm.md),
+  [freesurfer-calc](validation/freesurfer-calc.md), [freesurfer-formats](validation/freesurfer-formats.md)). Left:
   - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
     `crates/larmorx-cli/src/freesurfer.rs` when it is.
 

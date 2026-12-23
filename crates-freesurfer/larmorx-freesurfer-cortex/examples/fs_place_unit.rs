@@ -88,6 +88,7 @@ fn main() {
         &mut std::io::stdout(),
         &mut std::io::stderr(),
         Some(&mut probe),
+        Default::default(),
     );
     let _ = std::io::stdout().flush();
     std::fs::write(out, text).expect("PLACE_OUT");

@@ -97,10 +97,16 @@
 //! - [`geomtools`], [`distfield`], [`obbtree`], [`ribbonseg`] (relay 4 of track G, for `mris_volmask`): a point's
 //!   distance to a triangle, a volume's distances to a surface, whether a point is inside it, a
 //!   segmentation's cortex set from the surfaces.
+//! - [`vol2surf`] (relay 4 of track F, for `mri_vol2surf`): a volume sampled at the vertices, or at steps
+//!   along their normals; the vertex nearest a point.
 //! - [`gcsa`] (relay 3 of track G, for `mris_ca_label`): the surface atlas of labels, its reading and the
 //!   labelling of a surface with it (FS-1681..FS-1688).
 //! - [`mrisp_val`] (relay 2 of track G, for `mri_watershed`): a map on the sphere ([`mrisp`]) sampled in
 //!   a direction.
+//! - [`resample`], [`surfsmooth`] (relay 4 of track G, for `mri_surf2surf`): values taken to another surface by
+//!   the registrations' nearest vertices; averages with the neighbours and a Gaussian on the sphere.
+//! - [`vol2surf`] (relay 4 of track F, for `mri_vol2surf`): a volume sampled at the vertices, or at steps
+//!   along their normals; the vertex nearest a point.
 #![forbid(unsafe_code)]
 
 pub mod aaa;
@@ -151,6 +157,7 @@ pub mod mrisurf;
 pub mod names;
 pub mod nbhd;
 pub mod nearest;
+pub mod nearfaces;
 pub mod obbtree;
 pub mod overlap;
 pub mod overlay;
@@ -200,4 +207,5 @@ pub mod valmarks;
 pub mod valrest;
 pub mod vals;
 pub mod views;
+pub mod vol2surf;
 pub mod vpos;

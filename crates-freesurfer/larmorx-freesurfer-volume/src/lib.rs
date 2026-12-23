@@ -42,6 +42,7 @@ pub mod mrivoxel;
 pub mod order;
 pub mod orient;
 pub mod pca;
+pub mod points;
 pub mod region;
 pub mod resample;
 pub mod resize;

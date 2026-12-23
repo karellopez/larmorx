@@ -1,8 +1,9 @@
 # `mris_place_surface` (FreeSurfer 8.2.0): behaviour spec
 
 Status: **in part** (queue items 3.5-07 to 3.5-11, track D as the spec writer): the command line, the three map modes, the
-statistics, the volume's preprocessing, the vertices that must not move and the target intensities (relay 78); the
-positioning itself, the multimodal targets and the point sets follow (§9). Behaviour, maths, conventions and messages
+statistics, the volume's preprocessing, the vertices that must not move and the target intensities (relay 78), the
+positioning and the output (relay 79); the multimodal targets, the point sets, `--fit`, `--hinge` and `--spring_nzr` follow
+(§10). Behaviour, maths, conventions and messages
 only, for the clean room, which works from this file, the library modules' specs and black-box runs of the official
 program:
 
@@ -153,12 +154,13 @@ scale, every triangle larger than the mean area plus `z` deviations to the mean.
 
 ## 6. The defects (`larmorx_core::defects`)
 
-FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860: their texts there.
+FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1866: their texts there.
 
 ## 7. Threads
 
-FreeSurfer runs the target intensities and the metric properties on threads (`--threads`), with one answer but for
-FS-1552. A clean room gives one answer for any count.
+FreeSurfer runs the target intensities, the metric properties, the averages of the gradient, the curvature fits and most
+of the step (§9.3) on threads (`--threads`), with one answer but for FS-1552 and FS-1861. A clean room gives one answer
+for any count.
 
 ## 8. Validation plan (for the clean room)
 
@@ -168,4 +170,110 @@ maxima and the targets' positions.
 
 ## 9. The positioning
 
-To be written with the replica's (relays 79 and 80).
+At each scale of §5, `--subiters` times (1), the surface is moved towards its targets. `n` below is the scale's count of
+averages (4, 2, 1, 0 or 16, 8, 4, 2), `s` its smoothing. Lengths in mm, in the surface's own coordinates.
+
+Weights in recon-all's calls: white surface: intensity 0.2, repulsion 5, curvature 1, normal and tangential springs 0.3;
+pial surface: intensity 0.2, curvature 1, springs 0.3, repulsion from the other surface 5, repulsion 0. Without
+`--repulse` and `--surf-repulse` these two are the surface's kind's; given ones are used (FreeSurfer: FS-1866).
+
+### 9.1 One iteration
+
+At most 100 iterations. The step `dt` starts at 0.5 at every call. An iteration computes a gradient (§9.2), moves the
+vertices (§9.3), and measures (§9.4) the root mean square error `r` and the weighted sum of squares `e`, against the last
+accepted ones, `r0` and `e0`:
+
+- when `r > r0 - 0.05`, or `100 (e0 - e) / e0 < 0.0001`, `dt` is halved and a count of halvings raised, with the line
+  `rms = <r>/<r0>, sse=<e>/<e0>, time step reduction <count> of 3 to <dt>  0 <by e> <by r>`;
+- when moreover `r > r0`, `   RMS increased, rejecting step`: the vertices go back, and unless the count is 3 or more the
+  same iteration is tried again; its starting direction is then the step just rejected, as it was cut and refused, not
+  the gradient (so the new step is at most `dt` times the old one);
+- otherwise the step stands.
+
+The iteration ends with `<n>: dt: <dt used>, sse=<e>, rms=<r> (<fall of r>%)`. After the third halving: `  maximum number of
+reductions reached, breaking from loop`, and the positioning ends. The numbering continues from one scale to the next only
+within `--subiters`.
+
+With a location weight (`--location`), `r` is the root mean square distance to the target positions, `e` plays no part
+and a step is never rejected; the step is halved only with the multimodal weights' own rule, `(r0 - r) / r0 < 0.0001`.
+
+Prints first: `Entering MRISpositionSurface()`, the largest step, the parameters; then line 000 with the errors at the
+start; at the end the minutes.
+
+### 9.2 The gradient
+
+Per unripped vertex, positions and unit normals of the iteration's start (a vertex's normal: the mean direction of its
+faces' normals, each of length 1), the terms added in this order:
+
+1. **location**: towards the target position, the whole way or 0.25 mm of it, times the weight;
+2. **intensity** (vertices whose target is not negative): along the normal, `weight * clamp(target - I, -5, 5) * sign`. `I`
+   is the volume at the vertex; `sign` is +1 where the volume brightens outward, else -1 (0 counts as -1): the difference
+   of two means of the volume along the normal, outward and inward, at the distances `k h` up to `2 q`, weighted by
+   `exp(-d^2 / (2 q^2))`, `q` the smoothing the target was found with (§5), `h` the smaller of `q / 2` and half a voxel;
+3. **repulsion from the other surface** (not for a vertex refused at its last step, §9.3): along the normal, the weight
+   times the sum of `(1 - t)^4` over that surface's unripped vertices in the vertex's own cube of 1 mm (cubes aligned to
+   whole mm), `t` the height of the vertex over each one's tangent plane; those with `t > 1` do not count, `t` is at least
+   -40;
+4. **averaged** `n` times: each vertex's gradient becomes the mean of its own and those of its unripped neighbours whose
+   gradient does not point away from it (dot product not below 0);
+5. **spring**: `weight * m`, `m` the mean offset to the unripped neighbours;
+6. **repulsion**: from the unripped vertices in the vertex's cube of 1 mm that are not among its neighbours in use (two
+   rings), the mean of `4 / (d + 0.25)^7` times the unit vector away from each, times the weight;
+7. **normal spring**: the part of `m` along the normal, times the weight;
+8. **curvature**: the least-squares fit of `h = a u^2 + b v^2 + c u + d v + e` to the heights `h` of the neighbours in use
+   over the tangent plane (`u`, `v` along two unit vectors in it); `weight * e` along the normal;
+9. **tangential spring**: the rest of `m`, times the weight.
+
+### 9.3 The step
+
+A vertex's step is `dt` times its gradient, cut to 0.3 mm. The vertices are then moved **one after the other**, each looking
+at where the others are at that moment:
+
+- a neighbour within 0.01 mm of the vertex (or 1 % of the mean voxel size, if larger): the step's part towards it is removed;
+- when, with the vertex moved, one of its faces would intersect a face that shares no corner with it, the vertex stays
+  where it is and counts as *refused* until a later step moves it.
+
+The order: the surface's bounding box, grown by the steps, is cut into 4 x 4 x 4 equal parts. First, part by part, the
+vertices all of whose faces, whatever their corners do in this step, stay more than 2 % of a part's side (and 0.01 mm)
+away from the part's borders; then all the others. Within a group by vertex number. (A vertex of a part never sees another
+part's, so the parts can be done in any order or side by side.) A clean room may choose another order or test: the result is
+judged on the whole surface.
+
+FS-1861 and FS-1862 are two mistakes of this step; the default corrects both.
+
+### 9.4 The errors
+
+`r`: the root mean square of target less intensity over the unripped vertices whose target is not negative. `e`: the sum of
+
+- the repulsion's weight times the sum over all pairs as in 6 of `1 / (d + 0.25)^6`, with cubes as wide as the mean distance
+  between neighbours in use;
+- the spring's weight times the squared distances to the neighbours, and the tangential spring's times the squared lengths
+  of the offsets' tangential parts, each scaled by the surface's area at the call's start over its area now;
+- the intensity's weight times the sum of squares of `r`; the location's times that of the squared distances.
+
+The repulsion from the other surface, the normal spring and the curvature do not enter `e`.
+
+### 9.5 After the last scale
+
+`--pin-medial-wall`: the vertices outside the label take the white surface's positions. `Removing intersections`
+(`specs/mris_remove_intersection.md`; frozen vertices move too). `#ET# mris_place_surface <minutes> minutes`, two empty
+lines, `Writing output to <file>`: the surface; `ERROR: writing to <file>` and status 1 when it cannot be written, and
+after an STL file has been written. Then `--ripflag-out` (one value a vertex), `--local-max` (1 where the target is a local
+maximum, §5.2) and `--target` (the surface of the last targets' positions), each announced; `#VMPC# mris_place_surfaces
+VmPeak  <kB>`, `mris_place_surface done`, status 0.
+
+### 9.6 Validation plan (for the clean room)
+
+The recorded placements of six heads (both hemispheres, white twice and pial): the distance of the clean room's surface
+from FreeSurfer's, vertex by vertex, beside the distance between FreeSurfer's surfaces from the volume and from the volume with
+1 % of its voxels changed by 1 (§9.7); no intersecting faces; the thickness made from the two.
+
+### 9.7 FreeSurfer's own variation (observed)
+
+One head's left hemisphere (ds000005, 123,004 vertices), two draws of the changed voxels: the white surface moves by 0.02 mm on
+average (95th percentile 0.07 mm, largest 1.7 mm), the pial one by 0.08 mm (0.27 mm, 3.4 mm); more than 93 % of the
+vertices move.
+
+## 10. The multimodal targets, the point sets, `--fit`, `--hinge`, `--spring_nzr`
+
+To be written with the replica's (relay 80).

@@ -16,6 +16,8 @@ file is named relative to the working folder, so that the hashes depend on neith
 
 from __future__ import annotations
 
+import base64
+import gzip
 import importlib.util
 import math
 import os
@@ -23,6 +25,8 @@ import random
 import struct
 import subprocess
 import sys
+import zlib
+from collections.abc import Sequence
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -38,7 +42,22 @@ Batch, f32, f64, xs = vol.Batch, vol.f32, vol.f64, vol.xs
 
 #: The commands here that can reach FreeSurfer's licence check (a surface read or written passes it): never with a
 #: diagnostic level above 0. The check itself is passed by its own switch, which every line sets.
-LICENCE = {"smp", "spo", "srd", "srf", "srw", "swr"}
+LICENCE = {
+    "ard",
+    "awr",
+    "crd",
+    "cvv",
+    "cvw",
+    "cwr",
+    "smp",
+    "spo",
+    "srd",
+    "srf",
+    "srr",
+    "srw",
+    "swr",
+    "vrd",
+}
 SIDE = "+env=SURFER_SIDEDOOR=1 "
 DATE = "Wed Dec 23 06:00:00 2026"
 WHEN = f"+env=FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING={DATE.replace(' ', '_')} "
@@ -48,6 +67,9 @@ MEMORY = "FS-49,FS-126,FS-167,FS-346,FS-347,FS-352,FS-354,FS-356,FS-359,FS-360"
 
 #: The same for the measures (§171)
 MEASURES = MEMORY + ",FS-121,FS-357"
+
+#: The same for the files of one number per vertex and GIFTI surfaces (§172)
+VALUES = MEMORY + ",FS-53,FS-138,FS-148,FS-149,FS-381,FS-391,FS-392,FS-393,FS-625"
 
 #: The steps of ``smp`` (README.md, "OPS")
 STEPS = {"avgpos", "avgrad", "back", "centre", "centres", "dscale", "faces", "kind", "meanr", "metric", "near", "negf", "normals", "nsize", "odist",
@@ -178,6 +200,59 @@ def split(m: Mesh) -> Mesh:
         ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
         f += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
     return v, f  # type: ignore[return-value]
+
+
+def mgh(v: list[float], kind: int = 3, dims: tuple[int, int, int, int] | None = None, version: int = 1, tail: bytes = b"") -> bytes:  # fmt: skip
+    """An MGH volume of one voxel per vertex (types 0 bytes, 1 integers, 3 floats, 4 short integers)."""
+    w, h, d, n = dims or (len(v), 1, 1, 1)
+    head = i4(version, w, h, d, n, kind, 0) + struct.pack(">h", 1) + f4(1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)  # fmt: skip
+    form = {0: ">B", 1: ">i", 3: ">f", 4: ">h"}[kind]
+    body = b"".join(struct.pack(form, x if kind == 3 else int(x)) for x in v)
+    return head + bytes(284 - len(head)) + body + tail
+
+
+def tag(name: str, value: str) -> str:
+    return f"<MD><Name><![CDATA[{name}]]></Name><Value><![CDATA[{value}]]></Value></MD>"
+
+
+def darray(intent: str, values: list[float], dims: tuple[int, ...], kind: str = "FLOAT32", code: str = "GZipBase64Binary", meta: str = "", xform: str = "",
+           order: str = "RowMajorOrder", endian: str = "LittleEndian") -> str:  # fmt: skip
+    """A GIFTI data array (the GIFTI format, version 1.0)."""
+    form = {"FLOAT32": "f", "FLOAT64": "d", "INT32": "i", "UINT8": "B", "INT16": "h", "UINT32": "I"}[kind]  # fmt: skip
+    b = struct.pack(("<" if endian == "LittleEndian" else ">") + f"{len(values)}{form}", *(v if form in "fd" else int(v) for v in values))  # fmt: skip
+    text = {
+        "ASCII": lambda: " ".join(f"{v:.9g}" if form in "fd" else str(int(v)) for v in values),
+        "Base64Binary": lambda: base64.b64encode(b).decode(),
+        "GZipBase64Binary": lambda: base64.b64encode(zlib.compress(b)).decode(),
+    }[code]()
+    size = " ".join(f'Dim{k}="{n}"' for k, n in enumerate(dims))
+    return (f'<DataArray Intent="NIFTI_INTENT_{intent}" DataType="NIFTI_TYPE_{kind}" ArrayIndexingOrder="{order}" Dimensionality="{len(dims)}" {size} '
+            f'Encoding="{code}" Endian="{endian}" ExternalFileName="" ExternalFileOffset=""><MetaData>{meta}</MetaData>{xform}<Data>{text}</Data></DataArray>\n')  # fmt: skip
+
+
+def gii(arrays: list[str], labels: str = "<LabelTable/>", version: str = ' Version="1.0"', count: int | None = None) -> bytes:  # fmt: skip
+    """A GIFTI file."""
+    n = len(arrays) if count is None else count
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE GIFTI SYSTEM "http://www.nitrc.org/frs/download.php/1594/gifti.dtd">\n'
+            f'<GIFTI{version} NumberOfDataArrays="{n}">\n<MetaData/>\n{labels}\n{"".join(arrays)}</GIFTI>\n').encode()  # fmt: skip
+
+
+def ctable(entries: Sequence[tuple[int, str, tuple[int, ...]]], version: int = -2, count: int | None = None, name: str = "colours.txt") -> bytes:  # fmt: skip
+    """A colour table in its binary form: version 2 (the entries' numbers named), or the old form (``version`` 1: in order)."""
+    b = b""
+    for k, n, c in entries:
+        t = n.encode("latin-1") + b"\0"
+        b += (i4(k) if version == -2 else b"") + i4(len(t)) + t + i4(*c)
+    top = max((k for k, _, _ in entries), default=-1) + 1
+    f = name.encode() + b"\0"
+    if version == -2:
+        return i4(-2, top, len(f)) + f + i4(len(entries) if count is None else count) + b
+    return i4(len(entries) if count is None else count, len(f)) + f + b
+
+
+def annot(v: list[tuple[int, int]], table: bytes | None, count: int | None = None, mark: int = 1) -> bytes:  # fmt: skip
+    """An annotation file: pairs of a vertex and its colour, then a colour table."""
+    return i4(len(v) if count is None else count) + b"".join(i4(*p) for p in v) + (b"" if table is None else i4(mark) + table)  # fmt: skip
 
 
 def le(mesh: Mesh) -> tuple[str, str]:
@@ -765,6 +840,319 @@ class Gen(vol.Gen23):
                     L.append(f"@120 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {len(ops)} {' '.join(ops)}".rstrip())  # fmt: skip
         return [Batch("smreal", "smreal", L, guards=False)]
 
+    # -- §172: one number per vertex, annotations, GIFTI surfaces ------------------------------------------
+
+    @staticmethod
+    def values(r: random.Random, n: int, odd: float = 0.0) -> list[float]:
+        v = [round(r.gauss(0, 2), r.choice([2, 4])) for _ in range(n)]
+        if r.random() < odd:
+            v[r.randrange(n)] = r.choice([math.nan, math.inf, -math.inf, -0.0, 1e30, 1e-40])
+        return v
+
+    @staticmethod
+    def new(v: list[float], nf: int, n: int | None = None, per: int = 1) -> bytes:
+        return b"\xff\xff\xff" + i4(len(v) if n is None else n, nf, per) + f4(*v)
+
+    @staticmethod
+    def old(v: list[float], nf: int, n: int | None = None) -> bytes:
+        return i3(len(v) if n is None else n, nf) + b"".join(struct.pack(">h", max(-32768, min(32767, round(100 * x) if math.isfinite(x) else 7))) for x in v)  # fmt: skip
+
+    def asc(self, m: Mesh, v: list[float]) -> bytes:
+        return "".join(f"{i:03d} {p[0]:.5f} {p[1]:.5f} {p[2]:.5f} {x:.5f}\n" for i, (p, x) in enumerate(zip(m[0], v, strict=True))).encode()  # fmt: skip
+
+    def vtk(self, m: Mesh, v: list[float], n: int | None = None) -> bytes:
+        k = len(m[0])
+        return ("# vtk DataFile Version 1.0\nvtk output\nASCII\nDATASET POLYDATA\n" f"POINTS {k} float\n" + "".join(f"{p[0]:.9f}  {p[1]:.9f}  {p[2]:.9f}\n" for p in m[0])
+                + f"POLYGONS {len(m[1])} {4 * len(m[1])}\n" + "".join(f"3 {a} {b} {c} \n" for a, b, c in m[1])
+                + f"POINT_DATA {k if n is None else n}\nFIELD FieldData 1\ncurv 1 {k} double\n" + "".join(f"{x:.9f}\n" for x in v)).encode()  # fmt: skip
+
+    def shape(self, r: random.Random, v: list[float], intent: str = "SHAPE") -> bytes:
+        k = r.choice(["FLOAT32", "FLOAT32", "FLOAT64", "INT32", "INT16", "UINT8"])
+        w = v if k.startswith("FLOAT") else [abs(int(x)) if math.isfinite(x) else 3 for x in v]
+        code = r.choice(["GZipBase64Binary", "GZipBase64Binary", "Base64Binary", "ASCII"])
+        if code == "ASCII":
+            w = [x if math.isfinite(x) else 1.5 for x in w]
+        d = (len(v),) if r.random() < 0.7 else (len(v), 1)
+        return gii([darray(intent, w, d, k, code, r.choice(["", tag("Name", "lh.curv"), tag("ShapeDataType", "Area")]), endian=r.choice(["LittleEndian"] * 4 + ["BigEndian"]))])  # fmt: skip
+
+    CURVS = ("curv", "lh.curv", "sulc", "surf/lh.thickness", "surf/rh.area", "curv.pial", "x", "lh.a.b", "lh", "rh.x")  # fmt: skip
+
+    def curvfile(self, r: random.Random, m: Mesh, odd: float = 0.06) -> tuple[str, bytes]:
+        """A file's name ending and bytes: one of the forms, now and then with a fault."""
+        n, nf = len(m[0]), len(m[1])
+        v = self.values(r, n, odd)
+        q = r.random()
+        wrong = n + r.choice([-1, 1, 5]) if r.random() < odd else None
+        if q < 0.45:
+            e, b = "", self.new(v, nf, wrong, r.choice([1] * 20 + [0, 3]))
+        elif q < 0.55:
+            e, b = "", self.old(v, nf, wrong)
+        elif q < 0.75:
+            k = r.choice([3, 3, 3, 0, 1, 4])
+            w = v if k == 3 else [abs(int(x)) if math.isfinite(x) else 2 for x in v]
+            f = r.choice([1, 1, 1, 2])
+            dims = (1, n, 1, f) if r.random() < 0.2 else (n if wrong is None else wrong, 1, 1, f)
+            w = (w * (f + 2))[: dims[0] * dims[1] * f]
+            e, b = r.choice([(".mgh", mgh(w, k, dims)), (".mgz", gzip.compress(mgh(w, k, dims), mtime=0))])  # fmt: skip
+        elif q < 0.84:
+            e, b = ".asc", self.asc(m, [x if math.isfinite(x) else 1.0 for x in v])
+        elif q < 0.93:
+            e, b = ".gii", self.shape(r, v)
+        else:
+            e, b = ".vtk", self.vtk(m, [x if math.isfinite(x) else 1.0 for x in v], wrong)
+        if r.random() < odd and e != ".mgz":
+            b = b[: r.randrange(len(b))]
+        return e, b
+
+    def scrd(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-scrd")
+        L = []
+        for _ in range(260):
+            m = self.mesh(r)
+            h = r.choice(["lh", "lh", "rh"])
+            e, b = self.curvfile(r, m)
+            n = r.choice(self.CURVS) + e
+            at = n if "/" in n else f"surf/{n}" if n[:3] in ("lh.", "rh.") else f"surf/{h}.{n}"
+            if r.random() < 0.05:
+                at = "surf/other"
+            env = SIDE + r.choice([""] * 12 + ["+env=FS_POSIX=1 ", "+env=MRIS_READVAL_FRAME=1 ", "+env=FS_LEAVE_NANS=1 "])  # fmt: skip
+            f = r.choice([-1] * 8 + [0, 1, 2])
+            L.append(f"{env}crd {files((f'surf/{h}.white', tri(m, tail())), (at, b))} {xs(f'surf/{h}.white')} {xs(n)} {f}")  # fmt: skip
+        return [Batch("scrd", "scrd", L, both=VALUES)]
+
+    def scwr(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-scwr")
+        L = []
+        for _ in range(160):
+            m = self.mesh(r)
+            h = r.choice(["lh", "rh", "both", "x"])
+            v = self.values(r, len(m[0]), 0.1)
+            n = r.choice(self.CURVS) + r.choice(["", "", "", "", ".mgh", ".mgz", ".asc", ".gii", ".vtk", ".nii"])  # fmt: skip
+            had: list[tuple[str, bytes]] = []
+            env = SIDE + WHEN
+            if r.random() < 0.1:
+                had = [(f"surf/{n}.gii" if "/" not in n else f"{n}.gii", b"g")]
+            elif r.random() < 0.12:
+                env += "+env=FS_GII=.gii "
+            elif r.random() < 0.08:
+                env += "+env=FS_POSIX=1 "
+            c = r.choice(["null", "null", xs("lh.thickness"), xs("a.curv.area")])
+            L.append(f"{env}cwr {files((f'surf/{h}.white', tri(m, tail())), *had)} {xs(f'surf/{h}.white')} {xs(struct.pack(f'<{len(v)}f', *v))} {xs(n)} {c}")  # fmt: skip
+        return [Batch("scwr", "scwr", L, both=VALUES)]
+
+    def svec(self) -> list[Batch]:
+        """The curvatures as an array, and a surface's values (§58, §124.4, §124.5)."""
+        r = random.Random(f"{self.seed}-svec")
+        L = []
+        for _ in range(200):
+            m = self.mesh(r)
+            nv, nf = len(m[0]), len(m[1])
+            n = r.choice(["curv", "lh.curv", "surf/lh.v", "x"])
+            c = r.choice(["cvv", "cvw", "vrd", "vrd", "vrd"])
+            q = r.random()
+            v = self.values(r, nv, 0.05)
+            if q < 0.35 or c != "vrd":
+                wrong = nv + 1 if r.random() < 0.08 else None
+                b = self.new(v, nf, wrong, r.choice([1] * 12 + [2])) if r.random() < 0.6 else self.old(v, nf, wrong)  # fmt: skip
+            elif q < 0.55:
+                n += ".mgh"
+                f = r.choice([1, 2])
+                b = mgh((v * f)[: nv * f], 3, (nv if r.random() < 0.9 else nv + 1, 1, 1, f))
+            else:  # a w file: vertices named one by one
+                n += r.choice([".w", ".w", ""])
+                some = [(i if r.random() < 0.97 else nv + 3, x) for i, x in enumerate(v) if r.random() < 0.8]  # fmt: skip
+                b = b"\0\0" + i3(len(some)) + b"".join(i3(i) + f4(x) for i, x in some)
+            if r.random() < 0.05:
+                b = b[: r.randrange(len(b))]
+            at = n if "/" in n else n if c == "vrd" else f"surf/{n}" if "." in n else f"surf/lh.{n}"
+            tail_ = f" {r.choice([-1, -1, 0, 1])}" if c == "vrd" else ""
+            L.append(f"{SIDE}{c} {files(('surf/lh.white', tri(m, tail())), (at, b))} {xs('surf/lh.white')} {xs(n)}{tail_}")  # fmt: skip
+        return [Batch("svec", "svec", L, both=VALUES)]
+
+    # GIFTI surfaces
+
+    def gsurf(self, r: random.Random, m: Mesh, odd: float = 0.0) -> list[str]:
+        """The two arrays of a surface."""
+        nv, nf = len(m[0]), len(m[1])
+        meta = r.choice(["", tag("AnatomicalStructurePrimary", r.choice(["CortexLeft", "CortexRight", "Cortex"]))])  # fmt: skip
+        if r.random() < 0.6:
+            drop = r.randrange(19) if r.random() < 0.15 else -1
+            names = ["VolGeomFname", "VolGeomWidth", "VolGeomHeight", "VolGeomDepth", *(f"VolGeom{x}" for x in ("Xsize", "Ysize", "Zsize", "X_R", "X_A", "X_S", "Y_R", "Y_A", "Y_S", "Z_R", "Z_A", "Z_S", "C_R", "C_A", "C_S"))]  # fmt: skip
+            size = r.choice(["1.000000", "0.800000"])
+            vals = ["orig.mgz", "256", "256", "256", size, size, size, "-1.000000", "0.000000", "0.000000", "0.000000", "0.000000", "-1.000000", "0.000000", "1.000000", "0.000000",
+                    *(f"{r.uniform(-40, 40):.6f}" for _ in range(3))]  # fmt: skip
+            meta += "".join(tag(a, b) for i, (a, b) in enumerate(zip(names, vals, strict=True)) if i != drop)  # fmt: skip
+        if r.random() < 0.3:
+            meta += tag("SurfaceCenterX", "1.500000") + tag("TAG_GROUP_AVG_SURFACE_AREA", "91234.5")
+        if r.random() < 0.3:
+            k = r.choice([1, 2, 3])
+            meta += tag("NUM_TAG_CMDLINE", str(k)) + "".join(tag(f"TAG_CMDLINE#{i}", f"mris_x {i}") for i in range(k - (r.random() < 0.2)))  # fmt: skip
+        spaces = r.choice([("UNKNOWN", "SCANNER_ANAT"), ("SCANNER_ANAT", "UNKNOWN"), ("UNKNOWN", "TALAIRACH"), ("UNKNOWN", "UNKNOWN"), None])  # fmt: skip
+        x = "" if spaces is None else (f"<CoordinateSystemTransformMatrix><DataSpace><![CDATA[NIFTI_XFORM_{spaces[0]}]]></DataSpace><TransformedSpace><![CDATA[NIFTI_XFORM_{spaces[1]}]]></TransformedSpace>"
+                                       f"<MatrixData>{' '.join(f'{v:.6f}' for v in (1, 0, 0, 5.25, 0, 0.9, 0.1, -3, 0, -0.1, 1.1, 2, 0, 0, 0, 1))}</MatrixData></CoordinateSystemTransformMatrix>")  # fmt: skip
+        xyz = [c for p in m[0] for c in p]
+        idx = [i for q in m[1] for i in q]
+        o = r.choice(["RowMajorOrder"] * 4 + ["ColumnMajorOrder"])
+        if o == "ColumnMajorOrder":
+            xyz = [p[k] for k in range(3) for p in m[0]]
+        if r.random() < odd:
+            idx[r.randrange(len(idx))] = r.choice([-1, nv, nv + 9])
+        code = [r.choice(["GZipBase64Binary", "GZipBase64Binary", "Base64Binary", "ASCII"]) for _ in range(2)]  # fmt: skip
+        a = darray("POINTSET", xyz, (nv, 3), r.choice(["FLOAT32"] * 4 + ["FLOAT64"]), code[0], meta, x, o, r.choice(["LittleEndian"] * 5 + ["BigEndian"]))  # fmt: skip
+        b = darray("TRIANGLE", idx, (nf, 3), "INT32", code[1], r.choice(["", tag("TopologicalType", "Closed")]))  # fmt: skip
+        return [a, b] if r.random() < 0.8 else [b, a]
+
+    LABELS = ((0, "unknown", (25, 5, 25)), (1, "a b", (25, 100, 40)), (2, "c", (125, 100, 160)), (7, "d", (100, 25, 0)))  # fmt: skip
+
+    def ltable(self, r: random.Random, colours: bool = True) -> str:
+        out = "<LabelTable>"
+        for k, n, c in self.LABELS:
+            rgb = " ".join(f'{w}="{x / 255:.6g}"' for w, x in zip(("Red", "Green", "Blue"), c, strict=True)) + ' Alpha="1"' if colours else ""  # fmt: skip
+            out += f'<Label Key="{k}" {rgb}><![CDATA[{n}]]></Label>'
+        return out + "</LabelTable>"
+
+    def sgii(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-sgii")
+        L = []
+        for _ in range(240):
+            m = self.mesh(r)
+            nv = len(m[0])
+            a = self.gsurf(r, m, 0.05)
+            labels = "<LabelTable/>"
+            q = r.random()
+            if q < 0.2:
+                a.append(darray("SHAPE", self.values(r, nv), (nv,), "FLOAT32"))
+            elif q < 0.35:
+                labels = self.ltable(r, r.random() < 0.8)
+                a.append(darray("LABEL", [r.choice([0, 1, 2, 7, 3]) for _ in range(nv)], (nv,), "INT32", r.choice(["ASCII", "GZipBase64Binary"])))  # fmt: skip
+            elif q < 0.45:
+                a.append(darray("TTEST", self.values(r, nv), (nv,), "FLOAT32"))
+            elif q < 0.5:
+                a.append(darray("RGBA_VECTOR", [r.choice([0.0, 0.25, 0.5, 1.0]) for _ in range(4 * nv)], (nv, 4), "FLOAT32"))  # fmt: skip
+            elif q < 0.55:
+                a = a[: r.choice([0, 1])]
+            elif q < 0.6:
+                a.append(darray("SHAPE", self.values(r, nv + 1), (nv + 1,), "FLOAT32"))
+            g = gii(
+                a, labels, r.choice([' Version="1.0"'] * 9 + [' Version="1"', ' Version="2.0"'])
+            )
+            if r.random() < 0.04:
+                g = g[: r.randrange(200, len(g))]
+            n = r.choice(["surf/lh.x.gii", "lh.white.surf.gii", "surf/rh.pial.gii", "X.GII"])
+            if r.random() < 0.7:
+                L.append(f"{SIDE}srd {files((n, g))} {xs(n)} {r.choice([0, 1])}")
+            else:
+                L.append(f"{SIDE}{WHEN}srr {files((n, g))} {xs(n)} 1 {xs(r.choice(['lh.out', 'rh.out.gii', 'out.asc']))}")  # fmt: skip
+        return [Batch("sgii", "sgii", L, both=VALUES, guards=False)]
+
+    def sgwr(self) -> list[Batch]:
+        """Surfaces written as GIFTI, and read back; other formats read back."""
+        r = random.Random(f"{self.seed}-sgwr")
+        L = []
+        for _ in range(160):
+            m = self.mesh(r)
+            valid = int(r.random() < 0.75)
+            env = f"{SIDE}{WHEN}"
+            if r.random() < 0.5:
+                tal = "null"
+                if not valid and r.random() < 0.5:
+                    tal = " ".join(
+                        ["4", "4", *(f32(round(r.uniform(-2, 2), 3)) for _ in range(16))]
+                    )
+                s = surf(m, r.choice([3, 3, 0]), r.choice([0, 0, 1]), self.geo(r, valid), r.choice([0.0, 0.0, 91234.5]), tuple(["mris_x a", ""][: r.randrange(3)]), tal, r.choice([0, 1, 2]),
+                         r.choice(["lh.white", "surf/rh.pial", "lh.inflated", "x.sphere", "lh.graymid", "", "lh.pial-outer-smoothed"]))  # fmt: skip
+                L.append(f"{env}swr {files(('surf/', b''))} {s} {xs(r.choice(['lh.out.gii', 'surf/rh.o.gii', 'x.gii']))}")  # fmt: skip
+            else:
+                n = r.choice(["surf/lh.white", "surf/rh.pial", "x"])
+                L.append(f"{env}srr {files((n, tri(m, tail(r, r.choice([0, 1]) if valid else 0, valid, ('a b',)))))} {xs(n)} {r.choice([0, 1])} {xs(r.choice(['lh.o.gii', 'surf/rh.o.gii', 'lh.o.gii', 'o.asc', 'o.vtk', 'o.stl', 'o.geo', 'o.tri']))}")  # fmt: skip
+        return [Batch("sgwr", "sgwr", L, both=VALUES, guards=False)]
+
+    # annotations
+
+    TABLE = tuple((k, n, (*c, 0)) for k, n, c in LABELS)
+
+    def ct(self, r: random.Random) -> str:
+        """A colour table given (the fs.volume probe's encoding), or none."""
+        if r.random() < 0.75:
+            return "null"
+        e = " ".join(f"1 {xs(n)} {c[0]} {c[1]} {c[2]} 255 {f32(c[0] / 255)} {f32(c[1] / 255)} {f32(c[2] / 255)} {f32(1.0)} -1 0" for _, n, c in self.LABELS[:3])  # fmt: skip
+        return f"3 {xs('given.txt')} 2 0 {xs('')} {e} null"
+
+    def colours(self, r: random.Random, n: int) -> list[int]:
+        c = [a + 256 * b + 65536 * d for _, _, (a, b, d) in self.LABELS] + [0, 77]
+        return [r.choice(c) for _ in range(n)]
+
+    def sand(self) -> list[Batch]:
+        """Annotations read (§124.8 to §124.10, §107)."""
+        r = random.Random(f"{self.seed}-sand")
+        L = []
+        for _ in range(200):
+            m = self.mesh(r)
+            nv = len(m[0])
+            h = r.choice(["lh", "rh"])
+            q = r.random()
+            c = self.colours(r, nv)
+            if q < 0.6:
+                e = r.choice([".annot", ".annot", ""])
+                v = [(i, x) for i, x in enumerate(c)]
+                if r.random() < 0.1:
+                    v[r.randrange(nv)] = (r.choice([nv, nv + 5, -1]), 5)
+                if r.random() < 0.15:
+                    r.shuffle(v)
+                t = None if r.random() < 0.15 else ctable(self.TABLE, r.choice([-2, -2, -2, 1]))
+                b = annot(v, t, r.choice([None] * 15 + [nv - 1, nv + 1]), r.choice([1] * 12 + [2]))
+                if r.random() < 0.05:
+                    b = b[: r.randrange(len(b))]
+            elif q < 0.8:
+                e = ".gii"
+                b = gii([darray("LABEL", [r.choice([0, 1, 2, 7, 3]) for _ in range(nv)], (nv,), "INT32")], self.ltable(r))  # fmt: skip
+            else:
+                e = r.choice([".mgh", ".mgz"])
+                t = i4(1) + ctable(self.TABLE) if r.random() < 0.8 else b""  # fmt: skip
+                w = nv if r.random() < 0.9 else nv + 2
+                b = mgh([float(r.choice([0, 1, 2, 7, 3])) for _ in range(w)], 1, None, 257, f4(0, 0, 0, 0, 0) + t)  # fmt: skip
+                b = gzip.compress(b, mtime=0) if e == ".mgz" else b
+            n = r.choice(["aparc", "x", "aparc.a2009s"]) + e
+            at = f"label/{h}.{n}" + ("" if e else ".annot")
+            if r.random() < 0.15:
+                n = at
+            elif r.random() < 0.1:
+                n = f"{h}.{n}"
+            L.append(f"{SIDE}ard {files((f'surf/{h}.white', tri(m, tail())), (at, b))} {xs(f'surf/{h}.white')} {xs(n)} {r.choice([-1, -1, -1, 0])} {self.ct(r)}")  # fmt: skip
+        return [Batch("sand", "sand", L, both=VALUES)]
+
+    def sanw(self) -> list[Batch]:
+        """Annotations written (§124.11, §109.4)."""
+        r = random.Random(f"{self.seed}-sanw")
+        L = []
+        for _ in range(120):
+            m = self.mesh(r)
+            nv = len(m[0])
+            h = r.choice(["lh", "rh", "x"])
+            n = r.choice(["aparc", "aparc.annot", f"{h}.aparc.annot", "label/lh.b.annot", "a.gii", "a.mgz", "a.mgh"])  # fmt: skip
+            t = self.ct(r)
+            t = self.ct(r) if t == "null" else t
+            t = self.ct(r) if t == "null" else t
+            c = self.colours(r, nv)
+            env = SIDE + WHEN + r.choice([""] * 9 + ["+env=FS_GII=.gii ", "+env=FS_POSIX=1 "])
+            L.append(f"{env}awr {files((f'surf/{h}.white', tri(m, tail())), ('label/', b''))} {xs(f'surf/{h}.white')} {xs(struct.pack(f'<{nv}i', *c))} {t} {xs(n)} {r.choice([1, 1, 1, 0])}")  # fmt: skip
+        return [Batch("sanw", "sanw", L, both=VALUES)]
+
+    def svreal(self) -> list[Batch]:
+        """The recorded heads' own files, as hashes: read, and written again."""
+        L = []
+        for sub in self.subjects():
+            for hemi in ("lh", "rh"):
+                s = f"{xs(f'surf/{hemi}.white')} @{sub / 'surf' / f'{hemi}.white'}"
+                for n in ("curv", "sulc", "thickness", "area", "jacobian_white", "avg_curv"):
+                    f = f"surf/{hemi}.{n}"
+                    L.append(f"@60 {SIDE}crd hash 2 {s} {xs(f)} @{sub / f} {xs(f'surf/{hemi}.white')} {xs(n)} -1")  # fmt: skip
+                for n in ("aparc", "aparc.a2009s"):
+                    f = f"label/{hemi}.{n}.annot"
+                    L.append(f"@60 {SIDE}ard hash 2 {s} {xs(f)} @{sub / f} {xs(f'surf/{hemi}.white')} {xs(f'{n}.annot')} -1 null")  # fmt: skip
+                L.append(f"@60 {SIDE}{WHEN}srr hash 1 {s} {xs(f'surf/{hemi}.white')} 1 {xs('lh.o.surf.gii')}")  # fmt: skip
+        return [Batch("svreal", "svreal", L, guards=False)]
+
     # -- the recorded heads' own surfaces ----------------------------------------------------------------
 
     HEADS = ("ds000005-sub-01", "ds005454-sub-16")
@@ -809,7 +1197,8 @@ class Gen(vol.Gen23):
 
 #: The groups, in the order of the spec's plan
 GROUPS = ["stri", "squa", "snam", "swri", "srwt", "spos", "srules", "sreal",
-          "smread", "smnbr", "smkind", "smstep", "smrules", "smreal"]  # fmt: skip
+          "smread", "smnbr", "smkind", "smstep", "smrules", "smreal",
+          "scrd", "scwr", "svec", "sgii", "sgwr", "sand", "sanw", "svreal"]  # fmt: skip
 
 
 class Runner(vol.Runner):

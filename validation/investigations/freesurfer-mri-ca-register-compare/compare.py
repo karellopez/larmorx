@@ -90,6 +90,8 @@ VOLATILE = (
     r"mri_ca_label took \d+ hours, \d+ minutes and \d+ seconds\.",
     r"FSRUNTIME@ \S+ +[0-9.]+ hours \d+ threads",
     r"#VMPC# \S+ VmPeak +-?\d+",
+    # `Calls to <function> <count> tmin = <CPU minutes>`
+    r"tmin = [0-9.e+-]+",
 )
 #: PLAN.md section 11.3's rows used as the floor of the acceptance band: registration in general
 #: (displacement in the mask, mean and 95th percentile, mm) and segmentation (Dice).

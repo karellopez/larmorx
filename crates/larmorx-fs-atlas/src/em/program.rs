@@ -129,6 +129,14 @@ pub fn run(
         p.put_err(format!("mri_em_register: -{o} {why}\n").as_bytes());
         return 1;
     }
+    if s.names
+        .last()
+        .is_some_and(|n| n.to_ascii_lowercase().ends_with(b"xfm"))
+    {
+        p.flush();
+        p.put_err(b"mri_em_register: an .xfm output is not supported yet\n");
+        return 1;
+    }
     let threads = options
         .threads
         .or(s

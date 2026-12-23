@@ -244,8 +244,14 @@ fn the_program_golden_and_threads() {
     let d = Folder::new("golden");
     // each case and its hashes (transform, log, output) on Linux x64
     let cases = [
-        ("-steps 2 -nscales 2 h.mgh a.gca o.lta", "ff8ec8cc3bb84ae9dd2573342ce0dfbe 3bb0592fa2ac39daff08df271ee39047 1c0f71b3076185bb88841ef167c7eebe"),
-        ("-steps 2 -skull -rigid f.mgh a.gca o.lta", "89cfb628884c9de1611638a6470b3a08 70739b1d9c17d9078ae638b95c8627b9 393dbee9e88ac3aad7a349d0a2d43a54"),
+        (
+            "-steps 2 -nscales 2 h.mgh a.gca o.lta",
+            "ff8ec8cc3bb84ae9dd2573342ce0dfbe 3bb0592fa2ac39daff08df271ee39047 1c0f71b3076185bb88841ef167c7eebe",
+        ),
+        (
+            "-steps 2 -skull -rigid f.mgh a.gca o.lta",
+            "89cfb628884c9de1611638a6470b3a08 70739b1d9c17d9078ae638b95c8627b9 393dbee9e88ac3aad7a349d0a2d43a54",
+        ),
         (
             "-steps 2 -nscales 2 -uns 2 -novar -noiscale -clamp 4 -spacing 4 h.mgh a.gca o.lta",
             "95ea8c937c981603632b862c3fc1884a 97c340f58fb21086322c6e857a242158 e58e72912c1b3a165af659e4b4faa084",
@@ -279,7 +285,10 @@ fn the_program_golden_and_threads() {
 #[test]
 fn a_head_is_found_where_it_was_moved_to() {
     let d = Folder::new("found");
-    assert_eq!(once(&d.0, "-steps 3 -nscales 2 -spacing 4 h.mgh a.gca o.lta", 2).0, 0);
+    assert_eq!(
+        once(&d.0, "-steps 3 -nscales 2 -spacing 4 h.mgh a.gca o.lta", 2).0,
+        0
+    );
     let text = std::fs::read_to_string(d.0.join("o.lta")).unwrap();
     let rows: Vec<Vec<f64>> = text
         .lines()

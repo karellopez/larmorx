@@ -2,7 +2,7 @@
 
 Everything ANTs 2.6.5's programs do (on ITK 5.4.5), beside what larmorx does of it. Made by
 `validation/investigations/completeness/ants.py` from the originals' source, the parity
-suites' cases and runs of both programs; larmorx v0.1.0rc1-4367-g2f0f6c60b. Not edited by hand.
+suites' cases and runs of both programs; larmorx v0.1.0rc1-4368-gb2cab444e. Not edited by hand.
 
 The image formats are those the oracle's build registers: BMP, BioRad, Bruker2dseq, GDCM, GE4, GE5, Gipl, HDF5, JPEG, JPEG2000, LSM, MGH, MINC, MRC, Meta, Nifti, Nrrd, PNG, Stimulate, TIFF, VTK.
 
@@ -30,13 +30,13 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | ResampleImage | 63 | 31 | 32 | 8 | 16 | 7 | 0 | 28 | 0 | 0 | 4 |
 | ResampleImageBySpacing | 52 | 24 | 28 | 8 | 9 | 7 | 0 | 28 | 0 | 0 | 0 |
 | N4BiasFieldCorrection | 66 | 34 | 32 | 8 | 19 | 7 | 0 | 28 | 0 | 0 | 4 |
-| DenoiseImage | 66 | 32 | 34 | 7 | 18 | 7 | 1 | 28 | 0 | 0 | 5 |
-| Atropos | 89 | 52 | 37 | 7 | 32 | 13 | 1 | 22 | 0 | 0 | 14 |
+| DenoiseImage | 66 | 33 | 33 | 8 | 18 | 7 | 0 | 28 | 0 | 0 | 5 |
+| Atropos | 89 | 53 | 36 | 8 | 32 | 13 | 0 | 22 | 0 | 0 | 14 |
 | antsAI | 80 | 54 | 26 | 7 | 37 | 10 | 0 | 26 | 0 | 0 | 0 |
 | antsAffineInitializer | 47 | 19 | 28 | 9 | 4 | 6 | 0 | 28 | 0 | 0 | 0 |
 | antsApplyTransforms | 149 | 89 | 60 | 8 | 63 | 18 | 0 | 26 | 9 | 0 | 25 |
 | antsRegistration | 169 | 111 | 58 | 8 | 96 | 7 | 0 | 28 | 0 | 0 | 30 |
-| **all** | 1641 | 825 | 816 | 124 | 514 | 187 | 20 | 530 | 9 | 173 | 84 |
+| **all** | 1641 | 827 | 814 | 126 | 514 | 187 | 18 | 530 | 9 | 173 | 84 |
 
 
 ## ImageMath
@@ -182,7 +182,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `ReplicateImage`, 4D | ImageMath_Templates.hxx:10670, ReplicateImage, 92 lines | cases | 1 cases |
 | `ReplicateDisplacement`, 2D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | missing | ANTs writes o.nii.gz |
 | `ReplicateDisplacement`, 3D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | missing | ANTs writes o.nii.gz |
-| `ReplicateDisplacement`, 4D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | missing | **ANTs fails on it**: signal 6: ITK ERROR: NiftiImageIO(0x62feaa85e9d0): Can not store a vector image of more than 4 dimensions in a Nifti file. Dimension=5 |
+| `ReplicateDisplacement`, 4D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | missing | **ANTs fails on it**: signal 6: ITK ERROR: NiftiImageIO(0x62c6013a89d0): Can not store a vector image of more than 4 dimensions in a Nifti file. Dimension=5 |
 | `GetLargestComponent`, 2D | ImageMath_Templates.hxx:429, GetLargestComponent, 138 lines | cases | 1 cases |
 | `GetLargestComponent`, 3D | ImageMath_Templates.hxx:429, GetLargestComponent, 138 lines | cases | 70 cases |
 | `GetLargestComponent`, 4D | ImageMath_Templates.hxx:429, GetLargestComponent, 138 lines | cases | 1 cases |
@@ -264,9 +264,9 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `PoissonDiffusion`, 2D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | missing | ANTs writes o.nii.gz |
 | `PoissonDiffusion`, 3D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | missing | ANTs writes o.nii.gz |
 | `PoissonDiffusion`, 4D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | missing | ANTs writes o.nii.gz |
-| `EnumerateLabelInterfaces`, 2D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | missing | ANTs writes o.nii.gz, then ends with signal 6: ITK ERROR: NiftiImageIO(0x5a224e2fa400): ERROR: nifti library failed to write image: faceo.nii.gz |
-| `EnumerateLabelInterfaces`, 3D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | missing | ANTs writes o.nii.gz, then ends with signal 6: ITK ERROR: NiftiImageIO(0x5c0f9d79d400): ERROR: nifti library failed to write image: faceo.nii.gz |
-| `EnumerateLabelInterfaces`, 4D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | missing | ANTs writes o.nii.gz, then ends with signal 6: ITK ERROR: NiftiImageIO(0x62a59c45b400): ERROR: nifti library failed to write image: faceo.nii.gz |
+| `EnumerateLabelInterfaces`, 2D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | missing | ANTs writes o.nii.gz, then ends with signal 6: ITK ERROR: NiftiImageIO(0x58c2106a9400): ERROR: nifti library failed to write image: faceo.nii.gz |
+| `EnumerateLabelInterfaces`, 3D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | missing | ANTs writes o.nii.gz, then ends with signal 6: ITK ERROR: NiftiImageIO(0x5753921b6400): ERROR: nifti library failed to write image: faceo.nii.gz |
+| `EnumerateLabelInterfaces`, 4D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | missing | ANTs writes o.nii.gz, then ends with signal 6: ITK ERROR: NiftiImageIO(0x55cf3f5bb400): ERROR: nifti library failed to write image: faceo.nii.gz |
 | `ConvertImageToFile`, 2D | ImageMath_Templates.hxx:11963, ConvertImageToFile, 53 lines | cases | 1 cases |
 | `ConvertImageToFile`, 3D | ImageMath_Templates.hxx:11963, ConvertImageToFile, 53 lines | cases | 2 cases |
 | `ConvertImageToFile`, 4D | ImageMath_Templates.hxx:11963, ConvertImageToFile, 53 lines | cases | 1 cases |
@@ -371,8 +371,8 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `KinematicTensor`, 3D | ImageMath_Templates.hxx:14434, KinematicTensor, 158 lines | missing | ANTs writes o.nii.gz |
 | `ConvertLandmarkFile`, 3D | ImageMath_Templates.hxx:1250, ConvertLandmarkFile, 44 lines | missing | ANTs writes o.vtk |
 | `ConvertLandmarkFile`, 4D | ImageMath_Templates.hxx:1250, ConvertLandmarkFile, 44 lines | missing | ANTs writes o.vtk |
-| `PASLQuantifyCBF`, 3D | ImageMath_Templates.hxx:3334, PASLQuantifyCBF, 87 lines | missing | **ANTs fails on it**: signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x64fa39e73d60): Subclass should override this method!!! If old behavior is desired invoke this |
-| `PASLQuantifyCBF`, 4D | ImageMath_Templates.hxx:3334, PASLQuantifyCBF, 87 lines | missing | **ANTs fails on it**: signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x55e1e88b1d60): Subclass should override this method!!! If old behavior is desired invoke this |
+| `PASLQuantifyCBF`, 3D | ImageMath_Templates.hxx:3334, PASLQuantifyCBF, 87 lines | missing | **ANTs fails on it**: signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x64dd51530d60): Subclass should override this method!!! If old behavior is desired invoke this |
+| `PASLQuantifyCBF`, 4D | ImageMath_Templates.hxx:3334, PASLQuantifyCBF, 87 lines | missing | **ANTs fails on it**: signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x64db4ffb2d60): Subclass should override this method!!! If old behavior is desired invoke this |
 | `PASL`, 3D | ImageMath_Templates.hxx:3805, PASL, 195 lines | missing | ANTs writes o.nii.gz |
 | `PASL`, 4D | ImageMath_Templates.hxx:3805, PASL, 195 lines | missing | ANTs writes o.nii.gz |
 | `pCASL`, 3D | ImageMath_Templates.hxx:4000, pCASL, 193 lines | missing | ANTs writes o.nii.gz |
@@ -448,18 +448,18 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
-| BMP `.bmp`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x56ec3df1ea40): BMPImageIO supports unsigned char only |
-| BMP `.bmp`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x5ee8df582500): BMPImageIO cannot write images with a dimension != 2 |
-| BMP `.bmp`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x5a62f8abdcc0): BMPImageIO cannot write images with a dimension != 2 |
-| BioRad `.pic`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x5b7aa1106520): Component type not supported. |
-| BioRad `.pic`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x5da6dfb0c520): Component type not supported. |
-| BioRad `.pic`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x5d3a021a2520): BioRad Writer can only write 2 or 3-dimensional images |
-| GDCM `.dcm`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x617271355be0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dcm`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5ba1c7782be0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dcm`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x587300dadbe0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dicom`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x57d1057c6be0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dicom`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5a5266373be0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dicom`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5740c6fdcbe0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| BMP `.bmp`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x55da6932da40): BMPImageIO supports unsigned char only |
+| BMP `.bmp`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x595c97ab4500): BMPImageIO cannot write images with a dimension != 2 |
+| BMP `.bmp`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x60e4e9fa8cc0): BMPImageIO cannot write images with a dimension != 2 |
+| BioRad `.pic`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x626965a16520): Component type not supported. |
+| BioRad `.pic`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x5d1fe5caa520): Component type not supported. |
+| BioRad `.pic`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x5fe0da175520): BioRad Writer can only write 2 or 3-dimensional images |
+| GDCM `.dcm`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5a45df77fbe0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dcm`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x606c06efdbe0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dcm`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x612306cafbe0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dicom`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5747fc51dbe0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dicom`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5db5819c6be0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dicom`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5ef8180bcbe0): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
 | HDF5 `.hdf`, 2D float | writes o.hdf | refused | larmorx: cannot write 'o.hdf': o.hdf: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hdf`, 3D float | writes o.hdf | refused | larmorx: cannot write 'o.hdf': o.hdf: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hdf`, 4D float | writes o.hdf | refused | larmorx: cannot write 'o.hdf': o.hdf: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -484,12 +484,12 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | HDF5 `.hd5`, 2D float | writes o.hd5 | refused | larmorx: cannot write 'o.hd5': o.hd5: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hd5`, 3D float | writes o.hd5 | refused | larmorx: cannot write 'o.hd5': o.hd5: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hd5`, 4D float | writes o.hd5 | refused | larmorx: cannot write 'o.hd5': o.hd5: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| JPEG `.jpg`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x58849b8f0120): JPEG supports unsigned char only |
-| JPEG `.jpg`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x565e0f310120): JPEG Writer can only write 2-dimensional images |
-| JPEG `.jpg`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x58296054c120): JPEG Writer can only write 2-dimensional images |
-| JPEG `.jpeg`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x587777ed3120): JPEG supports unsigned char only |
-| JPEG `.jpeg`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x63501513a120): JPEG Writer can only write 2-dimensional images |
-| JPEG `.jpeg`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x62b4facb4120): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpg`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5e15f7e21120): JPEG supports unsigned char only |
+| JPEG `.jpg`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x617543efb120): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpg`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x604fcc568120): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpeg`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5b59e0f70120): JPEG supports unsigned char only |
+| JPEG `.jpeg`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x59bf0053b120): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpeg`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5f06ca2f9120): JPEG Writer can only write 2-dimensional images |
 | JPEG2000 `.j2k`, 2D float | writes o.j2k | refused | larmorx: cannot write 'o.j2k': o.j2k: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | JPEG2000 `.j2k`, 3D float | writes o.j2k | refused | larmorx: cannot write 'o.j2k': o.j2k: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | JPEG2000 `.j2k`, 4D float | writes o.j2k | refused | larmorx: cannot write 'o.j2k': o.j2k: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -499,9 +499,9 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | JPEG2000 `.jpt`, 2D float | signal 6 | both fail | the original: signal 6: Reason: opj_create_compress(CODEC_JPT) returns nullptr |
 | JPEG2000 `.jpt`, 3D float | signal 6 | both fail | the original: signal 6: Reason: opj_create_compress(CODEC_JPT) returns nullptr |
 | JPEG2000 `.jpt`, 4D float | signal 6 | both fail | the original: signal 6: Reason: opj_create_compress(CODEC_JPT) returns nullptr |
-| LSM `.lsm`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x5efb1f0035d0): TIFF supports unsigned char and unsigned short |
-| LSM `.lsm`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x5cdf884c65d0): TIFF supports unsigned char and unsigned short |
-| LSM `.lsm`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x63b9ae9e65d0): TIFF supports unsigned char and unsigned short |
+| LSM `.lsm`, 2D float | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x5fbd8e8835d0): TIFF supports unsigned char and unsigned short |
+| LSM `.lsm`, 3D float | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x56fe50dbb5d0): TIFF supports unsigned char and unsigned short |
+| LSM `.lsm`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x5e7524e355d0): TIFF supports unsigned char and unsigned short |
 | MGH `.mgh`, 2D float | writes o.mgh | refused | larmorx: cannot write 'o.mgh': o.mgh: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MGH `.mgh`, 3D float | writes o.mgh | refused | larmorx: cannot write 'o.mgh': o.mgh: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MGH `.mgh`, 4D float | writes o.mgh | refused | larmorx: cannot write 'o.mgh': o.mgh: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -516,10 +516,10 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | MINC `.mnc2`, 4D float | signal 11 | both fail | the original: signal 11: |
 | MRC `.mrc`, 2D float | writes o.mrc | refused | larmorx: cannot write 'o.mrc': o.mrc: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MRC `.mrc`, 3D float | writes o.mrc | refused | larmorx: cannot write 'o.mrc': o.mrc: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| MRC `.mrc`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x594d6575b5b0): MRC Writer can not write more than 3-dimensional images |
+| MRC `.mrc`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x58363922e5b0): MRC Writer can not write more than 3-dimensional images |
 | MRC `.rec`, 2D float | writes o.rec | refused | larmorx: cannot write 'o.rec': o.rec: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MRC `.rec`, 3D float | writes o.rec | refused | larmorx: cannot write 'o.rec': o.rec: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| MRC `.rec`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x62c01b2525b0): MRC Writer can not write more than 3-dimensional images |
+| MRC `.rec`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x5fb6e54a85b0): MRC Writer can not write more than 3-dimensional images |
 | Meta `.mha`, 2D float | writes o.mha | refused | larmorx: cannot write 'o.mha': o.mha: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | Meta `.mha`, 3D float | writes o.mha | refused | larmorx: cannot write 'o.mha': o.mha: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | Meta `.mha`, 4D float | writes o.mha | refused | larmorx: cannot write 'o.mha': o.mha: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -558,13 +558,13 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | Stimulate `.spr`, 4D float | writes o.sdt, o.spr | refused | larmorx: cannot write 'o.spr': o.spr: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | TIFF `.tif`, 2D float | writes o.tif | refused | larmorx: cannot write 'o.tif': o.tif: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | TIFF `.tif`, 3D float | writes o.tif | refused | larmorx: cannot write 'o.tif': o.tif: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| TIFF `.tif`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x622b66d328d0): TIFF Writer can only write 2-d or 3-d images |
+| TIFF `.tif`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x6516d88858d0): TIFF Writer can only write 2-d or 3-d images |
 | TIFF `.tiff`, 2D float | writes o.tiff | refused | larmorx: cannot write 'o.tiff': o.tiff: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | TIFF `.tiff`, 3D float | writes o.tiff | refused | larmorx: cannot write 'o.tiff': o.tiff: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| TIFF `.tiff`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x5f24af4e38d0): TIFF Writer can only write 2-d or 3-d images |
+| TIFF `.tiff`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x61e1eb26e8d0): TIFF Writer can only write 2-d or 3-d images |
 | VTK `.vtk`, 2D float | writes o.vtk | refused | larmorx: cannot write 'o.vtk': o.vtk: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | VTK `.vtk`, 3D float | writes o.vtk | refused | larmorx: cannot write 'o.vtk': o.vtk: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| VTK `.vtk`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: VTKImageIO(0x6529b3430aa0): VTK Writer can only write 1, 2 or 3-dimensional images |
+| VTK `.vtk`, 4D float | signal 6 | both fail | the original: signal 6: ITK ERROR: VTKImageIO(0x5bbeb46e9aa0): VTK Writer can only write 1, 2 or 3-dimensional images |
 
 ### ImageMath: formats read (24 of 83 complete)
 
@@ -678,18 +678,18 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
-| BMP `.bmp`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x5f8854bfdbb0): BMPImageIO supports unsigned char only |
-| BMP `.bmp`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x5cf77a05cbe0): BMPImageIO cannot write images with a dimension != 2 |
-| BMP `.bmp`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x61f3ab0ecb30): BMPImageIO cannot write images with a dimension != 2 |
-| BioRad `.pic`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x5e14d587e450): Component type not supported. |
-| BioRad `.pic`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x60d33cf43450): Component type not supported. |
-| BioRad `.pic`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x57378183d450): BioRad Writer can only write 2 or 3-dimensional images |
-| GDCM `.dcm`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x63f6f4d04b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dcm`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5a9f34429b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dcm`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x6478f8cceb10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dicom`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x555ec8de6b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dicom`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5fd049497b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
-| GDCM `.dicom`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x618b47f86b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| BMP `.bmp`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x583c233c6bb0): BMPImageIO supports unsigned char only |
+| BMP `.bmp`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x57956dfbebe0): BMPImageIO cannot write images with a dimension != 2 |
+| BMP `.bmp`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BMPImageIO(0x599e31f50b30): BMPImageIO cannot write images with a dimension != 2 |
+| BioRad `.pic`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x60dda0e98450): Component type not supported. |
+| BioRad `.pic`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x653ba05cb450): Component type not supported. |
+| BioRad `.pic`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: BioRadImageIO(0x5c6b51db7450): BioRad Writer can only write 2 or 3-dimensional images |
+| GDCM `.dcm`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x60ea83957b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dcm`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x569d73c5cb10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dcm`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x591f28483b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dicom`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x583751083b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dicom`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5a4dac574b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
+| GDCM `.dicom`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: GDCMImageIO(0x5875fdad7b10): A Floating point buffer was passed but the stored pixel type was not specified.This is currently not supported |
 | HDF5 `.hdf`, 2D (its own pixel type) | writes o.hdf | refused | larmorx: cannot write 'o.hdf': o.hdf: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hdf`, 3D (its own pixel type) | writes o.hdf | refused | larmorx: cannot write 'o.hdf': o.hdf: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hdf`, 4D (its own pixel type) | writes o.hdf | refused | larmorx: cannot write 'o.hdf': o.hdf: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -714,12 +714,12 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | HDF5 `.hd5`, 2D (its own pixel type) | writes o.hd5 | refused | larmorx: cannot write 'o.hd5': o.hd5: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hd5`, 3D (its own pixel type) | writes o.hd5 | refused | larmorx: cannot write 'o.hd5': o.hd5: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | HDF5 `.hd5`, 4D (its own pixel type) | writes o.hd5 | refused | larmorx: cannot write 'o.hd5': o.hd5: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| JPEG `.jpg`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x62b229132050): JPEG supports unsigned char only |
-| JPEG `.jpg`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x635d334fc050): JPEG Writer can only write 2-dimensional images |
-| JPEG `.jpg`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x60f19d71f050): JPEG Writer can only write 2-dimensional images |
-| JPEG `.jpeg`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5a6edec70050): JPEG supports unsigned char only |
-| JPEG `.jpeg`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5e5763c56050): JPEG Writer can only write 2-dimensional images |
-| JPEG `.jpeg`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5cf537bb2050): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpg`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5db73fd09050): JPEG supports unsigned char only |
+| JPEG `.jpg`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5ce3ab6b9050): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpg`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5b39f0ce6050): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpeg`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5c229d64e050): JPEG supports unsigned char only |
+| JPEG `.jpeg`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5769fddd0050): JPEG Writer can only write 2-dimensional images |
+| JPEG `.jpeg`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: JPEGImageIO(0x5aafefbd5050): JPEG Writer can only write 2-dimensional images |
 | JPEG2000 `.j2k`, 2D (its own pixel type) | writes o.j2k | refused | larmorx: cannot write 'o.j2k': o.j2k: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | JPEG2000 `.j2k`, 3D (its own pixel type) | writes o.j2k | refused | larmorx: cannot write 'o.j2k': o.j2k: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | JPEG2000 `.j2k`, 4D (its own pixel type) | writes o.j2k | refused | larmorx: cannot write 'o.j2k': o.j2k: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -729,9 +729,9 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | JPEG2000 `.jpt`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: Reason: opj_create_compress(CODEC_JPT) returns nullptr |
 | JPEG2000 `.jpt`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: Reason: opj_create_compress(CODEC_JPT) returns nullptr |
 | JPEG2000 `.jpt`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: Reason: opj_create_compress(CODEC_JPT) returns nullptr |
-| LSM `.lsm`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x62f8fdf0b500): TIFF supports unsigned char and unsigned short |
-| LSM `.lsm`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x625421224500): TIFF supports unsigned char and unsigned short |
-| LSM `.lsm`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x6438c44d4500): TIFF supports unsigned char and unsigned short |
+| LSM `.lsm`, 2D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x5d89a8436500): TIFF supports unsigned char and unsigned short |
+| LSM `.lsm`, 3D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x5c1aa2f3f500): TIFF supports unsigned char and unsigned short |
+| LSM `.lsm`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: LSMImageIO(0x6280175a5500): TIFF supports unsigned char and unsigned short |
 | MGH `.mgh`, 2D (its own pixel type) | writes o.mgh | refused | larmorx: cannot write 'o.mgh': o.mgh: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MGH `.mgh`, 3D (its own pixel type) | writes o.mgh | refused | larmorx: cannot write 'o.mgh': o.mgh: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MGH `.mgh`, 4D (its own pixel type) | writes o.mgh | refused | larmorx: cannot write 'o.mgh': o.mgh: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -746,10 +746,10 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | MINC `.mnc2`, 4D (its own pixel type) | signal 11 | both fail | the original: signal 11: |
 | MRC `.mrc`, 2D (its own pixel type) | writes o.mrc | refused | larmorx: cannot write 'o.mrc': o.mrc: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MRC `.mrc`, 3D (its own pixel type) | writes o.mrc | refused | larmorx: cannot write 'o.mrc': o.mrc: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| MRC `.mrc`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x5aac61bf34e0): MRC Writer can not write more than 3-dimensional images |
+| MRC `.mrc`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x608001a044e0): MRC Writer can not write more than 3-dimensional images |
 | MRC `.rec`, 2D (its own pixel type) | writes o.rec | refused | larmorx: cannot write 'o.rec': o.rec: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | MRC `.rec`, 3D (its own pixel type) | writes o.rec | refused | larmorx: cannot write 'o.rec': o.rec: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| MRC `.rec`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x59c4fe1e54e0): MRC Writer can not write more than 3-dimensional images |
+| MRC `.rec`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: MRCImageIO(0x574f748f24e0): MRC Writer can not write more than 3-dimensional images |
 | Meta `.mha`, 2D (its own pixel type) | writes o.mha | refused | larmorx: cannot write 'o.mha': o.mha: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | Meta `.mha`, 3D (its own pixel type) | writes o.mha | refused | larmorx: cannot write 'o.mha': o.mha: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | Meta `.mha`, 4D (its own pixel type) | writes o.mha | refused | larmorx: cannot write 'o.mha': o.mha: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
@@ -788,13 +788,13 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | Stimulate `.spr`, 4D (its own pixel type) | writes o.sdt, o.spr | refused | larmorx: cannot write 'o.spr': o.spr: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | TIFF `.tif`, 2D (its own pixel type) | writes o.tif | refused | larmorx: cannot write 'o.tif': o.tif: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | TIFF `.tif`, 3D (its own pixel type) | writes o.tif | refused | larmorx: cannot write 'o.tif': o.tif: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| TIFF `.tif`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x5f6e634a33c0): TIFF Writer can only write 2-d or 3-d images |
+| TIFF `.tif`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x61c773a3b3c0): TIFF Writer can only write 2-d or 3-d images |
 | TIFF `.tiff`, 2D (its own pixel type) | writes o.tiff | refused | larmorx: cannot write 'o.tiff': o.tiff: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | TIFF `.tiff`, 3D (its own pixel type) | writes o.tiff | refused | larmorx: cannot write 'o.tiff': o.tiff: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| TIFF `.tiff`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x5a362d2623c0): TIFF Writer can only write 2-d or 3-d images |
+| TIFF `.tiff`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: TIFFImageIO(0x5d181cafb3c0): TIFF Writer can only write 2-d or 3-d images |
 | VTK `.vtk`, 2D (its own pixel type) | writes o.vtk | refused | larmorx: cannot write 'o.vtk': o.vtk: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
 | VTK `.vtk`, 3D (its own pixel type) | writes o.vtk | refused | larmorx: cannot write 'o.vtk': o.vtk: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img) |
-| VTK `.vtk`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: VTKImageIO(0x5f6839b3c9d0): VTK Writer can only write 1, 2 or 3-dimensional images |
+| VTK `.vtk`, 4D (its own pixel type) | signal 6 | both fail | the original: signal 6: ITK ERROR: VTKImageIO(0x61c0316069d0): VTK Writer can only write 1, 2 or 3-dimensional images |
 
 ### ThresholdImage: formats read (8 of 30 complete)
 
@@ -808,8 +808,8 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | HDF5 `.he4`, 3D | writes o.nii.gz | refused | larmorx: o.he4: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | HDF5 `.he5`, 3D | writes o.nii.gz | refused | larmorx: o.he5: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | HDF5 `.hd5`, 3D | writes o.nii.gz | refused | larmorx: o.hd5: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
-| JPEG2000 `.j2k`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: BinaryThresholdImageFilter(0x56728a9584e0): Input Primary is required but not set. |
-| JPEG2000 `.jp2`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: BinaryThresholdImageFilter(0x60fd3cbde4e0): Input Primary is required but not set. |
+| JPEG2000 `.j2k`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: BinaryThresholdImageFilter(0x5e64f72744e0): Input Primary is required but not set. |
+| JPEG2000 `.jp2`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: BinaryThresholdImageFilter(0x60eef149a4e0): Input Primary is required but not set. |
 | MGH `.mgh`, 3D | writes o.nii.gz | refused | larmorx: o.mgh: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | MGH `.mgz`, 3D | writes o.nii.gz | refused | larmorx: o.mgz: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | MINC `.mnc`, 3D | writes o.nii.gz | refused | larmorx: o.mnc: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
@@ -818,7 +818,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | MRC `.rec`, 3D | writes o.nii.gz | refused | larmorx: o.rec: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | Meta `.mha`, 3D | writes o.nii.gz | refused | larmorx: o.mha: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | Meta `.mhd`, 3D | writes o.nii.gz | refused | larmorx: o.mhd: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
-| Nifti `.nia`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: BinaryThresholdImageFilter(0x5577d66769d0): Input Primary is required but not set. |
+| Nifti `.nia`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: BinaryThresholdImageFilter(0x58b0a37089d0): Input Primary is required but not set. |
 | Nifti `.nii`, 3D | writes o.nii.gz | same |  |
 | Nifti `.nii.gz`, 3D | writes o.nii.gz | same |  |
 | Nifti `.hdr`, 3D | writes o.nii.gz | same |  |
@@ -1221,7 +1221,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 ## DenoiseImage
 
-### DenoiseImage: dimensions and image kinds (6 of 13 complete)
+### DenoiseImage: dimensions and image kinds (7 of 13 complete)
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
@@ -1234,7 +1234,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | 3D scalar image | writes o.nii.gz | same |  |
 | 3D vector image | writes o.nii.gz | refused | larmorx: vector3.nii.gz: vector, tensor and multi-component images are not supported yet |
 | 3D tensor image | writes o.nii.gz | refused | larmorx: tensor3.nii.gz: vector, tensor and multi-component images are not supported yet |
-| 4D scalar image | writes o.nii.gz | differs | the files differ: o.nii.gz |
+| 4D scalar image | writes o.nii.gz | same | with correctly rounded maths preloaded into the original |
 | 4D vector image | writes o.nii.gz | refused | larmorx: vector4.nii.gz: vector, tensor and multi-component images are not supported yet |
 | 4D tensor image | writes o.nii.gz | refused | larmorx: tensor4.nii.gz: vector, tensor and multi-component images are not supported yet |
 | 5D scalar image | exit 1 | both fail | the original: exit 1: Unsupported dimension |
@@ -1309,7 +1309,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 ## Atropos
 
-### Atropos: dimensions and image kinds (6 of 13 complete)
+### Atropos: dimensions and image kinds (7 of 13 complete)
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
@@ -1322,7 +1322,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | 3D scalar image | writes o.nii.gz | same |  |
 | 3D vector image | writes o.nii.gz | refused | larmorx: vector3.nii.gz: vector, tensor and multi-component images are not supported yet |
 | 3D tensor image | writes o.nii.gz | refused | larmorx: tensor3.nii.gz: vector, tensor and multi-component images are not supported yet |
-| 4D scalar image | writes o.nii.gz | differs | the files differ: o.nii.gz |
+| 4D scalar image | writes o.nii.gz | same |  |
 | 4D vector image | writes o.nii.gz | refused | larmorx: vector4.nii.gz: vector, tensor and multi-component images are not supported yet |
 | 4D tensor image | writes o.nii.gz | refused | larmorx: tensor4.nii.gz: vector, tensor and multi-component images are not supported yet |
 | 5D scalar image | exit 1 | both fail | the original: exit 1: Unsupported dimension |
@@ -1445,8 +1445,8 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | HDF5 `.he4`, 3D | writes o.mat | refused | larmorx: o.he4: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | HDF5 `.he5`, 3D | writes o.mat | refused | larmorx: o.he5: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | HDF5 `.hd5`, 3D | writes o.mat | refused | larmorx: o.hd5: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
-| JPEG2000 `.j2k`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x62936fc9e940): GetCenterOfGravity() invoked, but the moments have not been computed. Call Compute() first. |
-| JPEG2000 `.jp2`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x6414fc15d360): GetCenterOfGravity() invoked, but the moments have not been computed. Call Compute() first. |
+| JPEG2000 `.j2k`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x635ecbea0940): GetCenterOfGravity() invoked, but the moments have not been computed. Call Compute() first. |
+| JPEG2000 `.jp2`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x5a7427644360): GetCenterOfGravity() invoked, but the moments have not been computed. Call Compute() first. |
 | MGH `.mgh`, 3D | writes o.mat | refused | larmorx: o.mgh: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | MGH `.mgz`, 3D | writes o.mat | refused | larmorx: o.mgz: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | MINC `.mnc`, 3D | writes o.mat | refused | larmorx: o.mnc: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
@@ -1455,7 +1455,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | MRC `.rec`, 3D | writes o.mat | refused | larmorx: o.rec: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | Meta `.mha`, 3D | writes o.mat | refused | larmorx: o.mha: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | Meta `.mhd`, 3D | writes o.mat | refused | larmorx: o.mhd: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
-| Nifti `.nia`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x583697b9ab80): GetCenterOfGravity() invoked, but the moments have not been computed. Call Compute() first. |
+| Nifti `.nia`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x584e01460b80): GetCenterOfGravity() invoked, but the moments have not been computed. Call Compute() first. |
 | Nifti `.nii`, 3D | writes o.mat | same |  |
 | Nifti `.nii.gz`, 3D | writes o.mat | same |  |
 | Nifti `.hdr`, 3D | writes o.mat | same |  |
@@ -1521,9 +1521,9 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
-| 1D scalar image | signal 6 | both fail | the original: signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x557e6acd4bd0): The number of pixels along direction 1 is less than 4. This filter requires a minimum of four pixels al |
-| 1D vector image | signal 6 | both fail | the original: signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x59008e4d3bd0): The number of pixels along direction 1 is less than 4. This filter requires a minimum of four pixels al |
-| 1D tensor image | signal 6 | both fail | the original: signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x5abbc4a96e30): The number of pixels along direction 1 is less than 4. This filter requires a minimum of four pixels al |
+| 1D scalar image | signal 6 | both fail | the original: signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x5655d191ebd0): The number of pixels along direction 1 is less than 4. This filter requires a minimum of four pixels al |
+| 1D vector image | signal 6 | both fail | the original: signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x6163cc065bd0): The number of pixels along direction 1 is less than 4. This filter requires a minimum of four pixels al |
+| 1D tensor image | signal 6 | both fail | the original: signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x627be2613e30): The number of pixels along direction 1 is less than 4. This filter requires a minimum of four pixels al |
 | 2D scalar image | writes o.mat | same |  |
 | 2D vector image | writes o.mat | refused | larmorx: vector2.nii.gz: vector, tensor and multi-component images are not supported yet |
 | 2D tensor image | writes o.mat | refused | larmorx: tensor2.nii.gz: vector, tensor and multi-component images are not supported yet |
@@ -1547,8 +1547,8 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | HDF5 `.he4`, 3D | writes o.mat | refused | larmorx: o.he4: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | HDF5 `.he5`, 3D | writes o.mat | refused | larmorx: o.he5: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | HDF5 `.hd5`, 3D | writes o.mat | refused | larmorx: o.hd5: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
-| JPEG2000 `.j2k`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x6009f098a320): GetTotalMass() invoked, but the moments have not been computed. Call Compute() first. |
-| JPEG2000 `.jp2`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x62eed1620cb0): GetTotalMass() invoked, but the moments have not been computed. Call Compute() first. |
+| JPEG2000 `.j2k`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x5781c8204320): GetTotalMass() invoked, but the moments have not been computed. Call Compute() first. |
+| JPEG2000 `.jp2`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x5b3e331decb0): GetTotalMass() invoked, but the moments have not been computed. Call Compute() first. |
 | MGH `.mgh`, 3D | writes o.mat | refused | larmorx: o.mgh: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | MGH `.mgz`, 3D | writes o.mat | refused | larmorx: o.mgz: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | MINC `.mnc`, 3D | writes o.mat | refused | larmorx: o.mnc: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
@@ -1557,7 +1557,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | MRC `.rec`, 3D | writes o.mat | refused | larmorx: o.rec: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | Meta `.mha`, 3D | writes o.mat | refused | larmorx: o.mha: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
 | Meta `.mhd`, 3D | writes o.mat | refused | larmorx: o.mhd: only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported |
-| Nifti `.nia`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x591dcad31c90): GetTotalMass() invoked, but the moments have not been computed. Call Compute() first. |
+| Nifti `.nia`, 3D | signal 6 | both fail | the original: signal 6: ITK ERROR: ImageMomentsCalculator(0x57b84d5a2c90): GetTotalMass() invoked, but the moments have not been computed. Call Compute() first. |
 | Nifti `.nii`, 3D | writes o.mat | same |  |
 | Nifti `.nii.gz`, 3D | writes o.mat | same |  |
 | Nifti `.hdr`, 3D | writes o.mat | same |  |

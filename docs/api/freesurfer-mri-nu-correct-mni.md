@@ -23,8 +23,7 @@ use only; [licensing](../licensing.md)), which larmorx runs as a program of its 
 ```python
 import larmorx as lx
 
-nu = lx.freesurfer.mri_nu_correct_mni("mri/orig.mgz", "nu.mgz", ants_n4=True, uchar="mri/transforms/talairach.xfm",
-                                      repetitions=1, proto_iters=1000, distance=50)           # recon-all's call
+nu = lx.freesurfer.mri_nu_correct_mni("mri/orig.mgz", "nu.mgz", uchar="mri/transforms/talairach.xfm", repetitions=2, ants_n4=True)
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values

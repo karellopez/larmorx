@@ -459,6 +459,15 @@ shown = "the volume programs' clean-room chain's handoff of its relay 6, whole: 
 nature = "behaviour seen from outside and requests, written by a clean-room implementer who opens no restricted material"
 judgement = "no slip: the two clean-room chains exchange requests about their shared library, as the orchestrator's task told this agent to (judged by the orchestrator from the call and its output, batch 169, 2026-12-22)"
 
+[[access]]
+agent = "a8f037bd0d7f29445"
+line = 1214
+time = "2026-12-23T01:29:49Z"
+declared = "yes"
+shown = "one section of the volume programs' clean-room chain's handoff of its relay 7: four requests to the shared clean-room library (a volume whose first voxel is no number, functions that go voxel by voxel, options that wait for surfaces, a file to take over), then lines of its own build"
+nature = "behaviour seen from outside and requests, written by a clean-room implementer who opens no restricted material"
+judgement = "no slip: the orchestrator's entry of 2026-12-23 00:57 told this agent to read that section (judged by the orchestrator from the call and its whole output, batch 170, 2026-12-23)"
+
 [[edit]]
 agent = "orchestrator"
 commit = "0feafe98f"
@@ -586,3 +595,9 @@ agent = "orchestrator"
 commit = "e8b4474b9"
 what = "the t2smap wiring relay's own merge of main (b13195fb) into its branch (made by that clean-room implementer, not the orchestrator): its resolution adds `mod tedana;` beside main's `mod stream;` in larmorx-py's module list and rewrites one row of docs/api/tedana-t2smap.md's option table (`--implementation`'s values); no clean-room crate file (the dossier's list is empty)"
 judgement = "no algorithmic content; nothing tedana-derived"
+
+[[edit]]
+agent = "orchestrator"
+commit = "07ebe5962"
+what = "the library clean room's own commit (its relay 6, agent a8f037bd0d7f29445, transcript line 1045, 2026-12-23T01:21:10Z: the script that changes the three lines of crates/larmorx-fs-core/tests/defects_io30.rs and commits them in its own folder, 13 seconds before the commit's date), not the orchestrator's: the audit infers the maker from the first printed hash, and the implementer's commit was quiet while the orchestrator's merge printed it nine minutes later"
+judgement = "a clean-room implementer's edit of a test (a path longer than macOS allows left out there); the orchestrator only merged it"

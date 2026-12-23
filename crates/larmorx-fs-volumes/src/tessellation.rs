@@ -310,6 +310,29 @@ pub fn tessellate(p: &mut Process, set: &Bits) -> Result<Triangles, Stop> {
     Ok(Triangles { vertices, faces })
 }
 
+/// Whether the directions of a vertex's faces cancel out: the set's voxels touch each other there by an
+/// edge or a corner alone, or are one voxel thin.
+pub fn folds_on_itself(at: &[[f32; 3]], faces: &[[u32; 3]]) -> bool {
+    let mut sums = vec![[0f32; 3]; at.len()];
+    for face in faces {
+        let [a, b, c] = face.map(|v| at[v as usize]);
+        let less = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|k| a[k] - b[k]);
+        let (u, v) = (less(b, a), less(c, a));
+        let n = [0, 1, 2].map(|k| {
+            let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+            u[i] * v[j] - u[j] * v[i]
+        });
+        let long = n.iter().map(|v| v * v).sum::<f32>().sqrt();
+        for v in face {
+            let sum = &mut sums[*v as usize];
+            (0..3).for_each(|k| sum[k] += n[k] / long);
+        }
+    }
+    // (else the sum is at least the length of one face's direction)
+    sums.iter()
+        .any(|s| s.iter().map(|v| v * v).sum::<f32>() < 1e-3)
+}
+
 /// The vertices' positions in the surfaces' coordinates of a volume of this geometry.
 pub fn positions(p: &mut Process, t: &Triangles, g: &VolGeom) -> Result<Vec<[f32; 3]>, Stop> {
     let m = p.surface_ras_from_voxel(&mut g.clone())?;

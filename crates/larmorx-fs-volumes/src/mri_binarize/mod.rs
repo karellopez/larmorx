@@ -408,6 +408,14 @@ fn surface(p: &mut Process, o: &Options, m: &Mri, name: &[u8]) -> Result<i32, St
     };
     let mut made = tessellation::tessellate(p, &set)?;
     let at = tessellation::positions(p, &made, &m.geom)?;
+    if o.surface_passes > 0 {
+        return Err(not_yet(p, "smooth surfaces (mri_binarize --surf-smooth)"));
+    }
+    if tessellation::folds_on_itself(&at, &made.faces) {
+        // (FreeSurfer moves the vertices whose faces' directions cancel out)
+        let what = "write a surface that touches itself (mri_binarize --surf)";
+        return Err(not_yet(p, what));
+    }
     if o.reverse {
         p.put_out(b"Reversing face order\n");
         made.faces.iter_mut().for_each(|f| f.swap(0, 2));

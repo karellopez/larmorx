@@ -36,7 +36,7 @@ from larmorx_validation.parity.harness import Case, CheckList, in_tier
 #: Notices that change only the byte 0 of an error line.
 NO_CHANGE = ("FS-01",)
 #: The library's words for a format whose reader or writer it does not have yet.
-PENDING = re.compile(r"larmorx does not (?:read|write) .* yet")
+PENDING = re.compile(r"larmorx does not [^\n]* yet")
 Files = dict[str, bytes]
 
 

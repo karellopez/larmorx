@@ -1,0 +1,18 @@
+[package]
+name = "fs-emreg-candidate"
+description = "larmorx's program-level clean room of FreeSurfer's mri_em_register (larmorx-fs-atlas) as a program taking recon-all's arguments, for the open comparison tool (specs/freesurfer-mri-ca-register.md §6.6)"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: a validation tool, never part of larmorx's build.
+[workspace]
+
+[dependencies]
+larmorx-core = { path = "../../../../crates/larmorx-core" }
+larmorx-fs-core = { path = "../../../../crates/larmorx-fs-core" }
+larmorx-fs-atlas = { path = "../../../../crates/larmorx-fs-atlas" }
+
+[profile.release]
+debug = false

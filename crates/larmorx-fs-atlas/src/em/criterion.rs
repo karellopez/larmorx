@@ -1,0 +1,436 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The criterion (`specs/freesurfer-mri-em-register.md` §4.5) of many candidate transforms at once.
+//!
+//! A sample scores `max(-K, log prior - log(variance) / 2 - (v - mean)^2 / (2 variance))` at the
+//! voxel nearest to where the inverse transform puts it, or -1,000,000 outside the volume. What a
+//! search needs is only which candidate has the largest sum, so:
+//!
+//! - candidates that differ by a translation share the samples' places: whole numbers in units of
+//!   2^-20 voxel, a translation one number added to a column;
+//! - a score is a whole number of 2^-[`Samples::shift`] (16 for the usual clamp), so a sum is exact
+//!   and does not depend on the order of the samples or on the threads;
+//! - no sample can score more than its class's peak: a candidate is left as soon as what it has
+//!   with the peaks of the samples still to come is below the best sum so far. The samples stand in
+//!   the order of what they usually lose against their peaks ([`Columns::sorted`]), so most
+//!   candidates end early.
+
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use larmorx_core::wide::{self, Kernel};
+use rayon::prelude::*;
+
+use super::affine::Mat;
+use super::samples::Samples;
+
+/// The places' units: 2^-20 voxel.
+const PLACE: u32 = 20;
+const ONE: f64 = (1u32 << PLACE) as f64;
+const HALF: i32 = 1 << (PLACE - 1);
+/// Places are kept as `i32` within this many voxels.
+const FAR: f64 = 1000.0;
+/// The samples scored between two looks at the best sum, and the lanes they are scored in.
+const BLOCK: usize = 128;
+const LANES: usize = 16;
+/// 1.5 x 2^23: added to a number below 2^22 in size it leaves the nearest whole number in the low bits.
+const MAGIC: f32 = 12_582_912.0;
+/// What a sample outside the volume scores.
+const OUTSIDE: i64 = -1_000_000;
+
+/// A volume's voxels (x fastest) and extent.
+#[derive(Clone, Copy)]
+pub struct Grid<'a, V> {
+    pub data: &'a [V],
+    pub extent: [usize; 3],
+}
+
+/// The samples as the criterion reads them, padded with samples that score 0.
+#[derive(Clone, Debug)]
+pub struct Columns {
+    /// How many samples there are.
+    pub n: usize,
+    /// The places in the atlas's voxels.
+    at: [Vec<f64>; 3],
+    /// A score is `max(least, peak - fall (v - mean)^2)`.
+    mean: Vec<f32>,
+    peak: Vec<f32>,
+    fall: Vec<f32>,
+    least: f32,
+    /// The score's unit is `2^-shift`.
+    shift: i32,
+    /// The largest score of each sample, as a whole number.
+    most: Vec<i32>,
+    /// The sum of [`Columns::most`] from each block on.
+    rest: Vec<i64>,
+    /// Which sample each row is (`u32::MAX`: padding).
+    row: Vec<u32>,
+}
+
+/// One translation of a candidate transform: its offset in the input's voxels, and its place in the
+/// search's own order.
+#[derive(Clone, Copy, Debug)]
+pub struct Shift {
+    pub offset: [f64; 3],
+    pub order: u32,
+}
+
+/// A candidate's sum and its place in the search's order.
+pub type Best = (i64, u32);
+
+/// The better of two candidates: the larger sum, then the earlier one.
+pub fn better(a: Best, b: Best) -> Best {
+    if b.0 > a.0 || (b.0 == a.0 && b.1 < a.1) {
+        b
+    } else {
+        a
+    }
+}
+
+/// A worker's room for one set of places.
+#[derive(Default)]
+pub struct Room {
+    places: [Vec<i32>; 3],
+    alive: Vec<(Shifted, i64)>,
+}
+
+#[derive(Clone, Copy)]
+struct Shifted {
+    offset: [i32; 3],
+    order: u32,
+}
+
+impl Columns {
+    /// `samples` of an atlas with a prior point every `spacing` voxels, clamped at `-clamp`; whole
+    /// numbers tell whether the volume holds only such.
+    pub fn new(samples: &Samples, spacing: f64, clamp: f64, whole: bool) -> Columns {
+        let n = samples.len();
+        let padded = n.next_multiple_of(BLOCK).max(BLOCK);
+        let scores = |i: usize| {
+            let (v, prior) = (f64::from(samples.variance[i]), f64::from(samples.prior[i]));
+            let peak = larmorx_core::math::log(prior) - 0.5 * larmorx_core::math::log(v);
+            (peak, 0.5 / v)
+        };
+        let (peaks, falls): (Vec<f64>, Vec<f64>) = (0..n).map(scores).unzip();
+        // the finest unit with every score below 2^21 and every block's sum below 2^30 in size
+        let largest = peaks.iter().fold(clamp.abs().max(1.0), |m, v| {
+            if v.is_finite() { m.max(v.abs()) } else { m }
+        });
+        let shift = (21.0 - largest.log2().ceil())
+            .min(30.0 - (largest * BLOCK as f64).log2().ceil())
+            .min(16.0);
+        let unit = shift.exp2();
+        let mut c = Columns {
+            n,
+            at: [0, 1, 2].map(|a| {
+                let mut v: Vec<f64> = samples.point[a]
+                    .iter()
+                    .map(|&p| f64::from(p) * spacing)
+                    .collect();
+                v.resize(padded, v.first().copied().unwrap_or(0.0));
+                v
+            }),
+            mean: samples.mean.clone(),
+            peak: peaks.iter().map(|v| (v * unit) as f32).collect(),
+            fall: falls.iter().map(|v| (v * unit) as f32).collect(),
+            least: (-clamp * unit) as f32,
+            shift: shift as i32,
+            most: Vec::new(),
+            rest: Vec::new(),
+            row: (0..n as u32).collect(),
+        };
+        // (padding scores 0 wherever it lies)
+        c.mean.resize(padded, 0.0);
+        c.peak.resize(padded, 0.0);
+        c.fall.resize(padded, 0.0);
+        c.row.resize(padded, u32::MAX);
+        c.most = (0..padded)
+            .map(|i| {
+                let m = c.mean[i];
+                if whole {
+                    c.score(i, m.floor()).max(c.score(i, m.ceil()))
+                } else {
+                    c.score(i, m)
+                }
+            })
+            .collect();
+        c.sum_rest();
+        c
+    }
+
+    fn sum_rest(&mut self) {
+        let blocks = self.row.len() / BLOCK;
+        self.rest = vec![0; blocks + 1];
+        for b in (0..blocks).rev() {
+            let sum: i64 = self.most[b * BLOCK..(b + 1) * BLOCK]
+                .iter()
+                .map(|&v| i64::from(v))
+                .sum();
+            self.rest[b] = self.rest[b + 1] + sum;
+        }
+    }
+
+    /// One row's score of the value `v`, as a whole number: the kernel's arithmetic.
+    #[inline(always)]
+    fn score(&self, i: usize, v: f32) -> i32 {
+        let d = v - self.mean[i];
+        let e = self.peak[i] - self.fall[i] * (d * d);
+        let e = if e > self.least { e } else { self.least };
+        ((e + MAGIC).to_bits() as i32).wrapping_sub(MAGIC.to_bits() as i32)
+    }
+
+    /// The criterion's value of a sum.
+    pub fn value(&self, sum: i64) -> f64 {
+        sum as f64 / (f64::from(self.shift).exp2() * self.n.max(1) as f64)
+    }
+
+    /// The samples in the order of what they lose against their peaks, on average over the
+    /// transforms `probes` (input voxels to where the inverse puts a sample), the largest loss first.
+    pub fn sorted<V: Copy + Into<f32>>(&self, grid: Grid<'_, V>, probes: &[Mat]) -> Columns {
+        let mut lost = vec![0i64; self.row.len()];
+        for m in probes {
+            for (i, l) in lost.iter_mut().enumerate() {
+                if let Some(v) = self.voxel(grid, m, i) {
+                    *l += i64::from(self.most[i] - self.score(i, v));
+                }
+            }
+        }
+        let mut order: Vec<usize> = (0..self.row.len()).collect();
+        // (padding, which never loses, stays at the end)
+        order.sort_by_key(|&i| (self.row[i] == u32::MAX, -lost[i], self.row[i]));
+        let pick = |v: &[f32]| order.iter().map(|&i| v[i]).collect::<Vec<_>>();
+        let mut c = Columns {
+            n: self.n,
+            at: [0, 1, 2].map(|a| order.iter().map(|&i| self.at[a][i]).collect()),
+            mean: pick(&self.mean),
+            peak: pick(&self.peak),
+            fall: pick(&self.fall),
+            least: self.least,
+            shift: self.shift,
+            most: order.iter().map(|&i| self.most[i]).collect(),
+            rest: Vec::new(),
+            row: order.iter().map(|&i| self.row[i]).collect(),
+        };
+        c.sum_rest();
+        c
+    }
+
+    /// The value at row `i`'s voxel under the inverse transform `m`; none outside.
+    fn voxel<V: Copy + Into<f32>>(&self, grid: Grid<'_, V>, m: &Mat, i: usize) -> Option<f32> {
+        let mut at = [0usize; 3];
+        for (a, r) in m.iter().take(3).enumerate() {
+            let v = r[0] * self.at[0][i] + r[1] * self.at[1][i] + r[2] * self.at[2][i] + r[3];
+            let v = (v * ONE).round() + f64::from(HALF);
+            // (a place just half a voxel below 0 rounds away from 0: outside)
+            if !(v > 0.0 && v < grid.extent[a] as f64 * ONE) {
+                return None;
+            }
+            at[a] = (v / ONE) as usize;
+        }
+        let [w, h, _] = grid.extent;
+        Some(grid.data[(at[2] * h + at[1]) * w + at[0]].into())
+    }
+
+    /// The sum over the samples under the inverse transform `m`, those outside the volume counted.
+    pub fn sum<V: Copy + Into<f32>>(&self, grid: Grid<'_, V>, m: &Mat) -> i64 {
+        let outside = OUTSIDE << self.shift.max(0);
+        (0..self.row.len())
+            .filter(|&i| self.row[i] != u32::MAX)
+            .map(|i| match self.voxel(grid, m, i) {
+                Some(v) => i64::from(self.score(i, v)),
+                None => outside,
+            })
+            .sum()
+    }
+
+    /// [`Columns::sum`] on threads: whole numbers, so the same for any count of them.
+    pub fn sum_threaded<V: Copy + Into<f32> + Sync>(&self, grid: Grid<'_, V>, m: &Mat) -> i64 {
+        let outside = OUTSIDE << self.shift.max(0);
+        (0..self.n)
+            .into_par_iter()
+            .with_min_len(8192)
+            .map(|i| match self.voxel(grid, m, i) {
+                Some(v) => i64::from(self.score(i, v)),
+                None => outside,
+            })
+            .sum()
+    }
+
+    /// The best of `m` moved by each of `shifts`, if one reaches the best sum so far (`best`, which it
+    /// raises).
+    pub fn scan<V: Copy + Into<f32>>(
+        &self,
+        grid: Grid<'_, V>,
+        m: &Mat,
+        shifts: &[Shift],
+        best: &AtomicI64,
+        room: &mut Room,
+    ) -> Option<Best> {
+        let outside = self.rest[0] + (OUTSIDE << self.shift.max(0));
+        let mut found: Option<Best> = None;
+        let mut take = |b: Best| {
+            best.fetch_max(b.0, Ordering::Relaxed);
+            found = Some(found.map_or(b, |f| better(f, b)));
+        };
+        let range = wide::run(Places {
+            columns: self,
+            m,
+            out: &mut room.places,
+        });
+        room.alive.clear();
+        for s in shifts {
+            let inside = (0..3).all(|a| {
+                let (lo, hi) = (range[a].0 + s.offset[a], range[a].1 + s.offset[a]);
+                // (a hair inside the whole-number test below)
+                lo > -FAR && hi < FAR
+            }) && {
+                (0..3).all(|a| {
+                    let o = (s.offset[a] * ONE).round() + f64::from(HALF);
+                    let (lo, hi) = (
+                        (range[a].0 * ONE).round() + o,
+                        (range[a].1 * ONE).round() + o,
+                    );
+                    lo > 0.0 && hi < grid.extent[a] as f64 * ONE
+                })
+            };
+            if inside {
+                let offset = s.offset.map(|v| (v * ONE).round() as i32 + HALF);
+                let order = s.order;
+                room.alive.push((Shifted { offset, order }, 0));
+            } else if best.load(Ordering::Relaxed) <= outside {
+                // some samples outside, which is only worth a look while the best has some too
+                let mut t = *m;
+                for (row, v) in t.iter_mut().zip(s.offset) {
+                    row[3] += v;
+                }
+                let sum = self.sum(grid, &t);
+                if sum >= best.load(Ordering::Relaxed) {
+                    take((sum, s.order));
+                }
+            }
+        }
+        if !room.alive.is_empty() {
+            wide::run(Scores {
+                columns: self,
+                grid,
+                places: &room.places,
+                alive: &mut room.alive,
+                best,
+            });
+            for (s, sum) in &room.alive {
+                take((*sum, s.order));
+            }
+        }
+        found
+    }
+}
+
+/// The samples' places under an inverse transform, in units of 2^-20 voxel; their smallest and
+/// largest on each axis, in voxels.
+struct Places<'a> {
+    columns: &'a Columns,
+    m: &'a Mat,
+    out: &'a mut [Vec<i32>; 3],
+}
+
+impl Kernel for Places<'_> {
+    type Out = [(f64, f64); 3];
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> [(f64, f64); 3] {
+        const LOW: f64 = 6_755_399_441_055_744.0; // 1.5 x 2^52
+        let c = self.columns;
+        let (x, y, z) = (
+            c.at[0].as_chunks::<8>().0,
+            c.at[1].as_chunks::<8>().0,
+            c.at[2].as_chunks::<8>().0,
+        );
+        let mut range = [(0.0, 0.0); 3];
+        for (a, out) in self.out.iter_mut().enumerate() {
+            out.resize(c.row.len(), 0);
+            let r = self.m[a];
+            let (mut lo, mut hi) = ([f64::INFINITY; 8], [f64::NEG_INFINITY; 8]);
+            for (((o, x), y), z) in out.as_chunks_mut::<8>().0.iter_mut().zip(x).zip(y).zip(z) {
+                for k in 0..8 {
+                    let v = r[0] * x[k] + r[1] * y[k] + r[2] * z[k] + r[3];
+                    lo[k] = if v < lo[k] { v } else { lo[k] };
+                    hi[k] = if v > hi[k] { v } else { hi[k] };
+                    o[k] = (v * ONE + LOW).to_bits() as i32;
+                }
+            }
+            range[a] = (
+                lo.into_iter().fold(f64::INFINITY, f64::min),
+                hi.into_iter().fold(f64::NEG_INFINITY, f64::max),
+            );
+        }
+        range
+    }
+}
+
+/// The candidates' sums, block after block; one that cannot reach the best any more leaves `alive`.
+struct Scores<'a, 'g, V> {
+    columns: &'a Columns,
+    grid: Grid<'g, V>,
+    places: &'a [Vec<i32>; 3],
+    alive: &'a mut Vec<(Shifted, i64)>,
+    best: &'a AtomicI64,
+}
+
+impl<V: Copy + Into<f32>> Kernel for Scores<'_, '_, V> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let c = self.columns;
+        let (w, h) = (self.grid.extent[0] as i32, self.grid.extent[1] as i32);
+        let zero = (BLOCK as i32).wrapping_mul(MAGIC.to_bits() as i32);
+        let least = c.least;
+        let data = self.grid.data;
+        for b in 0..c.row.len() / BLOCK {
+            let r = b * BLOCK..(b + 1) * BLOCK;
+            let part = |v: &'_ [i32]| -> [[i32; LANES]; BLOCK / LANES] {
+                let mut out = [[0; LANES]; BLOCK / LANES];
+                out.as_flattened_mut().copy_from_slice(&v[r.clone()]);
+                out
+            };
+            let real = |v: &'_ [f32]| -> [[f32; LANES]; BLOCK / LANES] {
+                let mut out = [[0.0; LANES]; BLOCK / LANES];
+                out.as_flattened_mut().copy_from_slice(&v[r.clone()]);
+                out
+            };
+            let (x, y, z) = (
+                part(&self.places[0]),
+                part(&self.places[1]),
+                part(&self.places[2]),
+            );
+            let (mean, peak, fall) = (real(&c.mean), real(&c.peak), real(&c.fall));
+            let rest = c.rest[b + 1];
+            let best = self.best.load(Ordering::Relaxed);
+            self.alive.retain_mut(|(s, sum)| {
+                let [dx, dy, dz] = s.offset;
+                let mut total = [0i32; LANES];
+                for q in 0..BLOCK / LANES {
+                    let mut at = [0i32; LANES];
+                    for k in 0..LANES {
+                        at[k] = ((x[q][k] + dx) >> PLACE)
+                            + w * (((y[q][k] + dy) >> PLACE) + h * ((z[q][k] + dz) >> PLACE));
+                    }
+                    let mut v = [0f32; LANES];
+                    for k in 0..LANES {
+                        v[k] = data[at[k] as usize].into();
+                    }
+                    for k in 0..LANES {
+                        let d = v[k] - mean[q][k];
+                        let e = peak[q][k] - fall[q][k] * (d * d);
+                        let e = if e > least { e } else { least };
+                        total[k] = total[k].wrapping_add((e + MAGIC).to_bits() as i32);
+                    }
+                }
+                let block = total.iter().fold(0i32, |a, &v| a.wrapping_add(v));
+                *sum += i64::from(block.wrapping_sub(zero));
+                *sum + rest >= best
+            });
+            if self.alive.is_empty() {
+                return;
+            }
+        }
+    }
+}

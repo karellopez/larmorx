@@ -21,6 +21,7 @@ mod barrier;
 pub mod cli;
 pub mod descent;
 pub mod diag;
+pub mod em;
 pub mod gca;
 pub mod help;
 pub mod image;

@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The input's intensities put on the atlas's scale (`specs/freesurfer-mri-em-register.md` §4.3):
+//! one number, the atlas's white matter mode over the input's white matter peak in a box around a
+//! hemisphere's middle.
+
+use larmorx_fs_core::maths::histo::Histogram;
+use larmorx_fs_core::maths::{Output, Returned};
+use larmorx_fs_core::mri::types;
+use larmorx_fs_core::mri::volume::{Mri, Region};
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Process, Stop};
+use rayon::prelude::*;
+
+use super::cli::f;
+use super::model;
+use crate::gca::Atlas;
+use crate::names::label_name;
+
+fn line(p: &mut Process, text: &str) {
+    p.put_out(text.as_bytes());
+    p.put_out(b"\n");
+}
+
+/// The input's scale (§4.3 items 1 to 6), its lines printed; the exit status when there is no white
+/// matter peak.
+pub fn scale(
+    p: &mut Process,
+    atlas: &Atlas,
+    likely: &[u32],
+    input: &Mri,
+) -> Result<Result<f32, i32>, Stop> {
+    // 1. the atlas's modes (the right hemisphere's labels for an atlas without the left)
+    let left = atlas.flags & 0x20 == 0;
+    let (white, gray) = if left { (2u16, 3u16) } else { (41, 42) };
+    let (mean, w) = model::mean_and_mode(atlas, white);
+    line(
+        p,
+        &format!(
+            "resetting wm mean[0]: {} --> {}",
+            f("%2.0f", mean),
+            f("%2.0f", f64::from(w))
+        ),
+    );
+    let (_, g) = model::mean_and_mode(atlas, gray);
+    let g = f("%2.0f", f64::from(g));
+    line(p, &format!("resetting gm mean[0]: {g} --> {g}"));
+    line(p, "input volume #1 is the most T1-like");
+    // 2. the real-data threshold, from the smoothed input's histogram
+    let smooth = smoothed(p, input)?;
+    let values = smooth.voxels.as_deref().unwrap_or(&[]);
+    let at = |b: &[u8; 4]| f32::from_le_bytes(*b);
+    let (lo, hi) = values
+        .as_chunks::<4>()
+        .0
+        .par_iter()
+        .with_min_len(1 << 16)
+        .fold(
+            || (f32::INFINITY, f32::NEG_INFINITY),
+            |(a, b), v| (a.min(at(v)), b.max(at(v))),
+        )
+        .reduce(
+            || (f32::INFINITY, f32::NEG_INFINITY),
+            |a, b| (a.0.min(b.0), a.1.max(b.1)),
+        );
+    let bins = p.nint(f64::from(hi - lo + 1.0));
+    let mut h = match p.histo_init(None, bins, f64::from(lo), f64::from(hi))? {
+        Returned::New(h) => h,
+        _ => Histogram::new(bins),
+    };
+    count(&mut h, values, lo);
+    p.histo_clear_zero_bin(&mut h);
+    let s = smooth_histogram(p, &mut h)?;
+    let first = p.histo_find_first_peak(&s, 5, 0.1);
+    let mut end = p.histo_find_end_of_peak(&s, first, 0.25);
+    if end - first > 40 {
+        end = p.histo_find_next_valley(&s, first);
+        if end - first > 40 {
+            end = first + 39;
+        }
+    }
+    let threshold = s.bin(end).min(hi / 4.0);
+    line(
+        p,
+        &format!(
+            "using real data threshold={}",
+            f("%2.1f", f64::from(threshold))
+        ),
+    );
+    // 3. the head's box, and the white matter's around a hemisphere's middle
+    let mut head = Region::default();
+    let status = p.mri_find_approximate_skull_bounding_box(&smooth, threshold as i32, &mut head)?;
+    if status != codes::NONE {
+        return Ok(Err(larmorx_fs_core::messages::exit_status(status)));
+    }
+    line(
+        p,
+        &format!(
+            "skull bounding box = ({}, {}, {}) --> ({}, {}, {})",
+            head.x,
+            head.y,
+            head.z,
+            head.x + head.dx - 1,
+            head.y + head.dy - 1,
+            head.z + head.dz - 1
+        ),
+    );
+    line(p, "finding center of left hemi white matter");
+    let [n2, n41] = model::count_labels(atlas, likely, [2, 41]);
+    let left_only = n2 > 2 * n41;
+    let centre = [
+        head.x
+            + if left_only {
+                2 * head.dx / 3
+            } else {
+                head.dx / 3
+            },
+        head.y + head.dy / 3,
+        head.z + head.dz / 2,
+    ];
+    line(
+        p,
+        &format!(
+            "using ({}, {}, {}) as brain centroid of {}...",
+            centre[0],
+            centre[1],
+            centre[2],
+            label_name(if left_only { 2 } else { 41 })
+        ),
+    );
+    let mut b = Region {
+        dx: head.dx / 4,
+        dy: head.dy / 4,
+        dz: head.dz / 4,
+        ..Region::default()
+    };
+    (b.x, b.y, b.z) = (
+        centre[0] - b.dx / 2,
+        centre[1] - b.dy / 2,
+        centre[2] - b.dz / 2,
+    );
+    // 4. the white matter's peak in the box, where the smoothed input reaches the threshold
+    line(p, "MRImask(): AllowDiffGeom = 1");
+    line(
+        p,
+        &format!(
+            "mean wm in atlas = {}, using box ({},{},{}) --> ({}, {},{}) to find MRI wm",
+            f("%2.0f", f64::from(w)),
+            b.x,
+            b.y,
+            b.z,
+            b.x + b.dx - 1,
+            b.y + b.dy - 1,
+            b.z + b.dz - 1
+        ),
+    );
+    let inside = box_of(p, input, &smooth, threshold, &b)?;
+    drop(smooth);
+    let mut h = match p.mri_histogram_region(&inside, 0, None, &b)? {
+        Returned::New(h) => h,
+        _ => Histogram::new(256),
+    };
+    drop(inside);
+    for i in 0..h.nbins {
+        if h.bin(i) <= threshold {
+            h.set_count(i, 0.0);
+        }
+    }
+    p.histo_clear_zero_bin(&mut h);
+    if conformed(input) {
+        p.histo_clear_bins(&mut h, Output::First, 0, 50)?;
+        p.histo_clear_bins(&mut h, Output::First, 241, 255)?;
+    }
+    let peak = p.histo_find_last_peak(&h, 14, 0.15);
+    let shown = value_at(p, &h, peak, "WARNING");
+    line(
+        p,
+        &format!("before smoothing, mri peak at {}", shown as i32),
+    );
+    let mut s = smooth_histogram(p, &mut h)?;
+    let peak = p.histo_find_last_peak(&s, 7, 0.15);
+    let mut peak = value_at(p, &s, peak, "WARNING2");
+    // 5. the fit's check
+    let fit = p.histo_robust_gaussian_fit(&mut s, 0.3)?;
+    let (m, d) = (fit.offset.unwrap_or(0.0), fit.sigma.unwrap_or(0.0));
+    line(
+        p,
+        &format!(
+            "robust fit to distribution - {} +- {}",
+            f("%2.0f", m),
+            f("%2.1f", d)
+        ),
+    );
+    let mut widest = p
+        .env
+        .get("FS_HISTO_STD_THRESH")
+        .map_or(10.0, larmorx_fs_core::clib::atof);
+    let g = &input.geom;
+    if g.xsize < 0.9 && g.ysize < 0.9 && g.zsize < 0.9 {
+        widest *= 2.0;
+    }
+    if d > widest * m / f64::from(w) {
+        line(p, "distribution too broad for accurate scaling - disabling");
+        peak = w as f32;
+    }
+    // 6. the scale
+    if peak == 0.0 {
+        p.errno = 0;
+        p.error_printf(
+            codes::BAD_PARM,
+            b"GCAhistoScaleImageIntensities: could not find wm peak",
+        );
+        return Ok(Err(larmorx_fs_core::messages::exit_status(codes::BAD_PARM)));
+    }
+    let scale = w as f32 / peak;
+    line(
+        p,
+        &format!(
+            "after smoothing, mri peak at {}, scaling input intensities by {}",
+            peak as i32,
+            f("%2.3f", f64::from(scale))
+        ),
+    );
+    line(
+        p,
+        &format!("scaling channel 0 by {}", f("%g", f64::from(scale))),
+    );
+    Ok(Ok(scale))
+}
+
+/// A peak's bin value; 0 after the warning for a bin outside the histogram.
+fn value_at(p: &mut Process, h: &Histogram, peak: i32, what: &str) -> f32 {
+    if peak < 0 || peak >= h.nbins {
+        line(
+            p,
+            &format!(
+                "{what}: gca.c::GCAhistoScaleImageIntensities: h_mri->nbins={}, mri_peak={peak}",
+                h.nbins
+            ),
+        );
+        return 0.0;
+    }
+    h.bin(peak)
+}
+
+/// The histogram smoothed with a sigma of 2.
+fn smooth_histogram(p: &mut Process, h: &mut Histogram) -> Result<Histogram, Stop> {
+    Ok(match p.histo_smooth(h, Output::New, 2.0)? {
+        Returned::New(s) => s,
+        _ => h.clone(),
+    })
+}
+
+/// Whether the volume is 256 voxels of 1 mm on every axis.
+fn conformed(m: &Mri) -> bool {
+    let g = &m.geom;
+    [g.width, g.height, g.depth] == [256; 3]
+        && [g.xsize, g.ysize, g.zsize].iter().all(|&s| s == 1.0)
+}
+
+/// Every value counted in the bin nearest to it (`nint((v - lo) / size)`, inside the histogram).
+fn count(h: &mut Histogram, values: &[u8], lo: f32) {
+    let (size, n) = (h.bin_size, h.nbins.max(1) as usize);
+    let counts = values
+        .as_chunks::<4>()
+        .0
+        .par_chunks(1 << 18)
+        .map(|part| {
+            let mut c = vec![0u32; n];
+            for v in part {
+                let q = f64::from((f32::from_le_bytes(*v) - lo) / size);
+                c[((q + 0.5) as usize).min(n - 1)] += 1;
+            }
+            c
+        })
+        .reduce(
+            || vec![0u32; n],
+            |mut a, b| {
+                a.iter_mut().zip(b).for_each(|(x, y)| *x += y);
+                a
+            },
+        );
+    for (b, &c) in counts.iter().enumerate() {
+        // FreeSurfer counts by adding 1 in single precision, which stops at 2^24
+        h.set_count(b as i32, c.min(1 << 24) as f32);
+    }
+}
+
+/// One voxel's value as `f32`, from the bytes of a volume of any whole or real type.
+fn voxel(bytes: &[u8], kind: i32, i: usize) -> f32 {
+    let four = |i: usize| [bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]];
+    match kind {
+        types::UCHAR => f32::from(bytes[i]),
+        types::SHORT => f32::from(i16::from_le_bytes([bytes[2 * i], bytes[2 * i + 1]])),
+        types::USHRT => f32::from(u16::from_le_bytes([bytes[2 * i], bytes[2 * i + 1]])),
+        types::INT => i32::from_le_bytes(four(4 * i)) as f32,
+        _ => f32::from_le_bytes(four(4 * i)),
+    }
+}
+
+/// The volume's first frame as `f32` values.
+pub fn values(m: &Mri) -> Vec<f32> {
+    let n = (m.geom.width.max(0) as usize)
+        * (m.geom.height.max(0) as usize)
+        * (m.geom.depth.max(0) as usize);
+    let bytes = m.voxels.as_deref().unwrap_or(&[]);
+    let mut out = vec![0f32; n];
+    out.par_chunks_mut(1 << 16).enumerate().for_each(|(k, o)| {
+        for (i, v) in o.iter_mut().enumerate() {
+            *v = voxel(bytes, m.kind, (k << 16) + i);
+        }
+    });
+    out
+}
+
+/// The input smoothed by a mean of 5 voxels on every axis (`specs/freesurfer-filter.md` §11), as a
+/// float volume.
+fn smoothed(p: &mut Process, m: &Mri) -> Result<Mri, Stop> {
+    let g = &m.geom;
+    let [w, h, d] = [g.width, g.height, g.depth].map(|v| v.max(0) as usize);
+    let mut out = p.mri_alloc(g.width, g.height, g.depth, types::FLOAT, 1, true)?;
+    out.geom = m.geom.clone();
+    out.outside_val = m.outside_val;
+    let into = out.voxels.as_deref_mut().unwrap_or(&mut []);
+    let plane = w * h;
+    if plane == 0 {
+        return Ok(out);
+    }
+    let bytes = m.voxels.as_deref().unwrap_or(&[]);
+    // how many voxels of a line its window holds at each place
+    let held = |n: usize| -> Vec<u32> {
+        (0..n)
+            .map(|i| ((i + 3).min(n) - i.saturating_sub(2)) as u32)
+            .collect()
+    };
+    let (cx, cy, cz) = (held(w), held(h), held(d));
+    if m.kind == types::UCHAR {
+        // whole numbers: a slice's sums along x and y once each, then five slices added
+        let slices: Vec<Vec<u16>> = (0..d)
+            .into_par_iter()
+            .map(|z| {
+                let slice = &bytes[z * plane..(z + 1) * plane];
+                let mut lines = vec![0u16; plane];
+                for (row, out) in slice.chunks(w).zip(lines.chunks_mut(w)) {
+                    for k in 0..5usize {
+                        // the voxel k - 2 places away, where the line has one
+                        let (from, to) = (k.saturating_sub(2), 2usize.saturating_sub(k));
+                        if from >= w || to >= w {
+                            continue;
+                        }
+                        let n = w - from.max(to);
+                        for (o, &v) in out[to..to + n].iter_mut().zip(&row[from..from + n]) {
+                            *o += u16::from(v);
+                        }
+                    }
+                }
+                let mut sums = vec![0u16; plane];
+                for (y, out) in sums.chunks_mut(w).enumerate() {
+                    for yy in y.saturating_sub(2)..(y + 3).min(h) {
+                        for (o, &v) in out.iter_mut().zip(&lines[yy * w..(yy + 1) * w]) {
+                            *o += v;
+                        }
+                    }
+                }
+                sums
+            })
+            .collect();
+        into.par_chunks_mut(4 * plane)
+            .enumerate()
+            .for_each(|(z, out)| {
+                let near = &slices[z.saturating_sub(2)..(z + 3).min(d)];
+                let mut row = vec![0u16; w];
+                for (y, out) in out.chunks_mut(4 * w).enumerate() {
+                    row.fill(0);
+                    for s in near {
+                        for (o, &v) in row.iter_mut().zip(&s[y * w..(y + 1) * w]) {
+                            *o += v;
+                        }
+                    }
+                    let n = cy[y] * cz[z];
+                    let out = out.as_chunks_mut::<4>().0;
+                    for ((o, &v), &c) in out.iter_mut().zip(&row).zip(&cx) {
+                        *o = (f32::from(v) / (n * c) as f32).to_le_bytes();
+                    }
+                }
+            });
+        return Ok(out);
+    }
+    let v = values(m);
+    into.par_chunks_mut(4 * plane)
+        .enumerate()
+        .for_each(|(z, out)| {
+            for (i, o) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let (x, y) = (i % w, i / w);
+                let mut sum = 0f32;
+                for zz in z.saturating_sub(2)..(z + 3).min(d) {
+                    for yy in y.saturating_sub(2)..(y + 3).min(h) {
+                        let at = (zz * h + yy) * w;
+                        for &t in &v[at + x.saturating_sub(2)..at + (x + 3).min(w)] {
+                            sum += t;
+                        }
+                    }
+                }
+                *o = (sum / (cx[x] * cy[y] * cz[z]) as f32).to_le_bytes();
+            }
+        });
+    Ok(out)
+}
+
+/// The input's voxels in the box `b` where the smoothed input is at least `threshold`, 0 elsewhere,
+/// in a volume of the input's extent and type.
+fn box_of(p: &mut Process, m: &Mri, smooth: &Mri, threshold: f32, b: &Region) -> Result<Mri, Stop> {
+    let g = &m.geom;
+    let mut out = p.mri_alloc(g.width, g.height, g.depth, m.kind, 1, true)?;
+    let size = m.bytes_per_vox as usize;
+    let (Some(to), Some(from), Some(s)) = (
+        out.voxels.as_deref_mut(),
+        m.voxels.as_deref(),
+        smooth.voxels.as_deref(),
+    ) else {
+        return Ok(out);
+    };
+    let s = s.as_chunks::<4>().0;
+    let range = |o: i32, n: i32, e: i32| o.clamp(0, e) as usize..(o + n).clamp(0, e) as usize;
+    for z in range(b.z, b.dz, g.depth) {
+        for y in range(b.y, b.dy, g.height) {
+            let row = (z * g.height as usize + y) * g.width as usize;
+            for x in range(b.x, b.dx, g.width) {
+                let i = row + x;
+                if f32::from_le_bytes(s[i]) >= threshold {
+                    to[i * size..(i + 1) * size].copy_from_slice(&from[i * size..(i + 1) * size]);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Every voxel times `scale` in the volume's own type (§4.3 item 7): a byte's product cut to 0..255
+/// and truncated, other whole numbers rounded.
+pub fn multiply(m: &mut Mri, scale: f32) {
+    if scale == 1.0 {
+        return;
+    }
+    let kind = m.kind;
+    let Some(v) = m.voxels.as_deref_mut() else {
+        return;
+    };
+    match kind {
+        types::UCHAR => {
+            let table: Vec<u8> = (0..256)
+                .map(|v| (v as f32 * scale).clamp(0.0, 255.0) as u8)
+                .collect();
+            v.par_chunks_mut(1 << 16)
+                .for_each(|c| c.iter_mut().for_each(|v| *v = table[usize::from(*v)]));
+        }
+        types::SHORT => v.as_chunks_mut::<2>().0.iter_mut().for_each(|c| {
+            *c = ((f32::from(i16::from_le_bytes(*c)) * scale).round() as i16).to_le_bytes();
+        }),
+        types::USHRT => v.as_chunks_mut::<2>().0.iter_mut().for_each(|c| {
+            *c = ((f32::from(u16::from_le_bytes(*c)) * scale).round() as u16).to_le_bytes();
+        }),
+        types::INT => v.as_chunks_mut::<4>().0.iter_mut().for_each(|c| {
+            *c = ((i32::from_le_bytes(*c) as f32 * scale).round() as i32).to_le_bytes();
+        }),
+        _ => v
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .for_each(|c| *c = (f32::from_le_bytes(*c) * scale).to_le_bytes()),
+    }
+}

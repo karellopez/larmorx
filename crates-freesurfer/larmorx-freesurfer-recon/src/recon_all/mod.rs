@@ -77,33 +77,27 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     })
 }
 
+/// A run's variables and its environment.
+pub type End = (Vars, Vec<(String, String)>);
+
 /// The variables of a run once its arguments are checked (the script's `check_params_return`), and
-/// the environment's: for the comparison with the script's own.
+/// the environment's (`None`: the run ended before): for the comparison with the script's own.
 pub fn variables(
     args: &[String],
     settings: &Settings,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> (u8, Vars, Vec<(String, String)>) {
-    let mut vars = Vars::default();
-    let mut env = Vec::new();
+) -> (u8, Option<End>) {
+    let mut at_the_end = None;
     let status = run_script(NAME, args, settings, out, err, |sh, args| {
         let mut r = Recon::new(sh, args);
-        let done = r.prepare();
-        vars = r.v.clone();
-        env =
-            r.sh.env
-                .iter()
-                .map(|(k, v)| {
-                    (
-                        k.to_string_lossy().into_owned(),
-                        v.to_string_lossy().into_owned(),
-                    )
-                })
-                .collect();
-        done
+        r.prepare()?;
+        let text = |s: &std::ffi::OsString| s.to_string_lossy().into_owned();
+        let env = r.sh.env.iter().map(|(k, v)| (text(k), text(v))).collect();
+        at_the_end = Some((r.v.clone(), env));
+        Ok(())
     });
-    (status, vars, env)
+    (status, at_the_end)
 }
 
 impl<'s, 'a> Recon<'s, 'a> {
@@ -125,23 +119,6 @@ impl<'s, 'a> Recon<'s, 'a> {
     }
 
     fn main(&mut self) -> Flow {
-        if self.input.is_empty() {
-            raw(self.sh, USAGE);
-            return Err(1);
-        }
-        let input = self.input.clone();
-        let version = format!("{} ({})", get_version(), get_build_stamp());
-        if asks_for(self.sh, &input, "-help") {
-            raw(self.sh, USAGE);
-            raw(self.sh, &format!("{version}\n\n{HELP}"));
-            return Err(1);
-        }
-        if asks_for(self.sh, &input, "-version") {
-            let home = self.sh.var_or_stop("FREESURFER_HOME")?;
-            let (_, text) = self.sh.cat(&format!("{home}/build-stamp.txt"));
-            let _ = self.sh.out.write_all(&text);
-            return Ok(());
-        }
         self.prepare()?;
         self.not_ported()?;
         self.begin()?;
@@ -157,12 +134,28 @@ impl<'s, 'a> Recon<'s, 'a> {
         self.end()
     }
 
-    /// The settings, the arguments, the checks.
+    /// The usage, the help and the version; the settings, the arguments, the checks.
     fn prepare(&mut self) -> Flow {
-        for a in self.input.clone() {
-            self.sh.check_name("the argument", &a);
+        if self.input.is_empty() {
+            raw(self.sh, USAGE);
+            return Err(1);
         }
+        let input = self.input.clone();
         let version = format!("{} ({})", get_version(), get_build_stamp());
+        if asks_for(self.sh, &input, "-help") {
+            raw(self.sh, USAGE);
+            raw(self.sh, &format!("{version}\n\n{HELP}"));
+            return Err(1);
+        }
+        if asks_for(self.sh, &input, "-version") {
+            let home = self.sh.var_or_stop("FREESURFER_HOME")?;
+            let (_, text) = self.sh.cat(&format!("{home}/build-stamp.txt"));
+            let _ = self.sh.out.write_all(&text);
+            return Err(0);
+        }
+        for a in &input {
+            self.sh.check_name("the argument", a);
+        }
         self.sh.env.set("FS_RECON_VERSION", version);
         self.defaults()?;
         self.parse()?;

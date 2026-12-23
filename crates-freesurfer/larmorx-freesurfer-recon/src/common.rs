@@ -82,12 +82,12 @@ pub fn words_of(sh: &mut Sh, file: &str) -> Vec<String> {
     larmorx_freesurfer_volumes::csh::split_output(&String::from_utf8_lossy(&text))
 }
 
-/// `--debug` (tcsh's `verbose` and `echo`): FreeSurfer's trace of its own lines on standard error
+/// `--debug` (tcsh's `verbose` and `echo`; recon-all's `-debug`, `-verbose`, `-echo`): FreeSurfer's trace of its own lines on standard error
 /// is not reproduced.
 pub fn trace_note(sh: &mut Sh) {
     let _ = writeln!(
         sh.err,
-        "larmorx: {}: --debug: the script's trace of its own lines is not reproduced",
+        "larmorx: {}: the script's trace of its own lines is not reproduced",
         sh.name
     );
 }

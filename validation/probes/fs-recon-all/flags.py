@@ -23,7 +23,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 DIR = REPO / "crates-freesurfer/larmorx-freesurfer-recon/src/recon_all"
 
-HEAD = '''// SPDX-License-Identifier: LicenseRef-FreeSurfer
+HEAD = """// SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! recon-all's flags (`scripts/recon-all` 6033-8198), a row each: made from the script by
@@ -37,9 +37,9 @@ use Step::{Call, Env, Off, On, Say, Set, Take, Take3, TakeEnv, Unset};
 /// Every flag, in the script's order.
 #[rustfmt::skip]
 pub const FLAGS: &[Flag] = &[
-'''
+"""
 
-SETTINGS_HEAD = '''// SPDX-License-Identifier: LicenseRef-FreeSurfer
+SETTINGS_HEAD = """// SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! recon-all's settings before it reads its arguments (`scripts/recon-all` 16-401): made from the
@@ -50,7 +50,7 @@ SETTINGS_HEAD = '''// SPDX-License-Identifier: LicenseRef-FreeSurfer
 /// Each setting's name and words, in the script's order (a repeated name keeps the last).
 #[rustfmt::skip]
 pub const SETTINGS: &[(&str, &[&str])] = &[
-'''
+"""
 
 
 def script() -> list[str]:
@@ -106,7 +106,7 @@ def blocks(lines: list[str]) -> list[tuple[list[str], list[str]]]:
     def close(final: bool) -> None:
         nonlocal names, body, falls
         if names:
-            for n, b in out[len(out) - falls :]:
+            for _, b in out[len(out) - falls :]:
                 b.extend(body)
             out.append((names, body[:]))
             falls = 0 if final else falls + 1
@@ -142,7 +142,9 @@ def words(text: str) -> list[str]:
 
 
 def quoted(ws: list[str]) -> str:
-    return "&[" + ", ".join('"' + w.replace("\\", "\\\\").replace('"', '\\"') + '"' for w in ws) + "]"
+    return (
+        "&[" + ", ".join('"' + w.replace("\\", "\\\\").replace('"', '\\"') + '"' for w in ws) + "]"
+    )
 
 
 def camel(flag: str) -> str:
@@ -177,7 +179,9 @@ def row(names: list[str], body: list[str]) -> str:
                 continue
             if p == "shift":
                 continue
-            m = re.match(r"set\s+(\w+)\s*=\s*\((.*)\)$", p) or re.match(r'set\s+(\w+)\s*=\s*([^\s$`()]+)$', p)
+            m = re.match(r"set\s+(\w+)\s*=\s*\((.*)\)$", p) or re.match(
+                r"set\s+(\w+)\s*=\s*([^\s$`()]+)$", p
+            )
             if m and "$" not in m.group(2) and "`" not in m.group(2):
                 ws = words(m.group(2))
                 if ws == ["1"] or ws == ["0"]:
@@ -210,7 +214,10 @@ def row(names: list[str], body: list[str]) -> str:
 def main(argv: list[str]) -> int:
     rows = [row(n, b) for n, b in blocks(source())]
     wrong = 0
-    for name, text in {"flags.rs": HEAD + "".join(rows) + "];\n", "defaults.rs": settings()}.items():
+    for name, text in {
+        "flags.rs": HEAD + "".join(rows) + "];\n",
+        "defaults.rs": settings(),
+    }.items():
         cmd = ["rustfmt", "--edition", "2024"]
         text = subprocess.run(cmd, input=text, capture_output=True, text=True).stdout or text
         if "--check" in argv:
@@ -223,7 +230,9 @@ def main(argv: list[str]) -> int:
         return int(wrong > 0)
     text = "".join(rows)
     special = sorted(set(re.findall(r"Special::(\w+)", text)))
-    print(f"{len(rows)} rows, {sum(len(n) for n, _ in blocks(source()))} names; by hand: {' '.join(special)}")
+    print(
+        f"{len(rows)} rows, {sum(len(n) for n, _ in blocks(source()))} names; by hand: {' '.join(special)}"
+    )
     return 0
 
 

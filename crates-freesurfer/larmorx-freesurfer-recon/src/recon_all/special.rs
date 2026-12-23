@@ -4,7 +4,7 @@
 //! recon-all's flags that do more than set variables (`scripts/recon-all` 6033-8198): the files and
 //! subjects they name, checked and made full names, and the flags with rules of their own.
 
-use larmorx_core::defects::{FS_1809, FS_1810, FS_1811, FS_1816, FS_1817};
+use larmorx_core::defects::{FS_1809, FS_1810, FS_1811, FS_1816, FS_1817, FS_1820};
 use larmorx_freesurfer_volumes::csh::{basename, dirname, split_output};
 use larmorx_freesurfer_volumes::script::Flow;
 
@@ -260,7 +260,17 @@ impl Recon<'_, '_> {
             Special::Umask => {
                 let m = self.take()?;
                 if m.is_empty() || !m.bytes().all(|b| (b'0'..b'8').contains(&b)) {
-                    return self.sh.stop("umask: Improper mask.");
+                    let how = if self.sh.reproduce() {
+                        "status 0, as in FreeSurfer"
+                    } else {
+                        "status 1 (FreeSurfer ends with 0)"
+                    };
+                    self.sh.notice(
+                        &FS_1820,
+                        format!("recon-all: -umask {m} is no file mask: recon-all stops, {how}"),
+                    );
+                    let _ = writeln!(self.sh.err, "umask: Improper mask.");
+                    return Err(u8::from(!self.sh.reproduce()));
                 }
                 let _ = writeln!(
                     self.sh.err,
@@ -469,7 +479,7 @@ impl Recon<'_, '_> {
     /// the `-xopts-use` that is (FS-1811). By default the flag given wins.
     pub(super) fn given_against_default(&mut self) {
         let given = |r: &Self, f: &str| r.args.iter().any(|a| a == f);
-        let mut one = |on: &str, other: &str, flag: &str, against: &str, defect, r: &mut Self| {
+        let one = |on: &str, other: &str, flag: &str, against: &str, defect, r: &mut Self| {
             if !r.v.on(on) || !r.v.on(other) || given(r, against) {
                 return;
             }

@@ -4015,6 +4015,8 @@ defects! {
         "recon-all reads names given relative to the starting folder (-log, -status, -done, -license, -twm, -gca-dir, -gcs-dir, -avgcurvtifpath, -patch, -measuredir, -restart) from the folder of each step: logs are split between folders, atlases and points not found; corrected: every name from the starting folder";
     FS_1819 = "FS-1819", "FreeSurfer", true,
         "recon-all -superclean stops with 'set: No match.' (status 1) when the subject's mri folder is empty or missing; corrected: there is nothing to remove and it goes on";
+    FS_1820 = "FS-1820", "FreeSurfer", true,
+        "recon-all -umask with a value that is no file mask stops before any work ('umask: Improper mask.') with status 0, as if it had finished; corrected: status 1";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

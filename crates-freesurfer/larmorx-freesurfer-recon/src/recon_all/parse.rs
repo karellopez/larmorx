@@ -311,7 +311,12 @@ impl Recon<'_, '_> {
 
     fn step(&mut self, step: Step) -> Flow {
         match step {
-            Step::On(names) => self.v.switches(names, true),
+            Step::On(names) => {
+                if names.contains(&"verbose") || names.contains(&"echo") {
+                    crate::common::trace_note(self.sh);
+                }
+                self.v.switches(names, true);
+            }
             Step::Off(names) => self.v.switches(names, false),
             Step::Set(name, words) => {
                 let words = words.iter().map(|w| (*w).to_owned()).collect();

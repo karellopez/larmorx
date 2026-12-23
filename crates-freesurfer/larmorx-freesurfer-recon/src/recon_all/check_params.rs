@@ -3,7 +3,8 @@
 // 2026 Karel Lopez Vilaret.
 //! recon-all's checks before it starts (`scripts/recon-all` 8222-8806, `check_params`): the subject and
 //! its folder, flags that exclude each other, the longitudinal stream's names, the version and system
-//! checks, the atlases, the expert-options files, and that there is something to do.
+//! checks, the atlases, the expert-options files, and that there is something to do. (The backslashes
+//! before quotes in the longitudinal stream's messages are the script's.)
 
 use larmorx_core::defects::FS_1815;
 use larmorx_freesurfer_core::utils::make_temp_file;
@@ -420,7 +421,7 @@ impl Recon<'_, '_> {
                 self.v.one("longbasedir", format!("{subjects}/{base}"));
             }
             if subject.contains(".long.") && !subject.contains("xhemi") {
-                return self.refuse_text(&plain_quotes(CROSS_LONG_NAME));
+                return self.refuse_text(CROSS_LONG_NAME);
             }
             return Ok(());
         }
@@ -429,7 +430,7 @@ impl Recon<'_, '_> {
         let base_dir = format!("{subjects}/{base}");
         self.v.one("longbasedir", base_dir.as_str());
         if tp.contains(".long.") {
-            return self.refuse_text(&plain_quotes(LONG_NAME));
+            return self.refuse_text(LONG_NAME);
         }
         if !self.sh.exists(&format!("{subjects}/{tp}")) {
             raw(self.sh, "\n");
@@ -438,7 +439,7 @@ impl Recon<'_, '_> {
             return self.refuse_text("       does not exist!\n\n");
         }
         if base.contains(".long.") {
-            return self.refuse_text(&plain_quotes(LONG_BASE_NAME));
+            return self.refuse_text(LONG_BASE_NAME);
         }
         if !self.sh.exists(&base_dir) {
             self.sh
@@ -484,7 +485,7 @@ impl Recon<'_, '_> {
             self.sh.say(&format!("       {subject}"));
             return self.refuse_text(
                 "       If you are trying to re-run a -base template you\n       need to pass the \
-                 -base and all -tp flags: \n\n       ' -base <templateid> -tp <tpNid> ... -all '\n\n       (Instead of -all you can pass other flags, such\n       as -autorecon2 \
+                 -base and all -tp flags: \n\n       \\' -base <templateid> -tp <tpNid> ... -all \\'\n\n       (Instead of -all you can pass other flags, such\n       as -autorecon2 \
                  -autorecon3 to run only parts.)\n",
             );
         }
@@ -497,8 +498,8 @@ impl Recon<'_, '_> {
             return self.refuse_text(
                 "       is an existing regular (cross sectional) run!\n       Please make sure you \
                  pass a new name (not one of\n       the time points) for the template with \
-                 -base.\n       For example, if you are trying to create a -base:\n\n       ' -base \
-                 BertTemplate -tp Bert1 -tp Bert2 ... '\n\n",
+                 -base.\n       For example, if you are trying to create a -base:\n\n       \\' -base \
+                 BertTemplate -tp Bert1 -tp Bert2 ... \\'\n\n",
             );
         }
         if base && self.v.words("BaseSubjsList").is_empty() {
@@ -729,9 +730,4 @@ impl Recon<'_, '_> {
         }
         Ok(())
     }
-}
-
-/// tcsh's `echo` keeps the backslash before a quote: the texts above hold it as the script writes it.
-fn plain_quotes(text: &str) -> String {
-    text.to_owned()
 }

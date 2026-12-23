@@ -433,7 +433,7 @@ impl Recon<'_, '_> {
         t.push_str("mri_motion_correct.fsl 8.2.0\n");
         t.push_str(&self.version_lines("mri_convert"));
         if !self.v.on("DoAntsN3") && !self.v.on("DoAntsN4") {
-            t.push_str(super::system::NU_CORRECT_VERSION);
+            t.push_str(&super::system::nu_correct_version(self.sh));
         }
         self.append("LF", &t)?;
         for f in [".xdebug_mris_curvature_stats", ".xdebug_mris_calc"] {
@@ -649,8 +649,7 @@ impl Recon<'_, '_> {
             match shell.args("mv", &[from.to_owned()]) {
                 Ok(f) => f,
                 Err(f) => {
-                    // (the shell's own message: not in the log)
-                    let _ = self.sh.err.write_all(f.stderr.as_bytes());
+                    self.log_text("LF", &f.stderr);
                     return Ok(());
                 }
             }

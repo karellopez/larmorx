@@ -297,6 +297,7 @@ pub fn helper_cases() -> Vec<Case> {
 /// they are there), inputs, expert options.
 const RECON_FILES: &[(&str, &str)] = &[
     ("fsh/etc/global-expert-options.v8.txt", V8),
+    ("fsh/sources.csh", "# nothing\n"),
     ("fsh/average/RB_all_2020-01-02.gca", ""),
     ("fsh/average/RB_all_withskull_2020_01_02.gca", ""),
     (
@@ -622,6 +623,92 @@ pub fn call_cases() -> Vec<Case> {
     v
 }
 
+/// Whole runs without a step (or with `-dontrun`): the records, the cleaning, the points, the guards.
+pub fn record_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    for a in [
+        "",
+        "-help",
+        "-version",
+        "-s tp1 -parallel -no-v8 -dontrun",
+        "-s tp1 -parallel -no-v8",
+        "-s tp1 -parallel -no-v8 -notime -umask 002 -allowcoredump",
+        "-s edited -parallel -no-v8",
+        "-s edited -parallel -no-v8 -noappend",
+        "-s edited -parallel -no-v8 -noappendlog",
+        "-s edited -parallel -no-v8 -noappendstatus",
+        "-s edited -clean -no-v8 -dontrun",
+        "-s edited -clean -no-v8",
+        "-s edited -clean-T2 -clean-FLAIR -clean-cpwm -no-v8",
+        "-s edited -clean-seed -clean-xopts -no-v8",
+        "-s edited -clean-tal -clean-lta -clean-bm -no-v8",
+        "-s tp1 -clean-seed -clean-lta -no-v8",
+        "-s edited -superclean -no-v8 -dontrun",
+        "-s edited -superclean -no-v8",
+        "-s tp1 -superclean -no-v8",
+        "-s tp1 -parallel -no-v8 -pons-crs 1 2 3 -cc-crs 4 5 6 -lh-crs 7 8 9 -rh-crs 1 1 1 -wsseed 2 2 2",
+        "-s edited -parallel -no-v8 -pons-crs 7 7 7",
+        "-s tp1 -parallel -no-v8 -cw256",
+        "-s edited -show-edits -no-v8 -dontrun",
+        "-s tp1 -show-edits -no-v8 -dontrun -expert in/expert",
+        "-s tp1 -parallel -no-v8 -log <D>/my.log -status <D>/my.status -done <D>/my.done",
+        "-s tp1 -parallel -no-v8 -log in/twm.dat",
+        "-s tp1 -parallel -no-v8 -nolog",
+        "-s tp1 -parallel -no-v8 -notify new/note -waitfor in/T1.mgz",
+        "-s tp1 -clean-cp -hemi lh -no-v8",
+        "-s running -parallel -no-v8",
+        "-s running -parallel -no-v8 -no-isrunning",
+        "-s running -clean-cp -hemi rh -no-v8",
+        "-s runlh -parallel -no-v8",
+        "-s runlh -clean-cp -hemi rh -no-v8",
+        "-s runlh -clean-cp -hemi lh -no-v8",
+        "-s tp1 -parallel -no-v8 -no-emreg -dontrun",
+        "-s tp1 -parallel -no-v8 -no-emreg",
+        "-s tp1 -parallel -no-v8 -no-emreg-aseg",
+        "-s tp1 -parallel -no-v8 -no-ants-n4 -hires",
+        "-s tp1 -parallel -no-v8 -gca nothing.gca",
+        "-s tp1 -parallel -no-v8 -expert in/expert",
+        "-s edited -parallel -no-v8 -expert in/expert -xopts-overwrite",
+        "-s edited -parallel -no-v8 -xopts-clean",
+        "-s tp1 -parallel -no-v8 -twm <D>/in/twm.dat",
+        "-s tp1 -parallel -no-v8 -twm <D>/in/twm.dat -dontrun",
+        "-s tp1 -parallel -no-v8 -twm in/twm.dat",
+        "-s tp1 -parallel -no-v8 -patch atlas",
+        "-s tp1 -parallel -no-v8 -restart nothing.tar",
+        "-s tp1 -parallel -no-v8 -csurfdir fsh",
+        "-s tp1 -parallel -no-v8 -nothing",
+        "-s done -parallel -no-v8",
+        "-s tp1 -parallel -no-v8 -washu_mprage",
+        "-s tp1 -parallel -no-v8 -openmp 2 -itkthreads 3 -chunk -fixvertexarea",
+        "-onlyversions -no-v8",
+        "-onlyversions -s tp1 -no-v8",
+    ] {
+        v.push(c("recon-all", a));
+    }
+    let plain = "-s tp1 -parallel -no-v8";
+    v.push(
+        c("recon-all", plain)
+            .env("PBS_JOBID", "12")
+            .env("SLURM_JOB_ID", "34"),
+    );
+    v.push(
+        c("recon-all", plain)
+            .env("RECONALL_USAGE_FILE", "<D>/usage")
+            .file("usage", "a run\n"),
+    );
+    v.push(c("recon-all", plain).file(
+        "subjects/global-expert-options.txt",
+        "mri_x -a\nrecon-all -cw256\n",
+    ));
+    v
+}
+
+/// Whether a case leaves files outside its folder (`-onlyversions` in `/tmp`): only the probe, which
+/// gives each run a `/tmp` of its own, runs it with `reproduce`.
+pub fn outside(case: &Case) -> bool {
+    case.args.iter().any(|a| a == "-onlyversions")
+}
+
 /// Random calls: three to eight flags of every kind, from a seeded generator of its own.
 pub fn random_cases() -> Vec<Case> {
     let rows = larmorx_freesurfer_recon::recon_all::flags::FLAGS;
@@ -638,7 +725,10 @@ pub fn random_cases() -> Vec<Case> {
         for _ in 0..3 + next(6) {
             let row = &rows[next(rows.len())];
             let flag = row.names[next(row.names.len())];
-            if matches!(flag, "-sbatch" | "-csurfdir" | "-grp") {
+            if matches!(
+                flag,
+                "-sbatch" | "-csurfdir" | "-grp" | "-echo" | "-verbose" | "-debug"
+            ) {
                 continue;
             }
             case.args.push(flag.to_owned());
@@ -658,14 +748,14 @@ pub fn run_variables(
 ) -> (u8, Vec<u8>, Vec<u8>, String) {
     let settings = settings_of(case, dir, mode);
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let (status, vars, env) = larmorx_freesurfer_recon::recon_all::variables(
+    let (status, end) = larmorx_freesurfer_recon::recon_all::variables(
         &args_of(case, dir),
         &settings,
         &mut out,
         &mut err,
     );
     let mut t = String::new();
-    if status == 0 {
+    if let Some((vars, env)) = end {
         for (k, w) in vars.iter() {
             let shown = match w.as_slice() {
                 [one] => one.clone(),
@@ -678,6 +768,57 @@ pub fn run_variables(
         }
     }
     (status, out, err, t)
+}
+
+/// tcsh's own variables, the environment's names it copies, and the script's temporary ones that decide
+/// nothing after its checks.
+const SHELL_OWN: &str = "_ cdtohome set addsuffix argv argv0 autologout command csubstnonl cwd dirstack \
+     echo_style edit euid euser gid group history home killring loginsh owd path prompt prompt2 prompt3 \
+     shell shlvl status tcsh term tty uid user version anyerror noglob CPAtlas CustomMaskInputBase \
+     CustomMaskInputDir FlairInVolBase FlairInVolDir GCSHemi InVolBase InVolDir InputVol PWD ProgName \
+     T2InVolBase T2InVolDir arg avgtif checkfile cmd cmdline curgrp f flag filledauto fname \
+     found_longbaseid found_tpNid gcafile grp hasxhemi haslong hemi inputargs n ok tcsh61706 tmp_config \
+     tmp_unknown_args tmpdir ts verbose echo";
+
+/// A dump of recon-all's variables (the script's, or [`run_variables`]'), what one side's shell adds
+/// left out, a line each in the names' order. An empty word and no word look the same.
+pub fn variables_text(dump: &str, dir: &Path) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for l in mask_folders(dump, dir).lines() {
+        let (name, value) = l.split_once('\t').unwrap_or((l, ""));
+        let plain = name.strip_prefix('%');
+        let out = match plain {
+            Some(p) => {
+                NOT_COMPARED.contains(&p)
+                    || p == "RECON_DUMP"
+                    || !p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            }
+            None => SHELL_OWN.split_whitespace().any(|s| s == name),
+        };
+        if !out {
+            let value = if value == "()" { "" } else { value };
+            lines.push(format!("{name}\t{value}\n"));
+        }
+    }
+    lines.sort();
+    lines.concat()
+}
+
+/// The canonical text of recon-all's reading of a case's arguments by the port, and the defects named.
+pub fn variables_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String>) {
+    let tmp = tempfile::tempdir().expect("a folder");
+    let dir = tmp.path().join("case");
+    std::fs::create_dir_all(&dir).expect("a folder");
+    write_fixture(&dir, case);
+    let (status, out, err, vars) = run_variables(case, &dir, mode);
+    let uname = larmorx_freesurfer_volumes::script::uname_a(&Environment::of_process());
+    let t = format!(
+        "status {status}\n--out\n{}--err\n{}--variables\n{}",
+        mask(&out, &dir, &uname),
+        mask(&err, &dir, &uname),
+        variables_text(&vars, &dir)
+    );
+    (t, notices(&err))
 }
 
 /// A case whose outcome in FreeSurfer depends on its memory: not compared with it.
@@ -968,6 +1109,10 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
     }
     if let Ok(r) = std::fs::read_to_string("/etc/os-release") {
         t = t.replace(&r, "<os-release>\n");
+        if let Some(l) = r.lines().find(|l| l.starts_with("PRETTY_NAME=")) {
+            let name = l["PRETTY_NAME=".len()..].replace(['"', '(', ')'], "");
+            t = t.replace(&name.replace(' ', "-"), "<os>");
+        }
     }
     let mut lines = String::new();
     let mut traceback = false;
@@ -1060,6 +1205,79 @@ fn hex(h: impl AsRef<[u8]>) -> String {
     h.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The variables of the environment one side's shell or system adds.
+const NOT_COMPARED: &[&str] = &[
+    "HOSTTYPE",
+    "VENDOR",
+    "OSTYPE",
+    "MACHTYPE",
+    "SHLVL",
+    "LOGNAME",
+    "GROUP",
+    "HOST",
+    "PATH",
+    "PWD",
+    "FS_LICENSE",
+    "TMP",
+    "TEMP",
+];
+/// The lines of tcsh's `limit` and of `free`.
+const SYSTEM_LINES: &[&str] = &[
+    "cputime ",
+    "filesize ",
+    "datasize ",
+    "stacksize ",
+    "coredumpsize ",
+    "memoryuse ",
+    "vmemoryuse ",
+    "descriptors ",
+    "memorylocked ",
+    "maxproc ",
+    "maxlocks ",
+    "maxsignal ",
+    "maxmessage ",
+    "maxnice ",
+    "maxrtprio ",
+    "maxrttime ",
+    "Mem: ",
+    "Swap: ",
+    "               total ",
+];
+
+/// One of recon-all's records, masked: the system's lines out, the environment in order.
+fn record(name: &str, t: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut env: Vec<String> = Vec::new();
+    let is_env = name.ends_with(".env") || name.ends_with(".env.bak");
+    for l in t.lines() {
+        if SYSTEM_LINES.iter().any(|k| l.starts_with(k)) {
+            continue;
+        }
+        // (`free`'s lines stand between two empty ones, `limit`'s where a system tells them)
+        if l.is_empty() && lines.last().is_some_and(String::is_empty) {
+            continue;
+        }
+        match l.split_once('=') {
+            Some((k, _)) if is_env && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') => {
+                if !NOT_COMPARED.contains(&k) {
+                    env.push(l.to_owned());
+                }
+            }
+            _ => {
+                let k = l.split(' ').next().unwrap_or("");
+                lines.push(match k {
+                    "HOST" | "PROCESSID" | "PROCESSOR" | "OS" if l != k => format!("{k} <x>"),
+                    "RUNTIME_HOURS" | "#@#%#" => l.rsplit_once(' ').map_or(l, |x| x.0).to_owned(),
+                    _ => l.to_owned(),
+                });
+            }
+        }
+    }
+    env.sort();
+    lines.extend(env);
+    lines.iter().map(|l| format!("{l}\n")).collect()
+}
+
 /// A file of a run: its text masked, or, of a volume, the digest of what it holds.
 fn content(p: &Path, dir: &Path, uname: &str) -> String {
     use sha2::{Digest, Sha256};
@@ -1084,14 +1302,27 @@ fn content(p: &Path, dir: &Path, uname: &str) -> String {
             _ => "an unreadable volume".to_owned(),
         };
     }
-    mask(&std::fs::read(p).unwrap_or_default(), dir, uname)
+    if name.ends_with("recon-all.local-copy") {
+        return "the script\n".to_owned();
+    }
+    let t = mask(&std::fs::read(p).unwrap_or_default(), dir, uname);
+    if name.contains("scripts") || name.contains("my.") {
+        record(&name, &t)
+    } else {
+        t
+    }
 }
 
 /// The canonical text of a run in `dir`.
 pub fn outcome(dir: &Path, status: u8, out: &[u8], err: &[u8], uname: &str) -> String {
+    let out = mask(out, dir, uname);
+    let out = if out.contains("recon-all-run-time-hours") || out.contains("program versions used") {
+        record("", &out)
+    } else {
+        out
+    };
     let mut t = format!(
-        "status {status}\n--out\n{}--err\n{}--files\n",
-        mask(out, dir, uname),
+        "status {status}\n--out\n{out}--err\n{}--files\n",
         mask(err, dir, uname)
     );
     for p in walk(dir) {

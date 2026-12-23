@@ -9,9 +9,10 @@
 //!     fs_recon_probe notices <err>            the defects a port's run names (and UNMODELLED)
 //!
 //!     fs_recon_probe variables <set> <k> <dir> <mode>   recon-all's variables after its checks
+//!     fs_recon_probe variables-text <dump> <dir>      a dump of them, what is not compared left out
 //!     fs_recon_probe mask <file> <dir> <uname>          a text with what varies masked
 //!
-//! `<set>`: `helpers`, `flags`, `calls`, `random`.
+//! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`.
 
 #[path = "../tests/fs_recon/cases.rs"]
 mod cases;
@@ -38,6 +39,7 @@ fn set(name: &str) -> Vec<cases::Case> {
         "flags" => cases::flag_cases(),
         "calls" => cases::call_cases(),
         "random" => cases::random_cases(),
+        "records" => cases::record_cases(),
         _ => panic!("no set {name}"),
     }
 }
@@ -84,6 +86,10 @@ fn main() {
             std::fs::write(format!("{dir}/../err"), err).expect("written");
             std::fs::write(format!("{dir}/../vars"), vars).expect("written");
             println!("{status}");
+        }
+        ["variables-text", file, dir] => {
+            let dump = String::from_utf8_lossy(&read(file)).into_owned();
+            print!("{}", cases::variables_text(&dump, Path::new(dir)));
         }
         ["mask", file, dir, uname] => print!("{}", cases::mask(&read(file), Path::new(dir), uname)),
         ["notices", err] => println!("{}", cases::notices(&read(err)).join(" ")),

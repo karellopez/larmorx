@@ -7,9 +7,6 @@
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_volumes::script::Sh;
 
-/// What MNI's `nu_correct -version` prints, for the log of a run with it (`-no-ants-n4`).
-pub const NU_CORRECT_VERSION: &str = "";
-
 /// tcsh's names of the limits, the kernel's (`/proc/self/limits`), and their units.
 const LIMITS: &[(&str, &str, u64)] = &[
     ("cputime", "Max cpu time", 0),
@@ -63,6 +60,18 @@ pub fn memory() -> Option<String> {
     let out = std::process::Command::new(free).arg("--human").output();
     out.ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
+/// `nu_correct -version`, MNI's program on the user's `PATH` (a run with `-no-ants-n4` uses it).
+pub fn nu_correct_version(sh: &mut Sh) -> String {
+    let (found, line) = sh.which_line("nu_correct");
+    if !found {
+        let _ = writeln!(sh.err, "{line}");
+        return String::new();
+    }
+    let out = std::process::Command::new(line).arg("-version").output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
 }
 
 /// `ls -l file` on standard output (the system's own program).

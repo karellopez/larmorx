@@ -2933,3 +2933,12 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
 - **The recorded FreeSurfer subjects are read only** (the orchestrator, 2026-12-23): two of its own checks wrote into five of them (a program that saves its result into the subject,
   another that writes beside its inputs); the three changed files were restored from the recordings' own blobs, and all 6,096 recorded files of the 18 runs were checked by their SHA-256.
   Checks run on copies; `scripts/orchestration/merge/recordings_check.py` proves the originals.
+- **FreeSurfer's rounding by default in three replicas** (the user, 2026-12-23: "I think yes, but we can have an option to set off that rounding and of course the clean room will be different"):
+  `mri_watershed`, `mris_fix_topology` and `mris_register` (and `rca-surfreg` through it) use the C library's functions as FreeSurfer's build does, because a last digit there grows into a visible
+  difference (up to 5.3 mm at one vertex of a registered sphere), so that a default run gives FreeSurfer's result. An option of larmorx's turns it off and gives the exactly rounded functions; every other replica keeps
+  the exactly rounded ones by default. The clean rooms keep their own arithmetic.
+- **2 MiB memory pages on Linux** (the user, 2026-12-23): one more audited unsafe line, in the library clean room's allocation of large volumes (a trial: a segmentation read in 21 ms instead of 52).
+- **`tkregister2_cmdl` in a small package of its own**, `larmorx-nc-tkregister2` (the user, 2026-12-23; it changes the decision of 2026-11-12 that put it into the `larmorx-nc` wheel): one licence a package; `larmorx[all]` installs
+  it.
+- **The clean-room audit names the real maker of a commit** (the user, 2026-12-23): it inferred the maker from the first output that printed the commit's hash, so a quiet commit of an implementer's
+  counted as the orchestrator's once its merge printed it (batches 170 and 171, judged by hand). It now finds the agent whose command made the commit.

@@ -33,11 +33,11 @@ pub struct Form {
 }
 
 impl Form {
-    /// The squared distance of `v` from the mean in standard deviations, a single-precision number.
+    /// The squared distance of `v` from the mean in standard deviations, in single precision throughout.
     #[inline(always)]
     fn squared(&self, v: f64) -> f64 {
-        let d = v - self.mean;
-        f64::from((d * d / self.variance) as f32)
+        let d = v as f32 - self.mean as f32;
+        f64::from(d * d / self.variance as f32)
     }
 
     /// The logarithm of the density at `v`, without the `2 pi`.

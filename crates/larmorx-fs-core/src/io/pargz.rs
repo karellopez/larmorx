@@ -31,7 +31,7 @@ const LEAST: usize = 1 << 20;
 /// place is known, as two bytes each while the bytes before the chunk are not.
 const DATA: (usize, usize) = (128 << 10, 384 << 10);
 /// The memory for all of them beside the volume: a tenth of the volume and this.
-const BESIDE: usize = 4 << 20;
+const BESIDE: usize = 7 << 19;
 /// The compressed bytes of a chunk, the fewest and the most.
 const CHUNK: (u64, u64) = (16 << 10, 1 << 20);
 /// The input read past a chunk's end, for its last block, and each time that was too little.

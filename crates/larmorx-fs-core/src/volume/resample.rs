@@ -63,6 +63,35 @@ fn range_fits(to: i32, min: f32, max: f32) -> bool {
     }
 }
 
+/// The values of an integer volume into a float one of its extent at once; `false` for any other pair.
+fn whole_as_floats(src: &Mri, dst: &mut Mri) -> bool {
+    fn all<const N: usize>(from: &[u8], to: &mut [u8], value: impl Fn([u8; N]) -> f32) {
+        let to = to.as_chunks_mut::<4>().0;
+        for (to, v) in to.iter_mut().zip(from.as_chunks::<N>().0) {
+            *to = value(*v).to_le_bytes();
+        }
+    }
+    let (s, d) = (&src.geom, &dst.geom);
+    let same =
+        (s.width, s.height, s.depth, src.nframes) == (d.width, d.height, d.depth, dst.nframes);
+    let size = crate::mri::sizeof(src.kind) as usize;
+    let (Some(from), Some(to)) = (src.voxels.as_deref(), dst.voxels.as_deref_mut()) else {
+        return false;
+    };
+    if !same || dst.kind != types::FLOAT || size == 0 || from.len() / size != to.len() / 4 {
+        return false;
+    }
+    match src.kind {
+        types::UCHAR => all(from, to, |[b]| f32::from(b)),
+        types::SHORT => all(from, to, |b| f32::from(i16::from_le_bytes(b))),
+        types::USHRT => all(from, to, |b| f32::from(u16::from_le_bytes(b))),
+        types::INT => all(from, to, |b| i32::from_le_bytes(b) as f32),
+        types::LONG => all(from, to, |b| i64::from_le_bytes(b) as f32),
+        _ => return false,
+    }
+    true
+}
+
 /// The smallest and the largest of a volume's numbers (`size` bytes each, as floats by `value`), from
 /// `first`: C's comparisons, a NaN never taken.
 fn extremes<const N: usize>(b: &[u8], first: f32, value: impl Fn([u8; N]) -> f32) -> (f32, f32) {
@@ -1004,6 +1033,9 @@ impl Process {
 
     /// The values of `src` into `dst` as the voxel access converts them (every frame).
     fn copy_values(&mut self, src: &Mri, dst: &mut Mri) -> Result<(), Stop> {
+        if whole_as_floats(src, dst) {
+            return Ok(());
+        }
         for f in 0..src.nframes {
             for z in 0..src.geom.depth {
                 for y in 0..src.geom.height {

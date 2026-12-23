@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A black-box probe of FreeSurfer 8.2.0's surfaces (specs/freesurfer-surfio.md: a surface read, written, its positions
-// alone, the type a name gives; what a read computes and the steps the surface programs repeat). Linked against the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags).
+// alone, the type a name gives; what a read computes and the steps the surface programs repeat; curvatures, sampled
+// neighbours, the table of faces or vertices and its searches). Linked against the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags).
 // It holds only calls of FreeSurfer's functions by name and the reading and printing of their arguments, results and
 // the structures' fields: no FreeSurfer code.
 //
@@ -16,9 +17,11 @@
 #include <sys/resource.h>
 #include <zlib.h>
 
+#include "mrishash_internals.h"
 #include "mrisurf.h"
 #include "mrisurf_metricProperties.h"
 #include "mrisurf_project.h"
+#include "tritri.h"
 
 // ---- encodings (README.md, "Encodings") ------------------------------------------------------
 
@@ -322,6 +325,227 @@ static int getvno(int n)
   if (v < 0 || v >= n) bad("a number inside the surface");
   return v;
 }
+// one float per vertex: one string of little-endian floats
+static std::vector<float> getfloats(int nv)
+{
+  std::string b = getx();
+  if (b.size() != 4 * (size_t)nv) bad("a float per vertex");
+  std::vector<float> p(nv);
+  if (nv) memcpy(p.data(), b.data(), b.size());
+  return p;
+}
+// the curvatures (README.md, "CURVATURES"): the surface's extremes and total, then per vertex
+static void putcurvatures(MRIS *s)
+{
+  for (float f : {s->Kmin, s->Kmax, s->Hmin, s->Hmax}) putf(f);
+  putd(s->Ktotal);
+  putf(s->min_curv);
+  putf(s->max_curv);
+  std::string k, c, e, n;
+  for (int v = 0; v < s->nvertices; v++) {
+    const VERTEX *x = &s->vertices[v];
+    for (float f : {x->K, x->H, x->k1, x->k2}) add(&k, f);
+    add(&c, x->curv);
+    for (float f : {x->e1x, x->e1y, x->e1z, x->e2x, x->e2y, x->e2z}) add(&e, f);
+    for (float f : {x->nx, x->ny, x->nz}) add(&n, f);
+  }
+  for (const std::string &b : {k, c, e, n}) putbytes(b);
+}
+// the neighbours in use (README.md, "LISTS"): their counts, the lists, the original distances
+static void putlists(MRIS *s)
+{
+  puti(s->vtotalsMightBeTooBig);
+  putf(s->avg_nbrs);
+  std::string c, n, o;
+  for (int v = 0; v < s->nvertices; v++) {
+    const VERTEX_TOPOLOGY *t = &s->vertices_topology[v];
+    add(&c, (int)t->vtotal);
+    for (int i = 0; i < t->vtotal; i++) {
+      add(&n, t->v[i]);
+      if (s->vertices[v].dist_orig) add(&o, s->vertices[v].dist_orig[i]);
+    }
+  }
+  for (const std::string &b : {c, n, o}) putbytes(b);
+}
+// curvatures and sampled neighbours (README.md, "OPS: curvatures")
+static bool curvature_op(MRIS *s, const std::string &c)
+{
+  if (c == "curvs") putcurvatures(s);
+  else if (c == "lists") putlists(s);
+  else if (c == "seed") setRandomSeed(geti());
+  else if (c == "sampled") {
+    int n = geti(), k = geti();
+    puti(MRISsampleAtEachDistance(s, n, k));
+  }
+  else if (c == "samplec") {
+    int n = geti();
+    if (n < 0 || n > 120) bad("samplec: 0 to 120 rings");
+    std::vector<int> k(n + 1);
+    for (int i = 0; i <= n; i++) k[i] = geti();
+    puti(MRISsampleDistances(s, k.data(), n));
+  }
+  else if (c == "planes") puti(mrisComputeTangentPlanes(s));
+  else if (c == "fund") puti(MRIScomputeSecondFundamentalForm(s));
+  else if (c == "fundt") puti(MRIScomputeSecondFundamentalFormThresholded(s, getd()));
+  else if (c == "fundv") {
+    int v = getvno(s->nvertices), n = geti();
+    VERTEX_TOPOLOGY *t = &s->vertices_topology[v];
+    if (n > t->vtotal) n = t->vtotal;
+    puti(MRIScomputeSecondFundamentalFormAtVertex(s, v, t->v, n));
+  }
+  else if (c == "discrete") puti(MRIScomputeSecondFundamentalFormDiscrete(s, (short)geti()));
+  else if (c == "hmean") puti(MRIScomputeMeanCurvature(s));
+  else if (c == "snorm") puti(MRISsmoothSurfaceNormals(s, geti()));
+  else if (c == "use") {
+    std::string w = tok();
+    int r;
+    if (w == "gauss") r = MRISuseGaussianCurvature(s);
+    else if (w == "mean") r = MRISuseMeanCurvature(s);
+    else if (w == "principal") r = MRISusePrincipalCurvature(s);
+    else if (w == "k1") r = MRISuseK1Curvature(s);
+    else if (w == "k2") r = MRISuseK2Curvature(s);
+    else if (w == "difference") r = MRISuseCurvatureDifference(s);
+    else if (w == "max") r = MRISuseCurvatureMax(s);
+    else if (w == "min") r = MRISuseCurvatureMin(s);
+    else if (w == "stretch") r = MRISuseCurvatureStretch(s);
+    else if (w == "negative") r = MRISuseNegCurvature(s);
+    else if (w == "ratio") r = MRISuseCurvatureRatio(s);
+    else if (w == "contrast") r = MRISuseCurvatureContrast(s);
+    else if (w == "areas") r = MRISuseAreaErrors(s);
+    else bad("use: an unknown curvature");
+    puti(r);
+  }
+  else if (c == "indices") {
+    double a = -1, b = -1;
+    puti(MRIScomputeCurvatureIndices(s, &a, &b));
+    putd(a);
+    putd(b);
+  }
+  else if (c == "variation") {
+    putd(MRIStotalVariation(s));
+    putd(MRIStotalVariationDifference(s));
+  }
+  else if (c == "cstat") {
+    double sigma = -1, m = MRIScomputeAverageCurvature(s, &sigma);
+    putd(m);
+    putd(sigma);
+  }
+  else if (c == "maxr") putd(MRISmaxRadius(s));
+  else if (c == "curv") {
+    std::vector<float> p = getfloats(s->nvertices);
+    for (int v = 0; v < s->nvertices; v++) s->vertices[v].curv = p[v];
+  }
+  else if (c == "curvavg") puti(MRISaverageCurvatures(s, geti()));
+  else if (c == "curvmed") puti(MRISmedianFilterCurvature(s, geti()));
+  else if (c == "curvlow") puti(MRISminFilterCurvatures(s, geti()));
+  else if (c == "curvhigh") puti(MRISmaxFilterCurvatures(s, geti()));
+  else if (c == "curvnorm") puti(MRISnormalizeCurvature(s, geti()));
+  else if (c == "curvzero") puti(MRISzeroMeanCurvature(s));
+  else if (c == "curvhist") puti(MRIShistoThresholdCurvature(s, getf()));
+  else if (c == "curvscale") puti(MRISscaleCurvature(s, getf()));
+  else if (c == "marks") {
+    std::string b;
+    for (int v = 0; v < s->nvertices; v++) add(&b, (int)s->vertices[v].marked);
+    putbytes(b);
+  }
+  else if (c == "markneg") puti(MRISmarkNegativeVertices(s, geti()));
+  else if (c == "ripneg") puti(MRISripNegativeVertices(s));
+  else return false;
+  return true;
+}
+// the table of a surface's faces or vertices (README.md, "OPS: the table"); one table at a time
+static MRIS_HASH_TABLE *THE_TABLE = NULL;
+static MRIS_HASH_TABLE *table()
+{
+  if (!THE_TABLE) bad("no table: `table` first");
+  return THE_TABLE;
+}
+static bool table_op(MRIS *s, const std::string &c)
+{
+  if (c == "table") {
+    int vertices = geti(), which = geti();
+    float res = getf();
+    if (THE_TABLE) MHTfree(&THE_TABLE);
+    THE_TABLE = vertices ? MHTcreateVertexTable_Resolution(s, which, res) : MHTcreateFaceTable_Resolution(s, which, res);
+    out(THE_TABLE ? "1" : "null");
+  }
+  else if (c == "bucket") {
+    float x = getf(), y = getf(), z = getf();
+    MHBT *b = MHTacqBucket(table(), x, y, z);
+    if (!b) out("null");
+    else {
+      std::string l;
+      for (int i = 0; i < b->nused; i++) add(&l, b->bins[i].fno);
+      puti(b->nused);
+      putbytes(l);
+      MHTrelBucket(&b);
+    }
+  }
+  else if (c == "unlist") puti(MHTremoveAllFaces(table(), s, getvno(s->nvertices)));
+  else if (c == "list") puti(MHTaddAllFaces(table(), s, getvno(s->nvertices)));
+  else if (c == "nearv") {
+    double x = getd(), y = getd(), z = getd(), most = getd(), d = -7;
+    int shells = geti(), v = -7;
+    puti(MHTfindClosestVertexGeneric(table(), x, y, z, most, shells, &v, &d));
+    puti(v);
+    putd(d);
+  }
+  else if (c == "nearf") {
+    double x = getd(), y = getd(), z = getd(), most = getd(), d = -7;
+    int shells = geti(), project = geti(), f = -7;
+    MHTfindClosestFaceNoGeneric(table(), s, x, y, z, most, shells, project, &f, &d);
+    puti(f);
+    putd(d);
+  }
+  else if (c == "near1") {
+    float x = getf(), y = getf(), z = getf(), d = -7;
+    puti(MHTfindClosestVertexNoXYZ(table(), s, x, y, z, &d));
+    putf(d);
+  }
+  else if (c == "nearset") {
+    float x = getf(), y = getf(), z = getf();
+    puti(MHTfindClosestSetVertexNo(table(), s, x, y, z));
+  }
+  else if (c == "nearany") {
+    float x = getf(), y = getf(), z = getf();
+    puti(MHTfindVnoOfClosestVertexInTable(table(), s, x, y, z, geti()));
+  }
+  else if (c == "brute") {
+    float x = getf(), y = getf(), z = getf(), d = -7;
+    puti(MHTBruteForceClosestFace(s, x, y, z, geti(), &d));
+    putf(d);
+  }
+  else if (c == "hits") puti(MHTdoesFaceIntersect(table(), s, getvno(s->nfaces)));
+  else if (c == "hitall") {
+    std::string b;
+    for (int f = 0; f < s->nfaces; f++) add(&b, (char)MHTdoesFaceIntersect(table(), s, f));
+    putbytes(b);
+  }
+  else if (c == "step") {
+    int v = getvno(s->nvertices);
+    float x = getf(), y = getf(), z = getf();
+    puti(MHTisVectorFilled(table(), v, x, y, z));
+  }
+  else if (c == "selfhit") puti(MHTtestIsMRISselfIntersecting(s, getf()));
+  else if (c == "markhits") puti(mrisMarkIntersections(s, geti()));
+  else if (c == "over") {
+    int f = getvno(s->nfaces);
+    std::vector<int> l(100001);
+    int n = mrisFindAllOverlappingFaces(s, table(), f, l.data());
+    puti(n);
+    std::string b;
+    for (int i = 0; i < n; i++) add(&b, l[i]);
+    putbytes(b);
+  }
+  else if (c == "tri") {
+    double p[6][3];
+    for (auto &q : p)
+      for (double &x : q) x = getd();
+    puti(tri_tri_intersect(p[0], p[1], p[2], p[3], p[4], p[5]));
+  }
+  else return false;
+  return true;
+}
 // one step on a surface (README.md, "OPS"); what it returns or writes elsewhere is printed at once
 static void surface_op(MRIS *s, const std::string &c)
 {
@@ -388,7 +612,7 @@ static void surface_op(MRIS *s, const std::string &c)
   else if (c == "meanr") putd(MRISaverageRadius(s));
   else if (c == "negf") puti(MRIScountNegativeTriangles(s));
   else if (c == "zeroneg") puti(MRISzeroNegativeAreas(s));
-  else bad("an unknown step");
+  else if (!curvature_op(s, c) && !table_op(s, c)) bad("an unknown step");
 }
 
 // ---- one number per vertex: curvatures, values, annotations (README.md) ----------------------------

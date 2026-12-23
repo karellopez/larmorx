@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The comparison loop of ``specs/freesurfer-surfio.md``'s open plans for surface files (§170) and for what every program
-computes on a surface (§171): seeded and fixed cases of a surface read, written, read and written again, its positions
+computes on a surface (§171, §173): seeded and fixed cases of a surface read, written, read and written again, its positions
 alone and the type a name gives; its neighbours, distances, normals and areas after a read and after steps, run on the probe
 ``fs_surfio_probe`` (a black box) and on a candidate program that takes the same commands (README.md beside this file).
 
@@ -71,10 +71,19 @@ MEASURES = MEMORY + ",FS-121,FS-357"
 #: The same for the files of one number per vertex and GIFTI surfaces (§172)
 VALUES = MEMORY + ",FS-53,FS-138,FS-148,FS-149,FS-381,FS-391,FS-392,FS-393,FS-625"
 
+#: The same for the sampled neighbours, the curvatures and the table of faces or vertices (§173)
+SAMPLES = MEASURES + ",FS-971,FS-974,FS-976,FS-977"
+CURVED = MEASURES + ",FS-372,FS-373,FS-376,FS-378,FS-48"
+TABLED = MEASURES + ",FS-576,FS-913,FS-1012,FS-1013"
+
 #: The steps of ``smp`` (README.md, "OPS")
 STEPS = {"avgpos", "avgrad", "back", "centre", "centres", "dscale", "faces", "kind", "meanr", "metric", "near", "negf", "normals", "nsize", "odist",
          "origin", "patch", "perr", "pos", "radius", "rescale", "reset", "restore", "rip", "ripf", "rotate", "save", "scale", "setorig", "show", "sphere",
-         "store", "zeroneg"}  # fmt: skip
+         "store", "zeroneg",
+         "curvs", "lists", "seed", "sampled", "samplec", "planes", "fund", "fundt", "fundv", "discrete", "hmean", "snorm", "use", "indices", "variation", "cstat", "maxr",
+         "curv", "curvavg", "curvmed", "curvlow", "curvhigh", "curvnorm", "curvzero", "curvhist", "curvscale", "marks", "markneg", "ripneg",
+         "table", "bucket", "unlist", "list", "nearv", "nearf", "near1", "nearset", "nearany", "brute", "hits", "hitall", "step", "selfhit", "markhits", "over",
+         "tri"}  # fmt: skip
 
 V3 = tuple[float, float, float]
 Mesh = tuple[list[V3], list[tuple[int, int, int]]]
@@ -840,6 +849,345 @@ class Gen(vol.Gen23):
                     L.append(f"@120 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {len(ops)} {' '.join(ops)}".rstrip())  # fmt: skip
         return [Batch("smreal", "smreal", L, guards=False)]
 
+    # -- §173: sampled neighbours, curvatures, the table of faces or vertices -------------------------------------
+
+    def ball(self, r: random.Random, m: Mesh, rad: float = 100.0) -> list[V3]:
+        """Every vertex on a sphere, two or three of them now and then past a neighbour (folds)."""
+        v = self.placed(r, m, 4)
+        n = [math.sqrt(sum(x * x for x in p)) or 1.0 for p in v]
+        return [(rad * p[0] / k, rad * p[1] / k, rad * p[2] / k) for p, k in zip(v, n, strict=True)]
+
+    def larger(self, r: random.Random) -> Mesh:
+        """A surface with rings of more vertices than are drawn: 34 to 130 vertices, or one of ``mesh``."""
+        q = r.random()
+        if q < 0.35:
+            return self.mesh(r)
+        m = split(split(TETRA)) if q < 0.6 else split(split(OCTA)) if q < 0.85 else split(split(split(TETRA)))  # fmt: skip
+        s = r.choice([1.0, 20.0, 50.0])
+        return [(s * p[0] + r.uniform(-0.05, 0.05) * s, s * p[1] + r.uniform(-0.05, 0.05) * s, 0.8 * s * p[2] + r.uniform(-0.05, 0.05) * s) for p in m[0]], m[1]  # fmt: skip
+
+    def scsamp(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-scsamp")
+        L = []
+        for _ in range(200):
+            m = self.larger(r)
+            ops = [f"seed {r.choice([1234, 1, -5, 77, r.randrange(1, 1 << 30)])}"]
+            if (n := r.choice([1, 2, 2, 3, 3, 3])) > 1:
+                ops.append(f"nsize {n}")
+            if r.random() < 0.8:
+                ops.append("store")
+            if r.random() < 0.08:
+                ops += [f"rip {r.randrange(len(m[0]))}" for _ in range(r.choice([1, 2]))]
+            if r.random() < 0.7:
+                ops.append(f"sampled {r.choice([n, n + 1, n + 2, 7, 7, 10])} {r.choice([1, 2, 4, 8, 8, 10])}")  # fmt: skip
+            else:
+                k = r.choice([1, 3, 4, 6, 8])
+                c = [r.choice([0, 0, 1, 2, 4, 8, 30]) for _ in range(k + 1)]
+                ops.append(f"samplec {k} {' '.join(map(str, c))}")
+            ops.append("lists")
+            q = r.random() if "store" in ops else 1.0
+            if q < 0.6:
+                ops += [f"kind {r.choice([4, 4, 5])}", f"radius {f64(100.0)}", f"pos {self.pts(self.ball(r, m))}", "metric", "perr"]  # fmt: skip
+            elif q < 0.7:
+                ops += ["metric", "store", "perr"]
+            L.append(self.smp(m, ops))
+        return [Batch("scsamp", "scsamp", L, both=SAMPLES)]
+
+    USES = ("gauss", "mean", "principal", "k1", "k2", "difference", "max", "min", "stretch", "negative", "ratio", "contrast", "areas")  # fmt: skip
+
+    def scfund(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-scfund")
+        L = []
+        for _ in range(240):
+            m = self.sheet(r) if r.random() < 0.15 else self.odd(r, self.larger(r))
+            ops = []
+            if (n := r.choice([1, 2, 2, 2, 3])) > 1:
+                ops.append(f"nsize {n}")
+            if r.random() < 0.08:
+                ops += [f"rip {r.randrange(len(m[0]))}" for _ in range(r.choice([1, 2]))]
+            if r.random() < 0.08:
+                ops.append(f"snorm {r.choice([1, 3, 0])}")
+            if r.random() < 0.8:
+                ops.append("store")
+            q = r.random()
+            if q < 0.45:
+                ops.append("fund")
+            elif q < 0.75:
+                ops.append(f"fundt {f64(r.choice([0.0, 0.5, 0.95, 0.99, 0.999, 1.0]))}")
+            elif q < 0.85:
+                ops += [r.choice(["planes", "fund"]), *(f"fundv {r.randrange(len(m[0]))} {r.choice([1, 2, 3, 5, 100, 100])}" for _ in range(r.choice([1, 2, 4])))]  # fmt: skip
+            else:
+                ops += ["hmean", "curvs", "fund"]
+            ops.append("curvs")
+            for _ in range(r.choice([0, 1, 1, 2])):
+                ops.append(r.choice([f"use {r.choice(self.USES)}", f"use {r.choice(self.USES)}", "indices", "variation"]) + " curvs")  # fmt: skip
+            L.append(self.smp(m, ops))
+        return [Batch("scfund", "scfund", L, both=CURVED)]
+
+    def scdisc(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-scdisc")
+        L = []
+        for _ in range(140):
+            while (
+                len((m := self.larger(r))[0]) < 20 and r.random() < 0.95
+            ):  # fewer: FS-118's progress bar
+                pass
+            m = m if r.random() < 0.9 else self.odd(r, m)
+            ops = [f"discrete {r.choice([0, 1])}", "marks", "curvs"]
+            if r.random() < 0.3:
+                ops.append(f"use {r.choice(['k1', 'k2', 'gauss', 'mean'])} curvs")
+            L.append(self.smp(m, ops))
+        return [Batch("scdisc", "scdisc", L, both=CURVED)]
+
+    @staticmethod
+    def one(v: list[float]) -> str:
+        """One float per vertex as one string."""
+        return xs(struct.pack(f"<{len(v)}f", *v))
+
+    def sccurv(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-sccurv")
+        L = []
+        for _ in range(240):
+            m = self.larger(r)
+            nv = len(m[0])
+            v = self.values(r, nv, 0.04)
+            if r.random() < 0.2:
+                v = [float(round(x)) for x in v]
+            ops = [f"curv {self.one(v)}"]
+            if r.random() < 0.12:
+                ops += [f"rip {r.randrange(nv)}" for _ in range(r.choice([1, 2]))]
+            for _ in range(r.choice([1, 1, 2, 3])):
+                ops.append(r.choice([f"curvavg {r.choice([0, 1, 3, 5, 10])}", f"curvavg {r.choice([1, 5])}", f"curvmed {r.choice([1, 1, 2, 0])}", f"curvlow {r.choice([1, 2])}",
+                                     f"curvhigh {r.choice([1, 2])}", f"curvnorm {r.choice([0, 0, 1, 1, 2])}", "curvzero", f"curvhist {f32(r.choice([0.5, 0.9, 0.99, 0.999, 1.0, 0.0]))}",
+                                     f"curvhist {f32(0.999)}", f"curvscale {f32(r.choice([0.5, 2.0, -1.0]))}", "cstat"]))  # fmt: skip
+            ops.append("curvs cstat")
+            L.append(self.smp(m, ops))
+        return [Batch("sccurv", "sccurv", L, both=CURVED)]
+
+    def scrules(self) -> list[Batch]:
+        """Fixed cases of the sampled neighbours and the curvatures."""
+        L = []
+        o18 = split(OCTA)
+        m: Mesh = ([(20.0 * p[0], 20.0 * p[1], 16.0 * p[2]) for p in o18[0]], o18[1])
+        o66 = split(o18)
+        w: Mesh = ([(20.0 * p[0], 20.0 * p[1], 16.0 * p[2]) for p in o66[0]], o66[1])
+        # rings: none, every size to start from, more than there are, the limits, no count, a negative one
+        for n in (1, 2, 3):
+            for op in ("sampled 0 8", "sampled 1 8", "sampled 2 8", "sampled 3 8", "sampled 4 1", "sampled 40 8", "sampled 7 0", "samplec 5 0 0 0 0 0 3", "samplec 5 9 9 9 9 9 9"):  # fmt: skip
+                L.append(self.smp(w, [f"nsize {n}", "seed 1234", op, "lists"]))
+        for op in ("sampled 99 1", "sampled 100 1", "sampled 200 1", "samplec 4 0 0 0 0 -5", "samplec 4 0 0 0 0 -500", "samplec 4 0 0 0 0 40000", "sampled -1 8"):  # fmt: skip
+            L.append(self.smp(w, ["seed 1234", op, "lists"]))
+        # twice, after a size was forgotten, with everything ripped, a vertex alone among ripped ones
+        L.append(self.smp(w, ["nsize 3", "seed 1234", "sampled 5 4", "lists", "sampled 5 4", "lists"]))  # fmt: skip
+        L.append(self.smp(w, ["nsize 3", "reset 1", "seed 1234", "sampled 5 4", "lists"]))
+        L.append(self.smp(w, [*(f"rip {i}" for i in range(66)), "sampled 5 4", "lists"]))
+        L.append(self.smp(w, [*(f"rip {i}" for i in range(1, 66)), "sampled 5 4", "lists"]))
+        L.append(self.smp(w, [f"pos {self.pts([(0.0, 0.0, 0.0)] * 66)}", "seed 1", "sampled 5 4", "lists"]))  # fmt: skip
+        L.append(self.smp(w, [f"pos {self.pts([(math.nan, 0.0, 0.0), *w[0][1:]])}", "seed 1", "sampled 5 4", "lists"]))  # fmt: skip
+        # the progress lines (fewer than ten vertices: FS-974)
+        for q in (w, OCTA):
+            L.append(f"+gdiag=20 {self.smp(q, ['seed 1234', 'sampled 5 4', 'lists'])}")
+        # curvatures of simple shapes: a sphere, an ellipsoid, a plane, a cylinder's half, points on a line, one point, not finite
+        ball: list[V3] = [(20.0 * p[0], 20.0 * p[1], 20.0 * p[2]) for p in o66[0]]
+        shapes: list[list[V3]] = [ball, w[0], [(p[0], p[1], 0.0) for p in w[0]], [(p[0], p[1], math.sqrt(max(0.0, 400.0 - p[0] ** 2))) for p in w[0]],
+                                  [(float(i), 0.0, 0.0) for i in range(66)], [(1.0, 1.0, 1.0)] * 66, [(math.nan, 1.0, 1.0), *w[0][1:]], [(math.inf, 1.0, 1.0), *w[0][1:]],
+                                  [(1e-4 * p[0], 1e-4 * p[1], 1e-4 * p[2]) for p in w[0]], [(1e4 * p[0], 1e4 * p[1], 1e4 * p[2]) for p in w[0]]]  # fmt: skip
+        for v in shapes:
+            for n in (1, 2, 3):
+                L.append(self.smp(w, [f"pos {self.pts(v)}", f"nsize {n}", "metric", "fund", "curvs", f"fundt {f64(0.99)}", "curvs"]))  # fmt: skip
+            L.append(self.smp(w, [f"pos {self.pts(v)}", "metric", "planes", "curvs", "hmean", "curvs", "discrete 1", "curvs"]))  # fmt: skip
+        # each choice after the fit, the kinds, the diagnostic lines, vertices with too few neighbours
+        for u in self.USES:
+            L.append(self.smp(w, ["nsize 2", "store", "fund", f"use {u}", "curvs"]))
+            L.append(self.smp(m, [f"use {u}", "curvs"]))
+        for k in range(10):
+            L.append(self.smp(w, [f"kind {k}", "nsize 2", "fund", "curvs", "maxr"]))
+        for q in (OCTA, TETRA, ([m[0][0], m[0][1], m[0][2]], [(0, 1, 2)])):  # fmt: skip
+            for n in (1, 2, 3):
+                L.append(self.smp(q, [f"nsize {n}", "fund", "curvs", "indices", "variation"]))
+        L.append(f"+gdiag=10000040 {self.smp(w, ['nsize 2', 'fund', 'hmean', 'curvs'])}")
+        L.append(self.smp(w, [*(f"rip {i}" for i in range(66)), "fund", f"fundt {f64(0.99)}", "curvs", "use k1", "curvs", "cstat"]))  # fmt: skip
+        L.append(self.smp(w, ["fund", "fundv 3 0", "fundv 3 -2", "rip 3", "fundv 3 5", "curvs"]))
+        # curvature values: all equal, two values, none above 0, special ones
+        for v1 in ([1.5] * 66, [0.0, 1.0] * 33, [-1.0 - i for i in range(66)], [math.nan, *[1.0, 2.0] * 32, 3.0], [math.inf, *[1.0, 2.0] * 32, 3.0], [1e30, *[1.0, 2.0] * 32, 3.0]):  # fmt: skip
+            for op in ("curvhist " + f32(0.999), "curvhist " + f32(0.5), "curvnorm 0", "curvnorm 1", "curvnorm 2", "curvzero", "curvavg 2", "curvmed 1", "curvlow 1", "curvhigh 1", "curvscale " + f32(2.0)):  # fmt: skip
+                L.append(self.smp(w, [f"curv {self.one(v1)}", op, "curvs", "cstat"]))
+        # faces turned round
+        k4: Mesh = (w[0], [(a, c, b) if i % 7 == 0 else (a, b, c) for i, (a, b, c) in enumerate(w[1])])  # fmt: skip
+        L.append(self.smp(k4, ["kind 4", "metric", "markneg 3", "marks", "use negative", "curvs", "ripneg", "fund", "curvs"]))  # fmt: skip
+        return [Batch("scrules", "scrules", L, both=CURVED)]
+
+    def screal(self) -> list[Batch]:
+        """The recorded heads: the curvature programs' and the sphere program's own steps."""
+        L = []
+        for sub in self.subjects():
+            for hemi in ("lh", "rh"):
+                for n, ops in (
+                    ("white", ["nsize 2", "seed 1234", "fund", "curvs"]),
+                    ("inflated", ["nsize 2", "seed 1234", "sampled 10 10", "lists", f"fundt {f64(0.999)}", "curvs", "use gauss", "curvhist " + f32(0.999), "curvavg 5", "curvnorm 0", "curvs"]),
+                    ("smoothwm", ["nsize 3", "seed 1234", "sampled 7 8", "lists", "discrete 0", "curvs"]),
+                ):  # fmt: skip
+                    f = f"{hemi}.{n}"
+                    steps = sum(len([w for w in o.split() if w in STEPS]) for o in ops)
+                    L.append(f"@600 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {steps} {' '.join(ops)}".rstrip())  # fmt: skip
+        return [Batch("screal", "screal", L, guards=False)]
+
+    @staticmethod
+    def p3(p: Sequence[float], wide: bool = False) -> str:
+        return " ".join((f64 if wide else f32)(x) for x in p)
+
+    def about(self, r: random.Random, v: list[V3], span: float) -> list[float]:
+        """A point near the surface: a vertex moved, the middle of two, or anywhere about."""
+        a, b = r.choice(v), r.choice(v)
+        q = r.random()
+        if q < 0.2:
+            return list(a)
+        if q < 0.6:
+            return [x + r.gauss(0, span / 10) for x in a]
+        if q < 0.8:
+            return [(x + y) / 2 for x, y in zip(a, b, strict=True)]
+        return [x + r.uniform(-2 * span, 2 * span) for x in a]
+
+    def stnear(self) -> list[Batch]:
+        """The closest vertices and faces of a point."""
+        r = random.Random(f"{self.seed}-stnear")
+        L = []
+        for _ in range(240):
+            m = self.larger(r)
+            span = max(max(p[i] for p in m[0]) - min(p[i] for p in m[0]) for i in range(3))
+            verts = r.random() < 0.5
+            ops = []
+            if r.random() < 0.08:
+                ops += [f"rip {r.randrange(len(m[0]))}" for _ in range(2)]
+            res = r.choice([1.0, span / 20, span / 8, span / 3, 2.0])
+            if r.random() < 0.2:
+                ops.append(f"save {r.choice([0, 3])}")
+                ops.append(f"table {int(verts)} {r.choice([0, 3])} {f32(res)}")
+            else:
+                ops.append(f"table {int(verts)} 4 {f32(res)}")
+            for _ in range(r.choice([4, 8, 12])):
+                p = self.about(r, m[0], span)
+                most = r.choice([1000.0, 1000.0, span / 10, res / 2, 2 * res, 4.0, 8.0])
+                shells = r.choice([-1, -1, 0, 1, 2, 3, 4, 8])
+                if verts:
+                    ops.append(r.choice([f"nearv {self.p3(p, True)} {f64(most)} {shells}", f"nearv {self.p3(p, True)} {f64(most)} {shells}",
+                                         f"near1 {self.p3(p)}", f"nearset {self.p3(p)}", f"nearany {self.p3(p)} {r.choice([0, 1])}"]))  # fmt: skip
+                else:
+                    if most == 1000.0 and shells == -1 and r.random() < 0.8:
+                        shells = 8
+                    ops.append(r.choice([f"nearf {self.p3(p, True)} {f64(most)} {shells} {r.choice([0, 1, 1, -1])}", f"nearf {self.p3(p, True)} {f64(most)} {shells} 1",
+                                         f"brute {self.p3(p)} 4", f"bucket {self.p3(p)}"]))  # fmt: skip
+            L.append(self.smp(m, ops))
+        return [Batch("stnear", "stnear", L, both=TABLED)]
+
+    def sthits(self) -> list[Batch]:
+        """Faces that meet, on surfaces with folds: tested, marked, after a move, on the sphere."""
+        r = random.Random(f"{self.seed}-sthits")
+        L = []
+        for _ in range(240):
+            m = self.larger(r)
+            v = [list(p) for p in m[0]]
+            span = max(max(p[i] for p in v) - min(p[i] for p in v) for i in range(3))
+            for _ in range(r.choice([0, 1, 1, 2, 4])):
+                i, f = r.randrange(len(v)), r.choice(m[1])
+                a, b = m[0][f[0]], m[0][f[1]]
+                v[i] = [(x + y) / 2 + r.gauss(0, span / 30) for x, y in zip(a, b, strict=True)]
+            ops = [f"pos {self.pts([(p[0], p[1], p[2]) for p in v])}"]
+            res = r.choice([1.0, 1.0, span / 10, span / 3])
+            q = r.random()
+            if q < 0.35:
+                ops += [f"table 0 4 {f32(res)}", "hitall"]
+                for _ in range(r.choice([1, 3, 5])):
+                    d = [r.gauss(0, span / r.choice([5, 20, 100])) for _ in range(3)]
+                    ops.append(f"step {r.randrange(len(v))} {self.p3(d)}")
+            elif q < 0.6:
+                ops += [f"table 0 4 {f32(res)}"]
+                i = r.randrange(len(v))
+                ops.append(f"unlist {i}")
+                v[i] = [x + r.gauss(0, span / 10) for x in v[i]]
+                ops += [f"pos {self.pts([(p[0], p[1], p[2]) for p in v])}", f"list {i}", "hitall", *(f"bucket {self.p3(self.about(r, m[0], span))}" for _ in range(4))]  # fmt: skip
+            elif q < 0.75:
+                ops += [f"markhits {r.choice([0, 1])}", "marks", f"selfhit {f32(res)}"]
+            else:
+                b = self.ball(r, m, r.choice([1.0, 10.0, 100.0]))
+                n = len(m[1])
+                ops = ["kind 4", f"pos {self.pts(b)}", "save 3", "metric", f"table 0 4 {f32(r.choice([1.0, 1.0, 2.0]))}", *(f"over {r.randrange(n)}" for _ in range(r.choice([2, 6])))]  # fmt: skip
+            L.append(self.smp(m, ops))
+        return [Batch("sthits", "sthits", L, both=TABLED)]
+
+    def strules(self) -> list[Batch]:
+        """Fixed cases of the table and its searches, and pairs of triangles."""
+        L = []
+        o66 = split(split(OCTA))
+        w: Mesh = ([(20.0 * p[0], 20.0 * p[1], 16.0 * p[2]) for p in o66[0]], o66[1])
+        at, near = self.p3((19.0, 0.5, 0.25)), self.p3((19.0, 0.5, 0.25), True)
+        k = f64(1000.0)
+        # the resolution and the set of positions
+        for res in (0.0, -1.0, math.nan, math.inf, 0.25, 1.0, 5.0, 100.0, 5000.0):
+            for kind in (0, 1):
+                L.append(self.smp(w, [f"table {kind} 4 {f32(res)}", f"bucket {at}", f"near{'v' if kind else 'f'} {near} {k} 3{'' if kind else ' 1'}"]))  # fmt: skip
+        for which in range(-1, 12):
+            L.append(self.smp(w, [f"table 0 {which} {f32(5.0)}", f"bucket {at}"]))
+            L.append(self.smp(w, [f"table 1 {which} {f32(5.0)}", f"bucket {at}"]))
+        # the limits of the search, with both kinds
+        for most in (-1.0, 0.0, 0.5, 1.0, 2.5, 7.0, 30.0, 1000.0, 1e9, math.nan, math.inf):
+            for shells in (-1, 0, 1, 3, 9):
+                L.append(self.smp(w, [f"table 1 4 {f32(1.0)}", f"nearv {near} {f64(most)} {shells}", f"nearv {self.p3((0.0, 0.0, 3.0), True)} {f64(most)} {shells}"]))  # fmt: skip
+                if most != math.inf and not (most > 30 and shells == -1):
+                    L.append(self.smp(w, [f"table 0 4 {f32(1.0)}", f"nearf {near} {f64(most)} {shells} 1", f"nearf {near} {f64(most)} {shells} 0"]))  # fmt: skip
+        # points on a voxel's middle, far away, not finite; a table of the other kind
+        for p in ((19.5, 0.5, 0.5), (20.0, 0.0, 0.0), (-20.0, 0.0, 0.0), (999.5, 0.0, 0.0), (1000.0, 0.0, 0.0), (-1000.5, 5.0, 0.0), (5000.0, 0.0, 0.0), (1e12, 0.0, 0.0), (math.nan, 0.0, 0.0), (math.inf, 0.0, 0.0)):  # fmt: skip
+            L.append(self.smp(w, [f"table 1 4 {f32(1.0)}", f"nearv {self.p3(p, True)} {k} 5", f"near1 {self.p3(p)}"]))  # fmt: skip
+            L.append(self.smp(w, [f"table 1 4 {f32(1.0)}", f"nearset {self.p3(p)}", f"nearany {self.p3(p)} 0", f"nearany {self.p3(p)} 1"]))  # fmt: skip
+            L.append(self.smp(w, [f"table 0 4 {f32(1.0)}", f"nearf {self.p3(p, True)} {k} 5 1", f"bucket {self.p3(p)}", f"brute {self.p3(p)} 4"]))  # fmt: skip
+        for op in (f"near1 {at}", f"nearset {at}", f"nearany {at} 1", f"nearv {near} {k} 3"):
+            L.append(self.smp(w, [f"table 0 4 {f32(1.0)}", op]))
+        for op in (f"nearf {near} {k} 3 1", "hits 3", "unlist 3", "list 3", f"step 3 {at}"):
+            L.append(self.smp(w, [f"table 1 4 {f32(1.0)}", op]))
+        L.append(self.smp(w, [f"table 0 0 {f32(1.0)}", f"step 3 {at}"]))
+        # everything ripped; no overlap, a point for a surface; the holes
+        L.append(self.smp(w, [*(f"rip {i}" for i in range(66)), f"table 1 4 {f32(1.0)}", f"nearv {near} {k} 3", f"near1 {at}", f"nearany {at} 1"]))  # fmt: skip
+        L.append(self.smp(w, ["ripf 3", f"table 0 4 {f32(1.0)}", "hits 3", "hits 4", "markhits 1", "marks"]))  # fmt: skip
+        L.append(self.smp(w, ["markhits 0", "marks", "markhits 1", "marks", "hitall"][:4]))
+        L.append(self.smp(w, [f"pos {self.pts([(1.0, 1.0, 1.0)] * 66)}", f"table 0 4 {f32(1.0)}", f"bucket {self.p3((1.0, 1.0, 1.0))}", "hitall", "markhits 1", "marks"]))  # fmt: skip
+        flat: list[V3] = [(p[0], p[1], 0.0) for p in w[0]]
+        L.append(self.smp(w, [f"pos {self.pts(flat)}", f"table 0 4 {f32(1.0)}", "hitall", "markhits 1", "marks", f"selfhit {f32(1.0)}"]))  # fmt: skip
+        L.append(self.smp(w, ["kind 4", "save 3", f"table 0 4 {f32(1.0)}", *(f"over {i}" for i in range(0, 128, 16)), f"table 1 4 {f32(1.0)}", "over 1"]))  # fmt: skip
+        # pairs of triangles: anywhere, in one plane, touching, one inside the other, a corner on the other's plane
+        r = random.Random("strules-tri")
+        for j in range(12):
+            tris = []
+            for _ in range(25):
+                p = [[r.randint(-2, 2) * 0.5 for _ in range(3)] for _ in range(6)]
+                if j % 4 == 1:
+                    p = [[x[0], x[1], 0.25] for x in p]
+                elif j % 4 == 2:
+                    p = [[y + r.gauss(0, 1e-3) for y in x] for x in p]
+                elif j % 4 == 3:
+                    p[3 + r.randrange(3)] = list(p[r.randrange(3)])
+                tris.append("tri " + " ".join(f64(y) for x in p for y in x))
+            L.append(self.smp(TETRA, tris))
+        return [Batch("strules", "strules", L, both=TABLED)]
+
+    def streal(self) -> list[Batch]:
+        """The recorded heads: closest vertices and faces of a surface's own points on another, and the faces that meet."""
+        L = []
+        r = random.Random("streal")
+        for sub in self.subjects():
+            for hemi in ("lh", "rh"):
+                f = f"{hemi}.white"
+                pts = [[r.uniform(-60, 60), r.uniform(-90, 60), r.uniform(-40, 70)] for _ in range(40)]  # fmt: skip
+                for ops in (
+                    [f"table 1 4 {f32(3.0)}", *(f"nearany {self.p3(p)} 1" for p in pts), *(f"nearv {self.p3(p, True)} {f64(1000.0)} 5" for p in pts)],
+                    [f"table 0 4 {f32(2.0)}", *(f"nearf {self.p3(p, True)} {f64(8.0)} 8 1" for p in pts), *(f"bucket {self.p3(p)}" for p in pts)],
+                    ["markhits 1", "marks"],
+                ):  # fmt: skip
+                    L.append(f"@600 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {len(ops)} {' '.join(ops)}")  # fmt: skip
+                f = f"{hemi}.sphere"
+                ops = ["kind 4", "save 3", f"table 0 4 {f32(1.0)}", *(f"over {r.randrange(200000)}" for _ in range(40))]  # fmt: skip
+                L.append(f"@600 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {len(ops)} {' '.join(ops)}")  # fmt: skip
+        return [Batch("streal", "streal", L, guards=False)]
+
     # -- §172: one number per vertex, annotations, GIFTI surfaces ------------------------------------------
 
     @staticmethod
@@ -1198,7 +1546,8 @@ class Gen(vol.Gen23):
 #: The groups, in the order of the spec's plan
 GROUPS = ["stri", "squa", "snam", "swri", "srwt", "spos", "srules", "sreal",
           "smread", "smnbr", "smkind", "smstep", "smrules", "smreal",
-          "scrd", "scwr", "svec", "sgii", "sgwr", "sand", "sanw", "svreal"]  # fmt: skip
+          "scrd", "scwr", "svec", "sgii", "sgwr", "sand", "sanw", "svreal",
+          "scsamp", "scfund", "scdisc", "sccurv", "scrules", "screal", "stnear", "sthits", "strules", "streal"]  # fmt: skip
 
 
 class Runner(vol.Runner):

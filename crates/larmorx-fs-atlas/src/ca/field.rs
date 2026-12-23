@@ -241,7 +241,8 @@ impl Field<'_> {
     }
 
     /// The first labelling (§4.4): of the labels a voxel's prior point lists the one with the largest
-    /// density times prior, in single precision, the first of equal ones.
+    /// density times prior, the first of equal ones: the sum of two logarithms, each rounded to single
+    /// precision, in single precision (one voxel in some of FreeSurfer's runs tells it from other ways).
     pub fn first_labels(&self) -> Vec<u16> {
         let mut out = vec![0u16; self.point.len()];
         out.par_chunks_mut(4096).enumerate().for_each(|(k, out)| {
@@ -260,7 +261,13 @@ impl Field<'_> {
                 let v = f64::from(self.image[o]);
                 let mut best: Option<(f32, u16)> = None;
                 for e in listed {
-                    let s = self.own_listed(e, v).log as f32;
+                    let class = self.table.class[e];
+                    let s = if class == NO_CLASS {
+                        IMPOSSIBLE as f32
+                    } else {
+                        let density = self.forms[class as usize].log_density(v) as f32;
+                        density + self.table.log_prior[e] as f32
+                    };
                     if best.is_none_or(|(b, _)| s > b) {
                         best = Some((s, self.atlas.prior_label[e]));
                     }

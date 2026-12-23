@@ -193,8 +193,8 @@ def suite() -> Suite:
         run_case=run_case,
         notes="The clean room was written from `specs/mri_segment.md` and runs of FreeSurfer's program.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, threshold, segmentation and mask, and the failures), seeded brains with seeded options, "
-            "and recon-all's call on 12 recordings: exit status, both streams and every file written.",
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, threshold, segmentation and mask, and the failures), seeded brains with seeded options: exit status, both streams and every file written.",
+            "Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four.",
             *times_on_threads("mri_segment", "white-time.json"),
         ],
     )

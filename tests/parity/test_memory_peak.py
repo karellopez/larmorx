@@ -6490,7 +6490,7 @@ def test_mris_ca_label_replica_needs_no_more_memory_than_freesurfer(tmp_path, at
 #: What mri_segreg and bbregister read of the subject, and what their messages say of the run itself.
 _BBR_FILES = (
     "surf/lh.white", "surf/rh.white", "surf/lh.thickness", "surf/rh.thickness", "label/lh.cortex.label",
-    "label/rh.cortex.label", "mri/orig.mgz", "mri/brainmask.mgz", "mri/aparc+aseg.mgz",
+    "label/rh.cortex.label", "mri/orig.mgz", "mri/brainmask.mgz", "mri/transforms/cc_up.lta",
 )  # fmt: skip
 _BBR_TIMES = (
     r"OptimizationTime \S+ sec", r"Search time \S+ sec", r"SynthSeed \d+", r"(?m) +[\d.]+$", r"OptTime\w+ +[^\n]*",
@@ -6527,7 +6527,8 @@ FREESURFER_CORTEX_CASES = {
     ),
     "bbregister": (
         "bbregister",
-        "--s s --mov s/mri/brainmask.mgz --init-coreg --T1 --reg out.dat --tol 1e-3 --tol1d 1e-2 --nmax 1 --nsub 4",
+        "--init-reg s/mri/transforms/cc_up.lta --s s --mov s/mri/brainmask.mgz --T1 --reg out.dat --tol 1e-3 --tol1d 1e-2 "
+        "--nmax 1 --nsub 4",
         _BBR_FILES,
         ("out.dat",),
         _BBR_TIMES,

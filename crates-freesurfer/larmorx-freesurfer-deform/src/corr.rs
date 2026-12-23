@@ -11,8 +11,8 @@
 //!
 //! The template is two frames of a map ([`crate::parms::IntegrationParms::mrisp_template`]): the
 //! mean at `frame_no` and the variance after it. The terms of several fields at once
-//! (`IP_USE_MULTIFRAMES`) and the polar term (`l_pcorr`, which no caller weighs) are not ported
-//! yet: an error names them.
+//! (`IP_USE_MULTIFRAMES`) are [`crate::fields`]'s; the polar term of one field (`l_pcorr`, which
+//! no caller weighs) is not ported: an error names it.
 //!
 //! Threads: FreeSurfer's own loops of these terms run on one thread at its reproducible level
 //! (the only one it is built with); here each vertex's value is computed on the run's threads and
@@ -34,9 +34,9 @@ use crate::parms::IntegrationParms;
 /// `IP_USE_MULTIFRAMES` (`parms->flags`).
 pub const IP_USE_MULTIFRAMES: i32 = 0x0080;
 /// `D_DIST`: the derivatives' step along the tangent plane, in mean vertex distances.
-const D_DIST: f64 = 0.1;
+pub(crate) const D_DIST: f64 = 0.1;
 /// `DEFAULT_STD`: the standard deviation that stands for one of 0.
-const DEFAULT_STD: f64 = 4.0;
+pub(crate) const DEFAULT_STD: f64 = 4.0;
 
 /// `FIELD_LABEL` (`include/field_code.h`): one field of a registration of several.
 #[derive(Clone, Debug, Default)]
@@ -59,24 +59,17 @@ fn nverts(mris: &Mris) -> usize {
     usize::try_from(mris.nvertices).unwrap_or(0)
 }
 
-/// The terms of this module `parms` asks for and that are not ported: an error naming the first.
+/// The polar term of one field (`mrisComputePolarCorrelationTerm`, `l_pcorr`), which no caller
+/// weighs (`mris_register`'s fields have their own: [`crate::fields`]): an error naming it.
 fn refuse_unported(
     g: &mut Globals,
     io: &mut Io,
     what: &str,
     parms: &IntegrationParms,
 ) -> Result<(), Fatal> {
-    for (name, asked) in [
-        ("polar correlation term", !fzero(f64::from(parms.l_pcorr))),
-        (
-            "correlation of several fields",
-            parms.flags & IP_USE_MULTIFRAMES != 0,
-        ),
-    ] {
-        if asked {
-            let msg = format!("{what}: the {name} is not ported yet (larmorx)");
-            log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
-        }
+    if !fzero(f64::from(parms.l_pcorr)) {
+        let msg = format!("{what}: the polar correlation term is not ported yet (larmorx)");
+        log::error_exit(g, io.err, ERROR_BADPARM, &msg)?;
     }
     Ok(())
 }
@@ -270,8 +263,9 @@ pub fn correlation_term(
     Ok(())
 }
 
-/// The correlation terms of one step of `MRISintegrate`, after the area terms and before the
-/// gradient's averaging: [`correlation_term`]; the polar and the several fields' terms are refused.
+/// The terms of one step of `MRISintegrate` after the area terms and before the gradient's
+/// averaging: [`correlation_term`], the several fields' ([`crate::fields::gradient_terms`]), the
+/// Laplacian's ([`crate::lap::laplacian_term`]); the polar term of one field is refused.
 pub fn gradient_terms(
     g: &mut Globals,
     io: &mut Io,
@@ -279,11 +273,15 @@ pub fn gradient_terms(
     parms: &IntegrationParms,
 ) -> Result<(), Fatal> {
     refuse_unported(g, io, "MRISintegrate", parms)?;
-    correlation_term(g, io, mris, parms)
+    correlation_term(g, io, mris, parms)?;
+    crate::fields::gradient_terms(g, io, mris, parms)?;
+    crate::lap::laplacian_term(g, io.out, mris, f64::from(parms.l_lap));
+    Ok(())
 }
 
 /// `MRIScomputeSSE`'s two correlation terms, weighted: `sse_corr` (the weight `l_corr + l_pcorr`)
-/// and `sse_vectorCorrelationError` (the several fields' together; refused when asked for).
+/// and `sse_vectorCorrelationError` (the several fields' together,
+/// [`crate::fields::vector_correlation_error`], with `IP_USE_MULTIFRAMES`).
 pub fn weighted_errors(
     g: &mut Globals,
     io: &mut Io,
@@ -292,15 +290,23 @@ pub fn weighted_errors(
 ) -> Result<[f64; 2], Fatal> {
     refuse_unported(g, io, "MRIScomputeSSE", parms)?;
     let l_corr = f64::from(parms.l_corr + parms.l_pcorr);
-    if l_corr.abs() < 1e-15 {
-        return Ok([0.0, 0.0]);
-    }
-    Ok([l_corr * correlation_error(g, io, mris, parms)?, 0.0])
+    let one = if l_corr.abs() < 1e-15 {
+        0.0
+    } else {
+        l_corr * correlation_error(g, io, mris, parms)?
+    };
+    let several = if parms.flags & IP_USE_MULTIFRAMES != 0 {
+        crate::fields::vector_correlation_error(g, io, mris, parms)?
+    } else {
+        0.0
+    };
+    Ok([one, several])
 }
 
 /// `mrisLogStatus`' line for a surface with a correlation weight: `<t %3.3d>: dt: <%2.3f>, sse:
 /// <%2.1f> (<area rms %2.3f>, <angle rms degrees %2.1f>, <dist rms %2.3f>, <corr rms %2.3f>), neg:
-/// <n> (%<%2.2f>:%<%2.2f>), avgs: <n>`; `None` without one (the caller's line then).
+/// <n> (%<%2.2f>:%<%2.2f>), avgs: <n>`, also with several fields; `None` without either (the
+/// caller's line then).
 #[allow(clippy::too_many_arguments)]
 pub fn status_line(
     parms: &IntegrationParms,
@@ -312,7 +318,10 @@ pub fn status_line(
     neg_pct: f64,
     neg_orig_pct: f64,
 ) -> Option<String> {
-    if fzero(f64::from(parms.l_corr)) && fzero(f64::from(parms.l_pcorr)) {
+    if fzero(f64::from(parms.l_corr))
+        && fzero(f64::from(parms.l_pcorr))
+        && parms.flags & IP_USE_MULTIFRAMES == 0
+    {
         return None;
     }
     let f = |x: f64, p: usize| fmt_f(x, 2, p);

@@ -214,6 +214,8 @@ pub struct LinearObject<R> {
     pub inverse_matrix: Option<[[R; 3]; 3]>,
     /// The scale classes' scales: they map `(x − c)·s + c` axis by axis, whatever their matrix.
     pub scales: Option<[R; 3]>,
+    /// Made by `GetInverse` from a scale class (ITK-122: ITK leaves its matrix the identity).
+    pub scale_inverted: bool,
 }
 
 /// The class base name ITK reads a linear transform as.
@@ -281,6 +283,7 @@ impl<R: ItkReal> LinearObject<R> {
                     fixed_parameters: Vec::new(),
                     inverse_matrix: None,
                     scales: None,
+                    scale_inverted: false,
                 });
             }
             LinearKind::Translation => {
@@ -299,6 +302,7 @@ impl<R: ItkReal> LinearObject<R> {
                     fixed_parameters: Vec::new(),
                     inverse_matrix: None,
                     scales: None,
+                    scale_inverted: false,
                 });
             }
             _ => {}
@@ -377,6 +381,7 @@ impl<R: ItkReal> LinearObject<R> {
             scales: m
                 .scale_about
                 .map(|_| std::array::from_fn(|i| m.matrix[i][i])),
+            scale_inverted: false,
         })
     }
 
@@ -410,6 +415,7 @@ impl<R: ItkReal> LinearObject<R> {
                 fixed_parameters: Vec::new(),
                 inverse_matrix: None,
                 scales: None,
+                scale_inverted: false,
             });
         }
         if let Some(scales) = self.scales {
@@ -430,6 +436,7 @@ impl<R: ItkReal> LinearObject<R> {
                 state: Some(inv),
                 translation_only: false,
                 scales: Some(s),
+                scale_inverted: true,
             });
         }
         let mut inv = state.inverse()?;
@@ -468,6 +475,7 @@ impl<R: ItkReal> LinearObject<R> {
             state: Some(inv),
             translation_only: false,
             scales: None,
+            scale_inverted: false,
         })
     }
 }

@@ -134,6 +134,41 @@ def _(t):
     put(a[..., order][..., None, :], t, GRID, intent=VECTOR)
 
 
+# An axis permutation (its direction's diagonal is 0), and the opposite permutation.
+PERMUTED = np.array([[0, 3.0, 0, 50.25], [0, 0, 3.0, 16.75], [3.0, 0, 0, 57.25], [0, 0, 0, 1]])
+TURNED = np.array([[-0.0, 2.0, 0, 30], [0, -0.0, 2.0, 10], [-2.0, 0, -0.0, 80], [0, 0, 0, 1]])
+
+
+def _oblique() -> np.ndarray:
+    """A grid whose second axis has three negative cosines in ITK's space."""
+    from nibabel.quaternions import quat2mat
+
+    a = np.eye(4)
+    a[:3, :3] = quat2mat([-1, 1, 16, -10]) * [-2.0, 2.0, 2.0]
+    a[:3, 3] = [-1.25, 26.75, -14.25]
+    return a
+
+
+@builder("at-tensors-oblique")
+def _(t):
+    """Tensors on an oblique grid, a third of them 0 (background)."""
+    d = _tensors().copy()
+    d[_rng(80).random(SHAPE) < 0.35] = 0
+    put(d, t, _oblique(), intent=TENSOR)
+
+
+@builder("at-permuted-reference")
+def _(t):
+    """The permuted grid alone."""
+    put(np.zeros(SHAPE, "f4"), t, PERMUTED)
+
+
+@builder("at-scalar-turned")
+def _(t):
+    """A scalar image on another permuted grid."""
+    put(_rng(81).normal(100, 30, SHAPE).astype("f4"), t, TURNED)
+
+
 @builder("at-channels")
 def _(t):
     """A 3D image of five channels."""
@@ -425,6 +460,8 @@ def _cases() -> list[AntsCase]:
     add(f"{k}/chain", "tensors", "through a displacement field and an affine (ITK-120: the rotations' order), no background value", "-d", "3", "-e", "2", *t, *WARP3, *AFF3, *OUT, files=_files("Affine-3"), maths=True)
     add(f"{k}/chain-float", "tensors", "--float 1: the same chain", "-d", "3", "-e", "2", *t, *WARP3, *AFF3, "-f", "0.0007", "--float", "1", *OUT, files=_files("Affine-3"), maths=True)
     add(f"{k}/two-rotations", "tensors", "two rotations that do not commute (ITK-120): larmorx's default against ANTs through the same chain collapsed to one transform", "-d", "3", "-e", "2", *t, *ROT3, "-t", "{tmp}/Euler3D-other-3.txt", "-n", "NearestNeighbor", *OUT, files=_files("Euler3D-3", "Euler3D-other-3"), maths=True, fix_expect=functools.partial(_collapsed_chain, "2"))
+    add(f"{k}/zeros", "tensors", "background tensors on an oblique grid: the signs of their zeros are the direction's (random testing, 2026-12-24)", "-d", "3", "-e", "2", "-i", "{gen:at-tensors-oblique}", "-r", "{gen:at-tensors-oblique}", "-n", "NearestNeighbor", *OUT, maths=True)
+    add("kinds/scalar/permuted", "scalar", "two permuted grids: the zeros of the output's direction keep the input's signs (random testing, 2026-12-24)", "-d", "3", "-i", "{gen:at-scalar-turned}", "-r", "{gen:at-permuted-reference}", *OUT)
     add(f"{k}/output-type", "tensors", "-u float, which ANTs ignores for tensors (ANTS-189)", "-d", "3", "-e", "2", *t, "-n", "NearestNeighbor", "-u", "float", *OUT, maths=True)
     add(f"{k}/matrices", "tensors", "a file of nine values per voxel: the upper triangle of each 3 x 3 matrix", "-d", "3", "-e", "2", "-i", "{gen:at-matrices}", *R3, *OUT, maths=True)
     add(f"{k}/inverted-scale", "tensors", "an inverted ScaleTransform (ITK-122)", "-d", "3", "-e", "2", *t, "-t", "[{tmp}/Scale-3.txt,1]", *OUT, files=_files("Scale-3"), maths=True)

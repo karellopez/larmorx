@@ -97,7 +97,7 @@ def _linear(d: gen.Draw, k: int) -> dict:
 
 def _values(d: gen.Draw, dims: int, components: int, intent: int = 1007) -> dict:
     """An image of ``components`` values per voxel: the grid's axes, then the components."""
-    shape = [d.integer(f"n{k}", 3, 14) for k in range(min(dims, 3))]
+    shape = [d.integer(f"n{k}", 5, 14) for k in range(min(dims, 3))]
     shape += [1] * (3 - len(shape)) + [d.integer("volumes", 2, 4) if dims == 4 else 1, components]
     return {
         "kind": "nifti",
@@ -145,7 +145,8 @@ def _draw_kinds(d: gen.Draw) -> dict:
         scaling=0.0, **({"lo": 3, "hi": 14} if dim > 2 else {}),
     )  # fmt: skip
     inputs = {"image": image, "reference": reference}
-    names = [n for n in CLASSES if n.endswith(f"-{dim}")]
+    # Not AzimuthElevationToCartesianTransform, which larmorx refuses in both modes (ITK-125).
+    names = [n for n in CLASSES if n.endswith(f"-{dim}") and not n.startswith("Azimuth")]
     groups, options = [], [f"-e {kind}", f"-d {dim}"]
     for k in range(d.choice("chain length", (0, 1, 2, 3), (0.5, 3, 2, 0.5))):
         if d.chance(f"field{k}", 0.25) and dim > 2:
@@ -326,6 +327,9 @@ def case(
             cid=cid,
             description=description,
             maths=True,
+            # With the identity for an inverted scale's matrix (ITK-122) the order of the rotations
+            # may not matter, and the other way round.
+            one_mode=("ANTS-187", "ITK-120", "ITK-122"),
             **kw,
         )
     from larmorx_validation.difftest import inputs

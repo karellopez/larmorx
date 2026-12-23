@@ -591,6 +591,9 @@ pub fn reorient_tensors<R: Real, const D: usize>(
     let back = transposed(&direction);
     let both = chain.queue.len() > 1;
     let constant = chain.constant(floor);
+    // A tensor that is not turned is 0, taken to the voxel axes like the others: the signs of its
+    // zeros are the direction's.
+    let null = turned(&[R::ZERO; TENSOR], &back, &direction);
     let changed = std::sync::atomic::AtomicUsize::new(0);
     for_blocks(data, TENSOR, |first, c| {
         let mut here = 0usize;
@@ -598,7 +601,7 @@ pub fn reorient_tensors<R: Real, const D: usize>(
             let t = tensor_at(c, v);
             let trace = (t[0] + t[3] + t[5]).to_f64();
             if trace <= 0.0 || !t.iter().all(|x| x.to_f64().is_finite()) {
-                set_tensor(c, v, &[R::ZERO; TENSOR]);
+                set_tensor(c, v, &null);
                 continue;
             }
             let start = turned(&t, &direction, &back);

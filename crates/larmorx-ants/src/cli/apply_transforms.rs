@@ -1180,6 +1180,10 @@ fn scale_notice(notices: &mut Notices, what: &str) {
     notices.add(&defects::ITK_122, detail);
 }
 
+fn scale_inverted<R: Compute, const D: usize>(t: &Xfm<R, D>) -> bool {
+    matches!(t, Xfm::Linear(l) if l.scale_inverted)
+}
+
 /// The chain of `-t`'s transforms: in 3D as the 3D path takes it, else as ITK's queue.
 enum Chain<R, const D: usize> {
     Three(TransformChain),
@@ -1196,15 +1200,10 @@ impl<R: Compute, const D: usize> Chain<R, D> {
     }
 
     /// Whether the chain inverts a scale transform (ITK-122).
-    fn inverts_a_scale(&self, inverted: bool) -> bool {
+    fn inverts_a_scale(&self) -> bool {
         match self {
             Chain::Three(c) => c.inverts_a_scale(),
-            // ITK's queue does not say which transforms were inverted: `inverted` does.
-            Chain::Queue(q) => {
-                inverted
-                    && q.iter()
-                        .any(|t| matches!(t, Xfm::Linear(l) if l.point_scales.is_some()))
-            }
+            Chain::Queue(q) => q.iter().any(scale_inverted),
         }
     }
 
@@ -1583,11 +1582,7 @@ fn apply<R: Compute, const D: usize>(
     } else {
         chain
     };
-    let inverted = p
-        .all("transform")
-        .iter()
-        .any(|f| f.parameters.len() == 2 && param(f, 1).trim() != "0");
-    let scale = chain.inverts_a_scale(inverted);
+    let scale = chain.inverts_a_scale();
     // The interpolator is set up whatever the output; Gaussian and MultiLabel sigmas default to
     // the input's spacing, which ANTs reads from the first input image even when there is none.
     let spacing = input
@@ -1654,10 +1649,6 @@ fn apply<R: Compute, const D: usize>(
     };
     let reference = reference.expect("needed for an image");
     log.logger(&format!("Output warped image: {path}\n"));
-    let alone = p.all("transform").len() == 1;
-    if scale && (kind == Kind::Tensor || (kind.is_vector() && !alone)) {
-        scale_notice(job.ctx.notices, "the turning of the image");
-    }
     let result = if kind.is_vector() || kind == Kind::Tensor {
         oriented::<R, D>(
             &mut job,
@@ -1804,7 +1795,7 @@ fn images<R: Compute, const D: usize>(
         job.ctx.notices,
     )?;
     let ty = job.output_type.unwrap_or_else(computed_type::<R>);
-    let on_reference = output_geometry(reference);
+    let on_reference = set_over(output_geometry(reference), &input.geometry);
     match kind {
         Kind::Multichannel => {
             let image = cast_image(values, on_reference, ty, job.ctx.notices);
@@ -1864,6 +1855,24 @@ fn output_geometry(reference: &ItkGeometry) -> ItkGeometry {
         flipped: vec![false; reference.ndim],
         ..reference.clone()
     }
+}
+
+/// `geometry` set on an image that has `previous` (`ResampleImageFilter`'s output has its input's
+/// first): ITK's `SetDirection` and `SetOrigin` keep what compares equal, so a zero keeps its sign
+/// (seen in the direction's diagonal, which the header's orthogonalisation carries to the others;
+/// found by random testing, 2026-12-24).
+fn set_over(mut geometry: ItkGeometry, previous: &ItkGeometry) -> ItkGeometry {
+    for (row, old) in geometry.direction.iter_mut().zip(&previous.direction) {
+        for (v, &o) in row.iter_mut().zip(old) {
+            if *v == o {
+                *v = o;
+            }
+        }
+    }
+    if geometry.origin == previous.origin {
+        geometry.origin.clone_from(&previous.origin);
+    }
+    geometry
 }
 
 /// Vector and tensor images: turned into the reference's index space, resampled component by
@@ -1958,22 +1967,10 @@ fn oriented<R: Compute, const D: usize>(
             .collect()
     };
     let floor = IndexFloor::new(mode);
-    let mut changed = 0usize;
     if tensor {
         log.logger("Computing Exp(D) after resampling\n");
         log.logger("Applying tensor reorientation: preservation of principal direction\n");
-        in_pool(&mut || {
-            reorient::exp_tensors(&mut out);
-            changed = reorient::reorient_tensors(
-                &mut out,
-                &reorient::Reorientation {
-                    space: &to,
-                    queue: &queue,
-                    ants_order: mode.reproduce(),
-                },
-                &floor,
-            );
-        })?;
+        in_pool(&mut || reorient::exp_tensors(&mut out))?;
     } else {
         log.logger("Applying vector reorientation \n");
         log.logger(if kind == Kind::Vector {
@@ -1981,19 +1978,41 @@ fn oriented<R: Compute, const D: usize>(
         } else {
             "Reorienting displacement vectors, output in physical space\n"
         });
-        in_pool(&mut || {
-            changed = reorient::reorient_vectors(
-                &mut out,
-                &reorient::Reorientation {
-                    space: &to,
-                    queue: &queue,
-                    ants_order: mode.reproduce(),
-                },
-                kind == Kind::PhysicalVector,
-                &floor,
-            );
-        })?;
     }
+    let turn = |data: &mut [R], queue: &[Xfm<R, D>]| -> Result<usize, String> {
+        let mut changed = 0usize;
+        in_pool(&mut || {
+            let chain = reorient::Reorientation {
+                space: &to,
+                queue,
+                ants_order: mode.reproduce(),
+            };
+            changed = if tensor {
+                reorient::reorient_tensors(data, &chain, &floor)
+            } else {
+                reorient::reorient_vectors(data, &chain, kind == Kind::PhysicalVector, &floor)
+            };
+        })?;
+        Ok(changed)
+    };
+    // The same with the matrix an inverted scale transform does not have in this mode: a notice
+    // where it makes a difference (ITK-122).
+    let mut other = queue.iter().any(scale_inverted).then(|| out.clone());
+    let changed = turn(&mut out, &queue)?;
+    if let Some(other) = &mut other {
+        let queue: Vec<Xfm<R, D>> = queue
+            .iter()
+            .map(|t| match t {
+                Xfm::Linear(l) => Xfm::Linear(l.other_scale_inverse()),
+                other => other.clone(),
+            })
+            .collect();
+        turn(other, &queue)?;
+        if *other != out {
+            scale_notice(job.ctx.notices, "the turning of the image");
+        }
+    }
+    drop(other);
     reorient::order_notice(job.ctx.notices, changed, tensor);
     let computed = computed_type::<R>();
     let mut ty = job.output_type.unwrap_or(computed);

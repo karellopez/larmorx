@@ -241,6 +241,8 @@ pub struct LinearXfm<R, const D: usize> {
     /// `ScaleTransform` and `ScaleLogarithmicTransform`: the scales. They map
     /// `(x − c)·s + c` axis by axis, whatever their matrix.
     pub point_scales: Option<[R; D]>,
+    /// Made by `GetInverse` from one of those (ITK-122: ITK leaves its matrix the identity).
+    pub scale_inverted: bool,
 }
 
 /// `vnl_matrix_fixed` product in `R`: each entry starts from the first product.
@@ -278,6 +280,7 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
             extra_fixed: Vec::new(),
             known_inverse: None,
             point_scales: None,
+            scale_inverted: false,
         }
     }
 
@@ -315,6 +318,23 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
         t
     }
 
+    /// The inverse of a scale class with the matrix it does not have: the identity ITK leaves it for
+    /// the scales' own, and the other way round (ITK-122). Any other transform stays.
+    pub fn other_scale_inverse(&self) -> Self {
+        let mut out = self.clone();
+        if let (true, Some(s)) = (self.scale_inverted, self.point_scales) {
+            out.matrix = if self.matrix == identity() {
+                std::array::from_fn(|i| {
+                    std::array::from_fn(|j| if i == j { s[i] } else { R::ZERO })
+                })
+            } else {
+                identity()
+            };
+            out.compute_offset();
+        }
+        out
+    }
+
     /// `GetInverseTransform()` of the classes read from files only, where it is not the base
     /// class's (`None`: it is): `ScaleTransform` and `ScaleLogarithmicTransform` (a
     /// `ScaleTransform` of the scales `1/s`; ITK leaves its matrix the identity, ITK-122:
@@ -339,11 +359,12 @@ impl<R: Real, const D: usize> LinearXfm<R, D> {
                 fixed.clone(),
                 self.center,
             );
-            if !exact_scale {
-                out.matrix = identity();
-                out.compute_offset();
-            }
-            return Some(Some(out));
+            out.scale_inverted = true;
+            return Some(Some(if exact_scale {
+                out
+            } else {
+                out.other_scale_inverse()
+            }));
         }
         let class = match class.as_str() {
             "CenteredAffineTransform" => "CenteredAffineTransform",

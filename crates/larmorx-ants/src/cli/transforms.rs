@@ -843,6 +843,7 @@ fn linear_object<R: Compute, const D: usize>(
     // `m_Translation` as the reader set it (not recomputed from the offset).
     x.translation = std::array::from_fn(|i| state.translation[i]);
     x.point_scales = o.scales.map(|s| std::array::from_fn(|i| s[i]));
+    x.scale_inverted = o.scale_inverted;
     x.known_inverse = o.inverse_matrix.map(|m| {
         (
             x.matrix,

@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_register: the clean room
 
-**All cases agree.** 49 cases on the `standard` tier: 36 pass, 0 rejected by both, 13 expected divergences, 0 failures.
+**All cases agree.** 52 cases on the `standard` tier: 39 pass, 0 rejected by both, 13 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_register, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
 - **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
-- **Original programs:** 34 runs: 32 from the oracle cache, 2 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 37 runs: 35 from the oracle cache, 2 run; cache `<workspace>/oracles/cache`, mode `use`
 
 **The trial** (tag r40, the program at commit f3ba1291e): each head's seven runs against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
 
@@ -30,6 +30,7 @@
 | each run | the file's fixed fields FreeSurfer's, no folded node, the messages' forms FreeSurfer's |
 | the first steps' energies | FreeSurfer's to 3 parts in 10,000 |
 | the path (fixed steps, five searched steps, one unsmoothed step) | FreeSurfer's morph, node by node: 1e-4 voxel on average (its file keeps 1e-5 to 5e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most |
+| the inverse of a morph (-invert-and-save) | FreeSurfer's file and output, bytes |
 | the command line | FreeSurfer's exit status and output, bytes (with --upstream-defects reproduce) |
 | threads | identical files at 1, 2, 3 and 8 threads |
 
@@ -38,6 +39,7 @@
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | command | 23 | 10 | 0 | 13 | 0 |
+| inverse | 3 | 3 | 0 | 0 | 0 |
 | path | 11 | 11 | 0 | 0 | 0 |
 | program | 1 | 1 | 0 | 0 | 0 |
 | steps | 6 | 6 | 0 | 0 | 0 |
@@ -66,7 +68,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (642307be7c1d) |
+| larmorx | 0.1.0rc1 (8b66fc963cce) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -130,4 +132,7 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `ri-101` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: ri-101 |
 | `invert-missing` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: invert-missing |
 | `options-only` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: options-only |
+| `inverse` | pass | 4/4 | a morph of 32³ nodes on 64³ voxels |
+| `inverse-past-the-faces` | pass | 4/4 | the same spread out: a third of its nodes past the volume's faces |
+| `inverse-compressed` | pass | 4/4 | the same, written compressed |
 | `threads` | pass | 6/6 | 1, 2, 3 and 8 threads; the Python function |

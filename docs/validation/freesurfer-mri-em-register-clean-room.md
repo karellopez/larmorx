@@ -49,7 +49,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (089566165c1f) |
+| larmorx | 0.1.0rc1 (8b66fc963cce) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

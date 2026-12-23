@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_label: the clean room
 
-**All cases agree.** 87 cases on the `standard` tier: 71 pass, 0 rejected by both, 15 expected divergences, 0 failures, 1 skipped.
+**All cases agree.** 94 cases on the `standard` tier: 78 pass, 0 rejected by both, 15 expected divergences, 0 failures, 1 skipped.
 
 - **Validated:** larmorx freesurfer mri_ca_label (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_label, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
 - **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-label-clean-room --tier standard`
-- **Original programs:** 67 runs: 66 from the oracle cache, 1 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 68 runs: 67 from the oracle cache, 1 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -14,6 +14,7 @@
 |---|---|
 | the labels, and the labels after every step of the method | FreeSurfer's, every voxel |
 | the label intensities, the renormalised atlas | FreeSurfer's, every byte |
+| recon-all's call with thirteen other morphs of each head | FreeSurfer's labels, intensities and output |
 | the output | FreeSurfer's, line by line, but for times, memory and thread counts |
 | the options and the command line | FreeSurfer's exit status, output, messages and files (the date apart; every defect with --upstream-defects reproduce) |
 | threads | identical files at 1, 2, 3 and 8 threads |
@@ -23,7 +24,8 @@
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | head | 18 | 18 | 0 | 0 | 0 |
-| options | 68 | 52 | 0 | 15 | 0 |
+| morphs | 6 | 6 | 0 | 0 | 0 |
+| options | 69 | 53 | 0 | 15 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 
 ## Expected divergences
@@ -50,7 +52,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (089566165c1f) |
+| larmorx | 0.1.0rc1 (8b66fc963cce) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -84,11 +86,18 @@ A program-level clean room. The specification's rule (`specs/mri_ca_label.md` §
 | `ds005454-sub-16-steps` | pass | 6/6 | recon-all's call: the recorded files, the labels after every step |
 | `ds005454-sub-16-n1` | pass | 5/5 | recon-all's call: voxels moved by one unit |
 | `ds005454-sub-16-b1` | pass | 5/5 | recon-all's call: the last bit of some of the morph's positions changed |
+| `ds000005-sub-01-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |
+| `ds000228-sub-pixar008-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |
+| `ds002422-sub-02-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |
+| `ds004173-sub-603309-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |
+| `ds005003-sub-RS001-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |
+| `ds005454-sub-16-morphs` | pass | 1/1 | recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial |
 | `options-recon-all` | pass | 2/2 | `-relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
 | `options-other-head` | pass | 2/2 | `-relabel_unlikely 9 .3 -prior 0.5 -align g.mgh h.m3z a.gca o.mgh` |
 | `options-plain` | pass | 2/2 | `h.mgh h.m3z a.gca o.mgh` |
 | `options-short` | pass | 2/2 | `-relabel_unlikely 9 .3 -prior 0.5 -align s.mgh h.m3z a.gca o.mgh` |
 | `options-float` | pass | 2/2 | `-relabel_unlikely 9 .3 -prior 0.5 -align f.mgh h.m3z a.gca o.mgh` |
+| `options-past-the-faces` | pass | 2/2 | `-relabel_unlikely 9 .3 -prior 0.5 -align h.mgh p.m3z a.gca o.mgh` |
 | `options-steps` | pass | 2/2 | `-w 1 step -relabel_unlikely 9 .3 -prior 0.5 -align -write_renorm r.gca -save_gca q.gca h.mgh h.m3z a.gca o.mgh` |
 | `options-nogibbs` | pass | 2/2 | `-nogibbs -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |
 | `options-pregibbs` | pass | 2/2 | `-pregibbs p.mgh -relabel_unlikely 9 .3 -prior 0.5 -align h.mgh h.m3z a.gca o.mgh` |

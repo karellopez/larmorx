@@ -32,8 +32,8 @@ it.
   heads exactly differed on nine of these runs, one of them in 4,082 voxels, the others in eleven voxels at most, in one
   voxel after an early step or in one printed digit. They showed four things that the six heads had not: a node whose
   nearest voxel lies just past the volume's far face is left out of the morph's inverse; the atlas's histograms are summed
-  with z outermost; the distance from a class is in single precision throughout; and the first labelling adds two
-  logarithms each rounded to single precision.
+  with z outermost; the distance from a class is in single precision throughout; and the first labelling adds the
+  prior's logarithm in single precision and rounds the sum to it.
 - **`small.py`**: 67 of 69 the same with `--mode reproduce`. The others: `-align` with an affine (not made yet) and a file that
   is no atlas (FreeSurfer crashes).
 - Peak memory about 1.0 GiB, FreeSurfer's 2.0 GiB.

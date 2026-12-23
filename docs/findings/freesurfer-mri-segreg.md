@@ -56,3 +56,9 @@ number of threads.
 - `--surf` with a file's own name works for the left hemisphere only (the right one stops with the library's message).
 - `--init-surf-cost-only` without `--init-surf-cost` is without effect.
 - `--regheader` prints `MatrixPrint: mat = NULL!` twice on standard error (the registration is not computed yet when the settings are printed).
+
+## 5. Not reproduced
+
+- File names of 2,000 bytes and more (`sprintf` into `tmpstr[2000]`): glibc's checked copy ends FreeSurfer (`*** buffer overflow detected ***`, status 134). The port takes them in both modes.
+- The watched vertex of a diagnostic level (`Gdiag_no`): its value is not printed at each evaluation (a diagnostic setting is never given to the official program).
+- `--profile` prints the port's own times.

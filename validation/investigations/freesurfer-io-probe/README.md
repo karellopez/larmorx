@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 16, 30, 31 and 33)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 16, 19, 30 to 34, 36 and 38 to 40)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -24,7 +24,9 @@ and MGZ volumes written, the tags after their voxels) and its part 14 (§93 to �
 written), and, on their commands with a few more, its part 15 (§97 to §99: NIfTI files and pairs read), part 16 (§101
 to §103: ANALYZE volumes read and written), part 30 (§134: volumes read whole with their non-finite voxels removed),
 part 31 (§136: the conformed-size checks and the command lines), part 33 (§142: GCA morphs read as volumes) and part 19
-(§104, §105: COR folders, bshort and bfloat volumes read and written); and
+(§104, §105: COR folders, bshort and bfloat volumes read and written), parts 34, 36, 38 and 39 (§144, §145, §150,
+§154, §157, §158: transforms read, sampled, applied, inverted, converted, composed and written, GCA morphs written)
+and parts 32 and 40 (§138, §140, §160: a volume's dimensions reordered, a label's overlap with another removed); and
 the names of the CMA labels ([`specs/freesurfer-volume.md`](../../../specs/freesurfer-volume.md) §23).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
@@ -472,12 +474,76 @@ has no such check and ignores the variable). Each line of the commands below end
 
 `mrr` and `mrx` can reach the licence check (they are in `LICENCE_COMMANDS`), the others cannot.
 
+### Commands of parts 34, 36, 38 and 39
+
+Transforms (§144, §150, §154, §157, §158) and GCA morphs written (§145). `trn` and `gcw` set `SURFER_SIDEDOOR` for
+their call (a morph can be a warp volume, read by `MRIread`), `trn` also `USER` to `u` and
+`FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING` to `Tue Dec 22 12:00:00 2026` (the writers' first lines). A volume
+written by type 29 is part 13's `mwx 29`, by name part 11's `mwr`. Each line ends with `Gerror`'s value after the call.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `trn n S1 ... Sn F op...` | the case; `TransformRead` of each of the 1 to 3 names in turn; then the operations below, in order, on the first transform (none when a read gave nothing); at the end `TransformFree` | per name: the type or `null`, `errno` (0 before each), `Gerror`; per operation: its name, then its own results; `TransformFree`'s value and `null` (the pointer set to null) |
+| `tal t V` | `TransformAlloc(t, V)`, `V` a volume of an operation or `null` | the transform |
+| `gcw k S1 S2 F` | the case; `GCAMread(S1)`; `GCAMwrite` of it as `S2` in the warp format `k` | `null` and `errno` when nothing was read; else the status, `errno` (0 before the write), the folder `w` (part 11's form) |
+
+The operations (`<f>` a float's bits, `<i>` an integer; outputs of a sampler start at -7):
+
+| Operation | Calls | Prints |
+|---|---|---|
+| `inv:H` | `TransformInvert(t, H)` | the status |
+| `swp` | `TransformSwapInverse` | the status |
+| `smp:<f>,<f>,<f>`, `smr:`, `sm2:`, `smf:` | `TransformSample`, `TransformSampleReal`, `TransformSampleReal2`, `TransformSampleInverseFloat` at the point | the status, the three floats |
+| `smi:<i>,<i>,<i>` | `TransformSampleInverse` | the status, the three floats |
+| `smv:<w>,<h>,<d>,<i>,<i>,<i>` | `TransformSampleInverseVoxel` with these extents | the status, the three integers |
+| `dir:<6 f>` | `TransformSampleDirection` at the point, along the direction | the status, the three floats |
+| `s2a:<i>,<i>,<i>` | `TransformSourceVoxelToAtlas` | the status, the three doubles |
+| `geo` | `TransformGetSrcVolGeom`, `TransformGetDstVolGeom` | the statuses, the geometries |
+| `mgs`, `mgd`, `mgc` | `TransformSetMRIVolGeomToSrc`, `...ToDst`, `TransformCopyVolGeomToMRI` on a new 2 x 2 x 2 header | the status, the header (as a volume) |
+| `wrt:S` | `TransformWrite(t, S)`, every open stream flushed after it | the status, `errno`, the folder `w` |
+| `cpy` | `TransformCopy(t, NULL)`; the copy replaces the transform, which is freed | the transform |
+| `apl:V`, `den:V`, `apb:V` | `TransformApply`, `TransformCreateDensityMap`, `TransformApplyInverse` of `V`, no destination given | the volume |
+| `apt:<i>:V[:V2]`, `api:<i>:V[:V2]` | `TransformApplyType`, `TransformApplyInverseType` with the interpolation, `V2` the given destination | 1 when the destination given came back, else 0; the volume |
+| `v2r:H:H`, `r2v:H:H` | `TransformVox2Ras`, `TransformRas2Vox` with a source and a destination header | the status, the transform |
+| `cmp:<i>:M:M` | `TransformCompose` with the left and right matrices (part 2's form or `null`), into a new transform (0) or itself (1) | the result, then the transform |
+| `cct:<i>[,<i>...]` | `TransformConcat` of the transforms read, by place from 0 | the result, then each of them as it is after the call |
+| `ivr:H` | `TransformInvertReplace(t, H)` | the transform |
+| `gxy:<i>,<i>,<i>` | `Gx`, `Gy`, `Gz` set | nothing |
+| `prt` | nothing | the transform |
+
+`H` is a header volume without voxels: `-` (null), `s` or `d` (the transform's source or destination geometry copied by
+`MRIcopyVolGeomToMRI` onto a new header of its extent, whose RAS flag stays 0), or `<w>/<h>/<d>` (that extent, the
+allocation's other fields). `V` is part 11's volume or `R<w>/<h>/<d>/<frames>/<type>`: voxel (x, y, z) of frame f set by
+`MRIsetVoxVal` to `(x + 3 y + 7 z + 11 f) / 2`; either may end with `/g...`, part 2's geometry with `;` for its commas,
+copied by `MRIcopyVolGeomToMRI`. A **volume** is printed as its extent, type, frames, 15 geometry floats, RAS flag and
+bytes (`novox` without voxels), or `null`. A **transform**: `null`, or its type and whether the transform itself holds
+index volumes (0 or 1); then an array: its type, its count, per transform the matrix, the inverse's matrix, the mean
+(3), sigma, the two geometries; its subject, `fscale`; a morph: the grid, the spacing, the type, `exp_k` and `det`
+(doubles), its nodes with x outermost (per node `x y z origx origy origz` as doubles, `xn yn zn label` and the
+validity; more than 200 nodes as the FNV-1a hash of that text, each value followed by a blank), the three inverse index volumes
+(each `null` or a volume), the affine, the image's and the atlas's geometry.
+
+`trn` and `gcw` can reach the licence check (they are in `LICENCE_COMMANDS`), `tal` cannot. FreeSurfer runs with one
+thread. No line inverts a morph whose image is larger than 20 voxels a side.
+
+### Commands of parts 32 and 40
+
+A volume's dimensions reordered (§138, §160) and a label's overlap with another removed (§140); the volumes are those of
+`trn`'s operations (above), a volume is printed as there, a label in part 10's form. Each line ends with `Gerror`'s
+value after the call. None of these commands can reach the licence check.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `reo k x y z V D` | `Gdiag` set to `k` (hex digits), `MRIreorder(V, D, x, y, z)`, `D` a destination given or `null` | 1 when `D` itself came back, else 0; the volume returned; when another or none came back, `D` as it is after the call; `errno` |
+| `ro4 a b c d V` | `MRIreorder4(V, {a, b, c, d})` | the volume; `errno` |
+| `lro L1 L2` | `LabelRemoveOverlap(L1, L2)` | the value returned; `L1` after the call |
+
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at any diagnostic level above 0 once it finds the file
 (`FREESURFER_HOME` or `FS_LICENSE` naming it). Parts 1 to 5's commands cannot reach it; part 6's six commands, `mgr`,
 `mrd`, `mrh`, `mri`, `rrr` and `xfm`, part 10's `rrm`, part 11's `mwr` and `mwt`, part 12's `mwf`, part 13's `mwx` and
-part 30's `mrr` and `mrx` can (the volume probe's `licence_reach.py <probe> fs_io_probe.cpp`, the spec writer's or the
+part 30's `mrr` and `mrx`, part 34's `trn` and `gcw` can (the volume probe's `licence_reach.py <probe> fs_io_probe.cpp`, the spec writer's or the
 orchestrator's step after each build: from the prebuilt probe's own code, through readers that call a volume reader
 which checks the licence; part 7's `bsp`, `bd3`, `brc`, `bacq`, `bvx`, `bkr` and `brv` cannot, nor parts 8 and 9's
 commands, nor part 10's others, nor part 11's `lps`, nor part 12's `lcv`, nor part 13's `mgw` and `mtw`; part 9's
@@ -486,8 +552,8 @@ file). The loop (`compare.py`) refuses a batch where a line sets a diagnostic le
 them (`LICENCE_COMMANDS`), or where a line (`+env=`) or the batch sets `FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO`;
 the probe's runs start from `PATH`, `LC_ALL` and `OMP_NUM_THREADS` only, so a call that reaches the check ends with
 `FREESURFER_HOME is not defined` (`EXIT 255`) without reading any licence file (a candidate makes no licence check,
-`specs/freesurfer-core.md` §19). No line of part 6, 11 or 13 to 33 sets `+gdiagno=` (of part 12's, a few of `lcv`'s
-only); `mwr`, `mwt`, `mwf`, `mwx`, `mrr` and `mrx` set FreeSurfer's own `SURFER_SIDEDOOR` for their call, so the check
+`specs/freesurfer-core.md` §19). No line of part 6, 11, 13 to 33, 34, 36, 38 or 39 sets `+gdiagno=` (of part 12's, a few of `lcv`'s
+only); `mwr`, `mwt`, `mwf`, `mwx`, `mrr`, `mrx`, `trn` and `gcw` set FreeSurfer's own `SURFER_SIDEDOOR` for their call, so the check
 returns before it looks for any file.
 
 ## The comparison loop
@@ -852,3 +918,11 @@ Part 3's groups (relay 26 of the spec finisher):
   the end of a file (the spec's §137.1 gives the new hashes and counts); seed 13 without the cache. The probe as its
   own candidate: no unexplained line with `--mode fix`, three with `--mode reproduce` (FS-245's memory contents,
   `imat4` and `irules5`) (log `oracles/logs/fs-io-probe-r42-final-2026-12-22.log`).
+- Relay 43 (2026-12-22), the prebuilt probe from `bc15f71f` (`21ca7868...`: the calls of transforms, `GCAMread`,
+  `GCAMwrite`, `MRIreorder`, `MRIreorder4`, `LabelRemoveOverlap`; `licence_reach.py`: `trn` and `gcw` join
+  `LICENCE_COMMANDS`): parts 34, 36, 38 and 39's five groups (2,200 calls: `itrl` 400 with 25 memory or crash lines
+  and 153 exits, `itrm` 400 with 32 and 21, `itrc` 200 with 33 exits, `igcw` 400, `irules34` 800 with 35 and 50) and
+  parts 32 and 40's three (530 calls: `ireo` 240 with one memory line, `iro4` 120, `irules32` 170 with 6), five passes
+  at seed 7 that agree; seed 13 without the cache (the spec's §159.2 and §141); the probe as its own candidate: no
+  unexplained line in either mode (log `oracles/logs/fs-io-probe-r43-2026-12-22.log`). The 89 older groups on this build: 81 hashes unchanged,
+  8 moved on memory lines and cut numbers (the spec's §159.1).

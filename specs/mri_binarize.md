@@ -36,7 +36,7 @@ needs <n> argument` (`arguments` for more than one) on standard error and ends w
 | `--debug` | | every later option printed as `<n> <option>` (n: the arguments left, the option included) |
 | `--noverbose` | | no report, no progress lines (§3) |
 | `--checkopts`, `--nocheckopts` | | end after the checks with status 0 / not |
-| `--i`, `--o`, `--surf`, `--merge`, `--copy`, `--mask`, `--count` | name | the input, output volume, output surface, merge volume, copy volume, mask, count file (`--count` also turns counting on) |
+| `--i`, `--o`, `--surf`, `--merge`, `--copy`, `--mask`, `--count` | name | the input, output volume, output surface, merge volume, copy volume, mask, count file (`--count` also turns counting on, after `--no-count` too: the later of the two decides) |
 | `--surf-smooth` | n | the surface's smoothing passes |
 | `--mask-thresh` | t | the mask threshold (0.5) |
 | `--min`, `--max` | t | the threshold (and that it is set) |
@@ -53,7 +53,7 @@ needs <n> argument` (`arguments` for more than one) on standard error and ends w
 | `--zero-edges` | | the first and last column, row and slice planes get the "not" value |
 | `--zero-slice-edges` | | the first and last slice planes only |
 | `--fill-holes`, `--no-fill-holes`, `--remove-islands`, `--no-remove-islands`, `--fix-vol-topo`, `--no-fix-vol-topo`, `--erode-edges`, `--no-erode-edges` | | on / off |
-| `--match` | v ... | match values: every following argument that does not start with `--` (a value that cannot be read is 0) |
+| `--match` | v ... | match values: every following argument that does not start with `--` (a value that cannot be read is 0); none when another option follows at once: a list of no values, so nothing is in range (`nMatch 0`, status 0: **observed**); nothing at all after it: the missing argument's error |
 | `--ctx-wm`, `--wm` | | adds 2 41 77 251 252 253 254 255 |
 | `--all-wm` | | adds those and 7 46 |
 | `--ventricles` | | adds 4 5 14 43 44 72 31 63 |
@@ -72,7 +72,7 @@ needs <n> argument` (`arguments` for more than one) on standard error and ends w
 | `--inv` | | the values 0 and 1 |
 | `--frame` | f | that frame only (and no loop over the frames) |
 | `--frame-sum` | | the frames summed into frame 0 (no loop) |
-| `--frame-and` | | as `--frame-sum`, the minimum `nframes - 0.5` (and set) |
+| `--frame-and` | | as `--frame-sum`, the minimum `nframes - 0.5`; the minimum counts as set at once, with the value 0 until step 4 computes it (the report prints `min        0`: **observed**) |
 | `--dilate` | n | 3-D dilations |
 | `--erode-face`, `--erode-edge`, `--erode-corner` (`--erode`) | n | erosions by face, edge or corner neighbours |
 | `--erode2d` | n | 2-D erosions |
@@ -198,7 +198,9 @@ voxels made 0); unread: its message, status 1.
 11. Replacements: with replace only and transitive replacement, `Replacing <n> and propagating
     source list`, the output a copy of the input, then for each pair in order `%2d:  %4d %4d`
     (its number from 1, the two values) and every voxel equal to the first value set to the
-    second (in the copy, so later pairs see earlier ones). Otherwise `Replacing <n>`, the pairs
+    second (in the copy, so later pairs see earlier ones; in a byte volume both numbers are first taken as bytes,
+    rounded and modulo 256, so `2 300` then `300 4` turns 2 into 4, and a voxel of 44 = 300 - 256 as well; other types:
+    the value is written with the type's clipping and compared as it then is). Otherwise `Replacing <n>`, the pairs
     printed, and the output (the binarisation discarded) the input with each voxel (inside the
     mask) replaced by the target of the first pair whose source it equals (`MRIreplaceList`).
 12. Nearest-neighbour replacements: with replace only, `Replacing <n> with nearest neighbors and
@@ -209,15 +211,16 @@ voxels made 0); unread: its message, status 1.
     inside the volume (slices outermost, then rows, columns, each from `-half` to `half`) whose
     value is no source is a candidate; its distance `sqrtf((dc*dc + dr*dr) + ds*ds)` (each square an `int` added to the `float` sum in that order);
     the first candidate at a distance below the smallest so far (from 100,000) gives the value; the
-    voxel's own value when none; written.
+    voxel's own value when none; written. The value passes through an `int` in both cases: -41.7 gives -41.
 13. Unless `--noverbose` or replacing only: `Found <n> values in range` (the count of step 10).
 14. `--dilate n`: `Dilating <n> voxels in 3d`, `n` dilations. `--erode2d n`: `Eroding <n> voxels in
     2d`, `n` 2-D erosions. `--erode-* n`: `Eroding <n> voxels using <type> ErodeEdges=<0|1>` (type
     1 face, 2 edge, 3 corner), `n` erosions by those neighbours, the volume's edges eroded with
-    `--erode-edges` (`specs/freesurfer-volume.md`'s `MRIdilate`, `MRIerode2D`, `MRIerodeNN`).
+    `--erode-edges` (`specs/freesurfer-volume.md`'s `MRIdilate`, `MRIerode2D`, `MRIerodeNN`). `--erode-*` erodes the
+    first frame only: the others stay as they were (**observed**).
 15. The count again (unless `--no-count` or replacing only): `Counting number of voxels in first
     frame` (unless `--noverbose`), the voxels of frame 0 within 0.00001 of `--binval`, `Found <n>
-    voxels in final mask`. Otherwise the count is 0.
+    voxels in final mask` (unless `--noverbose` too). Otherwise the count is 0.
 16. `--bincol`: `Filling mask with column number`, `MRIbinMaskToCol`.
 17. `--bb`/`--crop`: `Computing bounding box, npad = <n>`, the bounding box of the nonzero voxels
     padded (`REGIONgetBoundingBox`, `specs/freesurfer-volume.md` §43), printed as that spec's
@@ -240,8 +243,8 @@ voxels made 0); unread: its message, status 1.
     FS-1021: when the volume is topologically correct already (its tessellation's Euler number 2)
     the fix gives the volume itself, which FreeSurfer frees and then writes (a crash, or memory
     contents); larmorx keeps it (`reproduce`: status 139). FS-1025 when the fix gives none.
-20. The colour table: the input's (a copy) when replacing only or with `--copy-ctab` and the
-    input has one; then `--ctab`'s when read.
+20. The colour table: the input's, which the output has already with its header (step 10), again (a copy) when
+    replacing only or with `--copy-ctab`: `--copy-ctab` changes nothing (**observed**); then `--ctab`'s when read.
 21. `--o`: `Writing output to <name>`, written (not written: status 1).
 22. `--surf`: `Creating surface <name>`, the tessellation (§5) of `binval`, its hemisphere "none";
     with `--surf-smooth n`, `n` passes of `MRISaverageVertexPositions`; `--reverse`: `Reversing face

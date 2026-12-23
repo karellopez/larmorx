@@ -42,8 +42,9 @@ def calls(record: Path, n: int) -> list[Call]:
     surface = {f"subj/surf/lh.{x}": before[f"surf/lh.{x}"] for x in ("orig", "thickness")}
     on = ["--template", "orig.mgz", "--o", "x.mgh", "--seed", "53"]
     forms = {
-        "constant": [*on, "--pdf", "const", "--val-a", "3.25"],
+        # (the first is the memory test's)
         "noise": [*on, "--fwhm", "4"],
+        "constant": [*on, "--pdf", "const", "--val-a", "3.25"],
     }
     if n % 3 == 0:
         forms |= {

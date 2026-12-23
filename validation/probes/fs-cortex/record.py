@@ -53,7 +53,10 @@ ABOUT = {
         "cases": "a small subject (`mris_register`'s spheres of 482 vertices), one registered already, one whose "
         "folder is elsewhere: every option with the registrations not run (`-dontrun`), the failures; the "
         "default's cases run them with a quick schedule, which FreeSurfer's script cannot take (FS-2138)",
-        "default": "",
+        "default": "The default differs through `mris_register` alone: the last bits of its correctly rounded "
+        "functions of the C library (GLIBC-07) move where its optimization ends (here by at most 0.7 to 5.3 mm at one "
+        "vertex, on every head). `freesurfer-mris-register.md` measures it against how far FreeSurfer's own result "
+        "moves when one vertex of its input changes by one last bit",
         "golden_test": "rca_surfreg_golden",
         "script": True,
         "threads": "which `mris_register` uses",
@@ -97,7 +100,7 @@ ABOUT = {
         "in space and by the Fourier transform, rescaling, masks, precisions, the options together, the usage, "
         "the failures",
         "default": "",
-        "memory": "a constant and noise on ds000005 sub-01's and ds004173 sub-603309's `orig.mgz`",
+        "memory": "smoothed noise on ds000005 sub-01's and ds004173 sub-603309's `orig.mgz`",
         "threads": "whose smoothing has OpenMP loops",
     },
     "dicomread": {
@@ -528,7 +531,7 @@ def main(argv: list[str] | None = None) -> int:
             f"reproduced**{differ} (skipped for disk space: {r['skipped']})."
         )
     if any(r.get("differs") for r in replays):
-        lines += ["", f"{about['default']}: the size below."]
+        lines += ["", about["default"] + ("." if a.real is None else ": the size below.")]
     if about.get("right"):
         lines += ["", "## Whether the correction is right", ""]
         for x in about["right"]:

@@ -8,7 +8,7 @@ What it shows: the replica `crates-freesurfer/larmorx-freesurfer-volumes` (`src/
 `src/mergeseg/`, `src/fscalc/` on the shell model `src/script.rs`) gives the official scripts'
 results with `--upstream-defects reproduce` (status, both streams, every file written), case by
 case, but for the forms it does not reproduce (`UNMODELLED`: tcsh's reading of names, `--debug`'s
-trace, fscalc's number as a first input), and differs by default only with a notice; recon-all's
+trace), and differs by default only with a notice; recon-all's
 recorded seg2cc steps are reproduced in both modes; the second path (a segmentation not conformed)
 on real heads too. Queue items 3.2-28, 3.2-29 and 3.5-29 (track A, relay 58).
 
@@ -26,7 +26,8 @@ on real heads too. Queue items 3.2-28, 3.2-29 and 3.5-29 (track A, relay 58).
   seg2cc steps (12 runs) through the replay tool.
 - `real.py [--runs a,b] [--json out.json]`: seg2cc's second path on three heads cut to 256 x 256 x
   255.
-- `record.py`: `docs/validation/freesurfer-seg2cc`, `-mergeseg`, `-fscalc` (`.json`, `.md`).
+- `record.py`: `docs/validation/freesurfer-seg2cc`, `-mergeseg`, `-fscalc` (`.json`, `.md`; `--only fscalc`: that one
+  from the probe's summary alone).
 - `record_nu.py`: `docs/validation/freesurfer-mri-nu-correct` (`.json`, `.md`) from the probe's
   JSON (`--only` the script's cases, and `--heavy`), the replays, `fs-speed/time_steps.py`'s
   timings and the memory test's lines.

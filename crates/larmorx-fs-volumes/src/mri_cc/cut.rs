@@ -2,7 +2,7 @@
 //! The fornix cut off a sagittal slice of the white matter (`specs/mri_cc.md` §3.4): two corners are
 //! looked for along columns and rows, and what lies below the line between them goes.
 
-use larmorx_core::defects::{FS_1208, FS_1209};
+use larmorx_core::defects::{FS_53, FS_1208, FS_1209};
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
@@ -99,6 +99,10 @@ pub fn cut(p: &mut Process, plane: &mut Mri, [zv, yv]: [i32; 2]) -> Result<i32, 
         p.put_err(text.as_bytes());
         return Err(Stop::Exit(1));
     }
+    if h < END || w < END {
+        // (FreeSurfer's searches go on past the slice, in the memory after it)
+        p.note(&FS_53, "no voxels past the edges of a slice of fewer than 256");
+    }
     let mut fill = On {
         width: w,
         height: h,
@@ -106,8 +110,8 @@ pub fn cut(p: &mut Process, plane: &mut Mri, [zv, yv]: [i32; 2]) -> Result<i32, 
     };
     for y in 0..h {
         for x in 0..w {
-            let on = p.mri_get_vox_val(plane, x, y, 0, 0, 0)? != 0.0;
-            fill.voxels.push(on);
+            let v = p.mri_get_vox_val(plane, x, y, 0, 0, 0)?;
+            fill.voxels.push(p.nint(f64::from(v)) != 0);
         }
     }
     // closed: a voxel of a cross more, then one less
@@ -137,7 +141,7 @@ pub fn cut(p: &mut Process, plane: &mut Mri, [zv, yv]: [i32; 2]) -> Result<i32, 
         while edges < 3 && y < h - 2 {
             let run = slice.down(x, &mut y);
             edges += i32::from(run > 1);
-            if edges == 1 {
+            if edges == 1 && run > 1 {
                 if run >= 20 && x > xl + 15 && x < zv + 20 {
                     last = old;
                     if x1 < x {
@@ -148,7 +152,7 @@ pub fn cut(p: &mut Process, plane: &mut Mri, [zv, yv]: [i32; 2]) -> Result<i32, 
                 } else {
                     last = y;
                 }
-                if run <= 1 || y < yv - 3 {
+                if y < yv - 3 {
                     edges -= 1;
                 } else if run > 2 && x > xl + 15 && x < zv + 17 {
                     out.clear(x, y + 1);

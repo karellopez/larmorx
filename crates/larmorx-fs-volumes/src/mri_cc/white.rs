@@ -301,6 +301,7 @@ pub fn run(p: &mut Process, job: &mut Job) -> Result<bool, Stop> {
     let mut turn = lta.clone();
     turn.xforms[0].m_l = Some(rotation_of(p, &affine)?);
     // (FreeSurfer makes the turned white matter here too, and never looks at it)
+    let mut upright = space(p, &m, &turn)?;
     let by = p.mtal_voxel_from_voxel(&m, Some(&turn))?;
     p.put_err(b"voxel to talairach voxel transform\n");
     p.matrix_print(Some(true), by.as_ref(), 5);
@@ -345,7 +346,6 @@ pub fn run(p: &mut Process, job: &mut Job) -> Result<bool, Stop> {
     let (_, own) = p.talairach_point(TalPoint::TalairachVoxelToVoxel, &callosum, at, Some(&lta))?;
     let own = own.unwrap_or(seed);
     drop(callosum);
-    let mut upright = space(p, &m, &turn)?;
     let by = p.mtal_voxel_from_voxel(&m, Some(&turn))?;
     into(by, [HALF, VALUE]).run(p, &mut m, &mut upright)?;
     drop(m);
@@ -418,8 +418,9 @@ fn seed(p: &mut Process, tal: &mut Mri) -> Result<Option<[f64; 3]>, Stop> {
             {
                 run += 1;
             }
+            // (the first run of the column, whatever its length, ends the search in it)
             if !(run > thin && run < thick) {
-                continue;
+                break;
             }
             if y > top || (y == top && run > longest) {
                 kept = [x, i64::from(y) + run / 2];
@@ -486,21 +487,22 @@ fn middle(
             region = Region::default();
             p.mri_bounding_box(&plane, 1, &mut region)?;
             if i > 0 {
-                p.put_out(format!("moved {i} in slice {s} ").as_bytes());
+                p.put_out(format!("moved {i} in slice {s} \n").as_bytes());
             }
             if !(area < TINY && i < 5) {
                 break;
             }
             i += 1;
         }
-        let width = plane.geom.width;
+        // (the volume's width, where FreeSurfer means the slice's)
+        let width = tal.geom.width;
         let ends = [region.x + region.dx, region.y + region.dy];
         if region.x == 0 || region.y == 0 || ends.iter().any(|&e| e >= width - 1) {
             area = 0;
         }
         let above = p.nint(row) - region.y;
-        let tall = f64::from(region.dy) >= 3.5 * (row - f64::from(region.y));
-        if area > 1100 && above > 11 && !tall {
+        let low = f64::from(region.dy) < 3.5 * (row - f64::from(region.y));
+        if area > 1100 && above > 11 && low {
             whole[s as usize] = true;
         } else {
             area = cut(p, &mut plane, [at[2], at[1]])?;

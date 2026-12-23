@@ -33,6 +33,8 @@ use options::Options;
 use passes::Passes;
 
 const PROGRAM: &str = "mri_normalize";
+/// The first words of the bias field's making.
+const BUILDING: &[u8] = b"building Voronoi";
 /// The white matter's intensity.
 const TARGET: f32 = 110.0;
 
@@ -167,10 +169,18 @@ impl Job {
             return Ok(());
         }
         let ([above, below], to) = (limits, Dst::Src);
-        p.mri_3d_gentle_normalize(
-            m, None, TARGET, to, above, below, false, sigma, left_out, threads,
-        )?;
-        Ok(())
+        let told = points::is_point(p, m, limits, left_out, threads)?;
+        let (made, out, err) = points::told_apart(p, |p| {
+            p.mri_3d_gentle_normalize(
+                m, None, TARGET, to, above, below, false, sigma, left_out, threads,
+            )
+        });
+        // (what the search says of the diagnostic voxel comes before the field is built)
+        let at = out.windows(BUILDING.len()).position(|w| w == BUILDING);
+        let (search, field) = out.split_at(at.unwrap_or(0));
+        p.put_out(&[search, told.as_bytes(), field].concat());
+        p.put_err(&err);
+        made.map(|_| ())
     }
 
     /// §3.3.
@@ -218,7 +228,7 @@ impl Job {
         let start = Instant::now();
         if let Some(name) = self.o.points.clone() {
             let name = given(p, "the control points", name)?;
-            let n = p.mri_3d_use_file_points(&mut src, &name)?;
+            let n = points::of_file(p, &mut src, &name)?;
             self.points = Some(n.max(0) as u64);
         }
         let [control_name, bias_name] = self.o.written.clone();
@@ -429,7 +439,7 @@ impl Job {
         if let Some(bytes) = p.mri_change_type(&control, types::UCHAR, 0.0, 1.0, 1)? {
             control = bytes;
         }
-        p.mri_norm_add_file_points(&mut control, 1, None)?;
+        p.mri_norm_add_file_points(&mut control, 1, Some(result))?;
         p.put_out(b"Building bias image\n");
         let bias = p.mri_build_bias_image(result, &mut control, 0.0, self.threads)?;
         let mut bias = given(p, "the bias field", bias)?;
@@ -460,7 +470,7 @@ impl Job {
             p.mri_norm_init(&mut src, &mut windows, 0, 0, 0, 0, 0.0)?;
             windows.max_gradient = self.o.steepest;
             p.put_out(b"MRInormalize(): \n");
-            if passes::serve_rows(self, p, &src) {
+            if passes::serve_rows(p, &src) {
                 if passes::along_rows(p, &mut src, &mut windows, self.threads)? {
                     return Ok(src);
                 }
@@ -475,17 +485,19 @@ impl Job {
             result = None;
         }
         debug_assert!(no_1d);
+        let by_points = self.o.gentle && self.o.points.is_some();
+        if self.o.only_points && !self.o.snr || by_points {
+            return Ok(result.unwrap_or(src));
+        }
         if self.o.snr {
             p.put_out(b"computing initial normalization using SNR...\n");
             let (sigma, threads) = (self.o.sigma, self.threads);
-            let made = p.mri_normalize_high_signal(&mut src, Dst::New, sigma, TARGET, threads)?;
+            // (into the result so far, whose type it takes)
+            let to = result.as_mut().map_or(Dst::New, Dst::Given);
+            let made = p.mri_normalize_high_signal(&mut src, to, sigma, TARGET, threads)?;
             result = own(made).or(result);
-        } else if self.o.longitudinal {
-            // (the result of step 2)
-        } else if !(self.o.only_points || self.o.gentle && self.o.points.is_some()) {
+        } else if !self.o.longitudinal {
             return Ok(src);
-        } else if result.is_none() {
-            result = Some(src);
         }
         result.ok_or_else(|| failed(p, codes::BAD_PARM, b"could not allocate volume"))
     }

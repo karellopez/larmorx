@@ -39,10 +39,7 @@ impl Job {
             p.mri_erode(&mut control, Dst::Src)?;
         }
         p.mri_write(&mut control, b"e.mgz", -1)?;
-        if let Some(name) = self.o.points.clone() {
-            let name = given(p, "the control points", name)?;
-            p.mri_3d_use_file_points(&mut src, &name)?;
-        }
+        // (a label's points; `-f`'s file is not read here)
         p.mri_norm_add_file_points(&mut control, 1, None)?;
         let bias = p.mri_build_bias_image(&mut src, &mut control, 0.0, self.threads)?;
         let mut bias = given(p, "the bias field", bias)?;

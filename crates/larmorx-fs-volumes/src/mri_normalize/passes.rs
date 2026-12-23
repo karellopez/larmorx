@@ -20,7 +20,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::field::{Corrected, Field, Gentle, NARROW, Plain, Rule, Voxels, WIDE};
 use super::search::{self, Head};
-use super::{Job, TARGET, extents, floats_of, middle};
+use super::{Job, PROGRAM, TARGET, extents, floats_of, middle};
 use crate::bits::{Bits, share};
 use crate::text::doubles;
 use crate::voxels::{in_pieces, like, to_byte};
@@ -40,6 +40,15 @@ pub(super) struct Passes {
     points: u64,
 }
 
+/// Whether a volume is one frame of floats, whole in its memory.
+fn is_plain(m: &Mri) -> bool {
+    let size = extents(m).map(i64::from);
+    m.kind == types::FLOAT
+        && m.nframes == 1
+        && size.iter().all(|&n| n > 0)
+        && m.voxels.as_ref().map(|v| v.len() as i64) == Some(size.iter().product::<i64>() * 4)
+}
+
 /// Whether these passes may serve a program with this input.
 pub(super) fn serve(job: &Job, p: &Process, m: &Mri) -> bool {
     let g = &m.geom;
@@ -49,11 +58,7 @@ pub(super) fn serve(job: &Job, p: &Process, m: &Mri) -> bool {
         && job.o.gradient <= 0.0
         && job.o.prune <= 0
         && job.o.sigma > 0.0
-        && m.kind == types::FLOAT
-        && m.nframes == 1
-        && extents(m).iter().all(|&n| n > 0)
-        && m.voxels.as_ref().map(|v| v.len() as i64)
-            == Some(extents(m).iter().map(|&n| i64::from(n)).product::<i64>() * 4)
+        && is_plain(m)
         && [g.xsize, g.ysize, g.zsize]
             .iter()
             .all(|s| (0.05..=100.0).contains(s))
@@ -179,14 +184,14 @@ impl Passes {
         }
     }
 
-    /// The control points of the file or the label, with their messages (`of`: the volume in which
-    /// they must not be 0).
-    fn filed(&self, p: &mut Process, m: &Mri, of: Option<&Mri>) -> Result<Option<Bits>, Stop> {
+    /// The control points of the file or the label, with their messages (those where the volume is 0
+    /// are none).
+    fn filed(&self, p: &mut Process, m: &Mri) -> Result<Option<Bits>, Stop> {
         if self.points == 0 {
             return Ok(None);
         }
         let mut control = like(p, m, types::UCHAR, 1)?;
-        p.mri_norm_add_file_points(&mut control, 1, of)?;
+        p.mri_norm_add_file_points(&mut control, 1, Some(m))?;
         let bytes = control.voxels.as_deref().unwrap_or_default();
         Ok(Some(Bits::of(extents(m), bytes, |v| v != 0)))
     }
@@ -203,7 +208,7 @@ impl Passes {
         let Some(mut control) = found else {
             return Ok(false);
         };
-        if let Some(filed) = self.filed(p, m, Some(m))? {
+        if let Some(filed) = self.filed(p, m)? {
             control.join(&filed);
         }
         told_of_the_field(p, sigma);
@@ -227,12 +232,12 @@ impl Passes {
             return Ok(false);
         };
         let filed = match first {
-            true => self.filed(p, m, Some(m))?,
+            true => self.filed(p, m)?,
             false => None,
         };
         let head = self.head(floats_of(m));
         let mut control = start.control_points(p, head, filed.as_ref())?;
-        if let Some(filed) = self.filed(p, m, Some(m))? {
+        if let Some(filed) = self.filed(p, m)? {
             control.join(&filed);
         }
         told_of_the_field(p, sigma);
@@ -269,7 +274,7 @@ impl Passes {
         let peak = crate::input::to_int(p, peak.into());
         let removed = middle::remove_dark(&mut control, head, (peak - below) as f32, below);
         p.put_out(format!("{removed} control points removed\n").as_bytes());
-        if let Some(filed) = self.filed(p, m, None)? {
+        if let Some(filed) = self.filed(p, m)? {
             control.join(&filed);
         }
         p.put_out(b"Building bias image\n");
@@ -288,9 +293,9 @@ fn told_of_the_field(p: &mut Process, sigma: f32) {
     p.put_out(&doubles(line, &[sigma.into()]));
 }
 
-/// Whether [`along_rows`] serves a program: no noise is drawn voxel by voxel (`RAN`).
-pub(super) fn serve_rows(job: &Job, p: &Process, m: &Mri) -> bool {
-    serve(job, p, m) && !p.env.is_set("RAN")
+/// Whether [`along_rows`] serves a program: no diagnostics, no noise drawn voxel by voxel (`RAN`).
+pub(super) fn serve_rows(p: &Process, m: &Mri) -> bool {
+    p.gdiag == 0 && is_plain(m) && !p.env.is_set("RAN")
 }
 
 /// What `MRInormalize` says where it finds no peak.
@@ -320,7 +325,20 @@ pub(super) fn along_rows(
         return Ok(false);
     }
     p.put_out(format!("Starting OpenSpline(): npoints = {n}\n").as_bytes());
+    // (FreeSurfer draws a number for every voxel, 0 each: the first draw tells when no seed was given)
+    if p.env.non_empty("FREESURFER_SEED").is_some() {
+        p.random_number(0.0, 0.0)?;
+    } else if p.random_seed() == 0 {
+        p.put_err(PROGRAM.as_bytes());
+        p.put_err(b" supposed to be reproducible but seed not set\n");
+    }
     let n = n.clamp(0, rows.len().min(scales.len()) as i32) as usize;
+    // a peak lies in the middle of its window: between two rows of one with an odd number of them (the
+    // library gives the row before)
+    let odd = windows.regions.first().is_some_and(|r| r.dy % 2 != 0);
+    if odd && rows.first().is_some_and(|y| y.fract() == 0.0) {
+        rows.iter_mut().for_each(|y| *y += 0.5);
+    }
     let (rows, scales) = (&rows[..n], &scales[..n]);
     let Ok(bends) = open_spline(rows, scales, 0.0, 0.0, &mut Notices::default()) else {
         let what = b"MRIsplineNormalize: no spline through these points";

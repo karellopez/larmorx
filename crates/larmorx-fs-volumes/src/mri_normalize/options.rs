@@ -506,7 +506,8 @@ fn label(p: &mut Process, name: &[u8]) -> Result<Option<Label>, Stop> {
     const INVALID: i32 = 22;
     let (read, out, err) = apart(p, |p| p.label_read(None, name));
     p.put_out(&out);
-    if !matches!(read, Ok(None)) || p.errno == 0 {
+    let perror = format!("{}\n", strerror(p.errno)).into_bytes();
+    if !matches!(read, Ok(None)) || !err.starts_with(&perror) {
         p.put_err(&err);
         return read;
     }

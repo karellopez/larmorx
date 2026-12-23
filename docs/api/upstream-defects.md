@@ -663,6 +663,31 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ANTS-161 | ResampleImage | a Gaussian sigma or alpha ≤ 0: NaN weights, an image of NaN or zeros | an error in both modes, named (`reproduce` not yet ANTs' NaN image) |
 | ANTS-162 | N4BiasFieldCorrection, ResampleImage, ResampleImageBySpacing | lattice, padding or grid sized from the physical extent with no check: beyond any machine's memory for a header in metres or micrometres | the same computation; by default stopped before allocating when it exceeds the machine's memory (`LARMORX_MEMORY_LIMIT`), with the GiB needed and the likely cause |
 | ANTS-163 | ImageMath `Normalize`, `TruncateImageIntensity` | a mask of another size read outside its buffer | an error in both modes |
+| ANTS-164 | ImageMath `MinMaxMean`, `Where`, `nvols`, `SetOrGetPixel ... Get` | they read their images and print nothing: their output lines are commented out; exit 0 | they print their answer (minimum, maximum and mean; the indices and their number; the number of volumes; the value) |
+| ANTS-165 | ImageMath `SetOrGetPixel` | a position outside the image writes nothing, silently, exit 0 | an error |
+| ANTS-166 | ImageMath `Finite` | the replacement value is read from `argv[4]`, the image's own name (0, or the number the name begins with); the value given is ignored | the value given |
+| ANTS-167 | ImageMath `PValueImage` | a t value between 0 and 1 gets one minus its p-value (0.5 to 0.84): the upper tail is taken from t = 1 on | the upper tail for every positive t |
+| ANTS-168 | ImageMath `MajorityVoting` with a fraction | the second image's name is made from the last of the characters `.`, `n`, `i` in the output's name: right for `.nii.gz` only (`out.nii` gives `ou_Maskt.nii`), an abort for short names of other formats | `_Mask` before the extension |
+| ANTS-169 | ImageMath `AverageLabels` | the output images are made in a loop and never stored: the first label above 0 is written through an empty vector (a crash) | one image per label with the share of the inputs that have it; `reproduce`: refused |
+| ANTS-170 | ImageMath `AverageLabels`, `STAPLE`, `TimeSeriesSubset`, `SplitAlternatingTimeSeries` | the numbered outputs are named by splitting the whole path at its first dot: a dot in a folder's name puts them in another folder | the file's name is split |
+| ANTS-171 | ImageMath `PValueImage` | 0 or fewer degrees of freedom are accepted: a step (0), or nearly the normal distribution (a negative number wraps to about 4.3 billion) | an error |
+| ANTS-172 | ImageMath `PearsonCorrelation`, `CountVoxelDifference` | the sums are kept in single precision: on a T1w of 5.9 million voxels and its grey-matter map ANTs prints 0.413976 for 0.413052 | sums in double |
+| ANTS-173 | ImageMath `WindowImage` | a window whose minimum is not below its maximum is accepted: NaN at the window's value (an empty window), or every voxel at one end | an error |
+| ANTS-174 | ImageMath `ClosestSimplifiedHeaderMatrix` | a negative origin is rounded towards zero at the second decimal (0.5 added, then truncated) | rounded to the nearest |
+| ANTS-175 | ImageMath `ShiftImageSlicesInTime` | a negative shift is read as an unsigned number: -1 shifts by 4294967295 modulo the axis' length, right only for a power of two | shifted backwards |
+| ANTS-176 | ImageMath `mresample` | a number in place of the second image writes an image of zeros, exit 0 | an error |
+| ANTS-177 | ImageMath `ConvertImageToFile` | a crash without the mask its help calls optional | every voxel; `reproduce`: refused |
+| ANTS-178 | ImageMath `TileImages` | the tiles are placed by the size of the last image, not the largest: tiles of different sizes overlap | by the largest |
+| ANTS-179 | ImageMath `Project` | a projection other than 0, 1 and 2 writes nothing, silently, exit 0 | an error |
+| ANTS-180 | ImageMath `AverageOverDimension`, `TimeSeriesSimpleSubtraction` with a mean | the mean along an axis is the sum of n values over n + 1 (`itkAverageOverDimensionImageFilter.hxx`: `nValues - offset + 1`): a mean of 40 pairs is 2.4 % too small | over n |
+| ANTS-181 | ImageMath `TimeSeriesAssemble` | volumes are copied by their voxels' indices without comparing sizes: a smaller one leaves zeros, a larger one lands in other voxels or outside the memory | an error (a larger one in both modes) |
+| ANTS-182 | ImageMath `PCASLQuantifyCBF` | the dispatch table names it and its call is commented out: nothing happens, exit 0 | an error that names `pCASL` |
+| ANTS-183 | ImageMath `TimeSeriesSubset` | 0 volumes asked for: nothing is written, silently, exit 0 | an error |
+| ANTS-184 | ImageMath `SplitAlternatingTimeSeries` | aborts for every series: `itkSplitAlternatingTimeSeriesImageFilter` has no method for ITK 5's threading; as written it would also leave both halves' repetition time at the series' own | the two halves, each with twice the repetition time; `reproduce`: refused |
+| ANTS-185 | ImageMath `ClosestSimplifiedHeaderMatrix` | each element of the direction is rounded by itself: turned by 30 to 60 degrees, two elements of a row become 1 and the header holds no direction (ITK refuses to read the image again) | the nearest axes (the signed permutation closest to the direction) |
+| ANTS-186 | ImageMath `MajorityVoting` | a negative label's votes are counted at an index near 2^64 of the array: before it, in memory ANTs does not own (a crash for labels near -10^9, exit 0 and a result that depends on the memory for small ones) | a label like any other; `reproduce`: refused |
+| ITK-118 | ITK `ProjectionImageFilter` (ImageMath `Project`) | the origin moves along the projected coordinate by (axis number - 1) half voxels, an unsigned number: 2^31 voxels for the first axis, nothing for the second | the middle of the projected range, along the image's direction |
+| ITK-119 | ITK `TileImageFilter` (ImageMath `stack2`) | the output keeps the first input's spacing and origin and not its direction (the identity) | the first input's direction |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 just below 0 (x86-64) | the exact floor |
 | ITK-02 | ITK reader | extra dimensions read with an identity direction | the file's direction, where it applies |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | integer labels |

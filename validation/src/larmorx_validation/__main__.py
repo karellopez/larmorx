@@ -120,6 +120,7 @@ BENCH_MODULES = {
     "ants-programs": "ants_programs",
     "ants-gaussian": "ants_gaussian",
     "ants-morphology": "ants_morphology",
+    "ants-image-math": "ants_image_math",
     "ants-n4": "ants_n4",
     "ants-denoise": "ants_denoise",
     "ants-ai": "ants_ai",

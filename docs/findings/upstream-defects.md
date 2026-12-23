@@ -167,6 +167,29 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-161 | ResampleImage | Gaussian interpolation with a sigma or alpha of 0 or less (`2 0x0x0`): NaN weights, vnl's "Failed to converge" messages, an image of zeros or NaN, exit 0 | c (rule B, 2026-10-25) | none | refused in both modes (the interpolator rejects them) | switch (`reproduce`: ANTs' NaN image) |
 | ANTS-162 | N4BiasFieldCorrection, ResampleImage, ResampleImageBySpacing | memory and time are sized from the image's physical extent with no check: N4's lattice has `ceil(extent / distance) + order` control points per axis, doubled at each fitting level, and its image is padded to a whole span; the resamplers' output grid is `extent / spacing` voxels per axis. A header in metres or micrometres, or a 4D image's time axis in seconds, makes a tiny input need gigabytes to terabytes, and the program fills the machine until it is stopped | c (rule C for the method, 2026-10-25) | none (fMRIPrep's calls: millimetres, 3D, lattices of a few thousand points) | the method kept (the same lattice, padding and grid; larmorx's N4 needs 12 bytes per control point against ANTs' 17); by default a guard computes the bytes before allocating and stops at once, with the GiB needed and the likely cause, when they exceed the machine's physical memory (or `LARMORX_MEMORY_LIMIT`); `reproduce` attempts it as ANTs does (2026-10-25) | – (a D11 option: a sparse lattice with virtual padding, the same result in memory proportional to the data) |
 | ANTS-163 | ImageMath `Normalize`, `TruncateImageIntensity` | a mask whose size differs from the image's is read at the image's indices, outside the mask's buffer when it is smaller (memory it never wrote) | a | none | refused in both modes, the message naming ANTS-163 (2026-10-25) | – |
+| ANTS-164 | ImageMath `MinMaxMean`, `Where`, `nvols`, `SetOrGetPixel ... Get` | they read their images and print nothing: their output lines are commented out; exit 0 | e | none | they print their answer (minimum, maximum and mean; the indices and their number; the number of volumes; the value) (2026-12-23) | – |
+| ANTS-165 | ImageMath `SetOrGetPixel` | a position outside the image writes nothing, silently, exit 0 | e | none | an error (2026-12-23) | – |
+| ANTS-166 | ImageMath `Finite` | the replacement value is read from `argv[4]`, the image's own name (0, or the number the name begins with); the value given is ignored | c | none | the value given (2026-12-23) | – |
+| ANTS-167 | ImageMath `PValueImage` | a t value between 0 and 1 gets one minus its p-value (0.5 to 0.84): the upper tail is taken from t = 1 on | c | none | the upper tail for every positive t (2026-12-23) | – |
+| ANTS-168 | ImageMath `MajorityVoting` with a fraction | the second image's name is made from the last of the characters `.`, `n`, `i` in the output's name: right for `.nii.gz` only (`out.nii` gives `ou_Maskt.nii`), an abort for short names of other formats | e | none | `_Mask` before the extension (2026-12-23) | – |
+| ANTS-169 | ImageMath `AverageLabels` | the output images are made in a loop and never stored: the first label above 0 is written through an empty vector (a crash) | a | none | one image per label with the share of the inputs that have it; `reproduce`: refused (2026-12-23) | – |
+| ANTS-170 | ImageMath `AverageLabels`, `STAPLE`, `TimeSeriesSubset`, `SplitAlternatingTimeSeries` | the numbered outputs are named by splitting the whole path at its first dot: a dot in a folder's name puts them in another folder | e | none | the file's name is split (2026-12-23) | – |
+| ANTS-171 | ImageMath `PValueImage` | 0 or fewer degrees of freedom are accepted: a step (0), or nearly the normal distribution (a negative number wraps to about 4.3 billion) | c (rule B) | none | an error (2026-12-23) | – |
+| ANTS-172 | ImageMath `PearsonCorrelation`, `CountVoxelDifference` | the sums are kept in single precision: on a T1w of 5.9 million voxels and its grey-matter map ANTs prints 0.413976 for 0.413052 | c | none | sums in double (2026-12-23) | – |
+| ANTS-173 | ImageMath `WindowImage` | a window whose minimum is not below its maximum is accepted: NaN at the window's value (an empty window), or every voxel at one end | c (rule B) | none | an error (2026-12-23) | – |
+| ANTS-174 | ImageMath `ClosestSimplifiedHeaderMatrix` | a negative origin is rounded towards zero at the second decimal (0.5 added, then truncated) | c | none | rounded to the nearest (2026-12-23) | – |
+| ANTS-175 | ImageMath `ShiftImageSlicesInTime` | a negative shift is read as an unsigned number: -1 shifts by 4294967295 modulo the axis' length, right only for a power of two | c | none | shifted backwards (2026-12-23) | – |
+| ANTS-176 | ImageMath `mresample` | a number in place of the second image writes an image of zeros, exit 0 | c (rule B) | none | an error (2026-12-23) | – |
+| ANTS-177 | ImageMath `ConvertImageToFile` | a crash without the mask its help calls optional | a | none | every voxel; `reproduce`: refused (2026-12-23) | – |
+| ANTS-178 | ImageMath `TileImages` | the tiles are placed by the size of the last image, not the largest: tiles of different sizes overlap | c | none | by the largest (2026-12-23) | – |
+| ANTS-179 | ImageMath `Project` | a projection other than 0, 1 and 2 writes nothing, silently, exit 0 | e | none | an error (2026-12-23) | – |
+| ANTS-180 | ImageMath `AverageOverDimension`, `TimeSeriesSimpleSubtraction` with a mean | the mean along an axis is the sum of n values over n + 1 (`itkAverageOverDimensionImageFilter.hxx`: `nValues - offset + 1`): a mean of 40 pairs is 2.4 % too small | c | none | over n (2026-12-23) | – |
+| ANTS-181 | ImageMath `TimeSeriesAssemble` | volumes are copied by their voxels' indices without comparing sizes: a smaller one leaves zeros, a larger one lands in other voxels or outside the memory | c (rule B); a for a larger one | none | an error (a larger one in both modes) (2026-12-23) | – |
+| ANTS-182 | ImageMath `PCASLQuantifyCBF` | the dispatch table names it and its call is commented out: nothing happens, exit 0 | e | none | an error that names `pCASL` (2026-12-23) | – |
+| ANTS-183 | ImageMath `TimeSeriesSubset` | 0 volumes asked for: nothing is written, silently, exit 0 | e | none | an error (2026-12-23) | – |
+| ANTS-184 | ImageMath `SplitAlternatingTimeSeries` | aborts for every series: `itkSplitAlternatingTimeSeriesImageFilter` has no method for ITK 5's threading; as written it would also leave both halves' repetition time at the series' own | a | none | the two halves, each with twice the repetition time; `reproduce`: refused (2026-12-23) | – |
+| ANTS-185 | ImageMath `ClosestSimplifiedHeaderMatrix` | each element of the direction is rounded by itself: turned by 30 to 60 degrees, two elements of a row become 1 and the header holds no direction (ITK refuses to read the image again) | c | none | the nearest axes (the signed permutation closest to the direction) (2026-12-23) | – |
+| ANTS-186 | ImageMath `MajorityVoting` | a negative label's votes are counted at an index near 2^64 of the array: before it, in memory ANTs does not own (a crash for labels near -10^9, exit 0 and a result that depends on the memory for small ones) | a | none | a label like any other; `reproduce`: refused (2026-12-23) | – |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 for tiny negative values | c | none seen | corrected by default (`upstream_defects`, 2026-10-12); the notice is missing in antsRegistration's displacement-field lookups (random testing, 2026-10-25) | notice (registration) |
 | ITK-02 | ITK reader | a file with more dimensions than `D` loses its direction | c | none seen | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | c | latent | corrected by default (`upstream_defects`, 2026-10-12) | – |
@@ -233,6 +256,8 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-115 | EISPACK `pythag` (`vnl_symmetric_eigensystem`'s `tql2`) | never returns on a NaN second argument or two infinities, which a matrix with an infinite or NaN entry usually gives it (once after `tql2` reads and writes one element past its arrays) | a | none | stopped, `ierr` the eigenvalue being worked on, named; both modes | – |
 | ITK-116 | LINPACK `ssvdc` and `dsvdc` (`vnl_svd<float>`, `vnl_svd<double>`) | the deflation and splitting steps do not count towards the iteration limit and can repeat for ever on a matrix with an infinite entry | a | none | stopped with `info` = m, as at the limit, named; both modes (the double SVD since 2026-11-18, track C relay 40: the official robust-registration code hangs there) | – |
 | ITK-117 | VXL `vnl_real_eigensystem` | when the last eigenvalue's imaginary part is NaN (it is then taken for the first of a complex pair), V's imaginary parts are read one row past the eigenvector matrix and the conjugate is written one element past the eigenvalues | a (memory: it can crash) | none | V's imaginary parts in that column 0, `Vreal`'s column unwritten (as VNL leaves it), named; both modes | – |
+| ITK-118 | ITK `ProjectionImageFilter` (ImageMath `Project`) | the origin moves along the projected coordinate by (axis number - 1) half voxels, an unsigned number: 2^31 voxels for the first axis, nothing for the second | c | none | the middle of the projected range, along the image's direction (2026-12-23) | – |
+| ITK-119 | ITK `TileImageFilter` (ImageMath `stack2`) | the output keeps the first input's spacing and origin and not its direction (the identity) | c | none | the first input's direction (2026-12-23) | – |
 | FS-01 | FreeSurfer 8.2.0, the library's error messages (most programs) | the error messages most of FreeSurfer's library prints end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools | f (message) | a log that captures them (`recon-all.log`) reads as a binary file to text tools | no such byte (rule A), noted; `reproduce` the byte | – |
 | FS-02 | FreeSurfer 8.2.0, the `PROFILE` environment variable | a PROFILE environment variable beyond the 32-bit integer range, or NaN, sets the profiling level -2147483648 | a (an undefined conversion) | none (neither recon-all nor fMRIPrep sets it) | kept within the range, NaN 0 (rule A), noted; `reproduce` -2147483648 | – |
 | FS-03 | FreeSurfer 8.2.0 internal assertions | a failed internal assertion ends the program with a segmentation fault (exit status 139) after its message; with FREESURFER_HANG_ON_ASSERT set it first waits for ever | a (crash) | none known | exit status 1 after the message (rule A), noted; `reproduce` status 139 | the endless wait not reproduced |
@@ -4720,6 +4745,181 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **larmorx:** refused in both modes (as before), the message now naming ANTS-163 (2026-10-25).
 - **D13 / gap:** none (class (a)).
 
+### ANTS-164 ImageMath `MinMaxMean`, `Where`, `nvols`, `SetOrGetPixel ... Get`: they read their images and print nothing — (e)
+- **What:** they read their images and print nothing: their output lines are commented out; exit 0.
+- **Evidence:** read (`ImageMath_Templates.hxx`: the commented `std::cout` lines); verified (`min-max-mean/`, `where/`, `nvols/`, `set-or-get-pixel/get`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** they print their answer (minimum, maximum and mean; the indices and their number; the number of volumes; the value) (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-165 ImageMath `SetOrGetPixel`: a position outside the image writes nothing, silently, exit 0 — (e)
+- **What:** a position outside the image writes nothing, silently, exit 0.
+- **Evidence:** verified (`set-or-get-pixel/outside`, `negative`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-166 ImageMath `Finite`: the replacement value is read from `argv[4]`, the image's own name (0, or the number the n — (c)
+- **What:** the replacement value is read from `argv[4]`, the image's own name (0, or the number the name begins with); the value given is ignored.
+- **Evidence:** read; no NIfTI image shows it (ITK's reader has already made NaN and infinities 0). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the value given (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-167 ImageMath `PValueImage`: a t value between 0 and 1 gets one minus its p-value (0.5 to 0.84) — (c)
+- **What:** a t value between 0 and 1 gets one minus its p-value (0.5 to 0.84): the upper tail is taken from t = 1 on.
+- **Evidence:** validated (`p-value/`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the upper tail for every positive t (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-168 ImageMath `MajorityVoting` with a fraction: the second image's name is made from the last of the characters `.`, `n`, `i` in the outpu — (e)
+- **What:** the second image's name is made from the last of the characters `.`, `n`, `i` in the output's name: right for `.nii.gz` only (`out.nii` gives `ou_Maskt.nii`), an abort for short names of other formats.
+- **Evidence:** validated (`majority-voting/fraction`, `fraction-nii`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** `_Mask` before the extension (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-169 ImageMath `AverageLabels`: the output images are made in a loop and never stored — (a)
+- **What:** the output images are made in a loop and never stored: the first label above 0 is written through an empty vector (a crash).
+- **Evidence:** verified (`average-labels/`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** one image per label with the share of the inputs that have it; `reproduce`: refused (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-170 ImageMath `AverageLabels`, `STAPLE`, `TimeSeriesSubset`, `SplitAlternatingTimeSeries`: the numbered outputs are named by splitting the whole path at its first dot — (e)
+- **What:** the numbered outputs are named by splitting the whole path at its first dot: a dot in a folder's name puts them in another folder.
+- **Evidence:** read; unit-tested. [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the file's name is split (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-171 ImageMath `PValueImage`: 0 or fewer degrees of freedom are accepted — (c (rule B))
+- **What:** 0 or fewer degrees of freedom are accepted: a step (0), or nearly the normal distribution (a negative number wraps to about 4.3 billion).
+- **Evidence:** validated (`p-value/dof-0`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-172 ImageMath `PearsonCorrelation`, `CountVoxelDifference`: the sums are kept in single precision — (c)
+- **What:** the sums are kept in single precision: on a T1w of 5.9 million voxels and its grey-matter map ANTs prints 0.413976 for 0.413052.
+- **Evidence:** verified (ds000005 sub-01). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** sums in double (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-173 ImageMath `WindowImage`: a window whose minimum is not below its maximum is accepted — (c (rule B))
+- **What:** a window whose minimum is not below its maximum is accepted: NaN at the window's value (an empty window), or every voxel at one end.
+- **Evidence:** validated (`window/empty-window`, `reversed`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-174 ImageMath `ClosestSimplifiedHeaderMatrix`: a negative origin is rounded towards zero at the second decimal (0.5 added, then truncated — (c)
+- **What:** a negative origin is rounded towards zero at the second decimal (0.5 added, then truncated).
+- **Evidence:** validated (`simplified-header/`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** rounded to the nearest (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-175 ImageMath `ShiftImageSlicesInTime`: a negative shift is read as an unsigned number — (c)
+- **What:** a negative shift is read as an unsigned number: -1 shifts by 4294967295 modulo the axis' length, right only for a power of two.
+- **Evidence:** validated (`shift-slices/negative`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** shifted backwards (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-176 ImageMath `mresample`: a number in place of the second image writes an image of zeros, exit 0 — (c (rule B))
+- **What:** a number in place of the second image writes an image of zeros, exit 0.
+- **Evidence:** validated (`mresample/number`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-177 ImageMath `ConvertImageToFile`: a crash without the mask its help calls optional — (a)
+- **What:** a crash without the mask its help calls optional.
+- **Evidence:** verified (`image-to-file/no-mask`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** every voxel; `reproduce`: refused (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-178 ImageMath `TileImages`: the tiles are placed by the size of the last image, not the largest — (c)
+- **What:** the tiles are placed by the size of the last image, not the largest: tiles of different sizes overlap.
+- **Evidence:** validated (`tile/different-sizes`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** by the largest (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-179 ImageMath `Project`: a projection other than 0, 1 and 2 writes nothing, silently, exit 0 — (e)
+- **What:** a projection other than 0, 1 and 2 writes nothing, silently, exit 0.
+- **Evidence:** validated (`project/unknown`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-180 ImageMath `AverageOverDimension`, `TimeSeriesSimpleSubtraction` with a mean: the mean along an axis is the sum of n values over n + 1 (`itkAverageOverDimensionImageFil — (c)
+- **What:** the mean along an axis is the sum of n values over n + 1 (`itkAverageOverDimensionImageFilter.hxx`: `nValues - offset + 1`): a mean of 40 pairs is 2.4 % too small.
+- **Evidence:** validated (`average-over-dimension/`, `series-subtraction/mean`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** over n (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-181 ImageMath `TimeSeriesAssemble`: volumes are copied by their voxels' indices without comparing sizes — (c (rule B); a for a larger one)
+- **What:** volumes are copied by their voxels' indices without comparing sizes: a smaller one leaves zeros, a larger one lands in other voxels or outside the memory.
+- **Evidence:** validated (`series-assemble/smaller-second`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (a larger one in both modes) (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-182 ImageMath `PCASLQuantifyCBF`: the dispatch table names it and its call is commented out — (e)
+- **What:** the dispatch table names it and its call is commented out: nothing happens, exit 0.
+- **Evidence:** validated (`pcasl/nothing`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error that names `pCASL` (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-183 ImageMath `TimeSeriesSubset`: 0 volumes asked for — (e)
+- **What:** 0 volumes asked for: nothing is written, silently, exit 0.
+- **Evidence:** validated (`series-subset/none`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-184 ImageMath `SplitAlternatingTimeSeries`: aborts for every series — (a)
+- **What:** aborts for every series: `itkSplitAlternatingTimeSeriesImageFilter` has no method for ITK 5's threading; as written it would also leave both halves' repetition time at the series' own.
+- **Evidence:** verified (`series-split/five`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the two halves, each with twice the repetition time; `reproduce`: refused (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-185 ImageMath `ClosestSimplifiedHeaderMatrix`: each element of the direction is rounded by itself — (c)
+- **What:** each element of the direction is rounded by itself: turned by 30 to 60 degrees, two elements of a row become 1 and the header holds no direction (ITK refuses to read the image again).
+- **Evidence:** validated (`simplified-header/45-degrees`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the nearest axes (the signed permutation closest to the direction) (2026-12-23).
+- **D13 / gap:** none.
+
+### ANTS-186 ImageMath `MajorityVoting`: a negative label's votes are counted at an index near 2^64 of the array — (a)
+- **What:** a negative label's votes are counted at an index near 2^64 of the array: before it, in memory ANTs does not own (a crash for labels near -10^9, exit 0 and a result that depends on the memory for small ones).
+- **Evidence:** verified (random testing, `ants-image-math:20261223:3064`, `3655`, `3730`; `majority-voting/negative-label`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** a label like any other; `reproduce`: refused (2026-12-23).
+- **D13 / gap:** none.
+
+### ITK-118 ITK `ProjectionImageFilter` (ImageMath `Project`): the origin moves along the projected coordinate by (axis number - 1) half voxels, an unsig — (c)
+- **What:** the origin moves along the projected coordinate by (axis number - 1) half voxels, an unsigned number: 2^31 voxels for the first axis, nothing for the second.
+- **Evidence:** validated (`project/`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the middle of the projected range, along the image's direction (2026-12-23).
+- **D13 / gap:** none.
+
+### ITK-119 ITK `TileImageFilter` (ImageMath `stack2`): the output keeps the first input's spacing and origin and not its direction (the identity) — (c)
+- **What:** the output keeps the first input's spacing and origin and not its direction (the identity).
+- **Evidence:** validated (`stack2/3d`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the first input's direction (2026-12-23).
+- **D13 / gap:** none.
+
 ### ITK-18 The joint-histogram MI swaps its marginals — (c)
 - **What:** `JointHistogramMutualInformationImageToImageMetricv4::InitializeForIteration` sums
   the joint density along its first index (the fixed image's bin) into what it calls the
@@ -5359,6 +5559,11 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
   image of 1x7x4x6 voxels): ANTs writes 99 at two voxels where the maximum over ITK's ball of
   radius 3 (the offsets within 3.5 voxels) is 97, larmorx's value; computed by brute force over
   the ball.
+  Since 2026-12-23 also: ImageMath's `NeighborhoodStats`, on the same moving histogram, crashes at
+  radius 0 on such an image and gives wrong statistics above (`ants-image-math:20261223:1784`,
+  `2074`, `3186`, `3272` and 17 more of its 25,355 cases; the true ones in both modes in larmorx), and an axis of two voxels can be
+  enough (`GO` with radius 0 on 14x2x25 voxels, `GD` with radius 2 on 7x17x2x6:
+  `ants-image-math:20261223:3106`, `3073`).
 - **fMRIPrep:** none (its radii are 1 and more, on images with no axis of one voxel).
 - **larmorx:** the true result in both modes (the identity at radius 0; larmorx computes the
   ball's extremum directly, not with ITK's moving histogram). Decided by rule A (the input makes

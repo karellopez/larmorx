@@ -1117,6 +1117,56 @@ defects! {
         "Gaussian interpolation given fewer sigmas than dimensions reads the missing sigmas past the end of their list: the result depends on memory the program never wrote";
     ANTS_162 = "ANTS-162", "ANTs", true,
         "N4BiasFieldCorrection's B-spline lattice and padding, and ResampleImage's and ResampleImageBySpacing's output grids, are sized from the image's physical extent with no check: a header in metres or micrometres, or a 4D image's time axis, can make a tiny input need more memory than any machine has, which fills the machine until the process is stopped";
+    ANTS_164 = "ANTS-164", "ImageMath", true,
+        "MinMaxMean, Where, nvols and SetOrGetPixel's Get compute their answer and print nothing (their output lines are commented out), and exit 0";
+    ANTS_165 = "ANTS-165", "ImageMath", true,
+        "SetOrGetPixel with a position outside the image writes nothing, silently, and exits 0";
+    ANTS_166 = "ANTS-166", "ImageMath", true,
+        "Finite reads its replacement value from the image's name (0 unless the name begins with a number) and ignores the value given";
+    ANTS_167 = "ANTS-167", "ImageMath", true,
+        "PValueImage gives a t value between 0 and 1 one minus its p-value (0.5 to 0.84): it takes the upper tail only from t = 1 on";
+    ANTS_168 = "ANTS-168", "ImageMath", true,
+        "MajorityVoting with a fraction names its second image by counting back from the last '.', 'n' or 'i' of the output's name: right for .nii.gz only (out.nii gives ou_Maskt.nii), and it aborts for short names of other formats";
+    ANTS_169 = "ANTS-169", "ImageMath", true,
+        "AverageLabels crashes at the first label above 0: it never stores the images it averages into";
+    ANTS_170 = "ANTS-170", "ImageMath", true,
+        "the numbered outputs of AverageLabels, STAPLE, TimeSeriesSubset and SplitAlternatingTimeSeries are named by splitting the whole path at its first dot, so a dot in a folder's name puts them elsewhere";
+    ANTS_171 = "ANTS-171", "ImageMath", true,
+        "PValueImage takes 0 or a negative number of degrees of freedom (which wraps around to about 4.3 billion) and writes a step or the normal distribution's values";
+    ANTS_172 = "ANTS-172", "ImageMath", true,
+        "PearsonCorrelation and CountVoxelDifference sum in single precision, so on a whole-head image the third digit of what they print is wrong";
+    ANTS_173 = "ANTS-173", "ImageMath", true,
+        "WindowImage with a window whose minimum is not below its maximum writes NaN or the output's ends the wrong way round, and exits 0";
+    ANTS_174 = "ANTS-174", "ImageMath", true,
+        "ClosestSimplifiedHeaderMatrix rounds a negative origin towards zero at the second decimal (adds 0.5 and truncates), up to 0.01 mm off";
+    ANTS_175 = "ANTS-175", "ImageMath", true,
+        "ShiftImageSlicesInTime reads a negative shift as an unsigned number (-1 is 4294967295), so it shifts by that number modulo the axis' length instead of backwards";
+    ANTS_176 = "ANTS-176", "ImageMath", true,
+        "mresample with a number in place of its second image writes an image of zeros, and exits 0";
+    ANTS_177 = "ANTS-177", "ImageMath", true,
+        "ConvertImageToFile crashes without its mask, which its help calls optional";
+    ANTS_178 = "ANTS-178", "ImageMath", true,
+        "TileImages places every tile by the size of the last image instead of the largest, so tiles of different sizes overlap or leave gaps at the wrong places";
+    ANTS_179 = "ANTS-179", "ImageMath", true,
+        "Project with a projection other than 0 (sum), 1 (maximum) and 2 (minimum) writes nothing, silently, and exits 0";
+    ANTS_180 = "ANTS-180", "ImageMath", true,
+        "the mean along an axis (AverageOverDimension, the mean of TimeSeriesSimpleSubtraction) divides the sum of n values by n + 1";
+    ANTS_181 = "ANTS-181", "ImageMath", true,
+        "TimeSeriesAssemble copies every volume by its voxels' indices without comparing sizes: a smaller one leaves zeros, a larger one lands in other voxels or outside the memory";
+    ANTS_182 = "ANTS-182", "ImageMath", true,
+        "PCASLQuantifyCBF does nothing and exits 0: its call is commented out";
+    ANTS_183 = "ANTS-183", "ImageMath", true,
+        "TimeSeriesSubset asked for 0 volumes writes nothing, silently, and exits 0";
+    ANTS_184 = "ANTS-184", "ImageMath", true,
+        "SplitAlternatingTimeSeries aborts for every series: its filter has no method for ITK 5's threading (and, as written, would give each half the series' repetition time, though its volumes are two apart)";
+    ANTS_185 = "ANTS-185", "ImageMath", true,
+        "ClosestSimplifiedHeaderMatrix rounds each element of the direction by itself: turned by 30 to 60 degrees about an axis, two elements of a row become 1 and the header holds no direction (ITK then refuses to read the image)";
+    ANTS_186 = "ANTS-186", "ImageMath", true,
+        "MajorityVoting counts the votes for a negative label outside its array, in memory it does not own: a crash, or a result that depends on it";
+    ITK_118 = "ITK-118", "ImageMath", true,
+        "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
+    ITK_119 = "ITK-119", "ImageMath", true,
+        "ITK's tile filter writes the identity direction instead of its first input's (ImageMath stack2)";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

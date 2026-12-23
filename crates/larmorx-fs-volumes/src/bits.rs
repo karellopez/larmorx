@@ -199,6 +199,12 @@ impl Bits {
         words.for_each(|(a, b)| *a |= b);
     }
 
+    /// The voxels of both sets.
+    pub fn meet(&mut self, other: &Bits) {
+        let words = self.words.iter_mut().zip(&other.words);
+        words.for_each(|(a, b)| *a &= b);
+    }
+
     /// The voxel, the one before it and the one after it in its row (three bits, the one before
     /// first); past the row's ends the nearest one in it.
     #[inline]

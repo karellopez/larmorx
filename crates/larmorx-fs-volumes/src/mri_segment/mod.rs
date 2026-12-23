@@ -149,7 +149,7 @@ fn run(
     let mut s = made(p, masked)?;
     drop(labels);
     p.put_out(b"Recovering bright white\n");
-    steps::recover_bright(p, &m, &mut s, [low, high], levels.slack, threads);
+    steps::recover_bright(p, &m, &mut s, [low, high], levels.slack);
     p.put_out(b"\nremoving voxels with positive offset direction...\n");
     steps::remove_wrong_direction(p, &mut s, [low - 5.0, gray], o.blur, threads)?;
     p.put_out(format!("thicken = {}\n", o.thicken).as_bytes());
@@ -166,10 +166,7 @@ fn run(
         p.put_out(&floats(&line, &[high]));
         p.mri_thicken_thin_wm_strands(&m, &mut s, o.thickness, o.strands, high, threads)?;
     }
-    let mut bright = p.mri_find_bright_non_wm(&mut m, &mut s)?;
-    p.mri_binarize(&mut bright, Dst::Src, f32::from(WHITE), 255.0, 0.0)?;
-    p.mri_mask_labels(&mut s, &mut bright, Dst::Src)?;
-    drop(bright);
+    steps::remove_bright(p, &m, &mut s, threads);
     steps::join_diagonals(p, &mut s);
     if o.ganglia {
         filled::ganglia(p, &mut m, &mut s)?;

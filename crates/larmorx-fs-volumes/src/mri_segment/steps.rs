@@ -7,6 +7,7 @@ use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::{Process, Stop};
 
 use super::{WHITE, bytes, bytes_mut, extents};
+use crate::bits::Bits;
 use crate::text::floats;
 
 /// The part of the voxels around a bright one that have to be white, and their number.
@@ -54,7 +55,6 @@ pub(super) fn recover_bright(
     s: &mut Mri,
     [low, high]: [f32; 2],
     slack: f32,
-    _threads: usize,
 ) {
     let (most, needed) = (high + slack, AROUND * PART);
     p.put_out(b"MRIrecoverBrightWhite()\n");
@@ -110,7 +110,11 @@ pub(super) fn remove_wrong_direction(
     let mut changed = 0;
     for &i in &tested {
         let [x, y, z] = grid.voxel(i);
-        if p.mri_voxel_direction(&smooth, (x, y, z), 3)? > 0.0 {
+        let inwards = match rises_outwards(bytes(&smooth), grid, [x, y, z]) {
+            Some(rises) => rises,
+            None => p.mri_voxel_direction(&smooth, (x, y, z), 3)? > 0.0,
+        };
+        if inwards {
             bytes_mut(s)[i] = 0;
             changed += 1;
         }
@@ -118,6 +122,98 @@ pub(super) fn remove_wrong_direction(
     told(p, s, tested.len(), "tested");
     told(p, s, changed, "changed");
     Ok(())
+}
+
+/// Whether `MRIvoxelDirection` of a voxel and its window of 3 is above 0: the gradients around it, along
+/// its own, grow outwards. None nearer than 2 voxels to the volume's sides.
+///
+/// The gradients of bytes are whole numbers of eighths, so they and their products are exact here in
+/// whole numbers; what FreeSurfer rounds, the last product and the sum, is rounded in the same places.
+fn rises_outwards(v: &[u8], grid: Grid, at: [i32; 3]) -> Option<bool> {
+    if (0..3).any(|k| at[k] < 2 || at[k] + 3 > grid.0[k]) {
+        return None;
+    }
+    // the 5 x 5 x 5 voxels around it
+    let mut near = [[[0i32; 5]; 5]; 5];
+    for (z, slice) in near.iter_mut().enumerate() {
+        for (y, row) in slice.iter_mut().enumerate() {
+            let from = grid.at([at[0] - 2, at[1] + y as i32 - 2, at[2] + z as i32 - 2]);
+            for (to, v) in row.iter_mut().zip(&v[from..from + 5]) {
+                *to = i32::from(*v);
+            }
+        }
+    }
+    let gradient = |x: usize, y: usize, z: usize| {
+        // (along the rows and the slices the column before counts twice, the voxel's own once)
+        let columns = |x: usize| 2 * near[z][y][x] + near[z][y - 1][x] + near[z][y + 1][x];
+        let row = |z: usize, y: usize| 2 * near[z][y][x - 1] + near[z][y][x] + near[z][y][x + 1];
+        [
+            columns(x + 1) - columns(x - 1),
+            row(z, y + 1) - row(z, y - 1),
+            row(z + 1, y) - row(z - 1, y),
+        ]
+    };
+    let own = gradient(2, 2, 2);
+    let mut sum = 0f32;
+    for z in 0..3 {
+        for y in 0..3 {
+            for x in 0..3 {
+                let g = gradient(x + 1, y + 1, z + 1);
+                let away = [x as i32 - 1, y as i32 - 1, z as i32 - 1];
+                let dot = |a: [i32; 3]| a[0] * own[0] + a[1] * own[1] + a[2] * own[2];
+                sum += dot(away) as f32 * dot(g) as f32;
+            }
+        }
+    }
+    Some(sum > 0.0)
+}
+
+/// Step 8: the bright voxels outside the white matter (`MRIfindBrightNonWM`), with what lies around
+/// them, taken out of the segmentation.
+pub(super) fn remove_bright(p: &mut Process, m: &Mri, s: &mut Mri, threads: usize) {
+    const BRIGHT: u8 = 125;
+    const FAIR: u8 = 100;
+    let size = extents(m);
+    let from = bytes(m);
+    let white = Bits::of(size, bytes(s), |v| v >= WHITE);
+    let mut found = Bits::of(size, from, |v| v > BRIGHT);
+    // those with fewer than 13 white voxels among the 27 around
+    let inside: Vec<usize> = found.places().collect();
+    let grid = Grid(size);
+    for i in inside {
+        let at @ [x, y, z] = grid.voxel(i);
+        let rows = (0..9).map(|k| [y + k % 3 - 1, z + k / 3 - 1]);
+        let rows = rows.map(|[y, z]| [y.clamp(0, size[1] - 1), z.clamp(0, size[2] - 1)]);
+        let count = || {
+            rows.map(|[y, z]| white.three(x, y, z).count_ones())
+                .sum::<u32>()
+        };
+        if white.has(at) || count() >= 13 {
+            found.clear(at);
+        }
+    }
+    // closed; then what is fair around it; then three layers of voxels of 0
+    let found = found.near(1).inner(1, threads);
+    p.put_out(
+        format!(
+            "MRIfindBrightNonWM(): {} bright non-wm voxels segmented.\n",
+            found.count()
+        )
+        .as_bytes(),
+    );
+    let mut around = found.near(1);
+    around.meet(&Bits::of(size, from, |v| v >= FAIR));
+    let empty = Bits::of(size, from, |v| v == 0);
+    let mut all = found;
+    for _ in 0..3 {
+        let mut layer = all.near(1);
+        layer.meet(&empty);
+        all.join(&layer);
+    }
+    all.join(&around);
+    let to = bytes_mut(s);
+    all.places().for_each(|i| to[i] = 0);
+    // (`MRImaskLabels` keeps the voxels of the others)
 }
 
 /// Step 10: white voxels with fewer than two others beside them, until none is left.
@@ -136,35 +232,25 @@ pub(super) fn remove_strands(p: &mut Process, s: &mut Mri) {
         }
         n
     };
+    // (what is left at the end does not depend on the order: a voxel removed can only be missed by
+    // those beside it)
     let mut removed = 0;
-    // (a pass goes on from the voxels it changed: one behind it is met by the next pass, and what a
-    // whole pass would find again is what lies beside a removed voxel)
     let mut left: Vec<usize> = (0..v.len()).filter(|&i| v[i] >= WHITE).collect();
-    loop {
-        let mut next = Vec::new();
-        let mut changed = false;
-        for &i in &left {
-            if v[i] < WHITE || beside(v, i) >= 2 {
-                continue;
+    while let Some(i) = left.pop() {
+        if v[i] < WHITE || beside(v, i) >= 2 {
+            continue;
+        }
+        v[i] = 0;
+        removed += 1;
+        let at = grid.voxel(i);
+        for k in 0..3 {
+            if at[k] > 0 {
+                left.push(i - steps[k]);
             }
-            v[i] = 0;
-            (removed, changed) = (removed + 1, true);
-            let at = grid.voxel(i);
-            for k in 0..3 {
-                if at[k] > 0 {
-                    next.push(i - steps[k]);
-                }
-                if at[k] + 1 < size[k] {
-                    next.push(i + steps[k]);
-                }
+            if at[k] + 1 < size[k] {
+                left.push(i + steps[k]);
             }
         }
-        if !changed {
-            break;
-        }
-        next.sort_unstable();
-        next.dedup();
-        left = next;
     }
     let line = format!(" {removed} sparsely connected voxels removed in 1 iterations\n");
     p.put_out(line.as_bytes());

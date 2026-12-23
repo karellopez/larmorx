@@ -406,7 +406,8 @@ impl<'a> Sh<'a> {
                 }
             }
             Ok(_) => {
-                let _ = std::fs::remove_file(&p);
+                // (a link to a folder is removed as a folder on Windows)
+                let _ = std::fs::remove_file(&p).or_else(|_| std::fs::remove_dir(&p));
             }
         }
     }

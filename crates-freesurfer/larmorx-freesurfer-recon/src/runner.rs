@@ -154,14 +154,36 @@ pub fn link(sh: &mut Sh, to: &str, name: &str) -> u8 {
     #[cfg(unix)]
     let done = std::os::unix::fs::symlink(to, &at);
     #[cfg(windows)]
-    let done = std::os::windows::fs::symlink_file(to, &at).or_else(|_| {
+    let done = {
+        // (a link to a folder is another kind of link here)
         let beside = at.parent().map_or_else(|| sh.path(to), |d| d.join(to));
-        std::fs::copy(beside, &at).map(|_| ())
-    });
+        if beside.is_dir() {
+            std::os::windows::fs::symlink_dir(to, &at).or_else(|_| copy_folder(&beside, &at))
+        } else {
+            std::os::windows::fs::symlink_file(to, &at)
+                .or_else(|_| std::fs::copy(beside, &at).map(|_| ()))
+        }
+    };
     let Err(e) = done else { return 0 };
     let why = larmorx_freesurfer_volumes::script::reason(&e);
     let _ = writeln!(sh.err, "ln: failed to create symbolic link '{name}': {why}");
     1
+}
+
+/// A folder with everything in it.
+#[cfg(windows)]
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let there = to.join(e.file_name());
+        if e.path().is_dir() {
+            copy_folder(&e.path(), &there)?;
+        } else {
+            std::fs::copy(e.path(), there)?;
+        }
+    }
+    Ok(())
 }
 
 /// Runs `f` in a shell like `sh` with its messages kept apart: its status and them.

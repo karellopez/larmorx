@@ -215,6 +215,14 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         return Ok(());
     }
     let asked = arguments(sh, args)?;
+    if sh.path(&asked.file).is_dir() {
+        // (what reading a folder says differs between systems)
+        let name = python_repr(&asked.file);
+        return python_error(
+            sh,
+            &format!("IsADirectoryError: [Errno 21] Is a directory: {name}"),
+        );
+    }
     let text = match std::fs::read(sh.path(&asked.file)) {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
         Err(e) => return python_error(sh, &os_error(&asked.file, &e)),

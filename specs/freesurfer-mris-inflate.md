@@ -11,7 +11,7 @@ where the speed is.
 | Part | State |
 |---|---|
 | §1 Where it runs, §2 The reading path, §3 The method | READY: checked by a model that gives FreeSurfer's files bit for bit (§4.4) |
-| §4 The validation plan | the tool READY; **the judging rule (§4.2) PROPOSED: the orchestrator decides it before any candidate exists** |
+| §4 The validation plan | READY: **the judging rule (§4.2) is DECIDED: equality** (the orchestrator, 2026-12-23, before any candidate existed) |
 | §5 The speed plan, §6 Defects | READY |
 
 **Whoever implements it must not open** FreeSurfer's source, the replica crates (`crates-freesurfer/`), the findings `docs/findings/freesurfer-*.md`, `docs/freesurfer/`, the closed probes and models (`validation/probes/fs-*`,
@@ -70,7 +70,7 @@ by itself: **any number of threads and any vector width give the same bits**.
 - `cases`: 58 calls on fsaverage5's left white surface (10,242 vertices, whose steps reach the 1 mm limit), one or two per option of the options spec's §1 that changes a number, and the command lines that end early.
 - `speed`.
 
-### 4.2 The judging rule: PROPOSED (2026-12-23)
+### 4.2 The judging rule: DECIDED (the orchestrator, 2026-12-23), final
 
 **Equality, and no other way**: `recorded` 24 of 24 in both modes; `cases` 58 of 58 in `reproduce`, and its default different only where a defect of §6 is corrected. No statistical way is offered: §3's last paragraph says why it would buy no speed, and the sulcal depth steers
 `mris_register`, whose result a last bit already moves by 0.3 mm (`specs/freesurfer-mris-register.md` §6.4).

@@ -30,7 +30,7 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 | `src/mris_register/mris_register.help.xml` | `mris_register/mris_register.help.xml` | copied as it is (the help's text) |
 | `src/mrisp_paint/main.rs` | `mrisp_paint/mrisp_paint.cpp` 1-387 (`main`, `get_option`, `usage_exit`, `print_usage`, `print_help`, `print_version`) (queue item 3.5-16, relay 1 of track F) | the options, the reads, the map's sampling (fs.surf's `mrisp`, `utils/mrisp.cpp`), `-variance`'s comparison (`utils/field_code.cpp`: fs.surf's `field_code`), the averages and the writers; FS-1614 to FS-1621 |
 | `src/mrisp_paint/mrisp_paint.help.xml` | `mrisp_paint/mrisp_paint.help.xml` | copied as it is (the help's text) |
-| `src/program.rs` | (no FreeSurfer code; `include/version.h`'s and `utils/diag.cpp`'s callers' order; relay 2 of track F) | what the programs share around their `main` |
+| `src/program.rs` | (no FreeSurfer code; `include/version.h`'s and `utils/diag.cpp`'s callers' order; relay 2 of track F) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
 | `src/mris_ca_label/main.rs` | `mris_ca_label/mris_ca_label.cpp` 1-615 (`main`, `get_option`, `usage_exit`, `print_help`, `print_version`, `relabel_unknowns_with_cortex_label`) (queue item 3.5-17, relay 3 of track G) | the options, the run and the cortex label's correction, on fs.surf's `gcsa` |
 | `src/mris_ca_label/mris_ca_label.help.xml` | `mris_ca_label/mris_ca_label.help.xml` | copied as it is (the help's text) |
 | `src/mris_volmask/main.rs`, `signed.rs`, `options.rs` | `mris_volmask/mris_volmask.cpp` 1-1017 (`main`, `IoParams`, `LoadInputFiles`, `InitVolmask`, `ComputeSurfaceDistanceFunction`, `CreateHemiMask`, `CombineMasks`, `FilterLabel`, the savers), `mris_volmask/cmd_line_interface.cpp` 108-278 and `.h` (`CCmdLineInterface::Parse`, `PrintHelp`) (queue item 3.5-19, relay 4 of track G) | the options, the inputs, the masks; the signs from the rows' runs instead of a queue of allocated points (`signed.rs`; FreeSurfer's loop kept as `plain`), on fs.surf's `distfield`, `obbtree` and `ribbonseg`; `CCmdLineInterface::print` is never called |
@@ -53,7 +53,8 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 | `src/mris_convert/options.rs`, `mris_convert.help.xml` | the same 767-1232; `mris_convert/mris_convert.help.xml` as it is | the command line, what goes together, the help; FS-1962 |
 | `src/mris_convert/direct.rs` | the same (the options of `get_option` that end the program), 1332-1411 (`computeAngles`); `utils/mrisutils.cpp` 2423-2480 (`ComputeMRISvolumeTH3`) | `--volume`, `--area`, `--angle` and the others; FS-1962, FS-1970 |
 | `src/cmdline.rs` | (no FreeSurfer code) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
-| `src/program.rs` | (no FreeSurfer code) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
+| `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but the positioning, `--mmvol`, `--mm-refine`, `--tps`, `--fit`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
+| `src/mris_place_surface/mris_place_surface.help.xml` | `mris_make_surfaces/mris_place_surface.help.xml` | copied as it is (the help's text) |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
 ## Changes from the originals
@@ -78,4 +79,5 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 - `mri_surf2volseg`: FS-1947 to FS-1954 follow D13; the closest vertices found by small cells (the same vertices and distances); the columns' numbers printed in their order.
 - `mris_convert`: FS-1962 to FS-1971 follow D13; a surface only written again is read without its areas and distances.
 - `mri_cor2label`: FS-1955 to FS-1961 follow D13; the label has the places it needs, not one for each voxel.
+- `mris_place_surface`: FS-1140 to FS-1560 as listed follow D13 (FS-1235, FS-1479 and FS-1480 the same in both modes).
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

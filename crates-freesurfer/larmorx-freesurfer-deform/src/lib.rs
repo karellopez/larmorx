@@ -28,6 +28,7 @@
 pub mod addface;
 pub mod areaterms;
 pub mod averages;
+pub mod border;
 pub mod corr;
 pub mod curv;
 pub mod dxyz;
@@ -48,6 +49,7 @@ pub mod project;
 pub mod register;
 pub mod rigid;
 pub mod ripremove;
+pub mod shrink;
 pub mod smooth_sphere;
 pub mod sse;
 pub mod terms;

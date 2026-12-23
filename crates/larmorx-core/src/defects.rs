@@ -3829,6 +3829,44 @@ defects! {
         "mris_topo_fixer's search for a loop to cut grows a front over the patch's faces and, when the front closes round a region, takes that region's faces in at once; a face taken in that way gets no way back to the front's start, so a loop traced back through it follows whatever its record held: an earlier search's number, or, in the first search of a cut, unset memory (the result can then differ from build to build, and the search can go round for ever); larmorx gives such a face its way back through the region by default (rule A), noted when a loop runs through one; reproduce: the earlier search's number, 0 for unset memory, and no loop where the search would never end";
     FS_1548 = "FS-1548", "FreeSurfer", true,
         "mris_topo_fixer orders a loop's faces one after the other; when the loop is not one ring it prints e and leaves the end of the ordered list unset (memory never written), so the cut that follows uses arbitrary face numbers (and usually fails); larmorx tries another loop by default (rule A), noted; reproduce: face 0 in the unset places";
+    FS_1140 = "FS-1140", "FreeSurfer", true,
+        "mris_place_surface prints its working folder from a buffer of 2,000 bytes: a longer name does not fit, and memory contents follow cd; larmorx prints the whole name by default, noted (reproduce: nothing after cd)";
+    FS_1235 = "FS-1235", "FreeSurfer", true,
+        "mris_place_surface --rip-projection with a step of 0 or less never ends (the search along a normal does not advance); larmorx ends with an error, in both modes (rule B)";
+    FS_1464 = "FS-1464", "FreeSurfer", true,
+        "mris_place_surface --fill-lat-vents takes a neighbourhood (1 faces, 2 edges, 3 corners) for its growth and never uses it: the growth is always over the faces; larmorx uses the one given by default (rule A), noted when it is not 1 (reproduce: the faces)";
+    FS_1478 = "FS-1478", "FreeSurfer", true,
+        "mris_place_surface --adgws-in reads the 40 statistics by their order without checking them: a file cut short, or of another kind, leaves the rest at 0 (the surfaces' intensity limits among them) and the placement goes on; larmorx ends with an error naming the count by default (rule B)";
+    FS_1479 = "FS-1479", "FreeSurfer", true,
+        "a label given to mris_place_surface --alt-border-low with a vertex number the surface does not have is written outside its map (memory); larmorx leaves such points out, in both modes, noted";
+    FS_1480 = "FS-1480", "FreeSurfer", true,
+        "mris_place_surface adds its segmentation numbers to a list of 100 again at every scale: with more scales (--n_averages) and --rip-wmsa or --rip-lesion it writes past the list (memory); larmorx keeps them all, in both modes, noted (a number met twice changes nothing)";
+    FS_1549 = "FS-1549", "FreeSurfer", true,
+        "mris_place_surface's midline freeze never freezes a vertex of the entorhinal cortex; with an annotation whose colour table has no entorhinal (another parcellation than Desikan-Killiany's), it takes every vertex whose colour the table does not hold for entorhinal and never freezes those; larmorx freezes them by default (rule A), noted (reproduce: FreeSurfer's)";
+    FS_1550 = "FS-1550", "FreeSurfer", true,
+        "mris_place_surface's midline freeze keeps the frozen clusters that are at least 60 % unknown; with an annotation whose colour table has no unknown it compares the vertices with a colour never written (memory); larmorx counts only the vertices without a colour as unknown, in both modes, noted";
+    FS_1551 = "FS-1551", "FreeSurfer", true,
+        "mris_place_surface's search for the target intensity keeps its samples along a vertex's normal, one every 0.1 mm, in arrays of 1,000: a search over more than 100 mm (a very large --max-cbv-dist) writes past them (memory); larmorx keeps them all, in both modes, noted";
+    FS_1552 = "FS-1552", "FreeSurfer", true,
+        "mris_place_surface --first-peak-d2 keeps a peak of the second difference only when the sample after the peak's window is not 0, and that sample can be one past the last: it is then what an earlier vertex left in the array, or memory never written, so FreeSurfer's targets can change with the number of threads and from run to run (one vertex of a small surface in either case, and some 80 of its 866 vertices once the targets are averaged); larmorx takes such a peak by default (rule A), noted (reproduce: the sample the array holds in a run on one thread, 0 where none was written)";
+    FS_1553 = "FS-1553", "FreeSurfer", true,
+        "some options of mris_place_surface (--mm-min-p-grey, --mm-refine, --location-mov-len, --n_averages, --subiters, --shrink) are not checked for their values: given last, FreeSurfer reads a missing argument and crashes (status 139); larmorx ends with an error naming the option by default (status 1)";
+    FS_1554 = "FS-1554", "FreeSurfer", true,
+        "a number of mris_place_surface's --curv-map (the averages), --thickness (the neighbourhood, the maximum) or --location-mov-len that does not read as a number is used unset (memory contents); larmorx ends with an error by default (rule B); reproduce: 0";
+    FS_1555 = "FS-1555", "FreeSurfer", true,
+        "mris_place_surface takes the white surface's lowest border intensity from its factor between the gray and white means (1 by default: the gray mean): the value --white_border_low gives is never used, and without a statistics file (--adgws-in) the limit is 0 instead of the one it has just computed, a given --white_border_low_factor being replaced too; larmorx uses the given value, the given factor and the computed limit by default (rule A), noted when they differ (reproduce: FreeSurfer's)";
+    FS_1556 = "FS-1556", "FreeSurfer", true,
+        "mris_place_surface passes over --outvol, --outvol-only and --fill-lat-vents when the intensity volume is not preprocessed (no --wm, or --no-intensity-proc after it): no volume is written and --outvol-only places the surface; larmorx ends with an error by default (rule B)";
+    FS_1557 = "FS-1557", "FreeSurfer", true,
+        "mris_place_surface --fill-lat-vents writes two working volumes, bin0.mgz and bin.mgz, into the current folder (a leftover of its development), over any file of that name; larmorx does not write them by default (reproduce: written)";
+    FS_1558 = "FS-1558", "FreeSurfer", true,
+        "mris_place_surface ends with status 0 when a second output (--ripflag-out, --local-max, --target, --adgws-out, the --tps files) cannot be written; larmorx ends with status 1 after the writer's messages by default (reproduce: 0)";
+    FS_1559 = "FS-1559", "FreeSurfer", true,
+        "mris_place_surface does not check that it was given an input volume (--invol) and a hemisphere (--lh or --rh): without the first, or without the second where the midline is frozen, it crashes (status 139); larmorx ends with an error by default (status 1)";
+    FS_1560 = "FS-1560", "FreeSurfer", true,
+        "a path of 2,000 bytes or more that mris_place_surface makes from --s does not fit its buffer: the official build aborts (*** buffer overflow detected ***, status 134); larmorx keeps the whole path by default, noted";
+    FS_1860 = "FS-1860", "FreeSurfer", true,
+        "mris_place_surface --shrink reads as many faces of a vertex as it has neighbours: at a surface's open edge a vertex has one more neighbour than faces, and FreeSurfer reads past its list (memory); larmorx takes the vertex's own faces, in both modes, noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

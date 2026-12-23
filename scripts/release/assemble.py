@@ -6,12 +6,12 @@ The release workflow's `assemble` job downloads every file its build jobs made i
 
 - checks the set: per package one wheel for each of the six platforms with the tags the release
   promises (Linux `manylinux_2_28`: glibc 2.28 or newer; macOS 11.0 or newer; Windows x64 and
-  arm64; larmorx's `cp312-abi3`, the companions' `py3-none`), the three sdists, and the three
+  arm64; larmorx's `cp312-abi3`, the companions' `py3-none`), the four sdists, and the four
   standalone archives of each platform (`scripts/release/archives.py`); nothing missing, nothing
   else, nothing of another version, no name twice;
 - checks each file's size against PyPI's limit (100 MiB a file);
-- lays them out for the jobs after it: `<out>/pypi/` (the 21 files PyPI receives; each package's
-  publish job takes its own 7), `<out>/archives/` (the 18 archives, for the GitHub Release only)
+- lays them out for the jobs after it: `<out>/pypi/` (the 28 files PyPI receives; each package's
+  publish job takes its own 7), `<out>/archives/` (the 24 archives, for the GitHub Release only)
   and `<out>/SHA256SUMS` (every file of both, in `sha256sum -c`'s form, sorted by name);
 - prints the files with their sizes (in GitHub Actions also as one notice annotation, which
   GitHub's API serves without a login).
@@ -43,6 +43,7 @@ PACKAGES = {
     "larmorx": ("larmorx", "cp312-abi3"),
     "larmorx-nc": ("larmorx_nc", "py3-none"),
     "larmorx-gpl": ("larmorx_gpl", "py3-none"),
+    "larmorx-nc-tkregister2": ("larmorx_nc_tkregister2", "py3-none"),
 }
 #: PyPI's limit on one file.
 LIMIT = 100 * 1024 * 1024

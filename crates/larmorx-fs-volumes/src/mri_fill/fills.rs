@@ -222,7 +222,7 @@ pub(super) fn fill_side(
     m: &Mri,
     seed: [i32; 3],
     value: i32,
-    so_far: Option<Mri>,
+    again: bool,
 ) -> Result<Mri, Stop> {
     if o.threshold >= 27 || value as u8 == 0 {
         p.note(&FS_1296, "an error");
@@ -234,10 +234,10 @@ pub(super) fn fill_side(
     let mut region = Region::default();
     p.mri_bounding_box(m, ON, &mut region)?;
     let mut last = m.voxels.as_deref().ok_or(CRASHED)?[..m.vox_per_vol as usize].to_vec();
-    // (a side filled again goes on from its fill)
-    let mut out = match so_far {
-        Some(fill) => fill,
-        None => p.mri_clone_new(m)?,
+    // (a side filled again is its own source, so that nothing is left to fill at first)
+    let mut out = match again {
+        true => m.clone(),
+        false => p.mri_clone_new(m)?,
     };
     let passes = [
         (seed, value, ON),
@@ -288,7 +288,7 @@ pub(super) fn both(
             continue;
         }
         p.put_err(format!("filling {} hemisphere...\n", names[side]).as_bytes());
-        fills[side] = Some(fill_side(p, o, m, seeds[side], o.values[side], None)?);
+        fills[side] = Some(fill_side(p, o, m, seeds[side], o.values[side], false)?);
     }
     for side in [1, 0] {
         if let Some(fill) = &mut fills[side] {
@@ -307,7 +307,7 @@ pub(super) fn both(
     for side in [1, 0] {
         if let Some(fill) = fills[side].take() {
             p.put_err(format!("refilling {} hemisphere...\n", names[side]).as_bytes());
-            let again = fill_side(p, o, m, seeds[side], o.values[side], Some(fill))?;
+            let again = fill_side(p, o, &fill, seeds[side], o.values[side], true)?;
             fills[side] = Some(again);
         } else {
             p.note(&FS_1301, "the side left out is not refilled");

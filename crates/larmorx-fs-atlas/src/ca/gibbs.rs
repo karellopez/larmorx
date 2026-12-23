@@ -240,7 +240,7 @@ fn sureness(f: &Field<'_>, o: usize) -> usize {
     let (mut most, mut sum) = (0.0f64, 0.0f64);
     for c in f.atlas.class_start[n] as usize..f.atlas.class_start[n + 1] as usize {
         let prior = f64::from(f.atlas.prior_weight(p, f.atlas.class_label[c]));
-        let share = larmorx_core::math::exp(f.forms[c].log_density(v)) * prior;
+        let share = larmorx_core::math::exp_glibc(f.forms[c].log_density(v)) * prior;
         most = most.max(share);
         sum += share;
     }

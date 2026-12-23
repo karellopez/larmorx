@@ -512,6 +512,9 @@ fn label(
                 break;
             }
         }
+        if crate::diag::text("LARMORX_CALABEL_STOP").as_deref() == Some("gibbs") {
+            return Ok(0);
+        }
         if let Some((window, least)) = s.unlikely {
             let mut u = Unlikely::new(&field, &mut labels, &independent, least as f32);
             for half in (1..=((window - 1) / 2).max(0) as usize).rev() {

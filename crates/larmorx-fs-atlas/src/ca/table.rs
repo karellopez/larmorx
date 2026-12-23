@@ -25,7 +25,7 @@ pub struct Form {
     pub mean: f64,
     /// Half the inverse variance.
     pub half: f64,
-    /// `-log(sqrt(variance))`.
+    /// `-log(sqrt(variance))`, kept in single precision as FreeSurfer keeps it.
     pub top: f64,
 }
 
@@ -55,8 +55,11 @@ pub fn is_white_hypo(l: u16) -> bool {
 /// The prior the program computes with where a stored one is about nothing.
 const LEAST: f64 = 1e-10;
 
+/// The C library's logarithm (and its exponential in [`super::gibbs`]) as FreeSurfer's program has
+/// them, in both modes: `(255 m) / m` falls on either side of 255 with the last bit of `m`, so the
+/// order of the first pass's visits, and with it a voxel in a head, shows that bit.
 fn log(v: f64) -> f64 {
-    larmorx_core::math::log(v)
+    larmorx_core::math::log_glibc(v)
 }
 
 /// The atlas's grids and priors, which no step of the labelling changes, with the classes chosen.
@@ -205,7 +208,7 @@ pub fn forms(a: &Atlas) -> Vec<Form> {
             Form {
                 mean: f64::from(mean),
                 half: 0.5 / var,
-                top: -log(var.sqrt()),
+                top: f64::from((-log(var.sqrt())) as f32),
             }
         })
         .collect()

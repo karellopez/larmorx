@@ -201,8 +201,8 @@ also added to the probe's own list of cases, which the program's record runs, an
 suite `freesurfer-probes` runs.
 
 The first trials (2026-12-23, seeds 20261223 and 20261224, one or two cases at a time, an hour and a quarter in all): 18,225 calls of ten programs. No
-difference: 17,114 agree, 632 name a correction that changed nothing on that call (*notice*), 479 are undefined (FS-1676: `mri_matrix_multiply` inverts
-an MNI file's matrix, whose fourth row is what memory held).
+difference: 17,114 agree, 632 name a correction that changed nothing on that call (*notice*), 479 are undefined (FS-1676: the message of
+`mri_matrix_multiply` about a matrix that cannot be inverted prints what memory held).
 
 | Program | Calls | agree | notice | undefined |
 |---|---|---|---|---|

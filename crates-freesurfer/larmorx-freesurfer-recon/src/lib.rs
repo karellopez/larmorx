@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod common;
+pub mod csvprint;
 pub mod fs_check_os;
 pub mod fs_check_version;
 pub mod fsr_checkxopts;
@@ -56,6 +57,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: fs_check_os::NAME,
         run: fs_check_os::run,
+    },
+    Program {
+        name: csvprint::NAME,
+        run: csvprint::run,
     },
     Program {
         name: recon_all::NAME,

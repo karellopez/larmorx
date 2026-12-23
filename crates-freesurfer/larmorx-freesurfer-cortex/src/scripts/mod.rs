@@ -3,7 +3,7 @@
 // 2026 Karel Lopez Vilaret.
 //! Wave 3.5's tcsh scripts, on the shell model of `larmorx-freesurfer-volumes` (`script.rs`, `csh.rs`):
 //! `fsr-getxopts` (queue item 3.5-35), `mri_mergelabels` (3.5-30), `vertexvol` (3.5-32), `label-cortex`
-//! (3.5-28), `pctsurfcon` (3.5-33).
+//! (3.5-28), `pctsurfcon` (3.5-33), `rca-surfreg` (3.5-31).
 //!
 //! What they share: the programs they run, in this process ([`run`], [`run_piped`]), and the first
 //! lines of each (`sources.csh`).
@@ -25,6 +25,7 @@ pub mod fsr_getxopts;
 pub mod label_cortex;
 pub mod mri_mergelabels;
 pub mod pctsurfcon;
+pub mod rca_surfreg;
 pub mod vertexvol;
 
 /// The programs a script runs by name: this crate's, the volume programs, the topology crate's.
@@ -67,6 +68,35 @@ pub fn run_piped(sh: &mut Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
     }
     let _ = sh.err.write_all(&notes);
     (status, bytes)
+}
+
+/// `fs_time prog args |& ...`: a program's two streams in one pipe, its status, and the lines of
+/// `fs_time`.
+pub fn run_timed(sh: &mut Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+    let t = tables();
+    sh.fs_time_merged_in(&t, prog, args)
+}
+
+/// `ln -sf <target> <name>` in the script's folder (GNU ln): a symbolic link in the place of what is
+/// there; its status. Where links are not allowed (Windows without its developer mode) a copy.
+pub fn link(sh: &mut Sh, target: &str, name: &str) -> (u8, Vec<u8>) {
+    let at = sh.path(name);
+    let _ = std::fs::remove_file(&at);
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, &at);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(target, &at)
+        .or_else(|_| std::fs::copy(sh.path(target), &at).map(|_| ()));
+    match made {
+        Ok(()) => (0, Vec::new()),
+        Err(e) => {
+            let why = larmorx_freesurfer_volumes::script::reason(&e);
+            (
+                1,
+                format!("ln: failed to create symbolic link '{name}': {why}\n").into_bytes(),
+            )
+        }
+    }
 }
 
 /// One of the two ends of a pipe that hold its text in the order it is written.

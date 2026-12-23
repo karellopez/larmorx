@@ -5,9 +5,9 @@
 //! `mri_segstats/mri_segstats.cpp`, on the volume functions of `larmorx-freesurfer-volume`, the
 //! surfaces of `larmorx-freesurfer-surf` (`--annot`, `--slabel`, `--euler`, `--qa-stats`) and the
 //! GCA reader of `larmorx-freesurfer-gca` (`--ctab-gca`). The brain-volume statistics come from
-//! the subject's cache (`stats/brainvol.stats`); computing them (`ComputeBrainVolumeStats`, no
-//! cache or `--no-cached`) is queue item 3.5-36 and stops with FreeSurfer's step named and "is
-//! not ported yet".
+//! the subject's cache (`stats/brainvol.stats`), else (or with `--no-cached`) from its surfaces
+//! and volumes (`ComputeBrainVolumeStats`, `larmorx-freesurfer-surf`'s `brainvol`; queue item
+//! 3.5-36, wave 3.5's track F).
 //!
 //! - [`options`]: the command line (`parse_commandline`, with its stand-alone options
 //!   `--xfm2etiv`, `--rescale-by-seg`, `--sum-in` and `--qa-stats`), `check_options`,

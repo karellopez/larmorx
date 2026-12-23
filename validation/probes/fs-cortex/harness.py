@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import difflib
 import hashlib
 import json
 import os
@@ -84,20 +85,24 @@ class Spec:
     time_calls: Callable[[Path], list[Call]]
     time_runs: list[str]
     extra: list[tuple[str, list[str]]] = dataclasses.field(default_factory=list)
+    #: files an extra case needs beyond the golden inputs: its name and its folder
+    extra_inputs: Callable[[str, Path], None] = lambda name, folder: None
     refused: Callable[[str], bool] = lambda a: False
     digest: Callable[[Path], str] = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
     values: Callable[[Path], np.ndarray] | None = None
     #: A tcsh script (its streams hold the date, process numbers, the machine): the calls on the
     #: recorded runs compared by status and outputs, the extra cases' streams masked as the golden's.
     script: bool = False
+    #: The name of the cases (their folder, the example), when it is not the program's.
+    name: str = ""
 
     @property
     def tag(self) -> str:
-        return "fs-" + self.program.replace("_", "-")
+        return "fs-" + (self.name or self.program).replace("_", "-")
 
     @property
     def example(self) -> str:
-        return f"fs_{self.program.replace('-', '_')}_golden"
+        return f"fs_{(self.name or self.program).replace('-', '_')}_golden"
 
 
 def curvature_values(p: Path) -> np.ndarray:
@@ -377,22 +382,39 @@ class Harness:
                 # (names of one length: what a crash leaves of standard output holds the folder)
                 d = root / f"{name}-{side:_<9}"
                 shutil.copytree(root / "in", d)
+                self.spec.extra_inputs(name, d)
+                laid = {p for p in d.rglob("*") if p.is_file()}
                 if side == "official":
                     rc, so, se = self.official(args, self.env, d, "extra")
                 else:
                     rc, so, se = self.port(port, side, 1, args, self.env, d)
                 if self.spec.script:
                     so, se = self.masked(root, f"{name}-{side}", so, se), ""
-                got[side] = (rc, *(x.replace(str(d), "<folder>") for x in (untimed(so), plain(se))))
+                made = {
+                    n: self.spec.digest(d / n)
+                    for n in sorted(
+                        str(p.relative_to(d)) for p in d.rglob("*") if p.is_file() and p not in laid
+                    )
+                }
+                # (a log named after the minute)
+                minute = re.compile(r"\.Y\d{4}\.M\d\d\.D\d\d\.H\d\d\.M\d\d")
+                got[side] = (
+                    rc,
+                    *(
+                        minute.sub(".<minute>", x.replace(str(d), "<folder>"))
+                        for x in (untimed(so), plain(se), str(made))
+                    ),
+                )
                 print(f"{name} {side}: exit {rc}", flush=True)
             same = got["official"] == got["reproduce"]
             bad += not same
             print(f"{name}: {'SAME' if same else 'DIFF'}; the default "
                   f"{'differs' if got['fix'] != got['reproduce'] else 'is the same'}")  # fmt: skip
             if not same:
-                print(
-                    *(repr(x)[-1500:] for x in (got["official"], got["reproduce"])), sep="\n----\n"
-                )
+                for a, b in zip(got["official"], got["reproduce"], strict=True):
+                    if a != b:
+                        lines = [str(x).splitlines() for x in (a, b)]
+                        print(*list(difflib.unified_diff(*lines, lineterm="", n=0))[:40], sep="\n")
         print("EXTRA-PASS" if bad == 0 else f"EXTRA-FAIL {bad}")
         return 1 if bad else 0
 

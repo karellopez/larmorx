@@ -210,7 +210,7 @@ pub fn count_edits(
         let mut io = GcaLtaIo { env: &r.env };
         mri_estimate_tiv(g, r.out, r.err, r.dir, &xfm, ETIV_SCALE, &mut io)?.0
     };
-    let stats = brain_vol_stats(g, r, Some(subject), sdir.as_deref())?;
+    let stats = brain_vol_stats(g, &mut sg, r, Some(subject), sdir.as_deref())?;
     let mask_vol_to_etiv = div64(stats[12], atlas_icv);
 
     let Some(wmstats) = wm_anat_stats(g, r, subject, "norm.mgz", 3, 2.0)? else {

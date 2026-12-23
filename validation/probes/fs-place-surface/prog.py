@@ -24,7 +24,8 @@ given (real surfaces, absolute names), against the port's step that evaluates ev
 at 1 and 4 threads, and the one that takes them in turn (``STEP-PASS``).
 
 ``--defects <larmorx-freesurfer>``: the calls that crash FreeSurfer's official program or make it
-use memory never written (FS-1140, FS-1478, FS-1479, FS-1553, FS-1554, FS-1559, FS-1560): its status
+use memory never written (FS-1140, FS-1478, FS-1479, FS-1553, FS-1554, FS-1559, FS-1560, FS-1868,
+FS-1870, FS-1872, FS-1875): its status
 and streams (run directly, never cached) against the port's with ``reproduce``, and the default's
 error (``DEFECTS-PASS``).
 
@@ -252,6 +253,7 @@ def step(ws: Path, more: list[str]) -> int:
     return 1 if bad else 0
 
 
+PLACE = "--adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.x --white --no-rip"
 CRASHES = [
     "--mm-min-p-grey",
     "--mm-refine",
@@ -267,6 +269,17 @@ CRASHES = [
     "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --seg aseg.mgh",
     "--white --adgws-in lh.cortex.label --i lh.cube --o lh.x --invol missing.mgh --lh",
     "--white --i lh.cube --o lh.x --invol t1.mgh",
+    # relay 80: --fit's inputs, --tps' files and outputs, --mmvol without a segmentation
+    "--fit lh.missing t1.mgh lh.cube 0 1 1 1 1 lh.x",
+    "--fit lh.cube missing.mgh lh.cube 0 1 1 1 1 lh.x",
+    "--fit lh.cube t1.mgh lh.cube 0 1 1 1 x lh.x",
+    f"{PLACE} --tps 1 lh.cortex.label 2 1 1 60 1 1",
+    f"{PLACE} --tps 1 nopoint.json 2 1 1 60 1 1",
+    f"{PLACE} --tps 1 points.json 0 1 1 60 1 1",
+    f"{PLACE} --tps -1 points.json 2 1 1 60 1 1",
+    f"{PLACE} --tps 0 points.json 2 1 1 60 1 1 --tps-mask m.mgh",
+    f"{PLACE} --tps 1 points.json 2 1 1 60 1 1 --tps-vector p.trk",
+    f"{PLACE} --i lh.vgbumpy --white-surf lh.vgcube --repulse-surf lh.vgcube --mmvol t2.mgh T2",
 ]
 
 

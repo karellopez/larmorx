@@ -5,4 +5,5 @@
 //! 8.2.0's `mris_register/mris_register.cpp`, which registers a subject's sphere to an average
 //! subject's folding (fs.deform's `MRISregister`).
 
+pub mod held;
 pub mod main;

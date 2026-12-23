@@ -15,9 +15,9 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 
 /// Recorded 2026-12-22 by `prog.py --golden` from the official program on Linux x64.
-const OFFICIAL_SHA256: &str = "4ec1bd56ce5c05d27afe45b3b970459b9414f146fca6b108993d06bc0aaf2424";
+const OFFICIAL_SHA256: &str = "62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82";
 /// The port's default on Linux x64 (the correctly rounded maths).
-const FIX_SHA256: &str = "80746f9a6e6f748003b874cdaed44314302c8935c04b64ef34a61ba06595acec";
+const FIX_SHA256: &str = "b1b686aa553e3b3936ce0158b588465fc0302a644257153cb767e95f4e3a3537";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

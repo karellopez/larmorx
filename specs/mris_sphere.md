@@ -199,8 +199,8 @@ or a parameterized sphere that is not a patch, else 1.
 - **Angles** (weight `wn_a`, not FZERO): after a face's area moves, for each corner `o` (0, 1, 2) with the two others
   `(a, b)` = (`v2`, `v1`), (`v0`, `v2`), (`v1`, `v0`): `e` = the angle's difference to its original (the core spec's
   angle difference, float), 0 when the angle is ≥ 0 on a plane or a sphere; `e = e ⊗ wn_a`; `ea = a ⊖ o`, `eb = b ⊖
-  o`; `t = (ea × n) ⊗ (e ⊘ |ea|²)` (0 ⊗ ... when FZERO(|ea|²); `|·|²` as `(x⊗x ⊕ y⊗y) ⊕ z⊗z`); `u = (n × eb) ⊗ (e ⊘
-  |eb|²)` likewise; `a` gets `t` added, `b` gets `u` added, `o` gets `t ⊕ u` subtracted. A face with a corner `g`
+  o`; `t = ((ea × n) ⊗ e) ⊘ |ea|²` (`⊗ 0` when FZERO(|ea|²); `|·|²` as `(x⊗x ⊕ y⊗y) ⊕ z⊗z`); `u = ((n × eb) ⊗ e) ⊘
+  |eb|²` likewise; `a` gets `t` added, `b` gets `u` added, `o` gets `t ⊕ u` subtracted. A face with a corner `g`
   prints `face <fno>, ano <k>, orig angle %2.1f, current angle %2.1f, delta %2.1f` (degrees `(360 × x) / (2 M_PI)`,
   the difference before the weight) and `\tv <g>, area/angle term = (...)` for each of `a`, `b`, `o` that is `g`
   (for `a` the previous move's vector, as the official program prints it).

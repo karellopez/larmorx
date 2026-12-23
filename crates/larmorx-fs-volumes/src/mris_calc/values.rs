@@ -5,7 +5,7 @@
 //! order. Here the values stay where the volume has them; what depends on the order goes through
 //! [`Values::packed`], sixteen columns of a slice at a time.
 
-use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::voxels::Reading;
@@ -90,14 +90,4 @@ impl Values {
         self.packed(p, |v| all.extend_from_slice(v))?;
         Ok(all)
     }
-}
-
-/// A `float` volume like `like`, without its voxels' values.
-pub fn volume_like(p: &mut Process, like: &Mri) -> Result<Mri, Stop> {
-    let g = &like.geom;
-    let size = (g.width, g.height, g.depth);
-    let mut m = p.mri_alloc_sequence(size.0, size.1, size.2, types::FLOAT, like.nframes)?;
-    p.mri_copy_header(like, Some(&mut m))?;
-    p.copy_pulse_parameters(like, &mut m);
-    Ok(m)
 }

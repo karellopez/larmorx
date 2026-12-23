@@ -406,7 +406,8 @@ impl<'a> Sh<'a> {
                 }
             }
             Ok(_) => {
-                let _ = std::fs::remove_file(&p);
+                // (a link to a folder is removed as a folder on Windows)
+                let _ = std::fs::remove_file(&p).or_else(|_| std::fs::remove_dir(&p));
             }
         }
     }
@@ -801,8 +802,13 @@ impl<'a> Sh<'a> {
         let mut out = String::new();
         let elapsed = t0.elapsed();
         let after = Usage::now();
-        if status != 0 {
-            out.push_str(&format!("Command exited with non-zero status {status}\n"));
+        match status {
+            0 => {}
+            // (a program a signal ended has the shell's status, 128 and the signal)
+            129..=159 => {
+                out.push_str(&format!("Command terminated by signal {}\n", status - 128));
+            }
+            _ => out.push_str(&format!("Command exited with non-zero status {status}\n")),
         }
         let (u, s) = (
             after.utime.saturating_sub(before.utime),
@@ -837,6 +843,76 @@ impl<'a> Sh<'a> {
         if load && let Some(l) = load_averages() {
             let dt2 = self.date_stamp();
             out.push_str(&format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n"));
+        }
+        (status, out)
+    }
+
+    /// `fs_time prog args... |& ...`: as [`Sh::fs_time`], with the programs of `tables` and the
+    /// command's two streams in the pipe (track F's relay 5, for `rca-surfreg`).
+    pub fn fs_time_merged_in(
+        &mut self,
+        tables: &[&[Program]],
+        prog: &str,
+        args: &[String],
+    ) -> (u8, Vec<u8>) {
+        // fs_time's setenvs reach the command
+        if self.var("FS_TIME_ALLOW").is_none() {
+            self.env.set("FS_TIME_ALLOW", "1");
+        }
+        if self.var("FSTIME_LOAD").is_none() {
+            self.env.set("FSTIME_LOAD", "1");
+        }
+        let gnu_time = cfg!(target_os = "linux") && Path::new("/usr/bin/time").exists();
+        if self.var("FS_TIME_ALLOW").as_deref() == Some("0") || !gnu_time {
+            return self.run_merged_in(tables, prog, args);
+        }
+        let load = self.var("FSTIME_LOAD").as_deref() != Some("0");
+        let loads = if load { load_averages() } else { None };
+        let dt = self.date_stamp();
+        let before = Usage::now();
+        let t0 = Instant::now();
+        let (status, mut out) = self.run_merged_in(tables, prog, args);
+        let elapsed = t0.elapsed();
+        let after = Usage::now();
+        if status != 0 {
+            out.extend_from_slice(
+                format!("Command exited with non-zero status {status}\n").as_bytes(),
+            );
+        }
+        let nargs = args.len();
+        let (u, s) = (
+            after.utime.saturating_sub(before.utime),
+            after.stime.saturating_sub(before.stime),
+        );
+        // ticks of 1/100 s
+        let hund = |t: u64| format!("{}.{:02}", t / 100, t % 100);
+        let r_ms = elapsed.as_millis() as u64;
+        let pct = match ((u + s) * 10 * 100).checked_div(r_ms) {
+            Some(p) => format!("{p}%"),
+            None => "?%".to_owned(),
+        };
+        let upt = match &loads {
+            Some(l) => format!("L {l}"),
+            None => String::new(),
+        };
+        let line = format!(
+            "@#@FSTIME  {dt} {prog} N {nargs} e {}.{:02} S {} U {} P {pct} M {} F {} R {} W 0 c {} w {} I {} O {} {upt}\n",
+            elapsed.as_secs(),
+            elapsed.subsec_millis() / 10,
+            hund(s),
+            hund(u),
+            after.hwm_kb,
+            after.majflt.saturating_sub(before.majflt),
+            after.minflt.saturating_sub(before.minflt),
+            after.nvcsw.saturating_sub(before.nvcsw),
+            after.vcsw.saturating_sub(before.vcsw),
+            after.read_blocks.saturating_sub(before.read_blocks),
+            after.write_blocks.saturating_sub(before.write_blocks),
+        );
+        out.extend_from_slice(line.as_bytes());
+        if load && let Some(l) = load_averages() {
+            let dt2 = self.date_stamp();
+            out.extend_from_slice(format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n").as_bytes());
         }
         (status, out)
     }
@@ -1009,7 +1085,22 @@ struct Pipe {
 }
 
 /// The ported programs that write their standard output only at their end.
-const HOLDS_STDOUT: [&str; 2] = ["AntsN4BiasFieldCorrectionFs", "mri_mask"];
+const HOLDS_STDOUT: [&str; 14] = [
+    "AntsDenoiseImageFs",
+    "AntsN4BiasFieldCorrectionFs",
+    "mri_ca_label",
+    "mri_ca_normalize",
+    "mri_ca_register",
+    "mri_cc",
+    "mri_coreg",
+    "mri_edit_wm_with_aseg",
+    "mri_em_register",
+    "mri_fill",
+    "mri_mask",
+    "mri_pretess",
+    "mri_segment",
+    "mri_watershed",
+];
 
 const PIPE_BUFFER: usize = 4096;
 const NOTE: &[u8] = b"larmorx: ";

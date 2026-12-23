@@ -76,6 +76,8 @@ pub struct Reading<'a> {
     values: Option<Values<'a>>,
     /// The frame's first voxel, or its voxels where they are not read many at a time.
     start: usize,
+    /// Voxels of the frame.
+    count: usize,
     floats: Vec<f32>,
 }
 
@@ -90,6 +92,7 @@ impl<'a> Reading<'a> {
         Ok(Self {
             values,
             start: f.max(0) as usize * m.vox_per_vol as usize,
+            count: m.vox_per_vol as usize,
             floats,
         })
     }
@@ -102,11 +105,101 @@ impl<'a> Reading<'a> {
         }
     }
 
+    /// The frame's voxels where they are bytes.
+    pub fn bytes(&self) -> Option<&'a [u8]> {
+        let values = self.values.as_ref()?;
+        (values.kind == types::UCHAR).then(|| &values.bytes[self.start..][..self.count])
+    }
+
+    /// Whether every value of the frame is as `is` asks.
+    pub fn all_of(&self, threads: usize, is: impl Fn(f32) -> bool + Sync) -> bool {
+        let pieces = self.count.div_ceil(PIECE);
+        crate::segmentation::parallel(threads, || {
+            (0..pieces).into_par_iter().all(|k| {
+                let mut values = [0f32; PIECE];
+                let values = &mut values[..PIECE.min(self.count - k * PIECE)];
+                self.read(k * PIECE, values);
+                values.iter().fold(true, |all, &v| all & is(v))
+            })
+        })
+    }
+
     pub fn at(&self, k: usize) -> f32 {
         let mut v = [0.0];
         self.read(k, &mut v);
         v[0]
     }
+}
+
+/// What `each` makes of a frame's values, a piece at a time with the place of its first, on `threads`
+/// threads: read by `MRIgetVoxVal`, stored by `MRIsetVoxVal` into the same voxels.
+pub fn change(
+    p: &mut Process,
+    m: &mut Mri,
+    f: i32,
+    threads: usize,
+    each: impl Fn(usize, &mut [f32]) + Sync,
+) -> Result<(), Stop> {
+    let (w, h) = (m.geom.width as usize, m.geom.height as usize);
+    let (count, size, kind) = (m.vox_per_vol as usize, m.bytes_per_vox as usize, m.kind);
+    let left = std::sync::Mutex::new(Vec::new());
+    if Values::of(m).is_some() && (0..m.nframes).contains(&f) {
+        let start = f as usize * count * size;
+        if let Some(bytes) = m.voxels.as_deref_mut() {
+            in_pieces_of(
+                threads,
+                size,
+                &mut bytes[start..start + count * size],
+                |k, piece| {
+                    let mut values = [0f32; PIECE];
+                    let values = &mut values[..piece.len() / size];
+                    Values::from_bytes(kind, piece).read(0, values);
+                    each(k, values);
+                    let odd = encode_all(kind, values, piece);
+                    if let (false, Ok(mut left)) = (odd.is_empty(), left.lock()) {
+                        left.extend(odd.into_iter().map(|(i, v)| (k + i, v)));
+                    }
+                },
+            );
+        }
+    } else {
+        let mut values = one_by_one(p, m, f)?;
+        for (k, piece) in values.chunks_mut(PIECE).enumerate() {
+            each(k * PIECE, piece);
+        }
+        left.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(values.into_iter().enumerate());
+    }
+    let mut left = left.into_inner().unwrap_or_default();
+    left.sort_unstable_by_key(|&(k, _)| k);
+    for (k, v) in left {
+        let [x, y, z] = [k % w, k / w % h, k / w / h].map(|n| n as i32);
+        p.mri_set_vox_val(m, x, y, z, f, v, 0)?;
+    }
+    Ok(())
+}
+
+/// `each` on every [`PIECE`] voxels of `size` bytes, with the place of the first.
+fn in_pieces_of(
+    threads: usize,
+    size: usize,
+    bytes: &mut [u8],
+    each: impl Fn(usize, &mut [u8]) + Sync,
+) {
+    let one = |(k, piece): (usize, &mut [u8])| each(k * PIECE, piece);
+    crate::segmentation::parallel(threads, || {
+        bytes.par_chunks_mut(PIECE * size).enumerate().for_each(one);
+    });
+}
+
+/// A volume of that type and those frames on another's grid, with its header: every voxel 0.
+pub fn like(p: &mut Process, m: &Mri, kind: i32, frames: i32) -> Result<Mri, Stop> {
+    let g = &m.geom;
+    let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, kind, frames)?;
+    p.mri_copy_header(m, Some(&mut out))?;
+    p.copy_pulse_parameters(m, &mut out);
+    Ok(out)
 }
 
 fn one_by_one(p: &mut Process, m: &Mri, f: i32) -> Result<Vec<f32>, Stop> {
@@ -182,7 +275,7 @@ pub fn store<S>(
 }
 
 /// [`encode`] of many values: those it leaves, with their places.
-fn encode_all(kind: i32, values: &[f32], bytes: &mut [u8]) -> Vec<(usize, f32)> {
+pub fn encode_all(kind: i32, values: &[f32], bytes: &mut [u8]) -> Vec<(usize, f32)> {
     let finite = values.iter().fold(true, |all, v| all & v.is_finite());
     match kind {
         types::UCHAR if finite => {

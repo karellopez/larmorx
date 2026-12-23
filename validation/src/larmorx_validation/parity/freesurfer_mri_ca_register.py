@@ -23,6 +23,12 @@ The cases:
 ``steps``
     one step per registration (``-levels 1 -N 1``) on each head against FreeSurfer's: the energy
     before and after the first step to four digits (§6.3 item 9), and how far the two morphs are;
+``path``
+    runs that do not depend on the step search's last digits, so that the two programs can be compared node by node:
+    fixed steps through the whole schedule (every level, blur and registration, the renormalisation of the
+    atlas), the label term with the momentum, large steps, folds and their removal; five searched steps per
+    registration; and, on each head, one unsmoothed step whose file holds the direction of every node, the label
+    term's among them. FreeSurfer's final morph is larmorx's to the digits its file keeps;
 ``command``
     the 23 command lines of §6.6: the messages, the failures, the exit statuses, in both modes of the
     defects;
@@ -64,6 +70,22 @@ RESULTS = INVESTIGATIONS / "freesurfer-cleanroom-careg" / "results"
 #: The trial judged: the tag of its runs, and the last commit that changed what the program computes.
 TRIAL, TRIAL_COMMIT = "r38", "24b713d5"
 SMOKE_HEAD = "ds000005-sub-01"
+
+#: The ``path`` cases on one head: the tag of FreeSurfer's run (``compare.py experiment``), the options before
+#: recon-all's arguments, whether those keep ``-align-after``, what the case covers.
+PATHS = {
+    "path-schedule": ("r39fix3", "-FIXED -N 3", True,
+                      "the whole schedule in fixed steps: four registrations, six levels, two blurs, the renormalised atlas"),
+    "path-label-momentum": ("r39momlab", "-levels 1 -N 12 -FIXED", False, "twelve momentum steps with the label term, twelve without"),
+    "path-large-steps": ("r39d1lab", "-FIXED -N 3 -DT 1 -levels 2 -SMOOTH 40", False, "steps twenty times larger on two levels"),
+    "path-unfolding": ("r39unf", "-LABEL 0 -FIXED -N 4 -DT 2 -NONEG 0", False, "folds allowed, five of them removed"),
+    "path-searched": ("r39s5", "-levels 1 -N 5", True, "five searched steps in each of the four registrations"),
+}  # fmt: skip
+#: One unsmoothed step of the label and likelihood terms: the file's original positions are those after it.
+DIRECTIONS = (
+    "r39lab0",
+    "-LL 0.2 -J 0 -SMOOTH 0 -A 0 -FIXED -DT 0.5 -MAX_GRAD 1000 -NONEG -1 -levels 1 -N 1",
+)
 TOOL = "mri_ca_register"
 
 #: What larmorx prints otherwise than FreeSurfer, by case (the defects of the spec's §8): in both modes
@@ -252,6 +274,38 @@ def run_steps(case: Case, checks: CheckList) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+# ----------------------------------------------------------------------------------- the path
+
+
+def run_path(case: Case, checks: CheckList) -> None:
+    """FreeSurfer's morph and larmorx's of the same call, node by node."""
+    tool = _compare()
+    head, tag, options, align = case.payload
+    extra, drop = tuple(options.split()), () if align else ("-align-after",)
+    # (one thread: the cache serves such a run after the first; FreeSurfer's morph is the same at any count)
+    done = tool.register(head, f"exp-{tag}", 1, None, extra, drop=drop)
+    checks("FreeSurfer: exit status 0", done["status"] == 0)
+    folder = _head(work() / "path" / case.id, head)
+    try:
+        code, out, _ = larmorx([*extra, *(a for a in tool.fill(tool.ARGS) if a not in drop)], folder, threads=4)  # fmt: skip
+        checks("exit status 0", code == 0, detail=out[-300:])
+        name = "transforms/talairach.m3z"
+        a, b = (tool.read_m3z(d / name) for d in (tool.work(head, f"exp-{tag}") / "mri", folder))
+        for key, what in (("pos", "final"), ("orig", "original")):
+            d = np.linalg.norm(b[key].astype(np.float64) - a[key], axis=-1)
+            for part, v, limit in (("mean", d.mean(), 1e-4), ("99.99th percentile", np.percentile(d, 99.99), 1e-3),
+                                   ("largest", d.max(), 0.05)):  # fmt: skip
+                _limit(
+                    checks,
+                    f"the nodes' {what} positions, {part} distance (voxels of 1 mm)",
+                    float(v),
+                    limit,
+                )
+        checks("the nodes' labels: FreeSurfer's", a["tags"][12] == b["tags"][12])
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 # ----------------------------------------------------------------------------------- the command line
 
 
@@ -331,8 +385,8 @@ def run_threads(case: Case, checks: CheckList) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-RUN = {"trial": run_trial, "program": run_program, "steps": run_steps, "command": run_command,
-       "threads": run_threads}  # fmt: skip
+RUN = {"trial": run_trial, "program": run_program, "steps": run_steps, "path": run_path,
+       "command": run_command, "threads": run_threads}  # fmt: skip
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -357,6 +411,11 @@ def cases(tier: str) -> list[Case]:
     add(f"program-{SMOKE_HEAD}", "program", "recon-all's call through larmorx: the trial's morph", SMOKE_HEAD, False)  # fmt: skip
     for head in tool.TRIAL_HEADS:
         add(f"steps-{head}", "steps", "one step per registration, recon-all's other settings", head, head == SMOKE_HEAD)  # fmt: skip
+    for name, (tag, options, align, what) in PATHS.items():
+        add(name, "path", what, (SMOKE_HEAD, tag, options, align), name == "path-label-momentum")
+    for head in tool.TRIAL_HEADS:
+        add(f"path-directions-{head}", "path", "one unsmoothed step: every node's direction, the label term's 731 among them",
+            (head, *DIRECTIONS, False), False)  # fmt: skip
     folder = work() / "command"
     folder.mkdir(parents=True, exist_ok=True)
     for name, _ in tool.cli_cases(folder):
@@ -412,6 +471,8 @@ def suite() -> Suite:
              "within FreeSurfer's own spread, at most 11 structures of a head outside, none on four heads or more"),
             ("each run", "the file's fixed fields FreeSurfer's, no folded node, the messages' forms FreeSurfer's"),
             ("the first steps' energies", "FreeSurfer's to 3 parts in 10,000"),
+            ("the path (fixed steps, five searched steps, one unsmoothed step)",
+             "FreeSurfer's morph, node by node: 1e-4 voxel on average (its file keeps 1e-5 to 5e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most"),
             ("the command line", "FreeSurfer's exit status and output, bytes (with --upstream-defects reproduce)"),
             ("threads", "identical files at 1, 2, 3 and 8 threads"),
         ],

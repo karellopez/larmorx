@@ -15,6 +15,7 @@ mod common;
 use std::path::Path;
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_deform::asynch::Stepper;
 
 fn mode(s: &str) -> UpstreamDefects {
     match s {
@@ -80,8 +81,13 @@ fn main() {
         (Some("step"), 10) => {
             let threads = a[3].parse().expect("a thread count");
             let here = Path::new(".");
-            let (text, counts) =
-                common::step_lines(here, &a[5..], mode(&a[2]), threads, a[4] == "slow");
+            let (text, counts) = common::step_lines(
+                here,
+                &a[5..],
+                mode(&a[2]),
+                threads,
+                Stepper::new(a[4] == "slow"),
+            );
             print!("{text}");
             eprintln!("{counts:?}");
         }

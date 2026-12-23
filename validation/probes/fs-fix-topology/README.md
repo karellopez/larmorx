@@ -107,4 +107,5 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
 `rule_d.py` runs recon-all's recorded calls with a measuring build of the port
 (`crates-freesurfer/larmorx-freesurfer-defect/tools/rule_d_patch.py` changes a copy of the sources) in which FS-1563, FS-1564, FS-1567
 and FS-1568 can be corrected one by one, and compares the fitness of the patch each defect's search ends with; its `--report`
-sums it up against the search's own spread (two other seeds).
+sums it up against the search's own spread (two other seeds). `rule-d.jsonl` holds the runs of
+2026-12-23 (one line each); the answer, no better patches, is in the findings' section 8.

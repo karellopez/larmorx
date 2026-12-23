@@ -60,6 +60,9 @@ CASES = [
     ("recon_threads", ["-threads", "2", "-seed", "1234", "rh.in", "rh.sphere"], False),
     ("recon5", ["-threads", "1", "-seed", "1234", "f5/lh.in", "f5/lh.sphere"], False),
     ("noseed", ["-q", "lh.in", "lh.out"], False),
+    # the angle term on faces turned over (its macro's order of operations: relay 6 of track G)
+    ("angle", ["-seed", "1234", "-angle", "0.5", "-a", "64", "lh.in", "lh.sphere"], False),
+    ("qangle", ["-q", "-seed", "3", "-angle", "0.5", "-a", "64", "rh.in", "rh.sphere"], False),
     ("defaults_envseed", ["-a", "64", "lh.in", "lh.out"], False, {"FREESURFER_SEED": "99"}),
     ("qopts", ["-q", "-seed", "3", "-a", "16", "-dist", "0.5", "-tol", "0.5", "-N", "5", "-curv", "0.3",
                "-angle", "0.2", "-spring", "0.2", "-tspring", "0.1", "-PAREA", "0.3", "lh.in",

@@ -1,0 +1,297 @@
+{
+ "name": "freesurfer-mri-segstats-brainvol",
+ "tool": "mri_segstats (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "f2b7b33b5437",
+ "generated": "2026-12-23",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_segstats/) on larmorx-freesurfer-surf (brainvol: ComputeBrainVolumeStats; surfvol), the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_segstats) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [],
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 30,
+  "same": 30,
+  "default_same": 0,
+  "default_same_files": 0,
+  "default_largest_difference": "",
+  "forms": {
+   "computed": 12,
+   "no-cached": 12,
+   "qa-stats": 6
+  },
+  "recorded_same_as_run": 0,
+  "recorded_with_file": 0,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "d33250dcde85edf99ccb50735b61be3fa358bbc571b0f3bc010fbae7f1e6a4d4",
+  "fix": "c6a47bb034c1729883a757fb6eb27d02019bade69279edec0389447f561582ee",
+  "official": "d33250dcde85edf99ccb50735b61be3fa358bbc571b0f3bc010fbae7f1e6a4d4"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 0,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [],
+ "memory": [
+  {
+   "case": "mri_segstats ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 305.9,
+   "freesurfer_mib": 297.4
+  },
+  {
+   "case": "mri_segstats ds000005",
+   "mode": "fix",
+   "larmorx_mib": 306.1,
+   "freesurfer_mib": 297.4
+  },
+  {
+   "case": "mri_segstats ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 313.7,
+   "freesurfer_mib": 310.7
+  },
+  {
+   "case": "mri_segstats ds004173",
+   "mode": "fix",
+   "larmorx_mib": 313.8,
+   "freesurfer_mib": 310.7
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 102.8,
+    "port_s": 28.89,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      23.776,
+      27.545
+     ],
+     "port": [
+      6.575,
+      7.809
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 72.23,
+    "port_s": 28.03,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      16.915,
+      19.281
+     ],
+     "port": [
+      6.371,
+      7.484
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 4,
+    "rounds": 3,
+    "freesurfer_s": 56.84,
+    "port_s": 23.62,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      12.957,
+      15.458
+     ],
+     "port": [
+      5.509,
+      6.64
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "up to 40 jobs of other work (a first estimate; load 14 to 28 on 32 threads)"
+ }
+}

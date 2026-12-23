@@ -16,7 +16,10 @@
 //! `mri_brainvol_stats` (3.5-03), `mri_relabel_hypointensities` (3.5-01), `mris_label2annot` (3.5-21),
 //! `mri_surf2volseg` (3.5-02), `mri_cor2label` (3.5-05), `mris_convert` (3.5-22), `mris_place_surface`
 //! (3.5-07 to 3.5-11, in part), `mri_vol2surf` (3.5-04), and the tcsh scripts of [`scripts`];
+//! `mri_surf2volseg` (3.5-02), `mri_cor2label` (3.5-05), `mris_convert` (3.5-22), `mri_vol2surf`
+//! (3.5-04), `mris_place_surface` (3.5-07 to 3.5-11, in part), and the tcsh scripts of [`scripts`];
 //! `PROVENANCE.md` lists what each item translates
+//! (3.5-07 to 3.5-11); `PROVENANCE.md` lists what each item translates
 //! (`docs/freesurfer/queue.md`).
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
@@ -40,6 +43,7 @@ pub mod mris_ca_label;
 pub mod mris_convert;
 pub mod mris_curvature;
 pub mod mris_curvature_stats;
+pub mod mris_expand;
 pub mod mris_jacobian;
 pub mod mris_label2annot;
 pub mod mris_place_surface;
@@ -97,6 +101,10 @@ pub const PROGRAMS: &[Program] = &[
         run: bbregister::main::run,
     },
     Program {
+        name: mris_expand::main::NAME,
+        run: mris_expand::main::run,
+    },
+    Program {
         name: mris_curvature_stats::main::NAME,
         run: mris_curvature_stats::main::run,
     },
@@ -143,6 +151,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_vol2surf::main::NAME,
         run: mri_vol2surf::main::run,
+    },
+    Program {
+        name: scripts::rca_surfreg::NAME,
+        run: scripts::rca_surfreg::run,
     },
     Program {
         name: scripts::label_cortex::NAME,

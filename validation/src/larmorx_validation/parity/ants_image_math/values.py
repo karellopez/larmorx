@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from larmorx_validation.parity import known_results as known
 from larmorx_validation.parity.ants_image_math.common import (
     BOLDREF,
     CONSTANT,
@@ -199,6 +200,7 @@ for dof in ("1", "2", "7", "19", "20", "21", "120", "100000"):
         "PValueImage",
         TMAP,
         dof,
+        fix_expect=known.expect_p_values(float(dof)),
     )
 add(f"{P}/default", P, "no degrees of freedom given: 1", "PValueImage", TMAP)
 add(
@@ -596,6 +598,7 @@ add(
     L3,
     outputs=("{out:out0001.nii.gz}",),
     expect="error",
+    fix_expect=known.expect_shares,
 )
 add(
     f"{A}/no-label",

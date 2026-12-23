@@ -71,6 +71,18 @@ round-trip text). Returns the image the operation writes, in the type and geomet
 gives it. Raises `lx.ants.ImageMathError` with the program's messages when it fails or writes
 nothing. `lx.ants.image_math_operations()` lists the implemented operations.
 
+Operations that write several images or a text file, or print their result, go through
+`lx.ants.image_math_outputs(operation, *operands, dimension=3, n_threads=1,
+upstream_defects="fix")`, with the same arguments. It returns an `lx.ants.ImageMathOutputs`:
+
+- `images`: the images by what the operation adds to the output's name: `""` for the output
+  itself, `"0001"`, `"0002"` for `AverageLabels`, `"0"`, `"1"` for `CoordinateComponentImages`
+  and `SplitAlternatingTimeSeries`, `"1000"` and on for `TimeSeriesDisassemble`, `"_Mask"` for
+  `MajorityVoting` with a fraction;
+- `text`: the text file's content (`ConvertImageToFile`, `CountVoxelDifference`);
+- `printed`: what the operation prints (`PearsonCorrelation`, `MinMaxMean`, `Where`, `nvols`,
+  `total`, `mean`).
+
 In-memory images are placed by their affine (the spatial axes) and their header's
 repetition time (a fourth axis; spacing 1 without a header); files are read as ITK reads
 them. Each operation also has a typed function, `lx.ants.truncate_image_intensity` and the
@@ -88,6 +100,10 @@ both = lx.ants.add_to_zero(wm_mask, gm_mask)
 
 # The Laplacian feature channel of fMRIPrep's brain extraction (ImageMath 3 out Laplacian in 1.5 1)
 lap = lx.ants.laplacian(t1, 1.5, normalize=True)
+
+# Several images, and a printed result
+halves = lx.ants.image_math_outputs("SplitAlternatingTimeSeries", asl, dimension=4).images
+r = float(lx.ants.image_math_outputs("PearsonCorrelation", t1, t2, mask).printed)
 
 # sMRIPrep's mask clean-up steps (ImageMath MD 2, ME 10, FillHoles 2, PadImage 10)
 mask = lx.ants.morphological_dilate("brain_mask.nii.gz", 2)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from larmorx_validation.parity import known_results as known
 from larmorx_validation.parity.ants_image_math.common import (
     BOLD_4D,
     HEAD,
@@ -200,6 +201,7 @@ numbered(
     SERIES,
     numbers=(0, 1),
     expect="error",
+    fix_expect=known.expect_halves,
 )
 V = "average-over-dimension"
 for axis in range(4):
@@ -210,6 +212,7 @@ for axis in range(4):
         "AverageOverDimension",
         SERIES,
         str(axis),
+        fix_expect=known.expect_mean_along(axis),
     )
 add(
     f"{V}/no-axis",

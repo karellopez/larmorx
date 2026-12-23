@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from larmorx_validation.parity import known_results as known
 from larmorx_validation.parity.ants_image_math.common import (
     BOLD_4D,
     HEAD,
@@ -318,6 +319,7 @@ for axis in range(3):
             HEAD,
             str(axis),
             str(which),
+            fix_expect=known.expect_projected_origin(axis),
         )
 add(f"{J}/4d", J, "the maximum over time", "Project", SERIES, "3", "1", dim="4")
 add(f"{J}/2d", J, "the sum of a 2D image's rows", "Project", SLICE, "1", "0", dim="2")
@@ -439,6 +441,7 @@ add(
     SERIES,
     "-1",
     dim="4",
+    fix_expect=known.expect_shift(-1, 3),
 )
 add(
     f"{W}/negative-power-of-two",

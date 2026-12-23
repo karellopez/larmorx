@@ -79,7 +79,7 @@ thread. larmorx: the function's wall time, the best of five.
 | `MRIsegment` | (within the noise) | 34 | 34 | 33 |  |
 | `MRIdistanceTransform`, 10 voxels outside | 2,798 | 753 | 727 | 766 | 4 |
 | `MRIbuildVoronoiDiagram`, white matter's points | 15,025 | 2,063 | 1,434 | 1,255 | 7 |
-| `MRIsoapBubble`, 30 passes | 5,208 | 1,630 | 659 | 704 | 3 |
+| `MRIsoapBubble`, 30 passes (before the passes were made together, 2026-12-23) | 5,208 | 1,630 | 659 | 704 | 3 |
 | `MRInormGentlyFindControlPoints` | 614 | 106 | 113 | 106 | 6 |
 | `MRInormFindControlPoints` | 7,980 | 418 | 457 | 432 | 19 |
 | `MRI3dNormalize` with the pruning | 33,302 | 4,343 | 3,176 | 3,318 | 8 |

@@ -94,7 +94,7 @@ impl<'a> Gibbs<'a> {
         let mut best = (of(own, f.own(o, own)), own);
         for e in f.listed(f.point[o]) {
             let l = f.atlas.prior_label[e];
-            if l == own {
+            if l == own || f.table.again.get(e) == Some(&true) {
                 continue;
             }
             let s = of(l, f.own_listed(e, v));
@@ -247,7 +247,7 @@ fn sureness(f: &Field<'_>, o: usize) -> usize {
     let (mut most, mut sum) = (0.0f64, 0.0f64);
     for c in f.atlas.class_start[n] as usize..f.atlas.class_start[n + 1] as usize {
         let prior = f64::from(f.atlas.prior_weight(p, f.atlas.class_label[c]));
-        let share = larmorx_core::math::exp_glibc(f.forms[c].log_density(v)) * prior;
+        let share = f.forms[c].density(v) * prior;
         most = most.max(share);
         sum += share;
     }

@@ -5,9 +5,24 @@
 use larmorx_core::defects::FS_271;
 use larmorx_fs_core::Process;
 use larmorx_fs_core::clib::{atof, atoi};
+use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::mri::volume::Mri;
 
 use crate::em::cli::f;
+use crate::mgh::Place;
 use crate::names::label_name;
+
+use super::program::file_name;
+
+/// `-cblum-from-seg`'s labels.
+const CEREBELLUM: [i32; 4] = [7, 8, 46, 47];
+
+/// `<before><name><after>`.
+fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
+    p.put_out(before.as_bytes());
+    p.put_out(name);
+    p.put_out(after.as_bytes());
+}
 
 /// The most files of label intensities (`-ri`).
 const INTENSITY_FILES: usize = 100;
@@ -43,8 +58,13 @@ pub struct Settings {
     pub no_left: bool,
     pub no_cerebellum: bool,
     pub no_hypo: bool,
-    /// `-insert-from-seg` and `-cblum-from-seg`: the volume and the labels.
-    pub insert: Option<(Vec<u8>, Vec<i32>)>,
+    /// `-insert-from-seg` and `-cblum-from-seg`: the volume, the labels, and whether its CSF counts as
+    /// nothing.
+    pub insert: Option<(Box<Mri>, Vec<i32>, bool)>,
+    /// `-tr`, `-te` and `-alpha` (degrees): what the output says of the sequence.
+    pub sequence: [Option<f64>; 3],
+    /// `-l`, which the program refuses once it has read its files.
+    pub linear_labels: bool,
     pub white_by_putamen: i32,
     pub subjects_dir: Option<Vec<u8>>,
     pub usage_file: Option<Vec<u8>>,
@@ -86,6 +106,8 @@ impl Default for Settings {
             no_cerebellum: false,
             no_hypo: false,
             insert: None,
+            sequence: [None; 3],
+            linear_labels: false,
             white_by_putamen: 0,
             subjects_dir: None,
             usage_file: None,
@@ -94,12 +116,28 @@ impl Default for Settings {
     }
 }
 
+/// The options that change a file and do nothing else.
+#[derive(Clone, Debug)]
+pub struct Alone {
+    pub input: Vec<u8>,
+    pub output: Vec<u8>,
+    /// §5.12: the other segmentation, the labels, whether its CSF counts as nothing; else §5.11.
+    pub from: Option<(Vec<u8>, Vec<i32>, bool)>,
+    /// §5.11's neighbours.
+    pub near: i32,
+    /// Whether it says where it writes, and that it is done.
+    pub says_where: bool,
+    pub done: bool,
+}
+
 /// What reading the command line came to.
 pub enum Parsed {
     /// The program ends with this status.
     Exit(i32),
     /// The help, with this status.
     Help(i32),
+    /// An option that changes a file and does nothing else.
+    Alone(Alone),
     Done(Box<Settings>),
 }
 
@@ -194,7 +232,7 @@ const LETTERS: &[(&str, usize)] = &[
 ];
 
 /// Reads the options of `argv` (`argv[0]` the program), printing their messages.
-pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
+pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
     let mut s = Settings::default();
     let mut i = 1;
     while i < argv.len() && argv[i].first() == Some(&b'-') {
@@ -243,7 +281,65 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
                 i += 1;
             }
         }
-        if let Some(status) = option(p, &mut s, name, values, labels) {
+        let list: String = labels.iter().map(|l| format!("{l} ")).collect();
+        match name {
+            "SA-INSERT-FROM-SEG" => {
+                let Some([input, output]) = argv.get(i..i + 2) else {
+                    p.flush();
+                    p.put_err(
+                        b"mri_ca_label: option -sa-insert-from-seg needs an input and an output\n",
+                    );
+                    return Parsed::Exit(1);
+                };
+                named(p, "Inserting from seg ", &values[0], &format!("  {list}\n"));
+                return Parsed::Alone(Alone {
+                    input: input.clone(),
+                    output: output.clone(),
+                    from: Some((values[0].clone(), labels, false)),
+                    near: 0,
+                    says_where: false,
+                    done: false,
+                });
+            }
+            "SA-CBLUM-FROM-SEG" => {
+                named(p, "Inserting cblum from seg ", &values[0], "  ");
+                return Parsed::Alone(Alone {
+                    input: values[1].clone(),
+                    output: values[2].clone(),
+                    from: Some((values[0].clone(), CEREBELLUM.to_vec(), true)),
+                    near: 0,
+                    says_where: true,
+                    done: true,
+                });
+            }
+            "SA-INSERT-WM-BET-PUTCTX" => {
+                return Parsed::Alone(Alone {
+                    input: values[0].clone(),
+                    output: values[2].clone(),
+                    from: None,
+                    near: atoi(&values[1]),
+                    says_where: true,
+                    done: false,
+                });
+            }
+            _ => {}
+        }
+        // the segmentation of an insertion is read before its message
+        let mut other = None;
+        if matches!(name, "INSERT-FROM-SEG" | "CBLUM-FROM-SEG") {
+            other = match p.mri_read(&file_name(&values[0], place), ftype::UNKNOWN, true) {
+                Ok(Some(m)) => Some(Box::new(m)),
+                Ok(None) => {
+                    p.flush();
+                    return Parsed::Exit(1);
+                }
+                Err(stop) => {
+                    p.flush();
+                    return Parsed::Exit(stop.status());
+                }
+            };
+        }
+        if let Some(status) = option(p, &mut s, name, values, (labels, other)) {
             p.flush();
             return Parsed::Exit(status);
         }
@@ -258,7 +354,7 @@ fn option(
     s: &mut Settings,
     name: &str,
     values: &[Vec<u8>],
-    labels: Vec<i32>,
+    (labels, other): (Vec<i32>, Option<Box<Mri>>),
 ) -> Option<i32> {
     let text = |k: usize| String::from_utf8_lossy(&values[k]).into_owned();
     let num = |k: usize| atof(&values[k]);
@@ -321,11 +417,11 @@ fn option(
         }
         "INSERT-FROM-SEG" => {
             let list: String = labels.iter().map(|l| format!("{l} ")).collect();
-            s.insert = Some((values[0].clone(), labels));
+            s.insert = other.map(|o| (o, labels, false));
             format!("Inserting from seg {}  {list}\n", text(0))
         }
         "CBLUM-FROM-SEG" => {
-            s.insert = Some((values[0].clone(), vec![7, 8, 46, 47, 24]));
+            s.insert = other.map(|o| (o, CEREBELLUM.to_vec(), true));
             format!("Inserting cblum from seg {}  ", text(0))
         }
         "INSERT-WM-BET-PUTCTX" => {
@@ -370,9 +466,18 @@ fn option(
             int(2)
         ),
         "DEBUG_LABEL" => format!("debugging label {}", int(0)),
-        "TR" => format!("using TR={} msec", f("%2.1f", num(0))),
-        "TE" => format!("using TE={} msec", f("%2.1f", num(0))),
-        "ALPHA" => format!("using alpha={} degrees", f("%2.0f", num(0))),
+        "TR" => {
+            s.sequence[0] = Some(num(0));
+            format!("using TR={} msec", f("%2.1f", num(0)))
+        }
+        "TE" => {
+            s.sequence[1] = Some(num(0));
+            format!("using TE={} msec", f("%2.1f", num(0)))
+        }
+        "ALPHA" => {
+            s.sequence[2] = Some(num(0));
+            format!("using alpha={} degrees", f("%2.0f", num(0)))
+        }
         "PTHRESH" => format!(
             "using p threshold {} for adaptive renormalization",
             f("%2.2f", num(0))
@@ -428,9 +533,8 @@ fn option(
         }
         "V" => String::new(),
         "L" => {
-            p.flush();
-            p.put_err(b"mri_ca_label ERROR: the -l option is currently not supported. Debugging and testing needed.\n");
-            return Some(1);
+            s.linear_labels = true;
+            String::new()
         }
         "R" => {
             s.previous = Some(values[0].clone());

@@ -288,9 +288,7 @@ fn hippocampus_in(look: &Look<'_, '_>, labels: &mut [u16]) -> u64 {
                         let at = [node / (ny * nz), (node / nz) % ny, node % nz];
                         crate::model::nearest_class(f.atlas, at, l)
                     })
-                    .map_or(0.0, |c| {
-                        larmorx_core::math::exp(f.forms[c].log_density(f64::from(f.image[v])))
-                    })
+                    .map_or(0.0, |c| f.forms[c].density(f64::from(f.image[v])))
             };
             let near = |a: usize, way: isize| look.steps(&before, o, a, way, 2, &[s.white]) <= 2;
             let above = before[look.off(o, 1, -1)] == s.white;

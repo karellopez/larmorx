@@ -108,7 +108,8 @@ pub fn read_intensities(p: &mut Process, files: &[Vec<u8>], place: &Place) -> Re
             Ok(fh) => fh,
             Err(e) => {
                 p.errno = e.raw_os_error().unwrap_or(2);
-                let mut t = b"mri_ca_register: could not open intensity tracking file ".to_vec();
+                let mut t = p.progname.clone();
+                t.extend_from_slice(b": could not open intensity tracking file ");
                 t.extend_from_slice(file);
                 p.error_printf(codes::NO_FILE, &t);
                 p.flush();
@@ -135,18 +136,20 @@ pub fn read_intensities(p: &mut Process, files: &[Vec<u8>], place: &Place) -> Re
                     (l.unwrap_or(pl), s.unwrap_or(ps), o.unwrap_or(po))
                 }
                 _ => {
+                    let program = String::from_utf8_lossy(&p.progname).into_owned();
                     return Err(ri_error(
                         p,
                         format!(
-                            "mri_ca_register: could not read a label, scale and offset from line {n} of {name}"
+                            "{program}: could not read a label, scale and offset from line {n} of {name}"
                         ),
                     ));
                 }
             };
             if !(0..=MAX_LABEL as i32).contains(&l) {
+                let program = String::from_utf8_lossy(&p.progname).into_owned();
                 return Err(ri_error(
                     p,
-                    format!("mri_ca_register: label {l} out of range in {name}"),
+                    format!("{program}: label {l} out of range in {name}"),
                 ));
             }
             scale[l as usize] = s;

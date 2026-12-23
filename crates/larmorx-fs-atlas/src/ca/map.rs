@@ -18,8 +18,30 @@
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
+use crate::em::affine::single;
+use crate::gca::Atlas;
 use crate::invert::MorphFile;
 use crate::renorm::NONE;
+
+/// [`prior_points`] for a linear transform `l` from the image's voxels to the atlas's: the atlas
+/// voxel in single precision, as FreeSurfer has it, over the prior grid's spacing, rounded.
+pub fn prior_points_linear(l: &[[f32; 4]; 4], img: [usize; 3], atlas: &Atlas) -> Vec<u32> {
+    let [w, h, d] = img;
+    let grid = atlas.prior_dims;
+    let mut out = vec![NONE; w * h * d];
+    out.par_chunks_mut((w * h).max(1))
+        .enumerate()
+        .for_each(|(z, out)| {
+            for (o, out) in out.iter_mut().enumerate() {
+                let v = [o % w, o / w, z].map(|v| v as f32);
+                let p = single::place(l, v).map(|v| nint(v / atlas.prior_spacing));
+                if (0..3).all(|a| p[a] >= 0 && (p[a] as usize) < grid[a]) {
+                    *out = atlas.prior_index(p[0] as usize, p[1] as usize, p[2] as usize) as u32;
+                }
+            }
+        });
+    out
+}
 
 /// The three index volumes (x fastest).
 type Three = [Vec<f32>; 3];

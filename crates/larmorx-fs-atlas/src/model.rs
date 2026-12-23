@@ -165,13 +165,14 @@ pub fn regularize_means(atlas: &mut Atlas, m: f64) {
                 );
                 for c in atlas.class_start[node] as usize..atlas.class_start[node + 1] as usize {
                     let l = atlas.class_label[c];
-                    let w = atlas.prior_weight(pp, l) as f64;
+                    let w = atlas.prior_weight(pp, l);
                     if w == 0.0 {
                         continue;
                     }
-                    wsum[l as usize] += w;
+                    wsum[l as usize] += f64::from(w);
                     for i in 0..n {
-                        sum[l as usize * n + i] += w * atlas.class_mean[c * n + i] as f64;
+                        // (each product in single precision: `mri_ca_label`'s written atlas shows it)
+                        sum[l as usize * n + i] += f64::from(w * atlas.class_mean[c * n + i]);
                     }
                 }
             }
@@ -385,6 +386,10 @@ pub fn remove_hemisphere(atlas: &mut Atlas, labels: &[u16], flag: i32) {
     let ncov = atlas.ncov();
     let mut start = Vec::with_capacity(atlas.class_start.len());
     let (mut lab, mut mean, mut cov, mut ntrain) = (vec![], vec![], vec![], vec![]);
+    let mut beside = atlas.neighbours.as_ref().map(|_| crate::gca::Neighbours {
+        start: vec![0],
+        ..Default::default()
+    });
     start.push(0u32);
     for node in 0..atlas.nodes() {
         let (a, b) = (
@@ -402,6 +407,14 @@ pub fn remove_hemisphere(atlas: &mut Atlas, labels: &[u16], flag: i32) {
             }
             cov.extend_from_slice(&atlas.class_cov[c * ncov..(c + 1) * ncov]);
             ntrain.push(atlas.class_ntrain[c]);
+            if let (Some(new), Some(old)) = (&mut beside, &atlas.neighbours) {
+                for s in 6 * c..6 * c + 6 {
+                    let of = old.start[s] as usize..old.start[s + 1] as usize;
+                    new.label.extend_from_slice(&old.label[of.clone()]);
+                    new.prior.extend_from_slice(&old.prior[of]);
+                    new.start.push(new.label.len() as u32);
+                }
+            }
         }
         start.push(lab.len() as u32);
     }
@@ -410,6 +423,7 @@ pub fn remove_hemisphere(atlas: &mut Atlas, labels: &[u16], flag: i32) {
     atlas.class_mean = mean;
     atlas.class_cov = cov;
     atlas.class_ntrain = ntrain;
+    atlas.neighbours = beside;
     let mut start = Vec::with_capacity(atlas.prior_start.len());
     let (mut lab, mut val) = (vec![], vec![]);
     start.push(0u32);

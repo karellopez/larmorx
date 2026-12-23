@@ -398,7 +398,7 @@ fn register(
                     &image,
                     map,
                     (&base, &opts.place),
-                    input.kind == mgh::kind::UCHAR,
+                    renorm::Stores::of(input.kind),
                 ) {
                     p.flush();
                     return status;

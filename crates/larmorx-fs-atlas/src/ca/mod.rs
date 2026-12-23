@@ -4,11 +4,12 @@
 //! labels are FreeSurfer's voxel for voxel: written from one specification of the whole program with
 //! its own design built for speed.
 //!
-//! - [`cli`]: the command line (§2);
+//! - [`cli`], [`help`]: the command line (§2);
 //! - [`map`]: where each voxel falls in the atlas (§4.1);
 //! - [`model`], [`table`]: the atlas before the labelling (§4.2) and made ready for it;
 //! - [`field`]: the posterior of a label among its neighbours, and the first labelling (§4.3, §4.4);
 //! - [`unlikely`], [`edits`], [`gibbs`], [`pieces`]: the steps after it (§4.6 to §4.11);
+//! - [`insert`]: labels from another segmentation, white matter beside the putamen (§5.11, §5.12);
 //! - [`order`]: the random orders of the visits (§4.12);
 //! - [`program`]: the run and its messages in order (§6.1).
 //!
@@ -18,6 +19,8 @@ pub mod cli;
 pub mod edits;
 pub mod field;
 pub mod gibbs;
+pub mod help;
+pub mod insert;
 pub mod map;
 pub mod model;
 pub mod order;

@@ -19,22 +19,36 @@ use rayon::prelude::*;
 use crate::gca::Atlas;
 use crate::model::{NO_CLASS, nearest_class};
 
-/// The density of a class of one input.
+/// The density of a class of one input. The operations are FreeSurfer's one by one, in its precisions:
+/// `(255 m) / m` falls on either side of 255 with the last bit of `m`, so the order of the first
+/// Gibbs pass, and with it a voxel in a head, shows every one of them.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Form {
     pub mean: f64,
-    /// Half the inverse variance.
-    pub half: f64,
-    /// `-log(sqrt(variance))`, kept in single precision as FreeSurfer keeps it.
+    pub variance: f64,
+    /// `-log(sqrt(variance))`.
     pub top: f64,
+    /// `1 / (sqrt(2 pi) sqrt(variance))`.
+    pub height: f64,
 }
 
 impl Form {
+    /// The squared distance of `v` from the mean in standard deviations, a single-precision number.
+    #[inline(always)]
+    fn squared(&self, v: f64) -> f64 {
+        let d = v - self.mean;
+        f64::from((d * d / self.variance) as f32)
+    }
+
     /// The logarithm of the density at `v`, without the `2 pi`.
     #[inline(always)]
     pub fn log_density(&self, v: f64) -> f64 {
-        let d = v - self.mean;
-        self.top - self.half * (d * d)
+        self.top - 0.5 * self.squared(v)
+    }
+
+    /// The density at `v`.
+    pub fn density(&self, v: f64) -> f64 {
+        self.height * larmorx_core::math::exp_glibc(-0.5 * self.squared(v))
     }
 }
 
@@ -58,9 +72,7 @@ pub fn is_white_hypo(l: u16) -> bool {
 /// The prior the program computes with where a stored one is about nothing.
 const LEAST: f64 = 1e-10;
 
-/// The C library's logarithm (and its exponential in [`super::gibbs`]) as FreeSurfer's program has
-/// them, in both modes: `(255 m) / m` falls on either side of 255 with the last bit of `m`, so the
-/// order of the first pass's visits, and with it a voxel in a head, shows that bit.
+/// The C library's logarithm, as FreeSurfer's program has it, in both modes ([`Form`]).
 fn log(v: f64) -> f64 {
     larmorx_core::math::log_glibc(v)
 }
@@ -73,6 +85,10 @@ pub struct Table {
     pub class: Vec<u32>,
     /// Per prior entry the logarithm of its prior.
     pub log_prior: Vec<f64>,
+    /// Per prior entry whether its label stands earlier in its point's list (after `-lh`, `-rh` or
+    /// `-nocerebellum`, which make several labels the unknown one); empty when none does. The
+    /// program finds the first.
+    pub again: Vec<bool>,
     /// Per prior point the logarithm for a label it does not list.
     pub log_unlisted: Vec<f64>,
     /// Per prior point the only label it lists, 0 when it lists none, [`SEVERAL`] when it lists more.
@@ -149,6 +165,7 @@ impl Table {
             node,
             class: Vec::with_capacity(a.prior_label.len()),
             log_prior: Vec::with_capacity(a.prior_label.len()),
+            again: again(a),
             log_unlisted: Vec::with_capacity(a.priors()),
             likeliest: Vec::with_capacity(a.priors()),
             only: Vec::with_capacity(a.priors()),
@@ -228,6 +245,23 @@ impl Table {
     }
 }
 
+/// [`Table::again`].
+fn again(a: &Atlas) -> Vec<bool> {
+    let twice: Vec<bool> = (0..a.priors())
+        .into_par_iter()
+        .with_min_len(4096)
+        .flat_map_iter(|p| {
+            let of = &a.prior_label[a.prior_start[p] as usize..a.prior_start[p + 1] as usize];
+            (0..of.len()).map(move |k| of[..k].contains(&of[k]))
+        })
+        .collect();
+    if twice.contains(&true) {
+        twice
+    } else {
+        Vec::new()
+    }
+}
+
 /// The class of `label` at a node: its own, else the nearest node's trained one.
 fn class_near(a: &Atlas, node: usize, at: impl Fn() -> [usize; 3], label: u16) -> u32 {
     a.class_of(node, label)
@@ -245,8 +279,9 @@ pub fn forms(a: &Atlas) -> Vec<Form> {
             let var = f64::from(var);
             Form {
                 mean: f64::from(mean),
-                half: 0.5 / var,
-                top: f64::from((-log(var.sqrt())) as f32),
+                variance: var,
+                top: -log(var.sqrt()),
+                height: 1.0 / ((2.0 * std::f64::consts::PI).sqrt() * var.sqrt()),
             }
         })
         .collect()

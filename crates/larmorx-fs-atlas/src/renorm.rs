@@ -311,13 +311,41 @@ pub struct Structures {
     counts: Vec<(Vec<f32>, usize)>,
 }
 
-/// The data type of the input, as far as the renormalisation asks: its class means are stored in it,
-/// and its bins are at least 1 wide.
-fn stored(byte_input: bool, m: f32) -> f64 {
-    if byte_input {
-        (m as f64).round().clamp(0.0, 255.0)
-    } else {
-        m as f64
+/// The voxel type of the input, as far as the renormalisation asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stores {
+    Bytes,
+    Shorts,
+    Integers,
+    /// Single-precision numbers.
+    Values,
+}
+
+impl Stores {
+    /// By an MGH file's voxel type.
+    pub fn of(kind: i32) -> Stores {
+        match kind {
+            crate::mgh::kind::UCHAR => Stores::Bytes,
+            crate::mgh::kind::INT => Stores::Integers,
+            crate::mgh::kind::SHORT => Stores::Shorts,
+            _ => Stores::Values,
+        }
+    }
+
+    /// Whether a histogram's bins are at least 1 wide (§4.9 step 2).
+    fn whole_bins(self) -> bool {
+        matches!(self, Stores::Bytes | Stores::Shorts)
+    }
+
+    /// A class mean as the input's type holds it.
+    fn stored(self, m: f32) -> f64 {
+        let m = f64::from(m);
+        match self {
+            Stores::Bytes => m.round().clamp(0.0, 255.0),
+            Stores::Shorts => m.round().clamp(-32768.0, 32767.0),
+            Stores::Integers => m.round(),
+            Stores::Values => m,
+        }
     }
 }
 
@@ -328,7 +356,7 @@ impl Structures {
         atlas: &Atlas,
         input: &Image,
         inv: &[u32],
-        byte_input: bool,
+        stores: Stores,
         last: Option<Structures>,
     ) -> Structures {
         let [w, h, d] = input.dims;
@@ -354,7 +382,7 @@ impl Structures {
                 let has =
                     (atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize).any(|c| {
                         atlas.class_label[c] == l
-                            && stored(byte_input, atlas.class_mean[c * atlas.ninputs]) >= 1.0
+                            && stores.stored(atlas.class_mean[c * atlas.ninputs]) >= 1.0
                     });
                 if has { k as u8 + 1 } else { 0 }
             })
@@ -398,7 +426,7 @@ impl Structures {
         let (vmin, vmax) = (f64::from(vmin), f64::from(vmax));
         // the bin size held in single precision (step 2)
         let mut b = ((vmax - vmin) / 255.0) as f32 as f64;
-        if byte_input && b < 1.0 {
+        if stores.whole_bins() && b < 1.0 {
             b = 1.0;
         }
         let bin_of = |v: f64| -> usize { nint((v - vmin) / b).clamp(0, 255) as usize };
@@ -470,7 +498,7 @@ pub fn class_priors(atlas: &Atlas) -> Vec<f32> {
         .collect()
 }
 
-/// The renormalisation by structure alignment (§4.9 steps 1 to 12) for a one-frame byte input,
+/// The renormalisation by structure alignment (§4.9 steps 1 to 12) for a one-frame input,
 /// `inv` each input voxel's prior point (x fastest; [`NONE`]: no structure): the affine's map
 /// ([`affine_prior_points`]) in recon-all's call, a morph's inverse ([`inverse_prior_points`])
 /// with `-L`. Returns the exit status of a failure (the intensity file not made).
@@ -480,14 +508,14 @@ pub fn renormalize(
     input: &Image,
     inv: &[u32],
     (base, place): (&[u8], &Place),
-    byte_input: bool,
+    stores: Stores,
 ) -> Result<(), i32> {
     let t0 = Instant::now();
     line(
         p,
         "Starting GCAmapRenormalizeWithAlignment() without scales",
     );
-    let structures = Structures::new(atlas, input, inv, byte_input, None);
+    let structures = Structures::new(atlas, input, inv, stores, None);
     let weights = class_priors(atlas);
     align(p, atlas, &structures, &weights, (base, place))?;
     line(

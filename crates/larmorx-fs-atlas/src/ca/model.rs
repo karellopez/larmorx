@@ -4,6 +4,7 @@
 
 use rayon::prelude::*;
 
+use super::table::is_white_hypo;
 use crate::gca::Atlas;
 
 /// The means smoothed over the nodes (§4.2 item 2), `times` times: every class's but the unknown
@@ -53,5 +54,30 @@ pub fn smooth_means(a: &mut Atlas, weights: &[f32], times: usize) {
             })
             .collect();
         a.class_mean = new;
+    }
+}
+
+/// `-nowmsa` (§5.1): at each prior point the first white matter hypointensity's prior made `1e-10` and the priors
+/// divided by their sum, at each node the means of the first hypointensity's class -10,000.
+pub fn remove_hypointensities(a: &mut Atlas) {
+    let n = a.ninputs;
+    for p in 0..a.priors() {
+        let of = a.prior_start[p] as usize..a.prior_start[p + 1] as usize;
+        if let Some(e) = of.clone().find(|&e| is_white_hypo(a.prior_label[e])) {
+            a.prior_value[e] = 1e-10;
+            let sum: f64 = a.prior_value[of.clone()]
+                .iter()
+                .map(|&v| f64::from(v))
+                .sum();
+            for v in &mut a.prior_value[of] {
+                *v = (f64::from(*v) / sum) as f32;
+            }
+        }
+    }
+    for node in 0..a.nodes() {
+        let of = a.class_start[node] as usize..a.class_start[node + 1] as usize;
+        if let Some(c) = of.into_iter().find(|&c| is_white_hypo(a.class_label[c])) {
+            a.class_mean[c * n..(c + 1) * n].fill(-10_000.0);
+        }
     }
 }

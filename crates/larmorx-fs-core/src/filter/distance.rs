@@ -548,7 +548,7 @@ impl Process {
         let v = if same {
             self.frame_values(m)?
         } else {
-            let mut v = Vec::with_capacity(n[0] * n[1] * n[2]);
+            let mut v = larmorx_core::pages::room(n[0] * n[1] * n[2]);
             for z in 0..n[2] as i32 {
                 for y in 0..n[1] as i32 {
                     for x in 0..n[0] as i32 {

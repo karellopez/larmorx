@@ -309,7 +309,7 @@ impl Process {
     /// file ends among them.
     fn morph_nodes(&mut self, g: &mut Morph, name: &[u8], fp: &mut ZnzFile, compressed: bool) {
         let n = g.size.iter().product::<usize>();
-        let mut b = vec![0u8; n * NODE_BYTES];
+        let mut b = larmorx_core::pages::zeros::<u8>(n * NODE_BYTES);
         let run = |from: &mut [u8], to: &mut [u8]| super::mgh::turned(from, to, 4);
         let convert = Convert {
             from: 4,

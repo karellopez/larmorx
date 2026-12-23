@@ -213,7 +213,7 @@ fn fill_fast(v: &mut Vols, e: [i32; 3], s: [i32; 3], threshold: i32, fill_val: i
     let (wu, hu, du) = (w as usize, h as usize, d as usize);
     let n = wu * hu * du;
     let at = |row: usize, height: usize, x: usize, y: usize, z: usize| (z * height + y) * row + x;
-    let mut dst = vec![0u8; n];
+    let mut dst = larmorx_core::pages::zeros::<u8>(n);
     {
         let dv = v.d().voxels.as_deref()?;
         for z in 0..du {
@@ -227,7 +227,7 @@ fn fill_fast(v: &mut Vols, e: [i32; 3], s: [i32; 3], threshold: i32, fill_val: i
         None
     } else {
         let sv = v.a().voxels.as_deref()?;
-        let mut b = vec![0u8; n];
+        let mut b = larmorx_core::pages::zeros::<u8>(n);
         for z in 0..du {
             for y in 0..hu {
                 let o = at(srow, sh, 0, y, z);

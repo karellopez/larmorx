@@ -258,7 +258,7 @@ fn make_buffer(bytes: u64) -> Option<Vec<u8>> {
     let n = usize::try_from(bytes).ok()?;
     // the zeroed allocation below ends the program where it fails: tried first
     Vec::<u8>::new().try_reserve_exact(n).ok()?;
-    Some(vec![0; n])
+    Some(larmorx_core::pages::zeros(n))
 }
 
 impl Process {

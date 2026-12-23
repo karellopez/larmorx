@@ -248,7 +248,7 @@ pub(crate) fn values(m: &Mri, f: i32) -> Option<Vec<f32>> {
         return None;
     }
     let [w, h, d] = extents(m);
-    let mut out = vec![0.0; w * h * d];
+    let mut out = larmorx_core::pages::zeros::<f32>(w * h * d);
     for z in 0..d {
         for y in 0..h {
             if !row_values(m, f, y, z, &mut out[(z * h + y) * w..][..w]) {
@@ -354,7 +354,7 @@ pub(crate) fn box_extreme_into(
 
 /// [`box_extreme_into`] a new volume.
 pub(crate) fn box_extreme(v: &[u8], n: [usize; 3], largest: bool, threads: usize) -> Vec<u8> {
-    let mut out = vec![0u8; v.len()];
+    let mut out = larmorx_core::pages::zeros::<u8>(v.len());
     box_extreme_into(v, n, largest, &mut out, threads);
     out
 }

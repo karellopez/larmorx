@@ -756,7 +756,7 @@ impl Process {
             .map(|(i, _)| i)
             .collect();
         // white matter anew, for its spread
-        let mut points = vec![0u8; control.len()];
+        let mut points = larmorx_core::pages::zeros::<u8>(control.len());
         self.window_search(src, target, above, below, 3.0, &mut points, None, threads)?;
         for b in &mut points {
             *b = u8::from(*b >= 1);
@@ -789,7 +789,7 @@ impl Process {
                 format!("writing control point and src files for call {k}...\n").as_bytes(),
             );
             let mut m = self.new_with_header(src, types::UCHAR, 1)?;
-            let mut o = vec![0u8; control.len()];
+            let mut o = larmorx_core::pages::zeros::<u8>(control.len());
             for &i in &outside {
                 o[i] = 1;
             }

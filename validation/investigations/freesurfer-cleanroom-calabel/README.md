@@ -10,9 +10,12 @@ setting.
   `LARMORX_CALABEL_TIMES=1` it writes the time of its parts on standard error.
 - **`small.py --candidate '<command>' [--only <names>] [--show] [--jobs 4] [--mode fix|reproduce]`**: an atlas of 64³ voxels
   counted over ten training heads, two heads, a morph and an affine made by seeded random numbers and plain arithmetic;
-  FreeSurfer's program beside the candidate on 68 command lines (the options, the inputs' types, the failures): every file
+  FreeSurfer's program beside the candidate on 69 command lines (the options, the inputs' types, the failures): every file
   byte by byte (the date in the volumes' command line apart), both streams (times and memory masked), the exit status.
   FreeSurfer takes 30 to 60 s a case once, then the cache answers; one run of the script at a time (a lock).
+- **`again.py --candidate '<command>' --out <folder> [--match <text>] [--jobs 4]`**: every labelling that FreeSurfer has already
+  made for the trials of `mri_ca_register` (`oracles/inputs/fs-ca-register/<head>/<run>/label`), made again by the candidate:
+  six heads, each with some seventy morphs. FreeSurfer's program does not run.
 - **`tools/density.py`**: how the density's rounding was found (below).
 
 Every command inside a memory box (`scripts/orchestration/boxed.sh 12 ...`), with `LD_LIBRARY_PATH` as the cache's key holds
@@ -52,6 +55,8 @@ shares. Then:
 The first pass among the neighbours goes from the least sure voxel to the surest: `255 m / s`, cut to a whole number, `m` the
 largest of the classes' densities times priors and `s` their sum. Where one class has everything `m = s`, and `(255 m) / m`
 falls just below 255 for one `m` in seven, by the last bit of `m`. On a head this moves about one voxel; on the small atlas
-with a hemisphere taken out, whose nodes have one class each, some twenty. `tools/density.py` tries 160 ways to compute `m`
-on two such runs: those with `1 / (sqrt(2 pi) sqrt(v))` in front, the squared distance rounded to single precision and glibc's
-exponential give FreeSurfer's labels, every other one changes three voxels or more.
+with a hemisphere taken out, whose nodes have one class each, some twenty. `tools/density.py` tries 200 ways to compute `m`
+on two such runs: those with `1 / (sqrt(2 pi) sqrt(v))` in front, the squared distance in single precision and glibc's
+exponential give FreeSurfer's labels, every other one changes three voxels or more. Whether the distance is rounded at its
+end or at each of its three operations shows on none of these runs, nor on the six heads; it shows on five of the
+labellings of `again.py`, by one to eleven voxels, and there only single precision throughout gives FreeSurfer's.

@@ -1,6 +1,6 @@
 --- a/crates/larmorx-fs-atlas/src/ca/gibbs.rs
 +++ b/crates/larmorx-fs-atlas/src/ca/gibbs.rs
-@@ -239,18 +239,59 @@
+@@ -239,18 +239,60 @@
      })
  }
  
@@ -29,7 +29,8 @@
 +            0 => d * d / var,
 +            1 => f64::from((d * d / var) as f32),
 +            2 => d * d * f64::from((1.0 / var) as f32),
-+            _ => d * d * (1.0 / var),
++            3 => d * d * (1.0 / var),
++            _ => f64::from((d as f32) * (d as f32) / var as f32),
 +        };
 +        let root = var.sqrt();
 +        let bell = exp_glibc(-0.5 * squared);

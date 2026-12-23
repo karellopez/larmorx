@@ -2,7 +2,7 @@
 """How `mri_ca_label` rounds the density whose last bit orders the first pass among the neighbours
 (README.md, "The density's rounding").
 
-``density.patch`` lets the candidate compute it in 160 forms (``LARMORX_CALABEL_SURE``, four digits: the
+``density.patch`` lets the candidate compute it in 200 forms (``LARMORX_CALABEL_SURE``, four digits: the
 density, its product with the prior, the share of 255, the squared distance). On the small atlas with a
 hemisphere taken out (``small.py``'s cases ``lh-steps`` and ``rh-steps``) this counts, for each form, the
 voxels whose label after the first pass is not FreeSurfer's.
@@ -65,7 +65,7 @@ def main() -> int:
             n.append(int((labels(d / "step001.mgz") != theirs[case]).sum()))
         return n, form
 
-    forms = ["".join(f) for f in itertools.product("0123456789", "02", "01", "0123")]
+    forms = ["".join(f) for f in itertools.product("0123456789", "02", "01", "01234")]
     with ThreadPoolExecutor(4) as pool:
         for n, form in sorted(pool.map(apart, forms), key=lambda r: (sum(r[0]), r[1])):
             print(form, *n)

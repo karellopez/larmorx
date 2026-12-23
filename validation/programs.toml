@@ -75,8 +75,8 @@ summary = "`mri_em_register` and `mri_ca_register`, recon-all's affine and nonli
 [[group]]
 id = "workbench"
 name = "Workbench"
-original = "Connectome Workbench and MSM"
-planned = "Surface tools compatible with Connectome Workbench and MSM."
+original = "Connectome Workbench 2.2.1"
+summary = "`wb_command`'s surface commands that fMRIPrep runs, one after the other: `-metric-mask`, `-surface-apply-affine` and `-surface-sphere-project-unproject` so far. A surface registration like MSM's is planned."
 
 # ------------------------------------------------------------------------------------------- ANTs
 
@@ -817,3 +817,15 @@ api = "docs/api/freesurfer-mri-concat.md"
 records = { clean-room = ["freesurfer-concat"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]
+
+# ------------------------------------------------------------------------------------- Workbench
+
+[[program]]
+group = "workbench"
+name = "wb_command"
+command = "larmorx workbench wb_command"
+python = "lx.workbench"
+does = "Masks a metric, moves a surface by an affine transform, and moves a sphere as a registration moved another one."
+api = "docs/api/workbench.md"
+records = { replica = ["workbench-metric-mask", "workbench-surface-apply-affine", "workbench-surface-sphere-project-unproject"] }
+next_release = ["replica"]

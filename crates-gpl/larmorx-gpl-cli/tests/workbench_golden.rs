@@ -24,6 +24,11 @@ use sha2::{Digest, Sha256};
 const EXE: &str = env!("CARGO_BIN_EXE_larmorx-gpl");
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/workbench_golden.tsv");
 
+/// The program under test: `LARMORX_GOLDEN_PROGRAM`, or cargo's build.
+fn program() -> Command {
+    Command::new(std::env::var_os("LARMORX_GOLDEN_PROGRAM").unwrap_or_else(|| EXE.into()))
+}
+
 struct Case {
     id: &'static str,
     /// The tool and its command.
@@ -451,7 +456,7 @@ fn run(case: &Case, dir: &Path) -> Output {
         .unwrap()
         .trim();
     let args = case.args.split('|').filter(|a| !a.is_empty());
-    Command::new(EXE)
+    program()
         .args(["--n-threads", "2", "--upstream-defects", case.mode])
         .args(["workbench", "wb_command"])
         .args(Some(command).filter(|c| !c.is_empty()))
@@ -519,7 +524,7 @@ fn golden() {
         std::fs::write(GOLDEN, text).unwrap();
         return;
     }
-    let text = std::fs::read_to_string(GOLDEN).unwrap();
+    let text = include_str!("workbench_golden.tsv");
     let recorded: BTreeMap<(String, String), String> = text
         .lines()
         .filter(|l| !l.starts_with('#'))
@@ -545,7 +550,7 @@ fn threads_change_nothing() {
     let dir = tempfile::tempdir().unwrap();
     write_inputs(dir.path());
     let file = |threads: &str| {
-        let out = Command::new(EXE)
+        let out = program()
             .args(["--n-threads", threads, "workbench", "wb_command"])
             .args(["-disable-provenance", "-metric-mask", "names.func.gii"])
             .args(["mask.shape.gii", "threads.func.gii"])
@@ -568,7 +573,7 @@ fn provenance() {
     let dir = tempfile::tempdir().unwrap();
     write_inputs(dir.path());
     let call = |input: &str, output: &str| {
-        let out = Command::new(EXE)
+        let out = program()
             .args(["workbench", "wb_command", "-metric-mask", input])
             .args(["mask.shape.gii", output])
             .current_dir(dir.path())

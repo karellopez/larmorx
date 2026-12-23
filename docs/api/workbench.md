@@ -79,10 +79,11 @@ The options that every function has:
 any failure), messages and help.
 
 ```bash
-larmorx workbench wb_command -metric-mask bold.func.gii atlasroi.shape.gii masked.func.gii
-larmorx --n-threads 4 workbench wb_command -metric-mask           # the command's help
-larmorx-gpl workbench wb_command -list-commands                   # the companion program alone
+larmorx --n-threads 4 workbench wb_command -metric-mask bold.func.gii atlasroi.shape.gii masked.func.gii
 ```
+
+A command without arguments prints its help; `-list-commands` lists the commands. The companion program runs alone too:
+`larmorx-gpl workbench wb_command ...`.
 
 Workbench's own options may stand anywhere: `-disable-provenance`, `-logging <level>`, `-nifti-output-datatype`,
 `-nifti-output-range` and, checked and without effect here, `-simd` and the three for CIFTI files. `-help`,

@@ -234,7 +234,7 @@ fn fs852_and_fs853() {
     read(&mut p, &name, "").expect("no end").expect("a volume");
     let t = o.text();
     let mut nodes: Vec<&str> = t.lines().filter(|l| l.ends_with("NEGATIVE!")).collect();
-    assert!(!nodes.is_empty() && nodes.len() % 2 == 0 && noted(&p, "FS-852"));
+    assert!(!nodes.is_empty() && nodes.len().is_multiple_of(2) && noted(&p, "FS-852"));
     // the current positions' two computations name the same nodes, each time in order
     nodes.truncate(nodes.len() / 2);
     assert!(nodes.is_sorted());

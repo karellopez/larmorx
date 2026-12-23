@@ -267,10 +267,10 @@ impl Process {
                         *to = x;
                     }
                 }
-            } else if line.starts_with(b"xform") || line.starts_with(b"transform") {
-                if let Some(Got::S(word)) = sscanf(self, line, b"%*s %s").into_iter().next() {
-                    v.xform = word;
-                }
+            } else if (line.starts_with(b"xform") || line.starts_with(b"transform"))
+                && let Some(Got::S(word)) = sscanf(self, line, b"%*s %s").into_iter().next()
+            {
+                v.xform = word;
             }
         }
         if given.iter().all(|&g| g) {

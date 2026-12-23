@@ -1062,11 +1062,8 @@ fn transform_arrays() {
 /// The lines of the open probe's `seed_lines.txt`: what the clean room answered otherwise when other seeds first ran.
 #[test]
 fn other_seeds() {
-    let file = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../validation/investigations/freesurfer-mri-probe/seed_lines.txt"
-    );
-    let text = std::fs::read_to_string(file).expect("the open probe's lines");
+    let text =
+        include_str!("../../../validation/investigations/freesurfer-mri-probe/seed_lines.txt");
     let env = Environment::new();
     for (mode, tag) in [
         (UpstreamDefects::Fix, "fix"),

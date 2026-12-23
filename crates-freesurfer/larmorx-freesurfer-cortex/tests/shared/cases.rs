@@ -132,7 +132,11 @@ impl Golden {
             }
             changed |= given.contains_key(name.as_str());
             std::fs::remove_file(dir.join(&name)).expect("an output");
-            let b = plain(b);
+            let mut b = plain(b);
+            if name.ends_with(".sum") || name.ends_with(".lta") {
+                // (a summary and a transform name the machine, the time and the user)
+                b = (self.mask)(&String::from_utf8_lossy(&b)).into_bytes();
+            }
             let r = result(&name, &b);
             let _ = writeln!(t, "{name}: {} bytes, {}", r.len(), sha256(r));
         }

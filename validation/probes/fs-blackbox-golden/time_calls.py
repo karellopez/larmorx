@@ -31,7 +31,16 @@ from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: 
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 A = "--srcsubject sub-01 --trgsubject"
+#: bbregister's two calls of mri_segreg, as fMRIPrep's settings make them.
+B1 = "--subsamp-brute 100 --subsamp 100 --tol 1e-4 --tol1d 1e-3 --brute -4 4 4 --surf white --s sub-01 --gm-proj-frac 0.5"
+B2 = ("--interp trilinear --wm-proj-abs 2 --tol 1e-8 --tol1d 1e-3 --c0 0 --mincost out.mincost --dof 6 --nmax 36 --param out.param "
+      "--surf white --brute -0.1 0.1 0.1 --cur-reg cur.dat --gm-proj-frac 0.5 --nsub 1 --gm-gt-wm 0.5 --initcost i.txt")  # fmt: skip
 CALLS = {
+    "mri_segreg": {
+        "bbregister's pass 1": f"--mov template.mgh --init-reg reg.dat --out-reg p1.dat {B1} --gm-gt-wm 0.5",
+        "bbregister's pass 2": f"--mov template.mgh --init-reg reg.dat --out-reg out.dat {B2}",
+        "bbregister's pass 2, 9 parameters": f"--mov template.mgh --init-reg reg.dat --out-reg out.dat {B2} --dof 9",
+    },
     "mri_surf2surf": {
         "bbregister's RMS": "--reg reg.dat --reg-diff reg2.dat --sval-xyz white --rms rms.dat --s sub-01 --hemi lh",
         "thickness to ico 7": f"{A} ico --trgicoorder 7 --hemi lh --sval thickness --sfmt curv --tval out.mgh",

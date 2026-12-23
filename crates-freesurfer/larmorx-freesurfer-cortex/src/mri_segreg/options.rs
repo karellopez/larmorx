@@ -323,8 +323,11 @@ pub fn seed(g: &mut Globals, args: &[String]) -> i32 {
             format!("{NAME}: --seed: FreeSurfer takes its random numbers from the clock's seed all the same"),
         );
     }
-    let mut seed = if g.notices.reproduce() || (drawn && given.is_none()) {
+    let mut seed = if drawn && (g.notices.reproduce() || given.is_none()) {
         pdf_tod_seed(g) as i32
+    } else if g.notices.reproduce() {
+        // (the clock's, printed and never used: nothing to say)
+        pdf_tod_seed(&mut Globals::new(g.mode())) as i32
     } else {
         FIXED_SEED as i32
     };
@@ -812,7 +815,7 @@ fn cost_function(g: &mut Globals, r: &mut Run, o: &Options, name: &str) -> Fatal
     for k in -30..30 {
         let v = f64::from(k);
         let ctx = 10.0 * (1.0 + v / 200.0) / (1.0 - v / 200.0);
-        let (c, d) = vertex_cost::<true>(&libm, ctx, 10.0, o.penalty, o.exclude_zeros);
+        let (c, d) = vertex_cost(&libm, ctx, 10.0, o.penalty, o.exclude_zeros);
         t += &format!("{} {}\n", fmt_f(d, 0, 6), fmt_f(c, 0, 6));
     }
     match crashed_file(g, r, name, &t) {

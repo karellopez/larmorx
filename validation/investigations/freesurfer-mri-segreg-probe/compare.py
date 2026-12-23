@@ -302,7 +302,7 @@ SMALL: list[tuple[str, list[str]]] = [
 ]  # fmt: skip
 
 #: Cases whose end depends on what the official program's memory held.
-MEMORY: set[str] = {"dof1", "dof3", "dof4", "dof7", "dof11", "dof13", "mask-short", "preopt-dim-bad"}
+MEMORY: set[str] = {"dof1", "dof4", "dof7", "dof11", "dof13", "mask-short", "preopt-dim-bad"}
 #: Cases the official program never ends.
 ENDLESS: set[str] = {"nsub0", "brute-trans-alone", "brute-step0", "preopt-step0"}
 
@@ -564,9 +564,15 @@ TIMES = (
 )
 
 
+#: The rotations printed with each new best point: with ``--dof 3`` the official program prints what its memory held.
+ROTATIONS = r"(?m)^( *\d+(?: +\S+){3})(?: +\S+){3}(   \d+\.\d{10})$"
+
+
 def mask(text: str) -> str:
     for a, b in TIMES:
         text = re.sub(a, b, text)
+    if re.search(r"(?m)^dof 3$", text):
+        text = re.sub(ROTATIONS, r"\1 R R R\2", text)
     return text
 
 

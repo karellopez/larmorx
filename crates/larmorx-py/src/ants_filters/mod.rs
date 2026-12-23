@@ -75,6 +75,7 @@ pub(crate) fn array_like<'py, T: numpy::Element>(
 /// Images held in memory under placeholder names, and placeholder names standing for files
 /// (`aliases`, for programs that read numbered series such as Atropos' priors); other names
 /// are files.
+#[derive(Default)]
 pub(crate) struct MemoryStore {
     inputs: HashMap<String, ItkImage>,
     aliases: HashMap<String, String>,
@@ -270,11 +271,8 @@ fn ants_program<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let mode = crate::defects::mode_from_py(upstream_defects)?;
     let mut store = MemoryStore {
-        inputs: HashMap::new(),
-        aliases: HashMap::new(),
-        outputs: HashMap::new(),
-        texts: HashMap::new(),
         capture: outputs,
+        ..MemoryStore::default()
     };
     for (name, value) in inputs.iter() {
         let name: String = name.extract()?;

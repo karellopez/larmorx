@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
-//! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-calc`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -543,4 +543,62 @@ fn white_matter_edited_by_the_labels() {
     assert_eq!(f.run("mri_edit_wm_with_aseg", line, Reproduce).0, 0);
     assert_eq!(f.run("mri_edit_wm_with_aseg", "-fix-acj", Fix).0, 1);
     assert_eq!(f.run("mri_edit_wm_with_aseg", "-fix-acj", Reproduce).0, 139);
+}
+
+#[test]
+fn arithmetic_on_values() {
+    let f = Folder::new();
+    let sizes = [5, 4, 3];
+    f.volume("a.mgh", sizes, |[x, y, z]| (x + 5 * y + 20 * z) as u8);
+    f.volume("b.mgh", sizes, |[x, _, _]| x as u8);
+    let floats = |name: &str, start: usize| {
+        let b = f.read(name);
+        let numbers = b[start..].as_chunks::<4>().0.iter();
+        let numbers = numbers.map(|b| f32::from_be_bytes(*b));
+        numbers.take(60).collect::<Vec<f32>>()
+    };
+    // a division by 0 gives 0
+    let (status, out, err) = f.run("mris_calc", "-o @o.mgh @a.mgh div @b.mgh", Fix);
+    assert_eq!(status, 0, "{err}");
+    assert!(
+        out.starts_with(
+            "Packing\nDone packing\nPacking\nDone packing\nUnpacking\n#VMPC# mris_calc"
+        )
+    );
+    let v = floats("o.mgh", 284);
+    assert_eq!([v[0], v[1], v[7], v[58]], [0.0, 1.0, 3.5, 58.0 / 3.0]);
+    // the statistics count with the slices fastest
+    let (_, _, err) = f.run("mris_calc", "@a.mgh stats", Fix);
+    let said = |text: &str| {
+        err.lines()
+            .any(|l| l.split_whitespace().eq(text.split(' ')))
+    };
+    assert!(
+        said("Size [ 60 ]") && said("Max@(index) [ 59.000000 (59) ]"),
+        "{err}"
+    );
+    assert!(
+        said("Mean [ 29.500000 ]") && said("zeroCount [ 1.000000 ]"),
+        "{err}"
+    );
+    // a curvature file inside a label
+    let values = [1.5f32, -2.0, 4.0, f32::NAN];
+    let mut b = vec![0xff; 3];
+    for n in [4i32, 9, 1] {
+        b.extend(n.to_be_bytes());
+    }
+    b.extend(values.iter().flat_map(|v| v.to_be_bytes()));
+    std::fs::write(f.path("c.crv"), b).unwrap();
+    f.text("l.label", "#!ascii label\n2\n1 0 0 0 0\n2 0 0 0 0\n");
+    let (status, _, err) = f.run("mris_calc", "-l @l.label -o @o.crv @c.crv sqr", Fix);
+    assert_eq!(status, 0, "{err}");
+    assert_eq!(floats("o.crv", 15), [0.0, 4.0, 16.0, 0.0]);
+    // an action that needs a second input (FS-1122), an output that cannot be written (FS-1120)
+    assert_eq!(f.run("mris_calc", "@c.crv mul", Fix).0, 10);
+    assert_eq!(f.run("mris_calc", "@c.crv mul", Reproduce).0, 139);
+    assert_eq!(f.run("mris_calc", "-o @no/o.crv @c.crv abs", Fix).0, 252);
+    assert_eq!(
+        f.run("mris_calc", "-o @no/o.crv @c.crv abs", Reproduce).0,
+        0
+    );
 }

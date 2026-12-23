@@ -10,6 +10,8 @@
   cropped, as bytes with white matter near 110, with a transform's name in its header.
 - :func:`mri_binarize`: a volume as a mask, by a range of intensities or by labels.
 - :func:`mri_pretess`: a segmentation whose voxels are joined by faces.
+- :func:`mris_calc`, :func:`mris_calc_stats`: arithmetic on the values of volumes and curvature
+  files, and their statistics.
 - :func:`mri_edit_wm_with_aseg`: the white matter edited by the subcortical labels;
   :func:`mri_fix_entorhinal_wm`, :func:`mri_fix_amygdala_junction`: two of its edits alone.
 - :func:`ants_n4_bias_field_correction_fs`, :func:`ants_denoise_image_fs`: a volume without its slow
@@ -21,6 +23,7 @@ FreeSurfer's programs get clean rooms in this package (Apache-2.0, each written 
 later. ``talairach_avi`` has a clean room only.
 """
 
+from larmorx.freesurfer.calc import CalcStatistics, mris_calc, mris_calc_stats
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
 from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.itk import ants_denoise_image_fs, ants_n4_bias_field_correction_fs
@@ -38,6 +41,7 @@ from larmorx.freesurfer.volumes import (
 )
 
 __all__ = [
+    "CalcStatistics",
     "LinearTransform",
     "MriInfo",
     "TalairachResult",
@@ -55,5 +59,7 @@ __all__ = [
     "mri_make_uchar",
     "mri_mask",
     "mri_pretess",
+    "mris_calc",
+    "mris_calc_stats",
     "talairach_avi",
 ]

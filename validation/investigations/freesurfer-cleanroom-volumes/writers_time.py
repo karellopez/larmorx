@@ -70,6 +70,13 @@ def one(command: list[str], env: dict[str, str]) -> tuple[float, float]:
     return 1e3 * clock, 1e3 * used
 
 
+def outputs(folder: Path) -> list[bytes]:
+    """The programs' outputs, a command line kept in them, which names them, apart."""
+    line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
+    files = sorted(folder.glob("[fl][ra]*.*"))
+    return [re.sub(line, b"", content(p.read_bytes()), flags=re.DOTALL) for p in files]
+
+
 def main() -> int:
     mri, larmorx = Path(sys.argv[1]), sys.argv[2]
     only = sys.argv[3:] or list(CALLS)
@@ -97,12 +104,13 @@ def main() -> int:
                         ):
                             words = call.format(mri=mri, tmp=tmp, o=tmp / who, x=x).split()
                             times[who].append(one([*first, *words], env))
-                    # (a command line kept in the output, which names it, apart)
-                    line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
-                    written = [
-                        re.sub(line, b"", content(p.read_bytes()), flags=re.DOTALL)
-                        for p in sorted(tmp.glob("[fl][ra]*.*"))
-                    ]
+                    written = outputs(tmp)
+                    if len(set(written)) > 1:
+                        # (a defect corrected changes the default's output: the other mode's is the same)
+                        words = call.format(mri=mri, tmp=tmp, o=tmp / "larmorx", x=x).split()
+                        again = {**env, "LARMORX_UPSTREAM_DEFECTS": "reproduce"}
+                        one([larmorx, "freesurfer", program, *words], again)
+                        written = outputs(tmp)
                     # (a program that only prints writes none)
                     assert "{o}" not in call or len(written) == 2, call
                     assert len(set(written)) <= 1, call

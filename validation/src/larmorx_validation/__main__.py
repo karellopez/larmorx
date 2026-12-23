@@ -83,6 +83,7 @@ PARITY_MODULES = {
     "freesurfer-make-uchar": "freesurfer_make_uchar",
     "freesurfer-mask": "freesurfer_mask",
     "freesurfer-mri-info": "freesurfer_mri_info",
+    "freesurfer-calc": "freesurfer_calc",
     "freesurfer-edit-wm": "freesurfer_edit_wm",
     "freesurfer-formats": "freesurfer_formats",
     "freesurfer-pretess": "freesurfer_pretess",

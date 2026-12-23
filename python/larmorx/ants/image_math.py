@@ -156,10 +156,12 @@ def image_math(
     """
     outputs, said = _run(operation, operands, _OUTPUT, dimension, n_threads, upstream_defects)
     if "" not in outputs.images:
-        message = "\n".join(s for s in (said.strip(), outputs.printed.strip()) if s)
+        why = (
+            f"ImageMath {operation} wrote no image under the output's own name; "
+            "lx.ants.image_math_outputs returns everything it writes and prints"
+        )
         raise ImageMathError(
-            message
-            or f"ImageMath {operation} writes no single image: use lx.ants.image_math_outputs"
+            "\n".join(s for s in (said.strip(), outputs.printed.strip(), why) if s)
         )
     return outputs.images[""]
 

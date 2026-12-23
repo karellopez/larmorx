@@ -10,7 +10,7 @@
 //! written as given; with `-N <n>` above 1 each step of the expansion, as
 //! `<lh|rh>.<the output's name after its first dot><%03d>` in the working folder, and no output.
 //!
-//! Defects (`larmorx_core::defects`; `docs/findings/freesurfer-mris-expand.md`): FS-2057 to FS-2065.
+//! Defects (`larmorx_core::defects`; `docs/findings/freesurfer-mris-expand.md`): FS-2057 to FS-2068.
 
 use std::io::Write;
 

@@ -4467,6 +4467,10 @@ defects! {
         "mris_expand -intensity with a volume it cannot read prints its message from one argument too few (memory); larmorx names the program and the volume, in both modes, noted";
     FS_2066 = "FS-2066", "FreeSurfer", true,
         "mris_expand -thickness with a sphere that has no face within a metre of a vertex (every face left out by -label) reads memory before its list of faces and crashes; larmorx stops with a message by default, status 1 (reproduce: status 139), noted";
+    FS_2067 = "FS-2067", "FreeSurfer", true,
+        "mris_expand -thickness replaces the pial position of each vertex in turn while the later ones still read their neighbours': a few vertices' targets are made from positions already replaced; kept in both modes (on a whole head 125 of 123,004 vertices, 0.00001 mm on average), noted";
+    FS_2068 = "FS-2068", "FreeSurfer", true,
+        "mris_expand -n (several surfaces) with -a and a distance in mm starts from positions it never read, all 0: the surface is lost and the program does not end; larmorx smooths the surface given by default, noted";
     FS_1978 = "FS-1978", "FreeSurfer", true,
         "mri_vol2surf --interp sinc on a volume of several frames gives every frame the first one's values; corrected: each frame sampled";
     FS_1979 = "FS-1979", "FreeSurfer", true,

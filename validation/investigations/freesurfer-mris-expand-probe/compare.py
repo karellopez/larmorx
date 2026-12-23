@@ -215,8 +215,9 @@ SMALL: list[tuple[str, list[str]]] = [
 #: Cases whose end depends on what the official program's memory held.
 MEMORY: set[str] = {"intensity-missing"}
 #: Cases the official program had not ended after 25 minutes: no averages with a share of the thickness (its coordinates
-#: are then not numbers), a time step of 0 (2^31 steps).
-ENDLESS: set[str] = {"navgs-0-share", "dt-0"}
+#: are then not numbers), a time step of 0 (2^31 steps); after 8 minutes: several surfaces smoothed without a share (every
+#: vertex at one point).
+ENDLESS: set[str] = {"navgs-0-share", "dt-0", "surfaces-smooth-mm"}
 #: FreeSurfer's home without its icosahedron.
 HOMES: list[tuple[str, list[str], str | None]] = [
     ("home-empty", by(*Q), "home"),

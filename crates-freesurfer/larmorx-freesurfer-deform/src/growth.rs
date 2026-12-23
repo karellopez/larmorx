@@ -20,7 +20,7 @@
 
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1536, FS_2057, FS_2059, FS_2060};
+use larmorx_core::defects::{FS_1536, FS_2057, FS_2059, FS_2060, FS_2068};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE};
@@ -31,6 +31,7 @@ use larmorx_freesurfer_core::utils::{nint, resolve};
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
+use larmorx_freesurfer_surf::basemisc::unrip;
 use larmorx_freesurfer_surf::cols::Ring;
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::curvfile::write_d;
@@ -739,7 +740,21 @@ pub fn grow_surface(
     let name =
         |io: &mut Io, n: i32, line: i32| bounded(io.err, format!("{hemi}.{base}{n:03}"), F, line);
     if a.nsurfaces > 1 {
-        if parms.smooth_averages > 0 {
+        let bare = parms.smooth_averages > 0 && a.use_thick == 0;
+        if bare {
+            g.notices.add(
+                &FS_2068,
+                "several surfaces smoothed without a share of the thickness: FreeSurfer smooths white and pial positions it never read, all 0, and starts from them",
+            );
+        }
+        if bare && g.notices.fix() {
+            let _ = writeln!(
+                io.out,
+                "smoothing vertex locations {} times",
+                parms.smooth_averages
+            );
+            average_vertex_positions(g, io, mris, parms.smooth_averages)?;
+        } else if parms.smooth_averages > 0 {
             restore_vertex_positions(g, io, mris, PIAL_VERTICES)?;
             average_vertex_positions(g, io, mris, parms.smooth_averages)?;
             save_vertex_positions(g, io, mris, PIAL_VERTICES)?;
@@ -773,6 +788,11 @@ pub fn grow_surface(
             ..Default::default()
         };
         look_for_icosahedron(g, sg, io, dir)?;
+        if a.outside.is_some() && g.notices.fix() {
+            // (FS-2059: the lines are made on the whole surface, as without a label; the label's marks
+            // come back after them)
+            unrip(mris);
+        }
         restore_vertex_positions(g, io, mris, CANONICAL_VERTICES)?;
         thick.log_first_done = parms.log_first_done;
         minimize_thickness_functional(g, sg, io, dir, mris, &mut thick)?;

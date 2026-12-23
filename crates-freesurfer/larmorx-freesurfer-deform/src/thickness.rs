@@ -26,7 +26,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_2058, FS_2066, Notices};
+use larmorx_core::defects::{FS_2058, FS_2066, FS_2067, Notices};
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -878,7 +878,7 @@ fn quadratic(
 /// <%f>`.
 ///
 /// The pial positions are replaced one after the other while the later vertices still read their
-/// neighbours' (FreeSurfer's loop does it in place): kept, `docs/findings/freesurfer-mris-expand.md`.
+/// neighbours' (FreeSurfer's loop does it in place): FS-2067, kept in both modes.
 pub fn minimize_thickness_functional(
     g: &mut Globals,
     sg: &mut SurfGlobals,
@@ -963,6 +963,8 @@ pub fn minimize_thickness_functional(
         let v = m.vertex(me.lay.vno[i] as usize);
         me.end(w, m, [v.x, v.y, v.z]).map(|(_, fno, l)| (fno, l))
     })?;
+    let first = lines.pial.clone();
+    let (mut other, mut farthest) = (0usize, 0.0f32);
     for vno in 0..lines.lay.len() {
         let i = lines.lay.at[vno] as usize;
         if lines.rip[i] {
@@ -972,6 +974,12 @@ pub fn minimize_thickness_functional(
         }
         let (fno, l) = ends[i];
         let p = blend(lines.corners(fno).map(|u| lines.pial[u]), l);
+        let q = blend(lines.corners(fno).map(|u| first[u]), l);
+        if p != q {
+            let d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+            other += 1;
+            farthest = farthest.max((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt());
+        }
         lines.pial[i] = p;
         let o = lines.white[i];
         let d = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
@@ -979,6 +987,12 @@ pub fn minimize_thickness_functional(
         v.curv = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         [v.tx, v.ty, v.tz] = p;
         [v.pialx, v.pialy, v.pialz] = p;
+    }
+    if other > 0 {
+        g.notices.add(
+            &FS_2067,
+            format!("the thickness functional: the pial points of {other} vertices made from neighbours' positions already replaced, at most {} mm from where they would be", f(f64::from(farthest), 3)),
+        );
     }
     Ok(())
 }

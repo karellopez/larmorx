@@ -84,7 +84,7 @@ The push (`-norm w`): along the vertex's normal the nearest face that is not its
 3 at most. The largest spring: the way to the farthest neighbour (the last of equals), times the weight and `sqrt(original area / area)`.
 
 With `n` above 1 each surface is written: `writing expanded surface to <lh|rh>.<b><%03d>...`, `<b>` the output's name after its first dot (`expanded` without a dot), in the working folder, 000 first (the start). With `-a` the start and the pial surface are smoothed before (without a share:
-the positions of a surface never read, all 0).
+positions never read, all 0: FS-2068).
 
 ## 5. The intensity
 
@@ -104,7 +104,7 @@ tsmooth=0.000`.
 The descent: the nonlinear area term's gradient, then for each vertex its energy's slope along its two tangent axes (the axes of the second fundamental form at `c`), from places 0.1 mean distances to each side, as a vector of length 1 at most, downhill; turned round, or left out, when a step of 0.2 along it would raise `E(v)`. One length for all vertices from
 `mris_sphere.md`'s line search (the ellipsoid's limits). It ends when a step lowers the functional by less than 0.1 %: on the recorded heads after one step. Then the faces turned over are smoothed away (`mris_sphere.md` §10: its line with the peak memory) and `ending sse = <%f>`.
 
-Every vertex takes part, those left out before too (FS-2059). The pial points replace the pial positions one after the other in the vertices' order, and a later vertex's point is made from the positions already replaced.
+Every vertex takes part, those left out before too (FS-2059). The pial points replace the pial positions one after the other in the vertices' order, and a later vertex's point is made from the positions already replaced (FS-2067).
 
 ## 7. The end
 
@@ -117,7 +117,7 @@ that). `-w` writes a log `<output's name>.log`, the distances to the targets (`<
 
 ## 9. The defects
 
-FS-2057 to FS-2066, FS-1536, FS-1861, FS-29 (`larmorx_core::defects` says what each does and what larmorx does).
+FS-2057 to FS-2068, FS-1536, FS-1861, FS-29 (`larmorx_core::defects` says what each does and what larmorx does).
 
 ## 10. Validation plan
 

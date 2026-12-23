@@ -74,7 +74,10 @@ fn mask(text: &str) -> String {
             &l[..i]
         } else if l.starts_with("surface expansion took") {
             "surface expansion took"
-        } else if let Some(i) = l.find("mri_dtrans ").filter(|_| !l.contains("mri_dtrans 0\n")) {
+        } else if let Some(i) = l
+            .find("mri_dtrans ")
+            .filter(|_| !l.contains("mri_dtrans 0\n"))
+        {
             &l[..i]
         } else {
             l
@@ -117,9 +120,10 @@ fn volume(dims: [i32; 3], voxel: f32, v: &[f32]) -> Vec<u8> {
     let mut b = Vec::new();
     be(&mut b, &[1, dims[0], dims[1], dims[2], 1, 3, 0]);
     b.extend_from_slice(&1i16.to_be_bytes());
-    for x in [voxel; 3].into_iter().chain([
-        -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
-    ]) {
+    for x in [voxel; 3]
+        .into_iter()
+        .chain([-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0])
+    {
         b.extend_from_slice(&x.to_be_bytes());
     }
     b.resize(284, 0);

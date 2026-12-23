@@ -4,7 +4,7 @@
 
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::sse::{div32, narrow, widen};
+use larmorx_fs_core::sse::{div64, narrow, widen};
 use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
@@ -30,7 +30,7 @@ impl Job {
             other = given(p, "resampling the renormalisation volume", made)?;
             p.mri_write(&mut other, b"r.mgz", -1)?;
         }
-        let mut control = crate::voxels::like(p, &src, types::UCHAR, 1)?;
+        let mut control = crate::voxels::like(p, &other, types::UCHAR, 1)?;
         p.mri_copy_label(&mut other, Dst::Given(&mut control), TARGET as i32)?;
         binarize(p, &mut control, 1.0)?;
         drop(other);
@@ -53,8 +53,7 @@ impl Job {
             self.smooth(p, &mut bias)?;
             p.mri_write(&mut bias, b"bs.mgz", -1)?;
         }
-        p.mri_divide(&mut src, &mut bias, Dst::Src)?;
-        p.mri_scalar_mul(&mut src, Dst::Src, TARGET)?;
+        p.mri_apply_bias_correction(&mut src, &mut bias, Dst::Src, TARGET)?;
         named(p, "writing normalized volume to ", output, "\n");
         p.mri_write(&mut src, output, -1)?;
         Ok(0)
@@ -76,11 +75,11 @@ impl Job {
 
     /// The scale that brings the mean of `m` in the control points to 110, told.
     fn scale(p: &mut Process, m: &Mri, control: &Mri, label: i32) -> Result<f32, Stop> {
-        let mean = narrow(p.mri_mean_in_label(m, control, label)?);
-        let scale = div32(TARGET, mean);
+        let mean = p.mri_mean_in_label(m, control, label)?;
+        let scale = div64(widen(TARGET), mean);
         let line = "mean in wm is %2.0f, scaling by %2.2f\n";
-        p.put_out(&doubles(line, &[widen(mean), widen(scale)]));
-        Ok(scale)
+        p.put_out(&doubles(line, &[mean, scale]));
+        Ok(narrow(scale))
     }
 
     /// `-r`: a bias field and control points of an earlier run, applied.
@@ -92,7 +91,7 @@ impl Job {
     ) -> Result<i32, Stop> {
         let (mut control, mut bias) = self.read_pair(p)?;
         binarize(p, &mut control, 128.0)?;
-        let product = p.mri_multiply(&mut bias, &mut src, Dst::New)?;
+        let product = p.mri_multiply(&mut src, &mut bias, Dst::New)?;
         let mut product = given(p, "the product", own(product))?;
         let scale = Job::scale(p, &product, &control, 128)?;
         p.mri_scalar_mul(&mut product, Dst::Src, scale)?;
@@ -113,7 +112,7 @@ impl Job {
         let mut result = given(p, "the scaling", own(scaled))?;
         let below = crate::input::to_int(p, widen(self.o.below) / 2.0);
         points::outliers_of_all(p, &mut control, &result, below)?;
-        let bias = p.mri_build_bias_image(&mut result, &mut control, self.o.sigma, self.threads)?;
+        let bias = p.mri_build_bias_image(&mut result, &mut control, 0.0, self.threads)?;
         let mut bias = given(p, "the bias field", bias)?;
         let kept = p.mri_soap_bubble(&mut bias, &mut control, Dst::Src, 50, 1.0, self.threads)?;
         debug_assert!(!matches!(kept, VolOut::New(_)));

@@ -136,36 +136,39 @@ impl Job {
         Ok(())
     }
 
-    /// A gentle three-dimensional pass (§26) in place.
-    #[allow(clippy::too_many_arguments)]
+    /// The gentle pass of a file's or a label's control points alone (§26), into a new volume.
+    fn by_points(
+        &self,
+        p: &mut Process,
+        src: &mut Mri,
+        [above, below]: [f32; 2],
+        left_out: Option<&Mri>,
+    ) -> Result<Option<Mri>, Stop> {
+        let (sigma, threads, to) = (self.o.sigma, self.threads, Dst::New);
+        let made = p.mri_3d_gentle_normalize(
+            src, None, TARGET, to, above, below, true, sigma, left_out, threads,
+        )?;
+        Ok(own(made))
+    }
+
+    /// A gentle pass with the control points it finds, in place.
     fn gently(
         &self,
         p: &mut Process,
         m: &mut Mri,
         passes: &mut Option<Passes>,
         limits: [f32; 2],
-        only_points: bool,
         left_out: Option<&Mri>,
     ) -> Result<(), Stop> {
         let (sigma, threads) = (self.o.sigma, self.threads);
         if let Some(passes) = passes
-            && !only_points
             && passes.gently(p, m, limits, sigma)?
         {
             return Ok(());
         }
         let ([above, below], to) = (limits, Dst::Src);
         p.mri_3d_gentle_normalize(
-            m,
-            None,
-            TARGET,
-            to,
-            above,
-            below,
-            only_points,
-            sigma,
-            left_out,
-            threads,
+            m, None, TARGET, to, above, below, false, sigma, left_out, threads,
         )?;
         Ok(())
     }
@@ -220,25 +223,24 @@ impl Job {
         }
         let [control_name, bias_name] = self.o.written.clone();
         p.mri_3d_write_names(control_name.as_deref(), None);
-        // (the input is needed again for the bias field of `-w` alone)
-        let input = match bias_name {
-            Some(_) => Some(copy(p, &src)?),
-            None => None,
-        };
         let (above, below) = (self.o.above, self.o.below);
         let mild = [above, below / 2.0];
         if !self.o.longitudinal {
             let how = "doing gentle normalization with control points/label\n";
             if self.o.gentle_with_points && self.points.is_some() {
                 p.put_out(format!("D{}", &how[1..]).as_bytes());
-                let mut made = copy(p, &src)?;
-                self.gently(p, &mut made, &mut None, mild, true, left_out)?;
-                result = Some(made);
+                // (the input is scaled too: the steps after go on from it)
+                result = self.by_points(p, &mut src, mild, left_out)?;
             } else {
                 // (the result so far is the input)
                 p.put_out(format!("NOT {how}").as_bytes());
             }
         }
+        // (the input is needed again for the bias field of `-w` alone)
+        let input = match bias_name {
+            Some(_) => Some(copy(p, &src)?),
+            None => None,
+        };
         let mut passes = None;
         let mut result = match labels {
             Some(labels) => {
@@ -255,7 +257,7 @@ impl Job {
         }
         let only_points = self.o.only_points;
         if !only_points {
-            self.gently(p, &mut result, &mut passes, mild, false, left_out)?;
+            self.gently(p, &mut result, &mut passes, mild, left_out)?;
         }
         let n = self.o.passes;
         p.put_out(format!("\nIterating {n} times\n").as_bytes());
@@ -272,7 +274,7 @@ impl Job {
             p.put_out(format!("{line} {pass} of {n}\n").as_bytes());
             if self.o.gentle {
                 let limits = [above / 2.0, below / 2.0];
-                self.gently(p, &mut result, &mut passes, limits, false, left_out)?;
+                self.gently(p, &mut result, &mut passes, limits, left_out)?;
                 continue;
             }
             let sigma = self.o.sigma;
@@ -344,9 +346,12 @@ impl Job {
 
     /// Step 3: the voxels whose gradient is at least `t`, which cannot be control points.
     fn steep(&self, p: &mut Process, src: &mut Mri, t: f32) -> Result<Mri, Stop> {
-        let smooth = p.mri_gaussian_smooth(src, 0.5, 1, Dst::New, self.threads)?;
+        // (the smoothing keeps the input's type)
+        let kernel = p.mri_gaussian_1d(0.5, -1)?;
+        let smooth = p.mri_convolve_gaussian(src, Dst::New, &kernel, self.threads)?;
         let mut smooth = given(p, "the smoothing", own(smooth))?;
         let mut size = crate::voxels::like(p, &smooth, types::FLOAT, 1)?;
+        size.cmdlines.clear();
         p.mri_sobel(&mut smooth, None, Some(&mut size), self.threads)?;
         p.mri_write(&mut size, b"m.mgz", -1)?;
         let marked = p.mri_binarize(&mut size, Dst::New, t, 0.0, 1.0)?;

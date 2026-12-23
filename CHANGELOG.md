@@ -106,6 +106,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
   volumes and curvature files, with FreeSurfer's results. recon-all's edit takes about a fiftieth of the processor's time.
 - FreeSurfer's volume programs read and write COR folders, ANALYZE pairs, bshort and bfloat slices beside `.mgz` and NIfTI
   files.
+- **FreeSurfer's `mri_segstats` and `mri_concat`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean rooms
+  of the program that measures a segmentation (`aseg.stats`, `wmparc.stats`) and of the one that stacks volumes and
+  reduces their frames, with FreeSurfer's results, every digit. recon-all's `wmparc.stats` takes a third of a second
+  instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
 
 ### Changed
 

@@ -84,6 +84,8 @@ One record per validated tool: larmorx compared, case by case, with the referenc
 | [freesurfer-edit-wm](freesurfer-edit-wm.md) | `lx.freesurfer.mri_edit_wm_with_aseg` and `larmorx freesurfer mri_edit_wm_with_aseg` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_edit_wm_with_aseg`, run beside larmorx in a folder made for the case | `experimental` (20 of 20 cases identical) |
 | [freesurfer-calc](freesurfer-calc.md) | `lx.freesurfer.mris_calc` and `larmorx freesurfer mris_calc` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mris_calc`, run beside larmorx in a folder made for the case | `experimental` (22 of 22 cases identical) |
 | [freesurfer-formats](freesurfer-formats.md) | the ten clean rooms of FreeSurfer's volume programs that read volumes, on COR folders, ANALYZE, bshort, bfloat and NIfTI volumes (`crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case | `experimental` (10 of 10 programs identical) |
+| [freesurfer-segstats](freesurfer-segstats.md) | `lx.freesurfer.mri_segstats` and `larmorx freesurfer mri_segstats` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_segstats`, run beside larmorx in a folder made for the case, and the tables of the recorded recon-all runs | `experimental` (26 of 26 cases identical) |
+| [freesurfer-concat](freesurfer-concat.md) | `lx.freesurfer.mri_concat` and `larmorx freesurfer mri_concat` (clean room, `crates/larmorx-fs-volumes`) | FreeSurfer 8.2.0's `mri_concat`, run beside larmorx in a folder made for the case | `experimental` (12 of 12 cases identical) |
 <!-- END GENERATED: records table -->
 
 The table is generated from [validation/tools.toml](../../validation/tools.toml) and each

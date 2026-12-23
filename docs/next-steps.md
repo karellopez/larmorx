@@ -2702,7 +2702,9 @@ results and `cbrtf_glibc`'s alike.
   [freesurfer-ants-denoise](validation/freesurfer-ants-denoise.md), [freesurfer-pretess](validation/freesurfer-pretess.md),
   [freesurfer-binarize](validation/freesurfer-binarize.md)); `mri_edit_wm_with_aseg`, `mris_calc`, and all of them on COR,
   ANALYZE, bshort and bfloat volumes (2026-12-23, relay 8; records [freesurfer-edit-wm](validation/freesurfer-edit-wm.md),
-  [freesurfer-calc](validation/freesurfer-calc.md), [freesurfer-formats](validation/freesurfer-formats.md)). Left:
+  [freesurfer-calc](validation/freesurfer-calc.md), [freesurfer-formats](validation/freesurfer-formats.md)); `mri_segstats` without
+  a surface's areas and `mri_concat` (2026-12-23, relay 9; records [freesurfer-segstats](validation/freesurfer-segstats.md),
+  [freesurfer-concat](validation/freesurfer-concat.md)). Left:
   - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
     `crates/larmorx-cli/src/freesurfer.rs` when it is.
 

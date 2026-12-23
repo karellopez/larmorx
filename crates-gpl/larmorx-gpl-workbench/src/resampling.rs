@@ -13,7 +13,7 @@ use crate::files::surface::SurfaceFile;
 use crate::log::Events;
 use crate::maths::{Vec3, distance_squared, length, scale};
 use crate::quick::{Needs, Quick, QuickScratch, other_mode};
-use crate::topology::Tiles;
+use crate::topology::edges;
 
 /// The methods, by the names the commands take, and in their help's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,27 +119,15 @@ pub(crate) fn vertex_areas(surface: &SurfaceFile) -> Vec<f32> {
 
 /// The mean length of the edges (`getNodesSpacingStatistics`), added up in the order in which the
 /// original meets them; NaN and infinite ones do not count.
-fn mean_edge(surface: &SurfaceFile) -> f32 {
+pub(crate) fn mean_edge(surface: &SurfaceFile) -> f32 {
     let points = surface.coordinates().as_chunks::<3>().0;
-    let triangles = surface.triangles();
-    let tiles = Tiles::new(points.len(), triangles);
     let (mut sum, mut count) = (0.0f64, 0i64);
-    let mut seen: Vec<i32> = Vec::with_capacity(16);
-    for v in 0..points.len() as i32 {
-        seen.clear();
-        for &t in tiles.of(v) {
-            let t = triangles[t as usize];
-            let at = t.iter().position(|&w| w == v).unwrap_or(0);
-            for w in [t[(at + 1) % 3], t[(at + 2) % 3]] {
-                if w > v && !seen.contains(&w) {
-                    seen.push(w);
-                    let d = distance_squared(points[v as usize], points[w as usize]).sqrt();
-                    if d.is_finite() {
-                        sum += f64::from(d);
-                        count += 1;
-                    }
-                }
-            }
+    for e in edges(points.len(), surface.triangles()) {
+        let [a, b] = e.ends.map(|v| points[v as usize]);
+        let d = distance_squared(a, b).sqrt();
+        if d.is_finite() {
+            sum += f64::from(d);
+            count += 1;
         }
     }
     (sum / count as f64) as f32

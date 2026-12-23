@@ -80,7 +80,7 @@ impl Boxes {
 pub(crate) enum Needs {
     /// The distance alone.
     Distance,
-    /// The point and whether it is a vertex, an edge or inside, whichever triangle has it.
+    /// The point and whether it is a vertex or an edge, whichever triangle has it.
     Point,
     /// The weights of the triangle's vertices that have one: at a vertex, whichever triangle has it.
     Weights,
@@ -370,8 +370,10 @@ impl<'a> Quick<'a> {
                         Needs::Weights => {
                             matches!(f.place, Place::Vertex(_)) && f.place == nearest.place
                         }
+                        // (inside two triangles at one place, their normals may be opposite)
                         Needs::Point => {
                             f.place == nearest.place
+                                && f.place != Place::Face
                                 && f.point.map(f32::to_bits) == nearest.point.map(f32::to_bits)
                         }
                         _ => false,

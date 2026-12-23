@@ -545,7 +545,10 @@ mod tests {
                     let mine = quick.search(p, limit, Needs::Distance, &mut s);
                     assert_eq!(mine.map(|a| a.0.to_bits()), theirs.map(|a| a.0.to_bits()));
                     let mine = quick.search(p, limit, Needs::Point, &mut s);
-                    let point = |a: &(f32, Nearest)| (a.1.place, a.1.point.map(f32::to_bits));
+                    let point = |a: &(f32, Nearest)| {
+                        let within = (a.1.place == Place::Face).then_some(a.1.triangle);
+                        (a.1.place, within, a.1.point.map(f32::to_bits))
+                    };
                     assert_eq!(
                         mine.as_ref().map(point),
                         theirs.as_ref().map(point),

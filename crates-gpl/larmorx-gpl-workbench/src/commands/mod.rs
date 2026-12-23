@@ -7,6 +7,7 @@
 
 mod create_signed_distance_volume;
 mod metric_mask;
+mod metric_regions;
 mod resample;
 mod surface_affine_regression;
 mod surface_apply_affine;
@@ -40,6 +41,8 @@ pub struct Command {
 /// Every command, in the order `-completion` lists them.
 pub const COMMANDS: &[Command] = &[
     create_signed_distance_volume::COMMAND,
+    metric_regions::FILL_HOLES,
+    metric_regions::REMOVE_ISLANDS,
     resample::METRIC,
     surface_affine_regression::COMMAND,
     surface_apply_affine::COMMAND,

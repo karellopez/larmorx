@@ -95,6 +95,8 @@ PARITY_MODULES = {
     "confounds-nipype": "confounds_nipype",
     "confounds-fmriprep": "confounds_fmriprep",
     "workbench-create-signed-distance-volume": "workbench_create_signed_distance_volume",
+    "workbench-metric-fill-holes": "workbench_metric_fill_holes",
+    "workbench-metric-remove-islands": "workbench_metric_remove_islands",
     "workbench-metric-mask": "workbench_metric_mask",
     "workbench-surface-affine-regression": "workbench_surface_affine_regression",
     "workbench-surface-modify-sphere": "workbench_surface_modify_sphere",

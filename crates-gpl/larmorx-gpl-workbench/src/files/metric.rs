@@ -135,11 +135,15 @@ impl MetricFile {
         self.gifti.arrays[k].palette.clone().unwrap_or_default()
     }
 
+    /// Names a column.
+    pub fn name_column(&mut self, k: usize, name: &str) {
+        self.gifti.arrays[k].metadata.set("Name", name);
+    }
+
     /// Names a column and gives it a palette.
     pub fn describe_column(&mut self, k: usize, name: &str, palette: Palette) {
-        let a = &mut self.gifti.arrays[k];
-        a.metadata.set("Name", name);
-        a.palette = Some(palette);
+        self.name_column(k, name);
+        self.gifti.arrays[k].palette = Some(palette);
     }
 
     /// The structure the file is of.

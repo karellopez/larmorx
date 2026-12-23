@@ -595,6 +595,8 @@ defects! {
         "the ADAP_BARY_AREA method divides by 0 where a vertex goes only to new vertices whose area is 0: every new vertex that gets a part of it is NaN";
     WB_19 = "WB-19", "wb_command", true,
         "a surface with 50 or more triangles at one place crashes every command that looks for the nearest point of it (a segmentation fault: its search tree divides that place without end)";
+    WB_20 = "WB-20", "wb_command", true,
+        "-metric-fill-holes and -metric-remove-islands cut every area but the first one's down to whole square millimetres before they look for the largest: a smaller one that comes first is taken when the two differ by less than that, always when all are below 1 mm2";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

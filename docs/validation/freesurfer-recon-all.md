@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `recon-all`, its helpers and `mri_seg_diff` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `a2a1b74e7dc3` with
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `2f30c74015f5` with
 `validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-13).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer

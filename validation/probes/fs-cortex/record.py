@@ -579,6 +579,8 @@ def main(argv: list[str] | None = None) -> int:
             if real["recorded_with_file"]
             else "- no recorded step runs it alone: there is no file of the runs to compare with.",
         ]
+        if about["default"] and not replays and real["default_same"] < real["calls"]:
+            lines += ["", f"{about['default']}."]
     lines += [
         *([""] if lines[-1] else []),
         "## Golden cases",
@@ -589,10 +591,10 @@ def main(argv: list[str] | None = None) -> int:
         f"({'the same' if official == a.golden else 'DIFFERENT'}); case by case: "
         f"{sum(c['verdict'] == 'SAME' for c in cases)} of {len(cases)} the same. The default (with the "
         f"cases FreeSurfer cannot be compared on) `{a.golden_fix}`.",
-        "",
     ]
     if extra:
         lines += [
+            "",
             "## Linux-only cases",
             "",
             "The official program against the port in both modes:",

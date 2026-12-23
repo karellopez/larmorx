@@ -490,26 +490,32 @@ struct Model {
     for (int l : L) most = std::max(most, l);
     for (int l = 1; l <= most; l++) {
       if (hypo(l) || l == 31 || l == 63 || (l >= 251 && l <= 255)) continue;
-      std::vector<int> id(I.size(), -1);
-      std::vector<std::vector<size_t>> part;
+      std::vector<int> id(I.size(), -1);  // the pieces and their voxels in specs/freesurfer-filter.md section 22's order
+      std::vector<std::vector<size_t>> slot, part;
       long all = 0;
-      for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) for (int z = 0; z < D; z++) {
+      for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         size_t v = vox(x, y, z);
-        if (L[v] != l || id[v] >= 0) continue;
-        std::vector<size_t> q(1, v);
-        id[v] = (int)part.size();
-        for (size_t i = 0; i < q.size(); i++) {
-          int X = (int)(q[i] % W), Y = (int)(q[i] / W % H), Z = (int)(q[i] / W / H);
-          auto go = [&](int A, int B, int C) {
-            if (A < 0 || A >= W || B < 0 || B >= H || C < 0 || C >= D) return;
-            size_t u = vox(A, B, C);
-            if (L[u] == l && id[u] < 0) id[u] = (int)part.size(), q.push_back(u);
-          };
-          go(X - 1, Y, Z), go(X + 1, Y, Z), go(X, Y - 1, Z), go(X, Y + 1, Z), go(X, Y, Z - 1), go(X, Y, Z + 1);
+        if (L[v] != l) continue;
+        all++;
+        int mine = -1;
+        auto see = [&](int A, int B, int C) {
+          if (A < 0 || B < 0 || C < 0) return;
+          int k = id[vox(A, B, C)];
+          if (k < 0 || k == mine) return;
+          if (mine < 0) { mine = k; return; }
+          for (size_t u : slot[k]) id[u] = mine;
+          slot[mine].insert(slot[mine].end(), slot[k].begin(), slot[k].end());
+          slot[k].clear();
+        };
+        see(x, y, z - 1), see(x, y - 1, z), see(x - 1, y, z);
+        if (mine < 0) {
+          for (mine = 0; mine < (int)slot.size() && !slot[mine].empty(); mine++) {}
+          if (mine == (int)slot.size()) slot.emplace_back();
         }
-        all += (long)q.size();
-        part.push_back(q);
+        slot[mine].push_back(v);
+        id[v] = mine;
       }
+      for (auto &q : slot) if (!q.empty()) part.push_back(q);
       if (part.size() < 2) continue;
       bool vent = l == 4 || l == 5 || l == 43 || l == 44;
       size_t largest = 0;
@@ -524,8 +530,7 @@ struct Model {
             close |= std::abs((int)(u % W) - x) <= 3 && std::abs((int)(u / W % H) - y) <= 3 && std::abs((int)(u / W / H) - z) <= 3;
           if (close) continue;
         }
-        std::vector<size_t> q = part[i];
-        std::sort(q.begin(), q.end());
+        const std::vector<size_t> &q = part[i];
         for (size_t v : q) {
           int x = (int)(v % W), y = (int)(v / W % H), z = (int)(v / W / H), best = 0;
           double top = -1e30;

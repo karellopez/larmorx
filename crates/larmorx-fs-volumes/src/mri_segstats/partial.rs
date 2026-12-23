@@ -576,7 +576,7 @@ impl Shares<'_> {
         let last = (at[0] + PADDED[0] - REACH).min(w);
         let end = start + last - first;
         let inside = |from: usize, i: usize, n: usize| (from + i).saturating_sub(REACH).min(n - 1);
-        for (k, row) in to.chunks_exact_mut(PADDED[0]).enumerate() {
+        for (k, row) in to.as_chunks_mut::<{ PADDED[0] }>().0.iter_mut().enumerate() {
             let [y, z] = [
                 inside(at[1], k % PADDED[1], h),
                 inside(at[2], k / PADDED[1], d),
@@ -704,10 +704,7 @@ impl Shares<'_> {
         let sets = room.sets;
         let others = all & !mine & sets.taking_part;
         // (the places for neighbours that FreeSurfer's lists leave empty hold 0, as if label 0 were beside)
-        if self.of.lists
-            && others & sets.zero & sets.wanted != 0
-            && six.iter().any(|&code| code == own)
-        {
+        if self.of.lists && others & sets.zero & sets.wanted != 0 && six.contains(&own) {
             beside |= sets.zero;
         }
         if !self.of.wanted[own.index()] && others & beside & sets.wanted == 0 {

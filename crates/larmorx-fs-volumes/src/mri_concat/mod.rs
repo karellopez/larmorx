@@ -23,7 +23,6 @@ use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::{add64, div64, mul64, narrow, sub64, widen};
-use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::input::Reader;
@@ -61,9 +60,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if let Some(what) = options::check(&o) {
         return Ok(error(p, what.as_bytes()));
     }
-    let status = run(p, o)?;
-    debug_assert_eq!(VERSION, "8.2.0");
-    Ok(status)
+    run(p, o)
 }
 
 /// `ERROR: <what>`, exit status 1.
@@ -195,6 +192,11 @@ struct Work {
     mask: Option<Mask>,
 }
 
+/// Whether a mask takes a voxel: a value that is not below 0.5 (a NaN is not).
+fn in_mask(v: f32) -> bool {
+    v.partial_cmp(&0.5) != Some(std::cmp::Ordering::Less)
+}
+
 struct Mask {
     volume: Mri,
     taken: Option<Vec<bool>>,
@@ -240,7 +242,7 @@ impl Work {
             for k in (0..count).step_by(1024) {
                 let row = &mut row[..(count - k).min(1024)];
                 from.read(k, row);
-                taken.extend(row.iter().map(|&v| !(v < 0.5)));
+                taken.extend(row.iter().map(|&v| in_mask(v)));
             }
         } else {
             let reproduce = p.mode().reproduce();
@@ -260,7 +262,7 @@ impl Work {
                 for y in 0..h {
                     for x in 0..w {
                         let v = p.mri_get_vox_val(&mask.volume, x, y, z, 0, 0)?;
-                        taken.push(!(v < 0.5));
+                        taken.push(in_mask(v));
                     }
                 }
             }

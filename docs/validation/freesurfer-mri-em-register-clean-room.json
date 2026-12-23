@@ -1,0 +1,1852 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "c0723384c00f",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "nibabel": "5.4.2",
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "ended by a signal, SIGSEGV (never stored)": 2,
+   "its entry is disputed (a run differed)": 5
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 7,
+  "saved_seconds": 393.2,
+  "served": 64
+ },
+ "reference": "FreeSurfer 8.2.0's mri_em_register, on the same input (oracle cache)",
+ "results": [
+  {
+   "case": "ds000005-sub-01-skull-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.2e-14
+   },
+   "reason": "",
+   "seconds": 5.476,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-skull-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.4e-14
+   },
+   "reason": "",
+   "seconds": 4.882,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-skull-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4e-14
+   },
+   "reason": "",
+   "seconds": 5.645,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-skull-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.4e-14
+   },
+   "reason": "",
+   "seconds": 4.13,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-skull-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.6e-14
+   },
+   "reason": "",
+   "seconds": 5.148,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-skull-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.4e-14
+   },
+   "reason": "",
+   "seconds": 4.283,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-skull-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.6e-14
+   },
+   "reason": "",
+   "seconds": 5.279,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-brain-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.4e-14
+   },
+   "reason": "",
+   "seconds": 4.044,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-brain-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3e-14
+   },
+   "reason": "",
+   "seconds": 5.952,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-brain-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.3e-14
+   },
+   "reason": "",
+   "seconds": 6.558,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-brain-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.4e-14
+   },
+   "reason": "",
+   "seconds": 5.95,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-brain-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.4e-14
+   },
+   "reason": "",
+   "seconds": 4.591,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-brain-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.4e-14
+   },
+   "reason": "",
+   "seconds": 5.096,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-brain-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.8e-14
+   },
+   "reason": "",
+   "seconds": 5.24,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-skull-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 8.6e-15
+   },
+   "reason": "",
+   "seconds": 5.465,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-skull-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.6e-14
+   },
+   "reason": "",
+   "seconds": 5.056,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-skull-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.4e-14
+   },
+   "reason": "",
+   "seconds": 5.066,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-skull-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.6e-14
+   },
+   "reason": "",
+   "seconds": 6.023,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-skull-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.6e-14
+   },
+   "reason": "",
+   "seconds": 4.908,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-skull-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 8.6e-15
+   },
+   "reason": "",
+   "seconds": 5.999,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-skull-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.3e-14
+   },
+   "reason": "",
+   "seconds": 5.444,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-brain-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5e-14
+   },
+   "reason": "",
+   "seconds": 5.989,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-brain-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.4e-14
+   },
+   "reason": "",
+   "seconds": 4.672,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-brain-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.4e-14
+   },
+   "reason": "",
+   "seconds": 4.708,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-brain-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.2e-14
+   },
+   "reason": "",
+   "seconds": 4.566,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-brain-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.8e-14
+   },
+   "reason": "",
+   "seconds": 4.667,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-brain-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.3e-14
+   },
+   "reason": "",
+   "seconds": 4.404,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-brain-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.3e-14
+   },
+   "reason": "",
+   "seconds": 5.168,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-skull-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.4e-14
+   },
+   "reason": "",
+   "seconds": 4.494,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-skull-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 1.6e-15
+   },
+   "reason": "",
+   "seconds": 5.545,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-skull-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.7e-14
+   },
+   "reason": "",
+   "seconds": 5.388,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-skull-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.6e-14
+   },
+   "reason": "",
+   "seconds": 7.142,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-skull-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.7e-14
+   },
+   "reason": "",
+   "seconds": 6.08,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-skull-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 1e-15
+   },
+   "reason": "",
+   "seconds": 5.384,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-skull-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 1.6e-15
+   },
+   "reason": "",
+   "seconds": 6.054,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-brain-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.4e-14
+   },
+   "reason": "",
+   "seconds": 5.05,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-brain-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.4e-14
+   },
+   "reason": "",
+   "seconds": 4.67,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-brain-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 1.5e-14
+   },
+   "reason": "",
+   "seconds": 5.858,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-brain-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.1e-15
+   },
+   "reason": "",
+   "seconds": 4.605,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-brain-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.4e-14
+   },
+   "reason": "",
+   "seconds": 4.566,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-brain-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.5e-15
+   },
+   "reason": "",
+   "seconds": 5.275,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-brain-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.4e-14
+   },
+   "reason": "",
+   "seconds": 4.599,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-skull-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.1e-14
+   },
+   "reason": "",
+   "seconds": 4.739,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-skull-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.4e-14
+   },
+   "reason": "",
+   "seconds": 4.758,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-skull-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5e-15
+   },
+   "reason": "",
+   "seconds": 5.124,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-skull-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.1e-14
+   },
+   "reason": "",
+   "seconds": 4.511,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-skull-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.7e-14
+   },
+   "reason": "",
+   "seconds": 5.449,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-skull-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.4e-14
+   },
+   "reason": "",
+   "seconds": 4.862,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-skull-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.6e-14
+   },
+   "reason": "",
+   "seconds": 6.671,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-brain-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2e-14
+   },
+   "reason": "",
+   "seconds": 6.135,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-brain-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.2e-14
+   },
+   "reason": "",
+   "seconds": 5.77,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-brain-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 8.3e-15
+   },
+   "reason": "",
+   "seconds": 5.389,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-brain-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.2e-15
+   },
+   "reason": "",
+   "seconds": 5.666,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-brain-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.5e-14
+   },
+   "reason": "",
+   "seconds": 5.821,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-brain-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.8e-14
+   },
+   "reason": "",
+   "seconds": 5.757,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-brain-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 1.3e-15
+   },
+   "reason": "",
+   "seconds": 5.728,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-skull-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.7e-14
+   },
+   "reason": "",
+   "seconds": 5.935,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-skull-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.5e-14
+   },
+   "reason": "",
+   "seconds": 5.69,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-skull-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.8e-14
+   },
+   "reason": "",
+   "seconds": 5.877,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-skull-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.1e-14
+   },
+   "reason": "",
+   "seconds": 5.849,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-skull-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.5e-14
+   },
+   "reason": "",
+   "seconds": 7.097,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-skull-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.9e-14
+   },
+   "reason": "",
+   "seconds": 5.956,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-skull-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.3e-14
+   },
+   "reason": "",
+   "seconds": 6.806,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-brain-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.3e-14
+   },
+   "reason": "",
+   "seconds": 7.648,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-brain-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.9e-14
+   },
+   "reason": "",
+   "seconds": 6.259,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-brain-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 6.3e-14
+   },
+   "reason": "",
+   "seconds": 8.201,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-brain-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.3e-14
+   },
+   "reason": "",
+   "seconds": 6.193,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-brain-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 5.5e-14
+   },
+   "reason": "",
+   "seconds": 6.087,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-brain-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 6.3e-14
+   },
+   "reason": "",
+   "seconds": 5.357,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-brain-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.5e-14
+   },
+   "reason": "",
+   "seconds": 6.446,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-skull-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.4e-14
+   },
+   "reason": "",
+   "seconds": 4.54,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-skull-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.4e-14
+   },
+   "reason": "",
+   "seconds": 7.482,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-skull-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.4e-14
+   },
+   "reason": "",
+   "seconds": 6.883,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-skull-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.4e-14
+   },
+   "reason": "",
+   "seconds": 6.358,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-skull-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.4e-15
+   },
+   "reason": "",
+   "seconds": 4.548,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-skull-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.4e-14
+   },
+   "reason": "",
+   "seconds": 6.254,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-skull-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.4e-14
+   },
+   "reason": "",
+   "seconds": 15.007,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-brain-recorded",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.9e-15
+   },
+   "reason": "",
+   "seconds": 10.665,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-brain-p1",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.9e-15
+   },
+   "reason": "",
+   "seconds": 7.658,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-brain-p2",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 6.3e-14
+   },
+   "reason": "",
+   "seconds": 7.585,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-brain-p3",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 3.5e-14
+   },
+   "reason": "",
+   "seconds": 13.325,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-brain-p4",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 7.1e-15
+   },
+   "reason": "",
+   "seconds": 13.295,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-brain-p5",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 4.1e-14
+   },
+   "reason": "",
+   "seconds": 10.324,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-brain-p6",
+   "category": "head",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "displacement in the brain, largest (mm)": 2.7e-14
+   },
+   "reason": "",
+   "seconds": 10.602,
+   "status": "pass"
+  },
+  {
+   "case": "options-plain",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.727,
+   "status": "pass"
+  },
+  {
+   "case": "options-other-head",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.799,
+   "status": "pass"
+  },
+  {
+   "case": "options-mask",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.559,
+   "status": "pass"
+  },
+  {
+   "case": "options-skull",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.535,
+   "status": "pass"
+  },
+  {
+   "case": "options-uns",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.898,
+   "status": "pass"
+  },
+  {
+   "case": "options-short",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.249,
+   "status": "pass"
+  },
+  {
+   "case": "options-float",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.145,
+   "status": "pass"
+  },
+  {
+   "case": "options-cropped",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.494,
+   "status": "pass"
+  },
+  {
+   "case": "options-long-voxels",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.701,
+   "status": "pass"
+  },
+  {
+   "case": "options-small-voxels",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.71,
+   "status": "pass"
+  },
+  {
+   "case": "options-steps",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.495,
+   "status": "pass"
+  },
+  {
+   "case": "options-s",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.505,
+   "status": "pass"
+  },
+  {
+   "case": "options-one-step",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.452,
+   "status": "pass"
+  },
+  {
+   "case": "options-even-steps",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.72,
+   "status": "pass"
+  },
+  {
+   "case": "options-ranges",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.582,
+   "status": "pass"
+  },
+  {
+   "case": "options-scales-2",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.545,
+   "status": "pass"
+  },
+  {
+   "case": "options-scales-3",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.321,
+   "status": "pass"
+  },
+  {
+   "case": "options-scales-0",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.434,
+   "status": "pass"
+  },
+  {
+   "case": "options-spacing-16",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.457,
+   "status": "pass"
+  },
+  {
+   "case": "options-spacing-16-default",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.493,
+   "status": "pass"
+  },
+  {
+   "case": "options-spacing-4",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.542,
+   "status": "pass"
+  },
+  {
+   "case": "options-spacing-2",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 77.59,
+   "status": "pass"
+  },
+  {
+   "case": "options-rigid",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.562,
+   "status": "pass"
+  },
+  {
+   "case": "options-novar",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.451,
+   "status": "pass"
+  },
+  {
+   "case": "options-clamp",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.47,
+   "status": "pass"
+  },
+  {
+   "case": "options-clamp-wide",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.496,
+   "status": "pass"
+  },
+  {
+   "case": "options-prior",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.426,
+   "status": "pass"
+  },
+  {
+   "case": "options-prior-high",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.506,
+   "status": "pass"
+  },
+  {
+   "case": "options-tol",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.519,
+   "status": "pass"
+  },
+  {
+   "case": "options-tol-small",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.756,
+   "status": "pass"
+  },
+  {
+   "case": "options-noiscale",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.502,
+   "status": "pass"
+  },
+  {
+   "case": "options-iscale",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.507,
+   "status": "pass"
+  },
+  {
+   "case": "options-iscale-alone",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 4.698,
+   "status": "pass"
+  },
+  {
+   "case": "options-t",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 5.314,
+   "status": "pass"
+  },
+  {
+   "case": "options-l",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 5.699,
+   "status": "pass"
+  },
+  {
+   "case": "options-t-scales",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 32.91,
+   "status": "pass"
+  },
+  {
+   "case": "options-alignment-alone",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.383,
+   "status": "pass"
+  },
+  {
+   "case": "options-alignment-alone-2",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.405,
+   "status": "pass"
+  },
+  {
+   "case": "options-alignment-alone-3",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.425,
+   "status": "pass"
+  },
+  {
+   "case": "options-alignment-alone-4",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.346,
+   "status": "pass"
+  },
+  {
+   "case": "options-alignment-numbers",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.483,
+   "status": "pass"
+  },
+  {
+   "case": "options-dist",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.424,
+   "status": "pass"
+  },
+  {
+   "case": "options-area",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.411,
+   "status": "pass"
+  },
+  {
+   "case": "options-nlarea",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.391,
+   "status": "pass"
+  },
+  {
+   "case": "options-intensity",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.484,
+   "status": "pass"
+  },
+  {
+   "case": "options-messages-only",
+   "category": "options",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.682,
+   "status": "pass"
+  },
+  {
+   "case": "no-arguments",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "two-arguments",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.032,
+   "status": "pass"
+  },
+  {
+   "case": "help-letter",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.027,
+   "status": "pass"
+  },
+  {
+   "case": "usage-letter",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "question",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "double-dash-help",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.021,
+   "status": "pass"
+  },
+  {
+   "case": "double-dash-usage",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.021,
+   "status": "pass"
+  },
+  {
+   "case": "version",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.021,
+   "status": "pass"
+  },
+  {
+   "case": "unknown",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "letter-of-unknown",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "letter-any-case",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.012,
+   "status": "pass"
+  },
+  {
+   "case": "mask-missing-value",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1375: an option without its file ends the program with a message; FreeSurfer goes on with (null)",
+   "seconds": 0.015,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "clamp-missing-value",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1375: an option without its value ends the program with a message; FreeSurfer crashes",
+   "seconds": 0.077,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "t-missing-value",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1375: an option without its file ends the program with a message; FreeSurfer crashes",
+   "seconds": 0.047,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "t-unreadable",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.031,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "t-ras2ras",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1381: the refused transform's type; FreeSurfer prints part of a memory address",
+   "seconds": 0.036,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "l-unreadable",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.039,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "l-registration",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.027,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "atlas-missing",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.026,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "input-missing",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.314,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "mask-unreadable",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.311,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "two-inputs",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.361,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "diag-unmade",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.019,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "insert-21",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.034,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-only",
+   "category": "command",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.033,
+   "status": "pass"
+  },
+  {
+   "case": "threads",
+   "category": "threads",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.477,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-mri-em-register-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 13,
+  "fail": 0,
+  "pass": 143,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

@@ -16,7 +16,7 @@ transform to the last digit, so the cases ask for that.
     recon-all's two calls on each of the six recorded heads, on the recorded input and on six copies
     with voxels moved by one unit (84 runs): the transform's file, and the output line by line;
 ``options``
-    an atlas of 64³ voxels and small heads of plain arithmetic, 43 sets of options: the transform, the log and
+    an atlas of 64³ voxels and small heads of plain arithmetic, 46 sets of options: the transform, the log and
     the output;
 ``command``
     25 short command lines (the spec's §6.7): the messages, the failures, the exit statuses, in both

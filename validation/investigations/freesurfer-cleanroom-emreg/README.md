@@ -12,9 +12,9 @@ checks it; it holds no FreeSurfer code. The official program runs as a black box
   criteria of the translation search, the transform after each call of the nine-parameter search, the steps of the last
   alignment, the transform in the file, the line forms and fixed numbers. No run of FreeSurfer.
 - **`small.py --candidate '<command>' [--only <names>] [--show 20]`**: an atlas of 64³ voxels and small heads made by
-  seeded random numbers and plain arithmetic, FreeSurfer's program beside the candidate on 43 sets of options (the
+  seeded random numbers and plain arithmetic, FreeSurfer's program beside the candidate on 46 sets of options (the
   search's steps and ranges, the spacing and the scales, a starting transform, rigid, one variance for all, the clamp,
-  the prior, the intensities, byte, short and real inputs, the alignment alone): the transform, the log and the output
+  the prior, the intensities, byte, short and real inputs, other extents and voxel sizes, the alignment alone): the transform, the log and the output
   must be the same line by line (times and memory masked). Seconds a run. One at a time (a lock).
 - **`tools/single_precision.py`**: how the rounding was found (below).
 
@@ -26,11 +26,14 @@ holds it.
 - `path.py`: **84 of 84 transforms are FreeSurfer's to the last digit of the file**, and so are every printed transform
   of the search, every line of the translation search and the number of steps of the last alignment; the line forms, the
   fixed numbers and the file's other fields too.
-- `small.py`: 43 of 43 the same.
+- `small.py`: 46 of 46 the same.
+- `emreg.py trial` (tag em40, `specs/freesurfer-mri-em-register.md` §6.3): items 1 to 4 pass, every displacement 0.0000 mm; the
+  programs after it: `docs/validation/freesurfer-mri-em-register-clean-room.md` and the relay's notes.
 - `emreg.py cli`: with `--upstream-defects reproduce` the same but for the crashes of a missing value (status 139) and the
   type FreeSurfer prints from a memory address; by default the documented corrections (FS-01, FS-1375, FS-1381).
-- Speed, **first estimates on a busy machine** (load 40 to 50 on 32 threads): see the crate's notes in
-  `docs/validation/` once the timing on a quiet machine is made.
+- Peak memory: 180 to 185 MiB through the Python command, FreeSurfer's 600 to 612 (`tests/parity/test_memory_peak.py`).
+- Speed, **first estimates on a busy machine** (load 40 to 50 on 32 threads; ds000005): 4.5 to 6.4 s at one thread for each of
+  recon-all's calls, about 2 s at eight. FreeSurfer's program: 353 and 61 s on the brain (a quieter machine).
 
 ## How the search is fast
 
@@ -51,3 +54,10 @@ translation search's six printed decimals: 35 of 384 lines differed by one unit 
 in single precision, then none. The gradient's rules at the volume's faces were read off FreeSurfer's first step on the
 small head: leaving out the samples whose own place is outside gives its direction to 1e-6, every other rule tried 2e-4
 to 2e-3.
+
+## The atlas's centre on another grid
+
+The search turns and scales about the centre of mass of the atlas's mean image. For a head of the atlas's own grid a
+voxel of that image is the atlas's voxel; for another extent or voxel size the two volumes' middles lie together and the
+place is computed in single precision, which decides the halves (`cropped`, `long-voxels`, `small-voxels` of `small.py`:
+only that rule gives FreeSurfer's transforms).

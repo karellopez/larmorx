@@ -28,7 +28,7 @@ its own package, `larmorx-freesurfer`, which is not released yet.
 `NotImplementedError` in Python and ends the command with exit status 127, both saying why.
 
 Its transforms are FreeSurfer's to the last digit of the file: on six heads with seven versions of each,
-for both of recon-all's calls, and on 43 sets of options on a small atlas
+for both of recon-all's calls, and on 46 sets of options on a small atlas
 ([the record](../validation/freesurfer-mri-em-register-clean-room.md)). The clean room tries the
 transforms FreeSurfer tries, and where two are nearly equally likely it rounds as FreeSurfer does. The
 result is the same at any thread count and on every processor.
@@ -163,3 +163,6 @@ First measurements on one head (ds000005), beside other jobs on the machine (202
 seconds on one thread for each of recon-all's calls and about 2 seconds on eight, where FreeSurfer's
 program takes 353 and 61 seconds on the brain (measured on a quieter machine). The two will be timed in
 turns on a machine doing nothing else.
+
+The clean room's peak memory is 180 to 185 MiB through the Python command, FreeSurfer's 600 to 612 MiB
+(recon-all's calls on this head, with one step per angle and scale).

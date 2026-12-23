@@ -713,6 +713,7 @@ impl<'a> Placement<'a> {
     /// The errors at the surface's positions: the root mean square of the target's
     /// (`mrisRmsValError`, or `mrisComputeRmsDistanceError` with a location's weight) and the
     /// weighted sum of squares (`MRIScomputeSSE`).
+    #[allow(clippy::too_many_arguments)]
     fn errors(
         &mut self,
         g: &mut Globals,

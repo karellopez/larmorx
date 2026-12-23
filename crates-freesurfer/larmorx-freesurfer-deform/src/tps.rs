@@ -318,8 +318,8 @@ impl SurfacePointSet {
                 ));
             }
             if let Some(m) = known {
-                for k in 0..3 {
-                    list[m].target[k] += p[k];
+                for (t, x) in list[m].target.iter_mut().zip(p) {
+                    *t += x;
                 }
                 list[m].points += 1;
                 continue;
@@ -387,8 +387,8 @@ impl SurfacePointSet {
                         said.push('\n');
                     }
                     if let Some(m) = known {
-                        for c in 0..3 {
-                            list[m].target[c] += target[c];
+                        for (t, x) in list[m].target.iter_mut().zip(target) {
+                            *t += x;
                         }
                         list[m].points += 1;
                     } else {

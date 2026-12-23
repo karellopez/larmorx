@@ -37,6 +37,8 @@ scripts/orchestration/boxed.sh 12 python -m larmorx_validation freesurfer-replay
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --golden --unit --placed
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --step '<surface> 7 50 4 .5'
 scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-place-surface/prog.py --defects <larmorx-freesurfer>
+scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/real_head.py <larmorx-freesurfer> \
+  ds000005-sub-01-classic 71 4 <folder> --second T2 -- --mmvol T2syn.mgz T2
 ```
 
 The steps of a run: `python -m larmorx_validation freesurfer-replay steps <run>` (the first six `mris_place_surface` steps

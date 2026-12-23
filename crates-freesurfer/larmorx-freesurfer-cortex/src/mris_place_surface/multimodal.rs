@@ -157,14 +157,14 @@ pub(super) fn limits(hs: &Histogram, a: &Args, mean: f64, sigma: f64, near: bool
     r.before = peak < 0;
     let below = |thresh: f64| {
         let mut bin = peak - 1;
-        while bin >= 0 && !(count(bin) < thresh) {
+        while bin >= 0 && count(bin) >= thresh {
             bin -= 1;
         }
         bin
     };
     let above = |thresh: f64| {
         let mut bin = peak + 1;
-        while bin < hs.nbins && !(count(bin) < thresh) {
+        while bin < hs.nbins && count(bin) >= thresh {
             bin += 1;
         }
         (bin < hs.nbins).then_some(bin)
@@ -370,9 +370,12 @@ trait Look {
 /// A search that met what only the library's functions read.
 struct Late;
 
+/// A volume, its sampler and its map from the surface's coordinates.
+type Reading<'a> = (&'a Mri, Option<VolumeSampler<'a>>, Option<[[f32; 4]; 4]>);
+
 /// The volumes read straight.
 struct Straight<'a> {
-    vols: [(&'a Mri, Option<VolumeSampler<'a>>, Option<[[f32; 4]; 4]>); 6],
+    vols: [Reading<'a>; 6],
     labels: &'a Labels,
     /// The distances (mm) to a hemisphere's cortex and to the pial surface below which the maps are
     /// FreeSurfer's.
@@ -960,7 +963,7 @@ fn segmentation(
 /// A volume whose distance map is wanted.
 enum Of<'a> {
     This(&'a Mri),
-    Own(Mri),
+    Own(Box<Mri>),
 }
 
 /// The signed distances to the voxels of each volume's label up to its limit
@@ -1379,16 +1382,16 @@ pub fn pial_targets(
         f64::from(far[0] * kept.seg.xsize) - 2.0,
         f64::from(0.9 * far[1] * half),
     ];
-    let mut jobs = vec![(Of::Own(pial), 1, far[1])];
+    let mut jobs = vec![(Of::Own(Box::new(pial)), 1, far[1])];
     if let Some(w) = white {
-        jobs.push((Of::Own(w), 1, far[1]));
+        jobs.push((Of::Own(Box::new(w)), 1, far[1]));
         jobs.push((Of::This(&kept.seg), Left_Cerebral_Cortex, far[0]));
         jobs.push((Of::This(&kept.seg), Right_Cerebral_Cortex, far[0]));
     }
     let mut maps = distances(g, io, jobs)?;
     if maps.len() == 4 {
         let rest = maps.split_off(1);
-        kept.maps = Some(rest.try_into().ok().expect("three maps"));
+        kept.maps = Some(rest.try_into().expect("three maps"));
     }
     let pial = maps.pop().expect("the pial map");
     let kept = &*kept;
@@ -1438,7 +1441,6 @@ pub fn pial_targets(
             };
         }
     });
-    drop(straight);
     if found.iter().any(Option::is_none) {
         // the few that look farther than the maps go, on FreeSurfer's own
         drop(pial);
@@ -1452,8 +1454,8 @@ pub fn pial_targets(
         let p = pial_interior(g, sg, &mut to, mris, t2)?;
         let seg = &kept.seg;
         let jobs = vec![
-            (Of::Own(p), 1, 100.0),
-            (Of::Own(w), 1, 100.0),
+            (Of::Own(Box::new(p)), 1, 100.0),
+            (Of::Own(Box::new(w)), 1, 100.0),
             (Of::This(seg), Left_Cerebral_Cortex, 100.0),
             (Of::This(seg), Right_Cerebral_Cortex, 100.0),
         ];

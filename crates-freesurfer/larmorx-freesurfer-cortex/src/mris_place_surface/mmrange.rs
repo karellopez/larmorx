@@ -473,7 +473,7 @@ mod tests {
             let mut s = Scratch::new(&g);
             let quick = fit(&mut s, &hs, 0.2).ok().flatten();
             let r = histo_robust_gaussian_fit(&mut g, &mut std::io::sink(), None, &mut hs, 0.2);
-            let (_, mean, sigma) = r.ok().expect("a fit");
+            let (_, mean, sigma) = r.expect("a fit");
             if let Some((m, w)) = quick {
                 done += 1;
                 assert_eq!((Some(m), Some(w)), (mean, sigma), "case {k}");

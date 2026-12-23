@@ -65,6 +65,10 @@ const SHARED: u32 = 64;
 const MIN_NBR_DIST: f64 = 0.01;
 /// The rank of a vertex without a turn (ripped, or without faces).
 const NO_TURN: u32 = u32::MAX;
+/// The farthest (mm, along an axis) that a corner of a face near one of a vertex's can be from the
+/// vertex: the box of the vertex's faces is less than two of [`TAME`] voxels long, the near face's
+/// one.
+const NEAR_REACH: f32 = 3.0 * TAME as f32 + 4.0;
 /// The bits of a vertex number in a rank.
 const VNO_BITS: u32 = 25;
 type P = [f32; 3];
@@ -232,6 +236,8 @@ struct Scratch {
     near: Vec<Item>,
     batch: Box<Batch>,
     sides: Vec<Side>,
+    /// The vertices whose face near the face in hand is to be looked at ([`Ctx::now_meet`]).
+    asked: Vec<(u32, Item)>,
     /// Faces that meet where FreeSurfer's outdated table does not show it, and that it shows
     /// where a table of the current positions would not (FS-1862).
     missed: u32,
@@ -247,6 +253,7 @@ impl Scratch {
             near: Vec::new(),
             batch: Box::default(),
             sides: Vec::new(),
+            asked: Vec::new(),
             missed: 0,
             extra: 0,
         }
@@ -454,37 +461,110 @@ impl Ctx<'_> {
                 found.push(w);
             }
         }
+        let own = || {
+            let faces = topo.faces_of(v as usize).iter();
+            faces.copied().filter(|&g| !topo.face_rip[g as usize])
+        };
+        // the faces near any of its own (looked up once), with each later corner that moved
+        let around = own().map(|g| boxes[g as usize]);
+        let Some(around) = around.reduce(|a, b| a.with(&b)) else {
+            return Ok(());
+        };
         let mut near = std::mem::take(&mut s.near);
-        for &g in topo.faces_of(v as usize) {
-            if topo.face_rip[g as usize] {
-                continue;
-            }
-            let gc = topo.corners[g as usize];
-            self.grid.near(boxes[g as usize], &mut near);
-            for h in &near {
-                let h = h.fno() as u32;
-                let hc = topo.corners[h as usize];
-                // (a face that shares a corner with this one never meets it)
-                if hc.iter().any(|c| gc.contains(c)) {
+        self.grid.near(around, &mut near);
+        s.asked.clear();
+        for &h in &near {
+            for w in topo.corners[h.fno()] {
+                if !later(w) {
                     continue;
                 }
-                for w in hc {
-                    if !later(w) {
-                        continue;
-                    }
-                    let m = &out[w as usize];
-                    let again = match m.filled {
-                        // (another vertex of the two faces is another call's)
-                        Some((_, by)) => by == g,
-                        None => self.now_meets(w, h, g, s)?,
-                    };
-                    if again && found.last() != Some(&w) {
-                        found.push(w);
+                match out[w as usize].filled {
+                    None => s.asked.push((w, h)),
+                    // (another vertex of the two faces is another call's)
+                    Some((_, by)) => {
+                        if topo.corners[by as usize].contains(&v) && found.last() != Some(&w) {
+                            found.push(w);
+                        }
                     }
                 }
             }
         }
         s.near = near;
+        let asked = std::mem::take(&mut s.asked);
+        for part in asked.chunks(LANES) {
+            self.now_meet(v, part, boxes, own(), s, found)?;
+        }
+        s.asked = asked;
+        Ok(())
+    }
+
+    /// The vertices of `part` (each with one of its faces, not one of `v`'s) that moved at their
+    /// turn and whose face meets one of the faces `own` of vertex `v` then, put in `found`.
+    fn now_meet(
+        &self,
+        v: u32,
+        part: &[(u32, Item)],
+        boxes: &[VoxBox],
+        own: impl Iterator<Item = u32>,
+        s: &mut Scratch,
+        found: &mut Vec<u32>,
+    ) -> Result<(), Fatal> {
+        let topo = self.topo;
+        let o = self.turns[v as usize].at[1];
+        let mut rank = [0u32; LANES];
+        s.batch.n = 0;
+        for (&(w, h), rank) in part.iter().zip(&mut rank) {
+            let turn = &self.turns[w as usize];
+            *rank = turn.rank;
+            let hc = topo.corners[h.fno()];
+            let p = hc.map(|c| {
+                if c == w {
+                    turn.at[1]
+                } else {
+                    self.at(c, turn.rank)
+                }
+            });
+            s.batch.put(h, hc, p, o);
+        }
+        if self.tame {
+            s.batch.planes(NEAR_REACH);
+        }
+        let mut again = [false; LANES];
+        for g in own {
+            // (a face that shares a corner with this one never meets it)
+            let gc = topo.corners[g as usize];
+            s.batch.cannot_meet(&gc, &boxes[g as usize]);
+            if self.tame {
+                // where the face is at each turn: one of a few places
+                let base = s.batch.out;
+                let t = gc.map(|c| &self.turns[c as usize]);
+                let mut when = [0u8; LANES];
+                for (when, &rank) in when[..part.len()].iter_mut().zip(&rank) {
+                    *when = (0..3).fold(0, |b, k| b | u8::from(t[k].rank < rank) << k);
+                }
+                let (mut out, mut done) = (base, 0u8);
+                for i in 0..part.len() {
+                    let now = when[i];
+                    if done >> now & 1 != 0 || base[i] != 0 {
+                        continue;
+                    }
+                    done |= 1 << now;
+                    let p: [P; 3] = std::array::from_fn(|k| t[k].at[usize::from(now >> k & 1)]);
+                    s.batch.out = [0; LANES];
+                    s.batch.one_side_for_certain(&p, o, NEAR_REACH);
+                    for ((out, b), &when) in out.iter_mut().zip(&s.batch.out).zip(&when) {
+                        *out |= b * u32::from(when == now);
+                    }
+                }
+                s.batch.out = out;
+            }
+            for (i, &(w, h)) in part.iter().enumerate() {
+                if s.batch.out[i] == 0 && !again[i] && self.now_meets(w, h.fno() as u32, g, s)? {
+                    again[i] = true;
+                    found.push(w);
+                }
+            }
+        }
         Ok(())
     }
 

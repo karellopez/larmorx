@@ -14,6 +14,7 @@
 // The loops over a batch index its columns by lane.
 #![allow(clippy::needless_range_loop)]
 
+use larmorx_core::wide::{self, Kernel};
 use std::io::Write;
 
 use larmorx_core::defects::Notices;
@@ -90,9 +91,20 @@ impl VoxBox {
         (0..3).all(|k| hi[k] - lo[k] < SMALL)
     }
 
+    /// The box around both.
+    #[inline]
+    #[must_use]
+    pub fn with(&self, b: &VoxBox) -> VoxBox {
+        let (l, m, h, i) = (self.lo(), b.lo(), self.hi(), b.hi());
+        VoxBox {
+            lo: pack(std::array::from_fn(|k| l[k].min(m[k]))),
+            hi: pack(std::array::from_fn(|k| h[k].max(i[k]))),
+        }
+    }
+
     /// Whether two boxes share a voxel: no field of one's start is above the other's end (each
     /// difference keeps the top bit lent to it). The fourth fields are not looked at.
-    #[inline]
+    #[inline(always)]
     pub fn touches(&self, b: &VoxBox) -> bool {
         const F: u64 = 0xffff_ffff_ffff;
         ((self.hi & F | TOPS) - (b.lo & F)) & ((b.hi & F | TOPS) - (self.lo & F)) & TOPS == TOPS
@@ -426,6 +438,13 @@ impl Default for Batch {
 }
 
 impl Batch {
+    /// The lanes the loops run over: the faces' and as many as fill the last block of 16 (what
+    /// those say is not looked at), so that no lane is left to be done alone.
+    #[inline(always)]
+    fn lanes(&self) -> usize {
+        self.n.min(LANES).next_multiple_of(16)
+    }
+
     #[inline]
     pub fn put(&mut self, g: Item, corners: [u32; 3], p: [P; 3], o: P) {
         let i = self.n % LANES;
@@ -441,8 +460,13 @@ impl Batch {
 
     /// The faces' planes, in `float` ([`Batch::one_side_for_certain`]).
     pub fn planes(&mut self, reach: f32) {
+        wide::run(Planes { b: self, reach });
+    }
+
+    #[inline(always)]
+    fn make_planes(&mut self, reach: f32) {
         let p = &self.p;
-        for i in 0..self.n.min(LANES) {
+        for i in 0..self.lanes().min(LANES) {
             let e = |a: usize| p[a][i] - p[a % 3][i];
             let (a0, a1, a2) = (e(3), e(4), e(5));
             let (b0, b1, b2) = (e(6), e(7), e(8));
@@ -462,7 +486,16 @@ impl Batch {
     /// The faces that have one of the corners `shared` or no voxel in the box `vox`.
     #[inline]
     pub fn cannot_meet(&mut self, shared: &[u32], vox: &VoxBox) {
-        let n = self.n.min(LANES);
+        wide::run(Shares {
+            b: self,
+            shared,
+            vox,
+        });
+    }
+
+    #[inline(always)]
+    fn mark_shares(&mut self, shared: &[u32], vox: &VoxBox) {
+        let n = self.lanes().min(LANES);
         for i in 0..n {
             self.out[i] = u32::from(!vox.touches(&self.item[i].0));
         }
@@ -474,14 +507,25 @@ impl Batch {
         }
     }
 
-    /// The faces that lie, for certain, on one side of the plane of the face `f`, or that
-    /// leave it on one side of theirs: `tri_tri_intersect` then answers no at its first or second
-    /// question, in `double`. In `float`, relative to a point near them all (`o`), with a margin
-    /// above the arithmetic's error: with `e` a triangle's longest side and `reach` the farthest
-    /// corner's distance, its normal is within `5e-7 e^2` and a distance from its plane within `6e-6
-    /// e^2 reach` of the exact value.
+    /// The faces that, for certain, do not meet the face `f`: those that lie on one side of its
+    /// plane or that leave it on one side of theirs (`tri_tri_intersect` then answers no at its
+    /// first or second question, in `double`), and those whose box is apart from its box with no
+    /// corner near the other's plane ([`meet`]). In `float`, relative to a point near them all
+    /// (`o`), with a margin above the arithmetic's error: with `e` a triangle's longest side and
+    /// `reach` the farthest corner's distance, its normal is within `5e-7 e^2` and a distance from
+    /// its plane within `6e-6 e^2 reach` of the exact value.
     #[inline]
     pub fn one_side_for_certain(&mut self, f: &[P; 3], o: P, reach: f32) {
+        wide::run(Sides {
+            b: self,
+            f,
+            o,
+            reach,
+        });
+    }
+
+    #[inline(always)]
+    fn mark_sides(&mut self, f: &[P; 3], o: P, reach: f32) {
         let sub = |a: P, b: P| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
         let (e1, e2) = (sub(f[1], f[0]), sub(f[2], f[0]));
         let n = [
@@ -493,22 +537,74 @@ impl Batch {
         let d = -(n[0] * v[0][0] + n[1] * v[0][1] + n[2] * v[0][2]);
         let e = e1.iter().chain(&e2).fold(0f32, |m, x| m.max(x.abs()));
         let m = 1e-5 * e * e * reach + 2e-6;
-        let c = &self.p;
-        for i in 0..self.n.min(LANES) {
+        // (a normal's part twice an area: far below the size [`meet`] still takes for ordinary)
+        let small = n.iter().all(|n| n.abs() < 90.0);
+        let (lo, hi) = box_of(v);
+        let (c, q) = (&self.p, &self.plane);
+        for i in 0..self.lanes().min(LANES) {
+            let sides = |a: f32, b: f32, c: f32, m: f32| {
+                let above = (a > m) & (b > m) & (c > m);
+                let below = (a < -m) & (b < -m) & (c < -m);
+                let clear = (a.abs() > m) & (b.abs() > m) & (c.abs() > m);
+                (above | below, clear)
+            };
             let at = |k: usize| n[0] * c[k][i] + n[1] * c[k + 1][i] + n[2] * c[k + 2][i] + d;
-            let (a, b, c) = (at(0), at(3), at(6));
-            let above = (a > m) & (b > m) & (c > m);
-            let below = (a < -m) & (b < -m) & (c < -m);
-            self.out[i] |= u32::from(above | below);
+            let (one, clear) = sides(at(0), at(3), at(6), m);
+            let of = |v: P| q[0][i] * v[0] + q[1][i] * v[1] + q[2][i] * v[2] + q[3][i];
+            let (other, clear2) = sides(of(v[0]), of(v[1]), of(v[2]), self.margin[i]);
+            let small2 = (q[0][i].abs() < 90.0) & (q[1][i].abs() < 90.0) & (q[2][i].abs() < 90.0);
+            // (twice [`APART`]: the places are taken less `o` here)
+            let away = |k: usize| {
+                let (a, b, c) = (c[k][i], c[3 + k][i], c[6 + k][i]);
+                (a.min(b).min(c) - hi[k] > 2.0 * APART) | (lo[k] - a.max(b).max(c) > 2.0 * APART)
+            };
+            let apart = (away(0) | away(1) | away(2)) & clear & clear2 & small & small2;
+            self.out[i] |= u32::from(one | other | apart);
         }
-        let q = &self.plane;
-        for i in 0..self.n.min(LANES) {
-            let at = |v: P| q[0][i] * v[0] + q[1][i] * v[1] + q[2][i] * v[2] + q[3][i];
-            let (a, b, c, m) = (at(v[0]), at(v[1]), at(v[2]), self.margin[i]);
-            let above = (a > m) & (b > m) & (c > m);
-            let below = (a < -m) & (b < -m) & (c < -m);
-            self.out[i] |= u32::from(above | below);
-        }
+    }
+}
+
+/// [`Batch`]'s loops in the processor's widest vectors ([`wide`]; relay 81 of track D): what they
+/// mark is the same at any width.
+struct Planes<'a> {
+    b: &'a mut Batch,
+    reach: f32,
+}
+
+impl Kernel for Planes<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        self.b.make_planes(self.reach);
+    }
+}
+
+struct Shares<'a> {
+    b: &'a mut Batch,
+    shared: &'a [u32],
+    vox: &'a VoxBox,
+}
+
+impl Kernel for Shares<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        self.b.mark_shares(self.shared, self.vox);
+    }
+}
+
+struct Sides<'a> {
+    b: &'a mut Batch,
+    f: &'a [P; 3],
+    o: P,
+    reach: f32,
+}
+
+impl Kernel for Sides<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        self.b.mark_sides(self.f, self.o, self.reach);
     }
 }
 

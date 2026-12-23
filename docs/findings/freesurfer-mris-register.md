@@ -74,6 +74,9 @@ a point more than a third of the side away cannot replace it, a nearer one can.
 | FS-1767 | `mrisComputePolarVectorCorrelationTerm` assigns `v->dx = r alpha`, `v->dy = r beta`, `v->dz = r gamma` (read as rotations only by `MRISapplyGradient` of a `MRIS_RIGID_BODY`), over the distance, area and correlation gradients | rule C: kept, noted |
 | FS-1768 | `parms.fields[MNOFIV]`, 50 entries, `nfields++` unchecked | an error, both modes |
 | FS-1769 | `MRISrigidBodyAlignGlobal`'s old search rotates by `center_a + alpha` with `alpha` already running around `center_a` | rule C: kept (an environment variable for comparing the two searches), noted |
+| FS-2020 | `-L`'s "could not map name %s to index" prints `argv[3]`, the classifier's file, for `argv[4]`, the name | the default names both |
+| FS-2021 | `CTABfindName(ct == NULL)` returns with an error and leaves `label_indices[]` (a static 0) as it was, which `-L`'s test takes for an index found; `CTABannotationAtIndex(NULL)` leaves the annotation 0 | rule B: an error; `reproduce`: annotation 0 |
+| FS-2022 | `gcsaSSE` reads `mris->vertices[vno]` for any `vno >= 0` of the label, and `cp_nodes[-1]` when `MHTfindClosestVertexNoXYZ` finds none | rule B: an error that names the vertex; `reproduce`: 139 |
 
 FS-120 (the faces' angles that the metric properties leave as they were; kept until its effect here was known): no effect.
 `mris_register` gives the angles no weight; only the angle error in the status lines of `-w` shows them.
@@ -84,6 +87,11 @@ without several fields.
 
 `-topology`'s step (`mrisApplyGradientPositiveAreaPreserving`) carries FreeSurfer's own comment "this constraint is too strong -
 useless!"; the option's flag reaches `mrisLineMinimize` only, so with `-search`, `-adaptive` or `-m` it does nothing.
+
+`-L` (relay 81): `gcsaSSE`, hung in the library as `gMRISexternalSSE`, is a count of the label's vertices on nodes that never held
+the label, times 10,000; it has no gradient, so it decides only between rotations and between steps. Fifteen calls on the
+162-vertex subject (`prog.py --held`: one and two labels, three weights, the line, search and momentum steps, several fields, a
+classifier without a colour table, the failures): 15 the same as the official program.
 
 ## 5. The integration in compact arrays (relay 79)
 

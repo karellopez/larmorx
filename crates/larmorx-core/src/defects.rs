@@ -4111,6 +4111,12 @@ defects! {
         "tkregister2_cmdl --freeview with --int writes 0 for the movable volume's voxel sizes in the file's second and third lines; larmorx writes the movable's by default";
     FS_1789 = "FS-1789", "FreeSurfer", true,
         "tkregister2_cmdl --reg with a name ending in .xfm writes an MNI transform without its matrix, and --ltaout with a name ending in .dat or .reg writes the matrix between voxels into a register.dat, where a tkregister one belongs; larmorx writes the registration in the file's own form by default";
+    FS_2020 = "FS-2020", "FreeSurfer", true,
+        "mris_register -L with a name its classifier does not have: the error names the classifier's file instead of the name; larmorx names both by default; reproduce: FreeSurfer's message";
+    FS_2021 = "FS-2021", "FreeSurfer", true,
+        "mris_register -L with a classifier that has no colour table: FreeSurfer prints two errors and goes on with the label numbered 0, whatever name was given; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's registration";
+    FS_2022 = "FS-2022", "FreeSurfer", true,
+        "mris_register -L with a label that holds a vertex the surface does not have (or one far from the classifier's sphere): FreeSurfer reads outside its tables; larmorx ends with an error that names the vertex by default (rule B), noted; reproduce: a crash's status, 139";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

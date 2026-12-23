@@ -58,6 +58,31 @@ WRAPPER = """#!/bin/sh
 [ -n "${{{calls}:-}}" ] && echo "$(date +%s.%N) {owner} {name}" >> "${calls}"
 exec {command} "$@"
 """
+#: A program larmorx has in part: larmorx's when the first argument is one of these.
+WRAPPER_IN_PART = """#!/bin/sh
+case "$1" in
+{options}) owner=larmorx ;;
+*) owner=freesurfer ;;
+esac
+[ -n "${{{calls}:-}}" ] && echo "$(date +%s.%N) $owner {name}" >> "${calls}"
+[ $owner = larmorx ] && exec {command} "$@"
+exec {official} "$@"
+"""
+
+
+def wrapper(src: Path, build: str | None, defects: str, options: list[str]) -> tuple[str, str]:
+    """The script that stands for ``bin/<name>``, and whose program it starts."""
+    name, official = src.name, quoted(str(src))
+    if build is None:
+        text = WRAPPER.format(calls=CALLS, owner="freesurfer", name=name, command=official)
+        return text, "freesurfer"
+    command = f"{quoted(build)} --upstream-defects {defects} freesurfer {name}"
+    if options:
+        text = WRAPPER_IN_PART.format(
+            calls=CALLS, name=name, command=command, official=official, options=" | ".join(options)
+        )
+        return text, "larmorx in part"
+    return WRAPPER.format(calls=CALLS, owner="larmorx", name=name, command=command), "larmorx"
 
 
 def official_home() -> Path:
@@ -109,21 +134,19 @@ def make_tree(args: argparse.Namespace) -> int:
         own[name] = str(Path(path).resolve())
     for name in args.freesurfer:
         own.pop(name, None)
-    counts = {"larmorx": 0, "freesurfer": 0, "links": 0}
+    in_part = {}
+    for text in args.in_part:
+        name, _, options = text.partition("=")
+        in_part[name] = options.split(",")
+    counts = {"larmorx": 0, "larmorx in part": 0, "freesurfer": 0, "links": 0}
     for src in sorted(fs.joinpath("bin").iterdir()):
         dst = home / "bin" / src.name
         if src.name in LINKED or not is_program(src):
             dst.symlink_to(src)
             counts["links"] += 1
             continue
-        if src.name in own:
-            command = (
-                f"{quoted(own[src.name])} --upstream-defects {args.defects} freesurfer {src.name}"
-            )
-            owner = "larmorx"
-        else:
-            command, owner = quoted(str(src)), "freesurfer"
-        dst.write_text(WRAPPER.format(calls=CALLS, owner=owner, name=src.name, command=command))
+        text, owner = wrapper(src, own.get(src.name), args.defects, in_part.get(src.name, []))
+        dst.write_text(text)
         dst.chmod(0o755)
         counts[owner] += 1
     unknown = sorted(n for n in own if not (home / "bin" / n).exists())
@@ -138,6 +161,7 @@ def make_tree(args: argparse.Namespace) -> int:
                 "builds": builds,
                 "note": args.note,
                 "larmorx": sorted(n for n in own if n not in unknown),
+                "larmorx's only with": in_part,
                 "not in FreeSurfer's bin": unknown,
                 "counts": counts,
             },
@@ -542,6 +566,13 @@ def main() -> int:
         default=[],
         metavar="NAME",
         help="a program left to FreeSurfer although larmorx has it",
+    )
+    t.add_argument(
+        "--in-part",
+        action="append",
+        default=[],
+        metavar="NAME=OPTION,OPTION",
+        help="larmorx's program only when the first argument is one of these",
     )
     t.add_argument("--defects", choices=("fix", "reproduce"), required=True)
     t.add_argument("--note", default="", help="which commits the builds are")

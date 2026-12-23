@@ -11,7 +11,8 @@ use rayon::prelude::*;
 
 use super::create_signed_distance_volume::distances_from;
 use super::{Call, Command, Data};
-use crate::dilation::{Dilation, Method as DilationMethod, Request};
+use crate::dilation::{Bad, Dilation, Method as DilationMethod, Request};
+use crate::fileinfo::check_writable;
 use crate::files::metric::MetricFile;
 use crate::files::output;
 use crate::files::palette::Palette;
@@ -21,7 +22,7 @@ use crate::files::volume::VolumeFile;
 use crate::log::Events;
 use crate::maths::{Number, Vec3, X86, cross, dot, length, normalize, sub, vertex_normals};
 use crate::params::{Kind, Level, Parsed};
-use crate::quick::{Needs, Quick, QuickScratch};
+use crate::quick::{Needs, Quick, QuickScratch, other_mode};
 use crate::ribbon::{ByVertex, Point, Ribbon, voxels_between};
 use crate::space::VolumeSpace;
 use crate::topology::same_mesh;
@@ -521,11 +522,9 @@ impl RibbonJob {
                 data: None,
             };
             let dilation = Dilation::new(request, Libm::quiet(job.env.mode));
-            let sources = dilation.sources(&as_metric(&mapped.bad));
-            mapped
-                .columns
-                .par_iter_mut()
-                .for_each(|column| *column = sources.applied(column));
+            let bad = as_metric(&mapped.bad);
+            let given: Vec<&[f32]> = mapped.columns.iter().map(Vec::as_slice).collect();
+            mapped.columns = dilation.columns(&given, &Bad::Region(&bad));
             mapped.with_palettes = true;
         }
         Ok(mapped)
@@ -557,12 +556,31 @@ impl RibbonJob {
         if limit <= 0.0 {
             return Err(Error::new("exact limit must be positive"));
         }
-        let distances = match near_distances(&job.surface, space, weights, limit, events) {
+        let mode = events.mode();
+        let quick = Quick::new(job.surface.coordinates(), job.surface.triangle_list(), mode);
+        let collapsed = quick.closest().has_first_edge_without_length();
+        let near = if collapsed || quick.closest().is_endless() {
+            None
+        } else {
+            near_distances(&quick, space, weights, limit)
+        };
+        drop(quick);
+        let distances = match near {
             Some(distances) => distances,
             None => {
-                let volume = distances_from(&job.surface, space, limit, events)?;
-                let of = |&(voxel, _): &(u32, f32)| volume[voxel as usize];
-                weights.list.iter().map(of).collect()
+                let from_volume = |mode| {
+                    let (volume, endless) = distances_from(&job.surface, space, limit, mode)?;
+                    let of = |&(voxel, _): &(u32, f32)| volume[voxel as usize];
+                    Ok::<_, Error>((weights.list.iter().map(of).collect::<Vec<_>>(), endless))
+                };
+                let (distances, endless) = from_volume(mode)?;
+                if endless {
+                    events.defect(&WB_19, "");
+                }
+                if collapsed && !same_bits(&distances, &from_volume(other_mode(mode))?.0) {
+                    events.defect(&WB_11, "");
+                }
+                distances
             }
         };
         let mut at = 0;
@@ -599,7 +617,7 @@ impl RibbonJob {
         // the places in voxels and the weights are the same for every column
         let parts: Vec<(Vec<(Vec3, f32)>, bool)> = (0..points.vertices().div_ceil(AT_A_TIME))
             .into_par_iter()
-            .map_init(QuickScratch::default, |scratch, part| {
+            .map_init(<[QuickScratch; 2]>::default, |scratch, part| {
                 let from = part * AT_A_TIME;
                 let (mut out, mut met) = (Vec::new(), false);
                 for v in from..(from + AT_A_TIME).min(points.vertices()) {
@@ -742,9 +760,18 @@ fn bell(distance: f32, sigma: f32, libm: &Libm) -> f32 {
     libm.expf(-v * v / 2.0)
 }
 
+/// Whether numbers are the same, NaN included; a distance's sign does not count.
+fn same_bits(a: &[f32], b: &[f32]) -> bool {
+    a.iter()
+        .zip(b)
+        .all(|(a, b)| a.abs().to_bits() == b.abs().to_bits())
+}
+
 /// The distances of points to a surface, with what is to be said about them.
 struct Distances<'a> {
     quick: Quick<'a>,
+    /// The other answer to WB-11, where a triangle can have it.
+    other: Option<Quick<'a>>,
 }
 
 impl<'a> Distances<'a> {
@@ -754,15 +781,24 @@ impl<'a> Distances<'a> {
         if quick.closest().is_endless() {
             events.defect(&WB_19, "");
         }
-        Distances { quick }
+        let other = quick
+            .closest()
+            .has_first_edge_without_length()
+            .then(|| Quick::new(points, triangles, other_mode(events.mode())));
+        Distances { quick, other }
     }
 
-    /// The distance of a point; `met` is set where WB-11 can change it.
+    /// The distance of a point; `met` is set where WB-11 changes it.
     #[inline(always)]
-    fn at(&self, p: Vec3, scratch: &mut QuickScratch, met: &mut bool) -> f32 {
-        let found = self.quick.search(p, None, Needs::Distance, scratch);
-        let distance = found.map_or(f32::NAN, |f| f.0);
-        *met |= self.quick.depends_on_collapsed(p, distance);
+    fn at(&self, p: Vec3, scratch: &mut [QuickScratch; 2], met: &mut bool) -> f32 {
+        let of = |quick: &Quick<'_>, scratch: &mut QuickScratch| {
+            let found = quick.search(p, None, Needs::Distance, scratch);
+            found.map_or(f32::NAN, |f| f.0)
+        };
+        let distance = of(&self.quick, &mut scratch[0]);
+        if let Some(other) = &self.other {
+            *met |= !same_bits(&[distance], &[of(other, &mut scratch[1])]);
+        }
         distance
     }
 }
@@ -770,21 +806,11 @@ impl<'a> Distances<'a> {
 /// The distances of the weights' voxels to a surface when all are below `limit`: those are the
 /// distances the original's volume holds, without the rest of it.
 fn near_distances(
-    surface: &SurfaceFile,
+    quick: &Quick<'_>,
     space: &VolumeSpace,
     weights: &ByVertex<(u32, f32)>,
     limit: f32,
-    events: &mut Events,
 ) -> Option<Vec<f32>> {
-    let quick = Quick::new(
-        surface.coordinates(),
-        surface.triangle_list(),
-        events.mode(),
-    );
-    // (the volume's own algorithm says what is to be said about these)
-    if quick.closest().is_endless() || quick.closest().has_first_edge_without_length() {
-        return None;
-    }
     let parts: Option<Vec<Vec<f32>>> = weights
         .list
         .par_chunks(AT_A_TIME)
@@ -808,7 +834,9 @@ fn near_distances(
 /// indices and the weight of each.
 fn write_weights(job: &Job<'_>, name: &str, weights: &ByVertex<(u32, f32)>) -> Result<(), Error> {
     let space = &job.volume.space;
-    let written = output::write(&job.env.dir.join(name), |out| {
+    let failed = || Error::new(format!("failed to open output textfile '{name}'"));
+    let path = check_writable(&job.env.dir, name).map_err(|_| failed())?;
+    let written = output::write(&path, |out| {
         for v in 0..weights.vertices() {
             let list = weights.of(v);
             write!(out, "{v}, {}", list.len())?;
@@ -820,7 +848,7 @@ fn write_weights(job: &Job<'_>, name: &str, weights: &ByVertex<(u32, f32)>) -> R
         }
         Ok(())
     });
-    written.map_err(|_| Error::new(format!("failed to open output textfile '{name}'")))
+    written.map_err(|_| failed())
 }
 
 /// The weighted mean of a volume's values at places: each product in single precision, their sum in

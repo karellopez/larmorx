@@ -95,15 +95,18 @@ PARITY_MODULES = {
     "confounds-nipype": "confounds_nipype",
     "confounds-fmriprep": "confounds_fmriprep",
     "workbench-create-signed-distance-volume": "workbench_create_signed_distance_volume",
+    "workbench-metric-dilate": "workbench_metric_dilate",
     "workbench-metric-fill-holes": "workbench_metric_fill_holes",
     "workbench-metric-remove-islands": "workbench_metric_remove_islands",
     "workbench-metric-mask": "workbench_metric_mask",
     "workbench-surface-affine-regression": "workbench_surface_affine_regression",
     "workbench-surface-modify-sphere": "workbench_surface_modify_sphere",
     "workbench-surface-apply-affine": "workbench_surface_apply_affine",
+    "workbench-surface-apply-warpfield": "workbench_surface_apply_warpfield",
     "workbench-metric-resample": "workbench_metric_resample",
     "workbench-surface-resample": "workbench_surface_resample",
     "workbench-surface-sphere-project-unproject": "workbench_surface_sphere_project_unproject",
+    "workbench-volume-to-surface-mapping": "workbench_volume_to_surface_mapping",
 }
 PARITY_SUITES = tuple(PARITY_MODULES)
 #: Benchmark suites: name -> module in ``larmorx_validation.bench`` (each has ``main(args)``).

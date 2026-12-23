@@ -99,6 +99,9 @@ impl Header {
         name: &str,
         events: &mut Events,
     ) -> Result<(Header, BinaryFile), Error> {
+        if name.is_empty() {
+            events.plain("QFSFileEngine::open: No file name specified\n");
+        }
         let mut input = BinaryFile::open(dir, name)?;
         match Header::checked(&mut input, events) {
             Ok(header) => Ok((header, input)),

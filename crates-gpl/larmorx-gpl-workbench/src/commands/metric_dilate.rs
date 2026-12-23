@@ -6,11 +6,10 @@
 use larmorx_core::defects::{WB_21, WB_22};
 use larmorx_core::math::Libm;
 use larmorx_core::parallel::{resolve_threads, with_threads};
-use rayon::prelude::*;
 
 use super::{Call, Command, Data};
 use crate::Error;
-use crate::dilation::{Dilation, Method, Request};
+use crate::dilation::{Bad, Dilation, Method, Request};
 use crate::files::metric::MetricFile;
 use crate::params::{Kind, Level};
 
@@ -187,28 +186,13 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     let libm = Libm::quiet(call.env.mode);
     let threads = resolve_threads(call.env.threads);
     let new = with_threads(threads, || {
-        let dilation = Dilation::new(request, libm);
-        match &bad {
-            Some(bad) if method != Method::Linear && !matched => {
-                let sources = dilation.sources(bad.column(0));
-                columns
-                    .clone()
-                    .into_par_iter()
-                    .map(|k| sources.applied(metric.column(k)))
-                    .collect()
-            }
-            _ => {
-                let columns: Vec<_> = columns
-                    .clone()
-                    .map(|k| {
-                        let bad = bad.as_ref();
-                        let bad = bad.map(|m| m.column(if matched { k } else { 0 }));
-                        (metric.column(k), bad)
-                    })
-                    .collect();
-                dilation.columns(&columns)
-            }
-        }
+        let given: Vec<&[f32]> = columns.clone().map(|k| metric.column(k)).collect();
+        let bad = match &bad {
+            None => Bad::Zeros,
+            Some(bad) if matched => Bad::Regions(columns.clone().map(|k| bad.column(k)).collect()),
+            Some(bad) => Bad::Region(bad.column(0)),
+        };
+        Dilation::new(request, libm).columns(&given, &bad)
     })
     .map_err(|e| Error::new(e.to_string()))?;
     let mut out = MetricFile::from_columns(new, vertices, surface.structure());

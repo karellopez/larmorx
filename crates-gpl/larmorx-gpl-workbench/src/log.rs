@@ -121,6 +121,7 @@ enum Event {
     Warning(String),
     Info(String),
     Defect(&'static Defect, String),
+    Plain(&'static str),
 }
 
 impl Events {
@@ -157,6 +158,11 @@ impl Events {
         self.list.push(Event::Info(text.into()));
     }
 
+    /// A line that Qt itself writes, as it is.
+    pub fn plain(&mut self, line: &'static str) {
+        self.list.push(Event::Plain(line));
+    }
+
     /// What another file or thread had to say, after what is said already.
     pub fn append(&mut self, other: Events) {
         self.list.extend(other.list);
@@ -177,6 +183,9 @@ impl Log<'_> {
                 Event::Warning(text) => self.warning(&text),
                 Event::Info(text) => self.info(&text),
                 Event::Defect(defect, detail) => self.defect(defect, detail),
+                Event::Plain(line) => {
+                    let _ = self.write_err(line);
+                }
             }
         }
     }

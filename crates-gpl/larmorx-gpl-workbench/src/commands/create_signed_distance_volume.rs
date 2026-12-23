@@ -15,7 +15,6 @@ use crate::files::nifti::Header;
 use crate::files::surface::SurfaceFile;
 use crate::files::volume::VolumeFile;
 use crate::heap::TicketHeap;
-use crate::log::Events;
 use crate::maths::{Vec3, add, cross, dot, least, length, most, normalize, scale, sub};
 use crate::params::{Kind, Level};
 use crate::quick::{Needs, Quick, QuickScratch, other_mode};
@@ -197,13 +196,13 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
 }
 
 /// The distances of a volume's voxels to a surface: exact below `limit`, then along the way from
-/// voxel to voxel up to 20 mm, `limit` beyond.
+/// voxel to voxel up to 20 mm, `limit` beyond. And whether the surface met WB-19.
 pub(super) fn distances_from(
     surface: &SurfaceFile,
     space: &VolumeSpace,
     limit: f32,
-    events: &mut Events,
-) -> Result<Vec<f32>, Error> {
+    mode: UpstreamDefects,
+) -> Result<(Vec<f32>, bool), Error> {
     let settings = Settings {
         fill: limit,
         exact: limit,
@@ -211,20 +210,8 @@ pub(super) fn distances_from(
         neighbourhood: NEIGHBOURHOOD,
         winding: Winding::EvenOdd,
     };
-    let done = distances(
-        surface,
-        space,
-        &settings,
-        events.mode(),
-        frame(&settings, space)?,
-    );
-    if done.endless {
-        events.defect(&WB_19, "");
-    }
-    if done.counts.changed > 0 {
-        events.defect(&WB_11, "");
-    }
-    Ok(done.frame)
+    let done = distances(surface, space, &settings, mode, frame(&settings, space)?);
+    Ok((done.frame, done.endless))
 }
 
 /// The volume before it has distances.

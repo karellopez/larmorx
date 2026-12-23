@@ -45,7 +45,7 @@ impl BinaryFile {
             } else {
                 "file"
             };
-            let why = if fs::metadata(&path).is_err() {
+            let why = if name.is_empty() || fs::metadata(&path).is_err() {
                 ", file does not exist, or folder permissions prevent seeing it"
             } else {
                 ""

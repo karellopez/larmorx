@@ -256,6 +256,9 @@ enum Src<'a> {
     Line { g: &'a [P3], dt: f64 },
 }
 
+/// What writes a slab of directions into the memory it is given.
+type MakeSlab<'a> = &'a mut dyn FnMut(&mut [P3]);
+
 /// One task's buffers: the barrier's rows, the smoothness's.
 #[derive(Default)]
 struct SlabBufs {
@@ -798,9 +801,7 @@ impl<'a> Reg<'a> {
             f.displacements(&this.pos[r.clone()], &this.orig[r]);
         };
         // slabs `x0 ..` of a task, each made in `slab(d)`'s memory and handed to `done(d)` (`d` from 0)
-        let task = |x0: usize,
-                    slabs: usize,
-                    out: &mut dyn FnMut(usize, &mut dyn FnMut(&mut [P3]))| {
+        let task = |x0: usize, slabs: usize, out: &mut dyn FnMut(usize, MakeSlab)| {
             let mut b = this.slab_pool.take(SlabBufs::default);
             let mut ring = this.ring_pool.take(Ring::default);
             let mut fields = this.fields_pool.take(Ring::default);

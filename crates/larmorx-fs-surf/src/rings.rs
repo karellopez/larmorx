@@ -53,6 +53,17 @@ impl Found {
 }
 
 impl Rings {
+    /// No neighbour of any of `n` vertices.
+    pub(crate) fn none(n: usize) -> Rings {
+        Rings {
+            start: vec![0; n + 1],
+            items: Vec::new(),
+            count: vec![[0; 3]; n],
+            known: vec![0; n],
+            used: vec![0; n],
+        }
+    }
+
     /// The three rings of every vertex, one hop in use: what a surface read has.
     pub fn new(mesh: &Mesh, threads: usize) -> Rings {
         let n = mesh.vertices();

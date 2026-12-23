@@ -4,7 +4,7 @@
 use std::sync::{Mutex, PoisonError};
 
 /// Every job done, on up to `threads` threads, this one among them.
-pub(crate) fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Sync) {
+pub fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Sync) {
     if threads <= 1 || jobs.len() <= 1 {
         jobs.into_iter().for_each(work);
         return;
@@ -30,7 +30,7 @@ pub(crate) fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Syn
 }
 
 /// `list` in pieces of `size`, each with its first index.
-pub(crate) fn pieces<T>(list: &mut [T], size: usize) -> Vec<(usize, &mut [T])> {
+pub fn pieces<T>(list: &mut [T], size: usize) -> Vec<(usize, &mut [T])> {
     list.chunks_mut(size.max(1))
         .enumerate()
         .map(|(k, c)| (k * size.max(1), c))
@@ -38,7 +38,7 @@ pub(crate) fn pieces<T>(list: &mut [T], size: usize) -> Vec<(usize, &mut [T])> {
 }
 
 /// The ranges FreeSurfer's reproducible sums cut `0..n` into (`specs/freesurfer-surfio.md` §41): at most 128.
-pub(crate) fn ranges(n: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
+pub fn ranges(n: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
     let m = n.min(128);
     let mut at = 0;
     (0..m).map(move |i| {

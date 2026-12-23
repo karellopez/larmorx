@@ -6,10 +6,10 @@
 use larmorx_fs_core::sse;
 
 /// The faces side by side.
-pub(crate) const LANES: usize = 16;
+pub const LANES: usize = 16;
 
 /// A number of a formula.
-pub(crate) trait Number: Copy {
+pub trait Number: Copy {
     fn add(self, b: Self) -> Self;
     fn sub(self, b: Self) -> Self;
     fn mul(self, b: Self) -> Self;
@@ -26,7 +26,7 @@ pub(crate) trait Number: Copy {
 
 /// One float, every NaN as x86-64 gives it.
 #[derive(Clone, Copy)]
-pub(crate) struct Single(pub f32);
+pub struct Single(pub f32);
 
 impl Number for Single {
     fn add(self, b: Single) -> Single {
@@ -64,7 +64,7 @@ impl Number for Single {
 
 /// Sixteen floats.
 #[derive(Clone, Copy)]
-pub(crate) struct Many(pub [f32; LANES]);
+pub struct Many(pub [f32; LANES]);
 
 /// One operation on each of the sixteen.
 macro_rules! each_lane {
@@ -121,16 +121,16 @@ impl Number for Many {
 }
 
 /// Three numbers.
-pub(crate) type Triple<N> = [N; 3];
+pub type Triple<N> = [N; 3];
 
 #[inline(always)]
-pub(crate) fn less<N: Number>(a: Triple<N>, b: Triple<N>) -> Triple<N> {
+pub fn less<N: Number>(a: Triple<N>, b: Triple<N>) -> Triple<N> {
     [a[0].sub(b[0]), a[1].sub(b[1]), a[2].sub(b[2])]
 }
 
 /// §40's cross product of the edge that comes into a corner and the one that goes out.
 #[inline(always)]
-pub(crate) fn cross<N: Number>(a: Triple<N>, b: Triple<N>) -> Triple<N> {
+pub fn cross<N: Number>(a: Triple<N>, b: Triple<N>) -> Triple<N> {
     [
         a[1].mul(b[2]).sub(b[1].mul(a[2])),
         b[0].mul(a[2]).sub(a[0].mul(b[2])),
@@ -140,7 +140,7 @@ pub(crate) fn cross<N: Number>(a: Triple<N>, b: Triple<N>) -> Triple<N> {
 
 /// A vector's length, its squares added in order.
 #[inline(always)]
-pub(crate) fn length<N: Number>(v: Triple<N>) -> N {
+pub fn length<N: Number>(v: Triple<N>) -> N {
     v[0].mul(v[0])
         .add(v[1].mul(v[1]))
         .add(v[2].mul(v[2]))
@@ -149,7 +149,7 @@ pub(crate) fn length<N: Number>(v: Triple<N>) -> N {
 
 /// `v` divided by its length where that is above 0 (by 1 where it is not: one path for all sixteen).
 #[inline(always)]
-pub(crate) fn unit<N: Number>(v: Triple<N>) -> Triple<N> {
+pub fn unit<N: Number>(v: Triple<N>) -> Triple<N> {
     let by = length(v).or_one();
     [v[0].div(by), v[1].div(by), v[2].div(by)]
 }

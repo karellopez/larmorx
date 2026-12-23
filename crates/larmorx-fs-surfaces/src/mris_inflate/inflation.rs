@@ -8,6 +8,42 @@ use larmorx_fs_surf::shape::{Four, Shape};
 
 use super::options::{Options, RADIUS, text};
 
+/// The lines about the height.
+#[derive(Clone, Debug)]
+pub(crate) struct Progress {
+    target: String,
+    pub text: String,
+}
+
+impl Progress {
+    pub fn new(target: f64) -> Progress {
+        Progress {
+            target: Progress::digits(target),
+            text: String::new(),
+        }
+    }
+
+    /// A height as it is printed.
+    pub fn digits(height: f64) -> String {
+        text("%2.3f", height)
+    }
+
+    pub fn tell(&mut self, step: i32, height: f64) {
+        self.text += &format!(
+            "\rstep {step:03}: RMS={} (target={})   ",
+            Progress::digits(height),
+            self.target
+        );
+    }
+
+    /// The lines since the last time, printed.
+    fn print(&mut self, p: &mut Process) {
+        p.put_out(self.text.as_bytes());
+        p.flush();
+        self.text.clear();
+    }
+}
+
 /// A surface on its way.
 pub(crate) struct Inflation {
     pub shape: Shape,
@@ -149,12 +185,9 @@ impl Inflation {
         s.measure_original_distances(p)?;
         self.energy(p)?;
         let mut height = self.shape.rms_height();
-        let target = text("%2.3f", self.target);
-        let line = |k: i32, h: f64| {
-            format!("\rstep {k:03}: RMS={} (target={target})   ", text("%2.3f", h))
-        };
-        p.put_out(line(0, height).as_bytes());
-        p.flush();
+        let mut progress = Progress::new(self.target);
+        progress.tell(0, height);
+        progress.print(p);
         self.depth.fill(0.0);
         let given = self.weights.distance;
         let mut averages = self.averages;
@@ -168,8 +201,8 @@ impl Inflation {
                 self.energy(p)?;
                 height = self.shape.rms_height();
                 if (t + 1) % 5 == 0 {
-                    p.put_out(line(t + 1, height).as_bytes());
-                    p.flush();
+                    progress.tell(t + 1, height);
+                    progress.print(p);
                 }
                 if height < self.target {
                     break;

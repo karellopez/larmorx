@@ -17,7 +17,7 @@ use crate::shape::{Four, Shape};
 use crate::threads::each;
 
 /// The vertices of a block.
-const BLOCK: usize = 4096;
+pub const BLOCK: usize = 4096;
 /// The passes a tile does by itself.
 const DEEP: usize = 8;
 
@@ -229,6 +229,11 @@ fn runs_of(list: &[u32], first: usize, at: &mut u32, near: impl Fn(u32) -> usize
 impl Arrangement {
     /// The vertices of a mesh at the positions `at` along a curve, each block by its vertices' numbers of neighbours.
     pub fn new(mesh: &Mesh, at: &[Four]) -> Arrangement {
+        Arrangement::by(mesh, at, |_| 0)
+    }
+
+    /// The same, the vertices of a block with as many neighbours by a second number.
+    pub fn by(mesh: &Mesh, at: &[Four], then: impl Fn(u32) -> u32) -> Arrangement {
         let near = mesh.neighbours();
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for p in at {
@@ -250,7 +255,7 @@ impl Arrangement {
         let many = |v: u32| near.of(v as usize).len();
         let (mut runs, mut place) = (Vec::new(), 0);
         for (b, block) in list.chunks_mut(BLOCK).enumerate() {
-            block.sort_by_key(|&v| many(v));
+            block.sort_by_key(|&v| (many(v), then(v)));
             runs.extend(runs_of(block, b * BLOCK, &mut place, many));
         }
         let order = Order::new(list);
@@ -332,6 +337,12 @@ impl Arrangement {
                 })
                 .collect()
         })
+    }
+
+    /// `passes` averages of a vector per vertex over the first ring (`MRISaverageGradients`, §104.1), in this arrangement's order; every
+    /// number is one.
+    pub fn average(&self, values: &mut Vec<Four>, passes: usize, threads: usize) {
+        self.smooth::<Reciprocal>(values, passes, threads);
     }
 
     /// `passes` means over the first ring of values in this arrangement's order.

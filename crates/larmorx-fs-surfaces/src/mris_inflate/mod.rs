@@ -11,9 +11,10 @@ use larmorx_core::defects::FS_629;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::talairach::transform_with_matrix;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::{Four, Shape, columns};
+use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::{Hemisphere, Surface, names, read, terms, values, write};
 
+mod fast;
 mod inflation;
 mod line;
 mod options;
@@ -55,7 +56,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 
     p.put_out(&[b"Reading ", &input[..], b"\n"].concat());
     p.flush();
-    let Some((mut surface, mut shape)) = read::read_shape(p, input, true, threads)? else {
+    let Some(mut surface) = read::mris_read(p, input, true)? else {
         let t = [b"mris_inflate: could not read surface file ", &input[..]].concat();
         p.error_exit(codes::NO_FILE, &t)?;
         return Ok(1);
@@ -72,33 +73,53 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(format!("resetting # of iterations to {steps} for highres volume\n").as_bytes());
     }
     surface.commands.push(command);
-    if o.talairach {
-        to_talairach(p, &surface, &mut shape)?;
-    }
-    let radius = f64::from(shape.mean_radius() as f32);
-    p.put_err(
-        format!(
-            "avg radius = {} mm, total surface area = {} mm^2\n",
-            text("%2.1f", radius),
-            text("%2.0f", shape.totals.area.into())
-        )
-        .as_bytes(),
-    );
 
-    let mut run = Inflation::new(shape, &o, steps, base);
-    run.prepare(p)?;
-    if o.weights.sphere.abs() < f64::from(f32::EPSILON) || o.explode.is_some() {
-        run.inflate(p)?;
+    let ordinary = plan(p, &o, steps)
+        .and_then(|plan| fast::inflate(&surface.mesh, &fours(&surface.position), &plan, threads));
+    let (mut shape, mut depth, mut patches) = if let Some(done) = ordinary {
+        let read = Shape::bare(surface.mesh.clone(), fours(&surface.position));
+        tell_size(p, read.mean_radius(), done.original_area);
+        p.put_out(done.progress.text.as_bytes());
+        p.put_out(b"\ninflation complete.\n");
+        let mut shape = Shape::bare(surface.mesh.clone(), done.at);
+        shape.totals.area = done.area;
+        shape.totals.original_area = done.original_area;
+        (shape, done.depth, Some(done.patches))
     } else {
-        run.to_sphere(p)?;
-    }
-    let Inflation { mut shape, mut depth, .. } = run;
+        let mut shape = Shape::measured(p, &surface, threads)?;
+        if o.talairach {
+            to_talairach(p, &surface, &mut shape)?;
+        }
+        tell_size(p, shape.mean_radius(), shape.totals.area);
+        let mut run = Inflation::new(shape, &o, steps, base);
+        run.prepare(p)?;
+        if o.weights.sphere.abs() < f64::from(f32::EPSILON) || o.explode.is_some() {
+            run.inflate(p)?;
+        } else {
+            run.to_sphere(p)?;
+        }
+        (run.shape, run.depth, None)
+    };
 
     p.put_err(&[b"writing inflated surface to ", &output[..], b"\n"].concat());
     shape.move_centre([0.0; 3]);
     if o.rescale {
-        shape.scale_to_original_area(p)?;
+        match &mut patches {
+            // (measuring again would only move a vertex that lost its normal)
+            Some(patches) => {
+                let t = &shape.totals;
+                let by = (t.original_area / (t.area + t.negative_area)).sqrt();
+                shape.scale_around_centre([by; 3]);
+                if !patches.have_normals(&shape.at, threads) {
+                    let mut whole = Shape::new(surface.mesh.clone(), shape.at, threads);
+                    whole.measure(p)?;
+                    shape = whole;
+                }
+            }
+            None => shape.scale_to_original_area(p)?,
+        }
     }
+    drop(patches);
     surface.position = columns(&shape.at);
     write::mris_write(p, &surface, output)?;
     if !o.millimetres {
@@ -116,6 +137,50 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let minutes = started.elapsed().as_secs_f64() / 60.0;
     p.put_err(format!("inflation took {} minutes\n", text("%2.1f", minutes)).as_bytes());
     Ok(0)
+}
+
+/// The line about the surface's size.
+fn tell_size(p: &mut Process, radius: f64, area: f32) {
+    let radius = text("%2.1f", f64::from(radius as f32));
+    let area = text("%2.0f", area.into());
+    p.put_err(
+        format!("avg radius = {radius} mm, total surface area = {area} mm^2\n").as_bytes(),
+    );
+}
+
+/// The inflation of recon-all's calls, when the options ask for no other.
+fn plan(p: &Process, o: &Options, steps: i32) -> Option<fast::Plan> {
+    let w = &o.weights;
+    let others = [
+        w.angle.into(),
+        w.area.into(),
+        w.parea.into(),
+        w.spring,
+        w.normal_spring,
+        w.tangential_spring,
+        w.curvature,
+        w.sphere,
+    ];
+    let ordinary = others.iter().all(|&l: &f64| l == 0.0)
+        && w.normalized_spring.abs() >= f64::from(f32::EPSILON)
+        && w.distance.is_finite()
+        && o.hops == 2
+        && o.smooth <= 0
+        && !o.line
+        && !o.talairach
+        && o.explode.is_none()
+        && p.gdiag == 0
+        && p.gdiag_no < 0
+        && !p.env.is_set("FREESURFER_logSSE");
+    ordinary.then_some(fast::Plan {
+        distance: w.distance,
+        spring: w.normalized_spring,
+        dt: o.dt as f32,
+        momentum: o.momentum as f32,
+        averages: o.averages,
+        steps: steps.max(0),
+        target: o.target,
+    })
 }
 
 /// The snapshots' name when none was given: what follows the output's first dot.

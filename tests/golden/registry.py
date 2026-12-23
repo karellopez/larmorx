@@ -955,11 +955,32 @@ class Case:
 CASES: dict[str, Case] = {}
 
 
+def _without_replicas(fn: Callable[[Context], dict[str, Any]]) -> Callable:
+    """``fn`` where no program of FreeSurfer's replicas can be found: these cases are the clean
+    rooms', whatever this machine has installed."""
+
+    @functools.wraps(fn)
+    def run(ctx: Context) -> dict[str, Any]:
+        saved_env, saved_dirs = dict(os.environ), _replica.search_dirs
+        os.environ.pop("LARMORX_FREESURFER_BIN", None)
+        os.environ["PATH"] = ""
+        _replica.search_dirs = list
+        try:
+            return fn(ctx)
+        finally:
+            _replica.search_dirs = saved_dirs
+            os.environ.clear()
+            os.environ.update(saved_env)
+
+    return run
+
+
 def case(case_id: str, covers: tuple[str, ...] | list[str] = ()) -> Callable:
     def register(fn: Callable[[Context], dict[str, Any]]) -> Callable:
         if case_id in CASES:
             raise ValueError(f"duplicate golden case {case_id!r}")
-        CASES[case_id] = Case(case_id, fn, tuple(covers))
+        run = _without_replicas(fn) if ".freesurfer." in case_id else fn
+        CASES[case_id] = Case(case_id, run, tuple(covers))
         return fn
 
     return register

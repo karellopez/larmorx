@@ -234,6 +234,9 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   `src/metric.rs`' vertex distances in one pass per part (each vertex's distances computed and stored by its part's
   thread) with their column filled by parts; `src/par.rs`' `run_all` gives job `k` to the pool's thread `k` (rayon's
   `broadcast`, as OpenMP's static schedule; from inside the pool the jobs go to any free thread).
+- Relay 79 of track D (speed, the surface placement; the same bits): `mht::Crossings` takes its first answers from
+  `nearfaces` and makes the hash table when a vertex first moves; `props10`'s edge and corner metrics on the run's threads,
+  the quality statistics' hinges from the edges just computed; `mht::triangle_voxels` public, `props::tangent_plane` public.
 - Relay 3 of track G (speed, the same bits: the tests of relay 41's item, `mris_ca_label`'s replays and probe):
   `src/valrest.rs`' `MRISmodeFilterAnnotations` looks each annotation's index up once, holds the annotations in one
   array during its passes and does not count around a vertex whose neighbours all carry its own annotation.

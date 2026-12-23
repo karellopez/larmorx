@@ -6839,6 +6839,9 @@ _BBR_TIMES = (
     r"(?m)^\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \w+ \d{4}$",
 )  # fmt: skip
 
+#: What mris_expand's messages say of the run itself.
+_EXPAND_TIMES = (r"VmPeak \d+", r"surface expansion took \d+ minutes and \d+ seconds")
+
 #: Wave 3.5's programs from track G's relay 4 on (queue items 3.5-19, ...), on ds000005 sub-01 (classic), one thread: the
 #: program, its words, the subject's files it needs (in ``s/``) and the files it writes, compared with FreeSurfer's
 #: (``reproduce``); ``{fs}`` is FreeSurfer's home.
@@ -6873,6 +6876,20 @@ FREESURFER_CORTEX_CASES = {
         _BBR_FILES,
         ("out.dat",),
         _BBR_TIMES,
+    ),
+    "mris_expand": (
+        "mris_expand",
+        "-thickness -navgs 1 0 -t 2 s/surf/lh.white 0.5 s/surf/lh.midthickness",
+        ("surf/lh.white", "surf/lh.pial", "surf/lh.sphere", "surf/lh.thickness"),
+        ("s/surf/lh.midthickness",),
+        _EXPAND_TIMES,
+    ),
+    "mris_expand-distance": (
+        "mris_expand",
+        "-navgs 1 0 -t 1 s/surf/lh.white 0.5 s/surf/lh.out",
+        ("surf/lh.white",),
+        ("s/surf/lh.out",),
+        _EXPAND_TIMES,
     ),
 }
 

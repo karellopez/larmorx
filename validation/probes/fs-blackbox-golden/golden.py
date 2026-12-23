@@ -43,7 +43,8 @@ def main() -> int:
         raise SystemExit("a diagnostic setting in the environment")
 
     def tool(*a: object) -> str:
-        return subprocess.run([ex, *map(str, a)], check=True, capture_output=True, text=True).stdout
+        # (decoded here: a carriage return in a program's output stays one)
+        return subprocess.run([ex, *map(str, a)], check=True, capture_output=True).stdout.decode()
 
     text = ""
     with tempfile.TemporaryDirectory() as t:
@@ -61,11 +62,11 @@ def main() -> int:
             code = 128 - p.returncode if p.returncode < 0 else p.returncode
             text += f"case {k}\n{tool('text', d, code, Path(t) / 'o', Path(t) / 'e')}\n"
         port = {m: tool("run", d, m) for m in ("reproduce", "fix")}
-    a, b = text.splitlines(), port["reproduce"].splitlines()
+    a, b = text.split("\n"), port["reproduce"].split("\n")
     for n, (x, y) in enumerate(zip(a, b, strict=False)):
         if x != y:
             print(f"DIFFERS at line {n}: {x!r} vs {y!r}")
-    c = port["fix"].splitlines()
+    c = port["fix"].split("\n")
     print(
         f"the default differs in {sum(x != y for x, y in zip(a, c, strict=False)) + abs(len(a) - len(c))} lines"
     )

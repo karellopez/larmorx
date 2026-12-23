@@ -69,16 +69,16 @@ const HELPERS: Digests = Digests {
     fix_quick: "442cab27876c304aa86f56bf1be655043555cbea1eeaec9c4e72a6c88c14e7a4",
 };
 const RECORDS: Digests = Digests {
-    official: "b110e70d5837bee6e47369d72e8946574df64c85de026112efc24ef816f36ec3",
-    official_quick: "23de91feaa944a3db56b241b1361d72e7344146f3955ac3acd684b7ebdc09871",
-    fix: "44402b676396960cd5a17e14a3e89631b7d86bd4ae1a835c32ee04a6d7b25883",
-    fix_quick: "23de91feaa944a3db56b241b1361d72e7344146f3955ac3acd684b7ebdc09871",
+    official: "58c89274e32bd0c13c353f2fde67d8a0300534207eee87f7dbf74dc12e39b73a",
+    official_quick: "5dbc3b54a0935d3083b37ee66a70e3c33c11f4fa1ca1d680df364c5dd45cf949",
+    fix: "16e19c17126fd10081ca504f5dfcb5d2135525c1fdc39b9242f98c33a0fd2a06",
+    fix_quick: "5dbc3b54a0935d3083b37ee66a70e3c33c11f4fa1ca1d680df364c5dd45cf949",
 };
 const STEPS: Digests = Digests {
-    official: "8af750ce9dafe82df76afb350fdabfa427163734a5121757d199c585f86e53fd",
-    official_quick: "00ae3c14f7026b9c3fe8509208d1655b8b880f5c24e622df2302f469e6b7554a",
-    fix: "280da44d58157f5c6914089849bbe9f00b0409cf134c5e1931940202a81eb5b5",
-    fix_quick: "a52ec079d552bbe8d73830f2c34d1cb481573e58884ba392bb4796e642ff2f33",
+    official: "9d925be77d16a670896fc2dff1006bfb8d8d3811979113a979e07601fe5ab4cf",
+    official_quick: "e1f793f90aff61c604db076db81735aa5bb21e9bf47d290aa0d0d3cff809037a",
+    fix: "96f5b8b01526258383206cbe450f07b006b6468b30c07dc5be7366ceefbd4371",
+    fix_quick: "c265f5005a36fb8f605f65f5e42a5f16f27aeaf00813abab0f2609a5c5e89305",
 };
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",

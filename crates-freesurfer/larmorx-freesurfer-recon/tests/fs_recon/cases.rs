@@ -848,7 +848,7 @@ pub fn variables_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String
     let (_tmp, dir) = fresh();
     write_fixture(&dir, case);
     let (status, out, err, vars) = run_variables(case, &dir, mode);
-    let uname = larmorx_freesurfer_volumes::script::uname_a(&Environment::of_process());
+    let uname = uname_of(case, &dir);
     let t = format!(
         "status {status}\n--out\n{}--err\n{}--variables\n{}",
         mask(&out, &dir, &uname),
@@ -1150,6 +1150,14 @@ fn mask_folders(t: &str, dir: &Path) -> String {
             .replace('\\', "/")
             .replace('\u{1}', "\\'");
     }
+    if cfg!(windows) {
+        // where Windows keeps temporary files (the case's own folder is below it, and masked)
+        for k in ["TMP", "TEMP"] {
+            if let Ok(v) = std::env::var(k) {
+                t = t.replace(&v.replace('\\', "/"), "/tmp");
+            }
+        }
+    }
     t.replace("<D>/fsh/bin", "<FSBIN>")
 }
 
@@ -1333,6 +1341,9 @@ fn record(name: &str, t: &str) -> String {
         if l.is_empty() && lines.last().is_some_and(String::is_empty) {
             continue;
         }
+        if l.starts_with("########") && lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
         match l.split_once('=') {
             Some((k, _)) if is_env && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') => {
                 if !NOT_COMPARED.contains(&k) {
@@ -1465,11 +1476,17 @@ pub fn portable(case: &Case) -> bool {
     !(system || has("--test") || has("-termscript") || (link && !has("-dontrun")))
 }
 
+/// `uname -a` as the case's run prints it (some systems tell their name through the environment).
+fn uname_of(case: &Case, dir: &Path) -> String {
+    let env = Environment::from_pairs(env_of(case, dir));
+    larmorx_freesurfer_volumes::script::uname_a(&env)
+}
+
 /// Runs a case of the port in a fresh folder: its canonical text and the defects it names.
 pub fn run_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String>) {
     let (_tmp, dir) = fresh();
     write_fixture(&dir, case);
     let (status, out, err) = run_port(case, &dir, mode);
-    let uname = larmorx_freesurfer_volumes::script::uname_a(&Environment::of_process());
+    let uname = uname_of(case, &dir);
     (outcome(&dir, status, &out, &err, &uname), notices(&err))
 }

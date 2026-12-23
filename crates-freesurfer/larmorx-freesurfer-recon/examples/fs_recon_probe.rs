@@ -7,6 +7,7 @@
 //!     fs_recon_probe inputs <set> <k> <dir>   writes the case's fixture into <dir>
 //!     fs_recon_probe outcome <dir> <status> <out> <err> <uname>   a run's canonical text
 //!     fs_recon_probe port <set> <k> <mode>    the text of the recorded test's run of a case
+//!     fs_recon_probe texts <set> <mode>       the same for the quick cases every system runs
 //!     fs_recon_probe notices <err>            the defects a port's run names (and UNMODELLED)
 //!
 //!     fs_recon_probe variables <set> <k> <dir> <mode>   recon-all's variables after its checks
@@ -105,6 +106,24 @@ fn main() {
                 larmorx_core::defects::UpstreamDefects::Reproduce
             };
             print!("{}", cases::run_case(&set(name)[k], mode).0);
+        }
+        ["texts", name, mode] => {
+            let mode = if mode == "fix" {
+                larmorx_core::defects::UpstreamDefects::Fix
+            } else {
+                larmorx_core::defects::UpstreamDefects::Reproduce
+            };
+            let run: fn(&cases::Case, _) -> (String, Vec<String>) =
+                if ["calls", "flags", "random"].contains(&name) {
+                    cases::variables_case
+                } else {
+                    cases::run_case
+                };
+            for (k, c) in set(name).iter().enumerate() {
+                if cases::quick(k) && cases::portable(c) && !cases::outside(c) {
+                    println!("@@@ {name} {k} {}\n{}", c.args.join(" "), run(c, mode).0);
+                }
+            }
         }
         ["notices", err] => println!("{}", cases::notices(&read(err)).join(" ")),
         _ => {

@@ -4119,6 +4119,24 @@ defects! {
         "recon-all loses the expert options of a program when they are -n alone (mri_tessellate -n, mri_watershed -n): the program runs without them; corrected: it gets -n";
     FS_1836 = "FS-1836", "FreeSurfer", true,
         "recon-all -wmparc gives mri_segstats (stats/wmparc.stats) the expert options meant for mri_surf2volseg-wmparc, not its own, and prints the command without them; corrected: its own, printed";
+    FS_1837 = "FS-1837", "FreeSurfer", true,
+        "rca-long-tp-init, rca-base-init and longmc end at their option -sd with 'setenv: Too many arguments.' and status 0, nothing done: the subjects folder can only be given by SUBJECTS_DIR; corrected: -sd sets it";
+    FS_1838 = "FS-1838", "FreeSurfer", true,
+        "recon-all accepts -base-affine and -base-invol with -base, and -conf2hires with -long, and gives none of them to the script that makes the base or starts the time point: the base is made with rigid registrations from orig.mgz, and the time point's rawavg.mgz is resampled where -conf2hires needs its own voxels; corrected: they are given on";
+    FS_1839 = "FS-1839", "FreeSurfer", true,
+        "recon-all -long gives rca-long-tp-init the expert options written for rca-base-init, and neither its own nor the expert-options file, so the options for longmc are lost; corrected: its own, and the file when it has options for longmc";
+    FS_2080 = "FS-2080", "FreeSurfer", true,
+        "rca-long-tp-init and rca-base-init without a subject (rca-base-init also with -tp before -base) end with the shell's 'subjid: Undefined variable.' and never reach their own message; corrected: the message, and -tp and -base in any order";
+    FS_2081 = "FS-2081", "FreeSurfer", true,
+        "longmc takes the several runs of a time point in the order in which its folder lists them, which depends on the file system and on when they were written: the first one's grid and the order of the average change with it; corrected: the names' order (001, 002, ...)";
+    FS_2082 = "FS-2082", "FreeSurfer", true,
+        "make_upright does not notice when mri_convert or mri_robust_register fails: it prints 'make_upright done' and ends with status 0, so recon-all -base goes on without the transform; corrected: the failed program's status";
+    FS_2083 = "FS-2083", "FreeSurfer", true,
+        "mri_add_new_tp looks for the new time point's norm.mgz twice and never for the base's: without it the first registration fails instead; corrected: ERROR: cannot find <base>/mri/norm.mgz";
+    FS_2084 = "FS-2084", "FreeSurfer", true,
+        "fname2stem stops with 'Division by 0.' for a file in the root folder, and knows its extensions in small letters only: longmc with several runs, which takes 001.MGZ for a run, stops there with a message of the shell's; corrected: both are taken";
+    FS_2085 = "FS-2085", "FreeSurfer", true,
+        "recon-all -long -normalization writes the output of mri_nu_correct.mni into mri/orig_nu.log and then the run's times over it: the log of the correction is lost; -dontrun empties the file; corrected: the program's lines, then the times, and nothing written with -dontrun";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

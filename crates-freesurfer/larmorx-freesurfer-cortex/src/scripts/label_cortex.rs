@@ -376,8 +376,7 @@ fn step(sh: &mut Sh, r: &Run, cmd: &[String]) -> u8 {
     if !r.o.run {
         return 0;
     }
-    let (status, text) = run_piped(sh, &cmd[0], &cmd[1..]);
-    let t = sh.tee(&r.lf, &text);
+    let (status, t) = run_piped(sh, &r.lf, &cmd[0], &cmd[1..]);
     if t != 0 { t } else { status }
 }
 

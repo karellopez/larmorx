@@ -99,15 +99,7 @@ impl Recon<'_, '_> {
 
     /// `touch name`.
     pub(super) fn touch(&mut self, name: &str) {
-        let p = self.sh.path(name);
-        let done = std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(&p)
-            .and_then(|f| f.set_modified(std::time::SystemTime::now()));
-        if let Err(e) = done {
-            let _ = writeln!(self.sh.err, "touch: cannot touch '{name}': {}", reason(&e));
-        }
+        crate::longitudinal::touch(self.sh, name);
     }
 
     /// The subject's folders and records, up to the first step.
@@ -206,6 +198,10 @@ impl Recon<'_, '_> {
                 "INFO: -dontrun flag is in effect, so subsequent commands",
             );
             self.log("LF", "may not have accurate arguments!");
+        }
+        self.again = self.restarts();
+        if self.again {
+            return Ok(());
         }
         self.clean(&dir)?;
         self.seeds(&dir)?;

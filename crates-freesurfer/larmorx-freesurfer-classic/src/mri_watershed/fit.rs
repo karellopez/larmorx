@@ -13,8 +13,6 @@
 //! on the run's threads (FreeSurfer runs them on one) with the one thread's result; the means are
 //! summed in vertex order.
 
-use std::io::Write;
-
 use larmorx_core::math::{self, Libm};
 use larmorx_freesurfer_core::diag::BUILD_ROOT;
 use larmorx_freesurfer_core::globals::Globals;

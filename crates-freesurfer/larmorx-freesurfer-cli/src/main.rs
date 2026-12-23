@@ -224,11 +224,11 @@ fn main() -> ExitCode {
     // (this process runs one program: recon-all may set its file mask)
     larmorx_freesurfer_recon::recon_all::own_process();
     let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
-    ExitCode::from(run(
-        args,
-        &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
-    ))
+    // (on a terminal each line at once, as the C library)
+    let terminal = io::IsTerminal::is_terminal(&io::stdout());
+    ExitCode::from(larmorx_freesurfer_core::cstdout::by_lines(terminal, || {
+        run(args, &mut io::stdout().lock(), &mut io::stderr().lock())
+    }))
 }
 
 #[cfg(test)]

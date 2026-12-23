@@ -90,7 +90,7 @@ pub struct Files {
 impl Files {
     /// `fprintf(GpSTDOUT, ...)`: the log, or standard output.
     pub fn say(&mut self, r: &mut Run, text: &str) {
-        let to: &mut crate::stdout::Stdout = match &mut self.log {
+        let to: &mut dyn Write = match &mut self.log {
             Some(f) => &mut f.text,
             None => r.out,
         };

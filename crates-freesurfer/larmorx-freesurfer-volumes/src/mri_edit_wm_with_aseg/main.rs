@@ -32,6 +32,7 @@ use std::io::Write;
 
 use larmorx_core::defects::{FS_1238, FS_1239, FS_1240};
 use larmorx_freesurfer_core::cstd::{atoi, format_double};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -54,7 +55,6 @@ use larmorx_freesurfer_volume::resize::mri_change_type;
 use super::edit::edit_segmentation;
 use super::local::{Seg, int, keep_hailvcp, spackle_wm_superior_to_mtl};
 use super::paths::{Ctx, remove_paths_to_cortex};
-use crate::mri_mask::main::Cout;
 use crate::mri_segstats::options::{scan_d, scan_lf};
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
@@ -105,7 +105,7 @@ impl Options {
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -121,12 +121,14 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     // the process's name as the kernel gives it (recon-all runs the program by name), which the
     // colour tables' unseeded random numbers print
     g.comm = comm_of(NAME);
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -135,13 +137,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(i32::from(status) == SEGFAULT && g.notices.reproduce());
     g.notices.print(err);
     status
 }

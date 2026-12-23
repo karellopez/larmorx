@@ -43,6 +43,8 @@ The rest of larmorx is Apache-2.0. Why this directory is separate is in
 | `larmorx-freesurfer-cli` | the `larmorx-freesurfer` command line: `larmorx-freesurfer [--n-threads N] [--upstream-defects fix\|reproduce] [--implementation replica] freesurfer <program> <the original's arguments>` (`larmorx-freesurfer --help`; each option wins over the variable it replaces, `OMP_NUM_THREADS`, `LARMORX_UPSTREAM_DEFECTS`) |
 | `pyproject.toml`, `NOTICE`, `LICENSE`, `LICENSES/` | the `larmorx-freesurfer` wheel and the licences and notices it carries (below) |
 
+How `recon-all` is used here, what it needs and how it differs from FreeSurfer's: [docs/recon-all.md](docs/recon-all.md).
+
 ## Building and testing
 
 This is its own Cargo workspace; the root workspace does not build it.

@@ -16,8 +16,6 @@
 // FreeSurfer's index loops kept as written
 #![allow(clippy::needless_range_loop)]
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::FS_1394;
 use larmorx_freesurfer_core::globals::Globals;

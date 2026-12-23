@@ -9,8 +9,6 @@
 //! Defects: FS-1554 (a number that does not read is used unset), FS-1868 (`--fit`'s input files not
 //! checked), FS-1869 (its target surface never read), FS-1558 (an output that cannot be written).
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1554, FS_1558, FS_1868, FS_1869};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;

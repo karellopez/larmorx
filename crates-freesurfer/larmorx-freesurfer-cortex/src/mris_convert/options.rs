@@ -5,8 +5,6 @@
 //! first argument that does not start with `-`, each one's effect in turn (those of `direct` end the
 //! program), then what goes together.
 
-use std::io::Write;
-
 use larmorx_core::defects::FS_1962;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;

@@ -187,6 +187,11 @@ def run_head(case: Case, checks: CheckList) -> None:
         d = tool.displacement(tool.read_lta(ref), tool.read_lta(mine), points, sizes)
         checks("displacement in the brain, largest (mm)", d["max"] < 1e-9, metric="max",
                value=float(f"{d['max']:.2g}"), threshold=1e-9)  # fmt: skip
+        if realisation == "recorded":
+            code, out, err = larmorx(
+                tool.fill(tool.CALLS[call]["args"], call), folder, mode="reproduce"
+            )
+            _equal(checks, "the transform's file (reproduce)", _transform(ref), _transform(mine))
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -205,17 +210,24 @@ def run_options(case: Case, checks: CheckList) -> None:
         theirs, mine = folders
         done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, theirs), cwd=theirs, outputs=[theirs],
                                 policy=tool.policy(1), timeout=3600, runner="fs-em-register-small")  # fmt: skip
-        code, out, err = larmorx(argv, mine)
-        a = small.read(theirs, done)
-        b = small.read(mine, subprocess.CompletedProcess([], code, out, err))
-        checks("exit status", a["status"] == b["status"], detail=f"{a['status']} / {b['status']}")
         memory = FROM_MEMORY.get(name)
-        if memory:
-            for texts in (a, b):
-                texts["output"] = memory[0].sub("resetting wm mean", texts["output"])
-        for key in ("transform", "log", "output"):
-            _equal(checks, f"the {key}", a[key].splitlines(), b[key].splitlines())
-        checks("standard error", a["errors"] == b["errors"], detail=b["errors"][:200])
+        for mode in ("reproduce", "fix"):
+            shutil.rmtree(mine)
+            small.inputs(mine)
+            code, out, err = larmorx(argv, mine, mode=mode)
+            a = small.read(theirs, done)
+            b = small.read(mine, subprocess.CompletedProcess([], code, out, err))
+            checks(
+                f"{mode}: exit status",
+                a["status"] == b["status"],
+                detail=f"{a['status']} / {b['status']}",
+            )
+            if memory and mode == "fix":
+                for texts in (a, b):
+                    texts["output"] = memory[0].sub("resetting wm mean", texts["output"])
+            for key in ("transform", "log", "output"):
+                _equal(checks, f"{mode}: the {key}", a[key].splitlines(), b[key].splitlines())
+            checks(f"{mode}: standard error", a["errors"] == b["errors"], detail=b["errors"][:200])
         if memory:
             raise Outcome(EXPECTED, memory[1])
     finally:

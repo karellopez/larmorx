@@ -22,11 +22,13 @@
 //! (the correlation with a template on the sphere), [`rigid`] (the best rotation onto it) and
 //! [`register`] (`MRISregister`), for `mris_register`; relay 79 of track C [`fields`] (the
 //! correlation of several fields), [`lap`], [`vsmooth`], [`keeparea`] and [`external`], for its
-//! other options.
+//! other options; relay 79 of track D [`position`] (`MRISpositionSurface`), [`placeterms`] (its forces),
+//! [`asynch`] (its time step), [`layout`] and [`shape`], for `mris_place_surface`.
 #![forbid(unsafe_code)]
 
 pub mod addface;
 pub mod areaterms;
+pub mod asynch;
 pub mod averages;
 pub mod border;
 pub mod corr;
@@ -42,13 +44,17 @@ pub mod integrate;
 pub mod intersect;
 pub mod keeparea;
 pub mod lap;
+pub mod layout;
 pub mod linemin;
 pub mod overlap;
 pub mod parms;
+pub mod placeterms;
+pub mod position;
 pub mod project;
 pub mod register;
 pub mod rigid;
 pub mod ripremove;
+pub mod shape;
 pub mod shrink;
 pub mod smooth_sphere;
 pub mod sse;

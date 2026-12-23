@@ -153,6 +153,7 @@ pub mod mrisurf;
 pub mod names;
 pub mod nbhd;
 pub mod nearest;
+pub mod nearfaces;
 pub mod obbtree;
 pub mod overlap;
 pub mod overlay;

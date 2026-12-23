@@ -32,6 +32,7 @@ use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{mul_rows4, rows4x4};
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{get_vm_peak, nint};
+use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::mri::{MRI_UCHAR, Mri};
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 use larmorx_freesurfer_surf::aaa::SurfGlobals;
@@ -1110,6 +1111,13 @@ pub fn compute_border_values(
             let _ = io.out.write_all(b"Replacing 255s with 0s\n");
         }
         no_255(g, io, mri_brain)?
+    } else if mri_brain.outside_val != 0.0 {
+        // (a distance map of `--cover-seg`: FreeSurfer's copy forgets the value outside it)
+        let copy = mri_copy(g, io.out, io.err, mri_brain, None)?.into_new();
+        copy.map(|mut c| {
+            c.outside_val = 0.0;
+            c
+        })
     } else {
         None
     };

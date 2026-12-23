@@ -46,6 +46,7 @@ pub mod conformed;
 pub mod cor;
 pub mod cstream;
 pub mod ctabbin;
+pub mod curv;
 pub mod dicomid;
 pub mod dti;
 pub mod format;

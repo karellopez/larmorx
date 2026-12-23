@@ -280,6 +280,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "52819bdd80faa6215c6802f125aa3c9ebeacee41e79279cfab6f12515fcba226",
     ),
     (
+        "values24.fix",
+        "7d2352394b494268e334d3ac9c237a01dabd7d9af210b62c625ff1ad5a61e635",
+    ),
+    (
+        "values24.reproduce",
+        "d703c1e74abb4d7efd2ef60b5aded528f0e1efa985b40ad479186c6ec1d5f107",
+    ),
+    (
         "other-seeds.fix",
         "f28caf6c08d55bbc545bba86e047434764457f5e5b2aa3fda5ed8f45dbaee9bd",
     ),
@@ -3508,6 +3516,42 @@ fn lab10(g: &mut G) -> Vec<String> {
 
 /// Parts 30 and 31: volumes read whole (patterns, frames, several in one process) with voxels that are not finite,
 /// the same removed from volumes in memory, the conformed-size checks, command lines, the labels' names.
+/// §119: a surface's value files read by name: whole, cut, of two values a vertex, the older format, no vertex.
+fn values24(g: &mut G) -> Vec<String> {
+    let name = |n: &str| io_cmd::hexbytes(n.as_bytes());
+    let file = |v: &[f32], n: i32, each: i32| {
+        let mut b = vec![0xff, 0xff, 0xff];
+        for k in [n, 9, each] {
+            b.extend(k.to_be_bytes());
+        }
+        b.extend(v.iter().flat_map(|x| x.to_be_bytes()));
+        b
+    };
+    let v: Vec<f32> = (0..12).map(|_| g.int(-96, 96) as f32 / 32.0).collect();
+    let good = file(&v, 12, 1);
+    let mut l = Vec::new();
+    for b in [
+        good.clone(),
+        file(&[], 0, 1),
+        file(&v, 12, 2),
+        file(&v, 14, 1),
+        file(&v, -3, 1),
+        file(&[1.0, f32::NAN, f32::INFINITY, -0.0], 4, 1),
+        good[..good.len() - 2].to_vec(),
+        vec![0, 0, 5, 0, 0, 2, 0, 100, 1, 44],
+    ] {
+        for c in ["mrd -1", "mrh 25"] {
+            let f = case_file("w/lh.thickness", &b, false, 0);
+            l.push(format!("{c} 1 {} {f}", name("w/lh.thickness")));
+        }
+    }
+    for s in ["@curv", "#0", "#1"] {
+        let f = case_file("w/lh.area", &good, false, 0);
+        l.push(format!("mrd -1 1 {} {f}", name(&format!("w/lh.area{s}"))));
+    }
+    l
+}
+
 fn read30(g: &mut G) -> Vec<String> {
     let hex = |b: &[u8]| io_cmd::hexbytes(b);
     const ODD: [u32; 8] = [
@@ -3654,7 +3698,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 33] = [
+    let groups: [(&str, Make); 34] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -3687,6 +3731,7 @@ fn io_cases() {
         ("ana16", ana16),
         ("cor19", cor19),
         ("morph33", morph33),
+        ("values24", values24),
         ("other-seeds", other_seeds),
     ];
     let mut failed = Vec::new();

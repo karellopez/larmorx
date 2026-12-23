@@ -157,6 +157,11 @@ impl Events {
         self.list.push(Event::Info(text.into()));
     }
 
+    /// What another file or thread had to say, after what is said already.
+    pub fn append(&mut self, other: Events) {
+        self.list.extend(other.list);
+    }
+
     /// A defect of the original; see [`Log::defect`].
     pub fn defect(&mut self, defect: &'static Defect, detail: impl Into<String>) {
         self.list.push(Event::Defect(defect, detail.into()));

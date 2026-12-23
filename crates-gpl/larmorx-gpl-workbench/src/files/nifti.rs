@@ -33,6 +33,12 @@ pub struct Header {
     offset: [f64; 3],
     srow: [[f64; 4]; 3],
     xyzt_units: i32,
+    /// `scl_slope` and `scl_inter`.
+    slope: [f64; 2],
+    /// Whether the file's bytes are in the other order.
+    pub(crate) swapped: bool,
+    /// The extensions: their codes and contents.
+    pub(crate) extensions: Vec<(i32, Vec<u8>)>,
 }
 
 /// Reads fields of either byte order.
@@ -112,17 +118,12 @@ impl Header {
             )));
         }
         if let Some(length) = input.size() {
-            let (components, size) = match header.datatype {
-                128 => (3, 1),
-                32 => (2, 4),
-                1792 => (2, 8),
-                2048 => (2, 16),
-                t => (1, i64::from(bits(t).unwrap_or(0) / 8)),
-            };
+            let (components, size) = header.element();
             let count = header
                 .dims
                 .iter()
-                .fold(components, |n: i64, &d| n.wrapping_mul(d));
+                .fold(components as i64, |n: i64, &d| n.wrapping_mul(d));
+            let size = size as i64;
             let needed = header.vox_offset.wrapping_add(count.wrapping_mul(size));
             if (length as i64) < needed {
                 return Err(Error::new(format!("nifti file is truncated: {name}")));
@@ -149,7 +150,7 @@ impl Header {
         };
         let within = |e: Error| Error::new(format!("error reading NIfTI file {name}: {e}"));
         let swap = first != V1 as i32 && first != V2 as i32;
-        let (header, no_extender) = match version {
+        let (mut header, no_extender) = match version {
             1 => Header::version1(
                 &Fields {
                     bytes: &bytes,
@@ -173,6 +174,7 @@ impl Header {
             _ => Err(Error::new(format!("{name} is not a valid NIfTI file"))),
         }
         .map_err(within)?;
+        header.swapped = swap;
         let minimum = if version == 1 { 352 } else { 544 };
         if no_extender {
             events.warning(format!(
@@ -189,16 +191,42 @@ impl Header {
             while at + 8 <= header.vox_offset {
                 let mut b = [0; 8];
                 input.read(&mut b)?;
-                let size = i64::from(Fields { bytes: &b, swap }.i32(0));
+                let fields = Fields { bytes: &b, swap };
+                let (size, code) = (i64::from(fields.i32(0)), fields.i32(4));
                 if size < 8 || at + size > header.vox_offset {
                     break;
                 }
-                let mut skipped = vec![0; size as usize - 8];
-                input.read(&mut skipped)?;
+                let mut content = vec![0; size as usize - 8];
+                input.read(&mut content)?;
+                header.extensions.push((code, content));
                 at += size;
             }
         }
         Ok(header)
+    }
+
+    /// How many numbers a voxel has, and the bytes of each (`getNumComponents`,
+    /// `numBytesPerElem`).
+    pub(crate) fn element(&self) -> (usize, usize) {
+        match self.datatype {
+            128 => (3, 1),
+            32 => (2, 4),
+            1792 => (2, 8),
+            2048 => (2, 16),
+            t => (1, bits(t).unwrap_or(0) as usize / 8),
+        }
+    }
+
+    /// Where the data begin.
+    pub(crate) fn data_offset(&self) -> i64 {
+        self.vox_offset
+    }
+
+    /// The slope and the intercept of the stored values (`getDataScaling`).
+    pub(crate) fn scaling(&self) -> Option<(f64, f64)> {
+        let [slope, inter] = self.slope;
+        let none = self.datatype == 128 || slope == 0.0 || (slope == 1.0 && inter == 0.0);
+        (!none && numeric(slope) && numeric(inter)).then_some((slope, inter))
     }
 
     fn check_dims(dims: &[i64; 8], name: &str) -> Result<Vec<i64>, Error> {
@@ -254,6 +282,9 @@ impl Header {
             offset: [0, 1, 2].map(|i| f.f32(268 + 4 * i)),
             srow: [0, 1, 2].map(|r| [0, 1, 2, 3].map(|i| f.f32(280 + 16 * r + 4 * i))),
             xyzt_units: i32::from(f.bytes[123].cast_signed()),
+            slope: [f.f32(112), f.f32(116)],
+            swapped: false,
+            extensions: Vec::new(),
         };
         Ok((header, vox_offset < 352.0))
     }
@@ -281,6 +312,9 @@ impl Header {
             offset: [0, 1, 2].map(|i| f.f64(376 + 8 * i)),
             srow: [0, 1, 2].map(|r| [0, 1, 2, 3].map(|i| f.f64(400 + 32 * r + 8 * i))),
             xyzt_units: f.i32(500),
+            slope: [f.f64(176), f.f64(184)],
+            swapped: false,
+            extensions: Vec::new(),
         };
         Ok((header, false))
     }

@@ -23,6 +23,13 @@ impl MetaData {
             .map_or("", |(_, v)| v)
     }
 
+    /// The text called `name`, if there is one.
+    pub fn find(&self, name: &str) -> Option<&str> {
+        self.0
+            .get(&name.encode_utf16().collect::<Vec<u16>>())
+            .map(|(_, v)| v.as_str())
+    }
+
     /// Sets a text.
     pub fn set(&mut self, name: &str, value: impl Into<String>) {
         self.0.insert(

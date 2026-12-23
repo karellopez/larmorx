@@ -15,7 +15,8 @@ use crate::files::nifti::Header;
 use crate::files::surface::SurfaceFile;
 use crate::files::volume::VolumeFile;
 use crate::heap::TicketHeap;
-use crate::maths::{Vec3, add, cross, dot, length, normalize, scale, sub};
+use crate::log::Events;
+use crate::maths::{Vec3, add, cross, dot, least, length, most, normalize, scale, sub};
 use crate::params::{Kind, Level};
 use crate::quick::{Needs, Quick, QuickScratch, other_mode};
 use crate::space::VolumeSpace;
@@ -97,6 +98,10 @@ mod mark {
     pub const EXACT: u8 = OUTWARDS | FROZEN | INWARDS;
 }
 
+/// `-approx-limit` and `-approx-neighborhood` when they are not given.
+const APPROXIMATE: f32 = 20.0;
+const NEIGHBOURHOOD: i32 = 2;
+
 /// The options.
 struct Settings {
     fill: f32,
@@ -122,12 +127,12 @@ fn settings(call: &Call<'_, '_>) -> Result<Settings, Error> {
     let settings = Settings {
         fill: number("-fill-value", "value", 0.0),
         exact: number("-exact-limit", "dist", 5.0),
-        approximate: number("-approx-limit", "dist", 20.0),
+        approximate: number("-approx-limit", "dist", APPROXIMATE),
         // (the original keeps the lower 32 bits)
         neighbourhood: call
             .args
             .option("-approx-neighborhood")
-            .map_or(2, |o| o.integer("num") as i32),
+            .map_or(NEIGHBOURHOOD, |o| o.integer("num") as i32),
         winding,
     };
     if settings.exact <= 0.0 {
@@ -153,19 +158,12 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
         input.close(events);
         Ok(VolumeSpace::new(dims, sform))
     })?;
-    let mut frame: Vec<f32> = Vec::new();
-    let count = usize::try_from(space.count()).unwrap_or(usize::MAX);
-    frame
-        .try_reserve_exact(count)
+    // (a volume too large for the memory is the first thing to fail)
+    Vec::<f32>::new()
+        .try_reserve_exact(usize::try_from(space.count()).unwrap_or(usize::MAX))
         .map_err(|_| Error::out_of_memory())?;
     let settings = settings(call)?;
-    if settings.approximate > settings.exact && i32::try_from(count).is_err() {
-        // (the original's 32-bit place in the volume overflows)
-        return Err(Error::new(
-            "a volume of more than 2147483647 voxels needs an approximate limit of 0",
-        ));
-    }
-    frame.resize(count, settings.fill);
+    let frame = frame(&settings, &space)?;
     let threads = resolve_threads(call.env.threads);
     let mode = call.env.mode;
     let done = with_threads(threads, || {
@@ -196,6 +194,54 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     }
     call.set_output("outvol", Data::Volume(VolumeFile::new(space, done.frame)));
     Ok(())
+}
+
+/// The distances of a volume's voxels to a surface: exact below `limit`, then along the way from
+/// voxel to voxel up to 20 mm, `limit` beyond.
+pub(super) fn distances_from(
+    surface: &SurfaceFile,
+    space: &VolumeSpace,
+    limit: f32,
+    events: &mut Events,
+) -> Result<Vec<f32>, Error> {
+    let settings = Settings {
+        fill: limit,
+        exact: limit,
+        approximate: APPROXIMATE,
+        neighbourhood: NEIGHBOURHOOD,
+        winding: Winding::EvenOdd,
+    };
+    let done = distances(
+        surface,
+        space,
+        &settings,
+        events.mode(),
+        frame(&settings, space)?,
+    );
+    if done.endless {
+        events.defect(&WB_19, "");
+    }
+    if done.counts.changed > 0 {
+        events.defect(&WB_11, "");
+    }
+    Ok(done.frame)
+}
+
+/// The volume before it has distances.
+fn frame(settings: &Settings, space: &VolumeSpace) -> Result<Vec<f32>, Error> {
+    let count = usize::try_from(space.count()).unwrap_or(usize::MAX);
+    let mut frame: Vec<f32> = Vec::new();
+    frame
+        .try_reserve_exact(count)
+        .map_err(|_| Error::out_of_memory())?;
+    if settings.approximate > settings.exact && i32::try_from(count).is_err() {
+        // (the original's 32-bit place in the volume overflows)
+        return Err(Error::new(
+            "a volume of more than 2147483647 voxels needs an approximate limit of 0",
+        ));
+    }
+    frame.resize(count, settings.fill);
+    Ok(frame)
 }
 
 /// The answer: the values, what is known of each voxel, and the count of those that met a defect.
@@ -437,14 +483,6 @@ fn distances(
         counts,
         endless: quick.closest().is_endless(),
     }
-}
-
-/// `std::min` and `std::max`, which keep the first of the two when they cannot be compared.
-fn least(a: f32, b: f32) -> f32 {
-    if b < a { b } else { a }
-}
-fn most(a: f32, b: f32) -> f32 {
-    if a < b { b } else { a }
 }
 
 /// The places of the voxels that have a mark, in the data's order.

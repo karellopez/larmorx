@@ -597,6 +597,14 @@ defects! {
         "a surface with 50 or more triangles at one place crashes every command that looks for the nearest point of it (a segmentation fault: its search tree divides that place without end)";
     WB_20 = "WB-20", "wb_command", true,
         "-metric-fill-holes and -metric-remove-islands cut every area but the first one's down to whole square millimetres before they look for the largest: a smaller one that comes first is taken when the two differ by less than that, always when all are below 1 mm2";
+    WB_21 = "WB-21", "wb_command", true,
+        "-metric-dilate -bad-vertex-roi ... -match-maps without -column takes the region's map number -1: it crashes, or reads memory that is no map";
+    WB_22 = "WB-22", "wb_command", true,
+        "-metric-dilate -match-maps never compares the region's number of maps with the data's: its check stands behind the statement that ends the command; a map the region does not have is read all the same";
+    WB_23 = "WB-23", "wb_command", true,
+        "-volume-to-surface-mapping converts the ends of the box of voxels around a vertex to 32-bit integers without a check: beyond 2147483647 voxels the box is empty and the vertex gets 0";
+    WB_24 = "WB-24", "wb_command", true,
+        "-volume-to-surface-mapping -myelin-style does not compare the thickness metric's number of vertices with the surface's: missing ones are read from the memory behind it";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

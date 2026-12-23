@@ -12,6 +12,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::talairach::transform_with_matrix;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
+use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Hemisphere, Surface, names, read, terms, values, write};
 
 mod fast;
@@ -78,8 +79,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     surface.commands.push(command);
 
-    let ordinary = plan(p, &o, steps)
-        .and_then(|plan| fast::inflate(&surface.mesh, &fours(&surface.position), &plan, threads));
+    let ordinary = plan(p, &o, steps).and_then(|plan| {
+        let at = fours(&surface.position);
+        team(threads, || {
+            fast::inflate(&surface.mesh, &at, &plan, threads)
+        })
+    });
     let (mut shape, mut depth, mut patches) = if let Some(done) = ordinary {
         let read = Shape::bare(surface.mesh.clone(), fours(&surface.position));
         tell_size(p, read.mean_radius(), done.original_area);

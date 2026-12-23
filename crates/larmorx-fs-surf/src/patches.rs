@@ -7,7 +7,7 @@
 use larmorx_core::wide::{self, Kernel};
 
 use crate::average::{Arrangement, BLOCK};
-use crate::lanes::LANES;
+use crate::lanes::{LANES, Many, Number, Triple, cross, less, unit};
 use crate::mesh::Mesh;
 use crate::rings::Found;
 use crate::shape::Four;
@@ -77,8 +77,9 @@ pub type Around = [Four; ROOM];
 
 /// The fours of the vertices at some places, one after the other.
 ///
-/// The loops of this module are long and simple, each over a few hundred numbers in a row, because that is what the compiler turns into the
-/// processor's widest vectors on every platform: first everything is fetched, then everything is computed, then added up.
+/// The loops of this module come in a fixed order, because that is what the compiler turns into the processor's widest vectors on every
+/// platform: everything is fetched, four floats a place; the coordinates are turned into rows ([`turn`]); then the rows are worked on,
+/// sixteen numbers an operation ([`Many`]).
 #[inline(always)]
 pub fn fetch(from: &Around, places: &[Places], to: &mut [Four]) {
     for (to, &i) in to.iter_mut().zip(places.as_flattened()) {
@@ -86,57 +87,54 @@ pub fn fetch(from: &Around, places: &[Places], to: &mut [Four]) {
     }
 }
 
-/// The batches of sixteen faces fetched at a time.
+/// The coordinates of some fours, each in a list of its own.
+#[inline(always)]
+pub fn turn(from: &[Four], [x, y, z]: [&mut [f32]; 3]) {
+    let n = from.len();
+    let (x, y, z) = (&mut x[..n], &mut y[..n], &mut z[..n]);
+    for i in 0..n {
+        x[i] = from[i][0];
+        y[i] = from[i][1];
+        z[i] = from[i][2];
+    }
+}
+
+/// Row `r` of three lists.
+#[inline(always)]
+pub fn row([x, y, z]: &[Vec<f32>; 3], r: usize) -> Triple<Many> {
+    let of = |v: &[f32]| Many(v.as_chunks::<LANES>().0[r]);
+    [of(x), of(y), of(z)]
+}
+
+/// Three lists of `rows` rows.
+pub fn lists(rows: usize) -> [Vec<f32>; 3] {
+    [(); 3].map(|()| vec![0.0; rows * LANES])
+}
+
+/// The batches of sixteen faces fetched at a time, and their faces.
 const AHEAD: usize = 8;
-
-/// The edge `q - p` and `v` over its length, in one lane.
-#[inline(always)]
-fn made_unit(v: [f32; 3]) -> [f32; 3] {
-    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    let by = if len > 0.0 { len } else { 1.0 };
-    [v[0] / by, v[1] / by, v[2] / by]
-}
-
-/// §40's cross product of the edge that comes into a corner and the one that goes out.
-#[inline(always)]
-fn across(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [
-        a[1] * b[2] - b[1] * a[2],
-        b[0] * a[2] - a[0] * b[2],
-        a[0] * b[1] - b[0] * a[1],
-    ]
-}
-
-/// The faces worked on at a time.
 const MANY: usize = AHEAD * LANES;
 
-/// Some faces: from their corners' positions the unit normal at each corner, and their areas.
+/// Sixteen faces, from their corners' positions: the unit normal at each corner, and their areas.
 #[inline(always)]
-fn corners(from: &[[Four; MANY]; 3], to: &mut [[Four; MANY]; 3], areas: &mut [f32]) {
-    let [p, q, r] = from;
-    let [cp, cq, cr] = to;
-    let n = areas.len().min(MANY);
-    let (p, q, r) = (&p[..n], &q[..n], &r[..n]);
-    let (cp, cq, cr, areas) = (&mut cp[..n], &mut cq[..n], &mut cr[..n], &mut areas[..n]);
-    for i in 0..n {
-        let less = |a: &Four, b: &Four| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        let e = [less(&q[i], &p[i]), less(&r[i], &q[i]), less(&p[i], &r[i])];
-        // twice the area, from the two edges that leave the first corner
-        let (a, b) = (e[0], less(&r[i], &p[i]));
-        let n = [
-            b[2] * a[1] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ];
-        areas[i] = (n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt() * 0.5;
-        let u = [made_unit(e[0]), made_unit(e[1]), made_unit(e[2])];
-        let n = made_unit(across(u[2], u[0]));
-        cp[i] = [n[0], n[1], n[2], 0.0];
-        let n = made_unit(across(u[0], u[1]));
-        cq[i] = [n[0], n[1], n[2], 0.0];
-        let n = made_unit(across(u[1], u[2]));
-        cr[i] = [n[0], n[1], n[2], 0.0];
-    }
+fn corners(p: [Triple<Many>; 3]) -> ([Triple<Many>; 3], Many) {
+    let e = [less(p[1], p[0]), less(p[2], p[1]), less(p[0], p[2])];
+    // twice the area, from the two edges that leave the first corner
+    let (a, b) = (e[0], less(p[2], p[0]));
+    let n = [
+        b[2].mul(a[1]).sub(a[2].mul(b[1])),
+        a[2].mul(b[0]).sub(a[0].mul(b[2])),
+        a[0].mul(b[1]).sub(a[1].mul(b[0])),
+    ];
+    let [x, y, z] = [n[0].mul(n[0]), n[1].mul(n[1]), n[2].mul(n[2])];
+    let area = z.add(x.add(y)).sqrt().times(0.5);
+    let u = [unit(e[0]), unit(e[1]), unit(e[2])];
+    let n = [
+        unit(cross(u[2], u[0])),
+        unit(cross(u[0], u[1])),
+        unit(cross(u[1], u[2])),
+    ];
+    (n, area)
 }
 
 fn room() -> Box<Around> {
@@ -175,21 +173,28 @@ impl Kernel for Normals<'_> {
         sums[..all.len()].fill([0.0; 4]);
         let mut total = [0f64; LANES];
         let mut least = [f32::INFINITY; LANES];
-        let mut from = [[[0f32; 4]; MANY]; 3];
-        let mut made = from;
+        // the corners' positions and normals: fetched, turned, and turned back
+        let mut fours = [[0f32; 4]; MANY];
+        let mut from = [(); 3].map(|()| lists(AHEAD));
+        let mut made = [(); 3].map(|()| vec![[0f32; 4]; MANY]);
         let batches = faces
             .chunks(AHEAD)
             .zip(counted.chunks(AHEAD))
             .zip(areas.chunks_mut(MANY));
         for ((faces, counted), areas) in batches {
-            for (k, faces) in faces.iter().enumerate() {
-                for (places, to) in faces.iter().zip(&mut from) {
-                    let to = &mut to[k * LANES..][..LANES];
-                    fetch(at, std::slice::from_ref(places), to);
+            for (k, from) in from.iter_mut().enumerate() {
+                for (faces, to) in faces.iter().zip(fours.as_chunks_mut::<LANES>().0) {
+                    fetch(at, std::slice::from_ref(&faces[k]), to);
                 }
+                turn(
+                    &fours[..faces.len() * LANES],
+                    from.each_mut().map(|l| &mut l[..]),
+                );
             }
-            corners(&from, &mut made, areas);
-            for (areas, counted) in areas.as_chunks::<LANES>().0.iter().zip(counted) {
+            let areas = areas.as_chunks_mut::<LANES>().0;
+            for (r, (areas, counted)) in areas.iter_mut().zip(counted).enumerate() {
+                let (n, area) = corners([row(&from[0], r), row(&from[1], r), row(&from[2], r)]);
+                *areas = area.0;
                 for i in 0..LANES {
                     total[i] += f64::from(areas[i] * counted[i]);
                 }
@@ -200,6 +205,12 @@ impl Kernel for Normals<'_> {
                         f32::INFINITY
                     };
                     least[i] = if some < least[i] { some } else { least[i] };
+                }
+                for (made, n) in made.iter_mut().zip(&n) {
+                    let to = &mut made.as_chunks_mut::<LANES>().0[r];
+                    for i in 0..LANES {
+                        to[i] = [n[0].0[i], n[1].0[i], n[2].0[i], 0.0];
+                    }
                 }
             }
             // face by face: two of them may share a vertex

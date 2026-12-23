@@ -6,8 +6,8 @@
 use larmorx_core::wide::{self, Kernel};
 
 use crate::average::BLOCK;
-use crate::lanes::LANES;
-use crate::patches::{Patch, Patches, fetch};
+use crate::lanes::{LANES, Many, Number, Triple, less};
+use crate::patches::{Patch, Patches, fetch, lists, row, turn};
 use crate::shape::Four;
 use crate::threads::each;
 
@@ -38,59 +38,68 @@ struct Around<'a> {
 
 /// `1e-15` as the single-precision number a square lies below when it lies below the double.
 const NOTHING: f32 = 1e-15;
-/// The rows of neighbours worked on at a time, and their places.
-const ROWS: usize = 24;
-const MANY: usize = ROWS * LANES;
-
-/// What each neighbour of a pack gives.
-struct Terms {
-    /// The offset to it, and its pull.
-    offset: [[f32; MANY]; 3],
-    pull: [[f32; MANY]; 3],
-    /// Its height over the vertex's tangent plane against its distance, squared.
-    height: [f32; MANY],
-    /// 1 for one so near that it has no height.
-    near: [f32; MANY],
+/// The sums of a pack over its rows of neighbours.
+struct Sums {
+    pull: Triple<Many>,
+    spring: Triple<Many>,
+    height: Many,
+    /// The neighbours so near that they have no height.
+    near: Many,
 }
 
-/// A pack's neighbours `q`: the vertex of each is `p`, with the normal `n`, its original distance `original`.
+/// `then` where `a` is below `limit`, else `other`.
 #[inline(always)]
-fn terms(q: &[Four], p: &[Four], n: &[Four], original: &[f32], scale: f32, to: &mut Terms) {
-    let many = q.len();
-    let (p, n, original) = (&p[..many], &n[..many], &original[..many]);
-    let Terms {
-        offset: [x, y, z],
-        pull: [px, py, pz],
-        height,
-        near,
-    } = to;
-    let (x, y, z) = (&mut x[..many], &mut y[..many], &mut z[..many]);
-    let (px, py, pz) = (&mut px[..many], &mut py[..many], &mut pz[..many]);
-    let (height, near) = (&mut height[..many], &mut near[..many]);
-    for i in 0..many {
-        let o = [q[i][0] - p[i][0], q[i][1] - p[i][1], q[i][2] - p[i][2]];
-        (x[i], y[i], z[i]) = (o[0], o[1], o[2]);
-        let square = o[0] * o[0] + o[1] * o[1] + o[2] * o[2];
-        let l = square.sqrt();
-        let inverse = 1.0 / if l < SMALL { 1.0 } else { l };
-        // (a neighbour at no distance, and a place without one, pulls nowhere)
-        let by = if square < NOTHING { 0.0 } else { inverse };
-        let e = l - original[i] / scale;
-        px[i] = o[0] * by * e;
-        py[i] = o[1] * by * e;
-        pz[i] = o[2] * by * e;
-        let t = (o[0] * n[i][0] + o[1] * n[i][1] + o[2] * n[i][2]) * by;
-        height[i] = t * t;
-        near[i] = if square < 1.1 * SMALL { 1.0 } else { 0.0 };
+fn below(a: Many, limit: f32, then: Many, other: Many) -> Many {
+    let mut r = [0f32; LANES];
+    for i in 0..LANES {
+        r[i] = if a.0[i] < limit {
+            then.0[i]
+        } else {
+            other.0[i]
+        };
     }
+    Many(r)
 }
 
-/// Rows of terms added to a pack's sums.
-#[inline(always)]
-fn add_rows(terms: &[f32], sums: &mut [f32; LANES]) {
-    for row in terms.as_chunks::<LANES>().0 {
-        for i in 0..LANES {
-            sums[i] += row[i];
+/// A pack's neighbours: their coordinates, two rows in, and the original distances; the pack's own positions and normals.
+struct Rows<'a> {
+    q: &'a [Vec<f32>; 3],
+    original: &'a [[f32; LANES]],
+    scale: f32,
+    own: [Triple<Many>; 2],
+}
+
+impl Rows<'_> {
+    /// Some rows added to the sums: of the first ring, or beyond it.
+    #[inline(always)]
+    fn add<const FIRST: bool>(&self, rows: std::ops::Range<usize>, s: &mut Sums) {
+        let (none, one) = (Many([0.0; LANES]), Many([1.0; LANES]));
+        let scale = Many([self.scale; LANES]);
+        let [p, n] = self.own;
+        for r in rows {
+            let y = less(row(self.q, r + 2), p);
+            if FIRST {
+                s.spring = [
+                    s.spring[0].add(y[0]),
+                    s.spring[1].add(y[1]),
+                    s.spring[2].add(y[2]),
+                ];
+            }
+            let square = y[0].mul(y[0]).add(y[1].mul(y[1])).add(y[2].mul(y[2]));
+            let l = square.sqrt();
+            let along = y[0].mul(n[0]).add(y[1].mul(n[1])).add(y[2].mul(n[2]));
+            let inverse = one.div(below(l, SMALL, one, l));
+            // (a neighbour at no distance, and a place without one, pulls nowhere)
+            let by = below(square, NOTHING, none, inverse);
+            let e = l.sub(Many(self.original[r]).div(scale));
+            let t = along.mul(by);
+            s.height = s.height.add(t.mul(t));
+            s.near = s.near.add(below(square, 1.1 * SMALL, one, none));
+            s.pull = [
+                y[0].mul(by).mul(e).add(s.pull[0]),
+                y[1].mul(by).mul(e).add(s.pull[1]),
+                y[2].mul(by).mul(e).add(s.pull[2]),
+            ];
         }
     }
 }
@@ -101,76 +110,60 @@ impl Kernel for Around<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) -> Height {
         let (mut height, mut near) = ([0f64; LANES], [0f64; LANES]);
-        // the neighbours' positions; beside each its vertex's position and normal
-        let mut from = [[0f32; 4]; MANY];
-        let (mut at, mut normal) = (from, from);
-        let mut t = Terms {
-            offset: [[0.0; MANY]; 3],
-            pull: [[0.0; MANY]; 3],
-            height: [0.0; MANY],
-            near: [0.0; MANY],
-        };
+        let most = self.patch.packs.iter().map(|p| p.rows as usize).max();
+        let most = most.unwrap_or(0) + 2;
+        // a pack's own positions and normals, then its neighbours' positions
+        let mut fours = vec![[0f32; 4]; most * LANES];
+        let mut turned = lists(most);
+        let none = Many([0.0; LANES]);
         for pack in &self.patch.packs {
             let (begin, rows) = (pack.at as usize, pack.rows as usize);
-            let own = pack.own;
-            let mut centre = [[[0f32; 4]; LANES]; 2];
-            fetch(&self.patch.at, &[own], &mut centre[0]);
-            for (n, &i) in centre[1].iter_mut().zip(&own) {
+            let r = begin..begin + rows;
+            let fours = &mut fours[..(rows + 2) * LANES];
+            fetch(&self.patch.at, &[pack.own], &mut fours[..LANES]);
+            for (n, &i) in fours[LANES..].iter_mut().zip(&pack.own) {
                 *n = self.normal[usize::from(i)];
             }
-            let mut pull = [[0f32; LANES]; 3];
-            let mut spring = pull;
-            for done in (0..rows).step_by(ROWS) {
-                let rows = ROWS.min(rows - done);
-                let many = rows * LANES;
-                let r = begin + done..begin + done + rows;
-                fetch(
-                    &self.patch.at,
-                    &self.patch.near[r.clone()],
-                    &mut from[..many],
-                );
-                for row in at[..many].as_chunks_mut::<LANES>().0 {
-                    *row = centre[0];
-                }
-                for row in normal[..many].as_chunks_mut::<LANES>().0 {
-                    *row = centre[1];
-                }
-                let original = self.original[r].as_flattened();
-                terms(&from[..many], &at, &normal, original, self.scale, &mut t);
-                let (mut h, mut c) = ([0f32; LANES], [0f32; LANES]);
-                add_rows(&t.height[..many], &mut h);
-                add_rows(&t.near[..many], &mut c);
-                for i in 0..LANES {
-                    height[i] += f64::from(h[i]);
-                    near[i] += f64::from(c[i]);
-                }
-                let ring = (pack.near as usize).saturating_sub(done).min(rows) * LANES;
-                for k in 0..3 {
-                    add_rows(&t.pull[k][..many], &mut pull[k]);
-                    add_rows(&t.offset[k][..ring], &mut spring[k]);
-                }
-            }
-            let mut to = [[[0f32; 4]; LANES]; 2];
-            let [to_pull, to_spring] = &mut to;
+            fetch(
+                &self.patch.at,
+                &self.patch.near[r.clone()],
+                &mut fours[2 * LANES..],
+            );
+            turn(fours, turned.each_mut().map(|l| &mut l[..]));
+            let own = [row(&turned, 0), row(&turned, 1)];
+            let mut s = Sums {
+                pull: [none; 3],
+                spring: [none; 3],
+                height: none,
+                near: none,
+            };
+            // (the rows of the lists begin with the pack's own two)
+            let original = &self.original[r];
+            let ring = pack.near as usize;
+            let near_rows = Rows {
+                q: &turned,
+                original,
+                scale: self.scale,
+                own,
+            };
+            near_rows.add::<true>(0..ring, &mut s);
+            near_rows.add::<false>(ring..rows, &mut s);
             for i in 0..LANES {
-                let n = &centre[1][i];
-                let d = [
-                    pull[0][i] * self.share,
-                    pull[1][i] * self.share,
-                    pull[2][i] * self.share,
-                ];
-                let back = -(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]);
-                to_pull[i] = [
-                    d[0] + n[0] * back,
-                    d[1] + n[1] * back,
-                    d[2] + n[2] * back,
-                    0.0,
-                ];
-                to_spring[i] = [spring[0][i], spring[1][i], spring[2][i], 0.0];
+                height[i] += f64::from(s.height.0[i]);
             }
-            for (l, &i) in own.iter().enumerate().take(pack.count as usize) {
-                self.pull[usize::from(i)] = to[0][l];
-                self.spring[usize::from(i)] = to[1][l];
+            for i in 0..LANES {
+                near[i] += f64::from(s.near.0[i]);
+            }
+            let n = own[1];
+            let d = s.pull.map(|c| c.times(self.share));
+            let along = n[0].mul(d[0]).add(n[1].mul(d[1])).add(n[2].mul(d[2]));
+            let back = along.times(-1.0);
+            let d = [0, 1, 2].map(|k| d[k].add(n[k].mul(back)));
+            for (l, &i) in pack.own.iter().enumerate().take(pack.count as usize) {
+                let i = usize::from(i);
+                self.pull[i] = [d[0].0[l], d[1].0[l], d[2].0[l], 0.0];
+                let s = &s.spring;
+                self.spring[i] = [s[0].0[l], s[1].0[l], s[2].0[l], 0.0];
             }
         }
         let places = self.patch.near.len() * LANES;

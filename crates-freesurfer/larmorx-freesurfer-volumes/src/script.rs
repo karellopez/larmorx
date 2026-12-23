@@ -568,7 +568,7 @@ impl<'a> Sh<'a> {
 
     /// The settings of a program the script runs: its environment with `PWD` tcsh's folder, the
     /// folder's physical name.
-    fn child(&self) -> Settings {
+    pub fn settings(&self) -> Settings {
         let mut env = self.env.clone();
         env.set("PWD", self.cwd.as_os_str());
         Settings {
@@ -583,7 +583,7 @@ impl<'a> Sh<'a> {
     /// (its standard error goes to the script's); a name that is none of them: tcsh's `<name>:
     /// Command not found.`, status 1.
     pub fn run(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
-        let settings = self.child();
+        let settings = self.settings();
         let mut buf = Vec::new();
         let status = match crate::PROGRAMS.iter().find(|p| p.name == prog) {
             Some(p) => (p.run)(args, &settings, &mut buf, &mut *self.err),
@@ -613,12 +613,31 @@ impl<'a> Sh<'a> {
         prog: &str,
         args: &[String],
     ) -> (u8, Vec<u8>) {
-        let settings = self.child();
+        let mut bytes = Vec::new();
+        let status = self.run_merged_live(tables, prog, args, false, &mut |b| {
+            bytes.extend_from_slice(b);
+        });
+        (status, bytes)
+    }
+
+    /// [`Sh::run_merged_in`] with the pipe's bytes given to `sink` as they come (a log that grows
+    /// while a long program runs). `alone`: a fault of the port's own (a panic) is the program's end by
+    /// `SIGABRT` (status 134), what it printed kept, and not the script's.
+    pub fn run_merged_live(
+        &mut self,
+        tables: &[&[Program]],
+        prog: &str,
+        args: &[String],
+        alone: bool,
+        sink: &mut dyn FnMut(&[u8]),
+    ) -> u8 {
+        let settings = self.settings();
         let pipe = std::cell::RefCell::new(Pipe::default());
+        let to = std::cell::RefCell::new(sink);
         let status = {
-            let mut o = PipeOut(&pipe);
-            let mut e = PipeErr(&pipe);
-            match tables
+            let mut o = PipeOut(&pipe, &to);
+            let mut e = PipeErr(&pipe, &to);
+            let mut go = || match tables
                 .iter()
                 .flat_map(|t| t.iter())
                 .find(|p| p.name == prog)
@@ -628,10 +647,16 @@ impl<'a> Sh<'a> {
                     let _ = writeln!(e, "{prog}: Command not found.");
                     1
                 }
+            };
+            if alone {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or(134)
+            } else {
+                go()
             }
         };
         let mut p = pipe.into_inner();
         p.end();
+        (to.into_inner())(&p.bytes);
         // a program that writes its standard output at its end (the C library's buffer kept
         // whole for what a crash loses): the order of its two streams in the pipe, when it printed
         // C++ error messages, is not FreeSurfer's
@@ -644,7 +669,7 @@ impl<'a> Sh<'a> {
         }
         let _ = self.err.write_all(&p.notes);
         let _ = self.err.flush();
-        (status, p.bytes)
+        status
     }
 
     /// tcsh's line for a program of a pipeline that a signal ended (a ported program's status
@@ -738,6 +763,24 @@ impl<'a> Sh<'a> {
     /// `fs_time prog args...` (module documentation): the command's status and everything on
     /// standard output.
     pub fn fs_time(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+        let mut out = Vec::new();
+        let status = self.fs_time_with(prog, args.len(), |sh| {
+            let (status, b) = sh.run(prog, args);
+            out = b;
+            status
+        });
+        out.extend_from_slice(status.1.as_bytes());
+        (status.0, out)
+    }
+
+    /// [`Sh::fs_time`] around `run`, which runs `prog` with its `nargs` arguments: its status, and the
+    /// lines `fs_time` adds after its output.
+    pub fn fs_time_with(
+        &mut self,
+        prog: &str,
+        nargs: usize,
+        run: impl FnOnce(&mut Self) -> u8,
+    ) -> (u8, String) {
         // fs_time's setenvs reach the command
         if self.var("FS_TIME_ALLOW").is_none() {
             self.env.set("FS_TIME_ALLOW", "1");
@@ -747,22 +790,20 @@ impl<'a> Sh<'a> {
         }
         let gnu_time = cfg!(target_os = "linux") && Path::new("/usr/bin/time").exists();
         if self.var("FS_TIME_ALLOW").as_deref() == Some("0") || !gnu_time {
-            return self.run(prog, args);
+            return (run(self), String::new());
         }
         let load = self.var("FSTIME_LOAD").as_deref() != Some("0");
         let loads = if load { load_averages() } else { None };
         let dt = self.date_stamp();
         let before = Usage::now();
         let t0 = Instant::now();
-        let (status, mut out) = self.run(prog, args);
+        let status = run(self);
+        let mut out = String::new();
         let elapsed = t0.elapsed();
         let after = Usage::now();
         if status != 0 {
-            out.extend_from_slice(
-                format!("Command exited with non-zero status {status}\n").as_bytes(),
-            );
+            out.push_str(&format!("Command exited with non-zero status {status}\n"));
         }
-        let nargs = args.len();
         let (u, s) = (
             after.utime.saturating_sub(before.utime),
             after.stime.saturating_sub(before.stime),
@@ -792,10 +833,10 @@ impl<'a> Sh<'a> {
             after.read_blocks.saturating_sub(before.read_blocks),
             after.write_blocks.saturating_sub(before.write_blocks),
         );
-        out.extend_from_slice(line.as_bytes());
+        out.push_str(&line);
         if load && let Some(l) = load_averages() {
             let dt2 = self.date_stamp();
-            out.extend_from_slice(format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n").as_bytes());
+            out.push_str(&format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n"));
         }
         (status, out)
     }
@@ -1029,23 +1070,35 @@ impl Pipe {
     }
 }
 
-struct PipeOut<'p>(&'p std::cell::RefCell<Pipe>);
-struct PipeErr<'p>(&'p std::cell::RefCell<Pipe>);
+type Sink<'p, 's> = &'p std::cell::RefCell<&'s mut dyn FnMut(&[u8])>;
+struct PipeOut<'p, 's>(&'p std::cell::RefCell<Pipe>, Sink<'p, 's>);
+struct PipeErr<'p, 's>(&'p std::cell::RefCell<Pipe>, Sink<'p, 's>);
 
-impl Write for PipeOut<'_> {
+/// Gives what the pipe holds to the sink.
+fn pass_on(pipe: &std::cell::RefCell<Pipe>, to: Sink) {
+    let b = std::mem::take(&mut pipe.borrow_mut().bytes);
+    if !b.is_empty() {
+        (to.borrow_mut())(&b);
+    }
+}
+
+impl Write for PipeOut<'_, '_> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.0.borrow_mut().put_out(b);
+        pass_on(self.0, self.1);
         Ok(b.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         self.0.borrow_mut().flush_out();
+        pass_on(self.0, self.1);
         Ok(())
     }
 }
 
-impl Write for PipeErr<'_> {
+impl Write for PipeErr<'_, '_> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.0.borrow_mut().put_err(b);
+        pass_on(self.0, self.1);
         Ok(b.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {

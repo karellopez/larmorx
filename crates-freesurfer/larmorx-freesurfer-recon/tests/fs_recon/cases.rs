@@ -376,6 +376,11 @@ const RECON_FILES: &[(&str, &str)] = &[
     ("subjects/runlh/scripts/IsRunning.lh", "who else\n"),
     ("subjects/synthsr/mri/rawavg.synthsr.mgz", ""),
     ("subjects/conf2/scripts/DoConf2Hires", ""),
+    ("subjects/oneraw/mri/orig/001.mgz", ""),
+    ("subjects/tworaw/mri/orig/001.mgz", ""),
+    ("subjects/tworaw/mri/orig/002.mgz", ""),
+    ("subjects/hasavg/mri/rawavg.mgz", ""),
+    ("subjects/hasavg/mri/orig.mgz", ""),
 ];
 const V8: &str = include_str!("../../src/recon_all/global-expert-options.v8.txt");
 
@@ -702,6 +707,41 @@ pub fn record_cases() -> Vec<Case> {
     v
 }
 
+/// recon-all's first steps: the inputs, the average, `orig.mgz`; with `-dontrun` on every flag of
+/// theirs, and run on small volumes.
+pub fn step_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let d = "-no-v8 -dontrun";
+    for a in [
+        format!("-s new -i in/T1.mgz -motioncor {d}"),
+        format!("-s new -i in/T1.mgz -i in/T1b.nii.gz -mc {d}"),
+        format!("-s new -i in/T1.mgz {d}"),
+        format!("-s new -i in/T1.mgz -T2 in/T2.mgz -noT2pial -mc -cw256 {d}"),
+        format!("-s new -i in/T1.mgz -FLAIR in/T2.mgz -noFLAIRpial -mc -cm {d}"),
+        format!("-s new -i in/T1.mgz -xmask in/mask.mgz -mc -hires -cubic -conform-dc {d}"),
+        format!("-s tp1 -mc -notime {d}"),
+        format!("-s tp1 -mc -flirt-motioncor -log <D>/my.log {d}"),
+        format!("-s oneraw -mc {d}"),
+        format!("-s oneraw -mc -force-update -synthsr {d}"),
+        format!("-s tworaw -mc {d}"),
+        format!("-s tworaw -flirt-motioncor {d}"),
+        format!("-s tworaw -mc -cw256 {d}"),
+        format!("-s hasavg -parallel {d}"),
+        format!("-s hasavg -mc {d}"),
+        format!("-s hasavg -parallel -force-update {d}"),
+        format!("-s synthsr -mc -synthsr {d}"),
+        "-s new -i v/one.mgz -mc -cm -no-v8".to_owned(),
+        "-s new -i v/one.mgz -i v/other.mgz -mc -cm -no-v8".to_owned(),
+        "-s new -i v/four.mgz -mc -cm -no-v8 -notime".to_owned(),
+        "-s new -i v/one.mgz -T2 v/two.mgz -noT2pial -xmask v/one.mgz -no-v8".to_owned(),
+        "-s new -i in/T1.mgz -mc -no-v8".to_owned(),
+        "-s tp1 -mc -no-v8".to_owned(),
+    ] {
+        v.push(c("recon-all", &a));
+    }
+    v
+}
+
 /// Whether a case leaves files outside its folder (`-onlyversions` in `/tmp`): only the probe, which
 /// gives each run a `/tmp` of its own, runs it with `reproduce`.
 pub fn outside(case: &Case) -> bool {
@@ -805,9 +845,7 @@ pub fn variables_text(dump: &str, dir: &Path) -> String {
 
 /// The canonical text of recon-all's reading of a case's arguments by the port, and the defects named.
 pub fn variables_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String>) {
-    let tmp = tempfile::tempdir().expect("a folder");
-    let dir = tmp.path().join("case");
-    std::fs::create_dir_all(&dir).expect("a folder");
+    let (_tmp, dir) = fresh();
     write_fixture(&dir, case);
     let (status, out, err, vars) = run_variables(case, &dir, mode);
     let uname = larmorx_freesurfer_volumes::script::uname_a(&Environment::of_process());
@@ -974,6 +1012,17 @@ pub fn write_fixture(dir: &Path, case: &Case) {
             for (name, body) in RECON_FILES {
                 text(dir, name, body);
             }
+            if case.args.iter().any(|a| a.starts_with("v/")) {
+                let f = |x: i32, y: i32, z: i32| f64::from((x * 7 + y * 5 + z * 3) % 200);
+                put(dir, "v/one.mgz", volume(MRI_UCHAR, [20, 18, 16], f));
+                put(
+                    dir,
+                    "v/two.mgz",
+                    volume(MRI_UCHAR, [20, 18, 16], |x, y, z| f(y, z, x)),
+                );
+                put(dir, "v/other.mgz", volume(MRI_UCHAR, [20, 18, 15], f));
+                put(dir, "v/four.mgz", volume(MRI_FLOAT, [8, 8, 8 * 4], f));
+            }
         }
         _ => {}
     }
@@ -1095,7 +1144,11 @@ fn mask_folders(t: &str, dir: &Path) -> String {
         t = t.replace(&n, "<D>").replace(&n.replace('\\', "/"), "<D>");
     }
     if cfg!(windows) {
-        t = t.replace('\\', "/");
+        // (a backslash before a quote is the script's text)
+        t = t
+            .replace("\\'", "\u{1}")
+            .replace('\\', "/")
+            .replace('\u{1}', "\\'");
     }
     t.replace("<D>/fsh/bin", "<FSBIN>")
 }
@@ -1107,7 +1160,7 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
         t = t.replace(uname, "<uname>");
     }
     if let Ok(r) = std::fs::read_to_string("/etc/os-release") {
-        t = t.replace(&r, "<os-release>\n");
+        t = t.replace(&r, "");
         if let Some(l) = r.lines().find(|l| l.starts_with("PRETTY_NAME=")) {
             let name = l["PRETTY_NAME=".len()..].replace(['"', '(', ')'], "");
             t = t.replace(&name.replace(' ', "-"), "<os>");
@@ -1131,11 +1184,17 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
         }
         traceback = false;
         // `ls -l` of a file, larmorx's notices
-        if l.starts_with("-rw") || l.starts_with("larmorx: ") {
+        if l.starts_with("-rw")
+            || l.starts_with("larmorx: ")
+            || l.starts_with("@#@FSTIME ")
+            || l.starts_with("@#@FSLOADPOST ")
+        {
             continue;
         }
         let l = if l.starts_with("pid ") {
             "pid <n>".to_owned()
+        } else if l.starts_with("ERROR: current group (") {
+            "ERROR: current group <x>".to_owned()
         } else if let Some(i) = l.find("  ProgramVersion: ") {
             l[..i].to_owned()
         } else if ["hostname ", "user     ", "sysname  ", "machine  "]
@@ -1378,11 +1437,36 @@ pub fn notices(err: &[u8]) -> Vec<String> {
     ids
 }
 
+/// A new folder's physical name (macOS's and Windows' temporary folders have two), and its guard.
+fn fresh() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::tempdir().expect("a folder");
+    let top = std::fs::canonicalize(tmp.path()).expect("a folder");
+    let top = PathBuf::from(top.to_string_lossy().trim_start_matches(r"\\?\"));
+    let dir = top.join("case");
+    std::fs::create_dir_all(&dir).expect("a folder");
+    (tmp, dir)
+}
+
+/// Whether a debug build, or another system than Linux, runs the case of a large set: one of eight.
+pub fn quick(k: usize) -> bool {
+    k % 8 == 3
+}
+
+/// Whether the default's text of a case is the same on every system: the case neither names this
+/// system or its temporary folder, nor runs a program of its own, nor makes a link to a file that is
+/// not there.
+pub fn portable(case: &Case) -> bool {
+    let has = |a: &str| case.args.iter().any(|x| x == a);
+    let system = case.files.iter().any(|f| f.0.contains("allowed-os"));
+    let link = ["-no-emreg", "-no-emreg-aseg", "-no-emreg-strip"]
+        .iter()
+        .any(|a| has(a));
+    !(system || has("--test") || has("-termscript") || (link && !has("-dontrun")))
+}
+
 /// Runs a case of the port in a fresh folder: its canonical text and the defects it names.
 pub fn run_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String>) {
-    let tmp = tempfile::tempdir().expect("a folder");
-    let dir = tmp.path().join("case");
-    std::fs::create_dir_all(&dir).expect("a folder");
+    let (_tmp, dir) = fresh();
     write_fixture(&dir, case);
     let (status, out, err) = run_port(case, &dir, mode);
     let uname = larmorx_freesurfer_volumes::script::uname_a(&Environment::of_process());

@@ -3,7 +3,8 @@
 // 2026 Karel Lopez Vilaret.
 //! recon-all's steps (`scripts/recon-all` 1190-5896).
 //!
-//! Ported: the links that stand for `mri_em_register`'s transforms when it does not run (always made).
+//! Ported: the inputs and the motion correction (`first_steps.rs`), the links that stand for
+//! `mri_em_register`'s transforms when it does not run (always made).
 //! [`WAITING`] lists the switches whose steps are not ported yet.
 
 use larmorx_freesurfer_volumes::script::Flow;
@@ -13,10 +14,6 @@ use super::Recon;
 /// The switches of steps that are not ported yet, with the flag that asks for each.
 const WAITING: &[(&str, &str)] = &[
     ("longitudinal", "-long"),
-    ("DoConvertInput", "-i"),
-    ("DoConvertT2Input", "-T2"),
-    ("DoConvertFlairInput", "-FLAIR"),
-    ("DoMotionCor", "-motioncor"),
     ("SynthStrip", "-synthstrip"),
     ("UseSynthSeg", "-synthseg"),
     ("CblumFromSynthSeg", "-cblum-from-synthseg"),
@@ -102,7 +99,6 @@ impl Recon<'_, '_> {
             .map(|(_, flag)| *flag)
             .collect();
         for (name, flag) in [
-            ("CustomMaskInput", "-xmask"),
             ("EMRegMaskArg", "-emregmask"),
             ("TermScriptList", "-termscript"),
         ] {
@@ -133,6 +129,15 @@ impl Recon<'_, '_> {
 
     /// The steps, in the script's order.
     pub(super) fn steps(&mut self) -> Flow {
+        let dir = self.v.text("subjdir");
+        self.inputs()?;
+        self.other_inputs()?;
+        self.v.one("origvol", format!("{dir}/mri/orig.mgz"));
+        self.v.one("rawavg", format!("{dir}/mri/rawavg.mgz"));
+        if self.v.on("DoMotionCor") {
+            self.motion_correction()?;
+        }
+        self.average_to_orig()?;
         self.atlas_links()
     }
 

@@ -12,7 +12,7 @@
 //!     fs_recon_probe variables-text <dump> <dir>      a dump of them, what is not compared left out
 //!     fs_recon_probe mask <file> <dir> <uname>          a text with what varies masked
 //!
-//! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`.
+//! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`, `steps`.
 
 #[path = "../tests/fs_recon/cases.rs"]
 mod cases;
@@ -40,6 +40,7 @@ fn set(name: &str) -> Vec<cases::Case> {
         "calls" => cases::call_cases(),
         "random" => cases::random_cases(),
         "records" => cases::record_cases(),
+        "steps" => cases::step_cases(),
         _ => panic!("no set {name}"),
     }
 }
@@ -57,7 +58,10 @@ fn main() {
                     .map(|(k, v)| format!("{}: {}", json(k), json(v)))
                     .collect();
                 println!(
-                    "{{\"k\": {k}, \"prog\": {}, \"args\": [{}], \"env\": {{{}}}}}",
+                    "{{\"k\": {k}, \"quick\": {}, \"portable\": {}, \"recorded\": {}, \"prog\": {}, \"args\": [{}], \"env\": {{{}}}}}",
+                    cases::quick(k),
+                    cases::portable(c),
+                    !cases::outside(c),
                     json(c.prog),
                     args.join(", "),
                     env.join(", ")

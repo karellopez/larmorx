@@ -5,18 +5,21 @@
 //! whole stream for one subject, from a T1-weighted image to the labelled surfaces and volumes. The
 //! settings (`defaults.rs`, `vars.rs`), the arguments (`parse.rs`, `flags.rs`, `special.rs`), the checks
 //! (`check_params.rs`), the records of a run (`start.rs`, `finish.rs`, `system.rs`), the steps
-//! (`steps.rs`).
+//! (`steps.rs`, on `engine.rs`: `first_steps.rs`).
 //!
-//! Done so far (3.7-01): everything before the first step and after the last. A run that asks for a
-//! step that is not ported yet stops before it writes anything and names the steps; with `-dontrun` it
-//! goes on and leaves their lines out, with a note.
+//! Done so far: everything before the first step and after the last (3.7-01), and the first steps
+//! (3.7-02 in part): the inputs and `-motioncor`. A run that asks for a step that is not ported yet stops
+//! before it writes anything and names the steps; with `-dontrun` it goes on and leaves their lines out,
+//! with a note.
 //!
 //! Defects (`larmorx_core::defects`): FS-1809 to FS-1819 (the arguments and the records), FS-1274,
 //! FS-1277, FS-1278 (every script's).
 
 mod check_params;
 mod defaults;
+mod engine;
 mod finish;
+mod first_steps;
 pub mod flags;
 mod getxopts;
 pub mod parse;
@@ -306,6 +309,6 @@ impl<'s, 'a> Recon<'s, 'a> {
 
     /// Runs a program in this process with its two streams in one ([`crate::runner`]).
     pub(crate) fn run_here(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
-        crate::runner::run(self.sh, prog, args)
+        crate::runner::output(self.sh, prog, args)
     }
 }

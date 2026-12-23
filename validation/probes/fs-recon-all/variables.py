@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import hashlib
 import json
 import os
 import shutil
@@ -35,6 +34,7 @@ from check import (
     EXAMPLE,
     FS_HOME,
     NEVER,
+    Digests,
     example,
     freesurfer_env,
     oracle_cache,
@@ -131,14 +131,14 @@ def main(argv: list[str] | None = None) -> int:
     n: Counter[str] = Counter()
     used: Counter[str] = Counter()
     compared = 0
-    h, fix = hashlib.sha256(), hashlib.sha256()
+    h = Digests()
     for case, got in zip(cases, rows, strict=True):
         name = f"{case['k']} recon-all {' '.join(case['args'])}"
         off = got["official"]
         compared += off[0].partition("--variables\n")[2].count("\n")
         n[f"official: status {off[0].split()[1]}"] += 1
-        h.update(off[0].encode("utf-8", "surrogateescape") + b"\n")
-        fix.update(got["fix"][0].encode("utf-8", "surrogateescape") + b"\n")
+        h.add("official", case, "UNMODELLED" if "UNMODELLED" in got["reproduce"][1] else off[0])
+        h.add("fix", case, got["fix"][0])
         for mode in ("reproduce", "fix"):
             left = differences(off[0], got[mode][0])
             ids = got[mode][1]
@@ -159,11 +159,11 @@ def main(argv: list[str] | None = None) -> int:
         "the defects named by the default:", " ".join(f"{k}:{v}" for k, v in sorted(used.items()))
     )
     print(f"cases {len(rows)}, variables compared {compared}")
-    print(f"official_sha256 {h.hexdigest()}\nfix_sha256 {fix.hexdigest()}")
+    for k, v in h.values().items():
+        print(k, v)
     if a.json:
-        a.json.write_text(json.dumps({"cases": len(rows), "counts": dict(n), "variables": compared,
-                                      "defects": dict(used), "official_sha256": h.hexdigest(),
-                                      "fix_sha256": fix.hexdigest()}, indent=1))  # fmt: skip
+        out = {"cases": len(rows), "counts": dict(n), "variables": compared, "defects": dict(used)}
+        a.json.write_text(json.dumps(out | h.values(), indent=1))
     return int(any("DIFFERENT" in k for k in n))
 
 

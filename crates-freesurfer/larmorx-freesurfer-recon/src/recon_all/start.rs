@@ -584,14 +584,11 @@ impl Recon<'_, '_> {
         }
         let t = format!("status file for recon-all\n{}\n", self.sh.date());
         self.append("SF", &t)?;
-        if cfg!(target_os = "linux") {
-            write_file(
-                self.sh,
-                &format!("{dir}/scripts/recon-all.local-copy"),
-                "# recon-all of larmorx-freesurfer (FreeSurfer 8.2.0's replica in Rust): there is no script to copy\n",
-            )?;
-        }
-        Ok(())
+        write_file(
+            self.sh,
+            &format!("{dir}/scripts/recon-all.local-copy"),
+            "# recon-all of larmorx-freesurfer (FreeSurfer 8.2.0's replica in Rust): there is no script to copy\n",
+        )
     }
 
     /// `-waitfor`: until the file is there, a minute between looks.
@@ -622,7 +619,7 @@ impl Recon<'_, '_> {
     }
 
     /// Runs `f` in the script's shell with its messages kept apart: its status and them.
-    fn aside(&mut self, f: impl FnOnce(&mut Sh) -> u8) -> (u8, String) {
+    pub(super) fn aside(&mut self, f: impl FnOnce(&mut Sh) -> u8) -> (u8, String) {
         let mut err = Vec::new();
         let mut inner = Sh {
             name: self.sh.name,

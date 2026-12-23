@@ -101,12 +101,32 @@ def side(name: str, case: dict, root: Path, mode: str, uname: str) -> tuple[str,
     return text, ids
 
 
+class Digests:
+    """The recorded test's digests: of the official texts (every case; the quick ones), and of the
+    default's of the cases whose text is the same on every system (the same two)."""
+
+    def __init__(self) -> None:
+        self.of = {
+            f"{w}_sha256{q}": hashlib.sha256() for w in ("official", "fix") for q in ("", "_quick")
+        }
+
+    def add(self, what: str, case: dict, text: str) -> None:
+        if not case["recorded"] or (what == "fix" and not case["portable"]):
+            return
+        for q in ("", "_quick") if case["quick"] else ("",):
+            self.of[f"{what}_sha256{q}"].update(text.encode("utf-8", "surrogateescape") + b"\n")
+
+    def values(self) -> dict[str, str]:
+        return {k: v.hexdigest() for k, v in self.of.items()}
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("set")
     p.add_argument("--only", help="case numbers, separated by commas")
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--show", action="store_true", help="the differences, line by line")
+    p.add_argument("--explain", action="store_true", help="the differences a notice names, too")
     p.add_argument("--json", type=Path)
     a = p.parse_args(argv)
     cases = [json.loads(line) for line in example("cases", a.set).splitlines()]
@@ -126,41 +146,47 @@ def main(argv: list[str] | None = None) -> int:
         rows = list(pool.map(one, cases))
     shutil.rmtree(root, ignore_errors=True)
     n: Counter[str] = Counter()
-    h = {"official": hashlib.sha256(), "fix": hashlib.sha256()}
+    h = Digests()
     for r in rows:
         name = f"{r['case']['k']} {r['case']['prog']} {' '.join(r['case']['args'])}"
         if "UNMODELLED" in r["ids"]:
             n["reproduce: not reproduced"] += 1
-            h["official"].update(b"UNMODELLED\n")
+            h.add("official", r["case"], "UNMODELLED")
         else:
-            h["official"].update(r["off"].encode("utf-8", "surrogateescape") + b"\n")
+            h.add("official", r["case"], r["off"])
             same = r["rep"] == r["off"]
             n["reproduce: identical" if same else "reproduce: DIFFERENT"] += 1
             if not same:
                 print(f"DIFFERENT {name}")
                 if a.show:
                     lines = (r["off"].splitlines(), r["rep"].splitlines())
-                    print("\n".join(difflib.unified_diff(*lines, "official", "port", "", "", 1)))
-        h["fix"].update(r["fix"].encode("utf-8", "surrogateescape") + b"\n")
+                    print(
+                        "\n".join(difflib.unified_diff(*lines, "official", "port", "", "", 1, ""))
+                    )
+        h.add("fix", r["case"], r["fix"])
         if r["fix"] == r["off"]:
             n["default: identical"] += 1
         elif r["fids"]:
             n["default: different with a notice"] += 1
+            if a.explain:
+                print(f"EXPLAINED {name}: {' '.join(r['fids'])}")
+                lines = (r["off"].splitlines(), r["fix"].splitlines())
+                print("\n".join(difflib.unified_diff(*lines, "official", "default", "", "", 0, "")))
         else:
             n["default: DIFFERENT WITHOUT A NOTICE"] += 1
             print(f"NO NOTICE {name}")
             if a.show:
                 lines = (r["off"].splitlines(), r["fix"].splitlines())
-                print("\n".join(difflib.unified_diff(*lines, "official", "default", "", "", 1)))
+                print("\n".join(difflib.unified_diff(*lines, "official", "default", "", "", 1, "")))
     for k in sorted(n):
         print(f"{k}: {n[k]}")
     print(f"cases {len(rows)}")
-    for k, v in h.items():
-        print(f"{k}_sha256 {v.hexdigest()}")
+    for k, v in h.values().items():
+        print(k, v)
     if a.json:
         used = Counter(i for r in rows for i in r["fids"] if r["fix"] != r["off"])
         out = {"cases": len(rows), "counts": dict(n), "defects": dict(used)}
-        out |= {f"{k}_sha256": v.hexdigest() for k, v in h.items()}
+        out |= h.values()
         a.json.write_text(json.dumps(out, indent=1))
     return int(any("DIFFERENT" in k and k != "default: different with a notice" for k in n))
 

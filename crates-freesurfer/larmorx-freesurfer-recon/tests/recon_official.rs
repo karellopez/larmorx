@@ -31,63 +31,63 @@ fn digest(cases: &[Case], mode: UpstreamDefects, run: Run) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `reproduce` against the official programs: where FreeSurfer runs.
-fn official(cases: &[Case], run: Run, expected: &str) {
-    if cfg!(target_os = "linux") {
-        assert_eq!(digest(cases, Reproduce, run), expected);
+/// The digests of a set, as the probe's scripts print them.
+struct Digests {
+    official: &'static str,
+    official_quick: &'static str,
+    fix: &'static str,
+    fix_quick: &'static str,
+}
+
+/// `reproduce` against the official programs (where FreeSurfer runs), then the default against its
+/// text on Linux; the whole set in an optimised build on Linux, else its quick cases.
+fn check(cases: Vec<Case>, run: Run, d: &Digests) {
+    let linux = cfg!(target_os = "linux");
+    let whole = linux && !cfg!(debug_assertions);
+    let some: Vec<Case> = cases
+        .into_iter()
+        .enumerate()
+        .filter(|(k, c)| (whole || cases::quick(*k)) && !cases::outside(c))
+        .map(|(_, c)| c)
+        .collect();
+    if linux {
+        let expected = if whole { d.official } else { d.official_quick };
+        assert_eq!(digest(&some, Reproduce, run), expected);
     }
+    let some: Vec<Case> = some.into_iter().filter(cases::portable).collect();
+    assert_eq!(
+        digest(&some, Fix, run),
+        if whole { d.fix } else { d.fix_quick }
+    );
 }
 
-const HELPERS: &str = "";
-const HELPERS_FIX: &str = "";
-const RECORDS: &str = "";
-const RECORDS_FIX: &str = "";
-const CALLS: &str = "";
-const CALLS_FIX: &str = "";
-const FLAGS: &str = "";
-const FLAGS_FIX: &str = "";
-const RANDOM: &str = "";
-const RANDOM_FIX: &str = "";
-
-/// The helpers' cases that do not name this system or its temporary folder.
-fn portable(c: &Case) -> bool {
-    !(c.prog == "fs-check-os" && c.files.iter().any(|f| f.0.contains("allowed-os"))
-        || c.args.iter().any(|a| a == "--test"))
-}
+const HELPERS: Digests = Digests {};
+const RECORDS: Digests = Digests {};
+const CALLS: Digests = Digests {};
+const FLAGS: Digests = Digests {};
+const RANDOM: Digests = Digests {};
 
 #[test]
 fn helpers() {
-    let all = cases::helper_cases();
-    official(&all, cases::run_case, HELPERS);
-    let some: Vec<Case> = all.into_iter().filter(portable).collect();
-    assert_eq!(digest(&some, Fix, cases::run_case), HELPERS_FIX);
+    check(cases::helper_cases(), cases::run_case, &HELPERS);
 }
 
 #[test]
 fn whole_runs() {
-    let mut all = cases::record_cases();
-    all.retain(|c| !cases::outside(c));
-    official(&all, cases::run_case, RECORDS);
-    assert_eq!(digest(&all, Fix, cases::run_case), RECORDS_FIX);
+    check(cases::record_cases(), cases::run_case, &RECORDS);
 }
 
 #[test]
 fn calls() {
-    let all = cases::call_cases();
-    official(&all, cases::variables_case, CALLS);
-    assert_eq!(digest(&all, Fix, cases::variables_case), CALLS_FIX);
+    check(cases::call_cases(), cases::variables_case, &CALLS);
 }
 
 #[test]
 fn every_flag() {
-    let all = cases::flag_cases();
-    official(&all, cases::variables_case, FLAGS);
-    assert_eq!(digest(&all, Fix, cases::variables_case), FLAGS_FIX);
+    check(cases::flag_cases(), cases::variables_case, &FLAGS);
 }
 
 #[test]
 fn random_calls() {
-    let all = cases::random_cases();
-    official(&all, cases::variables_case, RANDOM);
-    assert_eq!(digest(&all, Fix, cases::variables_case), RANDOM_FIX);
+    check(cases::random_cases(), cases::variables_case, &RANDOM);
 }

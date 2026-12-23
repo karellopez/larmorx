@@ -31,7 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 REAL = re.compile(
-    r"^(\S+) ((?:lh|rh)? ?[\w-]+): (SAME|DIFF) \(exit (\d+); the default ([^)]*)\)"
+    r"^(\S+) ([\w-]+(?: [\w-]+)*): (SAME|DIFF) \(exit (\d+); the default ([^)]*)\)"
     r"(?:; == the run's file (\w+))?$",
     re.M,
 )
@@ -384,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         "default_same": sum(r[4] == "the same" for r in rows),
         "default_same_files": sum(r[4] == "the same files, other messages" for r in rows),
         "default_largest_difference": largest[1] if largest else "",
-        "forms": dict(Counter(r[1].split()[-1] for r in rows)),
+        "forms": dict(Counter(re.sub("^(lh|rh) ", "", r[1]) for r in rows)),
         "recorded_same_as_run": sum(r[5] == "True" for r in rows),
         "recorded_with_file": sum(r[5] != "" for r in rows),
         "pass": "REAL-PASS" in real_text,
@@ -471,7 +471,11 @@ def main(argv: list[str] | None = None) -> int:
             + "in both modes: the exit status, "
             + ("" if script else "both streams ")
             + "and the files compared"
-            + (" (its streams hold the date and the process: the golden cases)" if script else "")
+            + (
+                " (its streams hold the date and the process: the golden cases show them)"
+                if script
+                else ""
+            )
             + ", and the official "
             "files against the run's own:",
             "",

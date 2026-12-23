@@ -271,7 +271,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) the fill of about one seeded volume in a hundred differs by some voxels: `random-planes` counts them.",
+        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) the fill of about two seeded volumes in a hundred differs by some voxels: `random-planes` counts them.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.",
             "Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four, and the log.",

@@ -61,6 +61,15 @@ impl Folder {
         std::fs::write(self.path(name), b).unwrap();
     }
 
+    /// The volume's voxels made cubes of `size` mm.
+    fn sized(&self, name: &str, size: f32) {
+        let mut b = self.read(name);
+        for k in 0..3 {
+            b[30 + 4 * k..34 + 4 * k].copy_from_slice(&size.to_be_bytes());
+        }
+        std::fs::write(self.path(name), b).unwrap();
+    }
+
     /// A program's exit status, standard output and standard error; `@name` is a file here.
     fn run(&self, program: &str, line: &str, mode: UpstreamDefects) -> (i32, String, String) {
         self.run_on(1, program, line, mode)
@@ -839,6 +848,9 @@ fn the_white_matter_as_two_hemispheres() {
         _ if near(v) => 3,
         _ => 0,
     });
+    // (the hemispheres' seeds are looked for 18 mm from the middle)
+    f.sized("wm.mgh", 2.0);
+    f.sized("aseg.mgh", 2.0);
     let line = "-a @cut.log -segmentation @aseg.mgh @wm.mgh @o.mgh";
     let (status, out, err) = f.run("mri_fill", line, Fix);
     assert_eq!(status, 0, "{out}{err}");
@@ -855,12 +867,15 @@ fn the_white_matter_as_two_hemispheres() {
     ];
     assert_eq!(voxels.map(at), [127, 255, 127, 127, 0, 0]);
     let said = String::from_utf8(f.read("cut.log")).unwrap();
-    assert!(said.starts_with("CC-VOX "), "{said}");
+    assert!(
+        said.starts_with("# ") && said.contains("\nCC-CRS "),
+        "{said}"
+    );
     let four = f.run_on(4, "mri_fill", line, Fix);
     assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, made.clone()));
 
     // two planes: the same sides without the labels
-    let line = "-C 0 0 6 -P 0 0 -10 @wm.mgh @o.mgh";
+    let line = "-C 0 0 12 -P 0 0 -20 @wm.mgh @o.mgh";
     let (status, out, err) = f.run("mri_fill", line, Fix);
     assert_eq!(status, 0, "{out}{err}");
     let cut = f.voxels("o.mgh", 32_768);
@@ -870,10 +885,7 @@ fn the_white_matter_as_two_hemispheres() {
     assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, cut));
 
     let (status, _, err) = f.run("mri_fill", "-topofix @wm.mgh @wm.mgh @o.mgh", Fix);
-    assert!(
-        status == 1 && err.starts_with("larmorx does not ") && err.ends_with(" yet\n"),
-        "{err}"
-    );
+    assert!(status == 1 && err.contains("\nlarmorx does not fix "), "{err}");
     let (status, _, err) = f.run("mri_fill", "-T", Fix);
     assert!(status == 1 && err.contains("FS-1292"), "{err}");
 }

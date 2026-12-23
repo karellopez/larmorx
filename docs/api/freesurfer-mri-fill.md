@@ -22,7 +22,7 @@ every case compared ([the record](../validation/freesurfer-fill.md)). By default
 corrected.
 
 **Not there yet** (a line says so, exit status 1): `-topofix`, and `-atlas`'s filling of the ventricles. **Without a
-segmentation** (no call of recon-all or fMRIPrep) about one seeded volume in a hundred gets another fill than FreeSurfer's,
+segmentation** (no call of recon-all or fMRIPrep) about two seeded volumes in a hundred get another fill than FreeSurfer's,
 by some voxels: where the surface touches itself, the voxel that joins it is not always the one FreeSurfer chooses.
 
 **Speed.** recon-all's call takes some 2 seconds on one thread, FreeSurfer's 35 to 50. FreeSurfer makes the whole volume in

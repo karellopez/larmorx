@@ -206,10 +206,12 @@ def run_head(args: argparse.Namespace) -> int:
     threads = str(args.threads or int(command[command.index("-openmp") + 1]))
     for option in ("-openmp", "-itkthreads"):
         command[command.index(option) + 1] = threads
-    t1 = Path(rec.info["T1w"])
-    if hashlib.sha256(t1.read_bytes()).hexdigest() != rec.info["T1w sha256"]:
+    t1 = Path(args.t1w).resolve() if args.t1w else Path(rec.info["T1w"])
+    sha = hashlib.sha256(t1.read_bytes()).hexdigest()
+    if not args.t1w and sha != rec.info["T1w sha256"]:
         print(f"{t1} is not the recording's T1w")
         return 1
+    command[command.index("-i") + 1] = str(t1)
     treeinfo = json.loads((tree / "TREE.json").read_text())
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     info = [
@@ -217,7 +219,7 @@ def run_head(args: argparse.Namespace) -> int:
         f"command: {' '.join(command)}",
         f"subject: {subject}",
         f"T1w: {t1}",
-        f"T1w sha256: {rec.info['T1w sha256']}",
+        f"T1w sha256: {sha}",
         f"freesurfer: {(official_home() / 'build-stamp.txt').read_text().strip()}",
         f"tree: {tree} (defects: {treeinfo['defects']}; {treeinfo['note']})",
         *(f"larmorx build: {p} sha256 {h}" for p, h in treeinfo["builds"].items()),
@@ -582,6 +584,7 @@ def main() -> int:
     r.add_argument("out")
     r.add_argument("--tree", required=True)
     r.add_argument("--threads", type=int, default=0, help="default: the recording's")
+    r.add_argument("--t1w", default="", help="another image than the recording's (nudge.py's)")
     r.add_argument("--cwd", default="", help="where recon-all starts (default: the workspace)")
     r.set_defaults(run=run_head)
     c = sub.add_parser("compare", help="step by step, against the recording")

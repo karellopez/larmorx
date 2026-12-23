@@ -3,8 +3,10 @@
 parcels' thickness, area and volume, the surfaces' distance in mm, the labels of the volumes.
 
     python -P distance.py <subject A> <subject B> [--json F] [--name-a TEXT] [--name-b TEXT]
+    python -P distance.py --table <first.json> [<second.json> ...]
 
-A is the reference (percentages are of its values). Nothing is written into a subject.
+A is the reference (percentages are of its values). Nothing is written into a subject. ``--table``
+puts several measurements side by side (larmorx's default beside FreeSurfer's own spread).
 """
 
 from __future__ import annotations
@@ -224,14 +226,67 @@ def distances(a: Path, b: Path) -> dict:
     }
 
 
+def lines_of(d: dict) -> dict[str, str]:
+    """One measurement's figures for the table: what -> value."""
+
+    def two(x: dict, unit: str) -> str:
+        return f"{x['median']:.3g}, {x['max']:.3g} {unit} ({x['of']})" if x.get("n") else "-"
+
+    out = {}
+    seg = d["aseg.stats"]
+    big = "structures of 200 mm3 and more (%)"
+    out["Structures of 200 mm3 and more, volume: median, largest"] = two(seg[big], "%")
+    for name, value in seg["measures (%)"].items():
+        if name in ("BrainSegVol", "CortexVol", "CerebralWhiteMatterVol", "SubCortGrayVol", "eTIV"):
+            out[f"{name}"] = f"{value:+.3g} %"
+        elif name.endswith("SurfaceHoles"):
+            out[f"{name}"] = f"{value:+.3g}" + (" %" if value else "")
+    for h in ("lh", "rh"):
+        out[f"{h} mean thickness"] = f"{1000 * d['aparc'][f'{h} mean thickness (mm)']:+.3g} um"
+        out[f"{h} white surface's area"] = f"{d['aparc'][f'{h} white area (%)']:+.3g} %"
+    for atlas in STATS:
+        x = d["aparc"][atlas]
+        out[f"{atlas}: parcels' thickness: median, largest"] = two(x["thickness (mm)"], "mm")
+        out[f"{atlas}: parcels' area: median, largest"] = two(x["area (%)"], "%")
+        out[f"{atlas}: parcels' volume: median, largest"] = two(x["volume (%)"], "%")
+    for name, x in d["surfaces"].items():
+        if name.endswith("sphere.reg"):
+            continue
+        out[f"{name}: mean, 95 %, largest distance"] = (
+            f"{x['mean (mm)']:.3g}, {x['p95 (mm)']:.3g}, {x['max (mm)']:.3g} mm"
+        )
+    for name, x in d["labels"].items():
+        out[f"{name}: overlap (Dice) of all labels, median, lowest"] = (
+            f"{x['dice, all labels']:.4f}, {x['dice, median label']:.4f}, "
+            f"{x['dice, lowest']:.3f} (label {x['lowest']})"
+        )
+    return out
+
+
+def table(files: list[Path]) -> str:
+    all_of = [json.loads(f.read_text()) for f in files]
+    columns = [lines_of(d) for d in all_of]
+    names = [f"{d['b']} against {d['a']}" for d in all_of]
+    text = "| | " + " | ".join(names) + " |\n|---" + "|---" * len(names) + "|\n"
+    for what in dict.fromkeys(k for c in columns for k in c):
+        text += f"| {what} | " + " | ".join(c.get(what, "-") for c in columns) + " |\n"
+    return text
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("a", type=Path)
-    p.add_argument("b", type=Path)
+    p.add_argument("a", type=Path, nargs="?")
+    p.add_argument("b", type=Path, nargs="?")
+    p.add_argument("--table", type=Path, nargs="+", metavar="JSON")
     p.add_argument("--json", type=Path)
     p.add_argument("--name-a", default="")
     p.add_argument("--name-b", default="")
     args = p.parse_args()
+    if args.table:
+        print(table(args.table), end="")
+        return 0
+    if args.b is None:
+        p.error("two subjects, or --table")
     d = {"a": args.name_a or str(args.a), "b": args.name_b or str(args.b)}
     d |= distances(args.a, args.b)
     text = json.dumps(d, indent=1)

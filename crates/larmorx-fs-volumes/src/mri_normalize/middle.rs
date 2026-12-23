@@ -79,7 +79,7 @@ pub(super) fn ridges(p: &mut Process, white: &Bits, sizes: [f32; 3]) -> Result<O
         .map(|i| {
             let (a, b) = (read(&inside, i), read(&outside, i));
             let v = if a < 0.0 { a } else { b };
-            v * sizes[0] * -1.0
+            -(v * sizes[0])
         })
         .collect();
     drop((inside, outside));

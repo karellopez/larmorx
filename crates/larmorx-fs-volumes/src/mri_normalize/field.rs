@@ -468,7 +468,8 @@ impl<const S: usize> Layers<'_, S> {
     /// many lie in the box to fill.
     fn make(&self, layer: usize, z: usize, room: &mut Room, made: &mut Made) -> usize {
         let ([w, h, d], row) = (self.size, self.row);
-        (made.groups.clear(), made.edge.clear());
+        made.groups.clear();
+        made.edge.clear();
         let last = (layer + 1) % 2;
         let around = [z.checked_sub(1), Some(z), Some(z + 1).filter(|&z| z < d)];
         let near = around.map(|z| z.map(|z| reading(&self.slices[z])));
@@ -682,8 +683,9 @@ struct Means<'a, const S: usize> {
 const CHAINS: usize = 4;
 
 impl<const S: usize> Means<'_, S> {
-    /// The means of `N` groups.
+    /// The means of `N` groups (loops by number: the compiler makes vectors of them).
     #[inline(always)]
+    #[allow(clippy::needless_range_loop)]
     fn of<const N: usize>(&self, places: &[[u32; 2]; N]) -> [[f32; LANES]; N] {
         // the rows around each in the three slices, and the neighbour before its first voxel (no
         // group begins at a row's first)
@@ -728,8 +730,7 @@ impl<const S: usize> Kernel for Means<'_, S> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let places = std::mem::take(self.places);
-        let mut places = places;
+        let mut places = std::mem::take(self.places);
         places.clear();
         inner(self.next, self.row, self.ends, |y, k, bits| {
             groups::<S>(k, bits, |x, _| places.push([y as u32, x as u32]));
@@ -853,13 +854,14 @@ impl<const S: usize> Kernel for InSlice<'_, '_, S> {
             let from = &along[t * deep..][..deep];
             let x = of.columns.from + t * TILE;
             let n = TILE.min(w - x);
-            for y in of.rows.from..of.rows.to {
+            let rows = of.rows.from..of.rows.to;
+            for (y, row) in rows.clone().zip(&mut slice[rows]) {
                 // (the rows past the volume's sides: the nearest one)
                 let first = y as isize - reach as isize;
                 let place = |i: usize| (first + i as isize).clamp(0, h as isize - 1) as usize;
                 let rows = |i: usize| &from[place(i) - read.from];
                 let new = sums(rows, kernel);
-                slice[y][x..x + n].copy_from_slice(&new[..n]);
+                row[x..x + n].copy_from_slice(&new[..n]);
             }
         }
     }

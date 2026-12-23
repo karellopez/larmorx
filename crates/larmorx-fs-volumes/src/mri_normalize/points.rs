@@ -124,7 +124,7 @@ fn outliers(
                 }
                 visited += 1;
                 let v = p.mri_get_vox_val(m, x, y, z, 0, 0)?;
-                if !(v < least) {
+                if v >= least || v.is_nan() {
                     continue;
                 }
                 let at = (x, y, z);

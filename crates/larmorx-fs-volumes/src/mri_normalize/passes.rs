@@ -260,7 +260,7 @@ impl Passes {
         let volume: &Voxels = floats_of(m);
         let head = self.head(volume);
         // (every point above 0: the field is above 0 everywhere, and a voxel of 0 stays 0)
-        if control.count() == 0 || control.places().any(|i| !(head.at(i) > 0.0)) {
+        if control.count() == 0 || !control.places().all(|i| head.at(i) > 0.0) {
             return Ok(false);
         }
         let mut h = head.histogram_of(p, &control, Some(256))?;

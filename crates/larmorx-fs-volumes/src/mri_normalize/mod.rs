@@ -473,7 +473,7 @@ impl Job {
         if !no_1d {
             p.put_out(b"MRInormInit(): \n");
             let mut windows = NormInfo::default();
-            p.mri_norm_init(&mut src, &mut windows, 0, 0, 0, 0, 0.0)?;
+            p.mri_norm_init(&src, &mut windows, 0, 0, 0, 0, 0.0)?;
             windows.max_gradient = self.o.steepest;
             p.put_out(b"MRInormalize(): \n");
             if passes::serve_rows(p, &src) {
@@ -513,6 +513,7 @@ impl Job {
 const WHITE: [i32; 2] = [2, 41];
 
 /// A segmentation on the input's grid.
+#[allow(clippy::large_enum_variant)]
 enum Labels {
     Volume(Mri),
     /// Its white matter alone.

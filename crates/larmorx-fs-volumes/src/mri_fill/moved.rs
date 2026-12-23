@@ -11,7 +11,7 @@ use larmorx_fs_core::{Process, Stop};
 use crate::voxels::to_byte;
 
 /// The matrix from the new volume's voxels to the source's.
-pub(super) struct Moved {
+pub struct Moved {
     rows: [[f32; 4]; 3],
 }
 

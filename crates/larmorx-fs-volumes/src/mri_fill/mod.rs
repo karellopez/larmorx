@@ -9,7 +9,7 @@
 
 mod alone;
 mod fills;
-mod moved;
+pub(crate) mod moved;
 mod options;
 mod planes;
 mod sides;

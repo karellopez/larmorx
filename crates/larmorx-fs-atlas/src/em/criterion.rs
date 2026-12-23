@@ -299,28 +299,33 @@ impl<V: Voxel> Kernel for Exact<'_, '_, V> {
     }
 }
 
-/// One translation of a candidate transform: its offset in the input's voxels, and its place in the
-/// search's own order.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Shift {
-    pub offset: [f64; 3],
-    pub order: u32,
+/// A transform's inverse and the place, in the search's own order, of the first of the candidates
+/// that move it by one translation each.
+#[derive(Clone, Copy, Debug)]
+pub struct Group {
+    pub inverse: Mat,
+    pub first: u32,
 }
 
 /// A candidate's sum and its place in the search's order.
 pub type Best = (i64, u32);
 
-/// A worker's room for one set of places.
+/// A worker's room for some groups of candidates.
 #[derive(Default)]
 pub struct Room {
-    places: [Vec<i32>; 3],
-    alive: Vec<(Shifted, i64)>,
+    /// The candidates still in the race, each group's in one stretch.
+    alive: Vec<Candidate>,
+    /// Each group's inverse, and the stretch of its candidates.
+    groups: Vec<(Mat, usize, usize)>,
 }
 
+/// A candidate: its translation in the units of the places (with the half that rounds), its place in
+/// the search's order and what it has so far.
 #[derive(Clone, Copy)]
-struct Shifted {
+struct Candidate {
     offset: [i32; 3],
     order: u32,
+    sum: i64,
 }
 
 impl Columns {
@@ -491,19 +496,20 @@ impl Columns {
         2 * range
     }
 
-    /// Adds to `found` those of `m` moved by each of `shifts` whose sums reach the best sum so far
-    /// (`best`, which they raise) less `margin`.
+    /// Adds to `found` those of `groups`, each moved by each of the translations `moves` (before the
+    /// transform), whose sums reach the best sum so far (`best`, which they raise) less `margin`.
     #[allow(clippy::too_many_arguments)]
     pub fn scan<V: Voxel>(
         &self,
         (grid, bricks): (Grid<'_, V>, &Bricks<V>),
-        m: &Mat,
-        shifts: &[Shift],
+        groups: &[Group],
+        moves: &[[f64; 3]],
         best: &AtomicI64,
         margin: i64,
         room: &mut Room,
         found: &mut Vec<Best>,
     ) {
+        // the most a candidate with a sample outside can have
         let outside = self.rest[0] + (OUTSIDE << self.shift.max(0));
         let mut take = |b: Best| {
             let so_far = best.fetch_max(b.0, Ordering::Relaxed);
@@ -511,67 +517,70 @@ impl Columns {
                 found.push(b);
             }
         };
-        let range = wide::run(Places {
-            columns: self,
-            m,
-            out: &mut room.places,
-        });
         room.alive.clear();
-        for s in shifts {
-            let inside = (0..3).all(|a| {
-                let o = (s.offset[a] * ONE).round() + f64::from(HALF);
-                let (lo, hi) = (
-                    (range[a].0 * ONE).round() + o,
-                    (range[a].1 * ONE).round() + o,
-                );
-                lo > 0.0
-                    && hi < grid.extent[a] as f64 * ONE
-                    && range[a].0.abs() < FAR
-                    && range[a].1.abs() < FAR
-            });
-            if inside {
-                let offset = s.offset.map(|v| (v * ONE).round() as i32 + HALF);
-                let order = s.order;
-                room.alive.push((Shifted { offset, order }, 0));
-            } else if best.load(Ordering::Relaxed) - margin <= outside {
-                // some samples outside, which is only worth a look while the best has some too
-                let mut t = *m;
-                for (row, v) in t.iter_mut().zip(s.offset) {
-                    row[3] += v;
+        room.groups.clear();
+        for g in groups {
+            let m = &g.inverse;
+            let range = wide::run(Reach { columns: self, m });
+            let start = room.alive.len();
+            for (k, t) in moves.iter().enumerate() {
+                let order = g.first + k as u32;
+                let by = [0, 1, 2].map(|a| -(m[a][0] * t[0] + m[a][1] * t[1] + m[a][2] * t[2]));
+                // how far the outermost samples are from the volume's faces, in the places' units; a
+                // place on a face to the last units is looked at one by one
+                let within = (0..3).fold(f64::INFINITY, |w, a| {
+                    let o = by[a] * ONE + f64::from(HALF);
+                    let (lo, hi) = (range[a].0 * ONE + o, range[a].1 * ONE + o);
+                    w.min(lo).min(grid.extent[a] as f64 * ONE - hi)
+                });
+                let far = range.iter().any(|r| r.0.abs().max(r.1.abs()) > FAR);
+                if within > 4.0 && !far {
+                    let offset = by.map(|v| (v * ONE).round() as i32 + HALF);
+                    let sum = 0;
+                    room.alive.push(Candidate { offset, order, sum });
+                } else if (within > -4.0 || far) || best.load(Ordering::Relaxed) - margin <= outside
+                {
+                    // (one with samples outside is only worth a look while the best has some too)
+                    let mut moved = *m;
+                    for (row, v) in moved.iter_mut().zip(by) {
+                        row[3] += v;
+                    }
+                    take((self.sum(grid, &moved), order));
                 }
-                take((self.sum(grid, &t), s.order));
+            }
+            if room.alive.len() > start {
+                room.groups.push((*m, start, room.alive.len()));
             }
         }
-        if !room.alive.is_empty() {
-            wide::run(Scores {
-                columns: self,
-                bricks,
-                places: &room.places,
-                alive: &mut room.alive,
-                best,
-                margin,
-            });
-            for (s, sum) in &room.alive {
-                take((*sum, s.order));
+        if room.groups.is_empty() {
+            return;
+        }
+        wide::run(Scores {
+            columns: self,
+            bricks,
+            room,
+            best,
+            margin,
+        });
+        for (_, start, end) in &room.groups {
+            for c in &room.alive[*start..*end] {
+                take((c.sum, c.order));
             }
         }
     }
 }
 
-/// The samples' places under an inverse transform, in units of 2^-20 voxel; their smallest and
-/// largest on each axis, in voxels.
-struct Places<'a> {
+/// The samples' smallest and largest places on each axis under an inverse transform, in voxels.
+struct Reach<'a> {
     columns: &'a Columns,
     m: &'a Mat,
-    out: &'a mut [Vec<i32>; 3],
 }
 
-impl Kernel for Places<'_> {
+impl Kernel for Reach<'_> {
     type Out = [(f64, f64); 3];
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) -> [(f64, f64); 3] {
-        const LOW: f64 = 6_755_399_441_055_744.0; // 1.5 x 2^52
         let c = self.columns;
         let (x, y, z) = (
             c.at[0].as_chunks::<8>().0,
@@ -579,19 +588,16 @@ impl Kernel for Places<'_> {
             c.at[2].as_chunks::<8>().0,
         );
         let mut range = [(0.0, 0.0); 3];
-        for (a, out) in self.out.iter_mut().enumerate() {
-            out.resize(c.row.len(), 0);
-            let r = self.m[a];
+        for (range, r) in range.iter_mut().zip(self.m) {
             let (mut lo, mut hi) = ([f64::INFINITY; 8], [f64::NEG_INFINITY; 8]);
-            for (((o, x), y), z) in out.as_chunks_mut::<8>().0.iter_mut().zip(x).zip(y).zip(z) {
+            for ((x, y), z) in x.iter().zip(y).zip(z) {
                 for k in 0..8 {
                     let v = r[0] * x[k] + r[1] * y[k] + r[2] * z[k] + r[3];
                     lo[k] = if v < lo[k] { v } else { lo[k] };
                     hi[k] = if v > hi[k] { v } else { hi[k] };
-                    o[k] = (v * ONE + LOW).to_bits() as i32;
                 }
             }
-            range[a] = (
+            *range = (
                 lo.into_iter().fold(f64::INFINITY, f64::min),
                 hi.into_iter().fold(f64::NEG_INFINITY, f64::max),
             );
@@ -600,14 +606,22 @@ impl Kernel for Places<'_> {
     }
 }
 
-/// The candidates' sums, block after block; one that cannot reach the best any more leaves `alive`.
+/// The candidates' sums, block after block of samples over all the groups: the voxels a block's
+/// samples meet under neighbouring transforms are near one another, so they are fetched from the
+/// far memory once and stay near for all the candidates. One that cannot reach the best any more
+/// leaves its stretch.
 struct Scores<'a, V> {
     columns: &'a Columns,
     bricks: &'a Bricks<V>,
-    places: &'a [Vec<i32>; 3],
-    alive: &'a mut Vec<(Shifted, i64)>,
+    room: &'a mut Room,
     best: &'a AtomicI64,
     margin: i64,
+}
+
+/// One block of a column.
+#[inline(always)]
+fn block<T: Copy>(column: &[T], b: usize) -> [T; BLOCK] {
+    column.as_chunks::<BLOCK>().0[b]
 }
 
 impl<V: Voxel> Kernel for Scores<'_, V> {
@@ -615,64 +629,70 @@ impl<V: Voxel> Kernel for Scores<'_, V> {
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
+        // 1.5 x 2^52: added to a number below 2^31 in size it leaves the nearest whole number in the
+        // low bits
+        const LOW: f64 = 6_755_399_441_055_744.0;
         let c = self.columns;
         let [w, h] = self.bricks.count;
         let zero = (BLOCK as i32).wrapping_mul(MAGIC.to_bits() as i32);
         let least = c.least;
         let data = &self.bricks.data[..];
-        let mut alive = self.alive.len();
-        let blocks = |v: &'_ [i32], b: usize| -> [i32; BLOCK] { v.as_chunks::<BLOCK>().0[b] };
-        let reals = |v: &'_ [f32], b: usize| -> [f32; BLOCK] { v.as_chunks::<BLOCK>().0[b] };
+        let Room { alive, groups } = self.room;
         for b in 0..c.row.len() / BLOCK {
-            let (x, y, z) = (
-                blocks(&self.places[0], b),
-                blocks(&self.places[1], b),
-                blocks(&self.places[2], b),
-            );
-            let (mean, peak, fall) = (reals(&c.mean, b), reals(&c.peak, b), reals(&c.fall, b));
+            let at = [0, 1, 2].map(|a| block(&c.at[a], b));
+            let (mean, peak, fall) = (block(&c.mean, b), block(&c.peak, b), block(&c.fall, b));
             let rest = c.rest[b + 1];
-            let best = self.best.load(Ordering::Relaxed) - self.margin;
-            let mut kept = 0;
-            for j in 0..alive {
-                let (s, sum) = self.alive[j];
-                let [dx, dy, dz] = s.offset;
-                let mut at = [0i32; BLOCK];
-                for k in 0..BLOCK {
-                    let (x, y, z) = (x[k] + dx, y[k] + dy, z[k] + dz);
-                    let brick =
-                        (x >> (PLACE + 2)) + w * ((y >> (PLACE + 2)) + h * (z >> (PLACE + 2)));
-                    at[k] = (brick << 6)
-                        | (x >> PLACE & 3)
-                        | (y >> (PLACE - 2) & 12)
-                        | (z >> (PLACE - 4) & 48);
+            for (m, start, end) in groups.iter_mut() {
+                if start == end {
+                    continue;
                 }
-                let mut v = [data[0]; BLOCK];
-                for k in 0..BLOCK {
-                    v[k] = data[at[k] as usize];
-                }
-                let mut total = [0i32; LANES];
-                for q in 0..BLOCK / LANES {
-                    for l in 0..LANES {
-                        let k = q * LANES + l;
-                        let v: f32 = v[k].into();
-                        let d = v - mean[k];
-                        let e = peak[k] - fall[k] * (d * d);
-                        let e = if e > least { e } else { least };
-                        total[l] = total[l].wrapping_add((e + MAGIC).to_bits() as i32);
+                let mut places = [[0i32; BLOCK]; 3];
+                for (o, r) in places.iter_mut().zip(m.iter()) {
+                    for k in 0..BLOCK {
+                        let v = r[0] * at[0][k] + r[1] * at[1][k] + r[2] * at[2][k] + r[3];
+                        o[k] = (v * ONE + LOW).to_bits() as i32;
                     }
                 }
-                let block = total.iter().fold(0i32, |a, &v| a.wrapping_add(v));
-                let sum = sum + i64::from(block.wrapping_sub(zero));
-                if sum + rest >= best {
-                    self.alive[kept] = (s, sum);
-                    kept += 1;
+                let [x, y, z] = &places;
+                let best = self.best.load(Ordering::Relaxed) - self.margin;
+                let mut kept = *start;
+                for j in *start..*end {
+                    let one = alive[j];
+                    let [dx, dy, dz] = one.offset;
+                    let mut at = [0i32; BLOCK];
+                    for k in 0..BLOCK {
+                        let (x, y, z) = (x[k] + dx, y[k] + dy, z[k] + dz);
+                        let brick =
+                            (x >> (PLACE + 2)) + w * ((y >> (PLACE + 2)) + h * (z >> (PLACE + 2)));
+                        at[k] = (brick << 6)
+                            | (x >> PLACE & 3)
+                            | (y >> (PLACE - 2) & 12)
+                            | (z >> (PLACE - 4) & 48);
+                    }
+                    let mut v = [data[0]; BLOCK];
+                    for k in 0..BLOCK {
+                        v[k] = data[at[k] as usize];
+                    }
+                    let mut total = [0i32; LANES];
+                    for q in 0..BLOCK / LANES {
+                        for l in 0..LANES {
+                            let k = q * LANES + l;
+                            let v: f32 = v[k].into();
+                            let d = v - mean[k];
+                            let e = peak[k] - fall[k] * (d * d);
+                            let e = if e > least { e } else { least };
+                            total[l] = total[l].wrapping_add((e + MAGIC).to_bits() as i32);
+                        }
+                    }
+                    let block = total.iter().fold(0i32, |a, &v| a.wrapping_add(v));
+                    let sum = one.sum + i64::from(block.wrapping_sub(zero));
+                    if sum + rest >= best {
+                        alive[kept] = Candidate { sum, ..one };
+                        kept += 1;
+                    }
                 }
-            }
-            alive = kept;
-            if alive == 0 {
-                break;
+                *end = kept;
             }
         }
-        self.alive.truncate(alive);
     }
 }

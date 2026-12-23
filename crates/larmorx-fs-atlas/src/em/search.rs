@@ -16,7 +16,7 @@ use rayon::prelude::*;
 
 use super::affine::{self, Mat, single};
 use super::cli::Rows;
-use super::criterion::{Best, Bricks, Columns, Grid, Room, Shift, Single, Voxel};
+use super::criterion::{Best, Bricks, Columns, Grid, Group, Room, Single, Voxel};
 use super::samples::Samples;
 
 /// A search's samples and image.
@@ -73,6 +73,8 @@ fn values(lo: f64, hi: f64, steps: i32) -> Vec<f64> {
 
 /// The transforms of a scan looked at to order the samples.
 const PROBES: usize = 48;
+/// The pairs of scales and angles scored together.
+const TOGETHER: usize = 32;
 
 impl<'a, V: Voxel> Search<'a, V> {
     /// A search over `samples` of an atlas with a prior point every `spacing` voxels, their scores
@@ -117,22 +119,15 @@ impl<'a, V: Voxel> Search<'a, V> {
         let shift = |o: usize| [o / n / n, o / n % n, o % n].map(|i| grid[i]);
         let near = self.race(n, l, &self.columns, |i, best, margin, room, found| {
             // a plane of the search's outermost axis
-            let shifts: Vec<Shift> = (i * n * n..(i + 1) * n * n)
-                .map(|o| Shift {
-                    offset: moved(&m, shift(o)),
-                    order: o as u32,
-                })
-                .collect();
-            let c = &self.columns;
-            c.scan(
-                (self.grid, &self.bricks),
-                &m,
-                &shifts,
-                best,
-                margin,
-                room,
-                found,
-            );
+            let first = i * n * n;
+            let moves: Vec<[f64; 3]> = (first..first + n * n).map(shift).collect();
+            let group = Group {
+                inverse: m,
+                first: first as u32,
+            };
+            let volume = (self.grid, &self.bricks);
+            self.columns
+                .scan(volume, &[group], &moves, best, margin, room, found);
         });
         let make = |o: usize| single::mul(&single::translation(shift(o)), l);
         self.decide(near, now, make)
@@ -181,29 +176,20 @@ impl<'a, V: Voxel> Search<'a, V> {
             .filter_map(|&p| inverse(p))
             .collect();
         let columns = self.columns.sorted(self.grid, &probes);
-        let near = self.race(pairs.len(), l, &columns, |i, best, margin, room, found| {
-            let (s, t) = pairs[i];
-            let Some(m) = inverse((s, t)) else { return };
-            let first = (s * turns.len() + t) * moves.len();
-            for (k, part) in moves.chunks(27).enumerate() {
-                let mut shifts = [Shift::default(); 27];
-                for (j, (s, t)) in shifts.iter_mut().zip(part).enumerate() {
-                    *s = Shift {
-                        offset: moved(&m, *t),
-                        order: (first + 27 * k + j) as u32,
-                    };
-                }
-                let shifts = &shifts[..part.len()];
-                columns.scan(
-                    (self.grid, &self.bricks),
-                    &m,
-                    shifts,
-                    best,
-                    margin,
-                    room,
-                    found,
-                );
-            }
+        let parts: Vec<&[(usize, usize)]> = pairs.chunks(TOGETHER).collect();
+        let near = self.race(parts.len(), l, &columns, |i, best, margin, room, found| {
+            let groups: Vec<Group> = parts[i]
+                .iter()
+                .filter_map(|&(s, t)| {
+                    let first = (s * turns.len() + t) * moves.len();
+                    inverse((s, t)).map(|inverse| Group {
+                        inverse,
+                        first: first as u32,
+                    })
+                })
+                .collect();
+            let volume = (self.grid, &self.bricks);
+            columns.scan(volume, &groups, &moves, best, margin, room, found);
         });
         let make = |o: usize| {
             let (s, t, k) = place(o);
@@ -275,9 +261,4 @@ impl<'a, V: Voxel> Search<'a, V> {
 /// The triples of 0 to `n - 1`, the last one innermost.
 fn triples(n: usize) -> impl Iterator<Item = [usize; 3]> {
     (0..n * n * n).map(move |i| [i / n / n, i / n % n, i % n])
-}
-
-/// What the inverse transform `m` makes of a translation by `t` before it: `-m t`.
-fn moved(m: &Mat, t: [f64; 3]) -> [f64; 3] {
-    [0, 1, 2].map(|a| -(m[a][0] * t[0] + m[a][1] * t[1] + m[a][2] * t[2]))
 }

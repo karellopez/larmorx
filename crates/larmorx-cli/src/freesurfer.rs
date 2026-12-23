@@ -58,6 +58,16 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_add_xform_to_header"),
     volumes("mri_binarize"),
     CleanRoom {
+        tool: "mri_ca_label",
+        no_replica: Some(
+            "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
+             which is not released yet",
+        ),
+        run: mri_ca_label,
+        // the atlas is an argument, a file the caller has
+        data: |_| None,
+    },
+    CleanRoom {
         tool: "mri_ca_register",
         no_replica: Some(
             "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
@@ -117,6 +127,7 @@ pub const TOOLS: &[&str] = &[
     "lta_convert",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_ca_label",
     "mri_ca_register",
     "mri_concat",
     "mri_edit_wm_with_aseg",
@@ -302,6 +313,17 @@ fn mri_ca_register(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Str
     larmorx_fs_atlas::run(&argv, run.env.clone(), &options, out, err)
 }
 
+fn mri_ca_label(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    let mut argv = vec![os_bytes(tool.as_ref())];
+    argv.extend(bytes(run.args));
+    let options = larmorx_fs_atlas::ca::Options {
+        mode,
+        threads: None,
+        place: larmorx_fs_atlas::mgh::Place(run.dir.clone()),
+    };
+    larmorx_fs_atlas::ca::run(&argv, run.env.clone(), &options, out, err)
+}
+
 fn mri_em_register(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     let mut argv = vec![os_bytes(tool.as_ref())];
     argv.extend(bytes(run.args));
@@ -449,6 +471,31 @@ mod tests {
             "{err}"
         );
         assert!(data(tool, &r).is_none());
+    }
+
+    #[test]
+    fn mri_ca_label_answers() {
+        let tool = "mri_ca_label";
+        assert!(no_replica(tool).is_some_and(|w| w.contains("larmorx-freesurfer")));
+        let (code, out, err) = capture(tool, &["--version"], &[]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        assert!(out.starts_with("mri_ca_label"), "{out}");
+        let (code, out, err) = capture(tool, &["-PRIOR", "0.5"], &[]);
+        assert_eq!((code, err.as_str()), (1, ""));
+        assert!(out.starts_with("sysname  "), "{out}");
+        assert!(
+            out.contains("\n\nusing Gibbs prior factor = 0.500\n\n== Number of threads"),
+            "{out}"
+        );
+        assert!(out.contains("\t\t\t\tHelp\n"), "{out}");
+        let (code, _, err) = capture(tool, &["-qqq"], &[]);
+        assert_eq!((code, err.as_str()), (1, "unknown option -qqq\n"));
+        let (code, _, err) = capture(tool, &["-prior"], &[]);
+        assert_eq!(code, 1);
+        assert!(err.contains("option -prior needs 1 value"), "{err}");
+        let (code, _, err) = capture(tool, &["-wmsa", "a", "b", "c", "d"], &[]);
+        assert_eq!(code, 1);
+        assert!(err.contains("-wmsa is not supported yet"), "{err}");
     }
 
     #[test]

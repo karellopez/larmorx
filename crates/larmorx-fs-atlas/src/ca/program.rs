@@ -1,0 +1,899 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The program (`specs/mri_ca_label.md` §4 to §6): the command line, the files, the steps, and the
+//! messages in their order.
+
+use std::io::Write;
+use std::time::Instant;
+
+use larmorx_core::defects::{FS_332, UpstreamDefects};
+use larmorx_fs_core::mri::types;
+use larmorx_fs_core::mri::volume::Mri;
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Environment, Process, Stop, system};
+use rayon::prelude::*;
+
+use super::cli::{self, Alone, Parsed, Settings};
+use super::field::Field;
+use super::gibbs::Gibbs;
+use super::order::Orders;
+use super::table::{Form, Table, forms};
+use super::unlikely::Unlikely;
+use super::{edits, insert, map, model, pieces};
+use crate::cli::From;
+use crate::diag::Marks;
+use crate::em::cli::f;
+use crate::em::intensity;
+use crate::gca::Atlas;
+use crate::image::Image;
+use crate::mgh::Place;
+use crate::model::{NO_LEFT, NO_RIGHT};
+use crate::program::base_name;
+use crate::renorm::{self, Stores, Structures};
+
+/// A run's options outside FreeSurfer's command line (larmorx's own).
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub mode: UpstreamDefects,
+    /// The thread count (`None`: `-threads`, else `OMP_NUM_THREADS`, else the machine's).
+    pub threads: Option<usize>,
+    /// Where relative names start.
+    pub place: Place,
+}
+
+fn line(p: &mut Process, text: impl AsRef<[u8]>) {
+    p.put_out(text.as_ref());
+    p.put_out(b"\n");
+}
+
+/// `<before><name>` and a new line.
+fn named(p: &mut Process, before: &str, name: &[u8]) {
+    p.put_out(before.as_bytes());
+    p.put_out(name);
+    p.put_out(b"\n");
+}
+
+/// A run that ends early: the exit status.
+enum End {
+    Status(i32),
+    Stop(Stop),
+}
+
+impl std::convert::From<Stop> for End {
+    fn from(s: Stop) -> End {
+        End::Stop(s)
+    }
+}
+
+/// Runs the program on `argv` (`argv[0]` the program's name) and returns its exit status.
+pub fn run(
+    argv: &[Vec<u8>],
+    env: Environment,
+    options: &Options,
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
+) -> i32 {
+    let start = Instant::now();
+    let from_env = env
+        .get("OMP_NUM_THREADS")
+        .and_then(|v| std::str::from_utf8(v).ok())
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0);
+    let mut p = Process::new(env, options.mode, out, err);
+    p.progname = b"mri_ca_label".to_vec();
+    let (removed, left) = p.handle_version_option(argv, b"mri_ca_label");
+    if removed > 0 && left.len() <= 1 {
+        p.flush();
+        return 0;
+    }
+    // the head of the output (§2)
+    named(&mut p, "sysname  ", &system::system_name());
+    named(
+        &mut p,
+        "hostname ",
+        &system::host_name().unwrap_or_default(),
+    );
+    named(&mut p, "machine  ", &system::machine_type());
+    let subjects = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec);
+    named(
+        &mut p,
+        "\nsetenv SUBJECTS_DIR ",
+        subjects.as_deref().unwrap_or(b"(null)"),
+    );
+    let folder = match &options.place.0 {
+        Some(d) => larmorx_fs_core::env::os_bytes(d.as_os_str()),
+        None => system::working_directory().unwrap_or_default(),
+    };
+    named(&mut p, "cd ", &folder);
+    for a in &left {
+        p.put_out(a);
+        p.put_out(b" ");
+    }
+    p.put_out(b"\n\n");
+    let given: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
+    let command = p.all_info(&given, b"mri_ca_label");
+    let s = match cli::parse(&mut p, &left, &options.place) {
+        Parsed::Exit(status) => {
+            p.flush();
+            return status;
+        }
+        Parsed::Help(status) => return help(&mut p, status),
+        Parsed::Alone(alone) => {
+            let status = match by_itself(&mut p, &alone, &options.place, &command) {
+                Ok(status) | Err(End::Status(status)) => status,
+                Err(End::Stop(stop)) => stop.status(),
+            };
+            p.flush();
+            return status;
+        }
+        Parsed::Done(s) => s,
+    };
+    let threads = options
+        .threads
+        .or(s
+            .threads
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|&n| n > 0))
+        .or(from_env)
+        .unwrap_or_else(|| larmorx_core::parallel::resolve_threads(0));
+    line(
+        &mut p,
+        format!("\n== Number of threads available to for OpenMP = {threads} == "),
+    );
+    if s.names.len() < 4 {
+        return help(&mut p, 1);
+    }
+    if let Some(o) = &s.later {
+        return unsupported(&mut p, &format!("-{o}"));
+    }
+    let status = larmorx_core::parallel::with_threads(threads, || {
+        match label(&mut p, &s, &options.place, &command, start) {
+            Ok(status) | Err(End::Status(status)) => status,
+            Err(End::Stop(stop)) => stop.status(),
+        }
+    });
+    p.flush();
+    status.unwrap_or(1)
+}
+
+fn unsupported(p: &mut Process, what: &str) -> i32 {
+    p.flush();
+    p.put_err(format!("mri_ca_label: {what} is not supported yet\n").as_bytes());
+    p.flush();
+    1
+}
+
+fn help(p: &mut Process, status: i32) -> i32 {
+    p.put_out(super::help::HELP.as_bytes());
+    p.flush();
+    status
+}
+
+/// Prints a C-style fatal error and gives its exit status.
+fn fatal(p: &mut Process, code: i32, before: &str, name: &[u8]) -> End {
+    let mut m = b"mri_ca_label: ".to_vec();
+    m.extend_from_slice(before.as_bytes());
+    m.extend_from_slice(name);
+    p.error_printf(code, &m);
+    p.flush();
+    End::Status(larmorx_fs_core::messages::exit_status(code))
+}
+
+/// A volume's file name from the call's folder.
+pub(super) fn file_name(name: &[u8], place: &Place) -> Vec<u8> {
+    match place.0 {
+        Some(_) => larmorx_fs_core::env::os_bytes(place.path(name).as_os_str()),
+        None => name.to_vec(),
+    }
+}
+
+/// The label volumes this run writes: the first input's header and the run's command line, or the
+/// header of the labels it started from (`-r`).
+struct Output<'a> {
+    like: Mri,
+    command: Option<&'a [u8]>,
+    place: &'a Place,
+}
+
+impl Output<'_> {
+    fn write(
+        &self,
+        p: &mut Process,
+        labels: &[u16],
+        name: &[u8],
+        table: Option<larmorx_fs_core::mri::ctab::ColorTable>,
+    ) -> Result<(), End> {
+        let g = &self.like.geom;
+        let mut m = p.mri_alloc_sequence(g.width, g.height, g.depth, types::INT, 1)?;
+        p.mri_copy_header(&self.like, Some(&mut m))?;
+        m.voxels = Some(bytes_of(labels));
+        m.ct = table;
+        if let Some(line) = self.command {
+            p.mri_add_command_line(&mut m, line);
+        }
+        let status = p.mri_write(&mut m, &file_name(name, self.place), 0)?;
+        if status != 0 {
+            return Err(fatal(
+                p,
+                codes::BAD_PARM,
+                "MRIwrite(",
+                &[name, b") failed"].concat(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// A snapshot (§6.3).
+    fn snapshot(
+        &self,
+        p: &mut Process,
+        s: &Settings,
+        labels: &[u16],
+        tail: &str,
+    ) -> Result<(), End> {
+        let Some((_, stem)) = &s.snapshots else {
+            return Ok(());
+        };
+        let name = [stem.as_slice(), tail.as_bytes()].concat();
+        named(p, "writing snapshot to ", &name);
+        self.write(p, labels, &name, None)
+    }
+}
+
+/// The labels as the file's 32-bit numbers.
+fn bytes_of(labels: &[u16]) -> Vec<u8> {
+    let mut out = vec![0u8; 4 * labels.len()];
+    out.par_chunks_mut(4 * 4096)
+        .zip(labels.par_chunks(4096))
+        .for_each(|(out, labels)| {
+            for (out, &l) in out.as_chunks_mut::<4>().0.iter_mut().zip(labels) {
+                *out = i32::from(l).to_le_bytes();
+            }
+        });
+    out
+}
+
+/// A volume read; `what` begins the message when it does not read.
+fn volume(p: &mut Process, name: &[u8], place: &Place, what: &str) -> Result<Mri, End> {
+    let name_there = file_name(name, place);
+    match p.mri_read(&name_there, larmorx_fs_core::io::ftype::UNKNOWN, true)? {
+        Some(m) => Ok(m),
+        None => {
+            p.errno = 0;
+            Err(fatal(p, codes::NO_FILE, what, name))
+        }
+    }
+}
+
+/// A volume's values as labels.
+fn labels_of(m: &Mri) -> Vec<i32> {
+    intensity::values(m).into_iter().map(|v| v as i32).collect()
+}
+
+fn fits(labels: Vec<i32>) -> Vec<u16> {
+    labels
+        .into_iter()
+        .map(|l| u16::try_from(l).unwrap_or(0))
+        .collect()
+}
+
+/// §5.12's change of `labels`, with its messages; `cerebellum`: `-cblum-from-seg`'s list, for which the
+/// other volume's CSF counts as nothing.
+fn insert_from(p: &mut Process, labels: &mut [i32], other: &Mri, list: &[i32], cerebellum: bool) {
+    line(p, "Inserting from seg");
+    let mut other = labels_of(other);
+    if cerebellum {
+        for l in &mut other {
+            if *l == 24 {
+                *l = 0;
+            }
+        }
+    }
+    let n = insert::from_segmentation(labels, &other, list);
+    line(p, format!("MRIinsertFromSeg() changed {n}"));
+}
+
+/// §5.11's change of `labels`, with its messages.
+fn insert_white(p: &mut Process, labels: &mut [i32], dims: [usize; 3], near: i32) -> Vec<usize> {
+    line(p, format!("insert_wm_bet_putctx() topo={near}"));
+    let changed = insert::white_by_putamen(labels, dims, near);
+    line(
+        p,
+        format!(
+            "#INSERT_WM_BET_PUTCTX {} putamen voxels changed to WM",
+            changed.len()
+        ),
+    );
+    changed
+}
+
+/// The options that change a file and do nothing else (`-sa-...`).
+fn by_itself(p: &mut Process, alone: &Alone, place: &Place, command: &[u8]) -> Result<i32, End> {
+    let input = volume(p, &alone.input, place, "could not read segmentation from ")?;
+    let mut labels = labels_of(&input);
+    let g = &input.geom;
+    let dims = [g.width, g.height, g.depth].map(|v| v as usize);
+    match &alone.from {
+        Some((other, list, cerebellum)) => {
+            let other = volume(p, other, place, "could not read segmentation from ")?;
+            insert_from(p, &mut labels, &other, list, *cerebellum);
+        }
+        None => {
+            insert_white(p, &mut labels, dims, alone.near);
+        }
+    }
+    let mut out = input;
+    let bytes = match out.kind {
+        types::UCHAR => labels.iter().map(|&l| l as u8).collect(),
+        types::SHORT => labels
+            .iter()
+            .flat_map(|&l| (l as i16).to_le_bytes())
+            .collect(),
+        types::FLOAT => labels
+            .iter()
+            .flat_map(|&l| (l as f32).to_le_bytes())
+            .collect(),
+        _ => labels
+            .iter()
+            .flat_map(|l| l.to_le_bytes())
+            .collect::<Vec<u8>>(),
+    };
+    out.voxels = Some(bytes);
+    let _ = command;
+    if alone.says_where {
+        named(p, "Writing to ", &alone.output);
+    }
+    let status = p.mri_write(&mut out, &file_name(&alone.output, place), 0)?;
+    if alone.done {
+        line(p, "mi_ca_label done");
+    }
+    Ok(status)
+}
+
+/// Where each voxel of the image falls in the atlas (§4.1), with the transform's messages.
+fn place_in_atlas(
+    p: &mut Process,
+    transform: &[u8],
+    place: &Place,
+    atlas: &Atlas,
+    dims: [usize; 3],
+) -> Result<(Vec<u32>, bool), End> {
+    let closed = |p: &mut Process| {
+        let mut m = transform.to_vec();
+        m.extend_from_slice(b": could not open transform");
+        p.error_printf(codes::NO_FILE, &m);
+        p.flush();
+        End::Status(larmorx_fs_core::messages::exit_status(codes::NO_FILE))
+    };
+    let lower = transform.to_ascii_lowercase();
+    if !(lower.ends_with(b".m3z") || lower.ends_with(b".m3d")) {
+        let mut l = [[0.0f32; 4]; 4];
+        for (k, row) in l.iter_mut().enumerate() {
+            row[k] = 1.0;
+        }
+        if transform != b"none" {
+            let Some(lta) = p.lta_read_ex(transform, &mut From(place))? else {
+                return Err(closed(p));
+            };
+            if lta.kind != larmorx_fs_core::mri::lta::lta_type::LINEAR_VOX_TO_VOX {
+                return Err(End::Status(unsupported(
+                    p,
+                    "a linear transform that is not from voxels to voxels",
+                )));
+            }
+            if let Some(m) = lta.xforms.first().and_then(|x| x.m_l.as_ref()) {
+                for (r, row) in l.iter_mut().enumerate() {
+                    for (c, v) in row.iter_mut().enumerate() {
+                        *v = m.at(r as i32 + 1, c as i32 + 1);
+                    }
+                }
+            }
+        }
+        return Ok((map::prior_points_linear(&l, dims, atlas), false));
+    }
+    let morph = match std::fs::metadata(place.path(transform)) {
+        Ok(_) => crate::invert::read_morph(transform, place),
+        Err(e) => {
+            named(p, "ERROR: cannot find or read ", transform);
+            p.errno = e.raw_os_error().unwrap_or(2);
+            return Err(closed(p));
+        }
+    };
+    let Some(morph) = morph else {
+        return Err(closed(p));
+    };
+    if let Some(t) = morph.cell_line(p) {
+        line(p, t);
+    }
+    named(p, "Atlas used for the 3D morph was ", &morph.atlas.1);
+    Ok((
+        map::prior_points(&(&morph).into(), dims, atlas.prior_dims),
+        true,
+    ))
+}
+
+/// The atlas read (§3), its error the program's end.
+fn atlas_from(p: &mut Process, name: &[u8], place: &Place) -> Result<Atlas, End> {
+    Atlas::read_with_neighbours(name, place).map_err(|e| {
+        p.errno = e.errno;
+        p.error_printf(codes::BAD_FILE, &e.message);
+        fatal(
+            p,
+            codes::NO_FILE,
+            "could not read classifier array from ",
+            name,
+        )
+    })
+}
+
+/// Everything after the command line.
+fn label(
+    p: &mut Process,
+    s: &Settings,
+    place: &Place,
+    command: &[u8],
+    start: Instant,
+) -> Result<i32, End> {
+    let mut marks = Marks::new("LARMORX_CALABEL_TIMES");
+    let n = s.names.len();
+    let inputs = &s.names[..n - 3];
+    let (transform, atlas_name, out_name) = (&s.names[n - 3], &s.names[n - 2], &s.names[n - 1]);
+    line(p, format!("reading {} input volumes", inputs.len()));
+    named(p, "reading classifier array from ", atlas_name);
+    let mut atlas = atlas_from(p, atlas_name, place)?;
+    marks.mark("the atlas read");
+    if atlas.ninputs != inputs.len() {
+        p.errno = 0;
+        let text = format!(
+            "gca requires {} inputs, {} specified on command line",
+            atlas.ninputs,
+            inputs.len()
+        );
+        return Err(fatal(p, codes::BAD_PARM, &text, b""));
+    }
+    if atlas.ninputs != 1 {
+        return Ok(unsupported(p, "an atlas of more than one input"));
+    }
+    named(p, "reading input volume from ", &inputs[0]);
+    let input = volume(p, &inputs[0], place, "could not read input MR volume from ")?;
+    marks.mark("the input read");
+    let dims = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
+    let sizes = [input.geom.xsize, input.geom.ysize, input.geom.zsize];
+    let stores = Stores::of(input.kind);
+    let image = Image::new(dims, sizes.map(f64::from), intensity::values(&input));
+    let mut like = input;
+    let [tr, te, alpha] = s.sequence;
+    like.tr = tr.map_or(like.tr, |v| v as f32);
+    like.te = te.map_or(like.te, |v| v as f32);
+    like.flip_angle = alpha.map_or(like.flip_angle, f64::to_radians);
+    let output = Output {
+        like,
+        command: Some(command),
+        place,
+    };
+
+    // the atlas before the labelling (§4.2)
+    if s.no_right {
+        crate::model::remove_hemisphere(&mut atlas, &crate::model::RIGHT_LABELS, NO_RIGHT);
+    }
+    if s.no_left {
+        crate::model::remove_hemisphere(&mut atlas, &crate::model::LEFT_LABELS, NO_LEFT);
+    }
+    if s.no_cerebellum {
+        crate::model::remove_cerebellum(&mut atlas);
+    }
+    if s.no_hypo {
+        model::remove_hypointensities(&mut atlas);
+    }
+    let weights = renorm::class_priors(&atlas);
+    model::smooth_means(&mut atlas, &weights, s.smoothings.max(0) as usize);
+    marks.mark("the means smoothed");
+    if !s.label_scales.is_empty() {
+        // (the classes' order at each node is kept, as the renormalisations keep it)
+        let scales = renorm::Scales::of_labels(&s.label_scales);
+        renorm::apply_scales(&mut atlas, &scales);
+    }
+    if s.one_variance {
+        for t in crate::model::regularize_covariances(&mut atlas, 1.0) {
+            line(p, t);
+        }
+    }
+    if s.regularize > 0.0 {
+        for t in crate::model::regularize_covariances(&mut atlas, s.regularize) {
+            line(p, t);
+        }
+    }
+    if transform.as_slice() != b"none" {
+        named(p, "reading transform from ", transform);
+    }
+    let (point, morph) = place_in_atlas(p, transform, place, &atlas, dims)?;
+    if s.align && !morph {
+        return Ok(unsupported(p, "-align with a linear transform"));
+    }
+    if let Some(name) = crate::diag::text("LARMORX_CALABEL_MAP") {
+        let b: Vec<u8> = point.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let _ = std::fs::write(name, b);
+    }
+    marks.mark("the map");
+    if !s.intensities.is_empty() {
+        let scales =
+            crate::options::read_intensities(p, &s.intensities, place).map_err(End::Status)?;
+        renorm::apply_scales(&mut atlas, &scales);
+    }
+    for t in crate::em::model::repair_variances(&mut atlas) {
+        line(p, t);
+    }
+    if s.linear_labels {
+        p.errno = 0;
+        let text = b"mri_ca_label ERROR: the -l option is currently not supported. Debugging and testing needed.\n";
+        p.error_printf(codes::BAD_PARM, text);
+        p.flush();
+        return Ok(larmorx_fs_core::messages::exit_status(codes::BAD_PARM));
+    }
+    let table = Table::new(&atlas);
+    marks.mark("the table");
+    label_with(
+        p,
+        s,
+        place,
+        Labelling {
+            atlas,
+            table,
+            image,
+            point,
+            weights,
+            stores,
+            sizes,
+            output,
+        },
+        out_name,
+        start,
+        marks,
+    )
+}
+/// What the labelling works on.
+struct Labelling<'a> {
+    atlas: Atlas,
+    table: Table,
+    image: Image,
+    /// Each voxel's prior point.
+    point: Vec<u32>,
+    /// The prior of each class's label at its node ([`renorm::class_priors`]).
+    weights: Vec<f32>,
+    stores: Stores,
+    sizes: [f32; 3],
+    output: Output<'a>,
+}
+
+fn field_of<'a>(
+    atlas: &'a Atlas,
+    table: &'a Table,
+    forms: &'a [Form],
+    image: &'a Image,
+    point: &'a [u32],
+) -> Field<'a> {
+    Field {
+        atlas,
+        table,
+        forms,
+        beside: atlas.neighbours.as_ref(),
+        image: &image.data,
+        dims: image.dims,
+        point,
+    }
+}
+
+/// The lines of a call of §4.6.
+fn unlikely_lines(p: &mut Process, counts: Vec<u64>) {
+    for (i, n) in counts.into_iter().enumerate() {
+        line(
+            p,
+            format!("{n} voxels changed in iteration {i} of unlikely voxel relabeling"),
+        );
+    }
+}
+
+/// The steps of the method (§4.4 to §4.11) and what follows them.
+fn label_with(
+    p: &mut Process,
+    s: &Settings,
+    place: &Place,
+    mut of: Labelling<'_>,
+    out_name: &[u8],
+    start: Instant,
+    mut marks: Marks,
+) -> Result<i32, End> {
+    let half = s.unlikely.map(|(w, _)| ((w - 1) / 2).max(0) as usize);
+    let least = s.unlikely.map_or(0.0, |(_, v)| v as f32);
+    let mut orders = Orders::new(-1, of.point.len());
+    let mut densities = forms(&of.atlas);
+    let mut labels: Vec<u16>;
+    let mut independent = Vec::new();
+    if let Some(name) = &s.previous {
+        let before = volume(p, name, place, "could not read segmentation from ")?;
+        labels = fits(labels_of(&before));
+        (of.output.like, of.output.command) = (before, None);
+        if s.regularize_mean > 0.0 {
+            crate::model::regularize_means(&mut of.atlas, s.regularize_mean);
+            densities = forms(&of.atlas);
+        }
+    } else {
+        // the first labelling (§4.4)
+        line(p, "labeling volume...");
+        independent =
+            field_of(&of.atlas, &of.table, &densities, &of.image, &of.point).first_labels();
+        marks.mark("the first labels");
+        of.output.snapshot(p, s, &independent, "_pre.mgz")?;
+        let renormalized = s.align || s.read_renormalized.is_some();
+        if let Some(name) = &s.read_renormalized {
+            of.atlas = atlas_from(p, name, place)?;
+        } else if s.align {
+            // the renormalisation, twice (§4.5)
+            let base = beside(out_name);
+            let mut before: Option<renorm::Scales> = None;
+            let mut structures = None;
+            for _ in 0..2 {
+                let found = Structures::new(
+                    &of.atlas,
+                    &of.image,
+                    &of.point,
+                    of.stores,
+                    structures.take(),
+                );
+                let sc = renorm::align(p, &mut of.atlas, &found, &of.weights, (&base, place))
+                    .map_err(End::Status)?;
+                structures = Some(found);
+                marks.mark("a renormalisation");
+                if p.env.get("EXIT_AFTER_INT").is_some() {
+                    return Ok(0);
+                }
+                before = Some(match before {
+                    None => sc,
+                    Some(first) => {
+                        let name = renorm::intensities_name(&base);
+                        named(
+                            p,
+                            "saving sequentially combined intensity scales to ",
+                            &name,
+                        );
+                        let both = combined(&first, sc);
+                        renorm::write_intensities(p, &both, &name, place).map_err(End::Status)?;
+                        both
+                    }
+                });
+            }
+            if let Some(name) = &s.write_renormalized {
+                crate::options::write_atlas(p, &of.atlas, name, place);
+            }
+            if crate::diag::text("LARMORX_CALABEL_STOP").as_deref() == Some("renorm") {
+                return Ok(0);
+            }
+        }
+        if s.regularize_mean > 0.0 {
+            crate::model::regularize_means(&mut of.atlas, s.regularize_mean);
+        }
+        if let Some(name) = s.save_atlas.as_ref().filter(|_| s.align) {
+            crate::options::write_atlas(p, &of.atlas, name, place);
+        }
+        labels = independent.clone();
+        if renormalized || s.regularize_mean > 0.0 {
+            densities = forms(&of.atlas);
+        }
+        if renormalized {
+            labels =
+                field_of(&of.atlas, &of.table, &densities, &of.image, &of.point).first_labels();
+            marks.mark("the labels after it");
+        }
+    }
+    let field = field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
+    if s.previous.is_none() {
+        // labels unlikely at their place (§4.6; before §4.7 only after a renormalisation)
+        if let Some(half) = half.filter(|_| s.align) {
+            let counts =
+                Unlikely::new(&field, &mut labels, &independent, least).call(half, &mut orders);
+            unlikely_lines(p, counts);
+            marks.mark("unlikely labels");
+        }
+        // single structures (§4.7 to §4.9)
+        let [grey, white] = edits::grey_and_white(&field, &mut labels);
+        let share = |n: u64| match grey + white {
+            0 => "-nan".to_owned(),
+            all => f("%2.0f", 100.0 * n as f64 / all as f64),
+        };
+        line(
+            p,
+            format!(
+                "{} gm and wm labels changed (%{} to gray, %{} to white out of all changed labels)",
+                grey + white,
+                share(grey),
+                share(white)
+            ),
+        );
+        marks.mark("grey and white matter");
+        of.output.snapshot(p, s, &labels, "_cortex.mgz")?;
+        if s.hippocampus {
+            let n = edits::hippocampus(&field, &mut labels);
+            line(p, format!("{n} hippocampal voxels changed."));
+            let n = edits::amygdala(&field, &mut labels);
+            line(p, format!("{n} amygdala voxels changed."));
+            marks.mark("hippocampus and amygdala");
+        }
+    }
+    if let Some(name) = &s.before_gibbs {
+        named(p, "Saving pre-gibbs to ", name);
+        of.output.write(p, &labels, name, None)?;
+    }
+    // among the neighbours (§4.10)
+    if s.gibbs {
+        among_neighbours(
+            p,
+            s,
+            &field,
+            &mut labels,
+            &mut orders,
+            &of.output,
+            &mut marks,
+        )?;
+        if let Some(half) = half.filter(|_| s.previous.is_none()) {
+            orders.forget();
+            let mut u = Unlikely::new(&field, &mut labels, &independent, least);
+            for half in (1..=half).rev() {
+                let counts = u.call(half, &mut orders);
+                unlikely_lines(p, counts);
+                of.output
+                    .snapshot(p, s, u.labels, &format!("_un.w{half}.mgz"))?;
+                marks.mark(&format!("  unlikely labels, window {}", 2 * half + 1));
+            }
+        }
+    }
+    if let Some(name) = &s.mask {
+        p.put_out(b"reading volume ");
+        p.put_out(name);
+        p.put_out(b" for masking...\n");
+        let mask = volume(p, name, place, "could not read mask volume from ")?;
+        for (l, v) in labels.iter_mut().zip(intensity::values(&mask)) {
+            if v < 1.0 {
+                *l = 0;
+            }
+        }
+    }
+    of.output.snapshot(p, s, &labels, "_post.mgz")?;
+    // small pieces (§4.11)
+    if s.previous.is_none() {
+        for t in pieces::give_away(&field, &mut labels, of.sizes, s.ventricles) {
+            line(p, t);
+        }
+        marks.mark("small pieces");
+    }
+    let colours = p.ctab_read_default();
+    if s.insert.is_some() || s.white_by_putamen > 0 {
+        let mut whole: Vec<i32> = labels.iter().map(|&l| i32::from(l)).collect();
+        if s.white_by_putamen > 0 {
+            let near = s.white_by_putamen;
+            line(
+                p,
+                format!("Inserting WM between putamen and cortex topo={near}"),
+            );
+            insert_white(p, &mut whole, field.dims, s.white_by_putamen);
+        }
+        if let Some((other, list, cerebellum)) = &s.insert {
+            insert_from(p, &mut whole, other, list, *cerebellum);
+        }
+        labels = fits(whole);
+    }
+    let mut colours = colours;
+    if s.white_by_putamen > 0 {
+        p.note(
+            &FS_332,
+            "-insert-wm-bet-putctx: the output keeps its colour table and command lines",
+        );
+        if p.mode().reproduce() {
+            p.errno = 0;
+            p.error_printf(codes::BAD_PARM, b"CTABdeepCopy: ct was NULL");
+            colours = None;
+            of.output.like.cmdlines.clear();
+            of.output.command = Some(b"");
+        }
+    }
+    named(p, "writing labeled volume to ", out_name);
+    of.output.write(p, &labels, out_name, colours)?;
+    marks.mark("the output written");
+    p.print_rusage(b"mri_ca_label ");
+    if let Some(name) = &s.usage_file {
+        p.write_rusage(b"mri_ca_label ", &file_name(name, place));
+    }
+    let seconds = start.elapsed().as_secs_f64().round() as u64;
+    line(
+        p,
+        format!(
+            "mri_ca_label took {} minutes and {} seconds.",
+            seconds / 60,
+            seconds % 60
+        ),
+    );
+    line(p, "mri_ca_label done");
+    Ok(0)
+}
+
+/// The passes of §4.10 with their lines and snapshots.
+fn among_neighbours(
+    p: &mut Process,
+    s: &Settings,
+    field: &Field<'_>,
+    labels: &mut Vec<u16>,
+    orders: &mut Orders,
+    output: &Output<'_>,
+    marks: &mut Marks,
+) -> Result<(), End> {
+    if s.previous.is_none() {
+        line(p, "Reclassifying using Gibbs Priors");
+    }
+    output.snapshot(p, s, labels, "000.mgz")?;
+    let mut gibbs = Gibbs::new(field, labels, s.prior, None);
+    marks.mark("  every voxel's best label");
+    let mut changed = Vec::new();
+    let mut dark = Vec::new();
+    for pass in 1.. {
+        changed = if pass == 1 {
+            gibbs.first_pass()
+        } else {
+            gibbs.next_pass(&changed, orders)
+        };
+        marks.mark("  a pass");
+        let n = changed.len();
+        let mut text = format!("pass {pass}: {n} changed.");
+        if pass <= 2 && n > 10_000 {
+            if pass == 1 {
+                dark = field.in_the_dark(s.prior);
+            }
+            text.push_str(&format!(
+                " image ll: {}, PF={}",
+                f("%2.3f", field.mean_posterior(gibbs.labels, s.prior, &dark)),
+                f("%2.3f", s.prior)
+            ));
+            marks.mark("  the image's likelihood");
+        }
+        line(p, text);
+        let last = n <= 5000 || pass >= s.passes;
+        if last {
+            output.snapshot(p, s, gibbs.labels, &format!("_iter{pass}.mgz"))?;
+        }
+        let every = s.snapshots.as_ref().map_or(0, |(every, _)| *every);
+        if last || (every > 0 && pass % every == 0) {
+            output.snapshot(p, s, gibbs.labels, &format!("{pass:03}.mgz"))?;
+        }
+        if last {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// The output's name without its extension, its folder kept.
+fn beside(out: &[u8]) -> Vec<u8> {
+    let base = base_name(out);
+    match out.iter().rposition(|&c| c == b'/') {
+        Some(i) => [&out[..=i], &base].concat(),
+        None => base,
+    }
+}
+
+/// Both renormalisations together (§4.5).
+fn combined(first: &renorm::Scales, second: renorm::Scales) -> renorm::Scales {
+    let mut both = second;
+    for l in 0..both.scale.len().min(first.scale.len()) {
+        match (first.computed[l], both.computed[l]) {
+            (true, true) => {
+                both.offset[l] += both.scale[l] * first.offset[l];
+                both.scale[l] *= first.scale[l];
+            }
+            (true, false) => {
+                both.scale[l] = first.scale[l];
+                both.offset[l] = first.offset[l];
+                both.peak[l] = first.peak[l];
+                both.computed[l] = true;
+            }
+            _ => {}
+        }
+    }
+    both
+}

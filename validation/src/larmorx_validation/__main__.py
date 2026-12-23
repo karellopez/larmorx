@@ -75,6 +75,7 @@ PARITY_MODULES = {
     "tedana-t2smap-original": "tedana_t2smap_clean_room",
     "freesurfer-mri-ca-register-clean-room": "freesurfer_mri_ca_register",
     "freesurfer-mri-em-register-clean-room": "freesurfer_mri_em_register",
+    "freesurfer-mri-ca-label-clean-room": "freesurfer_mri_ca_label",
     "freesurfer-talairach": "freesurfer_talairach",
     "freesurfer-file-names": "freesurfer_file_names",
     "freesurfer-binarize": "freesurfer_binarize",

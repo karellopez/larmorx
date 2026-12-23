@@ -70,8 +70,8 @@ def freesurfer_run(
     """Run the clean room of FreeSurfer's ``tool`` (``talairach_avi``, ``getfullpath``, ...) with
     FreeSurfer's arguments in this process (without the GIL): ``(exit code, standard output,
     standard error)``. ``env`` stands for the process environment (never read or changed);
-    relative names start in ``cwd`` (``mri_ca_register``, ``mri_em_register``
-    and ``talairach_avi`` only; ``None``: the current folder);
+    relative names start in ``cwd`` (``mri_ca_label``, ``mri_ca_register``,
+    ``mri_em_register`` and ``talairach_avi`` only; ``None``: the current folder);
     ``atlas_dir`` is the folder of the tool's atlases. ``KeyError`` for another tool."""
 
 def freesurfer_header(

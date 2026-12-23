@@ -429,6 +429,9 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-1375 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | an option without its value: FreeSurfer reads past the arguments (a crash, or `(null)` as the name) | a message, exit status 1 |
 | FS-1381 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-t` with a transform that is not from voxels to voxels: its kind printed as part of a memory address | the kind, in both modes |
 | FS-1488 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register`, `lx.freesurfer.mri_em_register` | an output that cannot be written: a message and exit status 0 | the same message, exit status 1 |
+| FS-1385 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-rh` prints a white matter mean that was never set | the right hemisphere's mean; the transform is the same |
+| FS-271 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | an option without its value: FreeSurfer reads past the arguments | a message, exit status 1 |
+| FS-332 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-insert-wm-bet-putctx`: the output loses its colour table and its command lines after an error | both kept |
 | FS-1737 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a volume of 32-bit or unsigned 16-bit integers is refused, exit status 1 | registered |
 | FS-1738 | FreeSurfer `talairach_avi` | `larmorx freesurfer talairach_avi` | a transform in the current folder loses its voxel map | the voxel map left beside it |
 | FS-1739 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a blank in a name ends the run with exit status 0 and nothing done | the names as given |

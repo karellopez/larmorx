@@ -720,8 +720,16 @@ id = "freesurfer-mri-em-register-clean-room"
 title = "FreeSurfer's mri_em_register (the affine registration to a labelled atlas, which recon-all's skull stripping and subcortical steps start from)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_em_register", "lx.freesurfer.mri_em_register"]
-how = "clean room, `experimental` (2026-12-23: recon-all's two calls and the options that change the search, its start, its samples and the intensities, with every message, exit status and failure case; the options that change the atlas or the input or write more files end with a message; written from one specification of the whole program; FS-1375, FS-1381 and FS-1488 corrected by default); the replica will be in `larmorx-freesurfer`"
-validation = "[{freesurfer-mri-em-register-clean-room.pass} of {freesurfer-mri-em-register-clean-room.compared}](record:freesurfer-mri-em-register-clean-room) compared cases pass, {freesurfer-mri-em-register-clean-room.expected} more are expected divergences: FreeSurfer's transform to the last digit of the file on six heads with seven versions of each, for both of recon-all's calls, and its transform, log and output on 46 sets of options; the same at any thread count"
+how = "clean room, `experimental` (2026-12-23: recon-all's two calls and the options that change the search, its start, its samples and the intensities, take structures out of the atlas, scale them or blur the head, with every message, exit status and failure case; the others end with a message; written from one specification of the whole program; FS-1375, FS-1381 and FS-1488 corrected by default); the replica will be in `larmorx-freesurfer`"
+validation = "[{freesurfer-mri-em-register-clean-room.pass} of {freesurfer-mri-em-register-clean-room.compared}](record:freesurfer-mri-em-register-clean-room) compared cases pass, {freesurfer-mri-em-register-clean-room.expected} more are expected divergences: FreeSurfer's transform to the last digit of the file on six heads with seven versions of each, for both of recon-all's calls, and its transform, log and output on 53 sets of options; the same at any thread count"
+
+[[tool]]
+id = "freesurfer-mri-ca-label-clean-room"
+title = "FreeSurfer's mri_ca_label (every voxel of a head labelled with its brain structure, recon-all's subcortical labels)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_ca_label", "lx.freesurfer.mri_ca_label"]
+how = "clean room, `experimental` (2026-12-23: recon-all's call and the options that change the atlas, the passes, the labels and the files, with every message, exit status and failure case; the options recon-all's classic stream does not use end with a message where their method is not made yet; written from one specification of the whole program; FS-01, FS-271 and FS-332 corrected by default); the replica will be in `larmorx-freesurfer`"
+validation = "[{freesurfer-mri-ca-label-clean-room.pass} of {freesurfer-mri-ca-label-clean-room.compared}](record:freesurfer-mri-ca-label-clean-room) compared cases pass, {freesurfer-mri-ca-label-clean-room.expected} more are expected divergences: FreeSurfer's labels voxel for voxel on six heads with four versions of each, after every step of the method, with thirteen other morphs of each head, and with its options on a small atlas; FreeSurfer's own labels change in one labelled voxel of a hundred when it visits the voxels in another order"
 
 [[tool]]
 id = "freesurfer-talairach"
@@ -741,7 +749,13 @@ status = "`experimental` ({freesurfer-mri-ca-register-clean-room.pass} of {frees
 id = "freesurfer-mri-em-register-clean-room"
 larmorx = "`lx.freesurfer.mri_em_register`, `larmorx freesurfer mri_em_register` (clean room, `crates/larmorx-fs-atlas`)"
 reference = "FreeSurfer 8.2.0's `mri_em_register` on the same input (through the oracle cache)"
-status = "`experimental` ({freesurfer-mri-em-register-clean-room.pass} of {freesurfer-mri-em-register-clean-room.compared} compared cases identical: recon-all's two calls on six heads with seven versions of each, 46 sets of options on a small atlas, every command line of the specification, the thread counts; {freesurfer-mri-em-register-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
+status = "`experimental` ({freesurfer-mri-em-register-clean-room.pass} of {freesurfer-mri-em-register-clean-room.compared} compared cases identical: recon-all's two calls on six heads with seven versions of each, 53 sets of options on a small atlas, every command line of the specification, the thread counts; {freesurfer-mri-em-register-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
+
+[[record]]
+id = "freesurfer-mri-ca-label-clean-room"
+larmorx = "`lx.freesurfer.mri_ca_label`, `larmorx freesurfer mri_ca_label` (clean room, `crates/larmorx-fs-atlas`)"
+reference = "FreeSurfer 8.2.0's `mri_ca_label` on the same input (through the oracle cache)"
+status = "`experimental` ({freesurfer-mri-ca-label-clean-room.pass} of {freesurfer-mri-ca-label-clean-room.compared} compared cases identical: recon-all's call on six heads with four versions and thirteen other morphs of each, the labels after every step, the options and the command lines on a small atlas, the thread counts; {freesurfer-mri-ca-label-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
 
 [[record]]
 id = "freesurfer-talairach"

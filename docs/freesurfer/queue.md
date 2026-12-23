@@ -359,6 +359,7 @@ Beside them, **the clean rooms of 3.3** (each from the specs its replica item wr
 | 3.5-35 | tcsh | `fsr-getxopts` (80 lines of tcsh) | `larmorx-freesurfer-cortex` | 0 | data: 1 files, 0.0 MB (global-expert-options.v8.txt) | through label-cortex, rca-surfreg's recorded steps (36) |
 | 3.5-36 | c++ | `mri_segstats` (b: the surface-based volumes of aseg.stats and wmparc.stats, --annot --snr) | `larmorx-freesurfer-cortex` | 0 | modules bspline, core, deform, filter, gca, io, labels, maths, mri, surf, surfio, volume, dicom, gifti, minc, misc, nifti; data: 2 files, 0.0 MB (ASegStatsLUT.txt, WMParcStatsLUT.txt); waits for deform (13), dicomread (3,218), gca (6,087), surf (1,936) | replay: 24 recorded steps in 12 runs |
 | 3.5-37 | c++ | `mris_calc` (b: surface overlays (vertexvol, fscalc)) | `larmorx-freesurfer-cortex` | 0 | modules bspline, core, deform, filter, gca, io, labels, maths, mri, surfio, volume, dicom, gifti, minc, misc, nifti; waits for deform (13), dicomread (3,218), gca (6,014) | through mri_nu_correct.mni, vertexvol's recorded steps (42) |
+| 3.5-38 | c++ | `mri_volsynth` (added 2026-12-23: `fscalc` runs it when its first input is a number; found while finishing it) | `larmorx-freesurfer-volumes` | 1,208 | its random numbers from `larmorx_core::ranlux` (TP-03) | no recorded step: golden cases and calls on the recorded heads against the official program |
 
 Beside them, **the clean rooms of 3.4** (each from the specs its replica item wrote, by agents that never read FreeSurfer's source):
 

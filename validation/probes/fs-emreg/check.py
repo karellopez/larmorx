@@ -26,6 +26,7 @@ licence file's lines above 0.
 
     python -P validation/probes/fs-emreg/check.py --seed 1 --n 40 [--json out.json]
     python -P validation/probes/fs-emreg/check.py --golden
+    python -P validation/probes/fs-emreg/check.py --missing
 """
 
 from __future__ import annotations
@@ -183,7 +184,9 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     i += 1 + ndirs
     nargs = int(t[i])
     args = [bytes.fromhex(h).decode().replace("@DIR@", str(d)) for h in t[i + 1 : i + 1 + nargs]]
-    if any("diag" in a.lower() for a in args):
+    # mri_em_register's own `-diag <file>` opens a log file; it sets no diagnostic level (its
+    # last-argument form, without the file, is a case of `--missing`)
+    if any("diag" in a.lower() for a in args if a != "-diag"):
         raise SystemExit(f"case {k}: a diagnostic option would print the licence file")
     done = oracle_cache.run(
         [exe.name, *args],
@@ -222,6 +225,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--golden", action="store_true", help="the golden cases: their official SHA-256"
     )
+    ap.add_argument(
+        "--missing",
+        action="store_true",
+        help="the options without their values (FS-1375), an output that cannot be written (FS-1488)",
+    )
     ap.add_argument("--only", type=str, default="", help="comma-separated case numbers")
     ap.add_argument("--dump", type=Path, help="every case's official, reproduce and fix lines")
     ap.add_argument(
@@ -249,8 +257,11 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     inputs = ws / "oracles" / "inputs" / "fs-emreg"
     inputs.mkdir(parents=True, exist_ok=True)
-    tag = "golden" if a.golden else f"{a.seed}-{a.n}"
-    gen = ["golden-cases"] if a.golden else ["cases", str(a.seed), str(a.n)]
+    tag, gen = f"{a.seed}-{a.n}", ["cases", str(a.seed), str(a.n)]
+    if a.golden:
+        tag, gen = "golden", ["golden-cases"]
+    elif a.missing:
+        tag, gen = "missing", ["missing-cases"]
     text = subprocess.run([EXAMPLE, *gen], check=True, capture_output=True, text=True).stdout
     cases = text.splitlines()
     if a.only:
@@ -281,11 +292,16 @@ def main(argv: list[str] | None = None) -> int:
         for k, c in enumerate(cases)
     ]
     shutil.rmtree(root, ignore_errors=True)
-    if a.golden:
+    if a.missing:
+        # two names missing: the second is read past argv's end, the first string of the official
+        # process's environment (PATH here); the port fills it with an empty text (FS-1375)
+        official = [re.sub(r"(\(null\) and (?:T2 volume )?)PATH=[^ ]*", r"\1", c) for c in official]
+    if a.golden or a.missing:
         h = hashlib.sha256()
         for c in official:
             h.update(c.encode() + b"\n")
-        print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({len(official)} cases)")
+        name = "golden OFFICIAL_SHA256" if a.golden else "missing MISSING_SHA256"
+        print(f"{name} {h.hexdigest()} ({len(official)} cases)")
     if not len(official) == len(rep) == len(fix) == len(cases):
         raise SystemExit(
             f"line counts differ: official {len(official)}, reproduce {len(rep)}, fix {len(fix)}"
@@ -329,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
         hd.update(b"\n")
     summary = {
         "seed": a.seed,
-        "family": "golden" if a.golden else "seeded",
+        "family": "golden" if a.golden else "missing" if a.missing else "seeded",
         "cases": len(cases),
         **{
             k: counts.get(k, 0)

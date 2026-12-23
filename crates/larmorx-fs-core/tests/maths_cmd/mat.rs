@@ -15,6 +15,18 @@ use super::args::{Line, Out};
 
 /// A product's output resolved (`self`/`other`: the input copied first, the matrix itself the
 /// output), then printed as the probe prints it: result, O, then each input that is not O.
+/// An input that is also the output, copied as FreeSurfer copies it before the product (a complex one
+/// by FS-14's copy).
+fn copied(p: &mut Process, m: Option<&Matrix>) -> Result<Option<Matrix>, Stop> {
+    let Some(m) = m.filter(|m| m.is_complex()) else {
+        return Ok(m.cloned());
+    };
+    Ok(match p.matrix_copy(Some(m), Output::New)? {
+        Returned::New(c) => Some(c),
+        _ => None,
+    })
+}
+
 fn product(
     p: &mut Process,
     l: &mut Line,
@@ -37,14 +49,14 @@ fn product(
         }
         Out::First => {
             let mut a = a;
-            let ac = a.clone();
+            let ac = copied(p, a.as_ref())?;
             let r = f(p, ac.as_ref(), b.as_ref(), a.as_mut())?;
             l.putm_res(&r, a.as_ref());
             l.putm(b.as_ref());
         }
         Out::Second => {
             let mut b = b;
-            let bc = b.clone();
+            let bc = copied(p, b.as_ref())?;
             let r = f(p, a.as_ref(), bc.as_ref(), b.as_mut())?;
             l.putm_res(&r, b.as_ref());
             l.putm(a.as_ref());

@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Sets of a volume's voxels, a bit each: a question about a voxel's neighbours is asked of 64
+//! voxels at a time.
+
+/// A step from a voxel to another: columns, rows, slices.
+pub type Step = [i32; 3];
+
+/// A voxel set of a volume, a bit each; every row starts a word, so that a row's 64 voxels and any
+/// neighbours of theirs are two words each.
+pub struct Bits {
+    pub size: [i32; 3],
+    /// Words of a row.
+    row: usize,
+    words: Vec<u64>,
+}
+
+impl Bits {
+    /// No voxel.
+    pub fn none(size: [i32; 3]) -> Bits {
+        let row = (size[0].max(1) as usize).div_ceil(64);
+        let words = vec![0; row * size[1].max(0) as usize * size[2].max(0) as usize];
+        Bits { size, row, words }
+    }
+
+    /// The voxels of each of `N` sets, from the sets that each value of a byte is in (a bit per
+    /// set; none for the value 0).
+    pub fn groups<const N: usize>(size: [i32; 3], bytes: &[u8], sets: &[u32; 256]) -> [Bits; N] {
+        let mut out: [Bits; N] = std::array::from_fn(|_| Bits::none(size));
+        let (width, row) = (size[0].max(1) as usize, out[0].row);
+        for (r, line) in bytes.chunks(width).enumerate() {
+            for (k, part) in line.chunks(64).enumerate() {
+                if part.iter().fold(0, |any, v| any | v) == 0 {
+                    continue;
+                }
+                let mut at = 0;
+                while let Some(skip) = part[at..].iter().position(|&v| v != 0) {
+                    // a run of voxels of one value
+                    let from = at + skip;
+                    let value = part[from];
+                    let run = part[from..].iter().position(|&v| v != value);
+                    at = run.map_or(part.len(), |n| from + n);
+                    let mut left = sets[usize::from(value)];
+                    let bits = u64::MAX >> (64 - (at - from)) << from;
+                    while left != 0 {
+                        out[left.trailing_zeros() as usize].words[r * row + k] |= bits;
+                        left &= left - 1;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The volume's other voxels.
+    pub fn others(mut self) -> Bits {
+        let last = u64::MAX >> ((64 - self.size[0] % 64) % 64);
+        for (k, w) in self.words.iter_mut().enumerate() {
+            let all = if (k + 1) % self.row == 0 {
+                last
+            } else {
+                u64::MAX
+            };
+            *w = !*w & all;
+        }
+        self
+    }
+
+    /// The voxels with one of the set within `reach` columns, rows and slices.
+    pub fn near(&self, reach: usize) -> Bits {
+        let [w, h, d] = self.size.map(|n| n.max(0) as usize);
+        let row = self.row;
+        let last = u64::MAX >> ((64 - w % 64) % 64);
+        // along the rows and the columns of a slice, then along the slices
+        let mut plane = vec![0u64; row * h];
+        let mut out = Bits::none(self.size);
+        let (mut line, mut before) = (vec![0u64; row], vec![0u64; row]);
+        for z in 0..d {
+            let mut any = false;
+            for y in 0..h {
+                let from = row * (y + h * z);
+                line.copy_from_slice(&self.words[from..from + row]);
+                if line.iter().all(|&w| w == 0) {
+                    continue;
+                }
+                any = true;
+                for _ in 0..reach {
+                    before.copy_from_slice(&line);
+                    for k in 0..row {
+                        let down = if k > 0 { before[k - 1] >> 63 } else { 0 };
+                        let up = before.get(k + 1).map_or(0, |w| w << 63);
+                        line[k] |= before[k] << 1 | before[k] >> 1 | down | up;
+                    }
+                    line[row - 1] &= last;
+                }
+                for to in y.saturating_sub(reach)..(y + reach + 1).min(h) {
+                    let words = plane[row * to..][..row].iter_mut();
+                    words.zip(&line).for_each(|(w, v)| *w |= v);
+                }
+            }
+            if !any {
+                continue;
+            }
+            for to in z.saturating_sub(reach)..(z + reach + 1).min(d) {
+                let words = out.words[row * h * to..][..row * h].iter_mut();
+                words.zip(&plane).for_each(|(w, v)| *w |= v);
+            }
+            plane.fill(0);
+        }
+        out
+    }
+
+    /// The first and last voxel of the set in a row.
+    pub fn columns(&self, y: i32, z: i32) -> Option<[i32; 2]> {
+        let row = &self.words[self.row_at(y, z)..][..self.row];
+        let first = row.iter().position(|&w| w != 0)?;
+        let last = row.iter().rposition(|&w| w != 0)?;
+        let first = 64 * first as i32 + row[first].trailing_zeros() as i32;
+        Some([
+            first,
+            64 * last as i32 + 63 - row[last].leading_zeros() as i32,
+        ])
+    }
+
+    /// The first and last row and slice with a voxel of the set.
+    pub fn rows(&self) -> Option<[[i32; 2]; 2]> {
+        let h = self.size[1];
+        let mut found: Option<[[i32; 2]; 2]> = None;
+        let rows = self.words.chunks(self.row).enumerate();
+        for (r, _) in rows.filter(|(_, w)| w.iter().any(|&w| w != 0)) {
+            let at = [r as i32 % h, r as i32 / h];
+            let bounds = found.get_or_insert(at.map(|n| [n, n]));
+            for (b, n) in bounds.iter_mut().zip(at) {
+                *b = [b[0].min(n), b[1].max(n)];
+            }
+        }
+        found
+    }
+
+    /// Words of a row.
+    pub fn words_of_row(&self) -> usize {
+        self.row
+    }
+
+    /// Every row's words, one row after the other: bit `k` of a row's first word is its voxel `k`.
+    pub fn words(&self) -> &[u64] {
+        &self.words
+    }
+
+    pub fn words_mut(&mut self) -> &mut [u64] {
+        &mut self.words
+    }
+
+    /// Up to 32 voxels of a row from `[x, y, z]` on, a bit each, and how many voxels of the set come before
+    /// them in the memory's order (`before`: how many before each word).
+    #[inline(always)]
+    pub fn few(&self, [x, y, z]: [i32; 3], n: usize, before: &[u32]) -> (u64, u32) {
+        let (k, shift) = (self.row_at(y, z) + (x / 64) as usize, x % 64);
+        let word = self.words[k];
+        let mut bits = word >> shift;
+        if shift as usize + n > 64 {
+            bits |= self.words[k + 1] << (64 - shift);
+        }
+        let rank = before[k] + (word & ((1 << shift) - 1)).count_ones();
+        (bits & ((1 << n) - 1), rank)
+    }
+
+    /// The `k`th 64 voxels of a row, each bit that of the voxel `dx` columns on; none outside the volume.
+    pub fn word(&self, k: usize, [dx, y, z]: [i32; 3]) -> u64 {
+        if y < 0 || z < 0 || y >= self.size[1] || z >= self.size[2] || k >= self.row {
+            return 0;
+        }
+        self.moved(self.row_at(y, z), k, dx)
+    }
+
+    pub fn clear(&mut self, [x, y, z]: [i32; 3]) {
+        let k = self.row_at(y, z) + (x / 64) as usize;
+        self.words[k] &= !(1 << (x % 64));
+    }
+
+    pub fn of(size: [i32; 3], bytes: &[u8], is_in: impl Fn(u8) -> bool) -> Bits {
+        let width = size[0].max(1) as usize;
+        let row = width.div_ceil(64);
+        let table: [bool; 256] = std::array::from_fn(|v| is_in(v as u8));
+        let mut words = Vec::with_capacity(bytes.len().div_ceil(width) * row);
+        for line in bytes.chunks(width) {
+            words.extend(line.chunks(64).map(|part| {
+                let bits = part.iter().enumerate();
+                bits.fold(0, |w, (k, &v)| w | u64::from(table[usize::from(v)]) << k)
+            }));
+        }
+        Bits { size, row, words }
+    }
+
+    pub fn count(&self) -> u64 {
+        self.words.iter().map(|w| u64::from(w.count_ones())).sum()
+    }
+
+    /// The set's voxels, their places in the memory's order.
+    pub fn places(&self) -> impl Iterator<Item = usize> + '_ {
+        let (width, row) = (self.size[0].max(1) as usize, self.row);
+        let words = self.words.iter().enumerate().filter(|(_, w)| **w != 0);
+        words.flat_map(move |(k, &w)| {
+            let start = k / row * width + k % row * 64;
+            (0..64)
+                .filter(move |b| w >> b & 1 != 0)
+                .map(move |b| start + b)
+        })
+    }
+
+    pub fn row_at(&self, y: i32, z: i32) -> usize {
+        self.row * (y + self.size[1] * z) as usize
+    }
+
+    pub fn has(&self, [x, y, z]: [i32; 3]) -> bool {
+        self.words[self.row_at(y, z) + (x / 64) as usize] >> (x % 64) & 1 != 0
+    }
+
+    pub fn set(&mut self, [x, y, z]: [i32; 3]) {
+        let k = self.row_at(y, z) + (x / 64) as usize;
+        self.words[k] |= 1 << (x % 64);
+    }
+
+    /// Word `k` of the row that starts at `row`, moved so that each voxel's bit is that of its
+    /// neighbour `dx` columns on (0 beyond the row).
+    #[inline(always)]
+    pub fn moved(&self, row: usize, k: usize, dx: i32) -> u64 {
+        let word = self.words[row + k];
+        match dx {
+            0 => word,
+            1 => {
+                word >> 1
+                    | if k + 1 < self.row {
+                        self.words[row + k + 1] << 63
+                    } else {
+                        0
+                    }
+            }
+            _ => {
+                word << 1
+                    | if k > 0 {
+                        self.words[row + k - 1] >> 63
+                    } else {
+                        0
+                    }
+            }
+        }
+    }
+
+    /// §3's walk for one direction whose voxels lie within `reach` of the first: `found` gives, from
+    /// a function that reads the voxels a step away, which of 64 voxels meet the configuration;
+    /// `each` changes the set at one that does. Passes until one finds nothing; their counts.
+    pub fn passes(
+        &mut self,
+        reach: Step,
+        found: impl Fn(&dyn Fn(Step) -> u64) -> u64,
+        mut each: impl FnMut(&mut Bits, [i32; 3]) -> i32,
+        mut pass: impl FnMut(i32),
+    ) {
+        let range = |a: usize| {
+            let from = i32::from(reach[a] < 0);
+            from..self.size[a] - i32::from(reach[a] > 0)
+        };
+        let (ys, zs, width) = (range(1), range(2), self.size[0]);
+        // the columns that take part
+        let columns: Vec<u64> = (0..self.row as i32)
+            .map(|k| {
+                let xs = range(0);
+                (0..64)
+                    .filter(|b| xs.contains(&(64 * k + b)))
+                    .fold(0, |w, b| w | 1 << b)
+            })
+            .collect();
+        debug_assert!(width > 0);
+        loop {
+            let mut count = 0;
+            for z in zs.clone() {
+                for y in ys.clone() {
+                    // the rows a step away: nine at most
+                    let rows = [[0, reach[1]], [0, reach[2]]];
+                    let at: [[usize; 2]; 2] = std::array::from_fn(|k| {
+                        std::array::from_fn(|j| self.row_at(y + rows[0][j], z + rows[1][k]))
+                    });
+                    for (k, &column) in columns.iter().enumerate() {
+                        // the voxels of this word not yet passed
+                        let mut left = column;
+                        while left != 0 {
+                            let read = |[dx, dy, dz]: Step| {
+                                let row = at[usize::from(dz != 0)][usize::from(dy != 0)];
+                                self.moved(row, k, dx)
+                            };
+                            let met = found(&read) & left;
+                            if met == 0 {
+                                break;
+                            }
+                            let bit = met.trailing_zeros();
+                            count += each(self, [64 * k as i32 + bit as i32, y, z]);
+                            left &= !(u64::MAX >> (63 - bit));
+                        }
+                    }
+                }
+            }
+            pass(count);
+            if count == 0 {
+                return;
+            }
+        }
+    }
+}
+
+/// The voxel a step away.
+pub fn plus(p: [i32; 3], d: Step) -> [i32; 3] {
+    [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A set of a volume with an odd number of columns, and its voxels as bytes.
+    fn a_set(size: [i32; 3], one_in: u64) -> (Bits, Vec<u8>) {
+        let count = size.iter().product::<i32>() as u64;
+        let noise = |k: u64| (k.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 33) % one_in;
+        let bytes: Vec<u8> = (0..count).map(|k| u8::from(noise(k) == 0)).collect();
+        (Bits::of(size, &bytes, |v| v == 1), bytes)
+    }
+
+    fn at([w, h, _]: [i32; 3], k: usize) -> [i32; 3] {
+        let k = k as i32;
+        [k % w, k / w % h, k / w / h]
+    }
+
+    #[test]
+    fn near_is_a_window() {
+        for (size, one_in) in [([131, 9, 8], 90), ([64, 5, 7], 40), ([3, 2, 1], 3)] {
+            let (set, bytes) = a_set(size, one_in);
+            for reach in [1, 2, 5] {
+                let near = set.near(reach);
+                let r = reach as i32;
+                for k in 0..bytes.len() {
+                    let v = at(size, k);
+                    let mut any = false;
+                    for (j, _) in bytes.iter().enumerate().filter(|(_, b)| **b == 1) {
+                        any |= (0..3).all(|a| (at(size, j)[a] - v[a]).abs() <= r);
+                    }
+                    assert_eq!(near.has(v), any, "{size:?} {reach} {v:?}");
+                }
+            }
+            assert_eq!(set.near(1).words.len(), set.words.len());
+        }
+    }
+
+    #[test]
+    fn groups_are_the_sets_of_their_values() {
+        let size = [70, 6, 5];
+        let (_, noise) = a_set(size, 2);
+        let bytes: Vec<u8> = noise.windows(3).map(|w| w[0] + w[1] + 2 * w[2]).collect();
+        let bytes = [&bytes[..], &[0, 3]].concat();
+        let mut sets = [0; 256];
+        (sets[1], sets[2], sets[3]) = (1, 2, 3);
+        let [one, two]: [Bits; 2] = Bits::groups(size, &bytes, &sets);
+        for (k, &v) in bytes.iter().enumerate() {
+            assert_eq!(one.has(at(size, k)), v == 1 || v == 3);
+            assert_eq!(two.has(at(size, k)), v == 2 || v == 3);
+        }
+        assert_eq!(one.places().count() as u64, one.count());
+    }
+}

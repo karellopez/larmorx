@@ -2,14 +2,17 @@
 //! A volume read by its name (§41, §42): `mri_read` (the format after `@`, the frames after `#`,
 //! the formats' readers), `MRIreadHeader`, `MRIreadInfo` and `MRIreadType`, and the check for
 //! infinite and NaN voxels. FS-249 and FS-255. The readers built so far: MGH and MGZ
-//! ([`super::mgh`]), NIfTI files and pairs ([`super::niiread`]), `.npy` ([`super::npy`]) and Bruker
-//! studies ([`super::bruker`]); a name of another format is refused with a message of larmorx's own (a folder without `COR-.info` with FreeSurfer's).
+//! ([`super::mgh`]), NIfTI files and pairs ([`super::niiread`]), `.npy` ([`super::npy`]), Bruker
+//! studies ([`super::bruker`]), ANALYZE pairs and series ([`super::analyze`]), COR folders
+//! ([`super::cor`]), bshort and bfloat volumes ([`super::bvolume`]) and GCA morphs (`gcamorph`, but
+//! the node coordinates of the frames 7 to 9); a name of another format is refused with a message
+//! of larmorx's own.
 
 use larmorx_core::cscan::strtol10;
 use larmorx_core::defects::{FS_249, FS_255};
 
 use super::format::{cstr, ftype, type_to_string};
-use crate::files::{has_folder, is_separator};
+use crate::files::has_folder;
 use crate::maths::Returned;
 use crate::mri::{Mri, sizeof, types};
 use crate::process::{Process, Stop, codes};
@@ -171,7 +174,13 @@ impl Process {
             ftype::BRUKER => self.bruker_read(&a.file, volume),
             ftype::NII => self.nii_read(&a.file, volume),
             ftype::NIFTI1 => self.nifti1_read(&a.file, volume),
-            ftype::COR if self.no_cor_info(&a.file) => Ok(None),
+            ftype::ANALYZE | ftype::ANALYZE4D => self.analyze_read(&a.file, volume),
+            // the frame chooses the morph's field: the volume has one frame then
+            ftype::MORPH => self.morph_read(&a.file, a.frames.map(|f| f.0)),
+            ftype::COR => self.cor_read(&a.file, volume),
+            ftype::BSHORT => self.bvolume_read(&a.file, volume, types::SHORT),
+            ftype::BFLOAT => self.bvolume_read(&a.file, volume, types::FLOAT),
+            ftype::BHDR => self.bhdr_read(&a.file, volume),
             k => {
                 let mut m = b"mri_read(): larmorx does not read ".to_vec();
                 m.extend_from_slice(type_to_string(k));
@@ -182,27 +191,6 @@ impl Process {
                 Ok(None)
             }
         }
-    }
-
-    /// A folder taken for a COR volume whose `COR-.info` does not open: the reader's error (§42),
-    /// `errno` 0 (observed). The rest of the COR reader is not built yet.
-    fn no_cor_info(&mut self, folder: &[u8]) -> bool {
-        if !std::fs::metadata(crate::files::path_of(folder)).is_ok_and(|m| m.is_dir()) {
-            return false;
-        }
-        let mut info = folder.to_vec();
-        if !info.last().is_some_and(|&b| is_separator(b)) {
-            info.push(b'/');
-        }
-        info.extend_from_slice(b"COR-.info");
-        if super::CFile::open(&info, b"r").is_ok() {
-            return false;
-        }
-        self.errno = 0;
-        let mut m = b"corRead(): can't open file ".to_vec();
-        m.extend_from_slice(&info);
-        self.error_printf(codes::BAD_FILE, &m);
-        true
     }
 
     /// `nan_inf_check(mri)` (§42): whether a float volume holds no infinite and no NaN voxel (the
@@ -275,6 +263,9 @@ impl Process {
         let Some(mut m) = self.read_format(&a, volume)? else {
             return Ok(None);
         };
+        if a.kind == ftype::MORPH {
+            a.frames = a.frames.map(|_| (0, 0));
+        }
         m.geom.fname = name.to_vec();
         self.reinit_cache(&mut m.geom)?;
         let Some((first, last)) = a.frames else {

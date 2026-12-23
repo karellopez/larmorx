@@ -19,11 +19,12 @@ it is ported). Two pieces of track A's `fs.gca` came early, as new files: `GCAco
 MRIsegFrameAvg, MRIvoxelsInLabelWithPartialVolumeEffects, ReadCachedBrainVolumeStats (fs.volume),
 the surfaces, annotations and Euler numbers (fs.surf), the readers (fs.io).
 
-**Not ported here:** `ComputeBrainVolumeStats` (utils/cma.cpp 1319), reached when the subject has a
-ribbon but no `stats/brainvol.stats`, or with `--no-cached`: it measures the surfaces' volumes
-(queue item 3.5-36, `mri_segstats` part b). The port ends there with `larmorx-freesurfer:
-mri_segstats: ComputeBrainVolumeStats (...) is not ported yet` (status 1). No recorded step
-reaches it: recon-all runs `mri_brainvol_stats` before, which writes the cache.
+**The statistics without their cache (queue item 3.5-36, track F's relay 5, 2026-12-23):**
+`ComputeBrainVolumeStats` (utils/cma.cpp 1319), reached when the subject has a ribbon but no
+`stats/brainvol.stats` (computed and written), with `--no-cached` (computed only) and from
+`--qa-stats`, is fs.surf's `brainvol.rs`, written for `mris_anatomical_stats`. No recorded step
+reaches it: recon-all runs `mri_brainvol_stats` before, which writes the cache. Its defects are that
+function's: FS-312 (the supratentorial correction), FS-1639 (volumes of different sizes).
 
 ## 2. The program's OpenMP loop
 

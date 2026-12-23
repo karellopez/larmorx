@@ -1261,9 +1261,16 @@ class Gen:
             ),
         ]
 
+    def mseeds(self) -> list[Batch]:
+        """Lines that the clean room answered otherwise when the groups were first run with other seeds (13 and
+        101, 2026-12-22), and hand lines about the same rules (`seed_lines.txt`): the same at every seed."""
+        text = Path(__file__).with_name("seed_lines.txt").read_text(encoding="latin-1")
+        return [Batch("mseeds", "mseeds", text.splitlines())]
+
 
 #: FS-48 (spec §17.4): where LINPACK never returns, both modes give VNL's failure lines.
 SVD_REFUSAL = rb"suspicious return value \(\d+\) from SVDC"
+
 
 GROUPS = [
     "hmake",
@@ -1290,6 +1297,7 @@ GROUPS = [
     "svd",
     "mfiles",
     "rfields",
+    "mseeds",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -1411,6 +1419,16 @@ def write_batch(scratch: Path, b: Batch) -> Path:
     return p
 
 
+def acos_unit(src: str, p: bytes, q: bytes) -> bool:
+    """Whether an angle's two results differ by one unit in the last place (specs/freesurfer-maths.md §12)."""
+    if src.split()[0] not in ("v3angle", "xyzangle") or len(p) != len(q):
+        return False
+    try:
+        return abs(int(p, 16) - int(q, 16)) == 1
+    except ValueError:
+        return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -1500,6 +1518,11 @@ def main() -> int:
             pres, po, pe = decode(p)
             if mask(b, pres) == mask(b, res) and po == o and pe == e:
                 t["identical"] += 1
+                continue
+            if acos_unit(src, pres, res) and po == o and pe == e:
+                # the spec's §12: glibc's `acos`, one unit in the last place, in both modes
+                t["defect corrected"] += 1
+                noted["one unit of glibc's acos"] += 1
                 continue
             phead = pres.split(b" ", 1)[0]
             qhead = res.split(b" ", 1)[0]

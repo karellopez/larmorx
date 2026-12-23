@@ -69,7 +69,47 @@ pub fn cases() -> Vec<Case> {
             "-nsurfaces 2 -sigma 0.5 -a 4 -n 2 -norot -topology -lap 0.5 -reg tk.lta lh.sphere t.mgh lh.r6",
             &["lh.r6"],
         ),
+        held(
+            "-nsurfaces 2 -sigma 2 -a 4 -n 1 -L held.label l.gcs red lh.sphere t.mgh lh.r7",
+            &["lh.r7"],
+        ),
     ]
+}
+
+/// A case of `-L`, whose classifier's sphere is read from the folder's own `FREESURFER_HOME`.
+fn held(args: &str, outputs: &[&'static str]) -> Case {
+    Case {
+        env: vec!["FREESURFER_HOME=home"],
+        ..case(args, outputs)
+    }
+}
+
+/// The cases of `-L` (relay 81), compared by `prog.py --held` only.
+pub fn held_cases() -> Vec<Case> {
+    let (o, t) = ("-a 4 -n 2 -sigma 2", "lh.sphere t.mgh lh.r0");
+    [
+        format!("{o} -L held.label l.gcs red {t}"),
+        // two labels, a name in other letters, a light weight; one vertex of -1 passed over
+        format!("{o} -E 5 -L held.label l.gcs GREEN -L minus.label l.gcs red {t}"),
+        format!("{o} -E 0 -L held.label l.gcs red {t}"),
+        format!("{o} -norot -L cortex.label l.gcs green {t}"),
+        format!("-a 256 -n 3 -curv -inflated -L held.label l.gcs green {t}"),
+        format!("{o} -lm -L held.label l.gcs red {t}"),
+        format!("{o} -m 0.5 -dt 0.3 -L held.label l.gcs red {t}"),
+        format!("{o} -dist 0 -addframe 1 1 1 0 -addframe 14 2 0.5 0.5 -L held.label l.gcs red {t}"),
+        // a classifier without a colour table (FS-2021), a name it lacks (FS-2020)
+        format!("{o} -L held.label plain.gcs red {t}"),
+        format!("{o} -L held.label l.gcs nosuch {t}"),
+        // files that are not there; the arguments end early
+        format!("-L nosuch.label l.gcs red {t}"),
+        format!("-L held.label nosuch.gcs red {t}"),
+        "-L held.label l.gcs".to_owned(),
+        "-L held.label".to_owned(),
+        "-L".to_owned(),
+    ]
+    .iter()
+    .map(|a| held(a, &["lh.r0"]))
+    .collect()
 }
 
 /// More cases, compared by `prog.py --extra` only: one or two for every option ported.
@@ -569,6 +609,109 @@ fn write_more(dir: &Path) {
     std::fs::write(dir.join("g/lh.sphere"), sphere).expect("an input");
 }
 
+/// `-L`'s inputs: a `FREESURFER_HOME` with the sphere of the subject's triangles as `ic2.tri`,
+/// two classifiers of one input on it (`l.gcs`; `plain.gcs`, without the colour table), labels.
+/// Each node held "unknown"; "red" above, "green" to one side.
+fn write_held(dir: &Path) {
+    std::fs::create_dir_all(dir.join("home/lib/bem")).expect("a folder");
+    let (v, f) = icosahedron();
+    let mut t = format!("{}\n", v.len());
+    for (k, p) in v.iter().enumerate() {
+        // whole thousandths: the same text everywhere
+        let q = p.map(|c| (c * 1000.0).round() as i32);
+        t.push_str(&format!("{} {} {} {}\n", k + 1, q[0], q[1], q[2]));
+    }
+    t.push_str(&format!("{}\n", f.len()));
+    for (k, a) in f.iter().enumerate() {
+        t.push_str(&format!(
+            "{} {} {} {}\n",
+            k + 1,
+            a[0] + 1,
+            a[1] + 1,
+            a[2] + 1
+        ));
+    }
+    std::fs::write(dir.join("home/lib/bem/ic2.tri"), t).expect("an input");
+    const COLOURS: [(&str, [i32; 3]); 3] = [
+        ("unknown", [25, 5, 25]),
+        ("red", [200, 20, 20]),
+        ("green", [20, 200, 20]),
+    ];
+    let annotation = |k: usize| {
+        let [r, g, b] = COLOURS[k].1;
+        r | (g << 8) | (b << 16)
+    };
+    let labels = |p: &[f64; 3]| {
+        let mut l = vec![0];
+        if p[2] > 0.1 {
+            l.push(1);
+        }
+        if p[1] > 0.3 {
+            l.push(2);
+        }
+        l
+    };
+    let be =
+        |b: &mut Vec<u8>, v: &[i32]| v.iter().for_each(|x| b.extend_from_slice(&x.to_be_bytes()));
+    let mut b = Vec::new();
+    be(&mut b, &[0xabab_cdcd_u32 as i32, 1, 2, 2, 0, 15]);
+    b.extend_from_slice(b"mean_curvature\0");
+    be(&mut b, &[2, 0]);
+    for p in &v {
+        let l = labels(p);
+        be(&mut b, &[l.len() as i32, 40]);
+        for k in l {
+            be(&mut b, &[annotation(k), 30]);
+            b.extend_from_slice(b"1 1 1\n+0.100000  \n1 1 1\n+0.050000  \n");
+        }
+    }
+    for p in &v {
+        let l = labels(p);
+        be(&mut b, &[l.len() as i32, 40]);
+        let prior = 1.0 / l.len() as f32;
+        for k in l {
+            be(&mut b, &[annotation(k)]);
+            b.extend_from_slice(&prior.to_be_bytes());
+            for _ in 0..4 {
+                be(&mut b, &[6, 1, annotation(k)]);
+                b.extend_from_slice(&1.0f32.to_be_bytes());
+            }
+        }
+    }
+    std::fs::write(dir.join("plain.gcs"), &b).expect("an input");
+    let text = |b: &mut Vec<u8>, s: &str| {
+        be(b, &[s.len() as i32 + 1]);
+        b.extend_from_slice(s.as_bytes());
+        b.push(0);
+    };
+    be(&mut b, &[1, -2, 3]);
+    text(&mut b, "golden.ctab");
+    be(&mut b, &[3]);
+    for (k, (name, colour)) in COLOURS.iter().enumerate() {
+        be(&mut b, &[k as i32]);
+        text(&mut b, name);
+        be(&mut b, colour);
+        be(&mut b, &[0]);
+    }
+    std::fs::write(dir.join("l.gcs"), &b).expect("an input");
+    for (name, first) in [("held.label", None), ("minus.label", Some("-1"))] {
+        let kept: Vec<String> = first
+            .map(str::to_owned)
+            .into_iter()
+            .chain(
+                (0..v.len())
+                    .filter(|&k| v[k][2].abs() < 0.4)
+                    .map(|k| k.to_string()),
+            )
+            .collect();
+        let mut t = format!("#!ascii label  , from subject golden\n{}\n", kept.len());
+        for k in kept {
+            t.push_str(&format!("{k}  0.000  0.000  0.000 0.0000000000\n"));
+        }
+        std::fs::write(dir.join(name), t).expect("an input");
+    }
+}
+
 /// Writes the inputs into `dir`.
 pub fn write_inputs(dir: &Path) {
     std::fs::create_dir_all(dir.join("s2")).expect("a folder");
@@ -583,6 +726,7 @@ pub fn write_inputs(dir: &Path) {
         std::fs::write(dir.join(name), template_file(7, d, subjects)).expect("an input");
     }
     write_more(dir);
+    write_held(dir);
     let v = icosahedron().0;
     std::fs::write(dir.join("aparc.annot"), annot_file(&v)).expect("an input");
     let kept: Vec<usize> = (0..v.len()).filter(|&k| v[k][2] > -0.7).collect();

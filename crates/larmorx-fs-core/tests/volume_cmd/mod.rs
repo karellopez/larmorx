@@ -15,6 +15,8 @@
 pub mod args;
 
 mod bspline;
+#[allow(dead_code)]
+pub mod filter;
 mod lta54;
 mod part10;
 mod part10b;
@@ -38,7 +40,7 @@ use larmorx_fs_core::volume::cma;
 use larmorx_fs_core::volume::deriv::Neighbours;
 use larmorx_fs_core::volume::geometry::SurfacePoint;
 use larmorx_fs_core::volume::info::{CHANGE_VOX_SIZE, mri_type2str};
-use larmorx_fs_core::volume::ltaread::{FileSystem, TransformInputs};
+use larmorx_fs_core::volume::ltaread::{FileSystem, Found, TransformInputs};
 use larmorx_fs_core::volume::moves::axis;
 use larmorx_fs_core::volume::vgcopy::VG_IS_EQUAL_THRESHOLD;
 use larmorx_fs_core::volume::{Dst, VolOut};
@@ -1347,6 +1349,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
                 && !part10c::call(p, l, &c)?
                 && !part11a::call(p, l, &c)?
                 && !part11b::call(p, l, &c)?
+                && !filter::call(p, l, &c)?
             {
                 args::bad("unknown command")
             }
@@ -1441,11 +1444,11 @@ impl TransformInputs for Memory {
         }
     }
 
-    fn volume_geometry(&mut self, _p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
-        match &self.vol {
+    fn volume_geometry(&mut self, _p: &mut Process, name: &[u8]) -> Result<Found, Stop> {
+        Ok(match &self.vol {
             Some((n, g)) if n.as_slice() == name => Ok(Some(g.clone())),
             _ => Err(2),
-        }
+        })
     }
 }
 
@@ -1539,6 +1542,8 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
         err.extend_from_slice(n.line().as_bytes());
         err.push(b'\n');
     }
-    let out = o.0.lock().expect("buffer").clone();
+    let mut out = o.0.lock().expect("buffer").clone();
+    part11b::without_root(&mut out);
+    part11b::without_root(&mut err);
     format!("{res} | {} {}", hexbytes(&out), hexbytes(&err))
 }

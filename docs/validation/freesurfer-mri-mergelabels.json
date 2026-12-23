@@ -1,0 +1,243 @@
+{
+ "name": "freesurfer-mri-mergelabels",
+ "tool": "mri_mergelabels (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "a067f1cf5bb9",
+ "generated": "2026-12-23",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/mri_mergelabels.rs: the script) on the shell model of larmorx-freesurfer-volumes, the programs it runs in the same process, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_mergelabels) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [],
+ "real": {
+  "runs": [],
+  "calls": 0,
+  "same": 0,
+  "default_same": 0,
+  "default_same_files": 0,
+  "default_largest_difference": "",
+  "forms": {},
+  "recorded_same_as_run": 0,
+  "recorded_with_file": 0,
+  "pass": false
+ },
+ "golden_sha256": {
+  "reproduce": "526676c7dca982764307eb83b122df6cc02084204e04ae8f9de3f76c98860ff6",
+  "fix": "ab0c5514785815412f544ab983571540a161add3f9f6af7449eb4cf4ba37387a",
+  "official": "526676c7dca982764307eb83b122df6cc02084204e04ae8f9de3f76c98860ff6"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 1,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "folder-stack",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "backslashes",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "missing-folder",
+   "verdict": "SAME",
+   "default": "differs"
+  }
+ ],
+ "memory": [],
+ "speed": {
+  "rows": [],
+  "beside": ""
+ }
+}

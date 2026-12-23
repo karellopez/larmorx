@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use larmorx_core::defects::{FS_12, FS_498, FS_499, FS_500, FS_501, FS_502, FS_965};
 
 use super::{Dst, VolOut, Vols};
+use crate::filter::{Values, extents, frame, plain};
 use crate::maths::histo::{DIAG_WRITE, Histogram};
 use crate::maths::{Output, Returned};
 use crate::mri::{Mri, Region, types};
@@ -63,6 +64,46 @@ fn region_type(kind: i32) -> bool {
 /// Whether a type's bins are made from integer differences (bytes, shorts, unsigned shorts).
 fn integer_type(kind: i32) -> bool {
     matches!(kind, types::UCHAR | types::SHORT | types::USHRT)
+}
+
+/// A histogram's counts as whole numbers while a volume is counted.
+struct Counts(Vec<u64>);
+
+impl Counts {
+    fn new(h: &Histogram) -> Counts {
+        Counts(vec![0; h.nbins.max(0) as usize])
+    }
+
+    /// Added to the histogram's counts, each voxel one more in single precision (which stops at 2^24).
+    fn into(self, h: &mut Histogram) {
+        for (b, n) in self.0.into_iter().enumerate().filter(|(_, n)| *n > 0) {
+            let c = h.count(b as i32);
+            let sum = f64::from(c) + n as f64;
+            h.set_count(
+                b as i32,
+                if sum <= 16_777_216.0 {
+                    sum as f32
+                } else {
+                    c.max(16_777_216.0)
+                },
+            );
+        }
+    }
+}
+
+/// The marks of a label volume of bytes whose label they are asked for, when they lie as the volume's voxels do and the label is 1 and the
+/// only mark.
+pub(crate) fn labelled<'a>(m: &Mri, labeled: &'a Mri, label: i32) -> Option<&'a [u8]> {
+    let whole = |m: &Mri, kinds: &[i32]| kinds.contains(&m.kind) && plain(m, 0);
+    if label != 1
+        || extents(m) != extents(labeled)
+        || !whole(m, &[types::UCHAR, types::FLOAT])
+        || !whole(labeled, &[types::UCHAR])
+    {
+        return None;
+    }
+    let on = frame(labeled, 0);
+    on.iter().all(|&b| b <= 1).then_some(on)
 }
 
 impl Process {
@@ -304,21 +345,94 @@ impl Process {
             Returned::New(h) => h,
             _ => unreachable!("HISTOinit without a histogram makes one"),
         };
+        let size = h.bin_size;
+        let bin = |v: f32| {
+            sse::widen(sse::div32(
+                sse::narrow(sse::sub64(sse::widen(v), sse::widen(lo))),
+                size,
+            ))
+        };
+        if (0..m.nframes).all(|f| plain(m, f)) && matches!(m.kind, types::UCHAR | types::FLOAT) {
+            let mut n = Counts::new(&h);
+            for f in 0..m.nframes {
+                let values = Values::of(self, m, f)?;
+                self.count_values(&values, None, bin, &mut n, &mut |p, b| {
+                    p.count_unbounded(&mut h, b, "MRIhistogram")
+                });
+            }
+            n.into(&mut h);
+            return Ok(h);
+        }
         let g = m.geom.clone();
         for f in 0..m.nframes {
             for z in 0..g.depth {
                 for y in 0..g.height {
                     for x in 0..g.width {
                         let v = self.mri_get_vox_val(m, x, y, z, f, 0)?;
-                        let d = sse::narrow(sse::sub64(sse::widen(v), sse::widen(lo)));
-                        let q = sse::div32(d, h.bin_size);
-                        let b = self.nint(sse::widen(q));
+                        let b = self.nint(bin(v));
                         self.count_unbounded(&mut h, b, "MRIhistogram");
                     }
                 }
             }
         }
         Ok(h)
+    }
+
+    /// Counts a frame's values (those `on` marks) in the bins `nint(bin(v))`; a bin outside the histogram's goes to `other`.
+    fn count_values(
+        &mut self,
+        v: &Values,
+        on: Option<&[u8]>,
+        bin: impl Fn(f32) -> f64,
+        n: &mut Counts,
+        other: &mut dyn FnMut(&mut Process, i32),
+    ) {
+        let nint = |y: f64| if y < 0.0 { y - 0.5 } else { y + 0.5 };
+        let mut one = |p: &mut Process, v: f32, times: u64| {
+            let y = nint(bin(v));
+            if y > -1.0 && y < n.0.len() as f64 {
+                n.0[y as usize] += times;
+            } else {
+                for _ in 0..times {
+                    let b = p.nint(bin(v));
+                    other(p, b);
+                }
+            }
+        };
+        match (v, on) {
+            (Values::Bytes(b), on) => {
+                let mut table = [0u64; 256];
+                match on {
+                    None => b.iter().for_each(|&b| table[usize::from(b)] += 1),
+                    Some(on) => b
+                        .iter()
+                        .zip(on)
+                        .filter(|(_, on)| **on != 0)
+                        .for_each(|(&b, _)| table[usize::from(b)] += 1),
+                }
+                for (b, &t) in table.iter().enumerate().filter(|(_, t)| **t > 0) {
+                    one(self, b as f32, t);
+                }
+            }
+            (Values::Floats(f), None) => {
+                f.iter().for_each(|&b| one(self, f32::from_le_bytes(b), 1))
+            }
+            (Values::Floats(f), Some(on)) => {
+                for (&b, _) in f.iter().zip(on).filter(|(_, on)| **on != 0) {
+                    one(self, f32::from_le_bytes(b), 1);
+                }
+            }
+            (Values::Own(o), on) => {
+                for (i, &v) in o
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| on.is_none_or(|on| on[*i] != 0))
+                {
+                    let _ = i;
+                    one(self, v, 1);
+                }
+            }
+        }
     }
 
     /// A bin's count read for the equalisation (FS-499: outside the allocation 0, noted).
@@ -578,6 +692,30 @@ impl Process {
             Returned::New(h) => h,
             _ => unreachable!("HISTOinit without a histogram makes one"),
         };
+        let size = h.bin_size;
+        if let Some(on) = labelled(m, labeled, label)
+            && nbins > 0
+        {
+            let values = Values::of(self, m, 0)?;
+            let bin = |v: f32| {
+                let q = if m.kind == types::UCHAR {
+                    (v as i32).wrapping_sub(bmin) as f32
+                } else {
+                    sse::sub32(v, lo)
+                };
+                sse::widen(sse::div32(q, size))
+            };
+            let mut n = Counts::new(&h);
+            let mut kept = Vec::new();
+            self.count_values(&values, Some(on), bin, &mut n, &mut |_, b| {
+                kept.push(b.clamp(0, nbins - 1) as usize)
+            });
+            for b in kept {
+                n.0[b] += 1;
+            }
+            n.into(&mut h);
+            return Ok(h);
+        }
         let g = m.geom.clone();
         let lab = label as f32;
         for z in 0..g.depth {

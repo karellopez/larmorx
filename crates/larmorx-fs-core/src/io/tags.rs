@@ -56,7 +56,7 @@ pub const MATRIX_TAG_BYTES: usize = 1600;
 const PIECE: usize = 1 << 20;
 /// The bytes a program can address on Linux x86-64, and the `errno` of a read into more.
 const ADDRESS_SPACE: u64 = 1 << 47;
-const EFAULT: i32 = 14;
+pub(crate) const EFAULT: i32 = 14;
 
 /// What a skip reads from.
 pub(crate) enum Src<'a> {

@@ -248,7 +248,7 @@ def run_head(head: Path, checks: CheckList) -> None:
             checks(f"{call} {dtype}, {threads} thread(s), reproduce: every byte", mine == theirs)
         mine, said = larmorx_head(head, dtype, "fix", 4)
         names = sorted(set(ids(said)))
-        checks(f"{dtype}: the default's notices", names == ["FS-1335"], detail=", ".join(names))
+        checks(f"{dtype}: the default's notices: none", not names, detail=", ".join(names))
         pairs = [("the default", mine)]
         if dtype == "float":
             pairs.append(("FreeSurfer's own program on 4 threads", official_head(head, dtype, 4)[0]))  # fmt: skip

@@ -56,7 +56,8 @@ version's race is told of in recon-all; the recorded runs' masks, all made with 
 - **FS-1908.** `DoesLineIntersectOBBTree` finds no crossing when the first face is so thin that the segment through its centre
   fails the inside test by rounding: 0, and the voxel's distance is multiplied by it. A group of voxels above 1 then has
   distance 0 everywhere, and each of its voxels is tested again.
-- **FS-1909.** `IoParams::IoParams()` sets every member but `bVerbose`. On the recorded runs and in every probe run it was 0.
+- **FS-1909.** `IoParams::IoParams()` sets every member but `bVerbose`. On the recorded runs and in every probe run it was 0. The lines and volumes of `--verbose` are written from the source and
+  not compared with the official program (no official program is given a diagnostic setting).
 - **FS-1910.** `face->v[0], face->v[2], face->v[2]`.
 - `MRISDistanceField::Generate`: `if (bbox.minc[1] < 0) bbox.minc[0] = 0;` (and for `minc[2]`). No effect: `MRIgetVoxVal` gives
   `outside_val`, 0, for a negative place, and no distance is below it; the columns added are farther than the limit. No ID.

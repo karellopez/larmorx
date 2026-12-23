@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_surf2surf` (replica)
 
-Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `177ec04e4e8e` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-23 (mri_surf2surf, the whole program)).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `e7cea95d0f12` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-23 (mri_surf2surf, the whole program)).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (`src/mri_surf2surf/`) on larmorx-freesurfer-surf's `resample` and `surfsmooth`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_surf2surf ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_surf2surf).
@@ -17,21 +17,21 @@ The open probe `validation/investigations/freesurfer-mri-surf2surf-probe/compare
 
 `tests/parity/test_memory_peak.py` (`FREESURFER_CORTEX_CASES`, ds000005 sub-01, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `mri_surf2surf` (reproduce): larmorx 287.8 MiB, FreeSurfer 480.4 MiB.
-- `mri_surf2surf` (fix): larmorx 287.2 MiB, FreeSurfer 480.4 MiB.
+- `mri_surf2surf` (reproduce): larmorx 288.1 MiB, FreeSurfer 480.4 MiB.
+- `mri_surf2surf` (fix): larmorx 288.1 MiB, FreeSurfer 480.4 MiB.
 
 ## Speed
 
-Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate, load average 56 to 64 from other work on the machine. FreeSurfer's program has no threads of its own (the library's metric properties run on `OMP_NUM_THREADS`).
+Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate, three rounds, load average 24 to 28 from other work on the machine. FreeSurfer's program has no threads of its own (the library's metric properties run on `OMP_NUM_THREADS`).
 
 | call | 1 thread | 4 threads | 8 threads |
 |---|---|---|---|
-| bbregister's RMS | 3.28 / 1.13 | 2.26 / 0.87 | 2.42 / 1.04 |
-| thickness to ico 7 | 4.73 / 2.32 | 3.81 / 1.7 | 3.84 / 1.83 |
-| thickness smoothed by 10 mm | 3.55 / 2.22 | 2.63 / 1.86 | 2.94 / 2.23 |
-| annotation to fsaverage5 | 2.88 / 1.08 | 3.07 / 1.01 | 3.27 / 1.31 |
+| bbregister's RMS | 1.64 / 0.66 | 1.28 / 0.54 | 1.39 / 0.61 |
+| thickness to ico 7 | 2.53 / 1.42 | 2.33 / 1.05 | 2.54 / 1.23 |
+| thickness smoothed by 10 mm | 1.66 / 0.61 | 1.58 / 0.71 | 1.71 / 0.72 |
+| annotation to fsaverage5 | 1.74 / 0.69 | 1.71 / 0.63 | 1.73 / 0.68 |
 
-larmorx's time as a part of FreeSurfer's, all calls together: 1 thread 0.47; 4 threads 0.46; 8 threads 0.51.
+larmorx's time as a part of FreeSurfer's, all calls together: 1 thread 0.45; 4 threads 0.42; 8 threads 0.44.
 
 ## Defects
 

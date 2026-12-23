@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import os
 import random
 import re
@@ -199,6 +200,13 @@ BOTH16 = BOTH15 + "," + BOTH5 + ",FS-645,FS-441"
 #: Part 33: a warp volume without its geometries (FS-855, memory contents), a grid no memory holds (FS-851), compressed data
 #: damaged after the nodes (FS-854), and the MGH reader's of part 6 (§142)
 BOTH33 = BOTH15 + ",FS-851,FS-854,FS-855"
+#: Parts 32 and 40: numbers past the volume's axes (FS-843, FS-937), a given volume of another type or fewer frames
+#: (FS-845, FS-844), a tensor volume's rows (FS-166), points without a vertex (FS-850), volumes without voxels (FS-58).
+#: Parts 34, 36, 38 and 39: a morph of spacing 0 or without nodes (FS-857, FS-861, FS-933), a linear file of the morph's type
+#: (FS-858), an array without transforms (FS-859), a conversion or scaling without its volume (FS-928), a first sample
+#: that gives no value (FS-931), transforms that do not chain, no morph after an inversion (FS-934 to FS-936)
+BOTH32 = "FS-58,FS-166,FS-843,FS-844,FS-845,FS-850,FS-937"
+BOTH34 = BOTH33 + ",FS-857,FS-858,FS-859,FS-860,FS-861,FS-928,FS-931,FS-933,FS-934,FS-935,FS-936"
 IMG_SIZEPIX = {0: 1, 1: 2, 2: 4, 3: 4, 6: 8, 35: 3, 41: 3, 36: 4, 37: 4, 42: 4, 43: 4, 50: 4, 51: 4}
 
 
@@ -8179,6 +8187,542 @@ class Gen:
             L.append(f"{sd}mrd -1 1 {nm(f'w/a.mgh{f}@m3z')} {fe('w/a.mgh', bad)}")
         return [Batch("irules33", "irules33", alarm10(L), both=BOTH33, slot=SLOT6)]
 
+    def ioseeds(self) -> list[Batch]:
+        """Lines that the clean room answered otherwise when the groups were first run with the seed 101 (2026-12-23), and
+        hand lines about the same rule (`seed_lines.txt`): the same at every seed."""
+        text = Path(__file__).with_name("seed_lines.txt").read_text(encoding="latin-1")
+        return [Batch("ioseeds", "ioseeds", text.splitlines())]
+
+    # -- parts 34, 36, 38 and 39 (§144, §145, §150, §154, §157, §158; plan §159): transforms and GCA morphs written
+    #: Points for the samplers: inside, on the borders, half voxels, outside, not finite
+    def pt34(self, r: random.Random, ext: list[int]) -> list[float]:
+        out = []
+        for e in ext:
+            k = r.random()
+            if k < 0.35:
+                out.append(float(r.randint(0, max(0, e - 1))))
+            elif k < 0.75:
+                out.append(round(r.uniform(-0.2, max(0.2, e - 0.8)), 3))
+            elif k < 0.85:
+                out.append(r.choice([-0.5, e - 0.5, float(e), e - 1.0 + 2**-10, -1.0]))
+            elif k < 0.95:
+                out.append(round(r.uniform(-8, 24), 2))
+            else:
+                out.append(r.choice([float("nan"), float("inf"), float("-inf"), -0.0, 1e9, 1e-40]))
+        return out
+
+    def geo34(self, r: random.Random, lo: int = 1, hi: int = 6) -> tuple[list[int], list[float]]:
+        """A small geometry: the extent, then voxel sizes, direction cosines and centre."""
+        sz, cos, cen = self.geo15(r)
+        return [r.randint(lo, hi) for _ in range(3)], [*[v or 1.0 for v in sz], *cos, *cen]
+
+    @staticmethod
+    def vgtext34(g: tuple[list[int], list[float]], name: str, valid: int = 1) -> str:
+        """A geometry as an ``.lta`` holds it."""
+        ext, fl = g
+        q = [f"{v:.15e}" for v in fl]
+        rows = [f"valid = {valid}  # volume info valid", f"filename = {name}", "volume = " + " ".join(map(str, ext)),
+                "voxelsize = " + " ".join(q[0:3]), "xras   = " + " ".join(q[3:6]), "yras   = " + " ".join(q[6:9]),
+                "zras   = " + " ".join(q[9:12]), "cras   = " + " ".join(q[12:15])]  # fmt: skip
+        return "\n".join(rows) + "\n"
+
+    def mat34(self, r: random.Random, sing: float = 0.04) -> list[list[float]]:
+        """A 4 x 4 matrix: a turned and scaled grid moved by up to 6, now and then singular or sheared."""
+        d = self.dirs12(r) if r.random() < 0.6 else [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]
+        k = [r.choice([1.0, 1.0, 1.05, 0.8, 1.5]) for _ in range(3)]
+        m = [
+            [d[3 * c + i] * k[c] + (round(r.uniform(-0.1, 0.1), 3) if r.random() < 0.3 else 0.0)
+             for c in range(3)] + [r.randint(-48, 48) / 8]
+            for i in range(3)
+        ]  # fmt: skip
+        if r.random() < sing:
+            m[2] = m[1][:]
+        return [*m, [0.0, 0.0, 0.0, 1.0]]
+
+    def lta34(
+        self,
+        r: random.Random,
+        ty: int,
+        geos: list[tuple[list[int], list[float]]],
+        valid: int = 1,
+        sing: float = 0.04,
+    ) -> bytes:
+        """An ``.lta`` of ``len(geos) - 1`` transforms, each from one geometry to the next."""
+        n = len(geos) - 1
+        s = f"# created by x\ntype      = {ty}\nnxforms   = {max(n, 0)}\n"
+        for _ in range(n):
+            s += f"mean      = {r.randint(0, 40) / 8:.4f} 0.0000 -1.5000\nsigma     = 10000.0000\n1 4 4\n"
+            s += "".join(" ".join(f"{v:.15e}" for v in row) + " \n" for row in self.mat34(r, sing))
+        for i in range(n):
+            s += "src volume info\n" + self.vgtext34(geos[i], f"a{i}.mgz", valid)
+            s += "dst volume info\n" + self.vgtext34(geos[i + 1], f"a{i + 1}.mgz", valid)
+        return (s + r.choice(["", "", "subject bert\n", "subject bert\nfscale 0.1500\n"])).encode()
+
+    def morph34(
+        self,
+        r: random.Random,
+        image: tuple[list[int], list[float]],
+        atlas: tuple[list[int], list[float]],
+        spacing: int,
+        ty: int | None = None,
+        special: float = 0.03,
+    ) -> bytes:
+        """A morph file of the grid ``atlas / spacing`` with both geometries (its image never the 256 voxels a side
+        of a morph without them)."""
+        ext = [max(1, -(-e // spacing) if spacing > 0 else e) for e in atlas[0]]
+        n = ext[0] * ext[1] * ext[2]
+        t = [be32(10) + self.geo33(image[0], image[1][:3], image[1][3:12], image[1][12:])
+             + self.geo33(atlas[0], atlas[1][:3], atlas[1][3:12], atlas[1][12:])]  # fmt: skip
+        if r.random() < 0.5:
+            t.append(be32(12) + b"".join(be32(r.choice(self.LAB33)) for _ in range(n)))
+        if ty is not None:
+            t.append(be32(11) + be32(ty))
+        if r.random() < 0.4:
+            t.append(be32(31) + self.mtag33([to_f32bits(v) for row in self.mat34(r, 0.1) for v in row]))  # fmt: skip
+        r.shuffle(t)
+        return self.m3z33(ext, self.nodes33(r, ext, spacing, special), b"".join(t), spacing=spacing)
+
+    def vol34(self, r: random.Random, ext: list[int], geo: list[float] | None = None) -> str:
+        """A volume of an operation: a ramp of the given extent (now and then another), of any type."""
+        e = ext if r.random() < 0.8 else [r.randint(1, 5) for _ in range(3)]
+        nf = r.choice([1, 1, 1, 2, 3])
+        ty = r.choice([3, 3, 3, 0, 1, 4, 10])
+        v = f"{'R' if r.random() < 0.8 else 'V'}{e[0]}/{e[1]}/{e[2]}/{nf}/{ty}"
+        if v[0] == "V":
+            v += f"/{r.randrange(256)}/-/-"
+        if geo and r.random() < 0.5:
+            f = [f"{to_f32bits(x):08x}" for x in geo] + ["00000000"] * 3
+            v += "/g" + ";".join(["1", *map(str, e), *f, "x"])
+        return v
+
+    OUT34 = ("w/o.lta", "w/o.lta", "w/o.xfm", "w/o.dat", "w/o.m3z", "w/o.m3z", "w/o.m3d", "w/o.mgz", "w/o.nii.gz", "w/o.mat", "w/o.fslmat", "w/o", "missing/o.lta", "missing/o.m3z", "d")  # fmt: skip
+
+    def ops34(
+        self,
+        r: random.Random,
+        morph: bool,
+        src: tuple[list[int], list[float]],
+        dst: tuple[list[int], list[float]],
+        count: int,
+    ) -> list[str]:
+        """Operations on one transform from ``src`` (a morph's image) to ``dst`` (its atlas)."""
+        bits = lambda v: ",".join(f"{to_f32bits(x):08x}" for x in v)  # noqa: E731
+        whole = lambda e: ",".join(  # noqa: E731
+            str(r.randint(0, max(0, x - 1)) if r.random() < 0.8 else r.choice([-1, x, x + 5, -30]))
+            for x in e
+        )
+        ops = []
+        if r.random() < 0.75:
+            ops.append("inv:" + r.choice(["s"] * 12 + ["-" if not morph or r.random() < 0.5 else "s"] * 2 + ["4/4/4"]))  # fmt: skip
+        for _ in range(count):
+            k = r.choice(["smp", "smp", "smr", "sm2", "smf", "smi", "smi", "smv", "dir", "s2a", "geo", "mgs", "mgd", "mgc", "swp", "wrt", "wrt",
+                          "cpy", "apl", "apt", "apt", "den", "apb", "api", "api", "v2r", "r2v", "cmp", "ivr", "prt"])  # fmt: skip
+            if k in ("smp", "smr", "sm2"):
+                ops.append(f"{k}:{bits(self.pt34(r, src[0]))}")
+            elif k == "smf":
+                ops.append(f"{k}:{bits(self.pt34(r, dst[0]))}")
+            elif k == "smi":
+                ops.append(f"{k}:{whole(dst[0])}")
+            elif k == "smv":
+                ops.append(f"{k}:{','.join(map(str, src[0]))},{whole(dst[0])}")
+            elif k == "dir":
+                n = [r.choice([1.0, 0.0, -1.0, 0.5, 2.0]) for _ in range(3)]
+                ops.append(f"{k}:{bits(self.pt34(r, src[0]) + n)}")
+            elif k == "s2a":
+                ops.append(f"{k}:{whole(src[0])}")
+            elif k == "wrt":
+                ops.append(f"{k}:{xs(r.choice(self.OUT34).encode())}")
+            elif k in ("apl", "den"):
+                ops.append(f"{k}:{self.vol34(r, src[0], src[1])}")
+            elif k == "apb":
+                ops.append(f"{k}:{self.vol34(r, dst[0], dst[1])}")
+            elif k == "apt":
+                d = f":R{dst[0][0]}/{dst[0][1]}/{dst[0][2]}/1/3" if r.random() < 0.2 else ""
+                ops.append(f"{k}:{r.choice([0, 1, 1, 1, 2, 3, 7])}:{self.vol34(r, src[0], src[1])}{d}")  # fmt: skip
+            elif k == "api":
+                d = f":R{src[0][0]}/{src[0][1]}/{src[0][2]}/1/3" if r.random() < 0.2 else ""
+                ops.append(f"{k}:{r.choice([0, 1, 1, 1, 2, 3])}:{self.vol34(r, dst[0], dst[1])}{d}")
+            elif k == "v2r":
+                ops.append(f"{k}:{r.choice(['-', 's', 'd'])}:{r.choice(['-', 'd'])}")
+            elif k == "r2v":
+                ops.append(f"{k}:{'s' if not morph or r.random() < 0.6 else '-'}:{r.choice(['-', 'd'])}")  # fmt: skip
+            elif k == "cmp":
+                ms = [
+                    "null"
+                    if r.random() < 0.3
+                    else mtok(4, 4, [to_f32bits(v) for row in self.mat34(r, 0.0) for v in row])
+                    for _ in range(2)
+                ]
+                ops.append(f"{k}:{r.choice([0, 1])}:{ms[0]}:{ms[1]}")
+            elif k == "ivr":
+                ops.append(f"{k}:{r.choice(['s', 's', 'd', '-'])}")
+            else:
+                ops.append(k)
+        return ops
+
+    @staticmethod
+    def fe34(name: str, d: bytes) -> str:
+        return f"F{name.encode().hex()}:{len(d)}+0:{d.hex()}"
+
+    def itrl(self) -> list[Batch]:
+        """§144, §150, §154: linear transform files of every type, read and used by one to six operations."""
+        r = self.rng("itrl")
+        L = []
+        for _ in range(400):
+            a, b = self.geo34(r), self.geo34(r)
+            k = r.random()
+            name = "w/t.lta"
+            if k < 0.78:
+                ty = r.choice([0, 0, 0, 0, 1, 1, 1, 2, 14, 15, 21])
+                geos = (
+                    [a, b]
+                    if r.random() < 0.93
+                    else r.choice([[a], [a, b, self.geo34(r)], [a, b, self.geo34(r)]])
+                )
+                d = self.lta34(r, ty, geos, 1 if r.random() < 0.93 else 0)
+                name = r.choice(["w/t.lta"] * 6 + ["w/t.LTA", "w/t", "w/t.oct"])
+            elif k < 0.86:
+                m = self.mat34(r, 0.1)
+                d = ("MNI Transform File\n% x\n\nTransform_Type = Linear;\nLinear_Transform =\n"
+                     + "\n".join(" ".join(f"{v:.6f}" for v in row) for row in m[:3]) + ";\n").encode()  # fmt: skip
+                name = "w/t.xfm"
+            elif k < 0.93:
+                m = self.mat34(r, 0.1)
+                d = ("bert\n1.000000\n2.000000\n0.150000\n" + "\n".join(" ".join(f"{v:.6f}" for v in row) for row in m)
+                     + "\nround\n").encode()  # fmt: skip
+                name = "w/t.dat"
+            elif k < 0.97:
+                d = "".join(" ".join(f"{v:.6f}" for v in row) + "\n" for row in self.mat34(r)).encode()  # fmt: skip
+                name = "w/t.fslmat"
+            else:
+                d, name = b"", "w/t.lta"
+            ask = name if r.random() < 0.97 else r.choice(["w/none.lta", "w/identity.nofile", "identity.nofile@x"])  # fmt: skip
+            L.append(" ".join(["trn 1", xs(ask.encode()), self.fe34(name, d), *self.ops34(r, False, a, b, r.randint(1, 6))]))  # fmt: skip
+        return [Batch("itrl", "itrl", alarm10(L), both=BOTH34, slot=SLOT6)]
+
+    def itrm(self) -> list[Batch]:
+        """§144, §150, §154, §157, §158: GCA morphs, read and used by one to five operations."""
+        r = self.rng("itrm")
+        L = []
+        for _ in range(400):
+            sp = r.choice([1, 1, 2, 2, 3])
+            a, b = self.geo34(r, 2, 6), self.geo34(r, 2, 7)
+            d = self.morph34(r, a, b, sp, r.choice([None, 2, 2, 2, 1, 1, 0]))
+            pre = r.choice([""] * 14 + ["+env=SHOW_NEG=1 ", "+gdiag=40 "])
+            L.append(pre + " ".join(["trn 1", xs(b"w/t.m3z"), self.fe34("w/t.m3z", d), *self.ops34(r, True, a, b, r.randint(1, 5))]))  # fmt: skip
+        return [Batch("itrm", "itrm", alarm10(L), both=BOTH34, slot=SLOT6)]
+
+    def itrc(self) -> list[Batch]:
+        """§158: two or three transforms, arrays and morphs in any order, composed; the geometries chained, now and then
+        not, or an array given the wrong way round."""
+        r = self.rng("itrc")
+        L = []
+        for _ in range(200):
+            n = r.choice([1, 2, 2, 2, 2, 3])
+            g = [self.geo34(r, 2, 6) for _ in range(n + 1)]
+            F, S = [], []
+            for i in range(n):
+                a, b = g[i], g[i + 1]
+                if r.random() < 0.08:
+                    b = self.geo34(r, 2, 6)
+                if r.random() < 0.5:
+                    if r.random() < 0.15:
+                        a, b = b, a
+                    F.append(self.fe34(f"w/t{i}.lta", self.lta34(r, r.choice([0, 0, 1, 1, 14]), [a, b], sing=0.02)))  # fmt: skip
+                    S.append(f"w/t{i}.lta")
+                else:
+                    d = self.morph34(r, a, b, r.choice([1, 1, 2]), r.choice([None, 2, 2, 1]), 0.01)
+                    F.append(self.fe34(f"w/t{i}.m3z", d))
+                    S.append(f"w/t{i}.m3z")
+            pre = "inv:s " if r.random() < 0.15 else ""
+            L.append(f"trn {n} {' '.join(xs(s.encode()) for s in S)} {','.join(F)} {pre}cct:{','.join(map(str, range(n)))}")  # fmt: skip
+        return [Batch("itrc", "itrc", alarm10(L), both=BOTH34, slot=SLOT6)]
+
+    def igcw(self) -> list[Batch]:
+        """§145: morph files and warp volumes read and written again as morphs and as warp volumes of each format; volumes
+        of three frames (now and then another count) written as morphs by type and by name."""
+        r = self.rng("igcw")
+        L = []
+        sd = "+env=SURFER_SIDEDOOR=1 "
+        out = ("w/o.m3z", "w/o.m3z", "w/o.m3d", "w/o.m3d", "w/o.mgz", "w/o.mgh", "w/o.mgh", "w/o.nii", "w/o.nii.gz", "w/o.img", "w/o", "missing/o.m3z", "missing/o.mgz", "w/o.m3z.m3d")  # fmt: skip
+        for _ in range(200):
+            sp = r.choice([1, 1, 2, 3])
+            a, b = self.geo34(r, 1, 5), self.geo34(r, 1, 5)
+            if r.random() < 0.75:
+                name, d = "w/t.m3z", self.morph34(r, a, b, sp, r.choice([None, 2, 2, 1, 1]))
+            else:
+                name = "w/t.mgz"
+                d = self.warp33(r, b[0], r.choice([0, 1, 2, 3]), sp, True, r.random() < 0.4, r.random() < 0.4)  # fmt: skip
+            L.append(f"gcw {r.choice([0, 0, 1, 2, 3])} {xs(name.encode())} {xs(r.choice(out).encode())} {self.fe34(name, d)}")  # fmt: skip
+        for _ in range(200):
+            e = [r.randint(1, 4) for _ in range(3)]
+            nf = 3 if r.random() < 0.93 else r.choice([1, 2, 4])
+            ty = r.choice([3, 3, 3, 0, 4, 1])
+            sz, cos, cen = self.geo15(r)
+            f = ",".join(f"{to_f32bits(x):08x}" for x in (*[v or 1.0 for v in sz], *cos, *cen))
+            v = f"V{e[0]}/{e[1]}/{e[2]}/{nf}/{ty}/{r.randrange(256)}/-/- geo:{f}"
+            k = r.randrange(e[0] * e[1] * e[2])
+            v += f" vox:{4 * k}:{xs(struct.pack('<f', r.randint(-16, 16) / 8))}" if ty == 3 else ""
+            pre = sd + r.choice([""] * 9 + ["+env=SHOW_NEG=1 "])
+            if r.random() < 0.8:
+                L.append(f"{pre}mwx 29 -1 {xs(r.choice(out).encode())} - {v}")
+            else:
+                L.append(f"{pre}mwr 0 -1 {xs(r.choice(out[:4]).encode())} - {v.split(' ')[0]}")
+        return [Batch("igcw", "igcw", alarm10(L), both=BOTH34, slot=SLOT6)]
+
+    def irules34(self) -> list[Batch]:
+        """Fixed cases of §144, §145, §150, §154, §157 and §158: arrays of every type and a morph, each operation; the
+        samplers on the borders; every interpolation; the switches; destinations given; conversions with and without
+        their volumes; compositions whose geometries chain, do not, or chain backwards; inversions in place; the names and
+        formats read and written; transforms made."""
+        L = []
+        r = random.Random("irules34")
+        bits = lambda v: ",".join(f"{to_f32bits(x):08x}" for x in v)  # noqa: E731
+        nm = lambda s: xs(s.encode())  # noqa: E731
+        cor = [-1.0, 0, 0, 0, 0, -1.0, 0, 1.0, 0]
+        A = ([5, 4, 6], [1.0, 1.0, 1.5, *cor, 3.0, -4.0, 5.0])
+        B = ([4, 6, 4], [1.0, 2.0, 1.0, *cor, 0.5, 0.0, -2.0])
+        C = ([3, 5, 4], [2.0, 1.0, 1.0, 1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0, -1.0, 2.0, 0.0])
+        head = lambda n, ty: f"type      = {ty}\nnxforms   = {n}\n"  # noqa: E731
+        M1 = [[1.0, 0.1, 0.0, 0.5], [0.0, 0.9, 0.0, -0.25], [0.05, 0.0, 1.1, 1.0], [0, 0, 0, 1.0]]
+        ID = [[float(i == j) for j in range(4)] for i in range(4)]
+
+        def lta(ty: int, geos: list, m: list[list[float]] = M1, valid: int = 1) -> bytes:
+            n = len(geos) - 1
+            s = head(n, ty) + "".join(
+                "mean      = 1.0000 2.0000 3.0000\nsigma     = 10000.0000\n1 4 4\n"
+                + "".join(" ".join(f"{v:.15e}" for v in row) + " \n" for row in m)
+                for _ in range(n)
+            )
+            for i in range(n):
+                s += "src volume info\n" + self.vgtext34(geos[i], f"a{i}.mgz", valid)
+                s += "dst volume info\n" + self.vgtext34(geos[i + 1], f"a{i + 1}.mgz", valid)
+            return s.encode()
+
+        def morph(im, at, sp: int = 1, ty: int = 2, sh: float = 0.0, aff: bool = False, grid: list[int] | None = None) -> bytes:  # fmt: skip
+            e = grid or [max(1, -(-v // sp) if sp > 0 else v) for v in at[0]]
+            k = max(sp, 1)
+            nodes = [
+                ([to_f32bits(float(v)) for v in (x * k, y * k, z * k, x * k * 1.1 + sh, y * k * 0.6 + sh, z * k * 1.3 + sh)], [x, y, z])
+                for x in range(e[0]) for y in range(e[1]) for z in range(e[2])
+            ]  # fmt: skip
+            t = be32(10) + self.geo33(im[0], im[1][:3], im[1][3:12], im[1][12:]) + self.geo33(at[0], at[1][:3], at[1][3:12], at[1][12:])  # fmt: skip
+            t += be32(11) + be32(ty) + be32(12) + b"".join(be32((7 * i) % 50) for i in range(len(nodes)))  # fmt: skip
+            if aff:
+                t += be32(31) + self.mtag33([to_f32bits(v) for row in M1 for v in row])
+            return self.m3z33(e, nodes, t, spacing=sp)
+
+        def add(files: dict[str, bytes], ops: str, pre: str = "", names: list[str] | None = None) -> None:  # fmt: skip
+            n = names or list(files)
+            F = ",".join(self.fe34(k, d) for k, d in files.items()) or "-"
+            L.append(f"{pre}trn {len(n)} {' '.join(nm(k) for k in n)} {F} {ops}".rstrip())
+
+        gA = "/g" + ";".join(["1", *map(str, A[0]), *bits(A[1]).split(","), *["00000000"] * 3, "x"])
+        gB = "/g" + ";".join(["1", *map(str, B[0]), *bits(B[1]).split(","), *["00000000"] * 3, "x"])
+        RA, RB = f"R5/4/6/1/3{gA}", f"R4/6/4/1/3{gB}"
+        pts = [(0, 0, 0), (1, 2, 3), (0.5, 0.25, 0.75), (1.5, 2.5, 3.5), (-0.4, 0, 0), (-0.6, 0, 0), (-1, 1, 1), (3.4, 3, 3), (3.6, 3, 3), (4, 3, 5),
+               (4.4, 3.4, 5.4), (4.6, 1, 1), (5, 4, 6), (30, 30, 30), (float("nan"), 1, 1), (1, float("inf"), 1), (1e-39, 1, 1), (2 - 2**-22, 1, 1)]  # fmt: skip
+        arr = {ty: lta(ty, [A, B]) for ty in (0, 1, 2, 14, 15, 21, 11, 3, -1)}
+        mor = {(sp, ty): morph(A, B, sp, ty, 0.0, sp == 2) for sp in (1, 2, 3) for ty in (2, 1)}
+        cases = [({"w/t.lta": arr[0]}, False), ({"w/t.lta": arr[1]}, False), ({"w/t.m3z": mor[1, 2]}, True), ({"w/t.m3z": mor[2, 2]}, True), ({"w/t.m3z": mor[2, 1]}, True)]  # fmt: skip
+        for f, _m in cases:
+            for inv in ("", "inv:s "):
+                for k in ("smp", "smr", "sm2", "smf"):
+                    for i in range(0, len(pts), 6):
+                        add(f, inv + " ".join(f"{k}:{bits(p)}" for p in pts[i : i + 6]))
+                add(f, inv + " ".join(f"smi:{q}" for q in ("0,0,0", "1,2,3", "3,5,3", "4,6,4", "-1,-5,2", "100,0,0", "3,4,1")))  # fmt: skip
+                add(f, inv + " ".join(f"smv:{q}" for q in ("5,4,6,0,0,0", "5,4,6,3,5,3", "2,2,2,3,3,3", "5,4,6,-2,1,1", "1,1,1,2,2,2")))  # fmt: skip
+                add(f, inv + " ".join(f"dir:{bits(q)}" for q in ((1, 1, 1, 1, 0, 0), (0, 0, 0, 0, 1, 0), (2, 2, 2, 0, 0, -1), (1, 1, 1, 0, 0, 0))))  # fmt: skip
+                add(f, inv + "s2a:0,0,0 s2a:1,2,3 s2a:-1,0,9 geo mgs mgd mgc swp prt")
+        for d in arr.values():
+            add({"w/t.lta": d}, "prt inv:- prt")
+            add({"w/t.lta": d}, f"inv:s smp:{bits((1, 2, 3))} smp:{bits((2, 2, 2))} prt")
+            add({"w/t.lta": d}, "s2a:1,2,3")
+            add({"w/t.lta": d}, f"apt:1:{RA} prt")
+            add({"w/t.lta": d}, f"api:1:{RB} prt")
+            add({"w/t.lta": d}, f"den:{RA}")
+            for o in ("v2r:-:-", "v2r:s:d", "r2v:s:d", "r2v:s:-", "cpy", "cmp:0:null:null", "ivr:-", "ivr:s"):  # fmt: skip
+                add({"w/t.lta": d}, o)
+        add({"w/t.lta": arr[0]}, "r2v:-:-")
+        # every interpolation, onto each side; sources of one slice, of other extents, of every type; a destination given
+        for f, m in (({"w/t.lta": arr[0]}, False), ({"w/t.m3z": mor[1, 2]}, True), ({"w/t.m3z": mor[2, 2]}, True)):  # fmt: skip
+            for i in (-1, 0, 1, 2, 3, 4, 5, 6, 7):
+                add(f, f"apt:{i}:{RA}")
+                add(f, f"inv:s api:{i}:{RB}")
+            for t in (0, 1, 2, 3, 4, 10, 6):
+                add(f, f"apl:R5/4/6/2/{t} den:R5/4/6/1/{t}")
+                add(f, f"apb:R4/6/4/2/{t} api:1:R4/6/4/1/{t}")
+            for e in ("5/4/1", "1/1/1", "2/2/2", "8/8/8"):
+                add(f, f"apl:R{e}/1/3 apb:R{e}/1/3 den:R{e}/2/3")
+            for d in ("R4/6/4/1/3", "R4/6/4/1/0", "R3/3/3/1/3", "R4/6/4/2/3"):
+                add(f, f"apt:1:{RA}:{d}")
+            for d in ("R5/4/6/1/3", "R3/3/3/1/3"):
+                add(f, f"api:1:{RB}:{d}")
+            for pre in ("+env=MGH_TAL=1 ", "+env=USE_AVERAGE305=1 ", "+env=FS_LTA_X=1 "):
+                add(f, f"apl:{RA}", pre)
+            if m:
+                add(f, f"gxy:1,1,1 den:{RA}")
+        # morphs far away, turned over, of spacing 0 or without nodes, without a volume
+        for sh in (-3.0, 0.75, 20.0):
+            add({"w/t.m3z": morph(A, B, 1, 2, sh)}, f"inv:s apl:{RA} apb:{RB} prt")
+        add({"w/t.m3z": morph(A, B, 0)}, "smi:1,1,1")
+        add({"w/t.m3z": morph(A, B, 0)}, f"smf:{bits((1, 1, 1))}")
+        add({"w/t.m3z": morph(A, B, 0)}, f"apl:{RA}")
+        add({"w/t.m3z": morph(A, B, 1, grid=[0, 2, 2])}, "smi:1,1,1")
+        add({"w/t.m3z": morph(A, B, 1, grid=[2, 2, 0])}, f"smf:{bits((1, 1, 1))}")
+        for i in ("inv:-", "inv:4/4/4", "inv:s inv:s", "inv:d"):
+            add({"w/t.m3z": mor[1, 2]}, i + " prt")
+        # conversions, copies, compositions with matrices, inversions in place of a morph
+        for ty in (2, 1):
+            for o in ("v2r:-:-", "v2r:s:-", "r2v:-:-", "r2v:s:-", "r2v:d:-", "r2v:4/4/4:-", "cpy", "inv:s cpy", "cmp:0:null:null", "cmp:1:null:null", "ivr:-", "ivr:s", "ivr:d", "inv:s ivr:-", "inv:s ivr:s", "inv:s ivr:d", "inv:s ivr:s smp:3f800000,3f800000,3f800000", "v2r:-:- r2v:-:-"):  # fmt: skip
+                add({"w/t.m3z": mor[2, ty]}, o + " prt")
+        # arrays without transforms, of two, singular, without valid geometries
+        two = lta(0, [A, B, C])
+        for o in ("prt", "inv:s prt", f"smp:{bits((1, 1, 1))}", f"apl:{RA}", "cpy", "swp prt", "ivr:-", f"wrt:{nm('w/o.lta')}", "geo", "cct:0"):  # fmt: skip
+            add({"w/t.lta": two}, o)
+            add({"w/t.lta": lta(0, [A])}, o)
+            add(
+                {
+                    "w/t.lta": lta(
+                        0, [A, B], [[1.0, 2, 3, 0], [2, 4, 6, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+                    )
+                },
+                o,
+            )
+            add({"w/t.lta": lta(1, [A, B], M1, 0)}, o)
+        # compositions
+        X = {"AB": {"w/a.lta": lta(0, [A, B])}, "BC": {"w/b.lta": lta(0, [B, C])}, "CB": {"w/b.lta": lta(0, [C, B])}, "BCr": {"w/b.lta": lta(1, [B, C])},
+             "mAB": {"w/a.m3z": morph(A, B)}, "mBC": {"w/b.m3z": morph(B, C)}, "mAB2": {"w/a.m3z": morph(A, B, 2)}, "mBC2": {"w/b.m3z": morph(B, C, 2, 1)},
+             "BA": {"w/a.lta": lta(0, [B, A])}, "IA": {"w/a.lta": lta(0, [A, A], ID)}, "mBA": {"w/a.m3z": morph(B, A)}}  # fmt: skip
+        for p, q in (("AB", "BC"), ("AB", "CB"), ("AB", "BCr"), ("mAB", "mBC"), ("mAB", "mBC2"), ("mAB2", "mBC"), ("mAB2", "mBC2"), ("AB", "mBC"), ("BA", "mBC"), ("mAB", "BC"), ("mAB", "CB"), ("mAB2", "BC"), ("mAB2", "BCr"),
+                     ("mBA", "mBC"), ("IA", "mBC"), ("mBA", "BC"), ("IA", "BC")):  # fmt: skip
+            add({**X[p], **X[q]}, "cct:0,1")
+        add({**X["AB"], **X["BC"]}, "cct:1,0")
+        for p in ("AB", "mAB", "mAB2"):
+            add(X[p], "cct:0")
+            add(X[p], "cct:0,0")
+            add(X[p], "inv:s cct:0")
+        add({**X["AB"], "w/c.m3z": morph(B, C, 2), "w/d.lta": lta(0, [C, A])}, "cct:0,1,2")
+        # names and formats read
+        for n, d, ask in (("w/t.m3z", mor[1, 2], "w/t.m3z#0"), ("w/t.M3Z", mor[1, 2], ""), ("w/t.m3d", mor[1, 2], ""), ("w/t.dat", mor[1, 2], "w/t.dat@m3z"), ("w/t.lta", arr[0], "w/t.lta#1"), ("w/t.lta", arr[0], "w/t.lta@x"), ("w/t", arr[0], ""), ("w/t.oct", arr[0], ""), ("w/t.lta", mor[1, 2], ""), ("w/t.m3z", arr[0], ""),
+                          ("w/t.lta", arr[0], "w/none.lta"), ("w/t.lta", arr[0], "w/none.m3z"), ("w/t.lta", arr[0], "w/none.xfm"), ("w/t.lta", arr[0], "w/none.dat"), ("w/t.lta", arr[0], "w/none.mgz"), ("w/t.lta", arr[0], "w"), ("w/t.lta", arr[0], "identity.nofile"), ("w/t.lta", arr[0], "w/x/identity.nofile"), ("w/t.lta", arr[0], "w/identity.nofile#3"), ("w/t.lta", arr[0], "w/identity.nofile@lta"), ("w/t.lta", arr[0], "w/identity.nofile.lta"), ("w/t.lta", b"", "")):  # fmt: skip
+            add({n: d}, "prt", names=[ask or n])
+        warp = self.warp33(r, B[0], 1, 1, True, True, True)
+        for o in ("prt", f"inv:s smp:{bits((1, 1, 1))}", f"apl:{RA}", f"wrt:{nm('w/o.m3z')}"):
+            add({"w/t.mgz": warp}, o)
+        # written under every name
+        for f in ({"w/t.lta": arr[0]}, {"w/t.lta": arr[1]}, {"w/t.lta": arr[14]}, {"w/t.m3z": mor[1, 2]}, {"w/t.m3z": mor[2, 1]}):  # fmt: skip
+            for o in ("w/o.lta", "w/o.LTA", "w/o", "w/o.xfm", "w/o.dat", "w/o.mat", "w/o.fslmat", "w/o.oct", "w/o.m3z", "w/o.m3d", "w/o.mgz", "w/o.mgh", "w/o.nii", "w/o.nii.gz", "w/o.img", "w/o.x", "missing/o.lta", "missing/o.m3z", "missing/o.xfm", "missing/o.dat", "missing/o.fslmat", "ro/o.lta", "d"):  # fmt: skip
+                add(f, f"wrt:{nm(o)}")
+        for k in (-1, 0, 1, 2, 3, 4, 7):
+            for o in ("w/o.m3z", "w/o.mgz", "w/o.mgh", "w/o.nii"):
+                for d in (mor[2, 2], mor[1, 1]):
+                    L.append(f"gcw {k} {nm('w/t.m3z')} {nm(o)} {self.fe34('w/t.m3z', d)}")
+                L.append(f"gcw {k} {nm('w/t.mgz')} {nm(o)} {self.fe34('w/t.mgz', warp)}")
+        # made; the switches
+        for ty in (0, 1, 2, 11, 14, 15, 21, 3, -1):
+            L.append(f"tal {ty} null")
+            L.append(f"tal {ty} R3/4/5/1/0")
+            L.append(f"tal {ty} V6/5/4/1/0/9/-/-")
+        for pre in ("+env=SHOW_NEG=1 ", "+gdiag=40 ", "+gdiag=10000040 ", "+gdiag=10000000 "):
+            add({"w/t.m3z": mor[1, 1]}, f"inv:s r2v:-:- v2r:-:- den:{RA} prt", pre)
+            add({"w/t.lta": arr[1]}, f"inv:s apl:{RA} prt", pre)
+        return [Batch("irules34", "irules34", alarm10(L), both=BOTH34, slot=SLOT6)]
+
+    # -- parts 32 and 40 (§138, §140, §160; plans §141, §161): a volume's dimensions reordered, a label's overlap removed
+    PERM3: ClassVar[list[tuple[int, int, int]]] = [
+        (1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)
+    ]  # fmt: skip
+
+    def vol32(self, r: random.Random, ext: list[int] | None = None, ty: int | None = None, nf: int | None = None) -> str:  # fmt: skip
+        """A volume of 1 to 5 voxels a side, of any type, with a geometry now and then."""
+        e = ext or [r.randint(1, 5) for _ in range(3)]
+        t = r.choice([0, 1, 3, 3, 4, 10, 10, 2, 6, 7]) if ty is None else ty
+        f = nf or r.choice([1, 1, 2, 3])
+        v = f"R{e[0]}/{e[1]}/{e[2]}/{f}/{t}" if r.random() < 0.3 else f"V{e[0]}/{e[1]}/{e[2]}/{f}/{t}/{r.randrange(256)}/-/-"  # fmt: skip
+        if r.random() < 0.75:
+            _, g = self.geo34(r)
+            v += "/g" + ";".join(["1", *map(str, e), *[f"{to_f32bits(x):08x}" for x in g], *["00000000"] * 3, "x"])  # fmt: skip
+        return v
+
+    def ireo(self) -> list[Batch]:
+        """§138: volumes of every type moved by signed permutations, now and then by numbers that are none, into a new or a
+        given volume (of the right extent or another; of another type or fewer frames under FS-844 and FS-845)."""
+        r = self.rng("ireo")
+        L = []
+        for _ in range(240):
+            p = [q * r.choice([1, 1, -1]) for q in r.choice(self.PERM3)]
+            if r.random() < 0.06:
+                p[r.randrange(3)] = r.choice([0, 1, 2, 4, -3])
+            e = [r.randint(1, 5) for _ in range(3)]
+            ty = r.choice([0, 0, 1, 3, 3, 4, 10, 2, 6, 7])
+            nf = r.choice([1, 1, 2, 3])
+            d = "null"
+            if r.random() < 0.3:
+                o = [1, 1, 1]
+                for i, q in enumerate(p):
+                    if 1 <= abs(q) <= 3:
+                        o[abs(q) - 1] = e[i]
+                if r.random() < 0.25:
+                    o[r.randrange(3)] += 1
+                d = self.vol32(r, o, ty if r.random() < 0.9 else r.choice([0, 3]), nf + (r.random() < 0.1))  # fmt: skip
+            g = r.choice(["0"] * 9 + ["40"])
+            L.append(f"reo {g} {p[0]} {p[1]} {p[2]} {self.vol32(r, e, ty, nf)} {d}")
+        return [Batch("ireo", "ireo", alarm10(L), both=BOTH32)]
+
+    def iro4(self) -> list[Batch]:
+        """§160: the four dimensions in every order, a value repeated now and then (FS-938)."""
+        r = self.rng("iro4")
+        L = []
+        for _ in range(120):
+            o = [1, 2, 3, 4]
+            r.shuffle(o)
+            if r.random() < 0.12:
+                o[r.randrange(4)] = r.randint(1, 4)
+            L.append(f"ro4 {' '.join(map(str, o))} {self.vol32(r)}")
+        return [Batch("iro4", "iro4", alarm10(L), both=BOTH32)]
+
+    def irules32(self) -> list[Batch]:
+        """Fixed cases of §138, §140 and §160: each signed permutation of one volume, each type, given volumes that do and
+        do not fit, two labels with and without points in common, each order of four."""
+        L = []
+        g = "/g1;3;4;5;3f800000;40000000;3f400000;bf800000;00000000;00000000;00000000;00000000;bf800000;00000000;3f800000;00000000;40a00000;c1200000;3f000000;00000000;00000000;00000000;x"  # fmt: skip
+        V = f"R3/4/5/2/3{g}"
+        for p in self.PERM3:
+            for s in range(8):
+                q = [v * (-1 if s >> i & 1 else 1) for i, v in enumerate(p)]
+                L.append(f"reo 0 {q[0]} {q[1]} {q[2]} {V} null")
+        for q in (
+            "1 1 3",
+            "0 2 3",
+            "1 2 4",
+            "1 2 -4",
+            "-2147483648 1 3",
+            "2 2 2",
+            "6 1 1",
+            "1 -2 -2",
+        ):
+            L.append(f"reo 0 {q} {V} null")
+        for t in (0, 1, 2, 3, 4, 6, 7, 9, 10):
+            L.append(f"reo 0 2 -3 1 V2/3/4/1/{t}/7/-/- null")
+        for d in ("R5/3/4/2/3", "R5/3/4/1/3", "R5/3/4/3/3", "R4/3/5/2/3", "R5/4/3/2/3", "R5/3/5/2/3", "R5/3/4/2/0", "R5/3/4/2/4", "R5/3/4/2/1"):  # fmt: skip
+            for k in ("0", "40"):
+                L.append(f"reo {k} 2 3 1 {V} {d}")
+        L.append(f"reo 40 -1 3 2 {V} null")
+        for o in itertools.permutations((1, 2, 3, 4)):
+            L.append(f"ro4 {' '.join(map(str, o))} {V}")
+        for o in ("1 1 3 4", "4 4 4 4", "1 2 2 4", "2 2 1 1"):
+            L.append(f"ro4 {o} {V}")
+        for t in (0, 1, 2, 3, 4, 6, 7, 9, 10):
+            L.append(f"ro4 4 2 1 3 V2/3/2/2/{t}/7/-/-")
+        point = lambda v, dl=0: f"{v}/3f800000/40000000/40400000/-1/-1/-1/{dl}/00000000"  # noqa: E731
+        lab = lambda vs: f"L{len(vs)},{len(vs)},2,{xs(b'a.label')},{xs(b's')},{xs(b'')},00000000,-" + "".join("," + point(*v) for v in vs)  # noqa: E731 # fmt: skip
+        sets = ([], [(1,)], [(1,), (2,), (3,)], [(3,), (5,), (3, 1)], [(-1,), (2,)], [(-1, 1), (-1,), (9,)], [(2, 1)])  # fmt: skip
+        for a in sets:
+            for b in sets:
+                L.append(f"lro {lab(a)} {lab(b)}")
+        return [Batch("irules32", "irules32", alarm10(L), both=BOTH32)]
+
     # -- part 19 (§104 to §106): COR folders, bshort and bfloat volumes read and written
     @staticmethod
     def fentry(name: str, data: bytes) -> str:
@@ -8689,7 +9233,16 @@ GROUPS = [
     "im3z",
     "iwrp",
     "irules33",
+    "ioseeds",
     "icma",
+    "itrl",
+    "itrm",
+    "itrc",
+    "igcw",
+    "irules34",
+    "ireo",
+    "iro4",
+    "irules32",
 ]
 
 # ---- running ------------------------------------------------------------------------------------
@@ -8704,7 +9257,23 @@ LICENCE_VARS = frozenset({"FREESURFER_HOME", "FS_LICENSE", "DIAG_NO"})
 #: The commands that can reach the licence check (part 6's: ``licence_reach.py`` on the probe, README.md,
 #: "The licence check"): never with a diagnostic level above 0 (``+gdiagno=``)
 LICENCE_COMMANDS = frozenset(
-    {"mgr", "mrd", "mrh", "mri", "mrr", "mrx", "mwf", "mwr", "mwt", "mwx", "rrm", "rrr", "xfm"}
+    {
+        "gcw",
+        "mgr",
+        "mrd",
+        "mrh",
+        "mri",
+        "mrr",
+        "mrx",
+        "mwf",
+        "mwr",
+        "mwt",
+        "mwx",
+        "rrm",
+        "rrr",
+        "trn",
+        "xfm",
+    }
 )
 
 

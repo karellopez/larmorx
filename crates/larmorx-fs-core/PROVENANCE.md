@@ -271,3 +271,27 @@ quickly, and on several threads) come from no FreeSurfer behaviour: they are wri
 the bytes before it unknown and filling them in afterwards, is published: M. Kerbiriou and R. Chikhi, "Parallel decompression of
 gzip-compressed files and random access to DNA sequences", IPDPSW 2019; M. Knespel and H. Brunst, "Rapidgzip: Parallel decompression and seeking in gzip
 files using cache prefetching", HPDC 2023. Neither program's code was read.
+
+## Clean-room implementation from specs/freesurfer-io.md (part 16, §101 and §102; part 19, §104 and §105; part 33, §142)
+
+By relay 6 of the third clean-room chain (2026-12-22 and 23), from the spec at `6c5f405a0` alone and black-box runs of the prebuilt probe `fs_io_probe`
+(9b476642): `src/io/analyze.rs` and `analyzewrite.rs` (ANALYZE pairs and series), `src/io/cor.rs` (COR folders), `src/io/bvolume.rs` (bshort and bfloat volumes),
+`src/io/gcamorph.rs` (GCA morphs and warp volumes read as volumes, but the node-coordinate frames, which wait for fs.filter). `src/volume/devxfm.rs` reads its header
+through them. Tests: `tests/defects_io16.rs`, `defects_io19.rs`, `defects_io33.rs`, the golden groups `ana16`, `cor19` and `morph33`. The corrections that other
+seeds of the earlier modules' comparisons showed (`validation/investigations/freesurfer-cleanroom-seeds/`) come from black-box runs of the probes alone.
+
+## Clean-room implementation from specs/freesurfer-filter.md (plans §41 to §44), and the morphs' node coordinates
+
+By relay 7 of the third clean-room chain (2026-12-23), from the spec at `99ede0331` alone and black-box runs of the prebuilt probe `fs_filter_probe` (`0ad48760`):
+`src/filter/`.
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-filter.md`](../../specs/freesurfer-filter.md) §1 to §6, §9 to §11, §13 to §15, §19, §20, §22, §24, §26, §28, §30 and §39 | the distance maps, the Gaussian kernel and the convolutions, the matrix smoothing, the window statistics, the Sobel derivatives, the border classification, the components, the clusters, islands and holes, the non-parametric classification, the segments, the Voronoi diagram and the soap bubble, the intensity normalisation with its control points and tissue levels, the planes of least variance and the thin strands; FS-539 to FS-603, FS-1216 to FS-1218 and FS-1231 with their corrections and `reproduce` |
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §142 item 9 | a morph's frames 7, 8 and 9 (`src/io/gcamorph.rs`) |
+| [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §18, §46, §48, §50 and §52, [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §5 and §8, and this crate's clean rooms of them | the samplers, the Talairach origin, the statistics and histograms, dilation and erosion, the Gaussian matrix |
+| The main package's `larmorx_core::cubic_spline`, `larmorx_core::wide`, `larmorx_core::x87` (their public API and documentation) | the natural cubic spline, the widest vectors, the extended-precision sum of the smoothing |
+| The fourth clean-room chain's `crates/larmorx-fs-volumes/src/clusters.rs` (the same clean-room family) | the order of the islands' numbers, taken over into `src/filter/clusters.rs` |
+| The open probe folder (its README's commands, `compare.py`'s generators and `fs_filter_probe.cpp`'s calls) and black-box runs of the prebuilt probe | the comparisons, and the facts measured beyond the spec's text (`docs/findings/fs-filter-clean-room.md`) |
+
+How the filters are made fast (rows of bits, runs of voxels, slots of a queue, tiles and vectors) comes from no program's code.

@@ -160,6 +160,10 @@ CAP = "4G"
 CRASHES = (4, 6, 7, 8, 11)
 
 
+#: The defects by which a FreeSurfer program never ends.
+ENDLESS = ("FS-1162", "FS-1740")
+
+
 @contextlib.contextmanager
 def capped() -> Iterator[None]:
     """The programs started here get :data:`CAP` of address space each (their runs are never stored in
@@ -215,9 +219,11 @@ def compare(
     if code is not None and code < 0 and -code not in CRASHES:
         return f"FreeSurfer was stopped by signal {-code}: no answer to compare", ""
     if code is None or code < 0:
-        named = corrected and r.default[0][0] != 0
         if code is None:
-            return ("" if named else f"default: {r.default[0]}"), "FreeSurfer never ends"
+            # (a run over its time limit is no answer: it counts only where a defect says why it never ends)
+            named = any(d in ENDLESS for d in corrected)
+            problem = f"FreeSurfer did not end in its time; default: {r.default[0]}"
+            return ("", "FreeSurfer never ends") if named else (problem, "")
         if r.reproduce[0][0] != 128 - code:
             if met := [d for d in reproduced if d in memory]:
                 return "", f"FreeSurfer crashes ({met[0]}, the same in both modes)"
@@ -338,9 +344,10 @@ def times(program: str) -> list[str]:
     return out
 
 
-def times_on_threads(program: str) -> list[str]:
-    """The lines of a record on the time of one of the two ANTs programs (``ants_time.py``)."""
-    path = TIMES.with_name("ants-time.json")
+def times_on_threads(program: str, results: str = "ants-time.json") -> list[str]:
+    """The lines of a record on the time of one of the two ANTs programs (``ants_time.py``), or of
+    another program's call in a file of the same form."""
+    path = TIMES.with_name(results)
     if not path.exists():
         return []
     row = json.loads(path.read_text(encoding="utf-8"))["calls"].get(program)
@@ -351,6 +358,6 @@ def times_on_threads(program: str) -> list[str]:
            "| Threads | FreeSurfer | larmorx | FreeSurfer, processor | larmorx, processor |", "|---|---|---|---|---|"]  # fmt: skip
     for threads, t in row["threads"].items():
         a, b = t.get("freesurfer"), t["larmorx"]
-        cells = [f"{v / 1000:.1f}" if v else "one thread only" for v in (a and a[0], b[0], a and a[1], b[1])]  # fmt: skip
+        cells = [(f"{v / 1000:.2f}" if v < 1000 else f"{v / 1000:.1f}") if v else "one thread only" for v in (a and a[0], b[0], a and a[1], b[1])]  # fmt: skip
         out.append(f"| {threads} | " + " | ".join(cells) + " |")
     return out

@@ -176,6 +176,42 @@ def test_attribute_by_printed_hash_subject_and_time():
     assert got["d" * 40]["maker"] is None
 
 
+def test_attribute_a_quiet_commit_that_another_agents_merge_printed():
+    """Batches 170 and 171: an implementer's `git commit -q` printed nothing, and the orchestrator's
+    merge printed its hash nine minutes later; the command that carries the subject names the maker."""
+    subject = "larmorx-fs-core tests: a pattern beyond macOS's longest path"
+    when = "2026-12-23T01:21:23Z"
+    commits = {
+        "d" * 40: {"commit_date": when, "subject": subject, "files": [{"path": "crates/x.rs"}]}
+    }
+    merge = {"key": "s/main", "line": 7, "ts": "2026-12-23T01:30:50Z", "result": ""}
+    merge["command"] = (
+        'git merge --no-ff -q -m "Merge the macOS fix" ddddddd && git log --oneline -3'
+    )
+    printed = [{"key": "s/main", "hash": "ddddddd", "ts": "2026-12-23T01:30:53Z", "line": 7}]
+    quiet = {"key": "s/agent-maker", "line": 45, "ts": "2026-12-23T01:21:10Z", "result": ""}
+    quiet["command"] = f'python fix.py; git commit -qam "{subject}"'
+    got = vd.attribute(commits, printed, [merge, quiet], {})["d" * 40]
+    assert (got["maker"], got["line"]) == ("s/agent-maker", 45)
+    assert got["how"] == "subject, printed by another"
+    # nobody else's command carries the subject: the printer stays the maker
+    got = vd.attribute(commits, printed, [merge], {})["d" * 40]
+    assert (got["maker"], got["how"]) == ("s/main", "printed")
+    # the printer's own command carries it too: an edit of the printer's own is never passed on
+    own = {**merge, "command": f'git commit -qam "{subject}" && git log --oneline -1'}
+    own["ts"] = "2026-12-23T01:21:12Z"
+    got = vd.attribute(commits, printed, [own, quiet], {})["d" * 40]
+    assert (got["maker"], got["how"]) == ("s/main", "printed")
+    # two others carry it: no guess
+    third = {**quiet, "key": "s/agent-third"}
+    got = vd.attribute(commits, printed, [merge, quiet, third], {})["d" * 40]
+    assert (got["maker"], got["how"]) == ("s/main", "printed")
+    # a command after the commit's date (somebody who repeats the subject) does not count
+    late = {**quiet, "ts": "2026-12-23T01:29:00Z"}
+    got = vd.attribute(commits, printed, [merge, late], {})["d" * 40]
+    assert (got["maker"], got["how"]) == ("s/main", "printed")
+
+
 def test_attribute_from_a_hash_in_the_commit_command_output():
     commits = {"e" * 40: _commit("e" * 40, "2026-11-02T10:00:30+00:00", "WIP")}
     commands = [

@@ -4,7 +4,7 @@ Status `experimental`. Generated 2026-11-22 on Linux x86_64 from commit `e6a827b
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-volumes (src/mri_segstats/) and larmorx-freesurfer-gca (src/ctab_cma.rs, src/regdat.rs), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_segstats ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_segstats) and its recon-all runs' recorded steps (oracles/freesurfer-8.2.0/runs/).
-- **Not ported yet:** the brain-volume statistics computed from the subject's surfaces (`ComputeBrainVolumeStats`: a subject without `stats/brainvol.stats`, or `--no-cached`; queue item 3.5-36); every recorded step reads the cache.
+- **Not here:** the brain-volume statistics computed from the subject's surfaces (a subject without `stats/brainvol.stats`, or `--no-cached`; queue item 3.5-36): `freesurfer-mri-segstats-brainvol.md`; every recorded step reads the cache.
 
 ## The recorded steps
 

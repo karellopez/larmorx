@@ -22,6 +22,14 @@ use sha2::{Digest, Sha256};
 
 const GOLDEN: &[(&str, &str)] = &[
     (
+        "other-seeds.fix",
+        "1ab6d6dfe014848b278ffe40cd45842e3581f5d10a61bfc593f770af02c4c29a",
+    ),
+    (
+        "other-seeds.reproduce",
+        "b8778d6e483e7b34b28f2880ab1da145735cdfb4e85883b024e8db4fa9299272",
+    ),
+    (
         "deriv.fix",
         "a99b44b74602adbc03238a12d81d5afce4e98b525c0aebcd610ec9f23117f9a6",
     ),
@@ -239,7 +247,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "fr8.reproduce",
-        "e810e59a1851774a844cd7a1648f78aa4881799c42471df73660d59aeeb5aa5d",
+        "62eaf7b0ed4b51db34c038e80e74e10a54cddcc62ff2906642058225f0869938",
     ),
     (
         "vox8.fix",
@@ -5176,5 +5184,29 @@ fn part11b_writers() {
             all.push(b'\n');
         }
         check(&format!("part11b-writers.{tag}"), &all);
+    }
+}
+
+/// The lines of the open probe's `seed_lines.txt`: what the clean room answered otherwise when other seeds first ran.
+#[test]
+fn other_seeds() {
+    let text =
+        include_str!("../../../validation/investigations/freesurfer-volume-probe/seed_lines.txt");
+    let env = Environment::new();
+    for (mode, tag) in [
+        (UpstreamDefects::Fix, "fix"),
+        (UpstreamDefects::Reproduce, "reproduce"),
+    ] {
+        let mut all = Vec::new();
+        for line in text
+            .lines()
+            // (these make their folders on the disk, where the tests of one program run side by side)
+            .filter(|l| !l.contains(" devxfm ") && !l.starts_with("devxfm "))
+        {
+            let toks: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+            all.extend_from_slice(volume_cmd::run_line(&toks, mode, &env).as_bytes());
+            all.push(b'\n');
+        }
+        check(&format!("other-seeds.{tag}"), &all);
     }
 }

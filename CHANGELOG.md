@@ -80,6 +80,12 @@ The changes on `main` since 0.1.0rc1, for the next release.
   FreeSurfer's as FreeSurfer's own are from each other when the head's voxels change by one unit
   (`docs/validation/freesurfer-mri-ca-register-clean-room.md`). The same bytes at any thread count. The atlas is FreeSurfer's file,
   which larmorx does not ship; the replica will be in `larmorx-freesurfer`.
+- **FreeSurfer's affine registration to its atlas** (`larmorx freesurfer mri_em_register`,
+  `lx.freesurfer.mri_em_register`): the transforms recon-all's skull stripping and subcortical steps start from. A clean
+  room of the whole program (`crates/larmorx-fs-atlas`, Apache-2.0), experimental, that takes seconds where FreeSurfer's
+  takes minutes. Its transforms are FreeSurfer's to the last digit of the file: on six heads with seven versions of each,
+  for both of recon-all's calls, and on 46 sets of options (`docs/validation/freesurfer-mri-em-register-clean-room.md`).
+  The atlas is FreeSurfer's file, which larmorx does not ship.
 - **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
   the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
   `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.
@@ -101,6 +107,15 @@ The changes on `main` since 0.1.0rc1, for the next release.
   recon-all's N4 step takes about a fortieth of the processor's time.
 - **`lx.ants.n4_bias_field_correction` is many times faster**: the B-spline fit, nearly all of its time in three
   dimensions, goes through the voxels in the memory's order. The results are the same, bit for bit.
+- **FreeSurfer's `mri_edit_wm_with_aseg` and `mris_calc`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`):
+  clean rooms of the program that edits the white matter by the subcortical labels, and of the one that does arithmetic on
+  volumes and curvature files, with FreeSurfer's results. recon-all's edit takes about a fiftieth of the processor's time.
+- FreeSurfer's volume programs read and write COR folders, ANALYZE pairs, bshort and bfloat slices beside `.mgz` and NIfTI
+  files.
+- **FreeSurfer's `mri_segstats` and `mri_concat`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean rooms
+  of the program that measures a segmentation (`aseg.stats`, `wmparc.stats`) and of the one that stacks volumes and
+  reduces their frames, with FreeSurfer's results, every digit. recon-all's `wmparc.stats` takes a third of a second
+  instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
 
 ### Changed
 

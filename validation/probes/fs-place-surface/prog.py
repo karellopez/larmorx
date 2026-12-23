@@ -9,13 +9,23 @@ the failures), on the inputs the port's example ``fs_place_surface_golden`` writ
 ``tests/mris_place_surface_golden.rs`` hashes the port's run: prints the value to record; each
 case also run by the port (``reproduce``) and compared (``GOLDEN-PASS``).
 
+``--placed``: the official program on whole placements (the unit cases' arguments, then the weights,
+second outputs and formats recon-all does not use), the same way, each also run ``--repeat`` times
+(20) directly and one answer asked of it (``VARIES`` otherwise: ``PLACED-PASS``).
+
 ``--unit``: FreeSurfer's program with its positioning replaced by digests of the surface it would
 receive (``place_unit``, built by build_unit.sh: run directly, it is this folder's own harness) on
 the unit cases, the same way, FreeSurfer's side run ``--repeat`` times (20) and one answer asked of
 it (``VARIES`` otherwise: ``UNIT-PASS``).
 
+``--step ['<surface> <seed> <pinch> <tries> <step>' ...]``: FreeSurfer's time step alone
+(``step_unit``, built by build_unit.sh) with random gradients on the synthetic cases and the ones
+given (real surfaces, absolute names), against the port's step that evaluates every vertex at once,
+at 1 and 4 threads, and the one that takes them in turn (``STEP-PASS``).
+
 ``--defects <larmorx-freesurfer>``: the calls that crash FreeSurfer's official program or make it
-use memory never written (FS-1140, FS-1478, FS-1479, FS-1553, FS-1554, FS-1559, FS-1560): its status
+use memory never written (FS-1140, FS-1478, FS-1479, FS-1553, FS-1554, FS-1559, FS-1560, FS-1868,
+FS-1870, FS-1872, FS-1875): its status
 and streams (run directly, never cached) against the port's with ``reproduce``, and the default's
 error (``DEFECTS-PASS``).
 
@@ -31,6 +41,7 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,6 +53,8 @@ from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: 
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 PROGRAM = "mris_place_surface"
+#: official runs at once (each on one thread)
+JOBS = 4
 POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
 EXAMPLE = (REPO / "crates-freesurfer" / "target" / "release" / "examples"
            / "fs_place_surface_golden")  # fmt: skip
@@ -84,13 +97,37 @@ def show(root: Path, k: str, theirs: str, ours: str) -> None:
     (root / f"{k}.port").write_text(ours, encoding="utf-8")
 
 
-def golden(ws: Path, only: set[str] | None) -> int:
-    root = ws / "oracles" / "inputs" / "fs-place-surface-prog" / "golden"
+def official_answers(root: Path, d: Path, args: list[str], outs: list[str], env: dict[str, str],
+                     exe: Path, repeat: int) -> int:  # fmt: skip
+    """The different answers (status, masked streams, outputs) of `repeat` direct runs."""
+
+    def once(i: int) -> tuple:
+        p = root / f"again-{d.name}-{i}"
+        shutil.copytree(d, p)
+        done = subprocess.run([str(exe), *args], env=env, cwd=p, capture_output=True, check=False,
+                              timeout=600)  # fmt: skip
+        out = done.stdout.replace(str(exe).encode(), PROGRAM.encode()).replace(
+            str(p).encode(), str(d).encode())  # fmt: skip
+        (p / "o").write_bytes(out)
+        (p / "e").write_bytes(done.stderr)
+        text = example("mask", p / "o", p / "e")
+        files = [example("digest", p / n) for n in outs]
+        shutil.rmtree(p)
+        return (status(done.returncode), text, *files)
+
+    with ThreadPoolExecutor(JOBS) as pool:
+        answers = set(pool.map(once, range(repeat)))
+    return len(answers)
+
+
+def golden(ws: Path, only: set[str] | None, which: str = "golden", repeat: int = 0) -> int:
+    root = ws / "oracles" / "inputs" / "fs-place-surface-prog" / which
     fresh(root)
+    listed, command = {"golden": ("cases", "run"), "placed": ("placed-cases", "place")}[which]
     env = environment(ws)
     h = hashlib.sha256()
     bad = 0
-    for line in example("cases").splitlines():
+    for line in example(listed).splitlines():
         k, args, outs = line.split("\t")
         if only and k not in only:
             continue
@@ -99,6 +136,10 @@ def golden(ws: Path, only: set[str] | None) -> int:
             raise SystemExit("refused: a diagnostic vertex on the official program")
         d = root / f"case-{k}"
         shutil.copytree(root / "in", d)
+        many = 1
+        if repeat:
+            exe = ws / FS_HOME / "bin" / PROGRAM
+            many = official_answers(root, d, args, outs, env, exe, repeat)
         done = oracle_cache.run(
             [PROGRAM, *args],
             env=env,
@@ -106,7 +147,7 @@ def golden(ws: Path, only: set[str] | None) -> int:
             outputs=[d],
             policy=POLICY,
             timeout=600,
-            runner="fs-place-surface-prog-golden",
+            runner=f"fs-place-surface-prog-{which}",
             inputs=sorted(p for p in d.rglob("*") if p.is_file()),
         )
         (root / "o").write_text(done.stdout, encoding="utf-8")
@@ -117,18 +158,19 @@ def golden(ws: Path, only: set[str] | None) -> int:
         h.update(f"case {k} {rc}\n{text}\n{files}".encode())
         p = root / f"port-{k}"
         p.mkdir()
-        ours = example("run", p, k, "reproduce").rstrip("\n")
+        ours = example(command, p, k, "reproduce").rstrip("\n")
         mine = "".join(f"{n} {example('digest', p / n).strip()}\n" for n in outs)
-        same = (f"{rc}\n{text}", files) == (ours, mine)
+        same = (f"{rc}\n{text}", files) == (ours, mine) and many == 1
         bad += not same
         if not same:
             show(root, k, f"{rc}\n{text}\n{files}", f"{ours}\n{mine}")
-        print(f"case {k}: exit {rc} {'SAME' if same else 'DIFF'}: {' '.join(args)}", flush=True)
+        verdict = "SAME" if same else "DIFF" if many == 1 else f"VARIES ({many} answers)"
+        print(f"case {k}: exit {rc} {verdict}: {' '.join(args)}", flush=True)
         shutil.rmtree(d)
         shutil.rmtree(p)
     if only is None:
-        print(f"golden OFFICIAL_SHA256 {h.hexdigest()}")
-    print("GOLDEN-PASS" if bad == 0 else f"GOLDEN-FAIL {bad}")
+        print(f"{which} OFFICIAL_SHA256 {h.hexdigest()}")
+    print(f"{which.upper()}-PASS" if bad == 0 else f"{which.upper()}-FAIL {bad}")
     return 1 if bad else 0
 
 
@@ -183,6 +225,35 @@ def unit(ws: Path, only: set[str] | None, repeat: int) -> int:
     return 1 if bad else 0
 
 
+def step(ws: Path, more: list[str]) -> int:
+    """FreeSurfer's time step (``step_unit``) against the port's, both ways and at 1 and 4 threads."""
+    exe = ws / "oracles" / "freesurfer-8.2.0-probes" / "fs-place-surface" / "step_unit"
+    root = ws / "oracles" / "inputs" / "fs-place-surface-prog" / "step"
+    fresh(root)
+    env = environment(ws)
+    h = hashlib.sha256()
+    bad = 0
+    listed = example("step-cases").splitlines()
+    for k, line in enumerate(listed + more):
+        args = line.split()
+        run = lambda argv: subprocess.run(argv, env=env, cwd=root / "in", capture_output=True,  # noqa: E731
+                                          text=True, check=True, timeout=1800)  # fmt: skip
+        out = run([str(exe), *args]).stdout.splitlines(keepends=True)
+        theirs = "".join(x for x in out if x.startswith("try "))
+        if k < len(listed):
+            h.update(f"case {k}\n{theirs}".encode())
+        ours = {run([str(EXAMPLE), "step", "reproduce", t, how, *args]).stdout
+                for t, how in (("1", "fast"), ("4", "fast"), ("1", "slow"))}  # fmt: skip
+        counts = run([str(EXAMPLE), "step", "reproduce", "1", "fast", *args]).stderr.strip()
+        same = ours == {theirs}
+        bad += not same
+        print(f"step {'SAME' if same else 'DIFF'}: {line}: {counts}", flush=True)
+    print(f"step STEP_SHA256 {h.hexdigest()}")
+    print("STEP-PASS" if bad == 0 else f"STEP-FAIL {bad}")
+    return 1 if bad else 0
+
+
+PLACE = "--adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.x --white --no-rip"
 CRASHES = [
     "--mm-min-p-grey",
     "--mm-refine",
@@ -198,6 +269,17 @@ CRASHES = [
     "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --seg aseg.mgh",
     "--white --adgws-in lh.cortex.label --i lh.cube --o lh.x --invol missing.mgh --lh",
     "--white --i lh.cube --o lh.x --invol t1.mgh",
+    # relay 80: --fit's inputs, --tps' files and outputs, --mmvol without a segmentation
+    "--fit lh.missing t1.mgh lh.cube 0 1 1 1 1 lh.x",
+    "--fit lh.cube missing.mgh lh.cube 0 1 1 1 1 lh.x",
+    "--fit lh.cube t1.mgh lh.cube 0 1 1 1 x lh.x",
+    f"{PLACE} --tps 1 lh.cortex.label 2 1 1 60 1 1",
+    f"{PLACE} --tps 1 nopoint.json 2 1 1 60 1 1",
+    f"{PLACE} --tps 1 points.json 0 1 1 60 1 1",
+    f"{PLACE} --tps -1 points.json 2 1 1 60 1 1",
+    f"{PLACE} --tps 0 points.json 2 1 1 60 1 1 --tps-mask m.mgh",
+    f"{PLACE} --tps 1 points.json 2 1 1 60 1 1 --tps-vector p.trk",
+    f"{PLACE} --i lh.vgbumpy --white-surf lh.vgcube --repulse-surf lh.vgcube --mmvol t2.mgh T2",
 ]
 
 
@@ -253,9 +335,16 @@ def defects(ws: Path, port: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--golden", action="store_true")
+    ap.add_argument("--placed", action="store_true")
     ap.add_argument("--unit", action="store_true")
+    ap.add_argument("--step", nargs="*", metavar="'<surface> <seed> <pinch> <tries> <step>'")
     ap.add_argument("--defects", type=Path, help="the port's larmorx-freesurfer")
-    ap.add_argument("--repeat", type=int, default=20, help="FreeSurfer's runs of each unit case")
+    ap.add_argument(
+        "--repeat",
+        type=int,
+        default=20,
+        help="FreeSurfer's direct runs of each unit case and placement (0: the cached one only)",
+    )
     ap.add_argument("--only", help="case numbers, comma-separated")
     a = ap.parse_args(argv)
     only = set(a.only.split(",")) if a.only else None
@@ -264,8 +353,12 @@ def main(argv: list[str] | None = None) -> int:
     code = 0
     if a.golden:
         code |= golden(ws, only)
+    if a.placed:
+        code |= golden(ws, only, "placed", a.repeat)
     if a.unit:
         code |= unit(ws, only, max(1, a.repeat))
+    if a.step is not None:
+        code |= step(ws, a.step)
     if a.defects:
         code |= defects(ws, a.defects.resolve())
     return code

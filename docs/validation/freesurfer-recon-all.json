@@ -2,7 +2,7 @@
  "tool": "recon-all (part), its helpers, mri_seg_diff",
  "status": "experimental",
  "date": "2026-12-23",
- "commit": "d183567cf31a",
+ "commit": "a195d8b2f09a",
  "system": "Linux x86_64",
  "reference": "FreeSurfer 8.2.0 (freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45), tcsh 6.21.00",
  "sets": {
@@ -60,10 +60,10 @@
     "FS-01": 15,
     "FS-1821": 6
    },
-   "official_sha256": "9d925be77d16a670896fc2dff1006bfb8d8d3811979113a979e07601fe5ab4cf",
-   "official_sha256_quick": "e1f793f90aff61c604db076db81735aa5bb21e9bf47d290aa0d0d3cff809037a",
-   "fix_sha256": "96f5b8b01526258383206cbe450f07b006b6468b30c07dc5be7366ceefbd4371",
-   "fix_sha256_quick": "c265f5005a36fb8f605f65f5e42a5f16f27aeaf00813abab0f2609a5c5e89305"
+   "official_sha256": "48fa172a78197325f766d81a55b379b79282299b6734e8de23b915bd9d9b2e00",
+   "official_sha256_quick": "bef8071eee1f23642df9f1ddcf3fff5b3f8295a3c986df709cf5bbc66ac96d82",
+   "fix_sha256": "db20c7fb489b77a97bd137ea54a8cda767307b1737e2b9b0824c8ce8f1216373",
+   "fix_sha256_quick": "de3720164f477b06377345c842d5d237936c1ad8df150cf2d429d77d0dac1e9c"
   },
   "calls": {
    "cases": 148,
@@ -112,9 +112,9 @@
     "FS-1810": 2
    },
    "official_sha256": "514a5f9f5479171688d92fbfe453aab78ff814713d506f0ade1c456ed644b739",
-   "official_sha256_quick": "fa5e5200b58ae7a82dbff8d92c1c463d6d40234f0fcdc7279be53faf6901abb2",
+   "official_sha256_quick": "fa8a22bd91320dbd77fe8bb7773cbf43ae24a6966c75215c9b8b7b0cc291c119",
    "fix_sha256": "03c98f48615b326b057aa0e0a117f9af27ec9c530dea2dcc206d5871ba1ad3fe",
-   "fix_sha256_quick": "fee9e082cbc18814db9a96134ef831320cb9b48dc401f92e19304c2b41264363"
+   "fix_sha256_quick": "fa8a22bd91320dbd77fe8bb7773cbf43ae24a6966c75215c9b8b7b0cc291c119"
   },
   "random": {
    "cases": 400,
@@ -133,9 +133,9 @@
     "FS-1810": 8
    },
    "official_sha256": "ea9e20439bdf19599a3c5a7a9501792b436b308e74aa0a749332942091912824",
-   "official_sha256_quick": "589116acd24a3c47e4e45fe297d794f055c002b10720947d23488ff20681e803",
+   "official_sha256_quick": "a27342155a398fe233306f430e0036bc7ae4b5bf644a2f73a5e370e351049ea4",
    "fix_sha256": "0d7db187f205e42dcb8f9ee772874bbe5405c4c25bb1a11f414782178f47effe",
-   "fix_sha256_quick": "10ee3d7b9e17c1e7ce12ab3d3128cc8e07c799b0df9589a419b462bed166d360"
+   "fix_sha256_quick": "a27342155a398fe233306f430e0036bc7ae4b5bf644a2f73a5e370e351049ea4"
   }
  },
  "mri_seg_diff_on_heads": [

@@ -31,14 +31,19 @@ pub mod mergeseg;
 pub mod mri_add_xform_to_header;
 pub mod mri_binarize;
 pub mod mri_cc;
+pub mod mri_compile_edits;
 pub mod mri_concat;
+pub mod mri_concatenate_lta;
 pub mod mri_convert;
 pub mod mri_coreg;
+pub mod mri_diff;
 pub mod mri_edit_wm_with_aseg;
 pub mod mri_fill;
+pub mod mri_fuse_segmentations;
 pub mod mri_info;
 pub mod mri_label2vol;
 pub mod mri_make_uchar;
+pub mod mri_map_cpdat;
 pub mod mri_mask;
 pub mod mri_nu_correct;
 pub mod mri_pretess;
@@ -53,6 +58,7 @@ pub mod program;
 pub mod script;
 pub mod seg2cc;
 pub mod stdout;
+pub mod values;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
@@ -111,6 +117,26 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_edit_wm_with_aseg::main::NAME,
         run: mri_edit_wm_with_aseg::main::run,
+    },
+    Program {
+        name: mri_compile_edits::main::NAME,
+        run: mri_compile_edits::main::run,
+    },
+    Program {
+        name: mri_concatenate_lta::main::NAME,
+        run: mri_concatenate_lta::main::run,
+    },
+    Program {
+        name: mri_diff::main::NAME,
+        run: mri_diff::main::run,
+    },
+    Program {
+        name: mri_fuse_segmentations::main::NAME,
+        run: mri_fuse_segmentations::main::run,
+    },
+    Program {
+        name: mri_map_cpdat::main::NAME,
+        run: mri_map_cpdat::main::run,
     },
     Program {
         name: mri_info::main::NAME,

@@ -14,6 +14,8 @@ use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
+use larmorx_freesurfer_core::matrix::Matrix;
+use larmorx_freesurfer_core::matrix_ops::matrix_print;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::utils::resolve;
@@ -111,14 +113,23 @@ pub fn run(
     status
 }
 
+/// `MatrixPrint(stdout, m, precision)`.
+pub fn print_matrix(g: &mut Globals, r: &mut Run, m: Option<&Matrix>, precision: i32) {
+    let mut text: Vec<u8> = Vec::new();
+    matrix_print(g, Some(&mut text), &mut std::io::sink(), r.err, m, precision);
+    let _ = r.out.write_all(&text);
+    let _ = r.out.flush();
+}
+
 /// A status that a crash or an abort gives.
 pub fn is_signal(status: u8) -> bool {
     i32::from(status) == SEGFAULT || i32::from(status) == ABORT
 }
 
-/// The first lines of a program's `main`: the version options (`handleVersionOption`: status 0 when
-/// nothing else is given), `Progname`, `ErrorInit`, `DiagInit`; the arguments left (`argv[1]` first).
-pub fn start(
+/// The first lines of a program's `main` that never calls `DiagInit`: the version options
+/// (`handleVersionOption`: status 0 when nothing else is given), `Progname`; the arguments left
+/// (`argv[1]` first).
+pub fn start_plain(
     g: &mut Globals,
     r: &mut Run,
     name: &str,
@@ -132,8 +143,19 @@ pub fn start(
         return Err(Fatal::Exit(0));
     }
     g.progname = left[0].clone();
-    diag_init(g, r.env, r.out);
     Ok(left[1..].to_vec())
+}
+
+/// [`start_plain`], then `ErrorInit` and `DiagInit`.
+pub fn start(
+    g: &mut Globals,
+    r: &mut Run,
+    name: &str,
+    args: &[String],
+) -> Result<Vec<String>, Fatal> {
+    let left = start_plain(g, r, name, args)?;
+    diag_init(g, r.env, r.out);
+    Ok(left)
 }
 
 /// An option without its value at the end of the arguments, which FreeSurfer reads through a

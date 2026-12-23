@@ -4137,6 +4137,36 @@ defects! {
         "fname2stem stops with 'Division by 0.' for a file in the root folder, and knows its extensions in small letters only: longmc with several runs, which takes 001.MGZ for a run, stops there with a message of the shell's; corrected: both are taken";
     FS_2085 = "FS-2085", "FreeSurfer", true,
         "recon-all -long -normalization writes the output of mri_nu_correct.mni into mri/orig_nu.log and then the run's times over it: the log of the correction is lost; -dontrun empties the file; corrected: the program's lines, then the times, and nothing written with -dontrun";
+    FS_2086 = "FS-2086", "FreeSurfer", true,
+        "mri_concatenate_lta of a transform file that cannot be read crashes (status 139) after the reader's message; larmorx says that the file cannot be read, status 1 (reproduce: status 139), noted";
+    FS_2087 = "FS-2087", "FreeSurfer", true,
+        "mri_concatenate_lta takes a morph (.m3z, .mgz, .nii) for a linear transform: memory contents or a crash; larmorx says that it is not a linear transform (reproduce: status 139), noted";
+    FS_2088 = "FS-2088", "FreeSurfer", true,
+        "mri_concatenate_lta (a .xfm output), mri_map_cpdat, mri_fuse_segmentations, mri_compile_edits and mri_diff end as if an output had been written that could not be (status 0, or a crash for some of their text files); larmorx ends with status 1 (reproduce: FreeSurfer's end), noted";
+    FS_2089 = "FS-2089", "FreeSurfer", true,
+        "mri_concatenate_lta -rmsdiff crashes (status 139) with identity.nofile as the second transform or a file that cannot be written; larmorx ends with a clear error, status 1 (reproduce: status 139), noted";
+    FS_2090 = "FS-2090", "FreeSurfer", true,
+        "an option of mri_concatenate_lta or mri_compile_edits without its value at the end of the arguments crashes the program (status 139); larmorx says what the option needs, status 1 (reproduce: status 139), noted";
+    FS_2091 = "FS-2091", "FreeSurfer", true,
+        "names longer than the room for them: mri_compile_edits cuts a file name at 1,023 bytes and goes on with it, mri_map_cpdat -slf writes past its 2,000 bytes (memory corruption); larmorx keeps the name whole (reproduce: the cut one in mri_compile_edits), noted";
+    FS_2092 = "FS-2092", "FreeSurfer", true,
+        "mri_map_cpdat -slf takes control points in scanner coordinates (useRealRAS 1 in the file) for the surfaces' coordinates, so they land away from their place; corrected by default (reproduce: FreeSurfer's places), noted";
+    FS_2094 = "FS-2094", "FreeSurfer", true,
+        "mri_fuse_segmentations of labels below 0 or above 5307 (the cortical labels of aparc.a2009s+aseg among them) writes past its table (memory corruption); larmorx ends with a clear error in both modes, noted";
+    FS_2095 = "FS-2095", "FreeSurfer", true,
+        "mri_fuse_segmentations writes its labels in the input volume's type: with bytes (recon-all's norm.mgz) a label above 255 becomes 255, a part of the corpus callosum, and then white matter; larmorx writes integers there by default (reproduce: bytes), noted";
+    FS_2096 = "FS-2096", "FreeSurfer", true,
+        "mri_fuse_segmentations leaves a voxel without a label where every time point's intensity is so far from the volume's that all weights are 0 (above 115 at the default sigma), even when all agree on the label; larmorx takes the nearest time point's by default (reproduce: no label), noted";
+    FS_2097 = "FS-2097", "FreeSurfer", true,
+        "mri_diff --rms ('over all non-zero voxel') adds up the squares of every voxel's difference and divides by the number of voxels that are 0 in neither volume: too large where one volume is 0; larmorx takes both over those voxels by default (reproduce: FreeSurfer's), noted";
+    FS_2098 = "FS-2098", "FreeSurfer", true,
+        "mri_diff decides by the largest signed difference with --no-absdiff and --diffpct, and always starts from the first voxel's plain one: a volume that is smaller everywhere counts as the same (status 0); larmorx decides by the largest without the sign by default (reproduce: FreeSurfer's), noted";
+    FS_2099 = "FS-2099", "FreeSurfer", true,
+        "mri_diff passes over a voxel that holds a number in one volume only (not a number in the other): two such volumes count as the same (status 0); larmorx counts it as a difference by default (reproduce: FreeSurfer's), noted";
+    FS_2100 = "FS-2100", "FreeSurfer", true,
+        "mri_diff --avg-diff counts the values in 32 bits: a wrong mean (even of the wrong sign) for more than 2,147,483,647 values; larmorx counts them whole by default (reproduce: FreeSurfer's), noted";
+    FS_2101 = "FS-2101", "FreeSurfer", true,
+        "mri_diff of two morphs (.m3z) of which one cannot be read crashes (status 139) after the reader's message; larmorx ends with status 1 (reproduce: status 139), noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

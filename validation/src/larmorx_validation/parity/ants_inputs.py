@@ -562,3 +562,13 @@ def _(t):
     d = rng.normal(5, 10, (16, 20, 14, 5)).astype(np.float32)
     d[rng.uniform(size=d.shape) < 0.3] = 0.0
     save(d, t)
+
+
+for _k, _y in (("reversed", -1.0), ("left", 1.0)):
+
+    @builder(f"slice-2d-{_k}")
+    def _(t, y=_y):
+        """A 2D image whose first axis runs to the left (and, reversed, its second to the
+        back)."""
+        d = np.random.default_rng(48).integers(0, 90, (24, 17)).astype(np.int16)
+        save(d, t, affine=np.diag([-0.5, y, 0.5, 1.0]))

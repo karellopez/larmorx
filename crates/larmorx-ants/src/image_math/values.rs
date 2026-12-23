@@ -482,12 +482,45 @@ impl NeighborhoodStatistic {
 
 /// The distinct values of a neighbourhood in ascending order with their counts: ITK's
 /// `std::map<float, size_t>`.
+#[derive(Default)]
 struct Counts {
     values: Vec<(f32, u32)>,
     total: usize,
+    /// `−p · ln p` for `p = k / total`, by total and then by count: made when a total first
+    /// comes, for boxes of at most [`Counts::TABLE`] voxels.
+    entropy: Vec<Vec<f64>>,
 }
 
 impl Counts {
+    const TABLE: usize = 4096;
+
+    /// `−p · ln p` for a value that is there `k` times.
+    fn entropy_term(k: usize, total: usize) -> f64 {
+        let p = k as f64 / total as f64;
+        -p * math::log(p)
+    }
+
+    /// The entropy of the box, summed over its values in ascending order.
+    fn entropy(&mut self) -> f64 {
+        let total = self.total;
+        if total > Self::TABLE {
+            let term = |e: &(f32, u32)| Self::entropy_term(e.1 as usize, total);
+            return self.values.iter().map(term).fold(0.0, |s, t| s + t);
+        }
+        if self.entropy.len() <= total {
+            self.entropy.resize(total + 1, Vec::new());
+        }
+        let table = &mut self.entropy[total];
+        if table.is_empty() {
+            table.push(0.0);
+            table.extend((1..=total).map(|k| Self::entropy_term(k, total)));
+        }
+        let table = &self.entropy[total];
+        self.values
+            .iter()
+            .fold(0.0, |s, &(_, k)| s + table[k as usize])
+    }
+
     fn add(&mut self, v: f32) {
         self.total += 1;
         let at = self.values.partition_point(|e| e.0 < v);
@@ -507,19 +540,12 @@ impl Counts {
     }
 
     /// `TextureHistogram::GetValue`, one statistic of its eight, in its expressions' order.
-    fn statistic(&self, which: NeighborhoodStatistic) -> f64 {
+    fn statistic(&mut self, which: NeighborhoodStatistic) -> f64 {
         use NeighborhoodStatistic as S;
         match which {
             S::Minimum => return f64::from(self.values[0].0),
             S::Maximum => return f64::from(self.values[self.values.len() - 1].0),
-            S::Entropy => {
-                let mut entropy = 0.0;
-                for &(_, k) in &self.values {
-                    let p = f64::from(k) / self.total as f64;
-                    entropy += -p * math::log(p);
-                }
-                return entropy;
-            }
+            S::Entropy => return self.entropy(),
             _ => {}
         }
         let (mut sum, mut sum2, mut sum3, mut sum4) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
@@ -580,15 +606,7 @@ pub fn neighborhood_statistic(
     let mut out = vec![0.0f32; input.data.len()];
     parallel::with_threads(n_threads, || {
         out.par_chunks_mut(nx).enumerate().for_each_init(
-            || {
-                (
-                    Vec::<usize>::new(),
-                    Counts {
-                        values: Vec::new(),
-                        total: 0,
-                    },
-                )
-            },
+            || (Vec::<usize>::new(), Counts::default()),
             |(rows, counts), (row, dst)| {
                 // The starts of the rows of the box around this row, clipped to the image.
                 rows.clear();

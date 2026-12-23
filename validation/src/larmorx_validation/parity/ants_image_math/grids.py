@@ -81,6 +81,17 @@ add(f"{E}/first", E, "slice 0 of an oblique volume", "ExtractSlice", HEAD, "0")
 add(f"{E}/middle", E, "slice 13", "ExtractSlice", HEAD_I16, "13")
 add(f"{E}/volume", E, "a volume of a 4D series", "ExtractSlice", SERIES, "3", dim="4")
 add(f"{E}/row", E, "a row of a 2D image: a 1D image", "ExtractSlice", SLICE, "5", dim="2")
+for name, image in (("reversed", "{gen:slice-2d-reversed}"), ("reversed-x", "{gen:slice-2d-left}")):
+    add(
+        f"{E}/row-{name}",
+        E,
+        "a row of a 2D image whose first axis runs to the left: the unused direction of the 1D "
+        "image stays +0",
+        "ExtractSlice",
+        image,
+        "5",
+        dim="2",
+    )
 add(f"{E}/las", E, "a left-handed grid", "ExtractSlice", LAS, "2")
 add(
     f"{E}/sagittal",

@@ -402,18 +402,21 @@ impl Job {
         }
         let (w, of) = (labels.geom.width, src.geom.width);
         p.put_out(format!("aseg read with width {w} (src width {of})\n").as_bytes());
-        if extents(&labels) == extents(src) && labels.kind == src.kind {
-            return Ok(Some(Labels::Volume(labels)));
+        let as_it_is = extents(&labels) == extents(src) && labels.kind == src.kind;
+        if !as_it_is {
+            p.put_out(b"************** resampling aseg to account for mismatch with source image ***************\n");
         }
-        p.put_out(b"************** resampling aseg to account for mismatch with source image ***************\n");
         // (on one grid the nearest voxel is the voxel itself; the header of `-c`'s volume is the
-        // resampling's own)
+        // segmentation's, or the resampling's own)
         if passes::serve(self, p, src)
             && self.o.control_out.is_none()
-            && passes::same_grid(&labels.geom, &src.geom)
+            && (as_it_is || passes::same_grid(&labels.geom, &src.geom))
             && let Some(white) = passes::labelled(&labels, WHITE)
         {
             return Ok(Some(Labels::White(white)));
+        }
+        if as_it_is {
+            return Ok(Some(Labels::Volume(labels)));
         }
         let made = p.mri_resample(&labels, src, sample_type::NEAREST)?;
         if made.is_none() && p.mode().reproduce() {

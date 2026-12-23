@@ -75,7 +75,7 @@ pub(super) fn same_grid(a: &VolGeom, b: &VolGeom) -> bool {
     of(a) == of(b)
 }
 
-/// The voxels of a volume of whole numbers that hold one of two labels; none for other types.
+/// The voxels that hold one of two labels; none for types without a single number.
 pub(super) fn labelled(m: &Mri, labels: [i32; 2]) -> Option<Bits> {
     let voxels = m.voxels.as_deref()?;
     let size = extents(m);
@@ -95,6 +95,13 @@ pub(super) fn labelled(m: &Mri, labels: [i32; 2]) -> Option<Bits> {
             .iter()
             .map(|b| u8::from(labels.contains(&i32::from_le_bytes(*b))))
             .collect(),
+        types::FLOAT => {
+            let labels = labels.map(|l| l as f32);
+            let blocks = voxels.as_chunks::<4>().0.iter();
+            blocks
+                .map(|b| u8::from(labels.contains(&f32::from_le_bytes(*b))))
+                .collect()
+        }
         _ => return None,
     };
     Some(Bits::of(size, &bytes, |v| v != 0))

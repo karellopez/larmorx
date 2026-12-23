@@ -166,62 +166,143 @@ fn wider<T: Copy>(row: &[T], from: usize, to: usize, by: usize, out: &mut Vec<T>
     }
 }
 
-/// The layers of the diagram: the marks, and the voxels marked [`NBR`] slice by slice.
+/// The layers of the diagram. A row of voxels is a row of bits in three sets: without a mark, in the layer, and (as bytes, which the means
+/// read side by side) marked.
 struct Layers {
     n: [usize; 3],
-    mark: Vec<u8>,
-    nbr: Vec<Vec<u32>>,
+    /// Words a row (one more than its bits need).
+    words: usize,
+    none: Vec<u64>,
+    layer: Vec<u64>,
+    marked: Vec<u8>,
+    /// The first and the end row of each slice that the layer reaches.
+    rows: Vec<std::ops::Range<usize>>,
+}
+
+/// One slice of the next layer.
+struct Reached {
+    bits: Vec<u64>,
+    rows: std::ops::Range<usize>,
 }
 
 impl Layers {
-    /// The next layer, with the voxels that wait in it.
-    fn next(&mut self, waiting: Vec<Vec<u32>>, threads: usize) {
-        let [w, h, d] = self.n;
-        let old = std::mem::take(&mut self.nbr);
-        let jobs: Vec<_> = self
-            .mark
-            .chunks_mut(w * h)
-            .zip(waiting)
-            .enumerate()
-            .collect();
-        self.nbr = map(threads, jobs, |(z, (mark, mut found))| {
-            for &i in &found {
-                mark[i as usize] = TMP;
+    fn new(n: [usize; 3], mark: &[u8]) -> Layers {
+        let [w, h, d] = n;
+        let words = w / 64 + 1;
+        let mut l = Layers {
+            n,
+            words,
+            none: vec![0; words * h * d],
+            layer: vec![0; words * h * d],
+            marked: vec![0; mark.len()],
+            rows: vec![h..0; d],
+        };
+        for (row, m) in mark.chunks(w).enumerate() {
+            for (x, &m) in m.iter().enumerate() {
+                let bit = 1u64 << (x % 64);
+                match m {
+                    NONE => l.none[row * words + x / 64] |= bit,
+                    NBR => {
+                        l.layer[row * words + x / 64] |= bit;
+                        let r = &mut l.rows[row / h];
+                        *r = r.start.min(row % h)..r.end.max(row % h + 1);
+                    }
+                    MARKED => l.marked[row * w + x] = 1,
+                    _ => {}
+                }
             }
-            for zz in z.saturating_sub(1)..(z + 2).min(d) {
-                for &i in &old[zz] {
-                    let (x, y) = (i as usize % w, i as usize / w);
-                    for yy in y.saturating_sub(1)..(y + 2).min(h) {
-                        for (x, m) in mark[yy * w..][..w]
-                            .iter_mut()
-                            .enumerate()
-                            .take(x + 2)
-                            .skip(x.saturating_sub(1))
-                        {
-                            if *m == NONE {
-                                *m = TMP;
-                                found.push((yy * w + x) as u32);
+        }
+        l
+    }
+
+    /// The voxels without a mark that touch the layer in slice `z`, and those that wait there (`waiting`, bits as the rows').
+    fn reached(&self, z: usize, waiting: &[u64]) -> Reached {
+        let [_, h, d] = self.n;
+        let words = self.words;
+        let near = z.saturating_sub(1)..(z + 2).min(d);
+        let (mut lo, mut hi) = (h, 0);
+        for r in &self.rows[near.clone()] {
+            if !r.is_empty() {
+                lo = lo.min(r.start.saturating_sub(1));
+                hi = hi.max((r.end + 1).min(h));
+            }
+        }
+        let mut out = Reached { bits: vec![0; words * h], rows: h..0 };
+        let slice = words * h;
+        for y in 0..h {
+            let mut any = 0;
+            let inside = y >= lo && y < hi;
+            for k in 0..words {
+                let mut bits = waiting.get(y * words + k).copied().unwrap_or(0);
+                if inside {
+                    let mut o = [0u64; 3];
+                    for zz in near.clone() {
+                        for yy in y.saturating_sub(1)..(y + 2).min(h) {
+                            let at = zz * slice + yy * words + k;
+                            o[1] |= self.layer[at];
+                            if k > 0 {
+                                o[0] |= self.layer[at - 1];
+                            }
+                            if k + 1 < words {
+                                o[2] |= self.layer[at + 1];
                             }
                         }
                     }
+                    let touched = o[1] | o[1] << 1 | o[1] >> 1 | o[0] >> 63 | o[2] << 63;
+                    bits |= touched & self.none[z * slice + y * words + k];
                 }
+                out.bits[y * words + k] = bits;
+                any |= bits;
             }
-            for &i in &old[z] {
-                mark[i as usize] = MARKED;
+            if any != 0 {
+                out.rows = out.rows.start.min(y)..y + 1;
             }
-            for &i in &found {
-                mark[i as usize] = NBR;
-            }
-            // (memory order again: what follows reads around each voxel)
-            found.sort_unstable();
-            found
-        });
+        }
+        out
     }
 
-    /// The mean of the marked neighbours of voxel `i` of slice `z`, the nearest voxel standing for one past an edge.
-    fn mean(&self, v: &[f32], z: usize, i: usize) -> Option<f32> {
+    /// The next layer, with the voxels that wait in it (empty: none do); how many voxels it has.
+    fn next(&mut self, waiting: &[u64], threads: usize) -> usize {
         let [w, h, d] = self.n;
-        let (x, y) = (i % w, i / w);
+        let slice = self.words * h;
+        let new = map(threads, (0..d).collect(), |z| self.reached(z, waiting.get(z * slice..(z + 1) * slice).unwrap_or(&[])));
+        let words = self.words;
+        let jobs: Vec<_> = self
+            .none
+            .chunks_mut(slice)
+            .zip(self.layer.chunks_mut(slice))
+            .zip(self.marked.chunks_mut(w * h).zip(self.rows.iter_mut()))
+            .zip(new)
+            .collect();
+        map(threads, jobs, |(((none, layer), (marked, rows)), new)| {
+            let mut n = 0;
+            // the layer becomes marked, the voxels reached the layer
+            for y in rows.clone() {
+                for (k, word) in layer[y * words..][..words].iter_mut().enumerate() {
+                    let mut bits = std::mem::take(word);
+                    while bits != 0 {
+                        marked[y * w + k * 64 + bits.trailing_zeros() as usize] = MARKED;
+                        bits &= bits - 1;
+                    }
+                }
+            }
+            for y in new.rows.clone() {
+                for k in y * words..(y + 1) * words {
+                    layer[k] = new.bits[k];
+                    none[k] &= !new.bits[k];
+                    n += new.bits[k].count_ones() as usize;
+                }
+            }
+            *rows = new.rows;
+            n
+        })
+        .into_iter()
+        .sum()
+    }
+
+    /// The mean of the marked neighbours of voxel `(x, y, z)`, the nearest voxel standing for one past an edge.
+    fn mean(&self, v: &[f32], [x, y, z]: [usize; 3]) -> f32 {
+        let [w, h, d] = self.n;
         let (mut sum, mut n) = (0f32, 0i32);
         let near = |c: usize, k: usize, e: usize| (c + k).saturating_sub(1).min(e - 1);
         for dz in 0..3 {
@@ -229,14 +310,85 @@ impl Layers {
                 let row = (near(z, dz, d) * h + near(y, dy, h)) * w;
                 for dx in 0..3 {
                     let i = row + near(x, dx, w);
-                    if self.mark[i] == MARKED {
+                    if self.marked[i] == MARKED {
                         sum = sse::add32(sum, v[i]);
                         n += 1;
                     }
                 }
             }
         }
-        (n > 0).then(|| sse::div32(sum, n as f32))
+        sse::div32(sum, n as f32)
+    }
+}
+
+/// The means of the layer's voxels of slice `z` that have a marked neighbour: each one's place in the slice and its mean.
+struct SliceMeans<'a> {
+    l: &'a Layers,
+    v: &'a [f32],
+    z: usize,
+}
+
+/// The voxels of a row whose sums run side by side.
+const SHELL: usize = 16;
+
+impl Kernel for SliceMeans<'_> {
+    type Out = Vec<(u32, f32)>;
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> Self::Out {
+        let SliceMeans { l, v, z } = self;
+        let [w, h, d] = l.n;
+        let mut out = Vec::new();
+        let near = |c: usize, k: usize, e: usize| (c + k).saturating_sub(1).min(e - 1);
+        for y in l.rows[z].clone() {
+            let bits = &l.layer[(z * h + y) * l.words..][..l.words];
+            let rows: [usize; 9] = std::array::from_fn(|k| (near(z, k / 3, d) * h + near(y, k % 3, h)) * w);
+            for from in (0..w).step_by(SHELL) {
+                let mut on = bits[from / 64] >> (from % 64) & ((1 << SHELL) - 1);
+                if on == 0 {
+                    continue;
+                }
+                let mut sum = [0f32; SHELL];
+                let mut count = [0i32; SHELL];
+                let inside = from > 0 && from + SHELL < w;
+                for &row in &rows {
+                    let (mut pv, mut pm) = ([0f32; SHELL + 2], [0u8; SHELL + 2]);
+                    let (values, marks): (&[f32; SHELL + 2], &[u8; SHELL + 2]) = if inside {
+                        let at = row + from - 1;
+                        (
+                            v[at..at + SHELL + 2].try_into().expect("a row's part"),
+                            l.marked[at..at + SHELL + 2].try_into().expect("a row's part"),
+                        )
+                    } else {
+                        for k in 0..SHELL + 2 {
+                            let i = row + near(from, k, w);
+                            (pv[k], pm[k]) = (v[i], l.marked[i]);
+                        }
+                        (&pv, &pm)
+                    };
+                    for dx in 0..3 {
+                        for k in 0..SHELL {
+                            let m = i32::from(marks[k + dx]);
+                            // (a term of +0 changes no sum that began at +0)
+                            sum[k] += f32::from_bits(values[k + dx].to_bits() & m.wrapping_neg() as u32);
+                            count[k] += m;
+                        }
+                    }
+                }
+                while on != 0 {
+                    let k = on.trailing_zeros() as usize;
+                    on &= on - 1;
+                    if count[k] == 0 {
+                        continue;
+                    }
+                    let mut m = sum[k] / count[k] as f32;
+                    if m.is_nan() {
+                        m = l.mean(v, [from + k, y, z]);
+                    }
+                    out.push(((y * w + from + k) as u32, m));
+                }
+            }
+        }
+        out
     }
 }
 
@@ -421,45 +573,29 @@ impl Process {
         if as_bytes {
             self.diagram_by_bytes(&mut value, &control, n, store);
         } else {
-            let list = |k: u8| -> Vec<Vec<u32>> {
-                mark.chunks(slice)
-                    .map(|s| (0..slice as u32).filter(|&i| s[i as usize] == k).collect())
-                    .collect()
-            };
-            let (nbr, mut waiting) = (list(NBR), list(TMP));
             let mut left = control.iter().filter(|&&c| c == CONTROL_NONE).count();
-            let mut l = Layers { n, mark, nbr };
+            let mut l = Layers::new(n, &mark);
+            let mut waiting = Vec::new();
+            if mark.contains(&TMP) {
+                waiting = vec![0u64; l.words * h * d];
+                for (i, _) in mark.iter().enumerate().filter(|(_, m)| **m == TMP) {
+                    waiting[i / w * l.words + i % w / 64] |= 1 << (i % w % 64);
+                }
+            }
+            drop(mark);
             loop {
-                l.next(
-                    std::mem::replace(&mut waiting, vec![Vec::new(); d]),
-                    threads,
-                );
-                let new = map(
-                    threads,
-                    l.nbr.iter().enumerate().collect(),
-                    |(z, list): (usize, &Vec<u32>)| {
-                        list.iter()
-                            .map(|&i| l.mean(&value, z, i as usize))
-                            .collect::<Vec<_>>()
-                    },
-                );
+                let visited = l.next(&waiting, threads);
+                waiting = Vec::new();
+                let new = map(threads, (0..d).collect(), |z| wide::run(SliceMeans { l: &l, v: &value, z }));
                 // (a voxel that waited may have no marked neighbour: it has no value yet and does not count)
-                let found = new.iter().flatten().flatten().count();
-                let jobs = value.chunks_mut(slice).zip(l.nbr.iter().zip(new)).collect();
-                each(
-                    threads,
-                    jobs,
-                    |(value, (list, new)): (&mut [f32], (&Vec<u32>, Vec<Option<f32>>))| {
-                        for (&i, m) in list.iter().zip(new) {
-                            if let Some(m) = m {
-                                value[i as usize] = stored(m, store);
-                            }
-                        }
-                    },
-                );
+                let found: usize = new.iter().map(Vec::len).sum();
+                each(threads, value.chunks_mut(slice).zip(new).collect(), |(value, new): (&mut [f32], Vec<(u32, f32)>)| {
+                    for (i, m) in new {
+                        value[i as usize] = stored(m, store);
+                    }
+                });
                 left = left.saturating_sub(found);
                 if shown {
-                    let visited: usize = l.nbr.iter().map(Vec::len).sum();
                     let gap = if store == Store::Round { "      " } else { "" };
                     self.put_err(format!("Voronoi: {found} voxels assigned, {left} remaining, {visited} visited.{gap}\n").as_bytes());
                 }
@@ -857,23 +993,29 @@ fn bubble_float(
                     let mut most = 0f32;
                     let mut before = Vec::new();
                     for y in b[1].clone() {
-                        for (k, r) in rows.iter_mut().enumerate() {
-                            let row = (near(z, k / 3, 1, n[2]) * h + near(y, k % 3, 1, h)) * w;
-                            wider(&from[row..row + w], x0, x1, 1, r);
+                        // the nine rows with a column more on each side: the volume's own where they lie inside it
+                        let at: [usize; 9] = std::array::from_fn(|k| (near(z, k / 3, 1, n[2]) * h + near(y, k % 3, 1, h)) * w);
+                        let inside = x0 > 0 && x1 < w;
+                        if !inside {
+                            for (r, at) in rows.iter_mut().zip(at) {
+                                wider(&from[at..at + w], x0, x1, 1, r);
+                            }
                         }
+                        let refs: [&[[u8; 4]]; 9] =
+                            std::array::from_fn(|k| if inside { &from[at[k] + x0 - 1..at[k] + x1 + 1] } else { &rows[k][..] });
                         let i = z * slice + y * w;
                         // the work copy is older than the first means
-                        before.clear();
-                        before.extend_from_slice(if old_from_work {
-                            &out[y * w + x0..y * w + x1]
+                        let old = if old_from_work {
+                            before.clear();
+                            before.extend_from_slice(&out[y * w + x0..y * w + x1]);
+                            &before[..]
                         } else {
                             &from[i + x0..i + x1]
-                        });
-                        let refs: [&[[u8; 4]]; 9] = std::array::from_fn(|k| &rows[k][..]);
+                        };
                         let line = &mut out[y * w + x0..y * w + x1];
                         let d = wide::run(Mean27 {
                             rows: &refs,
-                            old: &before,
+                            old,
                             control: &control[i + x0..i + x1],
                             out: line,
                         });

@@ -10,7 +10,7 @@
 use larmorx_core::defects::{FS_570, FS_571};
 
 use super::runs::{Regions, Touch};
-use super::{extents, plain, row_values};
+use super::{Elem, F32, extents, frame_mut, plain, row_values};
 use crate::clib::printf::sprintf_f64;
 use crate::maths::matrix::Matrix;
 use crate::mri::{Mri, types};
@@ -447,14 +447,13 @@ impl Process {
 
     /// Every voxel of frame 0 of the destination from the source's: `value(i, v)`, `i` its place in the volume (asked
     /// in memory order).
-    fn store_rows(
-        &mut self,
-        v: &mut Vols,
-        slow: Option<&[f32]>,
-        mut value: impl FnMut(usize, f32) -> f32,
-    ) -> Result<(), Stop> {
+    fn store_rows(&mut self, v: &mut Vols, slow: Option<&[f32]>, mut value: impl FnMut(usize, f32) -> f32) -> Result<(), Stop> {
         let [w, h, d] = extents(v.a());
         let mut row = vec![0f32; w];
+        // a volume of bytes or floats is written a row at a time
+        let kind = v.d().kind;
+        let bytes = kind == types::UCHAR && v.a().kind == types::UCHAR;
+        let by_rows = plain(v.d(), 0) && (kind == types::FLOAT || bytes);
         for z in 0..d {
             for y in 0..h {
                 let from = (z * h + y) * w;
@@ -464,8 +463,24 @@ impl Process {
                         row_values(v.a(), 0, y, z, &mut row);
                     }
                 }
-                for (x, &old) in row.iter().enumerate() {
-                    let new = value(from + x, old);
+                for (x, v) in row.iter_mut().enumerate() {
+                    *v = value(from + x, *v);
+                }
+                let whole = |v: &f32| (0.0..=255.0).contains(v) && v.fract() == 0.0;
+                if by_rows && (kind == types::FLOAT || row.iter().all(whole)) {
+                    let to = frame_mut(v.d_mut(), 0);
+                    if bytes {
+                        for (o, v) in to[from..][..w].iter_mut().zip(&row) {
+                            *o = *v as u8;
+                        }
+                    } else {
+                        for (o, v) in F32::all_mut(to)[from..][..w].iter_mut().zip(&row) {
+                            *o = v.to_le_bytes();
+                        }
+                    }
+                    continue;
+                }
+                for (x, &new) in row.iter().enumerate() {
                     self.mri_set_vox_val(v.d_mut(), x as i32, y as i32, z as i32, 0, new, 0)?;
                 }
             }

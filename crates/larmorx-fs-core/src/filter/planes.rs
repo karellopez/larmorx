@@ -14,6 +14,7 @@
 //!   at the voxel itself).
 
 use larmorx_core::defects::{FS_1216, FS_1217, FS_1218};
+use larmorx_core::wide::{self, Kernel};
 
 use super::border::{AMBIGUOUS, NOT_WHITE, WHITE};
 use super::{extents, frame, map, plain};
@@ -803,9 +804,9 @@ impl Process {
             };
             slices = map(threads, (0..n[2]).collect(), |z| {
                 if wsize == 5 {
-                    work.slice::<25>(z)
+                    wide::run(Wide::<25>(&work, z))
                 } else {
-                    work.slice::<9>(z)
+                    wide::run(Wide::<9>(&work, z))
                 }
             });
             fast = true;
@@ -968,8 +969,20 @@ struct Slices<'a> {
     c: &'a Curve,
 }
 
+/// [`Slices::slice`] in the widest vectors the processor has.
+struct Wide<'a, 'b, const N: usize>(&'a Slices<'b>, usize);
+
+impl<const N: usize> Kernel for Wide<'_, '_, N> {
+    type Out = Vec<(usize, i32)>;
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> Self::Out {
+        self.0.slice::<N>(self.1)
+    }
+}
+
 impl Slices<'_> {
     /// The ambiguous voxels of slice `z` (their place in it) and their labels, 0 for one that is not decided here.
+    #[inline(always)]
     fn slice<const N: usize>(&self, z: usize) -> Vec<(usize, i32)> {
         let [w, h, _] = self.b.n;
         let mut out = Vec::new();

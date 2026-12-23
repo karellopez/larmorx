@@ -8,6 +8,8 @@
 //! one of them: those are summed as integers, a row of the window at a time; larger ones in FreeSurfer's
 //! order.
 
+use larmorx_core::wide::{self, Kernel};
+
 use larmorx_core::defects::{FS_549, FS_557, FS_559, FS_560};
 
 use super::{each, extents, frame, frame_mut, map, plain, values};
@@ -131,7 +133,19 @@ struct Sums {
     squares: i64,
 }
 
+/// The classifications of one slice, in the widest vectors the processor has.
+struct WideSlice<F>(F);
+
+impl<O, F: Fn() -> O> Kernel for WideSlice<F> {
+    type Out = O;
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> O {
+        (self.0)()
+    }
+}
+
 impl Window<'_> {
+    #[inline(always)]
     fn classify(
         &self,
         wsize: i32,
@@ -181,6 +195,7 @@ impl Window<'_> {
     }
 
     /// The sums of a window inside the volume, when single precision holds them all.
+    #[inline(always)]
     fn inside(&self, half: usize, at: [usize; 3]) -> Option<(i32, f32, i32, f32, f32)> {
         let [w, h, _] = self.n;
         let (mut white, mut not) = (Sums::default(), Sums::default());
@@ -604,7 +619,7 @@ impl Process {
             }
             s
         };
-        let slices = map(threads, (0..n[2]).collect(), of_slice);
+        let slices = map(threads, (0..n[2]).collect(), |z| wide::run(WideSlice(|| of_slice(z))));
         let mut labels = old.clone();
         let (mut tested, mut multi, mut changed) = (0i32, 0i32, 0i32);
         let (mut differs, mut wrapped) = (false, false);

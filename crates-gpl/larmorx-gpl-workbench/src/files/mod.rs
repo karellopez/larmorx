@@ -6,6 +6,7 @@
 pub mod affine;
 pub mod array;
 pub mod base64;
+pub mod binary;
 pub mod gifti;
 pub mod istream;
 pub mod labels;

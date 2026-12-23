@@ -63,9 +63,11 @@ pub fn read_flirt(
 ) -> Result<Matrix, Error> {
     let flirt = read34(dir, name, events)?;
     let mut spaces = |volume: &str| -> Result<(Matrix, Matrix), Error> {
-        let header = Header::open(dir, volume, events)?;
+        let (header, file) = Header::open(dir, volume, events)?;
         let sform = header.sform(events);
-        Ok((sform, header.fsl_space(events)?))
+        let space = header.fsl_space(events);
+        file.close(events);
+        Ok((sform, space?))
     };
     let (source_sform, source_scale) = spaces(source)?;
     let (target_sform, target_scale) = spaces(target)?;

@@ -66,27 +66,54 @@ pub fn to_f32(s: &str) -> Option<f32> {
     (!overflow && !underflow).then_some(f)
 }
 
-/// A value as Qt prints it: a NaN and a zero without their sign.
+/// A zero without its sign, which Qt leaves out.
 fn unsigned_zero(v: f64) -> f64 {
     if v == 0.0 { 0.0 } else { v }
+}
+
+/// The next number away from zero. Qt rounds a value that lies exactly between two printed ones
+/// away from zero, C's formatting to the even one: this one's neighbour gives Qt's answer.
+fn away_from_zero(v: f64) -> f64 {
+    f64::from_bits(v.to_bits() + 1)
 }
 
 /// `QString::number(v)`: six significant digits.
 pub fn number(v: f64) -> String {
     if v.is_nan() {
-        "nan".to_owned()
-    } else {
-        cfmt::g(unsigned_zero(v), 6)
+        return "nan".to_owned();
     }
+    let v = unsigned_zero(v);
+    // exactly between: seven significant digits, the last one a 5, and nothing behind them
+    if v.is_finite() {
+        let exact = format!("{v:.60e}");
+        let digits: Vec<u8> = exact
+            .bytes()
+            .take_while(|b| *b != b'e')
+            .filter(u8::is_ascii_digit)
+            .collect();
+        if digits[6] == b'5' && digits[7..].iter().all(|b| *b == b'0') {
+            return cfmt::g(away_from_zero(v), 6);
+        }
+    }
+    cfmt::g(v, 6)
 }
 
 /// `QString::number(v, 'f', decimals)`.
 pub fn number_f(v: f64, decimals: usize) -> String {
     if v.is_nan() {
-        "nan".to_owned()
-    } else {
-        cfmt::f(unsigned_zero(v), decimals)
+        return "nan".to_owned();
     }
+    let v = unsigned_zero(v);
+    // exactly between only when v has at most decimals + 1 binary places
+    let places = v * (1u64 << (decimals + 1)) as f64;
+    if v.is_finite()
+        && places.is_finite()
+        && places.fract() == 0.0
+        && format!("{v:.0$}", decimals + 1).ends_with('5')
+    {
+        return cfmt::f(away_from_zero(v), decimals);
+    }
+    cfmt::f(v, decimals)
 }
 
 #[cfg(test)]
@@ -133,6 +160,10 @@ mod tests {
         assert_eq!(number(0.5), "0.5");
         assert_eq!(number(1e6), "1e+06");
         assert_eq!(number(-f64::NAN), "nan");
+        assert_eq!(number(1_234_565.0), "1.23457e+06");
+        assert_eq!(number(-0.5), "-0.5");
+        assert_eq!(number_f(-39_635.164_062_5, 6), "-39635.164063");
+        assert_eq!(number_f(0.5, 0), "1");
         assert_eq!(number(-0.0), "0");
         assert_eq!(number_f(1.0 / 3.0, 6), "0.333333");
         assert_eq!(number_f(-0.0, 2), "0.00");

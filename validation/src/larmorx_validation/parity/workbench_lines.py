@@ -191,6 +191,10 @@ MASK: dict[str, tuple[str, list[str]]] = {
     "masks": ("the same as masks", [f"{IN} m/{k}.func.gii {OUT}" for k in ("ascii", "big", "int", "table", "labels", "special", "square", "external", "entities", "row")]),
     "palettes": ("the colour settings of the input", [f"p/{k}.func.gii roi.shape.gii {OUT}" for k in PALETTES]),
     "broken": ("files that are no GIFTI file", [f"bad/{k}.func.gii roi.shape.gii {OUT}" for k in BROKEN]),
+    "information": ("wb_command's own texts and the completion hints", [
+        "!", "!-help", "!-arguments-help", "!-global-options", "!-cifti-help", "!-gifti-help", "!-volume-help", "!-parallel-help", "!-help more", "!-logging OFF", "!-logging", "!-metric-mask", "!-metric-mas", "!-metric-mask -disable-provenance", "!–metric-mask", "!-métric", "!-nosuch", "!-nosuch x", "!metric-mask",
+        "!-completion -metric-mask", "!-completion -metric-mask a", "!-completion -metric-mask a b", "!-completion -metric-mask a b c", "!-completion -metric-mask -column", "!-completion -metric-mask -column 1", "!-completion -metric-mask a b c -column", "!-completion -metric-mask a b c -column 1", "!-completion -metric-mask a b c d", "!-completion -metric-mask a -x", "!-completion -metric-mask a b c -x",
+        "!-completion -noextglob -metric-mask", "!-completion -logging", "!-completion -metric-mask a -simd", "!-completion -nifti-output-range 1", "!-completion -cifti-output-datatype", "!-completion -nosuch", "!-completion -surface-apply-affine a b c -flirt", "!-completion -surface-apply-affine a b -flirt x y", "!-completion -noextglob -surface-apply-affine a"]),
     "global": ("wb_command's own options", [
         f"-disable-provenance {IN} roi.shape.gii {OUT}", f"{IN} roi.shape.gii {OUT} -disable-provenance", f"!-disable-provenance -metric-mask {IN} roi.shape.gii {OUT}", f"m/parent.func.gii m/structure-other.func.gii {OUT}", f"m/parent.func.gii m/structure-other.func.gii {OUT} -disable-provenance",
         *[f"{IN} roi.shape.gii out.gii -logging {x}" for x in ("OFF", "SEVERE", "WARNING", "INFO", "ALLES", "")], f"{IN} roi.shape.gii out.gii -logging OFF -logging INFO", f"p/mapped.func.gii roi.shape.gii out.gii -logging SEVERE", f"{IN} roi.shape.gii {OUT} -logging",
@@ -210,9 +214,10 @@ def draw_mask(rng: np.random.Generator, where: Path) -> str:
     values[rng.random((columns, n)) < 0.1] = rng.choice([0.0, -0.0, np.nan, np.inf, -np.inf])
     encodings = ["ASCII", "Base64Binary", "GZipBase64Binary"] if np.isfinite(values).all() else ["Base64Binary", "GZipBase64Binary"]  # fmt: skip
     arrays = [array(v, encoding=str(rng.choice(encodings)), big=False, names={"Name": f"c{k % 3}"}) for k, v in enumerate(values)]
-    write(where, {"drawn.func.gii": gifti(*arrays, entries=LEFT), "roi.gii": gifti(array(rng.integers(-1, 2, n), kind=str(rng.choice(["f4", "i4", "f4"]))))})  # fmt: skip
+    name = "drawn-base64.func.gii" if any('="Base64Binary' in a for a in arrays) else "drawn.func.gii"
+    write(where, {name: gifti(*arrays, entries=LEFT), "roi.gii": gifti(array(rng.integers(-1, 2, n), kind=str(rng.choice(["f4", "i4", "f4"]))))})  # fmt: skip
     column = rng.choice(["", f"-column {rng.integers(0, columns + 2)}", f"-column c{rng.integers(0, 3)}"])
-    return f"drawn.func.gii roi.gii out.func.gii {column}"
+    return f"{name} roi.gii out.func.gii {column}"
 
 
 POINTS, TRIANGLES = ball(2)
@@ -279,12 +284,13 @@ def draw_affine(rng: np.random.Generator, where: Path) -> str:
     points = points * rng.uniform(1, 100, 3) + rng.normal(size=3) * 20
     kind = [str(rng.choice(["ASCII", "Base64Binary", "GZipBase64Binary"])) for _ in range(2)]
     matrix = np.eye(3, 4) + rng.normal(size=(3, 4)) * rng.choice([0.01, 0.3, 5.0])
-    write(where, {"drawn.surf.gii": surface(points, triangles, first={"encoding": kind[0]}, second={"encoding": kind[1]}),
+    name = "drawn-base64.surf.gii" if "Base64Binary" in kind else "drawn.surf.gii"
+    write(where, {name: surface(points, triangles, first={"encoding": kind[0]}, second={"encoding": kind[1]}),
                   "m.txt": "\n".join(" ".join(f"{x:.{rng.integers(3, 12)}g}" for x in r) for r in matrix) + "\n0 0 0 1\n"})  # fmt: skip
-    line = "drawn.surf.gii m.txt out.surf.gii"
+    line = f"{name} m.txt out.surf.gii"
     if rng.random() < 0.5:
         return line
-    for name in ("one.nii", "two.nii.gz"):
+    for volume in ("one.nii", "two.nii.gz"):
         sizes = np.round(rng.uniform(0.5, 4, 3), int(rng.integers(0, 6))) + 0.001
         turn = np.linalg.qr(rng.normal(size=(3, 3)))[0] if rng.random() < 0.6 else np.diag(rng.choice([-1.0, 1.0], 3))  # fmt: skip
         form = np.eye(4)
@@ -294,7 +300,7 @@ def draw_affine(rng: np.random.Generator, where: Path) -> str:
         which = rng.integers(0, 4)
         b = nifti(rng.integers(2, 60, 3).tolist(), sform=form if which != 1 else None, qform=(*(q[1:] * np.sign(q[0])), *form[:3, 3]) if which else None,
                   sizes=sizes.tolist(), qfac=float(rng.choice([-1, 1])), version=int(rng.choice([1, 1, 2])), units=int(rng.choice([2, 2, 2, 1, 3, 10])), big=bool(rng.random() < 0.3))  # fmt: skip
-        (where / name).write_bytes(gzip.compress(b, mtime=0) if name.endswith(".gz") else b)
+        (where / volume).write_bytes(gzip.compress(b, mtime=0) if volume.endswith(".gz") else b)
     return line + " -flirt one.nii two.nii.gz"
 
 

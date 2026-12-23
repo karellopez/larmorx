@@ -44,7 +44,8 @@ CRASHES = (4, 6, 7, 8, 11)
 @dataclass(frozen=True)
 class Command:
     """The lines of one command. ``groups``: chosen lines by what they show; ``draw``: a line drawn with
-    files made for it; ``seeded``: each tier's count of drawn lines and their seed; ``memory``: lines
+    files made for it (``base64`` in a file's name: it holds arrays in base64 without compression,
+    WB-09); ``seeded``: each tier's count of drawn lines and their seed; ``memory``: lines
     whose official run writes past its memory (it may abort), by the defect's ID; ``unlike``: lines
     larmorx answers otherwise on purpose, by the reason."""
 
@@ -200,8 +201,9 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
     if code < 0:
         if -code not in CRASHES:
             return f"Workbench was stopped by signal {-code}: no answer to compare", ""
-        if line in command.memory and default[0] >= 0 and default == same:
-            return "", f"Workbench crashes ({command.memory[line]})"
+        past = command.memory.get(line) or ("WB-09" if "base64" in line else "")
+        if past and default[0] >= 0 and default == same:
+            return "", f"Workbench crashes ({past})"
         ids_named = ids(named)
         if not ids_named or default[0] < 0 or same[0] < 0:
             return f"Workbench crashes ({-code}); larmorx: {default[0]} {named} {default[2][-200:]!r}", ""

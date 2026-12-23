@@ -3,12 +3,9 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! The header of a NIfTI-1 or NIfTI-2 volume (`NiftiHeader`, `NiftiIO`, `CaretBinaryFile`).
 
-use std::fs::{self, File};
-use std::io::{self, BufReader, Read};
 use std::path::Path;
 
-use flate2::read::MultiGzDecoder;
-
+use super::binary::BinaryFile;
 use crate::Error;
 use crate::log::Events;
 use crate::maths::{Matrix, cross, dot, length, normalize, quaternion_to_matrix};
@@ -66,88 +63,6 @@ impl Fields<'_> {
     }
 }
 
-/// A volume file being read, compressed when its name ends in `.gz`.
-struct Input {
-    name: String,
-    compressed: bool,
-    reader: Box<dyn Read>,
-}
-
-impl Input {
-    fn open(dir: &Path, name: &str) -> Result<Input, Error> {
-        let path = dir.join(name);
-        let compressed = name.ends_with(".gz");
-        let what = if compressed {
-            "compressed file"
-        } else {
-            "file"
-        };
-        let file = match File::open(&path) {
-            Ok(f) if compressed || !path.is_dir() => f,
-            _ if fs::metadata(&path).is_err() => {
-                return Err(Error::new(format!(
-                    "failed to open {what} '{name}', file does not exist, or folder permissions \
-                     prevent seeing it"
-                )));
-            }
-            _ => return Err(Error::new(format!("failed to open {what} '{name}'"))),
-        };
-        let mut file = BufReader::new(file);
-        let reader: Box<dyn Read> = if compressed {
-            // zlib's reader passes a file that is not compressed through
-            let mut magic = [0; 2];
-            let n = read_all(&mut file, &mut magic).unwrap_or(0);
-            let whole = io::Cursor::new(magic[..n].to_vec()).chain(file);
-            if magic == [0x1f, 0x8b] {
-                Box::new(MultiGzDecoder::new(whole))
-            } else {
-                Box::new(whole)
-            }
-        } else {
-            Box::new(file)
-        };
-        Ok(Input {
-            name: name.to_owned(),
-            compressed,
-            reader,
-        })
-    }
-
-    fn read(&mut self, into: &mut [u8]) -> Result<(), Error> {
-        let what = if self.compressed {
-            "compressed file"
-        } else {
-            "file"
-        };
-        match read_all(&mut self.reader, into) {
-            Ok(n) if n == into.len() => Ok(()),
-            Ok(_) => Err(Error::new(if self.compressed {
-                format!("premature end of file in compressed file '{}'", self.name)
-            } else {
-                format!("premature end of file in '{}'", self.name)
-            })),
-            Err(_) => Err(Error::new(format!(
-                "error while reading {what} '{}'",
-                self.name
-            ))),
-        }
-    }
-}
-
-/// Fills as much of `into` as the file has.
-fn read_all(reader: &mut dyn Read, into: &mut [u8]) -> io::Result<usize> {
-    let mut n = 0;
-    while n < into.len() {
-        match reader.read(&mut into[n..]) {
-            Ok(0) => break,
-            Ok(k) => n += k,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(n)
-}
-
 /// `typeToNumBits`.
 fn bits(datatype: i16) -> Option<i16> {
     Some(match datatype {
@@ -167,18 +82,32 @@ const V1: usize = 348;
 const V2: usize = 540;
 
 impl Header {
-    /// Opens a volume and reads its header (`NiftiIO::openRead`).
-    pub fn open(dir: &Path, name: &str, events: &mut Events) -> Result<Header, Error> {
-        let mut input = Input::open(dir, name)?;
-        let header = Header::read(&mut input, events)?;
+    /// Opens a volume and reads its header (`NiftiIO::openRead`); the file stands at its data's
+    /// beginning, or at the last extension that could be read.
+    pub fn open(
+        dir: &Path,
+        name: &str,
+        events: &mut Events,
+    ) -> Result<(Header, BinaryFile), Error> {
+        let mut input = BinaryFile::open(dir, name)?;
+        match Header::checked(&mut input, events) {
+            Ok(header) => Ok((header, input)),
+            Err(e) => {
+                input.close(events);
+                Err(e)
+            }
+        }
+    }
+
+    fn checked(input: &mut BinaryFile, events: &mut Events) -> Result<Header, Error> {
+        let header = Header::read(input, events)?;
+        let name = input.name();
         if header.datatype == 1 {
             return Err(Error::new(format!(
                 "file uses the binary datatype, which is unsupported: {name}"
             )));
         }
-        if !input.compressed
-            && let Ok(meta) = fs::metadata(dir.join(name))
-        {
+        if let Some(length) = input.size() {
             let (components, size) = match header.datatype {
                 128 => (3, 1),
                 32 => (2, 4),
@@ -191,15 +120,15 @@ impl Header {
                 .iter()
                 .fold(components, |n: i64, &d| n.wrapping_mul(d));
             let needed = header.vox_offset.wrapping_add(count.wrapping_mul(size));
-            if (meta.len() as i64) < needed {
+            if (length as i64) < needed {
                 return Err(Error::new(format!("nifti file is truncated: {name}")));
             }
         }
         Ok(header)
     }
 
-    fn read(input: &mut Input, events: &mut Events) -> Result<Header, Error> {
-        let name = input.name.clone();
+    fn read(input: &mut BinaryFile, events: &mut Events) -> Result<Header, Error> {
+        let name = input.name().to_owned();
         let mut bytes = vec![0; V1];
         input.read(&mut bytes)?;
         let first = i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);

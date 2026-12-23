@@ -271,12 +271,8 @@ pub fn fix_hyphens(s: &str) -> (String, bool, Vec<u16>) {
     (out, replaced, others)
 }
 
-/// Says what [`fix_hyphens`] found, as Workbench does while it goes through the arguments. The
-/// notes about other characters say nothing about the call; the corrected mode leaves them out.
+/// Says what [`fix_hyphens`] found, as Workbench does each time it goes through an argument.
 pub fn log_other_characters(log: &mut Log<'_>, others: &[u16]) {
-    if log.fix() {
-        return;
-    }
     for c in others {
         log.info(&format!(
             "non-ascii character code {c} not recognized as dash/hyphen/minus"

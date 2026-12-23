@@ -40,6 +40,7 @@ import numpy as np
 
 from larmorx_validation import oracle_cache
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity.freesurfer_mri_ca_register import TRIAL
 from larmorx_validation.parity.harness import (
     EXPECTED,
     SKIPPED,
@@ -183,6 +184,29 @@ def run_head(case: Case, checks: CheckList) -> None:
         shutil.rmtree(mine.parent, ignore_errors=True)
 
 
+# ----------------------------------------------------------------------------------- other morphs
+
+
+def run_morphs(case: Case, checks: CheckList) -> None:
+    again = _module("again", "freesurfer-cleanroom-calabel", "again.py")
+    runs = again.kept(case.payload)
+    if not runs:
+        raise Outcome(SKIPPED, "FreeSurfer's labellings of mri_ca_register's trial are not here")
+
+    def label(argv: list[str], folder: Path) -> tuple[int, str]:
+        code, out, err = larmorx(argv, folder)
+        return code, out + err
+
+    off = {
+        name: text
+        for run, name in runs
+        if (text := again.apart(run, work() / "morphs" / case.id / name.split("/")[1], label))
+    }
+    checks(f"the labels, their intensities and the output of {len(runs)} runs: runs that differ", not off,
+           detail=str(off)[:400] if off else ", ".join(n.split("/")[1] for _, n in runs), metric="runs",
+           value=float(len(off)), threshold=0.0)  # fmt: skip
+
+
 # ----------------------------------------------------------------------------------- the options
 
 
@@ -255,7 +279,7 @@ def run_threads(case: Case, checks: CheckList) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-RUN = {"head": run_head, "options": run_options, "threads": run_threads}
+RUN = {"head": run_head, "morphs": run_morphs, "options": run_options, "threads": run_threads}
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -278,6 +302,9 @@ def cases(tier: str) -> list[Case]:
         for given, what in INPUTS.items():
             add(f"{head}-{given}", "head", f"recon-all's call: {what}", (head, given),
                 head == SMOKE_HEAD and given == "steps")  # fmt: skip
+    for head in tool.HEADS:
+        add(f"{head}-morphs", "morphs", "recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial",
+            rf"^{head}/(p[1-6]|cand-{TRIAL}(-p[1-6])?)$", False)  # fmt: skip
     for name, case in small.CASES.items():
         add(
             f"options-{name}",
@@ -299,6 +326,7 @@ def suite() -> Suite:
         thresholds=[
             ("the labels, and the labels after every step of the method", "FreeSurfer's, every voxel"),
             ("the label intensities, the renormalised atlas", "FreeSurfer's, every byte"),
+            ("recon-all's call with thirteen other morphs of each head", "FreeSurfer's labels, intensities and output"),
             ("the output", "FreeSurfer's, line by line, but for times, memory and thread counts"),
             ("the options and the command line", "FreeSurfer's exit status, output, messages and files (the date apart; every defect with --upstream-defects reproduce)"),
             ("threads", "identical files at 1, 2, 3 and 8 threads"),

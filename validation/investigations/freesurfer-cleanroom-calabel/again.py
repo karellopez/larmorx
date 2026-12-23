@@ -16,12 +16,12 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import gzip
-import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -46,28 +46,34 @@ def volume(path: Path) -> tuple[np.ndarray, bytes]:
     return np.frombuffer(data, ">i4", n, 284), data[:284]
 
 
-def lines(path: Path) -> list[str]:
-    text = path.read_text(errors="replace").splitlines()
-    return [s.rstrip() for s in text if s.strip() and not OF_THE_RUN.search(s)]
+def lines(text: str) -> list[str]:
+    return [s.rstrip() for s in text.splitlines() if s.strip() and not OF_THE_RUN.search(s)]
 
 
-def one(run: Path, name: str, args: argparse.Namespace) -> tuple[str, bool, str]:
-    """The candidate on one kept run's inputs: its name, whether all is the same, and what differs."""
-    theirs, mine = run / "label" / "mri", args.out / name.replace("/", "-")
+def kept(match: str = "") -> list[tuple[Path, str]]:
+    """The folders of the labellings FreeSurfer has made, each with its name ``<head>/<run>``."""
+    root = calabel.ws() / "oracles" / "inputs" / "fs-ca-register"
+    runs = [d.parents[2] for d in sorted(root.glob(f"*/*/label/mri/{LABELS}"))]
+    return [
+        (r, name)
+        for r in runs
+        if re.search(match, name := f"{r.parent.name}/{r.name}")
+        and all((r / "label" / "mri" / f).is_file() for f in INPUTS)
+    ]
+
+
+def apart(run: Path, mine: Path, label: Callable[[list[str], Path], tuple[int, str]]) -> str:
+    """What differs when ``label`` (the arguments, the folder: its status and output) labels one kept run's
+    inputs in ``mine``, a folder that is made and removed; an empty text when nothing does."""
+    theirs = run / "label" / "mri"
     shutil.rmtree(mine, ignore_errors=True)
     (mine / "transforms").mkdir(parents=True)
     try:
         for f in INPUTS:
             shutil.copyfile(theirs / f, mine / f)
-        env = calabel.official_env(args.threads, mine)
-        env["PATH"] = "/usr/bin:/bin"
-        argv = calabel.careg.fill(calabel.careg.LABEL_ARGS)
-        p = subprocess.run(
-            [*shlex.split(args.candidate), *argv], cwd=mine, env=env, capture_output=True, text=True
-        )
-        (mine / "run.log").write_text(p.stdout + p.stderr)
-        if p.returncode != 0:
-            return name, False, f"exit status {p.returncode}: {p.stderr[-200:]}"
+        code, text = label(calabel.careg.fill(calabel.careg.LABEL_ARGS), mine)
+        if code != 0:
+            return f"exit status {code}: {text[-200:]}"
         (a, ha), (b, hb) = volume(theirs / LABELS), volume(mine / LABELS)
         off = []
         if n := int((a != b).sum()) if a.shape == b.shape else -1:
@@ -76,14 +82,15 @@ def one(run: Path, name: str, args: argparse.Namespace) -> tuple[str, bool, str]
             off.append("the header")
         if (theirs / INTENSITIES).read_bytes() != (mine / INTENSITIES).read_bytes():
             off.append("the label intensities")
-        x, y = lines(run / "label" / "label.log"), lines(mine / "run.log")
+        x = lines((run / "label" / "label.log").read_text(errors="replace"))
+        y = lines(text)
         if x != y:
             k = next(
                 (k for k, (u, v) in enumerate(zip(x, y, strict=False)) if u != v),
                 min(len(x), len(y)),
             )
             off.append(f"output line {k}: {x[k : k + 1]} / {y[k : k + 1]}")
-        return name, not off, "; ".join(off)
+        return "; ".join(off)
     finally:
         shutil.rmtree(mine, ignore_errors=True)
 
@@ -96,24 +103,24 @@ def main() -> int:
     p.add_argument(
         "--out", type=Path, required=True, help="a folder for the runs (each removed when compared)"
     )
-    p.add_argument("--match", default="", help="only runs whose <head>/<run> holds this text")
+    p.add_argument("--match", default="", help="only runs whose <head>/<run> holds this pattern")
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--threads", type=int, default=1)
     args = p.parse_args()
-    root = calabel.ws() / "oracles" / "inputs" / "fs-ca-register"
-    runs = [d.parents[2] for d in sorted(root.glob(f"*/*/label/mri/{LABELS}"))]
-    names = [f"{r.parent.name}/{r.name}" for r in runs]
-    todo = [
-        (r, n)
-        for r, n in zip(runs, names, strict=True)
-        if args.match in n and all((r / "label" / "mri" / f).is_file() for f in INPUTS)
-    ]
-    bad = 0
+
+    def label(argv: list[str], folder: Path) -> tuple[int, str]:
+        env = calabel.official_env(args.threads, folder) | {"PATH": "/usr/bin:/bin"}
+        command = [*shlex.split(args.candidate), *argv]
+        p = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+    todo, bad = kept(args.match), 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        for name, same, text in pool.map(lambda t: one(*t, args), todo):
-            bad += not same
-            if not same or os.environ.get("AGAIN_VERBOSE"):
-                print(f"{name}: {'same' if same else text}", flush=True)
+        texts = pool.map(lambda t: apart(t[0], args.out / t[1].replace("/", "-"), label), todo)
+        for (_, name), text in zip(todo, texts, strict=True):
+            bad += bool(text)
+            if text:
+                print(f"{name}: {text}", flush=True)
     print(
         f"{len(todo) - bad} of {len(todo)} labellings are FreeSurfer's, every voxel, number and line"
     )

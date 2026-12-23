@@ -198,13 +198,15 @@ def geometry(name: str) -> bytes:
     return b + name.encode().ljust(512, b"\0")
 
 
-def morph_bytes() -> bytes:
-    """The affine's morph, its nodes pulled about by whole tenths of a voxel."""
+def morph_bytes(wider: float = 1.0) -> bytes:
+    """The affine's morph, its nodes pulled about by whole tenths of a voxel; ``wider``: spread out from the
+    image's middle, the outer nodes past its faces."""
     m = np.linalg.inv(affine())
     p = grid(32, 2.0)
     q = p @ m[:3, :3].T + m[:3, 3]
     rng = np.random.default_rng(3)
     q = q + rng.integers(-3, 4, size=q.shape) / 10.0
+    q = 32.0 + wider * (q - 32.0)
     nodes = np.zeros(
         (32, 32, 32), dtype=[("orig", ">f4", 3), ("pos", ">f4", 3), ("node", ">i4", 3)]
     )
@@ -223,6 +225,8 @@ def lta(m: np.ndarray) -> str:
 
 
 _MADE: dict[str, bytes] = {}
+#: Files only some cases name (the other cases' stored runs do not depend on them).
+_MORE: dict[str, bytes] = {}
 
 
 def _make() -> None:
@@ -239,11 +243,17 @@ def _make() -> None:
             "i.txt": b"2 Left_Cerebral_White_Matter 1.04 0.0 107\n3 Left_Cerebral_Cortex 0.95 1.0 61\n17 Left_Hippocampus 0.97 0.0 70\n",
             "j.txt": b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
         })  # fmt: skip
+        _MORE.update({"p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0)})
+
+
+def named(d: Path, argv: list[str]) -> list[Path]:
+    """The made files a run may depend on: the common ones, and those its arguments name."""
+    return [d / n for n in (*_MADE, *(n for n in _MORE if n in argv))]
 
 
 def inputs(d: Path) -> None:
     d.mkdir(parents=True, exist_ok=True)
-    for name, data in _MADE.items():
+    for name, data in (_MADE | _MORE).items():
         (d / name).write_bytes(data)
 
 
@@ -256,6 +266,7 @@ CASES = {
     "plain": END,
     "short": f"{CALL} s.mgh h.m3z a.gca o.mgh",
     "float": f"{CALL} f.mgh h.m3z a.gca o.mgh",
+    "past-the-faces": f"{CALL} h.mgh p.m3z a.gca o.mgh",
     "steps": f"-w 1 step {CALL} -write_renorm r.gca -save_gca q.gca {END}",
     "nogibbs": f"-nogibbs {CALL} {END}",
     "pregibbs": f"-pregibbs p.mgh {CALL} {END}",
@@ -340,7 +351,7 @@ def masked(text: str, d: Path) -> str:
 def read(d: Path, p: subprocess.CompletedProcess | object) -> dict[str, str | bytes]:
     out: dict[str, str | bytes] = {"status": str(p.returncode), "output": masked(p.stdout, d), "errors": masked(p.stderr, d)}  # fmt: skip
     for f in sorted(d.rglob("*")):
-        if f.is_file() and f.name not in _MADE:
+        if f.is_file() and f.name not in _MADE and f.name not in _MORE:
             data = f.read_bytes()
             data = gzip.decompress(data) if f.suffix == ".mgz" else data
             data = data.replace(str(d).encode(), b"<folder>")
@@ -401,7 +412,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
         if who == "fs":
             p = oracle_cache.run(["mri_ca_label", *argv], env=env, cwd=d, outputs=[d],
                                  policy=calabel.policy(1), timeout=3600, runner="fs-ca-label-small",
-                                 inputs=[d / n for n in _MADE])  # fmt: skip
+                                 inputs=named(d, argv))  # fmt: skip
         else:
             env["PATH"] = "/usr/bin:/bin"
             env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_CALABEL_")}

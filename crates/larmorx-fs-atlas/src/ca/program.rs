@@ -6,7 +6,6 @@ use std::io::Write;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_332, UpstreamDefects};
-use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -402,26 +401,14 @@ fn place_in_atlas(
     let Some(morph) = morph else {
         return Err(closed(p));
     };
-    if let Some(a) = &morph.affine {
-        let mut m = Matrix::zeros(4, 4, MATRIX_REAL);
-        for (r, row) in a.iter().enumerate() {
-            for (c, &v) in row.iter().enumerate() {
-                m.set(r as i32 + 1, c as i32 + 1, v);
-            }
-        }
-        // the size of a node's cell in the image: the inverse's determinant times the spacing's cube
-        let det = f64::from(p.matrix_determinant(&m));
-        let cell = f64::from(morph.spacing).powi(3) / det;
-        line(
-            p,
-            format!(
-                "setting orig areas to linear transform determinant scaled {}",
-                f("%2.2f", cell)
-            ),
-        );
+    if let Some(t) = morph.cell_line(p) {
+        line(p, t);
     }
     named(p, "Atlas used for the 3D morph was ", &morph.atlas.1);
-    Ok((map::prior_points(&morph, dims, atlas.prior_dims), true))
+    Ok((
+        map::prior_points(&(&morph).into(), dims, atlas.prior_dims),
+        true,
+    ))
 }
 
 /// The atlas read (§3), its error the program's end.

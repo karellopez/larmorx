@@ -339,6 +339,58 @@ def run_command(case: Case, checks: CheckList) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+# ----------------------------------------------------------------------------------- the inverse
+
+#: The small morphs of ``freesurfer-cleanroom-calabel/small.py`` that ``-invert-and-save`` inverts.
+INVERSES = {
+    "inverse": ("h.m3z", "i.m3d", "a morph of 32³ nodes on 64³ voxels"),
+    "inverse-past-the-faces": (
+        "p.m3z",
+        "i.m3d",
+        "the same spread out: a third of its nodes past the volume's faces",
+    ),
+    "inverse-compressed": ("p.m3z", "i.m3z", "the same, written compressed"),
+}
+
+
+def _small() -> ModuleType:
+    """The small atlas, heads and morphs (made by plain arithmetic)."""
+    from .freesurfer_mri_ca_label import _small as small
+
+    return small()
+
+
+def run_inverse(case: Case, checks: CheckList) -> None:
+    tool, small, (morph, inverse) = _compare(), _small(), case.payload
+    folder = work() / "inverse" / case.id
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    small._make()
+    argv = ["-invert-and-save", morph, inverse]
+    try:
+        (folder / morph).write_bytes((small._MADE | small._MORE)[morph])
+        done = oracle_cache.run(
+            [TOOL, *argv], env=tool.official_env(1, folder), cwd=folder, outputs=[folder],
+            policy=oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer",
+                                       volatile=tool.VOLATILE),
+            timeout=600, runner="fs-ca-register-inverse",
+        )  # fmt: skip
+
+        def file() -> bytes:
+            data = (folder / inverse).read_bytes()
+            return gzip.decompress(data) if inverse.endswith("z") else data
+
+        want = file()
+        for mode in ("fix", "reproduce"):
+            (folder / inverse).unlink()
+            code, out, err = larmorx(argv, folder, mode=mode)
+            checks(f"{mode}: exit status, standard output and error",
+                   (code, out, err) == (done.returncode, done.stdout, done.stderr), detail=out[-200:])  # fmt: skip
+            checks(f"{mode}: the inverse's file, every byte", file() == want)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 # ----------------------------------------------------------------------------------- the threads
 
 
@@ -386,7 +438,7 @@ def run_threads(case: Case, checks: CheckList) -> None:
 
 
 RUN = {"trial": run_trial, "program": run_program, "steps": run_steps, "path": run_path,
-       "command": run_command, "threads": run_threads}  # fmt: skip
+       "command": run_command, "inverse": run_inverse, "threads": run_threads}  # fmt: skip
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -420,6 +472,8 @@ def cases(tier: str) -> list[Case]:
     folder.mkdir(parents=True, exist_ok=True)
     for name, _ in tool.cli_cases(folder):
         add(name, "command", f"specs/freesurfer-mri-ca-register.md §6.6: {name}", name, True)
+    for name, (morph, inverse, what) in INVERSES.items():
+        add(name, "inverse", what, (morph, inverse), True)
     add("threads", "threads", "1, 2, 3 and 8 threads; the Python function", None, True)
     return out
 
@@ -473,6 +527,7 @@ def suite() -> Suite:
             ("the first steps' energies", "FreeSurfer's to 3 parts in 10,000"),
             ("the path (fixed steps, five searched steps, one unsmoothed step)",
              "FreeSurfer's morph, node by node: 1e-4 voxel on average (its file keeps 1e-5 to 5e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most"),
+            ("the inverse of a morph (-invert-and-save)", "FreeSurfer's file and output, bytes"),
             ("the command line", "FreeSurfer's exit status and output, bytes (with --upstream-defects reproduce)"),
             ("threads", "identical files at 1, 2, 3 and 8 threads"),
         ],

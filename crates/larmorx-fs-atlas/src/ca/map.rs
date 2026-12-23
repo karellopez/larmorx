@@ -21,6 +21,7 @@ use rayon::prelude::*;
 use crate::em::affine::single;
 use crate::gca::Atlas;
 use crate::invert::MorphFile;
+use crate::reg::P3;
 use crate::renorm::NONE;
 
 /// [`prior_points`] for a linear transform `l` from the image's voxels to the atlas's: the atlas
@@ -43,13 +44,30 @@ pub fn prior_points_linear(l: &[[f32; 4]; 4], img: [usize; 3], atlas: &Atlas) ->
     out
 }
 
+/// A morph's nodes, x outermost: where each lies in the image and in the atlas (both 0: no valid place).
+pub struct Nodes<'a> {
+    pub pos: &'a [P3],
+    pub orig: &'a [P3],
+    pub dims: [usize; 3],
+}
+
+impl<'a> From<&'a MorphFile> for Nodes<'a> {
+    fn from(m: &'a MorphFile) -> Self {
+        Nodes {
+            pos: &m.pos,
+            orig: &m.orig,
+            dims: m.dims,
+        }
+    }
+}
+
 /// The three index volumes (x fastest).
 type Three = [Vec<f32>; 3];
 /// Voxels a row kernel takes at a time.
 const LANES: usize = 16;
 
 /// Each voxel's prior point (its index with x outermost), [`NONE`] outside the grid.
-pub fn prior_points(m: &MorphFile, img: [usize; 3], grid: [usize; 3]) -> Vec<u32> {
+pub fn prior_points(m: &Nodes<'_>, img: [usize; 3], grid: [usize; 3]) -> Vec<u32> {
     let index = indices(m, img);
     let slice = img[0] * img[1];
     let mut out = vec![NONE; slice * img[2]];
@@ -79,7 +97,7 @@ fn nint(v: f32) -> i32 {
 type Cell = [f32; 4];
 
 /// The index volumes: each voxel the node coordinates of the morph there.
-pub fn indices(m: &MorphFile, img: [usize; 3]) -> Three {
+pub fn indices(m: &Nodes<'_>, img: [usize; 3]) -> Three {
     let mut marks = crate::diag::Marks::new("LARMORX_CALABEL_TIMES");
     let mut cells = spread(m, img);
     marks.mark("map: spread");
@@ -181,7 +199,7 @@ fn bounds(control: &[u8], img: [usize; 3]) -> Option<Region> {
 }
 
 /// The nodes spread over the image: the controls' cells, 0 elsewhere.
-fn spread(m: &MorphFile, img: [usize; 3]) -> Vec<Cell> {
+fn spread(m: &Nodes<'_>, img: [usize; 3]) -> Vec<Cell> {
     let [w, h, d] = img;
     let [nx, ny, nz] = m.dims;
     let at = |i: usize, j: usize, k: usize| (i * ny + j) * nz + k;

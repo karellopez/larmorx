@@ -203,7 +203,7 @@ def run_options(case: Case, checks: CheckList) -> None:
         fresh()
         done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, folder), cwd=folder, outputs=[folder],
                                 policy=tool.policy(1), timeout=3600, runner="fs-ca-label-small",
-                                inputs=[folder / n for n in small._MADE])  # fmt: skip
+                                inputs=small.named(folder, argv))  # fmt: skip
         official = small.read(folder, done)
         reason = ALWAYS.get(name) or BY_DEFAULT.get(name)
         for mode in ("reproduce", "fix"):

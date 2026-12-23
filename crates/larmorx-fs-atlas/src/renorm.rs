@@ -13,7 +13,6 @@ use crate::gca::Atlas;
 use crate::image::Image;
 use crate::mgh::Place;
 use crate::names::label_name;
-use crate::reg::P3;
 
 fn f(fmt: &str, v: f64) -> String {
     String::from_utf8_lossy(&sprintf_f64(fmt.as_bytes(), v)).into_owned()
@@ -67,130 +66,6 @@ pub fn affine_prior_points(atlas: &Atlas, l: &[[f64; 4]; 4], img: [usize; 3]) ->
             }
         })
         .collect()
-}
-
-/// The morph's inverse (§4.10): each input voxel's prior point (x outermost index into the prior
-/// grid), [`NONE`] where it falls outside the prior grid before the clamp.
-pub fn inverse_prior_points(pos: &[P3], dims: [usize; 3], img: [usize; 3]) -> Vec<u32> {
-    let [_, ny, nz] = dims;
-    inverse_volumes(pos, dims, img)
-        .par_iter()
-        .with_min_len(4096)
-        .map(|v| {
-            let p = [0, 1, 2].map(|a| nint(v[a] as f64));
-            if (0..3).any(|a| p[a] < 0 || p[a] >= dims[a] as i64) {
-                NONE
-            } else {
-                ((p[0] as usize * ny + p[1] as usize) * nz + p[2] as usize) as u32
-            }
-        })
-        .collect()
-}
-
-/// The morph's inverse (§4.10): the three index volumes on the input's grid (x fastest), each
-/// voxel the prior-grid coordinates `(i, j, k)` of the node splatted there, the others filled
-/// outward from the control voxels.
-pub fn inverse_volumes(pos: &[P3], dims: [usize; 3], img: [usize; 3]) -> Vec<[f32; 3]> {
-    let [w, h, d] = img;
-    let nv = w * h * d;
-    // splat each node's indices and a weight of 1 trilinearly around its position (clamped)
-    let mut acc = vec![[0.0f32; 4]; nv];
-    let [nx, ny, nz] = dims;
-    for i in 0..nx {
-        for j in 0..ny {
-            for k in 0..nz {
-                let p = pos[(i * ny + j) * nz + k];
-                let c = [0, 1, 2].map(|a| p[a].clamp(0.0, (img[a] - 1) as f64));
-                let m = c.map(|v| v.floor() as usize);
-                let q = [0, 1, 2].map(|a| (m[a] + 1).min(img[a] - 1));
-                let fr = [0, 1, 2].map(|a| c[a] - m[a] as f64);
-                for corner in 0..8 {
-                    let sel = [corner & 4 != 0, corner & 2 != 0, corner & 1 != 0];
-                    let mut wgt = 1.0;
-                    let mut v = [0usize; 3];
-                    for a in 0..3 {
-                        if sel[a] {
-                            wgt *= fr[a];
-                            v[a] = q[a];
-                        } else {
-                            wgt *= 1.0 - fr[a];
-                            v[a] = m[a];
-                        }
-                    }
-                    if wgt == 0.0 {
-                        continue;
-                    }
-                    let o = v[0] + w * (v[1] + h * v[2]);
-                    let wf = wgt as f32;
-                    acc[o][0] += wf * i as f32;
-                    acc[o][1] += wf * j as f32;
-                    acc[o][2] += wf * k as f32;
-                    acc[o][3] += wf;
-                }
-            }
-        }
-    }
-    // the controls; the other voxels filled outward from them, layer by layer (each voxel the
-    // mean of its filled 6-neighbours: FREE within the band, spec §4.10)
-    let mut val = vec![[0.0f32; 3]; nv];
-    let mut filled = vec![false; nv];
-    let mut front = Vec::new();
-    for o in 0..nv {
-        let a = acc[o];
-        if a[3] > 0.0 {
-            val[o] = [a[0] / a[3], a[1] / a[3], a[2] / a[3]];
-            if a[3] >= 0.1 {
-                filled[o] = true;
-                front.push(o);
-            }
-        }
-    }
-    let nb = |o: usize| -> [Option<usize>; 6] {
-        let (x, y, z) = (o % w, (o / w) % h, o / (w * h));
-        [
-            (x > 0).then(|| o - 1),
-            (x + 1 < w).then(|| o + 1),
-            (y > 0).then(|| o - w),
-            (y + 1 < h).then(|| o + w),
-            (z > 0).then(|| o - w * h),
-            (z + 1 < d).then(|| o + w * h),
-        ]
-    };
-    let mut queued = filled.clone();
-    while !front.is_empty() {
-        let mut next = Vec::new();
-        for &o in &front {
-            for q in nb(o).into_iter().flatten() {
-                if !queued[q] {
-                    queued[q] = true;
-                    next.push(q);
-                }
-            }
-        }
-        next.sort_unstable();
-        let newv: Vec<[f32; 3]> = next
-            .iter()
-            .map(|&o| {
-                let mut s = [0.0f32; 3];
-                let mut c = 0.0f32;
-                for q in nb(o).into_iter().flatten() {
-                    if filled[q] {
-                        for a in 0..3 {
-                            s[a] += val[q][a];
-                        }
-                        c += 1.0;
-                    }
-                }
-                [s[0] / c, s[1] / c, s[2] / c]
-            })
-            .collect();
-        for (&o, v) in next.iter().zip(newv) {
-            val[o] = v;
-            filled[o] = true;
-        }
-        front = next;
-    }
-    val
 }
 
 /// A 256-bin histogram: counts and bin positions.
@@ -519,7 +394,7 @@ pub fn class_priors(atlas: &Atlas) -> Vec<f32> {
 
 /// The renormalisation by structure alignment (§4.9 steps 1 to 12) for a one-frame input,
 /// `inv` each input voxel's prior point (x fastest; [`NONE`]: no structure): the affine's map
-/// ([`affine_prior_points`]) in recon-all's call, a morph's inverse ([`inverse_prior_points`])
+/// ([`affine_prior_points`]) in recon-all's call, a morph's inverse ([`crate::ca::map`])
 /// with `-L`. Returns the exit status of a failure (the intensity file not made).
 pub fn renormalize(
     p: &mut Process,

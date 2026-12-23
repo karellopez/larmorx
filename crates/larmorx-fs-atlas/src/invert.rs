@@ -5,10 +5,10 @@
 use std::io::Read;
 
 use larmorx_fs_core::Process;
+use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 
 use crate::mgh::{Geometry, Place};
 use crate::reg::P3;
-use crate::renorm::inverse_volumes;
 
 /// A morph file read (§3.5's layout): its grid, positions and geometries.
 pub struct MorphFile {
@@ -20,6 +20,24 @@ pub struct MorphFile {
     pub atlas: (Geometry, Vec<u8>),
     /// The affine the morph started from, where the file keeps it.
     pub affine: Option<[[f32; 4]; 4]>,
+}
+
+impl MorphFile {
+    /// The line that reading a morph with its affine prints: the size of a node's cell in the image, the
+    /// inverse's determinant times the spacing's cube.
+    pub fn cell_line(&self, p: &mut Process) -> Option<String> {
+        let mut m = Matrix::zeros(4, 4, MATRIX_REAL);
+        for (r, row) in self.affine.as_ref()?.iter().enumerate() {
+            for (c, &v) in row.iter().enumerate() {
+                m.set(r as i32 + 1, c as i32 + 1, v);
+            }
+        }
+        let cell = f64::from(self.spacing).powi(3) / f64::from(p.matrix_determinant(&m));
+        Some(format!(
+            "setting orig areas to linear transform determinant scaled {}",
+            crate::em::cli::f("%2.2f", cell)
+        ))
+    }
 }
 
 /// A matrix's text (`Matrix` and sixteen numbers, zeros after them).
@@ -119,25 +137,6 @@ pub fn read_morph(name: &[u8], place: &Place) -> Option<MorphFile> {
     })
 }
 
-fn geometry_block(g: &Geometry, name: &[u8], out: &mut Vec<u8>) {
-    out.extend_from_slice(&1i32.to_be_bytes());
-    for v in [g.width, g.height, g.depth] {
-        out.extend_from_slice(&v.to_be_bytes());
-    }
-    for v in g
-        .sizes
-        .iter()
-        .chain(g.cosines.iter().flatten())
-        .chain(g.centre.iter())
-    {
-        out.extend_from_slice(&v.to_be_bytes());
-    }
-    let mut nm = [0u8; 512];
-    let k = name.len().min(511);
-    nm[..k].copy_from_slice(&name[..k]);
-    out.extend_from_slice(&nm);
-}
-
 /// `-invert-and-save` (§2.5): returns the exit status.
 pub fn invert_and_save(p: &mut Process, morph: &[u8], inverse: &[u8], place: &Place) -> i32 {
     let line = |p: &mut Process, t: &str| {
@@ -155,9 +154,12 @@ pub fn invert_and_save(p: &mut Process, morph: &[u8], inverse: &[u8], place: &Pl
         );
         return 1;
     };
+    if let Some(t) = m.cell_line(p) {
+        line(p, &t);
+    }
     line(p, "Computing inverse of GCAM");
     let img = [m.image.0.width, m.image.0.height, m.image.0.depth].map(|v| v.max(1) as usize);
-    let vals = inverse_volumes(&m.pos, m.dims, img);
+    let vals = crate::ca::map::indices(&(&m).into(), img);
     line(p, "Filling inverse of GCAM");
     line(
         p,
@@ -183,7 +185,8 @@ pub fn invert_and_save(p: &mut Process, morph: &[u8], inverse: &[u8], place: &Pl
     for x in 0..img[0] {
         for y in 0..img[1] {
             for z in 0..img[2] {
-                let v = vals[x + img[0] * (y + img[1] * z)];
+                let at = x + img[0] * (y + img[1] * z);
+                let v: [f32; 3] = std::array::from_fn(|a| vals[a][at]);
                 for _ in 0..2 {
                     for c in v {
                         out.extend_from_slice(&c.to_be_bytes());
@@ -196,13 +199,13 @@ pub fn invert_and_save(p: &mut Process, morph: &[u8], inverse: &[u8], place: &Pl
         }
     }
     out.extend_from_slice(&10i32.to_be_bytes());
-    geometry_block(&m.atlas.0, &m.atlas.1, &mut out);
-    geometry_block(&m.image.0, &m.image.1, &mut out);
+    for g in [&m.atlas, &m.image] {
+        crate::morph::geometry_block(&g.0, &g.1, b"unknown", &mut out);
+    }
     out.extend_from_slice(&11i32.to_be_bytes());
     out.extend_from_slice(&2i32.to_be_bytes());
     out.extend_from_slice(&12i32.to_be_bytes());
     out.resize(out.len() + 4 * n, 0);
-    let _ = m.spacing;
     match crate::morph::write_m3z(inverse, &out, place) {
         Ok(()) => 0,
         Err(_) => {

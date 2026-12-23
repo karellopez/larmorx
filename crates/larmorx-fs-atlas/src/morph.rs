@@ -67,8 +67,9 @@ pub fn invert4(m: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
     out
 }
 
-/// A geometry block of the morph file (§3.5 item 3): 588 bytes.
-fn geometry_block(g: &Geometry, name: &[u8], out: &mut Vec<u8>) {
+/// A geometry block of the morph file (§3.5 item 3): 588 bytes. The name's field held `before` until
+/// the name and its NUL were written over it (`specs/freesurfer-io.md` §2, "Name buffers").
+pub fn geometry_block(g: &Geometry, name: &[u8], before: &[u8], out: &mut Vec<u8>) {
     out.extend_from_slice(&1i32.to_be_bytes());
     for v in [g.width, g.height, g.depth] {
         out.extend_from_slice(&v.to_be_bytes());
@@ -85,8 +86,10 @@ fn geometry_block(g: &Geometry, name: &[u8], out: &mut Vec<u8>) {
         out.extend_from_slice(&v.to_be_bytes());
     }
     let mut n = [0u8; 512];
+    n[..before.len()].copy_from_slice(before);
     let k = name.len().min(511);
     n[..k].copy_from_slice(&name[..k]);
+    n[k] = 0;
     out.extend_from_slice(&n);
 }
 
@@ -137,8 +140,8 @@ pub fn m3z_bytes(
         }
     }
     out.extend_from_slice(&10i32.to_be_bytes());
-    geometry_block(image, image_name, &mut out);
-    geometry_block(atlas, atlas_name, &mut out);
+    geometry_block(image, image_name, b"", &mut out);
+    geometry_block(atlas, atlas_name, b"", &mut out);
     out.extend_from_slice(&11i32.to_be_bytes());
     out.extend_from_slice(&2i32.to_be_bytes());
     out.extend_from_slice(&12i32.to_be_bytes());

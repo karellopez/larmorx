@@ -9,6 +9,7 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process};
 
+use crate::ca::map;
 use crate::cli::{self, Parsed, Settings};
 use crate::descent::{self, RegSettings};
 use crate::gca::Atlas;
@@ -374,8 +375,12 @@ fn register(
                 let map: &[u32] = if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED")
                     .is_some()
                 {
-                    registered_map =
-                        renorm::inverse_prior_points(&reg.pos, atlas.prior_dims, image.dims);
+                    let nodes = map::Nodes {
+                        pos: &reg.pos,
+                        orig: &reg.orig,
+                        dims: atlas.prior_dims,
+                    };
+                    registered_map = map::prior_points(&nodes, image.dims, atlas.prior_dims);
                     &registered_map
                 } else if let Some(file) = crate::diag::switch("LARMORX_CAREG_RENORM_MORPH") {
                     // a diagnostic (relay 36): the inverse of a morph file's positions (another
@@ -387,7 +392,7 @@ fn register(
                         p.put_err(b"mri_ca_register: LARMORX_CAREG_RENORM_MORPH does not read\n");
                         return 1;
                     };
-                    registered_map = renorm::inverse_prior_points(&m.pos, m.dims, image.dims);
+                    registered_map = map::prior_points(&(&m).into(), image.dims, m.dims);
                     &registered_map
                 } else {
                     &affine_map

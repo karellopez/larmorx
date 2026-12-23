@@ -475,7 +475,7 @@ pub fn resample_translated(
         output,
         &Interpolation::Linear,
         0.0f32,
-        |v| <f32 as crate::image::Pixel>::from_f64_bounded(v),
+        <f32 as crate::image::Pixel>::from_f64_bounded,
         Coordinates::Double,
         floor,
         &BSplineMirror::full(),

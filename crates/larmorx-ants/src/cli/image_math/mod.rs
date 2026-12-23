@@ -509,7 +509,9 @@ impl Context<'_> {
             if self.fix() {
                 self.notices.add(
                     &defects::ANTS_07,
-                    format!("'{name}' is smaller than the first image: an error; ANTs reads outside it"),
+                    format!(
+                        "'{name}' is smaller than the first image: an error; ANTs reads outside it"
+                    ),
                 );
                 return Err(OpError::crash(format!(
                     "larmorx: ImageMath {}: '{name}' ({size:?}) is smaller than the first image \

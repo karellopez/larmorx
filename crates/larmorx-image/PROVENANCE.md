@@ -11,11 +11,12 @@ upstream files below as it is ported.
 | `statistics::scalar_image_histogram` | `Modules/Numerics/Statistics/include/itkScalarImageToHistogramGenerator.hxx`, `itkSampleToHistogramFilter.hxx` (automatic bounds, marginal scale), `itkStatisticsAlgorithm.hxx` (`FindSampleBound`) |
 | `statistics::label_histogram`, `label_minimum_maximum` | `Modules/Filtering/ImageStatistics/include/itkLabelStatisticsImageFilter.h/.hxx` |
 | `statistics::minimum_maximum` | `Modules/Core/Common/include/itkMinimumMaximumImageCalculator.hxx` |
+| `t_distribution` (`cdf`, `dbetai` and the functions under it) | `Modules/Numerics/Statistics/src/itkTDistribution.cxx` (`CDF`); SLATEC (a work of the U.S. Government, **public domain**) as ITK v5.4.5 carries it, translated by f2c, in `Modules/ThirdParty/Netlib/src/netlib/slatec/`: `dbetai.c`, `dlbeta.c`, `dgamma.c`, `dlngam.c`, `d9lgmc.c`, `dlnrel.c`, `dcsevl.c`, `initds.c`, `d1mach.c`, `d_int.c` |
 | `threshold::binary_threshold` | `Modules/Filtering/Thresholding/include/itkBinaryThresholdImageFilter.h/.hxx` |
 | `threshold::otsu_thresholds` | `Modules/Filtering/Thresholding/include/itkOtsuMultipleThresholdsCalculator.h/.hxx` |
 | `threshold::threshold_labels` | `Modules/Filtering/Thresholding/include/itkThresholdLabelerImageFilter.h/.hxx` |
 | `threshold::otsu_multiple_thresholds` | `Modules/Filtering/Thresholding/include/itkOtsuMultipleThresholdsImageFilter.h/.hxx` (ITK 5 defaults: 128 bins, bin upper bounds) |
-| `intensity::rescale_intensity` | `Modules/Filtering/ImageIntensity/include/itkRescaleIntensityImageFilter.h/.hxx` |
+| `intensity::rescale_intensity`, `rescale_intensity_u8` | `Modules/Filtering/ImageIntensity/include/itkRescaleIntensityImageFilter.h/.hxx` |
 | `gaussian::RecursiveCoefficients`, `recursive_gaussian` (Deriche coefficients for orders 0–2, normalisation across scale, the causal and anti-causal recursion with its border coefficients) | `Modules/Filtering/Smoothing/include/itkRecursiveGaussianImageFilter.h/.hxx`, `Modules/Filtering/ImageFilterBase/include/itkRecursiveSeparableImageFilter.h/.hxx` |
 | `gaussian::smoothing_recursive_gaussian` | `Modules/Filtering/Smoothing/include/itkSmoothingRecursiveGaussianImageFilter.h/.hxx` |
 | `gaussian::laplacian_recursive_gaussian` | `Modules/Filtering/ImageFeature/include/itkLaplacianRecursiveGaussianImageFilter.h/.hxx` |

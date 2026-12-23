@@ -3,8 +3,8 @@
 //! (`ImageMath_Templates.hxx`, ANTs v2.6.5); the computations are in
 //! [`crate::image_math::grids`].
 
-use larmorx_core::defects;
 use larmorx_core::IndexFloor;
+use larmorx_core::defects;
 use larmorx_io::nifti::itk::ItkGeometry;
 
 use super::{Context, OpError, Operation};
@@ -51,7 +51,11 @@ pub const OPERATIONS: &[Operation] = &[
 /// ITK's refusal of a spacing that is not positive (`ImageBase::SetSpacing` throws).
 pub(super) fn check_spacing(op: &str, spacing: f64) -> Result<(), OpError> {
     if spacing <= 0.0 {
-        let kind = if spacing == 0.0 { "Zero-valued" } else { "Negative" };
+        let kind = if spacing == 0.0 {
+            "Zero-valued"
+        } else {
+            "Negative"
+        };
         return Err(OpError::crash(format!(
             "larmorx: {op}: {kind} spacing is not supported and may result in undefined behavior. (ANTs aborts: ITK throws)"
         )));
@@ -101,7 +105,7 @@ fn run_mresample(ctx: &mut Context<'_>) -> Result<(), OpError> {
         &image1.geometry,
         &larmorx_interp::Interpolation::Linear,
         image1.data[0],
-        |v| <f32 as crate::image::Pixel>::from_f64_bounded(v),
+        <f32 as crate::image::Pixel>::from_f64_bounded,
         &floor,
         ctx.n_threads,
     )
@@ -193,7 +197,12 @@ fn run_simplified_header(ctx: &mut Context<'_>) -> Result<(), OpError> {
         ));
     }
     // `SetDirection` changes the elements that compare unequal: a −0 stays one.
-    for (v, new) in g.direction.iter_mut().flatten().zip(direction.iter().flatten()) {
+    for (v, new) in g
+        .direction
+        .iter_mut()
+        .flatten()
+        .zip(direction.iter().flatten())
+    {
         if *v != *new {
             *v = *new;
         }
@@ -294,10 +303,8 @@ fn run_stack(ctx: &mut Context<'_>) -> Result<(), OpError> {
 fn run_stack2(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let output = ctx.output().to_owned();
     let (fn1, fn2) = (ctx.required(4)?.to_owned(), ctx.required(5)?.to_owned());
-    let images: [AntsImage<f32>; 2] = [
-        ctx.read_long_required(&fn1)?,
-        ctx.read_long_required(&fn2)?,
-    ];
+    let images: [AntsImage<f32>; 2] =
+        [ctx.read_long_required(&fn1)?, ctx.read_long_required(&fn2)?];
     let (out, notices) = grids::tile_along_last(&images, ctx.notices.mode());
     ctx.notices.extend(notices);
     ctx.write(&output, out)?;
@@ -399,11 +406,7 @@ fn run_project(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     let mode = ctx.notices.mode();
     let (out, notices) = grids::project(&image, axis as usize, which, ctx.n_threads, mode)
-        .map_err(|e| {
-            OpError::crash(format!(
-                "larmorx: Project: {e} (ANTs aborts: ITK throws)"
-            ))
-        })?;
+        .map_err(|e| OpError::crash(format!("larmorx: Project: {e} (ANTs aborts: ITK throws)")))?;
     ctx.notices.extend(notices);
     ctx.write(&output, out)?;
     Ok(())
@@ -461,7 +464,10 @@ fn run_replicate(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: ReplicateImage: {count} copies (ANTs aborts: it cannot allocate or write the image)"
         )));
     };
-    let bytes = image.len().checked_mul(count).and_then(|n| n.checked_mul(4));
+    let bytes = image
+        .len()
+        .checked_mul(count)
+        .and_then(|n| n.checked_mul(4));
     if bytes.is_none_or(|b| b > isize::MAX as usize) {
         return Err(OpError::crash(format!(
             "larmorx: ReplicateImage: {count} copies need more memory than there is"
@@ -489,9 +495,15 @@ fn run_shift(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let (own, ants) = (i64::from(shift), i64::from(shift as u32));
     if own.rem_euclid(n) != ants.rem_euclid(n) {
         let detail = if ctx.fix() {
-            format!("a shift of {own}; ANTs shifts by {} instead", ants.rem_euclid(n))
+            format!(
+                "a shift of {own}; ANTs shifts by {} instead",
+                ants.rem_euclid(n)
+            )
         } else {
-            format!("a shift of {own} is one of {}, as in ANTs", ants.rem_euclid(n))
+            format!(
+                "a shift of {own} is one of {}, as in ANTs",
+                ants.rem_euclid(n)
+            )
         };
         ctx.notices.add(&defects::ANTS_175, detail);
     }
@@ -510,21 +522,16 @@ fn run_vector_to_image(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let fn2 = ctx.required(5)?.to_owned();
     let mask: AntsImage<f32> = ctx.read(&fn1)?;
     // The vector is a 2D image whatever the dimension.
-    let vector = crate::image::read_with::<f32, _>(
-        ctx.store,
-        &fn2,
-        2,
-        ctx.n_threads,
-        &mut ctx.notices,
-    )
-    .map_err(|e| {
-        if let Some(m) = e.ants_message() {
-            let _ = writeln!(ctx.err, "{m}");
-        }
-        OpError::crash(format!(
-            "larmorx: cannot read image '{fn2}' (ANTs crashes here: it uses the null image)"
-        ))
-    })?;
+    let vector =
+        crate::image::read_with::<f32, _>(ctx.store, &fn2, 2, ctx.n_threads, &mut ctx.notices)
+            .map_err(|e| {
+                if let Some(m) = e.ants_message() {
+                    let _ = writeln!(ctx.err, "{m}");
+                }
+                OpError::crash(format!(
+                    "larmorx: cannot read image '{fn2}' (ANTs crashes here: it uses the null image)"
+                ))
+            })?;
     let inside = mask.data.iter().filter(|&&m| m >= 0.5).count();
     if inside > vector.len() {
         ctx.notices.add(
@@ -584,7 +591,7 @@ fn run_image_to_file(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let mut text = String::new();
     for (i, &v) in image.data.iter().enumerate() {
         // `mask < 0.5` leaves a voxel out, so a NaN stays.
-        if mask.as_ref().is_none_or(|m| !(m[i] < 0.5)) {
+        if mask.as_ref().is_none_or(|m| m[i] >= 0.5 || m[i].is_nan()) {
             text.push(' ');
             text.push_str(&format_g(f64::from(v)));
         }

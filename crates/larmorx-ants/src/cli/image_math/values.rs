@@ -70,8 +70,8 @@ fn run_window(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let window = (ctx.number(5)? as f32, ctx.number(6)? as f32);
     let range = (ctx.number(7)? as f32, ctx.number(8)? as f32);
     let image: AntsImage<f32> = ctx.read(&input)?;
-    // ANTS-173: the comparison is false for NaN too.
-    if !(window.0 < window.1) {
+    // ANTS-173.
+    if window.0 >= window.1 || window.0.is_nan() || window.1.is_nan() {
         let (low, high) = (format_g(f64::from(window.0)), format_g(f64::from(window.1)));
         if ctx.fix() {
             ctx.notices.add(
@@ -249,8 +249,7 @@ fn run_correlation_update(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let image1: AntsImage<f32> = ctx.read(&fn1)?;
     let image2: AntsImage<f32> = ctx.read(&fn2)?;
     let b = ctx.aligned(&fn2, &image2, image1.size())?;
-    let data =
-        values::correlation_update(&image1.data, &b, image1.size(), radius, ctx.n_threads)?;
+    let data = values::correlation_update(&image1.data, &b, image1.size(), radius, ctx.n_threads)?;
     ctx.write(&output, image1.with_data(data))?;
     Ok(())
 }
@@ -315,10 +314,8 @@ fn run_min_max_mean(ctx: &mut Context<'_>) -> Result<(), OpError> {
         ));
     }
     if !ctx.fix() {
-        ctx.notices.add(
-            &defects::ANTS_164,
-            "MinMaxMean prints nothing, as in ANTs",
-        );
+        ctx.notices
+            .add(&defects::ANTS_164, "MinMaxMean prints nothing, as in ANTs");
         return Ok(());
     }
     let (min, max) = larmorx_image::statistics::minimum_maximum(&image.data, ctx.n_threads)?;
@@ -423,7 +420,11 @@ fn run_set_or_get_pixel(ctx: &mut Context<'_>) -> Result<(), OpError> {
         .all(|(&i, &n)| i as f32 >= 0.0 && i as f32 <= (n - 1) as f32);
     let offset = if inside {
         let strides = larmorx_image::strides(image.size());
-        let o: i64 = index.iter().zip(&strides).map(|(&i, &s)| i * s as i64).sum();
+        let o: i64 = index
+            .iter()
+            .zip(&strides)
+            .map(|(&i, &s)| i * s as i64)
+            .sum();
         usize::try_from(o).ok().filter(|&o| o < image.len())
     } else {
         None
@@ -434,7 +435,9 @@ fn run_set_or_get_pixel(ctx: &mut Context<'_>) -> Result<(), OpError> {
         if ctx.fix() {
             ctx.notices.add(
                 &defects::ANTS_165,
-                format!("the voxel {text} is outside the image: an error; ANTs does nothing and exits 0"),
+                format!(
+                    "the voxel {text} is outside the image: an error; ANTs does nothing and exits 0"
+                ),
             );
             return Err(OpError::crash(format!(
                 "larmorx: SetOrGetPixel: the voxel {text} is outside the image"
@@ -454,8 +457,10 @@ fn run_set_or_get_pixel(ctx: &mut Context<'_>) -> Result<(), OpError> {
                 "SetOrGetPixel prints the voxel's value; ANTs prints nothing",
             );
         } else {
-            ctx.notices
-                .add(&defects::ANTS_164, "SetOrGetPixel prints nothing, as in ANTs");
+            ctx.notices.add(
+                &defects::ANTS_164,
+                "SetOrGetPixel prints nothing, as in ANTs",
+            );
         }
         return Ok(());
     }
@@ -518,7 +523,10 @@ fn run_majority_voting(ctx: &mut Context<'_>) -> Result<(), OpError> {
         ctx.notices.add(
             &defects::ANTS_168,
             if ctx.fix() {
-                format!("the mask is written to '{}'; ANTs writes {shown}", own.as_deref().unwrap_or(""))
+                format!(
+                    "the mask is written to '{}'; ANTs writes {shown}",
+                    own.as_deref().unwrap_or("")
+                )
             } else {
                 format!("the mask is written to {shown}, as in ANTs")
             },

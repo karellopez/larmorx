@@ -4,7 +4,10 @@ so that ``ants.py`` can say what ANTs 2.6.5 itself does with it (an operation it
 listed as such). The operands follow the program's help; ``{a}`` and ``{b}`` are scalar images,
 ``{m}`` a mask, ``{l}`` and ``{k}`` label images, ``{v}`` a vector image and ``{t}`` a tensor
 image of the operation's dimension, ``{V}`` and ``{L}`` a 3D volume and 3D labels, ``{x}`` a
-text file with the parameters PASL and pCASL read, ``{r}`` one with label names."""
+text file with the parameters PASL and pCASL read, ``{r}`` one with label names, ``{p}`` one with
+points; ``{y}`` the labels of 14 voxels as a 2D image and ``{z}`` their series (time by voxels).
+An output name that starts with ``=l:`` is a file that exists before the run, a copy of ``{l}``
+(``Check3TissueLabeling`` changes the segmentation it is given)."""
 
 from __future__ import annotations
 
@@ -52,9 +55,9 @@ OPERANDS: dict[str, tuple[str, str]] = {
     "BlobDetector": ("o.nii.gz", "{a} 5"),
     "MatchBlobs": ("o.nii.gz", "{a} {l} {b}"),
     "ComponentToVector": ("o.nii.gz", "{a} {b} {a}"),
-    "TimeSeriesRegionCorr": ("o.csv", "{a} {a} {m}"),
-    "TimeSeriesRegionSCCA": ("o.csv", "{l} {a}"),
-    "Check3TissueLabeling": ("o.nii.gz", "{l} {m} {m} {m}"),
+    "TimeSeriesRegionCorr": ("o.nii.gz", "{y} {z}"),
+    "TimeSeriesRegionSCCA": ("o.nii.gz", "{y} {z}"),
+    "Check3TissueLabeling": ("=l:o.nii.gz", "{a} {b} {m} {a} {b} {m}"),
     "oldPropagateLabelsThroughMask": ("o.nii.gz", "{m} {l} 100"),
     "STAPLE": ("o.nii.gz", "0.5 {l} {k}"),
     "KinematicTensor": ("o.nii.gz", "{v} l"),

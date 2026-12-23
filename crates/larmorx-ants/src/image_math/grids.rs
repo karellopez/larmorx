@@ -540,7 +540,11 @@ pub fn center_on(target: &ItkGeometry, image: &AntsImage<f32>) -> Result<Vec<f32
             .zip(&target.size)
             .all(|(&i, &n)| i >= 0 && i < n as i64)
         {
-            let o: usize = at.iter().zip(&out_strides).map(|(&i, &s)| i as usize * s).sum();
+            let o: usize = at
+                .iter()
+                .zip(&out_strides)
+                .map(|(&i, &s)| i as usize * s)
+                .sum();
             out[o] = v;
         }
         advance(&mut index);
@@ -586,7 +590,11 @@ mod tests {
         };
         let identity = default_geometry(&[1, 1, 1]).direction;
         assert_eq!(nearest_axes(&turned(40.0)), identity);
-        let quarter = vec![vec![0.0, -1.0, 0.0], vec![1.0, 0.0, 0.0], vec![0.0, 0.0, 1.0]];
+        let quarter = vec![
+            vec![0.0, -1.0, 0.0],
+            vec![1.0, 0.0, 0.0],
+            vec![0.0, 0.0, 1.0],
+        ];
         assert_eq!(nearest_axes(&turned(50.0)), quarter);
     }
 

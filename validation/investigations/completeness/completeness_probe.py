@@ -39,10 +39,19 @@ def _content(path: Path) -> bytes:
     return data
 
 
-def run(argv: list[str], out: Path, env: dict[str, str], timeout: float = 120) -> Run:
-    """Run ``argv`` (every ``{out}`` is the empty folder ``out``) and collect what it wrote."""
+def run(
+    argv: list[str],
+    out: Path,
+    env: dict[str, str],
+    timeout: float = 120,
+    before: dict[str, str] | None = None,
+) -> Run:
+    """Run ``argv`` (every ``{out}`` is the folder ``out``, new and empty but for the files
+    ``before``: name -> source) and collect what it wrote."""
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
+    for name, source in (before or {}).items():
+        shutil.copyfile(source, out / name)
     argv = [a.replace("{out}", str(out)) for a in argv]
     try:
         p = subprocess.run(

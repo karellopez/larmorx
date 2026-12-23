@@ -111,7 +111,11 @@ fn run_assemble(ctx: &mut Context<'_>) -> Result<(), OpError> {
         if let Some(first) = volumes.first()
             && v.size() != first.size()
         {
-            let sizes = format!("'{name}' is {:?}, the first volume {:?}", v.size(), first.size());
+            let sizes = format!(
+                "'{name}' is {:?}, the first volume {:?}",
+                v.size(),
+                first.size()
+            );
             let larger = v.size().iter().zip(first.size()).any(|(a, b)| a > b);
             if larger || ctx.fix() {
                 ctx.notices.add(
@@ -124,7 +128,9 @@ fn run_assemble(ctx: &mut Context<'_>) -> Result<(), OpError> {
             }
             ctx.notices.add(
                 &defects::ANTS_181,
-                format!("{sizes}: its voxels are copied by their indices and the rest is 0, as in ANTs"),
+                format!(
+                    "{sizes}: its voxels are copied by their indices and the rest is 0, as in ANTs"
+                ),
             );
         }
         volumes.push(v);
@@ -182,11 +188,15 @@ fn run_subset(ctx: &mut Context<'_>) -> Result<(), OpError> {
             &defects::ANTS_183,
             "0 volumes: an error; ANTs writes nothing and exits 0",
         );
-        return Err(OpError::crash("larmorx: TimeSeriesSubset: 0 volumes asked for"));
+        return Err(OpError::crash(
+            "larmorx: TimeSeriesSubset: 0 volumes asked for",
+        ));
     }
     if asked == 0 {
-        ctx.notices
-            .add(&defects::ANTS_183, "0 volumes: nothing is written, as in ANTs");
+        ctx.notices.add(
+            &defects::ANTS_183,
+            "0 volumes: nothing is written, as in ANTs",
+        );
     }
     let (n, step) = if asked >= volumes {
         (volumes, 1.0)
@@ -302,7 +312,9 @@ fn run_pcasl(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: PCASLQuantifyCBF is not implemented in ANTs (pCASL is the operation that computes the CBF)",
         ));
     }
-    ctx.notices
-        .add(&defects::ANTS_182, "PCASLQuantifyCBF does nothing, as in ANTs");
+    ctx.notices.add(
+        &defects::ANTS_182,
+        "PCASLQuantifyCBF does nothing, as in ANTs",
+    );
     Ok(())
 }

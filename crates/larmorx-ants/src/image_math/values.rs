@@ -46,8 +46,8 @@ pub fn window_image(
     output: (f32, f32),
     n_threads: usize,
 ) -> Result<Vec<f32>, FilterError> {
-    let scale = (f64::from(output.1) - f64::from(output.0))
-        / (f64::from(window.1) - f64::from(window.0));
+    let scale =
+        (f64::from(output.1) - f64::from(output.0)) / (f64::from(window.1) - f64::from(window.0));
     let shift = f64::from(output.0) - f64::from(window.0) * scale;
     map(data, n_threads, |x| {
         if x < window.0 {
@@ -134,7 +134,9 @@ pub fn corrupt(
                          the overflow; ANTs writes NaN everywhere"
                     )
                 } else {
-                    format!("a variance of {smooth} voxels squared gives NaN everywhere, as in ANTs")
+                    format!(
+                        "a variance of {smooth} voxels squared gives NaN everywhere, as in ANTs"
+                    )
                 },
             );
         }
@@ -349,7 +351,7 @@ pub fn majority_vote(
                         }
                     }
                     match fraction {
-                        Some(f) if !(most as f32 / count as f32 >= f) => (0, 1),
+                        Some(f) if f.is_nan() || (most as f32 / count as f32) < f => (0, 1),
                         _ => (winner, 0),
                     }
                 },
@@ -362,7 +364,11 @@ pub fn majority_vote(
 /// `MostLikely`: the number (from 1) of the probability image with the largest value at each
 /// voxel among those above `threshold` and above 0; 0 where there is none. Of equal values the
 /// first image's wins.
-pub fn most_likely(images: &[&[f32]], threshold: f32, n_threads: usize) -> Result<Vec<i32>, FilterError> {
+pub fn most_likely(
+    images: &[&[f32]],
+    threshold: f32,
+    n_threads: usize,
+) -> Result<Vec<i32>, FilterError> {
     let n = images.first().map_or(0, |v| v.len());
     Ok(parallel::with_threads(n_threads, || {
         (0..n)
@@ -542,7 +548,15 @@ pub fn neighborhood_statistic(
     let mut out = vec![0.0f32; input.data.len()];
     parallel::with_threads(n_threads, || {
         out.par_chunks_mut(nx).enumerate().for_each_init(
-            || (Vec::<usize>::new(), Counts { values: Vec::new(), total: 0 }),
+            || {
+                (
+                    Vec::<usize>::new(),
+                    Counts {
+                        values: Vec::new(),
+                        total: 0,
+                    },
+                )
+            },
             |(rows, counts), (row, dst)| {
                 // The starts of the rows of the box around this row, clipped to the image.
                 rows.clear();
@@ -555,9 +569,7 @@ pub fn neighborhood_statistic(
                     let hi = (i + radius).min(size[axis] - 1);
                     let step = stride[axis];
                     let before = std::mem::take(rows);
-                    rows.extend(
-                        (lo..=hi).flat_map(|j| before.iter().map(move |&r| r + j * step)),
-                    );
+                    rows.extend((lo..=hi).flat_map(|j| before.iter().map(move |&r| r + j * step)));
                 }
                 counts.values.clear();
                 counts.total = 0;
@@ -616,9 +628,7 @@ pub fn correlation_update(
     for &step in &stride[1..] {
         let before = std::mem::take(&mut rows);
         let r = radius as isize;
-        rows.extend(
-            (-r..=r).flat_map(|j| before.iter().map(move |&o| o + j * step as isize)),
-        );
+        rows.extend((-r..=r).flat_map(|j| before.iter().map(move |&o| o + j * step as isize)));
     }
     parallel::with_threads(n_threads, || {
         out.par_chunks_mut(nx).enumerate().for_each(|(row, dst)| {
@@ -685,8 +695,8 @@ mod tests {
                             }
                         }
                         let o = x + 5 * (y + 4 * z);
-                        let m = values.iter().map(|&v| f64::from(v)).sum::<f64>()
-                            / values.len() as f64;
+                        let m =
+                            values.iter().map(|&v| f64::from(v)).sum::<f64>() / values.len() as f64;
                         assert!((f64::from(mean[o]) - m).abs() < 1e-5);
                         assert_eq!(max[o], values.iter().copied().fold(f32::MIN, f32::max));
                     }

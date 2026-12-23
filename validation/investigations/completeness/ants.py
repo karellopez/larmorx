@@ -128,7 +128,11 @@ def functions(text: str) -> dict[str, tuple[int, int, str]]:
     """name -> (first line, number of lines, body) of every ``f(int argc, char * argv[])``."""
     starts = [
         (m[1], text.count("\n", 0, m.start()) + 1, m.start())
-        for m in re.finditer(r"^(\w+)\(int +argc, +char \*+ *(?:argv\[\]|argv|/\*)", text, re.M)
+        for m in re.finditer(
+            r"^(\w+)\((?:unsigned )?int +(?:argc|itkNotUsed\(argc\)|/\*argc \*/), +char \*+ *(?:argv|/\*)",
+            text,
+            re.M,
+        )
     ]
     ends = [s[2] for s in starts[1:]] + [len(text)]
     out = {}
@@ -605,6 +609,8 @@ def operation_images(folder: Path) -> dict[tuple[str, int], str]:
     names.write_text("one\ntwo\nthree\nfour\n", encoding="utf-8")
     points = folder / "points.txt"
     points.write_text("0 0 0 0\n1 2 3 1\n4 5 6 2\n0 0 0 0\n", encoding="utf-8")
+    save("y", 2, (np.arange(14) // 5 + 1).astype(np.float32)[:, None])
+    save("z", 2, rng.uniform(0, 9, (20, 14)).astype(np.float32))
     for dim in (2, 3, 4):
         out["V", dim], out["L", dim] = out["a", 3], out["l", 3]
         out["x", dim], out["r", dim], out["p", dim] = str(parameters), str(names), str(points)
@@ -622,6 +628,7 @@ def original_operations(
     with the result of a run."""
     images = operation_images(folder)
     jobs: list[tuple[int, list[str] | None]] = []
+    before: dict[int, dict[str, str]] = {}
     for k, row in enumerate(rows):
         if row.state != "missing":
             continue
@@ -635,11 +642,17 @@ def original_operations(
             for w in operands.split()
         ]
         program = str(r.oracle / "ImageMath")
+        before[k] = {}
+        if name.startswith("=l:"):
+            name = name[3:]
+            before[k] = {name: images["l", dim]}
         jobs.append((k, [program, str(dim), "{out}/" + name, op, *words]))
 
     def one(job: tuple[int, list[str] | None]) -> Run | None:
         k, argv = job
-        return None if argv is None else run(argv, r.scratch / f"op{k}" / "out", THREADS)
+        if argv is None:
+            return None
+        return run(argv, r.scratch / f"op{k}" / "out", THREADS, before=before[k])
 
     out_rows = list(rows)
     for (k, _), result in zip(jobs, pool.map(one, jobs), strict=True):
@@ -650,7 +663,7 @@ def original_operations(
             if result.code != 0:
                 what += f", then ends with {_ended(result)}: {result.last}"
         elif result.code != 0:
-            what = f"**ANTs cannot run it**: {_ended(result)}: {result.last}"
+            what = f"**ANTs fails on it**: {_ended(result)}: {result.last}"
         elif result.last:
             what = f"ANTs prints: {result.last}"
         else:
@@ -663,10 +676,11 @@ def original_operations(
 def help_only(ants: Path) -> list[Row]:
     """The operations ImageMath's help describes and its dispatch tables do not have."""
     text = (ants / "Examples/ImageMath.cxx").read_text(encoding="utf-8")
+    text = re.sub(r"^#include.*$", "", text, flags=re.M)
     known = {op for op, *_ in operations(ants)}
     rows: dict[str, Row] = {}
-    for m in re.finditer(r'"(?:\\n)? *(?:Usage +: +)?(\w+)', text):
-        name = m[1]
+    for m in re.finditer(r'"(?:\\n)? *(?:(\w+) *(?::|- )|Usage +: +(\w+))', text):
+        name = m[1] or m[2]
         # Operations are written in capitals and small letters (FrobeniusNorm..., TimeSeries...).
         if name in known or len(re.findall(r"[A-Z][a-z]+", name)) < 2 or name == "ImageMath":
             continue

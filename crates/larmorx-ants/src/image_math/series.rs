@@ -167,7 +167,10 @@ pub fn average_over_axis(
     notices.add(
         &defects::ANTS_180,
         if mode.fix() {
-            format!("the mean of {n} values is their sum over {n}; ANTs divides by {}", n + 1)
+            format!(
+                "the mean of {n} values is their sum over {n}; ANTs divides by {}",
+                n + 1
+            )
         } else {
             format!("the sum of {n} values is divided by {}, as in ANTs", n + 1)
         },
@@ -213,14 +216,20 @@ mod tests {
     fn pairs_halves_and_means() {
         let s = image(&[2, 1, 1, 5], (1..=10).map(|v| v as f32).collect());
         let d = simple_subtraction(&s, 2).unwrap();
-        assert_eq!((d.data.clone(), d.size()), (vec![-2.0; 4], &[2, 1, 1, 2][..]));
+        assert_eq!(
+            (d.data.clone(), d.size()),
+            (vec![-2.0; 4], &[2, 1, 1, 2][..])
+        );
         assert_eq!(d.geometry.spacing[3], 2.0);
         let [a, b] = split_alternating(&s);
         assert_eq!(a.data, [1.0, 2.0, 5.0, 6.0]);
         assert_eq!(b.data, [3.0, 4.0, 7.0, 8.0]);
         assert_eq!((b.geometry.origin[3], b.geometry.spacing[3]), (1.0, 2.0));
         let (fix, _) = average_over_axis(&s, 3, 1, UpstreamDefects::Fix).unwrap();
-        assert_eq!((fix.data.clone(), fix.size()), (vec![5.0, 6.0], &[2, 1, 1][..]));
+        assert_eq!(
+            (fix.data.clone(), fix.size()),
+            (vec![5.0, 6.0], &[2, 1, 1][..])
+        );
         let (ants, notices) = average_over_axis(&s, 3, 1, UpstreamDefects::Reproduce).unwrap();
         assert_eq!(ants.data, [25.0 / 6.0, 5.0]);
         assert_eq!(notices.len(), 1);
@@ -230,7 +239,10 @@ mod tests {
 
     #[test]
     fn a_mask_and_a_series_of_volumes() {
-        let v = [image(&[2, 1, 1], vec![1.0, 2.0]), image(&[1, 1, 1], vec![3.0])];
+        let v = [
+            image(&[2, 1, 1], vec![1.0, 2.0]),
+            image(&[1, 1, 1], vec![3.0]),
+        ];
         let mut s = assemble(&v, 2.0, 0.5);
         assert_eq!(s.data, [1.0, 2.0, 3.0, 0.0]);
         assert_eq!((s.geometry.spacing[3], s.geometry.origin[3]), (2.0, 0.5));

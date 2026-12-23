@@ -541,13 +541,13 @@ pub fn check(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<Option<Mri
             .unwrap_or_default();
         o.seed = now.as_secs() as i64 + i64::from(now.subsec_micros());
     }
-    if let Some(f) = &o.seedfile {
-        if let Err(e) = std::fs::write(resolve(r.dir, f), format!("{}\n", o.seed)) {
-            if let Some(n) = log::errno_of(&e) {
-                g.errno = n;
-            }
-            return Err(fail(r, &format!("ERROR: cannot open seed file {f}")));
+    if let Some(f) = &o.seedfile
+        && let Err(e) = std::fs::write(resolve(r.dir, f), format!("{}\n", o.seed))
+    {
+        if let Some(n) = log::errno_of(&e) {
+            g.errno = n;
         }
+        return Err(fail(r, &format!("ERROR: cannot open seed file {f}")));
     }
     let mut surf = None;
     if let Some((subject, hemi)) = o.curv.clone() {

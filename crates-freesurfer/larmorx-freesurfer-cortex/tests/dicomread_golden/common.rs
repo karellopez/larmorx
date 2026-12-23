@@ -2,8 +2,9 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! FreeSurfer's own DICOM loaders' golden cases (`mri_convert --no-dcm2niix`, and `-it siemens`):
-//! made-up series of a few small images (`tests/shared/dicom.rs`), one per path of the Siemens
-//! loader: slices, frames, mosaics, diffusion weighting, scale factors, what is missing.
+//! made-up series of a few small images (`tests/shared/dicom.rs`), one per path of the loaders:
+//! slices, frames, mosaics, diffusion weighting, scale factors, what is missing; Siemens', GE's,
+//! Philips' and another maker's.
 #![allow(dead_code)]
 
 use std::path::Path;
@@ -83,7 +84,61 @@ fn cases() -> Vec<Case> {
             one(&format!("{more} {name}"), "");
         }
     }
+    // the other makers' (`DICOMRead2`), and the oldest loader
+    for name in [
+        "ge/a00",
+        "ge/a03",
+        "geanat/a00",
+        "gedwi/a00",
+        "philips/a00",
+        "philipsdwi/a00",
+        "other/a00",
+        "nomaker/a00",
+        "gerescale/a00",
+        "gesigned/a00",
+        "gelarge/a00",
+        "gebyte/a00",
+        "gebits/a00",
+        "gesame/a00",
+        "geodd/a00",
+        "gemissing/a00",
+        "genothick/a00",
+        "getwo/a00",
+        "getwo/b01",
+        "gerle/a00",
+        "getie/a00",
+        "geimplicit/a00",
+    ] {
+        one(&format!("--no-dcm2niix {name}"), "");
+        // (without diffusion elements, or directions, FreeSurfer's oldest loader takes memory it
+        // never set: `fix_cases`)
+        let folder = name.split('/').next().unwrap_or("");
+        if !["geanat", "other", "nomaker", "gemissing"].contains(&folder) {
+            one(&format!("--no-dcm2niix -dicomread0 {name}"), "");
+        }
+    }
+    for name in ["ge/a00", "philipsdwi/a00"] {
+        for more in [
+            "--no-dcm2niix -nth 1",
+            "--no-dcm2niix -ro",
+            "-it dicom --no-dcm2niix",
+        ] {
+            one(&format!("{more} {name}"), "");
+        }
+    }
+    one("--no-dcm2niix -it dicom slices/a00", "");
+    one("--no-dcm2niix -it dicom dwislices/a00", "");
+    one("--no-dcm2niix -it dicom gone/a00", "");
     for (name, env) in [
+        ("gerescale/a00", "FS_RESCALE_DICOM=0"),
+        ("geodd/a00", "IGNORE_FRAME_COUNT_CHECK=1"),
+        ("gemissing/a00", "FS_FIX_DICOMS=1"),
+        ("gesame/a00", "FS_FIX_DICOMS=1"),
+        ("ge/a00", "FS_LOAD_DWI=0"),
+        ("geanat/a00", "FS_LOAD_DWI=0"),
+        ("philips/a00", "FS_LOAD_DWI=1"),
+        ("philipsdwi/a00", "FS_DESIRED_BVEC_SPACE=1"),
+        ("gedwi/a00", "FS_dcmGetDWIParamsSiemens_VoxelSpace=1"),
         ("rescale/a00", "FS_RESCALE_DICOM=0"),
         ("rescale/a00", "FS_RESCALE_DICOM=1"),
         ("scale/a00", "FS_NO_SLICE_SCALE_FACTOR=1"),
@@ -116,10 +171,149 @@ fn fix_cases() -> Vec<Case> {
         "--no-dcm2niix nodirection/a00",
         "--no-dcm2niix eight/a00",
         "--no-dcm2niix jpeg/a00",
+        "--no-dcm2niix gejpeg/a00",
+        "--no-dcm2niix gefew/a00",
+        "--no-dcm2niix -dicomread0 gefew/a00",
+        "--no-dcm2niix gemany/a00",
+        "--no-dcm2niix -dicomread0 geanat/a00",
+        "--no-dcm2niix -dicomread0 other/a00",
+        "--no-dcm2niix -dicomread0 nomaker/a00",
+        "--no-dcm2niix -dicomread0 gemissing/a00",
     ]
     .iter()
     .map(|a| c(&format!("{a} o.mgh"), "o.mgh"))
     .collect()
+}
+
+/// Turns an image into one of GE's with this b-value (`-`: without the diffusion elements).
+fn ge(d: &mut Dicom, b: &str) {
+    d.text(8, 0x70, "LO", "GE MEDICAL SYSTEMS")
+        .without(0x29, 0x1020);
+    if b != "-" {
+        d.text(0x43, 0x1039, "IS", &format!("{b}\\8\\0\\0"))
+            .text(0x19, 0x10bb, "DS", "0.6")
+            .text(0x19, 0x10bc, "DS", "-0.48")
+            .text(0x19, 0x10bd, "DS", "0.64");
+    }
+}
+
+fn philips(d: &mut Dicom, b: Option<f64>) {
+    d.text(8, 0x70, "LO", "Philips Medical Systems")
+        .without(0x29, 0x1020);
+    if let Some(b) = b {
+        d.set(0x18, 0x9087, "FD", b.to_le_bytes().to_vec());
+        let v = [0.0f64, 0.6, -0.8];
+        let v = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+        d.set(0x18, 0x9089, "FD", v);
+    }
+}
+
+/// The series of the other makers.
+#[allow(clippy::type_complexity)]
+fn others(slices: &dyn Fn(&str, Syntax, i32, &dyn Fn(&mut Dicom, At))) {
+    use Syntax::{Explicit, Implicit};
+    let plain = |folder: &str, frames: i32, change: &dyn Fn(&mut Dicom, At)| {
+        slices(folder, Explicit, frames, &|d, at| {
+            ge(d, "0");
+            change(d, at);
+        });
+    };
+    let nothing = |_: &mut Dicom, _: At| {};
+    plain("ge", 2, &nothing);
+    slices("geimplicit", Implicit, 1, &|d, _| ge(d, "0"));
+    slices("geanat", Explicit, 1, &|d, _| ge(d, "-"));
+    slices("gedwi", Explicit, 2, &|d, at| {
+        ge(d, if at.frame == 0 { "0" } else { "1000" });
+    });
+    slices("philips", Explicit, 1, &|d, _| philips(d, None));
+    slices("philipsdwi", Explicit, 3, &|d, at| {
+        philips(d, Some([0.0, 800.0, 400.0][at.frame as usize]));
+    });
+    slices("other", Explicit, 1, &|d, _| {
+        d.text(8, 0x70, "LO", "TOSHIBA").without(0x29, 0x1020);
+    });
+    slices("nomaker", Explicit, 1, &|d, _| {
+        d.without(8, 0x70).without(0x29, 0x1020);
+    });
+    plain("gerescale", 1, &|d, at| {
+        let slope = if at.slice == 1 { "2" } else { "0.75" };
+        d.text(0x28, 0x1052, "DS", "-5.5")
+            .text(0x28, 0x1053, "DS", slope);
+    });
+    plain("gesigned", 1, &|d, at| {
+        d.us(0x28, 0x103, 1);
+        pixels(d, 8, 6, |c, r| c * 40 - r * 60 + at.slice);
+    });
+    plain("gelarge", 1, &|d, at| {
+        pixels(d, 8, 6, |c, r| 32000 + c * 200 + r * 30 + at.slice);
+    });
+    plain("gebyte", 1, &|d, at| {
+        d.us(0x28, 0x100, 8);
+        let b = (0..48).map(|k| (k * 5 + at.slice) as u8).collect();
+        d.set(0x7fe0, 0x10, "OB", b);
+    });
+    plain("gebits", 1, &|d, _| {
+        d.us(0x28, 0x100, 32);
+    });
+    plain("gesame", 1, &|d, _| {
+        d.text(0x20, 0x32, "DS", "-20\\-10\\12.5");
+    });
+    plain("geodd", 2, &|d, at| {
+        // one slice's second image elsewhere
+        if at.slice == 4 && at.frame == 1 {
+            d.text(0x20, 0x32, "DS", "-20\\60\\12.5");
+        }
+        if at.slice == 0 && at.frame == 1 {
+            d.text(0x20, 0x32, "DS", "-20\\70\\12.5");
+        }
+    });
+    plain("gemissing", 1, &|d, _| {
+        for (g, e) in [
+            (0x20, 0x37),
+            (0x28, 0x30),
+            (0x18, 0x88),
+            (0x18, 0x50),
+            (0x20, 0x13),
+            (0x18, 0x81),
+            (0x18, 0x82),
+            (0x18, 0x1312),
+            (0x8, 0x20),
+            (0x10, 0x10),
+        ] {
+            d.without(g, e);
+        }
+    });
+    plain("genothick", 1, &|d, _| {
+        d.without(0x18, 0x88).text(0x20, 0x11, "IS", "0");
+    });
+    plain("gerle", 1, &|d, _| {
+        d.uid = Some("1.2.840.10008.1.2.5");
+    });
+    plain("gejpeg", 1, &|d, _| {
+        d.uid = Some("1.2.840.10008.1.2.4.70");
+    });
+    plain("getie", 1, &|d, at| {
+        if at.image == 4 {
+            *d = image(
+                Explicit,
+                At {
+                    image: 1,
+                    slice: 0,
+                    ..at
+                },
+            );
+            ge(d, "0");
+        }
+    });
+    plain("gefew", 1, &|d, at| {
+        if at.slice == 2 {
+            pixels(d, 8, 4, |c, r| c + r);
+        }
+    });
+    plain("gemany", 1, &|d, _| {
+        d.text(0x28, 0x8, "IS", "3");
+        pixels(d, 8, 18, |c, r| c + r);
+    });
 }
 
 /// The numbers of a series' image.
@@ -439,6 +633,21 @@ fn write_inputs(dir: &Path) {
         ];
         protocol(&mut d, &lines);
         write("old", &format!("a{f:02}"), d.bytes());
+    }
+    others(&slices);
+    // (two studies: two series and two times)
+    for k in 0..4 {
+        let at = At {
+            series: 4 + k / 2,
+            image: k % 2 + 1,
+            slice: k % 2,
+            frame: k,
+        };
+        let mut d = image(Explicit, at);
+        ge(&mut d, "0");
+        d.text(8, 0x31, "TM", if k < 2 { "101010" } else { "111111" });
+        let name = format!("{}{:02}", if k < 2 { "a" } else { "b" }, k % 2);
+        write("getwo", &name, d.bytes());
     }
     std::fs::write(dir.join("list.txt"), "x/a00 a01\na02\n").expect("written");
     std::fs::write(dir.join("other.txt"), " a02 \n").expect("written");

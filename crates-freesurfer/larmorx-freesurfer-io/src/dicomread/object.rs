@@ -206,6 +206,48 @@ impl<'a, 'b> Reader<'a, 'b> {
         })
     }
 
+    /// The value of an element FreeSurfer does not ask for here: no message, no condition.
+    pub fn quiet(&mut self, group: u16, element: u16) -> Option<Value> {
+        let (_, o) = self.object.as_ref()?;
+        let tag = make_tag(group, element);
+        let item = o
+            .as_ref()?
+            .groups
+            .iter()
+            .find(|g| g.group == group)?
+            .elements
+            .iter()
+            .find(|e| e.tag == tag)?;
+        match &item.data {
+            larmorx_io::dicom::Data::Bytes(b) => Some(Value {
+                vr: Some(item.representation),
+                bytes: b.clone(),
+                multiplicity: item.multiplicity,
+            }),
+            _ => None,
+        }
+    }
+
+    /// `f` with its standard output kept in `to`.
+    pub fn captured<T>(&mut self, to: &mut Vec<u8>, f: impl FnOnce(&mut Reader) -> T) -> T {
+        let mut inner = Reader {
+            g: &mut *self.g,
+            out: to,
+            err: &mut *self.err,
+            env: self.env,
+            dir: self.dir,
+            object: self.object.take(),
+            siemens: self.siemens.take(),
+            protocol: std::mem::take(&mut self.protocol),
+        };
+        let v = f(&mut inner);
+        let (object, siemens, protocol) = (inner.object, inner.siemens, inner.protocol);
+        self.object = object;
+        self.siemens = siemens;
+        self.protocol = protocol;
+        v
+    }
+
     /// `GetElementFromFile(file, group, element)`: the program ends (status 1) when the file does
     /// not open; the condition stack is emptied after an element that reads.
     pub fn element(
@@ -294,7 +336,7 @@ impl<'a, 'b> Reader<'a, 'b> {
         if !self.backslashed(file, 0x20, 0x37, v)? {
             return Ok(false);
         }
-        for d in v.chunks_exact_mut(3) {
+        for d in v.as_chunks_mut::<3>().0 {
             let rms = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             d[0] /= -rms;
             d[1] /= -rms;
@@ -308,8 +350,10 @@ impl<'a, 'b> Reader<'a, 'b> {
         if !self.backslashed(file, 0x20, 0x32, p)? {
             return Ok(false);
         }
-        p[0] = (f64::from(p[0]) * -1.0) as f32;
-        p[1] = (f64::from(p[1]) * -1.0) as f32;
+        // (a product, not a negation: the sign of a NaN stays)
+        const TURNED: f64 = -1.0;
+        p[0] = (f64::from(p[0]) * TURNED) as f32;
+        p[1] = (f64::from(p[1]) * TURNED) as f32;
         Ok(true)
     }
 

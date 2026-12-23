@@ -7,9 +7,7 @@
 //! their order (`CompareSDCMFileInfo` 3353) and runs (`sdfiAssignRunNo2` 3439), the geometry
 //! (`sdfiFixImagePosition` 3915, `sdfiVolCenter` 4002, `sdfiIsSliceOrderReversed` 4077), the
 //! scanner's version (`sdcmExtractNumarisVer` 2890), the automatic alignment
-//! (`sdcmAutoAlignMatrix` 1110) and the diffusion weighting (`dcmGetDWIParams` 7007,
-//! `dcmGetDWIParamsSiemens` 7286, `dcmGetDWIParamsSiemensAlt` 7431, `dcmImageDirCosObject` 7568,
-//! `ImageDirCos2Slice` 7639).
+//! (`sdcmAutoAlignMatrix` 1110); the diffusion weighting is [`super::dwi`]'s.
 //!
 //! Compressed pixel data (JPEG, run lengths) end the run (FS-2134): FreeSurfer's command for
 //! dcmtk's programs is one that Ubuntu's `sh` refuses, so it never reads them either.
@@ -27,7 +25,7 @@ use larmorx_freesurfer_core::fsenv::{BVEC_SPACE_SCANNER, BVEC_SPACE_VOXEL, fsenv
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply, matrix_multiply_d};
-use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, matrix_print, matrix_subtract};
+use larmorx_freesurfer_core::matrix_ops::{matrix_print, matrix_subtract};
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::utils::{deblank, resolve};
 use larmorx_freesurfer_mri::mri::{
@@ -35,6 +33,7 @@ use larmorx_freesurfer_mri::mri::{
 };
 use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
 
+use super::dwi::dwi_params;
 use super::object::{Reader, c_text, scan_floats};
 use crate::colortab::ctab_read_ascii;
 use crate::dti::{dti_bvec_change_space, dti_parse_pulse_seq_name};
@@ -42,8 +41,12 @@ use crate::fio::{fio_basename, fio_dirname};
 use crate::mosaic::vol_ss2_mos_ss;
 
 /// The transfer syntaxes of compressed pixel data, by their first 19 bytes.
-const JPEG: &[u8] = b"1.2.840.10008.1.2.4";
-const RUN_LENGTHS: &[u8] = b"1.2.840.10008.1.2.5";
+pub(super) const JPEG: &[u8] = b"1.2.840.10008.1.2.4";
+pub(super) const RUN_LENGTHS: &[u8] = b"1.2.840.10008.1.2.5";
+
+/// What the loaders say of a series with rescaling factors.
+pub(super) const NOT_RESCALED: &str = "INFO: nontrivial rescale factors are present but will not be applied because\nthe FS_RESCALE_DICOM environment variable is set to 0.\nIf you want to apply rescaling (intercept and slope), then unset that \nenvironment variable (or set it to non-zero) and re-run\n";
+pub(super) const RESCALED: &str = "INFO: applying rescale intercept and slope based on (0028,1052) (0028,1053).\n  If you do not want this, then set FS_RESCALE_DICOM to 0 and rerun.";
 
 /// `SDCMFILEINFO`: what one file says.
 #[derive(Clone, Debug, Default)]
@@ -96,7 +99,7 @@ struct Info {
 }
 
 /// `%s` of a C string.
-fn text(b: &[u8]) -> String {
+pub(super) fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(c_text(b)).into_owned()
 }
 
@@ -162,7 +165,7 @@ impl Loader {
             return Ok(None);
         };
         r.say("INFO: sorting.");
-        sort(r, &mut list);
+        sort_by(r, &mut list, compare);
         assign_run_no2(r, &mut list)?;
 
         let mut nlist = list.len();
@@ -800,18 +803,27 @@ fn compare(r: &mut Reader, a: &Info, b: &Info) -> i32 {
     0
 }
 
-/// `SortSDCMFileInfo`: glibc's `qsort` of the list (a merge sort: the halves first, then merged,
-/// the left one's element on a tie).
-fn sort(r: &mut Reader, list: &mut Vec<Info>) {
-    fn merge(r: &mut Reader, list: &[Info], order: &mut [usize]) {
+/// glibc's `qsort` of a list of files (`SortSDCMFileInfo`, `SortDCMFileInfo`): a merge sort: the halves
+/// first, then merged, the left one's element on a tie.
+pub(super) fn sort_by<T: Clone>(
+    r: &mut Reader,
+    list: &mut Vec<T>,
+    compare: fn(&mut Reader, &T, &T) -> i32,
+) {
+    fn merge<T>(
+        r: &mut Reader,
+        list: &[T],
+        order: &mut [usize],
+        compare: fn(&mut Reader, &T, &T) -> i32,
+    ) {
         let n = order.len();
         if n < 2 {
             return;
         }
         let n1 = n / 2;
         let (a, b) = order.split_at_mut(n1);
-        merge(r, list, a);
-        merge(r, list, b);
+        merge(r, list, a, compare);
+        merge(r, list, b, compare);
         let mut merged = Vec::with_capacity(n);
         let (mut i, mut j) = (0, n1);
         while i < n1 && j < n {
@@ -828,7 +840,7 @@ fn sort(r: &mut Reader, list: &mut Vec<Info>) {
         order.copy_from_slice(&merged);
     }
     let mut order: Vec<usize> = (0..list.len()).collect();
-    merge(r, list, &mut order);
+    merge(r, list, &mut order, compare);
     *list = order.iter().map(|&k| list[k].clone()).collect();
 }
 
@@ -1028,11 +1040,11 @@ fn output_type(r: &mut Reader, list: &[Info], first: &Info) -> (i32, bool) {
         rescale = false;
         r.say("INFO: rescale not needed");
     } else if r.var("FS_RESCALE_DICOM").as_deref() == Some("0") {
-        r.say("INFO: nontrivial rescale factors are present but will not be applied because\nthe FS_RESCALE_DICOM environment variable is set to 0.\nIf you want to apply rescaling (intercept and slope), then unset that \nenvironment variable (or set it to non-zero) and re-run\n");
+        r.say(NOT_RESCALED);
         rescale = false;
     }
     if rescale {
-        r.say("INFO: applying rescale intercept and slope based on (0028,1052) (0028,1053).\n  If you do not want this, then set FS_RESCALE_DICOM to 0 and rerun.");
+        r.say(RESCALED);
         mtype = MRI_FLOAT;
     }
     if list.iter().any(|i| i.largest_value >= 32768.0) {
@@ -1408,210 +1420,4 @@ fn reversed(r: &mut Reader, vol: &Mri) -> Result<Mri, Fatal> {
         }
     }
     Ok(m)
-}
-
-/// `dcmGetDWIParams` of the open Siemens file: the b-value and the direction in RAS, or FreeSurfer's
-/// error number.
-fn dwi_params(r: &mut Reader) -> Result<Result<(f64, [f64; 3]), i32>, Fatal> {
-    let (mut b, mut v) = match siemens_dwi(r)? {
-        Ok(x) => x,
-        Err(e) => return Ok(Err(e)),
-    };
-    let rms = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    let f6 = |x: f64| cfmt::f(x, 6);
-    if b != 0.0
-        && (v.iter().any(|x| x.abs() > 1.0) || (rms - 1.0).abs() > 0.001)
-        && rms.abs() > 0.001
-    {
-        r.say(&format!(
-            "{} {} {} {} {} ",
-            f6(b),
-            f6(v[0]),
-            f6(v[1]),
-            f6(v[2]),
-            f6(rms)
-        ));
-        r.say("WARNING: These don't look like reasonable DWI params.");
-    }
-    if b == 0.0 {
-        v = [0.0; 3];
-        b = 0.0;
-    }
-    Ok(Ok((b, v)))
-}
-
-/// `dcmGetDWIParamsSiemens`: (0019,100c) and (0019,100e), else the words of (0029,1010).
-fn siemens_dwi(r: &mut Reader) -> Result<Result<(f64, [f64; 3]), i32>, Fatal> {
-    let (b, mut v) = match r.value(0x19, 0x100c) {
-        None => siemens_dwi_alt(r),
-        Some(x) => {
-            let b = sscanf_f64(x.text()).unwrap_or(0.0);
-            if b > 0.0 {
-                let Some(d) = r.value(0x19, 0x100e) else {
-                    return Ok(Err(7));
-                };
-                (b, [-d.fd(0), -d.fd(1), d.fd(2)])
-            } else {
-                (b, [0.0; 3])
-            }
-        }
-    };
-    if r.env.get("FS_dcmGetDWIParamsSiemens_VoxelSpace").is_none() {
-        return Ok(Ok((b, v)));
-    }
-    r.say("dcmGetDWIParamsSiemens() attempting to convert to VoxelSpace");
-    let Some(m) = direction_matrix(r)? else {
-        return Ok(Err(9));
-    };
-    if b == 0.0 {
-        v = [0.0; 3];
-    }
-    let inverse = matrix_inverse(r.g, r.out, r.err, Some(&m), None)?.into_new();
-    let mut d = Matrix::real(3, 1);
-    for k in 0..3 {
-        d.set_relt(k as i32 + 1, 1, v[k] as f32);
-    }
-    let t = matrix_multiply_d(r.g, r.out, r.err, inverse.as_ref(), Some(&d), None)?;
-    if let Some(t) = t.into_new() {
-        v = [1, 2, 3].map(|k| f64::from(t.relt(k, 1)));
-    }
-    Ok(Ok((b, v)))
-}
-
-/// `dcmImageDirCosObject` and `ImageDirCos2Slice`: the image's directions and their cross product as
-/// the columns of a matrix; `None` without them.
-fn direction_matrix(r: &mut Reader) -> Result<Option<Matrix>, Fatal> {
-    let Some(x) = r.value(0x20, 0x37) else {
-        return Ok(None);
-    };
-    let s: Vec<u8> = x
-        .text()
-        .iter()
-        .map(|&c| if c == b'\\' { b' ' } else { c })
-        .collect();
-    if x.text().iter().filter(|&&c| c == b'\\').count() != 5 {
-        return Ok(None);
-    }
-    let mut v = [0.0f64; 6];
-    for (k, w) in s
-        .split(u8::is_ascii_whitespace)
-        .filter(|w| !w.is_empty())
-        .take(6)
-        .enumerate()
-    {
-        v[k] = sscanf_f64(w).unwrap_or(0.0);
-    }
-    let show = |r: &mut Reader, name: &str, v: &[f64; 6]| {
-        let f = v.map(|x| cfmt::f(x, 6));
-        r.say(&format!(
-            "{name}: {} {} {} : {} {} {}",
-            f[0], f[1], f[2], f[3], f[4], f[5]
-        ));
-    };
-    show(r, "RAW", &v);
-    for d in v.chunks_exact_mut(3) {
-        let rms = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        d[0] /= -rms;
-        d[1] /= -rms;
-        d[2] /= rms;
-    }
-    show(r, "CON", &v);
-    let f = v.map(|x| x as f32);
-    let (c, y) = ([f[0], f[1], f[2]], [f[3], f[4], f[5]]);
-    let s = [
-        c[1] * y[2] - c[2] * y[1],
-        c[2] * y[0] - c[0] * y[2],
-        c[0] * y[1] - c[1] * y[0],
-    ];
-    let mut m = Matrix::real(3, 3);
-    for k in 0..3 {
-        let row = k as i32 + 1;
-        m.set_relt(row, 1, c[k]);
-        m.set_relt(row, 2, y[k]);
-        m.set_relt(row, 3, s[k]);
-    }
-    Ok(Some(m))
-}
-
-/// `dcmGetDWIParamsSiemensAlt` (only with `FS_ALLOW_DWI_SIEMENS_ALT`, not `0`): the numbers after the
-/// words `B_value` and `DiffusionGradientDirection` in (0029,1010), when they are reasonable.
-fn siemens_dwi_alt(r: &mut Reader) -> (f64, [f64; 3]) {
-    let none = (0.0, [0.0; 3]);
-    if !matches!(r.var("FS_ALLOW_DWI_SIEMENS_ALT").as_deref(), Some(s) if s != "0") {
-        return none;
-    }
-    let Some(x) = r.value(0x29, 0x1010) else {
-        return none;
-    };
-    let s = &x.bytes;
-    let len = s.len();
-    let at = |k: usize| s.get(k).copied().unwrap_or(0);
-    let word_is = |k: usize, w: &[u8]| {
-        c_text(&s[k..])
-            .split(u8::is_ascii_whitespace)
-            .next()
-            .is_some_and(|x| x == w)
-    };
-    let (mut b, mut v) = (0.0f64, [0.0f64; 3]);
-    let (mut has_b, mut directions) = (false, 0);
-    let mut n = 0;
-    while n < len {
-        let mut c = at(n);
-        if c == b'B' && word_is(n, b"B_value") {
-            let mut m = n;
-            while m < len {
-                c = at(m);
-                if c.is_ascii_digit() {
-                    b = sscanf_f64(c_text(&s[m..])).unwrap_or(b);
-                    has_b = true;
-                    break;
-                }
-                m += 1;
-            }
-            while c.is_ascii_digit() || c == b'.' {
-                if m >= len {
-                    break;
-                }
-                m += 1;
-                c = at(m);
-            }
-            n = m;
-        }
-        if c == b'D' && n < len && word_is(n, b"DiffusionGradientDirection") {
-            let numeric = |c: u8| c.is_ascii_digit() || matches!(c, b'-' | b'+' | b'.');
-            let mut val = 0.0;
-            for (k, x) in v.iter_mut().enumerate() {
-                let mut m = n;
-                while m < len {
-                    c = at(m);
-                    if numeric(c) {
-                        val = sscanf_f64(c_text(&s[m..])).unwrap_or(val);
-                        *x = if k < 2 { -val } else { val };
-                        directions += 1;
-                        break;
-                    }
-                    m += 1;
-                }
-                while numeric(c) {
-                    if m >= len {
-                        break;
-                    }
-                    m += 1;
-                    c = at(m);
-                }
-                n = m;
-            }
-        }
-        n += 1;
-    }
-    let rms = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if !has_b
-        || directions != 3
-        || b == 0.0
-        || v.iter().any(|x| x.abs() > 1.0)
-        || (rms - 1.0).abs() > 0.001
-    {
-        return none;
-    }
-    (b, v)
 }

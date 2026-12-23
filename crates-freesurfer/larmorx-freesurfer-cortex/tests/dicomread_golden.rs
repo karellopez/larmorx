@@ -13,9 +13,9 @@ mod common;
 use common::GOLDEN;
 
 /// Recorded by `dicomread.py --golden` from the official program on Linux x64.
-const OFFICIAL_SHA256: &str = "e3f53426bb4be158e6a9cb4915aa02fc8f0b33234192736b2940778cf7cff589";
+const OFFICIAL_SHA256: &str = "6790ea3831372e7f184a9e5c99b390a0bb2f7fa62dd835ff2315416fc7868a80";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "1fa6d66a6322a81cd6437b4d72dfb21f5589564382419bd621d35179ab9ac008";
+const FIX_SHA256: &str = "92feac5953c7420b538b96b16a7170e5380bdb72270b324a918744ab5c5ddec7";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {

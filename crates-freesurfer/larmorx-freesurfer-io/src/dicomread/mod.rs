@@ -11,7 +11,11 @@
 //! - [`object`]: the elements a loader asks a file for (`GetElementFromFile`, `GetString`, ...).
 //! - [`ascii`]: the text protocol in a Siemens file (`SiemensAsciiTagEx`, `SiemensAsciiTag`).
 //! - [`siemens`]: the Siemens series (`sdcmLoadVolume`).
+//! - [`dwi`]: the diffusion weighting (`dcmGetDWIParams`).
+//! - [`generic`]: any maker's series (`DICOMRead2`; `DICOMRead`, the oldest).
 
 pub mod ascii;
+pub mod dwi;
+pub mod generic;
 pub mod object;
 pub mod siemens;

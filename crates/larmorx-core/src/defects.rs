@@ -4509,6 +4509,18 @@ defects! {
         "rca-surfreg with the v8 options and their file missing gives the message 'ERROR: cannot find ...' to mris_register as its next arguments, which then fails on a surface or an atlas named so; corrected: the message, status 1";
     FS_2138 = "FS-2138", "FreeSurfer", true,
         "rca-surfreg puts the options an expert-options file gives mris_register after the sphere's name, where mris_register takes the first for the atlas (could not open template file -..., status 1): no such file has ever an effect; corrected: before the names";
+    FS_2139 = "FS-2139", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series (mri_convert --no-dcm2niix) of GE without diffusion elements, or of a maker it does not know: an error for every file (ERROR: GetDICOMInfo(): dcmGetDWIParams()), and the b-value and field of view are memory never written (or the last file's); corrected: no diffusion weighting";
+    FS_2140 = "FS-2140", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series with signed pixels (0028,0103): numbers below 0 become large ones (cut to 32767); corrected: read by their sign";
+    FS_2141 = "FS-2141", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series with values above 32767: they are cut to 32767 (with -dicomread0 they become negative); corrected: a volume of floats";
+    FS_2142 = "FS-2142", "FreeSurfer", true,
+        "FreeSurfer's own reading of DICOM files that hold several images each (enhanced, multi-frame): only the first of each is read, as a volume with status 0; by default an error, no volume";
+    FS_2143 = "FS-2143", "FreeSurfer", true,
+        "mri_convert -dicomread0 on a folder of several studies: the file asked for is never found among them (its name is compared with one that has two slashes), so the first study is always read; corrected: the file's own";
+    FS_2144 = "FS-2144", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM file without its image orientation: the directions of the columns and rows are those of the file read before it (with -dicomread0 memory never written: 0 in both modes); corrected: 0";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     FS_1650 = "FS-1650", "FreeSurfer", true,

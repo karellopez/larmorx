@@ -120,10 +120,10 @@ pub fn mri_set_bounding_box(
 ) -> Result<Option<Mri>, Fatal> {
     let dims = [template.vg.width, template.vg.height, template.vg.depth];
     const NAMES: [(&str, &str); 3] = [("x", "width"), ("y", "height"), ("z", "depth")];
-    for k in 0..3 {
-        region.at[k] = region.at[k].max(0);
-        if region.size[k] < 0 {
-            region.size[k] = dims[k];
+    for ((at, size), dim) in region.at.iter_mut().zip(&mut region.size).zip(dims) {
+        *at = (*at).max(0);
+        if *size < 0 {
+            *size = dim;
         }
     }
     for k in 0..3 {

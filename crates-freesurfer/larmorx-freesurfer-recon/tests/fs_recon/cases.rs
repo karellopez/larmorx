@@ -2974,6 +2974,12 @@ pub fn player(dir: &Path) -> StandIn {
 
 fn settings_of(case: &Case, dir: &Path, mode: UpstreamDefects) -> Settings {
     let mut env = env_of(case, dir);
+    // (a file in the place of larmorx's program for `talairach_avi`: recon-all asks whether there is one)
+    let stamp = dir.join("fsh/build-stamp.txt");
+    env.push((
+        "LARMORX_BIN".to_owned(),
+        stamp.to_string_lossy().into_owned(),
+    ));
     if cfg!(windows) {
         // the system's own temporary folder
         for k in ["TMP", "TEMP"] {
@@ -3236,6 +3242,7 @@ const NOT_COMPARED: &[&str] = &[
     "FS_LICENSE",
     "TMP",
     "TEMP",
+    "LARMORX_BIN",
 ];
 /// The lines of tcsh's `limit` and of `free`.
 const SYSTEM_LINES: &[&str] = &[
@@ -3449,7 +3456,7 @@ pub fn portable(case: &Case) -> bool {
         || has("--test")
         || has("-termscript")
         || has("-skip-nu-intensity-cor")
-        || has("-restart")
+        || (has("-restart") && replaced(case))
         || (link && !has("-dontrun")))
 }
 

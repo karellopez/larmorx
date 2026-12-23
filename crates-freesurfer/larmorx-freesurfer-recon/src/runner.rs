@@ -19,12 +19,49 @@ use larmorx_freesurfer_volumes::script::Sh;
 use crate::common::{copy, external};
 use crate::registry;
 
-/// The programs that run apart, with the command that has each: another package's program
-/// (`docs/licensing.md`), found on the user's `PATH`.
-pub const APART: &[(&str, &[&str])] = &[
-    ("tkregister2_cmdl", &["larmorx-nc", "freesurfer"]),
-    ("talairach_avi", &["larmorx", "freesurfer"]),
+/// A program of another package of larmorx's (`docs/licensing.md`), which runs as a process of its own.
+pub struct Apart {
+    pub prog: &'static str,
+    /// larmorx's program that has it, in its family `freesurfer`.
+    pub ours: &'static str,
+    /// The environment variable that names that program's file.
+    pub var: &'static str,
+}
+
+/// The programs that run apart.
+pub const APART: &[Apart] = &[
+    Apart {
+        prog: "tkregister2_cmdl",
+        ours: "larmorx-nc-tkregister2",
+        var: "LARMORX_NC_TKREGISTER2_BIN",
+    },
+    Apart {
+        prog: "talairach_avi",
+        ours: "larmorx",
+        var: "LARMORX_BIN",
+    },
 ];
+
+/// The file that has `prog` and the words before its arguments: larmorx's program where its variable, this
+/// program's own folder or the `PATH` has it, else (no words) the user's own FreeSurfer's.
+fn found_apart(sh: &mut Sh, a: &Apart) -> Option<(String, Vec<String>)> {
+    let named = sh.var(a.var).filter(|p| !p.is_empty());
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let beside = || {
+        let here = std::env::current_exe().ok()?;
+        let p = here.parent()?.join(format!("{}{suffix}", a.ours));
+        p.is_file().then(|| p.to_string_lossy().into_owned())
+    };
+    let ours = named
+        .or_else(beside)
+        .or_else(|| elsewhere(sh, &format!("{}{suffix}", a.ours)));
+    if let Some(path) = ours {
+        let mode = if sh.reproduce() { "reproduce" } else { "fix" };
+        let words = ["--upstream-defects", mode, "freesurfer", a.prog];
+        return Some((path, words.map(str::to_owned).to_vec()));
+    }
+    elsewhere(sh, a.prog).map(|path| (path, Vec::new()))
+}
 
 /// The status a shell gives a program that ended by `SIGABRT`.
 const ABORT: u8 = 134;
@@ -60,8 +97,19 @@ pub fn run(sh: &mut Sh, prog: &str, args: &[String], sink: &mut dyn FnMut(&[u8])
         sink(&text);
         return status;
     }
-    if let Some((_, with)) = APART.iter().find(|(p, _)| *p == prog) {
-        return apart(sh, with, prog, args, sink);
+    if let Some(a) = APART.iter().find(|a| a.prog == prog) {
+        let Some((path, before)) = found_apart(sh, a) else {
+            sink(format!("{prog}: Command not found.\n").as_bytes());
+            return 1;
+        };
+        if before.is_empty() {
+            let _ = writeln!(
+                sh.err,
+                "larmorx: {}: {path} runs ({}, larmorx's program for {prog}, is not installed)",
+                sh.name, a.ours
+            );
+        }
+        return apart(sh, &path, &[&before[..], args].concat(), sink);
     }
     if FILE_COMMANDS.contains(&prog) {
         let (status, text) = aside(sh, |sh| file_command(sh, prog, args).unwrap_or(1));
@@ -76,7 +124,7 @@ pub fn run(sh: &mut Sh, prog: &str, args: &[String], sink: &mut dyn FnMut(&[u8])
             "larmorx: {}: {path} runs (larmorx has no port of {prog})",
             sh.name
         );
-        return apart(sh, &[path.as_str()], "", args, sink);
+        return apart(sh, &path, args, sink);
     }
     sh.run_merged_live(registry::TABLES, prog, args, true, sink)
 }
@@ -101,7 +149,7 @@ pub fn captured(sh: &mut Sh, prog: &str, args: &[String], to: &mut dyn Write) ->
         let _ = to.write_all(&text);
         return status;
     }
-    let ported = registry::find(prog).filter(|_| !APART.iter().any(|(p, _)| *p == prog));
+    let ported = registry::find(prog).filter(|_| !APART.iter().any(|a| a.prog == prog));
     let Some(p) = ported else {
         return run(sh, prog, args, &mut |b| {
             let _ = to.write_all(b);
@@ -116,7 +164,9 @@ pub fn captured(sh: &mut Sh, prog: &str, args: &[String], to: &mut dyn Write) ->
 pub fn there_is(sh: &mut Sh, prog: &str) -> bool {
     stand_in()
         || registry::find(prog).is_some()
-        || APART.iter().any(|(p, _)| *p == prog)
+        || APART
+            .iter()
+            .any(|a| a.prog == prog && found_apart(sh, a).is_some())
         || FILE_COMMANDS.contains(&prog)
         || elsewhere(sh, prog).is_some()
 }
@@ -358,17 +408,11 @@ pub fn output(sh: &mut Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
     (status, bytes)
 }
 
-fn apart(
-    sh: &mut Sh,
-    with: &[&str],
-    prog: &str,
-    args: &[String],
-    sink: &mut dyn FnMut(&[u8]),
-) -> u8 {
+/// Runs a file with its two streams in one pipe, given to `sink` as they come; larmorx's own notice lines go to
+/// the script's standard error, as those of a program of this process.
+fn apart(sh: &mut Sh, path: &str, args: &[String], sink: &mut dyn FnMut(&[u8])) -> u8 {
     let started = std::io::pipe().and_then(|(from, to)| {
-        let child = external(sh, with[0])
-            .args(&with[1..])
-            .args(Some(prog).filter(|p| !p.is_empty()))
+        let child = external(sh, path)
             .args(args)
             .stdin(Stdio::null())
             .stdout(to.try_clone()?)
@@ -377,19 +421,63 @@ fn apart(
         Ok((from, child))
     });
     let Ok((mut from, mut child)) = started else {
-        sink(format!("{prog}: Command not found.\n").as_bytes());
+        sink(format!("{path}: Command not found.\n").as_bytes());
         return 1;
     };
+    let mut lines = Lines::default();
     let mut buf = [0u8; 4096];
     while let Ok(n) = from.read(&mut buf) {
         if n == 0 {
             break;
         }
-        sink(&buf[..n]);
+        let (text, notes) = lines.sort(&buf[..n]);
+        sink(&text);
+        let _ = sh.err.write_all(&notes);
     }
+    sink(&lines.start);
     match child.wait() {
         Ok(s) => s.code().map_or_else(|| signal(&s), |c| c as u8),
         Err(_) => ABORT,
+    }
+}
+
+/// The start of larmorx's notice lines.
+const NOTE: &[u8] = b"larmorx: ";
+
+/// A program's output as it comes, larmorx's notice lines taken out.
+#[derive(Default)]
+struct Lines {
+    /// The start of a line that may be a notice.
+    start: Vec<u8>,
+    /// The line it is in: a notice or not (`None`: at its start).
+    note: Option<bool>,
+}
+
+impl Lines {
+    /// The program's own part of `bytes`, and the notices'.
+    fn sort(&mut self, bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let (mut text, mut notes) = (Vec::new(), Vec::new());
+        for &b in bytes {
+            let note = match self.note {
+                Some(n) => n,
+                None => {
+                    self.start.push(b);
+                    if NOTE.starts_with(&self.start) && self.start.len() < NOTE.len() {
+                        continue;
+                    }
+                    let n = self.start == NOTE;
+                    let to = if n { &mut notes } else { &mut text };
+                    to.append(&mut self.start);
+                    self.note = (b != b'\n').then_some(n);
+                    continue;
+                }
+            };
+            if note { &mut notes } else { &mut text }.push(b);
+            if b == b'\n' {
+                self.note = None;
+            }
+        }
+        (text, notes)
     }
 }
 
@@ -453,12 +541,33 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut sh = Sh::new("test", &settings, &mut out, &mut err);
         let mut got = Vec::new();
-        let status = apart(&mut sh, &["no-such-larmorx"], "x", &[], &mut |b| {
+        let status = apart(&mut sh, "no-such-larmorx", &[], &mut |b| {
             got.extend_from_slice(b);
         });
         assert_eq!(
             (status, got.as_slice()),
-            (1, &b"x: Command not found.\n"[..])
+            (1, &b"no-such-larmorx: Command not found.\n"[..])
         );
+        assert!(!there_is(&mut sh, "talairach_avi"));
+        assert!(there_is(&mut sh, "mri_convert"));
+        assert!(!there_is(&mut sh, "mri_synthstrip"));
+    }
+
+    /// larmorx's notices among a program's lines, whatever pieces they come in.
+    #[test]
+    fn the_notices_of_a_program_apart() {
+        let whole = b"larmor\nlarmorx: a note\none\n\nlarmorx: b\ntwo larmorx: c\nlar";
+        for size in 1..=whole.len() {
+            let mut l = Lines::default();
+            let (mut text, mut notes) = (Vec::new(), Vec::new());
+            for piece in whole.chunks(size) {
+                let (t, n) = l.sort(piece);
+                text.extend(t);
+                notes.extend(n);
+            }
+            text.extend(l.start);
+            assert_eq!(text, b"larmor\none\n\ntwo larmorx: c\nlar");
+            assert_eq!(notes, b"larmorx: a note\nlarmorx: b\n");
+        }
     }
 }

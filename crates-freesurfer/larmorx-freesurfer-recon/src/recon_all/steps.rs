@@ -95,7 +95,11 @@ impl Recon<'_, '_> {
                 }
             }
         }
-        for (p, flag) in self.longitudinal_programs() {
+        // (another package's program, in the place of the two flags' above)
+        let others = ["UseMincMritotal", "DoSamsegReg"];
+        let own = self.v.on("DoTalairach") && !self.v.any(&others) && !self.v.on("longitudinal");
+        let avi = own.then_some(("talairach_avi", "-talairach"));
+        for (p, flag) in self.longitudinal_programs().into_iter().chain(avi) {
             if !crate::runner::there_is(self.sh, p) {
                 missing.push(format!("{p} ({flag})"));
             }
@@ -110,8 +114,17 @@ impl Recon<'_, '_> {
         let list = missing.join(", ");
         let _ = writeln!(
             self.sh.err,
-            "larmorx: recon-all: these programs are not ported yet, nor on the PATH: {list}"
+            "larmorx: recon-all: there is no way to run these programs: {list}: neither a port nor your own FreeSurfer's on the PATH"
         );
+        for a in crate::runner::APART {
+            if missing.iter().any(|m| m.starts_with(a.prog)) {
+                let _ = writeln!(
+                    self.sh.err,
+                    "larmorx: recon-all: {} is in larmorx's program {} ({} names its file)",
+                    a.prog, a.ours, a.var
+                );
+            }
+        }
         Err(1)
     }
 

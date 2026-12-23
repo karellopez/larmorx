@@ -136,6 +136,12 @@ with a second run that goes on), 349 calls, every one the same in status, stream
   Syntax.`. larmorx goes on by default.
 - A trap for whoever writes such a loop: sMRIPrep takes a step's flag for given when its text stands anywhere in the command, in a folder's name too (`/data/x-fix/...` hides `-nofix`).
 
+## The programs of other packages (relay 83, from track C's whole heads)
+
+`talairach_avi` (a clean room, in the program `larmorx`) and `tkregister2_cmdl` (`larmorx-nc-tkregister2`, never linked with the others) run as processes of their own: the file their variable names (`LARMORX_BIN`, `LARMORX_NC_TKREGISTER2_BIN`),
+else the one beside `larmorx-freesurfer`, else on the `PATH`, else FreeSurfer's own with a note. They get recon-all's mode (`--upstream-defects`); their notices go to standard error, not into the log. A run whose Talairach step
+finds none stops before it writes anything.
+
 ## Kept as FreeSurfer does (rule C)
 
 - A step without a command of its own keeps the last command in its touch file (`asegmerge.touch`: `tkregister2_cmdl`, the last of the

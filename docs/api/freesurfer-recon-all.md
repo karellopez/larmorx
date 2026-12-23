@@ -19,7 +19,8 @@ larmorx-freesurfer freesurfer recon-all -s sub-01 -i sub-01_T1w.nii.gz -all -no-
 - **From FreeSurfer's installation** (`FREESURFER_HOME`): the atlases (`average/`), the colour tables and the average subject `fsaverage`. larmorx
   does not ship them.
 - **The classic stream** (`-no-v8`, or the environment's `FS_V8_XOPTS=0`), the one fMRIPrep's FreeSurfer 7 runs, is larmorx's own from the first step to the
-  last. Two of its programs live in other packages for their licences: `tkregister2_cmdl` (`larmorx-nc`) and `talairach_avi` (`larmorx`): their commands must be on the `PATH`.
+  last. Two of its programs live in other packages for their licences: `talairach_avi` in the program `larmorx` (`LARMORX_BIN` names its file), `tkregister2_cmdl` (which `bbregister` runs for a T2 image) in `larmorx-nc-tkregister2`
+  (`LARMORX_NC_TKREGISTER2_BIN`). recon-all looks for them there, then beside its own program, then on the `PATH`, then for FreeSurfer's own; without any it says so before it starts.
 - **Programs larmorx has no port of.** FreeSurfer 8's own stream (the default) uses neural networks (`mri_synthstrip`, `mri_synthseg`, `mri_synthmorph`, ...); some flags ask for other programs (`-gcut`,
   `-deface`, `-samseg`, `-multistrip`, `-rmneck`), and so does the longitudinal stream (`mri_concatenate_lta`, `mri_diff`, `mri_map_cpdat`, `mri_fuse_segmentations`). When **your own FreeSurfer** is on the `PATH`, recon-all runs its program at
   that place and says so in a line that starts with `larmorx:`. Without it recon-all names what is missing and stops before it writes anything.

@@ -12,7 +12,7 @@ use larmorx_fs_core::volume::resample::orientation;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
-use super::{CRASHED, ON};
+use super::{CRASHED, NEAREST, ON};
 use crate::text::doubles;
 
 /// The structure that a plane cuts.
@@ -229,20 +229,13 @@ fn centre(plane: &Mri) -> [i32; 2] {
         }
     }
     let ([x0, y0], _) = best;
-    let mut found = [x0, y0];
-    'near: for y in y0 - 1..=y0 + 1 {
-        for x in x0 - 1..=x0 + 1 {
-            if at(x, y) < ON {
-                continue;
-            }
-            found = [x, y];
-            let around = (-1..=1).flat_map(|b| (-1..=1).map(move |a| [a, b]));
-            if around.clone().all(|[a, b]| at(x + a, y + b) != 0) {
-                break 'near;
-            }
-        }
-    }
-    found
+    // (rows outermost; where none is so, the voxel stays)
+    let beside = (0..9).map(|k| [x0 - 1 + k % 3, y0 - 1 + k / 3]);
+    let inner = |&[x, y]: &[i32; 2]| {
+        let mut around = (0..9).map(|k| [x - 1 + k % 3, y - 1 + k / 3]);
+        at(x, y) >= ON && around.all(|[x, y]| at(x, y) != 0)
+    };
+    beside.into_iter().find(inner).unwrap_or([x0, y0])
 }
 
 fn scale_of(p: &mut Process, m: &Mri, which: Which) -> Result<Scale, Stop> {
@@ -293,7 +286,7 @@ pub(super) fn find(
         // (the nearest to the rounded voxel)
         let [x, y, z] = given.map(f64::from);
         let from = (x, y, z);
-        p.mri_find_nearest_nonzero_location(volume, 9, from, Some(&mut voxel))?;
+        p.mri_find_nearest_nonzero_location(volume, 2 * NEAREST + 1, from, Some(&mut voxel))?;
     }
     let mut file = match statistics {
         true => Some(statistics_file(p, which)?),

@@ -344,10 +344,7 @@ pub(super) fn fill(
     ];
     let voxels = m.voxels.as_deref().ok_or(CRASHED)?;
     let near = values.voxels.as_deref().ok_or(CRASHED)?;
-    let reach = match whole {
-        true => (5.0 / f64::from(m.geom.xsize)).ceil() as i32,
-        false => 1,
-    };
+    let reach = (5.0 / f64::from(m.geom.xsize)).ceil() as i32;
     for k in 0..count {
         let v = i32::from(voxels[k]);
         let side = match v {
@@ -355,8 +352,14 @@ pub(super) fn fill(
             _ if v == i32::from(EDITED_ON) => {
                 let k = k as i32;
                 let at = [k % e[0], k / e[0] % e[1], k / e[0] / e[1]];
-                let side = side_around(p, seg, at, reach)?;
-                usize::from(i32::from(o.values[side] as u8) != right)
+                let around = if whole { reach } else { 1 };
+                let side = side_around(p, seg, at, around)?;
+                let side = usize::from(i32::from(o.values[side] as u8) != right);
+                // (with a side left out, the voxel's own fill value is asked too)
+                match !whole && o.only[1 - side] {
+                    true => usize::from(i32::from(near[k as usize]) != right),
+                    false => side,
+                }
             }
             v if v < ON && class[k] & Class::DARK == 0 => continue,
             _ => usize::from(i32::from(near[k]) != right),
@@ -393,16 +396,25 @@ pub(super) fn fill(
 fn side_around(p: &mut Process, seg: &Mri, at: [i32; 3], reach: i32) -> Result<usize, Stop> {
     let mut reach = reach;
     loop {
-        let mut n = [0; 2];
-        for side in 0..2 {
-            for label in [WHITE[side], CORTEX[side]] {
-                n[side] += p.mri_labels_in_nbhd(seg, (at[0], at[1], at[2]), reach, label)?;
-            }
-        }
-        let [right, left] = n;
+        let [right, left] = [
+            of_side(p, seg, at, reach, 0)?,
+            of_side(p, seg, at, reach, 1)?,
+        ];
         if right + left > 0 || reach >= 21 {
             return Ok(usize::from(left > right));
         }
         reach += 1;
     }
+}
+
+/// How many voxels around a voxel are a side's white matter or cortex.
+fn of_side(
+    p: &mut Process,
+    seg: &Mri,
+    [x, y, z]: [i32; 3],
+    reach: i32,
+    side: usize,
+) -> Result<i32, Stop> {
+    let white = p.mri_labels_in_nbhd(seg, (x, y, z), reach, WHITE[side])?;
+    Ok(white + p.mri_labels_in_nbhd(seg, (x, y, z), reach, CORTEX[side])?)
 }

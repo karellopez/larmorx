@@ -45,6 +45,8 @@ const LABELS: [u8; 5] = [200, 210, 220, 230, 240];
 /// The Talairach volume: at least so bright is white matter, which gets this value.
 const THRESHOLD: f32 = 54.0;
 const WHITE: f32 = 110.0;
+/// How far from a plane's seed a bright voxel is searched, each way.
+const NEAREST: i32 = 4;
 /// The brainstem.
 const BRAINSTEM: i32 = 16;
 
@@ -521,9 +523,10 @@ impl Job {
         self.make(p, m, list.iter().copied())?;
         let volume = &self.space().volume;
         let on = |at: [i32; 3]| i32::from(byte(volume, at)) >= ON;
-        list.retain(|&at| on(at));
+        // (the voxels of a window that count are bright too; its middle need not be)
         let mut bright = Bits::none(e);
-        list.iter().for_each(|&at| bright.set(at));
+        let ones = list.iter().filter(|at| on(**at));
+        ones.for_each(|&at| bright.set(at));
         list.sort_unstable();
         let mut best: Option<([i32; 3], u32)> = None;
         for at in list {
@@ -533,7 +536,7 @@ impl Job {
                 .map(|d| [0, 1, 2].map(|k| (at[k] + d[k]).clamp(0, e[k] - 1)))
                 .filter(|&q| bright.has(q))
                 .count() as u32;
-            if best.is_none_or(|(_, most)| n > most) {
+            if n > best.map_or(0, |(_, most)| most) {
                 best = Some((at, n));
             }
         }
@@ -546,9 +549,15 @@ impl Job {
         let line =
             format!("segmentation indicates cc at ({x},  {y},  {z}) --> (%2.1f, %2.1f, %2.1f)\n");
         p.put_out(&doubles(&line, &world));
-        // (the plane through the seed is all that is looked at)
-        let slice = (0..e[2]).flat_map(|z| (0..e[1]).map(move |y| [x, y, z]));
-        self.make(p, m, slice)?;
+        // (the plane through the seed is all that is looked at, or through a bright voxel near a dark one)
+        let reach = match i32::from(byte(&self.space().volume, at)) < ON {
+            true => NEAREST,
+            false => 0,
+        };
+        let [first, last] = [(x - reach).max(0), (x + reach).min(e[0] - 1)];
+        let slices = (0..(e[1] * e[2]).max(0))
+            .flat_map(|k| (first..=last).map(move |x| [x, k % e[1], k / e[1]]));
+        self.make(p, m, slices)?;
         let stats = self.o.statistics;
         let volume = &mut self.space().volume;
         // (a plane through a given point is always there)

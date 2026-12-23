@@ -6351,7 +6351,7 @@ The spec finisher read the sections as a clean-room reader and compared that rea
 outside the repository, under `reproduce`): the 1,174 lines of every group but `spos` and `sreal`, at the seeds 7 and 13. At
 seed 7: 852 lines equal in every byte of the result and of both streams; 217 equal but for the last digits of coordinates moved to
 tkregister space or of the matrix tag's text (the model computes those in double: the exact products are fs.mri's and fs.maths',
-compared there); 21 where a vertex of a zero normal has moved by at most 0.007 mm (§86 item 7, not modelled); 38
+compared there); 21 where a vertex of a zero normal has moved by at most 0.007 mm, 0.012 at seed 13 (§86 item 7, not modelled); 38
 memory or crash lines; 46 not modelled (files cut inside a number: fs.io's rules; the Talairach transform's texts; names of 300 bytes
 or more; a geometry whose matrix has no inverse when written). At seed 13 likewise: 839, 229, 14, 43 and 49. No other difference.
 

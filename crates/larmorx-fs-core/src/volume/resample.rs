@@ -8,6 +8,7 @@ use larmorx_core::defects::{FS_316, FS_317, FS_318, FS_319};
 
 use super::{Dst, VolOut, Vols};
 use crate::clib::printf::sprintf_f64;
+use crate::filter::{extents, get_row, put_row};
 use crate::maths::Returned;
 use crate::maths::matrix::{MATRIX_REAL, Matrix};
 use crate::mri::voxels::Place;
@@ -1036,13 +1037,21 @@ impl Process {
         if whole_as_floats(src, dst) {
             return Ok(());
         }
+        self.map_rows(src, dst, |v| v)
+    }
+
+    /// Every value of `src` through `one` into `dst`, a volume of its extent and frames.
+    fn map_rows(&mut self, src: &Mri, dst: &mut Mri, one: impl Fn(f32) -> f32) -> Result<(), Stop> {
+        let [w, h, d] = extents(src);
+        let mut row = vec![0f32; w];
         for f in 0..src.nframes {
-            for z in 0..src.geom.depth {
-                for y in 0..src.geom.height {
-                    for x in 0..src.geom.width {
-                        let val = self.mri_get_vox_val(src, x, y, z, f, 0)?;
-                        self.mri_set_vox_val(dst, x, y, z, f, val, 0)?;
+            for z in 0..d {
+                for y in 0..h {
+                    get_row(self, src, f, y, z, &mut row)?;
+                    for v in &mut row {
+                        *v = one(*v);
                     }
+                    put_row(self, dst, f, y, z, &row)?;
                 }
             }
         }
@@ -1128,18 +1137,23 @@ impl Process {
         let mut hist = vec![0i64; 1000];
         let mut nonzero = 0i32;
         let (w, h, d) = (src.geom.width, src.geom.height, src.geom.depth);
+        let mut row = vec![0f32; w.max(0) as usize];
         for f in 0..src.nframes {
-            for x in 0..w {
-                for y in 0..h {
-                    for z in 0..d {
-                        let val = self.mri_get_vox_val(src, x, y, z, f, 0)?;
+            for z in 0..d.max(0) as usize {
+                for y in 0..h.max(0) as usize {
+                    get_row(self, src, f, y, z, &mut row)?;
+                    for &val in &row {
                         // non-zero unless below 1e-15 in magnitude (NaN counts)
                         if f64::from(val.abs()) >= 1e-15 || val.is_nan() {
                             nonzero = nonzero.wrapping_add(1);
                         }
-                        let q = sse::div32(sse::sub32(val, min), size);
-                        let bin = self.int_317(sse::widen(q), "MRIchangeType").clamp(0, 999);
-                        hist[bin as usize] += 1;
+                        let q = (val - min) / size;
+                        let bin = if q.abs() < 2e9 {
+                            q as i32
+                        } else {
+                            self.int_317(sse::widen(q), "MRIchangeType")
+                        };
+                        hist[bin.clamp(0, 999) as usize] += 1;
                     }
                 }
             }
@@ -1187,17 +1201,14 @@ impl Process {
             sse::div32(sse::sub32(dmax, dmin), sse::sub32(max, min))
         };
         let mut dv = self.change_type_dst(src, to)?;
-        for f in 0..src.nframes {
-            for z in 0..d {
-                for y in 0..h {
-                    for x in 0..w {
-                        let val = self.mri_get_vox_val(src, x, y, z, f, 0)?;
-                        let q = sse::add32(sse::mul32(sse::sub32(val, min), scale), dmin);
-                        self.mri_set_vox_val(&mut dv, x, y, z, f, q, 0)?;
-                    }
-                }
+        self.map_rows(src, &mut dv, |val| {
+            let q = (val - min) * scale + dmin;
+            if q.is_nan() {
+                sse::add32(sse::mul32(sse::sub32(val, min), scale), dmin)
+            } else {
+                q
             }
-        }
+        })?;
         Ok(Some(dv))
     }
 

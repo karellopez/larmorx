@@ -181,11 +181,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "mgh6.fix",
-        "26e90877171a71d342d0946e165f1834b15ce9f85f0306b256c634b0d3feaf30",
+        "76d9233eeacae8585bba1633692a4843b93209a2c26d6daf33a21cd9bb86069d",
     ),
     (
         "mgh6.reproduce",
-        "175a84a5f0b379b673fe989d5896ee936655ae2ec6f86a24c32d40dc8fc3afb1",
+        "37c04688f019e56f53f20b764f216f60b61484b9d89f697a8f9aeb94c591de22",
     ),
     (
         "reg6.fix",
@@ -250,6 +250,14 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "lab10.reproduce",
         "856510eb489dd72ac898c908463d48e892f8ab11aaf12e1894d6dfa57073adf4",
+    ),
+    (
+        "read30.fix",
+        "c3652ea506fd9968c645a5c6f06ad6aea8730920c034b60c0bc547abf5a2bd5e",
+    ),
+    (
+        "read30.reproduce",
+        "bfe95a953b5c378dca9c1cfce32eb72734099c37f41249628842238b73fde45b",
     ),
 ];
 
@@ -3123,6 +3131,144 @@ fn lab10(g: &mut G) -> Vec<String> {
     v
 }
 
+/// Parts 30 and 31: volumes read whole (patterns, frames, several in one process) with voxels that are not finite,
+/// the same removed from volumes in memory, the conformed-size checks, command lines, the labels' names.
+fn read30(g: &mut G) -> Vec<String> {
+    let hex = |b: &[u8]| io_cmd::hexbytes(b);
+    const ODD: [u32; 8] = [
+        0x7fc0_0000,
+        0xffc0_1234,
+        0x7f80_0001,
+        0xffbf_ffff,
+        0x7f80_0000,
+        0xff80_0000,
+        0x7f7f_ffff,
+        1,
+    ];
+    let value = |g: &mut G, some: bool| {
+        if some && g.one_in(4) {
+            ODD[g.int(0, 7) as usize]
+        } else {
+            (g.int(-300, 300) as f32 / 4.0).to_bits()
+        }
+    };
+    let mut v = Vec::new();
+    for k in 0..60 {
+        let mut files = String::new();
+        for name in ["w/a.mgh", "w/ab.mgh", "w/s/a.mgh"] {
+            let e = [g.int(1, 3), g.int(1, 3), g.int(1, 2), g.int(1, 3)];
+            let kind = if g.one_in(5) { 0 } else { 3 };
+            let mut b: Vec<u8> = [1, e[0], e[1], e[2], e[3], kind, 0]
+                .iter()
+                .flat_map(|x| (*x as i32).to_be_bytes())
+                .collect();
+            b.resize(284, 0);
+            let some = !g.one_in(3);
+            for _ in 0..e.iter().product::<i64>() {
+                if kind == 0 {
+                    b.push(g.int(0, 255) as u8);
+                } else {
+                    b.extend(value(g, some).to_be_bytes());
+                }
+            }
+            if name == "w/s/a.mgh" {
+                files += &format!("D{},", &hex(b"w/s")[1..]);
+            }
+            files += &format!(
+                "F{}:{}+0:{},",
+                &hex(name.as_bytes())[1..],
+                b.len(),
+                &hex(&b)[1..]
+            );
+        }
+        files.pop();
+        let pre = g.pick(&["", "", "+env=FS_LEAVE_NANS= ", "+env=FS_LEAVE_NANS=1 "]);
+        let name = |g: &mut G| {
+            hex(g
+                .pick(&[
+                    "w/a.mgh",
+                    "w/ab.mgh",
+                    "w/*.mgh",
+                    "w/a*b.mgh",
+                    "w/*/a.mgh",
+                    "w/?b*",
+                    "w/?.mgh",
+                    "w/none*",
+                    "w/a.mgh#0",
+                    "w/ab.mgh#1:2",
+                ])
+                .as_bytes())
+        };
+        if k % 3 == 0 {
+            v.push(format!("{pre}mrx 1 {} {} {files}", g.int(-3, 3), name(g)));
+        } else {
+            let n = g.int(1, 3);
+            let names: Vec<String> = (0..n).map(|_| name(g)).collect();
+            v.push(format!("{pre}mrr 1 {n} {} {files}", names.join(" ")));
+        }
+    }
+    for _ in 0..60 {
+        let e = [g.int(1, 3), g.int(1, 3), g.int(1, 2), g.int(1, 2)];
+        let kind = [3, 3, 3, 7, 7, 0, 1, 6][g.int(0, 7) as usize];
+        let mut t = format!(
+            "V{}/{}/{}/{}/{kind}/{}/-/-",
+            e[0],
+            e[1],
+            e[2],
+            e[3],
+            g.int(0, 200)
+        );
+        if matches!(kind, 3 | 7) {
+            let n = e.iter().product::<i64>() * if kind == 7 { 2 } else { 1 };
+            let b: Vec<u8> = (0..n).flat_map(|_| value(g, true).to_le_bytes()).collect();
+            t += &format!(" vox:0:{}", hex(&b));
+        }
+        if g.one_in(2) {
+            t += &format!(" nam:{}", hex(b"/data/x y.mgh"));
+        }
+        let pre = g.pick(&["", "", "+env=FS_LEAVE_NANS= "]);
+        v.push(format!("{pre}rnn {} {t}", g.int(0, 1)));
+    }
+    let fb = |v: f32| format!("{:08x}", v.to_bits());
+    for _ in 0..120 {
+        let extent = |g: &mut G| {
+            [256, 256, 256, 255, 257, 280, 281, 282, 0, -1, 2_000_000][g.int(0, 10) as usize]
+        };
+        let size = |g: &mut G| match g.int(0, 9) {
+            0 => fb(f32::from_bits(0x7fa0_0001)),
+            1 => fb(f32::INFINITY),
+            2 => fb(0.0),
+            3 => fb(0.99995),
+            4 => fb(1.00005),
+            5 => fb(g.int(1, 400) as f32 / 100.0),
+            _ => fb(1.0),
+        };
+        // coronal, sagittal, turned
+        let axes = g.pick(&[
+            "bf800000 00000000 00000000 00000000 00000000 bf800000 00000000 3f800000 00000000",
+            "00000000 3f800000 00000000 00000000 00000000 bf800000 bf800000 00000000 00000000",
+            "bf800000 00000000 00000000 00000000 3f800000 00000000 00000000 00000000 3f800000",
+        ]);
+        v.push(format!(
+            "cnf {} {} {} {} {} {} {} {axes} {}",
+            extent(g),
+            extent(g),
+            extent(g),
+            i64::from(!g.one_in(6)),
+            size(g),
+            size(g),
+            size(g),
+            size(g)
+        ));
+    }
+    for (n, a) in [(0, "x"), (1, "x61"), (3, "x610062"), (1000, "x632d")] {
+        v.push(format!("acl {n} {a} x2065"));
+    }
+    v.push("cma -5 1100".to_owned());
+    v.push("cma 1990 5400".to_owned());
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -3133,7 +3279,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 28] = [
+    let groups: [(&str, Make); 29] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -3162,6 +3308,7 @@ fn io_cases() {
         ("nii14", nii14),
         ("nii15", nii15),
         ("lab10", lab10),
+        ("read30", read30),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

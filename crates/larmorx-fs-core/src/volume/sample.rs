@@ -491,12 +491,11 @@ impl Process {
         frame: Option<i32>,
         pval: &mut f64,
     ) -> Result<i32, Stop> {
-        let near = if frame.is_some() {
-            "MRIsampleVolumeFrameType"
+        let (near, name) = if frame.is_some() {
+            ("MRIsampleVolumeFrameType", "MRIcubicSampleVolumeFrame")
         } else {
-            "MRIsampleVolumeType"
+            ("MRIsampleVolumeType", "MRIcubicSampleVolume")
         };
-        let name = "MRIcubicSampleVolume";
         let f = frame.unwrap_or(0);
         if whole3(x, y, z) {
             return self.nearest_frame(m, x, y, z, f, near, pval);

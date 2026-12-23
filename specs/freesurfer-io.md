@@ -45,12 +45,15 @@ are made ready there. **Part 13 (§90 to §92), part 14 (§93 to §96) and
 part 15 (§97 to §99) since its relay 40 (2026-12-22)**, the same way (§92's, §94's and §99's plans; one rebuild of the
 probe for parts 13 and 14, part 15 on part 6's commands; parts 1 to 12's hashes checked on the rebuilt probe; §90 to §98
 read through): MGH and MGZ files written, NIfTI files and pairs written, NIfTI files and pairs read. Part 11's group
-`imwrw` and part 12's `imwfw` go through part 13's writer (§90) and are compared once it is built. Each part says
-which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48, §56, §65, §84, §87, §88, §90:
-none). Only the parts so marked are ready: the others are the replica author's text and still name the replica's closed
-probes; they are not for the clean room until a relay of the spec finisher marks them here. fs.labels' sections
-(§65-82, §85 and §87, the text colour tables, the registration files' rest, labels, control points, annotation tables,
-point sets) belong to a module of their own and its clean room. What black-box runs confirmed is marked **(observed)**.
+`imwrw` and part 12's `imwfw` go through part 13's writer (§90) and are compared once it is built. **Part 30 (§134,
+§135) and part 31 (§136, §137) since its relay 42 (2026-12-22)**, the same way (§137's plan for both, on a probe
+rebuilt once for parts 16, 30, 31 and 33; §134's patterns, frames below -1 and new volume, §136's comparisons and
+rounding stated). Each part says which of its functions FreeSurfer runs on threads (§1, §10, §19, §25, §34, §40, §48,
+§56, §65, §84, §87, §88, §90: none but the removal of non-finite voxels, §134). Only the parts so marked are ready:
+the others are the replica author's text and still name the replica's closed probes; they are not for the clean room
+until a relay of the spec finisher marks them here. fs.labels' sections (§65-82, §85 and §87, the text colour tables,
+the registration files' rest, labels, control points, annotation tables, point sets) belong to a module of their own
+and its clean room. What black-box runs confirmed is marked **(observed)**.
 
 **Whoever implements it must not open:** FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, any other copy,
 the installed package's scripts, Python and libraries), the replica crates (`crates-freesurfer/`, among them
@@ -6620,24 +6623,35 @@ frame.
 
 1. **The name.** A name holding a `*` is replaced by the first path the C library's `glob` finds for it (sorted in
    byte order; no match, or a name without `*`: the name as given). A name that matches leaves `errno` 0 (item 3's warning
-   after it has no line of `errno`: observed by the volume programs' clean room, relay 41). A name, or a match, of 1,024 bytes or more: FS-249
-   (used whole here).
+   after it has no line of `errno`: observed by the volume programs' clean room, relay 41). Only a `*` makes a name a
+   pattern: `w/?.mgh` is a file's name, while in `w/?a*` the `?`, a set `[...]` and a backslash are glob's. The
+   pattern is the whole name, its `#` and `@` suffixes included, so `w/*#0` finds only a file so named. The matches
+   may be folders or links to nothing (**(observed)**). A name, or a match, of 1,024 bytes or more: FS-249 (used
+   whole here).
 2. **The reading.** `mri_read` of the name with the type found from it (§6's identification, the `@type` and
    `#frames` suffixes as there), the voxels read. `MRIread` asks for no frame range: the volume is returned as read,
    without `mri_read`'s check of non-finite voxels (§6: that check runs only when frames are chosen). `MRIreadEx` asks
    for the frames `n` to `n`: with `n = -1` as `MRIread`; otherwise the one frame, refused when out of range
    (`mri_read(): start frame (<n>) is out of range (<f> frames in volume)`), and a float volume with a non-finite
-   voxel anywhere refused (`nan_inf_check(): NaN at voxel <x>, <y>, <z>, <f>` or `Inf`; no volume). A name `mri_read`
-   cannot read: its messages, no volume (and no removal).
-3. **The removal** (`MRIremoveNaNs(mri, mri)`, also called by other programs on a volume they made). Only a float
-   volume can hold a non-finite value. Each voxel that is not finite (any NaN, quiet or signalling, either sign; +inf;
-   -inf) is counted (a 32-bit count, wrapping past 2^31 - 1) and, unless the environment holds `FS_LEAVE_NANS` (any
-   value, even empty), set to +0.0; with it the voxel keeps its bits. Order of the walk: x outermost, then y, then z,
-   then the frame. The first non-finite voxel the process meets prints `NaN found at voxel (<x>, <y>, <z>, <f>)` on
-   standard output (for an infinity too), once per process: a later volume with non-finite voxels prints no such line.
-   A volume with any prints the error `WARNING: <n> NaNs found in volume <name>...` (standard error, after the text of
-   a non-zero `errno` as every error), `<name>` the volume's name as `mri_read` stored it (the name given to
-   `mri_read`, with the wildcard already replaced). Nothing else changes; no status.
+   voxel anywhere refused (`nan_inf_check(): NaN at voxel <x>, <y>, <z>, <f>` or `Inf`; no volume). Frames that the
+   name itself gives (`#1`, `#0:2`) take the place of `n`, whatever it is. A number `n` below -1 (no name gives one):
+   FreeSurfer reads voxels before the volume's own (FS-1489: a crash); a clean room gives the error that `mri_read` has
+   for a name's negative frame, `mri_read(): frame (<n>) is less than zero` and an empty line, `ERROR_BADPARM`, no
+   volume, noted, in both modes. A name `mri_read` cannot read: its messages, no volume (and no removal).
+3. **The removal** (`MRIremoveNaNs(mri, mri)`, also called by other programs on a volume they made). Only a volume of
+   floats or of complex floats (type 7) can hold a non-finite value; of a complex voxel only the real part is looked at,
+   counted and set (**(observed)**; a non-finite imaginary part stays, not counted: kept, rule C). Each voxel that is
+   not finite (any NaN, quiet or signalling, either sign; +inf; -inf) is counted (a 32-bit count, wrapping past 2^31 -
+   1) and, unless the environment holds `FS_LEAVE_NANS` (any value, even empty), set to +0.0; with it the voxel keeps
+   its bits. Order of the walk: x outermost, then y, then z, then the frame. The first non-finite voxel the process
+   meets prints `NaN found at voxel (<x>, <y>, <z>, <f>)` on standard output (for an infinity too), once per process:
+   a later volume with non-finite voxels prints no such line. A volume with any prints the error
+   `WARNING: <n> NaNs found in volume <name>...` (standard error, after the text of a non-zero `errno` as every
+   error), `<name>` the volume's name as `mri_read` stored it (the name given to `mri_read`, with the wildcard already
+   replaced); its error text ends with a newline of its own (`...` + `\n`), its code is `ERROR_BADPARM`. Nothing else
+   changes; no status. On a volume of another program: the volume itself is changed, or, when a new one is asked for,
+   a copy of it (`specs/freesurfer-mri.md` §13; of a complex volume with its FS-161), the given one left as it was
+   (the message then names the given volume).
 4. **Threads (FS-841).** FreeSurfer walks x on its OpenMP threads (one per core unless `OMP_NUM_THREADS` says
    otherwise): the count and the voxels' new values do not depend on them; the voxel the line names, and how many
    such lines are printed (each thread may print one before the others see the first), do when the non-finite voxels
@@ -6655,38 +6669,29 @@ frame.
 
 ## 135. Validation plan (part 30)
 
-Piece 28 of the fs.io probe: `mrr` (`MRIread`, now and then twice in one process, to see the NaN line printed once
-per process) and `mrx` (`MRIreadEx`, frames -1, 0, 1, 2, 5) of MGH files (`.mgh`, `.mgz`) of 1 to 4 x 1 to 3 x 1 to
-3 voxels and 1 to 3 frames, of bytes, 32-bit integers, shorts and floats; the floats with no, one, some in one column
-of x, or many non-finite voxels (quiet NaNs with payloads, a negative NaN, signalling NaNs, both infinities) among
-ordinary values, the largest float, a subnormal, -0; `FS_LEAVE_NANS` set in a third of the cases; names given whole,
-with a `*` that matches two files (the first in byte order is read), one, or none, with a `#` frame list, or missing.
-The official side runs the functions themselves (`fsio`, one thread: `OMP_NUM_THREADS=1`; the licence check reads the
-machine's licence through `FS_LICENSE`). Printed: the volume's header, geometry, matrices and voxels' hash, `errno`,
-and every message. Measured (2026-11-15, observed): seeds 7, 13 and 21 (286, 862 and 862 piece-28 cases): `reproduce`
-identical on all 2,010, 0 different, none skipped; `fix` differs only with notices. The frame records' limit
-(FS-760): `crates-freesurfer/larmorx-freesurfer-mri/tests/frames_count.rs` (the refusal at once, both modes) and the
-measurement of §134 (5) (`<scratch>`'s `frames_probe.py`, kept in `validation/probes/fs-io/frames_probe.py`).
+The open plan of parts 30 and 31 is §137. The replica author's record (not part of the plan; the closed probe's piece
+28, 2026-11-15): seeds 7, 13 and 21, 2,010 reads of MGH files through `MRIread` and `MRIreadEx`, `reproduce` identical
+on all, `fix` different only with notices; the frame records' limit (§134 item 5) by the replica's own tests.
 
 ## 136. The conformed-size checks and the command lines (`mriConformed`, `MRIfindMinSize`, `MRIfindRightSize`, `MRIaddCommandLine`)
 
 1. **`mriConformed(geometry)`**: 1 when the geometry is FreeSurfer's conformed grid, else 0. In order, each failing
-   test giving 0 at once: the slice direction (§ the orientation string of the direction cosines: the third letter
-   `P` or `A` is coronal; cosines not good, `ras_good_flag` 0, are `unknown`) must be coronal; the extent exactly
-   256 x 256 x 256; then for the voxel sizes x, y, z in turn, `nint(size * 10000)` must be 10,000, the product in
-   single precision and `nint` FreeSurfer's (`f + 0.5`, or `f - 0.5` below 0, truncated; NaN or beyond `int`:
-   FS-12) (so 1.00004 passes, 1.00005 does not).
-2. **`MRIfindMinSize(geometry, &width)`**: the smallest voxel size by these comparisons (in double precision): when
-   x > y, the smaller of y and z (z when y > z, else y); otherwise x when z > x, else z (a NaN compares false
-   everywhere). Returned as a single-precision value that passed through double precision (a signalling NaN comes
-   back quiet: `7fa00001` gives `7fe00001`). The width: the physical extents `xsize * width`, `ysize * height`,
-   `zsize * depth` (each product in single precision of the size and the extent converted to single precision);
-   their maximum `fmax` (when the first exceeds the second, the larger of the first and the third, the first winning
-   ties; otherwise the third when it exceeds the second, else the second); then `nint(fmax / minsize * 10000)`
-   (double precision) divided by 10,000 as integers (truncated toward 0); at least 256.
-3. **`MRIfindRightSize(geometry, size)`**: `ceil(fmax / size)` (double precision) converted to `int` (NaN or beyond
-   `int`: FS-17); 256 when below 256 or when `(width - 256) / 256 < 0.1` (up to 281). A width above 256 prints on
-   standard error:
+   test giving 0 at once: the slice direction (`specs/freesurfer-volume.md` §14's `MRIsliceDirectionName`: the third
+   letter of the orientation string `P` or `A` is coronal; cosines not good, `ras_good_flag` 0, are `unknown`) must be
+   coronal; the extent exactly 256 x 256 x 256; then for the voxel sizes x, y, z in turn, `nint(size * 10000)` must be
+   10,000, the product in single precision and `nint` FreeSurfer's (`f + 0.5`, or `f - 0.5` below 0, truncated; NaN or
+   beyond `int`: FS-12) (so 1.00004 passes, 1.00005 does not).
+2. **`MRIfindMinSize(geometry, &width)`**: the smallest voxel size by these comparisons (in double precision; `a > b` is
+   false when either is a NaN): when x > y, z if y > z, else y; otherwise x if z > x, else z. Returned as a
+   single-precision value that passed through double precision (a signalling NaN comes back quiet: `7fa00001` gives
+   `7fe00001`). The width: the physical extents `xsize * width`, `ysize * height`, `zsize * depth` (each product in
+   single precision of the size and the extent converted to single precision, then widened); their maximum `fmax`: when
+   the first exceeds the second, the first if it exceeds the third, else the third; otherwise the third if it exceeds
+   the second, else the second; then `nint(fmax / minsize * 10000)` (double precision; NaN or beyond `int`: FS-12)
+   divided by 10,000 as integers (truncated toward 0: 256.9999 gives 256); at least 256.
+3. **`MRIfindRightSize(geometry, size)`**: `ceil(fmax / size)` (item 2's `fmax`; the size widened, the quotient in
+   double precision) converted to `int` (NaN or beyond `int`: FS-17); 256 when below 256 or when
+   `(width - 256) / 256 < 0.1` (up to 281). A width above 256 prints on standard error:
 
        WARNING ==================++++++++++++++++++++++++=======================================
        The physical sizes are (<fw> mm, <fh> mm, <fd> mm), which cannot fit in 256^3 mm^3 volume.
@@ -6696,21 +6701,86 @@ measurement of §134 (5) (`<scratch>`'s `frames_probe.py`, kept in `validation/p
 
    followed by an empty line; the extents with two decimals (`%.2f`: `nan`, `inf` as the C library writes them).
 4. **`MRIaddCommandLine(volume, line)`**: the line's bytes up to its first NUL recorded as the volume's next command
-   line (the writers store them: §§ MGH tags), `NO_ERROR`. With 1,000 already recorded: the error `can't add cmd to
+   line (the writers store them: §91), `NO_ERROR`. With 1,000 already recorded: the error `can't add cmd to
    mri since max cmds (<n>) has been reached`, then (FS-842) FreeSurfer writes past its table, so its count of lines
    becomes memory contents; the port keeps the line in both modes, noted.
 
-## 137. Validation plan (part 31)
+## 137. Validation plan (parts 30 and 31, black box)
 
-Piece 29 of the fs.io probe: `cnf` (the three checks of one geometry: extents 256 or 0, 1, 255, 257, 300, 1,000,
-16,777,217, -1; voxel sizes 1, 1.00004, 0.99996, 1.00005, 0.5 to 3, 0, -1, 1e30, the smallest subnormal, quiet and
-signalling NaNs, infinity; direction cosines coronal, axial, sagittal, oblique, zero, with a NaN, good or not; sizes
-for `MRIfindRightSize` 1, 0.5, 0.7, 0, -1, NaN) and `acl` (0, 1, 2, 3, 999, 1,000 or 1,001 lines on a new volume: a
-line with its number appended; empty, 3,000 bytes, with a NUL inside). Printed: the three results (the size's bits),
-the warning, the sum of the return values, the count and the first and last lines. Not compared: the 1,001st line
-(FS-842: FreeSurfer's count is memory contents). Measured (2026-11-15, observed): seeds 7, 13 and 21 (850 piece-29
-cases each): `reproduce` identical on all 2,368 compared, 182 skipped (FS-842); `fix` differs only with notices
-(FS-12, FS-17).
+Made ready for the clean room by the spec finisher's relay 42 (2026-12-22). For §134 and §136.
+
+### 137.1 The probe
+
+The open fs.io probe with five commands more (the README's "Commands of parts 16, 30 and 31"): `mrr` (`MRIread` of one
+to four names in one process), `mrx` (`MRIreadEx`), `rnn` (`MRIremoveNaNs` of a volume made in memory, in place or
+into a new one), `cnf` (the three checks of one geometry) and `acl` (`MRIaddCommandLine`, many times). `mrr` and `mrx`
+run FreeSurfer's licence check first; the probe sets FreeSurfer's own `SURFER_SIDEDOOR` for them, as for part 11's
+writers, so no file is read. FreeSurfer's one thread (`OMP_NUM_THREADS=1`: FS-841 does not show).
+
+### 137.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `9b476642...` (built from larmorx `87abbbac`), five passes of these groups alone
+(2026-12-22, log `oracles/logs/fs-io-probe-r42-small-2026-12-22.log`); they agree:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `irea` | 134 | 400 | 18 | 0 | 0 | `24aece2e8e059c3622c36568c1ce743281b25d3cde2bb9d8ce6e0c5d6ea4cd47` |
+| `irnn` | 134 | 200 | 0 | 0 | 0 | `28580e90dbd9b39df775086918ea7f552ce55eda0ce43da7067eee21b501ab10` |
+| `irules30` | 134 | 99 | 2 | 3 | 0 | `5174ea13a115894a81a5ac96c2f3e4e53b94abc31bcd34f02913b52a5ddb0fda` |
+| `icnf` | 136 | 500 | 0 | 0 | 0 | `0f6a6d81191e654a7326ae2823c8372426c07590d480a666ae253b48612bc4df` |
+| `irules31` | 136 | 125 | 1 | 0 | 0 | `e3f4ff96c1817584012c1c084a6869dd5075e167a6e7afdf37f372889387d682` |
+| all | | 1,324 | 21 | 3 | 0 | |
+
+(`irules30` and `irules31` hold fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache:
+`irea` `22f93b60...` (16); `irnn` `62fe8f53...` (0); `icnf` `164e7c0a...` (0) (**(observed)**).
+
+The crash lines are `mrx` with a frame of -2 (FS-1489); the memory line is the 1,001st command line (FS-842). The
+calls that end the program are frame counts no memory holds (§134 item 5; 13,338,408 frames, the first count refused,
+among them).
+
+The groups: `irea` (400: MGH, MGZ and NIfTI files of 1 to 4 x 1 to 3 x 1 to 3 voxels and 1 to 3 frames, mostly floats,
+with no, one, one column's or many non-finite voxels, quiet and signalling NaNs with payloads and signs and both
+infinities, among ordinary values, the largest float, subnormals and -0; one to three names read in one process or one
+with `MRIreadEx`, frames -2 to 5; `FS_LEAVE_NANS` unset, empty, `0`, `1`; names whole, with `*`, `?` and sets, with a
+frame list or a type, of no file). `irnn` (200: volumes of every type, complex and tensor ones among them, made in
+memory, in place or into a new one, named or not). `irules30` (fixed: each non-finite value alone in four places, and in
+either part of complex voxels; several, for the order of the walk; two
+and three files in one process; twelve patterns; `MRIreadEx`'s frames around the volume's; the frame counts). `icnf`
+(500: extents 256 and others from -1 to 2,147,483,647, voxel sizes around 1 mm and of any bits, seven orientations,
+any size asked for). `irules31` (fixed: each test of `mriConformed` failing alone; voxel sizes by single bits around
+0.99995 and 1.00005; the three sizes in every order; NaNs and infinities in each place; widths around 256 and 281; 0
+to 1,001 command lines; lines empty, of 3,000 bytes, with a NUL).
+
+### 137.3 The comparison
+
+`compare.py compare` as §99.3 (the volume printed in full, `errno`, every message, `Gerror`). A difference is allowed
+in both modes on a line where the candidate noted FS-842 (`irules31`) or FS-1489, or one of the reading parts' defects
+that §99.3 allows. The probe as its own candidate: no unexplained difference in either mode, all 1,324 lines
+identical (**(observed)**, the same log). Read as a clean-room reader, item 3 of §134 gives all 200 lines of `irnn`
+and items 1 to 3 of §136 all 613 `cnf` lines (a model outside the repository, under `reproduce`): none different.
+
+### 137.4 The defects of parts 30 and 31 (index)
+
+| ID | What (section) | Default | `reproduce` | In the probe |
+|---|---|---|---|---|
+| FS-12 | `nint` of a NaN or beyond `int` (§136) | `specs/freesurfer-core.md`'s rule | the lowest `int` | compared with `--mode reproduce` |
+| FS-17 | a width that is NaN or beyond `int` (§136) | clamped (NaN 0), noted | the lowest `int` | compared with `--mode reproduce` |
+| FS-161 | a new volume of complex or tensor voxels (§134) | the whole rows | their first bytes only | compared with `--mode reproduce` |
+| FS-249 | a name or match of 1,024 bytes or more (§134) | used whole, noted | the same | not reached |
+| FS-760 | frame records no memory holds (§134) | refused, noted | the same | compared |
+| FS-841 | which voxel the line names, with threads (§134) | the first in the walk's order, noted | the same | one thread: compared |
+| FS-842 | more than 1,000 command lines (§136) | the line kept, noted | the same | memory line; allowed in both modes |
+| FS-1489 | `MRIreadEx` of a frame below -1 (§134) | the error, noted | the same | crash lines; allowed in both modes |
+
+### 137.5 Beyond the probe
+
+For the clean room's own tests against this part's text: names of 1,024 bytes or more, several threads (the count and
+the voxels the same), volumes of other formats read through `MRIread` (each format's own part).
+
+### 137.6 What the replica measured (not part of this plan)
+
+The closed probe's piece 29 (2026-11-15): seeds 7, 13 and 21, 850 cases each of the three checks and the command lines:
+`reproduce` identical on all 2,368 compared, 182 skipped (FS-842); `fix` different only with notices (FS-12, FS-17).
 
 ## 138. A volume's axes reordered (`MRIreorder`, `MRIreorderVox2RAS`)
 

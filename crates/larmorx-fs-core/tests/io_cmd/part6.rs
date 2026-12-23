@@ -283,6 +283,8 @@ pub(super) fn masked(c: &str) -> bool {
             | "cts"
             | "mwx"
             | "rwr"
+            | "mrr"
+            | "mrx"
             | "rrx"
             | "rwx"
             | "rrm"

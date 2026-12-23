@@ -321,7 +321,7 @@ impl Process {
 
     /// `LTAprint`'s text ([`Process::lta_print`]); `Err` with the text up to the `1 4 4` line of
     /// a transform whose matrix is smaller than 4 x 4, or absent (FS-504's end follows).
-    pub(crate) fn lta_print_text(&mut self, lta: &Lta) -> Result<Vec<u8>, Vec<u8>> {
+    pub fn lta_print_text(&mut self, lta: &Lta) -> Result<Vec<u8>, Vec<u8>> {
         let mut b = format!("type      = {} ", lta.kind).into_bytes();
         b.extend_from_slice(match lta.kind {
             lta_type::LINEAR_VOX_TO_VOX => b"# LINEAR_VOX_TO_VOX\n",

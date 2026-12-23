@@ -42,7 +42,7 @@ impl Process {
                 b.push(b'\n');
                 let _ = f.write_all(&b);
             }
-            Err(e) => self.errno = e.raw_os_error().unwrap_or(5),
+            Err(e) => self.errno = crate::io::errno_of(&e),
         }
     }
 

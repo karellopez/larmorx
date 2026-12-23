@@ -4571,8 +4571,8 @@ the ranges over its width and height, its `xstart` and `ystart` the low ends (th
 geometry untouched). Each such vertex is counted (`+= 1`) in its `k1` bin and its `k2` bin
 (`(k - low) / bin_size` truncated as in 126.3, kept within 0 and the last bin) and at voxel
 (`(k1 - xstart) / xsize`, `(k2 - ystart) / ysize`) of the volume's first slice and frame, each kept
-within the volume's columns and rows. The counts are then normalised as in 126.3 by the number of
-vertices counted. In the volume's first slice, every voxel whose magnitude is below `FLT_EPSILON`
+within the volume's columns and rows. The counts are then normalised as in 126.3 (0 becomes 0.01, then
+all divided; **no smoothing**) by the number of vertices counted. In the volume's first slice, every voxel whose magnitude is below `FLT_EPSILON`
 becomes 0.1; their sum (`float`, column by column, each column's rows in order) then divides each.
 With `Gdiag`'s write and verbose bits the histograms are plotted to `k1.plt` and `k2.plt` and the
 volume written to `mri_k1_k2.mgh`. `NO_ERROR`. FS-628: FreeSurfer floors and normalises the first

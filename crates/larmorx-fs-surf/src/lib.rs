@@ -23,6 +23,7 @@
 //! Everything runs on a [`larmorx_fs_core::Process`], which holds a program's streams, environment and defects' mode.
 #![forbid(unsafe_code)]
 
+pub mod around;
 pub mod average;
 pub mod columns;
 pub mod distance;

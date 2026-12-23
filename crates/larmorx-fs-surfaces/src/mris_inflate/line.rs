@@ -96,14 +96,20 @@ fn lowest_of(p: &mut Process, tried: &[(f64, f64)]) -> Result<Option<(f32, f32)>
     let Some(across) = p.matrix_transpose(&x, None)?.new_object() else {
         return Ok(None);
     };
-    let Some(both) = p.matrix_multiply(Some(&across), Some(&x), None)?.new_object() else {
+    let Some(both) = p
+        .matrix_multiply(Some(&across), Some(&x), None)?
+        .new_object()
+    else {
         return Ok(None);
     };
     let Some(inverse) = p.matrix_inverse(Some(&both), None)?.new_object() else {
         p.put_err(b"singular matrix in quadratic form\n");
         return Ok(None);
     };
-    let Some(right) = p.matrix_multiply(Some(&across), Some(&y), None)?.new_object() else {
+    let Some(right) = p
+        .matrix_multiply(Some(&across), Some(&y), None)?
+        .new_object()
+    else {
         return Ok(None);
     };
     Ok(p.matrix_multiply(Some(&inverse), Some(&right), None)?

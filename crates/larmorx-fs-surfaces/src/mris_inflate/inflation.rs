@@ -132,7 +132,11 @@ impl Inflation {
                     Some(v) if d.has(0) => f(v[i].into()),
                     _ => f(0.0),
                 };
-                t += &format!(" dist_n:{} dist_orig_n:{}", of(&s.distance), of(&s.original_distance));
+                t += &format!(
+                    " dist_n:{} dist_orig_n:{}",
+                    of(&s.distance),
+                    of(&s.original_distance)
+                );
             }
         }
         for (what, v) in [

@@ -229,11 +229,6 @@ fn runs_of(list: &[u32], first: usize, at: &mut u32, near: impl Fn(u32) -> usize
 impl Arrangement {
     /// The vertices of a mesh at the positions `at` along a curve, each block by its vertices' numbers of neighbours.
     pub fn new(mesh: &Mesh, at: &[Four]) -> Arrangement {
-        Arrangement::by(mesh, at, |_| 0)
-    }
-
-    /// The same, the vertices of a block with as many neighbours by a second number.
-    pub fn by(mesh: &Mesh, at: &[Four], then: impl Fn(u32) -> u32) -> Arrangement {
         let near = mesh.neighbours();
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for p in at {
@@ -255,7 +250,7 @@ impl Arrangement {
         let many = |v: u32| near.of(v as usize).len();
         let (mut runs, mut place) = (Vec::new(), 0);
         for (b, block) in list.chunks_mut(BLOCK).enumerate() {
-            block.sort_by_key(|&v| (many(v), then(v)));
+            block.sort_by_key(|&v| many(v));
             runs.extend(runs_of(block, b * BLOCK, &mut place, many));
         }
         let order = Order::new(list);
@@ -275,18 +270,24 @@ impl Arrangement {
         }
     }
 
+    /// Each place's neighbours: where its list begins in one flat list of places; the end of the last one closes it.
+    pub(crate) fn lists(&self) -> (Vec<u32>, &[u32]) {
+        let n = self.order.old_of().len();
+        let mut start = vec![0u32; n + 1];
+        for r in &self.runs {
+            for i in 0..r.count {
+                start[(r.first + i) as usize] = r.at + i * r.near;
+            }
+        }
+        start[n] = self.near.len() as u32;
+        (start, &self.near)
+    }
+
     /// The tiles, made when several threads first want them.
     fn tiles(&self) -> &[Tile] {
         self.tiles.get_or_init(|| {
             let n = self.order.old_of().len();
-            // where each vertex's list begins, and how long it is
-            let mut start = vec![0u32; n + 1];
-            for r in &self.runs {
-                for i in 0..r.count {
-                    start[(r.first + i) as usize] = r.at + i * r.near;
-                }
-            }
-            start[n] = self.near.len() as u32;
+            let (start, _) = self.lists();
             let list =
                 |v: u32| &self.near[start[v as usize] as usize..start[v as usize + 1] as usize];
             let mut place = vec![u32::MAX; n];

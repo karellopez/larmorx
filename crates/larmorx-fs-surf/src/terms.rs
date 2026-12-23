@@ -115,10 +115,7 @@ impl Term for Pull {
         let n = three(&s.normal[v]);
         let c = dot::<R>(n, sum);
         let sum = add3::<R>(sum, times::<R>(n, -c));
-        four(add3::<R>(
-            three(&d),
-            sum.map(|c| R::mul(self.weight, c)),
-        ))
+        four(add3::<R>(three(&d), sum.map(|c| R::mul(self.weight, c))))
     }
 }
 
@@ -306,32 +303,42 @@ impl Shape {
             .into_iter()
             .zip(along.chunks_mut(PIECE))
             .collect();
-        each(self.threads, jobs, |((first, steps), along): ((usize, &mut [Four]), &mut [Option<f64>])| {
-            fn one<R: Real>(s: &Shape, v: usize, d: Four, k: f32, weight: f64) -> Option<(Four, f64)> {
-                let (sum, n) = offsets::<R>(s, v);
-                (n > 0).then(|| {
-                    let sum = times::<R>(sum, R::div(k, n as f32));
-                    let along = R::mul64(weight, R::wide(dot::<R>(three(&s.normal[v]), sum)));
-                    let d = std::array::from_fn(|k| {
-                        R::narrow(R::add64(R::wide(d[k]), R::mul64(weight, R::wide(sum[k]))))
-                    });
-                    (four(d), along)
-                })
-            }
-            for (i, (d, along)) in steps.iter_mut().zip(along).enumerate() {
-                let v = first + i;
-                if self.is_ripped(v) {
-                    continue;
+        each(
+            self.threads,
+            jobs,
+            |((first, steps), along): ((usize, &mut [Four]), &mut [Option<f64>])| {
+                fn one<R: Real>(
+                    s: &Shape,
+                    v: usize,
+                    d: Four,
+                    k: f32,
+                    weight: f64,
+                ) -> Option<(Four, f64)> {
+                    let (sum, n) = offsets::<R>(s, v);
+                    (n > 0).then(|| {
+                        let sum = times::<R>(sum, R::div(k, n as f32));
+                        let along = R::mul64(weight, R::wide(dot::<R>(three(&s.normal[v]), sum)));
+                        let d = std::array::from_fn(|k| {
+                            R::narrow(R::add64(R::wide(d[k]), R::mul64(weight, R::wide(sum[k]))))
+                        });
+                        (four(d), along)
+                    })
                 }
-                let mut new = one::<Plain>(self, v, *d, k, weight);
-                if new.is_some_and(|(d, a)| a.is_nan() || d.iter().any(|c| c.is_nan())) {
-                    new = one::<Exact>(self, v, *d, k, weight);
+                for (i, (d, along)) in steps.iter_mut().zip(along).enumerate() {
+                    let v = first + i;
+                    if self.is_ripped(v) {
+                        continue;
+                    }
+                    let mut new = one::<Plain>(self, v, *d, k, weight);
+                    if new.is_some_and(|(d, a)| a.is_nan() || d.iter().any(|c| c.is_nan())) {
+                        new = one::<Exact>(self, v, *d, k, weight);
+                    }
+                    if let Some((new, a)) = new {
+                        (*d, *along) = (new, Some(a));
+                    }
                 }
-                if let Some((new, a)) = new {
-                    (*d, *along) = (new, Some(a));
-                }
-            }
-        });
+            },
+        );
         let mut sum = 0.0;
         let mut there = 0i32;
         for v in self.in_file_order() {
@@ -379,9 +386,8 @@ impl Shape {
             return;
         }
         self.measure_bounds();
-        let centre = std::array::from_fn(|k| {
-            E::div(E::add(self.bounds.low[k], self.bounds.high[k]), 2.0)
-        });
+        let centre =
+            std::array::from_fn(|k| E::div(E::add(self.bounds.low[k], self.bounds.high[k]), 2.0));
         self.term(
             steps,
             &Sphere {

@@ -42,7 +42,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(1);
     };
     if o.explode.is_some() || o.snapshots.is_some() {
-        let what = if o.explode.is_some() { "-explode" } else { "-w" };
+        let what = if o.explode.is_some() {
+            "-explode"
+        } else {
+            "-w"
+        };
         return Err(Inflation::not_yet(p, what));
     }
     let base = o.base.clone().unwrap_or_else(|| base_of(output));
@@ -143,9 +147,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 fn tell_size(p: &mut Process, radius: f64, area: f32) {
     let radius = text("%2.1f", f64::from(radius as f32));
     let area = text("%2.0f", area.into());
-    p.put_err(
-        format!("avg radius = {radius} mm, total surface area = {area} mm^2\n").as_bytes(),
-    );
+    p.put_err(format!("avg radius = {radius} mm, total surface area = {area} mm^2\n").as_bytes());
 }
 
 /// The inflation of recon-all's calls, when the options ask for no other.

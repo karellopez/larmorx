@@ -7,7 +7,7 @@
 use larmorx_core::wide::{self, Kernel};
 
 use crate::average::{Arrangement, BLOCK};
-use crate::lanes::{LANES, Many, Number, Triple, cross, less, unit};
+use crate::lanes::LANES;
 use crate::mesh::Mesh;
 use crate::rings::Found;
 use crate::shape::Four;
@@ -16,11 +16,11 @@ use crate::threads::{each, ranges};
 /// Sixteen places in a patch.
 pub type Places = [u16; LANES];
 
-/// Up to sixteen vertices, one after the other in the arrangement, with as many neighbours each in the first ring.
+/// Up to sixteen vertices with as many neighbours each in the first ring.
 #[derive(Clone, Copy, Debug)]
 pub struct Pack {
-    /// The first vertex's place in its patch, and how many vertices there are.
-    pub first: u32,
+    /// The vertices' places in their patch, and how many there are; the places left are the first one's.
+    pub own: Places,
     pub count: u32,
     /// The rows of neighbours: the first ring's, and all.
     pub near: u32,
@@ -42,11 +42,13 @@ pub struct Patch {
     /// a place without a vertex, has itself there.
     pub packs: Vec<Pack>,
     pub near: Vec<Places>,
+    /// The places of `near` without a neighbour.
+    pub empty: usize,
     /// The positions as of the last [`Patches::measure`], and the faces' areas.
-    pub at: Vec<Four>,
+    pub at: Box<Around>,
     areas: Vec<f32>,
     /// The corners' normals added up; outside the patch's own vertices of no meaning.
-    sums: Vec<Four>,
+    sums: Box<Around>,
 }
 
 /// A surface cut into patches.
@@ -67,33 +69,81 @@ struct Measured {
     directed: bool,
 }
 
-/// Four vertices' coordinates, one coordinate after the other.
+/// The vertices a patch has room for, itself and what is around it: a power of two, so that a place is inside whatever it is.
+pub const ROOM: usize = 2 * BLOCK;
+
+/// A number per vertex of a patch and of its surroundings.
+pub type Around = [Four; ROOM];
+
+/// The fours of the vertices at some places, one after the other.
+///
+/// The loops of this module are long and simple, each over a few hundred numbers in a row, because that is what the compiler turns into the
+/// processor's widest vectors on every platform: first everything is fetched, then everything is computed, then added up.
 #[inline(always)]
-fn turned(at: &[Four], places: [u16; 4]) -> [[f32; 4]; 3] {
-    let [a, b, c, d] = places.map(|i| at[usize::from(i)]);
-    let (low, high) = (
-        [a[0], b[0], a[1], b[1], c[0], d[0], c[1], d[1]],
-        [a[2], b[2], c[2], d[2]],
-    );
+pub fn fetch(from: &Around, places: &[Places], to: &mut [Four]) {
+    for (to, &i) in to.iter_mut().zip(places.as_flattened()) {
+        *to = from[usize::from(i) & (ROOM - 1)];
+    }
+}
+
+/// The batches of sixteen faces fetched at a time.
+const AHEAD: usize = 8;
+
+/// The edge `q - p` and `v` over its length, in one lane.
+#[inline(always)]
+fn made_unit(v: [f32; 3]) -> [f32; 3] {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let by = if len > 0.0 { len } else { 1.0 };
+    [v[0] / by, v[1] / by, v[2] / by]
+}
+
+/// §40's cross product of the edge that comes into a corner and the one that goes out.
+#[inline(always)]
+fn across(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [
-        [low[0], low[1], low[4], low[5]],
-        [low[2], low[3], low[6], low[7]],
-        high,
+        a[1] * b[2] - b[1] * a[2],
+        b[0] * a[2] - a[0] * b[2],
+        a[0] * b[1] - b[0] * a[1],
     ]
 }
 
-/// Sixteen vertices' coordinates.
+/// The faces worked on at a time.
+const MANY: usize = AHEAD * LANES;
+
+/// Some faces: from their corners' positions the unit normal at each corner, and their areas.
 #[inline(always)]
-pub fn gather(at: &[Four], places: &Places) -> Triple<Many> {
-    let mut p = [[0f32; LANES]; 3];
-    for l in 0..LANES / 4 {
-        let i = 4 * l;
-        let q = turned(at, [places[i], places[i + 1], places[i + 2], places[i + 3]]);
-        for (p, q) in p.iter_mut().zip(q) {
-            p[i..i + 4].copy_from_slice(&q);
-        }
+fn corners(from: &[[Four; MANY]; 3], to: &mut [[Four; MANY]; 3], areas: &mut [f32]) {
+    let [p, q, r] = from;
+    let [cp, cq, cr] = to;
+    let n = areas.len().min(MANY);
+    let (p, q, r) = (&p[..n], &q[..n], &r[..n]);
+    let (cp, cq, cr, areas) = (&mut cp[..n], &mut cq[..n], &mut cr[..n], &mut areas[..n]);
+    for i in 0..n {
+        let less = |a: &Four, b: &Four| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let e = [less(&q[i], &p[i]), less(&r[i], &q[i]), less(&p[i], &r[i])];
+        // twice the area, from the two edges that leave the first corner
+        let (a, b) = (e[0], less(&r[i], &p[i]));
+        let n = [
+            b[2] * a[1] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ];
+        areas[i] = (n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt() * 0.5;
+        let u = [made_unit(e[0]), made_unit(e[1]), made_unit(e[2])];
+        let n = made_unit(across(u[2], u[0]));
+        cp[i] = [n[0], n[1], n[2], 0.0];
+        let n = made_unit(across(u[0], u[1]));
+        cq[i] = [n[0], n[1], n[2], 0.0];
+        let n = made_unit(across(u[1], u[2]));
+        cr[i] = [n[0], n[1], n[2], 0.0];
     }
-    p.map(Many)
+}
+
+fn room() -> Box<Around> {
+    vec![[0f32; 4]; ROOM]
+        .into_boxed_slice()
+        .try_into()
+        .expect("as many as there is room for")
 }
 
 /// A patch's faces at the positions `from`: its own vertices' normals into `to`.
@@ -121,62 +171,53 @@ impl Kernel for Normals<'_> {
         for (p, &v) in at.iter_mut().zip(&*all) {
             *p = from[v as usize];
         }
-        let at = &at[..];
-        sums.fill([0.0; 4]);
+        let at = &**at;
+        sums[..all.len()].fill([0.0; 4]);
         let mut total = [0f64; LANES];
         let mut least = [f32::INFINITY; LANES];
-        for ((faces, counted), areas) in faces
-            .iter()
-            .zip(&*counted)
-            .zip(areas.as_chunks_mut::<LANES>().0)
-        {
-            let p = [
-                gather(at, &faces[0]),
-                gather(at, &faces[1]),
-                gather(at, &faces[2]),
-            ];
-            let e = [less(p[1], p[0]), less(p[2], p[1]), less(p[0], p[2])];
-            // twice the area, from the two edges that leave the first corner
-            let (a, b) = (e[0], less(p[2], p[0]));
-            let n = [
-                b[2].mul(a[1]).sub(a[2].mul(b[1])),
-                a[2].mul(b[0]).sub(a[0].mul(b[2])),
-                a[0].mul(b[1]).sub(a[1].mul(b[0])),
-            ];
-            let area = n[2]
-                .mul(n[2])
-                .add(n[0].mul(n[0]).add(n[1].mul(n[1])))
-                .sqrt()
-                .times(0.5);
-            *areas = area.0;
-            for i in 0..LANES {
-                total[i] += f64::from(area.0[i] * counted[i]);
-                let some = if area.0[i] > 0.0 { area.0[i] } else { f32::INFINITY };
-                least[i] = if some < least[i] { some } else { least[i] };
+        let mut from = [[[0f32; 4]; MANY]; 3];
+        let mut made = from;
+        let batches = faces
+            .chunks(AHEAD)
+            .zip(counted.chunks(AHEAD))
+            .zip(areas.chunks_mut(MANY));
+        for ((faces, counted), areas) in batches {
+            for (k, faces) in faces.iter().enumerate() {
+                for (places, to) in faces.iter().zip(&mut from) {
+                    let to = &mut to[k * LANES..][..LANES];
+                    fetch(at, std::slice::from_ref(places), to);
+                }
             }
-            let u = [unit(e[0]), unit(e[1]), unit(e[2])];
-            let n = [
-                unit(cross(u[2], u[0])),
-                unit(cross(u[0], u[1])),
-                unit(cross(u[1], u[2])),
-            ];
-            let mut corners = [[[0f32; 4]; LANES]; 3];
-            for (c, n) in corners.iter_mut().zip(&n) {
-                for (i, c) in c.iter_mut().enumerate() {
-                    *c = [n[0].0[i], n[1].0[i], n[2].0[i], 0.0];
+            corners(&from, &mut made, areas);
+            for (areas, counted) in areas.as_chunks::<LANES>().0.iter().zip(counted) {
+                for i in 0..LANES {
+                    total[i] += f64::from(areas[i] * counted[i]);
+                }
+                for i in 0..LANES {
+                    let some = if areas[i] > 0.0 {
+                        areas[i]
+                    } else {
+                        f32::INFINITY
+                    };
+                    least[i] = if some < least[i] { some } else { least[i] };
                 }
             }
             // face by face: two of them may share a vertex
-            for i in 0..LANES {
-                for (f, c) in faces.iter().zip(&corners) {
-                    let s = &mut sums[usize::from(f[i])];
-                    let c = c[i];
-                    *s = [s[0] + c[0], s[1] + c[1], s[2] + c[2], s[3] + c[3]];
+            let [p, q, r] = &made;
+            for (k, faces) in faces.iter().enumerate() {
+                let at = k * LANES..(k + 1) * LANES;
+                let c = [&p[at.clone()], &q[at.clone()], &r[at]];
+                for i in 0..LANES {
+                    for (f, c) in faces.iter().zip(c) {
+                        let s = &mut sums[usize::from(f[i]) & (ROOM - 1)];
+                        let c = c[i];
+                        *s = [s[0] + c[0], s[1] + c[1], s[2] + c[2], s[3] + c[3]];
+                    }
                 }
             }
         }
         let mut directed = true;
-        for (n, s) in to.iter_mut().zip(&*sums) {
+        for (n, s) in to.iter_mut().zip(sums.iter()) {
             let len = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
             directed &= len > 0.0;
             *n = s.map(|c| c / len);
@@ -199,6 +240,13 @@ fn never_rounded(total: f64, least: f32) -> bool {
     exponent >= -126 && total < f64::from(exponent + 30).exp2()
 }
 
+impl Patch {
+    /// The vertices it holds, its own and those around them.
+    pub fn vertices(&self) -> usize {
+        self.all.len()
+    }
+}
+
 impl Patches {
     /// The surface of `mesh` at the positions `at` (in the file's order) in patches; `None` for one that is not closed at every
     /// vertex: a vertex without a face or a neighbour.
@@ -208,91 +256,52 @@ impl Patches {
         if n == 0 || (0..n).any(|v| near.of(v).is_empty()) {
             return None;
         }
-        // each vertex's neighbours within two hops, the first ring first: how many, then the lists
-        let mut count = vec![0u32; n];
-        let size = n.div_ceil(threads.max(1) * 4).max(1);
-        let mut lists: Vec<Vec<u32>> = vec![Vec::new(); n.div_ceil(size)];
-        let jobs = count
-            .chunks_mut(size)
-            .zip(&mut lists)
-            .enumerate()
-            .collect();
-        each(threads, jobs, |(k, (count, items)): (usize, (&mut [u32], &mut Vec<u32>))| {
-            let mut found = Found::new(n);
-            items.reserve(20 * count.len());
-            for (i, c) in count.iter_mut().enumerate() {
-                let v = k * size + i;
-                let from = items.len();
-                found.begin();
-                found.first(v as u32);
-                for &w in near.of(v) {
-                    found.first(w);
-                    items.push(w);
-                }
-                for i in from..items.len() {
-                    for &w in near.of(items[i] as usize) {
-                        if found.first(w) {
-                            items.push(w);
-                        }
-                    }
-                }
-                *c = (items.len() - from) as u32;
+        let arrangement = Arrangement::new(mesh, at);
+        let lists = arrangement.lists();
+        // the faces of each patch in the file's order, their corners by the arrangement's numbers
+        let new = arrangement.order.new_of();
+        let mut faces_of: Vec<Vec<(u32, [u32; 3])>> = vec![Vec::new(); n.div_ceil(BLOCK)];
+        let mut seen = vec![false; n];
+        for (f, corners) in mesh.faces().iter().enumerate() {
+            let c = corners.map(|v| new[v as usize]);
+            let [i, j, k] = c.map(|v| v as usize / BLOCK);
+            let face = (f as u32, c);
+            faces_of[i].push(face);
+            if j != i {
+                faces_of[j].push(face);
             }
-        });
-        let mut start = Vec::with_capacity(n + 1);
-        for part in 0..lists.len() {
-            let mut at = 0;
-            for v in part * size..((part + 1) * size).min(n) {
-                start.push((part as u32, at));
-                at += count[v];
+            if k != i && k != j {
+                faces_of[k].push(face);
+            }
+            for v in c {
+                seen[v as usize] = true;
             }
         }
-        let list = |v: usize| {
-            let (part, at) = start[v];
-            &lists[part as usize][at as usize..][..count[v] as usize]
-        };
-        let sum: i64 = count.iter().map(|&c| i64::from(c)).sum();
-        let arrangement = Arrangement::by(mesh, at, |v| count[v as usize]);
-        let order = &arrangement.order;
-        // the faces of each patch, in the file's order
-        let patch_of = |v: u32| (order.new_of()[v as usize] as usize / BLOCK) as u32;
-        let mut faces_of: Vec<Vec<u32>> = vec![Vec::new(); n.div_ceil(BLOCK)];
-        for (f, corners) in mesh.faces().iter().enumerate() {
-            let [a, b, c] = corners.map(patch_of);
-            faces_of[a as usize].push(f as u32);
-            if b != a {
-                faces_of[b as usize].push(f as u32);
-            }
-            if c != a && c != b {
-                faces_of[c as usize].push(f as u32);
-            }
+        if seen.contains(&false) {
+            return None;
         }
         let mut made: Vec<Option<(Patch, Vec<(u32, u32)>)>> =
             faces_of.iter().map(|_| None).collect();
         let jobs = made.iter_mut().zip(&faces_of).enumerate().collect();
-        each(threads, jobs, |(k, (made, faces)): (usize, (&mut Option<_>, &Vec<u32>))| {
-            *made = Some(patch(mesh, order, k, faces, &list));
+        type Job<'a, T> = (usize, (&'a mut Option<T>, &'a Vec<(u32, [u32; 3])>));
+        each(threads, jobs, |(k, (made, faces)): Job<_>| {
+            *made = patch(k, n, faces, &lists.0, lists.1);
         });
         let mut face_at = vec![(u32::MAX, 0); mesh.faces().len()];
         let mut patches = Vec::with_capacity(made.len());
-        for (k, (patch, own)) in made.into_iter().flatten().enumerate() {
+        let mut neighbours = 0i64;
+        for (k, made) in made.into_iter().enumerate() {
+            let (patch, own) = made?;
             for (f, i) in own {
                 face_at[f as usize] = (k as u32, i);
             }
+            neighbours += (patch.near.len() * LANES - patch.empty) as i64;
             patches.push(patch);
-        }
-        // (a vertex no face has: its place in no face's list)
-        let mut seen = vec![false; n];
-        for &v in mesh.faces().iter().flatten() {
-            seen[v as usize] = true;
-        }
-        if seen.contains(&false) || patches.iter().any(|p| p.all.len() > usize::from(u16::MAX)) {
-            return None;
         }
         Some(Patches {
             arrangement,
             patches,
-            mean_neighbours: sum as f32 / n as f32,
+            mean_neighbours: neighbours as f32 / n as f32,
             face_at,
         })
     }
@@ -307,13 +316,17 @@ impl Patches {
             .zip(normal.chunks_mut(BLOCK))
             .zip(&mut measured)
             .collect();
-        each(threads, jobs, |((patch, to), measured): ((&mut Patch, &mut [Four]), &mut Option<Measured>)| {
-            *measured = Some(wide::run(Normals {
-                patch,
-                from: at,
-                to,
-            }));
-        });
+        each(
+            threads,
+            jobs,
+            |((patch, to), measured): ((&mut Patch, &mut [Four]), &mut Option<Measured>)| {
+                *measured = Some(wide::run(Normals {
+                    patch,
+                    from: at,
+                    to,
+                }));
+            },
+        );
         let (mut area, mut least) = (0.0, f32::INFINITY);
         for m in measured.into_iter().flatten() {
             if !m.directed {
@@ -352,95 +365,114 @@ impl Patches {
     }
 }
 
-/// Patch `k`: its vertices and those around them, its faces, its packs; which of its faces are counted there, and where they are.
-fn patch<'a>(
-    mesh: &Mesh,
-    order: &crate::mesh::Order,
+/// Patch `k` of `n` vertices: its own and those around them, its faces, its packs; which of its faces are counted there, and where they are.
+/// `None` when there is no room for it. The neighbours of vertex `v` are `items[start[v]..start[v + 1]]`.
+fn patch(
     k: usize,
-    faces: &[u32],
-    list: &impl Fn(usize) -> &'a [u32],
-) -> (Patch, Vec<(u32, u32)>) {
-    let (old, new) = (order.old_of(), order.new_of());
-    let from = k * BLOCK;
-    let own = BLOCK.min(old.len() - from);
-    let mut all: Vec<u32> = (from as u32..(from + own) as u32).collect();
-    // each vertex's place here
-    let mut places = std::collections::HashMap::with_capacity(2 * BLOCK);
-    for v in from..from + own {
-        for &w in list(old[v] as usize) {
-            let w = new[w as usize];
-            if (w as usize) < from || w as usize >= from + own {
-                places.entry(w).or_insert_with(|| {
-                    all.push(w);
-                    (all.len() - 1) as u16
-                });
-            }
-        }
+    n: usize,
+    faces: &[(u32, [u32; 3])],
+    start: &[u32],
+    items: &[u32],
+) -> Option<(Patch, Vec<(u32, u32)>)> {
+    let ring = |v: u32| &items[start[v as usize] as usize..start[v as usize + 1] as usize];
+    let first = k * BLOCK;
+    let own = BLOCK.min(n - first);
+    let mut all: Vec<u32> = (first as u32..(first + own) as u32).collect();
+    // one more than each vertex's place here; 0 for one that is not here
+    let mut places = vec![0u16; n];
+    for (i, p) in places[first..first + own].iter_mut().enumerate() {
+        *p = i as u16 + 1;
     }
-    let place = |v: u32| -> u16 {
-        let v = new[v as usize];
-        if (from..from + own).contains(&(v as usize)) {
-            (v as usize - from) as u16
-        } else {
-            places[&v]
+    // every own vertex's neighbours within two hops by their places, the first ring first, as FreeSurfer finds them
+    let mut found = Found::new(n);
+    let mut near_of: Vec<u16> = Vec::with_capacity(20 * own);
+    let mut begin = Vec::with_capacity(own + 1);
+    let mut two = Vec::with_capacity(64);
+    for v in first as u32..(first + own) as u32 {
+        begin.push(near_of.len());
+        found.begin();
+        found.first(v);
+        two.clear();
+        two.extend_from_slice(ring(v));
+        for &w in ring(v) {
+            found.first(w);
         }
-    };
+        for &u in ring(v) {
+            two.extend(ring(u).iter().filter(|&&w| found.first(w)));
+        }
+        if all.len() + two.len() > ROOM {
+            return None;
+        }
+        near_of.extend(two.iter().map(|&w| {
+            let p = &mut places[w as usize];
+            if *p == 0 {
+                all.push(w);
+                *p = all.len() as u16;
+            }
+            *p - 1
+        }));
+    }
+    begin.push(near_of.len());
     // the faces sixteen by sixteen, the last places filled with a face of one vertex that touches nothing of this patch's
     let idle = (all.len() - 1) as u16;
     let mut packed = vec![[[idle; LANES]; 3]; faces.len().div_ceil(LANES)];
     let mut counted = vec![[0f32; LANES]; packed.len()];
-    let mut mine = Vec::new();
-    for (i, &f) in faces.iter().enumerate() {
-        let corners = mesh.faces()[f as usize];
-        for (c, &v) in corners.iter().enumerate() {
-            packed[i / LANES][c][i % LANES] = place(v);
+    let mut mine = Vec::with_capacity(faces.len());
+    for (i, (f, corners)) in faces.iter().enumerate() {
+        let to = &mut packed[i / LANES];
+        for (to, &v) in to.iter_mut().zip(corners) {
+            to[i % LANES] = places[v as usize] - 1;
         }
-        if new[corners[0] as usize] as usize / BLOCK == k {
+        if corners[0] as usize / BLOCK == k {
             counted[i / LANES][i % LANES] = 1.0;
-            mine.push((f, i as u32));
+            mine.push((*f, i as u32));
         }
     }
-    // the packs: vertices one after the other with as many neighbours in the first ring
+    // the packs: vertices with as many neighbours in the first ring, and nearly as many in both
+    let many = |i: usize| begin[i + 1] - begin[i];
+    let one = |i: usize| ring((first + i) as u32).len();
     let (mut packs, mut near) = (Vec::new(), Vec::new());
-    let first_ring = |i: usize| mesh.neighbours().of(old[from + i] as usize).len();
+    let mut empty = 0;
     let mut i = 0;
     while i < own {
-        let ring = first_ring(i);
-        let mut n = 1;
-        while n < LANES && i + n < own && first_ring(i + n) == ring {
-            n += 1;
+        let end = (i..own).find(|&j| one(j) != one(i)).unwrap_or(own);
+        let mut run: Vec<u16> = (i as u16..end as u16).collect();
+        run.sort_by_key(|&v| many(usize::from(v)));
+        for part in run.chunks(LANES) {
+            let vertices: Places = std::array::from_fn(|l| *part.get(l).unwrap_or(&part[0]));
+            let rows = many(usize::from(part[part.len() - 1]));
+            let at = near.len();
+            packs.push(Pack {
+                own: vertices,
+                count: part.len() as u32,
+                near: one(i) as u32,
+                rows: rows as u32,
+                at: at as u32,
+            });
+            near.resize(at + rows, vertices);
+            for (l, &v) in part.iter().enumerate() {
+                let list = &near_of[begin[usize::from(v)]..begin[usize::from(v) + 1]];
+                for (row, &w) in near[at..].iter_mut().zip(list) {
+                    row[l] = w;
+                }
+                empty += rows - list.len();
+            }
+            empty += rows * (LANES - part.len());
         }
-        let of = |l: usize| if l < n { i + l } else { i };
-        let rows = (0..n).map(|l| list(old[from + i + l] as usize).len()).max();
-        let rows = rows.unwrap_or(0);
-        packs.push(Pack {
-            first: i as u32,
-            count: n as u32,
-            near: ring as u32,
-            rows: rows as u32,
-            at: near.len() as u32,
-        });
-        for row in 0..rows {
-            near.push(std::array::from_fn(|l| {
-                let itself = of(l) as u16;
-                let there = (l < n).then(|| list(old[from + i + l] as usize).get(row));
-                there.flatten().map_or(itself, |&w| place(w))
-            }));
-        }
-        i += n;
+        i = end;
     }
-    let size = all.len();
     let patch = Patch {
+        empty,
         all,
         areas: vec![0.0; packed.len() * LANES],
         faces: packed,
         counted,
         packs,
         near,
-        at: vec![[0.0; 4]; size],
-        sums: vec![[0.0; 4]; size],
+        at: room(),
+        sums: room(),
     };
-    (patch, mine)
+    Some((patch, mine))
 }
 
 #[cfg(test)]

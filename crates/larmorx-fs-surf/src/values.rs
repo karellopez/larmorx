@@ -41,7 +41,8 @@ pub fn name_of_values(p: &mut Process, s: &Surface, name: &[u8]) -> Result<(Vec<
             "a name's part of 1,024 bytes or more taken whole (FreeSurfer writes past its buffer)",
         );
     }
-    let sided = last.iter().position(|&b| b == b'.') == Some(2) && matches!(&last[..2], b"lh" | b"rh");
+    let sided =
+        last.iter().position(|&b| b == b'.') == Some(2) && matches!(&last[..2], b"lh" | b"rh");
     let side: &[u8] = match s.hemisphere {
         _ if sided => b"",
         Hemisphere::Neither => b"unknown.",

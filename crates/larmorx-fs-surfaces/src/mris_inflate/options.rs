@@ -233,7 +233,13 @@ pub(crate) fn parse<'a>(
             }
             b"avgs" => {
                 o.smooth = atoi(value(p)?);
-                say(p, format!("smoothing surface for {} iterations before inflating", o.smooth));
+                say(
+                    p,
+                    format!(
+                        "smoothing surface for {} iterations before inflating",
+                        o.smooth
+                    ),
+                );
             }
             b"nbrs" => {
                 o.hops = atoi(value(p)?);
@@ -251,12 +257,18 @@ pub(crate) fn parse<'a>(
             b"seed" => {
                 let v = value(p)?;
                 p.set_random_seed(larmorx_fs_core::clib::strtol(v));
-                say(p, format!("setting seed for random number generator to {}", atoi(v)));
+                say(
+                    p,
+                    format!("setting seed for random number generator to {}", atoi(v)),
+                );
             }
             _ => match name.first().map(u8::to_ascii_uppercase) {
                 Some(b'T') => {
                     o.talairach = true;
-                    say(p, "applying talairach transform to brain before inflation".into());
+                    say(
+                        p,
+                        "applying talairach transform to brain before inflation".into(),
+                    );
                 }
                 Some(b'S') => {
                     o.weights.spring = weight(value(p)?);
@@ -269,7 +281,10 @@ pub(crate) fn parse<'a>(
                 }
                 Some(b'F') => {
                     o.target = atof(value(p)?);
-                    say(p, format!("desired rms height = {}", text("%2.9f", o.target)));
+                    say(
+                        p,
+                        format!("desired rms height = {}", text("%2.9f", o.target)),
+                    );
                 }
                 // (a step's base size, which the integration never reads)
                 Some(b'B') => {

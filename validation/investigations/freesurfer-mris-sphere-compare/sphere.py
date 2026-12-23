@@ -34,7 +34,8 @@ Commands:
 - ``candidate``: a candidate program in place of ``mris_sphere`` on one input, then the official programs
   after it, measured against FreeSurfer's run on the same input;
 - ``trial``: every head, hemisphere and call of a candidate, and the spec's section 6.3 item by item;
-- ``limits``: FreeSurfer's own spread as that rule pools it; ``chance``: how often a program as good as
+- ``limits``: FreeSurfer's own spread as that rule pools it; ``tables``: the same and FreeSurfer's runs as the
+  spec's §6.3 and §6.4 print them; ``chance``: how often a program as good as
   FreeSurfer, or worse by a factor, stays within its displacements' limits;
 - ``speed``: FreeSurfer and a candidate in turns at the same thread counts;
 - ``cli``: short command lines, FreeSurfer's status and output beside a candidate's;
@@ -583,6 +584,10 @@ SHOWN = {
 }  # fmt: skip
 
 
+#: The runs that the spec's table shows.
+SHOWN_RUNS = ("e1", "e2", "s1", "s2", "u1")
+
+
 def leaf_of(r: dict, name: str) -> float | None:
     if name.startswith("labels."):
         _, rest = name.split(".", 1)
@@ -720,6 +725,9 @@ POOLED = {
 }  # fmt: skip
 #: The measure of a surface far off: at most twice the largest of FreeSurfer's own runs.
 FAR = "displacement.turned_mean"
+#: The margin of each averaged measure: one-sided 99 %. The rule holds fifteen of them at once: with 95 % each
+#: (1.6449) a program exactly as good as FreeSurfer fails the whole in about one trial of three (``chance``).
+Z = 2.3263
 #: A registration somewhere else: more than this from the recorded one, on average (mm). FreeSurfer's runs lie
 #: 0.3 to 1.2 mm from it, or 19.5: its search for the first rotation ended in another minimum.
 ELSEWHERE = 5.0
@@ -758,7 +766,7 @@ def after(name: str) -> bool:
 
 def spread(call: str, name: str, own: bool, runs: int, every: bool = False) -> dict | None:
     """FreeSurfer's own values of a measure over its runs of the kind ``SPREAD``, per surface, and the
-    limit for a candidate's ``runs`` runs a surface: the pooled average and a one-sided 95 % margin."""
+    limit for a candidate's ``runs`` runs a surface: the pooled average and a one-sided 99 % margin (``Z``)."""
     out = elsewhere(call) if after(name) and not every else set()
     values = []
     for surface, rs in own_runs(call).items():
@@ -779,7 +787,7 @@ def spread(call: str, name: str, own: bool, runs: int, every: bool = False) -> d
     else:
         var = statistics.variance([v[0] for v in values]) * (1 + 1 / runs) / len(values)
     mean = statistics.mean(statistics.mean(v) for v in values)
-    return {"surfaces": len(values), "runs": k, "mean": mean, "margin": 1.6449 * math.sqrt(var),
+    return {"surfaces": len(values), "runs": k, "mean": mean, "margin": Z * math.sqrt(var),
             "largest": max(max(v) for v in values), "least": min(min(v) for v in values)}  # fmt: skip
 
 
@@ -807,10 +815,86 @@ def limits(args: argparse.Namespace) -> int:
     return 0
 
 
+def tables(args: argparse.Namespace) -> int:
+    """The spec's two tables from ``band.json``: the limits (§6.3) and FreeSurfer's runs (§6.4)."""
+    print(
+        "| call | measure | surfaces, runs each | FreeSurfer's own: average (least to largest) | limit | with every surface |"
+    )
+    print("|---|---|---|---|---|---|")
+    for call in CALLS:
+        for name, better, own in [(*x, False) for x in POOLED[call]] + [
+            (*x, True) for x in OWN.get(call, ())
+        ]:
+            q, whole = (spread(call, name, own, args.runs, every) for every in (False, True))
+            if q is None:
+                continue
+            at, other = (
+                (0.0 if own else x["mean"]) + (x["margin"] if better == "less" else -x["margin"])
+                for x in (q, whole)
+            )
+            print(
+                f"| {call} | {name}{', less its own' if own else ''} | {q['surfaces']}, {q['runs']} | {q['mean']:.4g} "
+                f"({q['least']:.4g} to {q['largest']:.4g}) | {'<=' if better == 'less' else '>='} {at:.4g} | "
+                f"{f'{other:.4g}' if whole['surfaces'] != q['surfaces'] else ''} |"
+            )
+    data = json.loads(BAND_FILE.read_text())
+    for call in CALLS:
+        print(
+            f"\n| surface | run | {' | '.join(SHOWN[call])} |\n|---|---|{'---|' * len(SHOWN[call])}"
+        )
+        for surface, by in data.get(call, {}).items():
+            for run, r in by.items():
+                if run in SHOWN_RUNS:
+                    cells = [leaf_of(r, n) for n in SHOWN[call]]
+                    print(
+                        f"| {surface} | {run} | "
+                        + " | ".join("" if c is None else f"{c:.4g}" for c in cells)
+                        + " |"
+                    )
+    return 0
+
+
+def together(rng: np.random.Generator, draws: int, runs: int) -> None:
+    """How often a program exactly as good as FreeSurfer passes every averaged measure at once, for several
+    margins. All measures of one run are drawn together; the surfaces' scatter stands for the runs', wider than
+    it; the two calls are taken as independent. An estimate, from FreeSurfer's first run of its kind a surface."""
+    passed = {}
+    for call in CALLS:
+        names = [(n, b, False) for n, b in POOLED[call]] + [
+            (n, b, True) for n, b in OWN.get(call, ())
+        ]
+        out, rows = elsewhere(call), []
+        for surface, rs in own_runs(call).items():
+            v = [difference(rs[0], n) if own else leaf_of(rs[0], n) for n, _, own in names]
+            if surface not in out and None not in v:
+                rows.append(v)
+        if len(rows) < 3:
+            continue
+        x = np.array(rows, dtype=float)
+        x = (
+            (x - x.mean(axis=0))
+            / x.std(axis=0, ddof=1)
+            * [1 if b == "less" else -1 for _, b, _ in names]
+        )
+        n = len(x)
+        theirs = x[rng.integers(0, n, (draws, n))].mean(axis=1)
+        mine = x[rng.integers(0, n, (draws, n * runs))].mean(axis=1)
+        far = (mine - theirs) / math.sqrt((1 + 1 / runs) / n)
+        passed[call] = {z: float((far <= z).all(axis=1).mean()) for z in (1.6449, 2.0, Z, 2.5758)}
+        print(f"{call}: {len(names)} averaged measures, {n} surfaces with all of them")
+    if len(passed) == len(CALLS):
+        for z in passed["full"]:
+            print(
+                f"  margin {z:.4g}: all of full {passed['full'][z]:.2f}, of quick {passed['quick'][z]:.2f}, "
+                f"both {passed['full'][z] * passed['quick'][z]:.2f}"
+            )
+
+
 def chance(args: argparse.Namespace) -> int:
     """The rule's chances for its displacements: how often a program whose runs are drawn from FreeSurfer's
     own on each surface, multiplied by a factor, stays within the pooled limit."""
     rng = np.random.default_rng(1)
+    together(rng, args.draws, args.runs)
     for call in CALLS:
         for name, better in POOLED[call]:
             if better != "less":
@@ -1088,6 +1172,9 @@ def main() -> int:
         "--every", action="store_true", help="keep the surfaces that FreeSurfer registers elsewhere"
     )
     n.set_defaults(run=limits)
+    b = s.add_parser("tables")
+    b.add_argument("--runs", type=int, default=3)
+    b.set_defaults(run=tables)
     h = s.add_parser("chance")
     h.add_argument("--runs", type=int, default=3)
     h.add_argument("--draws", type=int, default=100000)

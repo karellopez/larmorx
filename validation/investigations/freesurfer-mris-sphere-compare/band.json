@@ -188,12 +188,32 @@
   },
   "ds000228-sub-pixar008 lh": {
    "s1": {
+    "atlas": {
+     "curv_r": 0.563609,
+     "sulc_r": 0.81976
+    },
+    "atlas_reference": {
+     "curv_r": 0.563205,
+     "sulc_r": 0.825333
+    },
     "displacement": {
      "max": 6.00364,
      "mean": 3.06455,
      "p95": 4.87544,
      "turned_mean": 1.03051,
      "turned_p95": 1.81385
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.984744,
+      "dice": 0.981446,
+      "dice_min": 0.954674
+     },
+     "aparc.a2009s": {
+      "agree": 0.962598,
+      "dice": 0.957354,
+      "dice_min": 0.891525
+     }
     },
     "reference": {
      "area_error": 0.358035,
@@ -205,6 +225,13 @@
       100.0,
       100.0
      ]
+    },
+    "registered": {
+     "max": 4.75736,
+     "mean": 0.506701,
+     "p95": 1.28188,
+     "turned_mean": 0.508914,
+     "turned_p95": 1.17842
     },
     "same_faces": true,
     "sphere": {
@@ -222,12 +249,32 @@
   },
   "ds000228-sub-pixar008 rh": {
    "s1": {
+    "atlas": {
+     "curv_r": 0.558045,
+     "sulc_r": 0.838683
+    },
+    "atlas_reference": {
+     "curv_r": 0.555927,
+     "sulc_r": 0.840026
+    },
     "displacement": {
      "max": 6.06376,
      "mean": 2.65326,
      "p95": 3.87485,
      "turned_mean": 1.81588,
      "turned_p95": 3.02856
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.986294,
+      "dice": 0.981949,
+      "dice_min": 0.947984
+     },
+     "aparc.a2009s": {
+      "agree": 0.960284,
+      "dice": 0.951269,
+      "dice_min": 0.810345
+     }
     },
     "reference": {
      "area_error": 0.233367,
@@ -239,6 +286,13 @@
       100.0,
       100.0
      ]
+    },
+    "registered": {
+     "max": 2.59682,
+     "mean": 0.517017,
+     "p95": 1.3751,
+     "turned_mean": 0.464503,
+     "turned_p95": 1.03472
     },
     "same_faces": true,
     "sphere": {
@@ -380,6 +434,38 @@
    }
   },
   "ds002422-sub-02 rh": {
+   "e1": {
+    "displacement": {
+     "max": 4.22125,
+     "mean": 0.591418,
+     "p95": 1.07517,
+     "turned_mean": 0.391038,
+     "turned_p95": 0.817307
+    },
+    "reference": {
+     "area_error": 0.230121,
+     "distance_error": 19.5248,
+     "edge_error": 20.8963,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.233291,
+     "distance_error": 19.4389,
+     "edge_error": 20.7647,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
    "s1": {
     "atlas": {
      "curv_r": 0.519765,
@@ -692,12 +778,32 @@
     }
    },
    "s1": {
+    "atlas": {
+     "curv_r": 0.469227,
+     "sulc_r": 0.764563
+    },
+    "atlas_reference": {
+     "curv_r": 0.470412,
+     "sulc_r": 0.755078
+    },
     "displacement": {
      "max": 7.18924,
      "mean": 2.15599,
      "p95": 3.87513,
      "turned_mean": 1.06115,
      "turned_p95": 1.98194
+    },
+    "labels": {
+     "aparc": {
+      "agree": 0.983921,
+      "dice": 0.978895,
+      "dice_min": 0.953344
+     },
+     "aparc.a2009s": {
+      "agree": 0.959948,
+      "dice": 0.95229,
+      "dice_min": 0.807963
+     }
     },
     "reference": {
      "area_error": 0.234074,
@@ -709,6 +815,13 @@
       100.0,
       100.0
      ]
+    },
+    "registered": {
+     "max": 2.50819,
+     "mean": 0.485254,
+     "p95": 1.13007,
+     "turned_mean": 0.477749,
+     "turned_p95": 1.10375
     },
     "same_faces": true,
     "sphere": {
@@ -757,6 +870,38 @@
    }
   },
   "ds005003-sub-RS001 rh": {
+   "e1": {
+    "displacement": {
+     "max": 1.30498,
+     "mean": 0.293339,
+     "p95": 0.592238,
+     "turned_mean": 0.267229,
+     "turned_p95": 0.573153
+    },
+    "reference": {
+     "area_error": 0.317821,
+     "distance_error": 18.456,
+     "edge_error": 19.0181,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.318731,
+     "distance_error": 18.4623,
+     "edge_error": 18.9833,
+     "folded": 0,
+     "folded_area_percent": 0.0,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
    "s1": {
     "atlas": {
      "curv_r": 0.520084,
@@ -818,6 +963,38 @@
    }
   },
   "ds005454-sub-16 lh": {
+   "e1": {
+    "displacement": {
+     "max": 2.29228,
+     "mean": 0.299834,
+     "p95": 0.650761,
+     "turned_mean": 0.269722,
+     "turned_p95": 0.632435
+    },
+    "reference": {
+     "area_error": 0.19854,
+     "distance_error": 20.6318,
+     "edge_error": 22.5925,
+     "folded": 7,
+     "folded_area_percent": 3.53476e-10,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    },
+    "same_faces": true,
+    "sphere": {
+     "area_error": 0.196034,
+     "distance_error": 20.649,
+     "edge_error": 22.6166,
+     "folded": 2,
+     "folded_area_percent": 6.04612e-13,
+     "radius": [
+      100.0,
+      100.0
+     ]
+    }
+   },
    "s1": {
     "atlas": {
      "curv_r": 0.450015,
@@ -943,6 +1120,16 @@
  "quick": {
   "ds000005-sub-01 lh": {
    "e1": {
+    "corrected": {
+     "far": 0.000600079,
+     "mean": 0.00236313,
+     "p95": 0.0
+    },
+    "defect_dice": 0.942201,
+    "defects": [
+     15,
+     16
+    ],
     "displacement": {
      "max": 5.67068,
      "mean": 0.638075,
@@ -960,6 +1147,16 @@
   },
   "ds000005-sub-01 rh": {
    "e1": {
+    "corrected": {
+     "far": 0.00020685,
+     "mean": 0.00139068,
+     "p95": 0.0
+    },
+    "defect_dice": 0.982932,
+    "defects": [
+     15,
+     14
+    ],
     "displacement": {
      "max": 5.56347,
      "mean": 0.215289,
@@ -977,6 +1174,16 @@
   },
   "ds000228-sub-pixar008 lh": {
    "e1": {
+    "corrected": {
+     "far": 0.000551403,
+     "mean": 0.00319992,
+     "p95": 0.0
+    },
+    "defect_dice": 0.924428,
+    "defects": [
+     28,
+     29
+    ],
     "displacement": {
      "max": 13.2251,
      "mean": 0.837675,
@@ -994,6 +1201,16 @@
   },
   "ds000228-sub-pixar008 rh": {
    "e1": {
+    "corrected": {
+     "far": 0.00188009,
+     "mean": 0.0080859,
+     "p95": 0.0
+    },
+    "defect_dice": 0.89002,
+    "defects": [
+     27,
+     28
+    ],
     "displacement": {
      "max": 43.476,
      "mean": 0.476147,
@@ -1011,6 +1228,16 @@
   },
   "ds002422-sub-02 lh": {
    "e1": {
+    "corrected": {
+     "far": 0.00198283,
+     "mean": 0.00774957,
+     "p95": 0.0
+    },
+    "defect_dice": 0.966569,
+    "defects": [
+     35,
+     35
+    ],
     "displacement": {
      "max": 14.4622,
      "mean": 0.324418,
@@ -1028,6 +1255,16 @@
   },
   "ds002422-sub-02 rh": {
    "e1": {
+    "corrected": {
+     "far": 0.00414124,
+     "mean": 0.0151248,
+     "p95": 0.0
+    },
+    "defect_dice": 0.880466,
+    "defects": [
+     40,
+     40
+    ],
     "displacement": {
      "max": 20.3911,
      "mean": 0.666816,
@@ -1045,6 +1282,16 @@
   },
   "ds004173-sub-603309 lh": {
    "e1": {
+    "corrected": {
+     "far": 0.00555118,
+     "mean": 0.0332946,
+     "p95": 0.0
+    },
+    "defect_dice": 0.972604,
+    "defects": [
+     96,
+     92
+    ],
     "displacement": {
      "max": 17.1039,
      "mean": 0.416769,
@@ -1062,6 +1309,16 @@
   },
   "ds004173-sub-603309 rh": {
    "e1": {
+    "corrected": {
+     "far": 0.00563619,
+     "mean": 0.0278581,
+     "p95": 0.0
+    },
+    "defect_dice": 0.970505,
+    "defects": [
+     78,
+     77
+    ],
     "displacement": {
      "max": 4.82884,
      "mean": 0.267914,
@@ -1079,6 +1336,16 @@
   },
   "ds005003-sub-RS001 lh": {
    "e1": {
+    "corrected": {
+     "far": 0.00118736,
+     "mean": 0.00697196,
+     "p95": 0.0
+    },
+    "defect_dice": 0.9798,
+    "defects": [
+     28,
+     29
+    ],
     "displacement": {
      "max": 6.23452,
      "mean": 0.329575,
@@ -1096,6 +1363,16 @@
   },
   "ds005003-sub-RS001 rh": {
    "e1": {
+    "corrected": {
+     "far": 0.000106498,
+     "mean": 0.000954567,
+     "p95": 0.0
+    },
+    "defect_dice": 0.950907,
+    "defects": [
+     17,
+     17
+    ],
     "displacement": {
      "max": 3.93465,
      "mean": 0.220654,
@@ -1113,6 +1390,16 @@
   },
   "ds005454-sub-16 lh": {
    "e1": {
+    "corrected": {
+     "far": 0.000746506,
+     "mean": 0.00295363,
+     "p95": 0.0
+    },
+    "defect_dice": 0.987961,
+    "defects": [
+     15,
+     15
+    ],
     "displacement": {
      "max": 0.873124,
      "mean": 0.197336,
@@ -1130,6 +1417,16 @@
   },
   "ds005454-sub-16 rh": {
    "e1": {
+    "corrected": {
+     "far": 0.00251146,
+     "mean": 0.00985188,
+     "p95": 0.0
+    },
+    "defect_dice": 0.919092,
+    "defects": [
+     16,
+     17
+    ],
     "displacement": {
      "max": 6.92929,
      "mean": 0.292095,

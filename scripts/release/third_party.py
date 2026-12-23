@@ -94,7 +94,14 @@ PACKAGES = (
             ("larmorx-cli", "the standalone programs larmorx and lx"),
         ),
     ),
-    Package("larmorx-nc", ROOT / "crates-nc", (("larmorx-nc-cli", "the program larmorx-nc"),)),
+    Package(
+        "larmorx-nc",
+        ROOT / "crates-nc",
+        (
+            ("larmorx-nc-cli", "the program larmorx-nc"),
+            ("larmorx-nc-tkregister2", "the program larmorx-nc-tkregister2"),
+        ),
+    ),
     Package("larmorx-gpl", ROOT / "crates-gpl", (("larmorx-gpl-cli", "the program larmorx-gpl"),)),
     Package(
         "larmorx-freesurfer",

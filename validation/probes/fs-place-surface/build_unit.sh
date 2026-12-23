@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# build_unit.sh [<workspace>]: this folder's harness place_unit.cpp, which includes the pinned
-# tag's mris_make_surfaces/mris_place_surface.cpp, built against the unit oracle as
+# build_unit.sh [<workspace>]: this folder's harnesses, place_unit.cpp, which includes the pinned
+# tag's mris_make_surfaces/mris_place_surface.cpp, and step_unit.cpp (the time step alone), built against the unit oracle as
 # validation/probes/fs-topo-fixer/build_unit.sh builds its own (Ubuntu's gcc-8 8.4.0, the harness
 # flags, the official build's utils and packages, ITK 4.13.2's VNL).
-# Output: <workspace>/oracles/freesurfer-8.2.0-probes/fs-place-surface/place_unit with a
+# Output: <workspace>/oracles/freesurfer-8.2.0-probes/fs-place-surface/{place_unit,step_unit} with a
 # BUILD_INFO.txt.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,11 +35,13 @@ flags=(-DHAVE_OPENGL -DHAVE_OPENMP -DHAVE_ZLIB -DITK_USE_SYSTEM_ZLIB -DLinux -DU
   -Wall -Wextra -Wno-cpp -Wno-restrict -Wno-format-overflow -Wno-sign-compare -Wno-unused-result
   -Wno-unused-parameter -Wno-bool-compare -Wno-unused-but-set-variable -Wno-unused-function -fPIC -fdata-sections
   -ffunction-sections -O3 -DNDEBUG -std=c++11)
-"$gcc" "${flags[@]}" -c "$here/place_unit.cpp" -o "$out/place_unit.o"
-"$gcc" -fopenmp -fdata-sections -ffunction-sections -Wl,--gc-sections -O3 "$out/place_unit.o" \
-  -o "$out/place_unit" "${libs[@]}" /usr/lib/x86_64-linux-gnu/libz.so -lm \
-  "$ws/oracles/toolchains/gcc-8.4-ubuntu/usr/lib/gcc/x86_64-linux-gnu/8/libgomp.so" \
-  /lib/x86_64-linux-gnu/libpthread.a -lcrypt -lrt
-sha256sum "$out/place_unit" "$here/place_unit.cpp" "$tag/$dir/mris_place_surface.cpp" > "$out/BUILD_INFO.txt"
+for u in place_unit step_unit; do
+  "$gcc" "${flags[@]}" -c "$here/$u.cpp" -o "$out/$u.o"
+  "$gcc" -fopenmp -fdata-sections -ffunction-sections -Wl,--gc-sections -O3 "$out/$u.o" \
+    -o "$out/$u" "${libs[@]}" /usr/lib/x86_64-linux-gnu/libz.so -lm \
+    "$ws/oracles/toolchains/gcc-8.4-ubuntu/usr/lib/gcc/x86_64-linux-gnu/8/libgomp.so" \
+    /lib/x86_64-linux-gnu/libpthread.a -lcrypt -lrt
+done
+sha256sum "$out/place_unit" "$here/place_unit.cpp" "$out/step_unit" "$here/step_unit.cpp" "$tag/$dir/mris_place_surface.cpp" > "$out/BUILD_INFO.txt"
 "$gcc" --version | head -1 >> "$out/BUILD_INFO.txt"
-echo "built $out/place_unit"
+echo "built $out/place_unit $out/step_unit"

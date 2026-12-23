@@ -57,6 +57,14 @@ the clean-room generator; the user, decision log "No waiting for permissions").
 | `larmorx-nc` | the FSL Licence's terms (non-commercial, source included); CorTechs' non-commercial terms for `tkregister2_cmdl` | replicas of FSL; `tkregister2_cmdl`'s replica as its own program (from FreeSurfer's part) | `larmorx` |
 | `larmorx-freesurfer` | FreeSurfer Software License | replicas of FreeSurfer | `larmorx` |
 
+- **`tkregister2_cmdl`** (FreeSurfer's, CorTechs' terms; 2026-12-23): `crates-nc/larmorx-nc-tkregister2`, a program of its own.
+  Its source file is under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and educational
+  purposes by not-for-profit entities, no research sponsored by a commercial entity, the agreement and its acknowledgment on
+  every copy, source and executable): `LICENSE` byte for byte, `NOTICE`, the program's `--help` and `--license`, SPDX
+  `LicenseRef-FreeSurfer-CorTechs` in every file (`scripts/check_spdx.py` allows it in that folder only, and FSL's there never). It links
+  the FreeSurfer library crates of `crates-freesurfer/` (their licence and notices in its `LICENSES/`) and no other crate of `crates-nc/`;
+  `larmorx-nc` links none of it (`tests/notices.rs` reads both graphs in `Cargo.lock`). This product includes FreeSurfer developed
+  by CorTechs Labs, Inc. and The General Hospital Corporation.
 - **`larmorx-gpl` and `larmorx-nc` are separate,** and neither may link the other. The FSL
   Licence's non-commercial and "impose these conditions" clauses are incompatible with the
   GPL, which forbids added restrictions.

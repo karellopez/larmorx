@@ -535,7 +535,8 @@ class Gen:
             lines.append(
                 f"vgfrommri {self.vol(r, hdr=0.5)} {self.geom(r, special=0.1)} {self.geom(r)}"
             )
-        return [Batch("headers", "headers", lines)]
+        # FS-60: a transform already freed, whose memory the four runs may find alike
+        return [Batch("headers", "headers", lines, both="FS-60")]
 
     def ctabs(self) -> list[Batch]:
         r = self.rng("ctabs")
@@ -820,6 +821,12 @@ class Gen:
         lines = [f"vox 2 2 2 {t} 1 1 5 {out} 1 {op}" for t in range(11) for op in ops]
         return [Batch("novox", "novox", lines)]
 
+    def seeds(self) -> list[Batch]:
+        """Lines that the clean room answered otherwise when the groups were first run with other seeds (13 and
+        101, 2026-12-22), and hand lines about the same rules (`seed_lines.txt`): the same at every seed."""
+        text = Path(__file__).with_name("seed_lines.txt").read_text(encoding="latin-1")
+        return [Batch("seeds", "seeds", text.splitlines())]
+
 
 GROUPS = [
     "alloc",
@@ -838,6 +845,7 @@ GROUPS = [
     "bbox",
     "lta",
     "novox",
+    "seeds",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

@@ -8187,6 +8187,12 @@ class Gen:
             L.append(f"{sd}mrd -1 1 {nm(f'w/a.mgh{f}@m3z')} {fe('w/a.mgh', bad)}")
         return [Batch("irules33", "irules33", alarm10(L), both=BOTH33, slot=SLOT6)]
 
+    def ioseeds(self) -> list[Batch]:
+        """Lines that the clean room answered otherwise when the groups were first run with the seed 101 (2026-12-23), and
+        hand lines about the same rule (`seed_lines.txt`): the same at every seed."""
+        text = Path(__file__).with_name("seed_lines.txt").read_text(encoding="latin-1")
+        return [Batch("ioseeds", "ioseeds", text.splitlines())]
+
     # -- parts 34, 36, 38 and 39 (§144, §145, §150, §154, §157, §158; plan §159): transforms and GCA morphs written
     #: Points for the samplers: inside, on the borders, half voxels, outside, not finite
     def pt34(self, r: random.Random, ext: list[int]) -> list[float]:
@@ -9227,6 +9233,7 @@ GROUPS = [
     "im3z",
     "iwrp",
     "irules33",
+    "ioseeds",
     "icma",
     "itrl",
     "itrm",

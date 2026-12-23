@@ -763,6 +763,11 @@ Part 3's groups (relay 26 of the spec finisher):
   one that does not decode; a complex matrix written; every reader's diagnostic lines (`Gdiag_no` 0 and 1,
   `DIAG_SHOW` with and without `DIAG_VERBOSE`); missing, folder and unreadable names.
 
+## The fixed lines of other seeds (2026-12-23)
+
+`ioseeds`: the 7 lines of `seed_lines.txt`, which the clean room answered otherwise than FreeSurfer when the groups first ran with the seeds 13 and
+101, and hand lines about the same rules; the same at every seed (`../freesurfer-cleanroom-seeds/`). The older groups' lines and hashes do not change.
+
 ## Results (the reference machine: glibc 2.35, Linux 6.8, x86-64)
 
 - Relay 24 of the spec finisher (2026-11-29), the prebuilt probe from `3118ece0`: `refs` (seed 7) the hashes of the

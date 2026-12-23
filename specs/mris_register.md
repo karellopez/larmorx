@@ -1,6 +1,6 @@
 # `mris_register` (FreeSurfer 8.2.0): behaviour spec
 
-Status: recon-all's call and every option but `-L` (queue items 3.5-13 and 3.5-14; relays 78 and 79 of track C). Written by the replica's author as the spec writer: behaviour, maths, conventions and messages, for the
+Status: recon-all's call and every option (queue items 3.5-13 and 3.5-14; relays 78, 79 and 81 of track C). Written by the replica's author as the spec writer: behaviour, maths, conventions and messages, for the
 clean room, which works from this file, the library modules' specs and black-box runs of the official program only. **For recon-all's call the clean room follows
 `specs/freesurfer-mris-register.md`** (program level: the method as mathematics, what is free, the judging rule); this file is its "options spec":
 
@@ -69,7 +69,7 @@ the next argument starts with `-`, compared without case; a value missing: FS-15
 | `-a n`, `-n n` | the averages (1,024), the steps per round (25; 0: only the rigid search) (`%d` scans) | W `using n_averages = %d`, `using niterations = %d` |
 | `-s x` | the distances scaled; the map's size with `-1` | W `scaling distances by %2.2f` |
 | `-1` | the template is another subject's sphere (§2) | P `treating target as a single subject's surface...` |
-| `-p n`, `-e x`, `-rusage f` | nothing | W `limiting unfolding to %d passes`; P `setting l_external = %2.1f` |
+| `-p n`, `-rusage f` | nothing; `-e x`: the weight of `-L`'s error (§3d; 10,000) | W `limiting unfolding to %d passes`; P `setting l_external = %2.1f` |
 | `-ocorr x` | the weight of the overlays after it (1; §3b) | P `setting overlay correlation coefficient to %2.1f` and W `dt_decrease=%2.3f` |
 | `-overlay-dir d` | the overlays' folder beside the surface's, `label` without it (§3b) | |
 | `-init` | with several fields, the registration made twice (§3b) | W `use initial registration` |
@@ -81,7 +81,7 @@ the next argument starts with `-`, compared without case; a value missing: FS-15
 | `-lap w` | the Laplacian's weight (§3c) | W `l_laplacian = %2.3f` |
 | `-w n` | the diagnostic show and write bits, a snapshot every n steps | W `using write iterations = %d` |
 | `-v n` | the diagnostic vertex | |
-| `-L label classes name` | not described yet | |
+| `-L label classes name` | a label held in place by a classifier (§3d); three values | the failures of §3d |
 
 Anything else reports `unknown option <arg>`, status 1. Then prints the curvatures' names (`0 inflated.H`, `1 sulc`, `2
 smoothwm (computed)`: a surface's name where there is no file). Fewer than three arguments left: the help, status 1. Prints
@@ -232,6 +232,24 @@ file; float). The gradient, after the correlation's and before the averaging: `w
 the sum over the unripped vertices of the area scale times the sum over all the neighbours of the squared length of that
 difference (double).
 
+## 3d. `-L label classes name`: a label held in place
+
+At most 99 times (the 100th: `mris_register: too many labels specified (100 max)`, status 255). Read when the option is met, in
+this order, each failure status 255 after the reader's own message:
+
+- the label file, as it is named (`mris_register: could not read label file %s`); only its vertex numbers are used;
+- the classifier, a `.gcs` file (`specs/mris_ca_label.md` §2, its sphere from `$FREESURFER_HOME/lib/bem`; `mris_register: could not read
+  GCSA file %s`);
+- the name's first entry in the classifier's colour table, letters compared without case (`mris_register: could not map name %s to
+  index`: FS-2020); its colour gives the annotation `red + 256 green + 65,536 blue`. No colour table: FS-2021.
+
+With any `-L` the registration's total error (§3) starts from the labels' error instead of 0, wherever that error is computed: each
+trial of a line minimization, each status line, each rotation of the rigid search (§4c), in the registration by several fields too. It
+is a sum in double precision over the options in order and each label's vertices in order: `-E`'s weight (10,000) for each vertex
+whose nearest node of the classifier's sphere of priors (the nearest vertex of the sphere of 100 mm to the vertex's current position,
+`specs/mris_ca_label.md`'s search) does not hold the annotation among its labels, whatever its prior. Vertices below 0 are passed over; one
+the surface does not have: FS-2022. The error has no gradient: it only decides between steps and rotations.
+
 ## 4. The map of a surface, the blur, the samples
 
 **The map of a surface** (frame f of a map of `cols` by `rows`). The surface about the origin as in sampling A (the warning too),
@@ -349,6 +367,12 @@ files)**.
 - FS-1767: a polar weight's vector takes the place of every vertex's whole gradient. Kept, both modes, noted.
 - FS-1768: more than 50 fields: memory FreeSurfer does not own. An error, both modes.
 - FS-1769: the older rigid search adds its centre twice. Kept, both modes, noted.
+- FS-2020: `-L` with a name the classifier does not have: the message names the classifier's file. Default: `mris_register: could not map
+  name <name> to index in <file>`; both status 255.
+- FS-2021: `-L` with a classifier without a colour table: `CTABfindName: ct was NULL` and `CTABannotationAtIndex: ct was NULL`, then the
+  registration with annotation 0. Default: an error (`mris_register: the classifier <file> has no colour table`), status 255.
+- FS-2022: `-L` with a label's vertex the surface does not have, or one with no node within the search's reach: memory FreeSurfer
+  does not own. Default: an error that names the vertex, status 255; `reproduce`: 139.
 
 ## 9. Validation plan (for the clean room)
 

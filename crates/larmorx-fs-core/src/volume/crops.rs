@@ -318,7 +318,8 @@ impl Process {
                     for s in 0..od {
                         for f in 0..out.nframes {
                             let v = self.vf(&out, (c, r, s), f)?;
-                            if !keep.contains(&cvtt(f64::from(v))) {
+                            // the value itself, not its whole part (observed)
+                            if !keep.iter().any(|&k| k as f32 == v) {
                                 self.mri_set_vox_val(&mut out, c, r, s, f, 0.0, 0)?;
                             }
                         }

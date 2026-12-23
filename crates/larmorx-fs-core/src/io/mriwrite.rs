@@ -2,7 +2,9 @@
 //! A volume written by its name (§84: `MRIwrite`, one volume or several, `MRIwriteType`) and one
 //! frame of it (§88: `MRIwriteFrame`), with the b-values and gradients beside the file. FS-432 and
 //! FS-438. The writers built so far: MGH and MGZ ([`super::mghwrite`]), NIfTI files and pairs
-//! ([`super::niiwrite`]); a name or a type of another format is refused with a message of larmorx's own.
+//! ([`super::niiwrite`]), ANALYZE pairs and series ([`super::analyzewrite`]), COR folders
+//! ([`super::cor`]), bshort and bfloat volumes ([`super::bvolume`]); a name or a type of another format is
+//! refused with a message of larmorx's own.
 
 use larmorx_core::defects::{FS_432, FS_438};
 
@@ -153,6 +155,12 @@ impl Process {
             ftype::MGH => return self.mgh_write(m, name, -1, intent),
             ftype::NII => return self.nii_write(m, name, intent),
             ftype::NIFTI1 => return self.nifti1_write(m, name),
+            ftype::COR => return self.cor_write(m, name),
+            ftype::BSHORT => return self.bvolume_write(m, name, types::SHORT),
+            ftype::BFLOAT => return self.bvolume_write(m, name, types::FLOAT),
+            ftype::BHDR => return self.bhdr_write(m, name),
+            ftype::ANALYZE => return self.analyze_write(m, name),
+            ftype::ANALYZE4D => return self.analyze_write_4d(m, name),
             ftype::IMAGE if m.geom.depth != 1 => {
                 let mut t = b"MRIwriteType(".to_vec();
                 t.extend_from_slice(name);
@@ -183,14 +191,8 @@ impl Process {
             ftype::SIEMENS_DICOM => "SIEMENS DICOM",
             ftype::BRUKER => "BRUKER",
             ftype::XIMG => "XIMG",
-            ftype::COR
-            | ftype::MINC
-            | ftype::ANALYZE
-            | ftype::ANALYZE4D
+            ftype::MINC
             | ftype::BRIK
-            | ftype::BSHORT
-            | ftype::BFLOAT
-            | ftype::BHDR
             | ftype::GDF
             | ftype::NRRD
             | ftype::GIFTI

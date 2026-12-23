@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mri_make_uchar (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_make_uchar, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-make-uchar --tier standard`
+- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-make-uchar --tier standard`
 - **Original programs:** 1162 runs: 0 from the oracle cache, 1162 run (1162 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 268 chosen lines (every option, kind of volume and transform, and the failures), seeded volumes with seeded transforms and options, and `mri_nu_correct.mni`'s call on the recorded heads: exit status, both streams and every file written.
@@ -36,7 +36,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (39923dcc7636) |
+| larmorx | 0.1.0rc1 (5c316f9a42e9) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

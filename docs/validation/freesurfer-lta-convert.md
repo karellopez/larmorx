@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer lta_convert (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's lta_convert, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-lta-convert --tier standard`
+- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-lta-convert --tier standard`
 - **Original programs:** 4000 runs: 0 from the oracle cache, 4000 run (4000 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 658 chosen lines (every option, format, message and failure), seeded lines, and recon-all's and fMRIPrep's own calls on the recorded heads: exit status, both streams and every file written.
@@ -36,7 +36,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (39923dcc7636) |
+| larmorx | 0.1.0rc1 (5c316f9a42e9) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

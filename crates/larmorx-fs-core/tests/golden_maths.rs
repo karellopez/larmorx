@@ -22,6 +22,14 @@ use sha2::{Digest, Sha256};
 
 const GOLDEN: &[(&str, &str)] = &[
     (
+        "other-seeds.fix",
+        "34fcb2b8cefd86d9a7e1c84c2cde549988c449ed9a969701884d5a4af60a83df",
+    ),
+    (
+        "other-seeds.reproduce",
+        "6a48123ead952e97f9cea9393469918b3fe9a851151017deebbf977b770f5034",
+    ),
+    (
         "decomp.fix",
         "c261fbf23a7917c066940e414ca37d8d9dd30c1826d161c450786afc92470725",
     ),
@@ -39,7 +47,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "histo.fix",
-        "3804eed7611541c15b93b7c91c98e1b007a3e2d570d494203b1391dc2f5bce98",
+        "133f3bf7cc04dfffb7c1466a3c8f08d345f086959a68c1fd19125b2f78c1ac49",
     ),
     (
         "histo.reproduce",
@@ -47,19 +55,19 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "matrix-old.fix",
-        "a6ec15f5a237af47f497e1de94dd1273edce4c6492a51001861705b653d77fca",
+        "7bba7671696a922c978680dbfbcb74354e7f0af2be4c9ced0a3e8d3688f04942",
     ),
     (
         "matrix-old.reproduce",
-        "4f761779959f857d35f59b3923c2f98a9e78e79a1460cbd16a8d47e4482956d6",
+        "4003ff642529baabc4494f177613e331f3a356db57a57267143ae4b913351a88",
     ),
     (
         "matrix.fix",
-        "5699d84f9f0942ae0c01b3bd8140d82d7a097c6ec2c2e14332de1a8d133b1bda",
+        "86c45e79e58158f20de632f1a8a3721a99c66d1cea78859073cdcb0ae78e9e46",
     ),
     (
         "matrix.reproduce",
-        "f4a9156a4261cc7f2baf9f537d436bf6ba23619bf2638098ba9f610d4435dca4",
+        "7dc4f5f23ebcfffa04884b4b1daf3b3524f437ea574ec5c23ef093b416dee9e3",
     ),
     (
         "mfiles.fix",
@@ -1022,4 +1030,24 @@ fn nan_vec(g: &mut G, k: u32) -> String {
         })
         .collect();
     format!("1 3 1 {}", v.join(" "))
+}
+
+/// The lines of the open probe's `seed_lines.txt`: what the clean room answered otherwise when other seeds first ran.
+#[test]
+fn other_seeds() {
+    let text =
+        include_str!("../../../validation/investigations/freesurfer-maths-probe/seed_lines.txt");
+    let env = Environment::new();
+    for (mode, tag) in [
+        (UpstreamDefects::Fix, "fix"),
+        (UpstreamDefects::Reproduce, "reproduce"),
+    ] {
+        let mut all = Vec::new();
+        for line in text.lines() {
+            let toks: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+            all.extend_from_slice(maths_cmd::run_line(&toks, mode, &env).as_bytes());
+            all.push(b'\n');
+        }
+        check(&format!("other-seeds.{tag}"), &all);
+    }
 }

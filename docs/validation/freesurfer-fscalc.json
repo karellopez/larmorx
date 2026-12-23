@@ -2,23 +2,23 @@
  "name": "freesurfer-fscalc",
  "tool": "fscalc (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "5b604fe96384",
- "generated": "2026-11-25",
+ "larmorx_commit": "f2b7b33b5437",
+ "generated": "2026-12-23",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/fscalc/, src/script.rs), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official script ($FREESURFER_HOME/bin/fscalc, /bin/tcsh 6.21.00, GNU coreutils 8.32, GNU time 1.9)",
  "queue_item": "3.5-29 (in the volumes crate: mergeseg runs it)",
- "cases": 35,
+ "cases": 40,
  "verdicts": {
-  "identical": 33,
-  "unmodelled": 2
+  "identical": 39,
+  "unmodelled": 1
  },
  "fix": {
-  "fix-identical": 30,
-  "fix-explained": 3,
-  "fix-unmodelled": 2
+  "fix-identical": 33,
+  "fix-explained": 6,
+  "fix-unmodelled": 1
  },
- "official_sha256_all": "ff0eabd6989763aaa9c6c3e06212adbec7fde91fa136fa6be27d4b031b51e493",
+ "official_sha256_all": "51532285afe3be0e075dd6a5ee60a78acd2b1e7273fee8de8ccd8e871d3541e3",
  "golden_sha256": "3bb3c52c3edc783925c16d73ff2f6eddaa692f151a551a51650c03abe10950aa",
  "memory": []
 }

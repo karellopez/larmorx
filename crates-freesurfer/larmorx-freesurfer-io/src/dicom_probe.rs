@@ -52,9 +52,9 @@ impl Dialect for FsDialect {
 }
 
 /// The C streams as `larmorx_core::cfmt`'s [`Streams`] (CTN's messages).
-struct Std<'a> {
-    out: &'a mut dyn Write,
-    err: &'a mut dyn Write,
+pub(crate) struct Std<'a> {
+    pub(crate) out: &'a mut dyn Write,
+    pub(crate) err: &'a mut dyn Write,
 }
 
 impl Streams for Std<'_> {
@@ -111,7 +111,7 @@ fn open(
     c
 }
 
-fn close(g: &mut Globals, s: &mut Std, object: &mut Option<DcmObject>) {
+pub(crate) fn close(g: &mut Globals, s: &mut Std, object: &mut Option<DcmObject>) {
     dicom::close_object(object, &FsDialect, &mut g.dicom.stack, s, &mut g.notices);
 }
 
@@ -222,7 +222,7 @@ pub fn is_dicom(
 
 /// `GetObjectFromFile(fname, 0)`: the object as `IsDICOM`'s attempts open it (the same four, with
 /// the stack not cleared between them), or the stack printed and `None` when none does.
-fn object_from_file(
+pub(crate) fn object_from_file(
     g: &mut Globals,
     dir: Option<&Path>,
     env: &Environment,
@@ -265,14 +265,14 @@ fn object_from_file(
 /// The value bytes `AllocElementData` gives room for, and whether it handles the representation:
 /// text (and OB, OW, UN) the value's length and 17 bytes more, the numbers one item (FD: one per
 /// value), a sequence nothing (with its message), the others nothing (with its message).
-enum Room {
+pub(crate) enum Room {
     Text,
     Items(u64),
     Sequence,
     Unhandled,
 }
 
-fn room_of(v: Vr, multiplicity: u64) -> Room {
+pub(crate) fn room_of(v: Vr, multiplicity: u64) -> Room {
     match v {
         Vr::Ae
         | Vr::As

@@ -331,10 +331,11 @@ impl Process {
             for c in 0..w {
                 for r in 0..h {
                     for s in 0..dd {
-                        let x = sse::widen(self.vf(v.a(), (c, r, s), f)?);
-                        let y = sse::widen(self.vf(v.b(), (c, r, s), f)?);
+                        // in single precision: a signalling NaN stays as it is (observed)
+                        let x = self.vf(v.a(), (c, r, s), f)?;
+                        let y = self.vf(v.b(), (c, r, s), f)?;
                         let o = if x < y { y } else { x };
-                        self.mri_set_vox_val(v.d_mut(), c, r, s, f, sse::narrow(o), 0)?;
+                        self.mri_set_vox_val(v.d_mut(), c, r, s, f, o, 0)?;
                     }
                 }
             }

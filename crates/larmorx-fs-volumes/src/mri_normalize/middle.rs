@@ -15,9 +15,9 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use super::search::Head;
 use crate::bits::Bits;
 
-/// How far the march outside goes: the voxels beside one inside lie less than 3 deep, and no value
-/// below this depends on where it ends.
-const OUTSIDE: f32 = 6.0;
+/// How far the march outside goes. The voxels beside one that is at least 1 deep are at most 1.5 away, those
+/// a rounding error can reach 3.5, and no value below this one depends on where the march ends.
+const OUTSIDE: f32 = 4.0;
 /// The voxels around the white matter's box that the marches see.
 const MARGIN: i32 = 8;
 

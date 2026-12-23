@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2014 Washington University School of Medicine (Connectome Workbench 2.2.1,
+// GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
+//! Workbench's small linear algebra in single precision (`Vector3D`, `MathFunctions`,
+//! `FloatMatrix` over `MatrixFunctions`). Expressions keep the original's types: a product of two
+//! `float`s is a `float` even where the sum it enters is a `double`.
+
+/// A point or a direction (`Vector3D`).
+pub type Vec3 = [f32; 3];
+
+/// `a + b`.
+pub fn add(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+/// `a - b`.
+pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// `a * s`.
+pub fn scale(a: Vec3, s: f32) -> Vec3 {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+
+/// The dot product.
+pub fn dot(a: Vec3, b: Vec3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The cross product.
+pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// The length.
+pub fn length(a: Vec3) -> f32 {
+    dot(a, a).sqrt()
+}
+
+/// The direction of length 1, and the length it had; a zero vector stays as it is.
+pub fn normalize(a: Vec3) -> (Vec3, f32) {
+    let len = length(a);
+    if len == 0.0 {
+        return (a, len);
+    }
+    ([a[0] / len, a[1] / len, a[2] / len], len)
+}
+
+/// `quaternToMatrix`, from (w, x, y, z).
+pub fn quaternion_to_matrix(q: [f32; 4]) -> [[f32; 3]; 3] {
+    let length_squared = f64::from(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    let mult = if length_squared > 0.0 {
+        2.0 / length_squared
+    } else {
+        0.0
+    };
+    let [w, x, y, z] = q.map(f64::from);
+    let (mx, my, mz) = (x * mult, y * mult, z * mult);
+    let (wx, wy, wz) = (w * mx, w * my, w * mz);
+    let (xx, xy, xz) = (x * mx, x * my, x * mz);
+    let (yy, yz, zz) = (y * my, y * mz, z * mz);
+    [
+        [1.0 - (yy + zz), xy - wz, xz + wy],
+        [xy + wz, 1.0 - (xx + zz), yz - wx],
+        [xz - wy, yz + wx, 1.0 - (xx + yy)],
+    ]
+    .map(|r| r.map(|v| v as f32))
+}
+
+/// A 4 x 4 matrix, rows first (`FloatMatrix`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Matrix(pub [[f32; 4]; 4]);
+
+impl Matrix {
+    /// The identity.
+    pub const IDENTITY: Matrix = Matrix([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]);
+
+    /// The matrix product: each product a `float`, their sum a `double`.
+    #[must_use]
+    pub fn times(&self, right: &Matrix) -> Matrix {
+        let mut out = [[0.0; 4]; 4];
+        for (row, left) in out.iter_mut().zip(&self.0) {
+            for (j, v) in row.iter_mut().enumerate() {
+                let mut sum = 0.0f64;
+                for (l, r) in left.iter().zip(&right.0) {
+                    sum += f64::from(l * r[j]);
+                }
+                *v = sum as f32;
+            }
+        }
+        Matrix(out)
+    }
+
+    /// Every element times `s`.
+    #[must_use]
+    pub fn scaled(&self, s: f32) -> Matrix {
+        Matrix(self.0.map(|r| r.map(|v| v * s)))
+    }
+
+    /// The inverse by Gauss-Jordan elimination with row pivots (`rref` beside the identity). A
+    /// singular matrix gives what the elimination leaves.
+    #[must_use]
+    pub fn inverse(&self) -> Matrix {
+        let mut m = [[0.0f32; 8]; 4];
+        for (i, row) in m.iter_mut().enumerate() {
+            row[..4].copy_from_slice(&self.0[i]);
+            row[4 + i] = 1.0;
+        }
+        let mut done = 0;
+        for i in 0..8 {
+            if done >= 4 {
+                break;
+            }
+            let mut largest = 0.0;
+            let mut pivot = None;
+            for (j, row) in m.iter().enumerate().skip(done) {
+                if row[i].abs() > largest {
+                    pivot = Some(j);
+                    largest = row[i].abs();
+                }
+            }
+            let Some(pivot) = pivot else {
+                continue;
+            };
+            m.swap(pivot, done);
+            let by = m[done][i];
+            m[done][i] = 1.0;
+            for v in &mut m[done][i + 1..] {
+                *v /= by;
+            }
+            let reduced = m[done];
+            for (j, row) in m.iter_mut().enumerate() {
+                if j == done {
+                    continue;
+                }
+                let factor = row[i];
+                row[i] = 0.0;
+                for k in i + 1..8 {
+                    row[k] -= factor * reduced[k];
+                }
+            }
+            done += 1;
+        }
+        Matrix(m.map(|r| [r[4], r[5], r[6], r[7]]))
+    }
+
+    /// The columns: the images of the three axes and the offset (`getAffineVectors`).
+    pub fn columns(&self) -> [Vec3; 4] {
+        let m = &self.0;
+        [0, 1, 2, 3].map(|j| [m[0][j], m[1][j], m[2][j]])
+    }
+}

@@ -557,6 +557,20 @@ defects! {
         "t2smap fails with IndexError: index 0 is out of bounds for axis 1 with size 0 when the adaptive mask removes every voxel of the mask (no voxel left for the fit), with both fit types and both fit modes, after writing the adaptive mask image";
     TED_46 = "TED-46", "tedana", true,
         "t2smap's log-linear fit (also the start of curvefit) solves each echo-count group as one batched least-squares problem, so a voxel whose observations have no slope (all equal: no decay, e.g. saturated samples) gets the batch's rounding noise as its slope instead of 0: T2* 1 ms where the noise is negative, 1e16 ms and more where it is positive (the cap can move with them), decided by the voxel's place in the batch and the LAPACK and BLAS builds, never the 500 ms an exact zero slope gives";
+    WB_01 = "WB-01", "wb_command", true,
+        "every argument is rewritten before it is read, in Unicode's composed form and with every dash as '-', file names included: a file whose name is written otherwise is not found, and an output gets another name";
+    WB_02 = "WB-02", "wb_command", true,
+        "GIFTI outputs lose every character that is not ASCII from their metadata, column names and label names, each of its bytes with a warning";
+    WB_03 = "WB-03", "wb_command", true,
+        "a metadata text, column name or label name that holds ']]>' ends its CDATA section early in a GIFTI output, which is then no XML and cannot be read again";
+    WB_04 = "WB-04", "wb_command", true,
+        "a surface whose arrays are ASCII text and say BigEndian is written with little-endian bytes that still say BigEndian: every program that reads it, Workbench too, swaps them into wrong numbers";
+    WB_05 = "WB-05", "wb_command", true,
+        "a GIFTI array in base64 with blanks or line breaks inside its text is refused: the decoder stops at the first one";
+    WB_06 = "WB-06", "wb_command", true,
+        "a GIFTI array of triangles or labels stored as floating point numbers is converted without a check: NaN and numbers outside the 32-bit range give -2147483648 on x86-64";
+    WB_07 = "WB-07", "wb_command", true,
+        "a GIFTI output whose name has characters that are not ASCII is written under another name, with '_' for each of their bytes and none after the last ASCII character, and an existing file of the given name is deleted";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

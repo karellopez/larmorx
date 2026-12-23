@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The inflation, term by term (`specs/mris_inflate.md` §2, §3): what every option asks for.
+
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::energy::{Energy, Weights};
+use larmorx_fs_surf::shape::{Four, Shape};
+
+use super::options::{Options, RADIUS, text};
+
+/// A surface on its way.
+pub(crate) struct Inflation {
+    pub shape: Shape,
+    /// How far each vertex moved along its normals: the sulcal depth.
+    pub depth: Vec<f32>,
+    /// The last step of each vertex.
+    pub moving: Vec<Four>,
+    pub weights: Weights,
+    pub steps: i32,
+    pub averages: i32,
+    pub target: f64,
+    pub tolerance: f64,
+    pub dt: f64,
+    pub momentum: f64,
+    /// Steps by line minimization.
+    pub line: bool,
+    smooth: i32,
+    hops: i32,
+    /// The steps made so far.
+    pub done: i32,
+    pub base: Vec<u8>,
+    /// The environment asks for the energies' parts (`FREESURFER_logSSE`), and how often they were told.
+    told: Option<i32>,
+}
+
+/// A step's gradient: nothing yet.
+pub(crate) fn still(s: &Shape) -> Vec<Four> {
+    vec![[0.0; 4]; s.vertices()]
+}
+
+impl Inflation {
+    pub fn new(shape: Shape, o: &Options, steps: i32, base: Vec<u8>) -> Inflation {
+        Inflation {
+            depth: vec![0.0; shape.vertices()],
+            moving: still(&shape),
+            weights: o.weights,
+            steps,
+            averages: o.averages,
+            target: o.target,
+            tolerance: o.tolerance,
+            dt: o.dt,
+            momentum: o.momentum,
+            line: o.line,
+            smooth: o.smooth,
+            hops: o.hops,
+            done: 0,
+            base,
+            told: None,
+            shape,
+        }
+    }
+
+    /// §2: the neighbours, the measures kept as the original ones, the surface as large as it was.
+    pub fn prepare(&mut self, p: &mut Process) -> Result<(), Stop> {
+        let s = &mut self.shape;
+        s.set_hops(p, self.hops)?;
+        s.measure_normals_alone(p);
+        s.store();
+        s.average_positions(self.smooth);
+        s.scale_to_original_area(p)
+    }
+
+    /// The energy of the surface as it is: its value when a step needs it; what the environment asks to be told.
+    pub fn energy(&mut self, p: &mut Process) -> Result<f64, Stop> {
+        let e = self.shape.energy(p, &self.weights, RADIUS)?;
+        let e_total = e.total(&self.weights);
+        if self.told.is_some() || p.env.is_set("FREESURFER_logSSE") {
+            let k = self.told.unwrap_or(0) + 1;
+            self.told = Some(k);
+            self.tell(p, k, &e);
+        }
+        Ok(e_total)
+    }
+
+    /// `FREESURFER_logSSE`'s lines.
+    fn tell(&self, p: &mut Process, call: i32, e: &Energy) {
+        let s = &self.shape;
+        let f = |v: f64| text("%f", v);
+        let mut t = format!("logSSE:{call} ");
+        if self.weights.distance != 0.0 {
+            let there = |d: &larmorx_fs_surf::shape::Distances| d.has(0);
+            let has = there(&s.distance);
+            t += &format!(" dist_avail:{}", f(f64::from(u8::from(has))));
+            for i in s.rings.places(0, s.rings.used(0)) {
+                let of = |d: &larmorx_fs_surf::shape::Distances| match d.values() {
+                    Some(v) if d.has(0) => f(v[i].into()),
+                    _ => f(0.0),
+                };
+                t += &format!(" dist_n:{} dist_orig_n:{}", of(&s.distance), of(&s.original_distance));
+            }
+        }
+        for (what, v) in [
+            ("patch", f64::from(u8::from(s.is_patch()))),
+            ("status", s.kind.into()),
+            ("orig_area", s.totals.original_area.into()),
+            ("total_area", s.totals.area.into()),
+            ("neg_area", s.totals.negative_area.into()),
+        ] {
+            t += &format!(" mris->{what}:{}", f(v));
+        }
+        let names = [
+            "sse_area",
+            "sse_neg_area",
+            "sse_dist",
+            "sse_spring",
+            "sse_tspring",
+            "sse_curv",
+            "sse_sphere",
+        ];
+        for ((l, e), name) in e.parts(&self.weights).into_iter().zip(names) {
+            if l != 0.0 {
+                t += &format!("new {name} : {} ", f(l * e));
+            }
+        }
+        t += &format!("new sum = {} \n", f(e.total(&self.weights)));
+        p.put_out(t.as_bytes());
+    }
+
+    /// One step along the gradient: its length in time.
+    pub fn integrate(&mut self, p: &mut Process, gradient: &[Four], dt: f64) -> Result<f64, Stop> {
+        if self.line {
+            return self.line_step(p, gradient);
+        }
+        self.shape.momentum_step(
+            gradient,
+            &mut self.moving,
+            dt as f32,
+            self.momentum as f32,
+            0,
+        );
+        Ok(f64::from(dt as f32))
+    }
+
+    /// §3: the inflation.
+    pub fn inflate(&mut self, p: &mut Process) -> Result<(), Stop> {
+        let s = &mut self.shape;
+        s.measure(p)?;
+        s.set_original();
+        s.measure_original_distances(p)?;
+        self.energy(p)?;
+        let mut height = self.shape.rms_height();
+        let target = text("%2.3f", self.target);
+        let line = |k: i32, h: f64| {
+            format!("\rstep {k:03}: RMS={} (target={target})   ", text("%2.3f", h))
+        };
+        p.put_out(line(0, height).as_bytes());
+        p.flush();
+        self.depth.fill(0.0);
+        let given = self.weights.distance;
+        let mut averages = self.averages;
+        while averages >= 0 {
+            self.weights.distance = (f64::from(given) * f64::from(averages).sqrt()) as f32;
+            for t in self.done..self.done.saturating_add(self.steps) {
+                let gradient = self.gradient(p, averages)?;
+                self.integrate(p, &gradient, self.dt)?;
+                self.shape.add_along_normals(&mut self.depth, &self.moving);
+                self.shape.measure(p)?;
+                self.energy(p)?;
+                height = self.shape.rms_height();
+                if (t + 1) % 5 == 0 {
+                    p.put_out(line(t + 1, height).as_bytes());
+                    p.flush();
+                }
+                if height < self.target {
+                    break;
+                }
+            }
+            self.done = self.done.saturating_add(self.steps.max(0));
+            if averages == 0 || height < self.target {
+                break;
+            }
+            averages /= 2;
+        }
+        p.put_out(b"\ninflation complete.\n");
+        Ok(())
+    }
+
+    /// §3's terms 3 to 6.
+    fn gradient(&mut self, p: &mut Process, averages: i32) -> Result<Vec<Four>, Stop> {
+        let mut d = still(&self.shape);
+        let (s, w) = (&mut self.shape, self.weights);
+        s.pull_to_distances(&mut d, w.distance);
+        s.average_steps(&mut d, averages);
+        s.normal_springs(&mut d, w.normal_spring);
+        s.tangential_springs(&mut d, w.tangential_spring);
+        s.curvature_term(p, &mut d, w.curvature)?;
+        s.springs(&mut d, w.spring);
+        s.normalized_springs(&mut d, w.normalized_spring);
+        Ok(d)
+    }
+
+    /// What the program does not do yet.
+    pub fn not_yet(p: &mut Process, what: &str) -> Stop {
+        let t = format!("mris_inflate: larmorx does not do {what} yet");
+        match p.error_exit(codes::UNSUPPORTED, t.as_bytes()) {
+            Err(stop) => stop,
+            Ok(()) => Stop::Exit(1),
+        }
+    }
+}

@@ -26,6 +26,7 @@
 pub mod average;
 pub mod columns;
 pub mod distance;
+pub mod energy;
 mod lanes;
 mod measure;
 pub mod mesh;
@@ -42,8 +43,10 @@ mod space;
 pub mod surface;
 mod tags;
 mod talairach;
+pub mod terms;
 mod threads;
 mod triangle;
+pub mod values;
 pub mod write;
 
 pub use columns::Columns;

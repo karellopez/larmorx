@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The sums of squared errors a surface's movement lowers (`specs/mris_inflate.md` §5), and the term whose fit is one: the
+//! curvature's (§4). Every sum runs in the file's order.
+
+use larmorx_core::defects::{FS_1303, FS_1306};
+use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
+use larmorx_fs_core::process::{Process, Stop, codes};
+
+use crate::real::{Exact, Plain, Real, less, three};
+use crate::shape::{Distances, Four, Shape, form};
+use crate::threads::{each, pieces};
+
+type E = Exact;
+
+const NOTHING: f64 = 1e-15;
+/// An original distance from here on is none.
+const FAR: f32 = 1e6;
+/// The original distances of 0 told before the program ends.
+const TOLD: usize = 100;
+
+/// The weights of a movement's terms.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Weights {
+    pub distance: f32,
+    pub angle: f32,
+    /// The faces' area, where it is negative.
+    pub area: f32,
+    pub parea: f32,
+    pub spring: f64,
+    pub normal_spring: f64,
+    pub tangential_spring: f64,
+    pub normalized_spring: f64,
+    pub curvature: f64,
+    pub sphere: f64,
+}
+
+/// The parts of an energy, each before its weight.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Energy {
+    pub area: f64,
+    pub negative_area: f64,
+    pub distance: f64,
+    pub spring: f64,
+    pub tangential_spring: f64,
+    pub sphere: f64,
+}
+
+impl Energy {
+    /// The weighted sum, in FreeSurfer's order.
+    pub fn total(&self, w: &Weights) -> f64 {
+        let mut t = 0.0;
+        for (l, e) in self.parts(w) {
+            t = E::add64(t, E::mul64(l, e));
+        }
+        t
+    }
+
+    /// Each weight and its part: area, negative area, distances, springs, tangential springs, curvature, sphere.
+    pub fn parts(&self, w: &Weights) -> [(f64, f64); 7] {
+        [
+            (w.parea.into(), self.area),
+            (w.area.into(), self.negative_area),
+            (w.distance.into(), self.distance),
+            (w.spring, self.spring),
+            (w.tangential_spring, self.tangential_spring),
+            // FS-1306: the fits' errors are left out
+            (w.curvature * 1000.0, 0.0),
+            (w.sphere, self.sphere),
+        ]
+    }
+}
+
+fn is_none(v: f64) -> bool {
+    v.abs() < NOTHING
+}
+
+fn square<R: Real>(v: f64) -> f64 {
+    R::mul64(v, v)
+}
+
+impl Shape {
+    /// The errors of the surface as it is measured now, for the weights that are not 0; `radius` the sphere's.
+    pub fn energy(&mut self, p: &mut Process, w: &Weights, radius: f32) -> Result<Energy, Stop> {
+        let mut e = Energy::default();
+        if [w.angle, w.area, w.parea]
+            .iter()
+            .any(|w| !is_none(f64::from(*w)))
+        {
+            (e.area, e.negative_area) = self.face_errors(p)?;
+        }
+        if !is_none(w.distance.into()) {
+            e.distance = self.distance_error(p)?;
+        }
+        let area = if self.is_patch() {
+            1.0
+        } else {
+            E::div(self.totals.original_area, self.totals.area)
+        };
+        if !is_none(w.spring) {
+            e.spring = self.spring_energy(area);
+        }
+        if !is_none(w.tangential_spring) {
+            e.tangential_spring = self.tangential_energy(area);
+        }
+        if !is_none(w.curvature) {
+            p.note(
+                &FS_1306,
+                "the curvature's errors are left out of the energy, as in FreeSurfer",
+            );
+        }
+        if !is_none(w.sphere) && w.sphere.abs() >= f64::from(f32::EPSILON) {
+            e.sphere = self.sphere_error(radius);
+        }
+        Ok(e)
+    }
+
+    /// The faces' areas against their original ones: the sums over all and over those inside out.
+    fn face_errors(&self, p: &mut Process) -> Result<(f64, f64), Stop> {
+        let scale = if self.is_patch() {
+            1.0
+        } else {
+            E::div(self.totals.original_area, self.totals.area)
+        };
+        let (mut all, mut negative, mut angles) = (0.0, 0.0, 0.0);
+        for f in 0..self.face.len() {
+            if self.is_face_ripped(f) {
+                continue;
+            }
+            let area = self.face[f][3];
+            let d = E::sub64(
+                E::mul64(E::wide(scale), E::wide(area)),
+                E::wide(self.face_original_area[f]),
+            );
+            all = E::add64(all, square::<E>(d));
+            if area < 0.0 {
+                negative = E::add64(negative, square::<E>(d));
+            }
+            if let Some(a) = &self.angle {
+                for k in 0..3 {
+                    // (an angle that is not below 0 counts nothing)
+                    if a[f][k] < 0.0 {
+                        let was = self.original_angle.as_ref().map_or(0.0, |o| o[f][k]);
+                        let d = E::wide(larmorx_fs_core::numbers::delta_angle(a[f][k], was));
+                        angles = E::add64(angles, square::<E>(d));
+                    }
+                }
+            }
+            if !(all.is_finite() && angles.is_finite()) {
+                p.error_exit(
+                    codes::BAD_PARM,
+                    format!("sse not finite at face {f}!\n").as_bytes(),
+                )?;
+            }
+        }
+        Ok((all, negative))
+    }
+
+    /// The distances against the original ones (`mrisComputeDistanceError`).
+    fn distance_error(&self, p: &mut Process) -> Result<f64, Stop> {
+        let scale = f64::from(match self.kind {
+            _ if self.is_patch() => 1.0,
+            form::PARAMETERIZED_SPHERE => {
+                E::sqrt(E::div(self.totals.original_area, self.totals.area))
+            }
+            _ => self.distance_scale(),
+        });
+        let of = |l: &Distances, v: usize, i: usize| match l.values() {
+            Some(x) if l.has(v) => x[i],
+            _ => 0.0,
+        };
+        let one = |v: usize| -> (f64, bool) {
+            fn sum<R: Real>(
+                s: &Shape,
+                v: usize,
+                scale: f64,
+                of: &impl Fn(&Distances, usize, usize) -> f32,
+            ) -> (f64, bool) {
+                let (mut sum, mut zero) = (0.0, false);
+                for i in s.rings.places(v, s.rings.used(v)) {
+                    let before = of(&s.original_distance, v, i);
+                    if s.is_ripped(s.rings.items[i] as usize) || before >= FAR {
+                        continue;
+                    }
+                    zero |= is_none(R::wide(before));
+                    let d = R::sub64(
+                        R::mul64(scale, R::wide(of(&s.distance, v, i))),
+                        R::wide(before),
+                    );
+                    sum = R::add64(sum, square::<R>(d));
+                }
+                (sum, zero)
+            }
+            let r = sum::<Plain>(self, v, scale, &of);
+            if r.0.is_nan() {
+                sum::<Exact>(self, v, scale, &of)
+            } else {
+                r
+            }
+        };
+        let mut sums = vec![(0.0, false); self.vertices()];
+        each(self.threads, pieces(&mut sums, 1024), |(first, sums)| {
+            for (k, s) in sums.iter_mut().enumerate() {
+                if !self.is_ripped(first + k) {
+                    *s = one(first + k);
+                }
+            }
+        });
+        if sums.iter().any(|s| s.1) {
+            self.tell_no_distances(p, &of)?;
+        }
+        let mut total = 0.0;
+        for v in self.in_file_order() {
+            if !self.is_ripped(v) {
+                total = E::add64(total, sums[v].0);
+            }
+        }
+        Ok(total)
+    }
+
+    /// The original distances that are 0, told one by one once there are more than a surface may have; the end after a hundred.
+    fn tell_no_distances(
+        &self,
+        p: &mut Process,
+        of: &impl Fn(&Distances, usize, usize) -> f32,
+    ) -> Result<(), Stop> {
+        let round = matches!(self.kind, form::SPHERE | form::PARAMETERIZED_SPHERE);
+        let share = if round { 0.01 } else { 0.001 };
+        let allowed =
+            (f64::from(E::mul(self.vertices() as f32, self.mean_neighbours)) * share) as usize;
+        let (mut count, mut told) = (0usize, 0usize);
+        for v in self.in_file_order().filter(|&v| !self.is_ripped(v)) {
+            let places = self.rings.places(v, self.rings.used(v));
+            for (j, i) in places.enumerate() {
+                let before = of(&self.original_distance, v, i);
+                if self.is_ripped(self.rings.items[i] as usize)
+                    || before >= FAR
+                    || !is_none(f64::from(before))
+                {
+                    continue;
+                }
+                count += 1;
+                if count <= allowed {
+                    continue;
+                }
+                told += 1;
+                let number = text(b"%f", before.into());
+                let v = self.file_number(v);
+                p.put_err(
+                    format!(
+                        "v[{v}]->dist_orig[{j}] = {number}!!!!, count_dist_orig_zeros:{count}\n"
+                    )
+                    .as_bytes(),
+                );
+                if told > TOLD {
+                    self.dump_no_distances(p, of, j);
+                    return p.error_exit(
+                        codes::BAD_LOOP,
+                        b"mrisComputeDistanceError: Too many errors!\n",
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The list before that end (FS-1303).
+    fn dump_no_distances(
+        &self,
+        p: &mut Process,
+        of: &impl Fn(&Distances, usize, usize) -> f32,
+        failed: usize,
+    ) {
+        let reproduce = p.mode().reproduce();
+        let how = if reproduce {
+            "the failing distance's place for every vertex, as FreeSurfer's"
+        } else {
+            "each vertex's own (FreeSurfer's: the failing distance's place for every vertex)"
+        };
+        p.note(
+            &FS_1303,
+            format!("the list of original distances of 0: {how}"),
+        );
+        p.put_out(b">>> dump of head zeroes \n");
+        let mut lines = 0;
+        for v in self.in_file_order() {
+            let places = self.rings.places(v, self.rings.used(v));
+            for (j, i) in places.enumerate() {
+                let i = if reproduce { i - j + failed } else { i };
+                let inside = i < self.rings.start[v + 1] as usize;
+                if inside && is_none(f64::from(of(&self.original_distance, v, i))) {
+                    let line = format!(
+                        "v[{}]->dist_orig[{}] = {}\n",
+                        self.file_number(v),
+                        if reproduce { failed } else { j },
+                        text(b"%f", of(&self.original_distance, v, i).into())
+                    );
+                    p.put_out(line.as_bytes());
+                    lines += 1;
+                    if lines > 30 {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    fn spring_energy(&self, area: f32) -> f64 {
+        let area = E::wide(area);
+        let mut total = 0.0;
+        for v in self.in_file_order().filter(|&v| !self.is_ripped(v)) {
+            let mut sum = 0.0;
+            if let Some(d) = self.distance.values().filter(|_| self.distance.has(v)) {
+                for i in self.rings.places(v, 1) {
+                    sum = E::add64(sum, E::wide(E::mul(d[i], d[i])));
+                }
+            }
+            total = E::add64(total, E::mul64(area, sum));
+        }
+        total
+    }
+
+    fn tangential_energy(&self, area: f32) -> f64 {
+        let mut total = 0.0;
+        for v in self.in_file_order().filter(|&v| !self.is_ripped(v)) {
+            let (p, n) = (three(&self.at[v]), three(&self.normal[v]));
+            for &w in self.rings.within(v, 1) {
+                let x = less::<E>(three(&self.at[w as usize]), p);
+                let c = E::add(
+                    E::add(E::mul(x[0], n[0]), E::mul(x[1], n[1])),
+                    E::mul(x[2], n[2]),
+                );
+                let x: [f32; 3] = std::array::from_fn(|k| E::sub(x[k], E::mul(c, n[k])));
+                let far = E::add(
+                    E::add(E::mul(x[0], x[0]), E::mul(x[1], x[1])),
+                    E::mul(x[2], x[2]),
+                );
+                total = E::add64(total, E::wide(far));
+            }
+        }
+        E::mul64(E::wide(area), total)
+    }
+
+    /// How far the vertices are from a sphere around the centre of the box.
+    pub fn sphere_error(&mut self, radius: f32) -> f64 {
+        self.measure_bounds();
+        let b = &self.bounds;
+        let c: [f64; 3] =
+            std::array::from_fn(|k| E::wide(E::div(E::add(b.low[k], b.high[k]), 2.0)));
+        let mut sum = 0.0;
+        for v in self.in_file_order().filter(|&v| !self.is_ripped(v)) {
+            let x: [f64; 3] = std::array::from_fn(|k| E::sub64(E::wide(self.at[v][k]), c[k]));
+            let r = E::sqrt64(E::add64(
+                E::add64(square::<E>(x[0]), square::<E>(x[1])),
+                square::<E>(x[2]),
+            ));
+            sum = E::add64(sum, square::<E>(E::sub64(E::wide(radius), r)));
+        }
+        sum
+    }
+
+    /// The curvature term (`mrisComputeCurvatureTerm` of the inflation): each vertex moves along its normal by the height, over
+    /// it, of the quadratic surface that fits its neighbours best.
+    pub fn curvature_term(
+        &self,
+        p: &mut Process,
+        steps: &mut [Four],
+        weight: f64,
+    ) -> Result<(), Stop> {
+        if weight.abs() < f64::from(f32::EPSILON) {
+            return Ok(());
+        }
+        let planes = self.tangent_planes();
+        for v in 0..self.vertices() {
+            if self.is_ripped(v) {
+                continue;
+            }
+            let near = self.rings.within(v, self.rings.used(v));
+            let (at, n) = (three(&self.at[v]), three(&self.normal[v]));
+            let along = |a: [f32; 3], b: [f32; 3]| {
+                E::add(
+                    E::add(E::mul(a[0], b[0]), E::mul(a[1], b[1])),
+                    E::mul(a[2], b[2]),
+                )
+            };
+            let mut x = Matrix::zeros(near.len() as i32, 5, MATRIX_REAL);
+            let mut h = Matrix::zeros(near.len() as i32, 1, MATRIX_REAL);
+            for (i, &w) in near.iter().enumerate() {
+                let y = less::<E>(three(&self.at[w as usize]), at);
+                let (a, b) = (along(planes[v][0], y), along(planes[v][1], y));
+                for (c, e) in [E::mul(a, a), E::mul(b, b), a, b, 1.0]
+                    .into_iter()
+                    .enumerate()
+                {
+                    x.set(i as i32 + 1, c as i32 + 1, e);
+                }
+                h.set(i as i32 + 1, 1, along(y, n));
+            }
+            let Some(inverse) = p.matrix_pseudo_inverse(&x, None)?.new_object() else {
+                continue;
+            };
+            let Some(fit) = p
+                .matrix_multiply(Some(&inverse), Some(&h), None)?
+                .new_object()
+            else {
+                continue;
+            };
+            let e = E::narrow(E::mul64(E::wide(fit.at(5, 1)), weight));
+            let d = &mut steps[v];
+            for k in 0..3 {
+                d[k] = E::add(d[k], E::mul(e, n[k]));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn text(format: &[u8], v: f64) -> String {
+    String::from_utf8_lossy(&sprintf_f64(format, v)).into_owned()
+}

@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The inflation to a sphere (`specs/mris_inflate.md` §3b: `-sphere`).
+
+use larmorx_fs_core::{Process, Stop};
+
+use super::inflation::{Inflation, still};
+use super::options::{RADIUS, text};
+
+impl Inflation {
+    /// How far the vertices are from the sphere: the root of the mean of the squares, mm.
+    fn off_sphere(&mut self) -> f64 {
+        (self.shape.sphere_error(RADIUS) / self.shape.vertices() as f64).sqrt()
+    }
+
+    pub fn to_sphere(&mut self, p: &mut Process) -> Result<(), Stop> {
+        let radius = f64::from(RADIUS);
+        p.put_out(b"Entering MRISinflateToSphere()\n");
+        self.shape.measure(p)?;
+        self.shape.store();
+        let mut off = self.off_sphere();
+        let least = text("%2.2f", self.tolerance * radius / 100.0);
+        p.put_out(format!("inflating to sphere (rms error < {least})\n").as_bytes());
+        self.energy(p)?;
+        let mut averages = self.averages;
+        if self.done == 0 {
+            let t = format!(
+                "000: dt: 0.0000, rms radial error={}, avgs={averages}\n",
+                text("%2.3f", f64::from(off as f32))
+            );
+            p.put_out(t.as_bytes());
+            self.depth.fill(0.0);
+        }
+        let near = |off: f64, tolerance: f64| 100.0 * off / radius < tolerance;
+        while averages >= 0 {
+            let dt = f64::from(((averages as f32).sqrt() + 1.0) as f32) * self.dt;
+            let last = self.done.saturating_add(self.steps);
+            for t in self.done..last {
+                let mut d = still(&self.shape);
+                let (s, w) = (&mut self.shape, self.weights);
+                s.pull_to_distances(&mut d, w.distance);
+                s.pull_to_sphere(&mut d, w.sphere, RADIUS);
+                s.tangential_springs(&mut d, w.tangential_spring);
+                s.average_steps(&mut d, averages);
+                s.springs(&mut d, w.spring);
+                s.normalized_springs(&mut d, w.normalized_spring);
+                let made = self.integrate(p, &d, dt)?;
+                self.shape.add_along_normals(&mut self.depth, &d);
+                self.shape.measure(p)?;
+                self.energy(p)?;
+                off = self.off_sphere();
+                if (t + 1) % 5 == 0 {
+                    let line = format!(
+                        "{:03}/{last}: dt: {}, rms radial error={}, avgs={averages}\n",
+                        t + 1,
+                        text("%2.4f", f64::from(made as f32)),
+                        text("%2.3f", f64::from(off as f32))
+                    );
+                    p.put_out(line.as_bytes());
+                }
+                if near(off, self.tolerance) {
+                    break;
+                }
+            }
+            self.done = self.done.saturating_add(self.steps.max(0));
+            if averages == 0 || near(off, self.tolerance) {
+                break;
+            }
+            averages /= 4;
+            p.put_out(format!("reducing # of averages to {averages}\n").as_bytes());
+        }
+        p.put_out(b"\nspherical inflation complete.\n");
+        Ok(())
+    }
+}

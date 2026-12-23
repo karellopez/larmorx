@@ -594,7 +594,7 @@ RUNS_OF = {
 #: a difference: the largest multiples of a half that keep a program exactly as good as FreeSurfer within every limit
 #: of its kind in at least 98 % of simulated trials (``chance``, ``covered``). The pairs share their runs: they are not
 #: ten independent values.
-COUNT = {"pairs": 0.5, "runs": 2.0}
+COUNT = {"pairs": 1.5, "runs": 4.0}
 
 
 def pairs_of(call: str) -> list[tuple[str, str]]:

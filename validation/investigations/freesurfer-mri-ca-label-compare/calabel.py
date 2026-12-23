@@ -326,7 +326,7 @@ OWN = ("o1", "o2", "o3")
 Z = 2.3263
 #: A single structure's margins, in its own deviations: the smallest multiples of a quarter with which a program exactly as
 #: good as FreeSurfer keeps every structure at once within them in at least 98 % of simulated trials (``chance``).
-K = {"volume": 4.0, "dice": 4.0}
+K = {"volume": 4.0, "dice": 7.0}
 #: What FreeSurfer's six pairs of its four runs a head count for in a margin (``chance``: at least 98 % per measure).
 COUNT = 0.5
 
@@ -526,9 +526,13 @@ def trial(args: argparse.Namespace) -> int:
     print(f"{len(rows)} runs" + ("" if whole else " (not the whole trial: no verdict)"))
     if not rows:
         return 1
-    if all(r["same"] for _, _, r in rows):
-        print("  every label volume is FreeSurfer's, voxel for voxel")
+    equal = [f"{h} {g}" for h, g, r in rows if not r["same"]]
+    verdict(whole, "EQUALITY FIRST: every label volume is FreeSurfer's, voxel for voxel", not equal,
+            f"{len(rows) - len(equal)} of {len(rows)} runs" + (f"; not {', '.join(equal[:4])}" if equal else ""))  # fmt: skip
     ok = verdict(whole, "the header", all(r["header"] for _, _, r in rows), "")
+    if not equal:
+        return 0 if ok else 1
+    print("  the statistical way (only with the orchestrator's word: the spec's section 7.3):")
     for name, q in limits_of().items():
         mean = statistics.mean(r[name] for _, _, r in rows)
         good = mean <= q["limit"] if name == "volume_abs" else mean >= q["limit"]

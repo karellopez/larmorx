@@ -22,6 +22,13 @@ suites (`python -m larmorx_validation parity freesurfer-file-names`); what is he
   later pair meets the number an earlier one gave, not what the voxel's type makes of it; the nearest value of
   `--replace-nn` goes through an `int`; the erosions by neighbours change the first frame only.
 - `mri_pretess` (relay 7): any number of version options alone ends with exit status 0.
+- `mri_edit_wm_with_aseg` (relay 8; `seeded.py`): the search for paths trims the cortex of either side by its own
+  amygdala; it never ends on some labels that are not bytes (FS-1740); the line `changing label ...` comes with all four
+  fills beside an inferior lateral ventricle; of numbers between the labels, a voxel's own label is the number cut, while
+  the searches along a line, the windows and the diagonal neighbours ask for the label exactly; `-keep` after `-keep-in`
+  changes nothing.
+- `mris_calc` (relay 8): `size` writes no file; the least and the largest value's index is -1 where the first value is
+  no number; after `Reading label...` comes `ok` even when the label cannot be read.
 - `mri_mask`: `-lh` and `-rh` together take both hemispheres' labels; `-BBEQ`'s pad is stored in the first of the six
   pads; `-crop-crs c r s` prints `c c r`; `-VERSION` prints the version alone; with FS-1135 `MRIfree`'s message comes once.
 
@@ -41,3 +48,9 @@ name of each rule):
   an operator is one: after it nothing is 0 or the value itself (`&&`, `==`, `=~`, `<`, `<=`, `&`, `*`: false; `!=`,
   `!~`: true; the others keep the test's value).
 - `dirname --` + `=x`: the ambiguity message; with `-z` only the first name is read.
+
+**`seeded.py`**: more seeded lines of a suite through larmorx's command, with a time limit for each run and the lines
+that differ kept with their volumes; `paths` makes the volumes for the search of `mri_edit_wm_with_aseg` alone:
+
+    scripts/orchestration/boxed.sh 10 python -P validation/investigations/freesurfer-cleanroom-volumes/seeded.py \
+        freesurfer_edit_wm target/release/larmorx 80 7000 <scratch>/kept paths

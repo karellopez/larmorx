@@ -114,17 +114,48 @@ impl Reg<'_> {
         // (the RMS along the line rises past its minimum; LARMORX_CAREG_X=FULLSEARCH tries every
         // candidate up to `B` as before)
         let stop_at_rise = !experiment("FULLSEARCH");
-        loop {
+        // FREE (relay 39): the first round's best is looked for from the previous search's on, one
+        // candidate up or down at a time, instead of from the smallest candidate: along the line the
+        // RMS falls to one minimum and rises, so both find the same one (176 of 176 searches of a whole
+        // run), this one with about half the candidates. When the way leads down to the round's first
+        // candidate, or to nothing below the current RMS, the round is made as written, with the
+        // energies already known.
+        let mut tried: Vec<Option<(f64, usize)>> = Vec::new();
+        let found = if stop_at_rise && !experiment("NOBRACKET") {
+            let last = (0..)
+                .take_while(|&k| b * 4f64.powi(k) <= big)
+                .last()
+                .unwrap_or(0) as usize;
+            tried.resize(last + 1, None);
+            let guess = self.search_from;
+            bracket(guess, last, |k| {
+                let dt = b * 4f64.powi(k as i32);
+                let (r, neg) = *tried[k].get_or_insert_with(|| self.try_size(g, dt, w, sm(dt)));
+                if neg > 0 && rule == 1 {
+                    f64::INFINITY
+                } else {
+                    r
+                }
+            })
+            .filter(|&(k, r)| k > 0 && r < r_best)
+        } else {
+            None
+        };
+        if let Some((k, r)) = found {
+            self.search_from = k;
+            (r_best, dt_best) = (r, b * 4f64.powi(k as i32));
+        }
+        while found.is_none() {
             round += 1;
             let mut dt = b;
             let mut r_prev = f64::INFINITY;
+            let mut known = std::mem::take(&mut tried).into_iter();
             while dt <= big {
-                let e = self.energy_line(g, dt, w, sm(dt));
-                let r = self.rms(&e);
-                let neg = e.negative > 0;
-                if trace_search() {
-                    eprintln!("trace try {dt:.6e} rms {r:.15} neg {}", e.negative);
-                }
+                let (r, negative) = match known.next().flatten() {
+                    Some(v) => v,
+                    None => self.try_size(g, dt, w, sm(dt)),
+                };
+                let neg = negative > 0;
                 // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
                 // (the same positions, so the same energy; FS-1481)
                 while neg && close(dt, b) {
@@ -189,6 +220,16 @@ impl Reg<'_> {
         }
         crate::prof::add(6, pt);
         dt_best
+    }
+
+    /// The RMS and the negative nodes at `pos + dt g` (a candidate of the step search).
+    fn try_size(&mut self, g: &[P3], dt: f64, w: &Weights, smooth: Option<f64>) -> (f64, usize) {
+        let e = self.energy_line(g, dt, w, smooth);
+        let r = self.rms(&e);
+        if trace_search() {
+            eprintln!("trace try {dt:.6e} rms {r:.15} neg {}", e.negative);
+        }
+        (r, e.negative)
     }
 
     /// The fold descent (§4.7, after an unfolding that leaves negative nodes; relay 31's exact
@@ -692,6 +733,36 @@ pub(crate) fn experiment(name: &str) -> bool {
     .any(|v| v == name)
 }
 
+/// The place of the minimum of `f` over `0..=last` with its value, walking from `from` to the lower
+/// neighbour until neither is lower (of equal values the first), where `f` falls to one minimum and
+/// rises; `None` when it finds no finite value.
+fn bracket(from: usize, last: usize, mut f: impl FnMut(usize) -> f64) -> Option<(usize, f64)> {
+    let mut start = from.min(last);
+    let mut v = f(start);
+    while v == f64::INFINITY && start > 0 {
+        start -= 1;
+        v = f(start);
+    }
+    let mut k = start;
+    while k < last {
+        let up = f(k + 1);
+        if up >= v || up.is_nan() {
+            break;
+        }
+        (k, v) = (k + 1, up);
+    }
+    if k == start {
+        while k > 0 {
+            let down = f(k - 1);
+            if down > v || down.is_nan() {
+                break;
+            }
+            (k, v) = (k - 1, down);
+        }
+    }
+    v.is_finite().then_some((k, v))
+}
+
 /// The refinement's four sizes around the round's best `d` (§4.7, "The searched step", item 3), in
 /// double as the spec writes them: `d - 0.2 d`, `d - 0.4 d`, `d + 0.2 d`, `d + 0.4 d` (`0.8 d` and
 /// the like can differ in the last bit). `LARMORX_CAREG_X=PARAB_R36`: relay 36's `0.8 d` ... `1.4 d`.
@@ -1010,6 +1081,35 @@ fn register_pass(
 
 #[cfg(test)]
 mod tests {
+    /// The walk to the minimum from every start finds the scan's first minimum, whatever the values past a
+    /// fold (infinite), with each candidate asked for once.
+    #[test]
+    fn bracket_finds_the_minimum() {
+        for (values, want) in [
+            (vec![9.0, 8.0, 7.0, 5.0, 6.0, 8.0], 3),
+            (vec![9.0, 8.0, 7.0, 5.0, 5.0, 8.0], 3),
+            (vec![1.0, 2.0, 3.0], 0),
+            (vec![3.0, 2.0, 1.0], 2),
+            (vec![3.0, 2.0, 2.5, f64::INFINITY, f64::INFINITY], 1),
+            (vec![4.0], 0),
+        ] {
+            for from in 0..8 {
+                let mut asked = vec![0; values.len()];
+                let got = super::bracket(from, values.len() - 1, |k| {
+                    asked[k] += 1;
+                    values[k]
+                });
+                let start = from.min(values.len() - 1);
+                // from the right of two equal values the walk goes on to the left one
+                assert_eq!(got, Some((want, values[want])), "{values:?} from {start}");
+                assert!(asked.iter().all(|&n| n <= 2), "{asked:?}");
+            }
+        }
+        let none = super::bracket(2, 3, |_| f64::INFINITY);
+        assert_eq!(none, None);
+        assert_eq!(super::bracket(1, 3, |_| f64::NAN), None);
+    }
+
     /// The parabola's fit in FreeSurfer's order (§4.7, "The fit's arithmetic"): the pairs of eight
     /// searched steps of ds004173-sub-603309 (`d` and the five RMS values, a trace's digits) and
     /// the spec's exact parabola with its vertex at 5; `alpha`, `beta` and the vertex are what

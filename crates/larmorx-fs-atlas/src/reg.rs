@@ -137,6 +137,9 @@ pub struct Reg<'a> {
     pub(crate) buf_last: Vec<P3>,
     pub(crate) buf_delta: Vec<P3>,
     pub(crate) buf_scratch: Vec<P3>,
+    /// Where the step search's first round starts looking: the place of the last one's best (at first
+    /// the commonest place on a head).
+    pub(crate) search_from: usize,
     /// Per-task buffers kept between calls: the energy's rows, the rings of the slabs' positions, the
     /// barrier's direction's rows.
     slab_pool: Pool<SlabBufs>,
@@ -297,6 +300,7 @@ impl<'a> Reg<'a> {
             buf_last: Vec::new(),
             buf_delta: Vec::new(),
             buf_scratch: Vec::new(),
+            search_from: 7,
             slab_pool: Pool::default(),
             ring_pool: Pool::default(),
             fields_pool: Pool::default(),

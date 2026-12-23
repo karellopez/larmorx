@@ -20,6 +20,14 @@ use sha2::{Digest, Sha256};
 
 const GOLDEN: &[(&str, &str)] = &[
     (
+        "other-seeds.fix",
+        "640397d3557103254f80f71d4d041fb1262e0ae1dea8cc55d49ccbe3ca173f18",
+    ),
+    (
+        "other-seeds.reproduce",
+        "f0e902617e5b60fb799b197af4278fb0c2b7ad3c9b434407317fc8d9055d17b0",
+    ),
+    (
         "alloc.fix",
         "29f478948ea44c88395ea3d91bf2041aa5183ae6533cec8818b87cba75a6e3c3",
     ),
@@ -1049,4 +1057,27 @@ fn bounding_box() {
 #[test]
 fn transform_arrays() {
     group("lta", LTA, 10);
+}
+
+/// The lines of the open probe's `seed_lines.txt`: what the clean room answered otherwise when other seeds first ran.
+#[test]
+fn other_seeds() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../validation/investigations/freesurfer-mri-probe/seed_lines.txt"
+    );
+    let text = std::fs::read_to_string(file).expect("the open probe's lines");
+    let env = Environment::new();
+    for (mode, tag) in [
+        (UpstreamDefects::Fix, "fix"),
+        (UpstreamDefects::Reproduce, "reproduce"),
+    ] {
+        let mut all = Vec::new();
+        for line in text.lines() {
+            let toks: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+            all.extend_from_slice(mri_cmd::run_line(&toks, mode, &env).as_bytes());
+            all.push(b'\n');
+        }
+        check(&format!("other-seeds.{tag}"), &all);
+    }
 }

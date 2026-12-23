@@ -22,6 +22,14 @@ use sha2::{Digest, Sha256};
 
 const GOLDEN: &[(&str, &str)] = &[
     (
+        "other-seeds.fix",
+        "bb92c9ec5142f5f93efc7143a73f874f6715264255bb454102f021b5fd19c730",
+    ),
+    (
+        "other-seeds.reproduce",
+        "72e785b592465a112b82cc331fa928f6a6e37e5dd4abe1048327d72cd185be7f",
+    ),
+    (
         "decomp.fix",
         "c261fbf23a7917c066940e414ca37d8d9dd30c1826d161c450786afc92470725",
     ),
@@ -1022,4 +1030,27 @@ fn nan_vec(g: &mut G, k: u32) -> String {
         })
         .collect();
     format!("1 3 1 {}", v.join(" "))
+}
+
+/// The lines of the open probe's `seed_lines.txt`: what the clean room answered otherwise when other seeds first ran.
+#[test]
+fn other_seeds() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../validation/investigations/freesurfer-maths-probe/seed_lines.txt"
+    );
+    let text = std::fs::read_to_string(file).expect("the open probe's lines");
+    let env = Environment::new();
+    for (mode, tag) in [
+        (UpstreamDefects::Fix, "fix"),
+        (UpstreamDefects::Reproduce, "reproduce"),
+    ] {
+        let mut all = Vec::new();
+        for line in text.lines() {
+            let toks: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+            all.extend_from_slice(maths_cmd::run_line(&toks, mode, &env).as_bytes());
+            all.push(b'\n');
+        }
+        check(&format!("other-seeds.{tag}"), &all);
+    }
 }

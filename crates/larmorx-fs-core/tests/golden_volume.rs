@@ -22,6 +22,14 @@ use sha2::{Digest, Sha256};
 
 const GOLDEN: &[(&str, &str)] = &[
     (
+        "other-seeds.fix",
+        "587ec2466371d2e983b3d95242d22aade041edd4b2db3c93335114e13f7c6201",
+    ),
+    (
+        "other-seeds.reproduce",
+        "8aa19ab00e0c4c68516032d352d782146f6de064e104f01e3c2e87535095221e",
+    ),
+    (
         "deriv.fix",
         "a99b44b74602adbc03238a12d81d5afce4e98b525c0aebcd610ec9f23117f9a6",
     ),
@@ -5176,5 +5184,32 @@ fn part11b_writers() {
             all.push(b'\n');
         }
         check(&format!("part11b-writers.{tag}"), &all);
+    }
+}
+
+/// The lines of the open probe's `seed_lines.txt`: what the clean room answered otherwise when other seeds first ran.
+#[test]
+fn other_seeds() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../validation/investigations/freesurfer-volume-probe/seed_lines.txt"
+    );
+    let text = std::fs::read_to_string(file).expect("the open probe's lines");
+    let env = Environment::new();
+    for (mode, tag) in [
+        (UpstreamDefects::Fix, "fix"),
+        (UpstreamDefects::Reproduce, "reproduce"),
+    ] {
+        let mut all = Vec::new();
+        for line in text
+            .lines()
+            // (these make their folders on the disk, where the tests of one program run side by side)
+            .filter(|l| !l.contains(" devxfm ") && !l.starts_with("devxfm "))
+        {
+            let toks: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+            all.extend_from_slice(volume_cmd::run_line(&toks, mode, &env).as_bytes());
+            all.push(b'\n');
+        }
+        check(&format!("other-seeds.{tag}"), &all);
     }
 }

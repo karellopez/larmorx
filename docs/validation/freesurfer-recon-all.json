@@ -2,7 +2,7 @@
  "tool": "recon-all (part), its helpers, mri_seg_diff",
  "status": "experimental",
  "date": "2026-12-23",
- "commit": "a4febd4607c7",
+ "commit": "a2a1b74e7dc3",
  "system": "Linux x86_64",
  "reference": "FreeSurfer 8.2.0 (freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45), tcsh 6.21.00",
  "sets": {
@@ -76,25 +76,23 @@
    "counts": {
     "fs_time's lines: the same": 281,
     "the files' modes: the same": 281,
-    "reproduce: identical": 273,
+    "reproduce: identical": 281,
     "default: different with a notice": 66,
-    "default: identical": 215,
-    "reproduce: not reproduced": 8
+    "default: identical": 215
    },
    "defects": {
     "FS-01": 62,
     "FS-1818": 2,
     "FS-1825": 2,
     "FS-1826": 3,
-    "UNMODELLED": 8,
     "FS-1829": 1,
     "FS-1827": 1,
     "FS-1333": 1,
     "FS-29": 1
    },
-   "official_sha256": "700739491c81fd7f9b3a0ff8e686d2e3c2dfdb6cac2a0e0db6711e175c69276e",
+   "official_sha256": "207dd4418552a2954ed6611e072210feaa36b5efb0a2a35dd8f312614686ac72",
    "official_sha256_quick": "3afa8c804d3cd58b4725116eb0a9618420500a8934a2e90bf6d70c6985b946ea",
-   "fix_sha256": "848382fc7f29a5346ca4f478bba252a0362b3f111404c6524fd75d5e2dce8904",
+   "fix_sha256": "e32ff8758d4063d80730fd757da334aadadaa098767b40901c3034ac4df779e5",
    "fix_sha256_quick": "ab20d5a4a0f21e5a100667f270fbe8bdcbe32768e4511ccf3cdee210cd23ee17"
   },
   "surfaces": {
@@ -141,11 +139,10 @@
     "fs_time's lines: the same": 212,
     "the files' modes: the same": 212,
     "reproduce: identical": 212,
-    "default: identical": 203,
-    "default: different with a notice": 9
+    "default: identical": 205,
+    "default: different with a notice": 7
    },
    "defects": {
-    "FS-01": 2,
     "FS-1824": 1,
     "FS-1825": 1,
     "FS-1827": 1,
@@ -153,9 +150,9 @@
     "FS-1831": 2,
     "FS-55": 2
    },
-   "official_sha256": "d51f3d77ba14cb99cab41b0000e0fe5769e588e3c1ab2317d51bfadb822ef99f",
+   "official_sha256": "81a082a045786a0bb469f167189ce1bb10156a1145e95304ff9b9aa1a425a584",
    "official_sha256_quick": "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
-   "fix_sha256": "1416467179a8b78b765cc458a8d284c3445e7fa6ac0adec45d51ab2192dc9420",
+   "fix_sha256": "4c5bd7362757422e67b918250b2a27efd5d87e5b271ea06cf565fe8b009de70a",
    "fix_sha256_quick": "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6"
   },
   "surface-runs": {
@@ -259,6 +256,83 @@
    "fix_sha256": "15f245cad21b9ad8812e605aeb7394aebecffd89fa7116d40bbb4fa008962997",
    "fix_sha256_quick": "9e716f8c65d8b59019d9e687f1b69d028bd57d06b2d60e4e64102e82dec16944",
    "runs_of_other_seeds": 1
+  },
+  "long": {
+   "cases": 176,
+   "counts": {
+    "fs_time's lines: the same": 176,
+    "the files' modes: the same": 176,
+    "reproduce: identical": 176,
+    "default: identical": 147,
+    "default: different with a notice": 29
+   },
+   "defects": {
+    "FS-1274": 1,
+    "FS-1279": 2,
+    "FS-1837": 3,
+    "FS-2080": 3,
+    "FS-2082": 5,
+    "FS-2081": 9,
+    "FS-2083": 1,
+    "FS-2084": 2,
+    "FS-1280": 3,
+    "FS-1835": 1
+   },
+   "official_sha256": "d8232c08eb29c725d5b03da026189d6609b8d65361303941c58f6052c996843e",
+   "official_sha256_quick": "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
+   "fix_sha256": "7f237d8b01bdb3e9c1d323cf51def910bb2d517b1bc27c0caac1f38ae7e55b2f",
+   "fix_sha256_quick": "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce"
+  },
+  "long-runs": {
+   "cases": 49,
+   "counts": {
+    "fs_time's lines: the same": 49,
+    "the files' modes: the same": 49,
+    "reproduce: identical": 48,
+    "default: different with a notice": 35,
+    "default: identical": 14,
+    "reproduce: not reproduced": 1
+   },
+   "defects": {
+    "FS-55": 28,
+    "FS-01": 4,
+    "FS-1838": 3,
+    "FS-2085": 17,
+    "FS-1839": 1,
+    "FS-1828": 1,
+    "FS-1818": 1,
+    "FS-2082": 1
+   },
+   "official_sha256": "4e335405bafb514c18dde9ed5dd74398380812488eaf1e7fce4606ef1c0d35e9",
+   "official_sha256_quick": "624c1d86e258f5000a8bfa859e551ec801d18d374ed1aff7865ca33311bd248e",
+   "fix_sha256": "6cf295b5f8ef558bdf79894d230760ab9d1406d069e9d8ef903682e120ff8d6f",
+   "fix_sha256_quick": "6a042d0815513b5bae6f76f3b42f3406118ff2551ef96c90a394f06fbcde9219"
+  },
+  "random-long": {
+   "cases": 800,
+   "counts": {
+    "fs_time's lines: the same": 800,
+    "the files' modes: the same": 800,
+    "reproduce: identical": 800,
+    "default: identical": 640,
+    "default: different with a notice": 160
+   },
+   "defects": {
+    "FS-1834": 8,
+    "FS-55": 90,
+    "FS-1832": 2,
+    "FS-2085": 44,
+    "FS-1839": 24,
+    "FS-01": 31,
+    "FS-1826": 19,
+    "FS-1824": 3,
+    "FS-1825": 1
+   },
+   "official_sha256": "e9c0232a235bc473c612af5f7fad0e2a9f35bfd69ae04b92b1fc1b77b91b9885",
+   "official_sha256_quick": "ff3624ce500e68a3bdf97062f72e88d412894bffcb8f94915eb3e48da0c861e3",
+   "fix_sha256": "fe55013b59e27873afcf14093e6b03a8888d0bb9ccf0ae33b945c3468894c42e",
+   "fix_sha256_quick": "1047b5cc318fa2416bac62cecaa7be51f6332fd50aecaff39020c83127793aa9",
+   "runs_of_other_seeds": 3
   },
   "calls": {
    "cases": 148,
@@ -593,6 +667,904 @@
     "commands": 2526,
     "identical": 12
    }
+  }
+ ],
+ "smriprep_calls": [
+  {
+   "k": 0,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ]
+   },
+   "calls": 9,
+   "stopped": 0,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 1,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "v8": true
+   },
+   "calls": 9,
+   "stopped": 0,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 2,
+   "scenario": {
+    "T1": [
+     "v/one.mgz",
+     "v/two.mgz"
+    ]
+   },
+   "calls": 9,
+   "stopped": 0,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -i <D>/v/two.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 3,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "T2": "v/two.mgz"
+   },
+   "calls": 9,
+   "stopped": 0,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -T2 <D>/v/two.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -T2pial -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 4,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "T2": "v/two.mgz",
+    "v8": true
+   },
+   "calls": 9,
+   "stopped": 0,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -T2 <D>/v/two.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -T2pial -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 5,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "FLAIR": "v/two.mgz"
+   },
+   "calls": 9,
+   "stopped": 0,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -FLAIR <D>/v/two.mgz -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -FLAIRpial -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 6,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "hires": true
+   },
+   "calls": 4,
+   "stopped": 1,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -hires -openmp 4 -subjid sub-01 -sd <D>/subjects -expert <D>/work/autorecon1/expert.opts",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects "
+   ],
+   "different": [],
+   "notices": {
+    "more calls than FreeSurfer's": 1,
+    "FS-1834": 1
+   }
+  },
+  {
+   "k": 7,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "hires": true,
+    "v8": true
+   },
+   "calls": 4,
+   "stopped": 1,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -hires -openmp 4 -subjid sub-01 -sd <D>/subjects -expert <D>/work/autorecon1/expert.opts",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects "
+   ],
+   "different": [],
+   "notices": {
+    "more calls than FreeSurfer's": 1,
+    "FS-1834": 1
+   }
+  },
+  {
+   "k": 8,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "flags": [
+     "-cw256"
+    ]
+   },
+   "calls": 9,
+   "stopped": 0,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -cw256 -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 9,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "rounds": 2
+   },
+   "calls": 18,
+   "stopped": 0,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3 -nohyporelabel -noaparc2aseg -noapas2aseg -nosegstats -nowmparc"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 10,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "T2": "v/two.mgz",
+    "rounds": 2,
+    "v8": true
+   },
+   "calls": 12,
+   "stopped": 1,
+   "nothing to do": 1,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -T2 <D>/v/two.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -T2pial -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon1 -T2 <D>/v/two.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -nonuintensitycor -nonormalization",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocalabel -nonormalization2 -nomaskbfs -nosegmentation -nofill"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 11,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_nu_correct.mni 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 10,
+   "stopped": 1,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 12,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_normalize 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 10,
+   "stopped": 1,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -notalairach -nonuintensitycor",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 13,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_em_register 1 1",
+    "rounds": 2,
+    "v8": true
+   },
+   "calls": 11,
+   "stopped": 1,
+   "nothing to do": 0,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -nonuintensitycor -nonormalization",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 14,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_ca_normalize 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 12,
+   "stopped": 1,
+   "nothing to do": 2,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 15,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_ca_register 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 12,
+   "stopped": 1,
+   "nothing to do": 2,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 16,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_ca_label 1 1",
+    "rounds": 2,
+    "v8": true
+   },
+   "calls": 12,
+   "stopped": 1,
+   "nothing to do": 1,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -nonuintensitycor -nonormalization",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocalabel -nonormalization2 -nomaskbfs -nosegmentation -nofill"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 17,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_segment 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 12,
+   "stopped": 1,
+   "nothing to do": 2,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocareg -nocalabel -nonormalization2 -nomaskbfs",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 18,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_fill 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 12,
+   "stopped": 1,
+   "nothing to do": 2,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocareg -nocalabel -nonormalization2 -nomaskbfs -nosegmentation",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 19,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_tessellate 2 1",
+    "rounds": 2,
+    "v8": true
+   },
+   "calls": 8,
+   "stopped": 2,
+   "nothing to do": 1,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -nonuintensitycor -nonormalization",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocalabel -nonormalization2 -nomaskbfs -nosegmentation -nofill"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 20,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mris_fix_topology 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 13,
+   "stopped": 1,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 21,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mris_sphere 3 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 14,
+   "stopped": 1,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 22,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "rca-surfreg 1 1",
+    "rounds": 2,
+    "v8": true
+   },
+   "calls": 7,
+   "stopped": 2,
+   "nothing to do": 1,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -nonuintensitycor -nonormalization",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocalabel -nonormalization2 -nomaskbfs -nosegmentation -nofill"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 23,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mris_register 2 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 18,
+   "stopped": 0,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3 -nohyporelabel -noaparc2aseg -noapas2aseg -nosegstats -nowmparc"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 24,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mris_place_surface 3 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 13,
+   "stopped": 1,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nosmooth2 -nocurvHK -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 25,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mris_ca_label 2 1",
+    "rounds": 2,
+    "v8": true
+   },
+   "calls": 7,
+   "stopped": 2,
+   "nothing to do": 1,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -nonuintensitycor -nonormalization",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocalabel -nonormalization2 -nomaskbfs -nosegmentation -nofill"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 26,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mris_volmask 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 15,
+   "stopped": 1,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 27,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mris_anatomical_stats 3 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 16,
+   "stopped": 1,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 28,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_surf2volseg 2 1",
+    "rounds": 2,
+    "v8": true
+   },
+   "calls": 12,
+   "stopped": 2,
+   "nothing to do": 1,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon1 -openmp 4 -subjid sub-01 -sd <D>/subjects -nomotioncor -nonuintensitycor -nonormalization",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg -nocanorm -nocalabel -nonormalization2 -nomaskbfs -nosegmentation -nofill"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 29,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_segstats 1 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 18,
+   "stopped": 1,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3 -nohyporelabel -noaparc2aseg -noapas2aseg"
+   ],
+   "different": [],
+   "notices": {}
+  },
+  {
+   "k": 30,
+   "scenario": {
+    "T1": [
+     "v/one.mgz"
+    ],
+    "fail": "mri_label2label 9 1",
+    "rounds": 2,
+    "v8": false
+   },
+   "calls": 16,
+   "stopped": 1,
+   "nothing to do": 3,
+   "lines": [
+    "recon-all -autorecon1 -i <D>/v/one.mgz -openmp 4 -subjid sub-01 -sd <D>/subjects",
+    "recon-all -openmp 4 -subjid sub-01 -sd <D>/subjects -gcareg",
+    "recon-all -autorecon2-volonly -openmp 4 -subjid sub-01 -sd <D>/subjects -nogcareg",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects ",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "echo recon-all: nothing to do",
+    "recon-all -autorecon-hemi lh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon-hemi rh -noparcstats -noparcstats2 -noparcstats3 -nohyporelabel -nobalabels -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -parallel -subjid sub-01 -sd <D>/subjects -cortribbon",
+    "recon-all -autorecon-hemi lh -nohyporelabel -lh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3",
+    "recon-all -autorecon-hemi rh -nohyporelabel -rh-only -openmp 4 -subjid sub-01 -sd <D>/subjects -notessellate -nosmooth1 -noinflate1 -noqsphere -nofix -nowhite -nosmooth2 -nocurvHK -nocurvstats -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -nocortparc2 -nocortparc3",
+    "recon-all -autorecon3 -openmp 4 -subjid sub-01 -sd <D>/subjects -nosphere -nosurfreg -nojacobian_white -noavgcurv -nocortparc -nopial -noparcstats -nocortparc2 -noparcstats2 -nocortparc3 -noparcstats3"
+   ],
+   "different": [],
+   "notices": {}
   }
  ],
  "mri_seg_diff_on_heads": [

@@ -130,7 +130,7 @@ identical). A crash still loses what the buffer held (`reproduce`). On a termina
 
 `smriprep_calls.py` takes sMRIPrep's own interface (`smriprep.interfaces.freesurfer.ReconAll`, 0.20) and its workflow's nodes: before each call it looks at the subject's files and adds `-no<step>` for those that are there. On a subject FreeSurfer's script works on and on
 larmorx's it asked for the same command every time: 31 scenarios (T1 alone, two of them, with a T2 or a FLAIR image, voxels under 1 mm, a wide field of view, both streams, everything again on the finished subject, and a failure at one of 20 programs
-with a second run that goes on), 341 calls, every one the same in status, streams, files and modes.
+with a second run that goes on), 349 calls, every one the same in status, streams, files and modes.
 
 - **sMRIPrep on images with voxels under 1 mm stops with FreeSurfer 8.2.0** at the first `-autorecon-hemi` (FS-1834): it gives `-hires -expert <file>` once, recon-all keeps the file, and every later call with `-surfreg` ends with `if: Expression
   Syntax.`. larmorx goes on by default.

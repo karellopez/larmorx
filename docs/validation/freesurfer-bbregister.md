@@ -7,7 +7,7 @@ Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `2c893cc
 
 ## The whole program against the official one
 
-The open probe `validation/investigations/freesurfer-bbregister-probe/compare.py` (its README): every option on the made subject of `mri_segreg`'s probe with an anatomical volume, FSL's and SPM's first registrations and `--init-best` among them, and fMRIPrep's two calls (from an LTA, from the scanner's coordinates) on a recorded head with its BOLD reference; `tkregister2_cmdl`, a program of another licence, is FreeSurfer's own on both sides (with larmorx-nc's replica of it instead, fMRIPrep's calls and eleven other cases are the same too, without any program of FreeSurfer's); the exit status, both streams and every file: `reproduce` 131 the same, 0 different; `fix` 122 the same, 9 different with a notice, 0 without one (COMPARE-PASS).
+The open probe `validation/investigations/freesurfer-bbregister-probe/compare.py` (its README): every option on the made subject of `mri_segreg`'s probe with an anatomical volume, FSL's and SPM's first registrations and `--init-best` among them, and fMRIPrep's two calls (from an LTA, from the scanner's coordinates) on a recorded head with its BOLD reference; `tkregister2_cmdl`, a program of another licence, is FreeSurfer's own on both sides (with larmorx-nc's replica of it instead, fMRIPrep's calls on both subjects and nine other cases are the same too, without any program of FreeSurfer's); the exit status, both streams and every file: `reproduce` 131 the same, 0 different; `fix` 122 the same, 9 different with a notice, 0 without one (COMPARE-PASS).
 
 ## Golden cases
 

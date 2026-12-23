@@ -139,9 +139,12 @@ fn every_field_on_any_threads() {
         for (name, threads) in [(&plain, 1), (&plain, 3), (&packed, 1), (&packed, 4)] {
             let (mut p, _, e) = proc(Fix);
             p.set_io_threads(threads);
-            let m = read(&mut p, name, &frame)
-                .expect("no end")
-                .expect("a volume");
+            let Some(m) = read(&mut p, name, &frame).expect("no end") else {
+                // the logarithm of a volume of 0 (a corner's, a fold's) is not finite: refused
+                assert!((21..=22).contains(&f));
+                assert!(e.text().contains("nan_inf_check(): Inf at voxel"));
+                continue;
+            };
             assert_eq!((m.nframes, m.geom.depth), (if f < 0 { 3 } else { 1 }, 21));
             assert_eq!(e.text(), "");
             // (the logarithms' last bits are glibc's or not: GLIBC-07)

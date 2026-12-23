@@ -6,7 +6,9 @@
 use std::sync::OnceLock;
 
 use larmorx_fs_core::filter::clusters::{Cluster, Threshold};
+use larmorx_fs_core::filter::normalize::NormInfo;
 use larmorx_fs_core::filter::segments::Segmentation;
+use larmorx_fs_core::labels::label::{Label, LabelPoint, coords};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
@@ -405,9 +407,172 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
             putres(l, r, &a, Some(&k), &d);
             putv(l, Some(&k));
         }
+        // -- §26, §28, §30
+        "nin" | "nrm" => {
+            let mut a = getb(p, l)?;
+            let mut d = if c == "nrm" { getd(p, l, false)? } else { D::New };
+            let n = [l.geti(), l.geti(), l.geti(), l.geti()];
+            let sigma = l.getf();
+            let mut m = NormInfo::default();
+            let r = p.mri_norm_init(&a, &mut m, n[0], n[1], n[2], n[3], sigma)?;
+            l.puti(r.into());
+            for v in [m.windows_above, m.windows_below, m.white_matter] {
+                l.puti(v.into());
+            }
+            l.putf(m.sigma);
+            l.putf(m.max_gradient);
+            for r in &m.regions {
+                for v in [r.x, r.y, r.z, r.dx, r.dy, r.dz] {
+                    l.puti(v.into());
+                }
+            }
+            if c == "nrm" {
+                let r = p.mri_normalize_1d(&mut a, dst(&mut d), Some(&mut m))?;
+                putres(l, r, &a, None, &d);
+            }
+        }
+        "fcp" | "gcp" => {
+            let mut a = getb(p, l)?;
+            getcp(p, l, &mut a)?;
+            let (wm, hi, lo) = (l.getf(), l.getf(), l.getf());
+            let mut k = null_or_b(p, l)?;
+            let which = if c == "fcp" { (l.geti(), l.geti()).0 } else { 0 };
+            let nk = null_or_b(p, l)?;
+            let r = if c == "fcp" {
+                p.mri_norm_find_control_points(&mut a, wm, hi, lo, k.as_mut(), which, nk.as_ref(), threads())?
+            } else {
+                Some(p.mri_norm_gently_find_points(&mut a, wm, hi, lo, k.as_mut(), nk.as_ref(), threads())?)
+            };
+            putmade(l, r, k, &a);
+        }
+        "afc" => {
+            let mut k = getb(p, l)?;
+            let mut a = null_or_b(p, l)?;
+            match a.as_mut() {
+                Some(a) => getcp(p, l, a)?,
+                None => getcp(p, l, &mut k)?,
+            }
+            let (v, n) = (l.geti(), l.geti());
+            for _ in 0..n {
+                let r = p.mri_norm_add_file_points(&mut k, v, a.as_ref())?;
+                l.puti(r.into());
+            }
+            putv(l, Some(&k));
+        }
+        "bbi" => {
+            let (mut a, mut k) = (getb(p, l)?, getb(p, l)?);
+            let s = l.getf();
+            let r = p.mri_build_bias_image(&mut a, &mut k, s, threads())?;
+            putv(l, r.as_ref());
+            putv(l, Some(&k));
+        }
+        "n3d" => {
+            let mut o = getb(p, l)?;
+            let mut a = if l.take("orig") { None } else { Some(getb(p, l)?) };
+            getcp(p, l, a.as_mut().unwrap_or(&mut o))?;
+            let wm = l.getf();
+            let mut d = getd(p, l, true)?;
+            let (hi, lo) = (l.getf(), l.getf());
+            let (only, prune) = (l.geti() != 0, l.geti() > 0);
+            let sigma = l.getf();
+            l.geti();
+            let nk = null_or_b(p, l)?;
+            let r = match a.as_mut() {
+                Some(a) => p.mri_3d_normalize(Some(&mut o), a, wm, dst(&mut d), hi, lo, only, prune, sigma, nk.as_ref(), threads())?,
+                None => p.mri_3d_normalize(None, &mut o, wm, dst(&mut d), hi, lo, only, prune, sigma, nk.as_ref(), threads())?,
+            };
+            match &a {
+                Some(a) => putres(l, r, a, Some(&o), &d),
+                None => putres(l, r, &o, Some(&o), &d),
+            }
+        }
+        "n3g" => {
+            let mut a = getb(p, l)?;
+            let mut b = null_or_b(p, l)?;
+            getcp(p, l, &mut a)?;
+            let wm = l.getf();
+            let mut d = getd(p, l, false)?;
+            let (hi, lo) = (l.getf(), l.getf());
+            let only = l.geti() != 0;
+            let sigma = l.getf();
+            let nk = null_or_b(p, l)?;
+            let r = p.mri_3d_gentle_normalize(&mut a, b.as_mut(), wm, dst(&mut d), hi, lo, only, sigma, nk.as_ref(), threads())?;
+            putres(l, r, &a, None, &d);
+            if !matches!(d, D::Src) {
+                putv(l, Some(&a));
+            }
+        }
+        "abc" => {
+            let (mut a, mut b) = (getb(p, l)?, getb(p, l)?);
+            let mut d = getd(p, l, true)?;
+            let t = l.getf();
+            let r = p.mri_apply_bias_correction(&mut a, &mut b, dst(&mut d), t)?;
+            putres(l, r, &a, Some(&b), &d);
+        }
+        "hsl" => {
+            let mut a = getb(p, l)?;
+            let mut d = getd(p, l, false)?;
+            let (s, wm) = (l.getf(), l.getf());
+            let r = p.mri_normalize_high_signal(&mut a, dst(&mut d), s, wm, threads())?;
+            putres(l, r, &a, None, &d);
+        }
+        "hsc" => {
+            let mut a = getb(p, l)?;
+            let mut k = null_or_b(p, l)?;
+            let r = p.mri_norm_find_high_signal_points(&mut a, k.as_mut(), threads())?;
+            putmade(l, Some(r), k, &a);
+        }
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// `null` or a B.
+fn null_or_b(p: &mut Process, l: &mut Line) -> Result<Option<Mri>, Stop> {
+    Ok(if l.take("null") { None } else { Some(getb(p, l)?) })
+}
+
+/// A control-point search's result: the volume it made, the given one, or none.
+fn putmade(l: &mut Line, r: Option<Option<Mri>>, given: Option<Mri>, a: &Mri) {
+    let d = given.map_or(D::New, |k| D::W(Box::new(k)));
+    let r = match r {
+        None => VolOut::Nothing,
+        Some(Some(m)) => VolOut::New(m),
+        Some(None) => VolOut::Given,
+    };
+    putres(l, r, a, None, &d);
+}
+
+/// CP: none, a file's text or a label's points.
+fn getcp(p: &mut Process, l: &mut Line, m: &mut Mri) -> Result<(), Stop> {
+    if l.take("none") {
+        return Ok(());
+    }
+    if l.take("f") {
+        let text = l.getx();
+        std::fs::write("ctrl.dat", text).expect("a file of control points");
+        let _ = std::fs::remove_file("control.edited.dat");
+        let n = p.mri_3d_use_file_points(m, b"ctrl.dat")?;
+        l.puti(n.into());
+        let b = std::fs::read("control.edited.dat").unwrap_or_default();
+        if b.is_empty() {
+            l.out("nofile");
+        } else {
+            let key = b"written by";
+            let end = b.windows(key.len()).position(|w| w == key).unwrap_or(b.len());
+            l.out(super::hexbytes(&b[..end]));
+        }
+        let _ = std::fs::remove_file("ctrl.dat");
+        let _ = std::fs::remove_file("control.edited.dat");
+        return Ok(());
+    }
+    l.take("l");
+    let n = l.geti();
+    let places = (0..n).map(|_| LabelPoint { x: l.getf(), y: l.getf(), z: l.getf(), ..LabelPoint::default() }).collect();
+    let label = Label { places, n_points: n, coords: coords::VOXEL, ..Label::default() };
+    let n = p.mri_3d_use_label_points(m, &label)?;
+    l.puti(n.into());
+    Ok(())
 }
 
 /// A printed list of clusters.

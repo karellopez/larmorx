@@ -21,11 +21,14 @@ pub mod clusters;
 pub mod components;
 pub mod convolve;
 pub mod distance;
+pub mod levels;
 pub mod nonpar;
+pub mod normalize;
 pub mod planes;
 mod runs;
 pub mod segments;
 pub mod smooth;
+pub mod snr;
 pub mod strands;
 pub mod voronoi;
 pub mod window;
@@ -139,6 +142,13 @@ impl Elem for F32 {
     #[inline(always)]
     fn put(v: f32, _: bool) -> (Self::B, bool) {
         (v.to_le_bytes(), false)
+    }
+}
+
+impl F32 {
+    /// The floats of a whole volume of floats, to write.
+    pub(crate) fn all_mut_of(m: &mut Mri) -> &mut [[u8; 4]] {
+        F32::all_mut(m.voxels.as_deref_mut().unwrap_or(&mut []))
     }
 }
 

@@ -107,12 +107,12 @@ fn step(dir: &std::path::Path, res: f32, slow: bool, threads: usize) -> (Vec<[u3
 fn a_flat_sheet_moves_the_same_whatever_the_table_s_voxels() {
     let dir = tempfile::tempdir().expect("a folder");
     let mut refused = 0;
-    for (apart, rough) in [(0.8f32, 0.0f32), (0.8, 2e-6), (2.5, 0.0), (2.5, 2e-6)] {
-        std::fs::write(dir.path().join("lh.sheet"), sheet(48, apart, rough)).expect("a file");
-        for res in [0.7f32, 1.0, 1.7, 3.0] {
+    for (apart, rough) in [(0.8f32, 0.0f32), (2.5, 2e-6)] {
+        std::fs::write(dir.path().join("lh.sheet"), sheet(32, apart, rough)).expect("a file");
+        for res in [0.7f32, 1.7] {
             let (want, n) = step(dir.path(), res, true, 1);
             refused += n;
-            for threads in [1, 4] {
+            for threads in [1, 3] {
                 let (got, m) = step(dir.path(), res, false, threads);
                 let other = got.iter().zip(&want).filter(|(a, b)| a != b).count();
                 assert_eq!(

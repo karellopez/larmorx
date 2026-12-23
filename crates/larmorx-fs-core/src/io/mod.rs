@@ -77,6 +77,7 @@ pub mod slots;
 pub mod swapbuf;
 pub mod tags;
 mod tailgz;
+pub mod transform;
 pub mod tsv;
 pub mod whole;
 pub mod xfmfile;

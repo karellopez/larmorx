@@ -321,7 +321,7 @@ impl Process {
         inputs: &mut dyn TransformInputs,
     ) -> Result<Option<Lta>, Stop> {
         let Some(mut s) = read_file(self, inputs, fname) else {
-            self.lt_error(codes::NO_FILE, "ltaReadFile(", fname, "): can't open file");
+            self.lt_error(codes::BAD_FILE, "ltaReadFile(", fname, "): can't open file");
             return Ok(None);
         };
         let Some(l1) = fgetl(&mut s, 1023) else {
@@ -683,7 +683,7 @@ impl Process {
         );
         let Some(reg) = self.regio_read_register(fname, inputs)? else {
             self.lt_error(
-                codes::BAD_FILE,
+                codes::BAD_PARM,
                 "ltaReadRegisterDat: could not read ",
                 fname,
                 "",

@@ -448,15 +448,6 @@ impl Alignment<'_> {
         let mut value = self.cost(grid, &at).unwrap_or(f32::INFINITY);
         let mut log = Vec::new();
         let mut steps = 0;
-        if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
-            let mut g = vec![0f32; 13];
-            self.gradient(grid, &at, &mut g);
-            eprintln!(
-                "start {:?} value {value:?} gradient {:?}",
-                &at[1..],
-                &g[1..]
-            );
-        }
         for round in 1..=ROUNDS {
             if round > 1 {
                 p.put_out(
@@ -478,9 +469,6 @@ impl Alignment<'_> {
             {
                 let mut step = |_: i32, v: f32, x: &[f32]| {
                     let now = first + steps;
-                    if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
-                        eprintln!("step {:?} value {v:?}", &x[1..]);
-                    }
                     steps += 1;
                     text.add(&step_lines(now, v, x));
                     log.push(format!(
@@ -520,7 +508,9 @@ impl Alignment<'_> {
             for n in inner.take_notices().into_vec() {
                 p.note(n.defect, n.detail);
             }
-            if !((old - value) / old > self.tolerance as f32) {
+            // (a gain that is not a number ends the rounds too)
+            let gained = (old - value) / old > self.tolerance as f32;
+            if !gained {
                 break;
             }
             if self.rigid {

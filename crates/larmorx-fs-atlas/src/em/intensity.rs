@@ -441,7 +441,7 @@ pub fn middle(m: &Mri, least: u8) -> Option<[f32; 3]> {
     if found[0].0 == usize::MAX {
         return None;
     }
-    Some(found.map(|(a, b)| (a + (b - a + 1) / 2) as f32))
+    Some(found.map(|(a, b)| (a + (b - a).div_ceil(2)) as f32))
 }
 
 /// The input's voxels in the box `b` where the smoothed input is at least `threshold`, 0 elsewhere,

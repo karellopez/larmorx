@@ -39,6 +39,7 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
         ("crates/larmorx-tedana/src/curvefit.rs", ("tedana", "t2smap")),
         ("crates/larmorx-fs-core/src/swap.rs", ("FreeSurfer", "fs-core")),
         ("crates/larmorx-fs-atlas/src/lib.rs", ("FreeSurfer", "mri_ca_register")),
+        ("crates/larmorx-fs-atlas/src/em/search.rs", ("FreeSurfer", "mri_em_register")),
         (
             "crates/larmorx-fs-classic/src/talairach/search.rs",
             ("FreeSurfer", "fs-talairach"),

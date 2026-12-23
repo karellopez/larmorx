@@ -656,51 +656,8 @@ fn search<V: Voxel>(
         );
         *step += 1;
     }
-    if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse::<usize>().ok())
-    {
-        // scans of three sizes around the transform a file holds (12 numbers), the least time of n
-        let at: Vec<f32> = std::env::var("LARMORX_EMREG_AT")
-            .unwrap_or_default()
-            .split_whitespace()
-            .filter_map(|v| v.parse().ok())
-            .collect();
-        for (v, a) in l.as_flattened_mut().iter_mut().zip(&at) {
-            *v = *a;
-        }
-        let now = search.value(l);
-        let mut k = 1.0;
-        for _ in 0..3 {
-            let (a, t, e) = (
-                s.max_angle * k,
-                15.0 * k,
-                0.15 * k * if k < 0.1 { 0.25 } else { 1.0 },
-            );
-            let r = Ranges {
-                scale: (1.0 - e, 1.0 + e),
-                angle: (-a, a),
-                shift: (-t, t),
-                scale_steps: 3,
-                angle_steps: 5,
-                shift_steps: 3,
-            };
-            let (mut least, mut found) = (f64::INFINITY, None);
-            for _ in 0..n {
-                let since = Instant::now();
-                found = search.scan(l, &r, now);
-                least = least.min(since.elapsed().as_secs_f64());
-            }
-            eprintln!(
-                "BENCH k {k} least {:.1} ms best {:?} from {now}",
-                least * 1e3,
-                found.map(|f| f.1)
-            );
-            k *= 0.25;
-        }
-        std::process::exit(0);
-    }
-    if crate::diag::switch("LARMORX_EMREG_ONLY").is_some() {
-        p.flush();
-        std::process::exit(0);
+    if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse().ok()) {
+        bench(&search, l, n, s.max_angle);
     }
     let tolerance = s.tol.unwrap_or(0.001);
     let least = if spacing >= 8 { 0.025 } else { 0.1 };
@@ -777,6 +734,42 @@ fn search<V: Voxel>(
             break;
         }
     }
+}
+
+/// A diagnostic (`LARMORX_EMREG_BENCH=<n>`): the least time of `n` scans of each of three sizes, on
+/// standard error, around the transform whose twelve numbers are in `LARMORX_EMREG_AT`; the program
+/// ends there.
+fn bench<V: Voxel>(search: &Search<'_, V>, l: &Rows, n: usize, max_angle: f64) {
+    let mut l = *l;
+    let at = crate::diag::text("LARMORX_EMREG_AT").unwrap_or_default();
+    let at = at.split_whitespace().filter_map(|v| v.parse().ok());
+    l.as_flattened_mut()
+        .iter_mut()
+        .zip(at)
+        .for_each(|(v, a)| *v = a);
+    let now = search.value(&l);
+    for (k, e) in [(1.0, 0.15), (0.25, 0.0375), (0.0625, 0.0023)] {
+        let r = Ranges {
+            scale: (1.0 - e, 1.0 + e),
+            angle: (-max_angle * k, max_angle * k),
+            shift: (-15.0 * k, 15.0 * k),
+            scale_steps: 3,
+            angle_steps: 5,
+            shift_steps: 3,
+        };
+        let (mut least, mut found) = (f64::INFINITY, None);
+        for _ in 0..n {
+            let since = Instant::now();
+            found = search.scan(&l, &r, now);
+            least = least.min(since.elapsed().as_secs_f64());
+        }
+        let best = found.map(|f| f.1);
+        eprintln!(
+            "BENCH k {k} least {:.1} ms best {best:?} from {now}",
+            least * 1e3
+        );
+    }
+    std::process::exit(0);
 }
 
 /// One alignment (§4.7) with its lines and the log's (§3.6).

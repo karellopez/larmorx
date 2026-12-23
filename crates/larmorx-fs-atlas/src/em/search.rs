@@ -261,9 +261,6 @@ impl<'a, V: Voxel> Search<'a, V> {
                 best = Some((b.1 as usize, v));
             }
         }
-        if crate::diag::switch("LARMORX_EMREG_WINNERS").is_some() {
-            eprintln!("NEAR {} BEST {best:?} FROM {now}", near.len());
-        }
         best.map(|(o, v)| (o, make(o), v))
     }
 }

@@ -10738,7 +10738,7 @@ def _(ctx: Context) -> dict[str, Any]:
             ("skull", ["--n-threads", "2"], ["-skull", *small, *tail, "skull.lta"]),
             ("brain", ["--n-threads", "3"], ["-uns", "3", "-mask", "mask.mgh", *small, *tail, "brain.lta"]),
             ("others", ["--n-threads", "2"], [*small, "-rigid", "-novar", "-t", "skull.lta", "-scales", "2", *tail, "others.lta"]),
-            ("absent", [], ["absent.mgh", "atlas.gca", "x.lta"]),
+            ("absent", ["--n-threads", "2"], ["absent.mgh", "atlas.gca", "x.lta"]),
             ("unknown", [], ["-qqq"]),
             ("no-argument", [], []),
             ("replica", ["--implementation", "replica"], ["-version"]),
@@ -10886,12 +10886,12 @@ def _(ctx: Context) -> dict[str, Any]:
         for name, globals_, argv in (
             ("recon-all", ["--n-threads", "2"], ["-w", "1", "step", *call, *tail, "a.mgh"]),
             ("others", ["--n-threads", "3"], ["-lh", "-nowmsa", "-relabel_unlikely", "5", ".2", "-novar", "-a", "1", *tail, "b.mgh"]),
-            ("alone", [], ["-nogibbs", "-nohippo", "-lscale", "3", "1.03", "head.mgh", "none", "atlas.gca", "c.mgh"]),
+            ("alone", ["--n-threads", "2"], ["-nogibbs", "-nohippo", "-lscale", "3", "1.03", "head.mgh", "none", "atlas.gca", "c.mgh"]),
             ("given", ["--n-threads", "2"], ["-r", "c.mgh", *tail, "d.mgh"]),
-            ("inserted", [], ["-sa-insert-from-seg", "a.mgh", "17", "53", "c.mgh", "e.mgh"]),
-            ("absent", [], ["absent.mgh", *tail[1:], "x.mgh"]),
-            ("unknown", [], ["-qqq"]),
-            ("no-argument", [], []),
+            ("inserted", ["--n-threads", "2"], ["-sa-insert-from-seg", "a.mgh", "17", "53", "c.mgh", "e.mgh"]),
+            ("absent", ["--n-threads", "2"], ["absent.mgh", *tail[1:], "x.mgh"]),
+            ("unknown", ["--n-threads", "2"], ["-qqq"]),
+            ("no-argument", ["--n-threads", "2"], []),
             ("replica", ["--implementation", "replica"], ["-version"]),
         ):  # fmt: skip
             code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mri_ca_label", *argv], [], None)  # fmt: skip

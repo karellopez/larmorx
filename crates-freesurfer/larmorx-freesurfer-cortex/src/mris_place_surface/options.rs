@@ -581,13 +581,7 @@ pub fn parse_commandline(
             "--thickness" => return Err(modes::thickness(g, sg, r, rest)?),
             "--curv-map" => return Err(modes::curv_map(g, sg, r, &mut o.nbrs, rest)?),
             "--area-map" => return Err(modes::area_map(g, sg, r, rest)?),
-            "--fit" => {
-                if rest.len() < 9 {
-                    let _ = r.out.write_all(b"ERROR: usage --fit inputsurf mri targsurf loc hin nzr rep iters outsurf\n");
-                    return Err(Fatal::Exit(1));
-                }
-                return Err(not_ported(r, "--fit"));
-            }
+            "--fit" => return Err(modes::fit(g, sg, r, rest)?),
             "--threads" | "--nthreads" => {
                 need!(1);
                 // `omp_set_num_threads(n)` (libgomp: at least 1); a value that does not read

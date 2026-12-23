@@ -61,8 +61,8 @@ use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nbhd::set_neighborhood_size_and_dist;
 use larmorx_freesurfer_surf::positions::{restore_vertex_positions, save_vertex_positions};
 use larmorx_freesurfer_surf::props10::{
-    mris_corner_metric, mris_corners, mris_edge_metric, mris_edges, mris_face_metric,
-    mris_pretty_print_surf_quality_stats,
+    mris_corner_metric, mris_corners, mris_edge_metric, mris_edge_stats, mris_edges,
+    mris_face_metric, mris_pretty_print_surf_quality_stats,
 };
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::ripmidline::{GRAY_CSF, GRAY_WHITE};
@@ -274,10 +274,6 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let _ = r.out.flush();
     if o.mmvolpath.is_some() || o.use_mm_refine || !o.mmvols.is_empty() {
         let what = "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)";
-        return Err(not_ported(r, what));
-    }
-    if o.parms.l_hinge > 0.0 || o.parms.l_spring_nzr > 0.0 {
-        let what = "the forces between edges and faces (--hinge, --spring_nzr)";
         return Err(not_ported(r, what));
     }
 
@@ -591,6 +587,14 @@ fn place(
         );
         let _ = r.out.flush();
     }
+    {
+        let p = &mut o.parms;
+        if (p.l_hinge > 0.0 || p.l_spring_nzr > 0.0) && p.l_spring_nzr != 0.0 {
+            // the edges' mean length, at which the springs rest
+            let s = mris_edge_stats(g, sg, &mut io!(r, &env), surf, 0, None)?;
+            p.l_spring_nzr_len = s.map_or(0.0, |s| s[1]) as f32;
+        }
+    }
     let mid = (f64::from(surf.nvertices) / 2.0).round() as usize;
     if surf.nvertices > 0 {
         let v = surf.vertex(mid);
@@ -767,6 +771,9 @@ fn place(
                     PlaceArgs {
                         check_tol: o.parms.check_tol,
                         location_move_len: o.location_move_len,
+                        l_hinge: o.parms.l_hinge,
+                        l_spring_nzr: o.parms.l_spring_nzr,
+                        l_spring_nzr_len: o.parms.l_spring_nzr_len,
                     },
                     &mut r.trace,
                 )?,

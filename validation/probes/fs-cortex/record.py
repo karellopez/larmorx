@@ -590,11 +590,14 @@ def main(argv: list[str] | None = None) -> int:
         f"{sum(c['verdict'] == 'SAME' for c in cases)} of {len(cases)} the same. The default (with the "
         f"cases FreeSurfer cannot be compared on) `{a.golden_fix}`.",
         "",
-        "## Linux-only cases",
-        "",
-        "The official program against the port in both modes:",
-        "",
     ]
+    if extra:
+        lines += [
+            "## Linux-only cases",
+            "",
+            "The official program against the port in both modes:",
+            "",
+        ]
     for e in extra:
         verdict = "the same" if e["verdict"] == "SAME" else e["verdict"]
         lines.append(f"- {e['case']}: `reproduce` {verdict}; the default {e['default']}.")

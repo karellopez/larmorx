@@ -19,6 +19,7 @@ What it shows: the replica `crates-freesurfer/larmorx-freesurfer-recon` gives th
   (needs `smriprep` and `nipype` in the environment).
 - `variables.py <set>` (`calls`, `flags`, `random`): recon-all's reading of its arguments. A copy of the official script, made at each
   run, writes all its variables and its environment after its checks and ends; the port gives its own at the same place.
+- `log_grows.py`: recon-all's log while the registration to the atlas runs, its size every five seconds.
 - `flags.py [--check]`: the tables `src/recon_all/flags.rs` (361 rows, 478 names) and `defaults.rs` made from the script.
 - `seg_diff_real.py`: `mri_seg_diff` on the six recorded heads.
 - `record.py`: `docs/validation/freesurfer-recon-all.{md,json}`.

@@ -257,8 +257,8 @@ fn whole_program_golden_and_threads() {
     let inv = sha(&std::fs::read(dir.join("inv.m3d")).unwrap_or_default());
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
-    // recorded on Linux x64 (relay 36: the parabola's single-precision formulation)
-    let want = "3a521a825fde0f414daa57c8255075372139df2e7d58765d4f62235751dd5b95 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 348a4eb38e8d44522e702c24d2a6163cc2cc65321c88129368c590af35a3862f 24a70194cbfccbe16a08af321348acd5a5e7d63b264f2bd8fb09f88910f892d0";
+    // recorded on Linux x64 (relay 37: the parabola's fit in FreeSurfer's order)
+    let want = "a06a1f135bc8db24aecae90ac418e40191ba5a910d275ed692272de9470ee95d 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 765c912a5453e1eae4422558bc3fa09ec53e738949062cadf696619bca00d055 1f3d4b297871058f2a6f2334fb70a95983505795ccf0257b571389dcaf9d43d4";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {
@@ -360,7 +360,7 @@ fn stated_options_golden_and_threads() {
         "3 threads differ from 1"
     );
     let _ = std::fs::remove_dir_all(&dir);
-    let want = "fa295a7fb7e6fbd9c5a092a8a809ea4494ed9c31553701222256db7f14eb6eb3 fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 9780e7fdbdc672ff2fc299cd1c43a25a6e16d92913765c27f8668281af5f6dc1 5d99586f1b53b5820550c0b2304dfc59d6820ba60f823b30e921d176765eaf24 700f86033d745d90dd4fae5dfea0c2151ba9fae24058f73e5e14b4a05f77b7d7";
+    let want = "bf8271212af52fcb302b6137a4a29bac617c2ee99b38178cba1b7f77f8ca8d1d fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 9780e7fdbdc672ff2fc299cd1c43a25a6e16d92913765c27f8668281af5f6dc1 39f38cce4ff422b1c6d6203ce3e80dce8b0ca2d4c4e56170698621645afb8d34 79ac7bd00299da472844df30e82d75eaf300e16404e44824fd57810d627540d7";
     if want != "RECORD" {
         assert_eq!(first.0, want);
     } else {
@@ -517,7 +517,7 @@ fn schedule_variants_golden_and_threads() {
     hashes.push(r.0.clone());
     let _ = std::fs::remove_dir_all(&dir);
     let got = hashes.join(" ");
-    let want = "4453d26819db774779ece5c2475ea74bc2b48724d0663ac41de1e5fcfca948e3 c2a367200b4bb4e116748cd3d30adffaa9ecdff3dc7e804cd5bbd00966473bf9 75e150a210132a9063a0ea292d0bb413b21843f586673dfcc47bcf464f32120b 2472d1beb1f2d752b12d40ab3295e23a16de717907a708430936e5f9d1dab744 8e7b5bb4fb07aff7ea5b5895b5eba0fec74074d6b31578645e56d5f85c1d0bc2";
+    let want = "3b78c05ce149ab3e497e5665e72f54511c3d3c834a3e940a802cbdd1e6925a8c 93c643bad94b57f5b9b4ff9ba24921cb9b0b245ca299459254234c8d3a43d042 3586ade40f9aa2726308e54731631ffa02f2e782bc3e204a81c0a9cd9654e0ed 2472d1beb1f2d752b12d40ab3295e23a16de717907a708430936e5f9d1dab744 b2921c1d0c5adb2e410c897382938eed42c7451c43a1a39fe8fe63bd663d151e";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {

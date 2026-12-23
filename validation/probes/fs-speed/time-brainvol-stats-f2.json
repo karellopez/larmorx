@@ -1,0 +1,74 @@
+{
+ "1": {
+  "calls": 4,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic recorded": 5.031538491137326,
+    "ds000228-sub-pixar008-v8 recorded": 5.245279877912253,
+    "ds004173-sub-603309-classic recorded": 5.508421158185229,
+    "ds005454-sub-16-v8 recorded": 4.911825627088547
+   },
+   "port": {
+    "ds000005-sub-01-classic recorded": 4.188708903035149,
+    "ds000228-sub-pixar008-v8 recorded": 4.544042964000255,
+    "ds004173-sub-603309-classic recorded": 4.47521662293002,
+    "ds005454-sub-16-v8 recorded": 4.051586388144642
+   }
+  },
+  "total": {
+   "freesurfer": 20.697065154323354,
+   "port": 17.259554878110066
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 4,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic recorded": 3.6744858529418707,
+    "ds000228-sub-pixar008-v8 recorded": 3.5976565880700946,
+    "ds004173-sub-603309-classic recorded": 3.6309226320590824,
+    "ds005454-sub-16-v8 recorded": 3.8806252609938383
+   },
+   "port": {
+    "ds000005-sub-01-classic recorded": 3.5328113071154803,
+    "ds000228-sub-pixar008-v8 recorded": 3.5266094089020044,
+    "ds004173-sub-603309-classic recorded": 3.6858564771246165,
+    "ds005454-sub-16-v8 recorded": 3.2667282491456717
+   }
+  },
+  "total": {
+   "freesurfer": 14.783690334064886,
+   "port": 14.012005442287773
+  },
+  "port_faster_every_call": false,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 4,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic recorded": 3.921344427857548,
+    "ds000228-sub-pixar008-v8 recorded": 4.170521282125264,
+    "ds004173-sub-603309-classic recorded": 3.7204178599640727,
+    "ds005454-sub-16-v8 recorded": 4.05495442613028
+   },
+   "port": {
+    "ds000005-sub-01-classic recorded": 3.8058827300556004,
+    "ds000228-sub-pixar008-v8 recorded": 3.701652023009956,
+    "ds004173-sub-603309-classic recorded": 3.283853478031233,
+    "ds005454-sub-16-v8 recorded": 3.5799241659697145
+   }
+  },
+  "total": {
+   "freesurfer": 15.867237996077165,
+   "port": 14.371312397066504
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ }
+}

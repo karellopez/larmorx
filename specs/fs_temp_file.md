@@ -20,7 +20,9 @@ its newer programs (`specs/freesurfer-argparse.md`) configured, in this order, w
 taking none (and the parser's own `--all-info` and `--version`). So:
 
 - a value-taking option at the end, or followed only by another known option: error `not enough
-  inputs supplied to '<option as written>'`, status 2 (`-s -b`: about `-s`); a value may start with
+  inputs supplied to '<option as written>'`, status 2 (`-s -b`: about `-s`); when another known option **and more words** follow it
+  (`-s -b x`): `not enough inputs passed to option '--suffix' (expected 1)`, the option by its long name (relay 41 of track E, observed by the
+  clean room); a value may start with
   a dash when it is not a known option (`-s -x`: the suffix `-x`);
 - any other word (an unknown option `--foo`, `-s=.mgz`, `-sb`, `-version`, an empty argument, a word
   after an option's value or after `--scratch`): error `unexpected argument '<word>'`, status 2,

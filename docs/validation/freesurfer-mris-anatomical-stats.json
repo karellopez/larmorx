@@ -1,0 +1,543 @@
+{
+ "name": "freesurfer-mris-anatomical-stats",
+ "tool": "mris_anatomical_stats (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "30d0325dfbfb",
+ "generated": "2026-12-22",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_anatomical_stats/: the program) on larmorx-freesurfer-surf (surfvol, brainvol, MRISread, the metric properties, the second fundamental form, annotations), larmorx-freesurfer-volume (the cached statistics, the intracranial volume) and larmorx-freesurfer-io, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_anatomical_stats) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [
+  {
+   "mode": "reproduce",
+   "threads": 1,
+   "reproduced": 216,
+   "skipped": 0
+  },
+  {
+   "mode": "fix",
+   "threads": 1,
+   "reproduced": 216,
+   "skipped": 0
+  }
+ ],
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-classic-1thread",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-classic-1thread",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-classic-1thread",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-classic-1thread",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-classic-1thread",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-classic-1thread",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 252,
+  "same": 252,
+  "default_same": 240,
+  "default_same_files": 0,
+  "default_largest_difference": "258 (values up to 1.89e+06)",
+  "forms": {
+   "aparc": 36,
+   "th3": 12,
+   "label": 12,
+   "counted": 12,
+   "aparc-pial": 36,
+   "aparc-a2009s": 36,
+   "aparc-DKTatlas": 36,
+   "BA_exvivo": 36,
+   "BA_exvivo-thresh": 36
+  },
+  "recorded_same_as_run": 216,
+  "recorded_with_file": 216,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "63ce337c0e2320e078f943085fe2585df7ce694dbd7b05cd8d88e5eb944d292e",
+  "fix": "3e90958c94625f5c9e1e0cad4858d0b4bd8dab2529f9175743a9f70b087b9566",
+  "official": "63ce337c0e2320e078f943085fe2585df7ce694dbd7b05cd8d88e5eb944d292e"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 38,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 39,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 40,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 41,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 42,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 43,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 44,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 45,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 46,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 47,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 48,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 49,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 50,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 51,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 52,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 53,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 54,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 55,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 56,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 57,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 58,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 59,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 60,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 61,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 62,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 63,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 64,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 65,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 66,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 67,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 68,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 69,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 70,
+   "official_exit": 139,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "long-subjects-folder",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "folder-just-short",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "long-subject",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "table-in-missing-folder",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "surfaces-of-different-sizes",
+   "verdict": "SAME",
+   "default": "differs"
+  }
+ ],
+ "memory": [
+  {
+   "case": "mris_anatomical_stats ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 166.9,
+   "freesurfer_mib": 172.6
+  },
+  {
+   "case": "mris_anatomical_stats ds000005",
+   "mode": "fix",
+   "larmorx_mib": 167.1,
+   "freesurfer_mib": 172.6
+  },
+  {
+   "case": "mris_anatomical_stats ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 161.1,
+   "freesurfer_mib": 167.0
+  },
+  {
+   "case": "mris_anatomical_stats ds004173",
+   "mode": "fix",
+   "larmorx_mib": 160.5,
+   "freesurfer_mib": 167.0
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 12,
+    "rounds": 3,
+    "freesurfer_s": 42.54,
+    "port_s": 31.62,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      2.77,
+      4.326
+     ],
+     "port": [
+      1.926,
+      3.856
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 12,
+    "rounds": 3,
+    "freesurfer_s": 37.11,
+    "port_s": 27.11,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      2.503,
+      4.098
+     ],
+     "port": [
+      1.662,
+      3.324
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 12,
+    "rounds": 3,
+    "freesurfer_s": 36.85,
+    "port_s": 26.12,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      2.424,
+      3.957
+     ],
+     "port": [
+      1.691,
+      3.114
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "other agents' relays and this relay's own probes and builds; machine load 60.83 to 32.11 (3 rounds, 17:31 to 17:41)"
+ }
+}

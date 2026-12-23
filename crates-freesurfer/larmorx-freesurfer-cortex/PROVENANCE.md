@@ -31,6 +31,13 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/mrisp_paint/mrisp_paint.help.xml` | `mrisp_paint/mrisp_paint.help.xml` | copied as it is (the help's text) |
 | `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but `--mmvol`, `--mm-refine`, `--tps`, `--fit`, `--hinge`, `--spring_nzr`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
 | `src/mris_place_surface/mris_place_surface.help.xml` | `mris_make_surfaces/mris_place_surface.help.xml` | copied as it is (the help's text) |
+| `src/mris_curvature_stats/{main,options,filters,stats}.rs` | `mris_curvature_stats/mris_curvature_stats.cpp` 1-3386 (`main`, `get_option`, `outputFileNames_create`, `outputFiles_open`, `outputFiles_close`, `LABEL_RipSurface`, `surface_applyFilter`, `MRIS_surfaceRipFlags_filter[Vertex]`, `MRIS_curvatureStats_analyze`, `MRIS_curvatures_prepare`, `MRISvertexAreaPostProcess`, `MRIS_minMaxCurve_report`, `MRISminMaxCurvaturesSearch`, `MRIS_surfaceIntegrals_report`, `MRIS_surfaceIntegral_compute`, `LABEL_save`, `MRISvertexCurvature_set`, `histogram_wrapper`, `histogram_create`, `AlmostEqual2sComplement`) (queue item 3.5-18, relay 2 of track F) | the whole program; FS-1623 to FS-1634 |
+| `src/mris_curvature_stats/help.txt` | the string of `print_help` in `mris_curvature_stats.cpp` | copied as it is (the help's text) |
+| `src/mris_anatomical_stats/{main,options,table}.rs` | `mris_anatomical_stats/mris_anatomical_stats.cpp` 1-1742 (`main`, `get_option`, `print_usage`, `print_help`, `print_version`, `MRIScomputeAbsoluteCurvatureMarked`, `MRIScomputeCurvatureIndicesMarked`; the functions nothing calls left out) (queue item 3.5-20, relay 2 of track F) | the whole program, its structures' sums in one pass; FS-1635 to FS-1642 |
+| `src/mris_anatomical_stats/mris_anatomical_stats.help.xml` | `mris_anatomical_stats/mris_anatomical_stats.help.xml` | copied as it is (the help's text) |
+| `src/mri_brainvol_stats/main.rs` | `mri_brainvol_stats/mri_brainvol_stats.cpp` 1-47 (queue item 3.5-03, relay 2 of track F) | the program; the statistics are fs.surf's `brainvol` |
+| `src/mri_relabel_hypointensities/main.rs` | `mri_relabel_hypointensities/mri_relabel_hypointensities.cpp` 1-293 (queue item 3.5-01, relay 2 of track F) | the whole program, its closest-vertex searches on the run's threads; FS-1643 to FS-1647 |
+| `src/program.rs` | (no FreeSurfer code) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
 | `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
 
 ## Changes from the originals
@@ -41,6 +48,9 @@ for third-party code first; none found so far: the files below are MGH's own).
 - `mris_jacobian`: FS-1611 to FS-1613 follow D13 (a mapped surface that is not finite refused before the areas).
 - `mrisp_paint`: FS-1614 to FS-1621 follow D13.
 - `mris_place_surface`: FS-1140 to FS-1560 and FS-1861 to FS-1866 as listed follow D13 (FS-1235, FS-1479, FS-1480 and FS-1864 the same in both modes).
+- `mris_curvature_stats`: FS-1623 to FS-1634 follow D13 (the filters per map, `-b`, `-z` with `-G`, the region's extremes and histograms).
+- `mris_anatomical_stats`: FS-1635 to FS-1642 follow D13 (`-i`'s range, `-log` for every structure, a missing thickness refused).
+- `mri_relabel_hypointensities`: FS-1643 to FS-1647 follow D13; the distances to the surface are computed only when they decide a voxel.
 - `mris_register`: FS-1581, FS-1582, FS-1584, FS-1585 and FS-1589 follow D13; FS-1583, FS-1587, FS-1588 and FS-1590
   (searches and rounds without end, memory) are corrected or refused in both modes.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

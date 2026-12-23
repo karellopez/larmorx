@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The candidate of `specs/freesurfer-io.md` §9: larmorx's clean room of FreeSurfer's file
-//! helpers (`larmorx-fs-core`'s `io`, parts 1 to 6) behind the commands and print forms of the
+//! helpers (`larmorx-fs-core`'s `io` and `labels`, parts 1 to 15) behind the commands and print forms of the
 //! black-box probe `fs_io_probe` (`validation/investigations/freesurfer-io-probe/README.md`),
 //! so that `compare.py compare` runs both under the same commands.
 //!
@@ -16,6 +16,7 @@
 
 #[path = "../../../../../crates/larmorx-fs-core/tests/io_cmd/mod.rs"]
 mod io_cmd;
+mod timing;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -61,6 +62,9 @@ fn make_fixture() -> std::io::Result<()> {
 #[cfg(unix)]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "time") {
+        return timing::run(&args[2..]);
+    }
     if args.len() != 3 || args[1] != "batch" {
         eprintln!("usage: fs-io-candidate batch <file>");
         return ExitCode::from(2);

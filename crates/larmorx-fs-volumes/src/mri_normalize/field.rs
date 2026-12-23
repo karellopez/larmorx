@@ -211,7 +211,15 @@ impl<const S: usize> Field<S> {
         let of = Layers {
             size: self.size,
             row,
-            last: u64::MAX >> ((64 - w % 64) % 64),
+            words: {
+                let last = u64::MAX >> ((64 - w % 64) % 64);
+                let all = |of: &dyn Fn(usize) -> u64| (0..row * h).map(|k| of(k % row)).collect();
+                [
+                    all(&|k| if k + 1 == row { last } else { u64::MAX }),
+                    all(&|k| if k > 0 { 1 } else { 0 }),
+                    all(&|k| if k + 1 < row { 1 << 63 } else { 0 }),
+                ]
+            },
             mask: (0..row).map(|k| spans[0].word(k)).collect(),
             spans: [spans[1], spans[2]],
             slices: &self.slices,
@@ -354,8 +362,9 @@ struct Layers<'a, const S: usize> {
     size: [usize; 3],
     /// Words of a row.
     row: usize,
-    /// The voxels of a row's last word.
-    last: u64,
+    /// For every word of a slice: its voxels, those with one before them in the word before, those
+    /// with one after them in the next word.
+    words: [Vec<u64>; 3],
     /// The voxels of a row that lie in the box to fill, and its rows and slices.
     mask: Vec<u64>,
     spans: [Span; 2],
@@ -390,6 +399,12 @@ impl Drop for Ends<'_> {
 }
 
 impl<const S: usize> Layers<'_, S> {
+    /// The first and the last voxel of a row, in its word `k`.
+    fn ends(&self, k: usize) -> u64 {
+        let last = 1 << ((self.size[0] - 1) % 64);
+        u64::from(k == 0) | if k + 1 == self.row { last } else { 0 }
+    }
+
     /// How many voxels of a slice's set lie in the box to fill.
     fn within(&self, z: usize, words: &[u64]) -> usize {
         let [rows, slices] = self.spans;
@@ -418,8 +433,9 @@ impl<const S: usize> Layers<'_, S> {
         let mut room = Room::default();
         let words = self.row * self.size[1];
         for set in [&mut room.next, &mut room.words, &mut room.zeros] {
-            set.resize(words, 0);
+            set.resize(words + 2, 0);
         }
+        room.next.truncate(words);
         // a layer's values in the last slice it was made in
         let mut waiting: [Made; LAYERS] = std::array::from_fn(|_| Made::default());
         let mut spare = Made::default();
@@ -473,50 +489,35 @@ impl<const S: usize> Layers<'_, S> {
                 near: sets,
                 all: &own.all,
                 row,
-                last: self.last,
+                of: &self.words,
                 words: &mut room.words,
                 to: &mut room.next,
             });
         if made.any {
             // (a side of the volume: the nearest slice again)
             let near = [0, 1, 2].map(|k| near[k].as_deref().unwrap_or(own));
-            for y in 0..h {
-                let bits = &mut room.next[row * y..row * (y + 1)];
-                if !any(bits) {
-                    continue;
-                }
-                let mut on_side = |x: usize| {
-                    made.edge.push(([y, x], mean_on_side([w, h], near, [x, y])));
-                };
-                if z == 0 || z + 1 == d || y == 0 || y + 1 == h {
-                    for (k, &bits) in bits.iter().enumerate() {
-                        let mut bits = bits;
-                        while bits != 0 {
-                            on_side(64 * k + bits.trailing_zeros() as usize);
-                            bits &= bits - 1;
-                        }
+            let side = z == 0 || z + 1 == d;
+            // the voxels on the volume's sides
+            for (y, bits) in room.next.chunks(row).enumerate() {
+                let whole = side || y == 0 || y + 1 == h;
+                for (k, &bits) in bits.iter().enumerate() {
+                    let mut bits = if whole { bits } else { bits & self.ends(k) };
+                    while bits != 0 {
+                        let x = 64 * k + bits.trailing_zeros() as usize;
+                        made.edge.push(([y, x], mean_on_side([w, h], near, [x, y])));
+                        bits &= bits - 1;
                     }
-                    continue;
                 }
-                let (first, end) = (bits[0] & 1, 1u64 << ((w - 1) % 64));
-                let last = bits[row - 1] & end;
-                if first != 0 {
-                    on_side(0);
-                }
-                if last != 0 {
-                    on_side(w - 1);
-                }
-                bits[0] &= !1;
-                bits[row - 1] &= !end;
-                let rows = [y - 1, y, y + 1];
+            }
+            if !side {
                 wide::run(Means {
-                    values: near.map(|s| rows.map(|y| &s.values[y])),
-                    reached: near.map(|s| rows.map(|y| &s.reached[y])),
-                    bits,
+                    values: near.map(|s| &s.values[..]),
+                    reached: near.map(|s| &s.reached[..]),
+                    row,
+                    ends: [self.ends(0), self.ends(row - 1)],
+                    next: &room.next,
                     out: &mut made.groups,
                 });
-                bits[0] |= first;
-                bits[row - 1] |= last;
             }
         }
         drop(near);
@@ -551,8 +552,8 @@ impl<const S: usize> Layers<'_, S> {
             return;
         }
         wide::run(Kept {
-            w: self.size[0],
             row: self.row,
+            ends: [self.ends(0), self.ends(self.row - 1)],
             next: &shells[parity],
             out: &made.groups,
             values,
@@ -567,7 +568,8 @@ struct Beside<'a> {
     near: [&'a [u64]; 3],
     all: &'a [u64],
     row: usize,
-    last: u64,
+    /// [`Layers::words`].
+    of: &'a [Vec<u64>; 3],
     words: &'a mut [u64],
     to: &'a mut [u64],
 }
@@ -580,49 +582,84 @@ impl Kernel for Beside<'_> {
             near: [a, b, c],
             all,
             row,
-            last,
+            of: [own, before, after],
             words,
             to,
         } = self;
         let n = all.len();
         let (a, b, c) = (&a[..n], &b[..n], &c[..n]);
+        let (own, before, after) = (&own[..n], &before[..n], &after[..n]);
+        // (a word more on both sides, for the ones beside the first and the last)
+        let line = &mut words[..n + 2];
+        // from slice to slice and from row to row
         for k in 0..n {
-            words[k] = a[k] | b[k] | c[k];
+            to[k] = a[k] | b[k] | c[k];
         }
-        // from row to row
-        to.copy_from_slice(words);
-        for k in 0..n - row {
-            to[k] |= words[k + row];
+        line[1..=n].copy_from_slice(to);
+        for (l, t) in line[1..=n - row].iter_mut().zip(&to[row..]) {
+            *l |= t;
         }
-        for k in row..n {
-            to[k] |= words[k - row];
+        for (l, t) in line[1 + row..=n].iter_mut().zip(&to[..n - row]) {
+            *l |= t;
         }
+        // from voxel to voxel
+        let (left, this, right) = (&line[..n], &line[1..=n], &line[2..n + 2]);
         let mut found = 0;
-        for (to, all) in to.chunks_mut(row).zip(all.chunks(row)) {
-            let mut before = 0;
-            for k in 0..row {
-                let this = to[k];
-                let after = if k + 1 < row { to[k + 1] } else { 0 };
-                let mut new = this | this << 1 | this >> 1 | before >> 63 | after << 63;
-                if k + 1 == row {
-                    new &= last;
-                }
-                new &= !all[k];
-                before = this;
-                to[k] = new;
-                found |= new;
-            }
+        for k in 0..n {
+            let new = this[k]
+                | this[k] << 1
+                | this[k] >> 1
+                | left[k] >> 63 & before[k]
+                | right[k] << 63 & after[k];
+            to[k] = new & !all[k] & own[k];
+            found |= to[k];
         }
         found != 0
     }
 }
 
-/// The values of a layer's voxels in one row that is not on a side.
+/// The words of a slice's set with their row and their place in it, without the voxels on the
+/// slice's sides (`ends`: those of a row's first word and of its last one).
+#[inline(always)]
+fn inner(set: &[u64], row: usize, ends: [u64; 2], mut each: impl FnMut(usize, usize, u64)) {
+    let h = set.len() / row;
+    for y in 1..h - 1 {
+        for (k, &bits) in set[row * y..row * (y + 1)].iter().enumerate() {
+            let mut bits = bits;
+            if k == 0 {
+                bits &= !ends[0];
+            }
+            if k + 1 == row {
+                bits &= !ends[1];
+            }
+            if bits != 0 {
+                each(y, k, bits);
+            }
+        }
+    }
+}
+
+/// The places in a row of the first voxels of a word's groups, and which voxels of each are set.
+#[inline(always)]
+fn groups<const S: usize>(k: usize, mut bits: u64, mut each: impl FnMut(usize, u32)) {
+    while bits != 0 {
+        let b = bits.trailing_zeros() as usize;
+        each(
+            (64 * k + b) & (S - PAD - 1),
+            (bits >> b) as u32 & ((1 << LANES) - 1),
+        );
+        bits &= !((((1u128 << LANES) - 1) << b) as u64);
+    }
+}
+
+/// The values of a layer's voxels in one slice, but for those on the sides.
 struct Means<'a, const S: usize> {
-    /// The rows around it: of the slice before, its own and the next one.
-    values: [[&'a [f32; S]; 3]; 3],
-    reached: [[&'a [u8; S]; 3]; 3],
-    bits: &'a [u64],
+    /// The rows of the slice before, its own and the next one.
+    values: [&'a [[f32; S]]; 3],
+    reached: [&'a [[u8; S]]; 3],
+    next: &'a [u64],
+    row: usize,
+    ends: [u64; 2],
     out: &'a mut Vec<[f32; LANES]>,
 }
 
@@ -630,26 +667,33 @@ impl<const S: usize> Kernel for Means<'_, S> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        for (k, &bits) in self.bits.iter().enumerate() {
-            let mut bits = bits;
-            while bits != 0 {
-                let b = bits.trailing_zeros() as usize;
-                bits &= !((((1u128 << LANES) - 1) << b) as u64);
-                // (the neighbour before the first voxel; no first voxel is a row's first)
-                let at = (64 * k + b - 1) & (S - PAD - 1);
+        let out = self.out;
+        inner(self.next, self.row, self.ends, |y, k, bits| {
+            // the rows around it in the three slices
+            let values: [&[[f32; S]; 3]; 3] = self
+                .values
+                .map(|v| v[y - 1..y + 2].try_into().expect("three rows"));
+            let reached: [&[[u8; S]; 3]; 3] = self
+                .reached
+                .map(|r| r[y - 1..y + 2].try_into().expect("three rows"));
+            groups::<S>(k, bits, |x, _| {
+                // (the neighbour before the first voxel: no group begins at a row's first)
+                let at = x.wrapping_sub(1) & (S - PAD - 1);
                 let mut sum = [0f32; LANES];
                 let mut count = [0u8; 2 * LANES];
-                for (values, reached) in self.values.iter().zip(&self.reached) {
-                    for (v, r) in values.iter().zip(reached) {
-                        let v: &[f32; LANES + 2] =
-                            v[at..at + LANES + 2].try_into().expect("a row's part");
+                for z in 0..3 {
+                    for y in 0..3 {
+                        let v: &[f32; LANES + 2] = values[z][y][at..at + LANES + 2]
+                            .try_into()
+                            .expect("a row's part");
                         for dx in 0..3 {
                             for i in 0..LANES {
                                 sum[i] += v[i + dx];
                             }
                         }
-                        let r: &[u8; 2 * LANES] =
-                            r[at..at + 2 * LANES].try_into().expect("a row's part");
+                        let r: &[u8; 2 * LANES] = reached[z][y][at..at + 2 * LANES]
+                            .try_into()
+                            .expect("a row's part");
                         for i in 0..2 * LANES {
                             count[i] += r[i];
                         }
@@ -660,17 +704,17 @@ impl<const S: usize> Kernel for Means<'_, S> {
                     let n = count[i] + count[i + 1] + count[i + 2];
                     mean[i] = sum[i] / f32::from(n);
                 }
-                self.out.push(mean);
-            }
-        }
+                out.push(mean);
+            });
+        });
     }
 }
 
 /// [`Layers::keep`] of the voxels that are not on a side.
 struct Kept<'a, const S: usize> {
-    w: usize,
-    row: usize,
     next: &'a [u64],
+    row: usize,
+    ends: [u64; 2],
     out: &'a [[f32; LANES]],
     values: &'a mut [[f32; S]],
     reached: &'a mut [[u8; S]],
@@ -680,43 +724,26 @@ impl<const S: usize> Kernel for Kept<'_, S> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let (w, row) = (self.w, self.row);
         let mut out = self.out.iter();
-        let end = 1u64 << ((w - 1) % 64);
-        let rows = self.next.chunks(row).zip(self.values).zip(self.reached);
-        let inner = self.out.len().min(1) * (self.next.len() / row).saturating_sub(2);
-        // (what lies on a side of the volume has no group)
-        for ((next, values), reached) in rows.skip(1).take(inner) {
-            for (k, &bits) in next.iter().enumerate() {
-                let mut bits = bits;
-                if k == 0 {
-                    bits &= !1;
+        inner(self.next, self.row, self.ends, |y, k, bits| {
+            let (values, reached) = (&mut self.values[y], &mut self.reached[y]);
+            groups::<S>(k, bits, |at, on| {
+                let Some(mean) = out.next() else { return };
+                let v: &mut [f32; LANES] = (&mut values[at..at + LANES])
+                    .try_into()
+                    .expect("a row's part");
+                let r: &mut [u8; LANES] = (&mut reached[at..at + LANES])
+                    .try_into()
+                    .expect("a row's part");
+                // (a voxel that is not reached holds +0: no bit)
+                let is: [u32; LANES] =
+                    std::array::from_fn(|i| if on & 1 << i != 0 { u32::MAX } else { 0 });
+                for i in 0..LANES {
+                    v[i] = f32::from_bits(v[i].to_bits() | mean[i].to_bits() & is[i]);
+                    r[i] |= is[i] as u8 & 1;
                 }
-                if k + 1 == row {
-                    bits &= !end;
-                }
-                while bits != 0 {
-                    let b = bits.trailing_zeros() as usize;
-                    let on = (bits >> b) as u32 & ((1 << LANES) - 1);
-                    bits &= !((((1u128 << LANES) - 1) << b) as u64);
-                    let at = (64 * k + b) & (S - PAD - 1);
-                    let Some(mean) = out.next() else { return };
-                    let v: &mut [f32; LANES] = (&mut values[at..at + LANES])
-                        .try_into()
-                        .expect("a row's part");
-                    let r: &mut [u8; LANES] = (&mut reached[at..at + LANES])
-                        .try_into()
-                        .expect("a row's part");
-                    // (a voxel that is not reached holds +0: no bit)
-                    let is: [u32; LANES] =
-                        std::array::from_fn(|i| if on & 1 << i != 0 { u32::MAX } else { 0 });
-                    for i in 0..LANES {
-                        v[i] = f32::from_bits(v[i].to_bits() | mean[i].to_bits() & is[i]);
-                        r[i] |= is[i] as u8 & 1;
-                    }
-                }
-            }
-        }
+            });
+        });
     }
 }
 

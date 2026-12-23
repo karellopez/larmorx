@@ -181,16 +181,23 @@ pub fn mean_and_mode(atlas: &Atlas, label: u16) -> (f64, i32) {
     (mean, at)
 }
 
-/// The centre of mass of the atlas's mean image on the input's voxels (§4.6): a voxel holds the sum
+/// The centre of mass of the atlas's mean image on a grid of the input's `extent` and voxel `sizes`
+/// with the atlas's middle (§4.6; for other grids than the atlas's: observed): a voxel holds the sum
 /// over the labels of its nearest prior point of prior times class mean, as the input's type `kind`
 /// stores it (a byte a whole number of 0..255, a float the number itself: observed).
-pub fn centre(atlas: &Atlas, extent: [usize; 3], kind: i32) -> [f64; 3] {
+pub fn centre(atlas: &Atlas, extent: [usize; 3], sizes: [f32; 3], kind: i32) -> [f64; 3] {
     // how many voxels of each axis have a prior point as their nearest, and the sum of their places
     let axes: [Vec<(f64, f64)>; 3] = [0, 1, 2].map(|a| {
         let n = atlas.prior_dims[a];
+        let g = &atlas.geometry;
+        let whole = [g.width, g.height, g.depth][a] as f32;
         let mut out = vec![(0.0, 0.0); n];
         for v in 0..extent[a] {
-            let p = (v as f64 / f64::from(atlas.prior_spacing)).round() as usize;
+            // the voxel's place in the atlas, the two volumes' middles together (in single precision,
+            // which decides the halves: observed)
+            let place = (v as f32 - extent[a] as f32 / 2.0) * sizes[a] + whole / 2.0;
+            let p = (f64::from(place) / f64::from(atlas.prior_spacing)).round();
+            let p = p.max(0.0) as usize;
             let (count, sum) = &mut out[p.min(n - 1)];
             *count += 1.0;
             *sum += v as f64;

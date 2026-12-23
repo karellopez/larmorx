@@ -102,11 +102,13 @@ def head(seed: int, move: tuple[float, float, float], turn: float, gain: float) 
     return np.clip(v, 0, 255)
 
 
-def volume_bytes(v: np.ndarray, kind: int = 0) -> bytes:
-    """An MGH file of the values as bytes (0), shorts (4) or floats (3)."""
+def volume_bytes(
+    v: np.ndarray, kind: int = 0, sizes: tuple[float, float, float] = (1, 1, 1)
+) -> bytes:
+    """An MGH file of the values as bytes (0), shorts (4) or floats (3), its voxels of ``sizes`` mm."""
     w, h, d = v.shape
     b = struct.pack(">7ih", 1, w, h, d, 1, kind, 0, 1)
-    b += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0.0)
+    b += struct.pack(">15f", *sizes, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0.0)
     b = b.ljust(284, b"\0")
     b += v.transpose(2, 1, 0).astype({0: ">u1", 4: ">i2", 3: ">f4"}[kind]).tobytes()
     return b + struct.pack(">4f", 2000.0, 0.15, 3.0, 0.0)
@@ -125,6 +127,9 @@ def inputs(d: Path) -> None:
     (d / "s.mgh").write_bytes(volume_bytes(v * 3, 4))
     (d / "f.mgh").write_bytes(volume_bytes(v + 0.25 * (v > 3), 3))
     (d / "g.mgh").write_bytes(volume_bytes(head(2, (-5.1, 4.0, -3.7), -0.2, 1.1)))
+    (d / "c.mgh").write_bytes(volume_bytes(v[3:60, 5:56, 2:63]))
+    (d / "x.mgh").write_bytes(volume_bytes(v[:, ::2, :50], 0, (1, 2, 1)))
+    (d / "y.mgh").write_bytes(volume_bytes(v, 0, (0.85, 0.85, 0.85)))
     m = np.where(label(grid(N, 1.0) + np.array([4.0, -2.0, 2.0])) != 0, 60, 0)
     m[:, 40:44] = np.where(m[:, 40:44] > 0, 4, 0)
     (d / "m.mgh").write_bytes(volume_bytes(m))
@@ -155,6 +160,9 @@ CASES = {
     "uns": "-uns 2 h.mgh",
     "short": "s.mgh",
     "float": "f.mgh",
+    "cropped": "-steps 3 c.mgh",
+    "long-voxels": "-steps 3 x.mgh",
+    "small-voxels": "-steps 3 -skull y.mgh",
     "steps": "-steps 3 -nscales 2 h.mgh",
     "s": "-s 2 h.mgh",
     "one-step": "-steps 1 -nscales 1 h.mgh",

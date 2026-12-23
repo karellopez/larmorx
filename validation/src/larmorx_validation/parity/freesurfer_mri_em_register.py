@@ -157,7 +157,8 @@ def run_head(case: Case, checks: CheckList) -> None:
         checks("exit status 0", code == 0, detail=(out + err)[-300:])
         mine = folder / tool.CALLS[call]["out"]
         _equal(checks, "the transform's file", _transform(ref), _transform(mine))
-        texts = [REASON.sub("INFO", small.masked(t)).splitlines() for t in (log, out)]
+        # (recon-all's log has a blank line before the program's own first)
+        texts = [REASON.sub("INFO", small.masked(t.lstrip("\n"))).splitlines() for t in (log, out)]
         _equal(checks, "the output", *texts)
         points, sizes = tool.brain_points(head)
         d = tool.displacement(tool.read_lta(ref), tool.read_lta(mine), points, sizes)

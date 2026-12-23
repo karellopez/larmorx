@@ -11,6 +11,7 @@ use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::volume::ltawrite::{FileOutputs, TransformOutputs};
 use larmorx_fs_core::{Environment, Process, Stop};
 
 use super::affine;
@@ -211,6 +212,19 @@ fn file_name(name: &[u8], place: &Place) -> Vec<u8> {
     }
 }
 
+/// The output written in the call's folder under the name as given, which its first line repeats.
+struct Beside<'a>(&'a Place, FileOutputs);
+
+impl TransformOutputs for Beside<'_> {
+    fn create(&mut self, name: &[u8]) -> Result<(), i32> {
+        self.1.create(&file_name(name, self.0))
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.1.write(bytes);
+    }
+}
+
 /// Everything after the command line.
 fn register(
     p: &mut Process,
@@ -331,7 +345,12 @@ fn register(
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
     marks.mark("the most likely labels");
-    let origin = model::centre(&atlas, extent, input.kind);
+    let origin = model::centre(
+        &atlas,
+        extent,
+        [input.geom.xsize, input.geom.ysize, input.geom.zsize],
+        input.kind,
+    );
     marks.mark("the atlas's centre");
     // the passes (§4.4, §4.6)
     let mut spacing = s.spacing;
@@ -501,7 +520,8 @@ fn register(
         x.dst = geometry(&atlas, atlas_name);
     }
     let mut status = 0;
-    if p.lta_write_ex(&lta, &file_name(out_name, place))? != 0 {
+    let mut to = Beside(place, FileOutputs::default());
+    if p.lta_write_to(&lta, out_name, &mut to)? != 0 {
         p.note(
             &FS_1488,
             "an output that cannot be written ends with status 1 (FreeSurfer: 0)",

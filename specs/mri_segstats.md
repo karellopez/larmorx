@@ -3,8 +3,8 @@
 Status: complete for queue item 3.2-20 (the volume options, the subject options that read the
 subject's cached brain-volume statistics, the surface options `--annot`, `--slabel` and `--euler`,
 the four stand-alone options, the outputs and exit statuses, and the validation plan with the open
-probe, §7). Computing the brain-volume statistics from the subject's surfaces (no cache, or
-`--no-cached`) belongs to queue item 3.5-36 and is not specified here. Written by the replica's
+probe, §7) and, since track F's relay 5, for item 3.5-36 (the brain-volume statistics computed from
+the subject's surfaces: `specs/mri_brainvol_stats.md` §5). Written by the replica's
 author (track D) as the spec writer: behaviour, maths, conventions and messages, for the clean
 room (`larmorx-fs-volumes`), which works from this file, the library modules' specs
 (`specs/freesurfer-*.md`) and black-box runs of the official program only.
@@ -210,9 +210,11 @@ embedded color table (and excluding seg 0)`, and 0 joins the exclusions.
 With the surface volumes (`--surf-wm-vol`, `--surf-ctx-vol`), `--supratent`, `--brain-vol-from-seg`
 or `--subcortgray`: when `mri/ribbon.mgz` opens for reading, `Getting Brain Volume Statistics`
 and the subject's cache `stats/brainvol.stats` read (`specs/freesurfer-volume.md`'s
-`ReadCachedBrainVolumeStats`: its 16 measures; without the file it computes and caches them,
-queue item 3.5-36); with `--no-cached` `Computing Brain Volume Statistics` and the computation
-(3.5-36). Without the ribbon: `Warning: cannot find <name>, not computing whole brain stats` and
+`ReadCachedBrainVolumeStats`: its 16 measures; without the file it prints `computing (and
+caching) brain volume statistics`, computes them and writes the file: `specs/mri_brainvol_stats.md`
+§5; a folder it cannot write into: `error: could not open file <name> for writing`, status 1); with
+`--no-cached` `Computing Brain Volume Statistics` and the same computation, the file neither read
+nor written. Without the ribbon: `Warning: cannot find <name>, not computing whole brain stats` and
 those options (and `--totalgray`) are cleared. FS-1113: no subject.
 
 ### 3.6 `--ctab-gca`

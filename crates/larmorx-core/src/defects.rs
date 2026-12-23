@@ -4457,8 +4457,6 @@ defects! {
         "mri_surf2surf --sval with a volume that cannot be read: FreeSurfer crashes before its own message; larmorx ends with that message by default, noted; reproduce: the crash's status, 139";
     FS_1913 = "FS-1913", "FreeSurfer", true,
         "mri_surf2surf --srchemi without --trghemi: FreeSurfer crashes; larmorx says that the target's hemisphere is missing by default, noted; reproduce: the crash's status, 139";
-    FS_1914 = "FS-1914", "FreeSurfer", true,
-        "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     FS_1915 = "FS-1915", "FreeSurfer", true,
         "mri_surf2surf --proj-surf without the output's name: FreeSurfer crashes when it writes the surface; larmorx says that the option needs 4 arguments by default, noted; reproduce: the crash's status, 139";
     FS_1916 = "FS-1916", "FreeSurfer", true,
@@ -4651,6 +4649,84 @@ defects! {
         "label-cortex --hip-amyg with the v8 options (FS_V8_XOPTS) and their file missing gives the message 'ERROR: cannot find ...' to mri_label2label as its next arguments, which then fails on a volume named ERROR:; corrected: the message, status 1";
     FS_1740 = "FS-1740", "FreeSurfer", true,
         "mri_edit_wm_with_aseg's search for paths from the hippocampus, amygdala and inferior lateral ventricle to cortex never ends on some segmentations of the left hemisphere that are not of bytes: its marks are written as bytes and read as values (FS-1234), so a sweep marks the same voxels again and again; larmorx ends that search without a path, in both modes";
+    FS_1997 = "FS-1997", "FreeSurfer", true,
+        "mri_volsynth --tr (--TR) never changes the volume: FreeSurfer reads it before the option is known, and with a template sets it on the template after its header was copied; corrected: the volume's repetition time";
+    FS_1998 = "FS-1998", "FreeSurfer", true,
+        "mri_volsynth --vox-size takes three sizes and drops the argument after them (the next option, which is lost); corrected: three, and a fourth only when it is a number";
+    FS_1999 = "FS-1999", "FreeSurfer", true,
+        "mri_volsynth without something an option needs (--no-output without --o, --checker, --offset or --cp without a template, --hsynth without its output or with an input that does not read): FreeSurfer reads through a NULL and crashes (status 139); by default an error, status 1";
+    FS_2000 = "FS-2000", "FreeSurfer", true,
+        "mri_volsynth --nframes with a template and a distribution that makes its own number of frames (voxcrs and crs 3, boundingbox, sliceno and indexno 1): FreeSurfer gives the volume the larger number and reads outside its memory; by default an error, status 1, and in reproduce FreeSurfer's crash (status 139)";
+    FS_2001 = "FS-2001", "FreeSurfer", true,
+        "mri_volsynth --spike 0 does nothing (only time points above 0 are looked at); corrected: every value at time point 0 set to 1e9";
+    FS_2002 = "FS-2002", "FreeSurfer", true,
+        "mri_volsynth --spike with a time point past the last frame is refused only with a template: without one FreeSurfer writes outside the volume (status 139); by default the same error as with a template, status 1";
+    FS_2003 = "FS-2003", "FreeSurfer", true,
+        "mri_volsynth --pdf delta with --delta-crsf outside the volume: FreeSurfer writes the value at another voxel, or outside the volume's memory; by default an error, status 1";
+    FS_2004 = "FS-2004", "FreeSurfer", true,
+        "mri_volsynth --grid with a spacing of 0 never ends, with a negative one writes before the volume (status 139); larmorx ends with an error, status 1 (a spacing of 0 in both modes)";
+    FS_2005 = "FS-2005", "FreeSurfer", true,
+        "a random field drawn from an F distribution, or as a ratio (mri_volsynth --pdf F, tr, Fr), rescaled after smoothing (--rescale) to the mean and standard deviation of another distribution (for F those of a t distribution, infinite at 2 numerator degrees of freedom; for a ratio those of its denominator); corrected: its own distribution's";
+    FS_2006 = "FS-2006", "FreeSurfer", true,
+        "Gaussian smoothing with the Fourier transform (mri_volsynth --fft): the kernel is not normalised (a standard deviation of 1.3 multiplies the image by about 19) and its width is taken in voxels, not in mm; corrected: normalised, in mm, as the smoothing without --fft";
+    FS_2007 = "FS-2007", "FreeSurfer", true,
+        "a Fourier transform of a volume whose sizes are different powers of 2 (mri_volsynth --fft on 16 x 32 x 32 voxels): FreeSurfer does not put it into a cube, as it does any other volume, and reads outside it (status 139, or a wrong image); larmorx puts it into a cube in both modes, noted";
+    FS_2008 = "FS-2008", "FreeSurfer", true,
+        "mri_volsynth --hsynth ends with status 0 when its mask does not read (it goes on without one) and when its output cannot be written; by default status 1";
+    FS_2009 = "FS-2009", "FreeSurfer", true,
+        "mri_volsynth without a template and without --dim (or with a size of 0) writes a volume without voxels, status 0; by default an error, status 1";
+    FS_2010 = "FS-2010", "FreeSurfer", true,
+        "mri_volsynth goes on after a step that failed (smoothing with --nogmnnorm, --offset with a volume of another size, --curv with a thickness file of another surface): the output lacks the step and the status is 0; by default an error, status 1";
+    FS_2011 = "FS-2011", "FreeSurfer", true,
+        "mri_volsynth --cp with a control point file that does not read writes a volume of zeros, status 0; by default an error, status 1";
+    FS_2012 = "FS-2012", "FreeSurfer", true,
+        "mri_volsynth --curv with a subjects folder, subject and hemisphere too long for its 1000-byte names: FreeSurfer writes past them and aborts (status 134); by default the whole names";
+    FS_2013 = "FS-2013", "FreeSurfer", true,
+        "fscalc with a negative number as its first input ends with 'ERROR: cannot find -2.5' (the test for a file name takes it for an option); corrected: a constant volume, as for any other number";
+    FS_2014 = "FS-2014", "FreeSurfer", true,
+        "fscalc with a first input that is neither a file nor a number (a misspelled name without an extension) computes with a volume of 1s, status 0; by default the error of a missing file, status 1";
+    FS_2015 = "FS-2015", "FreeSurfer", true,
+        "FreeSurfer's own reading of a Siemens DICOM series (mri_convert --no-dcm2niix) with a file whose header does not read (its diffusion direction missing): FreeSurfer goes on without the list and crashes (status 139); by default an error, no volume";
+    FS_2016 = "FS-2016", "FreeSurfer", true,
+        "FreeSurfer's own reading of one frame (mri_convert -nth) of a Siemens DICOM series with fewer files than that number: FreeSurfer reads past its list and crashes; by default the error of a frame that is not there, no volume";
+    FS_2017 = "FS-2017", "FreeSurfer", true,
+        "FreeSurfer's own reading of one frame (mri_convert -nth) of a Siemens mosaic series: every frame is written, into a volume of one frame (memory it does not own from the second on); by default the frame asked for";
+    FS_2018 = "FS-2018", "FreeSurfer", true,
+        "a Siemens DICOM file whose name holds a blank or another character the shell reads: FreeSurfer runs a command on the name and finds no protocol in the file (no slice direction, an error for a mosaic); corrected: the file's protocol";
+    FS_2019 = "FS-2019", "FreeSurfer", true,
+        "a Siemens DICOM file with fewer pixels than its rows and columns say: FreeSurfer reads past them (memory it does not own); larmorx takes 0 there in both modes, noted";
+    FS_2130 = "FS-2130", "FreeSurfer", true,
+        "a Siemens DICOM file with pixels of 8 or 32 bits: FreeSurfer reads them as 16-bit numbers, an image of noise; by default an error, no volume";
+    FS_2131 = "FS-2131", "FreeSurfer", true,
+        "a Siemens diffusion mosaic without lRepetitions: the volumes expected are twice the directions less one, not the directions and the volumes without diffusion weighting; corrected (only the warning of a truncated run and its error flag depend on it)";
+    FS_2132 = "FS-2132", "FreeSurfer", true,
+        "a Siemens DICOM file without its echo time, repetition time, field strength or echo number: FreeSurfer gives the number it read before it (the flip angle, the echo time, ...); corrected: 0";
+    FS_2133 = "FS-2133", "FreeSurfer", true,
+        "a Siemens DICOM series of one position without the text protocol: the slice direction is 0 / 0 (not a number); corrected: the cross product of the image's two directions";
+    FS_2134 = "FS-2134", "FreeSurfer", true,
+        "a Siemens DICOM file with compressed pixel data (JPEG, run lengths), read by FreeSurfer's own loader: its command to decompress them is one the system's sh does not accept (Syntax error: Bad fd number), so the run always ends with '<temporary file> is not a dicom file', status 1; larmorx says that the pixel data are compressed, status 1, in both modes";
+    FS_2135 = "FS-2135", "FreeSurfer", true,
+        "a random field rescaled in place (mri_volsynth --rescale) on a template that records command lines: FreeSurfer copies the volume's header onto itself and reads the lines after freeing them (they come out empty, or as other memory); larmorx keeps them in both modes, noted";
+    FS_2136 = "FS-2136", "FreeSurfer", true,
+        "rca-surfreg outside recon-all takes the v8 options (FS_V8_XOPTS not set counts as 1) and then ends with 'FREESURFER: Undefined variable.' (status 1), as only recon-all sets FREESURFER; corrected: FREESURFER_HOME taken for it";
+    FS_2137 = "FS-2137", "FreeSurfer", true,
+        "rca-surfreg with the v8 options and their file missing gives the message 'ERROR: cannot find ...' to mris_register as its next arguments, which then fails on a surface or an atlas named so; corrected: the message, status 1";
+    FS_2138 = "FS-2138", "FreeSurfer", true,
+        "rca-surfreg puts the options an expert-options file gives mris_register after the sphere's name, where mris_register takes the first for the atlas (could not open template file -..., status 1): no such file has ever an effect; corrected: before the names";
+    FS_2139 = "FS-2139", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series (mri_convert --no-dcm2niix) of GE without diffusion elements, or of a maker it does not know: an error for every file (ERROR: GetDICOMInfo(): dcmGetDWIParams()), and the b-value and field of view are memory never written (or the last file's); corrected: no diffusion weighting";
+    FS_2140 = "FS-2140", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series with signed pixels (0028,0103): numbers below 0 become large ones (cut to 32767); corrected: read by their sign";
+    FS_2141 = "FS-2141", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series with values above 32767: they are cut to 32767 (with -dicomread0 they become negative); corrected: a volume of floats";
+    FS_2142 = "FS-2142", "FreeSurfer", true,
+        "FreeSurfer's own reading of DICOM files that hold several images each (enhanced, multi-frame): only the first of each is read, as a volume with status 0; by default an error, no volume";
+    FS_2143 = "FS-2143", "FreeSurfer", true,
+        "mri_convert -dicomread0 on a folder of several studies: the file asked for is never found among them (its name is compared with one that has two slashes), so the first study is always read; corrected: the file's own";
+    FS_2144 = "FS-2144", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM file without its image orientation: the directions of the columns and rows are those of the file read before it (with -dicomread0 memory never written: 0 in both modes); corrected: 0";
+    FS_1914 = "FS-1914", "FreeSurfer", true,
+        "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
 }
 
 /// The register entry with ID `id`.

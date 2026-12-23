@@ -352,6 +352,7 @@ def compare_recorded(
         checks(f"{call} ({mode}, {threads} threads): the recorded volume, every byte",
                code == 0 and differ == 0, metric="bytes that differ", value=differ, threshold=0,
                detail=f"status {code}{notes}")  # fmt: skip
+        out = out.replace(f"{head}/mri/", "")
         lines = [
             mask(line) for line in out.splitlines() if not line.startswith("writing output to")
         ]

@@ -2944,3 +2944,6 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   counted as the orchestrator's once its merge printed it (batches 170 and 171, judged by hand). It now finds the agent whose command made the commit.
 - **CI checks the replica workspaces' format on Linux and macOS only** (the orchestrator, 2026-12-23): `cargo fmt` names every file in one command, and Windows allows 32,767 characters: batch 171's two Windows jobs
   stopped there before any test. Every test still runs on all six platforms.
+- **Before a push: the Rust tests on a system without `/tmp`** (the orchestrator, 2026-12-23): `validation/investigations/no-tmp-folder/run.sh`, beside macOS's path limit and the Windows laptop. Batch 171's test of
+  `pctsurfcon` gave the program no temporary folder; the laptop has a `C:\tmp`, GitHub's Windows machines have none (users are not affected: Windows sets `TMP`). And CI's cargo tests run with `--no-fail-fast`: one run
+  shows every failure.

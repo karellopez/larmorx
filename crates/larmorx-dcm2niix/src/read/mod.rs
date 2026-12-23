@@ -393,7 +393,13 @@ impl<'p> Reader<'p> {
         if window.crossed {
             self.notices.add(
                 &defects::DCM_13,
-                "a value of the header lies across the end of a piece of 1,000,000 bytes",
+                "a value of the header lies across the end of a piece of 1,000,000 bytes, or of the file",
+            );
+        }
+        if window.misread {
+            self.notices.add(
+                &defects::DCM_23,
+                "a blank before a separator of a list of numbers",
             );
         }
         if window.error.is_some() {
@@ -440,6 +446,7 @@ impl<'p> Reader<'p> {
                 at: *at,
                 len: 4,
                 little: self.d.is_little_endian,
+                fix: self.notices.fix(),
             };
             self.d.image_bytes = v.int();
             *at += 4;
@@ -465,6 +472,7 @@ impl<'p> Reader<'p> {
                     at: *at,
                     len: e.len,
                     little: self.d.is_little_endian,
+                    fix: self.notices.fix(),
                 };
                 e.tag = self.remap(e.tag, &mut v);
             }
@@ -494,8 +502,9 @@ impl<'p> Reader<'p> {
             at: *at,
             len: e.len,
             little: self.d.is_little_endian,
+            fix: self.notices.fix(),
         };
-        if !(empty && self.pass_over_empty(e.tag)) {
+        if !(empty && self.pass_over_empty(e.tag, &mut v)) {
             self.take(e, &mut v);
             self.overlay(e, &mut v);
         }
@@ -506,8 +515,8 @@ impl<'p> Reader<'p> {
     }
 
     /// Whether the empty element `tag` is passed over. The original means to, but goes on and takes
-    /// the first bytes of the element that follows for the value of a number (DCM-03).
-    fn pass_over_empty(&mut self, tag: u32) -> bool {
+    /// the first bytes of the element that follows for its value, or 0 where it is text (DCM-03).
+    fn pass_over_empty(&mut self, tag: u32, v: &mut Value) -> bool {
         if matches!(
             tag,
             tags::TRANSFER_SYNTAX
@@ -515,9 +524,9 @@ impl<'p> Reader<'p> {
                 | tags::IMAGE_START_FLOAT
                 | tags::IMAGE_START_DOUBLE
         ) {
-            return false;
+            return false; // the reader asks for their length itself
         }
-        if public::reads_past_empty(tag) {
+        if public::empty_matters(tag, v) {
             self.notices.add(
                 &defects::DCM_03,
                 format!(
@@ -750,6 +759,7 @@ impl<'p> Reader<'p> {
             at,
             len: e.len,
             little: self.d.is_little_endian,
+            fix: self.notices.fix(),
         };
         let is_text;
         if self.d.is_explicit_vr && real != tags::ITEM_TAG {

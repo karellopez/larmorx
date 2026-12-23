@@ -16,6 +16,9 @@ const TAG_LEN: usize = 84;
 /// An item's fixed part: four whole numbers, the second its text's length.
 const ITEM_LEN: usize = 16;
 
+/// Stands for a slice time the header leaves empty.
+const UNTOLD: f32 = f32::INFINITY;
+
 /// `(int)` of a floating-point value as x86-64 converts it: a value that does not fit is the
 /// smallest whole number.
 pub(crate) fn whole(v: f64) -> i32 {
@@ -137,7 +140,13 @@ impl CsaHeader {
                 at,
                 left: count,
             };
-            let mut first = |n: i32| numbers(items(), n, &mut v).0;
+            // The original reads the numbers it wants whatever the tag holds: past its items lies the
+            // next tag (DCM-19).
+            let fix = notices.fix();
+            let mut first = |n: i32| {
+                let left = if fix { n.min(count) } else { n };
+                numbers(Items { bytes: b, at, left }, n, &mut v).0
+            };
             match name {
                 b"ImageHistory" => self.is_phase_map = phase_map(items(), notices),
                 b"ICE_Dims" => self.coil_number = coil_number(items()),
@@ -235,10 +244,18 @@ impl CsaHeader {
             );
             return;
         }
-        let mut times = vec![0f32; count as usize + 1];
+        let mut times = vec![UNTOLD; count as usize + 1];
         let (_, last) = numbers(items, count, &mut times);
         self.slice_timing = [-1.0; MAX_EPI_3D];
         self.slice_timing[..last].copy_from_slice(&times[1..=last]);
+        if last == 1 || times[1..=last].contains(&UNTOLD) {
+            notices.add(&defects::DCM_21, "slice times left empty (0029,1010)");
+        }
+        for t in &mut times {
+            if *t == UNTOLD {
+                *t = 0.0;
+            }
+        }
         self.check_slice_times(last, verbose, is_3d, log);
     }
 

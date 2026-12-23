@@ -45,7 +45,14 @@ macro_rules! show_code {
         }
     )*};
 }
-show_code!(bool u8 Manufacturer Modality Compression);
+show_code!(bool Manufacturer Modality Compression);
+
+/// A C `char`, which has a sign.
+impl Show for u8 {
+    fn show(&self, name: &str, out: &mut Vec<(String, String)>) {
+        i32::from(*self as i8).show(name, out);
+    }
+}
 
 impl Show for f32 {
     fn show(&self, name: &str, out: &mut Vec<(String, String)>) {

@@ -13,6 +13,8 @@ pub(crate) struct Value<'a> {
     /// The length the reader takes it for.
     pub len: u32,
     pub little: bool,
+    /// Whether the defects are corrected.
+    pub fix: bool,
 }
 
 /// `atoi`.
@@ -26,24 +28,43 @@ pub(crate) fn atof(s: &[u8]) -> f64 {
 }
 
 /// The numbers of `bytes` (the value, then the byte that follows it in the file), separated by
-/// blanks, `/` or `\`, into `out[1..]`; a place without a number stays as it was.
-pub(crate) fn numbers(bytes: &[u8], out: &mut [f32]) {
+/// blanks, `/` or `\`, into `out[1..]`; a place without a number stays as it was. Whether a blank
+/// stands before a separator, or nothing between two: the original then reads the number after them
+/// as 0 (DCM-23), as this does unless `fix`.
+pub(crate) fn numbers(bytes: &[u8], out: &mut [f32], fix: bool) -> bool {
+    let separates = |c: u8| matches!(c, b'/' | b'\\');
     let n = bytes.len() - 1;
-    let (mut found, mut start, mut digits) = (0, 0, false);
+    let (mut found, mut start, mut digits, mut misread) = (0, 0, false, false);
+    let mut after_blank = false;
     if n < 1 {
-        return;
+        return misread;
     }
     for (i, &c) in bytes.iter().enumerate() {
         digits |= c.is_ascii_digit();
-        if digits && (i == n || matches!(c, b'/' | b' ' | b'\\')) {
+        if digits && (i == n || c == b' ' || separates(c)) {
             if found + 1 < out.len() {
                 found += 1;
-                out[found] = atof(&bytes[start..i]) as f32;
+                let as_read = &bytes[start..i];
+                let begins = as_read.iter().position(|&c| !(c == b' ' || separates(c)));
+                let (before, number) = as_read.split_at(begins.unwrap_or(0));
+                let separators = before.iter().filter(|&&c| separates(c)).count();
+                misread |= separators > 0;
+                if fix {
+                    // One separator after a blank is the last number's own; others leave a place empty.
+                    found += separators.saturating_sub(usize::from(after_blank));
+                    if let Some(place) = out.get_mut(found) {
+                        *place = atof(number) as f32;
+                    }
+                } else {
+                    out[found] = atof(as_read) as f32;
+                }
                 digits = false;
             }
             start = i + 1;
+            after_blank = c == b' ';
         }
     }
+    misread
 }
 
 impl Value<'_> {
@@ -68,9 +89,8 @@ impl Value<'_> {
     }
 
     fn cut(&mut self, room: usize) -> Option<Text> {
-        let n = self
-            .window
-            .held(self.at, u64::from(self.len).min(room as u64 + 1));
+        let held = self.window.held(self.at, u64::from(self.len));
+        let n = held.min(room + 1);
         // A length above the range of an `int` is no length.
         let len = i32::try_from(self.len).unwrap_or(0) as usize;
         element_text(self.window.at(self.at, n), len, room)
@@ -195,7 +215,8 @@ impl Value<'_> {
             return;
         }
         let n = self.window.held(self.at, u64::from(self.len));
-        numbers(self.window.at(self.at, n + 1), out);
+        let misread = numbers(self.window.at(self.at, n + 1), out, self.fix);
+        self.window.misread |= misread;
     }
 }
 
@@ -205,7 +226,7 @@ mod tests {
 
     fn read(s: &str, n: usize) -> Vec<f32> {
         let mut out = vec![-9.0; n + 1];
-        numbers(format!("{s}\0").as_bytes(), &mut out);
+        numbers(format!("{s}\0").as_bytes(), &mut out, true);
         out[1..].to_vec()
     }
 
@@ -213,7 +234,13 @@ mod tests {
     fn numbers_as_text() {
         assert_eq!(read("1.5\\-2\\3e1", 3), [1.5, -2.0, 30.0]);
         assert_eq!(read(" 1.5 \\ -2 ", 3), [1.5, -2.0, -9.0]);
+        let mut as_the_original = [-9.0; 4];
+        assert!(numbers(b" 1.5 \\ -2 \0", &mut as_the_original, false));
+        assert_eq!(as_the_original[1..], [1.5, 0.0, -9.0]);
         assert_eq!(read("0.5/0.25/7", 2), [0.5, 0.25]);
+        assert_eq!(read("1\\\\2", 3), [1.0, -9.0, 2.0]);
+        assert_eq!(read("1 \\ \\2", 3), [1.0, -9.0, 2.0]);
+        assert_eq!(read("1 2  3", 3), [1.0, 2.0, 3.0]);
         assert_eq!(read("none", 2), [-9.0, -9.0]);
         assert_eq!(atoi(b" 12abc"), 12);
         assert_eq!(atoi(b"4294967297"), 1);

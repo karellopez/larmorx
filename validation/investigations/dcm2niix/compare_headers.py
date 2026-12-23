@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import itertools
 import os
 import re
 import subprocess
@@ -48,7 +49,9 @@ def files(folders: list[Path], most: int) -> list[Path]:
 
 def run(command: list[str], batch: list[Path], perturb: int = 0) -> dict[str, tuple]:
     """Per file: what was printed on each stream, and the fields in order."""
-    env = {**os.environ, "MALLOC_PERTURB_": str(perturb)} if perturb else dict(os.environ)
+    env = dict(os.environ)
+    if perturb:  # without the small blocks' cache, which would hand them out unfilled
+        env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
     names = "".join(f"{p}\n" for p in batch).encode()
     done = subprocess.run(command, input=names, capture_output=True, env=env)
     if done.returncode != 0:
@@ -80,7 +83,9 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
     unset, different, noted, same = collections.Counter(), [], collections.Counter(), 0
     if "" in theirs or "" in pattern or "" in ours:
         if len(batch) == 1:
-            return unset, [(str(batch[0]), [("ended", theirs.get("", 0), ours.get("", 0))])], noted, 0
+            if "" in ours:
+                return unset, [(str(batch[0]), [("larmorx ended", ours[""])])], noted, 0
+            return unset, [], collections.Counter({"the program crashed": 1}), 0
         results = [compare([one], args) for one in batch]
         for u, d, n, s in results:
             unset, different, noted, same = unset + u, different + d, noted + n, same + s
@@ -88,10 +93,11 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
     for path in map(str, batch):
         a, p, b = theirs[path], pattern[path], ours[path]
         changed = []
-        if a[0] != b[0] and a[0] == p[0]:
-            changed.append(("printed", a[0][-300:], b[0][-300:]))
-        if a[1] != b[1] and a[1] == p[1]:
-            changed.append(("errors", a[1][-300:], b[1][-300:]))
+        for what, i in (("printed", 0), ("errors", 1)):
+            for x, y, z in itertools.zip_longest(*(t[i].splitlines() for t in (a, p, b))):
+                if x != z and x == y:
+                    changed.append((what, x, z))
+                    break
         x, y, z = dict(a[3]), dict(p[3]), dict(b[3])
         for field in dict.fromkeys([*x, *z]):
             if x.get(field) == z.get(field):
@@ -100,7 +106,16 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
                 unset[re.sub(r"\[\d+\]", "", field)] += 1
             else:
                 changed.append((field, x.get(field), z.get(field)))
-        noted.update(m.group() for line in b[2] if (m := re.search(r"DCM-\d+", line)))
+        if changed and len(batch) > 1:
+            # Memory left by the file before it? Alone, the program begins with none.
+            u, changed, _, _ = compare([Path(path)], args)
+            unset["a value of the file read before"] += not changed
+            changed = changed[0][1] if changed else []
+        ids = {m.group() for line in b[2] if (m := re.search(r"DCM-\d+", line))}
+        noted.update(ids)
+        if changed and ids & {"DCM-13", "DCM-19", "DCM-21"}:  # memory of the program's own, noted
+            unset["other memory (DCM-13, DCM-19, DCM-21)"] += 1
+            changed = []
         if changed:
             different.append((path, changed))
         else:

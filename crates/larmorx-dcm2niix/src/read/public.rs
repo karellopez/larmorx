@@ -13,37 +13,38 @@ use crate::message::{Gs, text};
 use crate::tags as t;
 use crate::text::Text;
 
-/// The elements whose value the original takes from the bytes at its place whatever the length: of
-/// an empty one it reads the element that follows.
-pub(super) fn reads_past_empty(tag: u32) -> bool {
-    matches!(
-        tag,
-        t::PATIENT_SEX
-            | t::IN_PLANE_PHASE_ENCODING_DIRECTION
-            | t::VARIABLE_FLIP_ANGLE_FLAG
-            | t::DIM_1
-            | t::DIM_2
-            | t::SAMPLES_PER_PIXEL
-            | t::PLANAR_RGB
-            | t::BITS_ALLOCATED
-            | t::BITS_STORED
-            | t::HIGH_BIT
-            | t::IS_SIGNED
-            | t::PIXEL_PADDING_VALUE
-            | t::PET_IMAGE_INDEX
-            | t::LOCATIONS_IN_ACQUISITION
-            | t::LOCATIONS_IN_ACQUISITION_GE
-            | t::REFERENCED_SEGMENT_NUMBER
-            | t::MR_ACQUISITION_PHASE_ENCODING_STEPS_IN_PLANE
-            | t::MR_ACQUISITION_PHASE_ENCODING_STEPS_OUT_OF_PLANE
-            | t::MR_ACQUISITION_FREQUENCY_ENCODING_STEPS
-            | t::GRADIENT_ECHO_TRAIN_LENGTH
-            | t::IN_STACK_POSITION_NUMBER
-            | t::TEMPORAL_POSITION_INDEX
-            | t::DIMENSION_INDEX_POINTER
-            | t::ASL_PULSE_TRAIN_DURATION
-            | t::DIFFUSION_DIRECTIONALITY
-    )
+/// Whether an empty element changes what is read: the original takes these values from the bytes at
+/// their place whatever the length, so from the element that follows, and an empty slope for 0.
+pub(super) fn empty_matters(tag: u32, v: &mut Value) -> bool {
+    match tag {
+        t::PATIENT_SEX => matches!(v.upper(0), b'M' | b'F' | b'O'),
+        t::IN_PLANE_PHASE_ENCODING_DIRECTION => matches!(v.upper(0), b'R' | b'C'),
+        t::VARIABLE_FLIP_ANGLE_FLAG => v.upper(0) == b'Y',
+        t::SLOPE
+        | t::DIM_1
+        | t::DIM_2
+        | t::SAMPLES_PER_PIXEL
+        | t::PLANAR_RGB
+        | t::BITS_ALLOCATED
+        | t::BITS_STORED
+        | t::HIGH_BIT
+        | t::IS_SIGNED
+        | t::PIXEL_PADDING_VALUE
+        | t::PET_IMAGE_INDEX
+        | t::LOCATIONS_IN_ACQUISITION
+        | t::LOCATIONS_IN_ACQUISITION_GE
+        | t::REFERENCED_SEGMENT_NUMBER
+        | t::MR_ACQUISITION_PHASE_ENCODING_STEPS_IN_PLANE
+        | t::MR_ACQUISITION_PHASE_ENCODING_STEPS_OUT_OF_PLANE
+        | t::MR_ACQUISITION_FREQUENCY_ENCODING_STEPS
+        | t::GRADIENT_ECHO_TRAIN_LENGTH
+        | t::IN_STACK_POSITION_NUMBER
+        | t::TEMPORAL_POSITION_INDEX
+        | t::DIMENSION_INDEX_POINTER
+        | t::ASL_PULSE_TRAIN_DURATION
+        | t::DIFFUSION_DIRECTIONALITY => true,
+        _ => false,
+    }
 }
 
 impl Reader<'_> {
@@ -636,6 +637,12 @@ impl Reader<'_> {
                 }
                 self.icon = false;
             }
+            t::ICON_SQ => {
+                // GE's icon, where the file says that it is a sequence.
+                if &e.vr == b"SQ" && len == 8 {
+                    self.open_icon();
+                }
+            }
             t::ELSCINT_ICON => {
                 self.log.warning(text!["Assuming icon SQ 07a3,10ce.\n"]);
                 self.open_icon();
@@ -879,17 +886,32 @@ impl Reader<'_> {
 
     /// (0020,0037): the rows' and columns' directions.
     fn orientation(&mut self, v: &mut Value) {
-        let mut orient = [0f32; 7];
-        orient.copy_from_slice(&self.d.orient);
-        v.text_numbers(&mut orient);
         let old = self.d.orient;
-        if self.is_orient && !(1..7).all(|i| super::frames::nearly(old[i], orient[i])) {
+        let mut orient = old;
+        v.text_numbers(&mut orient);
+        let mut again = [0f32; 7];
+        again[1..].fill(f32::NAN);
+        v.text_numbers(&mut again);
+        if self.is_orient && again[1..].iter().any(|x| x.is_nan()) {
+            // The original compares the missing numbers with memory never set (DCM-20), here 0.
+            self.notices.add(
+                &defects::DCM_20,
+                "an image orientation (0020,0037) told in part",
+            );
+        }
+        let fix = self.fix();
+        for (new, kept) in again.iter_mut().zip(old) {
+            if new.is_nan() {
+                *new = if fix { kept } else { 0.0 };
+            }
+        }
+        if self.is_orient && !(1..7).all(|i| super::frames::nearly(old[i], again[i])) {
             if !self.d.is_localizer {
                 self.log.error(text![
                     "DICOM incompatible with NIfTI slice orientation varies (issue 894, localizer?) [",
                     Gs(&old[1..], " "),
                     "] != [",
-                    Gs(&orient[1..], " "),
+                    Gs(&again[1..], " "),
                     "]\n"
                 ]);
             }

@@ -4834,7 +4834,7 @@ defects! {
     DCM_12 = "DCM-12", "dcm2niix", true,
         "dcm2niix leaves the name of a file of 65 characters or more without an end, so what follows it in memory can come into names made from it (-f %b); larmorx keeps the first 65 characters, in both modes";
     DCM_13 = "DCM-13", "dcm2niix", true,
-        "dcm2niix reads a file in pieces of 1,000,000 bytes, and a header value that lies across the end of a piece is read past the program's memory (its last bytes lost, or a crash); larmorx reads the whole value, in both modes";
+        "dcm2niix reads a file in pieces of 1,000,000 bytes, and a header value that lies across the end of a piece, or of the file, is read past the program's memory (its last bytes lost, or a crash); larmorx reads the whole value, or what the file holds of it, in both modes, noted";
     DCM_14 = "DCM-14", "dcm2niix", true,
         "dcm2niix keeps 1,024 slice times and writes further ones past its table (memory the program does not own); larmorx keeps 1,024, in both modes, noted";
     DCM_15 = "DCM-15", "dcm2niix", true,
@@ -4846,7 +4846,15 @@ defects! {
     DCM_18 = "DCM-18", "dcm2niix", true,
         "dcm2niix sorts the frames of a multi-frame file without dimension indices (0020,9157) by their position, but leaves each frame's scale and echo time to memory never set; larmorx takes them as 0 (not told), in both modes, noted";
     DCM_19 = "DCM-19", "dcm2niix", true,
-        "dcm2niix reads on past the end of a Siemens image header (0029,1010) that ends within its tags; larmorx stops there, in both modes, noted";
+        "dcm2niix reads on past the end of a Siemens image header (0029,1010) that ends within its tags, and past a tag that holds fewer numbers than it wants into the next one; larmorx stops at the header's end, noted, and by default at the tag's";
+    DCM_20 = "DCM-20", "dcm2niix", true,
+        "dcm2niix compares an image orientation (0020,0037) told again with fewer than six numbers with memory never set, finds that the slices' orientation varies and refuses the file; corrected: the missing numbers are as before (reproduce: 0)";
+    DCM_21 = "DCM-21", "dcm2niix", true,
+        "dcm2niix takes slice times that a Siemens image header (0029,1010) leaves empty, and the slices' order where only the first time is told, from memory never set; larmorx takes the times as 0 and leaves that order unknown, in both modes, noted";
+    DCM_22 = "DCM-22", "dcm2niix", true,
+        "dcm2niix reads a number or the ICE dimensions of a Siemens image header (0029,1010) that has no end mark on into the memory after it; larmorx stops at the end of the item, in both modes";
+    DCM_23 = "DCM-23", "dcm2niix", true,
+        "dcm2niix reads a number of a list as 0 when a blank stands before the separator in front of it (a pixel spacing of 0.5 \\0.5, a position of -10 \\-20 \\30: DICOM allows the blanks); corrected: the number";
 }
 
 /// The register entry with ID `id`.

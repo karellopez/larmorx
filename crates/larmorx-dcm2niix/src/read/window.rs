@@ -17,8 +17,10 @@ pub(crate) struct Window {
     ahead: usize,
     /// Where dcm2niix's own piece of the file ends (it reads 1,000,000 bytes at a time).
     pub edge: u64,
-    /// Whether a value was asked for that passes that end before the file's.
+    /// Whether a value was asked for that passes that end.
     pub crossed: bool,
+    /// Whether a number was misread for the blank before it (DCM-23).
+    pub misread: bool,
     /// The first reading error.
     pub error: Option<io::Error>,
 }
@@ -35,6 +37,7 @@ impl Window {
             ahead: FIRST,
             edge: u64::MAX,
             crossed: false,
+            misread: false,
             error: None,
         })
     }
@@ -45,7 +48,6 @@ impl Window {
 
     /// `n` bytes from `at` on; zeros past the end of the file.
     pub fn at(&mut self, at: u64, n: usize) -> &[u8] {
-        self.crossed |= at + n as u64 > self.edge && self.edge < self.len;
         if at < self.start || at + n as u64 > self.start + self.bytes.len() as u64 {
             self.load(at, n);
         }
@@ -53,15 +55,20 @@ impl Window {
         &self.bytes[from..from + n]
     }
 
-    /// The bytes from `at` on that the file holds, `n` at most.
-    pub fn held(&self, at: u64, n: u64) -> usize {
+    /// The bytes of a value of `n` bytes at `at` that the file holds.
+    pub fn held(&mut self, at: u64, n: u64) -> usize {
+        self.crossed |= at + n > self.edge;
+        self.rest(at, n)
+    }
+
+    fn rest(&self, at: u64, n: u64) -> usize {
         usize::try_from(self.len.saturating_sub(at).min(n)).unwrap_or(usize::MAX)
     }
 
     fn load(&mut self, at: u64, n: usize) {
         let want = n.max(self.ahead);
         self.ahead = (self.ahead * 4).min(LARGEST);
-        let held = self.held(at, want as u64);
+        let held = self.rest(at, want as u64);
         self.start = at;
         self.bytes.clear();
         self.bytes.resize(held, 0);

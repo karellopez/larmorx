@@ -560,7 +560,7 @@ impl Reader<'_> {
                 }
                 direction.push(b' ');
                 let mut v = [0f32; 4];
-                numbers(&direction, &mut v);
+                numbers(&direction, &mut v, true); // no separator but blanks is left
                 self.d.csa.dti_v = [self.b0_philips, v[2], v[1], v[3]];
                 self.d.manufacturer = Manufacturer::Canon;
                 self.d.csa.num_dti = 1;

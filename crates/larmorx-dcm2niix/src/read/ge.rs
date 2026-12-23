@@ -164,17 +164,12 @@ impl Reader<'_> {
                 // expects three: a table position from memory never set (DCM-11), here 0.
                 self.table_delta_alone = true;
                 if self.notices.reproduce() {
-                    self.d.csa.table_pos[3] = -self.table_delta;
-                    self.d.csa.table_pos[0] = 1.0;
+                    self.table_position(v);
                 }
             }
             t::MR_TABLE_POSITION_INFORMATION => {
-                // Five numbers, the third the table's.
                 self.table_delta_alone = false;
-                let mut numbers = [0f32; 6];
-                v.text_numbers(&mut numbers);
-                self.d.csa.table_pos[3] = numbers[3] - self.table_delta;
-                self.d.csa.table_pos[0] = 1.0;
+                self.table_position(v);
             }
             t::MULTI_BAND_GE => {
                 let factor = v.text_int();
@@ -197,6 +192,14 @@ impl Reader<'_> {
             _ => return false,
         }
         true
+    }
+
+    /// The third of five numbers, less the table's shift.
+    fn table_position(&mut self, v: &mut Value) {
+        let mut numbers = [0f32; 6];
+        v.text_numbers(&mut numbers);
+        self.d.csa.table_pos[3] = numbers[3] - self.table_delta;
+        self.d.csa.table_pos[0] = 1.0;
     }
 
     /// A signed whole number of two bytes. Of a big-endian file the original takes the low byte

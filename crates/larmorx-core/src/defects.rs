@@ -4447,6 +4447,24 @@ defects! {
         "bbregister --cost-fail with --init-best: FreeSurfer says 'MinCostFile: Undefined variable.' and never fails, whatever the cost; larmorx compares the cost of the registration kept by default (rule A), noted; reproduce: FreeSurfer's messages, status 0";
     FS_2056 = "FS-2056", "FreeSurfer", true,
         "bbregister --cost-fail with a threshold bc does not read (1e-3, +1): FreeSurfer prints bc's syntax error and never fails, whatever the cost; larmorx reads the number by default (rule A), noted; reproduce: FreeSurfer's end";
+    FS_2057 = "FS-2057", "FreeSurfer", true,
+        "mris_expand -thickness (or -tmap) reads FreeSurfer's icosahedron of 163,842 vertices, which it never uses, and stops when it is not there; larmorx does not ask for it by default (reproduce: FreeSurfer's messages and status 1)";
+    FS_2058 = "FS-2058", "FreeSurfer", true,
+        "mris_expand -thickness with a sphere on which a vertex has no face near it reads memory before its list of faces; larmorx stops with a message, in both modes, noted";
+    FS_2059 = "FS-2059", "FreeSurfer", true,
+        "mris_expand -label with -thickness (or -tmap) expands the whole surface: the marks of the vertices outside the label are taken back before the expansion; larmorx leaves them where they are by default (reproduce: FreeSurfer's surface), noted";
+    FS_2060 = "FS-2060", "FreeSurfer", true,
+        "mris_expand -navgs 0 0 makes the spring's weight and the count of its rounds from a logarithm and a quotient of 0: a distance in mm is then not expanded at all, a share of the thickness gives coordinates that are not numbers; larmorx makes its one round without averages by default (reproduce: FreeSurfer's), noted";
+    FS_2061 = "FS-2061", "FreeSurfer", true,
+        "mris_expand takes -R, -surf_repulse, -nltspring and -pangle, and prints their weights, but none of them changes the expansion; kept in both modes, noted";
+    FS_2062 = "FS-2062", "FreeSurfer", true,
+        "an option of mris_expand given fewer values than it reads crashes it (a NULL argument); larmorx says what is missing by default, status 1 (reproduce: status 139), noted";
+    FS_2063 = "FS-2063", "FreeSurfer", true,
+        "mris_expand -N with 0 or fewer surfaces expands nothing, writes no surface and ends with status 0; larmorx says so and ends with status 1 by default (reproduce: status 0), noted";
+    FS_2064 = "FS-2064", "FreeSurfer", true,
+        "mris_expand ends with status 0 when its surface cannot be written; larmorx ends with status 1 by default (reproduce: status 0), noted";
+    FS_2065 = "FS-2065", "FreeSurfer", true,
+        "mris_expand -intensity with a volume it cannot read prints its message from one argument too few (memory); larmorx names the program and the volume, in both modes, noted";
     FS_1978 = "FS-1978", "FreeSurfer", true,
         "mri_vol2surf --interp sinc on a volume of several frames gives every frame the first one's values; corrected: each frame sampled";
     FS_1979 = "FS-1979", "FreeSurfer", true,

@@ -38,6 +38,7 @@ pub mod mris_ca_label;
 pub mod mris_convert;
 pub mod mris_curvature;
 pub mod mris_curvature_stats;
+pub mod mris_expand;
 pub mod mris_jacobian;
 pub mod mris_label2annot;
 pub mod mris_place_surface;
@@ -92,6 +93,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: bbregister::main::NAME,
         run: bbregister::main::run,
+    },
+    Program {
+        name: mris_expand::main::NAME,
+        run: mris_expand::main::run,
     },
     Program {
         name: mris_curvature_stats::main::NAME,

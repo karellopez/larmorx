@@ -23,7 +23,8 @@
 //! [`register`] (`MRISregister`), for `mris_register`; relay 79 of track C [`fields`] (the
 //! correlation of several fields), [`lap`], [`vsmooth`], [`keeparea`] and [`external`], for its
 //! other options; relay 79 of track D [`position`] (`MRISpositionSurface`), [`placeterms`] (its forces),
-//! [`asynch`] (its time step), [`layout`] and [`shape`], for `mris_place_surface`.
+//! [`asynch`] (its time step), [`layout`] and [`shape`], for `mris_place_surface`; relay 6 of track G [`thickness`]
+//! (`MRISminimizeThicknessFunctional`) and [`growth`] (`MRISexpandSurface` whole), for `mris_expand`.
 #![forbid(unsafe_code)]
 
 pub mod addface;
@@ -38,6 +39,7 @@ pub mod expand;
 pub mod external;
 pub mod extract;
 pub mod fields;
+pub mod growth;
 pub mod hinges;
 pub mod inflate;
 pub mod integrate;
@@ -60,6 +62,7 @@ pub mod smooth_sphere;
 pub mod sse;
 pub mod terms;
 pub mod tess;
+pub mod thickness;
 pub mod timestep;
 pub mod trial;
 pub mod vsmooth;

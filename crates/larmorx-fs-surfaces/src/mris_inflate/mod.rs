@@ -15,6 +15,7 @@ use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Hemisphere, Surface, names, read, terms, values, write};
 
+mod explode;
 mod fast;
 mod inflation;
 mod line;
@@ -42,15 +43,13 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(HELP);
         return Ok(1);
     };
-    if o.explode.is_some() || o.snapshots.is_some() {
-        let what = if o.explode.is_some() {
-            "-explode"
-        } else {
-            "-w"
-        };
-        return Err(Inflation::not_yet(p, what));
+    // (their names, `-name`, and the log are all that is left out of the options)
+    if o.snapshots {
+        return Err(Inflation::not_yet(p, "the snapshots and the log of -w"));
     }
-    let base = o.base.clone().unwrap_or_else(|| base_of(output));
+    if p.gdiag_no >= 0 {
+        p.put_err(b"larmorx: the lines about the vertex of -v are not written yet\n");
+    }
     if !o.save_sulc {
         p.put_out(b"Not saving sulc\n");
     }
@@ -100,7 +99,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             to_talairach(p, &surface, &mut shape)?;
         }
         tell_size(p, shape.mean_radius(), shape.totals.area);
-        let mut run = Inflation::new(shape, &o, steps, base);
+        let mut run = Inflation::new(shape, &o, steps);
         run.prepare(p)?;
         if o.weights.sphere.abs() < f64::from(f32::EPSILON) || o.explode.is_some() {
             run.inflate(p)?;
@@ -188,15 +187,6 @@ fn plan(p: &Process, o: &Options, steps: i32) -> Option<fast::Plan> {
         steps: steps.max(0),
         target: o.target,
     })
-}
-
-/// The snapshots' name when none was given: what follows the output's first dot.
-fn base_of(output: &[u8]) -> Vec<u8> {
-    let last = names::last_part(output);
-    match last.iter().position(|&b| b == b'.') {
-        Some(i) => last[i + 1..].to_vec(),
-        None => b"inflated".to_vec(),
-    }
 }
 
 /// The sulcal depth beside the surface.

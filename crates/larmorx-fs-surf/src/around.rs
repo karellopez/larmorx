@@ -3,6 +3,9 @@
 //! original distances (`specs/mris_inflate.md` §4), the sum of the offsets to the first ring, for the springs, and how folded the surface
 //! is (`MRISrmsTPHeight`). The offset to a neighbour and its length are the same number in all of them.
 
+// a loop over the sixteen says so: several rows are read and written at the same place
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::wide::{self, Kernel};
 
 use crate::average::BLOCK;

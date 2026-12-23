@@ -21,11 +21,11 @@ pub fn team<T: Send>(threads: usize, work: impl FnOnce() -> T + Send) -> T {
 /// Every job done, on up to `threads` threads, this one among them.
 pub fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Sync) {
     if threads <= 1 || jobs.len() <= 1 {
-        jobs.into_iter().for_each(|j| work(j));
+        jobs.into_iter().for_each(work);
         return;
     }
     if rayon::current_thread_index().is_some() {
-        jobs.into_par_iter().with_max_len(1).for_each(|j| work(j));
+        jobs.into_par_iter().with_max_len(1).for_each(&work);
         return;
     }
     let many = threads.min(jobs.len());

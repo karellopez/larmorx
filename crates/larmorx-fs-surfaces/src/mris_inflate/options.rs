@@ -33,14 +33,13 @@ pub(crate) struct Options {
     /// 0 left, 1 right.
     pub side: Option<i32>,
     pub threads: Option<i32>,
-    pub base: Option<Vec<u8>>,
     pub sulc: Vec<u8>,
     pub save_sulc: bool,
     pub millimetres: bool,
     pub rescale: bool,
     pub usage: Option<Vec<u8>>,
-    /// Snapshots every so many steps.
-    pub snapshots: Option<i32>,
+    /// Snapshots and a log asked for.
+    pub snapshots: bool,
 }
 
 impl Default for Options {
@@ -64,13 +63,12 @@ impl Default for Options {
             talairach: false,
             side: None,
             threads: None,
-            base: None,
             sulc: b"sulc".to_vec(),
             save_sulc: true,
             millimetres: false,
             rescale: true,
             usage: None,
-            snapshots: None,
+            snapshots: false,
         }
     }
 }
@@ -151,7 +149,6 @@ pub(crate) fn parse<'a>(
                     p.note(&FS_1310, "a base name of 1,024 bytes or more taken whole");
                 }
                 p.put_err(&[b"base name = ", v, b"\n"].concat());
-                o.base = Some(v.to_vec());
             }
             b"rusage" => match rest.split_first() {
                 Some((v, more)) => {
@@ -298,7 +295,7 @@ pub(crate) fn parse<'a>(
                 Some(b'W') => {
                     let mut n = 0;
                     scan_int(value(p)?, &mut n);
-                    o.snapshots = Some(n);
+                    o.snapshots = true;
                     p.gdiag |= larmorx_fs_core::maths::histo::DIAG_WRITE;
                     say(p, format!("write iterations = {n}"));
                 }

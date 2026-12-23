@@ -6,6 +6,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::energy::{Energy, Weights};
 use larmorx_fs_surf::shape::{Four, Shape};
 
+use super::explode;
 use super::options::{Options, RADIUS, text};
 
 /// The lines about the height.
@@ -64,9 +65,10 @@ pub(crate) struct Inflation {
     hops: i32,
     /// The steps made so far.
     pub done: i32,
-    pub base: Vec<u8>,
     /// The environment asks for the energies' parts (`FREESURFER_logSSE`), and how often they were told.
     told: Option<i32>,
+    /// The stress from which a vertex is torn (`-explode`).
+    explode: Option<f64>,
 }
 
 /// A step's gradient: nothing yet.
@@ -75,7 +77,7 @@ pub(crate) fn still(s: &Shape) -> Vec<Four> {
 }
 
 impl Inflation {
-    pub fn new(shape: Shape, o: &Options, steps: i32, base: Vec<u8>) -> Inflation {
+    pub fn new(shape: Shape, o: &Options, steps: i32) -> Inflation {
         Inflation {
             depth: vec![0.0; shape.vertices()],
             moving: still(&shape),
@@ -90,8 +92,8 @@ impl Inflation {
             smooth: o.smooth,
             hops: o.hops,
             done: 0,
-            base,
             told: None,
+            explode: o.explode,
             shape,
         }
     }
@@ -103,7 +105,10 @@ impl Inflation {
         s.measure_normals_alone(p);
         s.store();
         s.average_positions(self.smooth);
-        s.scale_to_original_area(p)
+        s.scale_to_original_area(p)?;
+        // (the curvatures FreeSurfer computes here are for its snapshots)
+        s.patch |= self.explode.is_some();
+        Ok(())
     }
 
     /// The energy of the surface as it is: its value when a step needs it; what the environment asks to be told.
@@ -198,6 +203,9 @@ impl Inflation {
         while averages >= 0 {
             self.weights.distance = (f64::from(given) * f64::from(averages).sqrt()) as f32;
             for t in self.done..self.done.saturating_add(self.steps) {
+                if let Some(threshold) = self.explode {
+                    return Err(explode::first_step(p, &self.shape, threshold));
+                }
                 let gradient = self.gradient(p, averages)?;
                 self.integrate(p, &gradient, self.dt)?;
                 self.shape.add_along_normals(&mut self.depth, &self.moving);

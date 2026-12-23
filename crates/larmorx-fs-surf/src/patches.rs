@@ -4,6 +4,9 @@
 //! vertices side by side ([`Pack`]). A patch is one job for a thread; every number belongs to one patch, and every sum runs in
 //! FreeSurfer's order, so the results are FreeSurfer's for any number of threads.
 
+// a loop over the sixteen says so: several rows are read and written at the same place
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::wide::{self, Kernel};
 
 use crate::average::{Arrangement, BLOCK};
@@ -60,6 +63,9 @@ pub struct Patches {
     /// Each face's patch and place there, in the file's order.
     face_at: Vec<(u32, u32)>,
 }
+
+/// A patch, and the faces counted there: each one's number in the file and its place.
+type Made = (Patch, Vec<(u32, u32)>);
 
 /// What a patch's faces gave.
 #[derive(Clone, Copy, Debug)]
@@ -291,8 +297,7 @@ impl Patches {
         if seen.contains(&false) {
             return None;
         }
-        let mut made: Vec<Option<(Patch, Vec<(u32, u32)>)>> =
-            faces_of.iter().map(|_| None).collect();
+        let mut made: Vec<Option<Made>> = faces_of.iter().map(|_| None).collect();
         let jobs = made.iter_mut().zip(&faces_of).enumerate().collect();
         type Job<'a, T> = (usize, (&'a mut Option<T>, &'a Vec<(u32, [u32; 3])>));
         each(threads, jobs, |(k, (made, faces)): Job<_>| {
@@ -384,7 +389,7 @@ fn patch(
     faces: &[(u32, [u32; 3])],
     start: &[u32],
     items: &[u32],
-) -> Option<(Patch, Vec<(u32, u32)>)> {
+) -> Option<Made> {
     let ring = |v: u32| &items[start[v as usize] as usize..start[v as usize + 1] as usize];
     let first = k * BLOCK;
     let own = BLOCK.min(n - first);

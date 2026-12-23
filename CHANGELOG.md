@@ -73,6 +73,34 @@ The changes on `main` since 0.1.0rc1, for the next release.
   FreeSurfer's program needs 11.7 s. FreeSurfer's atlas (two files of 67 MB) is downloaded once, at the first use, from
   FreeSurfer's public server into larmorx's data cache (`LARMORX_DATA_DIR`), and checked by its SHA-256;
   an installed FreeSurfer's copy is used where `FREESURFER_HOME` is set.
+- **FreeSurfer's nonlinear registration to its atlas** (`larmorx freesurfer mri_ca_register`,
+  `lx.freesurfer.mri_ca_register`), one of recon-all's slowest steps: the morph from which the subcortical structures
+  are labelled. A clean room of the whole program (`crates/larmorx-fs-atlas`, Apache-2.0), built for speed, experimental.
+  Its morphs are not FreeSurfer's bit for bit; on six heads with seven versions of each they are as far from
+  FreeSurfer's as FreeSurfer's own are from each other when the head's voxels change by one unit
+  (`docs/validation/freesurfer-mri-ca-register-clean-room.md`). The same bytes at any thread count. The atlas is FreeSurfer's file,
+  which larmorx does not ship; the replica will be in `larmorx-freesurfer`.
+- **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
+  the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
+  `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.
+- **FreeSurfer's `getfullpath` and `fs_temp_file`** (`larmorx freesurfer ...`, `lx.freesurfer.getfullpath`,
+  `lx.freesurfer.fs_temp_file`), the two small programs its scripts call for file names: clean rooms in the new crate
+  `crates/larmorx-fs-volumes` (Apache-2.0), the first of FreeSurfer's volume programs. A name with a blank works, where
+  FreeSurfer's script ends with an error; `--upstream-defects reproduce` gives the script's answer.
+- **FreeSurfer's `mri_info`** (`larmorx freesurfer mri_info`, `lx.freesurfer.mri_info`): a clean room of the program
+  that prints a volume's header, for `.mgz`, `.mgh` and NIfTI files; the Python function gives the header as numbers for any
+  image. `--ysize`, `--zsize` and `-it` work, where FreeSurfer's do not.
+- **FreeSurfer's `lta_convert`, `mri_mask`, `mri_make_uchar` and `mri_add_xform_to_header`**
+  (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean rooms of the programs that convert a linear
+  transform between six programs' files, mask or crop a volume, map it to bytes and name a transform in its header. The
+  files they write hold what FreeSurfer's hold. An affine transform written by ANTs is read with its centre applied once:
+  FreeSurfer applies it twice.
+- **FreeSurfer's `AntsN4BiasFieldCorrectionFs`, `AntsDenoiseImageFs`, `mri_binarize` and `mri_pretess`**
+  (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean rooms of the two filters recon-all takes from ANTs, of
+  the program that makes masks and of the one that joins a segmentation's voxels by faces, with FreeSurfer's results.
+  recon-all's N4 step takes about a fortieth of the processor's time.
+- **`lx.ants.n4_bias_field_correction` is many times faster**: the B-spline fit, nearly all of its time in three
+  dimensions, goes through the voxels in the memory's order. The results are the same, bit for bit.
 
 ### Changed
 

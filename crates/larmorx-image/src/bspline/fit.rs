@@ -34,6 +34,8 @@
 
 use rayon::prelude::*;
 
+mod cubic;
+
 use super::{BSPLINE_EPSILON, Kernel, Lattice};
 use crate::FilterError;
 use crate::itk_math::almost_equal_f32;
@@ -154,6 +156,8 @@ pub struct GridFitPlan<'a> {
     omega: Vec<f32>,
     /// `B³·w / Σ B²` per point and neighbour (neighbour digits in Fortran order), if cached.
     factors: Option<Vec<f32>>,
+    /// The points prepared for the loops of the cubic fit in three dimensions.
+    dense: Option<cubic::Dense>,
     /// Neighbour digits: `digits[m * d + a]`.
     digits: Vec<usize>,
     /// The axes that split the work (the last one or two).
@@ -340,6 +344,7 @@ impl<'a> GridFitPlan<'a> {
             w2: Vec::new(),
             omega: Vec::new(),
             factors: None,
+            dense: None,
             digits,
             fixed,
             free_count,
@@ -349,6 +354,11 @@ impl<'a> GridFitPlan<'a> {
             neighbour_offset,
         };
         larmorx_core::parallel::with_threads(n_threads, || -> Result<(), FilterError> {
+            if let Some(dense) = cubic::Dense::new(&plan, budget.min(FACTOR_BUDGET_BYTES)) {
+                plan.omega = dense.omega(&plan);
+                plan.dense = Some(dense);
+                return Ok(());
+            }
             plan.w2 = plan.sums_of_squares();
             plan.omega = plan.accumulate(|p, i, t| {
                 let _ = p;
@@ -594,6 +604,10 @@ impl<'a> GridFitPlan<'a> {
         }
         let nn = self.nn;
         let delta = larmorx_core::parallel::with_threads(n_threads, || match &self.factors {
+            _ if self.dense.is_some() => self
+                .dense
+                .as_ref()
+                .map_or_else(Vec::new, |dense| dense.delta(self, values)),
             Some(f) => self.accumulate_with(|i, m, _| values[i] * f[i * nn + m], false),
             None => self.delta_uncached(values),
         })?;
@@ -761,10 +775,72 @@ mod tests {
                 let plan =
                     GridFitPlan::with_factor_budget(&fit, &size, &voxels, Some(&weights), 0, 3)
                         .unwrap();
-                assert!(plan.factors.is_none());
+                assert!(!keeps_factors(&plan));
                 assert_eq!(plan.fit(&values, 2).unwrap().data, expected);
                 let plan = GridFitPlan::new(&fit, &size, &voxels, Some(&weights), 3).unwrap();
-                assert!(plan.factors.is_some());
+                assert!(keeps_factors(&plan));
+            }
+        }
+    }
+
+    fn keeps_factors(plan: &GridFitPlan<'_>) -> bool {
+        plan.factors.is_some() || plan.dense.as_ref().is_some_and(cubic::Dense::keeps_factors)
+    }
+
+    /// The loops of the cubic fit in three dimensions against ITK's order: every voxel a point or
+    /// not, whole rows and slices without points, weights that are all 1 or not.
+    #[test]
+    fn the_cubic_loops_give_the_sequential_order_s_bits() {
+        let (size, spacing, origin, axis_points, _) = case(3);
+        let mut state = 7u64;
+        let mut random = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 40) as f32 / (1 << 24) as f32
+        };
+        let total: usize = size.iter().product();
+        let row = |v: usize| v / size[0];
+        let points: [&dyn Fn(usize) -> bool; 4] = [
+            &|_| true,
+            &|v| !row(v).is_multiple_of(3) && v % size[0] > 1,
+            &|v| v / (size[0] * size[1]) == 2 && v % 5 != 0,
+            &|v| v == 200,
+        ];
+        for (k, point) in points.iter().enumerate() {
+            for cp in [[4usize, 4, 4], [7, 4, 5]] {
+                let fit = GridFit {
+                    axis_points: &axis_points,
+                    origin: &origin,
+                    spacing: &spacing,
+                    size: &size,
+                    control_points: &cp,
+                    order: 3,
+                    double_axes: 0,
+                };
+                let voxels: Vec<usize> = (0..total).filter(|&v| point(v)).collect();
+                let values: Vec<f32> = voxels.iter().map(|_| random() - 0.4).collect();
+                let ones = vec![1f32; voxels.len()];
+                let weights: Vec<f32> = voxels.iter().map(|_| random() + 0.01).collect();
+                for weights in [&ones, &weights] {
+                    let expected = sequential(&fit, &size, &voxels, &values, weights);
+                    for budget in [0, usize::MAX] {
+                        let plan = GridFitPlan::with_factor_budget(
+                            &fit,
+                            &size,
+                            &voxels,
+                            Some(weights),
+                            budget,
+                            2,
+                        )
+                        .unwrap();
+                        assert_eq!(keeps_factors(&plan), budget > 0);
+                        for threads in [1, 3] {
+                            let got = plan.fit(&values, threads).unwrap().data;
+                            assert_eq!(got, expected, "points {k}, {cp:?}, budget {budget}");
+                        }
+                    }
+                }
             }
         }
     }

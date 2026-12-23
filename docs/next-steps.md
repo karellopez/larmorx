@@ -299,6 +299,32 @@ reset on, **one agent at a time**, to save usage:
   the statistics and conversions; A `mri_ca_label`; the clean rooms of wave 3.2's volume programs begun by the fourth chain
   (`larmorx-fs-volumes`, the same bytes as FreeSurfer's); `mri_em_register`'s program-level spec (track E), its judging
   rule decided before any candidate exists.
+- **Batch 169 (2026-12-22):** wave 3.4 complete with `mris_topo_fixer` (track D: all 24 calls of the six heads, both modes, the
+  same as FreeSurfer's; about 2.5 times its speed); wave 3.5: `mris_curvature_stats`, `mris_anatomical_stats`,
+  `mri_brainvol_stats` and `mri_relabel_hypointensities` complete (track F), `mris_register`'s recorded call and most of its
+  options (track C); wave 3.6: `mri_watershed` complete (track G: the six heads the same with `reproduce`, about half of
+  FreeSurfer's time) with `talairach_afd`, `mri_matrix_multiply`, `fs_temp_dir`, `avi2talxfm` and
+  `extract_talairach_avi_QA.awk`, and `mri_ca_label`'s recorded call and most of its
+  options (track A: the six heads the same in both modes; 105 s against 1,558 at one thread); the clean rooms: `mri_ca_register`'s search stops at the first rise (trial r37 passes),
+  the library's fs.io parts 7 to 15 (MGH and MGZ written, NIfTI read and written, labels), `fs_temp_file`, `getfullpath` and
+  `mri_info`. The speeds are first estimates beside other jobs. **Next:** A the rest of `mri_ca_label`'s options; C
+  `mris_register`'s rest; D `mris_place_surface`; F `mris_label2annot`, `mri_surf2volseg`, `mri_cor2label`, `mris_convert`; G
+  `mris_ca_label`, `mris_volmask`; the clean rooms: `mri_ca_register` as a command and the helper for wider vector
+  instructions, compressed volumes read and written on several threads, `lta_convert`, `mri_add_xform_to_header`,
+  `mri_make_uchar`, `mri_mask`. **For the user (asked 2026-12-22):** the correctly rounded functions by default where
+  their last bit becomes visible (`mri_watershed`, `mris_fix_topology`, perhaps `mris_register`), or the C library's there.
+- **Batch 170 (2026-12-23):** wave 3.5: `mris_register` complete but its `-L` (track C: 24 recorded hemispheres the same with
+  `reproduce`; the default 0.202 mm from FreeSurfer's result, FreeSurfer's own under one last bit 0.203 mm), `mris_label2annot`,
+  `mri_surf2volseg`, `mri_cor2label` and `mris_convert` complete (track F), `mris_ca_label`, `mris_volmask` and `mri_surf2surf` complete (track
+  G; `mris_volmask`'s extra diagnostic lines ported, not compared), `mris_place_surface` up to the positioning (track D); wave 3.6: `mri_ca_label`
+  complete, every option (track A: no voxel of the labels changed by default on the six heads). The clean rooms: `mri_ca_register` passes a third
+  independent trial and is a command (`larmorx freesurfer mri_ca_register`, `lx.freesurfer.mri_ca_register`), its loops run in the widest
+  vectors the processor has (`larmorx_core::wide`); the library reads and writes compressed volumes on several threads; `lta_convert`,
+  `mri_add_xform_to_header`, `mri_make_uchar`, `mri_mask`, `AntsN4BiasFieldCorrectionFs`, `AntsDenoiseImageFs`, `mri_pretess` and
+  `mri_binarize` (but its options about surfaces). The speeds in the records are first estimates beside other jobs. **Next:** A recon-all itself
+  (wave 3.7: its helpers, its options with `-dontrun` compared); C `tkregister2_cmdl` (in `crates-nc`, a program of its own); D the
+  positioning; F the scripts and `mri_vol2surf`; G `mri_segreg` and `bbregister`; the clean rooms: `mri_ca_register`'s left-right balance (19 misses
+  left, 8 right over its trials), then more speed, `mri_edit_wm_with_aseg`, `mris_calc`, the library's older modules.
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.
@@ -2648,7 +2674,6 @@ results and `cbrtf_glibc`'s alike.
   `lx.freesurfer.talairach_avi` in the main package. Left:
   - *the reader:* `crates/larmorx-fs-classic/src/mgh.rs` replaced by `larmorx-fs-core`'s general volume reader once it is
     published; the command line then reads NIfTI and Analyze too (the Python function reads NIfTI already);
-  - *random testing:* a difftest descriptor and its short run;
   - *speed:* two loops (`similarity.rs`'s sampling, `blur.rs`'s pairs) for the audited AVX2/AVX-512 helper, if the user decides
     it; a compact copy of the atlas's lattice values beside the downloaded files (saves reading and hashing 128 MB, about
     0.05 to 0.09 s a run);
@@ -2656,6 +2681,19 @@ results and `cbrtf_glibc`'s alike.
     (`<!-- reference ... -->`) and the reader of this program's options then;
   - *macOS:* a python.org Python without its certificates installed cannot download over HTTPS: the message names the
     addresses; say it in the installation page if users meet it.
+- **The volume programs' clean rooms (2026-12-22, from relay 4; crate `larmorx-fs-volumes`).** Complete: `getfullpath`,
+  `fs_temp_file` (record [freesurfer-file-names](validation/freesurfer-file-names.md), [API](api/freesurfer-file-names.md)).
+  `mri_info` on MGH, MGZ and NIfTI volumes (2026-12-22, relay 5; record [freesurfer-mri-info](validation/freesurfer-mri-info.md),
+  [API](api/freesurfer-mri-info.md)); its other formats come with the library's readers. `lta_convert`,
+  `mri_add_xform_to_header`, `mri_make_uchar` and `mri_mask` (2026-12-22, relay 6; records
+  [freesurfer-lta-convert](validation/freesurfer-lta-convert.md), [freesurfer-add-xform](validation/freesurfer-add-xform.md),
+  [freesurfer-make-uchar](validation/freesurfer-make-uchar.md), [freesurfer-mask](validation/freesurfer-mask.md));
+  `AntsN4BiasFieldCorrectionFs`, `AntsDenoiseImageFs`, `mri_pretess` and `mri_binarize` but its options about surfaces
+  (2026-12-22, relay 7; records [freesurfer-ants-n4](validation/freesurfer-ants-n4.md),
+  [freesurfer-ants-denoise](validation/freesurfer-ants-denoise.md), [freesurfer-pretess](validation/freesurfer-pretess.md),
+  [freesurfer-binarize](validation/freesurfer-binarize.md)). Left:
+  - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
+    `crates/larmorx-cli/src/freesurfer.rs` when it is.
 
 ## Deferred (decide later)
 

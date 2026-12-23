@@ -47,6 +47,7 @@ PHRASES = {
     "apache license, version 2.0": "Apache-2.0",
     "bsd-2-clause": "BSD-2-Clause",
     "bsd-3-clause": "BSD-3-Clause",
+    "boost software license, version 1.0": "BSL-1.0",
     "bsd 3-clause license": "BSD-3-Clause",
     "modified bsd licence": "BSD-3-Clause",
     "modified bsd license": "BSD-3-Clause",

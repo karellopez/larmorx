@@ -19,18 +19,24 @@
 
 pub mod cli;
 pub mod descent;
+pub mod diag;
 pub mod gca;
 pub mod help;
 pub mod image;
 pub mod invert;
 pub mod label;
+mod lanes;
+mod likelihood;
 pub mod mgh;
 pub mod model;
 pub mod morph;
 pub mod names;
 pub mod options;
+pub mod prof;
 pub mod program;
 pub mod reg;
 pub mod renorm;
+pub mod smooth;
+mod unfold;
 
 pub use program::{RunOptions, Stage, run};

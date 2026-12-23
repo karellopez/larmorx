@@ -12,9 +12,13 @@
 //! its `deflate`); the gzip header and trailer (RFC 1952) are read and checked here as zlib's
 //! decoder checks them: the method 8, no reserved flag, the optional fields, the header's CRC
 //! when it has one, the CRC-32 and the length of the data.
+//!
+//! A whole gzip file never gets there: [`super::inflate`] decodes it ahead of the reads, and only when
+//! it meets something odd are the reads made so far made again by the rules above, the odd one after
+//! them. A large volume is written by [`super::quickgz`] unless FreeSurfer's own bytes are asked for.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use larmorx_core::zlib::{
     self, DEF_MEM_LEVEL, Deflate, Inflate, MAX_WBITS, Z_BUF_ERROR, Z_DATA_ERROR,
@@ -24,6 +28,9 @@ use larmorx_core::zlib::{
 
 use super::errno::{EINVAL, EISDIR};
 use super::errno_of;
+use super::inflate::{Fast, Status};
+use super::pargz::Convert;
+use super::quickgz::{Fill, Quick};
 use crate::files::path_of;
 
 /// zlib's `GZBUFSIZE`: the input buffer (the output buffer is twice it).
@@ -62,6 +69,8 @@ enum Src {
     File(File),
     /// A folder opened for reading: its reads fail with `EISDIR`.
     Dir,
+    /// Bytes already read, the place in them and the file they are of.
+    Memory(Vec<u8>, usize, Option<File>),
 }
 
 impl Src {
@@ -75,6 +84,12 @@ impl Src {
                 }
             },
             Src::Dir => Err(EISDIR),
+            Src::Memory(b, at, _) => {
+                let n = buf.len().min(b.len() - *at);
+                buf[..n].copy_from_slice(&b[*at..*at + n]);
+                *at += n;
+                Ok(n)
+            }
         }
     }
 }
@@ -325,9 +340,169 @@ struct Reader {
     member: Member,
     /// The `errno` of the last failed system read.
     errno: Option<i32>,
+    /// Nothing was read yet (from a regular file: [`Fast`] may decode it).
+    fresh: bool,
+    fast: Option<Box<Fast>>,
+    /// The lengths asked of `fast` so far, each with how many times in a row.
+    asked: Vec<(usize, u64)>,
 }
 
+/// The most bytes asked of the fast decoder at a time.
+const FAST_PIECE: usize = 64 * 1024;
+/// How far past a read's bytes the file must be sound for zlib to give them: its output buffer.
+const AHEAD: usize = (WANT << 1) + 1;
+
 impl Reader {
+    fn new(src: Src) -> Reader {
+        Reader {
+            src,
+            size: 0,
+            inbuf: Vec::new(),
+            next_in: 0,
+            avail_in: 0,
+            out: Vec::new(),
+            x_next: 0,
+            x_have: 0,
+            how: How::Look,
+            gzip_seen: false,
+            eof: false,
+            past: false,
+            err: Err::Ok,
+            member: Member::new(),
+            errno: None,
+            fresh: true,
+            fast: None,
+            asked: Vec::new(),
+        }
+    }
+
+    /// Where a read's bytes go: `to`, or nowhere (`len` of them passed over).
+    fn read_or_pass(
+        &mut self,
+        mut to: Option<&mut [u8]>,
+        len: usize,
+        copied: &mut usize,
+    ) -> Result<usize, ()> {
+        if self.fresh {
+            self.fresh = false;
+            if let Src::File(f) = &self.src
+                && f.metadata().is_ok_and(|m| m.is_file())
+            {
+                self.fast = Some(Box::new(Fast::new()));
+            }
+        }
+        if let Some(n) = self.fast_read(to.as_deref_mut(), len) {
+            *copied = n;
+            return Ok(n);
+        }
+        match to {
+            Some(to) => self.read(to, copied),
+            None => {
+                let mut b = vec![0u8; len];
+                self.read(&mut b, copied)
+            }
+        }
+    }
+
+    /// A read from the fast decoder; `None` without one, or where the file is odd (the reads before this
+    /// one then made again by zlib's rules).
+    fn fast_read(&mut self, mut to: Option<&mut [u8]>, len: usize) -> Option<usize> {
+        let (fast, src) = (self.fast.as_mut()?, &mut self.src);
+        let mut read = |b: &mut [u8]| src.read(b).ok();
+        let mut got = 0;
+        while got < len {
+            let piece = (len - got).min(FAST_PIECE);
+            let status = fast.fill(piece + AHEAD, &mut read);
+            if status == Status::Odd {
+                self.fast = None;
+                self.read_again();
+                return None;
+            }
+            let ready = fast.ready();
+            let n = piece.min(ready.len());
+            if let Some(to) = to.as_deref_mut() {
+                to[got..got + n].copy_from_slice(&ready[..n]);
+            }
+            fast.take(n);
+            got += n;
+            if n < piece {
+                self.past = true;
+                break;
+            }
+        }
+        match self.asked.last_mut() {
+            Some((l, times)) if *l == len => *times += 1,
+            _ => self.asked.push((len, 1)),
+        }
+        Some(got)
+    }
+
+    /// The voxels that begin at `pos`, read on several threads ([`super::pargz`]): done, or nothing read.
+    fn volume(&mut self, pos: u64, to: &mut [u8], convert: &Convert<'_>, threads: usize) -> bool {
+        // only while the reads so far are those of a whole file
+        if self.fast.is_none() && !self.fresh || self.err != Err::Ok {
+            return false;
+        }
+        let Src::File(f) = &mut self.src else {
+            return false;
+        };
+        let Ok(place) = f.stream_position() else {
+            return false;
+        };
+        let Some(after) = super::pargz::gzip_volume(f, pos, to, convert, threads) else {
+            // a read at a place moves the file's own on some systems
+            let _ = f.seek(SeekFrom::Start(place));
+            return false;
+        };
+        if let Src::File(f) = std::mem::replace(&mut self.src, Src::Memory(Vec::new(), 0, None)) {
+            self.goes_on_with(after, Some(f));
+        }
+        true
+    }
+
+    /// The rest of the file's data are `after`.
+    fn goes_on_with(&mut self, after: Vec<u8>, file: Option<File>) {
+        *self = Reader::new(Src::Memory(after, 0, file));
+        (self.fresh, self.gzip_seen, self.how) = (false, true, How::Copy);
+        (self.size, self.out) = (WANT, vec![0; WANT << 1]);
+    }
+
+    /// The file from its start, the reads made so far made again.
+    fn read_again(&mut self) {
+        let asked = std::mem::take(&mut self.asked);
+        self.rewind();
+        self.fresh = false;
+        let mut b = vec![0u8; asked.iter().map(|a| a.0).max().unwrap_or(0)];
+        for (len, times) in asked {
+            for _ in 0..times {
+                let _ = self.read(&mut b[..len], &mut 0);
+            }
+        }
+    }
+
+    /// `gzrewind`: the file from its start again, no error kept; `false` when it cannot seek.
+    fn rewind(&mut self) -> bool {
+        if let Src::Memory(_, _, file) = &mut self.src
+            && let Some(f) = file.take()
+        {
+            self.src = Src::File(f);
+        }
+        let Src::File(f) = &mut self.src else {
+            return false;
+        };
+        if f.seek(SeekFrom::Start(0)).is_err() {
+            return false;
+        }
+        (self.next_in, self.avail_in, self.x_next, self.x_have) = (0, 0, 0, 0);
+        self.how = How::Look;
+        (self.gzip_seen, self.eof, self.past) = (false, false, false);
+        self.err = Err::Ok;
+        self.member.reset();
+        (self.fresh, self.fast) = (true, None);
+        self.asked.clear();
+        true
+    }
+
     /// `gz_load`: reads until `buf` is full or the file ends (`eof`); a failure is `Z_ERRNO`.
     fn load(&mut self, buf: &mut [u8]) -> Result<usize, ()> {
         let mut have = 0;
@@ -515,12 +690,18 @@ struct Writer {
     deflate: Option<Deflate>,
     /// The bytes given and not yet compressed (zlib's input buffer).
     pending: Vec<u8>,
+    /// The compressed bytes made and not yet written (zlib's output buffer).
+    out: Vec<u8>,
+    made: usize,
     err: Err,
     errno: Option<i32>,
+    /// The quick writer of a large file, instead of zlib's.
+    quick: Option<Box<Quick>>,
 }
 
 impl Writer {
-    /// `gz_comp`: compresses `input` with `flush`, writing what it makes.
+    /// `gz_comp`: compresses `input` with `flush`; what it makes goes to the file each time the
+    /// output buffer is full, and at the stream's end.
     fn comp(&mut self, input: &[u8], flush: i32) -> Result<(), ()> {
         if self.deflate.is_none() {
             match Deflate::init2(
@@ -536,32 +717,82 @@ impl Writer {
                     return Err(());
                 }
             }
+            self.out = vec![0; WANT];
         }
         let d = self.deflate.as_mut().expect("made above");
-        let mut out = vec![0u8; WANT];
-        let mut ip = 0;
+        let (mut ip, mut ret) = (0, Z_OK);
         loop {
-            let (r, used, made) = d.deflate(&input[ip..], &mut out, flush);
-            ip += used;
-            if made > 0
-                && let Err(e) = self.file.write_all(&out[..made])
+            if self.made == WANT
+                || (flush != Z_NO_FLUSH && (flush != Z_FINISH || ret == Z_STREAM_END))
             {
-                self.errno = Some(errno_of(&e));
-                self.err = Err::Errno;
-                return Err(());
+                if let Err(e) = self.file.write_all(&self.out[..self.made]) {
+                    self.errno = Some(errno_of(&e));
+                    self.err = Err::Errno;
+                    return Err(());
+                }
+                self.made = 0;
             }
-            if r == Z_STREAM_END || (made < out.len() && ip == input.len() && flush != Z_FINISH) {
-                break;
-            }
-            if r != Z_OK && r != Z_BUF_ERROR {
+            let (r, used, made) = d.deflate(&input[ip..], &mut self.out[self.made..], flush);
+            ip += used;
+            self.made += made;
+            ret = r;
+            if r != Z_OK && r != Z_BUF_ERROR && r != Z_STREAM_END {
                 self.err = Err::Stream;
                 return Err(());
+            }
+            if made == 0 {
+                break;
             }
         }
         if flush == Z_FINISH {
             d.reset();
         }
         Ok(())
+    }
+
+    /// `gz_write`: a small write kept in the input buffer (compressed when it is full and more
+    /// bytes come), a large one compressed from the caller's memory.
+    fn write(&mut self, buf: &[u8]) -> Result<(), ()> {
+        if let Some(q) = &mut self.quick {
+            let r = q.write(buf, &mut self.file);
+            return self.quick_done(r);
+        }
+        if buf.len() >= WANT {
+            if !self.pending.is_empty() {
+                let input = std::mem::take(&mut self.pending);
+                self.comp(&input, Z_NO_FLUSH)?;
+            }
+            return self.comp(buf, Z_NO_FLUSH);
+        }
+        let n = buf.len().min(WANT - self.pending.len());
+        self.pending.extend_from_slice(&buf[..n]);
+        if n < buf.len() {
+            let mut input = std::mem::take(&mut self.pending);
+            self.comp(&input, Z_NO_FLUSH)?;
+            input.clear();
+            input.extend_from_slice(&buf[n..]);
+            self.pending = input;
+        }
+        Ok(())
+    }
+}
+
+impl Writer {
+    fn quick_done(&mut self, r: Result<(), i32>) -> Result<(), ()> {
+        r.map_err(|e| {
+            self.errno = Some(e);
+            self.err = Err::Errno;
+        })
+    }
+
+    /// The stream's end.
+    fn finish(&mut self) -> Result<(), ()> {
+        if let Some(q) = &mut self.quick {
+            let r = q.finish(&mut self.file);
+            return self.quick_done(r);
+        }
+        let input = std::mem::take(&mut self.pending);
+        self.comp(&input, Z_FINISH)
     }
 }
 
@@ -595,6 +826,19 @@ fn level_strategy(mode: &[u8]) -> (i32, i32) {
 }
 
 impl GzFile {
+    /// The file `name` read from the place `from` of its data on, when its compressed end alone gives what
+    /// follows that place ([`super::tailgz`]); the reads are those of the whole file from there.
+    pub(crate) fn from_the_end(name: &[u8], from: u64) -> Option<GzFile> {
+        let mut file = File::open(path_of(name)).ok()?;
+        let end = super::tailgz::tail(&mut file, from)?;
+        let mut r = Reader::new(Src::Dir);
+        r.goes_on_with(end, None);
+        Some(GzFile {
+            inner: Inner::Read(Box::new(r)),
+            pos: from,
+        })
+    }
+
     /// `gzopen(name, mode)`: `r` reads (a folder too), `w` creates or truncates; the failure's
     /// `errno`.
     pub fn open(name: &[u8], mode: &[u8]) -> Result<GzFile, i32> {
@@ -615,23 +859,7 @@ impl GzFile {
                 }
             };
             return Ok(GzFile {
-                inner: Inner::Read(Box::new(Reader {
-                    src,
-                    size: 0,
-                    inbuf: Vec::new(),
-                    next_in: 0,
-                    avail_in: 0,
-                    out: Vec::new(),
-                    x_next: 0,
-                    x_have: 0,
-                    how: How::Look,
-                    gzip_seen: false,
-                    eof: false,
-                    past: false,
-                    err: Err::Ok,
-                    member: Member::new(),
-                    errno: None,
-                })),
+                inner: Inner::Read(Box::new(Reader::new(src))),
                 pos: 0,
             });
         }
@@ -654,8 +882,11 @@ impl GzFile {
                 strategy,
                 deflate: None,
                 pending: Vec::new(),
+                out: Vec::new(),
+                made: 0,
                 err: Err::Ok,
                 errno: None,
+                quick: None,
             })),
             pos: 0,
         })
@@ -675,21 +906,63 @@ impl GzFile {
 
     /// [`GzFile::gzread`], with the count of bytes it copied into `buf` (before an error too).
     pub fn gzread_copied(&mut self, buf: &mut [u8]) -> (i32, usize) {
+        let len = buf.len();
+        self.read_bytes(Some(buf), len)
+    }
+
+    /// A volume's voxels, the file's next data, turned by `convert` into `to` on several threads: `true` when
+    /// they are all there; else nothing was read (and `to` holds anything).
+    pub(crate) fn volume(&mut self, to: &mut [u8], convert: &Convert<'_>, threads: usize) -> bool {
+        let pos = self.pos;
+        let done = match &mut self.inner {
+            Inner::Read(r) => r.volume(pos, to, convert, threads),
+            Inner::Write(_) => false,
+        };
+        if done {
+            self.pos += (to.len() / convert.to * convert.from) as u64;
+        }
+        done
+    }
+
+    /// The file's next `n` bytes passed over, on several threads: as [`GzFile::volume`], without a volume.
+    pub(crate) fn pass_over(&mut self, n: u64, threads: usize) -> bool {
+        let to = self.pos.saturating_add(n);
+        let none = Convert {
+            from: 1,
+            to: 1,
+            run: &|_, _| (),
+        };
+        let done = match &mut self.inner {
+            Inner::Read(r) => r.volume(to, &mut [], &none, threads),
+            Inner::Write(_) => false,
+        };
+        if done {
+            self.pos = to;
+        }
+        done
+    }
+
+    /// `gzread` of `len` bytes that nobody needs: what it returns.
+    pub(crate) fn pass(&mut self, len: usize) -> i32 {
+        self.read_bytes(None, len).0
+    }
+
+    fn read_bytes(&mut self, buf: Option<&mut [u8]>, len: usize) -> (i32, usize) {
         let Inner::Read(r) = &mut self.inner else {
             return (-1, 0);
         };
         if r.err.serious() {
             return (-1, 0);
         }
-        if buf.len() > i32::MAX as usize {
+        if len > i32::MAX as usize {
             r.err = Err::Stream;
             return (-1, 0);
         }
-        if buf.is_empty() {
+        if len == 0 {
             return (0, 0);
         }
         let mut copied = 0;
-        let res = r.read(buf, &mut copied);
+        let res = r.read_or_pass(buf, len, &mut copied);
         self.pos += copied as u64;
         match res {
             Ok(n) if n == 0 && r.err.serious() => (-1, copied),
@@ -708,6 +981,35 @@ impl GzFile {
         }
     }
 
+    /// A large file is about to be written, on `threads` threads, and its compressed bytes need not be
+    /// zlib's ([`super::quickgz`]): nothing for a file with a level or a strategy of its own, or already
+    /// begun.
+    pub(crate) fn large(&mut self, threads: usize) {
+        if let Inner::Write(w) = &mut self.inner
+            && self.pos == 0
+            && (w.level, w.strategy) == (zlib::Z_DEFAULT_COMPRESSION, Z_DEFAULT_STRATEGY)
+        {
+            w.quick = Some(Box::new(Quick::new(threads)));
+        }
+    }
+
+    /// `len` bytes of a volume's voxels that `fill` makes, written on the threads [`GzFile::large`] gave: as if
+    /// by `gzwrite`, or the failure's `errno`. Nothing (`None`) where the writer is zlib's own.
+    pub(crate) fn write_volume(&mut self, len: u64, fill: Fill<'_>) -> Option<Result<(), i32>> {
+        let Inner::Write(w) = &mut self.inner else {
+            return None;
+        };
+        if w.err.serious() {
+            return None;
+        }
+        let r = w.quick.as_mut()?.volume(len, fill, &mut w.file);
+        self.pos += len;
+        if let Err(e) = r {
+            (w.err, w.errno) = (Err::Errno, Some(e));
+        }
+        Some(r)
+    }
+
     /// `gzwrite(file, buf, len)`: the bytes taken (all of them), or 0 for an error.
     pub fn gzwrite(&mut self, buf: &[u8]) -> i32 {
         let Inner::Write(w) = &mut self.inner else {
@@ -723,15 +1025,53 @@ impl GzFile {
             w.err = Err::Stream;
             return 0;
         }
-        w.pending.extend_from_slice(buf);
         self.pos += buf.len() as u64;
-        if w.pending.len() >= WANT {
-            let input = std::mem::take(&mut w.pending);
-            if w.comp(&input, Z_NO_FLUSH).is_err() {
-                return 0;
+        match w.write(buf) {
+            Ok(()) => buf.len() as i32,
+            Err(()) => 0,
+        }
+    }
+
+    /// `gzseek(file, to, SEEK_SET)` on a file being read: `false` for a place before the start or
+    /// after an error. The bytes before the place are read and dropped; a place past the end is
+    /// taken (the reads there find nothing).
+    pub fn seek_to(&mut self, to: i64) -> bool {
+        let Inner::Read(r) = &mut self.inner else {
+            return false;
+        };
+        if r.err.serious() {
+            return false;
+        }
+        // zlib counts from where it is, in 64 bits: the lowest number wraps to a place far past
+        // the end
+        let mut ahead = to.wrapping_sub(self.pos as i64);
+        if ahead < 0 {
+            ahead = to;
+            if to < 0 || !r.rewind() {
+                return false;
             }
         }
-        buf.len() as i32
+        let mut left = ahead as u64;
+        while left > 0 {
+            let n = left.min((WANT << 1) as u64) as usize;
+            let mut copied = 0;
+            let _ = r.read_or_pass(None, n, &mut copied);
+            left -= copied as u64;
+            if copied < n {
+                break;
+            }
+        }
+        r.past = false;
+        self.pos = to as u64;
+        true
+    }
+
+    /// Whether a read or a write failed.
+    pub fn failed(&self) -> bool {
+        match &self.inner {
+            Inner::Read(r) => r.err.serious(),
+            Inner::Write(w) => w.err.serious(),
+        }
     }
 
     /// `gzeof`: a read asked for bytes past the end of the file.
@@ -756,12 +1096,212 @@ impl GzFile {
         match self.inner {
             Inner::Read(_) => Ok(()),
             Inner::Write(mut w) => {
-                let input = std::mem::take(&mut w.pending);
-                if w.err.serious() || w.comp(&input, Z_FINISH).is_err() {
+                if w.err.serious() || w.finish().is_err() {
                     return Err(w.errno.unwrap_or(0));
                 }
                 w.file.flush().map_err(|e| errno_of(&e))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Draw(u64);
+
+    impl Draw {
+        fn below(&mut self, n: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 20) as usize % n
+        }
+    }
+
+    /// A read's answer and the bytes it copied, then `gzeof`, the error flag and `gztell`.
+    type Step = (i32, usize, bool, bool, i64);
+
+    /// The reads' answers and bytes, one after the other, with the file's state after each.
+    fn trace(name: &[u8], slow: bool, seed: u64) -> (Vec<Step>, Vec<u8>) {
+        let mut r = Draw(seed);
+        let mut g = GzFile::open(name, b"rb").expect("the file");
+        if slow && let Inner::Read(r) = &mut g.inner {
+            r.fresh = false;
+        }
+        let (mut steps, mut all) = (Vec::new(), Vec::new());
+        for k in 0..400 {
+            let len = match r.below(6) {
+                0 => 1 + r.below(8),
+                1 | 2 => 4,
+                3 => 1 + r.below(3_000),
+                4 => 1 + r.below(40_000),
+                _ => 16_383 + r.below(120_000),
+            };
+            if k % 97 == 96 {
+                let to = r.below(400_000) as i64;
+                let ok = g.seek_to(to);
+                steps.push((i32::from(ok), 0, g.gzeof(), g.failed(), g.gztell()));
+                if slow && let Inner::Read(r) = &mut g.inner {
+                    r.fresh = false;
+                }
+                continue;
+            }
+            let mut b = vec![0x55; len];
+            let (n, copied) = g.gzread_copied(&mut b);
+            steps.push((n, copied, g.gzeof(), g.failed(), g.gztell()));
+            all.extend_from_slice(&b[..copied]);
+            // only what follows the first failure or end is left out
+            if k > 250 && (n <= 0) {
+                break;
+            }
+        }
+        (steps, all)
+    }
+
+    #[test]
+    fn whole_and_odd_files_read_as_zlib_reads_them() {
+        let dir = std::env::temp_dir().join(format!("larmorx-gz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let path = dir.join("a.gz");
+        let name = path.to_string_lossy().into_owned().into_bytes();
+        let mut r = Draw(0x1234_5678_9abc_def1);
+        let data: Vec<u8> = (0..700_000)
+            .map(|i| match (i / 5_000) % 3 {
+                0 => 0,
+                1 => r.below(12) as u8,
+                _ => r.below(256) as u8,
+            })
+            .collect();
+        let mut g = GzFile::open(&name, b"wb").expect("the file");
+        assert_eq!(g.gzwrite(&data), data.len() as i32);
+        g.close().expect("closed");
+        let whole = std::fs::read(&path).expect("the file");
+        for case in 0..60u64 {
+            let mut b = whole.clone();
+            match case % 10 {
+                0 => {}
+                1 => b.truncate(b.len() - 1 - r.below(40)),
+                2 => b.truncate(20 + r.below(whole.len() - 20)),
+                3 => {
+                    let at = 12 + r.below(whole.len() - 12);
+                    b[at] ^= 1 << r.below(8);
+                }
+                4 => b.extend_from_slice(b"what follows"),
+                5 => b.extend_from_slice(&whole),
+                6 => {
+                    // a name and a comment in the header, a member after it that is damaged
+                    b[3] = 0x18;
+                    b.splice(10..10, *b"a name\0a comment\0");
+                    b.extend_from_slice(&whole[..200 + r.below(9_000)]);
+                }
+                7 => {
+                    let at = b.len() - 1 - r.below(8);
+                    b[at] ^= 0x40;
+                }
+                8 => b[r.below(10)] ^= 0x11,
+                _ => b.push(0x1f),
+            }
+            std::fs::write(&path, &b).expect("the file");
+            let (fast, slow) = (
+                trace(&name, false, case * 77 + 5),
+                trace(&name, true, case * 77 + 5),
+            );
+            assert_eq!(fast.0, slow.0, "case {case}");
+            assert!(fast.1 == slow.1, "case {case}: the bytes");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_large_file_is_the_same_for_every_thread_count_and_write() {
+        let dir = std::env::temp_dir().join(format!("larmorx-quickgz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let path = dir.join("a.gz");
+        let name = path.to_string_lossy().into_owned().into_bytes();
+        let mut r = Draw(0x9876_5432_1fed_cba9);
+        // whole pieces, one byte more, none
+        const PIECE: usize = 256 << 10;
+        for len in [0, 1, PIECE, 4 * PIECE, 8 * PIECE + 1, 3_333_333] {
+            let data: Vec<u8> = (0..len)
+                .map(|i| match (i / 70_000) % 3 {
+                    0 => (i / 9_000) as u8,
+                    1 => r.below(7) as u8,
+                    _ => (i % 251) as u8 ^ (r.below(20) == 0) as u8,
+                })
+                .collect();
+            let mut files = Vec::new();
+            for (threads, write) in [(1, 65_536), (1, 1 << 22), (3, 7_777), (8, 1 << 20)] {
+                let mut g = GzFile::open(&name, b"wb").expect("the file");
+                g.large(threads);
+                for b in data.chunks(write) {
+                    assert_eq!(g.gzwrite(b), b.len() as i32);
+                }
+                assert_eq!(g.gztell(), len as i64);
+                g.close().expect("closed");
+                files.push(std::fs::read(&path).expect("the file"));
+            }
+            // a volume's voxels after some bytes and before others
+            for (threads, head, tail) in [
+                (1, 0, 0),
+                (1, 284, 77),
+                (2, 1, 0),
+                (3, 40_000, PIECE),
+                (5, PIECE - 3, 5),
+                (8, PIECE, 0),
+                (8, 300_001, 100),
+            ] {
+                if head + tail > len {
+                    continue;
+                }
+                let voxels = &data[head..len - tail];
+                let fill = |at: u64, to: &mut [u8]| {
+                    to.copy_from_slice(&voxels[at as usize..][..to.len()]);
+                };
+                let mut g = GzFile::open(&name, b"wb").expect("the file");
+                assert!(g.write_volume(voxels.len() as u64, &fill).is_none());
+                g.large(threads);
+                for b in data[..head].chunks(70_000) {
+                    g.gzwrite(b);
+                }
+                assert!(g.write_volume(voxels.len() as u64, &fill) == Some(Ok(())));
+                g.gzwrite(&data[len - tail..]);
+                assert_eq!(g.gztell(), len as i64);
+                g.close().expect("closed");
+                files.push(std::fs::read(&path).expect("the file"));
+            }
+            assert!(files.iter().all(|f| *f == files[0]), "{len}");
+            // zlib's own reader and the fast one
+            for slow in [true, false] {
+                let mut g = GzFile::open(&name, b"rb").expect("the file");
+                if slow && let Inner::Read(r) = &mut g.inner {
+                    r.fresh = false;
+                }
+                let mut back = vec![1; len + 9];
+                let mut got = 0;
+                while got < back.len() {
+                    let to = (got + 100_000).min(back.len());
+                    match g.gzread(&mut back[got..to]) {
+                        n if n > 0 => got += n as usize,
+                        n => {
+                            assert_eq!(n, 0);
+                            break;
+                        }
+                    }
+                }
+                assert!(got == len && back[..len] == data[..], "{len} {slow}");
+            }
+        }
+        // a level of its own, or a file already begun, stays zlib's
+        for mode in [&b"wb6"[..], b"wb"] {
+            let mut g = GzFile::open(&name, mode).expect("the file");
+            g.gzwrite(if mode.len() == 2 { b"a" } else { b"" });
+            g.large(2);
+            g.gzwrite(b"bc");
+            assert!(matches!(&g.inner, Inner::Write(w) if w.quick.is_none()));
+            g.close().expect("closed");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

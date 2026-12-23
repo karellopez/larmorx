@@ -1,0 +1,605 @@
+{
+ "name": "freesurfer-mris-label2annot",
+ "tool": "mris_label2annot (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "416a3dba00b9",
+ "generated": "2026-12-22",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_label2annot/: the program) on larmorx-freesurfer-surf (look: the surface read; the annotation writer) and larmorx-freesurfer-io's labels and colour tables, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_label2annot) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [
+  {
+   "mode": "reproduce",
+   "threads": 1,
+   "reproduced": 108,
+   "skipped": 0
+  },
+  {
+   "mode": "fix",
+   "threads": 1,
+   "reproduced": 108,
+   "skipped": 0
+  }
+ ],
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-classic-1thread",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-classic-1thread",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-classic-1thread",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-classic-1thread",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-classic-1thread",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-classic-1thread",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 144,
+  "same": 144,
+  "default_same": 120,
+  "default_same_files": 12,
+  "default_largest_difference": "",
+  "forms": {
+   "mpm-vpnl": 36,
+   "BA_exvivo": 36,
+   "report": 12,
+   "grown": 12,
+   "table": 12,
+   "BA_exvivo-thresh": 36
+  },
+  "recorded_same_as_run": 108,
+  "recorded_with_file": 108,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "ea736655062900b8794afd67a12027baf02952fa4317a74ce5f923e6fda00793",
+  "fix": "eddc8b558f424a40c7135d78baf2df78e51c1ddcea891bd366c2e4246e4a5823",
+  "official": "ea736655062900b8794afd67a12027baf02952fa4317a74ce5f923e6fda00793"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 38,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 39,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 40,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 41,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 42,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 43,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 44,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 45,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 46,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 47,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 48,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 49,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 50,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 51,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 52,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 53,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 54,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 55,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 56,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 57,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 58,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 59,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 60,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 61,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 62,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 63,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 64,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 65,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 66,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 67,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 68,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 69,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 70,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 71,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 72,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 73,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 74,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 75,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 76,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 77,
+   "official_exit": 255,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "every-entry-has-a-label",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "labels-1001",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "labels-1002",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "labels-1005",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "labels-1002-then-hemi",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "report-of-240-labels",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "long-hemisphere",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "long-subject",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "long-surface",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "long-folder-of-labels",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "a-vertex-past-the-last",
+   "verdict": "SAME",
+   "default": "differs"
+  }
+ ],
+ "memory": [
+  {
+   "case": "mris_label2annot ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 109.2,
+   "freesurfer_mib": 144.9
+  },
+  {
+   "case": "mris_label2annot ds000005",
+   "mode": "fix",
+   "larmorx_mib": 109.4,
+   "freesurfer_mib": 144.9
+  },
+  {
+   "case": "mris_label2annot ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 105.0,
+   "freesurfer_mib": 140.4
+  },
+  {
+   "case": "mris_label2annot ds004173",
+   "mode": "fix",
+   "larmorx_mib": 105.5,
+   "freesurfer_mib": 140.4
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 12,
+    "rounds": 3,
+    "freesurfer_s": 21.58,
+    "port_s": 9.56,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      1.376,
+      2.267
+     ],
+     "port": [
+      0.618,
+      1.025
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 12,
+    "rounds": 3,
+    "freesurfer_s": 19.94,
+    "port_s": 8.57,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      1.327,
+      1.898
+     ],
+     "port": [
+      0.532,
+      0.864
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 12,
+    "rounds": 3,
+    "freesurfer_s": 17.5,
+    "port_s": 8.38,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      1.324,
+      1.695
+     ],
+     "port": [
+      0.579,
+      0.883
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "other agents' relays and this relay's own gates (a first estimate; the final figures on a quiet machine); machine load 53.97 to 59.31 (3 rounds)"
+ }
+}

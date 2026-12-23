@@ -1,0 +1,27 @@
+{
+ "head": "ds000005-sub-01",
+ "rounds": 5,
+ "load_1min": [
+  56.1,
+  56.4,
+  55.3,
+  53.2,
+  46.7
+ ],
+ "freesurfer": {
+  "elapsed_median": 28.551,
+  "cpu_median": 19.985
+ },
+ "1": {
+  "elapsed_median": 1.962,
+  "cpu_median": 1.878
+ },
+ "4": {
+  "elapsed_median": 1.113,
+  "cpu_median": 1.724
+ },
+ "8": {
+  "elapsed_median": 0.981,
+  "cpu_median": 1.814
+ }
+}

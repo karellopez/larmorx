@@ -127,10 +127,17 @@ fn frames_not_read_are_passed_over_by_default() {
             assert_eq!(m.voxels.as_deref(), Some(&voxels[from..from + n]));
             assert_eq!(noted(&p, "FS-1485"), frame != 2);
         }
-        let (mut p, _, _) = proc(Reproduce);
-        let m = read(&mut p, &f, true, 1).expect("a volume");
-        assert_eq!(m.tr.to_bits(), 0x1112_1314);
+        // the next frame's bytes, then the scan parameters', are a tag of a length no memory holds: FreeSurfer
+        // ends there
+        let (mut p, _, e) = proc(Reproduce);
+        assert_eq!(p.mgh_read(&f, true, 1), Err(Stop::Exit(254)));
         assert!(noted(&p, "FS-1485"));
+        assert!(
+            e.text()
+                .contains("skip_tag(): tag=1147207680, failed to calloc 0 bytes!\n"),
+            "{}",
+            e.text()
+        );
     }
 }
 
@@ -158,7 +165,17 @@ fn a_header_s_data_of_whole_pieces_is_passed_over() {
     let (mut p, _, _) = proc(Fix);
     let m = read(&mut p, &f, false, -1).expect("a volume");
     assert_eq!(m.tr, 2000.0);
-    assert!(noted(&p, "FS-76"));
+    // FreeSurfer reads it too: the last piece is the whole 1,024 bytes
+    assert!(p.notices().as_slice().is_empty());
+    // a volume without voxels is where FreeSurfer divides by 0
+    let f = d.put("b.mgz", &mgh([0, 4, 4, 1], 0, &[], &[]));
+    for mode in [Fix, Reproduce] {
+        let (mut p, _, _) = proc(mode);
+        let m = read(&mut p, &f, false, -1).expect("a volume");
+        assert_eq!(m.tr, 2000.0);
+        assert!(noted(&p, "FS-76"));
+        assert!(read(&mut p, &f, true, -1).is_some());
+    }
 }
 
 #[test]
@@ -270,14 +287,14 @@ fn frames_after_the_name_are_taken_from_the_volume() {
     let (m, _, e) = ask(Fix, "b.mgh#0", true);
     assert!(m.is_none());
     assert!(
-        e.contains("nan_inf_check(): NaN at voxel 0, 0, 0, 1"),
+        e.ends_with("nan_inf_check(): NaN at voxel 0, 0, 0, 1\n"),
         "{e}"
     );
     // a format whose reader is not built yet
-    d.put("c.nii", &[0; 400]);
-    let (m, _, e) = ask(Fix, "c.nii@nii", true);
+    d.put("c.mnc", &[0; 400]);
+    let (m, _, e) = ask(Fix, "c.mnc@mnc", true);
     assert!(
-        m.is_none() && e.contains("larmorx does not read nii files yet"),
+        m.is_none() && e.contains("larmorx does not read MINC files yet"),
         "{e}"
     );
 }

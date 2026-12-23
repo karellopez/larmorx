@@ -92,6 +92,15 @@
 //!   `MRISreadPatch` (FS-1006..FS-1010); [`sampled`]: the surface deformation's sampled energies
 //!   with `MRISsampleFaceCoordsCanonical` (FS-1011, FS-1012); [`overlap`]: the ray along a normal
 //!   through the face table's faces and the faces overlapping a face.
+//! - [`resample`], [`surfsmooth`] (relay 4 of track G, for `mri_surf2surf`): values taken to another surface by
+//!   the registrations' nearest vertices; averages with the neighbours and a Gaussian on the sphere.
+//! - [`geomtools`], [`distfield`], [`obbtree`], [`ribbonseg`] (relay 4 of track G, for `mris_volmask`): a point's
+//!   distance to a triangle, a volume's distances to a surface, whether a point is inside it, a
+//!   segmentation's cortex set from the surfaces.
+//! - [`gcsa`] (relay 3 of track G, for `mris_ca_label`): the surface atlas of labels, its reading and the
+//!   labelling of a surface with it (FS-1681..FS-1688).
+//! - [`mrisp_val`] (relay 2 of track G, for `mri_watershed`): a map on the sphere ([`mrisp`]) sampled in
+//!   a direction.
 #![forbid(unsafe_code)]
 
 pub mod aaa;
@@ -100,6 +109,7 @@ pub mod annot;
 pub mod base;
 pub mod basemisc;
 pub mod binarize;
+pub mod brainvol;
 pub mod cols;
 pub mod coords;
 pub mod cortexlabel;
@@ -108,16 +118,20 @@ pub mod curvio;
 pub mod defects2seg;
 pub mod discrete;
 pub mod dist;
+pub mod distfield;
 pub mod edges;
 pub mod facenorm;
 pub mod field_code;
 pub mod formats;
+pub mod gcsa;
+pub mod geomtools;
 pub mod gifti;
 
 pub mod gifti_write;
 pub mod ico;
 pub mod labelmap;
 pub mod labelsurf;
+pub mod look;
 pub mod lta;
 pub mod ltamul;
 pub mod metric;
@@ -132,10 +146,14 @@ pub mod mris_mp;
 pub mod mrisp;
 pub mod mrisp_fields;
 pub mod mrisp_make;
+pub mod mrisp_val;
 pub mod mrisurf;
 pub mod names;
 pub mod nbhd;
+pub mod nearest;
+pub mod obbtree;
 pub mod overlap;
+pub mod overlay;
 pub mod par;
 pub mod patchread;
 pub mod positions;
@@ -152,6 +170,9 @@ pub mod props7;
 pub mod props8;
 pub mod props9;
 pub mod readwrite;
+pub mod resample;
+pub mod ribbonseg;
+pub mod ripmidline;
 pub mod sampdist;
 pub mod sampled;
 pub mod scanf;
@@ -163,11 +184,15 @@ pub mod stl;
 pub mod surfbase;
 pub mod surfmri;
 pub mod surfread;
+pub mod surfsmooth;
 pub mod surfvals;
+pub mod surfvol;
+pub mod thickness;
 pub mod topology;
 pub mod toprest;
 pub mod trifile;
 pub mod tritri;
+pub mod upsample;
 pub mod valcopy;
 pub mod valfile;
 pub mod valfilter;

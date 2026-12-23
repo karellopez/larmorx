@@ -1,0 +1,80 @@
+{
+ "1": {
+  "calls": 5,
+  "rounds": 2,
+  "medians": {
+   "freesurfer": {
+    "ds005454-sub-16-classic aseg": 10.47780122293625,
+    "ds005454-sub-16-classic aparc-aseg": 102.67255603091326,
+    "ds005454-sub-16-classic aparc-a2009s-aseg": 109.71957416203804,
+    "ds005454-sub-16-classic aparc-DKTatlas-aseg": 102.52671061712317,
+    "ds005454-sub-16-classic wmparc": 36.35254095995333
+   },
+   "port": {
+    "ds005454-sub-16-classic aseg": 2.767761939903721,
+    "ds005454-sub-16-classic aparc-aseg": 3.132853274582885,
+    "ds005454-sub-16-classic aparc-a2009s-aseg": 3.2367899320088327,
+    "ds005454-sub-16-classic aparc-DKTatlas-aseg": 3.678958979435265,
+    "ds005454-sub-16-classic wmparc": 3.8569499193690717
+   }
+  },
+  "total": {
+   "freesurfer": 361.74918299296405,
+   "port": 16.673314045299776
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 5,
+  "rounds": 2,
+  "medians": {
+   "freesurfer": {
+    "ds005454-sub-16-classic aseg": 7.338914777617902,
+    "ds005454-sub-16-classic aparc-aseg": 60.80632676649839,
+    "ds005454-sub-16-classic aparc-a2009s-aseg": 64.35509145795368,
+    "ds005454-sub-16-classic aparc-DKTatlas-aseg": 63.02632913691923,
+    "ds005454-sub-16-classic wmparc": 22.634150771424174
+   },
+   "port": {
+    "ds005454-sub-16-classic aseg": 2.720313839497976,
+    "ds005454-sub-16-classic aparc-aseg": 2.737428574473597,
+    "ds005454-sub-16-classic aparc-a2009s-aseg": 3.4715466040652245,
+    "ds005454-sub-16-classic aparc-DKTatlas-aseg": 3.0493657150072977,
+    "ds005454-sub-16-classic wmparc": 3.0849221231183037
+   }
+  },
+  "total": {
+   "freesurfer": 218.16081291041337,
+   "port": 15.063576856162399
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 5,
+  "rounds": 2,
+  "medians": {
+   "freesurfer": {
+    "ds005454-sub-16-classic aseg": 6.849271307932213,
+    "ds005454-sub-16-classic aparc-aseg": 30.22680184757337,
+    "ds005454-sub-16-classic aparc-a2009s-aseg": 27.446654575527646,
+    "ds005454-sub-16-classic aparc-DKTatlas-aseg": 30.91212283296045,
+    "ds005454-sub-16-classic wmparc": 16.662499567959458
+   },
+   "port": {
+    "ds005454-sub-16-classic aseg": 2.488386776531115,
+    "ds005454-sub-16-classic aparc-aseg": 2.7345144724240527,
+    "ds005454-sub-16-classic aparc-a2009s-aseg": 2.5151511130388826,
+    "ds005454-sub-16-classic aparc-DKTatlas-aseg": 3.1558521499391645,
+    "ds005454-sub-16-classic wmparc": 2.813045526854694
+   }
+  },
+  "total": {
+   "freesurfer": 112.09735013195314,
+   "port": 13.706950038787909
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ }
+}

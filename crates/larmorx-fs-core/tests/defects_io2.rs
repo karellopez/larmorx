@@ -125,17 +125,26 @@ fn a_number_cut_by_the_end_of_the_file_in_the_tag_starts() {
         assert_eq!(p.tag_read_start(&mut fp, &mut len), 30);
         assert_eq!(len, if mode.reproduce() { 29 } else { -1 });
         assert!(noted(&p, "FS-49"));
-        // a number cut at the call's start is memory contents: 0 and the notice says so
+        // the end of the file met in the tag's number: no tag, and nothing that a correction changed
         let h = d.file("c.bin", &[0, 0]);
         let (mut p, _, _) = proc(mode);
         let mut z = ZnzFile::open(&h, b"rb", false).expect("opens");
+        let mut fp = CFile::open(&h, b"rb").expect("opens");
         let mut len = -7777;
         assert_eq!(p.znz_tag_read_start(&mut z, &mut len, 0), 0);
+        assert_eq!(p.tag_read_start(&mut fp, &mut len), 0);
+        assert_eq!(len, -7777);
+        assert!(p.notices().as_slice().is_empty());
+        // a number cut at a call's start is memory contents: 0 and the notice says so
+        let mut z = ZnzFile::open(&h, b"rb", false).expect("opens");
+        assert_eq!(p.znzread_int(&mut z), 0);
         let n = detail(&p, "FS-167").expect("noted");
-        assert!(
-            n.contains("memory contents") && !n.contains("as in FreeSurfer"),
-            "{n}"
-        );
+        assert!(n.contains("memory contents"), "{n}");
+        // a tag's data to the end of the file by a negative length: the system refuses the read
+        let mut fp = CFile::open(&h, b"rb").expect("opens");
+        let mut b = [9u8; 4];
+        assert_eq!(p.tag_read(&mut fp, &mut b, -1), 0);
+        assert_eq!((b, fp.ferror(), p.errno), ([0, 0, 9, 9], true, 14));
     }
 }
 
@@ -231,10 +240,26 @@ fn fs177_fs178_skips() {
             "{e}"
         );
         assert!(noted(&p, "FS-177"));
-        // a length far beyond the machine's memory reads what the file holds (both modes)
+        // a length no machine holds ends the program too (both modes)
+        for len in [1 << 40, i64::MAX] {
+            let (mut p, _, err) = proc(mode);
+            let mut fp = CFile::open(&f, b"rb").expect("opens");
+            assert_eq!(p.tag_skip(&mut fp, 40, len), Err(Stop::Exit(254)));
+            let e = String::from_utf8_lossy(&err.text()).into_owned();
+            let shown = if mode.reproduce() {
+                (len as u32).to_string()
+            } else {
+                len.to_string()
+            };
+            assert!(
+                e.contains(&format!("tag=40, failed to calloc {shown} bytes!\n")),
+                "{e}"
+            );
+        }
+        // one that a large machine may hold reads what the file holds (both modes)
         let (mut p, _, _) = proc(mode);
         let mut fp = CFile::open(&f, b"rb").expect("opens");
-        assert_eq!(p.tag_skip(&mut fp, 40, 1 << 40), Ok(3));
+        assert_eq!(p.tag_skip(&mut fp, 40, (1 << 40) - 1), Ok(3));
         assert!(noted(&p, "FS-178"));
         let (mut p, _, _) = proc(mode);
         let mut z = ZnzFile::open(&f, b"rb", true).expect("opens");

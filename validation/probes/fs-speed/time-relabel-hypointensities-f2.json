@@ -1,0 +1,68 @@
+{
+ "1": {
+  "calls": 3,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic recorded": 15.017342627048492,
+    "ds004173-sub-603309-classic recorded": 15.90262725809589,
+    "ds005454-sub-16-v8 recorded": 14.172655991045758
+   },
+   "port": {
+    "ds000005-sub-01-classic recorded": 11.200750866904855,
+    "ds004173-sub-603309-classic recorded": 12.14369795890525,
+    "ds005454-sub-16-v8 recorded": 9.415002163965255
+   }
+  },
+  "total": {
+   "freesurfer": 45.09262587619014,
+   "port": 32.75945098977536
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "4": {
+  "calls": 3,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic recorded": 14.388947006082162,
+    "ds004173-sub-603309-classic recorded": 14.899933662032709,
+    "ds005454-sub-16-v8 recorded": 14.44832363515161
+   },
+   "port": {
+    "ds000005-sub-01-classic recorded": 8.277919037966058,
+    "ds004173-sub-603309-classic recorded": 7.9761307828594,
+    "ds005454-sub-16-v8 recorded": 6.396711943205446
+   }
+  },
+  "total": {
+   "freesurfer": 43.73720430326648,
+   "port": 22.650761764030904
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ },
+ "8": {
+  "calls": 3,
+  "rounds": 3,
+  "medians": {
+   "freesurfer": {
+    "ds000005-sub-01-classic recorded": 15.22297844197601,
+    "ds004173-sub-603309-classic recorded": 14.337596516823396,
+    "ds005454-sub-16-v8 recorded": 13.181753054028377
+   },
+   "port": {
+    "ds000005-sub-01-classic recorded": 7.167632598197088,
+    "ds004173-sub-603309-classic recorded": 6.35265013598837,
+    "ds005454-sub-16-v8 recorded": 4.839789487887174
+   }
+  },
+  "total": {
+   "freesurfer": 42.742328012827784,
+   "port": 18.36007222207263
+  },
+  "port_faster_every_call": true,
+  "exits_ok": true
+ }
+}

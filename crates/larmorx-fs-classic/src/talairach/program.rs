@@ -6,7 +6,9 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use larmorx_core::defects::{FS_1730, FS_1731, FS_1736, UpstreamDefects};
+use larmorx_core::defects::{
+    FS_1730, FS_1731, FS_1736, FS_1737, FS_1738, FS_1739, UpstreamDefects,
+};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::{init_vol_geom, lta_type};
@@ -454,6 +456,10 @@ pub fn run(
             1
         }
         Parsed::Run(a) => {
+            if let Some(status) = shell_words(&mut p, &a) {
+                finish(p);
+                return status;
+            }
             match larmorx_core::parallel::with_threads(threads, || {
                 registration(&mut p, &a, args, opts)
             }) {
@@ -471,11 +477,40 @@ pub fn run(
             }
         }
     };
+    finish(p);
+    status
+}
+
+/// Writes the defects' notices after everything else.
+fn finish(mut p: Process) {
     let notices = p.take_notices();
     p.flush();
     notices.print(p.err());
     p.flush();
-    status
+}
+
+/// FS-1739: FreeSurfer's script reads its names again as shell words. `reproduce`: a name with a
+/// blank and more than a plain word after it ends the run with status 0; the other forms are not
+/// reproduced (the names as given, noted).
+fn shell_words(p: &mut Process, a: &Arguments) -> Option<i32> {
+    let blank = |b: &u8| matches!(b, b' ' | b'\t');
+    let marks = |b: &u8| blank(b) || b"*?[{".contains(b);
+    let names = [Some(&a.input), Some(&a.xfm), a.log.as_ref()];
+    let names: Vec<&Vec<u8>> = names.into_iter().flatten().collect();
+    let read = |n: &&&Vec<u8>| n.starts_with(b"~") || n.iter().any(marks);
+    let name = String::from_utf8_lossy(names.iter().find(read)?).into_owned();
+    let mut later = names.iter().flat_map(|n| n.split(blank).skip(1));
+    let plain = |w: &[u8]| w.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_');
+    if p.mode() == UpstreamDefects::Reproduce && later.any(|w| !plain(w)) {
+        p.note(
+            &FS_1739,
+            format!("{name}: nothing registered, exit status 0"),
+        );
+        p.put_err(b"set: Variable name must contain alphanumeric characters.\n");
+        return Some(0);
+    }
+    p.note(&FS_1739, format!("{name}: the name as given"));
+    None
 }
 
 fn say(p: &mut Process, text: impl AsRef<[u8]>) {
@@ -575,6 +610,20 @@ fn registration(
     log.line("mpr2mni305 talsrcimg");
     log.line("mpr2mni305 8.2.0");
     log.line(format!("target={name}"));
+    if matches!(volume.kind, mgh::INT32 | mgh::UINT16) {
+        let what = if volume.kind == mgh::INT32 {
+            "32-bit"
+        } else {
+            "unsigned 16-bit"
+        };
+        p.note(&FS_1737, format!("{}: {what} integers", show(&a.input)));
+        if opts.mode == UpstreamDefects::Reproduce {
+            log.line("analyzeto4dfp: unrecognized data type talsrcimg.hdr");
+            log.line("ERROR: 'analyzeto4dfp talsrcimg -O0 -y' failed! status=255");
+            log.line("ERROR: mpr2mni305 execution aborted");
+            return Err(failed);
+        }
+    }
     let (atlases, atlas) = match atlas::find_folder(&p.env, opts.atlases.as_deref(), &name)
         .and_then(|d| atlas::load(&d, &name).map(|a| (d, a)))
     {
@@ -637,10 +686,17 @@ fn registration(
     ));
     let map_path = folder.join(&map_name);
     let put = |path: &Path, text: &[u8]| std::fs::write(path, text).map_err(|e| cannot(path, e));
-    put(
-        &map_path,
-        voxel_map_text(&outcome.voxel_map, &t4, &target).as_bytes(),
-    )?;
+    // FreeSurfer makes the voxel map in the current folder, moves it to the transform's, then
+    // deletes its files in the current one: the same folder loses it (FS-1738)
+    let real = |d: &Path| std::fs::canonicalize(here.join(d)).ok();
+    let in_place = real(&folder) == real(&here);
+    if in_place {
+        p.note(&FS_1738, format!("{map_name}, in the current folder"));
+    }
+    if !in_place || opts.mode == UpstreamDefects::Fix {
+        let text = voxel_map_text(&outcome.voxel_map, &t4, &target);
+        put(&map_path, text.as_bytes())?;
+    }
     let mni305 = atlases.join("mni305.cor.mgz").display().to_string();
     let xfm_name = show(&a.xfm);
     log.line(format!(
@@ -655,7 +711,9 @@ fn registration(
         here.join(&map_name).display(),
         absolute(&here, &map_path).display()
     );
-    log.line(&moved);
+    if !in_place {
+        log.line(&moved);
+    }
     log.line(format!(
         "lta_convert --src {} --trg {mni305} --inxfm {xfm_name} --outlta {xfm_name}.lta --subject \
          fsaverage",
@@ -667,7 +725,9 @@ fn registration(
     let ended = date(p);
     let last = format!("Started at {started}\nEnded   at {ended}\ntalairach_avi done");
     log.line(format!(" \n \n{last}"));
-    say(p, moved);
+    if !in_place {
+        say(p, moved);
+    }
     say(p, last);
     Ok(())
 }

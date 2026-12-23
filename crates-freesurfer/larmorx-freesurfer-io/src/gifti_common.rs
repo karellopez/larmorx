@@ -568,32 +568,40 @@ pub fn add_meta(
 
 /// `insertCommonMetaData(md)`: `errno` set to 0 (glibc's `getpwuid(geteuid())`, on Linux's
 /// behaviour on every platform), `UserName` (when the password database gives one) and `Date`
-/// (`currentDateTime()`).
-pub fn insert_common_meta_data(
-    gx: &Gifti,
-    io: &mut Io,
-    notices: &mut Notices,
-    errno: &mut i32,
-    md: &mut NvPairs,
-) {
+/// (`currentDateTime()`, which may be the process's first look at its zone and set `errno`).
+pub fn insert_common_meta_data(g: &mut Globals, io: &mut Io, md: &mut NvPairs) {
     // glibc 2.35's getpwuid sets errno to 0 when its lookup ends without an error (the user found
     // or not): a later message's errno line depends on it (relay 32 of track D, a gwr case)
-    *errno = 0;
+    g.errno = 0;
     if let Some(user) = passwd_user_name(io.env) {
-        add_meta(gx, io, notices, md, "UserName", Some(user.as_bytes()));
+        add_meta(
+            &g.gifti,
+            io,
+            &mut g.notices,
+            md,
+            "UserName",
+            Some(user.as_bytes()),
+        );
     }
-    let date = current_date_time(io.env, true);
-    add_meta(gx, io, notices, md, "Date", Some(date.as_bytes()));
+    let date = current_date_time(g, io.env, true);
+    add_meta(
+        &g.gifti,
+        io,
+        &mut g.notices,
+        md,
+        "Date",
+        Some(date.as_bytes()),
+    );
 }
 
 /// A new image: version "1.0", the common metadata.
-pub fn new_image(gx: &Gifti, io: &mut Io, notices: &mut Notices, errno: &mut i32) -> GiftiImage {
+pub fn new_image(g: &mut Globals, io: &mut Io) -> GiftiImage {
     let mut image = GiftiImage {
         version: Some(GIFTI_XML_VERSION.as_bytes().to_vec()),
         ..GiftiImage::default()
     };
     let mut md = std::mem::take(&mut image.meta);
-    insert_common_meta_data(gx, io, notices, errno, &mut md);
+    insert_common_meta_data(g, io, &mut md);
     image.meta = md;
     image
 }

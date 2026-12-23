@@ -17,8 +17,17 @@
 //! files ([`matlab`] the writers, [`matread`] the readers), with the defects §39.4 indexes; and
 //! part 6 (§40 to §47): MGH and MGZ volumes and the tags after their data ([`mgh`]), a volume read
 //! by its name ([`mriread`]), FreeSurfer's `.xfm` reader ([`xfmfile`]) and registration files
-//! ([`register`]), with the defects §47.4 indexes. FreeSurfer runs none of parts 1 to 6 on threads
-//! (§1, §10, §19, §25, §34, §40).
+//! ([`register`]), with the defects §47.4 indexes; and part 7 (§48 to §55): Bruker ParaVision studies
+//! ([`bruker`]), with the defects §55.4 indexes; and part 8 (§56 to §64): FreeSurfer's 2-D images
+//! ([`image`]), with the defects §64.4 indexes; and volumes written: by their names, by type and by
+//! frame ([`mriwrite`], §84 and §88), as MGH and MGZ with their tags ([`mghwrite`], part 13, §90 to
+//! §92); and NIfTI files and pairs written ([`niiwrite`], part 14, §93 to §96) and read
+//! ([`niiread`], part 15, §97 to §99; the header's fields in [`niiheader`]), with the defects §86.4,
+//! §89.4, §92.4, §94.4 and §99.4 index. The rest of the
+//! registration files ([`regfile`], §75) is here too; the text colour tables, labels and point sets
+//! (parts 9 to 12) are [`crate::labels`].
+//! FreeSurfer runs none of these parts on threads (§1, §10, §19, §25, §34, §40, §48, §56, §84, §88,
+//! §90).
 //!
 //! The streams are larmorx's own models of the C library's and zlib 1.2.11's behaviour as the
 //! spec states it: [`CFile`] a C stream (`fopen`, `fread`, `fwrite`, `ftell`, `feof`, `ferror`),
@@ -26,6 +35,9 @@
 //! `larmorx_core::zlib`, zlib's own compressor and decompressor), [`ZnzFile`] the two behind
 //! FreeSurfer's znz interface. `errno` values are Linux's on every platform ([`errno_of`]).
 
+mod blocks;
+pub mod bruker;
+pub mod conformed;
 pub mod cstream;
 pub mod ctabbin;
 pub mod dicomid;
@@ -34,27 +46,41 @@ pub mod format;
 pub mod fstags;
 pub mod gii;
 pub mod gz;
+pub mod image;
+mod inflate;
 pub mod matlab;
 pub mod matread;
 pub mod mgh;
+pub mod mghwrite;
 pub mod mosaic;
 pub mod mriread;
+pub mod mriwrite;
 pub mod names;
+pub mod niiheader;
+pub mod niiread;
+pub mod niiwrite;
 pub mod npy;
 pub mod numbers;
+mod pargz;
+mod quickgz;
+pub mod regfile;
 pub mod register;
 pub mod slots;
 pub mod swapbuf;
 pub mod tags;
+mod tailgz;
 pub mod tsv;
+pub mod whole;
 pub mod xfmfile;
 pub mod znz;
 
+pub use bruker::{AcqpTimes, BrukerTransform, D3proc};
 pub use cstream::CFile;
 pub use dicomid::{FreeSurferCtn, IoState};
 pub use format::ftype;
 pub use fstags::{FsTags, NameField, ScanParams, StoredFrame, StoredGeom};
 pub use gz::GzFile;
+pub use image::Image;
 pub use matread::{MatData, MatFile, MatlabContents};
 pub use slots::Slots;
 pub use tsv::Tsv;

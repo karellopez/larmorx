@@ -1,0 +1,18 @@
+[package]
+name = "larmorx-fs-volumes"
+description = "Clean-room implementations of FreeSurfer 8.2.0's volume programs and small helpers (fs_temp_file, getfullpath, ...), each written from its behaviour spec in specs/ and black-box runs of the official program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+# FreeSurfer's core services, mathematics, volumes and files (another clean room of FreeSurfer)
+larmorx-fs-core.workspace = true
+# larmorx's own N4 and non-local means filters (ITK's, Apache-2.0), which FreeSurfer's two programs wrap
+larmorx-image.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

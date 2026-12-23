@@ -14,6 +14,7 @@
 use std::time::Instant;
 
 use crate::ctime;
+use crate::globals::Globals;
 use crate::run::Environment;
 
 /// `Timer`: started when made.
@@ -82,8 +83,17 @@ pub fn current_date_time_at(env: &Environment, allow_override: bool, t: i64) -> 
     ctime::strftime_c(&ctime::localtime(env, t))
 }
 
-/// `currentDateTime(allowOverride)` now.
-pub fn current_date_time(env: &Environment, allow_override: bool) -> String {
+/// `currentDateTime(allowOverride)` now; the local time is the process's first look at its zone
+/// when no earlier call made one ([`ctime::read_zone`]: `errno` set when the zone's file cannot be
+/// read).
+pub fn current_date_time(g: &mut Globals, env: &Environment, allow_override: bool) -> String {
+    let replaced = allow_override
+        && env
+            .get("FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING")
+            .is_some();
+    if !replaced {
+        ctime::read_zone(g, env);
+    }
     current_date_time_at(env, allow_override, ctime::now())
 }
 

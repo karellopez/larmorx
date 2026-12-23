@@ -109,6 +109,7 @@ use larmorx_freesurfer_gca::map_renorm::{
 };
 use larmorx_freesurfer_gca::morph::gcam_sample_inverse_morph;
 use larmorx_freesurfer_gca::normchan::gca_regularize_conditional_densities;
+use larmorx_freesurfer_gca::p2s::PriorToSource;
 use larmorx_freesurfer_gca::read::gca_read;
 use larmorx_freesurfer_gca::renorm_align::{
     Alignment, Renormalization, gca_compute_renormalization_with_alignment,
@@ -444,17 +445,19 @@ fn print_help(g: &mut Globals, r: &mut Run) {
 
 /// `-renorm`'s file (`main` 485-520 and again 1333-1368; relay 71, as `mri_ca_normalize`'s reader,
 /// its defects shared): its lines (`fgetl` of 199 bytes) counted (`reading <n>
-/// labels from <file>...`), then each read by `sscanf("%e  %e")` as a label (the first number
+/// labels from <file>...`; `mri_ca_label` without the dots), then each read by `sscanf("%e  %e")` as a label (the first number
 /// made an `int`) and an intensity. A file that cannot be opened: `could not read <file>`,
 /// `ERROR_NOFILE` (a folder opens and holds no line). FS-1471: a line that does not give both
 /// numbers leaves FreeSurfer's variables as the line before set them (the first line: never set);
 /// `reproduce` keeps the previous values (0 before the first), by default a clear error, status 1.
-fn read_renormalization(
+pub fn read_renormalization(
     g: &mut Globals,
     r: &mut Run,
     fname: &str,
+    dots: &str,
 ) -> Result<(Vec<i32>, Vec<f32>), Fatal> {
     use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
+    let name = g.progname.clone();
     let bytes = match std::fs::read(larmorx_freesurfer_core::utils::resolve(r.dir, fname)) {
         Ok(b) => b,
         Err(e) if log::errno_of(&e) == Some(21) => {
@@ -468,7 +471,7 @@ fn read_renormalization(
                 g,
                 r.err,
                 ERROR_NOFILE,
-                &format!("{NAME}: could not read {fname}"),
+                &format!("{name}: could not read {fname}"),
             )?;
             unreachable!("ErrorExit ends the program")
         }
@@ -478,7 +481,7 @@ fn read_renormalization(
     while let Some(l) = larmorx_freesurfer_core::utils::fgetl(&mut cur, 199) {
         lines.push(l);
     }
-    let _ = writeln!(r.out, "reading {} labels from {fname}...", lines.len());
+    let _ = writeln!(r.out, "reading {} labels from {fname}{dots}", lines.len());
     let (mut f1, mut f2) = (0f32, 0f32);
     let mut labels = Vec::with_capacity(lines.len());
     let mut intensities = Vec::with_capacity(lines.len());
@@ -505,25 +508,25 @@ fn read_renormalization(
             if i == 0 {
                 g.notices.add(
                     &FS_1477,
-                    format!("{NAME}: the first line of {fname} does not hold a label and an intensity: FreeSurfer uses values never set"),
+                    format!("{name}: the first line of {fname} does not hold a label and an intensity: FreeSurfer uses values never set"),
                 );
             } else {
                 g.notices.add(
                     &FS_1471,
-                    format!("{NAME}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
+                    format!("{name}: line {} of {fname} does not hold a label and an intensity: FreeSurfer keeps the values before it", i + 1),
                 );
             }
             if !g.notices.reproduce() {
                 let _ = r.out.flush();
                 let _ = writeln!(
                     r.err,
-                    "{NAME}: {fname}: line {} does not hold a label and an intensity",
+                    "{name}: {fname}: line {} does not hold a label and an intensity",
                     i + 1
                 );
                 return Err(Fatal::Exit(1));
             }
         }
-        labels.push(larmorx_freesurfer_gca::gca::to_int(g, f64::from(f1), NAME));
+        labels.push(larmorx_freesurfer_gca::gca::to_int(g, f64::from(f1), &name));
         intensities.push(f2);
     }
     Ok((labels, intensities))
@@ -797,12 +800,13 @@ fn remove_bright_stuff(
 /// read a label, scale and offset from line <n> of <file>` (`<n>` counting the lines read) or
 /// `mri_ca_register: label <label> out of range in <file>`, status 1; `reproduce` keeps the
 /// previous line's values where every missing field had one, else the same clear error.
-fn read_label_intensities(
+pub fn read_label_intensities(
     g: &mut Globals,
     r: &mut Run,
     fname: &str,
 ) -> Result<(Vec<f32>, Vec<f32>), Fatal> {
     use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
+    let name = g.progname.clone();
     let n = MAX_CMA_LABELS as usize;
     let (mut scales, mut offsets) = (vec![1.0f32; n], vec![0.0f32; n]);
     let _ = writeln!(r.out, "reading intensity scales from {fname}");
@@ -819,7 +823,7 @@ fn read_label_intensities(
                 g,
                 r,
                 ERROR_NOFILE,
-                &format!("{NAME}: could not open intensity tracking file {fname}"),
+                &format!("{name}: could not open intensity tracking file {fname}"),
             ));
         }
     };
@@ -855,13 +859,13 @@ fn read_label_intensities(
         if missing {
             g.notices.add(
                 &FS_1483,
-                format!("{NAME}: line {k} of {fname} does not hold a label, a scale and an offset: FreeSurfer keeps the values before it (or values never set)"),
+                format!("{name}: line {k} of {fname} does not hold a label, a scale and an offset: FreeSurfer keeps the values before it (or values never set)"),
             );
             if !g.notices.reproduce() || !had {
                 let _ = r.out.flush();
                 let _ = writeln!(
                     r.err,
-                    "{NAME}: could not read a label, scale and offset from line {k} of {fname}"
+                    "{name}: could not read a label, scale and offset from line {k} of {fname}"
                 );
                 return Err(Fatal::Exit(1));
             }
@@ -870,10 +874,10 @@ fn read_label_intensities(
         if !(0..MAX_CMA_LABELS).contains(&lv) {
             g.notices.add(
                 &FS_1483,
-                format!("{NAME}: label {lv} in {fname} is outside 0 to {MAX_CMA_LABEL}: FreeSurfer writes outside its tables"),
+                format!("{name}: label {lv} in {fname} is outside 0 to {MAX_CMA_LABEL}: FreeSurfer writes outside its tables"),
             );
             let _ = r.out.flush();
-            let _ = writeln!(r.err, "{NAME}: label {lv} out of range in {fname}");
+            let _ = writeln!(r.err, "{name}: label {lv} out of range in {fname}");
             return Err(Fatal::Exit(1));
         }
         scales[lv as usize] = sv;
@@ -1248,12 +1252,15 @@ fn with_frames(g: &mut Globals, r: &mut Run, src: &Mri, nframes: usize) -> Resul
 /// input gets the frames first, as `mri_ca_train` builds them, and the gradients are stored.
 /// FS-1421: the filters read the smoothed input's first frame and write frame `i` of a one-frame
 /// result (FS-555): by default each input's own gradient (its frame alone, filtered into frame 0).
-fn gradient_inputs(
+///
+/// `mri_ca_label` (`framed`) does the same with an input that has the frames already: only FS-1421.
+pub(crate) fn gradient_inputs(
     g: &mut Globals,
     r: &mut Run,
     mut mri_inputs: Mri,
     gca: &Gca,
     ninputs: usize,
+    framed: bool,
 ) -> Result<Mri, Fatal> {
     use larmorx_freesurfer_filter::sobel::{mri_x_sobel, mri_y_sobel, mri_z_sobel};
     let kernel = mri_gaussian1d(g, r.out, r.err, 1.0, 30)?;
@@ -1289,7 +1296,8 @@ fn gradient_inputs(
         .collect();
     let nframes = ninputs * (1 + axes.len());
     let fix = !g.notices.reproduce();
-    if fix {
+    let name = g.progname.clone();
+    if fix && !framed {
         g.notices.add(
             &FS_1419,
             format!("{NAME}: an atlas with {} gradient inputs: FreeSurfer's input has no frames for them (the copies fail) and its registration reads past the input's frames; larmorx gives the input the frames and stores the gradients", nframes - ninputs),
@@ -1303,7 +1311,7 @@ fn gradient_inputs(
             let (src, frame) = if fix && i > 0 {
                 g.notices.add(
                     &FS_1421,
-                    format!("{NAME}: input {i}'s gradient: FreeSurfer filters the first input and writes past a one-frame result; larmorx filters input {i}"),
+                    format!("{name}: input {i}'s gradient: FreeSurfer filters the first input and writes past a one-frame result; larmorx filters input {i}"),
                 );
                 own = mri_copy_frame(g, r.out, r.err, Pair::New(&smooth), i as i32, 0)?
                     .into_new()
@@ -1332,7 +1340,7 @@ fn gradient_inputs(
         }
         start += ninputs;
     }
-    if !fix {
+    if !fix && !framed {
         g.notices.add(
             &FS_1419,
             format!("{NAME}: an atlas with {} gradient inputs: FreeSurfer's registration reads past the input's frames (memory contents); larmorx reads zeros there", nframes - ninputs),
@@ -2613,7 +2621,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     gca_free_gibbs(&mut gca);
     let _ = writeln!(r.out, "done.");
     if let Some(fname) = o.renormalization_fname.clone() {
-        let (labels, intensities) = read_renormalization(g, r, &fname)?;
+        let (labels, intensities) = read_renormalization(g, r, &fname, "...")?;
         gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     if let Some(t1_name) = o.example_t1.clone() {
@@ -2679,7 +2687,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         gca_unify_variance(&mut gca);
     }
     if gca.flags & GCA_GRAD != 0 {
-        mri_inputs = gradient_inputs(g, r, mri_inputs, &gca, ninputs)?;
+        mri_inputs = gradient_inputs(g, r, mri_inputs, &gca, ninputs, false)?;
     }
     if o.remove_bright {
         remove_bright_stuff(g, r, &mut mri_inputs, &gca, &mut transform)?;
@@ -2906,7 +2914,15 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             // -renorm_map / -cross-sequence: GCAmapRenormalize (relay 73; FS-1352, FS-1353)
             let rows =
                 prior_to_source_rows(g, r.out, r.err, &gca, &transform, "GCAmapRenormalize")?;
-            gca_map_renormalize(g, r.out, r.err, r.dir, &mut gca, &mri_inputs, &rows)?;
+            gca_map_renormalize(
+                g,
+                r.out,
+                r.err,
+                r.dir,
+                &mut gca,
+                &mri_inputs,
+                &PriorToSource::Rows(rows),
+            )?;
         } else {
             // a previous morph (-X / -L) as the transform (`TransformFileNameType` of its name),
             // inverted on the input's grid, then the structures' alignment renormalization
@@ -3048,7 +3064,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if let Some(fname) = o.renormalization_fname.clone() {
         // read and applied a second time (FreeSurfer's main does both)
-        let (labels, intensities) = read_renormalization(g, r, &fname)?;
+        let (labels, intensities) = read_renormalization(g, r, &fname, "...")?;
         gca_renormalize_intensities(g, r.out, r.err, &mut gca, &labels, &intensities, -1)?;
     }
     // -align with -W or -write_grad and -bigventricles: the renormalization's log is written and

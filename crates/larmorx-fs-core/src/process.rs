@@ -106,6 +106,11 @@ pub struct Process {
     /// fs.io's process-wide state (`specs/freesurfer-io.md` §26's switch, §32's kept DICOM answer
     /// and the DICOM reader's condition stack).
     pub(crate) io: crate::io::IoState,
+    /// The structure numbers the last text colour table held twice (`ctabDuplicates`:
+    /// `specs/freesurfer-io.md` §66).
+    pub ctab_duplicates: i32,
+    /// The run's annotation table and its file's name (`specs/freesurfer-io.md` §80).
+    pub(crate) annotations: crate::labels::AnnotationState,
 }
 
 impl Process {
@@ -148,6 +153,8 @@ impl Process {
             mnc_count: 0,
             aseg_vote_type: 0,
             io: Default::default(),
+            ctab_duplicates: 0,
+            annotations: Default::default(),
         }
     }
 

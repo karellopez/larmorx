@@ -132,9 +132,21 @@ fn digits(s: &mut CStream, hex: bool, met: &mut bool) -> usize {
     n
 }
 
-/// The item of the C library's `%f` (§18.1), its white space already skipped: the outcome and
-/// the `errno` it sets (`Some`); `met` when it looked past the end of the input.
-fn scan_f(s: &mut CStream, met: &mut bool) -> (Scan, Option<i32>) {
+/// A real number's item as the input spells it.
+enum Item {
+    /// An infinity, a NaN or a hexadecimal point without digits (0): whether it is negative.
+    Infinity(bool),
+    Nan(bool),
+    Zero(bool),
+    /// A number: its text starts there.
+    Number(usize),
+    /// A matching failure.
+    Matching,
+}
+
+/// The item of the C library's `%f` and `%lf` (§18.1), its white space already skipped; `met` when
+/// it looked past the end of the input.
+fn scan_item(s: &mut CStream, met: &mut bool) -> Item {
     let start = s.pos;
     let mut neg = false;
     if let Some(c @ (b'+' | b'-')) = look(s, met) {
@@ -144,26 +156,20 @@ fn scan_f(s: &mut CStream, met: &mut bool) -> (Scan, Option<i32>) {
     match look(s, met) {
         Some(b'i' | b'I') => {
             if !word(s, b"inf", met) {
-                return (Scan::Matching, None);
+                return Item::Matching;
             }
             if let Some(b'i' | b'I') = look(s, met)
                 && !word(s, b"inity", met)
             {
-                return (Scan::Matching, None);
+                return Item::Matching;
             }
-            let v = if neg {
-                f32::NEG_INFINITY
-            } else {
-                f32::INFINITY
-            };
-            return (Scan::Value(v), None);
+            return Item::Infinity(neg);
         }
         Some(b'n' | b'N') => {
             if !word(s, b"nan", met) {
-                return (Scan::Matching, None);
+                return Item::Matching;
             }
-            let v = f32::from_bits(if neg { 0xffc0_0000 } else { 0x7fc0_0000 });
-            return (Scan::Value(v), None);
+            return Item::Nan(neg);
         }
         _ => {}
     }
@@ -179,10 +185,9 @@ fn scan_f(s: &mut CStream, met: &mut bool) -> (Scan, Option<i32>) {
         }
         if n == 0 {
             if !point {
-                return (Scan::Matching, None);
+                return Item::Matching;
             }
-            let v = if neg { -0.0 } else { 0.0 };
-            return (Scan::Value(v), None);
+            return Item::Zero(neg);
         }
         if let Some(b'p' | b'P') = look(s, met) {
             s.pos += 1;
@@ -198,7 +203,7 @@ fn scan_f(s: &mut CStream, met: &mut bool) -> (Scan, Option<i32>) {
             n += digits(s, false, met);
         }
         if n == 0 {
-            return (Scan::Matching, None);
+            return Item::Matching;
         }
         if let Some(b'e' | b'E') = look(s, met) {
             s.pos += 1;
@@ -208,6 +213,22 @@ fn scan_f(s: &mut CStream, met: &mut bool) -> (Scan, Option<i32>) {
             digits(s, false, met);
         }
     }
+    Item::Number(start)
+}
+
+/// `%f`'s item (§18.1): the outcome and the `errno` it sets (`Some`).
+fn scan_f(s: &mut CStream, met: &mut bool) -> (Scan, Option<i32>) {
+    let sign = |neg: bool, v: f32| Scan::Value(if neg { -v } else { v });
+    let start = match scan_item(s, met) {
+        Item::Matching => return (Scan::Matching, None),
+        Item::Infinity(neg) => return (sign(neg, f32::INFINITY), None),
+        Item::Nan(neg) => {
+            let v = f32::from_bits(if neg { 0xffc0_0000 } else { 0x7fc0_0000 });
+            return (Scan::Value(v), None);
+        }
+        Item::Zero(neg) => return (sign(neg, 0.0), None),
+        Item::Number(start) => start,
+    };
     let text = &s.bytes[start..s.pos];
     let (v, _) = cscan::strtof(text);
     let (d, _) = cscan::strtod(text);
@@ -222,6 +243,25 @@ fn scan_f(s: &mut CStream, met: &mut bool) -> (Scan, Option<i32>) {
         }
     }
     (Scan::Value(v), errno)
+}
+
+/// `%lf`'s item: as [`scan_f`], in double.
+fn scan_lf(s: &mut CStream, met: &mut bool) -> (Option<f64>, Option<i32>) {
+    let sign = |neg: bool, v: f64| Some(if neg { -v } else { v });
+    let start = match scan_item(s, met) {
+        Item::Matching => return (None, None),
+        Item::Infinity(neg) => return (sign(neg, f64::INFINITY), None),
+        Item::Nan(neg) => {
+            let v = f64::from_bits(0x7ff8_0000_0000_0000 | u64::from(neg) << 63);
+            return (Some(v), None);
+        }
+        Item::Zero(neg) => return (sign(neg, 0.0), None),
+        Item::Number(start) => start,
+    };
+    let text = &s.bytes[start..s.pos];
+    let (v, _) = cscan::strtod(text);
+    let e = crate::io::tsv::range_error(text, v).then_some(ERANGE);
+    (Some(v), e)
 }
 
 /// Whether a hexadecimal number's reading is exact (53 significant bits at most); a decimal one
@@ -316,6 +356,22 @@ impl Call {
         }
     }
 
+    /// A `%lf` conversion: its value, or none (an input or matching failure).
+    pub(crate) fn lf(&mut self, p: &mut Process, s: &mut CStream) -> Option<f64> {
+        if !self.skip(p, s) {
+            return None;
+        }
+        let mut met = false;
+        let (r, e) = scan_lf(s, &mut met);
+        if met {
+            self.meet(p, false);
+        }
+        if let Some(e) = e {
+            p.errno = e;
+        }
+        r
+    }
+
     /// A `%s` conversion (`width` bytes at most): the word, or none (an input failure). A word
     /// read to its width does not look past itself.
     pub(crate) fn s(
@@ -404,7 +460,7 @@ impl Process {
         let bytes = match std::fs::read(crate::files::path_of(name)) {
             Ok(b) => b,
             Err(e) => {
-                self.errno = e.raw_os_error().unwrap_or(2);
+                self.errno = crate::io::errno_of(&e);
                 let mut m = b"MatrixReadTxt(".to_vec();
                 m.extend_from_slice(name);
                 m.extend_from_slice(b") - file open failed\n");
@@ -703,7 +759,7 @@ impl Process {
         match std::fs::write(crate::files::path_of(name), &b) {
             Ok(()) => 0,
             Err(e) => {
-                self.errno = e.raw_os_error().unwrap_or(2);
+                self.errno = crate::io::errno_of(&e);
                 let mut msg = b"MatrixWriteTxt(".to_vec();
                 msg.extend_from_slice(name);
                 msg.extend_from_slice(b") - file open failed\n");

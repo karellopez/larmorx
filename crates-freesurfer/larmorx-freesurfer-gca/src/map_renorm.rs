@@ -68,9 +68,8 @@ use larmorx_freesurfer_volume::sample::sample_volume_frame;
 use crate::edit::gca_label_mode;
 use crate::gca::{Gca, gca_node_to_prior, get_prior};
 use crate::gcam::cma_label_to_name;
-use crate::samples::{
-    gca_prior_to_source_voxel, get_node_prior, prior_to_source_matrix, prior_to_template_matrix,
-};
+use crate::p2s::PriorToSource;
+use crate::samples::{get_node_prior, prior_to_source_matrix, prior_to_template_matrix};
 use crate::transform::Transform;
 
 /// A crash's status (SIGSEGV).
@@ -80,8 +79,6 @@ const PTHRESH: f32 = 0.5;
 /// `HISTOfindCurrentPeak`'s window (`WSIZE`) and the half window of the other peaks (`WHALF`).
 const WSIZE: i32 = 11;
 const WHALF: i32 = (WSIZE - 1) / 2;
-/// `Ggca_label`: `gca.cpp`'s debugging label, which no option of the programs sets.
-const GGCA_LABEL: i32 = -1;
 
 /// C's `printf` of one number with `fmt`.
 fn cf(fmt: &str, x: f64) -> String {
@@ -190,7 +187,7 @@ fn sort_ranks(r: &mut [Rank]) {
 }
 
 /// `GCAmapRenormalize(gca, mri, transform)` (see the module) with the transform's prior-to-source
-/// rows (`rows`); `dir`: the folder the diagnostic label's plots go to (`-V <label>`: `h.plt` and
+/// map (`pts`: a voxel-to-voxel transform's rows, or a morph); `dir`: the folder the diagnostic label's plots go to (`-V <label>`: `h.plt` and
 /// `hs.plt` of that label's histogram and its smoothed copy).
 #[allow(clippy::too_many_arguments)]
 pub fn gca_map_renormalize(
@@ -200,7 +197,7 @@ pub fn gca_map_renormalize(
     dir: Option<&Path>,
     gca: &mut Gca,
     mri: &Mri,
-    rows: &[[f32; 4]; 4],
+    pts: &PriorToSource,
 ) -> Result<(), Fatal> {
     let n = MAX_CMA_LABELS as usize;
     // FreeSurfer's arrays persist across the frames; `None`: never written (FS-1353)
@@ -269,8 +266,7 @@ pub fn gca_map_renormalize(
                         if prior < PTHRESH {
                             continue;
                         }
-                        let (code, [x, y, z]) =
-                            gca_prior_to_source_voxel(g, rows, mri, [xp, yp, zp]);
+                        let (code, [x, y, z]) = pts.voxel(g, mri, [xp, yp, zp]);
                         if code != NO_ERROR {
                             continue;
                         }
@@ -455,6 +451,27 @@ fn scale_or_one(g: &mut Globals, label_scales: &[Option<f32>], l: i32) -> f32 {
     }
 }
 
+/// `scaling gc for label <name> at (<node>) from <mean> to <mean>` for the node `-debug_voxel` names
+/// (its voxel's numbers taken as a node's, as FreeSurfer compares them).
+fn report_scaling(
+    g: &Globals,
+    out: &mut dyn Write,
+    node: [i32; 3],
+    label: i32,
+    [before, after]: [f64; 2],
+) {
+    let [x, y, z, l] = g.ggca;
+    if node == [x, y, z] && (l < 0 || l == label) {
+        let _ = writeln!(
+            out,
+            "scaling gc for label {} at ({x}, {y}, {z}) from {} to {}",
+            cma_label_to_name(label),
+            cf("%2.1f", before),
+            cf("%2.1f", after)
+        );
+    }
+}
+
 /// `GCAmapRenormalize`'s last part for `frame`: each node's class means times their labels'
 /// scales (`double`), the order of the means kept (see the module); a label whose scale is
 /// `FZERO` keeps its mean.
@@ -561,7 +578,7 @@ fn scale_nodes(
                         && zn == g.gz
                         && (ranks_after[i].label == labels[i]
                             || ranks_after[j].label == labels[j]
-                            || GGCA_LABEL < 0)
+                            || g.ggca[3] < 0)
                     {
                         let _ = writeln!(
                             out,
@@ -586,6 +603,13 @@ fn scale_nodes(
                     if fzero(f64::from(scales[k])) {
                         continue;
                     }
+                    report_scaling(
+                        g,
+                        out,
+                        [xn, yn, zn],
+                        labels[k],
+                        [means_before[k], means_after[k]],
+                    );
                     gca.nodes[idx].gcs[k].means[frame] = means_after[k] as f32;
                 }
             }
@@ -847,7 +871,7 @@ pub fn gca_map_renormalize_by_class(
                 cf("%2.1f", f64::from(mode))
             );
         }
-        scale_nodes_by_class(g, gca, &label_scales, fr);
+        scale_nodes_by_class(g, out, gca, &label_scales, fr);
     }
     Ok(())
 }
@@ -855,6 +879,7 @@ pub fn gca_map_renormalize_by_class(
 /// `GCAmapRenormalizeByClass`'s last part for `frame` (see [`gca_map_renormalize_by_class`]).
 fn scale_nodes_by_class(
     g: &mut Globals,
+    out: &mut dyn Write,
     gca: &mut Gca,
     label_scales: &[Option<f32>],
     frame: usize,
@@ -937,6 +962,13 @@ fn scale_nodes_by_class(
                     if fzero(f64::from(scales[k])) {
                         continue;
                     }
+                    report_scaling(
+                        g,
+                        out,
+                        [xn, yn, zn],
+                        labels[k],
+                        [means_before[k], means_after[k]],
+                    );
                     gca.nodes[idx].gcs[k].means[frame] = means_after[k] as f32;
                 }
             }

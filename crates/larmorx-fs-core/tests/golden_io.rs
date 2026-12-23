@@ -85,11 +85,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "tags.fix",
-        "dbc25d31f7a1b189d23628e72a89dd41649a57079d5906ae488667023a728604",
+        "02d550c2c49a2448c6764f3dce08668cffd361f8d796f3021a20a29f317fd6fd",
     ),
     (
         "tags.reproduce",
-        "684c57b1b93e86252a6fffc255f27a21a03da63d0e850b9e43df672182ec7330",
+        "1bfa66615da2033ed4a3aa1eab518d159742f2026b26f517c6fb8b422d4b7749",
     ),
     (
         "ctab.fix",
@@ -109,11 +109,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "fst.fix",
-        "fdd2a6678230b3c690325518d40a3ec65c5a3d3ce38b5ed539993343cab15bc7",
+        "3569cb79c82a661244ab4ed900b9f97014ca0188000fcaac834f7180b221f14b",
     ),
     (
         "fst.reproduce",
-        "0052da330009b590c40ef161f50c659ab26e82ae89946ee21139b60e9784c0e5",
+        "59611714feb581ed660d7d585e5ffb23a075a0172521cbf6f4836d17a355b605",
     ),
     (
         "npy.fix",
@@ -181,11 +181,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "mgh6.fix",
-        "7ae36ab7dd5bc4ae270ffa3f5ac02e096a30190bcdc10897162376fdd04bcf2e",
+        "76d9233eeacae8585bba1633692a4843b93209a2c26d6daf33a21cd9bb86069d",
     ),
     (
         "mgh6.reproduce",
-        "8c6820853f355bd105376dbaccd8e96536a187df60fd28d8e12bbe80c88f025a",
+        "37c04688f019e56f53f20b764f216f60b61484b9d89f697a8f9aeb94c591de22",
     ),
     (
         "reg6.fix",
@@ -194,6 +194,70 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "reg6.reproduce",
         "3fa6e117fef68fac6bf95b325d7fe5b284d3c42b8f5fa77a3dcf38162b96002f",
+    ),
+    (
+        "bruk7.fix",
+        "d0c209542686530966a89eb2cbd380916ff779fc2b6d80fd58f889af02338d01",
+    ),
+    (
+        "bruk7.reproduce",
+        "929ed508ebf15a19ea1125e80277679dfd9d64ea9bf2f6318836970f045c5a1f",
+    ),
+    (
+        "img8.fix",
+        "43080313b66c076b1e049c2cf6b21490833b2233dc964e3105269f693cd0d0fb",
+    ),
+    (
+        "img8.reproduce",
+        "9895b7848f7e093334a1e4db364de366c0f78e967cdf73c976bcd495441e5d86",
+    ),
+    (
+        "ctab9.fix",
+        "a72e1c5ee451ea619cc03a81d7765044acc0493e04813df6a355668e3a75641a",
+    ),
+    (
+        "ctab9.reproduce",
+        "71a9f71d401c851917000fdaa247c14ac530c3f10bca8b4e266e5b2815f57bf8",
+    ),
+    (
+        "mgh13.fix",
+        "3a9433ec8e37658306b842981350de49c3bb8b403cefae1d2777803d09262059",
+    ),
+    (
+        "mgh13.reproduce",
+        "af65d6f69ba57c4ba04e0854c8d6a437d5487432f9c61b463212224c0da9043d",
+    ),
+    (
+        "nii14.fix",
+        "31bc6059f8e290e50a16f9fafc8a2cf4d437f0143b6ea5f2d7b26f063ac53243",
+    ),
+    (
+        "nii14.reproduce",
+        "415bf63cf36fbe45e516acc511ddf77d422391f1dcad9389dbeb1645c8ada938",
+    ),
+    (
+        "nii15.fix",
+        "56d2f61b2ea3e53cfc398cdb52c2f44a1d8be9a1d7c4cc862a0028712b4dbf41",
+    ),
+    (
+        "nii15.reproduce",
+        "b1f50158614abde3a9ab14d1f9ab999383120cd0f68ee3e53f7fa6c3e4af0500",
+    ),
+    (
+        "lab10.fix",
+        "23c1dd7c1ed333f5d1f95056aa8b93df8371803add2d19f9f4d48190cbe44937",
+    ),
+    (
+        "lab10.reproduce",
+        "856510eb489dd72ac898c908463d48e892f8ab11aaf12e1894d6dfa57073adf4",
+    ),
+    (
+        "read30.fix",
+        "c3652ea506fd9968c645a5c6f06ad6aea8730920c034b60c0bc547abf5a2bd5e",
+    ),
+    (
+        "read30.reproduce",
+        "bfe95a953b5c378dca9c1cfce32eb72734099c37f41249628842238b73fde45b",
     ),
 ];
 
@@ -1999,6 +2063,1212 @@ fn reg6(g: &mut G) -> Vec<String> {
     v
 }
 
+/// §49 to §54: parameter lines, the three parameter files (whole, with odd numbers, values missing,
+/// cut), the geometry of records with NaNs and infinities, studies of both word types in both byte
+/// orders with `2dseq` files of several lengths, and the voxels' reader on every type.
+fn bruk7(g: &mut G) -> Vec<String> {
+    const NUM: [&str; 12] = [
+        "1", "2.5", "-30", "0.125", "", "abc", "nan", "-inf", "1e400", "0x1p3", " 7", "1e",
+    ];
+    let hex = |s: &str| io_cmd::hexbytes(s.as_bytes());
+    let mut v = Vec::new();
+    for _ in 0..40 {
+        let line = [
+            g.pick(&["", "$$ ", "ab", "#"]),
+            g.pick(&["##", "##", "#", "###"]),
+            g.pick(&["$IM_SIX", "END", "", "a b"]),
+            g.pick(&["=", "=", "==", ""]),
+            g.pick(&["( 3 )", "ip_short", " a ( b ) c ", "x=y"]),
+            g.pick(&["\n", "\r\n", "", "\nmore\n"]),
+        ]
+        .concat();
+        v.push(format!("bsp {}", hex(&line)));
+    }
+    let texts = |g: &mut G, dims: [i64; 3], word: &str, big: bool, whole: bool| {
+        let num = |g: &mut G, good: &str| {
+            if whole || !g.one_in(5) {
+                good.to_owned()
+            } else {
+                g.pick(&NUM).to_owned()
+            }
+        };
+        let mut d3 = String::from("##TITLE=x\n");
+        for (k, name) in ["$IM_SIX", "$IM_SIY", "$IM_SIZ"].iter().enumerate() {
+            d3 += &format!("##{name}={}\n", num(g, &dims[k].to_string()));
+        }
+        d3 += &format!(
+            "##$DATTYPE={}\n##END=\n",
+            if whole {
+                "ip_short"
+            } else {
+                g.pick(&["ip_short", "ip_int", "ip_byte"])
+            }
+        );
+        let dim = if whole { 3 } else { g.int(1, 3) };
+        let mut rc = format!("##$RECO_transposition=( 1 )\n{}\n", num(g, g_pick(dims[0])));
+        for name in ["$RECO_fov", "$RECO_size", "$RECO_ft_size"] {
+            let n: Vec<String> = dims.iter().map(|d| num(g, &d.to_string())).collect();
+            rc += &format!("##{name}=( {dim} )\n{}\n", n.join(" "));
+        }
+        let order = if big { "bigEndian" } else { "littleEndian" };
+        rc += &format!(
+            "##$RECO_wordtype={word}\n##$RECO_mode=FT_MODE\n##ORIGIN=Bruker\n##$RECO_byte_order={order}\n##END=\n"
+        );
+        let mut aq = format!(
+            "##OWNER=nmrsu\n$$ one\n$$ two\n##$ACQ_dim={}\n##$ACQ_flip_angle={}\n",
+            num(g, "3"),
+            num(g, "30")
+        );
+        for (name, good) in [
+            ("repetition_time", "2000"),
+            ("echo_time", "7.5"),
+            ("inversion_time", "900"),
+            ("read_offset", "1.5"),
+            ("phase1_offset", "-0.5"),
+            ("slice_offset", "3"),
+        ] {
+            aq += &format!("##$ACQ_{name}=( 1 )\n{}\n", num(g, good));
+        }
+        aq += "##$ACQ_grad_matrix=( 1, 3, 3 )\n0.866 0.5 0 -0.5 0.866 0 0 0 1\n";
+        (d3, rc, aq)
+    };
+    fn g_pick(k: i64) -> &'static str {
+        ["0", "1", "2", "-1"][(k % 4) as usize]
+    }
+    let cut_text = |g: &mut G, s: String| {
+        if g.one_in(5) {
+            let n = g.int(0, s.len() as i64) as usize;
+            s[..n].to_owned()
+        } else {
+            s
+        }
+    };
+    for k in 0..60 {
+        let dims = [g.int(1, 4), g.int(1, 4), g.int(1, 3)];
+        let word = g.pick(&["_16BIT_SGN_INT", "_32BIT_SGN_INT", "_8BIT_UNSGN_INT"]);
+        let (d3, rc, aq) = texts(g, dims, word, false, false);
+        let (c, text) = [("bd3", d3), ("brc", rc), ("bacq", aq)][k % 3].clone();
+        let text = cut_text(g, text);
+        v.push(format!(
+            "{c} {} {}",
+            hex("w/f"),
+            case_file("w/f", text.as_bytes(), false, 0)
+        ));
+    }
+    for _ in 0..40 {
+        let mut f = vec![
+            g.int(0, 2).to_string(),
+            if g.one_in(3) { "2" } else { "3" }.to_owned(),
+        ];
+        for _ in 0..18 {
+            let x = if g.one_in(8) {
+                DBITS[g.int(0, 7) as usize]
+            } else {
+                (g.int(-16, 16) as f64 / 8.0).to_bits()
+            };
+            f.push(format!("{x:016x}"));
+        }
+        let e = [g.int(0, 6), g.int(0, 6), g.int(0, 6)];
+        v.push(format!("bvx {} {} {} {}", e[0], e[1], e[2], f.join(",")));
+    }
+    for k in 0..40 {
+        let dims = [g.int(1, 4), g.int(1, 3), g.int(1, 3)];
+        let n = (dims[0] * dims[1] * dims[2]) as usize;
+        let (word, size) = [("_16BIT_SGN_INT", 2), ("_32BIT_SGN_INT", 4)][k % 2];
+        let whole = !g.one_in(4);
+        let (d3, rc, aq) = texts(g, dims, word, k % 5 == 0, whole);
+        let len = [n * size, n * size, n * size + 3, n * 2, n * 2 - 1][g.int(0, 4) as usize];
+        let voxels: Vec<u8> = (0..len).map(|_| g.next() as u8).collect();
+        let mut f = vec![dent("w/s"), dent("w/s/pdata"), dent("w/s/pdata/1")];
+        for (name, b) in [
+            ("w/s/method", &b"x"[..]),
+            ("w/s/acqp", aq.as_bytes()),
+            ("w/s/pdata/1/2dseq", &voxels),
+            ("w/s/pdata/1/d3proc", d3.as_bytes()),
+            ("w/s/pdata/1/reco", rc.as_bytes()),
+        ] {
+            if !g.one_in(40) {
+                f.push(case_file(name, b, false, 0));
+            }
+        }
+        let c = g.pick(&["bkr 1", "bkr 1", "bkr 0", "mrd 18 0", "mrd -1 0"]);
+        v.push(format!("{c} {} {}", hex("w/s"), f.join(",")));
+    }
+    for t in [0, 1, 2, 3, 4, 10] {
+        for n in [16, 8, 64] {
+            let b: Vec<u8> = (1..=n).collect();
+            v.push(format!(
+                "brv {t} 2 2 1 {} {}",
+                hex("w/v"),
+                case_file("w/v", &b, false, 0)
+            ));
+        }
+    }
+    v
+}
+
+/// §57 to §63: images of every format made, freed, copied, cleared, sized, their frames copied,
+/// scaled both ways, reduced and convolved; buffers short or long and extents in use one off now and
+/// then, scales of every kind.
+fn img8(g: &mut G) -> Vec<String> {
+    const KINDS: [i64; 8] = [0, 3, 2, 3, 0, 6, 35, 1];
+    let size = |k: i64| match k {
+        0 => 1,
+        1 => 2,
+        6 => 8,
+        35 => 3,
+        _ => 4,
+    };
+    let token = |g: &mut G, kinds: usize, rows: i64, cols: i64| {
+        let k = KINDS[g.int(0, kinds as i64 - 1) as usize];
+        let frames = g.int(1, 3);
+        let n = (rows * cols * size(k) * frames) as usize;
+        let short = if g.one_in(20) { n / 2 + 1 } else { 0 };
+        let mut b = Vec::with_capacity(n);
+        while b.len() < n {
+            if k == 3 {
+                let v = if g.one_in(8) {
+                    FBITS[g.int(0, 7) as usize]
+                } else {
+                    (g.int(-4000, 40_000) as f32 / 64.0).to_bits()
+                };
+                b.extend(v.to_le_bytes());
+            } else {
+                b.push(g.next() as u8);
+            }
+        }
+        let used = if g.one_in(8) {
+            (rows + g.int(-1, 1), cols + g.int(-1, 1))
+        } else {
+            (-7, -7)
+        };
+        format!(
+            "{rows},{cols},{k},{frames},{short},{},{},3f800000,40200000,{}",
+            used.0,
+            used.1,
+            io_cmd::hexbytes(&b[..if short == 0 { n } else { short.min(n) }])
+        )
+    };
+    let scale = |g: &mut G| {
+        let v = [
+            0.5f32,
+            0.25,
+            0.75,
+            1.0,
+            1.5,
+            2.0,
+            3.0,
+            0.3,
+            -1.0,
+            0.0,
+            1e30,
+            f32::NAN,
+            f32::INFINITY,
+        ][g.int(0, 12) as usize];
+        format!("{:08x}", v.to_bits())
+    };
+    let mut v = Vec::new();
+    for k in 0..240 {
+        let before = if g.one_in(5) { -4 } else { 0 };
+        let (r, c) = (g.int(1, 6), g.int(1, 6));
+        let c0 = [
+            "ial", "ifr", "icp", "ica", "ick", "iss", "icf", "irs", "isd", "isu", "ird", "ic1",
+            "ir1",
+        ][k % 13];
+        let rest = match c0 {
+            "ial" => format!(
+                "{} {} {} {} {}",
+                g.int(-2, 4),
+                g.int(0, 4),
+                [0, 1, 2, 3, 6, 35, 36, 50, 4, 99][g.int(0, 9) as usize],
+                g.int(0, 3),
+                if g.one_in(4) { g.int(1, 400) } else { 0 }
+            ),
+            "ifr" => token(g, 8, r, c),
+            "icp" => {
+                let a = token(g, 4, r, c);
+                let (r, c) = (g.int(1, 6), g.int(1, 6));
+                let b = if g.one_in(3) {
+                    "N".to_owned()
+                } else {
+                    token(g, 4, r, c)
+                };
+                format!("{a} {b}")
+            }
+            "ica" => format!(
+                "{} {} {} {} {} {:08x} {}",
+                token(g, 2, r, c),
+                g.int(-1, 3),
+                g.int(-1, 3),
+                g.int(-1, 7),
+                g.int(-1, 7),
+                [300.5f32, -1.5, -200.0, 7.0, f32::NAN, 3e9][g.int(0, 5) as usize].to_bits(),
+                g.int(-1, 3)
+            ),
+            "ick" => format!(
+                "{} {} {} {} {}",
+                token(g, 2, r, c),
+                token(g, 2, c, r),
+                g.int(0, 8),
+                g.int(0, 8),
+                g.int(0, 3)
+            ),
+            "iss" => format!("{} {} {}", token(g, 2, r, c), g.int(-1, 8), g.int(-1, 8)),
+            "icf" => format!(
+                "{} {} {} {} {}",
+                token(g, 7, r, c),
+                token(g, 7, r, c),
+                g.int(0, 2),
+                g.int(0, 2),
+                g.int(0, 2)
+            ),
+            "irs" => {
+                let a = token(g, 2, r, c);
+                let b = if g.one_in(2) {
+                    "N".to_owned()
+                } else {
+                    token(g, 2, 9, 9)
+                };
+                format!("{a} {b} {}", scale(g))
+            }
+            "isd" | "isu" => format!("{} {} {}", token(g, 6, r, c), token(g, 6, 9, 9), scale(g)),
+            "ird" => {
+                let a = token(g, 4, r, c);
+                let b = if g.one_in(2) {
+                    "N".to_owned()
+                } else {
+                    token(g, 4, 3, 3)
+                };
+                format!("{a} {b}")
+            }
+            _ => {
+                let taps: Vec<String> = (0..g.int(1, 5))
+                    .map(|_| format!("{:08x}", (g.int(-64, 64) as f32 / 64.0).to_bits()))
+                    .collect();
+                format!(
+                    "{} {} {} {}",
+                    token(g, 2, r, c),
+                    token(g, 2, r, c),
+                    g.int(0, 1),
+                    taps.join(",")
+                )
+            }
+        };
+        v.push(format!("{c0} {before} {rest}"));
+    }
+    v
+}
+
+/// §66 to §73: text colour tables (entries, comments, long and broken lines, tissue-type lines) read
+/// with and without the duplicate names, the default table, random colours from a seed, every lookup,
+/// tables written and printed, the schemas and merges.
+fn ctab9(g: &mut G) -> Vec<String> {
+    const NAMES: [&str; 12] = [
+        "Unknown",
+        "wm",
+        "WM",
+        "cortex",
+        "a",
+        "A",
+        "x#y",
+        "ctx-lh-bankssts",
+        "with space",
+        "t\tb",
+        "a-name-longer-than-thirty-bytes-in-all",
+        "",
+    ];
+    let hex = |b: &[u8]| io_cmd::hexbytes(b);
+    let table = |g: &mut G, max: i64| {
+        let n = g.int(0, max);
+        let mut t = format!(
+            "k2,{n},{},{},x",
+            [0, 0, 1000, -2, i64::from(i32::MAX) - 1][g.int(0, 4) as usize],
+            hex(b"tables/t.txt")
+        );
+        for i in 0..n {
+            if g.one_in(5) {
+                continue;
+            }
+            let c = if g.one_in(3) {
+                [1, 2, 3]
+            } else {
+                [g.int(0, 255), g.int(0, 255), g.int(-1, 256)]
+            };
+            t += &format!(",{i}/{}", hex(g.pick(&NAMES).as_bytes()));
+            let alpha = [255, 0, 100, 300, -5][g.int(0, 4) as usize];
+            t += &format!("/{}/{}/{}/{alpha}", c[0], c[1], c[2]);
+            for v in [c[0], c[1], c[2], alpha] {
+                t += &format!("/{:08x}", (v as f32 / 256.0).to_bits());
+            }
+            t += &format!("/{}/{}", g.int(-1, 4), g.int(0, 9));
+        }
+        t
+    };
+    let file = |g: &mut G| {
+        let mut b: Vec<u8> = Vec::new();
+        for _ in 0..g.int(0, 12) {
+            let n = g.int(0, 9);
+            let name = g.pick(&["Unknown", "wm", "a", "A", "x#y", "b"]);
+            let mut line = match g.int(0, 11) {
+                0 => "# a comment".to_owned(),
+                1 => String::new(),
+                2 | 3 => format!("#ctTType {n} {name} 1 {n} 3 {n}"),
+                4 => ["#ctTType", "#ctTType 2 c 1", "\u{b}\u{c}", "-2 b 1 2 3 0"]
+                    [g.int(0, 3) as usize]
+                    .to_owned(),
+                5 => format!("{n} {} 1 2 3 0", "n".repeat(1010 + g.int(0, 9) as usize)),
+                _ => format!(
+                    "{n}\t{name}  {} {} 2147483648 {}",
+                    g.int(0, 255),
+                    n * 9,
+                    g.int(0, 255)
+                ),
+            };
+            if g.one_in(4) {
+                line += " 3";
+            }
+            b.extend(line.as_bytes());
+            b.extend(if g.one_in(8) { &b"\r\n"[..] } else { b"\n" });
+        }
+        b
+    };
+    let mut v = Vec::new();
+    for k in 0..90 {
+        let t = file(g);
+        v.push(match k % 3 {
+            0 => format!("crt 0 {}", hex(&t)),
+            1 => format!("cra 0 {} 1", hex(&t)),
+            _ => format!("cra {} {} {}", g.int(-4, 0), hex(&t), g.pick(&["0", "a"])),
+        });
+    }
+    v.push("cra 0 @missing 1".to_owned());
+    v.push("crt 0 @missing".to_owned());
+    for seed in [1, 7, -5] {
+        for n in [0, 1, 5, 40, 300] {
+            v.push(format!("cal 0 {seed} {n}"));
+        }
+    }
+    let lut = b"0 Unknown 0 0 0 0\n2 WM 245 245 245 0\n3 GM 205 62 78 0\n3 GM 1 1 1 1\n258 Head 1 2 3 0\n";
+    for home in [hex(lut), "-".to_owned(), "null".to_owned()] {
+        for space in ["null", "x31", "x39"] {
+            v.push(format!("ctd 0 {home} {} {space}", i64::from(!g.one_in(4))));
+        }
+    }
+    for schema in ["default-jan-2014", "default-jan-2014+head", "other"] {
+        v.push(format!(
+            "cts 0 7 null {} {} 1 null",
+            hex(schema.as_bytes()),
+            hex(lut)
+        ));
+        let mut t = "k2,12400,0,x74,x".to_owned();
+        for i in (0..12_400).step_by(31) {
+            t += &format!(",{i}/x61/1/2/3/255/00000000/00000000/00000000/3f800000/9/0");
+        }
+        v.push(format!(
+            "cts 0 13 {t} {} null 0 null",
+            hex(schema.as_bytes())
+        ));
+    }
+    for k in 0..60 {
+        let t = table(g, 9);
+        v.push(match k % 6 {
+            0 => format!("cun 0 {} {t} {}", g.int(1, 9), g.int(-1, 3)),
+            1 => format!("ccr 0 {t} {}", g.int(0, 1)),
+            2 => format!("cme 0 {t} {}", table(g, 9)),
+            3 => format!("{}cps 0 {t}", if g.one_in(2) { "+gdiag=10000 " } else { "" }),
+            _ => {
+                let name = hex(g.pick(&NAMES).to_uppercase().as_bytes());
+                let i = g.int(-1, 9);
+                format!(
+                    "cq 0 {t} nv nt iv:{i} he:{i} rgb:{i} cn:{i}:{} ra:{i}:300:7 ni:{name} na:{name} ai:{i} fa:197121 fi:-1 fr:1:2:3 fr:1:2:256 fn:{name} fd",
+                    g.int(0, 40)
+                )
+            }
+        });
+        v.push(format!("cpw 0 {} -", table(g, 5)));
+    }
+    v
+}
+
+/// A frame of 44 fields with a label and a threshold's bits, the others 0.
+fn frame13(label: i64, thresh: u32) -> String {
+    let mut f = vec!["0".to_owned(); 44];
+    f[19] = label.to_string();
+    f[20] = "x6c".to_owned();
+    f[22] = "null".to_owned();
+    f[23] = format!("{thresh:08x}");
+    format!("f{}", f.join(","))
+}
+
+/// A volume given with its fields: `types` its voxel types, `warp` whether a morph's fields may
+/// come (as displacements in RAS only for the NIfTI writers).
+fn vol13(g: &mut G, types: &[i64], warp: &[i64]) -> String {
+    let e = [g.int(1, 5), g.int(1, 3), g.int(1, 2), g.int(1, 3)];
+    let t = types[g.int(0, types.len() as i64 - 1) as usize];
+    let mut v = format!(
+        "V{}/{}/{}/{}/{t}/{}/-/{}",
+        e[0],
+        e[1],
+        e[2],
+        e[3],
+        g.int(0, 255),
+        g.pick(&["-", "-", "1:2", "2:1", "0:3"])
+    );
+    if !g.one_in(4) {
+        // an axis permutation with signs, at times any bits
+        let bits = |x: f32| format!("{:08x}", x.to_bits());
+        let mut f: Vec<String> = (0..3).map(|_| bits(g.int(1, 12) as f32 / 4.0)).collect();
+        let first = g.int(0, 2) as usize;
+        let turn = if g.one_in(2) { 1 } else { 2 };
+        for k in 0..3 {
+            for i in 0..3 {
+                let one = if g.one_in(2) { 1.0 } else { -1.0 };
+                f.push(bits(if (first + turn * k) % 3 == i {
+                    one
+                } else {
+                    0.0
+                }));
+            }
+        }
+        for _ in 0..3 {
+            f.push(bits(g.int(-300, 300) as f32 / 8.0));
+        }
+        if g.one_in(6) {
+            f[g.int(3, 14) as usize] = format!("{:08x}", fbit(g));
+        }
+        v.push_str(&format!(" geo:{}", f.join(",")));
+    }
+    if g.one_in(3) {
+        v.push_str(&format!(" ras:{}", g.int(-1, 2)));
+    }
+    if !g.one_in(3) {
+        let d = f64::from(f32::from_bits(fbit(g) & 0x3fff_ffff));
+        v.push_str(&format!(
+            " scn:{:08x},{:016x},{:08x},{:08x},{:08x}",
+            fbit(g),
+            d.to_bits(),
+            fbit(g),
+            fbit(g),
+            fbit(g)
+        ));
+    }
+    if g.one_in(2) {
+        v.push_str(&format!(" dof:{} fld:{:08x}", g.int(-2, 40), fbit(g)));
+    }
+    if g.one_in(4) {
+        v.push_str(&format!(" ver:{}", [1, 257, 513, -1][g.int(0, 3) as usize]));
+    }
+    if g.one_in(3) {
+        v.push_str(g.pick(&[" xfm:x742e78666d", " xfm:x"]));
+    }
+    if g.one_in(3) {
+        v.push_str(g.pick(&[" ped:x524f57", " ped:x"]));
+    }
+    for _ in 0..g.int(0, 2) {
+        v.push_str(g.pick(&[" cmd:x6d72695f782061", " cmd:x"]));
+    }
+    if g.one_in(3) {
+        let thresh = [0, 0x3400_0000, 0x33ff_ffff, 0x7fc0_0000][g.int(0, 3) as usize];
+        v.push_str(&format!(" frm:0:{}", frame13(g.int(0, 2), thresh)));
+    }
+    if g.one_in(5) {
+        v.push_str(&format!(" aal:{}", mtok3(g, 4, 4)));
+    }
+    if g.one_in(6) {
+        v.push_str(&format!(" orv:{}", mtok3(g, 4, 4)));
+    }
+    if g.one_in(4) {
+        let version = [1, 2][g.int(0, 1) as usize];
+        v.push_str(&format!(" ctb:{}", ctok(g, version, 3)));
+    }
+    if g.one_in(5) {
+        let f = warp[g.int(0, warp.len() as i64 - 1) as usize];
+        v.push_str(&format!(
+            " wrp:{f},{},{:016x} ivg:{} avg:{}",
+            g.int(1, 3),
+            (g.int(-9, 9) as f64 / 8.0).to_bits(),
+            gtok(g),
+            gtok(g)
+        ));
+        if g.one_in(2) {
+            v.push_str(&format!(" aff:{} lbl:{}", mtok3(g, 4, 4), g.int(0, 99)));
+        }
+    }
+    v
+}
+
+/// §84, §88, §90 and §91: MGH and MGZ volumes of every type and field written whole, by frames and
+/// from the voxel block, their tags alone, by name (one volume or several) and by type, b-values
+/// beside them, refused names and formats.
+fn mgh13(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let types = [0, 0, 1, 3, 3, 4, 10, 7, 2, 9, 6];
+    for _ in 0..90 {
+        let vol = vol13(g, &types, &[-1, 0, 1, 3]);
+        let pre = g.pick(&[
+            "",
+            "",
+            "",
+            "+gdiag=10000 ",
+            "+env=FS_MGZIO_USEVOXELBUFWRITE=1 ",
+        ]);
+        let name = io_cmd::hexbytes(
+            g.pick(&["w/a.mgz", "w/a.mgh", "w/a.mgh.gz", "w/a.b", "w/m/a.mgz"])
+                .as_bytes(),
+        );
+        let frame = [-1, -1, -1, 0, 1, 7][g.int(0, 5) as usize];
+        v.push(format!("{pre}mgw {frame} {} {name} - {vol}", g.int(-1, 3)));
+    }
+    for _ in 0..40 {
+        let vol = vol13(g, &[0, 3], &[-1, 0, 3]);
+        let pre = g.pick(&["", "", "+gdiag=10000 "]);
+        v.push(format!("{pre}mtw {} {} {vol}", g.int(0, 1), g.int(0, 1)));
+    }
+    let vol11 = |g: &mut G| {
+        format!(
+            "V{}/{}/{}/{}/{}/{}/{}/{}",
+            g.int(1, 4),
+            g.int(1, 3),
+            g.int(1, 2),
+            g.int(1, 3),
+            [0, 1, 3, 4][g.int(0, 3) as usize],
+            g.int(0, 255),
+            g.pick(&["-", "-", "x5f6531", "x"]),
+            g.pick(&["-", "1:2", "2:1", "3:2"])
+        )
+    };
+    for _ in 0..50 {
+        let name = g.pick(&[
+            "w/a.mgz",
+            "w/a.mgh",
+            "w/a.gz.x.mgz",
+            "w/a.nii",
+            "w/a.nii.gz",
+            "w/a.ima",
+            "w/a.xyz",
+            "w/a.m3z",
+            "w/m/a.mgh",
+        ]);
+        let name = io_cmd::hexbytes(name.as_bytes());
+        let one = vol11(g);
+        v.push(match g.int(0, 3) {
+            0 => format!("mwr 0 {} {name} - {one}", g.int(-1, 2)),
+            1 => format!("mwr 1 -1 {name} - {one} {}", vol11(g)),
+            2 => format!("mwf {} {name} - {one}", g.int(0, 2)),
+            _ => {
+                let t = [3, 24, 20, 6, 11, 25, 99, 29, 31, 21][g.int(0, 9) as usize];
+                let one = if t == 21 { "V1/1/2/1/0/1/-/-" } else { &one };
+                format!("mwt {t} {} {name} - {one}", g.int(-1, 5))
+            }
+        });
+    }
+    v
+}
+
+/// §93 and §95: NIfTI files and pairs written: every type, orientation, tag of the extension and
+/// name.
+fn nii14(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let types = [0, 1, 2, 3, 3, 4, 7, 10, 9];
+    for _ in 0..110 {
+        let mut vol = vol13(g, &types, &[3]);
+        if vol.contains(" wrp:3") && g.one_in(2) {
+            vol.push_str(" itn:3");
+        }
+        let pair = g.one_in(3);
+        let name = if pair {
+            g.pick(&["w/a.img", "w/a.hdr", "w/a", "w/a.img.gz", "w/m/a.img"])
+        } else {
+            g.pick(&["w/a.nii", "w/a.nii.gz", "w/az", "w/m/a.nii"])
+        };
+        let pre = if pair {
+            ""
+        } else {
+            g.pick(&["", "", "+gdiag=10000 "])
+        };
+        v.push(format!(
+            "{pre}mwx {} {} {} - {vol}",
+            if pair { 20 } else { 24 },
+            [-1, -1, 0, 2, 5, 65539][g.int(0, 5) as usize],
+            io_cmd::hexbytes(name.as_bytes())
+        ));
+    }
+    v
+}
+
+/// §97 and §98: NIfTI files and pairs read: every data type in both byte orders, scaled and not,
+/// the forms, the units, the extension, odd headers and cut files.
+fn nii15(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    for _ in 0..200 {
+        let big = g.one_in(5);
+        let pair = g.one_in(3);
+        let d0 = [3, 3, 4, 4, 5, 2, 7, 0][g.int(0, 7) as usize];
+        let d0 = if pair && d0 == 5 { 4 } else { d0 };
+        let e = [g.int(1, 4), g.int(1, 3), g.int(1, 3)];
+        let nf = if d0 >= 4 { g.int(1, 3) } else { 1 };
+        let (dt, size) = [
+            (2, 1),
+            (4, 2),
+            (8, 4),
+            (16, 4),
+            (16, 4),
+            (64, 8),
+            (512, 2),
+            (768, 4),
+            (256, 1),
+            (32, 8),
+            (128, 3),
+            (0, 0),
+        ][g.int(0, 11) as usize];
+        let mut h = [0u8; 348];
+        // `n` bytes of a number in the file's order
+        let mut put = |at: usize, x: u64, n: usize| {
+            let b = x.to_le_bytes();
+            for k in 0..n {
+                h[at + k] = if big { b[n - 1 - k] } else { b[k] };
+            }
+        };
+        let f = |x: f32| u64::from(x.to_bits());
+        put(0, 348, 4);
+        for (k, d) in [d0, e[0], e[1], e[2], nf, 1, 1, 1].iter().enumerate() {
+            put(40 + 2 * k, *d as u64, 2);
+        }
+        if g.one_in(12) {
+            put(68, 1006, 2);
+        }
+        put(70, dt, 2);
+        put(72, 8 * size as u64, 2);
+        put(76, f([1.0, -1.0][g.int(0, 1) as usize]), 4);
+        for k in 1..4 {
+            put(76 + 4 * k, f(g.int(1, 12) as f32 / 4.0), 4);
+        }
+        put(92, f(g.int(0, 8) as f32 / 4.0), 4);
+        let (slope, inter) =
+            [(0.0, 0.0), (0.0, 5.0), (1.0, 0.0), (0.5, -10.0), (1.0, 3.0)][g.int(0, 4) as usize];
+        put(112, f(slope), 4);
+        put(116, f(inter), 4);
+        put(252, g.int(0, 1) as u64, 2);
+        put(254, g.int(0, 1) as u64, 2);
+        let q = [
+            [0.0, 0.0, 0.0],
+            [0.6, 0.0, 0.0],
+            [0.5, 0.5, 0.5],
+            [0.0, 0.0, 1.0],
+        ][g.int(0, 3) as usize];
+        for (k, x) in q.iter().enumerate() {
+            put(256 + 4 * k, f(*x), 4);
+            put(268 + 4 * k, f(g.int(-300, 300) as f32 / 8.0), 4);
+        }
+        for k in 0..12 {
+            let x = if k % 5 == 0 || k % 4 == 3 {
+                g.int(1, 80) as f32 / 8.0
+            } else {
+                0.0
+            };
+            put(280 + 4 * k, f(x), 4);
+        }
+        h[123] = [10, 10, 10, 0, 1, 3, 27, 4][g.int(0, 7) as usize];
+        h[344..348].copy_from_slice(if pair { b"ni1\0" } else { b"n+1\0" });
+        // the extension: none, FreeSurfer's with some tags, another program's
+        let mut ext = Vec::new();
+        if !pair {
+            ext.extend_from_slice(&[u8::from(!g.one_in(3)), 0, 0, 0]);
+            if ext[0] == 1 {
+                let int = |x: i32| {
+                    if big {
+                        x.to_be_bytes()
+                    } else {
+                        x.to_le_bytes()
+                    }
+                };
+                if g.one_in(4) {
+                    ext.extend(int(24));
+                    ext.extend(int(6));
+                    ext.extend([b'c'; 16]);
+                }
+                let mut t = vec![b'>', 0, g.int(0, 3) as u8, 1];
+                let tag = |t: &mut Vec<u8>, n: i32, b: &[u8]| {
+                    t.extend(n.to_be_bytes());
+                    t.extend((b.len() as i64).to_be_bytes());
+                    t.extend_from_slice(b);
+                };
+                if g.one_in(2) {
+                    tag(&mut t, 7, &(g.int(0, 9) as i32).to_be_bytes());
+                }
+                if g.one_in(2) {
+                    let b: Vec<u8> = (0..12).flat_map(|k| (k as f32).to_be_bytes()).collect();
+                    tag(&mut t, 8, &b);
+                }
+                if g.one_in(2) {
+                    tag(&mut t, 3, b"cmd x\0");
+                }
+                tag(&mut t, -1, b"*");
+                while (t.len() + 8) % 16 != 0 {
+                    t.push(0);
+                }
+                ext.extend(int(t.len() as i32 + 8));
+                ext.extend(int(14));
+                ext.extend(t);
+            }
+        }
+        let mut put = |at: usize, x: u64, n: usize| {
+            let b = x.to_le_bytes();
+            for k in 0..n {
+                h[at + k] = if big { b[n - 1 - k] } else { b[k] };
+            }
+        };
+        put(108, f((348 + ext.len()) as f32), 4);
+        let n = (e[0] * e[1] * e[2] * nf) as usize;
+        let mut data = Vec::new();
+        for _ in 0..n {
+            let b: Vec<u8> = match dt {
+                16 => (g.int(-300, 300) as f32 / 8.0).to_le_bytes().to_vec(),
+                32 => [fbit(g), fbit(g)]
+                    .iter()
+                    .flat_map(|x| x.to_le_bytes())
+                    .collect(),
+                64 => (g.int(-900, 900) as f64 / 7.0).to_le_bytes().to_vec(),
+                _ => (0..size).map(|_| g.int(0, 255) as u8).collect(),
+            };
+            if big && dt == 32 {
+                data.extend(b[..4].iter().rev().chain(b[4..].iter().rev()));
+            } else if big {
+                data.extend(b.iter().rev());
+            } else {
+                data.extend(b);
+            }
+        }
+        let cut = g.one_in(12) && !data.is_empty();
+        if cut {
+            data.truncate(data.len() / 2);
+        }
+        let pre = g.pick(&["", "", "", "+gdiag=10000 ", "+env=FS_SKIP_TAGS=1 "]);
+        let read = if g.one_in(5) { "mrh" } else { "mrd" };
+        if pair {
+            let files = format!(
+                "{},{}",
+                case_file("w/a.hdr", &h, false, 0),
+                case_file("w/a.img", &data, false, 0)
+            );
+            let name = io_cmd::hexbytes(g.pick(&["w/a.img", "w/a.hdr", "w/a"]).as_bytes());
+            v.push(format!("{pre}{read} 20 1 {name} {files}"));
+            continue;
+        }
+        let gz = g.one_in(2);
+        let file = if gz { "w/a.nii.gz" } else { "w/a.nii" };
+        let whole = [&h[..], &ext, &data].concat();
+        let name = format!("{file}{}", g.pick(&["", "", "", "#0", "@nii"]));
+        v.push(format!(
+            "{pre}{read} -1 1 {} {}",
+            io_cmd::hexbytes(name.as_bytes()),
+            case_file(file, &whole, gz, 0)
+        ));
+    }
+    v
+}
+
+/// Labels, control points, annotation tables, point sets, registration files and a label's coordinates
+/// (parts 10 to 12).
+fn lab10(g: &mut G) -> Vec<String> {
+    let hex = |b: &[u8]| io_cmd::hexbytes(b);
+    fn real(g: &mut G) -> f64 {
+        match g.int(0, 9) {
+            0 => 0.0,
+            1 => -0.0,
+            2 => 0.5 / 1024.0,
+            3 => 1e10,
+            _ => g.int(-4096, 4096) as f64 / 64.0,
+        }
+    }
+    let fb = |v: f64| format!("{:08x}", (v as f32).to_bits());
+    let db = |v: f64| format!("{:016x}", v.to_bits());
+    let label = |g: &mut G, max: i64, coords: i64| {
+        let n = g.int(0, max);
+        let mut t = format!(
+            "L{n},{},{coords},{},{},{},{},-",
+            g.int(0, n),
+            hex(b"w/n.label"),
+            if g.one_in(3) { "x62657274" } else { "x" },
+            hex(g.pick(&["TkReg", "", "scanner", "voxel", "a b"]).as_bytes()),
+            db(1.5)
+        );
+        for _ in 0..n {
+            let near = |g: &mut G| fb(g.int(-1, 1) as f64 + g.int(0, 3) as f64 / 16_777_216.0);
+            let (x, y, z) = if g.one_in(2) {
+                (near(g), near(g), near(g))
+            } else {
+                (fb(real(g)), fb(real(g)), fb(real(g)))
+            };
+            t += &format!(
+                ",{}/{x}/{y}/{z}/{}/0/-1/{}/{}",
+                g.int(-2, 6),
+                g.int(0, 9),
+                i64::from(g.one_in(5)),
+                fb(real(g))
+            );
+        }
+        t
+    };
+    // LIA, RAS and an oblique geometry
+    let volume = |g: &mut G| {
+        let v = [
+            [1., 1., 1., -1., 0., 0., 0., 0., -1., 0., 1., 0., 0., 0., 0.],
+            [
+                2., 0.5, 1.5, 1., 0., 0., 0., 1., 0., 0., 0., 1., 1.5, -2., 10.,
+            ],
+            [
+                1., 2., 1., 0.6, 0.8, 0., -0.8, 0.6, 0., 0., 0., 1., 3., 0., -7.,
+            ],
+        ][g.int(0, 2) as usize];
+        v.map(fb).join(" ")
+    };
+    let text = |g: &mut G| {
+        let n = g.int(0, 6);
+        let first = g.pick(&[
+            "#!ascii label  , from subject  vox2ras=TkReg",
+            "#!ascii label a , from subject b vox2ras=scanner",
+            "vox2ras=voxel",
+            "scanner",
+            "",
+        ]);
+        let mut b = format!("{first}\n{}\n", if g.one_in(4) { g.int(0, 8) } else { n });
+        for i in 0..n {
+            if g.one_in(6) {
+                b += "\n  # between\n";
+            }
+            b += &i.to_string();
+            for k in 0..4 {
+                let v = real(g);
+                b += &match g.int(0, 7) {
+                    0 => format!("\t{v:e}"),
+                    1 if k == 3 || g.one_in(9) => format!(" {v}#"),
+                    2 => " 0x1.8p1".to_owned(),
+                    _ => format!("  {v:.3}"),
+                };
+            }
+            b += g.pick(&["\n", "\n", "\r\n", " 7\n", "# after\n"]);
+        }
+        b.into_bytes()
+    };
+    let put = |name: &str, b: &[u8]| fent(name, b.len(), &[(0, b.to_vec())]);
+    let mut v = Vec::new();
+    for _ in 0..40 {
+        let t = text(g);
+        v.push(format!(
+            "lrd null {} null {}",
+            hex(b"w/a.label"),
+            put("w/a.label", &t)
+        ));
+    }
+    v.push(format!("lrd null {} null -", hex(b"w/missing")));
+    v.push("lrd x62657274 x61 null -".to_owned());
+    for _ in 0..15 {
+        let a = label(g, 12, 1);
+        let to = g.pick(&["w/o", "w/o.LABEL", "w/o.label.label", "w/m/o", "lh.x"]);
+        v.push(format!(
+            "lwr {a} {} {} -",
+            hex(to.as_bytes()),
+            ["null", "x77"][g.int(0, 1) as usize]
+        ));
+        v.push(format!("+gdiag=40 ldu {}", label(g, 20, 1)));
+        v.push(format!("lhv {} -2 0 3 9", label(g, 9, 1)));
+        let (a, b) = (label(g, 9, 2), label(g, 12, 1));
+        v.push(format!(
+            "lcp {a} {} {}",
+            if g.one_in(3) { "null" } else { &b },
+            ["null", "x77"][g.int(0, 1) as usize]
+        ));
+        v.push(format!(
+            "lre {} {}",
+            if g.one_in(4) { "null" } else { &a },
+            g.int(0, 14)
+        ));
+    }
+    v.push("lal -1 null x61 null".to_owned());
+    v.push("lal 3 x62657274 x61 x77".to_owned());
+    for _ in 0..40 {
+        let system = [0, 1, 2, 3, 3, 7][g.int(0, 5) as usize];
+        let a = label(g, 6, system);
+        let f = g.pick(&["s", "t", "v", "x"]);
+        let e = [g.int(1, 9), g.int(1, 9), g.int(1, 9)];
+        v.push(format!(
+            "lcv {f} {a} same null {} {} {} 0 {} null",
+            e[0],
+            e[1],
+            e[2],
+            volume(g)
+        ));
+    }
+    let points = |g: &mut G| {
+        let n = g.int(1, 4);
+        let one = |g: &mut G| [real(g), real(g), real(g)].map(db).join("/");
+        let all: Vec<String> = (0..n).map(|_| one(g)).collect();
+        (n, format!("p{}", all.join(";")))
+    };
+    for _ in 0..12 {
+        let (n, p) = points(g);
+        v.push(format!("cwr {p} {n} {} {} -", g.int(0, 2), hex(b"w/c.dat")));
+        let mut t = String::new();
+        for _ in 0..g.int(0, 5) {
+            t += &match g.int(0, 4) {
+                0 => "useRealRAS 1\n".to_owned(),
+                1 => "info\nnumpoints 9 # x\n".to_owned(),
+                _ => format!("{} {:.4} {:e}\n", real(g), real(g), real(g)),
+            };
+        }
+        v.push(format!(
+            "+gdiag=40 crd {} {}",
+            hex(b"w/c.dat"),
+            put("w/c.dat", t.as_bytes())
+        ));
+        let (n, p) = points(g);
+        v.push(format!(
+            "cfp 4 5 3 {} 9 {} {} {n} {} {p}",
+            [0, 1, 3, 4][g.int(0, 3) as usize],
+            volume(g),
+            [0, 7, 300, -5][g.int(0, 3) as usize],
+            g.int(0, 1)
+        ));
+    }
+    let table = b"0 Unknown 0 0 0 0\n\n4 b.c 255 0 255 0\n# no\n5 d 1 2\nx\n6 e 25 5 25 0\n";
+    for home in [
+        "null",
+        "-",
+        &format!("h{}", hex(table)),
+        &format!("c{}", hex(table)),
+    ] {
+        v.push(format!(
+            "atr {home} null ai:16711935 rd ia:5 in:6 an:1639705 an:3 pt pc sc:null rn:{}",
+            hex(b"other.txt")
+        ));
+    }
+    for _ in 0..12 {
+        let mut t = "pss".to_owned();
+        for _ in 0..g.int(1, 6) {
+            let q = [real(g), real(g), real(g), real(g)].map(db).join(":");
+            t += &match g.int(0, 3) {
+                0 => format!(" ad:{q}"),
+                1 => format!(" st:{}:{q}", g.int(-1, 3)),
+                _ => format!(
+                    " ap:{q}:{}:{}:{}",
+                    g.int(0, 12_000),
+                    g.int(0, 2),
+                    hex(g.pick(&["", "a", "a name of more than ten"]).as_bytes())
+                ),
+            };
+        }
+        t += &format!(
+            " zc:{} zi:{} np gt:0 gt:9 pr pc sv: sc: wc: wt::{}",
+            g.int(0, 1),
+            g.int(0, 1),
+            hex(b"r.lta")
+        );
+        t += &format!(" wt:{}:x rm:0 np", hex(b"w/m/o"));
+        v.push(t);
+    }
+    for t in [
+        "{\"vox2ras\": \"v\", \"points\": [{\"legacy_stat\": 1, \"coordinates\": {\"x\": 1.5, \"y\": -2, \"z\": 4.9e-324}}]} rest",
+        "{\"vox2ras\": \"v\", \"points\": {\"b\": {\"legacy_stat\": 18446744073709551616, \"coordinates\": {\"x\": 0, \"y\": 0, \"z\": 0}}}}",
+        "{\"points\": 3}",
+        "{\"vox2ras\": \"v\", \"points\": [3]}",
+        "{\"vox2ras\": \"v\", \"points\": [{}]}",
+        "[1, 2",
+        "",
+    ] {
+        v.push(format!(
+            "lps {} {}",
+            hex(b"w/p.json"),
+            put("w/p.json", t.as_bytes())
+        ));
+    }
+    v.push(format!("lps {} -", hex(b"w/missing")));
+    let matrix = |g: &mut G| {
+        let m: Vec<String> = (0..16).map(|_| fb(real(g))).collect();
+        format!("m4/4/{}", m.join("/"))
+    };
+    for k in 0..12 {
+        let m = matrix(g);
+        let three = [real(g), real(g), real(g)].map(fb).join(" ");
+        let subject = if g.one_in(4) { "null" } else { "x62657274" };
+        v.push(format!("rpr {subject} {three} {m} {}", k % 4));
+        v.push(format!(
+            "rwr {} {subject} {three} {m} {} -",
+            hex(b"w/r.dat"),
+            k % 3
+        ));
+        v.push(format!(
+            "rwx {} {m} {} -",
+            hex(b"w/r.xfm"),
+            ["null", "x6120"][k % 2]
+        ));
+        let mut t = String::new();
+        for line in ["MNI Transform File", "%made", "", "Linear_Transform ="] {
+            t += if g.one_in(9) { "  " } else { "" };
+            t += line;
+            t += "\n";
+        }
+        for _ in 0..12 {
+            t += &format!("{} ", real(g));
+            t += if g.one_in(3) { "\n" } else { "" };
+        }
+        v.push(format!(
+            "rrx {} {} {}",
+            hex(b"w/r.xfm"),
+            k % 2,
+            put("w/r.xfm", t.as_bytes())
+        ));
+        let d = format!(
+            "bert\n1\n2\n0.15\n{}tkregister\n",
+            "1 0.5 0 2\n".repeat(if k == 3 { 3 } else { 4 })
+        );
+        v.push(format!(
+            "rrm {} {}",
+            hex(b"w/r.dat"),
+            put("w/r.dat", d.as_bytes())
+        ));
+    }
+    v
+}
+
+/// Parts 30 and 31: volumes read whole (patterns, frames, several in one process) with voxels that are not finite,
+/// the same removed from volumes in memory, the conformed-size checks, command lines, the labels' names.
+fn read30(g: &mut G) -> Vec<String> {
+    let hex = |b: &[u8]| io_cmd::hexbytes(b);
+    const ODD: [u32; 8] = [
+        0x7fc0_0000,
+        0xffc0_1234,
+        0x7f80_0001,
+        0xffbf_ffff,
+        0x7f80_0000,
+        0xff80_0000,
+        0x7f7f_ffff,
+        1,
+    ];
+    let value = |g: &mut G, some: bool| {
+        if some && g.one_in(4) {
+            ODD[g.int(0, 7) as usize]
+        } else {
+            (g.int(-300, 300) as f32 / 4.0).to_bits()
+        }
+    };
+    let mut v = Vec::new();
+    for k in 0..60 {
+        let mut files = String::new();
+        for name in ["w/a.mgh", "w/ab.mgh", "w/s/a.mgh"] {
+            let e = [g.int(1, 3), g.int(1, 3), g.int(1, 2), g.int(1, 3)];
+            let kind = if g.one_in(5) { 0 } else { 3 };
+            let mut b: Vec<u8> = [1, e[0], e[1], e[2], e[3], kind, 0]
+                .iter()
+                .flat_map(|x| (*x as i32).to_be_bytes())
+                .collect();
+            b.resize(284, 0);
+            let some = !g.one_in(3);
+            for _ in 0..e.iter().product::<i64>() {
+                if kind == 0 {
+                    b.push(g.int(0, 255) as u8);
+                } else {
+                    b.extend(value(g, some).to_be_bytes());
+                }
+            }
+            if name == "w/s/a.mgh" {
+                files += &format!("D{},", &hex(b"w/s")[1..]);
+            }
+            files += &format!(
+                "F{}:{}+0:{},",
+                &hex(name.as_bytes())[1..],
+                b.len(),
+                &hex(&b)[1..]
+            );
+        }
+        files.pop();
+        let pre = g.pick(&["", "", "+env=FS_LEAVE_NANS= ", "+env=FS_LEAVE_NANS=1 "]);
+        let name = |g: &mut G| {
+            hex(g
+                .pick(&[
+                    "w/a.mgh",
+                    "w/ab.mgh",
+                    "w/*.mgh",
+                    "w/a*b.mgh",
+                    "w/*/a.mgh",
+                    "w/?b*",
+                    "w/?.mgh",
+                    "w/none*",
+                    "w/a.mgh#0",
+                    "w/ab.mgh#1:2",
+                ])
+                .as_bytes())
+        };
+        if k % 3 == 0 {
+            v.push(format!("{pre}mrx 1 {} {} {files}", g.int(-3, 3), name(g)));
+        } else {
+            let n = g.int(1, 3);
+            let names: Vec<String> = (0..n).map(|_| name(g)).collect();
+            v.push(format!("{pre}mrr 1 {n} {} {files}", names.join(" ")));
+        }
+    }
+    for _ in 0..60 {
+        let e = [g.int(1, 3), g.int(1, 3), g.int(1, 2), g.int(1, 2)];
+        let kind = [3, 3, 3, 7, 7, 0, 1, 6][g.int(0, 7) as usize];
+        let mut t = format!(
+            "V{}/{}/{}/{}/{kind}/{}/-/-",
+            e[0],
+            e[1],
+            e[2],
+            e[3],
+            g.int(0, 200)
+        );
+        if matches!(kind, 3 | 7) {
+            let n = e.iter().product::<i64>() * if kind == 7 { 2 } else { 1 };
+            let b: Vec<u8> = (0..n).flat_map(|_| value(g, true).to_le_bytes()).collect();
+            t += &format!(" vox:0:{}", hex(&b));
+        }
+        if g.one_in(2) {
+            t += &format!(" nam:{}", hex(b"/data/x y.mgh"));
+        }
+        let pre = g.pick(&["", "", "+env=FS_LEAVE_NANS= "]);
+        v.push(format!("{pre}rnn {} {t}", g.int(0, 1)));
+    }
+    let fb = |v: f32| format!("{:08x}", v.to_bits());
+    for _ in 0..120 {
+        let extent = |g: &mut G| {
+            [256, 256, 256, 255, 257, 280, 281, 282, 0, -1, 2_000_000][g.int(0, 10) as usize]
+        };
+        let size = |g: &mut G| match g.int(0, 9) {
+            0 => fb(f32::from_bits(0x7fa0_0001)),
+            1 => fb(f32::INFINITY),
+            2 => fb(0.0),
+            3 => fb(0.99995),
+            4 => fb(1.00005),
+            5 => fb(g.int(1, 400) as f32 / 100.0),
+            _ => fb(1.0),
+        };
+        // coronal, sagittal, turned
+        let axes = g.pick(&[
+            "bf800000 00000000 00000000 00000000 00000000 bf800000 00000000 3f800000 00000000",
+            "00000000 3f800000 00000000 00000000 00000000 bf800000 bf800000 00000000 00000000",
+            "bf800000 00000000 00000000 00000000 3f800000 00000000 00000000 00000000 3f800000",
+        ]);
+        v.push(format!(
+            "cnf {} {} {} {} {} {} {} {axes} {}",
+            extent(g),
+            extent(g),
+            extent(g),
+            i64::from(!g.one_in(6)),
+            size(g),
+            size(g),
+            size(g),
+            size(g)
+        ));
+    }
+    for (n, a) in [(0, "x"), (1, "x61"), (3, "x610062"), (1000, "x632d")] {
+        v.push(format!("acl {n} {a} x2065"));
+    }
+    v.push("cma -5 1100".to_owned());
+    v.push("cma 1990 5400".to_owned());
+    v
+}
+
 #[test]
 fn io_cases() {
     let base = std::env::temp_dir().join(format!("larmorx-golden-io-{}", std::process::id()));
@@ -2009,7 +3279,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 21] = [
+    let groups: [(&str, Make); 29] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -2031,6 +3301,14 @@ fn io_cases() {
         ("mat5r", mat5r),
         ("mgh6", mgh6),
         ("reg6", reg6),
+        ("bruk7", bruk7),
+        ("img8", img8),
+        ("ctab9", ctab9),
+        ("mgh13", mgh13),
+        ("nii14", nii14),
+        ("nii15", nii15),
+        ("lab10", lab10),
+        ("read30", read30),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

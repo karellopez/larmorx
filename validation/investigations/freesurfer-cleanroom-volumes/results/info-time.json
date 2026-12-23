@@ -1,0 +1,89 @@
+{
+ "about": {
+  "rounds": 7,
+  "load": 27.42431640625,
+  "values": "[ms by the clock, ms of the processor]"
+ },
+ "calls": {
+  "orig.mgz": {
+   "freesurfer": [
+    63.6,
+    62.6
+   ],
+   "larmorx": [
+    34.0,
+    33.7
+   ]
+  },
+  "orig.mgz --stats": {
+   "freesurfer": [
+    274.0,
+    273.5
+   ],
+   "larmorx": [
+    96.1,
+    95.8
+   ]
+  },
+  "orig.mgz --voxvolsum": {
+   "freesurfer": [
+    413.3,
+    413.0
+   ],
+   "larmorx": [
+    82.9,
+    82.7
+   ]
+  },
+  "orig.mgz --entropy": {
+   "freesurfer": [
+    298.2,
+    297.9
+   ],
+   "larmorx": [
+    102.1,
+    101.6
+   ]
+  },
+  "float.mgh": {
+   "freesurfer": [
+    2.9,
+    2.8
+   ],
+   "larmorx": [
+    1.7,
+    1.6
+   ]
+  },
+  "float.mgh --stats": {
+   "freesurfer": [
+    547.7,
+    492.1
+   ],
+   "larmorx": [
+    117.3,
+    115.9
+   ]
+  },
+  "float.mgh --voxvolsum": {
+   "freesurfer": [
+    574.0,
+    572.6
+   ],
+   "larmorx": [
+    456.4,
+    455.6
+   ]
+  },
+  "float.mgh --entropy": {
+   "freesurfer": [
+    473.6,
+    473.1
+   ],
+   "larmorx": [
+    115.5,
+    114.9
+   ]
+  }
+ }
+}

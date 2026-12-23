@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+//! FreeSurfer 8.2.0's volume programs and the small helpers its scripts call, clean rooms.
+//!
+//! Each program is a module written from its spec (`specs/<program>.md`) and from black-box runs of
+//! the official program, on the services of [`larmorx_fs_core`]. [`PROGRAMS`] lists them, [`run`]
+//! runs one with FreeSurfer's arguments: a program is a function of a [`Process`] (its streams,
+//! environment and defects' mode) and its arguments, and ends with an exit status.
+//!
+//! | Program | Spec | Module |
+//! |---|---|---|
+//! | `AntsDenoiseImageFs` | `specs/AntsDenoiseImageFs.md` | [`ants_denoise`] |
+//! | `AntsN4BiasFieldCorrectionFs` | `specs/AntsN4BiasFieldCorrectionFs.md` | [`ants_n4`] |
+//! | `fs_temp_file` | `specs/fs_temp_file.md` | [`fs_temp_file`] |
+//! | `getfullpath` | `specs/getfullpath.md` | [`getfullpath`] |
+//! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
+//! | `mri_add_xform_to_header` | `specs/mri_add_xform_to_header.md` | [`mri_add_xform_to_header`] |
+//! | `mri_binarize` | `specs/mri_binarize.md` | [`mri_binarize`] |
+//! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
+//! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
+//! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
+//! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
+#![forbid(unsafe_code)]
+
+pub mod ants_denoise;
+pub mod ants_n4;
+pub mod argparse;
+pub mod clusters;
+pub mod cxx;
+pub mod fs_temp_file;
+pub mod getfullpath;
+pub mod input;
+pub mod itk_image;
+pub mod labels;
+pub mod lta_convert;
+pub mod mri_add_xform_to_header;
+pub mod mri_binarize;
+pub mod mri_info;
+pub mod mri_make_uchar;
+pub mod mri_mask;
+pub mod mri_pretess;
+pub mod text;
+pub mod transform;
+pub mod voxels;
+
+use std::io::Write;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::{Environment, Process, Stop};
+
+/// A program's body: its arguments, the program's name first, to its exit status (or the call that
+/// ended it).
+pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
+
+/// The programs, by FreeSurfer's names.
+pub const PROGRAMS: &[(&str, Body)] = &[
+    ("AntsDenoiseImageFs", ants_denoise::program),
+    ("AntsN4BiasFieldCorrectionFs", ants_n4::program),
+    ("fs_temp_file", fs_temp_file::program),
+    ("getfullpath", getfullpath::program),
+    ("lta_convert", lta_convert::program),
+    ("mri_add_xform_to_header", mri_add_xform_to_header::program),
+    ("mri_binarize", mri_binarize::program),
+    ("mri_info", mri_info::program),
+    ("mri_make_uchar", mri_make_uchar::program),
+    ("mri_mask", mri_mask::program),
+    ("mri_pretess", mri_pretess::program),
+];
+
+/// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this
+/// crate does not have. The notices of the defects met are written on standard error at the end.
+pub fn run(
+    name: &str,
+    args: &[Vec<u8>],
+    env: Environment,
+    mode: UpstreamDefects,
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
+) -> Option<i32> {
+    let (_, body) = PROGRAMS.iter().find(|(n, _)| *n == name)?;
+    let mut argv = vec![name.as_bytes().to_vec()];
+    argv.extend_from_slice(args);
+    let mut process = Process::new(env, mode, out, err);
+    process.progname = argv[0].clone();
+    let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
+    let notices = process.take_notices();
+    notices.print(process.err());
+    process.flush();
+    Some(status)
+}

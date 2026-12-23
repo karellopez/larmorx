@@ -103,3 +103,100 @@ marks of `mrisRemoveOverlappingDefects` would wrap (unreachable without passing 
   numbers 2 to -248); `topo_unit --patch` (the program's path to its defects, then every defect's patch extracted, each
   loop cut, back to a FreeSurfer surface, duplicated and put back, without the fitness of part 3) against
   `fs_topo_unit --patch` on the 36 recorded surfaces (every defect): every digest and Euler number the same.
+
+## 6. Part 3: the fitness and the correction (relay 76)
+
+Where it lives: fs.defect `topofit.rs` (track D's file in track C's crate: `MRISinitTopoFixParameters`,
+`mriInitDefectVolume`, `mrisInitDefectMRIParameters`, `MRISinitDefectParameters`, `MRISmarkPatchVertices`,
+`MRISmarkBorderVertices`, `MRISinitDefectPatch`, `MRIScomputeInitialFitness`, `MRISdefectMatch` with the static
+`MRISdefectMaximizeLikelihood`'s mode 1, `MRISprintInfo`/`TPprint`, `computeSurfaceLikelihood`,
+`computeVolumeLikelihood`, `MRIScomputeFitness`, `MRIScomputeDistanceVolume` with the static `vertexPseudoNormal` and
+`mrisurf_vals.cpp`'s `findNonMarkedFace`), reusing track C's statistics (segment, stats, volume, fitness); the program's
+`mris_topology.cpp` 38-473 in the topology crate's `mris_topo_fixer/correct.rs`.
+
+What the source does that a reader would not expect (all reproduced):
+
+- `MRIScomputeFitness` keeps `l_vol`, `l_surf`, `l_wm` in file-level globals set on the first call of the process
+  (`static int first_time`), so the weights are the first defect's parameters for the whole run (the program never
+  changes them between defects).
+- `MRIScomputeDistanceVolume` takes `parms->mris_defect` while `MRIScomputeFitness` computes the normals of its own
+  `mris` argument: every caller sets the two to the same surface first, so the port takes one.
+- `mrisInitDefectMRIParameters` allocates the five `float` volumes with `MRIalloc` and never sets their geometry
+  (`xstart`, `xsize` keep `MRIalloc`'s); only the byte volume's geometry is ever read, so the port gives all six the
+  byte volume's. The unit probe's digests hash geometry only for the byte volume.
+- `TPinit` (inside `MRISinitDefectPatch`) resets only the lists: the patch's terms persist between patches and are
+  overwritten by `MRIScomputeFitness`, except `fll` and `vll`, which nothing sets (the `DP` is `calloc`ed): `TPprint`'s
+  `mri =` is always 0.000.
+- `MRIScorrectDefect` prints `INITIAL FITNESS :  0.00000` always (`MRIScomputeInitialFitness` sets
+  `parms->initial_fitness = 0.0`).
+- `MRISincreaseEuler`: in the self-intersection retry the second cut's `euler`/`init_euler` are new locals shadowing the
+  outer ones, so `final_euler` keeps the first cut's value (equal anyway: the same patch). The retry's `CutPatch` has
+  three arguments (large disks, `very_small_patch` 0). A patch still intersecting after the retry is **not** freed
+  and falls through to the matching (`-match` is on by default): the matched patch is kept if it no longer intersects
+  and scores better. `nattempts` is re-read by the loop test, so `-minimal`'s `__MAX(50, nattempts)` extends the run.
+- `MRISdefectMaximizeLikelihood`'s mode 1 (the one `MRISdefectMatch` uses; mode 0 is `defectMaximizeLikelihood_new`,
+  track C's) moves every marked vertex of the whole surface, clamps `g` by `0.1 * g / fabs(g)` (not exactly ±0.1), its
+  neighbour mean is a division by the count (`_new` multiplies by `1/n`), its face normals use no cache, and its `NRG`
+  is computed and never used.
+- `MRIScorrectPatchTopology`'s `2000/nloops`: the patch's Euler number is odd and not 1 (`MRIPextractFromMRIS` returns
+  no patch otherwise), so `nloops` is never 0; a patch of Euler number 3 would give `nloops = -1`, `nattempts = -2000`
+  and no loop at all (kept as C's integer division).
+- `MRIScomputeDistanceVolume`: `delta` is computed from the distance and then overwritten by 3; the box test and the
+  in-plane tests in `float` as `MRISbinarizeVolume`'s (track D relay 33, read from the object code); the pseudo-normals
+  of the patch's border vertices sum the source's unmarked faces and all the patch's faces. Its "should not happen"
+  paths: `fn1=-1 in defect-`/`in source-` then reads the other surface's face numbered like the face itself (FS-1546:
+  rule A, the face's own normal by default); `problem with vfrom vn<k>` / `vto` cannot happen (the marks are exactly
+  the maps' entries); a NaN pseudo-normal ends the program with `exit(-1)` (status 255), reproduced.
+- `MRISsaveLocal` (debug writes of `./def_*.asc`, `./mri_sign_*.mgz`) has no caller: not translated.
+
+Validation (relay 76):
+
+- Unit probe `--fit` (`topo_unit.cpp` / `fs_topo_unit.rs`, `cmp_ident.sh --fit`): the program's parameters and
+  volumes, `MRISinitTopoFixParameters` (contrast, joint histogram, curvature and dot histograms, every vertex's values
+  and the surface's digest), then every defect: its statistics (ten `float`s), its four histograms, its volumes, the
+  initial fitness (the patch's lists and terms, the initial signed volume), for each loop one cut and its fitness (the
+  `double`'s bits, the terms, the signed volume), the matching (the surface's digest), the fitness again and
+  `MRISprintInfo`, the patch put back: identical on the 36 recorded `orig.nofix` (relay76/fit-all.log).
+- The whole program on recon-all's call (`-orig_name orig.nofix -out_name orig.premesh -mgz -warnings -seed 1234`):
+  ds000005-sub-01 lh (the probe's `recon` case): every stream, the status and the three files (`lh.input`,
+  `lh.defects`, `lh.orig.premesh`) the same; the six heads' lh and rh (`check.py --heads`): see the record.
+
+## 7. The loop finder's edges, and speed (relay 77)
+
+**FS-1547** (`fastloop.cpp`): `_UpdateSegmentFaces` adds a closed region's faces to the front with `_AddAliveFace`, which
+sets the state and the corners but not `fmFather`. A face that was still `eFar` keeps what its record held: in the first
+`FindLoop` of a `FastLoop` object, the memory `new FaceData[nfaces+1]` returned (the constructor sets three fields only);
+later, what an earlier search left (`_SimplifyLoop` resets `fmFather` to 0, 1, 2 or 3 as its own mark). When a later clash
+starts at such a face (a corner's `fmFather` is the region's face), `_ExtractFirstLoop` follows it: its first walk stops
+at `father same as son` when the number leads to a face that is its own father (0 in face 0), its second walk has no such
+check and never ends on a cycle. Reached by 2 of 10,400 small surfaces of high genus (`make_handles.py`: 2,400 of seed 78,
+4,000 each of `--divide 1 --seed 91` and `--divide 2 --seed 92`, the port's `LARMORX_TOPO_UNIT_NOTES=1` counts), both in
+the first search of a cut; FreeSurfer's run of the first (`lh.handles0279`) read some other number there and went on. None
+of the 36 recorded surfaces reaches it (`--cut` and `--patch`; the heads' runs note nothing). Default: the face's way back
+is its race's (`fccFather`), the race's first face's the clashing face.
+
+**FS-1548**: `_OrderLoop` allocates `loop.npoints` numbers and sets only the faces its walk reached; `ASSERT` prints `e`
+and the rest stays unset. No input reaches it (the unit test in `fastloop.rs` builds the case).
+
+Other reads before the records (`facedata[-1]`), each guarded in the port (the search finds no loop) and reached by none
+of the 10,800 surfaces: `_SimplifyLoop` with every face triple, or a triple face with fewer than two faces left. And
+`_ExtractFirstLoop` without a common corner writes 0 to `vertexdata[-1].fmState`, the zero upper half of the allocation's
+size word: no effect; `_FindFacePath` then prints its message and fails, as the port does.
+
+`make_handles.py`'s surfaces against FreeSurfer's classes (`cmp_unit.sh --cut`): 400 of 400 (seed 77) and 2,399 of 2,400
+(seed 78) the same, the other one FS-1547's; no crash on either side.
+
+**Speed.** The port of relay 76 took as long as FreeSurfer (ds000005 lh, one thread: 234.5 against 234.9 processor
+seconds). 57 % was `MRIScomputeDistanceVolume`, called 1,198 times for that surface: of about 7,900 faces near the defect
+volume a call, all but 2,200 patch faces and 180 on its border belong to the source surface and give the same distances
+every time. Now, bit for bit the same:
+
+- the source's faces without a corner in the patch are taken into a volume of their own once per defect (`Around`: the
+  signed distance and the face it comes from, so ties go to the same face as in FreeSurfer's order);
+- a voxel farther than 1.5 voxels from every face ends as `NPY` whatever its distance, so a face of ordinary shape
+  (`is_plain`: unit normal, no needle, below 100 voxels) is measured only within 1.75 voxels of its box and its plane
+  instead of 3; other faces (a face without area has distance 0 everywhere) as before;
+- the sweeps that carry the sign outwards go through the voxels still without one, in the same order, instead of the
+  whole volume each time.
+
+The figures are in the record (`docs/validation/freesurfer-mris-topo-fixer.md`).

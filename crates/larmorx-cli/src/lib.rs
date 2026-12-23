@@ -1026,7 +1026,11 @@ mod tests {
     fn freesurfer_talairach_avi_has_a_clean_room_only() {
         let (code, out, _) = run_capture(&["lx", "--help"]);
         assert_eq!(code, 0);
-        assert!(out.contains("  freesurfer talairach_avi\n"), "{out}");
+        let tools = out.lines().find(|l| l.starts_with("  freesurfer "));
+        assert!(
+            tools.is_some_and(|l| l.contains("mri_ca_register") && l.contains("talairach_avi")),
+            "{out}"
+        );
         assert!(replica::lookup("freesurfer", "talairach_avi").is_none());
         let (code, out, err) = run_capture(&["lx", "freesurfer", "talairach_avi", "--version"]);
         assert_eq!((code, err.as_str()), (0, ""));
@@ -1085,9 +1089,11 @@ mod tests {
             );
             for tool in *tools {
                 let (code, _, err) = run_capture(&["lx", family, tool]);
-                // (extracttxt's own usage exits 2, as FSL's script does)
+                // (extracttxt's own usage exits 2, as FSL's script does; so do FreeSurfer's newer
+                // programs without an input they need)
+                let own = err.starts_with("error: missing required input");
                 assert!(
-                    code != EXIT_USAGE || !err.starts_with("error:"),
+                    code != EXIT_USAGE || own || !err.starts_with("error:"),
                     "{family} {tool}: {err}"
                 );
                 assert!(!err.contains("unknown"), "{family} {tool}: {err}");

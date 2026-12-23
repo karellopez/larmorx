@@ -1,39 +1,81 @@
-# Validation: FreeSurfer's `mri_info` (replica)
+# Parity: FreeSurfer mri_info: the clean room
 
-Status `experimental`. Generated 2026-11-22 on Linux x86_64 from commit `a23787a8af95` with `validation/probes/fs-info/record.py` (queue item 3.2-08).
+**All cases agree.** 32 cases on the `standard` tier: 32 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
-- **Replica:** crates-freesurfer/larmorx-freesurfer-volumes (src/mri_info/), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_info ...`).
-- **Reference:** FreeSurfer 8.2.0's recon-all runs (oracles/freesurfer-8.2.0/runs/: their logs) and its official program ($FREESURFER_HOME/bin/mri_info).
+- **Validated:** larmorx freesurfer mri_info (the clean room, crates/larmorx-fs-volumes)
+- **Reference:** FreeSurfer 8.2.0's mri_info, run beside larmorx in a folder made for the case
+- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-info --tier standard`
+- **Original programs:** 5418 runs: 0 from the oracle cache, 5418 run (5418 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-## The recorded calls
+**Compared:** 342 chosen lines (every option, message and voxel type), seeded lines on seeded volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log.
 
-`mri_info` writes no file, so it is no step of the recordings: its calls are those recon-all and seg2cc make, on each of the 18 recorded runs (6 heads; the classic stream at four threads and at one, the v8 stream), run by `validation/probes/fs-info/replay.py` as recon-all runs them, against the official program now (exit status, both streams, the file written) and against the logs:
+**Time** of one call by the clock, FreeSurfer's and larmorx's, one thread, 256³ voxels, the program's start included (medians of 7 calls in turns, other jobs on the machine): `orig.mgz` 64 and 34 ms; `orig.mgz --stats` 274 and 96 ms; `orig.mgz --voxvolsum` 413 and 83 ms; `orig.mgz --entropy` 298 and 102 ms; `float.mgh` 3 and 2 ms; `float.mgh --stats` 548 and 117 ms; `float.mgh --voxvolsum` 574 and 456 ms; `float.mgh --entropy` 474 and 116 ms.
 
-- `mri_info mri/rawavg.mgz` (recon-all, its output in `recon-all.log`): 18 calls; `reproduce` 18 identical to the official program, `fix` 18; 18 of 18 identical to the log.
-- `mri_info mri/orig.mgz` (recon-all, its output in `recon-all.log`, also read for the field of view): 18 calls; `reproduce` 18 identical to the official program, `fix` 18; 18 of 18 identical to the log.
-- `mri_info --nframes mri/orig/001.mgz` (recon-all's check of each input): 18 calls; `reproduce` 18 identical to the official program, `fix` 18 (not logged).
-- `mri_info --o <tmp> --conformed-to-min mri/aseg.auto_noCCseg.mgz` (seg2cc, its answer in `seg2cc.log`): 18 calls; `reproduce` 18 identical to the official program, `fix` 18; 18 of 18 identical to the log.
+## Thresholds
 
-## The whole program against the official one
+| Quantity | Requirement |
+|---|---|
+| exit status, standard output, standard error, the files written | identical with `reproduce` |
+| the default | identical but for FS-01's byte 0, or the spec's answer with the defect named |
 
-`validation/probes/fs-info/check.py`: every option once on two volumes (with every header tag, and without), every format (MGZ, MGH, NIfTI, NIfTI compressed, Analyze, a COR folder), morphs and warp fields, names without an extension, missing files, folders, `--o` and `--otags`, a conformed volume, a voxel size of 0; then seeded volumes (1 to 5 voxels a side, 1 to 3 frames, four voxel types, every kind of axes) with zero to three options and one to three inputs. Exit status, both streams and the files written, case by case; counted apart: the cases where FreeSurfer crashes or its result depends on its build (`check.py`'s `SKIP`):
+## Results by category
 
-- seed 1: 600 cases; `reproduce` 587 identical, 0 different, 13 counted; `fix` 104 different with a notice, 0 without.
-- seed 3: 1000 cases; `reproduce` 980 identical, 0 different, 20 counted; `fix` 196 different with a notice, 0 without.
+| Category | Cases | Pass | Both reject | Expected divergence | Fail |
+|---|---|---|---|---|---|
+| defects | 1 | 1 | 0 | 0 | 0 |
+| lines | 9 | 9 | 0 | 0 | 0 |
+| random | 4 | 4 | 0 | 0 | 0 |
+| recorded | 18 | 18 | 0 | 0 | 0 |
 
-## Golden cases
+## Environment
 
-`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_info_golden.rs`: 32 cases on two 32^3 inputs made with integer arithmetic (a float volume with every header tag, a segmentation with a colour table: the report, `--dump`, the four whole-volume options, every matrix, `--otags` plain and compressed, `--ctab`, `--o`), on every platform, both modes: `e6f79174ec2f4ad0f925e0d1a700ce584e49ab27997ba83ca4f2f15ea0409d7c`, the official program's value on the same inputs (`check.py --golden`).
+| Component | Version |
+|---|---|
+| larmorx | 0.1.0rc1 (39923dcc7636) |
+| larmorx-testdata | 52e371aab0ac |
+| Python | 3.12.16 |
+| Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
+| CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
+| numpy | 2.3.5 |
 
-## Memory
+## Notes
 
-`tests/parity/test_memory_peak.py::test_mri_info_replica_needs_no_more_memory_than_freesurfer` (ds000005 sub-01's files, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
+The clean room was written from `specs/mri_info.md` and runs of FreeSurfer's program. Lines that crash FreeSurfer, or that it answers from memory outside the volume, are counted and not compared.
 
-- report (reproduce): 5.0 MiB, FreeSurfer 6.2 MiB.
-- report (fix): 5.0 MiB, FreeSurfer 6.2 MiB.
-- stats (reproduce): 20.8 MiB, FreeSurfer 22.8 MiB.
-- stats (fix): 21.0 MiB, FreeSurfer 22.8 MiB.
-- voxvolsum (reproduce): 16.0 MiB, FreeSurfer 17.8 MiB.
-- voxvolsum (fix): 15.8 MiB, FreeSurfer 17.8 MiB.
-- entropy (reproduce): 21.2 MiB, FreeSurfer 22.8 MiB.
-- entropy (fix): 21.5 MiB, FreeSurfer 22.8 MiB.
+## All cases
+
+| Case | Status | Checks passed | What it tests |
+|---|---|---|---|
+| `report` | pass | 2/2 | the report of every kind of header |
+| `answers` | pass | 2/2 | each answer flag on six volumes |
+| `types` | pass | 2/2 | every voxel type, in the answers that read voxels |
+| `order` | pass | 2/2 | several answers asked at once |
+| `tags` | pass | 2/2 | the tag report and the file of the tags |
+| `nans` | pass | 2/2 | voxels that are not finite |
+| `messages` | pass | 2/2 | the usage, the help, the versions and the errors |
+| `nifti` | pass | 2/2 | NIfTI files, compressed files and pairs, with and without FreeSurfer's extension |
+| `diagnostics` | pass | 2/2 | --diag-debug: the library's lines and the report's digits |
+| `defects` | pass | 1/1 | FS-1146, FS-1147, FS-1149 to FS-1152 |
+| `random-smoke` | pass | 2/2 | 150 seeded lines on seeded volumes |
+| `random-standard` | pass | 2/2 | 3000 seeded lines on seeded volumes |
+| `damaged-smoke` | pass | 2/2 | 40 seeded volumes damaged after their voxels |
+| `damaged-standard` | pass | 2/2 | 500 seeded volumes damaged after their voxels |
+| `recon-all-ds000005-sub-01-classic` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds000005-sub-01-classic-1thread` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds000005-sub-01-v8` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds000228-sub-pixar008-classic` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds000228-sub-pixar008-classic-1thread` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds000228-sub-pixar008-v8` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds002422-sub-02-classic` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds002422-sub-02-classic-1thread` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds002422-sub-02-v8` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds004173-sub-603309-classic` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds004173-sub-603309-classic-1thread` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds004173-sub-603309-v8` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds005003-sub-RS001-classic` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds005003-sub-RS001-classic-1thread` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds005003-sub-RS001-v8` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds005454-sub-16-classic` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds005454-sub-16-classic-1thread` | pass | 10/10 | recon-all's calls on a recorded head |
+| `recon-all-ds005454-sub-16-v8` | pass | 10/10 | recon-all's calls on a recorded head |

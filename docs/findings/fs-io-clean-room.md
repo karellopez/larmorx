@@ -1,8 +1,9 @@
 # fs.io's clean room: what black-box runs showed (unrestricted)
 
-The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 3 (`crates/larmorx-fs-core/src/io/`, queue item
-C3.1-25's first three pieces) was written from [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §24,
-the specs they cite, the C and POSIX standards, RFC 1950 to 1952 and NumPy's description of the `.npy` format, and
+The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 15 but §83's GIFTI reader
+(`crates/larmorx-fs-core/src/io/`, and `src/labels/` for the colour tables and labels), was written from
+[`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §82 and §84 to §99,
+the specs they cite, the C and POSIX standards, RFC 1950 to 1952, NumPy's description of the `.npy` format and NIfTI-1's header layout, and
 checked only against black boxes: the
 prebuilt probe `fs_io_probe` (FreeSurfer's compiled library, the C library, glibc 2.35, and zlib 1.2.11) run
 through the open folder
@@ -367,3 +368,221 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   buffer and swapped there: no second copy. `tests/golden_io.rs` grows by 6 hashes (`mat5r`, `mgh6`, `reg6`);
   `tests/defects_io5r.rs` and `tests/defects_io6.rs` (9 tests each).
 - **How we know:** *measured* (2026-12-22).
+
+## Part 7 (§48 to §54, Bruker studies): the comparison
+
+- **What:** `src/io/bruker.rs` (`splitParameterValue`, the readers of `d3proc`, `reco` and `acqp`,
+  `buildVoxToRASTransform`, `readBrukerVolume`, `brukerRead`), read by `mri_read` too, against `ibsp` (300 calls), `ibrk`
+  (600), `ibvx` (300), `ibkr` (400) and `irules7` (84) with seeds 7 and 13 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22, relay 2 of the third FreeSurfer clean-room chain).
+
+## Part 7: what the probe showed beyond the spec's text
+
+- **What:** nothing new in part 7's own functions. Beside them: `MRIreadHeader`'s volume keeps the name with the working
+  folder before it (a name without `/`; `MRIreadInfo` and `mri_read` keep the name as given); a folder without
+  `COR-.info` gives `corRead(): can't open file <folder>/COR-.info` with `errno` 0, one `/` between them whether the
+  name ends in one or not.
+- **How we know:** *measured* (own lines through the probe's `mrh`, `mri` and `mrd`: 5 and 6).
+
+## Part 8 (§56 to §63, 2-D images): the comparison
+
+- **What:** `src/io/image.rs` against `iial` (221 calls), `iimg` (600), `iscl` (600), `ired` (400) and `irules8` (129)
+  with seeds 7 and 13 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 8: what the probe showed beyond the spec's text
+
+- **What:** `ImageCopyFrames` converts integer pixels to floats as **unsigned** 32-bit integers, rounded once to
+  nearest (-1 gives 4,294,967,296, -16,777,217 gives 4,278,190,080). A float image of one frame scaled down by a power of
+  two leaves an output of one frame, whatever frames the output had (no defect: FS-408 needs two frames in). `ImageCopy`'s
+  line of the conversions that are gone comes once a frame.
+- **How we know:** *measured* (own lines `icf`, `isd` and `icp`; the first found by `iimg` at seed 13).
+
+## Part 9 (§65 to §73, text colour tables): the comparison
+
+- **What:** `src/labels/` (`ctabtext.rs`, `ctabops.rs`, `schema.rs`) against `icra` (464 calls), `ictq` (300), `ictw` (300),
+  `ictr` (300) and `irules9` (99) with seeds 7 and 13 in both modes: **one line unexplained**, `CTABalloc` of 2^20 places,
+  which FreeSurfer ends for want of memory within the probe's 1 GiB of address space (at its entry 982,407 of 1,048,576) and
+  the clean room makes, as §69 says of a machine that has the memory.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 9: what the probe showed beyond the spec's text
+
+- **What:** tissue-type lines with only negative structure numbers give an empty tissue-type table (0 places), not none;
+  of two lines of one structure the later stays. A tissue-type number above 2^24 gives FreeSurfer a table when the
+  memory allows it (20,000,001 places within 1 GiB) and a crash when not (2^31 - 1); the clean room refuses it as FS-420's
+  sizes (`CTABreadASCIItt(): could not allocate <n> entries`). A merge whose places beyond the table are all empty
+  writes nothing outside it: FS-418 is noted only for an entry there.
+- **How we know:** *measured* (own lines `crt`, `cra` and `cme`).
+
+## Parts 7 to 9: speed and tests
+
+- **What:** FreeSurfer runs none of these on threads. CPU seconds at one thread on both sides (the best of five,
+  `speed/cpu.sh`, the batches' hexadecimal bytes parsed on both sides): `brukerRead` of 256 x 256 x 128 short voxels 0.26
+  against 0.65; `ImageReduce` of 2,048 x 2,048 floats 0.28 against 0.55; `ImageScaleUp` by 2 of 1,024 x 1,024 floats 0.08
+  against 0.17; `CTABreadASCII` of 10,000 entries 0.02 against 0.31. No step
+  holds a second copy of a volume or an image FreeSurfer holds once. `tests/golden_io.rs` grows by 6 hashes (`bruk7`,
+  `img8`, `ctab9`); `tests/defects_io7.rs`, `defects_io8.rs` and `defects_labels.rs` (8, 10 and 10 tests).
+- **How we know:** *measured* (2026-12-22).
+
+## Parts 13, 11 and 12 (§90, §91, §84, §88: volumes written): the comparison
+
+- **What:** `src/io/mghwrite.rs` and `src/io/mriwrite.rs` against `imgw` (500 calls), `itgw` (300), `irules13` (360), `imwr`
+  (400), `imwrw` (200), `imwf` (200) and `imwfw` (150) with seeds 7 and 13 in both modes: **none unexplained**. §85 (point-set
+  files) and §87 (a label's coordinates) are not built yet.
+- **How we know:** *validated* (2026-12-22).
+
+## Parts 13, 11 and 12: what the probe showed beyond the spec's text
+
+- **What:** `mghWrite`'s debugging line prints the flip angle as the volume holds it, a double (1e300 is printed whole), though
+  the file takes it rounded to a float (infinity there). The order at the start is: the name's extension, the opening, then the
+  intent (a file that does not open leaves the volume's intent and version as they were).
+- **How we know:** *measured* (`irules13`, `imgw`).
+- **What:** a C stream that writes to a full disk keeps what fits in its 4,096 bytes and tries again at each later write; zlib's
+  `gzFile` hands its output on only when 8,192 bytes of it are full. The crate's streams (`cstream.rs`, `gz.rs`) now do the
+  same, so every writer's answer on a full disk is FreeSurfer's without counting bytes.
+- **How we know:** *measured* (`irules13` and `irules14`, `/dev/full`, plain and compressed).
+
+## Part 14 (§93, §95: NIfTI written): the comparison
+
+- **What:** `src/io/niiwrite.rs` and `src/io/niiheader.rs` against `inii` (400 calls), `inif` (250) and `irules14` (287) with seeds
+  7 and 13 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 14: what the probe showed beyond the spec's text
+
+- **What:** the sums of the header's quaternion put the element below the diagonal first: `R21 + R12` and `R32 + R23` in every branch
+  that has them, `R13 + R31` (the element above the diagonal) for the third pair. It shows only in the payload of a NaN when both
+  are NaNs.
+- **How we know:** *measured* (56 own lines, each element a NaN of its own payload, in the four branches).
+- **What:** the warp map's `[INFO] niiWrite()` line comes before the bad orientation's warning.
+- **How we know:** *measured* (`inii`, seeds 101 and 202).
+- **What:** the ico7 surface's 64-bit voxels are copied into the written shape as 32-bit integers at each voxel's index **within its
+  row** (FS-481 with `reproduce`): each of the six slices holds the source's next 27,307 32-bit numbers. fs.volume's
+  `mri_reshape` had taken the copy as one run of bytes, which is right for one row only; it is corrected (160 of 160 own
+  lines of 64-bit volumes on the fs.volume probe, 79 before).
+- **How we know:** *measured* (`irules14`'s two lines, `reshape` lines of the fs.volume probe's generator, seeds 1 to 40).
+
+## Part 15 (§97, §98: NIfTI read): the comparison
+
+- **What:** `src/io/niiread.rs` against `inir` (500 calls), `inip` (300) and `irules15` (737) with seeds 7 and 13 in both modes: none
+  unexplained but `irules15`'s two ANALYZE reads (§101, not built yet) and one line of `inip` at seed 13 that asks for 67 million
+  columns (FS-643 with `reproduce`), which the probe's 1 GiB of address space ends.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 15: what the probe showed beyond the spec's text
+
+- **What:** the extension's intent is an unsigned 16-bit number (`ff ff` is 65,535, the version 16,776,961). FreeSurfer's tags are read
+  once whatever the extension's size leaves (4 bytes left still give a first tag); the 12 bytes a tag needs are asked for from
+  the second tag on. The displacement vectors' default (intent code 1006) applies only when the extender says no extension: one
+  that is not FreeSurfer's, or not valid, leaves the volume's intent. A pair's sform prints its `[DEBUG] niftiSformToMri()
+  sform:` too.
+- **How we know:** *measured* (`irules15`, `inir`, `inip`).
+- **What:** a voxel offset that is not a number becomes the lowest 64-bit integer: a plain file refuses it, a compressed one takes it as a
+  place past its end (zlib counts from where it is, in 64 bits, and wraps), so its first row reads 0 numbers.
+- **How we know:** *measured* (`inir` at seed 7).
+- **What:** `nan_inf_check`'s message (§42) has no newline of its own, and `errno` is 0 when `mri_read` cannot tell a file's type: part 6's
+  build had a newline too many and kept `errno`; both corrected.
+- **How we know:** *measured* (`inir`, `irules15`).
+
+## Parts 13 to 15: speed and tests
+
+- **What:** FreeSurfer runs none of these on threads. CPU seconds at one thread on both sides (the best of five, `speed/cpu.sh`, the
+  batches' hexadecimal bytes parsed on both sides): ten volumes of 88 x 88 x 88 floats written as `.mgh` 0.36 against 0.93, `.mgz`
+  0.66 against 1.32, `.nii` 0.33 against 0.85, `.nii.gz` 0.68 against 1.24; a `.nii` of 256 x 256 x 128 shorts read 0.35 against
+  0.76, scaled 0.42 against 0.79, compressed 1.36 against 1.67. The voxels are read into the volume's own memory; a writer or a scaled
+  reader holds one slice beside it. `tests/golden_io.rs` grows by 6 hashes (`mgh13`, `nii14`, `nii15`), their 490 lines
+  identical on the probe but 12 where FreeSurfer crashes; `tests/defects_io13.rs` and `defects_io15.rs` (16 and 16 tests).
+- **How we know:** *measured* (2026-12-22).
+
+## Part 10 (§75 to §81), §85 and §87 (labels, points, tables, point sets, registration files): the comparison
+
+- **What:** `src/labels/` (`label.rs`, `points.rs`, `annot.rs`, `pointset.rs`) and `src/io/regfile.rs` against `ireg10` (300 calls), `ilab`
+  (400), `ilabw` (300), `ictl` (300), `iatb` (300), `irules10` (55), `ilps` (300), `irules11` (81), `ilcv` (500) and `irules12`
+  (188) with seeds 7, 13, 101 and 202 in both modes: **none unexplained**.
+- **How we know:** *validated* (2026-12-22).
+
+## Part 10: what the probe showed beyond the spec's text
+
+- **What:** `MRIfillPoints` compares a voxel with the fill value itself, not with the `float` it is stored as: a fill value no `float`
+  holds (16,777,217; 2,147,483,647) is never met, so its voxels are counted again at each point that falls on them.
+- **How we know:** *measured* (24 own lines, four voxel types).
+- **What:** `LabelAlloc`'s message for places that cannot be allocated shows an empty name when no name is given.
+- **How we know:** *measured* (`ilabw` at seed 7).
+
+## Reading an ordinary file gives no notice
+
+- **What:** FreeSurfer reads the header of every compressed volume that has voxels, whatever their count of bytes (multiples of the
+  1,024 bytes it passes over at a time included): FS-76's division by 0 needs a volume without voxels. A negative count of bytes, a multiple of
+  1,024 too, is what zlib refuses, with every later read of the file.
+- **How we know:** *measured* (35 own lines: 16 x 16 x 16 and 32 x 32 bytes, floats of two frames, extents and frames of 0, an
+  unknown type's negative size).
+- **What:** a tag's number that the end of the file cuts, or that is not there, is not used: the readers say there is no tag. So no
+  correction shows, and neither FS-49 nor FS-167 is noted. The two notices had hidden, in `itags`, that `TAGread` of a negative length
+  leaves the stream's error flag set and `errno` 14: the system refuses a read of more bytes than a program can address.
+- **How we know:** *measured* (`itags`, seeds 7 and 13: 0 unexplained once both are as FreeSurfer's).
+
+## gzip files read and written several times faster
+
+- **What:** the time of an `.mgz`'s reading is its decoding (27 of 34 ms for a noisy volume of 256 cubed bytes, 101 of 152 ms for one of
+  floats), of a plain volume's the operating system's pages (67 MB in 41 ms, the speed of a bare read of the file). zlib-rs decodes these files
+  2 to 6 times faster than zlib 1.2.11, with the CRC-32 on the processor's carry-less product. A whole gzip file is decoded ahead of
+  what is asked; one that is cut, damaged or unusual is read again from its start by zlib's own rules, the same requests in the same order, so
+  every answer on it stays FreeSurfer's (60 files, whole, cut, damaged at one bit, joined, with other bytes after them, read by
+  400 requests of random sizes with seeks among them: every answer the same both ways).
+- **What:** the scan parameters and tags of an `.mgz` come after its voxels, so FreeSurfer decodes them all for a header. A deflate stream can
+  be entered at a block near its end; the 32 KiB before that block are unknown, and the end is taken only when none of its bytes comes
+  from them and the stream ends exactly at the file's trailer. Of recon-all's volumes that compress to more than a fifth of their size
+  (the others decode in a few milliseconds) 69 of 93 give their end so, from the last 64 KiB to 1.5 MiB, in 0.6 to 10 ms; all 69 the
+  right bytes. **What this gives up:** the header of a file whose voxels are damaged is read without noticing it (FreeSurfer's reader
+  then loses the parameters and tags); `reproduce` decodes everything.
+- **What:** zlib's level 6 takes 655 ms for that noisy volume and 1,745 ms for the float one. zlib-rs's level 2 finds nearly the same
+  matches: files 1.5 % larger, 0.5 % larger, and 0.2 % smaller for `orig`, `brain` and the float volume, 3 to 6 times sooner. Of labels and
+  masks its files are half as large again (`aseg` 530 KB against 339), so a piece fewer than one in eight of whose bytes differ from the one
+  4 before them takes level 5: `aseg` 7 %, `aparc+aseg` 4 % larger, `wm`, `filled` and `ribbon` 1 to 5 % smaller than zlib's. The data go
+  through it in pieces of 256 KiB, each with the 32 KiB before it as its history, on as many threads as the caller asks for; the
+  file is the same for every count. FreeSurfer reads these files (the voxels' hashes the same). By default a compressed volume of a megabyte or
+  more is written so: **its compressed bytes are not FreeSurfer's, its content is**; `reproduce` writes FreeSurfer's bytes.
+- **How we know:** *measured* (2026-12-22, one thread on both sides, beside other work: first estimates; `speed/cpu.sh`,
+  `fs-io-candidate time`).
+
+## A volume's voxels read and written on several threads
+
+- **What:** a deflate stream has no index, and each block may copy from the 32 KiB before it. FreeSurfer's own `.mgz` and `.nii.gz` files (one
+  stream; `orig`'s 6.8 MB are 324 blocks, a float volume's 34 MB 2,204) can still be decoded on several threads: each one begins at the first
+  block it finds in its part of the file, keeps a number for each unknown byte, and what it decoded counts only when the part before it ended
+  exactly there. 260 volumes of recon-all's recordings and of fMRIPrep's runs, each read on
+  2, 3 and 5 threads: 780 of 780 decoded so without falling back, every voxel, header, message and notice as on one thread. A
+  file that is cut, damaged, joined or continued is left to one thread and zlib's rules, so its answers stay FreeSurfer's.
+- **What:** of the unknown bytes, some live long: 3.5 MB of `orig`'s data after a beginning in its middle, 1.2 MB of a float volume's,
+  18 MB of `aseg`'s. Decoding a noisy volume to numbers instead of bytes takes 12 % more time; they are filled in at 3 GB/s.
+- **What:** new memory is the slow part of a large volume: the system gives 67 MB of it in 38 to 47 ms (1.4 to 1.8 GB/s, 4 KiB at a time), more than
+  the decoding of a label volume (`aseg`: 5 ms of 42). Threads share that cost too. With pages of 2 MiB (tried with glibc's
+  `glibc.malloc.hugetlb=1`, no change of the program) `aseg` is read in 21 ms instead of 52 at one thread and `brain` in 8 instead of 14.
+- **What:** a zlib-rs compressor that is reset and used again is not a new one: its window keeps the old bytes, the first look-ups reach a few of
+  them, and the compressed bytes differ from run to run with the threads' order (6 of 43 volumes' `.nii.gz`; the content is right). Its window is
+  filled with zeros between two pieces, which makes it one (`src/io/quickgz.rs`, tested on 60 pieces). A new compressor for each piece would leave
+  2.5 MiB of holes in each thread's memory.
+- **How we know:** *measured* (2026-12-22; `fs-io-candidate time same`, `time volume`, `time mgz` with `THREADS`; the times are first estimates beside
+  other work, a load of 28 to 39 on 32 threads).
+
+## Parts 30 and 31: volumes read as the programs read them (§134, §136), and the labels' names
+
+- **What:** a name with a `*` that matches does not always leave `errno` 0. A pattern whose folder part holds the `*` (`w/*/a.mgh`) leaves 2
+  when any of the folders it goes through has no such name, or when one of the matches of that part is a link to nothing, even when another folder
+  gives the file; a plain file among the folders changes nothing. The next message then begins with `No such file or directory`, although the
+  volume was read. `mri_read`'s error for a frame out of range and `nan_inf_check`'s clear it first.
+- **What:** the error codes (`Gerror`) of the readers, which no earlier group printed: `mghRead`'s errors before the voxels and `nan_inf_check`'s are
+  -4 (`ERROR_BADPARM`), the transform that does not load -5; the clean room had -5, -5 and -1. 1,422 files of the earlier groups' (MGH, MGZ,
+  NIfTI, their damaged ones) and 898 NIfTI pairs read through `MRIread` give the same messages and codes, but for ANALYZE (not built yet).
+- **What:** `MRIremoveNaNs` into a new volume counts in the copy: under FS-161 (a complex volume's copy holds the first half of each row's bytes)
+  FreeSurfer misses the voxels its copy leaves out, and says nothing of them.
+- **How we know:** *measured* (`irea`, `irnn`, `irules30`, `icnf`, `irules31`, `icma` on the probe `9b476642...`, seeds 7, 13, 101 and 202, both modes: 0
+  unexplained; 21 own patterns, 8 own lines for the errors after one).
+
+## A tag whose length no memory holds
+
+- **What:** a tag of an `.mgz` that is passed over with a damaged length: FreeSurfer allocates the length first and ends with status 254 when the
+  machine refuses it. A length of 2^40 bytes or more (any flipped bit of the number's first three bytes) is refused by every machine, so both
+  modes end so too; below that, and past what the file holds, the machine decides and the clean room reads on (FS-178). Found by the volume
+  programs' clean room on 13 of 500 damaged files.

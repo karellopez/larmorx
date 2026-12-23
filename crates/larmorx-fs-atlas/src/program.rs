@@ -13,7 +13,7 @@ use crate::cli::{self, Parsed, Settings};
 use crate::descent::{self, RegSettings};
 use crate::gca::Atlas;
 use crate::image::Image;
-use crate::mgh::{self, Volume};
+use crate::mgh::{self, Place, Volume};
 use crate::model;
 use crate::morph::{self, Morph};
 use crate::options;
@@ -42,6 +42,8 @@ pub struct RunOptions {
     /// The thread count (`None`: `-threads`, else `OMP_NUM_THREADS`, else the machine's).
     pub threads: Option<usize>,
     pub stage: Stage,
+    /// Where relative names start.
+    pub place: Place,
 }
 
 /// The output morph's base name: without its folders and its last extension (§2.1 step 5).
@@ -91,7 +93,7 @@ pub fn run(
         p.flush();
         return 0;
     }
-    let s = match cli::parse(&mut p, &left) {
+    let s = match cli::parse(&mut p, &left, &opts.place) {
         Parsed::Exit(status) => {
             p.flush();
             return status;
@@ -106,7 +108,7 @@ pub fn run(
     if let Some((m, inv)) = &s.invert_and_save {
         let threads = thread_count(opts, &s, &env_copy);
         let status = larmorx_core::parallel::with_threads(threads, || {
-            crate::invert::invert_and_save(&mut p, m, inv)
+            crate::invert::invert_and_save(&mut p, m, inv, &opts.place)
         })
         .unwrap_or(1);
         p.flush();
@@ -166,7 +168,7 @@ fn register(
         m.extend_from_slice(name);
         m.extend_from_slice(b"'...");
         line(p, m);
-        match mgh::read(name) {
+        match mgh::read(name, &opts.place) {
             Ok(v) => match &mut input {
                 None => input = Some(v),
                 Some(first) => {
@@ -190,7 +192,7 @@ fn register(
         return 1;
     };
     if let Some(mask_name) = &s.mask {
-        match mgh::read(mask_name) {
+        match mgh::read(mask_name, &opts.place) {
             Ok(mask) => apply_mask(&mut input, &mask),
             Err(e) => {
                 p.errno = 0;
@@ -206,7 +208,7 @@ fn register(
     m.extend_from_slice(atlas_name);
     m.extend_from_slice(b"'...");
     line(p, m);
-    let mut atlas = match Atlas::read(atlas_name) {
+    let mut atlas = match Atlas::read(atlas_name, &opts.place) {
         Ok(a) => a,
         Err(e) => {
             p.errno = e.errno;
@@ -293,7 +295,7 @@ fn register(
     // moved yet (the morph is made with its original positions equal to its positions)
     // §4.11's `-ri`: the mean label scales and offsets applied to the atlas's first frame
     if !s.intensity_files.is_empty() {
-        match options::read_intensities(p, &s.intensity_files) {
+        match options::read_intensities(p, &s.intensity_files, &opts.place) {
             Ok(sc) => renorm::apply_scales(&mut atlas, &sc),
             Err(status) => return status,
         }
@@ -369,14 +371,18 @@ fn register(
                 // a diagnostic outside FreeSurfer's behaviour: FS-1482's intent (the inverse of
                 // the morph after registration 1)
                 let registered_map;
-                let map: &[u32] = if std::env::var_os("LARMORX_CAREG_RENORM_REGISTERED").is_some() {
+                let map: &[u32] = if crate::diag::switch("LARMORX_CAREG_RENORM_REGISTERED")
+                    .is_some()
+                {
                     registered_map =
                         renorm::inverse_prior_points(&reg.pos, atlas.prior_dims, image.dims);
                     &registered_map
-                } else if let Some(file) = std::env::var_os("LARMORX_CAREG_RENORM_MORPH") {
+                } else if let Some(file) = crate::diag::switch("LARMORX_CAREG_RENORM_MORPH") {
                     // a diagnostic (relay 36): the inverse of a morph file's positions (another
                     // run's final morph) as the map, to see the structures that morph gives
-                    let Some(m) = crate::invert::read_morph(file.as_encoded_bytes()) else {
+                    let Some(m) =
+                        crate::invert::read_morph(file.as_encoded_bytes(), &Place::default())
+                    else {
                         p.flush();
                         p.put_err(b"mri_ca_register: LARMORX_CAREG_RENORM_MORPH does not read\n");
                         return 1;
@@ -391,7 +397,7 @@ fn register(
                     &mut atlas,
                     &image,
                     map,
-                    &base,
+                    (&base, &opts.place),
                     input.kind == mgh::kind::UCHAR,
                 ) {
                     p.flush();
@@ -403,9 +409,9 @@ fn register(
                     return 0;
                 }
                 if let Some(name) = &s.write_gca {
-                    options::write_gca(p, &atlas, name);
+                    options::write_gca(p, &atlas, name, &opts.place);
                 }
-                reg.gauss = Gaussians::new(&atlas);
+                reg.set_gaussians(Gaussians::new(&atlas));
                 reg.atlas = Some(atlas.clone());
                 reg.label_term = Default::default();
             }
@@ -467,8 +473,14 @@ fn register(
     m.extend_from_slice(b"...");
     line(p, m);
     if let Some(name) = &s.vector_field
-        && let Err(status) =
-            options::write_vector_field(p, name, &morph.pos, &morph.orig, &morph.class, &atlas)
+        && let Err(status) = options::write_vector_field(
+            p,
+            (name, &opts.place),
+            &morph.pos,
+            &morph.orig,
+            &morph.class,
+            &atlas,
+        )
     {
         return status;
     }
@@ -484,7 +496,7 @@ fn register(
         atlas_name,
         affine.as_ref(),
     );
-    if morph::write_m3z(out_name, &bytes).is_err() {
+    if morph::write_m3z(out_name, &bytes, &opts.place).is_err() {
         p.errno = 0;
         let mut t = b"mri_ca_register: GCAMwrite(".to_vec();
         t.extend_from_slice(out_name);
@@ -501,7 +513,7 @@ fn register(
 /// A diagnostic outside FreeSurfer's behaviour: `LARMORX_CAREG_START=<k>:<morph>` starts
 /// registration `k` (2 to 4) from that morph file's positions (the original positions kept).
 fn start_from(reg: &mut Reg, k: u32) {
-    let Some(v) = std::env::var_os("LARMORX_CAREG_START") else {
+    let Some(v) = crate::diag::switch("LARMORX_CAREG_START") else {
         return;
     };
     let v = v.to_string_lossy().into_owned();
@@ -511,7 +523,7 @@ fn start_from(reg: &mut Reg, k: u32) {
     if kk.parse::<u32>().ok() != Some(k) {
         return;
     }
-    if let Some(m) = crate::invert::read_morph(file.as_bytes())
+    if let Some(m) = crate::invert::read_morph(file.as_bytes(), &Place::default())
         && m.pos.len() == reg.pos.len()
     {
         reg.pos = m.pos;
@@ -610,6 +622,10 @@ fn timing_lines(p: &mut Process, c: &Counters) {
 /// The run's last lines (§5 item 6).
 fn finish(p: &mut Process, start: Instant, threads: usize) {
     let secs = start.elapsed().as_secs_f64();
+    if crate::prof::on() {
+        crate::prof::add(13, Some(start));
+        crate::prof::print();
+    }
     // the elapsed seconds rounded to the nearest, then split (§5 item 6)
     let whole = secs.round() as u64;
     line(

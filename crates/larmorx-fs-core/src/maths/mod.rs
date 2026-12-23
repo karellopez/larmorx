@@ -70,6 +70,14 @@ impl<T> Returned<T> {
     pub fn is_nothing(&self) -> bool {
         matches!(self, Returned::Nothing)
     }
+
+    /// The new object, when the function made one.
+    pub fn new_object(self) -> Option<T> {
+        match self {
+            Returned::New(x) => Some(x),
+            _ => None,
+        }
+    }
 }
 
 /// What `fs.maths` keeps for the whole run: the matrices' allocator chosen at the first

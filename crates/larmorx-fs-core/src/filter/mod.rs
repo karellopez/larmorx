@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+//! FreeSurfer 8.2.0's volume filters (`fs.filter`), a clean room of `specs/freesurfer-filter.md`:
+//! the Gaussian kernel and the convolutions (§9, `convolve`), the white-matter border
+//! classification (§14, `border`), the connected components (§15, `components`), the volume
+//! clusters, islands and holes (§19, `clusters`), the non-parametric classification (§20,
+//! `nonpar`), the connected segments (§22, `segments`) and the planes of least variance with the
+//! thin strands (§39, `planes` and `strands`).
+//!
+//! **How it is built.** Every filter has one path for the volumes programs work on (a source and a
+//! destination that hold what the call names) and one that follows FreeSurfer's rules voxel by voxel for
+//! every other call. The first walks memory in its own order, in tiles that stay in the cache, with
+//! sums written so that a processor's vectors take many voxels at a time, on `threads` threads; its
+//! results are the second's bit for bit, for any number of threads. A sum that ends in a NaN is made
+//! again in FreeSurfer's operand order (`sse`), so the NaN's bits are FreeSurfer's too.
+//!
+//! `threads` is explicit in every call that uses several (1: no pool, no other thread; 0: every
+//! processor).
+
+pub mod convolve;
+
+use std::sync::Mutex;
+
+use larmorx_core::parallel::{resolve_threads, with_threads};
+use rayon::prelude::*;
+
+use crate::mri::{Mri, types};
+use crate::diag::double_to_int;
+
+/// Runs `f` on every item, on `threads` threads, one item at a time (which thread takes an item is
+/// never part of a result).
+pub(crate) fn each<I: Send, F: Fn(I) + Sync + Send>(threads: usize, items: Vec<I>, f: F) {
+    let n = resolve_threads(threads).min(items.len());
+    if n <= 1 {
+        items.into_iter().for_each(f);
+        return;
+    }
+    // (taken inside the pool; left here when no pool of that size is to be had)
+    let work = Mutex::new(items);
+    let take = || std::mem::take(&mut *work.lock().unwrap_or_else(|e| e.into_inner()));
+    let ran = with_threads(n, || take().into_par_iter().with_max_len(1).for_each(&f));
+    if ran.is_err() {
+        take().into_iter().for_each(f);
+    }
+}
+
+/// [`each`] with an answer an item, in the items' order.
+pub(crate) fn map<I: Send, O: Send, F: Fn(I) -> O + Sync + Send>(
+    threads: usize,
+    items: Vec<I>,
+    f: F,
+) -> Vec<O> {
+    let mut out: Vec<Option<O>> = items.iter().map(|_| None).collect();
+    each(
+        threads,
+        items.into_iter().zip(out.iter_mut()).collect(),
+        |(i, o)| *o = Some(f(i)),
+    );
+    out.into_iter().flatten().collect()
+}
+
+/// A voxel type as it lies in a volume's buffer.
+pub(crate) trait Elem {
+    /// The voxel's bytes.
+    type B: Copy + Send + Sync;
+    fn all(v: &[u8]) -> &[Self::B];
+    fn all_mut(v: &mut [u8]) -> &mut [Self::B];
+    /// The voxel's value (`MRIgetVoxVal`'s).
+    fn get(b: Self::B) -> f32;
+    /// `nint(v)` in the type's low bits, or `v` itself for floats; true when `v` is outside the
+    /// `int` range (FS-12).
+    fn put(v: f32, reproduce: bool) -> (Self::B, bool);
+}
+
+macro_rules! elem {
+    ($name:ident, $t:ty, $n:expr, $kind:ident) => {
+        #[doc = concat!("`", stringify!($kind), "`'s voxels.")]
+        pub(crate) struct $name;
+        impl Elem for $name {
+            type B = [u8; $n];
+            #[inline(always)]
+            fn all(v: &[u8]) -> &[Self::B] {
+                v.as_chunks::<$n>().0
+            }
+            #[inline(always)]
+            fn all_mut(v: &mut [u8]) -> &mut [Self::B] {
+                v.as_chunks_mut::<$n>().0
+            }
+            #[inline(always)]
+            fn get(b: Self::B) -> f32 {
+                <$t>::from_le_bytes(b) as f32
+            }
+            #[inline(always)]
+            fn put(v: f32, reproduce: bool) -> (Self::B, bool) {
+                let x = f64::from(v);
+                let y = if x < 0.0 { x - 0.5 } else { x + 0.5 };
+                if y > -2147483649.0 && y < 2147483648.0 {
+                    ((y as i32 as $t).to_le_bytes(), false)
+                } else {
+                    let (i, differs) = double_to_int(y, reproduce);
+                    ((i as $t).to_le_bytes(), differs)
+                }
+            }
+        }
+    };
+}
+elem!(U8, u8, 1, UCHAR);
+elem!(I16, i16, 2, SHORT);
+elem!(I32, i32, 4, INT);
+
+/// `MRI_FLOAT`'s voxels.
+pub(crate) struct F32;
+impl Elem for F32 {
+    type B = [u8; 4];
+    #[inline(always)]
+    fn all(v: &[u8]) -> &[Self::B] {
+        v.as_chunks::<4>().0
+    }
+    #[inline(always)]
+    fn all_mut(v: &mut [u8]) -> &mut [Self::B] {
+        v.as_chunks_mut::<4>().0
+    }
+    #[inline(always)]
+    fn get(b: Self::B) -> f32 {
+        f32::from_le_bytes(b)
+    }
+    #[inline(always)]
+    fn put(v: f32, _: bool) -> (Self::B, bool) {
+        (v.to_le_bytes(), false)
+    }
+}
+
+/// A volume's extents as sizes (0 for a negative one).
+pub(crate) fn extents(m: &Mri) -> [usize; 3] {
+    [m.geom.width, m.geom.height, m.geom.depth].map(|e| e.max(0) as usize)
+}
+
+/// Whether frame `f` of the volume lies whole in its buffer, rows after rows.
+pub(crate) fn plain(m: &Mri, f: i32) -> bool {
+    let [w, h, d] = extents(m);
+    let whole = w
+        .checked_mul(h)
+        .and_then(|n| n.checked_mul(d))
+        .and_then(|n| n.checked_mul(m.nframes.max(0) as usize))
+        .and_then(|n| n.checked_mul(m.bytes_per_vox as usize));
+    m.kind != types::TENSOR
+        && (0..m.nframes).contains(&f)
+        && m.voxels.as_ref().is_some_and(|v| Some(v.len()) == whole)
+}
+
+/// The bytes of frame `f` of a [`plain`] volume.
+pub(crate) fn frame(m: &Mri, f: i32) -> &[u8] {
+    let [w, h, d] = extents(m);
+    let n = w * h * d * m.bytes_per_vox as usize;
+    &m.voxels.as_deref().unwrap_or(&[])[n * f as usize..][..n]
+}
+
+/// [`frame`], to write.
+pub(crate) fn frame_mut(m: &mut Mri, f: i32) -> &mut [u8] {
+    let [w, h, d] = extents(m);
+    let n = w * h * d * m.bytes_per_vox as usize;
+    &mut m.voxels.as_deref_mut().unwrap_or(&mut [])[n * f as usize..][..n]
+}
+
+/// Row `(y, z)` of frame `f` of a [`plain`] volume as floats (`MRIgetVoxVal`'s values), written into
+/// `out` (the volume's width); false for a type without values.
+pub(crate) fn row_values(m: &Mri, f: i32, y: usize, z: usize, out: &mut [f32]) -> bool {
+    fn copy<E: Elem>(v: &[u8], from: usize, out: &mut [f32]) {
+        for (o, &b) in out.iter_mut().zip(&E::all(v)[from..]) {
+            *o = E::get(b);
+        }
+    }
+    let [w, h, _] = extents(m);
+    let (v, from) = (frame(m, f), (z * h + y) * w);
+    match m.kind {
+        types::UCHAR => copy::<U8>(v, from, out),
+        types::SHORT => copy::<I16>(v, from, out),
+        types::INT | types::RGB => copy::<I32>(v, from, out),
+        types::FLOAT => copy::<F32>(v, from, out),
+        types::USHRT => {
+            for (o, &b) in out.iter_mut().zip(&v.as_chunks::<2>().0[from..]) {
+                *o = f32::from(u16::from_le_bytes(b));
+            }
+        }
+        types::LONG => {
+            for (o, &b) in out.iter_mut().zip(&v.as_chunks::<8>().0[from..]) {
+                *o = i64::from_le_bytes(b) as f32;
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Frame `f` of a [`plain`] volume as floats, columns fastest ([`row_values`]); `None` for a volume that is
+/// not plain or whose type has no values.
+pub(crate) fn values(m: &Mri, f: i32) -> Option<Vec<f32>> {
+    if !plain(m, f) {
+        return None;
+    }
+    let [w, h, d] = extents(m);
+    let mut out = vec![0.0; w * h * d];
+    for z in 0..d {
+        for y in 0..h {
+            if !row_values(m, f, y, z, &mut out[(z * h + y) * w..][..w]) {
+                return None;
+            }
+        }
+    }
+    Some(out)
+}

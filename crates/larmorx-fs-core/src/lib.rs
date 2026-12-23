@@ -46,6 +46,7 @@ pub mod cmdargs;
 pub mod diag;
 pub mod env;
 pub mod files;
+pub mod filter;
 pub mod fsenv;
 pub mod io;
 pub mod labels;

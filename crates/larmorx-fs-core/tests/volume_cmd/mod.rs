@@ -15,6 +15,7 @@
 pub mod args;
 
 mod bspline;
+mod filter;
 mod lta54;
 mod part10;
 mod part10b;
@@ -1347,6 +1348,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
                 && !part10c::call(p, l, &c)?
                 && !part11a::call(p, l, &c)?
                 && !part11b::call(p, l, &c)?
+                && !filter::call(p, l, &c)?
             {
                 args::bad("unknown command")
             }

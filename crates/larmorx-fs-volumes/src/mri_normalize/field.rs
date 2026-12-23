@@ -377,6 +377,7 @@ struct Room {
     next: Vec<u64>,
     words: Vec<u64>,
     zeros: Vec<u64>,
+    places: Vec<[u32; 2]>,
 }
 
 /// The values of a layer in one slice.
@@ -516,6 +517,7 @@ impl<const S: usize> Layers<'_, S> {
                     row,
                     ends: [self.ends(0), self.ends(row - 1)],
                     next: &room.next,
+                    places: &mut room.places,
                     out: &mut made.groups,
                 });
             }
@@ -660,53 +662,90 @@ struct Means<'a, const S: usize> {
     next: &'a [u64],
     row: usize,
     ends: [u64; 2],
+    /// The groups' rows and first places.
+    places: &'a mut Vec<[u32; 2]>,
     out: &'a mut Vec<[f32; LANES]>,
+}
+
+/// The groups whose sums run side by side: each sum is a chain of additions, and several chains at
+/// once keep the processor busy.
+const CHAINS: usize = 4;
+
+impl<const S: usize> Means<'_, S> {
+    /// The means of `N` groups.
+    #[inline(always)]
+    fn of<const N: usize>(&self, places: &[[u32; 2]; N]) -> [[f32; LANES]; N] {
+        // the rows around each in the three slices, and the neighbour before its first voxel (no
+        // group begins at a row's first)
+        let mut values = [[&[[0f32; S]; 3]; 3]; N];
+        let mut reached = [[&[[0u8; S]; 3]; 3]; N];
+        let mut at = [0; N];
+        for (g, &[y, x]) in places.iter().enumerate() {
+            let y = y as usize;
+            for z in 0..3 {
+                values[g][z] = self.values[z][y - 1..y + 2].try_into().expect("three rows");
+                reached[g][z] = self.reached[z][y - 1..y + 2]
+                    .try_into()
+                    .expect("three rows");
+            }
+            at[g] = (x as usize).wrapping_sub(1) & (S - PAD - 1);
+        }
+        let mut sum = [[0f32; LANES]; N];
+        let mut count = [[0u8; 2 * LANES]; N];
+        for z in 0..3 {
+            for y in 0..3 {
+                for dx in 0..3 {
+                    for g in 0..N {
+                        let from = at[g] + dx;
+                        let v: &[f32; LANES] = values[g][z][y][from..from + LANES]
+                            .try_into()
+                            .expect("a group");
+                        for i in 0..LANES {
+                            sum[g][i] += v[i];
+                        }
+                    }
+                }
+                for g in 0..N {
+                    let r: &[u8; 2 * LANES] = reached[g][z][y][at[g]..at[g] + 2 * LANES]
+                        .try_into()
+                        .expect("a group");
+                    for i in 0..2 * LANES {
+                        count[g][i] += r[i];
+                    }
+                }
+            }
+        }
+        let mut mean = [[0f32; LANES]; N];
+        for g in 0..N {
+            for i in 0..LANES {
+                let n = count[g][i] + count[g][i + 1] + count[g][i + 2];
+                mean[g][i] = sum[g][i] / f32::from(n);
+            }
+        }
+        mean
+    }
 }
 
 impl<const S: usize> Kernel for Means<'_, S> {
     type Out = ();
     #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        let out = self.out;
+    fn run<const BYTES: usize>(mut self) {
+        let places = std::mem::take(self.places);
+        let mut places = places;
+        places.clear();
         inner(self.next, self.row, self.ends, |y, k, bits| {
-            // the rows around it in the three slices
-            let values: [&[[f32; S]; 3]; 3] = self
-                .values
-                .map(|v| v[y - 1..y + 2].try_into().expect("three rows"));
-            let reached: [&[[u8; S]; 3]; 3] = self
-                .reached
-                .map(|r| r[y - 1..y + 2].try_into().expect("three rows"));
-            groups::<S>(k, bits, |x, _| {
-                // (the neighbour before the first voxel: no group begins at a row's first)
-                let at = x.wrapping_sub(1) & (S - PAD - 1);
-                let mut sum = [0f32; LANES];
-                let mut count = [0u8; 2 * LANES];
-                for z in 0..3 {
-                    for y in 0..3 {
-                        let v: &[f32; LANES + 2] = values[z][y][at..at + LANES + 2]
-                            .try_into()
-                            .expect("a row's part");
-                        for dx in 0..3 {
-                            for i in 0..LANES {
-                                sum[i] += v[i + dx];
-                            }
-                        }
-                        let r: &[u8; 2 * LANES] = reached[z][y][at..at + 2 * LANES]
-                            .try_into()
-                            .expect("a row's part");
-                        for i in 0..2 * LANES {
-                            count[i] += r[i];
-                        }
-                    }
-                }
-                let mut mean = [0f32; LANES];
-                for i in 0..LANES {
-                    let n = count[i] + count[i + 1] + count[i + 2];
-                    mean[i] = sum[i] / f32::from(n);
-                }
-                out.push(mean);
-            });
+            groups::<S>(k, bits, |x, _| places.push([y as u32, x as u32]));
         });
+        let (many, rest) = places.as_chunks::<CHAINS>();
+        for places in many {
+            let means = self.of(places);
+            self.out.extend_from_slice(&means);
+        }
+        for place in rest {
+            let means = self.of(&[*place]);
+            self.out.extend_from_slice(&means);
+        }
+        *self.places = places;
     }
 }
 

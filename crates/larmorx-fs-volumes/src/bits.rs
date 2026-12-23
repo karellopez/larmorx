@@ -150,6 +150,20 @@ impl Bits {
         &mut self.words
     }
 
+    /// Up to 32 voxels of a row from `[x, y, z]` on, a bit each, and how many voxels of the set come before
+    /// them in the memory's order (`before`: how many before each word).
+    #[inline(always)]
+    pub fn few(&self, [x, y, z]: [i32; 3], n: usize, before: &[u32]) -> (u64, u32) {
+        let (k, shift) = (self.row_at(y, z) + (x / 64) as usize, x % 64);
+        let word = self.words[k];
+        let mut bits = word >> shift;
+        if shift as usize + n > 64 {
+            bits |= self.words[k + 1] << (64 - shift);
+        }
+        let rank = before[k] + (word & ((1 << shift) - 1)).count_ones();
+        (bits & ((1 << n) - 1), rank)
+    }
+
     /// The `k`th 64 voxels of a row, each bit that of the voxel `dx` columns on; none outside the volume.
     pub fn word(&self, k: usize, [dx, y, z]: [i32; 3]) -> u64 {
         if y < 0 || z < 0 || y >= self.size[1] || z >= self.size[2] || k >= self.row {

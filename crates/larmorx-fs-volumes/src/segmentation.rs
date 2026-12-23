@@ -119,17 +119,25 @@ fn label_of(v: f32, reproduce: bool) -> (i32, bool) {
     (label, v != -2_147_483_648.0)
 }
 
-/// The labels of `bytes`' voxels to `each`, a run of voxels of one value at a time.
-fn runs(kind: i32, bytes: &[u8], reproduce: bool, mut each: impl FnMut(i32, bool, usize)) {
-    let mut values = [0f32; 1024];
-    let from = Values::from_bytes(kind, bytes);
-    let count = from.count();
-    for start in (0..count).step_by(values.len()) {
-        let part = &mut values[..(count - start).min(1024)];
-        from.read(start, part);
-        for run in part.chunk_by(|a, b| a.to_bits() == b.to_bits()) {
-            let (label, beyond) = label_of(run[0], reproduce);
-            each(label, beyond, run.len());
+/// Voxels looked at together: most blocks hold one label.
+const BLOCK: usize = 64;
+
+/// The voxels of `bytes`, of `voxel` bytes each, a run of voxels of one value at a time: its value, the
+/// first one's place and their number.
+fn runs(kind: i32, voxel: usize, bytes: &[u8], mut each: impl FnMut(f32, usize, usize)) {
+    let mut values = [0f32; BLOCK];
+    for (k, block) in bytes.chunks(BLOCK * voxel).enumerate() {
+        let (from, n) = (Values::from_bytes(kind, block), block.len() / voxel);
+        let mut at = k * BLOCK;
+        if block[voxel..] == block[..block.len() - voxel] {
+            from.read(0, &mut values[..1]);
+            each(values[0], at, n);
+            continue;
+        }
+        from.read(0, &mut values[..n]);
+        for run in values[..n].chunk_by(|a, b| a.to_bits() == b.to_bits()) {
+            each(run[0], at, run.len());
+            at += run.len();
         }
     }
 }
@@ -174,7 +182,8 @@ impl Segmentation {
         let found = parallel(threads, || {
             let parts = bytes.par_chunks(PIECE * voxel).map(|part| {
                 let mut found = Found::default();
-                runs(kind, part, reproduce, |label, beyond, n| {
+                runs(kind, voxel, part, |v, _, n| {
+                    let (label, beyond) = label_of(v, reproduce);
                     found.add(label, n as u64);
                     found.beyond |= beyond;
                 });
@@ -215,25 +224,25 @@ impl Segmentation {
         };
         // each piece is written over its own first bytes, then the pieces are put together
         parallel(threads, || {
-            bytes.par_chunks_mut(PIECE * voxel).for_each(|part| {
-                let mut values = [0f32; 1024];
-                let mut codes = [0u32; 1024];
-                let n = part.len() / voxel;
-                for start in (0..n).step_by(1024) {
-                    let n = (n - start).min(1024);
-                    Values::from_bytes(kind, part).read(start, &mut values[..n]);
-                    let mut last = (values[0].to_bits(), code(label_of(values[0], reproduce).0));
-                    for (to, v) in codes.iter_mut().zip(&values[..n]) {
-                        if v.to_bits() != last.0 {
-                            last = (v.to_bits(), code(label_of(*v, reproduce).0));
-                        }
-                        *to = last.1;
+            let new = || vec![0u8; PIECE * width];
+            let pieces = bytes.par_chunks_mut(PIECE * voxel);
+            pieces.for_each_init(new, |codes, part| {
+                let mut last = (0f32.to_bits(), code(0));
+                runs(kind, voxel, part, |v, at, n| {
+                    if v.to_bits() != last.0 {
+                        last = (v.to_bits(), code(label_of(v, reproduce).0));
                     }
-                    let to = &mut part[start * width..][..n * width];
-                    for (to, code) in to.chunks_exact_mut(width).zip(codes) {
-                        to.copy_from_slice(&code.to_le_bytes()[..width]);
+                    let to = &mut codes[at * width..][..n * width];
+                    if width == 1 {
+                        to.fill(last.1 as u8);
+                        return;
                     }
-                }
+                    for to in to.chunks_exact_mut(width) {
+                        to.copy_from_slice(&last.1.to_le_bytes()[..width]);
+                    }
+                });
+                let n = part.len() / voxel * width;
+                part[..n].copy_from_slice(&codes[..n]);
             });
         });
         for k in 1..count.div_ceil(PIECE) {
@@ -287,10 +296,14 @@ impl Segmentation {
 /// The columns gone through together in FreeSurfer's order.
 pub const COLUMNS: usize = 16;
 
-/// A few columns' voxels in FreeSurfer's order (columns outermost, slices innermost), from rows of the
-/// memory's order that `read` gives from a place on.
+/// A box of a volume: each axis' first place and the one after its last.
+pub type Part = [[usize; 2]; 3];
+
+/// The voxels of `n` columns from `x` on of a box in FreeSurfer's order (columns outermost, slices
+/// innermost), from rows of the memory's order that `read` gives from a place on.
 pub fn turned<T: Copy + Default>(
-    [w, h, d]: [usize; 3],
+    [w, h, _]: [usize; 3],
+    [_, [y0, y1], [z0, z1]]: Part,
     (x, n): (usize, usize),
     to: &mut [T],
     read: impl Fn(usize, &mut [T]),
@@ -298,15 +311,60 @@ pub fn turned<T: Copy + Default>(
     // (slices by 64: their values in a column share few cache lines)
     const SLICES: usize = 64;
     let mut row = [T::default(); COLUMNS];
-    for first in (0..d).step_by(SLICES) {
-        for y in 0..h {
-            for z in first..(first + SLICES).min(d) {
-                read(x + w * (y + h * z), &mut row[..n]);
+    let (rows, slices) = (y1 - y0, z1 - z0);
+    for first in (0..slices).step_by(SLICES) {
+        for y in 0..rows {
+            for z in first..(first + SLICES).min(slices) {
+                read(x + w * (y0 + y + h * (z0 + z)), &mut row[..n]);
                 for (c, &v) in row[..n].iter().enumerate() {
-                    to[(c * h + y) * d + z] = v;
+                    to[(c * rows + y) * slices + z] = v;
                 }
             }
         }
+    }
+}
+
+impl Segmentation {
+    /// The columns, rows and slices that hold every voxel of the wanted codes: each axis' first place and
+    /// the one after its last; none without such a voxel.
+    pub fn bounds(&self, wanted: &[bool], threads: usize) -> Option<Part> {
+        self.with(Bounds { wanted, threads })
+    }
+}
+
+struct Bounds<'a> {
+    wanted: &'a [bool],
+    threads: usize,
+}
+
+impl Work for Bounds<'_> {
+    type Out = Option<Part>;
+
+    fn run<C: Code>(self, seg: &Segmentation) -> Self::Out {
+        let [w, h, _] = seg.size;
+        let row = |r: usize, row: &[u8]| {
+            let is_wanted = |v: &[u8]| self.wanted[C::of(v).index()];
+            if row[C::BYTES..] == row[..row.len() - C::BYTES] && !is_wanted(row) {
+                return None;
+            }
+            let mut voxels = row.chunks_exact(C::BYTES);
+            let first = voxels.position(is_wanted)?;
+            let mut voxels = row.chunks_exact(C::BYTES);
+            let last = voxels.rposition(is_wanted)?;
+            let [y, z] = [r % h, r / h];
+            Some([[first, last + 1], [y, y + 1], [z, z + 1]])
+        };
+        let join = |a: Self::Out, b: Self::Out| match (a, b) {
+            (Some(a), Some(b)) => Some(std::array::from_fn(|k| {
+                [a[k][0].min(b[k][0]), a[k][1].max(b[k][1])]
+            })),
+            (a, b) => a.or(b),
+        };
+        parallel(self.threads, || {
+            let rows = seg.codes.par_chunks((w * C::BYTES).max(1));
+            let rows = rows.enumerate().with_min_len(1 << 10);
+            rows.map(|(r, voxels)| row(r, voxels)).reduce(|| None, join)
+        })
     }
 }
 

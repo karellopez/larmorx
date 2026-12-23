@@ -186,17 +186,19 @@ impl OfFrame<'_> {
 
     /// The wanted voxels' codes and values in FreeSurfer's order.
     fn in_order<C: Code>(&self, seg: &Segmentation, mut each: impl FnMut(usize, f32)) {
-        let [w, h, d] = seg.size;
-        let mut codes = vec![C::default(); COLUMNS * h * d];
-        let mut values = vec![0f32; COLUMNS * h * d];
-        for x in (0..w).step_by(COLUMNS) {
-            let n = COLUMNS.min(w - x);
-            turned(seg.size, (x, n), &mut codes, |k, row| seg.read(k, row));
-            turned(seg.size, (x, n), &mut values, |k, row| {
-                self.values.read(k, row)
-            });
-            let columns = codes[..n * h * d].chunks(d).zip(values.chunks(d));
-            for (codes, values) in columns {
+        let Some(part) = seg.bounds(self.wanted, self.threads) else {
+            return;
+        };
+        let [columns, rows, slices] = part.map(|[from, to]| to - from);
+        let mut codes = vec![C::default(); COLUMNS * rows * slices];
+        let mut values = vec![0f32; COLUMNS * rows * slices];
+        for x in (0..columns).step_by(COLUMNS) {
+            let few = (part[0][0] + x, COLUMNS.min(columns - x));
+            turned(seg.size, part, few, &mut codes, |k, row| seg.read(k, row));
+            let read = |k: usize, row: &mut [f32]| self.values.read(k, row);
+            turned(seg.size, part, few, &mut values, read);
+            let runs = codes[..few.1 * rows * slices].chunks(slices);
+            for (codes, values) in runs.zip(values.chunks(slices)) {
                 if !self.wanted[codes[0].index()] && all_same(codes) {
                     continue;
                 }

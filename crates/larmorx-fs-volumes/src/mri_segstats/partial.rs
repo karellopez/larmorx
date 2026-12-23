@@ -248,35 +248,38 @@ impl Ranks {
 impl Volumes<'_> {
     /// Every label's volume, its voxels added in FreeSurfer's order.
     fn add_up<C: Code>(&self, seg: &Segmentation, ranks: &Ranks, shares: &[Share]) -> Vec<f32> {
-        let size @ [w, h, d] = seg.size;
-        let set = &self.border.voxels;
         let mut volumes = vec![0f32; self.wanted.len()];
-        let mut codes = vec![C::default(); COLUMNS * h * d];
+        let Some(mut part) = seg.bounds(self.wanted, self.threads) else {
+            return volumes;
+        };
+        // (a voxel beside a wanted label's gives to it)
+        for (axis, &n) in part.iter_mut().zip(&seg.size) {
+            *axis = [axis[0].saturating_sub(1), (axis[1] + 1).min(n)];
+        }
+        let [columns, rows, slices] = part.map(|[from, to]| to - from);
+        let set = &self.border.voxels;
+        let mut codes = vec![C::default(); COLUMNS * rows * slices];
         // the place of each voxel's share, NONE off the border
-        let mut places = vec![NONE; COLUMNS * h * d];
-        let mut marked = vec![false; COLUMNS * h];
-        for x in (0..w).step_by(COLUMNS) {
-            let n = COLUMNS.min(w - x);
-            turned(size, (x, n), &mut codes, |k, row| seg.read(k, row));
-            let (word, shift) = (x / 64, x % 64);
-            let mask = (1u64 << n) - 1;
-            for z in 0..d {
-                for y in 0..h {
-                    let at = set.row_at(y as i32, z as i32) + word;
-                    let bits = set.words()[at];
-                    let mut left = bits >> shift & mask;
-                    let mut rank = ranks.before[at] + (bits & ((1 << shift) - 1)).count_ones();
+        let mut places = vec![NONE; COLUMNS * rows * slices];
+        let mut marked = vec![false; COLUMNS * rows];
+        for x in (0..columns).step_by(COLUMNS) {
+            let few = (part[0][0] + x, COLUMNS.min(columns - x));
+            turned(seg.size, part, few, &mut codes, |k, row| seg.read(k, row));
+            for z in 0..slices {
+                for y in 0..rows {
+                    let at = [few.0, part[1][0] + y, part[2][0] + z].map(|n| n as i32);
+                    let (mut left, mut rank) = set.few(at, few.1, &ranks.before);
                     while left != 0 {
                         let c = left.trailing_zeros() as usize;
-                        places[(c * h + y) * d + z] = rank;
-                        marked[c * h + y] = true;
+                        places[(c * rows + y) * slices + z] = rank;
+                        marked[c * rows + y] = true;
                         rank += 1;
                         left &= left - 1;
                     }
                 }
             }
-            let columns = codes[..n * h * d].chunks(d).zip(places.chunks_mut(d));
-            for ((codes, places), marked) in columns.zip(&mut marked) {
+            let runs = codes[..few.1 * rows * slices].chunks(slices);
+            for ((codes, places), marked) in runs.zip(places.chunks_mut(slices)).zip(&mut marked) {
                 let marked = std::mem::replace(marked, false);
                 if !marked && !self.wanted[codes[0].index()] && all_same(codes) {
                     continue;

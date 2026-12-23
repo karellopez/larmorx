@@ -5,6 +5,7 @@ FreeSurfer's own recorded run of the same head (README.md beside this file).
     python -P whole_stream.py tree <folder> --larmorx <larmorx-freesurfer> --defects reproduce
     python -P whole_stream.py run <recording> <out> --tree <folder> [--threads 4]
     python -P whole_stream.py compare <recording> <out> [--json F] [--table F] [--watch SECONDS]
+    python -P whole_stream.py finished <recording> <finished subject>
     python -P whole_stream.py messages <recording> <out> [--json F]
 
 ``tree`` makes ``<folder>/home``, a FREESURFER_HOME of links to the official one, whose ``bin/``
@@ -25,6 +26,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import socket
 import stat
 import subprocess
@@ -35,7 +37,7 @@ from pathlib import Path
 from larmorx_validation.freesurfer import files as fsfiles
 from larmorx_validation.freesurfer.cli import _recording
 from larmorx_validation.freesurfer.package import base
-from larmorx_validation.freesurfer.recording import ENV_FILE, Recording, Step
+from larmorx_validation.freesurfer.recording import ENV_FILE, Recording, Step, skipped
 from larmorx_validation.freesurfer.replay import VARIES, _keep, _names, _remap
 
 #: The name of FreeSurfer's home inside a tree.
@@ -231,7 +233,7 @@ def run_head(args: argparse.Namespace) -> int:
         f"start: {now}",
     ]
     (out / "RUN_INFO.txt").write_text("\n".join(info) + "\n")
-    command[0] = str(home / "bin" / "recon-all")
+    command[:1] = shlex.split(args.recon_all) or [str(home / "bin" / "recon-all")]
     # where the recording's recon-all was started (its commands name it)
     cwd = args.cwd or str(base().parents[2])
     with open(out / "recon-all.out", "wb") as fh:
@@ -473,6 +475,39 @@ def table(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def finished(args: argparse.Namespace) -> int:
+    """A finished subject, however it was made, against the recording's: every file."""
+    rec, subject = _recording(args.recording), Path(args.subject).resolve()
+    places = [(rec.subject_dir, str(subject)), (rec.subjects_dir, str(subject.parent))]
+    homes = {rec.environment.get("FREESURFER_HOME", ""), str(official_home()), *args.home}
+    names = set(_names(rec.environment)) | {socket.gethostname()} | (homes - {""})
+    user_home = rec.environment.get("HOME", "")
+    for a, b in list(places):
+        if user_home and a.startswith(user_home + "/") and b.startswith(user_home + "/"):
+            places.append(("~" + a[len(user_home) :], "~" + b[len(user_home) :]))
+    ctx = fsfiles.Context(pairs=tuple(places), names=tuple(sorted(names)))
+    want = undated(rec.steps[-1].after())
+    have = {}
+    for f in subject.rglob("*"):
+        rel = f.relative_to(subject).as_posix()
+        if f.is_file() and not skipped(rel):
+            have[_DATED.sub(".Y…", rel)] = f
+    counts: collections.Counter[str] = collections.Counter()
+    for rel in sorted(set(want) | set(have)):
+        a = rec.blob(want[rel]) if rel in want else None
+        c = fsfiles.compare(a, have.get(rel), ctx, name=os.path.basename(rel))
+        varies = next((v for v in VARIES.values() if re.search(v[0], rel)), None)
+        if c.verdict == fsfiles.DIFFERS and varies:
+            c = fsfiles.Comparison(fsfiles.VARIES, c.kind, varies[1])
+        if c.verdict == fsfiles.DIFFERS and (rel == ENV_FILE or rel.startswith("touch/")):
+            c = fsfiles.Comparison(fsfiles.LOG, c.kind, "the run's environment or a command line")
+        counts[c.verdict] += 1
+        if c.verdict not in GOOD:
+            print(f"{rel}: {c.verdict}: {c.detail[:300]}")
+    print(f"{subject.name} against {rec.name}: {dict(counts)}")
+    return 0 if set(counts) <= set(GOOD) else 1
+
+
 def compare(args: argparse.Namespace) -> int:
     rec = _recording(args.recording)
     shown, comparer = 0, None
@@ -629,6 +664,12 @@ def main() -> int:
     r.add_argument("out")
     r.add_argument("--tree", required=True)
     r.add_argument("--threads", type=int, default=0, help="default: the recording's")
+    r.add_argument(
+        "--recon-all",
+        default="",
+        metavar="COMMAND",
+        help="another recon-all than FreeSurfer's script (larmorx's own)",
+    )
     r.add_argument("--t1w", default="", help="another image than the recording's (nudge.py's)")
     r.add_argument("--cwd", default="", help="where recon-all starts (default: the workspace)")
     r.set_defaults(run=run_head)
@@ -640,6 +681,11 @@ def main() -> int:
     c.add_argument("--watch", type=float, default=0.0, metavar="SECONDS",
                    help="print each step as it is recorded, until the run ends")  # fmt: skip
     c.set_defaults(run=compare)
+    e = sub.add_parser("finished", help="a finished subject's files against the recording's")
+    e.add_argument("recording")
+    e.add_argument("subject")
+    e.add_argument("--home", action="append", default=[], help="another FREESURFER_HOME it names")
+    e.set_defaults(run=finished)
     m = sub.add_parser("messages", help="recon-all's output, program by program")
     m.add_argument("recording")
     m.add_argument("out")

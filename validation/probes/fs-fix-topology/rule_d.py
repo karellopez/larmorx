@@ -45,6 +45,8 @@ VARIANTS = [
     ("", 1235), (ALL, 1235), ("", 1236), (ALL, 1236),
 ]  # fmt: skip
 RULED = re.compile(r"^RULED defect (\d+) fitness (\S+) vertices (-?\d+)$", re.M)
+#: below it a fitness holds the search's penalty (1e7) for a patch it would refuse
+REFUSED = -1e6
 LOCK = threading.Lock()
 
 
@@ -109,6 +111,7 @@ def report(rows: list[dict]) -> None:
     for rules, seed in VARIANTS[1:]:
         better = worse = same = 0
         diffs, ratio, hemis = [], [], 0
+        refused = [0, 0]
         for (run, step, x, s), r in held.items():
             base = held.get((run, step, "", 1234))
             if (x, s) != (rules, seed) or base is None:
@@ -116,7 +119,12 @@ def report(rows: list[dict]) -> None:
             hemis += 1
             ratio.append(r["seconds"] / base["seconds"])
             for n in base["defects"].keys() & r["defects"].keys():
-                e = r["defects"][n][0] - base["defects"][n][0]
+                pair = (r["defects"][n][0], base["defects"][n][0])
+                if min(pair) < REFUSED:
+                    refused[0] += pair[0] < REFUSED
+                    refused[1] += pair[1] < REFUSED
+                    continue
+                e = pair[0] - pair[1]
                 diffs.append(e)
                 better += e > 0
                 worse += e < 0
@@ -124,7 +132,8 @@ def report(rows: list[dict]) -> None:
         if diffs:
             print(f"{rules or 'FreeSurfer'} seed {seed}: {hemis} hemispheres, {len(diffs)} defects: better {better}, "
                   f"worse {worse}, same {same}; fitness median {statistics.median(diffs):+.4g}, mean "
-                  f"{statistics.fmean(diffs):+.4g}; time {statistics.median(ratio):.2f} of the base's")  # fmt: skip
+                  f"{statistics.fmean(diffs):+.4g}; time {statistics.median(ratio):.2f} of the base's; "
+                  f"left out: no acceptable patch in {refused[0]} (the base in {refused[1]})")  # fmt: skip
 
 
 def main(argv: list[str] | None = None) -> int:

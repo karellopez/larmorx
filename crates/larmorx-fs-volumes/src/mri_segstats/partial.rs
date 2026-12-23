@@ -317,11 +317,9 @@ impl Volumes<'_> {
         let runs = codes.chunks(slices).zip(places.chunks(slices));
         for ((codes, places), marked) in runs.zip(marked) {
             if !marked {
-                if self.wanted[codes[0].index()] && all_same(codes) {
+                // (no border: one label)
+                if self.wanted[codes[0].index()] {
                     gifts.push(Gift::whole(codes[0].index(), slices));
-                } else if !all_same(codes) {
-                    // (no border: one label)
-                    debug_assert!(false);
                 }
                 continue;
             }

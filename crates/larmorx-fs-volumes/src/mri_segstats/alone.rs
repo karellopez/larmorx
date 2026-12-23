@@ -12,7 +12,7 @@ use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::volume::ltaread::FileSystem;
 use larmorx_fs_core::{Process, Stop};
 
-use super::options::{no_number, number_or_end, pieces};
+use super::options::{contents, no_number, number_or_end, pieces};
 use super::statistics::{OfFrame, Robust, Statistics};
 use super::{ABORTED, CRASHED, ETIV_SCALE, not_yet, subject_file, write_file};
 use crate::input::Reader;
@@ -120,7 +120,7 @@ fn rescaled(p: &mut Process, values: &[Vec<u8>]) -> Result<i32, Stop> {
 
 /// `--sum-in`: a summary's rows read back and said.
 pub(super) fn summary_read(p: &mut Process, name: &[u8]) -> Stop {
-    let Ok(text) = std::fs::read(larmorx_fs_core::files::path_of(name)) else {
+    let Ok(text) = contents(name) else {
         p.put_out(&[b"ERROR: cannot open ", name, b"\n"].concat());
         return Stop::Exit(1);
     };

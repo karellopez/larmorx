@@ -15,7 +15,7 @@ mod summary;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use larmorx_core::defects::{FS_469, FS_1111, FS_1113, FS_1115, FS_1116, FS_1118};
+use larmorx_core::defects::{FS_469, FS_1111, FS_1113, FS_1115, FS_1116, FS_1118, FS_1741};
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::mri::ctab::ColorTable;
@@ -35,7 +35,7 @@ use crate::segmentation::Segmentation;
 use crate::surface::Surface;
 use crate::text::doubles;
 use crate::transform::apart;
-use crate::voxels::{PIECE, Reading, change, like};
+use crate::voxels::{PIECE, Reading, change, frame, like};
 use options::{Options, Source};
 use partial::{Border, FindBorder, Volumes, Whole};
 use statistics::{OfFrame, Robust, Statistics};
@@ -117,8 +117,9 @@ fn report(p: &mut Process, o: &Options, about: &About) {
 
 /// A name of a subject's folder, `(null)` for each part that is not set.
 fn subject_file(p: &Process, subject: Option<&[u8]>, file: &str) -> Vec<u8> {
-    let folder = p.env.get("SUBJECTS_DIR").unwrap_or(b"(null)");
-    let subject = subject.unwrap_or(b"(null)");
+    // (the folder is looked up only for a subject)
+    let folder = subject.and_then(|_| p.env.get("SUBJECTS_DIR"));
+    let (folder, subject) = [folder, subject].map(|s| s.unwrap_or(b"(null)")).into();
     [folder, b"/", subject, b"/", file.as_bytes()].concat()
 }
 
@@ -367,7 +368,14 @@ fn segmentation(p: &mut Process, o: &Options, reader: &mut Reader) -> Result<Mri
         if let Some(voxels) = &mut seg.voxels {
             voxels.fill(0);
         }
-        p.mri_set_vox_val(&mut seg, c, r, s, 0, 1.0, 0)?;
+        // (a voxel outside the volume: none)
+        let inside = [c, r, s]
+            .iter()
+            .zip(extent(&seg))
+            .all(|(&k, n)| (0..n).contains(&k));
+        if inside {
+            p.mri_set_vox_val(&mut seg, c, r, s, 0, 1.0, 0)?;
+        }
     }
     Ok(seg)
 }
@@ -542,7 +550,22 @@ fn onto_segmentation(p: &mut Process, o: &Options, m: &Mri, seg: &Mri) -> Result
     if status != 0 {
         return Err(Stop::Exit(1));
     }
-    Ok(out)
+    if seg.kind == types::FLOAT {
+        return Ok(out);
+    }
+    // FreeSurfer's volume has the segmentation's type
+    let mut typed = like(p, seg, seg.kind, m.nframes)?;
+    let mut same = true;
+    for f in 0..m.nframes {
+        let from = Reading::of(p, &out, f)?;
+        change(p, &mut typed, f, 1, |k, to| from.read(k, to))?;
+        same &= frame(p, &typed, f, 1)? == frame(p, &out, f, 1)?;
+    }
+    if same {
+        return Ok(typed);
+    }
+    p.note(&FS_1741, "the input's values kept as they are");
+    Ok(if p.mode().reproduce() { typed } else { out })
 }
 
 /// §3.7: the segmentation 0 where the mask is.

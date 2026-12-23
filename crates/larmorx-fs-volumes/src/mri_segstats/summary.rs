@@ -239,18 +239,15 @@ fn table(p: &mut Process, o: &Options, coloured: bool, rows: &[Row]) -> Vec<u8> 
         columns.len()
     );
     if o.old_table {
-        to += "Index SegId NVoxels Volume_mm3 ";
-        if coloured {
-            to += "StructName ";
-        }
+        to += "Index SegId NVoxels Volume_mm3 StructName ";
         if o.input.is_some() {
             for what in ["Mean", "StdDev", "Min", "Max", "Range"] {
                 to += &format!("{name}{what} ");
             }
             to += " ";
-        }
-        if o.snr {
-            to += &format!("{name}SNR ");
+            if o.snr {
+                to += &format!("{name}SNR ");
+            }
         }
         to += "\n";
         p.put_out(b"Not using PrintSegStat\n");

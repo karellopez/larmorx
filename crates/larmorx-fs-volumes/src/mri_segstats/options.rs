@@ -495,8 +495,17 @@ pub fn no_number(p: &mut Process, option: &[u8], word: &[u8]) -> Stop {
 
 /// `--stiv`: the first number of a file, or the argument's.
 fn segmented_volume(word: &[u8]) -> f64 {
-    let text = std::fs::read(larmorx_fs_core::files::path_of(word));
-    sscanf_f64(text.as_deref().unwrap_or(word)).unwrap_or(0.0)
+    sscanf_f64(contents(word).as_deref().unwrap_or(word)).unwrap_or(0.0)
+}
+
+/// What C reads of a file that `fopen` opens (nothing of a folder), or its `errno`.
+pub fn contents(name: &[u8]) -> Result<Vec<u8>, i32> {
+    const FOLDER: i32 = 21;
+    match std::fs::read(larmorx_fs_core::files::path_of(name)) {
+        Ok(text) => Ok(text),
+        Err(e) if errno_of(&e) == FOLDER => Ok(Vec::new()),
+        Err(e) => Err(errno_of(&e)),
+    }
 }
 
 /// A line of a file as C's `fgets` of `size` bytes gives them.
@@ -507,10 +516,9 @@ pub fn pieces(text: &[u8], size: usize) -> impl Iterator<Item = &[u8]> {
 
 /// §1.3: the replacements of a file (FS-1108: FreeSurfer counts those before it twice).
 fn replacements(p: &mut Process, to: &mut Places<(i32, i32)>, name: &[u8]) -> Result<(), Stop> {
-    let text = match std::fs::read(larmorx_fs_core::files::path_of(name)) {
+    let text = match contents(name) {
         Ok(text) => text,
-        Err(e) => {
-            let errno = errno_of(&e);
+        Err(errno) => {
             p.errno = errno;
             let after = format!(" {errno}\n{}\n", strerror(errno));
             p.put_out(&[b"ERROR: could not open ", name, after.as_bytes()].concat());
@@ -576,7 +584,7 @@ pub fn check(o: &mut Options) -> Option<&'static str> {
     if o.from_input && o.input.is_none() {
         return Some("must specify an input volume with --seg-from-input");
     }
-    if o.summary.is_none() && !o.averages() && !only {
+    if o.summary.is_none() && o.table.is_none() && o.waves.is_none() && !only {
         return Some("must specify an output table file");
     }
     if o.averages() && o.input.is_none() {

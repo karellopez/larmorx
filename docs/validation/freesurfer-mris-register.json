@@ -2,7 +2,7 @@
  "name": "freesurfer-mris-register",
  "tool": "mris_register (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "ddfe1940075a",
+ "larmorx_commit": "75921b450fdb",
  "generated": "2026-12-23",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_register/: the program) on larmorx-freesurfer-deform (register, rigid, corr, fields, integrate, trial, averages, overlap) and larmorx-freesurfer-surf (mrisp, mrisp_make, mrisp_fields); every option",
@@ -13,175 +13,345 @@
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 64
+   "seconds": 119
   },
   {
    "run": "ds000005-sub-01-classic",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 68
+   "seconds": 129
   },
   {
    "run": "ds000005-sub-01-v8",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 95
+   "seconds": 136
   },
   {
    "run": "ds000005-sub-01-v8",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 94
+   "seconds": 132
   },
   {
    "run": "ds000228-sub-pixar008-classic",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 88
+   "seconds": 112
   },
   {
    "run": "ds000228-sub-pixar008-classic",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 96
+   "seconds": 120
   },
   {
    "run": "ds000228-sub-pixar008-v8",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 100
+   "seconds": 112
   },
   {
    "run": "ds000228-sub-pixar008-v8",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 106
+   "seconds": 116
   },
   {
    "run": "ds002422-sub-02-classic",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 152
+   "seconds": 149
   },
   {
    "run": "ds002422-sub-02-classic",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 144
+   "seconds": 147
   },
   {
    "run": "ds002422-sub-02-v8",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 148
+   "seconds": 137
   },
   {
    "run": "ds002422-sub-02-v8",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 133
+   "seconds": 122
   },
   {
    "run": "ds004173-sub-603309-classic",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 145
+   "seconds": 129
   },
   {
    "run": "ds004173-sub-603309-classic",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 134
+   "seconds": 118
   },
   {
    "run": "ds004173-sub-603309-v8",
    "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 139
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 127
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 199
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
    "seconds": 171
   },
   {
+   "run": "ds005003-sub-RS001-v8",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 195
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 170
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 103
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 90
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 114
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 128
+  }
+ ],
+ "calls_default": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 128
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 136
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 144
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 142
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 114
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 123
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 116
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 122
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 147
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 143
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 133
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 117
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 108
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "hemi": "rh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 99
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "hemi": "lh",
+   "surface": "REPRODUCED",
+   "messages": "SAME",
+   "seconds": 117
+  },
+  {
    "run": "ds004173-sub-603309-v8",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 162
+   "seconds": 108
   },
   {
    "run": "ds005003-sub-RS001-classic",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 220
+   "seconds": 203
   },
   {
    "run": "ds005003-sub-RS001-classic",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 185
+   "seconds": 174
   },
   {
    "run": "ds005003-sub-RS001-v8",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 232
+   "seconds": 200
   },
   {
    "run": "ds005003-sub-RS001-v8",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 205
+   "seconds": 174
   },
   {
    "run": "ds005454-sub-16-classic",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 101
+   "seconds": 93
   },
   {
    "run": "ds005454-sub-16-classic",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 85
+   "seconds": 76
   },
   {
    "run": "ds005454-sub-16-v8",
    "hemi": "lh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 87
+   "seconds": 91
   },
   {
    "run": "ds005454-sub-16-v8",
    "hemi": "rh",
    "surface": "REPRODUCED",
    "messages": "SAME",
-   "seconds": 97
+   "seconds": 99
   }
  ],
  "one_thread_recordings_the_same": 6,
  "pieces": "PIECES 22 of 22 SAME",
  "golden_sha256": {
   "reproduce": "62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82",
-  "fix": "b1b686aa553e3b3936ce0158b588465fc0302a644257153cb767e95f4e3a3537",
+  "fix": "3bbe0d6f69076544b22c53560ab948b6256b53e3ce227f90e3e46f7961faf9fd",
   "official": "62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82"
  },
  "golden_cases": [
@@ -2171,7 +2341,7 @@
  "memory": [
   {
    "mode": "reproduce",
-   "larmorx_mib": 248.6,
+   "larmorx_mib": 248.8,
    "freesurfer_mib": 232.7
   }
  ],

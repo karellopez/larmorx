@@ -219,7 +219,7 @@ impl<'a> Placement<'a> {
             a,
             brain,
             smooth,
-            libm: Libm::quiet(g.mode()),
+            libm: g.libm_quiet(),
             repeller,
             targets,
             vals: vertices().map(|v| (v.val, v.val2)).collect(),

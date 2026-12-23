@@ -129,11 +129,10 @@ a 16-byte `Cell`): no visible effect, and no type-1 cell is left when `-wat` rea
 
 `FitShape`'s and `MRISFineSegmentation`'s forces compare bytes with thresholds at every pass, so a
 change in one function's last bit grows. FreeSurfer calls glibc's `tanh` (a `double`, `calcForce2`) and
-`tanhf` (`MRISFineSegmentation`); the port's default takes the correctly rounded ones (the user's
-decision of 2026-10-09), `reproduce` glibc's. Measured with
-`validation/probes/fs-watershed/tanh_spread.sh`: the default mode built with glibc's two functions kept
-gives FreeSurfer's recorded brain on these four heads exactly (0 voxels), so what follows is the last
-bit of `tanh` alone:
+`tanhf` (`MRISFineSegmentation`), and so does the port by default (the user's decision of 2026-12-23;
+`--rounding exact` takes the exactly rounded ones, the default until then). Measured with
+`validation/probes/fs-watershed/tanh_spread.sh`: the default gives FreeSurfer's recorded brain on
+these four heads exactly (0 voxels), so what `--rounding exact` changes is the last bit of `tanh` alone:
 
 | head (classic) | voxels that differ | Dice |
 |---|---|---|
@@ -146,10 +145,10 @@ bit of `tanh` alone:
 0.996 is the numerical spread of FreeSurfer's own result on recon-all's call, and an equivalence test of a
 clean room cannot be stricter. With `-atlas` a third function counts: the template is aligned with the
 surface on the sphere through `atan2f` (`MRISPfunctionVal`, `MRISfromParameterization`), and its last bit
-alone moves the brain to Dice 0.9929 (`atlas-alone` of the open probe, ds000005, no defect corrected; with
-glibc's three functions kept the default gives FreeSurfer's bytes). The validation record gives every
-case with and without them. Against fMRIPrep's masks of the same heads
-(`validation/probes/fs-watershed/against_fmriprep.py`) FreeSurfer's and the default's have the same Dice
+alone moves the brain to Dice 0.9929 (`atlas-alone` of the open probe, ds000005, no defect corrected; the
+default gives FreeSurfer's bytes). The validation record gives every case with both roundings. Against
+fMRIPrep's masks of the same heads
+(`validation/probes/fs-watershed/against_fmriprep.py`) FreeSurfer's and the exactly rounded functions' have the same Dice
 to 0.001 (0.944, 0.957, 0.954, 0.936 to 0.937, 0.940); on ds005454-sub-16, where the strip fails (0.52),
 FS-1664's correction alone gives 0.514 and the default of relay 2, which had it, 0.492: neither is a brain.
 
@@ -158,13 +157,13 @@ FS-1664's correction alone gives 0.514 and the default of relay 2, which had it,
 program on `T1.mgz` with some voxels inside the head one unit higher or lower. One voxel changes
 nothing, on any head and at any of the 36 places tried (also within three voxels of the brain's edge):
 its byte would have to cross a threshold where a vertex looks. A hundred voxels move the
-brain on 13 of 18 draws, to Dice 0.9950 to 0.9962 on ds000005-sub-01, where the default is at
-0.9963; one voxel in a thousand, or in a hundred, moves it further than the default does on the five
+brain on 13 of 18 draws, to Dice 0.9950 to 0.9962 on ds000005-sub-01, where the exactly rounded functions
+are at 0.9963; one voxel in a thousand, or in a hundred, moves it further than they do on the five
 heads whose strip works (Dice 0.9846 to 0.9979). On ds005454-sub-16 it moves to 0.946 to 0.962; the
-default, with FS-1661 corrected there, is at 0.9495 (0.9283 while FS-1664 was corrected too).
-So on those five heads the default is outside the spread of one voxel and inside that of rounding
-noise.
-Whether it keeps the correctly rounded functions is the user's decision (asked 2026-12-22).
+exactly rounded functions, with FS-1661 corrected there, are at 0.9495 (0.9283 while FS-1664 was corrected too).
+So on those five heads the exact rounding is outside the spread of one voxel and inside that of rounding
+noise. **Decided by the user (2026-12-23): the C library's functions by default, `--rounding exact` for the
+others**; the default's brain is then FreeSurfer's own on the four heads where no defect is corrected.
 
 **Each correction alone** (`validation/probes/fs-watershed/corrections.py`), against the v8 stream's
 brain mask of the same head (another method):

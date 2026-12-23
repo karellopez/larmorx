@@ -22,7 +22,6 @@ use larmorx_core::cfmt;
 use larmorx_core::defects::{
     Defect, FS_1980, FS_1981, FS_1982, FS_1983, FS_1984, FS_1985, FS_1987, FS_1993,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
@@ -320,7 +319,7 @@ fn whole(g: &mut Globals, r: &mut Run, o: &Options) -> Result<(), Fatal> {
 
 /// `fwhm / sqrt(log(256.0))`.
 fn std_of(g: &mut Globals, fwhm: f32) -> f32 {
-    let libm = Libm::new(g.notices.mode());
+    let libm = g.libm();
     let std = (f64::from(fwhm) / libm.log(256.0).sqrt()) as f32;
     note_glibc07(g, &libm, "log");
     std

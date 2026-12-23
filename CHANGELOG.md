@@ -1,7 +1,7 @@
 # Changelog
 
-The changes of each release of larmorx, larmorx-nc and larmorx-gpl (one version for the three
-packages). Versions are written as PyPI writes them ([PEP 440](https://peps.python.org/pep-0440/):
+The changes of each release of larmorx, larmorx-nc, larmorx-gpl and, from the next release,
+larmorx-nc-tkregister2 (one version for all the packages). Versions are written as PyPI writes them ([PEP 440](https://peps.python.org/pep-0440/):
 `0.1.0rc1`, `0.1.0`); each release's tag adds a `v` (`v0.1.0rc1`). The form follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). How a release is made:
 [RELEASING.md](RELEASING.md).
@@ -12,6 +12,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
+- **`larmorx-nc-tkregister2`, a fourth package**: FreeSurfer 8.2.0's `tkregister2_cmdl` ported exactly, one program
+  under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
+  not-for-profit entities only), apart from every other package because of that licence; `larmorx[all]`, the
+  standalone archives and the `-all` container image include it.
 - **larmorx's own command-line options**, between `larmorx` (or `lx`) and the family, so that
   they never clash with the original programs' options:
   `larmorx [--n-threads N] [--implementation auto|replica|clean-room] [--upstream-defects fix|reproduce] <family> <tool> ...`

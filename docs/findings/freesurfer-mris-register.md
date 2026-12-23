@@ -149,23 +149,25 @@ The record: `docs/validation/freesurfer-mris-register.md`.
 - **Memory** (one step a round, one thread, ds000005's left hemisphere): FreeSurfer 232.7 MiB, the port 248.6. The whole call on
   ds000228: 229, 228 and 227 MiB at 1, 4 and 8 threads, the port 240, 246 and 247.
 
-## 7. How far the default lies from FreeSurfer's result
+## 7. How far the exactly rounded functions take the result from FreeSurfer's
 
-No defect is corrected on recon-all's call: the default differs from `reproduce` by its functions only (correctly rounded
-`atan2f`, `sin`, `cos`, `sinf`, `cosf` and the blur's `exp`; the area error's exponential and logarithm are glibc's in both modes).
+**By default the port gives FreeSurfer's file on recon-all's call** (the user's decision of 2026-12-23: the C library's functions, as
+FreeSurfer's build calls them; no defect is corrected on it). `--rounding exact`, the default until then, takes the exactly rounded
+`atan2f`, `sin`, `cos`, `sinf`, `cosf`, the blur's `exp` and the area error's exponential and logarithm (these two were glibc's in the
+measurement below, as they are with every other choice).
 `validation/probes/fs-register/default_distance.py` on the six classic heads, both hemispheres, against FreeSurfer's own
 result when ONE vertex of `?h.sphere`, or 1 % of them, moves by one last bit (three draws each); the table is in the record.
 
 | | Results | Mean distance, mm: median (largest) | `aparc` labels that change, %: median (largest) |
 |---|---|---|---|
-| the default | 12 | 0.202 (0.786) | 0.96 (2.18) |
+| the exactly rounded functions | 12 | 0.202 (0.786) | 0.96 (2.18) |
 | FreeSurfer, one vertex moved by a last bit | 36 | 0.203 (1.66) | 0.98 (4.11) |
 | FreeSurfer, 1 % of the vertices moved by a last bit | 36 | 0.223 (0.929) | 0.97 (2.57) |
 
-- The default is one more draw of the same kind: in 11 of the 12 hemispheres its mean distance is below the largest of the
+- The exact rounding is one more draw of the same kind: in 11 of the 12 hemispheres its mean distance is below the largest of the
   hemisphere's own six draws; above it only on ds000228's right one (0.651 against 0.518 mm), relay 78's example.
 - **One function makes the whole difference: `atan2f`** (a vertex's place on the map). With `atan2f` alone correctly rounded, the result
-  is the default's, to the same mean, on the six hemispheres measured; `sin`, `cos`, `sinf`, `cosf` and `exp` alone change no bit of it.
+  is that of all of them, to the same mean, on the six hemispheres measured; `sin`, `cos`, `sinf`, `cosf` and `exp` alone change no bit of it.
 - What makes it large is not the function but the program: a line minimization chooses between steps by comparing errors, and
   the 16,384 averages spread what one vertex does over the hemisphere; one last bit in one vertex of 120,000 moves the end by as much.
   About one vertex in a hundred then gets another `aparc` label, at the borders of the regions.

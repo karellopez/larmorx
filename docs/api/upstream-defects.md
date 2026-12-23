@@ -48,6 +48,12 @@ larmorx --upstream-defects reproduce mri hmc -in bold.nii.gz -reffile ref.nii.gz
   the corrected default, and with `reproduce` give exactly the original's result (decision log,
   "D13's details"): the 3dTshift replica corrects the same defects as the clean-room original by
   default (2026-10-12), and with `reproduce` writes AFNI's output bytes.
+- **The last bits of the C library's functions** (GLIBC-07) follow this choice too: exactly rounded with
+  `fix`, the original's with `reproduce`. FreeSurfer's exact replicas can choose them apart, with
+  `--rounding auto|exact|original` before the family (`LARMORX_ROUNDING`): `auto`, the default, is the
+  rule above but for `mri_watershed`, `mris_fix_topology` and `mris_register`, which take FreeSurfer's
+  functions with `fix` too, because their searches end elsewhere for one last bit (the user, 2026-12-23).
+  GLIBC-07 is named only where the choice follows the defects' mode.
 
 ## Warnings
 

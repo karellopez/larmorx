@@ -3,7 +3,8 @@
 
 The expression names every licence under which code or data in the package's files is
 distributed: the package's own licence first (larmorx Apache-2.0, larmorx-nc the FSL Licence,
-larmorx-gpl the GNU GPL version 3 only, larmorx-freesurfer FreeSurfer's), then, in alphabetical order, the licences of
+larmorx-gpl the GNU GPL version 3 only, larmorx-freesurfer FreeSurfer's, larmorx-nc-tkregister2
+CorTechs' agreement), then, in alphabetical order, the licences of
 
 - the works its NOTICE names (the translated and included works; sections "never distributed"
   left out), read from the licence phrases of ``PHRASES``;
@@ -82,8 +83,8 @@ class Package:
     python: Path | None = None
     #: NOTICE phrases' identifiers that add nothing to this package, and why.
     converted: tuple[str, ...] = ()
-    #: the package's other programs, each of a crate of its own (never linked with the first).
-    others: tuple[Path, ...] = ()
+    #: the NOTICE files of the works it links under another package's licence.
+    notices: tuple[Path, ...] = ()
 
 
 PACKAGES = (
@@ -101,8 +102,15 @@ PACKAGES = (
         "LicenseRef-FSL",
         ROOT / "crates-nc" / "NOTICE",
         ROOT / "crates-nc" / "larmorx-nc-cli" / "Cargo.toml",
+    ),
+    Package(
         # FreeSurfer's tkregister2_cmdl (CorTechs' terms), with FreeSurfer's libraries
-        others=(ROOT / "crates-nc" / "larmorx-nc-tkregister2" / "Cargo.toml",),
+        "larmorx-nc-tkregister2",
+        ROOT / "crates-nc" / "larmorx-nc-tkregister2" / "pyproject.toml",
+        "LicenseRef-FreeSurfer-CorTechs",
+        ROOT / "crates-nc" / "larmorx-nc-tkregister2" / "NOTICE",
+        ROOT / "crates-nc" / "larmorx-nc-tkregister2" / "Cargo.toml",
+        notices=(ROOT / "crates-freesurfer" / "NOTICE",),
     ),
     Package(
         "larmorx-gpl",
@@ -199,7 +207,8 @@ def additions(text: str, named: set[str]) -> set[str]:
 
 def notice_identifiers(package: Package) -> set[str]:
     """The identifiers of the licence phrases of the package's NOTICE (distributed parts)."""
-    text = package.notice.read_text(encoding="utf-8")
+    texts = [p.read_text(encoding="utf-8") for p in (package.notice, *package.notices)]
+    text = "\n".join(texts)
     # Sections are headed by a title underlined with "=": drop those "never distributed".
     sections = re.split(r"\n(?=[^\n]+\n=+\n)", text)
     kept = " ".join(s for s in sections if "never distributed" not in s.split("\n", 1)[0])
@@ -253,10 +262,9 @@ def sources(package: Package) -> Sources:
     )  # fmt: skip
     by_id = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-    leaves = {package.leaf, *package.others}  # one workspace, so one graph
-    todo = [p["id"] for p in meta["packages"] if Path(p["manifest_path"]) in leaves]
-    if len(todo) != len(leaves):
-        raise SystemExit(f"licences: {package.name}: {leaves} not all in the workspace")
+    todo = [p["id"] for p in meta["packages"] if Path(p["manifest_path"]) == package.leaf]
+    if len(todo) != 1:
+        raise SystemExit(f"licences: {package.name}: {package.leaf} is not in the workspace")
     seen: set[str] = set()
     while todo:
         pid = todo.pop()

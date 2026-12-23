@@ -45,8 +45,7 @@ and lives in the main package.
 
 Each licence family is a separate set of crates, a separate Python wheel and a separate
 command-line binary. Code from different families is never linked into one binary; one wheel may hold separate
-programs of compatible families side by side (since 2026-11-12: `larmorx-nc` also holds CorTechs' non-commercial
-`tkregister2_cmdl` as its own program, with no FSL code, `crates-nc/larmorx-nc-tkregister2`; `larmorx-gpl` holds
+programs of compatible families side by side (since 2026-11-12: `larmorx-gpl` holds
 GSL's generators alone, `crates-gpl/larmorx-gpl-gsl`, which no FreeSurfer program links: `mri_coreg`'s replica uses
 the clean-room generator; the user, decision log "No waiting for permissions").
 
@@ -54,7 +53,8 @@ the clean-room generator; the user, decision log "No waiting for permissions").
 |---|---|---|---|
 | `larmorx` | Apache-2.0 | everything permissive, plus every original | – |
 | `larmorx-gpl` | GPL-3.0 (the program; its tedana-derived crate GPL-3.0-only, the rest GPL-3.0-or-later) | tedana's `t2smap` replica (since 2026-11-08: the `larmorx-gpl` program and its binary-only wheel); replicas of Workbench (none yet; until 2026-10-29 also AFNI's MCW files); development tools that keep or read glibc's LGPL code (never in the wheel) | `larmorx` (Apache-2.0 code may be included in GPL-3 works) |
-| `larmorx-nc` | the FSL Licence's terms (non-commercial, source included); CorTechs' non-commercial terms for `tkregister2_cmdl` | replicas of FSL; `tkregister2_cmdl`'s replica as its own program (from FreeSurfer's part) | `larmorx` |
+| `larmorx-nc` | the FSL Licence's terms (non-commercial, source included) | replicas of FSL | `larmorx` |
+| `larmorx-nc-tkregister2` | the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by not-for-profit entities) | the replica of FreeSurfer's `tkregister2_cmdl`, one program (a package of its own since 2026-12-23) | `larmorx`, `larmorx-freesurfer`'s library crates |
 | `larmorx-freesurfer` | FreeSurfer Software License | replicas of FreeSurfer | `larmorx` |
 
 - **`tkregister2_cmdl`** (FreeSurfer's, CorTechs' terms; 2026-12-23): `crates-nc/larmorx-nc-tkregister2`, a program of its own.
@@ -64,7 +64,13 @@ the clean-room generator; the user, decision log "No waiting for permissions").
   `LicenseRef-FreeSurfer-CorTechs` in every file (`scripts/check_spdx.py` allows it in that folder only, and FSL's there never). It links
   the FreeSurfer library crates of `crates-freesurfer/` (their licence and notices in its `LICENSES/`) and no other crate of `crates-nc/`;
   `larmorx-nc` links none of it (`tests/notices.rs` reads both graphs in `Cargo.lock`). This product includes FreeSurfer developed
-  by CorTechs Labs, Inc. and The General Hospital Corporation.
+  by CorTechs Labs, Inc. and The General Hospital Corporation. It is **a package of its own**, `larmorx-nc-tkregister2` (the user,
+  2026-12-23): its own wheel and sdist (`pyproject.toml`, `PYPI.md` in its folder), licence expression, archive and PyPI environment
+  (`pypi-nc-tkregister2`), installed by name or by `larmorx[all]`. It shares only the Cargo workspace with larmorx-nc: each package's
+  sdist holds its own crates alone (`scripts/release/companion_sdist.py` cuts the workspace and its `Cargo.lock`), and neither wheel
+  carries a file of the other (`validation/tests/test_release.py`). Its `LICENSES/` has its own copies of the notices it needs: when
+  `NOTICE` or `crates-freesurfer/NOTICE` changes, copy it there too (`NOTICE-larmorx.txt`, `NOTICE-larmorx-freesurfer.txt`; its
+  `tests/notices.rs` fails until then).
 - **`larmorx-gpl` and `larmorx-nc` are separate,** and neither may link the other. The FSL
   Licence's non-commercial and "impose these conditions" clauses are incompatible with the
   GPL, which forbids added restrictions.
@@ -195,7 +201,8 @@ the clean-room generator; the user, decision log "No waiting for permissions").
   and `larmorx-gpl`, each as wheels for the six platforms and a source distribution, uploaded by
   the release workflow (`.github/workflows/release.yml`; the maintainer's steps in
   `RELEASING.md`) through PyPI's trusted publishing, one environment per package (`pypi`,
-  `pypi-nc`, `pypi-gpl`), each upload approved by the user. Each package's PyPI licence
+  `pypi-nc`, `pypi-gpl`; from the next release also `larmorx-nc-tkregister2` with
+  `pypi-nc-tkregister2`), each upload approved by the user. Each package's PyPI licence
   expression names its own licence first and then the licences of the works its files include,
   as `NOTICE` lists them (kept equal by `scripts/release/licences.py --check`; larmorx's:
   `Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND bzip2-1.0.6 AND CC-BY-4.0 AND HDF5 AND MIT
@@ -217,10 +224,11 @@ the clean-room generator; the user, decision log "No waiting for permissions").
   linux/arm64; the user, 2026-11-10: "It is okay to just give the container only for linux"),
   built from the release's own Linux wheels: `<version>` holds larmorx with `[prep]`, without the
   replica packages (no FSL or GPL terms: commercial use allowed; the Debian base image keeps its
-  own packages' licences), and `<version>-all` adds larmorx-gpl and larmorx-nc, so the FSL
-  Licence's non-commercial terms apply to it (its OCI licence label `Apache-2.0 AND
-  GPL-3.0-only AND LicenseRef-FSL`; the two companions' sdists in `/opt/larmorx/source/`: the
-  GPL's Corresponding Source and FSL's source). Two images, not one, because with larmorx-nc
+  own packages' licences), and `<version>-all` adds larmorx-gpl, larmorx-nc and (from the next release)
+  larmorx-nc-tkregister2, so the FSL Licence's and the FreeSurfer/CorTechs agreement's non-commercial
+  terms apply to it (its OCI licence label `Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL AND
+  LicenseRef-FreeSurfer-CorTechs`; the companions' sdists in `/opt/larmorx/source/`: the
+  GPL's Corresponding Source, FSL's source and the modified tkregister2's). Two images, not one, because with larmorx-nc
   installed `implementation="auto"` runs the FSL replicas. `/opt/larmorx/README.txt` in each
   says what it holds and where its licences are.
 - **Built locally**, for development: larmorx from the repository's root (the originals and the

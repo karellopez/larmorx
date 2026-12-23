@@ -15,7 +15,7 @@
 
 use std::io::Write;
 
-use larmorx_core::math::{exp_glibc, log_glibc};
+use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::NO_ERROR;
@@ -179,6 +179,7 @@ pub fn nonlinear_area_term(
     }
     resolve_face_norms(mris);
     let m = max_neg_ratio(neg_area_k);
+    let libm = g.libm_original();
     let value = |mris: &Mris, fno: usize| -> Option<(AreaMoves, [f64; 3])> {
         let face = mris.face(fno);
         if face.ripflag != 0 {
@@ -196,7 +197,7 @@ pub fn nonlinear_area_term(
         } else if ratio < -m {
             ratio = -m;
         }
-        let scale = div64(l_nlarea, add64(1.0, exp_glibc(mul64(neg_area_k, ratio))));
+        let scale = div64(l_nlarea, add64(1.0, libm.exp(mul64(neg_area_k, ratio))));
         let delta = mul64(mul64(scale, sub64(area, orig_area)), 1.0);
         let axn = cross(a, n);
         let bxn = cross(b, n);
@@ -564,7 +565,13 @@ fn cmin(a: f64, b: f64) -> f64 {
 /// ratio` (in double), summed as FreeSurfer's ROMP sum (the faces cut into at most 128 ranges,
 /// each summed in order, the ranges' sums added in order to 0); the ranges are summed on the
 /// run's threads.
-pub fn nonlinear_area_sse(mris: &Mris, area_scale: f64, neg_area_k: f64, threads: usize) -> f64 {
+pub fn nonlinear_area_sse(
+    mris: &Mris,
+    area_scale: f64,
+    neg_area_k: f64,
+    threads: usize,
+    libm: &Libm,
+) -> f64 {
     let m = max_neg_ratio(neg_area_k);
     let ranges = romp_partials(0, mris.nfaces);
     let partials = par::map_ranges(threads.max(1), &ranges, mris, |mris, lo, hi| {
@@ -575,8 +582,8 @@ pub fn nonlinear_area_sse(mris: &Mris, area_scale: f64, neg_area_k: f64, threads
                 continue;
             }
             let ratio = cmin(cmax(-m, mul64(area_scale, f64::from(face.area))), m);
-            let e = exp_glibc(mul64(neg_area_k, ratio));
-            let error = sub64(div64(log_glibc(add64(1.0, e)), neg_area_k), ratio);
+            let e = libm.exp(mul64(neg_area_k, ratio));
+            let error = sub64(div64(libm.log(add64(1.0, e)), neg_area_k), ratio);
             sse = add64(sse, error);
         }
         sse

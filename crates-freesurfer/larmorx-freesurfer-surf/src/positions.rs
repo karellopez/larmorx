@@ -296,7 +296,7 @@ fn atan2f(libm: &Libm, y: f32, x: f32) -> f32 {
 /// `theta` = `atan2f(cy, cx)` (plus `2π`, in double, when negative) and `phi` = `atan2f(√d, cz)`
 /// with `d` = `r² - cz²` in float (0 when negative). Returns `NO_ERROR`.
 pub fn compute_canonical_coordinates(g: &mut Globals, mris: &mut Mris) -> i32 {
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     mris.radius = average_canonical_radius(mris);
     let r = nint(g, mris.radius) as f32;
     mris.radius = f64::from(r);

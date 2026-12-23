@@ -25,7 +25,6 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{FS_1465, FS_1468, FS_1470, FS_1471, FS_1473, FS_1474, FS_1477};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init};
@@ -223,7 +222,7 @@ pub struct Run<'a, 'b> {
 /// `mri_ca_normalize`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let status = run_with(
         &mut g,
@@ -1172,7 +1171,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 "mapping T1/PD atlas into {}-dimensional FLASH space atlas",
                 mri_in.nframes
             );
-            let flm = Libm::quiet(g.mode());
+            let flm = g.libm_quiet();
             a = gca_create_flash_gca_from_parameter_gca(
                 g,
                 r.out,
@@ -1217,7 +1216,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                     "mapping {}-dimensional flash atlas into {ninputs}-dimensional input space",
                     a.ninputs
                 );
-                let flm = Libm::quiet(g.mode());
+                let flm = g.libm_quiet();
                 a = gca_create_flash_gca_from_flash_gca(
                     g, r.out, r.err, &flm, &a, &trs, &fas, &tes, -1,
                 )?;
@@ -1283,7 +1282,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         }
         if let Some(fname) = o.tissue_parms_fname.clone() {
             // use the FLASH forward model
-            let flm = Libm::quiet(g.mode());
+            let flm = g.libm_quiet();
             gca_renormalize_to_flash(g, r.out, r.err, r.dir, &flm, &mut a, &fname, &mri_in, -1)?;
         }
         gca = Some(a);
@@ -1382,7 +1381,7 @@ fn atlas_normalization(
     mri_in: &mut Mri,
     mri_ctrl: &mut Option<Mri>,
 ) -> Result<(), Fatal> {
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let mut gcas = gca_find_all_samples(g, r.out, r.err, &libm, gca, None, 1)?;
     let _ = writeln!(r.out, "using {} sample points...", gcas.len());
     let p2t = prior_to_template_matrix(g, r.out, r.err, gca)?;

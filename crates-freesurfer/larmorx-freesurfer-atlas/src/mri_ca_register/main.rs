@@ -40,7 +40,6 @@ use larmorx_core::defects::{
     FS_271, FS_1347, FS_1348, FS_1358, FS_1359, FS_1360, FS_1361, FS_1362, FS_1409, FS_1410,
     FS_1411, FS_1419, FS_1420, FS_1421, FS_1423, FS_1471, FS_1477, FS_1483,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init, verbose_on};
@@ -385,7 +384,7 @@ pub struct Run<'a, 'b> {
 /// `mri_ca_register`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let status = run_with(
         &mut g,
@@ -624,7 +623,7 @@ fn remove_bright_stuff(
         );
     }
     // dilate it by 0.5 cm
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let vol = sse::mul(sse::mul(mri.xsize, mri.ysize), mri.zsize);
     let five_mm = nint(
         g,
@@ -2522,7 +2521,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             "mapping GCA into {}-dimensional FLASH space...",
             mri_inputs.nframes
         );
-        let flm = Libm::quiet(g.mode());
+        let flm = g.libm_quiet();
         gca = gca_create_flash_gca_from_parameter_gca(
             g,
             r.out,
@@ -2580,7 +2579,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 "mapping {}-dimensional flash atlas into {ninputs}-dimensional input space",
                 gca.ninputs
             );
-            let flm = Libm::quiet(g.mode());
+            let flm = g.libm_quiet();
             gca = gca_create_flash_gca_from_flash_gca(
                 g, r.out, r.err, &flm, &gca, &trs, &fas, &tes, -1,
             )?;
@@ -2655,7 +2654,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if let Some(fname) = o.tissue_parms_fname.clone() {
         // the FLASH forward model
-        let flm = Libm::quiet(g.mode());
+        let flm = g.libm_quiet();
         gca_renormalize_to_flash(
             g,
             r.out,

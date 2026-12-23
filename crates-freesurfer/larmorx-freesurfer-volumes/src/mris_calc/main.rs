@@ -32,7 +32,6 @@ use larmorx_core::cscan as ccscan;
 use larmorx_core::defects::{
     FS_1119, FS_1120, FS_1121, FS_1122, FS_1123, FS_1124, FS_1125, FS_1126,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cscan::{self, Bytes, ERANGE, Scan, Scanf};
 use larmorx_freesurfer_core::cstd::note_glibc07;
@@ -181,7 +180,7 @@ struct Calc<'a> {
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     let streams = cstdout::streams(&g, out);
@@ -311,9 +310,7 @@ impl<'a> Calc<'a> {
             mask_index: Vec::new(),
             size_label: 0,
             st: Statics::default(),
-            lib: Lib {
-                libm: Libm::new(g.mode()),
-            },
+            lib: Lib { libm: g.libm() },
             unwritten: None,
         }
     }

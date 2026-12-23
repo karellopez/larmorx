@@ -2,12 +2,13 @@
 """The third-party Rust crates of each package and their licence texts: ``third-party-rust.txt``.
 
 Each of the packages ships programs built from crates of crates.io (larmorx: the extension
-``larmorx._core`` and the standalone ``larmorx``/``lx``; larmorx-nc, larmorx-gpl and
-larmorx-freesurfer: their program). Their licences (MIT's and Apache-2.0's notices,
+``larmorx._core`` and the standalone ``larmorx``/``lx``; larmorx-nc,
+larmorx-nc-tkregister2, larmorx-gpl and larmorx-freesurfer: their program). Their licences (MIT's and Apache-2.0's notices,
 bzip2-1.0.6's "Redistributions in binary form must reproduce the above copyright notice", ...)
 ask for their texts to go with the binaries, so each package carries
 ``LICENSES/third-party-rust.txt`` (larmorx: ``LICENSES/``, the companions: ``crates-nc/LICENSES/``,
-``crates-gpl/LICENSES/``, ``crates-freesurfer/LICENSES/``; listed in the packages'
+``crates-nc/larmorx-nc-tkregister2/LICENSES/``, ``crates-gpl/LICENSES/``,
+``crates-freesurfer/LICENSES/``; listed in the packages'
 ``license-files``, so the wheels and the sdists hold it). The file lists
 
 1. the crates compiled into the programs: the normal-dependency closure of each program crate
@@ -32,7 +33,7 @@ Usage:
     python -P scripts/release/third_party.py --check    # exit 1 if a file is not up to date
 
 Needs ``cargo`` and the crates' sources in Cargo's registry cache (``--locked --offline``: as
-after any build of the three workspaces).
+after any build of the workspaces).
 """
 
 from __future__ import annotations
@@ -75,10 +76,11 @@ class Package:
     name: str
     workspace: Path  # the directory of the workspace's Cargo.toml and Cargo.lock
     programs: tuple[tuple[str, str], ...]  # (crate, what it is)
+    directory: Path | None = None  # the package's own, where it is not the workspace's
 
     @property
     def output(self) -> Path:
-        return self.workspace / "LICENSES" / FILE_NAME
+        return (self.directory or self.workspace) / "LICENSES" / FILE_NAME
 
     @property
     def lock(self) -> Path:
@@ -97,10 +99,13 @@ PACKAGES = (
     Package(
         "larmorx-nc",
         ROOT / "crates-nc",
-        (
-            ("larmorx-nc-cli", "the program larmorx-nc"),
-            ("larmorx-nc-tkregister2", "the program larmorx-nc-tkregister2"),
-        ),
+        (("larmorx-nc-cli", "the program larmorx-nc"),),
+    ),
+    Package(
+        "larmorx-nc-tkregister2",
+        ROOT / "crates-nc",
+        (("larmorx-nc-tkregister2", "the program larmorx-nc-tkregister2"),),
+        ROOT / "crates-nc" / "larmorx-nc-tkregister2",
     ),
     Package("larmorx-gpl", ROOT / "crates-gpl", (("larmorx-gpl-cli", "the program larmorx-gpl"),)),
     Package(
@@ -345,7 +350,7 @@ def listed(text: str) -> dict[str, set[tuple[str, str]]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="write the three files")
+    mode.add_argument("--write", action="store_true", help="write the files")
     mode.add_argument("--check", action="store_true", help="exit 1 if a file is not up to date")
     args = parser.parse_args(argv)
     status = 0

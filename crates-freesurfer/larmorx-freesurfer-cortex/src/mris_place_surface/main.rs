@@ -147,7 +147,7 @@ pub fn run_probed<'p>(
     probe: Option<Probe<'p>>,
     trace: Trace<'p>,
 ) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);

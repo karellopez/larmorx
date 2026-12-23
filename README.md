@@ -103,10 +103,11 @@ environment, the standalone programs and how to check a download: the documentat
 | `larmorx` | every tool below: the ports, the clean-room originals and the AFNI replicas | [Apache-2.0](LICENSE): any use, commercial use included; keep the licence and the notices. The works it includes and their licences, permissive ones and the Mozilla Public License 2.0 for routines translated from Eigen (whose source stays public), are listed in [NOTICE](NOTICE). |
 | `larmorx-nc` | the exact replicas of FSL's tools | the [FSL Licence](crates-nc/LICENSE): **non-commercial use only**. Once it is installed, the FSL tools' default (`implementation="auto"`) runs these replicas, so FSL's terms then cover your default results; `implementation="clean-room"` (`--implementation clean-room` on the command line) runs larmorx's own clean-room originals instead. |
 | `larmorx-gpl` | the exact replica of tedana's `t2smap` | the [GNU GPL version 3](crates-gpl/LICENSE): any use; whoever passes it on, changed or not, must pass on its source under the same licence. |
+| `larmorx-nc-tkregister2` (from the next release) | one FreeSurfer program, `tkregister2_cmdl`, ported exactly | the [FreeSurfer/CorTechs agreement](crates-nc/larmorx-nc-tkregister2/LICENSE): **non-commercial internal research and education by not-for-profit entities only**. |
 
-The two replica packages are separate programs (`larmorx-nc`, `larmorx-gpl`) that larmorx runs as
-separate processes, so their licences stay with them; each is installed only when asked for by
-name or through `[all]`.
+The replica packages are separate programs (`larmorx-nc`, `larmorx-gpl`, `larmorx-nc-tkregister2`) that
+larmorx runs as separate processes, so their licences stay with them; each is installed only when asked
+for by name or through `[all]`.
 
 **Requirements.** Nothing else is needed: no ANTs, AFNI, FSL or tedana installation, no
 compiler, no administrator rights. The wheels:
@@ -190,6 +191,9 @@ is given, otherwise `--n-threads`: tedana's `t2smap --n-threads`, sdcflows' `--n
 `--omp-nthreads`, FSL's `topup --nthr`. The replica programs `larmorx-nc` and `larmorx-gpl` take
 `--n-threads` and `--upstream-defects` in the same place; their `--implementation` takes only
 `replica`, the one implementation they hold. `larmorx --help` lists the options.
+FreeSurfer's exact replicas (`larmorx-freesurfer`, not released yet) take one more, `--rounding
+auto|exact|original` (`LARMORX_ROUNDING`): whose last bits the exponentials, sines and the like have
+([architecture](docs/architecture.md)).
 
 **An example, start to end**, on one participant of the public OpenNeuro dataset
 [ds000005](https://openneuro.org/datasets/ds000005) (public domain, PDDL; 21 MB): a new virtual

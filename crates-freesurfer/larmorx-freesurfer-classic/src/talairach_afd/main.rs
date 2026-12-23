@@ -24,7 +24,6 @@ use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1672, FS_1673, FS_1674, FS_1680};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cscan::Scanf;
 use larmorx_freesurfer_core::cstd::atof;
 use larmorx_freesurfer_core::diag::diag_init;
@@ -375,7 +374,7 @@ fn mvnpdf(
     let tmp = matrix_multiply(g, r.out, r.err, inv.as_ref(), col.as_ref(), None)?.into_new();
     let tmp = matrix_multiply(g, r.out, r.err, Some(&sub), tmp.as_ref(), None)?.into_new();
     let tmp = tmp.expect("a 1 x 1 product").relt(1, 1);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let num = libm.expf(-(tmp / 2.0));
     let den = 1.0 / matrix_determinant(g, r.err, sigma).sqrt();
     let d = f64::from(t.cols);

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """The release's smoke checks of the installed packages and the standalone archives.
 
-`--installed`: in the Python environment that runs this script, the three packages' versions
+`--installed`: in the Python environment that runs this script, the four packages' versions
 (`importlib.metadata`, `larmorx.__version__`), every command's `--version` line (`larmorx`,
-`lx`, `larmorprepx`, `python -m larmorx`, `larmorx-nc`, `larmorx-gpl`, from the environment's
-scripts directory), and larmorx-nc's FSL data where the wheel installs it
+`lx`, `larmorprepx`, `python -m larmorx`, `larmorx-nc`, `larmorx-gpl`,
+`larmorx-nc-tkregister2`, from the environment's scripts directory; the last one's agreement printed), and larmorx-nc's FSL data where the wheel installs it
 (`<prefix>/share/larmorx-nc/fsl-data/`, every file of its MANIFEST.tsv with its SHA-256).
 
 `--image larmorx|larmorx-all` (with `--installed`, inside a release container image,
-`scripts/release/container.py`): the `larmorx` image must hold larmorx alone (larmorx-nc and
-larmorx-gpl neither installed nor on the path, no FSL data), the `-all` image all three; both
+`scripts/release/container.py`): the `larmorx` image must hold larmorx alone (no
+companion installed or on the path, no FSL data), the `-all` image all of them; both
 their `/opt/larmorx/` files; the platform checks of the binaries are left out (the image brings
 its own glibc).
 
@@ -17,7 +17,7 @@ its own glibc).
 machine, so their binaries link this machine's glibc (or macOS SDK): the platform checks of the
 binaries, which hold for the published files, are left out.
 
-`--archives DIR --target T`: the three archives of that platform (`scripts/release/archives.py`)
+`--archives DIR --target T`: the four archives of that platform (`scripts/release/archives.py`)
 unpacked into a temporary folder: their licence files, each program's `--version` (`lx` through
 its link or `lx.cmd`), `lx --help` naming itself (Unix), larmorx-nc's FSL data beside `bin/`.
 
@@ -59,6 +59,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 GLIBC_FLOOR = (2, 28)
 MACOS_FLOOR = (11, 0)
+#: larmorx's published companions.
+COMPANIONS = ("larmorx-nc", "larmorx-gpl", "larmorx-nc-tkregister2")
 WINDOWS = os.name == "nt"
 EXE = ".exe" if WINDOWS else ""
 
@@ -110,11 +112,22 @@ def _manifest(checks: Checks, data: Path, label: str) -> None:
     checks.check(bool(rows) and not bad, f"{label}: {len(rows)} FSL data files", "; ".join(bad))
 
 
+def _agreement(checks: Checks, program: Path, label: str) -> None:
+    """The FreeSurfer/CorTechs agreement goes with every copy (its 2(b)): the program prints it."""
+    r = subprocess.run([str(program), "--license"], capture_output=True, timeout=60)
+    text = r.stdout.decode("utf-8", "replace")
+    checks.check(
+        r.returncode == 0 and "CorTechs Labs, Inc." in text and "AS IS" in text,
+        f"{label}: --license prints the FreeSurfer/CorTechs agreement",
+        text[:200],
+    )
+
+
 def installed(checks: Checks, version: str, image: str | None = None) -> list[Path]:
     """The installed packages' checks; returns the binaries found. ``image``: inside that
     release image (`larmorx` holds larmorx alone)."""
     alone = image == "larmorx"
-    for dist in ("larmorx", "larmorx-nc", "larmorx-gpl"):
+    for dist in ("larmorx", *COMPANIONS):
         try:
             got = importlib.metadata.version(dist)
         except importlib.metadata.PackageNotFoundError:
@@ -134,6 +147,7 @@ def installed(checks: Checks, version: str, image: str | None = None) -> list[Pa
         ("larmorprepx", "larmorprepx"),
         ("larmorx-nc", "larmorx-nc"),
         ("larmorx-gpl", "larmorx-gpl"),
+        ("larmorx-nc-tkregister2", "larmorx-nc-tkregister2"),
     ):
         if alone and name.startswith("larmorx-"):
             on_path = shutil.which(name)
@@ -144,6 +158,8 @@ def installed(checks: Checks, version: str, image: str | None = None) -> list[Pa
             checks.version_line([str(found), "--version"], f"{expected} {version}", name)
             if name.startswith("larmorx-"):
                 binaries.append(Path(str(found)))
+            if name == "larmorx-nc-tkregister2":
+                _agreement(checks, Path(str(found)), name)
     checks.version_line(
         [sys.executable, "-m", "larmorx", "--version"], f"larmorx {version}", "python -m larmorx"
     )
@@ -159,7 +175,9 @@ def installed(checks: Checks, version: str, image: str | None = None) -> list[Pa
         for name in ("README.txt", "pip-freeze.txt"):
             checks.check(Path("/opt/larmorx", name).is_file(), f"/opt/larmorx/{name}")
         sources = Path("/opt/larmorx/source")
-        want = [] if alone else [f"{d}-{version}.tar.gz" for d in ("larmorx_gpl", "larmorx_nc")]
+        want = (
+            [] if alone else sorted(f"{d.replace('-', '_')}-{version}.tar.gz" for d in COMPANIONS)
+        )
         got = sorted(p.name for p in sources.iterdir()) if sources.is_dir() else []
         checks.check(got == want, f"/opt/larmorx/source/ holds {want or 'nothing'}", str(got))
     return binaries
@@ -179,10 +197,10 @@ def _unpack(archive: Path, into: Path) -> None:
 
 
 def archives(checks: Checks, version: str, folder: Path, target: str, tmp: Path) -> list[Path]:
-    """The three archives' checks; returns the programs found."""
+    """The four archives' checks; returns the programs found."""
     ext = ".zip" if "windows" in target else ".tar.gz"
     binaries = []
-    for package in ("larmorx", "larmorx-nc", "larmorx-gpl"):
+    for package in ("larmorx", *COMPANIONS):
         name = f"{package}-{version}-{target}"
         archive = folder / f"{name}{ext}"
         if not checks.check(archive.is_file(), f"{archive.name} present", str(folder)):
@@ -218,6 +236,10 @@ def archives(checks: Checks, version: str, folder: Path, target: str, tmp: Path)
                 any((top / "source").glob("larmorx-nc-*/src/*.rs")),
                 f"{name}: the amended source (source/larmorx-nc-*/src/)",
             )
+        if package == "larmorx-nc-tkregister2":
+            _agreement(checks, program, name)
+            for path in ("source/src/register.rs", "LICENSES/FreeSurfer-LICENSE.txt"):
+                checks.check((top / path).is_file(), f"{name}: {path}")
         if package == "larmorx-gpl":
             checks.check(
                 any((top / "source").glob("larmorx-gpl-*/src/*.rs")),

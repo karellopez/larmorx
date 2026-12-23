@@ -350,7 +350,7 @@ fn each_vertex(
 ) -> Result<(), Fatal> {
     let place = make_centered_sphere(io, mris);
     let c = average_radius(mris) as f32;
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let n = usize::try_from(mris.nvertices).unwrap_or(0);
     for vno in 0..n {
         let v = mris.vertex_mut(vno);

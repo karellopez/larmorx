@@ -4023,6 +4023,40 @@ defects! {
         "mri_ca_label -r with a segmentation of another size than the input reads and writes outside its memory; an error in both modes";
     FS_1804 = "FS-1804", "FreeSurfer", true,
         "aligning enlarged ventricles (mri_ca_label -bigventricles -align with a linear transform) scales the atlas's distances by a number that is never written (0 in the official program); corrected: by 1";
+    FS_1805 = "FS-1805", "FreeSurfer", true,
+        "fsr-checkxopts (recon-all's check of an expert-options file) takes two blank lines for a command given twice and stops (ERROR: multiple occurrences of a command in expert options file ..., status 1), so recon-all refuses the file; corrected: blank lines count for nothing";
+    FS_1806 = "FS-1806", "FreeSurfer", true,
+        "fs-check-os without --check or --no-check, and FS_CHECK_OS not set, ends with 'setenv: Too many arguments.' (status 1) instead of the check its help promises; corrected: the check is made";
+    FS_1807 = "FS-1807", "FreeSurfer", true,
+        "mri_seg_diff does not compare the sizes of its two volumes: the voxels one of them does not have are read from other memory, or crash the program; corrected: an error, status 1 (reproduce reads those voxels as 0)";
+    FS_1808 = "FS-1808", "FreeSurfer", true,
+        "mri_seg_diff ends with status 0 when its output volume cannot be written; corrected: status 1 after the writer's messages";
+    FS_1809 = "FS-1809", "FreeSurfer", true,
+        "recon-all -grp <group>, the check of the process's group, always stops: when the group is right, its name is read again as a flag (ERROR: Flag <group> unrecognized.); corrected: recon-all goes on";
+    FS_1810 = "FS-1810", "FreeSurfer", true,
+        "recon-all -washu_mprage is always refused (ERROR: cannot specify both -mprage and -washu_mprage) unless -no-mprage is given too, because -mprage is on by itself; corrected: -washu_mprage takes its place";
+    FS_1811 = "FS-1811", "FreeSurfer", true,
+        "recon-all -xopts-clean, which removes the expert options kept from an earlier run, is always refused (ERROR: cannot specify both -xopts-clean and -xopts-use), because -xopts-use is on by itself and no flag turns it off; corrected: the kept options are removed";
+    FS_1812 = "FS-1812", "FreeSurfer", true,
+        "recon-all with -sd <folder> stops with 'SUBJECTS_DIR: Undefined variable.' (status 1) when the environment does not set SUBJECTS_DIR, although -sd gives it and its own message says so; corrected: -sd's folder is used";
+    FS_1813 = "FS-1813", "FreeSurfer", true,
+        "recon-all with -sd <folder> reads the recon-all line of global-expert-options.txt from the environment's SUBJECTS_DIR, and every other line of it from -sd's folder; corrected: all of it from -sd's folder";
+    FS_1814 = "FS-1814", "FreeSurfer", true,
+        "recon-all stops with 'FREESURFER: Undefined variable.' (status 1) when only FREESURFER_HOME is set, not FREESURFER (its set-up script sets both; the call without -no-v8); corrected: FREESURFER_HOME is used";
+    FS_1815 = "FS-1815", "FreeSurfer", true,
+        "recon-all -onlyversions stops without a subject (recon-all: version check failed) and with one makes a subject's folders and files in /tmp; corrected: it prints the versions and writes nothing";
+    FS_1816 = "FS-1816", "FreeSurfer", true,
+        "recon-all -csurfdir <installation> goes on in that installation's folder, so names given relative to the starting folder after it are not found, and keeps the atlases of the first installation; corrected: names from the starting folder, the atlases of the installation given";
+    FS_1817 = "FS-1817", "FreeSurfer", true,
+        "recon-all -watershed without its argument stops with 'argv: Subscript out of range.' instead of its message for it (both status 1); corrected: ERROR: flag -watershed requires one argument";
+    FS_1818 = "FS-1818", "FreeSurfer", true,
+        "recon-all reads names given relative to the starting folder (-log, -status, -done, -license, -twm, -gca-dir, -gcs-dir, -avgcurvtifpath, -patch, -measuredir, -restart) from the folder of each step: logs are split between folders, atlases and points not found; corrected: every name from the starting folder";
+    FS_1819 = "FS-1819", "FreeSurfer", true,
+        "recon-all -superclean stops with 'set: No match.' (status 1) when the subject's mri folder is empty or missing; corrected: there is nothing to remove and it goes on";
+    FS_1820 = "FS-1820", "FreeSurfer", true,
+        "recon-all -umask with a value that is no file mask stops before any work ('umask: Improper mask.') with status 0, as if it had finished; corrected: status 1";
+    FS_1821 = "FS-1821", "FreeSurfer", true,
+        "recon-all stops with 'if: Expression Syntax.', without its error exit (no error file, the running mark left behind, so the next run refuses to start), when an input it made in mri/orig cannot be read; with -dontrun and two or more inputs, always; corrected: the error exit, and with -dontrun the next command";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

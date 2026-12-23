@@ -54,7 +54,8 @@ one, one thread), ``mris_remesh`` (``MRIS_REMESH_CASES``, 2026-12-20: recon-all'
 classic recordings, one thread), ``mris_fix_topology`` (``MRIS_FIX_TOPOLOGY_CASES``, 2026-12-21:
 recon-all's call on ds000005's right hemisphere, one thread), ``mri_ca_label`` (``MRI_CA_LABEL_CASES``,
 2026-12-22: recon-all's call with small windows and one Gibbs pass, 4 threads), ``mris_register``
-(2026-12-22: recon-all's call on ds000005's left hemisphere with one step a round, one thread).
+(2026-12-22: recon-all's call on ds000005's left hemisphere with one step a round, one thread),
+``mri_seg_diff`` (``MRI_SEG_DIFF_CASES``, 2026-12-23: recon-all's two calls after an edit, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -6763,3 +6764,73 @@ def test_freesurfer_cortex_replica_needs_no_more_memory_than_freesurfer(tmp_path
                     o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
                 )
                 assert c.same, f"{name} ({mode}) {out}: {c.verdict} {c.detail}"
+
+
+#: ``mri_seg_diff`` (track A's relay 81): recon-all's two calls of a second run after an edit, on ds000005's
+#: classic segmentation and its own relabelling of the hypointensities in the place of a person's edits.
+MRI_SEG_DIFF_CASES = [
+    ("diff", "--seg1 aseg.auto.mgz --seg2 aseg.presurf.hypos.mgz --diff out.mgz"),
+    ("merge", "--seg aseg.auto.mgz --diff-in aseg.presurf.hypos.mgz --merged out.mgz"),
+]
+
+
+@pytest.mark.parametrize(("name", "words"), MRI_SEG_DIFF_CASES)
+def test_mri_seg_diff_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, words):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_seg_diff" if ws else None
+    runs = ws / "oracles" / "freesurfer-8.2.0" / "runs" if ws else None
+    mri = runs / "ds000005-sub-01-classic" / "subjects" / "sub-01" / "mri" if runs else None
+    if exe is None or not exe.is_file() or mri is None or not (mri / "aseg.auto.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 classic recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "SUBJECTS_DIR": "/tmp",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir(parents=True)
+            for f in ("aseg.auto.mgz", "aseg.presurf.hypos.mgz"):
+                shutil.copyfile(mri / f, d / f)
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mri_seg_diff", *words.split()], env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer"
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)()
+        cmd = [str(lx), "--n-threads", "1", "--upstream-defects", mode, "freesurfer"]
+        code, mib = _peak([*cmd, "mri_seg_diff", *words.split()], env, r_dir)
+        assert code == 0
+        print(f"mri_seg_diff {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mri_seg_diff {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f} MiB"
+        )
+        c = fsfiles.compare(
+            o_dir / "out.mgz",
+            r_dir / "out.mgz",
+            fsfiles.Context(any_directory=True),
+            name="out.mgz",
+        )
+        assert c.same, f"mri_seg_diff {name} ({mode}): {c.verdict} {c.detail}"

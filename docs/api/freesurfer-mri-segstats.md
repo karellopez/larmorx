@@ -27,7 +27,7 @@ surfaces; recon-all has written the file by then).
 3,375 voxels around it. larmorx makes one pass for all labels; a border voxel's share is worked out once, and the sums
 around it slide from voxel to voxel. recon-all's `wmparc.stats` takes about half a second instead of more than a minute;
 [the record](../validation/freesurfer-segstats.md) has the times on 1, 4 and 8 threads. **Formats.** `.mgz`, `.mgh`,
-NIfTI, COR folders, ANALYZE, bshort and bfloat.
+NIfTI, COR folders, ANALYZE, bshort and bfloat, and a surface's files of one number a vertex (`lh.thickness`, `lh.area`, ...).
 
 ## Python
 

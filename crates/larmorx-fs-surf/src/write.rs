@@ -75,9 +75,14 @@ fn tagged(b: &mut Vec<u8>, t: i32, bytes: &[u8]) {
 fn positions(b: &mut Vec<u8>, s: &Surface) {
     let at = b.len();
     b.resize(at + 12 * s.position.len(), 0);
-    for (to, t) in b[at..].chunks_exact_mut(12).zip(s.position.triples()) {
-        for (to, v) in to.chunks_exact_mut(4).zip(t) {
-            to.copy_from_slice(&v.to_be_bytes());
+    for (to, t) in b[at..]
+        .as_chunks_mut::<12>()
+        .0
+        .iter_mut()
+        .zip(s.position.triples())
+    {
+        for (to, v) in to.as_chunks_mut::<4>().0.iter_mut().zip(t) {
+            *to = v.to_be_bytes();
         }
     }
 }
@@ -144,8 +149,13 @@ fn triangles(p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, Stop> {
     positions(&mut b, s);
     let at = b.len();
     b.resize(at + 12 * faces.len(), 0);
-    for (to, v) in b[at..].chunks_exact_mut(4).zip(faces.as_flattened()) {
-        to.copy_from_slice(&v.to_be_bytes());
+    for (to, v) in b[at..]
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(faces.as_flattened())
+    {
+        *to = v.to_be_bytes();
     }
     common_tags(p, &mut b, s);
     if !bare {

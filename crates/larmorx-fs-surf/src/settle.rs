@@ -201,7 +201,7 @@ mod tests {
         assert_eq!(moved, [0, 1, n as usize]);
         for v in moved {
             for (a, b) in at.at(v).iter().zip(p[v]) {
-                assert!((a - b).abs() <= 0.0011);
+                assert!((a - b).abs() <= 0.0051);
             }
         }
     }

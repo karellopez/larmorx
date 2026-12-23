@@ -97,7 +97,7 @@ pub fn file_name_type(p: &mut Process, name: &[u8]) -> i32 {
     }
     let cut = |s: &[u8], c: u8| s.iter().rposition(|&b| b == c);
     let mut part = last;
-    for c in [b'#', b'@'] {
+    for c in *b"#@" {
         if let Some(i) = cut(part, c) {
             part = &part[..i];
         }

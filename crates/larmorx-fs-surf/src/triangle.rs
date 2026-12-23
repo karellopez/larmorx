@@ -72,7 +72,9 @@ pub(crate) fn positions(bytes: &[u8]) -> Columns {
     let one = |b: &[u8]| f32::from_be_bytes([b[0], b[1], b[2], b[3]]);
     Columns::from_triples(
         bytes
-            .chunks_exact(12)
+            .as_chunks::<12>()
+            .0
+            .iter()
             .map(|t| [one(t), one(&t[4..]), one(&t[8..])]),
     )
 }
@@ -174,7 +176,9 @@ pub(crate) fn read(p: &mut Process, mut fp: CFile, name: &[u8]) -> Result<Option
     check_positions(p, &position)?;
     let one = |b: &[u8]| u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
     let faces: Vec<[u32; 3]> = next_bytes(p, &fp, 12 * nf, name, &FS_49)?
-        .chunks_exact(12)
+        .as_chunks::<12>()
+        .0
+        .iter()
         .map(|t| [one(t), one(&t[4..]), one(&t[8..])])
         .collect();
     fp.skip(12 * nf);

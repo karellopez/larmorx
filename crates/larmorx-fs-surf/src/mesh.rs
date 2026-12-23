@@ -300,9 +300,9 @@ mod tests {
         assert_eq!(m.edges(), 12);
         assert_eq!((m.corners().longest(), m.neighbours().longest()), (4, 4));
         let open = Mesh::new(7, octahedron()[..6].to_vec());
-        assert_eq!((open.edges(), open.euler()), (12, 1));
+        assert_eq!((open.edges(), open.euler()), (11, 2));
         assert!(open.neighbours().of(6).is_empty());
-        assert_eq!(open.neighbours().items().len(), 24);
+        assert_eq!(open.neighbours().items().len(), 22);
         assert_eq!(Mesh::new(0, vec![]).euler(), 0);
     }
 

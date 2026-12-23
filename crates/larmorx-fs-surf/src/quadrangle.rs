@@ -30,7 +30,9 @@ pub(crate) fn hundredths(bytes: &[u8]) -> Columns {
     let one = |b: &[u8]| (f64::from(i16::from_be_bytes([b[0], b[1]])) / 100.0) as f32;
     Columns::from_triples(
         bytes
-            .chunks_exact(6)
+            .as_chunks::<6>()
+            .0
+            .iter()
             .map(|t| [one(t), one(&t[2..]), one(&t[4..])]),
     )
 }
@@ -151,7 +153,7 @@ fn split(p: &mut Process, bytes: &[u8]) -> Vec<[u32; 3]> {
     let reproduce = p.mode().reproduce();
     let mut faces = Vec::with_capacity(bytes.len() / 6);
     let mut lost = 0usize;
-    for q in bytes.chunks_exact(12) {
+    for q in bytes.as_chunks::<12>().0 {
         let [a, b, c, d] = [three(q), three(&q[3..]), three(&q[6..]), three(&q[9..])];
         let which = p.nint((1.9 * f64::from(a)).sqrt() + (3.5 * f64::from(b)).sqrt());
         let [one, two] = if which % 2 == 0 {

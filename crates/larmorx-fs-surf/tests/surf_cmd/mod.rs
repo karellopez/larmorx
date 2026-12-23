@@ -126,10 +126,7 @@ impl Bytes {
         l.out("|");
         for n in names {
             let b = std::fs::read(&n).unwrap_or_default();
-            if !given
-                .iter()
-                .any(|(g, had)| g == n.as_bytes() && *had == b)
-            {
+            if !given.iter().any(|(g, had)| g == n.as_bytes() && *had == b) {
                 l.puts(Some(n.as_bytes()));
                 self.put(l, &b);
             }
@@ -190,12 +187,18 @@ fn little_endian(c: &Columns) -> Vec<u8> {
 fn surface(p: &mut Process, l: &mut Line) -> Result<Surface, Stop> {
     let (kind, nv, _) = (l.geti(), l.geti(), l.geti());
     let word = |b: &[u8]| [b[0], b[1], b[2], b[3]];
-    let position = Columns::from_triples(l.getx().chunks_exact(12).map(|t| {
-        [0, 4, 8].map(|i| f32::from_le_bytes(word(&t[i..])))
-    }));
+    let position = Columns::from_triples(
+        l.getx()
+            .as_chunks::<12>()
+            .0
+            .iter()
+            .map(|t| [0, 4, 8].map(|i| f32::from_le_bytes(word(&t[i..])))),
+    );
     let faces = l
         .getx()
-        .chunks_exact(12)
+        .as_chunks::<12>()
+        .0
+        .iter()
         .map(|t| [0, 4, 8].map(|i| u32::from_le_bytes(word(&t[i..]))))
         .collect();
     let mut s = Surface::new(Arc::new(Mesh::new(nv as usize, faces)), position);
@@ -315,8 +318,7 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
             p.gdiag = u64::from_str_radix(h, 16).unwrap_or(0);
         } else if let Some(n) = t.strip_prefix("+gdiagno=") {
             p.gdiag_no = n.parse().unwrap_or(0);
-        } else if let Some((name, value)) =
-            t.strip_prefix("+env=").and_then(|e| e.split_once('='))
+        } else if let Some((name, value)) = t.strip_prefix("+env=").and_then(|e| e.split_once('='))
         {
             p.env.set(name.as_bytes(), value.as_bytes());
         } else if !t.starts_with('@') {

@@ -52,7 +52,7 @@ pub fn read_contents(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, St
 /// The vertices, faces and edges of a surface file (`MRIScomputeEulerNumber` of the surface [`mris_read`] gives, §144.1),
 /// or nothing after a message.
 pub fn counts(p: &mut Process, name: &[u8]) -> Result<Option<Counts>, Stop> {
-    Ok(read(p, name, false, Depth::Contents)?.map(|s| Counts {
+    Ok(read(p, name, true, Depth::Contents)?.map(|s| Counts {
         vertices: s.mesh.vertices(),
         faces: s.mesh.faces().len(),
         edges: s.mesh.edges(),
@@ -227,8 +227,9 @@ fn by_format(
     }
     talairach::read(p, &mut s)?;
     // FreeSurfer computes the vertices' normals twice in a read, and each time moves the vertices that have none
-    for _ in 0..2 {
-        settle::settle(&s.mesh.clone(), &mut s.position);
+    let mesh = s.mesh.clone();
+    if settle::settle(&mesh, &mut s.position) > 0 {
+        settle::settle(&mesh, &mut s.position);
     }
     group_areas(p, s, name)
 }

@@ -369,14 +369,23 @@ impl Packed for i64 {
     }
 }
 
+/// A place in a padded block.
+type At = [u8; 3];
+
 /// A voxel whose share is asked for.
 struct Asking {
-    /// Its place in the padded block.
-    at: [usize; 3],
+    at: At,
+    /// Its answers: its own label's, then those of so many neighbour labels.
+    others: u8,
+    first: u32,
     rank: u32,
-    /// Its answers: its own label's, then those of its [`Asking::others`] neighbour labels.
-    first: usize,
-    others: usize,
+}
+
+impl Asking {
+    fn answers(&self) -> std::ops::RangeInclusive<usize> {
+        let first = self.first as usize;
+        first..=first + usize::from(self.others)
+    }
 }
 
 /// A label's mean and count in a voxel's window.
@@ -393,7 +402,7 @@ struct Answer {
 #[derive(Default)]
 struct Label {
     code: u32,
-    places: Vec<([usize; 3], usize)>,
+    places: Vec<(At, u32)>,
 }
 
 /// What a thread works in.
@@ -466,7 +475,8 @@ struct Shares<'a> {
 
 /// The place in a padded block.
 #[inline(always)]
-fn place([x, y, z]: [usize; 3]) -> usize {
+fn place(at: At) -> usize {
+    let [x, y, z] = at.map(usize::from);
     x + PADDED[0] * (y + PADDED[1] * z)
 }
 
@@ -524,7 +534,8 @@ impl Shares<'_> {
                     self.labels_of(room)
                 });
                 while left != 0 {
-                    let place = [left.trailing_zeros() as usize + REACH, y + REACH, z + REACH];
+                    let x = left.trailing_zeros() as usize;
+                    let place = [x, y, z].map(|n| (n + REACH) as u8);
                     left &= left - 1;
                     match bits {
                         Some(bits) => self.ask_of_64(room, place, rank, bits),
@@ -590,7 +601,7 @@ impl Shares<'_> {
 
     /// One voxel's questions, the labels around it found as a set of bits.
     #[inline(always)]
-    fn ask_of_64<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], rank: u32, bits: Bits64) {
+    fn ask_of_64<C: Code>(&self, room: &mut Room<C>, at: At, rank: u32, bits: Bits64) {
         const ROW: usize = PADDED[0];
         const SLICE: usize = PADDED[0] * PADDED[1];
         let k = place(at);
@@ -629,7 +640,7 @@ impl Shares<'_> {
             let k = left.trailing_zeros() as usize;
             left &= left - 1;
             let label = &mut room.labels[k];
-            label.places.push((at, room.answers.len()));
+            label.places.push((at, room.answers.len() as u32));
             room.answers.push(Answer {
                 code: label.code,
                 beside: beside >> k & 1 != 0,
@@ -638,15 +649,15 @@ impl Shares<'_> {
         }
         room.asking.push(Asking {
             at,
+            others: others.count_ones() as u8,
+            first: first as u32,
             rank,
-            first,
-            others: others.count_ones() as usize,
         });
     }
 
     /// The question about a voxel's own label, the block's `k`th (a label that takes no part is not one
     /// of the block's: then added to them).
-    fn own_question<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], code: u32, k: usize) {
+    fn own_question<C: Code>(&self, room: &mut Room<C>, at: At, code: u32, k: usize) {
         let k = if k < room.used && room.labels[k].code == code {
             k
         } else {
@@ -663,7 +674,7 @@ impl Shares<'_> {
                 room.used - 1
             })
         };
-        room.labels[k].places.push((at, room.answers.len()));
+        room.labels[k].places.push((at, room.answers.len() as u32));
         room.answers.push(Answer {
             code,
             ..Answer::default()
@@ -671,12 +682,12 @@ impl Shares<'_> {
     }
 
     /// [`Shares::ask_of_64`] for a block of any number of labels.
-    fn ask_of_any<C: Code>(&self, room: &mut Room<C>, at: [usize; 3], rank: u32) {
+    fn ask_of_any<C: Code>(&self, room: &mut Room<C>, at: At, rank: u32) {
         let k = place(at);
         let own = room.codes[k];
         let mut others: Vec<(u32, bool)> = Vec::with_capacity(26);
         let mut alike = false;
-        for [dx, dy, dz] in (0..27).map(|n| [n % 3, n / 3 % 3, n / 9]) {
+        for [dx, dy, dz] in (0..27u8).map(|n| [n % 3, n / 3 % 3, n / 9]) {
             let from = k + place([dx, dy, dz]) - place([1; 3]);
             let code = room.codes[from];
             let beside = [dx, dy, dz].iter().filter(|&&n| n != 1).count() == 1;
@@ -711,7 +722,7 @@ impl Shares<'_> {
         );
         for &(code, beside) in &others {
             let k = room.of_code[code as usize] as usize - 1;
-            room.labels[k].places.push((at, room.answers.len()));
+            room.labels[k].places.push((at, room.answers.len() as u32));
             room.answers.push(Answer {
                 code,
                 beside,
@@ -720,9 +731,9 @@ impl Shares<'_> {
         }
         room.asking.push(Asking {
             at,
+            others: others.len() as u8,
+            first: first as u32,
             rank,
-            first,
-            others: others.len(),
         });
     }
 
@@ -774,10 +785,7 @@ impl Shares<'_> {
         }
         let out = room.asking.iter().map(|a| {
             let value = packed[place(a.at)].parts().0;
-            (
-                a.rank,
-                share(&room.answers[a.first..=a.first + a.others], value),
-            )
+            (a.rank, share(&room.answers[a.answers()], value))
         });
         let out = out.collect();
         *Buffers::<P>::packed(room) = packed;
@@ -806,7 +814,7 @@ impl Shares<'_> {
         let mut turned = vec![0f32; values.len()];
         for z in 0..PADDED[2] {
             for y in 0..PADDED[1] {
-                let row = place([0, y, z]);
+                let row = PADDED[0] * (y + PADDED[1] * z);
                 for x in 0..PADDED[0] {
                     let to = turned_place([x, y, z]);
                     (codes[to], turned[to]) = (room.codes[row + x], values[row + x]);
@@ -817,12 +825,12 @@ impl Shares<'_> {
         let mut out = Vec::with_capacity(room.asking.len());
         let mut sums = [(0f32, 0u32); 28];
         for a in &room.asking {
-            let answers = &mut room.answers[a.first..=a.first + a.others];
+            let answers = &mut room.answers[a.answers()];
             for (k, answer) in (1..).zip(&*answers) {
                 room.of_code[answer.code as usize] = k;
             }
             sums[..=answers.len()].fill((0.0, 0));
-            let [x, y, z] = a.at;
+            let [x, y, z] = a.at.map(usize::from);
             for dx in x - REACH..=x + REACH {
                 for dy in y - REACH..=y + REACH {
                     let run = turned_place([dx, dy, z - REACH]);
@@ -839,7 +847,7 @@ impl Shares<'_> {
                 room.of_code[answer.code as usize] = 0;
                 (answer.count, answer.mean) = (count, div32(sum, count as f32));
             }
-            out.push((a.rank, share(answers, turned[turned_place(a.at)])));
+            out.push((a.rank, share(answers, turned[turned_place([x, y, z])])));
         }
         room.values = values;
         out
@@ -898,8 +906,8 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
         let (mut low, mut high) = ([usize::MAX; 3], [0; 3]);
         for (at, _) in places {
             for k in 0..3 {
-                low[k] = low[k].min(at[k]);
-                high[k] = high[k].max(at[k]);
+                low[k] = low[k].min(usize::from(at[k]));
+                high[k] = high[k].max(usize::from(at[k]));
             }
         }
         let mut first = low.map(|n| n - REACH);
@@ -919,14 +927,11 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
         let sum = &mut rest[..columns];
         for (s, summed) in summed.chunks_exact_mut(plane).enumerate() {
             for (r, own) in own.chunks_exact_mut(columns).enumerate() {
-                let from = place([first[0], first[1] + r, first[2] + s]);
-                let codes = self.codes[from..][..columns].as_chunks::<LANES>().0;
-                let packed = self.packed[from..][..columns].as_chunks::<LANES>().0;
-                let own = own.as_chunks_mut::<LANES>().0;
-                for ((to, c), v) in own.iter_mut().zip(codes).zip(packed) {
-                    for k in 0..LANES {
-                        to[k] = if c[k] == code { v[k] } else { P::default() };
-                    }
+                let from = first[0] + PADDED[0] * (first[1] + r + PADDED[1] * (first[2] + s));
+                let codes = &self.codes[from..][..columns];
+                let packed = &self.packed[from..][..columns];
+                for ((to, &c), &v) in own.iter_mut().zip(codes).zip(packed) {
+                    *to = if c == code { v } else { P::default() };
                 }
             }
             sum.fill(P::default());
@@ -948,12 +953,13 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
             add(run, &summed[(s + WINDOW - 1) * plane..][..plane]);
             // (the voxels ask in the order of their slices)
             while let Some(((at, answer), rest)) = left.split_first() {
-                if at[2] - low[2] != s {
+                let [x, y, z] = at.map(usize::from);
+                if z - low[2] != s {
                     break;
                 }
                 left = rest;
-                let row = &run[(at[1] - low[1]) * columns..][..columns];
-                let from = at[0] - REACH - first[0];
+                let row = &run[(y - low[1]) * columns..][..columns];
+                let from = x - REACH - first[0];
                 let total = if let Some(window) = row[from..].first_chunk::<LANES>() {
                     let all = window.iter().fold(P::default(), |a, &b| a.plus(b));
                     all.minus(window[WINDOW])
@@ -962,7 +968,7 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
                     window.fold(P::default(), |a, &b| a.plus(b))
                 };
                 let (sum, count) = total.parts();
-                let to = &mut self.answers[*answer];
+                let to = &mut self.answers[*answer as usize];
                 (to.count, to.mean) = (count, sum / count as f32);
             }
             take(run, &summed[s * plane..][..plane]);
@@ -970,23 +976,16 @@ impl<C: Code, P: Packed> Kernel for Slide<'_, C, P> {
     }
 }
 
-/// Rows of whole [`LANES`].
 #[inline(always)]
 fn add<P: Packed>(to: &mut [P], from: &[P]) {
-    let from = from.as_chunks::<LANES>().0;
-    for (a, b) in to.as_chunks_mut::<LANES>().0.iter_mut().zip(from) {
-        for k in 0..LANES {
-            a[k] = a[k].plus(b[k]);
-        }
+    for (a, &b) in to.iter_mut().zip(from) {
+        *a = a.plus(b);
     }
 }
 
 #[inline(always)]
 fn take<P: Packed>(to: &mut [P], from: &[P]) {
-    let from = from.as_chunks::<LANES>().0;
-    for (a, b) in to.as_chunks_mut::<LANES>().0.iter_mut().zip(from) {
-        for k in 0..LANES {
-            a[k] = a[k].minus(b[k]);
-        }
+    for (a, &b) in to.iter_mut().zip(from) {
+        *a = a.minus(b);
     }
 }

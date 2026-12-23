@@ -35,6 +35,8 @@ enum Content {
 /// A box on its way into the octree.
 enum Growing {
     Leaf(Vec<u32>),
+    /// A leaf the original would split without end (WB-19).
+    Endless(Vec<u32>),
     Children(Box<[(Oct, Growing); 8]>),
 }
 
@@ -82,6 +84,10 @@ impl Oct {
         let splits = self.is_split(&list, bounds);
         if !splits {
             return Growing::Leaf(list);
+        }
+        // half of a box as small as numbers can say is the box itself, with every triangle in it
+        if (0..8).any(|which| self.child(which).bounds == self.bounds) {
+            return Growing::Endless(list);
         }
         let mut lists: [Vec<u32>; 8] = Default::default();
         for &t in &list {
@@ -180,6 +186,7 @@ pub struct Closest<'a> {
     octs: Vec<Oct>,
     /// The leaves' triangles.
     list: Vec<u32>,
+    endless: bool,
 }
 
 impl<'a> Closest<'a> {
@@ -202,6 +209,7 @@ impl<'a> Closest<'a> {
             triangles,
             octs: Vec::new(),
             list: Vec::new(),
+            endless: false,
         };
         let count = this.count();
         let bounds: Vec<Bounds> = (0..count).into_par_iter().map(|t| this.bounds(t)).collect();
@@ -212,10 +220,16 @@ impl<'a> Closest<'a> {
         this
     }
 
+    /// Whether the original would not come to an end with this surface (WB-19).
+    pub(crate) fn is_endless(&self) -> bool {
+        self.endless
+    }
+
     /// Puts a grown box and all below it into the octree.
     fn settle(&mut self, at: usize, grown: Growing) {
+        self.endless |= matches!(grown, Growing::Endless(_));
         match grown {
-            Growing::Leaf(list) => {
+            Growing::Leaf(list) | Growing::Endless(list) => {
                 self.octs[at].content = Content::Leaf(self.list.len() as u32, list.len() as u32);
                 self.list.extend(list);
             }
@@ -237,6 +251,11 @@ impl<'a> Closest<'a> {
     /// Every vertex, those of no triangle as well.
     pub(crate) fn vertices(&self) -> &[Vec3] {
         self.coordinates.as_chunks().0
+    }
+
+    /// The triangles.
+    pub(crate) fn triangles(&self) -> &[[i32; 3]] {
+        self.triangles.as_chunks().0
     }
 
     /// The number of triangles.
@@ -407,19 +426,6 @@ impl<'a> Closest<'a> {
             let [a, b, _] = self.corners(t);
             length(sub(b, a)) == 0.0
         })
-    }
-
-    /// The nearest point as weights of its triangle's vertices (`barycentricWeights`).
-    pub fn barycentric(
-        &self,
-        p: Vec3,
-        scratch: &mut Scratch,
-        mode: UpstreamDefects,
-    ) -> Barycentric {
-        let (_, nearest) = self
-            .search(p, None, scratch, mode)
-            .expect("a surface has a triangle");
-        self.weights(&nearest)
     }
 
     /// A point of a triangle as weights of its vertices.

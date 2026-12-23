@@ -18,7 +18,7 @@
 use larmorx_core::defects::UpstreamDefects;
 use rayon::prelude::*;
 
-use crate::closest::{Barycentric, Closest, Frame, Nearest, Scratch};
+use crate::closest::{Barycentric, Closest, Frame, Nearest, Place, Scratch};
 use crate::maths::{Vec3, add, length, sub};
 
 /// How much larger than its triangle a box is, in the triangle's size, and in the coordinates'.
@@ -82,8 +82,18 @@ pub(crate) enum Needs {
     Distance,
     /// The point and whether it is a vertex, an edge or inside, whichever triangle has it.
     Point,
+    /// The weights of the triangle's vertices that have one: at a vertex, whichever triangle has it.
+    Weights,
     /// The triangle.
     Triangle,
+}
+
+/// The mode that is not `mode`.
+pub(crate) fn other_mode(mode: UpstreamDefects) -> UpstreamDefects {
+    match mode {
+        UpstreamDefects::Fix => UpstreamDefects::Reproduce,
+        UpstreamDefects::Reproduce => UpstreamDefects::Fix,
+    }
 }
 
 /// The index.
@@ -356,9 +366,17 @@ impl<'a> Quick<'a> {
                     && let Some((f, other)) = &found
                     && *other != slot
                 {
-                    let same = f.place == nearest.place
-                        && f.point.map(f32::to_bits) == nearest.point.map(f32::to_bits);
-                    shared |= needs == Needs::Triangle || !same;
+                    let same = match needs {
+                        Needs::Weights => {
+                            matches!(f.place, Place::Vertex(_)) && f.place == nearest.place
+                        }
+                        Needs::Point => {
+                            f.place == nearest.place
+                                && f.point.map(f32::to_bits) == nearest.point.map(f32::to_bits)
+                        }
+                        _ => false,
+                    };
+                    shared |= !same;
                 }
             }
         }
@@ -372,8 +390,11 @@ impl<'a> Quick<'a> {
         self.collapsed.iter().any(|&t| {
             let (ids, corners) = (self.closest.triangle(t), self.closest.corners(t));
             let [a, b] = [UpstreamDefects::Fix, UpstreamDefects::Reproduce]
-                .map(|mode| Frame::new(corners, mode).nearest(p, ids, corners).0);
-            a.to_bits() != b.to_bits() && !(a > best && b > best)
+                .map(|mode| Frame::new(corners, mode).nearest(p, ids, corners));
+            let bits = |(d, place, point): (f32, Place, Vec3)| {
+                (d.to_bits(), place, point.map(f32::to_bits))
+            };
+            bits(a) != bits(b) && !(a.0 > best && b.0 > best)
         })
     }
 
@@ -401,12 +422,17 @@ impl<'a> Quick<'a> {
         false
     }
 
-    /// The nearest point as weights of its triangle's vertices ([`Closest::barycentric`]).
-    #[inline(always)]
-    pub fn barycentric(&self, p: Vec3, scratch: &mut QuickScratch) -> Barycentric {
-        let (_, nearest) = self
-            .search(p, None, Needs::Triangle, scratch)
+    /// The distance and the nearest point as weights of its triangle's vertices
+    /// (`barycentricWeights`).
+    pub fn barycentric(
+        &self,
+        p: Vec3,
+        needs: Needs,
+        scratch: &mut QuickScratch,
+    ) -> (f32, Barycentric) {
+        let (d, nearest) = self
+            .search(p, None, needs, scratch)
             .expect("a surface has a triangle");
-        self.closest.weights(&nearest)
+        (d, self.closest.weights(&nearest))
     }
 }

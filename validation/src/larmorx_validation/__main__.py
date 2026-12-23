@@ -99,6 +99,8 @@ PARITY_MODULES = {
     "workbench-surface-affine-regression": "workbench_surface_affine_regression",
     "workbench-surface-modify-sphere": "workbench_surface_modify_sphere",
     "workbench-surface-apply-affine": "workbench_surface_apply_affine",
+    "workbench-metric-resample": "workbench_metric_resample",
+    "workbench-surface-resample": "workbench_surface_resample",
     "workbench-surface-sphere-project-unproject": "workbench_surface_sphere_project_unproject",
 }
 PARITY_SUITES = tuple(PARITY_MODULES)

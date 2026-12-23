@@ -431,6 +431,8 @@ impl NewHeader {
         events: &mut Events,
     ) -> NewHeader {
         let (slope, inter) = storage.range.map_or((1.0, 0.0), |(low, high)| {
+            // (the original keeps the range in single precision)
+            let [low, high] = [low, high].map(|v| f64::from(v as f32));
             scaling(storage.datatype, low, high)
         });
         // `sformToQform`

@@ -11,6 +11,7 @@ use rayon::prelude::*;
 use crate::closest::{Closest, Nearest, Place, Scratch};
 use crate::maths::{Vec3, add, dot, normalize, scale, sub, triangle_normal};
 use crate::space::VolumeSpace;
+use crate::topology::{Tiles, listed};
 
 /// How the side is found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,36 +75,6 @@ struct Grid {
     size: [usize; 2],
     first: Vec<u32>,
     list: Vec<u32>,
-}
-
-#[derive(Debug, Default)]
-struct Tiles {
-    first: Vec<u32>,
-    list: Vec<u32>,
-}
-
-/// The lists `each` gives by their keys: `each(item, &mut push)` calls `push` with every key.
-fn listed(
-    keys: usize,
-    items: u32,
-    each: impl Fn(u32, &mut dyn FnMut(usize)),
-) -> (Vec<u32>, Vec<u32>) {
-    let mut first = vec![0u32; keys + 1];
-    for i in 0..items {
-        each(i, &mut |k| first[k + 1] += 1);
-    }
-    for k in 0..keys {
-        first[k + 1] += first[k];
-    }
-    let mut next = first.clone();
-    let mut list = vec![0; first[keys] as usize];
-    for i in 0..items {
-        each(i, &mut |k| {
-            list[next[k] as usize] = i;
-            next[k] += 1;
-        });
-    }
-    (first, list)
 }
 
 /// How far in y a triangle may count for a point outside its own range: rounding moves the height
@@ -216,11 +187,7 @@ impl<'a> Sides<'a> {
             tiles: Tiles::default(),
         };
         if how == Winding::Normals {
-            (sides.tiles.first, sides.tiles.list) = listed(vertices, count, |t, push| {
-                for v in closest.triangle(t) {
-                    push(v as usize);
-                }
-            });
+            sides.tiles = Tiles::new(vertices, closest.triangles());
         } else {
             sides.grid = Grid::new(closest, count);
         }
@@ -364,7 +331,8 @@ impl<'a> Sides<'a> {
             Place::Edge(a, b) => {
                 // the first two triangles the edge has
                 let mut two = self
-                    .tiles_of(a)
+                    .tiles
+                    .of(a)
                     .iter()
                     .filter(|&&t| self.closest.triangle(t).contains(&b))
                     .map(|&t| self.normals[t as usize]);
@@ -379,11 +347,6 @@ impl<'a> Sides<'a> {
         (if behind { -1 } else { 1 }, alone)
     }
 
-    fn tiles_of(&self, v: i32) -> &[u32] {
-        let v = v as usize;
-        &self.tiles.list[self.tiles.first[v] as usize..self.tiles.first[v + 1] as usize]
-    }
-
     /// Nearest to a vertex: the side of the triangle there that faces the point the most, unless
     /// another triangle stands between its middle and the point.
     fn at_vertex(&self, p: Vec3, v: i32, scratch: &mut Scratch) -> i32 {
@@ -392,7 +355,7 @@ impl<'a> Sides<'a> {
         let mut best = 0.0f32;
         let mut middle = [0.0; 3];
         let mut first = true;
-        for &t in self.tiles_of(v) {
+        for &t in self.tiles.of(v) {
             let [a, b, c] = self.closest.corners(t);
             let Some(normal) = triangle_normal(a, b, c) else {
                 continue;

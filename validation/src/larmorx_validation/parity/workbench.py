@@ -332,11 +332,12 @@ def commands() -> dict[str, Command]:
     """Every command's lines, by the suite's name."""
     from larmorx_validation.parity import (
         workbench_lines,
+        workbench_resample_lines,
         workbench_surface_lines,
         workbench_volume_lines,
     )
 
-    modules = (workbench_lines, workbench_surface_lines, workbench_volume_lines)
+    modules = (workbench_lines, workbench_surface_lines, workbench_volume_lines, workbench_resample_lines)
     return {f"workbench-{c.name}": c for m in modules for c in m.COMMANDS}
 
 

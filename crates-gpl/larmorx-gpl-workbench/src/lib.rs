@@ -30,6 +30,7 @@ pub mod maths;
 pub mod params;
 pub mod qt;
 mod quick;
+mod resampling;
 mod space;
 pub mod topology;
 mod winding;

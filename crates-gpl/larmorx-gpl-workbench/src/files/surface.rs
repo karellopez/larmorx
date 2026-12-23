@@ -12,6 +12,31 @@ use crate::Error;
 use crate::log::Events;
 use crate::maths::Vec3;
 
+const GEOMETRIC_TYPE: &str = "GeometricType";
+const SECONDARY: &str = "AnatomicalStructureSecondary";
+/// The names a `GeometricType` may have; any other counts as the first.
+const TYPES: &[&str] = &[
+    "Unknown",
+    "Reconstruction",
+    "Anatomical",
+    "Inflated",
+    "VeryInflated",
+    "Spherical",
+    "SemiSpherical",
+    "Ellipsoid",
+    "Flat",
+    "Hull",
+];
+/// The names an `AnatomicalStructureSecondary` may have.
+const SECONDARY_TYPES: &[&str] = &[
+    "Invalid",
+    "GrayWhite",
+    "MidThickness",
+    "Pial",
+    "Inner",
+    "Outer",
+];
+
 /// A surface file: two arrays, one of coordinates and one of triangles, in either order.
 #[derive(Clone, Debug)]
 pub struct SurfaceFile {
@@ -134,6 +159,30 @@ impl SurfaceFile {
         self.gifti.arrays[self.coordinates]
             .metadata
             .set(PRIMARY, structure);
+    }
+
+    /// The type and the secondary type of the surface (`getSurfaceType`, `getSecondaryType`).
+    pub fn types(&self) -> [&'static str; 2] {
+        let metadata = &self.gifti.arrays[self.coordinates].metadata;
+        let known = |names: &'static [&'static str], key: &str| {
+            let given = metadata.get(key);
+            names
+                .iter()
+                .find(|n| **n == given)
+                .copied()
+                .unwrap_or(names[0])
+        };
+        [
+            known(TYPES, GEOMETRIC_TYPE),
+            known(SECONDARY_TYPES, SECONDARY),
+        ]
+    }
+
+    /// Says which type and secondary type the surface has.
+    pub fn set_types(&mut self, [first, second]: [&str; 2]) {
+        let metadata = &mut self.gifti.arrays[self.coordinates].metadata;
+        metadata.set(GEOMETRIC_TYPE, first);
+        metadata.set(SECONDARY, second);
     }
 
     /// Writes the file.

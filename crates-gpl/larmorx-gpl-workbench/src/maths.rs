@@ -42,6 +42,12 @@ pub fn length(a: Vec3) -> f32 {
     dot(a, a).sqrt()
 }
 
+/// The square of the distance of two points.
+pub fn distance_squared(a: Vec3, b: Vec3) -> f32 {
+    let away = sub(a, b);
+    dot(away, away)
+}
+
 /// The direction of length 1, and the length it had; a zero vector stays as it is.
 pub fn normalize(a: Vec3) -> (Vec3, f32) {
     let len = length(a);

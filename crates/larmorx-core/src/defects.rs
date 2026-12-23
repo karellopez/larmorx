@@ -591,6 +591,10 @@ defects! {
         "a command that writes an affine deletes an empty folder that has the output's name and writes the file in its place";
     WB_17 = "WB-17", "wb_command", true,
         "-surface-affine-regression with a source surface that lies in a plane, or with vertices that are no numbers, writes an affine of unrelated numbers or NaN and succeeds";
+    WB_18 = "WB-18", "wb_command", true,
+        "the ADAP_BARY_AREA method divides by 0 where a vertex goes only to new vertices whose area is 0: every new vertex that gets a part of it is NaN";
+    WB_19 = "WB-19", "wb_command", true,
+        "a surface with 50 or more triangles at one place crashes every command that looks for the nearest point of it (a segmentation fault: its search tree divides that place without end)";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

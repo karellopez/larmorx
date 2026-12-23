@@ -3,7 +3,7 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! `-create-signed-distance-volume` (`AlgorithmCreateSignedDistanceVolume`).
 
-use larmorx_core::defects::{UpstreamDefects, WB_11, WB_14, WB_15};
+use larmorx_core::defects::{UpstreamDefects, WB_11, WB_14, WB_15, WB_19};
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
@@ -17,7 +17,7 @@ use crate::files::volume::VolumeFile;
 use crate::heap::TicketHeap;
 use crate::maths::{Vec3, add, cross, dot, length, normalize, scale, sub};
 use crate::params::{Kind, Level};
-use crate::quick::{Needs, Quick, QuickScratch};
+use crate::quick::{Needs, Quick, QuickScratch, other_mode};
 use crate::space::VolumeSpace;
 use crate::winding::{Sides, Winding};
 
@@ -166,6 +166,9 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
         distances(&surface, &space, &settings, mode, frame)
     })
     .map_err(|e| Error::new(e.to_string()))?;
+    if done.endless {
+        call.log.defect(&WB_19, "");
+    }
     for (defect, count) in [
         (&WB_11, done.counts.changed),
         (&WB_14, done.counts.sideless),
@@ -194,6 +197,7 @@ struct Done {
     frame: Vec<f32>,
     marks: Vec<u8>,
     counts: Counts,
+    endless: bool,
 }
 
 /// How many voxels met each defect.
@@ -425,6 +429,7 @@ fn distances(
         frame,
         marks,
         counts,
+        endless: quick.closest().is_endless(),
     }
 }
 
@@ -445,14 +450,6 @@ fn listed(marks: &[u8], which: u8, list: &mut Vec<usize>) {
             .filter(|(_, m)| **m & which != 0)
             .map(|(at, _)| at),
     );
-}
-
-/// The mode that is not `mode`.
-fn other_mode(mode: UpstreamDefects) -> UpstreamDefects {
-    match mode {
-        UpstreamDefects::Fix => UpstreamDefects::Reproduce,
-        UpstreamDefects::Reproduce => UpstreamDefects::Fix,
-    }
 }
 
 // ---- the exact distances -----------------------------------------------------------------------

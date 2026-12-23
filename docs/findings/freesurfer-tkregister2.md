@@ -11,12 +11,14 @@ FreeSurfer/CorTechs agreement; the behaviour is `specs/tkregister2_cmdl.md`). Tr
   write_reg(regfname); exit(0); }`: every line after it (the surfaces, the drawing, the event loop) is unreachable. Of the file's 5,392
   lines about 1,100 (texts apart) are reached.
 - With `LoadVol` 0 both volumes are read by `MRIreadHeader`, twice each (`mritmp` to see that they read, then `targ_vol`, `mov_vol`), the
-  target a third time when it is not conformed (`targ_vol0`). So a reader's message appears two or three times.
+  target a third time when it is not conformed (`targ_vol0`). So a reader's message appears two or three times. For a compressed volume
+  each time inflates the whole file (the tags stand behind the voxels), which is nearly all the program's time: the port reads each
+  file once and prints its messages again where the original reads it again.
 - `MatrixPrint` ends with `fflush`: what a crash keeps of the standard output ends with the last matrix printed (measured: the
   `--det` crash keeps the registration matrix and loses the determinant's line).
 - It does not call `FSinit`, but the volumes' readers call the licence check, so the rule on diagnostic levels holds here too.
-- One thread. Time: a few hundredths of a second on headers (§4); `--gca` and `--gca-skull` read the atlas whole, twice (its header is
-  read by `GCAread`).
+- One thread. Time: about a tenth of a second (§4); `--gca` and `--gca-skull` read the atlas whole, twice (its header is read by
+  `GCAread`).
 
 ## 2. `C` (the file's `Mtc`), and what it hides
 

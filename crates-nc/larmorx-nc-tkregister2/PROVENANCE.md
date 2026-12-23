@@ -60,5 +60,6 @@ Called in `crates-freesurfer/` (FreeSurfer's `libutils`, each file's origin in i
 - The segmentation of `--seg`, `--aseg`, `--aparc+aseg`, `--wmparc` is read (its failures end the
   program) and its boundary, which nothing uses here, not computed; the 256^3 grid's voxels are not
   allocated.
+- Each volume's header is read once; where FreeSurfer reads the file again, what its reader printed is printed again.
 - With `reproduce` nothing is read from the shell's side: a name the shell would read otherwise is not
   kept, and no other command runs.

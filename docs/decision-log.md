@@ -2961,6 +2961,8 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
   transforms of antsRegistration outside 3D, MultiplyImages in one dimension, complex images in the FSL-like clean rooms, 3dTshift's undocumented `-BAD` in the clean room, 1D files' selectors and transposition. No other option is missing:
   `--collapse-linear-transforms-to-fixed-image-header`, `--use-estimate-learning-rate-once` (antsRegistration), `-fillin` (3dAutomask) and `--pvestep` (fast) stand in the sources but the originals refuse them too. The names were compared, not
   every value an option takes, nor the Python functions of sdcflows, niworkflows and nipype: the completeness part begins with that full audit, one table per program.
+- **"Complete" is said of one program** (the user, the same day): "If we make a replica or a clean room from an original program, those copies should have all the functionalities of that original." *Family completeness*, "to have the same
+  programs as AFNI, FSL, etc.", "is not our goal yet. programs are replicated to reach different purposes, but we will eventually replicate all." The completeness parts are therefore about the programs larmorx has.
 - **A clean room of the programs that have none yet** (ANTs and ITK, sdcflows, the resampler and nitransforms, the confounds, fMRIPrep's Python steps): confirmed again (2026-11-06, 2026-11-30; row 6).
 - **larmorprepx's reports go beyond fMRIPrep's**: "Once we have the same outputs, the way we report should be better, more dynamic and comprehensive. Because larmorprepx will be a competitor to fmriprep." First the same outputs, compared
   with fMRIPrep's; then the report. Its design comes to the user as a pilot page before it is built for every step.

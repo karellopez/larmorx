@@ -33,7 +33,8 @@ a voxel is C's truncation, FS-17 for a NaN or a value beyond `int`.
    (`stricmp`) with the names below in this order, the first equal one deciding. An option's
    values are the arguments after it, taken whatever they are (they may start with a dash).
    - `-help`, `-usage` (so `--help`, `--usage`): the help (§1.1), status 1.
-   - `version`: `mri_mask freesurfer 8.2.0` on standard output, status 1.
+   - `version` in another case than `-version` (that one is a version option, 1): `8.2.0` alone on standard output,
+     status 1.
    - `samseg`: the mask is a samseg segmentation (§2.8); `masking nonbrain using samseg
      segmentation`.
    - `abs`: absolute values of the mask in §2.3 and §2.7.
@@ -51,11 +52,14 @@ a voxel is C's truncation, FS-17 for a NaN or a value beyond `int`.
    - `BB n`, `crop n`, `boundingbox n`: the bounding box padded by `n` voxels on each side,
      `cropping npad = <n>`. `crop-crs c r s`, `BBM c r s`, `boundingboxm c r s`: padded by `c`
      before and after in columns, `r` in rows, `s` in slices; `crop-crs` prints `cropping npad
-     <c> <r> <s>` (two blanks after `npad`), the others `bounding box M npad = <c>, <r>, <s>`.
-     `BBMM a b c d e f`, `boundingboxmm ...`: the six pads (columns before, after, rows before,
-     after, slices before, after), `bounding box MM npad = <a>, <b>, <c>, <d>, <e>, <f>`.
+     <c> <c> <r>` (two blanks after `npad`; the first three of the six pads, `<s>` not shown), the others `bounding
+     box M npad = <c>, <r>, <s>`. `BBMM a b c d e f`, `boundingboxmm
+     ...`: the six pads (columns before, after, rows before, after, slices before, after), `bounding box MM npad =
+     <a>, <b>, <c>, <d>, <e>, <f>`.
    - `BBEQ n`: the bounding box made square in columns and rows with an odd number of slices
-     (§2.10), `bounding box eq npad = <n>`.
+     (§2.10), `bounding box eq npad = <n>`. `n` is kept in the first of the six pads that `-BB` and its forms use, so of
+     both kinds the later one decides that pad (`-BB 1 -BBEQ 0`: the pads 0, 1, 1, 1, 1, 1; `-BBEQ 2 -BB 0`: `-BBEQ`
+     with 0).
    - `no-allow-diff-geom`: the environment variable `FS_MRIMASK_ALLOW_DIFF_GEOM` set to `0` (§2.13).
    - `transfer v` (`atof`, a `float`): the mask value replaced (§2.11), `transfer mask voxels=<v> to
      dst vol` (`%g`) on standard error.
@@ -136,7 +140,8 @@ FreeSurfer's help text for `mri_mask` (its XML rendered as the other programs' h
 9. **`-lh`, `-rh`**: a new mask of the segmentation's extent and type, zeros; each voxel, slices
    outermost: `(int)` of the label; with `-no_cerebellum` the labels 7, 8, 46, 47 count as 0; 1
    where `-lh` and the label is one of 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 17, 18, 26, 28, 30, 31,
-   or `-rh` and one of 41, 42, 43, 44, 46, 47, 49, 50, 51, 52, 53, 54, 58, 60, 62, 63; else 0.
+   or `-rh` and one of 41, 42, 43, 44, 46, 47, 49, 50, 51, 52, 53, 54, 58, 60, 62, 63; else 0. Both options together:
+   both hemispheres.
 10. **The crops** (any of `-BB` and its forms, `-BBEQ`, `-crop-to-fov`, `-crop-to-fov-mm`; each
     computed in this order when given, a later one replacing the region):
     - `-BB`: `Computing bounding box, npad = <six pads, ", "-separated>`; the box of the mask's
@@ -162,8 +167,8 @@ FreeSurfer's help text for `mri_mask` (its XML rendered as the other programs' h
     value is 0 and the output value `-oval`'s (default 0).
 12. **`-dilate n`** (`n > 0`): `Dilating <n>`, the mask dilated `n` times in place (`MRIdilate`,
     §48). **`-erode n`** (`n > 0`): `Eroding <n>`; `n` times the mask eroded with the corner
-    (26-voxel) neighbourhood into a second volume (`MRIerodeNN`, §50, with `ErodeEdges` 0) and
-    copied back.
+    (26-voxel) neighbourhood into a second volume (`MRIerodeNN`, §50, with `ErodeEdges` 0; made at the first pass, the
+    same one at every pass) and copied back.
 13. `maskval=<m>, outval=<v>` (`%d`, `%g`). The output: `MRImask(input, mask, mask value, output
     value)` (§50): where the mask's geometry differs from the input's (tolerance 1e-4), the mask
     resampled to the input (`INFO: MRImask() using MRImaskDifferentGeometry()`) unless
@@ -187,7 +192,7 @@ FreeSurfer's help text for `mri_mask` (its XML rendered as the other programs' h
 
 ## 3. Exit statuses
 
-0 when the program ends normally; 1 for the help, `-version`, an unknown option, a wrong argument
+0 when the program ends normally; 1 for the help, `-VERSION` (§1.2), an unknown option, a wrong argument
 count, a crop that fails, a mask that fails, an output that does not write, and by default for
 FS-1132, FS-1133, FS-1134, FS-1135; 252 (`ERROR_BADPARM`) for an input, mask, `-lta_src` or
 `-lta_dst` volume that does not read, a transform without the geometry it needs or of the wrong
@@ -202,7 +207,7 @@ for FS-1135's other cases.
 | FS-1132 | an option whose numbers or file run past the arguments (given last, or before too few: `-dilate`, `-erode`, `-T`, `-threshold`, `-crop-to-fov`, `-crop-to-fov-mm`, `-BB`, `-crop`, `-boundingbox`, `-crop-crs`, `-BBM`, `-boundingboxm`, `-BBMM`, `-boundingboxmm`, `-BBEQ`, `-transfer`, `-oval`, `-lta_src`, `-src`, `-lta_dst`, `-dst`, `-DEBUG_VOXEL`, `-bgnoise`): a crash (signal 11) | `mri_mask: option <option> needs <n> value(s)` on standard error, the help, status 1 | status 139 (`-lta_src` and `-lta_dst` after their two messages) |
 | FS-1133 | `-BBEQ` whose box cannot be made square with an odd number of slices (its columns more than the volume's rows, its rows more than the volume's columns, or an even number of slices over the whole depth from the first; §2.10's `ERROR` lines): the region it does not have printed, a crash | after the `ERROR` line, `mri_mask: ERROR: -BBEQ found no bounding box with as many columns as rows and an odd number of slices` on standard error, status 1 | status 139 |
 | FS-1134 | a transform file of several transforms that do not chain (§2.5.1's `ERROR` line): a crash | after that line, `mri_mask: ERROR: the transforms of <f> do not chain into one` on standard error, status 1 | status 139 |
-| FS-1135 | a linear transform that inverts (its own matrix in single precision) but whose voxel-to-voxel form for the two volumes does not: `MRIlinearTransform: xform is singular` and no mask; the program goes on: it crashes where a later step reads the mask (`-T`, `-threshold`, `-invert`, `-samseg`, `-lh`, `-rh`, the crops after their first line, `-dilate` after `Dilating <n>`), else `-erode` prints `Eroding <n>`, `ERROR: MRIerodeNN(): cannot be done in-place` once a pass and the error `MRIfree: null pointer` + `\n`, then `maskval=...` and `ErrorExit(ERROR_BADPARM)` with `must have a valid MRI (src)` (with `Gdiag` above 0, `MRImask(): AllowDiffGeom = <n>` first) | after the singular error, `mri_mask: ERROR: the transform <f> could not be applied to the mask volume` on standard error, status 1 | FreeSurfer's (status 139 or 252), standard output as its flushes left it (the singular error flushed it) |
+| FS-1135 | a linear transform that inverts (its own matrix in single precision) but whose voxel-to-voxel form for the two volumes does not: `MRIlinearTransform: xform is singular` and no mask; the program goes on: it crashes where a later step reads the mask (`-T`, `-threshold`, `-invert`, `-samseg`, `-lh`, `-rh`, the crops after their first line, `-dilate` after `Dilating <n>`), else `-erode` prints `Eroding <n>`, `ERROR: MRIerodeNN(): cannot be done in-place` once a pass and, after the last pass, the error `MRIfree: null pointer` + `\n` once, then `maskval=...` and `ErrorExit(ERROR_BADPARM)` with `must have a valid MRI (src)` (with `Gdiag` above 0, `MRImask(): AllowDiffGeom = <n>` first) | after the singular error, `mri_mask: ERROR: the transform <f> could not be applied to the mask volume` on standard error, status 1 | FreeSurfer's (status 139 or 252), standard output as its flushes left it (the singular error flushed it) |
 
 The library's defects the program reaches: FS-01 (the NUL byte of error messages), FS-17 (`(int)`
 of a NaN or of a value beyond `int`: a NaN mask voxel or a NaN `-transfer`), FS-269 (the bounding

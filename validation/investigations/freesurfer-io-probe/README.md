@@ -23,7 +23,8 @@ part 12 (§87 to §89: a label's coordinates converted, one frame of a volume wr
 and MGZ volumes written, the tags after their voxels) and its part 14 (§93 to §96: NIfTI files and NIfTI-1 pairs
 written), and, on their commands with a few more, its part 15 (§97 to §99: NIfTI files and pairs read), part 16 (§101
 to §103: ANALYZE volumes read and written), part 30 (§134: volumes read whole with their non-finite voxels removed),
-part 31 (§136: the conformed-size checks and the command lines) and part 33 (§142: GCA morphs read as volumes); and
+part 31 (§136: the conformed-size checks and the command lines), part 33 (§142: GCA morphs read as volumes) and part 19
+(§104, §105: COR folders, bshort and bfloat volumes read and written); and
 the names of the CMA labels ([`specs/freesurfer-volume.md`](../../../specs/freesurfer-volume.md) §23).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
@@ -37,7 +38,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47, §55, §64, §74, §82, §86, §89, §92 and §94: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 5 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, 4 groups of seeded cases and 1 of fixed cases (`irules8`) for part 8, 4 groups of seeded cases and 1 of fixed cases (`irules9`) for part 9, 5 groups of seeded cases and 1 of fixed cases (`irules10`) for part 10, 3 groups of seeded cases and 1 of fixed cases (`irules11`) for part 11 (`imwrw` through part 13's MGH writer), 3 groups of seeded cases and 1 of fixed cases (`irules12`) for part 12 (`imwfw` through that writer too), 2 groups of seeded cases and 1 of fixed cases (`irules13`) for part 13, 2 groups of seeded cases and 1 of fixed cases (`irules14`) for part 14, the same for parts 15 (`irules15`), 16 (`irules16`), 30 (`irules30`) and 33 (`irules33`), 1 and 1 (`irules31`) for part 31, 1 of fixed cases (`icma`) for the labels' names, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47, §55, §64, §74, §82, §86, §89, §92 and §94: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 5 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, 4 groups of seeded cases and 1 of fixed cases (`irules8`) for part 8, 4 groups of seeded cases and 1 of fixed cases (`irules9`) for part 9, 5 groups of seeded cases and 1 of fixed cases (`irules10`) for part 10, 3 groups of seeded cases and 1 of fixed cases (`irules11`) for part 11 (`imwrw` through part 13's MGH writer), 3 groups of seeded cases and 1 of fixed cases (`irules12`) for part 12 (`imwfw` through that writer too), 2 groups of seeded cases and 1 of fixed cases (`irules13`) for part 13, 2 groups of seeded cases and 1 of fixed cases (`irules14`) for part 14, the same for parts 15 (`irules15`), 16 (`irules16`), 19 (`irules19`), 30 (`irules30`) and 33 (`irules33`), 1 and 1 (`irules31`) for part 31, 1 of fixed cases (`icma`) for the labels' names, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 | `dump_diff.py` | two dumps of a group (`compare.py refs --dump`), for instance before and after a rebuild of the probe: the lines that differ, by kind (memory in both, in one, in neither); exit 1 when a line that is no memory line in either differs (relay 32) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
@@ -455,10 +456,10 @@ is a full disk. No line leaves a file outside the case's folder.
 
 ### Commands of parts 16, 30 and 31, and the labels' names
 
-Part 16 (ANALYZE) runs on `mrd`, `mrh`, `mwx` and `mwr` with the prefixes `+zpi=` and `+zpo=`; part 33 (GCA morphs) on
-`mrd`, `mrh` and `mri`; where a morph is a warp volume, FreeSurfer runs its licence check, and the line passes it with
-`+env=SURFER_SIDEDOOR=1` (a candidate has no such check and ignores the variable). Each line of the commands below
-ends with `Gerror`'s value after the call.
+Part 16 (ANALYZE) runs on `mrd`, `mrh`, `mwx` and `mwr` with the prefixes `+zpi=` and `+zpo=`; part 19 (COR,
+bshort and bfloat volumes) on `mrd`, `mrh` and `mwx`; part 33 (GCA morphs) on `mrd`, `mrh` and `mri`; where a morph is
+a warp volume, FreeSurfer runs its licence check, and the line passes it with `+env=SURFER_SIDEDOOR=1` (a candidate
+has no such check and ignores the variable). Each line of the commands below ends with `Gerror`'s value after the call.
 
 | Command | Calls | Prints |
 |---|---|---|
@@ -832,3 +833,17 @@ Part 3's groups (relay 26 of the spec finisher):
   two (625 calls: `icnf` 500, `irules31` 125 with one memory line) and the labels' names (`icma`, 20 calls), in five
   passes at seed 7 that agree; seed 13 without the cache (the spec's §137.2); the probe as its own candidate: every
   line identical in either mode (log `oracles/logs/fs-io-probe-r42-small-2026-12-22.log`).
+  Part 16's three groups (1,627 calls: `iana` 600 with 83 memory or crash lines and 16 exits, `ianw` 400 with 21,
+  `irules16` 627 with 80 and 15) the same way (the spec's §103.2; log
+  `oracles/logs/fs-io-probe-r42-part16-2026-12-22.log`).
+  Part 33's three groups (1,083 calls: `im3z` 400 with 5 memory lines and 12 exits, `iwrp` 200 with 5 and 7,
+  `irules33` 483 with 14 and 25) the same way (the spec's §143.2; log
+  `oracles/logs/fs-io-probe-r42-part33-2026-12-22.log`).
+  Part 19's four groups (1,781 calls: `icor` 360 with 6 memory or crash lines and 3 exits, `ibvl` 360 with 2, `iwcb`
+  400 with 67, `irules19` 661 with 49 and 4) the same way, on the same build (the spec's §106.2; log
+  `oracles/logs/fs-io-probe-r42-part19-2026-12-22.log`).
+  Parts 1 to 15 on this build (27,499 calls, 73 groups, five passes that agree on every group): 66 hashes unchanged;
+  `itags`, `ivgs`, `ifst`, `irules2`, `imat4`, `irules5` and `irules15` moved on memory lines and on numbers cut by
+  the end of a file (the spec's §137.1 gives the new hashes and counts); seed 13 without the cache. The probe as its
+  own candidate: no unexplained line with `--mode fix`, three with `--mode reproduce` (FS-245's memory contents,
+  `imat4` and `irules5`) (log `oracles/logs/fs-io-probe-r42-final-2026-12-22.log`).

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How often a candidate passes the PROPOSED judging rule (the spec's section 6.3), from FreeSurfer's own runs.
+"""How often a candidate passes the judging rule (the spec's section 6.3), from FreeSurfer's own runs.
 
 The rule's displacement part: (1) pooled, the average over the twelve cells (six heads, two calls) of the
 candidate's mean over its seven runs is at most FreeSurfer's own average plus a one-sided 95 % margin; (2) per

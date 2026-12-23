@@ -148,20 +148,23 @@ larmorx ants ImageMath 3 filled.nii.gz FillHoles mask.nii.gz 2
 
 ### Ports of `ImageMath`
 
-**The replica: status `validated`** for the implemented operations, against ImageMath itself
-(its [record](../validation/ants-image-math.md), 2026-10-24): 334 cases, 308 outputs compared,
-303 bit-identical, 24 rejected by both alike; every output has ANTs' exact header bytes. Of the 5
-others, 3 are `^`, where ANTs calls glibc's `powf`, which is not correctly rounded; larmorx's is,
-so up to 35 of 35,840 voxels differ by one ulp ([why](../findings/platform-math.md#powf)); 2 are
-grayscale morphology on an image made to hold `-0.0` next to `+0.0`, where only the sign of a
-zero result differs ([why](../findings/ants-morphology.md#grayscale-morphology)). Every Gaussian
-case (`G`, `Laplacian`, `Grad`, `UnsharpMask`; 47 compared, in 2, 3 and 4 dimensions, fMRIPrep's
-`Laplacian 1.5 1` on real T1w, boldref and template images included) is bit-identical, and so is
-every other morphology case (100 compared: `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`,
-`FillHoles`, `PadImage` in 2, 3 and 4 dimensions, sMRIPrep's `MD 2/5`, `ME 2/10`, `FillHoles 2`
-and `PadImage ±10` on real masks included), and every component and distance-map case (61
-compared: `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`,
-`ReplaceVoxelValue`, in 2, 3 and 4 dimensions, on real masks and probability maps too).
+**The replica: status `validated`** for the operations the pipelines call and `experimental` for
+those on values, votes, grids and time series (2026-12-23; the final validation phase's evidence
+is to come), against ImageMath itself (its [record](../validation/ants-image-math.md),
+2026-12-23): 647 cases, 550 outputs compared, 544 bit-identical, 65 rejected by both alike (or
+that ANTs cannot run); every output has ANTs' exact header bytes, and every text file and printed
+line its exact characters. Of the 6 others, 4 are `^`, where ANTs calls glibc's `powf`, which is
+not correctly rounded; larmorx's is, so up to 35 of 35,840 voxels differ by one ulp
+([why](../findings/platform-math.md#powf)); 2 are grayscale morphology on an image made to hold
+`-0.0` next to `+0.0`, where only the sign of a zero result differs
+([why](../findings/ants-morphology.md#grayscale-morphology)). Every Gaussian case is
+bit-identical (fMRIPrep's `Laplacian 1.5 1` on real T1w, boldref and template images included),
+and so is every other morphology case (sMRIPrep's `MD 2/5`, `ME 2/10`, `FillHoles 2` and
+`PadImage ±10` on real masks included), every component and distance-map case, and every case of
+the operations on values, votes, grids and time series (each option, each dimension ANTs has the
+operation for, real T1w, probability maps, boldref and BOLD series among them).
+The corrections of ANTS-167, -169, -175, -180, -184 and ITK-118 are checked against NumPy and
+SciPy.
 Compared with ANTs' defects reproduced (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13
 fix pass" lists what larmorx's default changes. One more case, `FillHoles 0.5` with a hole on the
 first slice, compares everything but the values, which ANTs takes from memory outside the image
@@ -191,6 +194,15 @@ threads here); `MD 2` 130 ms against 248 ms; `FillHoles 2` 68 ms against 2.91 s;
 `GetLargestComponent` 55 ms against 240 ms; `D` 547 ms against 2.90 s (both sequential);
 `MaurerDistance` 213 ms against 518 ms (58 ms against 115 ms on 12 threads); `GD 2` on a
 raw T1w 170 ms against 1.84 s.
+
+The operations on values, votes, grids and time series, first estimates of 2026-12-23 on a busy
+machine (whole program, best of three, one thread and four; the
+[benchmark suite](../benchmarks/README.md) `ants-image-math` measures them again on a quiet one):
+on a raw T1w `PValueImage` 3.2 s and 1.2 s against 4.5 s and 4.2 s for ANTs, `HistogramMatch`
+0.63 s and 0.51 s against 1.34 s and 1.42 s, `NeighborhoodStats` 2.9 s and 0.9 s against 6.6 s
+and 2.4 s (the mean, radius 1), `CorrelationUpdate` 0.21 s against 0.76 s, `stack` of two T1w
+0.52 s against 2.10 s, `Translate` 0.63 s and 0.39 s against 0.71 s and 0.72 s,
+`AverageOverDimension` of a BOLD series 0.25 s against 0.47 s.
 
 ## Typed functions
 

@@ -167,7 +167,9 @@ def timing() -> str:
             ["MSM (it has one thread)", f"{statistics.mean(t['msm'].values()):.0f}", "", ""]
         )
     cells = [f"{statistics.mean(t['larmorx'][n].values()):.2f}" for n in ("1", "4", "8")]
-    rows.append(["larmorx, the whole program", *cells])
+    rows.append(["larmorx, the whole program with its files", *cells])
+    cells = [f"{statistics.mean(t['larmorx_alone'][n].values()):.2f}" for n in ("1", "4", "8")]
+    rows.append(["larmorx, the registration alone", *cells])
     load_ = f"{t['load_before'][0]:.0f}"
     note = (
         f"\n\nSeconds a hemisphere, means. First estimates: the machine ({t['cpus']} logical "

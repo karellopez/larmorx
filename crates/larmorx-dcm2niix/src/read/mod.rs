@@ -664,6 +664,7 @@ impl<'p> Reader<'p> {
                 empty = false;
             }
         }
+        window.crossed |= *at > window.len(); // the file ends within the length
         if e.len == UNDEFINED && &e.vr == b"OB" && self.icon {
             e.len = 0;
         }

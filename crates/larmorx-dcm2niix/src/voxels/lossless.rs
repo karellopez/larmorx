@@ -67,10 +67,7 @@ impl Table {
                 ]);
             }
         }
-        // The original adds the counts in a byte: 256 codes and more pass its test and leave
-        // its memory. They are refused in both modes.
-        let all: usize = t.counts.iter().map(|&c| usize::from(c)).sum();
-        if n > 17 || all > 17 {
+        if n > 17 {
             return Err("Huffman table corrupted.\n");
         }
         let mut entry = 0;
@@ -88,7 +85,9 @@ impl Table {
                         "\n"
                     ]);
                 }
-                if value > 16 {
+                // The original adds the counts in a byte: 256 codes and more pass its test above and
+                // leave its table, where no value stops them. They are refused in both modes.
+                if value > 16 || entry >= t.codes.len() {
                     return Err("Huffman size array corrupted.\n");
                 }
                 t.codes[entry] = (length, 0, value);

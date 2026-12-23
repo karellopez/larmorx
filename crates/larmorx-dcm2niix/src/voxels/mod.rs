@@ -244,7 +244,10 @@ impl<'a> Load<'a> {
             h.dim[3] = n as i16;
             h.dim[0] = 4;
         }
-        let mut scaled = self.varies && !d.is_float;
+        // The original counts the voxels in 32 bits with their sign, and leaves an image of none.
+        let [x, y] = [h.dim[1], h.dim[2]].map(i32::from);
+        let voxels = x.wrapping_mul(y).wrapping_mul(h.slices() as i32);
+        let mut scaled = self.varies && !d.is_float && (voxels > 0 || self.notices.fix());
         if scaled && h.datatype == nifti::RGB24 {
             self.notices
                 .add(&defects::DCM_38, "colours whose scales differ");

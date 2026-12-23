@@ -202,14 +202,13 @@ pub fn centre(atlas: &Atlas, extent: [usize; 3]) -> [f64; 3] {
             for z in 0..nz {
                 let point = atlas.prior_index(x, y, z);
                 let n = atlas.node_index(node[0], node[1], atlas.node_of_prior(z, 2));
-                let mut v = 0.0f64;
+                let mut v = 0.0f32;
                 for i in atlas.prior_start[point] as usize..atlas.prior_start[point + 1] as usize {
                     if let Some(c) = atlas.class_of(n, atlas.prior_label[i]) {
-                        v += f64::from(atlas.prior_value[i])
-                            * f64::from(atlas.class_mean[c * atlas.ninputs]);
+                        v += atlas.prior_value[i] * atlas.class_mean[c * atlas.ninputs];
                     }
                 }
-                let v = v.round().clamp(0.0, 255.0);
+                let v = f64::from(v.round().clamp(0.0, 255.0));
                 if v == 0.0 {
                     continue;
                 }

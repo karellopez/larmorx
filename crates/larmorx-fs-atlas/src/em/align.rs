@@ -10,9 +10,9 @@ use rayon::prelude::*;
 
 use larmorx_fs_core::{Process, Stop};
 
-use super::affine;
+use super::affine::single;
 use super::cli::{Rows, f};
-use super::criterion::{Columns, Grid};
+use super::criterion::{Grid, Single};
 use super::samples::Samples;
 use crate::gca::Atlas;
 
@@ -25,8 +25,8 @@ const PIECE: usize = 4096;
 pub struct Problem<'a, V> {
     pub atlas: &'a Atlas,
     pub samples: &'a Samples,
-    /// The samples with the alignment's clamp.
-    pub columns: &'a Columns,
+    /// The samples' scores with the alignment's clamp.
+    pub exact: &'a Single,
     pub grid: Grid<'a, V>,
     /// The input's voxel sizes and its value outside.
     pub sizes: [f32; 3],
@@ -100,7 +100,7 @@ fn parameters(l: &Rows) -> Vec<f32> {
 }
 
 fn transform(p: &[f32]) -> Rows {
-    let mut l = affine::narrow(&affine::IDENTITY);
+    let mut l = single::IDENTITY;
     l.iter_mut()
         .take(3)
         .flatten()
@@ -112,20 +112,17 @@ fn transform(p: &[f32]) -> Rows {
 impl<V: Copy + Into<f32> + Sync> Problem<'_, V> {
     /// Minus the criterion of the parameters.
     fn cost(&self, p: &[f32]) -> f32 {
-        let Some(m) = affine::inverse(&affine::wide(&transform(p))) else {
-            return f32::INFINITY;
-        };
-        -(self.columns.value(self.columns.sum_threaded(self.grid, &m)) as f32)
+        single::inverse(&transform(p)).map_or(f32::INFINITY, |m| -self.exact.value(self.grid, &m))
     }
 
     /// FreeSurfer's gradient at the parameters.
     fn gradient(&self, p: &[f32], out: &mut [f32]) {
-        let l = affine::wide(&transform(p));
-        let Some(m) = affine::inverse(&l) else {
+        let l = transform(p);
+        let Some(m) = single::inverse(&l) else {
             return;
         };
         let s = self.samples;
-        let spacing = f64::from(self.atlas.prior_spacing);
+        let spacing = self.atlas.prior_spacing;
         let [w, h, d] = self.grid.extent;
         let [sx, sy, sz] = self.sizes.map(|v| 2.0 * v);
         let value = |x: i64, y: i64, z: i64| -> f32 {
@@ -141,20 +138,20 @@ impl<V: Copy + Into<f32> + Sync> Problem<'_, V> {
             .map(|k| {
                 let (mut terms, mut det) = (Vec::with_capacity(PIECE), 0.0f64);
                 for i in k * PIECE..((k + 1) * PIECE).min(s.len()) {
-                    let at = [0, 1, 2].map(|a| f64::from(s.point[a][i]) * spacing);
-                    let q = [0, 1, 2].map(|r| {
-                        (m[r][0] * at[0] + m[r][1] * at[1] + m[r][2] * at[2] + m[r][3]).round()
-                    });
-                    let ok = (0..3).all(|a| q[a] >= 0.0 && q[a] < self.grid.extent[a] as f64);
+                    let at = [0, 1, 2].map(|a| f32::from(s.point[a][i]) * spacing);
+                    let q = single::place(&m, at).map(f32::round);
+                    let ok = (0..3).all(|a| q[a] >= 0.0 && q[a] < self.grid.extent[a] as f32);
                     if !ok {
                         continue;
                     }
                     let [x, y, z] = q.map(|v| v as i64);
-                    // the class of the sample's label at the node the voxel maps to
-                    let node = [0, 1, 2].map(|r| {
-                        let v = l[r][0] * q[0] + l[r][1] * q[1] + l[r][2] * q[2] + l[r][3];
-                        let n = (v / f64::from(self.atlas.node_spacing)).floor();
-                        n.clamp(0.0, self.atlas.node_dims[r] as f64 - 1.0) as usize
+                    // the class of the sample's label at the node of the prior point nearest to
+                    // where the transform puts the voxel (observed)
+                    let v = single::place(&l, q);
+                    let node = [0, 1, 2].map(|a| {
+                        let last = self.atlas.prior_dims[a] - 1;
+                        let p = (v[a] / spacing).round().max(0.0) as usize;
+                        self.atlas.node_of_prior(p.min(last), a)
                     });
                     let n = self.atlas.node_index(node[0], node[1], node[2]);
                     let (mean, weight) = match self.atlas.class_of(n, s.label[i]) {
@@ -178,7 +175,7 @@ impl<V: Copy + Into<f32> + Sync> Problem<'_, V> {
                     let mut t = [0f32; 9];
                     for (r, g) in slope.into_iter().enumerate() {
                         for (c, v) in q.into_iter().enumerate() {
-                            t[3 * r + c] = g * (weight * (off * v as f32));
+                            t[3 * r + c] = g * (weight * (off * v));
                         }
                     }
                     terms.push(t);
@@ -208,6 +205,15 @@ impl<V: Copy + Into<f32> + Sync> Problem<'_, V> {
         let mut value = self.cost(&at);
         let mut log = Vec::new();
         let mut steps = 0;
+        if crate::diag::switch("LARMORX_EMREG_GRADIENT").is_some() {
+            let mut g = vec![0f32; 13];
+            self.gradient(&at, &mut g);
+            eprintln!(
+                "start {:?} value {value:?} gradient {:?}",
+                &at[1..],
+                &g[1..]
+            );
+        }
         for round in 1..=ROUNDS {
             if round > 1 {
                 p.put_out(

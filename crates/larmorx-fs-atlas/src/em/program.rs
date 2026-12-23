@@ -16,10 +16,10 @@ use larmorx_fs_core::{Environment, Process, Stop};
 use super::affine;
 use super::align::{Aligned, Problem};
 use super::cli::{self, Parsed, Rows, Settings, f};
-use super::criterion::{Columns, Grid};
+use super::criterion::{Grid, Single};
 use super::help::HELP;
 use super::samples::{self, Samples, Thinning};
-use super::search::{Ranges, Search, halve};
+use super::search::{Ranges, Search, halved};
 use super::{intensity, model};
 use crate::gca::Atlas;
 use crate::mgh::Place;
@@ -283,7 +283,7 @@ fn register(
             line(p, "accounting for voxel sizes in initial transform");
             let g = &input.geom;
             let sizes = [g.xsize, g.ysize, g.zsize].map(f64::from);
-            affine::narrow(&affine::scales(sizes))
+            affine::single::scales(sizes)
         }
     };
     let likely = model::most_likely(&atlas);
@@ -545,14 +545,13 @@ fn value(
     l: &Rows,
     extent: [usize; 3],
 ) -> f64 {
-    let whole = input.kind != types::FLOAT;
-    let columns = Columns::new(set, f64::from(atlas.prior_spacing), clamp, whole);
-    let Some(m) = affine::inverse(&affine::wide(l)) else {
+    let exact = Single::new(set, f64::from(atlas.prior_spacing), clamp);
+    let Some(m) = affine::single::inverse(l) else {
         return f64::NEG_INFINITY;
     };
-    columns.value(with_voxels(input, |v| match v {
-        Voxels::Bytes(data) => columns.sum_threaded(Grid { data, extent }, &m),
-        Voxels::Values(data) => columns.sum_threaded(Grid { data, extent }, &m),
+    f64::from(with_voxels(input, |v| match v {
+        Voxels::Bytes(data) => exact.value(Grid { data, extent }, &m),
+        Voxels::Values(data) => exact.value(Grid { data, extent }, &m),
     }))
 }
 
@@ -570,11 +569,9 @@ fn search<V: Copy + Into<f32> + Sync>(
     step: &mut i32,
 ) {
     let whole = size_of::<V>() == 1;
-    let search = Search {
-        columns: Columns::new(set, f64::from(atlas.prior_spacing), s.clamp, whole),
-        grid,
-        origin,
-    };
+    let spacing_voxels = f64::from(atlas.prior_spacing);
+    let search = Search::new(set, spacing_voxels, s.clamp, whole, grid, origin);
+    let mut now = search.value(l);
     if pass == 0 && s.start.is_none() {
         stars(p, 48);
         line(p, "First Search limited to translation only.");
@@ -582,22 +579,20 @@ fn search<V: Copy + Into<f32> + Sync>(
         let mut range = (-200.0, 200.0);
         for _ in 0..8 {
             let mut by = [0.0; 3];
-            if let Some((t, _)) = search.translate(l, range, 19) {
-                by = t;
-                let m = affine::mul(&affine::translation(t), &affine::wide(l));
-                *l = affine::narrow(&m);
+            if let Some((moved, better, v)) = search.translate(l, range, 19, now) {
+                (by, *l, now) = (moved, better, v);
             }
             line(
                 p,
                 format!(
                     "max log p = {} @ ({}, {}, {})",
-                    f("%12.6f", search.value(l)),
+                    f("%12.6f", f64::from(now)),
                     f("%4.3f", by[0]),
                     f("%4.3f", by[1]),
                     f("%4.3f", by[2])
                 ),
             );
-            range = halve(range);
+            range = halved(range);
         }
         line(
             p,
@@ -606,17 +601,20 @@ fn search<V: Copy + Into<f32> + Sync>(
                 f("%2.1f", f64::from(l[0][3])),
                 f("%2.1f", f64::from(l[1][3])),
                 f("%2.1f", f64::from(l[2][3])),
-                f("%4.3f", search.value(l))
+                f("%4.3f", f64::from(now))
             ),
         );
         *step += 1;
+    }
+    if crate::diag::switch("LARMORX_EMREG_ONLY").is_some() {
+        p.flush();
+        std::process::exit(0);
     }
     let tolerance = s.tol.unwrap_or(0.001);
     let least = if spacing >= 8 { 0.025 } else { 0.1 };
     let scale_steps = s.scale_steps.unwrap_or(if spacing >= 16 { 5 } else { 3 });
     let (mut k, mut reach) = (1.0f64, s.max_scale);
     let (mut divisions, mut good, mut done) = (0, false, false);
-    let mut now = search.value(l);
     for iteration in 0.. {
         let since = Instant::now();
         let old = now;
@@ -643,26 +641,26 @@ fn search<V: Copy + Into<f32> + Sync>(
             shift_steps: 3,
         };
         for _ in 0..2 {
-            if let Some((better, sum)) = search.scan(l, &r) {
-                *l = better;
-                now = search.columns.value(sum);
+            if let Some((better, v)) = search.scan(l, &r, now) {
+                (*l, now) = (better, v);
             }
             r = r.halved();
         }
         *step += 1;
+        let (new, old) = (f64::from(now), f64::from(old));
         let least_good = old + (tolerance * old).abs();
         line(
             p,
             format!(
                 "Result so far: scale {}: max_log_p={}, old_max_log_p ={} (thresh={})",
                 f("%2.3f", k),
-                f("%2.3f", now),
+                f("%2.3f", new),
                 f("%2.3f", old),
                 f("%2.1f", least_good)
             ),
         );
         show(p, l);
-        if now < least_good {
+        if new < least_good {
             k *= 0.25;
             if k < least {
                 line(p, format!("min search scale {} reached", f("%f", least)));
@@ -734,24 +732,18 @@ fn align(
     line(p, format!("nsamples {}", set.len()));
     line(p, "Quasinewton: input matrix");
     show(p, l);
-    let columns = Columns::new(
-        set,
-        f64::from(atlas.prior_spacing),
-        clamp,
-        input.kind != types::FLOAT,
-    );
+    let exact = &Single::new(set, f64::from(atlas.prior_spacing), clamp);
     let g = &input.geom;
     let extent = [g.width, g.height, g.depth].map(|v| v as usize);
     let sizes = [g.xsize, g.ysize, g.zsize];
     let outside = input.outside_val as f32;
     let (dt, rigid) = (s.dt, s.rigid);
     let samples = set;
-    let columns = &columns;
     let done = with_voxels(input, |v| match v {
         Voxels::Bytes(data) => Problem {
             atlas,
             samples,
-            columns,
+            exact,
             grid: Grid { data, extent },
             sizes,
             outside,
@@ -763,7 +755,7 @@ fn align(
         Voxels::Values(data) => Problem {
             atlas,
             samples,
-            columns,
+            exact,
             grid: Grid { data, extent },
             sizes,
             outside,

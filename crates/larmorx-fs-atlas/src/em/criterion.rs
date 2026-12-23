@@ -20,6 +20,7 @@ use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
 use super::affine::Mat;
+use super::cli::Rows;
 use super::samples::Samples;
 
 /// The places' units: 2^-20 voxel.
@@ -65,9 +66,112 @@ pub struct Columns {
     row: Vec<u32>,
 }
 
+/// The samples as FreeSurfer reads them, in their own order: for the few candidates whose sums are
+/// nearly equal, which its single precision decides.
+#[derive(Clone, Debug)]
+pub struct Single {
+    at: [Vec<f32>; 3],
+    mean: Vec<f32>,
+    variance: Vec<f32>,
+    /// `log prior - log(sqrt(variance))`.
+    peak: Vec<f64>,
+    least: f64,
+}
+
+impl Single {
+    pub fn new(samples: &Samples, spacing: f64, clamp: f64) -> Single {
+        let n = samples.len();
+        Single {
+            at: [0, 1, 2].map(|a| {
+                samples.point[a]
+                    .iter()
+                    .map(|&p| (f64::from(p) * spacing) as f32)
+                    .collect()
+            }),
+            mean: samples.mean.clone(),
+            variance: samples.variance.clone(),
+            peak: (0..n)
+                .map(|i| {
+                    let v = f64::from(samples.variance[i]);
+                    larmorx_core::math::log(f64::from(samples.prior[i]))
+                        - larmorx_core::math::log(v.sqrt())
+                })
+                .collect(),
+            least: -clamp,
+        }
+    }
+
+    /// The criterion under the inverse transform `m`, in single precision where FreeSurfer has it: the
+    /// places, a sample's squared distance and the mean.
+    pub fn value<V: Copy + Into<f32> + Sync>(&self, grid: Grid<'_, V>, m: &Rows) -> f32 {
+        const PIECE: usize = 4096;
+        let n = self.mean.len();
+        // (a sum a piece, added in their order, whatever the threads)
+        let pieces: Vec<f64> = (0..n.div_ceil(PIECE))
+            .into_par_iter()
+            .map(|k| self.sum(grid, m, k * PIECE..((k + 1) * PIECE).min(n)))
+            .collect();
+        let sum: f64 = pieces.iter().sum();
+        // (the sum and the count each in single precision: observed in the last printed digit)
+        sum as f32 / n.max(1) as f32
+    }
+
+    fn sum<V: Copy + Into<f32>>(
+        &self,
+        grid: Grid<'_, V>,
+        m: &Rows,
+        rows: std::ops::Range<usize>,
+    ) -> f64 {
+        let [w, h, _] = grid.extent;
+        let mut sum = 0.0f64;
+        for i in rows {
+            let mut at = [0i64; 3];
+            for (a, r) in m.iter().take(3).enumerate() {
+                let mut v = 0f32;
+                v += r[0] * self.at[0][i];
+                v += r[1] * self.at[1][i];
+                v += r[2] * self.at[2][i];
+                v += r[3];
+                at[a] = f64::from(v).round() as i64;
+            }
+            let inside = (0..3).all(|a| at[a] >= 0 && at[a] < grid.extent[a] as i64);
+            sum += if inside {
+                let v: f32 =
+                    grid.data[(at[2] as usize * h + at[1] as usize) * w + at[0] as usize].into();
+                let d = v - self.mean[i];
+                let var = self.variance[i];
+                let k =
+                    crate::diag::text("LARMORX_EMREG_V").map_or(0u32, |v| v.parse().unwrap_or(0));
+                let dist = match k & 3 {
+                    0 => d * d / var,
+                    1 => d * d * (1.0 / var),
+                    2 => d * (d * (1.0 / var)),
+                    _ => d * (d / var),
+                };
+                let half = if k & 4 != 0 {
+                    f64::from(0.5 * dist)
+                } else {
+                    0.5 * f64::from(dist)
+                };
+                let peak = self.peak[i];
+                let e = if k & 8 != 0 {
+                    f64::from(peak as f32) - half
+                } else {
+                    peak - half
+                };
+                let e = if k & 16 != 0 { f64::from(e as f32) } else { e };
+                if e > self.least { e } else { self.least }
+            } else {
+                OUTSIDE as f64
+            };
+        }
+        sum
+    }
+}
+
 /// One translation of a candidate transform: its offset in the input's voxels, and its place in the
 /// search's own order.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Shift {
     pub offset: [f64; 3],
     pub order: u32,
@@ -75,15 +179,6 @@ pub struct Shift {
 
 /// A candidate's sum and its place in the search's order.
 pub type Best = (i64, u32);
-
-/// The better of two candidates: the larger sum, then the earlier one.
-pub fn better(a: Best, b: Best) -> Best {
-    if b.0 > a.0 || (b.0 == a.0 && b.1 < a.1) {
-        b
-    } else {
-        a
-    }
-}
 
 /// A worker's room for one set of places.
 #[derive(Default)]
@@ -254,21 +349,38 @@ impl Columns {
             .sum()
     }
 
-    /// The best of `m` moved by each of `shifts`, if one reaches the best sum so far (`best`, which it
-    /// raises).
+    /// How far below the best sum a candidate may be that FreeSurfer's single precision could still
+    /// find the best: the sums of two samples' whole ranges. (A place a few units of the last digit
+    /// away falls in another voxel for one sample in some thousands.)
+    pub fn margin(&self) -> i64 {
+        let range = self
+            .most
+            .iter()
+            .map(|&v| i64::from(v) - i64::from(self.least as i32))
+            .max()
+            .unwrap_or(0);
+        2 * range
+    }
+
+    /// Adds to `found` those of `m` moved by each of `shifts` whose sums reach the best sum so far
+    /// (`best`, which they raise) less `margin`.
+    #[allow(clippy::too_many_arguments)]
     pub fn scan<V: Copy + Into<f32>>(
         &self,
         grid: Grid<'_, V>,
         m: &Mat,
         shifts: &[Shift],
         best: &AtomicI64,
+        margin: i64,
         room: &mut Room,
-    ) -> Option<Best> {
+        found: &mut Vec<Best>,
+    ) {
         let outside = self.rest[0] + (OUTSIDE << self.shift.max(0));
-        let mut found: Option<Best> = None;
         let mut take = |b: Best| {
-            best.fetch_max(b.0, Ordering::Relaxed);
-            found = Some(found.map_or(b, |f| better(f, b)));
+            let so_far = best.fetch_max(b.0, Ordering::Relaxed);
+            if b.0 >= so_far - margin {
+                found.push(b);
+            }
         };
         let range = wide::run(Places {
             columns: self,
@@ -278,33 +390,27 @@ impl Columns {
         room.alive.clear();
         for s in shifts {
             let inside = (0..3).all(|a| {
-                let (lo, hi) = (range[a].0 + s.offset[a], range[a].1 + s.offset[a]);
-                // (a hair inside the whole-number test below)
-                lo > -FAR && hi < FAR
-            }) && {
-                (0..3).all(|a| {
-                    let o = (s.offset[a] * ONE).round() + f64::from(HALF);
-                    let (lo, hi) = (
-                        (range[a].0 * ONE).round() + o,
-                        (range[a].1 * ONE).round() + o,
-                    );
-                    lo > 0.0 && hi < grid.extent[a] as f64 * ONE
-                })
-            };
+                let o = (s.offset[a] * ONE).round() + f64::from(HALF);
+                let (lo, hi) = (
+                    (range[a].0 * ONE).round() + o,
+                    (range[a].1 * ONE).round() + o,
+                );
+                lo > 0.0
+                    && hi < grid.extent[a] as f64 * ONE
+                    && range[a].0.abs() < FAR
+                    && range[a].1.abs() < FAR
+            });
             if inside {
                 let offset = s.offset.map(|v| (v * ONE).round() as i32 + HALF);
                 let order = s.order;
                 room.alive.push((Shifted { offset, order }, 0));
-            } else if best.load(Ordering::Relaxed) <= outside {
+            } else if best.load(Ordering::Relaxed) - margin <= outside {
                 // some samples outside, which is only worth a look while the best has some too
                 let mut t = *m;
                 for (row, v) in t.iter_mut().zip(s.offset) {
                     row[3] += v;
                 }
-                let sum = self.sum(grid, &t);
-                if sum >= best.load(Ordering::Relaxed) {
-                    take((sum, s.order));
-                }
+                take((self.sum(grid, &t), s.order));
             }
         }
         if !room.alive.is_empty() {
@@ -314,12 +420,12 @@ impl Columns {
                 places: &room.places,
                 alive: &mut room.alive,
                 best,
+                margin,
             });
             for (s, sum) in &room.alive {
                 take((*sum, s.order));
             }
         }
-        found
     }
 }
 
@@ -372,6 +478,7 @@ struct Scores<'a, 'g, V> {
     places: &'a [Vec<i32>; 3],
     alive: &'a mut Vec<(Shifted, i64)>,
     best: &'a AtomicI64,
+    margin: i64,
 }
 
 impl<V: Copy + Into<f32>> Kernel for Scores<'_, '_, V> {
@@ -403,7 +510,7 @@ impl<V: Copy + Into<f32>> Kernel for Scores<'_, '_, V> {
             );
             let (mean, peak, fall) = (real(&c.mean), real(&c.peak), real(&c.fall));
             let rest = c.rest[b + 1];
-            let best = self.best.load(Ordering::Relaxed);
+            let best = self.best.load(Ordering::Relaxed) - self.margin;
             self.alive.retain_mut(|(s, sum)| {
                 let [dx, dy, dz] = s.offset;
                 let mut total = [0i32; LANES];

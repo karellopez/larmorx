@@ -2037,8 +2037,8 @@ def test_mri_ca_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
 @pytest.mark.parametrize("call", ["skull", "brain"])
 def test_mri_em_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, call):
     """FreeSurfer's ``mri_em_register`` as recon-all calls it but for the search's grid (``-s 1``: one step
-    per angle and scale; the memory is the whole call's), against its clean room through the Python entry
-    point, eight threads (2026-12-23)."""
+    per angle and scale; the memory is the whole call's) on one thread, against its clean room through the
+    Python entry point on eight (2026-12-23)."""
     suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_em_register")
     if why := suite.available():
         pytest.skip(why)
@@ -2059,7 +2059,7 @@ def test_mri_em_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
 
     o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
     official = str(tool.fs_home() / "bin" / suite.TOOL)
-    code, fs_mib = _original_peak([official, *argv], tool.official_env(8, o_dir), "freesurfer",
+    code, fs_mib = _original_peak([official, *argv], tool.official_env(1, o_dir), "freesurfer",
                                   fresh(o_dir), o_dir, tool.VOLATILE, "freesurfer")  # fmt: skip
     assert code == 0
     cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *argv]

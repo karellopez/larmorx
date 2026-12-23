@@ -154,7 +154,8 @@ SMALL: list[tuple[str, list[str]]] = [
     ("cost-fail-best", at("--cost-fail", "0.9", "--init-best", "--init-best-coreg", "--init-best-header", start=())),
     ("threads", at("--threads", "2", start=COREG)),
     # FSL's folder
-    ("feat", ["--feat", "feat.d", "--s", "a", *QUICK]),
+    # (a folder of a fixed name: the volumes it keeps hold their command lines, padded to 16 bytes)
+    ("feat", ["--feat", "feat.d", "--s", "a", "--tmpdir", "keep", *QUICK]),
     ("feat-missing", ["--feat", "nosuch.d"]),
     ("feat-empty", ["--feat", "empty.d"]),
     # the command line

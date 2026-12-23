@@ -885,7 +885,10 @@ fn the_white_matter_as_two_hemispheres() {
     assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, cut));
 
     let (status, _, err) = f.run("mri_fill", "-topofix @wm.mgh @wm.mgh @o.mgh", Fix);
-    assert!(status == 1 && err.contains("\nlarmorx does not fix "), "{err}");
+    assert!(
+        status == 1 && err.contains("\nlarmorx does not fix "),
+        "{err}"
+    );
     let (status, _, err) = f.run("mri_fill", "-T", Fix);
     assert!(status == 1 && err.contains("FS-1292"), "{err}");
 }

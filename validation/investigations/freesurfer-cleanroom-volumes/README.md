@@ -9,6 +9,21 @@ suites (`python -m larmorx_validation parity freesurfer-file-names`); what is he
 | `names.py` | what FreeSurfer's `getfullpath` answers to any name, in a folder whose files have blanks, patterns and backslashes in their names, and larmorx's two answers beside it; `random` compares seeded names made of such pieces | `scripts/orchestration/boxed.sh 2 python -P validation/investigations/freesurfer-cleanroom-volumes/names.py show 'a b' '~/x'` |
 | `labels.py` | the names of FreeSurfer's structure labels, as the official `mri_info` prints them for volumes whose frames hold every label from -200 to 20,000: 328 names, `crates/larmorx-fs-volumes/src/label_names.txt` | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/labels.py` |
 | `info_time.py` | the time of `mri_info` beside FreeSurfer's (`results/info-time.json`) | `scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-volumes/info_time.py <head>/mri target/release/larmorx` |
+| `ants_time.py` | the time of `AntsN4BiasFieldCorrectionFs` and `AntsDenoiseImageFs` on recon-all's calls, on 1, 4 and 8 threads, beside FreeSurfer's (`results/ants-time.json`) | `scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/ants_time.py <head>/mri target/release/larmorx` |
+| `writers_time.py` | the time of the programs that write (`lta_convert`, `mri_add_xform_to_header`, `mri_make_uchar`, `mri_mask`, `mri_pretess`, `mri_binarize`) on recon-all's calls, beside FreeSurfer's (`results/writers-time.json`, which the records show) | `scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/writers_time.py <recorded v8 head>/mri target/release/larmorx` |
+
+**What the suites added to the specs** (observed 2026-12-22, relay 6; `parity/freesurfer_*.py` holds a line of each):
+
+- `lta_convert`: the size to conform to is 1 mm until an option gives one (so `--srcconform` alone conforms to it);
+  comments of ITK's text are skipped only at the start of the file or after another comment; the numbers a reader did not
+  read keep their column's value of the row before; `errno` is "Invalid argument" after the first `perror` of a program
+  that had written nothing on standard error, and "Numerical result out of range" after a number beyond a `float`'s range.
+- `mri_binarize` (relay 7): `--match` may have no value; `--frame-and` sets the minimum at once; with `--replaceonly` a
+  later pair meets the number an earlier one gave, not what the voxel's type makes of it; the nearest value of
+  `--replace-nn` goes through an `int`; the erosions by neighbours change the first frame only.
+- `mri_pretess` (relay 7): any number of version options alone ends with exit status 0.
+- `mri_mask`: `-lh` and `-rh` together take both hemispheres' labels; `-BBEQ`'s pad is stored in the first of the six
+  pads; `-crop-crs c r s` prints `c c r`; `-VERSION` prints the version alone; with FS-1135 `MRIfree`'s message comes once.
 
 **What `names.py` added to `specs/getfullpath.md`** (observed 2026-12-22, about 15,000 names; the suite holds one
 name of each rule):

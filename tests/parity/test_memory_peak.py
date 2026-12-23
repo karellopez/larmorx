@@ -6536,3 +6536,48 @@ def test_mri_info_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, opti
     assert code == mine_code == 0 and "frame" in out
     print(f"mri_info {options}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: The clean rooms of FreeSurfer's programs that write (2026-12-22), on volumes of 256³ voxels: their
+#: calls in recon-all.
+FS_WRITERS_CASES = [
+    ("lta_convert", "--inlta identity.nofile --src bytes.mgz --trg bytes.mgz --outlta out.lta"),
+    ("mri_add_xform_to_header", "-c t.xfm bytes.mgz out.mgz"),
+    ("mri_make_uchar", "float.mgh t.xfm out.mgh"),
+    ("mri_mask", "-T 5 bytes.mgz bytes.mgz out.mgh"),
+    ("mri_mask", "-bb 3 bytes.mgz bytes.mgz out.mgh"),
+    ("mri_mask", "-oval 1 -invert float.mgh bytes.mgz out.mgh"),
+    ("AntsN4BiasFieldCorrectionFs", "-i bytes.mgz -o out.mgz -d uchar -t 2 1 1 1"),
+    ("AntsN4BiasFieldCorrectionFs", "-i float.mgh -m bytes.mgz -o out.mgh -t 1 1"),
+    ("AntsDenoiseImageFs", "-i few.mgz -o out.mgz"),
+    ("mri_pretess", "bytes.mgz wm bytes.mgz out.mgz"),
+    ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
+    ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
+]
+
+
+@pytest.mark.parametrize(("program", "line"), FS_WRITERS_CASES)
+def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
+    tmp_path, program, line
+):
+    """FreeSurfer's programs that write volumes and transforms against their clean rooms through the
+    Python entry point, on a coronal head-sized volume of bytes and of floats."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_make_uchar")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    far = np.abs(np.arange(256) - 128)
+    data = np.minimum.outer(np.minimum.outer(220 - far, 220 - far), 220 - far) // 2
+    mgh = suite.mgh
+    mgh.write(tmp_path / "bytes.mgz", mgh.mgh(np.where(data > 60, data, 0), kind=mgh.UCHAR))
+    mgh.write(tmp_path / "few.mgz", mgh.mgh(np.where(data > 98, data, 0), kind=mgh.UCHAR))
+    mgh.write(tmp_path / "float.mgh", mgh.mgh(data * 0.75))
+    (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
+    call = [program, *line.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{program} {line}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"

@@ -1,0 +1,478 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
+//! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
+//! `freesurfer-pretess`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! platform.
+
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+
+use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
+use larmorx_fs_core::Environment;
+
+#[derive(Clone, Default)]
+struct Sink(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Sink {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A folder of files, where programs run on files named in it.
+struct Folder(tempfile::TempDir);
+
+impl Folder {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn path(&self, name: &str) -> String {
+        self.0.path().join(name).to_str().unwrap().to_owned()
+    }
+
+    fn text(&self, name: &str, text: &str) {
+        std::fs::write(self.path(name), text).unwrap();
+    }
+
+    fn read(&self, name: &str) -> Vec<u8> {
+        std::fs::read(self.path(name)).unwrap()
+    }
+
+    /// A coronal volume of 1 mm bytes.
+    fn volume(&self, name: &str, sizes: [usize; 3], voxel: impl Fn([usize; 3]) -> u8) {
+        let mut b = Vec::new();
+        for n in [1, sizes[0], sizes[1], sizes[2], 1, 0, 0] {
+            b.extend((n as i32).to_be_bytes());
+        }
+        b.extend(1i16.to_be_bytes());
+        let geometry = [
+            1.0f32, 1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+        ];
+        b.extend(geometry.iter().flat_map(|v| v.to_be_bytes()));
+        b.resize(284, 0);
+        let [w, h, d] = sizes;
+        b.extend((0..w * h * d).map(|k| voxel([k % w, k / w % h, k / w / h])));
+        std::fs::write(self.path(name), b).unwrap();
+    }
+
+    /// A program's exit status, standard output and standard error; `@name` is a file here.
+    fn run(&self, program: &str, line: &str, mode: UpstreamDefects) -> (i32, String, String) {
+        let args: Vec<Vec<u8>> = line
+            .split_whitespace()
+            .map(|w| match w.strip_prefix('@') {
+                Some(name) => self.path(name).into_bytes(),
+                None => w.as_bytes().to_vec(),
+            })
+            .collect();
+        let (out, err) = (Sink::default(), Sink::default());
+        let streams = (Box::new(out.clone()), Box::new(err.clone()));
+        let env = Environment::from_pairs([("FSLOUTPUTTYPE", "NIFTI_GZ")]);
+        let status = larmorx_fs_volumes::run(program, &args, env, mode, streams.0, streams.1);
+        let text = |s: Sink| String::from_utf8_lossy(&s.0.lock().unwrap()).replace('\0', "");
+        (status.unwrap(), text(out), text(err))
+    }
+
+    fn voxels(&self, name: &str, count: usize) -> Vec<u8> {
+        self.read(name)[284..284 + count].to_vec()
+    }
+}
+
+const XFM: &str = "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n\
+                   1 0 0 2\n0 1 0 3\n0 0 1 4;\n";
+
+#[test]
+fn a_transform_in_every_format() {
+    let f = Folder::new();
+    f.volume("a.mgh", [4, 5, 6], |_| 0);
+    f.text("t.xfm", XFM);
+    let line = "--inxfm @t.xfm --src @a.mgh --trg @a.mgh --outlta @o.lta --outitk @o.txt \
+                --outniftyreg @o.nr --outvox @o.vox --outfsl @o.mat --subject bert";
+    let (status, out, err) = f.run("lta_convert", line, Fix);
+    assert_eq!((status, err.as_str()), (0, ""), "{out}");
+    assert!(out.starts_with("8.2.0\n\n--inmni: ") && out.ends_with("lta_convert successful.\n"));
+    let text = |name: &str| String::from_utf8(f.read(name)).unwrap();
+    assert!(text("o.lta").contains("\nsubject bert\nfscale 0.100000\n"));
+    assert_eq!(text("o.nr"), "1 0 0 -2\n0 1 0 -3\n0 0 1 -4\n0 0 0 1\n");
+    let itk = text("o.txt");
+    let parameters = itk.lines().nth(3).unwrap();
+    assert_eq!(parameters, "Parameters: 1 0 -0 0 1 -0 -0 -0 1 2 3 -4");
+    // columns go left, rows down, slices forward
+    assert_eq!(text("o.vox").lines().next(), Some("1 0 0 2"));
+    // and back
+    let back = "--initk @o.txt --src @a.mgh --trg @a.mgh --outmni @b.xfm";
+    let (status, out, _) = f.run("lta_convert", back, Fix);
+    assert!(
+        status == 0 && out.contains(" 1.00000   0.00000   0.00000   2.00000;\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn itk_text_at_its_end() {
+    let f = Folder::new();
+    f.volume("a.mgh", [4, 5, 6], |_| 0);
+    f.text(
+        "t.txt",
+        "Parameters: 1 0 0 0 1 0 0 0 1 0 0 0\nFixedParameters: 1 2 3\n",
+    );
+    f.text(
+        "half.txt",
+        "Parameters: 2 0 0 0 2 0 0 0 2 0 0 0\nFixedParameters: 1 2 3\n",
+    );
+    f.text("word.txt", "Parameters: 1 0 x\n");
+    let run = |name: &str, mode| {
+        f.run(
+            "lta_convert",
+            &format!("--initk @{name} --src @a.mgh --trg @a.mgh"),
+            mode,
+        )
+    };
+    // the centre of a turn that does nothing: the same both ways
+    let (_, fixed, err) = run("t.txt", Fix);
+    assert!(
+        !err.contains("FS-1161") && fixed.contains(" 1.00000   0.00000   0.00000   0.00000;\n")
+    );
+    // FreeSurfer takes the centre twice
+    let (_, fixed, err) = run("half.txt", Fix);
+    let (_, theirs, _) = run("half.txt", Reproduce);
+    assert!(err.contains("FS-1161") && fixed.contains("0.50000   0.00000   0.00000  -0.50000;"));
+    assert!(
+        theirs.contains("0.50000   0.00000   0.00000  -1.00000;"),
+        "{theirs}"
+    );
+    let (status, _, err) = run("word.txt", Reproduce);
+    assert!(status == 1 && err.contains("FS-1162"), "{err}");
+}
+
+#[test]
+fn a_transform_named_in_a_header() {
+    let f = Folder::new();
+    f.volume("a.mgh", [3, 4, 5], |[x, y, z]| (x + 3 * y + 12 * z) as u8);
+    f.text("t.xfm", XFM);
+    let program = "mri_add_xform_to_header";
+    let (status, out, err) = f.run(program, "-v @t.xfm @a.mgh @b.mgh", Fix);
+    assert_eq!((status, out.as_str()), (0, "INFO: extension is mgh\n"));
+    assert!(
+        err.starts_with("reading from ") && err.ends_with("...done.\n"),
+        "{err}"
+    );
+    let (before, after) = (f.read("a.mgh"), f.read("b.mgh"));
+    assert_eq!(before[..284 + 60], after[..284 + 60]);
+    let name = f.path("t.xfm").into_bytes();
+    assert!(after.windows(name.len()).any(|w| w == name));
+    // a folder: its COR-.info, with the transform's name (FreeSurfer's only once it is read)
+    std::fs::create_dir(f.path("cor")).unwrap();
+    for (mode, named) in [(Fix, true), (Reproduce, false)] {
+        assert_eq!(f.run(program, "-c some.xfm @a.mgh @cor", mode).0, 0);
+        let info = String::from_utf8(f.read("cor/COR-.info")).unwrap();
+        assert!(
+            info.starts_with("imnr0 1\nimnr1 5\nptype 2\nx 3\ny 4\n"),
+            "{info}"
+        );
+        assert_eq!(info.contains("\nxform some.xfm\n"), named, "{info}");
+    }
+    assert_eq!(f.run(program, "@t.xfm", Fix).0, 252);
+    assert_eq!(f.run(program, "@t.xfm @none.mgh", Fix).0, 255);
+}
+
+#[test]
+fn a_volume_as_bytes() {
+    let f = Folder::new();
+    // brighter towards the middle
+    let bright = |[x, y, z]: [usize; 3]| {
+        let far: usize = [x, y, z].iter().map(|&v| v.abs_diff(8).pow(2)).sum();
+        150u8.saturating_sub(far as u8 / 2 * 2)
+    };
+    f.volume("a.mgh", [16, 16, 16], bright);
+    f.text("t.xfm", XFM);
+    let (status, out, err) = f.run("mri_make_uchar", "-r 6 -h @h.txt @a.mgh @t.xfm @o.mgh", Fix);
+    assert_eq!(status, 0, "{err}");
+    assert!(
+        err.ends_with("seconds.\n") && out.contains("\n#mri_make_uchar# mapping "),
+        "{out}"
+    );
+    assert_eq!(f.read("h.txt").iter().filter(|&&c| c == b'\n').count(), 100);
+    // one line for every voxel: equal voxels stay equal, brighter ones brighter
+    let (before, after) = (f.voxels("a.mgh", 4096), f.voxels("o.mgh", 4096));
+    let mut pairs: Vec<_> = before.iter().zip(&after).collect();
+    pairs.sort_unstable();
+    assert!(pairs.windows(2).all(|w| w[0].1 <= w[1].1));
+    f.volume("dark.mgh", [2, 3, 4], |_| 0);
+    let (status, _, err) = f.run("mri_make_uchar", "@dark.mgh @t.xfm @o.mgh", Fix);
+    assert!(
+        status == 1 && err.contains("no finite mapping") && err.contains("FS-1131"),
+        "{err}"
+    );
+    let (status, _, _) = f.run("mri_make_uchar", "@a.mgh @t.xfm", Reproduce);
+    assert_eq!(status, 139);
+}
+
+#[test]
+fn a_mask() {
+    let f = Folder::new();
+    f.volume("a.mgh", [5, 4, 3], |[x, y, z]| {
+        (1 + x + 5 * y + 20 * z) as u8
+    });
+    f.volume("m.mgh", [5, 4, 3], |[x, y, z]| {
+        u8::from((1..4).contains(&x) && y == 2 && z == 1) * 9
+    });
+    let mask = |line: &str, mode| {
+        let (status, out, err) = f.run("mri_mask", &format!("{line} @a.mgh @m.mgh @o.mgh"), mode);
+        assert_eq!(status, 0, "{line}: {out} {err}");
+        (out, err)
+    };
+    mask("", Fix);
+    let kept = [(31, 32u8), (32, 33), (33, 34)];
+    let mut want = vec![0u8; 60];
+    kept.iter().for_each(|&(k, v)| want[k] = v);
+    assert_eq!(f.voxels("o.mgh", 60), want);
+    let (out, _) = mask("-T 8.5 -oval 255", Fix);
+    assert!(
+        out.contains("Found 3 voxels in mask (pct=  5.00)\nmaskval=0, outval=255\n"),
+        "{out}"
+    );
+    assert!(
+        want.iter()
+            .zip(f.voxels("o.mgh", 60))
+            .all(|(&w, v)| v == if w == 0 { 255 } else { w })
+    );
+    // FreeSurfer's box is one voxel short on each axis, in both modes
+    for mode in [Fix, Reproduce] {
+        let (out, err) = mask("-BB 0", mode);
+        assert!(
+            out.contains("\n1 2 1  2 0 0\n") && err.contains("FS-269"),
+            "{out} {err}"
+        );
+        let (out, err) = mask("-BB 1", mode);
+        assert!(
+            out.contains("\n0 1 0  4 2 2\n") && err.is_empty(),
+            "{out} {err}"
+        );
+        assert_eq!(f.voxels("o.mgh", 16)[..4], [0; 4]);
+        assert_eq!(f.voxels("o.mgh", 16)[12..], [0, 32, 33, 34]);
+    }
+    let (status, _, err) = f.run("mri_mask", "-dilate", Fix);
+    assert!(status == 1 && err.starts_with("mri_mask: option -dilate needs 1 value(s)\n"));
+    assert_eq!(f.run("mri_mask", "-dilate", Reproduce).0, 139);
+    let (status, out, _) = f.run("mri_mask", "@a.mgh", Fix);
+    assert!(status == 1 && out.starts_with("Incorrect number of arguments, argc = 2\n"));
+}
+
+/// One tissue, brighter to one side.
+fn uneven([x, y, z]: [usize; 3]) -> u8 {
+    (100 * (30 + x) / 35 + (x * 7 + y * 3 + z) % 4) as u8
+}
+
+#[test]
+fn a_volume_without_its_bias() {
+    let f = Folder::new();
+    f.volume("a.mgh", [16, 14, 12], uneven);
+    f.volume("mask.mgh", [16, 14, 12], |[x, ..]| u8::from(x > 2));
+    f.volume("less.mgh", [16, 14, 9], |_| 1);
+    f.volume("slice.mgh", [16, 14, 1], uneven);
+    let n4 = |line: &str, mode| {
+        let line = format!("-i @a.mgh -o @o.mgh {line}");
+        f.run("AntsN4BiasFieldCorrectionFs", &line, mode)
+    };
+    let done = "AntsN4BiasFieldCorrectionFs done\n";
+    let spread = |v: &[u8]| {
+        // one side against the other
+        let bright = |x: usize| f64::from(v.iter().skip(x).step_by(16).copied().max().unwrap());
+        bright(14) / bright(1)
+    };
+    let before = f.voxels("a.mgh", 16 * 14 * 12);
+    for mode in [Fix, Reproduce] {
+        let (status, out, _) = n4("-s 2 -t 20 20 -d uchar", mode);
+        assert_eq!((status, out.as_str()), (0, done));
+        let after = f.voxels("o.mgh", 16 * 14 * 12);
+        assert!(
+            (spread(&after) - 1.0).abs() < 0.5 * (spread(&before) - 1.0),
+            "{}",
+            spread(&after)
+        );
+        // any number of threads gives the same, and says so
+        let (_, out, err) = n4("-s 2 -t 20 20 -d uchar -e 3", mode);
+        assert!(out.starts_with("threads 3 > 1 -- ") && err.contains("FS-1332"));
+        assert_eq!(f.voxels("o.mgh", 16 * 14 * 12), after);
+    }
+    // ITK's refusals: a message by default, FreeSurfer's abort
+    let small = "-s 2 -t 1 -m @less.mgh";
+    let (status, _, err) = n4(small, Fix);
+    assert!(
+        status == 1 && err.starts_with("error: ITK's N4BiasFieldCorrectionImageFilter: "),
+        "{err}"
+    );
+    let (status, _, err) = n4(small, Reproduce);
+    assert!(
+        status == 134 && err.contains("\n\tTolerance: 2.0000000e-06\n"),
+        "{err}"
+    );
+    let (status, _, err) = n4("-i @slice.mgh", Fix);
+    assert!(
+        status == 1 && err.contains("Spacing is [12, 8, 0]"),
+        "{err}"
+    );
+    // a negative count of iterations, one that is no number
+    assert_eq!(n4("-t 3 -2", Fix).0, 1);
+    assert_eq!(n4("-t 3 x", Fix).0, 2);
+    // the scaling alone: the mean of a label becomes 50, and 0 stays outside the mask (FS-1329)
+    let scale = "--rescale-only -c 50 @mask.mgh 1 -m @mask.mgh -d uchar";
+    let (status, out, err) = n4(scale, Fix);
+    assert_eq!(status, 0, "{err}");
+    assert!(out.contains("MRIrescaleBySeg() nhits=2184\n") && err.contains("FS-1329"));
+    let v = f.voxels("o.mgh", 16 * 14 * 12);
+    let kept: Vec<f64> = (0..v.len())
+        .filter(|k| k % 16 > 2)
+        .map(|k| f64::from(v[k]))
+        .collect();
+    assert!((kept.iter().sum::<f64>() / 2184.0 - 50.0).abs() < 0.5);
+    assert!((0..v.len()).filter(|k| k % 16 <= 2).all(|k| v[k] == 0));
+}
+
+#[test]
+fn a_volume_denoised() {
+    let f = Folder::new();
+    f.volume("a.mgh", [12, 11, 10], |[x, y, z]| {
+        100 + ((x * 31 + y * 17 + z * 7) % 9) as u8
+    });
+    let run = |line: &str, mode| f.run("AntsDenoiseImageFs", line, mode);
+    // (inside: towards the faces the patches leave the volume)
+    let range = |v: &[u8]| {
+        let inside = |k: &usize| {
+            (3..9).contains(&(k % 12))
+                && (3..8).contains(&(k / 12 % 11))
+                && (3..7).contains(&(k / 132))
+        };
+        let kept: Vec<u8> = (0..v.len()).filter(inside).map(|k| v[k]).collect();
+        kept.iter().max().unwrap() - kept.iter().min().unwrap()
+    };
+    for line in ["-i @a.mgh -o @o.mgh", "--rician -i @a.mgh -o @o.mgh"] {
+        let (status, out, _) = run(line, Fix);
+        assert_eq!((status, out.as_str()), (0, ""));
+        let [before, after] = ["a.mgh", "o.mgh"].map(|n| range(&f.voxels(n, 12 * 11 * 10)));
+        assert!(after < before, "{after} {before}");
+    }
+    // an output that cannot be written (FS-1334), an input that is not there (FS-1333)
+    assert_ne!(run("-i @a.mgh -o @no/o.mgh", Fix).0, 0);
+    assert_eq!(run("-i @a.mgh -o @no/o.mgh", Reproduce).0, 0);
+    assert_eq!(run("-i @none.mgh -o @o.mgh", Fix).0, 1);
+    assert_eq!(run("-i @none.mgh -o @o.mgh", Reproduce).0, 139);
+}
+
+#[test]
+fn a_label_joined_by_faces() {
+    let f = Folder::new();
+    // two voxels that touch at an edge, two at a corner, two empty ones at a corner in a block;
+    // the last pair in columns 63 and 64
+    let on = [
+        [2, 2, 2],
+        [3, 3, 2],
+        [8, 2, 2],
+        [9, 3, 3],
+        [63, 2, 5],
+        [64, 3, 5],
+    ];
+    let sizes = [70, 8, 9];
+    let is_on = |v: &[usize; 3]| on.contains(v);
+    f.volume("wm.mgh", sizes, |v| if is_on(&v) { 110 } else { 0 });
+    f.volume("norm.mgh", sizes, |[x, y, z]| (10 * y + z + x % 7) as u8);
+    let (status, out, err) = f.run("mri_pretess", "@wm.mgh wm @norm.mgh @o.mgh", Fix);
+    assert_eq!(status, 0, "{err}");
+    assert!(out.ends_with("mri_pretess done\n\n"), "{out}");
+    let v = f.voxels("o.mgh", 70 * 8 * 9);
+    let at = |[x, y, z]: [usize; 3]| v[x + 70 * (y + 8 * z)];
+    // the brighter of the two voxels between, 215; the voxels that were there as they were
+    assert!(on.iter().all(|&p| at(p) == 110));
+    assert_eq!([at([2, 3, 2]), at([3, 2, 2])], [215, 0]);
+    assert_eq!([at([63, 3, 5]), at([64, 2, 5])], [215, 0]);
+    // the corner: the brightest way, two voxels
+    assert_eq!([at([8, 3, 2]), at([8, 3, 3])], [215, 215]);
+    assert!(
+        err.contains("Total Number of Modified Voxels = 4 (out of 10: 40.000000)\n"),
+        "{err}"
+    );
+    // the corner left alone, and a label
+    let (_, _, err) = f.run(
+        "mri_pretess",
+        "-nocorners @wm.mgh 110 @norm.mgh @o.mgh",
+        Fix,
+    );
+    assert!(err.contains("Voxels = 2 (out of 8: "), "{err}");
+    // an output that cannot be written (FS-1285), a label that no byte is (FS-1282)
+    let line = "@wm.mgh wm @norm.mgh @no/o.mgh";
+    assert_eq!(f.run("mri_pretess", line, Fix).0, 1);
+    assert_eq!(f.run("mri_pretess", line, Reproduce).0, 0);
+    assert_eq!(
+        f.run("mri_pretess", "@wm.mgh 256 @norm.mgh @o.mgh", Fix).0,
+        1
+    );
+    let (status, _, err) = f.run("mri_pretess", "@wm.mgh 256 @norm.mgh @o.mgh", Reproduce);
+    assert!(status == 0 && err.contains("(out of 0: -nan)"), "{err}");
+}
+
+#[test]
+fn a_mask_of_a_range_or_of_labels() {
+    let f = Folder::new();
+    // labels 0 to 4 by columns; an island and a block with a hole
+    f.volume("seg.mgh", [5, 4, 3], |[x, ..]| x as u8);
+    f.volume("ones.mgh", [5, 4, 3], |_| 1);
+    f.volume("block.mgh", [9, 7, 7], |[x, y, z]| {
+        let inside = (1..6).contains(&x) && (1..6).contains(&y) && (1..6).contains(&z);
+        u8::from((inside && [x, y, z] != [3, 3, 3]) || [x, y, z] == [8, 0, 0]) * 9
+    });
+    let run = |line: &str, mode| {
+        let line = format!("--noverbose --o @o.mgh --uchar {line}");
+        f.run("mri_binarize", &line, mode)
+    };
+    let row = |line: &str| {
+        let (status, out, err) = run(&format!("--i @seg.mgh {line}"), Fix);
+        assert_eq!(status, 0, "{out}{err}");
+        f.voxels("o.mgh", 5)
+    };
+    assert_eq!(row("--min 1 --max 3"), [0, 1, 1, 1, 0]);
+    assert_eq!(row("--match 4 0 --binval 7 --binvalnot 2"), [7, 2, 2, 2, 7]);
+    assert_eq!(row("--max 1 --merge @ones.mgh --binval 5"), [5, 5, 1, 1, 1]);
+    assert_eq!(row("--rmin 1"), [0, 0, 1, 1, 1]);
+    assert_eq!(row("--replaceonly 1 2 --replaceonly 2 3"), [0, 3, 3, 3, 4]);
+    assert_eq!(row("--replaceonly-nn 1 3"), [0, 0, 2, 3, 4]);
+    assert_eq!(row("--min 0 --bincol"), [0, 1, 2, 3, 4]);
+    // the largest island with its hole filled
+    let line = "--i @block.mgh --min 1 --remove-islands --fill-holes";
+    assert_eq!(run(line, Fix).0, 0);
+    let v = f.voxels("o.mgh", 9 * 7 * 7);
+    assert_eq!(v.iter().map(|&v| usize::from(v)).sum::<usize>(), 125);
+    assert_eq!([v[8], v[3 + 9 * (3 + 7 * 3)]], [0, 1]);
+    // the box of the voxels, one short on each axis in FreeSurfer (FS-269)
+    let size = |mode| {
+        let (_, out, err) = run("--i @block.mgh --min 1 --bb 0 --remove-islands", mode);
+        assert!(err.contains("FS-269"), "{err}");
+        out.lines().nth(1).unwrap().to_owned()
+    };
+    assert_eq!(size(Fix), "1 0 0  8 6 6");
+    assert_eq!(size(Reproduce), "1 0 0  7 5 5");
+    // a value of 0 to keep islands of (FS-1025), and what is wrong with a line
+    assert_eq!(
+        run("--i @block.mgh --match 9 --remove-islands --binval 0", Fix).0,
+        1
+    );
+    assert_eq!(
+        run(
+            "--i @block.mgh --match 9 --remove-islands --binval 0",
+            Reproduce
+        )
+        .0,
+        139
+    );
+    let (status, out, _) = run("--i @seg.mgh --min 1 --match 2", Fix);
+    assert_eq!(
+        (status, out.as_str()),
+        (1, "ERROR: cannot specify threshold and match values\n")
+    );
+    assert_eq!(run("--i @seg.mgh --min", Fix).0, 255);
+}

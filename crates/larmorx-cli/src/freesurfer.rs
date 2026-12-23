@@ -50,8 +50,13 @@ const fn volumes(tool: &'static str) -> CleanRoom {
 }
 
 const CLEAN_ROOMS: &[CleanRoom] = &[
+    volumes("AntsDenoiseImageFs"),
+    volumes("AntsN4BiasFieldCorrectionFs"),
     volumes("fs_temp_file"),
     volumes("getfullpath"),
+    volumes("lta_convert"),
+    volumes("mri_add_xform_to_header"),
+    volumes("mri_binarize"),
     CleanRoom {
         tool: "mri_ca_register",
         no_replica: Some(
@@ -63,6 +68,9 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
         data: |_| None,
     },
     volumes("mri_info"),
+    volumes("mri_make_uchar"),
+    volumes("mri_mask"),
+    volumes("mri_pretess"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -86,10 +94,18 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
 
 /// The family's tools.
 pub const TOOLS: &[&str] = &[
+    "AntsDenoiseImageFs",
+    "AntsN4BiasFieldCorrectionFs",
     "fs_temp_file",
     "getfullpath",
+    "lta_convert",
+    "mri_add_xform_to_header",
+    "mri_binarize",
     "mri_ca_register",
     "mri_info",
+    "mri_make_uchar",
+    "mri_mask",
+    "mri_pretess",
     "talairach_avi",
 ];
 

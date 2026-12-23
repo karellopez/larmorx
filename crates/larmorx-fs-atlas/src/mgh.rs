@@ -7,6 +7,7 @@
 //! not read (spec §3.1: the linear transform a volume's tags name is not used; FREE).
 
 use std::io::Read;
+use std::path::PathBuf;
 
 /// FreeSurfer's voxel types used here (`specs/freesurfer-mri.md`).
 pub mod kind {
@@ -88,13 +89,29 @@ impl Volume {
 #[derive(Clone, Debug)]
 pub struct ReadError(pub Vec<u8>);
 
+/// The folder a call's relative names start in: the process's current one unless the caller gives
+/// another.
+#[derive(Clone, Debug, Default)]
+pub struct Place(pub Option<PathBuf>);
+
+impl Place {
+    /// Where the file `name` is.
+    pub fn path(&self, name: &[u8]) -> PathBuf {
+        let name = path_of(name);
+        match &self.0 {
+            Some(folder) => folder.join(name),
+            None => name,
+        }
+    }
+}
+
 /// The name the reader reports: relative names are made absolute from the working folder (the
 /// official program's messages name `<working folder>/<name>`, spec §2.7).
-pub fn absolute_name(name: &[u8]) -> Vec<u8> {
-    if name.first() == Some(&b'/') {
+fn absolute_name(name: &[u8], place: &Place) -> Vec<u8> {
+    if name.first() == Some(&b'/') || path_of(name).is_absolute() {
         return name.to_vec();
     }
-    match std::env::current_dir() {
+    match place.0.clone().map_or_else(std::env::current_dir, Ok) {
         Ok(d) => {
             let mut v = d.to_string_lossy().as_bytes().to_vec();
             v.push(b'/');
@@ -106,8 +123,8 @@ pub fn absolute_name(name: &[u8]) -> Vec<u8> {
 }
 
 /// The path of a byte name.
-pub fn path_of(name: &[u8]) -> std::path::PathBuf {
-    std::path::PathBuf::from(String::from_utf8_lossy(name).into_owned())
+pub fn path_of(name: &[u8]) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(name).into_owned())
 }
 
 fn be_i32(b: &[u8], o: usize) -> i32 {
@@ -125,8 +142,8 @@ fn compressed(name: &[u8]) -> bool {
 }
 
 /// Reads an MGH or MGZ volume, all frames.
-pub fn read(name: &[u8]) -> Result<Volume, ReadError> {
-    let abs = absolute_name(name);
+pub fn read(name: &[u8], place: &Place) -> Result<Volume, ReadError> {
+    let abs = absolute_name(name, place);
     let fail = |what: &str| {
         let mut m = b"mghRead(".to_vec();
         m.extend_from_slice(&abs);
@@ -139,7 +156,7 @@ pub fn read(name: &[u8]) -> Result<Volume, ReadError> {
             ", -1): could not open file.\nFilename extension must be .mgh, .mgh.gz or .mgz",
         ));
     }
-    let raw = std::fs::read(path_of(name)).map_err(|_| fail(", -1): could not open file"))?;
+    let raw = std::fs::read(place.path(name)).map_err(|_| fail(", -1): could not open file"))?;
     let bytes = if compressed(name) {
         let mut out = Vec::with_capacity(raw.len() * 4);
         flate2::read::MultiGzDecoder::new(&raw[..])

@@ -1,0 +1,72 @@
+{
+ "about": {
+  "rounds": 3,
+  "values": "[ms by the clock, ms of the processor]"
+ },
+ "calls": {
+  "AntsN4BiasFieldCorrectionFs": {
+   "call": "-i orig.mgz -o out.mgz --dtype uchar",
+   "load": 61.7,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      180031,
+      144278
+     ],
+     "larmorx": [
+      4075,
+      3378
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      89148,
+      149199
+     ],
+     "larmorx": [
+      4283,
+      3496
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      71306,
+      150406
+     ],
+     "larmorx": [
+      5673,
+      3977
+     ]
+    }
+   }
+  },
+  "AntsDenoiseImageFs": {
+   "call": "-i brain.mgz -o out.mgz",
+   "load": 58.9,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      35537,
+      29618
+     ],
+     "larmorx": [
+      9739,
+      7415
+     ]
+    },
+    "4": {
+     "larmorx": [
+      10251,
+      7314
+     ]
+    },
+    "8": {
+     "larmorx": [
+      13585,
+      7875
+     ]
+    }
+   }
+  }
+ }
+}

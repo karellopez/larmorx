@@ -7,9 +7,9 @@
 //! bits) among the program's own standard output. The run stops where the port does; the exit
 //! status and the port's stop go to standard error.
 //! `LARMORX_UPSTREAM_DEFECTS=reproduce` picks the reproduce mode; `WS_OWN_MARKS` set averages
-//! the sphere's own marks in that mode too (the harness `ws_unit_own`); `WS_THREADS` the thread
-//! count (1 without it); `WS_NOCONFORM` takes an input
-//! that is not conformed as it is; `WS_TIME` prints the stages' times on standard error instead.
+//! the sphere's own marks in that mode too (the harness `ws_unit_own`); `WS_CORRECTED` corrects the
+//! defects it names in that mode (`FS-1661,FS-1663,FS-1664`: `corrections.py`); `WS_THREADS` the
+//! thread count (1 without it); `WS_NOCONFORM` takes an input that is not conformed as it is; `WS_TIME` prints the stages' times on standard error instead.
 
 use std::io::Write;
 
@@ -359,6 +359,12 @@ fn main() {
     let env = Environment::of_process();
     let mut err = std::io::stderr();
     let timed = std::env::var_os("WS_TIME").is_some();
+    let mut corrected: Vec<String> = std::env::var("WS_CORRECTED")
+        .map(|v| v.split(',').map(str::to_owned).collect())
+        .unwrap_or_default();
+    if std::env::var_os("WS_OWN_MARKS").is_some() {
+        corrected.push("FS-1664".to_owned());
+    }
     if timed {
         tick("begin");
     }
@@ -371,7 +377,7 @@ fn main() {
             dir: None,
             hook: Some(if timed { time } else { dump }),
             surf_hook: Some(if timed { time_surf } else { dump_surf }),
-            own_marks: std::env::var_os("WS_OWN_MARKS").is_some(),
+            corrected,
             no_conform: std::env::var_os("WS_NOCONFORM").is_some(),
         };
         match ws_main(&mut g, &mut r, &args) {

@@ -138,6 +138,8 @@ pub fn distance_term(
     parms: &mut IntegrationParms,
 ) -> Result<i32, Fatal> {
     let _ = sg;
+    // (relay 79 of track C: FreeSurfer's step before this term; nothing without `vsmoothness`)
+    crate::vsmooth::coefficients(g, mris, parms);
     if mris.dist_alloced_flags & 1 == 0
         && fix_missing(
             g,

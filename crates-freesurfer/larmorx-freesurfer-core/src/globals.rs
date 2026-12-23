@@ -44,6 +44,9 @@ pub struct Globals {
     pub gx2: i32,
     pub gy2: i32,
     pub gz2: i32,
+    /// gca.cpp's `Ggca_x`, `Ggca_y`, `Ggca_z`, `Ggca_label` (`mri_ca_label -debug_voxel`, -1: none), which
+    /// its renormalizations compare with a node.
+    pub ggca: [i32; 4],
     /// `Gsx`, `Gsy`, `Gsz`: a second diagnostic point (-1: none).
     pub gsx: i32,
     pub gsy: i32,
@@ -298,6 +301,7 @@ impl Globals {
             gx2: -1,
             gy2: -1,
             gz2: -1,
+            ggca: [-1; 4],
             gsx: -1,
             gsy: -1,
             gsz: -1,

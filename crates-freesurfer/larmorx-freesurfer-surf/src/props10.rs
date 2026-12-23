@@ -915,6 +915,27 @@ pub fn mris_mark_edge(
     Ok(nhits)
 }
 
+/// `mrisMarkIntersections`' marks from each face's answer: the unripped vertices' marks cleared,
+/// the three corners of each intersecting face marked; the faces' count. FS-916 noted.
+pub fn mark_crossings(g: &mut Globals, mris: &mut Mris, hits: &[bool]) -> i32 {
+    crate::discrete::clear_marks(mris);
+    let nv = usize::try_from(mris.nvertices).unwrap_or(0);
+    if (0..nv).any(|v| mris.vertex(v).ripflag != 0 && mris.vertex(v).marked != 0) {
+        g.notices.add(
+            &FS_916,
+            "mrisMarkIntersections: a ripped vertex keeps its earlier mark (the marks' clearing skips ripped vertices; kept)",
+        );
+    }
+    let mut num = 0i32;
+    for (fno, _) in hits.iter().enumerate().filter(|(_, h)| **h) {
+        num = num.wrapping_add(1);
+        for vno in mris.face(fno).v {
+            mris.vertex_mut(vno as usize).marked = 1;
+        }
+    }
+    num
+}
+
 /// `mrisMarkIntersections(mris, FillHoles)` (`utils/mrisurf_metricProperties.cpp` 13027): a face
 /// table of the current positions ([`crate::mht::Mht::create_face_table`]); the marks cleared
 /// (`MRISclearMarks`: unripped vertices only); each face that intersects another of the table
@@ -933,25 +954,9 @@ pub fn mris_mark_intersections(
     mris: &mut Mris,
     fill_holes: i32,
 ) -> Result<i32, Fatal> {
-    let mht = crate::mht::Mht::create_face_table(g, io.err, mris)?;
-    crate::discrete::clear_marks(mris);
+    let c = crate::mht::Crossings::new(g, io.err, mris)?;
+    let num = mark_crossings(g, mris, c.hits());
     let nv = usize::try_from(mris.nvertices).unwrap_or(0);
-    if (0..nv).any(|v| mris.vertex(v).ripflag != 0 && mris.vertex(v).marked != 0) {
-        g.notices.add(
-            &FS_916,
-            "mrisMarkIntersections: a ripped vertex keeps its earlier mark (the marks' clearing skips ripped vertices; kept)",
-        );
-    }
-    let mut num = 0i32;
-    for fno in 0..mris.nfaces {
-        if mht.does_face_intersect(g, io.err, mris, fno)? != 0 {
-            num = num.wrapping_add(1);
-            let fv = mris.face(fno as usize).v;
-            for vno in fv {
-                mris.vertex_mut(vno as usize).marked = 1;
-            }
-        }
-    }
     if fill_holes != 0 {
         let _ = writeln!(io.out, "mrisMarkIntersections(): Filling any holes");
         for n in 0..nv {

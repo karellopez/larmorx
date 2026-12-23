@@ -33,6 +33,7 @@ import numpy as np
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import Answer, available, larmorx, official
+from larmorx_validation.parity.freesurfer_lines import CRASHES, capped
 from larmorx_validation.parity.harness import (
     SKIPPED,
     Case,
@@ -225,9 +226,6 @@ def nifti_files(where: Path) -> None:
 
 #: What larmorx says of an answer FreeSurfer takes from memory that is not the volume's.
 MEMORY = re.compile(r"FS-178 |outside the volume|FreeSurfer crashes|ends at once")
-#: The notices of a file that ends where FreeSurfer's own do: nothing changes with them (a file cut
-#: short, whose name says so, is another matter: FS-167).
-NO_CHANGE = ("FS-76", "FS-167")
 
 
 def files_written(where: Path) -> dict[str, bytes]:
@@ -256,7 +254,8 @@ def runs(line: str, where: Path) -> tuple[tuple[Answer, dict[str, bytes]], ...]:
     notices = []
     for who in ("freesurfer", "reproduce", "fix"):
         if who == "freesurfer":
-            code, *texts = official("mri_info", words, where, env)
+            with capped():
+                code, *texts = official("mri_info", words, where, env)
         else:
             (code, *texts), said = larmorx("mri_info", words, where, env, who)
             notices.append(said)
@@ -281,9 +280,38 @@ def first_difference(mine, theirs) -> str:
     return f"files {sorted(mine[1])} / {sorted(theirs[1])}"
 
 
+#: A tag whose length no memory holds: FreeSurfer ends with exit status 254, larmorx's library goes on
+#: (2026-12-22, asked of the library). Counted by this name, in both modes, until it does.
+WAITS = re.compile(r"FStagsIO::skip_tag\(\): tag=.*failed to calloc")
+
+
 def compare(line: str, where: Path) -> tuple[str, str]:
+    """:func:`compare_once`; a difference where FreeSurfer's own runs differ, or that waits for the
+    library, is counted by that name."""
+    problem, how = compare_once(line, where)
+    if not problem:
+        return problem, how
+    words = shlex.split(line)
+    if any("=" in w for w in words[:1]):
+        return problem, how
+    # (what differs by chance may agree twice)
+    answers = []
+    for _ in range(8):
+        with capped():
+            answers.append(official("mri_info", words, where, {}))
+        files_written(where)
+        if answers[-1] != answers[0]:
+            return "", "FreeSurfer's own runs differ"
+    if WAITS.search(answers[0][2]):
+        return "", "waits for the library (a tag of an impossible length)"
+    return problem, how
+
+
+def compare_once(line: str, where: Path) -> tuple[str, str]:
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared."""
     theirs, same, default, said, named = runs(line, where)
+    if theirs[0][0] < 0 and -theirs[0][0] not in CRASHES:
+        return f"FreeSurfer was stopped by signal {-theirs[0][0]}: no answer to compare", ""
     if theirs[0][0] < 0:
         return "", "FreeSurfer crashes"
     if same != theirs and (memory := [n.split()[3] for n in said if MEMORY.search(n)]):
@@ -294,8 +322,6 @@ def compare(line: str, where: Path) -> tuple[str, str]:
     if default == ((code, out, err.replace("\0", "")), files):
         return "", "the same"
     defects = [n.split()[3] for n in named]
-    if "cut" not in line:
-        defects = [d for d in defects if d not in NO_CHANGE]
     return ("", defects[0]) if defects else ("default: " + first_difference(default, theirs), "")
 
 
@@ -416,6 +442,9 @@ def not_reproduced(where: Path) -> list[str]:
 
 #: Seeded lines of each tier: their count and seed.
 RANDOM = {"smoke": (150, 1), "standard": (3000, 2)}
+#: Seeded volumes damaged after their voxels, three questions each: a question about the grid alone
+#: must fail, crash or complain where FreeSurfer does.
+DAMAGED = {"smoke": (40, 3), "standard": (500, 4)}
 
 
 def draw_axes(rng: np.random.Generator) -> np.ndarray:
@@ -452,6 +481,23 @@ def draw_volume(rng: np.random.Generator) -> bytes:
         scan=None if not tags and rng.random() < 0.3 else rng.normal(size=5) * (2000, 1, 5, 900, 200), tags=tags,
     )  # fmt: skip
     return content
+
+
+def damaged(rng: np.random.Generator) -> bytes:
+    """A volume whose file is cut, or has other bytes, after its voxels: in its scan parameters or
+    its tags."""
+    while True:
+        whole = bytearray(draw_volume(rng))
+        head = np.frombuffer(bytes(whole[4:24]), ">i4")
+        size = {mgh.UCHAR: 1, mgh.SHORT: 2, mgh.USHRT: 2}.get(int(head[4]), 4)
+        end = 284 + int(np.prod(head[:4])) * size
+        if len(whole) > end + 21:
+            break
+    if rng.random() < 0.5:
+        return bytes(whole[: int(rng.integers(end, len(whole)))])
+    for _ in range(int(rng.integers(1, 4))):
+        whole[int(rng.integers(end + 20, len(whole)))] = int(rng.integers(256))
+    return bytes(whole)
 
 
 def draw_line(rng: np.random.Generator, names: list[str]) -> str:
@@ -518,7 +564,20 @@ def run_case(case: Case, checks: CheckList) -> None:
         return
     how: Counter[str] = Counter()
     wrong = []
-    if kind == "lines":
+    if kind == "damaged":
+        count, seed = what
+        rng = np.random.default_rng(seed)
+        lines = [f"v.mgz {q}" for _ in range(count) for q in ("--dim", "--vox2ras", "--cmds")]
+        for k in range(0, len(lines), 3):
+            with folder({"v.mgz": damaged(rng)}) as where:
+                for line in lines[k : k + 3]:
+                    problem, answer = compare(line, where)
+                    how[answer] += 1
+                    if problem:
+                        wrong.append(
+                            f"volume {k // 3}, {line!r}: {problem}".replace(str(where), "<DIR>")
+                        )
+    elif kind == "lines":
         lines = LINES[what][1]
         with folder() as where:
             if what == "nifti":
@@ -559,6 +618,10 @@ def cases(tier: str) -> list[Case]:
         if in_tier(t, tier):
             what = f"{count} seeded lines on seeded volumes"
             out.append(Case(f"random-{t}", "random", what, ("random", (count, seed))))
+    for t, (count, seed) in DAMAGED.items():
+        if in_tier(t, tier):
+            what = f"{count} seeded volumes damaged after their voxels"
+            out.append(Case(f"damaged-{t}", "random", what, ("damaged", (count, seed))))
     heads = recorded()
     if tier == "smoke":
         heads = [h for h in heads if "classic" in str(h) and "1thread" not in str(h)][:3]

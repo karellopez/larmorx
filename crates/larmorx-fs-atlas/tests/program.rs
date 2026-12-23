@@ -184,6 +184,7 @@ fn run_once(dir: &std::path::Path, threads: usize) -> (String, String, String, i
         mode: UpstreamDefects::Fix,
         threads: Some(threads),
         stage: Stage::Full,
+        place: Default::default(),
     };
     let status = larmorx_fs_atlas::run(
         &argv,
@@ -232,6 +233,12 @@ fn whole_program_golden_and_threads() {
             "{threads} threads differ from 1"
         );
     }
+    // the same in every copy this processor has (larmorx_core::wide): the ordinary one, AVX2's,
+    // AVX-512's
+    for width in larmorx_core::wide::widths() {
+        larmorx_core::wide::limit(width);
+        assert_eq!(run_once(&dir, 2), first, "{width:?} differs");
+    }
     // -invert-and-save of the morph just written (spec §2.5)
     let a = |s: &str| s.as_bytes().to_vec();
     let argv = vec![
@@ -244,6 +251,7 @@ fn whole_program_golden_and_threads() {
         mode: UpstreamDefects::Fix,
         threads: Some(2),
         stage: Stage::Full,
+        place: Default::default(),
     };
     let out = Buf::default();
     let status = larmorx_fs_atlas::run(
@@ -303,6 +311,7 @@ fn run_options(dir: &std::path::Path, threads: usize, mode: UpstreamDefects) -> 
         mode,
         threads: Some(threads),
         stage: Stage::Full,
+        place: Default::default(),
     };
     let status = larmorx_fs_atlas::run(
         &argv,
@@ -390,6 +399,7 @@ fn run_args(
         mode,
         threads: Some(threads),
         stage: Stage::Full,
+        place: Default::default(),
     };
     let status = larmorx_fs_atlas::run(
         &argv,

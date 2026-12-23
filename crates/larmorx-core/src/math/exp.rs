@@ -533,16 +533,16 @@ pub fn exp(x: f64) -> f64 {
 /// bits of the sum's bit pattern (exactly).
 const MAGIC: f64 = fb(0x4338000000000000);
 
-/// [`exp`]'s fast path for four values at once, written lane by lane (no branches) so that it
+/// [`exp`]'s fast path for `N` values at once, written lane by lane (no branches) so that it
 /// vectorises: the same operations in the same order as [`exp`]'s, so each lane's result has
 /// its bits. A lane is `false` in the second array when [`exp`] itself must give it: `x` outside
 /// the fast path's range (`|x| <= 0x1p-54`, overflow, underflow, a subnormal result, NaN) or the
 /// rounding test fails (its accurate path).
 #[inline(always)]
-fn fast4(x: [f64; 4]) -> ([f64; 4], [bool; 4]) {
-    let mut out = [0f64; 4];
-    let mut ok = [false; 4];
-    for l in 0..4 {
+fn fast<const N: usize>(x: [f64; N]) -> ([f64; N], [bool; N]) {
+    let mut out = [0f64; N];
+    let mut ok = [false; N];
+    for l in 0..N {
         let ix = x[l].to_bits();
         let aix = ix & (u64::MAX >> 1);
         let inside =
@@ -573,21 +573,33 @@ fn fast4(x: [f64; 4]) -> ([f64; 4], [bool; 4]) {
     (out, ok)
 }
 
-/// [`exp`] of every value of `x`, in place, with exactly [`exp`]'s bits: four values at a time
-/// through [`fast4`], [`exp`] itself for the lanes it leaves and the last `len % 4` values.
+/// [`exp`] of every value of `x`, in place, with exactly [`exp`]'s bits: `N` values at a time
+/// through [`fast`], [`exp`] itself for the lanes it leaves and the last `len % N` values.
 #[inline(always)]
-pub fn exp_in_place(x: &mut [f64]) {
-    let (chunks, rest) = x.as_chunks_mut::<4>();
+pub fn exp_in_place<const N: usize>(x: &mut [f64]) {
+    let (chunks, rest) = x.as_chunks_mut::<N>();
     for c in chunks {
         let v = *c;
-        let (r, ok) = fast4(v);
-        for l in 0..4 {
-            c[l] = if ok[l] { r[l] } else { exp(v[l]) };
+        let (r, ok) = fast(v);
+        *c = r;
+        if ok != [true; N] {
+            for l in 0..N {
+                if !ok[l] {
+                    c[l] = left(v[l]);
+                }
+            }
         }
     }
     for v in rest {
         *v = exp(*v);
     }
+}
+
+/// [`exp`] of a lane that [`fast`] leaves: rare, so kept out of the loop's code.
+#[cold]
+#[inline(never)]
+fn left(x: f64) -> f64 {
+    super::exp(x)
 }
 
 #[cfg(test)]
@@ -662,7 +674,14 @@ mod tests {
         ]);
         for off in 0..4 {
             let mut got = v[off..].to_vec();
-            exp_in_place(&mut got);
+            exp_in_place::<4>(&mut got);
+            let mut eight = v[off..].to_vec();
+            exp_in_place::<8>(&mut eight);
+            assert!(
+                got.iter()
+                    .zip(&eight)
+                    .all(|(a, b)| a.to_bits() == b.to_bits() || a.is_nan() && b.is_nan())
+            );
             for (k, (&x, &y)) in v[off..].iter().zip(&got).enumerate() {
                 let e = exp(x);
                 assert!(
@@ -846,7 +865,7 @@ mod tests {
     #[ignore = "2^32 values, about 30 s on 14 threads: cargo test --release -p larmorx-core \
                 exp_in_place_randomized -- --ignored --nocapture"]
     fn exp_in_place_randomized() {
-        use super::{S, fast4};
+        use super::S;
         const KINDS: [&str; 9] = [
             "uniform bit patterns (all 2^64)",
             "uniform finite bit patterns",
@@ -958,10 +977,10 @@ mod tests {
                             }
                             let mut base = v[..len].to_vec();
                             let mut disp = v[..len].to_vec();
-                            exp_in_place(&mut base);
+                            exp_in_place::<4>(&mut base);
                             crate::math::exp_in_place(&mut disp);
                             for chunk in v[..len].as_chunks::<4>().0 {
-                                let (_, ok) = fast4(*chunk);
+                                let (_, ok) = super::fast(*chunk);
                                 for (l, &o) in ok.iter().enumerate() {
                                     let x = chunk[l].to_bits();
                                     let a = x & (u64::MAX >> 1);

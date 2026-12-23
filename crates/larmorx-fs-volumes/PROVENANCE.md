@@ -18,6 +18,7 @@ folders. The inputs were:
 | The specs named below | each program's command line, messages, order, formats, exit statuses and defects |
 | Black-box runs of FreeSurfer 8.2.0's programs, through the parity suites and [`validation/investigations/freesurfer-cleanroom-volumes/`](../../validation/investigations/freesurfer-cleanroom-volumes/README.md) | the help texts, everything marked **(observed)**, the rules of tcsh's words beyond the spec (the README lists them) |
 | larmorx's own Apache-2.0 code: `larmorx_core::defects`; `larmorx-fs-core` (another clean room of FreeSurfer: the process, its messages, the version options, the temporary folder, volumes and files) | the services every FreeSurfer program shares, the defect switches |
+| `larmorx-image` (larmorx's port of ITK's filters, Apache-2.0): `n4`, `bspline`, `shrink`, `adaptive_denoising` | the N4 and non-local means filters of the two ANTs programs |
 
 ## Pieces
 
@@ -30,6 +31,22 @@ folders. The inputs were:
 | C's `printf` of numbers, `%Lf` included (`text.rs`) | `specs/mri_info.md`'s conventions | 5 |
 | `MRIread` with its removal of the voxels that are not finite, the conformed grid (`input.rs`) | `specs/freesurfer-io.md` §134, §136 | 5 |
 | the names of FreeSurfer's structure labels (`labels.rs`, `label_names.txt`) | the official `mri_info`'s reports of volumes whose frames hold the labels -200 to 20,000 | 5 |
+
+| `lta_convert` (`lta_convert/`; its help as the program prints it) | `specs/lta_convert.md` | 6 |
+| `mri_add_xform_to_header` (`mri_add_xform_to_header.rs`; its help) | `specs/mri_add_xform_to_header.md` | 6 |
+| `mri_make_uchar` (`mri_make_uchar.rs`) | `specs/mri_make_uchar.md` | 6 |
+| `mri_mask` (`mri_mask/`; its help) | `specs/mri_mask.md` | 6 |
+| C++'s reading of numbers and words (`cxx.rs`) | `specs/lta_convert.md` §7 | 6 |
+| a transform file read as the kind a program names, a call's text kept apart (`transform.rs`) | `specs/freesurfer-volume.md` §21, `specs/lta_convert.md` §2 | 6 |
+| the voxels of a volume many at a time (`voxels.rs`) | `specs/freesurfer-mri.md` §5 | 5, 6 |
+| the conformed sizes (`input.rs`) | `specs/freesurfer-io.md` §136 | 6 |
+| `AntsN4BiasFieldCorrectionFs` (`ants_n4.rs`; its help as the program prints it) | `specs/AntsN4BiasFieldCorrectionFs.md` | 7 |
+| `AntsDenoiseImageFs` (`ants_denoise.rs`; its help) | `specs/AntsDenoiseImageFs.md` | 7 |
+| `mri_pretess` (`mri_pretess.rs`; its help) | `specs/mri_pretess.md` | 7 |
+| `mri_binarize` (`mri_binarize/`; its usage and help), but `--surf`, `--fix-vol-topo` and `--dilate-vertex` | `specs/mri_binarize.md` | 7 |
+| the islands and holes of a volume (`clusters.rs`) | `specs/freesurfer-filter.md` §19 | 7 |
+| a volume's frame as an ITK image, ITK's exceptions (`itk_image.rs`) | `specs/AntsN4BiasFieldCorrectionFs.md` §4, §6 | 7 |
+| the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the
 Python functions (`python/larmorx/freesurfer/`) are larmorx's own code, by the same implementers.

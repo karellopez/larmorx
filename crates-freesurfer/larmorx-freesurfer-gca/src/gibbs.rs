@@ -36,6 +36,7 @@ use crate::gca::{GIBBS_NEIGHBORS, get_prior};
 use crate::gcalabel::{
     BIG_AND_NEGATIVE, Extent, Io, Labeler, Labels, NBR_OFFSETS, Nearest, NearestIndex,
 };
+use crate::gcam::cma_label_to_name;
 
 /// `MIN_CHANGED`: a pass that changes this many voxels or fewer ends the passes.
 const MIN_CHANGED: i32 = 5000;
@@ -424,6 +425,9 @@ impl<'a> Labeler<'a> {
         mut probs: Option<&mut Mri>,
     ) -> Result<i32, Fatal> {
         let mut nchanged = 0i32;
+        let debug = self.debug_voxel();
+        let ggca = self.map.ggca.label;
+        let asked = |a: i32, b: i32| ggca < 0 || a == ggca || b == ggca;
         for &v in order {
             let v = v as usize;
             if fixed.is_some_and(|f| f[v]) || changed[v] == 0 {
@@ -447,9 +451,29 @@ impl<'a> Labeler<'a> {
                 labs.set(v, l);
                 let p = self.voxel_log_posterior(io, near, labs, v, prior_factor)?;
                 if p > max_posterior {
+                    if debug == Some(v) && asked(label, old_label) {
+                        let [x, y, z] = labs.ext.xyz(v);
+                        let _ = writeln!(
+                            io.out,
+                            "NbhdGibbsLogLikelihood at ({x}, {y}, {z}): old = {old_label} (ll={}) new = {l} (ll={})",
+                            fmt_f(max_posterior, 0, 2),
+                            fmt_f(p, 0, 2)
+                        );
+                    }
                     max_posterior = p;
                     label = l;
                 }
+            }
+            if debug == Some(v) && asked(label, old_label) {
+                let [x, y, z] = labs.ext.xyz(v);
+                let _ = writeln!(
+                    io.out,
+                    "({x}, {y}, {z}): old label {} ({old_label}), new label {} ({label}) (log(p)={})",
+                    cma_label_to_name(old_label),
+                    cma_label_to_name(label),
+                    fmt_f(max_posterior, 2, 3)
+                );
+                self.dump_voxel(io, v, false)?;
             }
             if label != old_label {
                 nchanged += 1;
@@ -684,16 +708,17 @@ impl<'a> Labeler<'a> {
                 None => None,
             };
             let nchanged = match quick {
-                Some(flat) if mri_probs.is_none() => self.quick_pass(
-                    io.g.threads.max(1),
-                    flat,
-                    &mut nears,
-                    labs,
-                    &order,
-                    &mut changed,
-                    fixed.as_deref().map(|f| f.as_slice()),
-                    prior_factor,
-                ),
+                Some(flat) if mri_probs.is_none() && self.debug_voxel().is_none() => self
+                    .quick_pass(
+                        io.g.threads.max(1),
+                        flat,
+                        &mut nears,
+                        labs,
+                        &order,
+                        &mut changed,
+                        fixed.as_deref().map(|f| f.as_slice()),
+                        prior_factor,
+                    ),
                 _ => self.pass(
                     io,
                     &mut near,

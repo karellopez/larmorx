@@ -403,6 +403,67 @@ fn log1p_refine(x: f64, a: f64) -> f64 {
     ln22 + ln21
 }
 
+/// [`log1p`]'s fast path for `N` values below 2^-12 in magnitude at once, written lane by lane (no
+/// branches) so that it vectorises. A lane is `false` in the second array when [`log1p`] itself must
+/// give it: a value outside that range (NaN too), or one whose rounding test fails. The result is
+/// the correctly rounded one, so it has [`log1p`]'s bits whichever polynomial's bounds showed it
+/// (CORE-MATH takes the shorter of the two below 0x1.19bp-21; here every lane takes the longer one,
+/// with its own bound).
+#[inline(always)]
+fn fast<const N: usize>(x: [f64; N]) -> ([f64; N], [bool; N]) {
+    let c = [
+        b(0xbfdffffffffffffd),
+        b(0x3fd5555555555551),
+        b(0xbfd000000d5555e1),
+        b(0x3fc99999b442f73f),
+    ];
+    let mut out = [0f64; N];
+    let mut ok = [false; N];
+    for l in 0..N {
+        let v = x[l];
+        let ax = v.to_bits() << 1;
+        let inside = ax < 0x7e60_0000_0000_0000;
+        // |x| < 2^-53: log(1 + x) = x - x^2/2 + ... is within a quarter of x's last place of x
+        let tiny = ax < 0x7940_0000_0000_0000;
+        let x2 = v * v;
+        let ln0 = x2 * ((c[0] + v * c[1]) + x2 * (c[2] + v * c[3]));
+        let eps = b(0x3bfa000000000000) * v;
+        let lb = v + (ln0 - eps);
+        let ub = v + (ln0 + eps);
+        ok[l] = inside & (tiny | (lb == ub));
+        out[l] = if tiny { v } else { lb };
+    }
+    (out, ok)
+}
+
+/// [`log1p`] of every value of `x`, in place, with exactly [`log1p`]'s bits: `N` values at a time
+/// through [`fast`], [`log1p`] itself for the lanes it leaves and the last `len % N` values.
+#[inline(always)]
+pub fn log1p_in_place<const N: usize>(x: &mut [f64]) {
+    let (chunks, rest) = x.as_chunks_mut::<N>();
+    for k in chunks {
+        let v = *k;
+        let (r, ok) = fast(v);
+        *k = r;
+        if ok != [true; N] {
+            for l in 0..N {
+                if !ok[l] {
+                    k[l] = left(v[l]);
+                }
+            }
+        }
+    }
+    for v in rest {
+        *v = left(*v);
+    }
+}
+
+/// [`log1p`] of a lane that [`fast`] leaves, kept out of the loop's code.
+#[inline(never)]
+fn left(x: f64) -> f64 {
+    super::log1p(x)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

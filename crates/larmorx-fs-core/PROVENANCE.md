@@ -295,3 +295,14 @@ By relay 7 of the third clean-room chain (2026-12-23), from the spec at `99ede03
 | The open probe folder (its README's commands, `compare.py`'s generators and `fs_filter_probe.cpp`'s calls) and black-box runs of the prebuilt probe | the comparisons, and the facts measured beyond the spec's text (`docs/findings/fs-filter-clean-room.md`) |
 
 How the filters are made fast (rows of bits, runs of voxels, slots of a queue, tiles and vectors) comes from no program's code.
+
+## Relay 8 of the third chain (2026-12-23): value files, reordered volumes, linear transforms used by the atlas programs
+
+Written under the same restrictions, from the texts below and the open fs.io probe folder with black-box runs of the prebuilt probe (the build of 2026-12-22).
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §119's first paragraph (`MRISreadCurvAsMRI`) | a surface's value files read as volumes of one row (`src/io/curv.rs`) |
+| the same, §138, §140, §141, §160 | a volume's axes and dimensions reordered (`src/volume/reorder.rs`), a label's overlap with another removed (`src/labels/label.rs`); FS-843 to FS-845, FS-850, FS-937, FS-938 |
+| the same, §144, §150, §154, §158, §159 | transforms, for the linear arrays (`src/io/transform.rs`); FS-858, FS-859, FS-928 |
+| larmorx's own `larmorx_core::pages` | whole-volume lists in memory pages of 2 MiB |

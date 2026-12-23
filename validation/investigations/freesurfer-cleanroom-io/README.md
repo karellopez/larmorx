@@ -439,6 +439,36 @@ since relay 3, are identical.
 the same line either.) The one unexplained line of `irules33` is where FreeSurfer stops at its licence check, which larmorx does not make. The golden groups `ana16`, `cor19` and
 `morph33` (460 lines) were compared with the probe as well: no other difference but FreeSurfer's crashes and one line of memory contents.
 
+**Parts 32 and 40 (§138, §140, §160: a volume's axes and dimensions reordered, a label's overlap; relay 8, the probe of 2026-12-22):**
+
+| Group | Calls | Seed | reproduce | fix |
+|---|---|---|---|---|
+| ireo | 240 | 7 | 238 / 0 / 0 / 1 / 1 / **0** | 169 / 0 / 0 / 1 / 70 / **0** |
+|  | 240 | 13 | 240 / 0 / 0 / 0 / 0 / **0** | 146 / 0 / 0 / 0 / 94 / **0** |
+|  | 240 | 101 | 239 / 0 / 0 / 1 / 0 / **0** | 154 / 0 / 0 / 1 / 85 / **0** |
+| iro4 | 120 | 7 | 120 / 0 / 0 / 0 / 0 / **0** | 102 / 0 / 0 / 0 / 18 / **0** |
+|  | 120 | 13 | 120 / 0 / 0 / 0 / 0 / **0** | 106 / 0 / 0 / 0 / 14 / **0** |
+|  | 120 | 101 | 120 / 0 / 0 / 0 / 0 / **0** | 88 / 0 / 0 / 0 / 32 / **0** |
+| irules32 | 170 | 7, 13 | 164 / 2 / 0 / 4 / 0 / **0** | 147 / 2 / 0 / 4 / 17 / **0** |
+
+**Parts 34, 36, 38 and 39 (§144 to §158), the linear arrays' half** (relay 8; a GCA morph is refused by a message, and its lines, and the group
+`igcw`, wait for the next relay): of `itrl`'s 400, `itrc`'s 200 and `irules34`'s 800 calls, those that name no morph. Each cell: identical / a corrected
+defect noted / memory lines and crashes / the bytes after a name's end / unexplained.
+
+| Group | Seed | Calls without a morph | reproduce | fix |
+|---|---|---|---|---|
+| itrl | 7 | 400 | 370 / 1 / 24 / 5 / **0** | 181 / 190 / 25 / 4 / **0** |
+|  | 13 | 400 | 373 / 1 / 24 / 2 / **0** | 184 / 190 / 24 / 2 / **0** |
+|  | 101 | 400 | 366 / 0 / 23 / 11 / **0** | 187 / 181 / 23 / 9 / **0** |
+| itrc | 7, 13, 101 | 49, 58, 57 | all identical | 43, 44, 46 / 6, 14, 11 / 0 / 0 / **0** |
+| irules34 | any | 399 | 368 / 0 / 24 / 7 / **0** | 305 / 63 / 24 / 7 / **0** |
+
+"The bytes after a name's end": the probe prints a geometry's 1,024-byte name field; where a shorter name was copied over a longer one FreeSurfer keeps the
+rest of the older one after the name's NUL, larmorx keeps the name alone. No file of a linear transform holds those bytes.
+
+**A surface's value files (§119)**, `lh.thickness` and its like read by `mri_read`: 68 calls of our own (whole, cut, of two values a vertex, the older format, a
+missing file, a folder, frame lists) and the golden group `values24`: identical in `reproduce` but for four lines whose number FreeSurfer takes from memory (FS-49).
+
 A recorded head's `talairach.m3z` (128 nodes a side): the displacements and the fields 3, 7, 9, 16, 19 and 24 are FreeSurfer's, bit for bit, on 1 and 4 threads (the first of them on 8 too).
 
 ## Golden cases, defect tests, speed

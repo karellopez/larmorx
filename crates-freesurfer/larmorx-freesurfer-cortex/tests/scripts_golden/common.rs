@@ -57,6 +57,9 @@ const VOLATILE: &[&str] = &[
     "*/subj/surf",
     "*/nest/surf",
     "*/ready/surf",
+    "*/labels/surf",
+    // (with the default an absolute name)
+    "masking with ",
     "# CreationTime",
     "# sysname",
     "# hostname",

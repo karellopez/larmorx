@@ -15,11 +15,36 @@ use common::{FSR_GETXOPTS, LABEL_CORTEX, MRI_MERGELABELS, PCTSURFCON, VERTEXVOL}
 /// Each script's cases, the official script's value on Linux x64 (`<script>.py --golden`), and the
 /// port's default there.
 const SCRIPTS: [(&str, &Golden, &str, &str); 5] = [
-    ("fsr-getxopts", &FSR_GETXOPTS, "0", "0"),
-    ("mri_mergelabels", &MRI_MERGELABELS, "0", "0"),
-    ("vertexvol", &VERTEXVOL, "0", "0"),
-    ("label-cortex", &LABEL_CORTEX, "0", "0"),
-    ("pctsurfcon", &PCTSURFCON, "0", "0"),
+    (
+        "fsr-getxopts",
+        &FSR_GETXOPTS,
+        "f0a39be695cc3c010cdcf2cb4e186c4478c00bb06b3159c8f2697beeb2871a32",
+        "c6c00cc81d1db16dd390842c6cf1007d7e38b2b23a9cea9618eeed38ea196324",
+    ),
+    (
+        "mri_mergelabels",
+        &MRI_MERGELABELS,
+        "6ce999a29ceea20f5113f79dd50678b2bd62fcd1a1d3b2f3be64341197e9d0f1",
+        "661a2e1f42f68339794d8480e3e3bcb899502af2a334914fc63e74a8660c7c1b",
+    ),
+    (
+        "vertexvol",
+        &VERTEXVOL,
+        "d96f316dd2cca0e66967ea695846081402b76d821e58c1e68e1d939bd8fbd6b8",
+        "8fe69a8874f63ea490c48a1a7a11250a7363f3489e0423684ab363121276c811",
+    ),
+    (
+        "label-cortex",
+        &LABEL_CORTEX,
+        "ef898092c8011b2399ba333322b97d05e70f21ce729fb4e9079b5c9f5665433d",
+        "d8e2acce6de1e1a2c9151f9562b94d68be1f2ba8f620c35e21b02d76260e3ed0",
+    ),
+    (
+        "pctsurfcon",
+        &PCTSURFCON,
+        "c8876a10c84c7619ea5ab14b66cc236e786aa99302adcf364c807bb2c96d32f2",
+        "264e95caa58f47dba3ca4411c0afca99196a0227b8d710d2d4d32586a1b159b1",
+    ),
 ];
 
 #[test]

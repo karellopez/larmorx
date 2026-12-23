@@ -12,8 +12,9 @@
 //! 3.5-06), `mris_curvature` (3.5-12), `mris_register` (3.5-13 and 3.5-14, in part), `mris_jacobian`
 //! (3.5-15), `mrisp_paint` (3.5-16), `mris_curvature_stats` (3.5-18), `mris_anatomical_stats` (3.5-20),
 //! `mri_brainvol_stats` (3.5-03), `mri_relabel_hypointensities` (3.5-01), `mris_label2annot` (3.5-21),
-//! `mri_surf2volseg` (3.5-02), `mri_cor2label` (3.5-05), `mris_convert` (3.5-22); `PROVENANCE.md` lists
-//! what each item translates (`docs/freesurfer/queue.md`).
+//! `mri_surf2volseg` (3.5-02), `mri_cor2label` (3.5-05), `mris_convert` (3.5-22), `mri_vol2surf`
+//! (3.5-04), and the tcsh scripts of [`scripts`]; `PROVENANCE.md` lists what each item translates
+//! (`docs/freesurfer/queue.md`).
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
 #![forbid(unsafe_code)]

@@ -133,6 +133,8 @@ fn steady(text: &str, volatile: &[&str]) -> String {
     let mut t = String::with_capacity(text.len());
     for l in text.split_inclusive('\n') {
         let is = |v: &&&str| match (v.as_bytes().first(), &v[1..]) {
+            // (a folder's name on Windows, in part with backslashes)
+            (Some(b'*' | b'!'), part) if cfg!(windows) => l.replace('\\', "/").contains(part),
             (Some(b'*' | b'!'), part) => l.contains(part),
             (Some(b'='), _) => uname.as_deref() == Some(l.trim_end()),
             _ => l.starts_with(**v),

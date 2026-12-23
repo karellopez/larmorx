@@ -10,6 +10,9 @@ Of each hemisphere:
   fsLR's vertices, laid on fsLR's own average middle surface by the best affine transform; the mean
   distance left (mm). No method saw a position in the head: a registration that lays the wrong folds
   on each other shows here;
+- ``amount``: how much of the head's cortex each point of the standard gets: the logarithm to base 2 of
+  the middle surface's area at fsLR's vertices over the average head's (fsLR's ``vaavg`` map), less its
+  middle value, mean size. A distortion that the head did not ask for shows here;
 - ``folded``: triangles turned over that the sphere did not have turned over before; ``folded_all``;
 - ``area_*``, ``shape_*``: how far each triangle's area and shape changed from the sphere before the
   registration: the absolute logarithm to base 2 of the area ratio, and of the larger over the
@@ -57,6 +60,7 @@ from common import (
     sample,
     sample_label,
     save_json,
+    vertex_areas,
 )
 
 SEEN = ("sulc", "curv")
@@ -100,6 +104,17 @@ def place(points: np.ndarray, hemi: str, known: np.ndarray) -> float:
     return float(np.linalg.norm(left, axis=1).mean())
 
 
+@lru_cache
+def average_area(hemi: str) -> tuple[np.ndarray, np.ndarray]:
+    return read_map(fslr(hemi, "area")), read_surface(fslr(hemi, "sphere"))[1]
+
+
+def amount(points: np.ndarray, hemi: str, known: np.ndarray) -> float:
+    average, faces = average_area(hemi)
+    ratio = np.log2(np.maximum(vertex_areas(points, faces), 1e-3) / np.maximum(average, 1e-3))
+    return float(np.abs(ratio[known] - np.median(ratio[known])).mean())
+
+
 def correlation(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.corrcoef(a, b)[0, 1])
 
@@ -135,6 +150,7 @@ def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
     out = {
         "fit": correlation(maps["sulc"][mask], reference[mask]),
         "place": place(middle, hemi, known),
+        "amount": amount(middle, hemi, known),
         "folded": int((after & ~before).sum()),
         "folded_all": int(after.sum()),
         "folded_before": int(before.sum()),
@@ -203,6 +219,7 @@ COLUMNS = {
     "thickness_raw": "{:.4f}",
     "contrast_raw": "{:.4f}",
     "place": "{:.2f}",
+    "amount": "{:.3f}",
     "aparc": "{:.4f}",
     "a2009s": "{:.4f}",
     "area_mean": "{:.3f}",

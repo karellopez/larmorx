@@ -154,3 +154,54 @@ impl Solver {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::icosphere::Icosphere;
+
+    /// A system on a mesh, its rows heavier than their neighbours': the solution it was made from
+    /// comes back.
+    #[test]
+    fn a_system_is_solved() {
+        let ico = Icosphere::new(3);
+        let level = &ico.levels[3];
+        let n = level.vertices;
+        let truth: Vec<V2> = (0..n)
+            .map(|i| [(i % 7) as f64 - 3.0, ((i * i) % 5) as f64 - 2.0])
+            .collect();
+        let mut system = System {
+            own: vec![[4.0, 0.5, 0.5, 3.0]; n],
+            off: vec![[[0.0; 4]; 6]; n],
+            slope: vec![[0.0; 2]; n],
+            frames: Vec::new(),
+        };
+        for i in 0..n {
+            for k in 0..6 {
+                if level.ring[i][k] as usize != i {
+                    system.off[i][k] = [-0.3, 0.1, 0.1, -0.25];
+                }
+            }
+        }
+        for i in 0..n {
+            let [a, b, c, d] = system.own[i];
+            let v = truth[i];
+            let mut s = [a * v[0] + b * v[1], c * v[0] + d * v[1]];
+            for (m, &j) in system.off[i].iter().zip(&level.ring[i]) {
+                let v = truth[j as usize];
+                s[0] += m[0] * v[0] + m[1] * v[1];
+                s[1] += m[2] * v[0] + m[3] * v[1];
+            }
+            system.slope[i] = [-s[0], -s[1]];
+        }
+        let mut solver = Solver::default();
+        let done = solver.solve(&system, &level.ring, 0.0, 1e-10, 500);
+        assert!(done.residual <= 1e-10 && done.iterations < 200, "{done:?}");
+        for (a, b) in solver.step.iter().zip(&truth) {
+            assert!((a[0] - b[0]).abs() < 1e-7 && (a[1] - b[1]).abs() < 1e-7);
+        }
+        // stopped early, it has at least begun
+        let early = solver.solve(&system, &level.ring, 0.0, 0.1, 500);
+        assert!(early.residual <= 0.1 && early.iterations < done.iterations);
+    }
+}

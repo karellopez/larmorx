@@ -190,3 +190,51 @@ pub fn read_map(path: &Path) -> Result<Vec<f64>, Error> {
         _ => Err(Error::File(path.display().to_string(), "no map".to_owned())),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::icosphere::Icosphere;
+
+    #[test]
+    fn a_sphere_is_written_and_read() {
+        let ico = Icosphere::new(2);
+        let surface = Surface {
+            points: ico.points.iter().map(|p| p.map(|v| v * 100.0)).collect(),
+            faces: ico.levels[2].faces.clone(),
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("sphere.surf.gii");
+        surface.write_sphere(&path, "CortexLeft").unwrap();
+        let back = Surface::read(&path).unwrap();
+        assert_eq!(back.faces, surface.faces);
+        for (a, b) in back.points.iter().zip(&surface.points) {
+            // single precision in the file
+            assert!((0..3).all(|k| a[k] == f64::from(b[k] as f32)));
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("CortexLeft") && text.contains("Spherical"));
+        // its first array taken as a map
+        assert_eq!(read_map(&path).unwrap().len(), 3 * surface.points.len());
+    }
+
+    #[test]
+    fn a_wrong_file_is_named() {
+        let folder = tempfile::tempdir().unwrap();
+        let none = folder.path().join("none.surf.gii");
+        let error = Surface::read(&none).unwrap_err().to_string();
+        assert!(error.ends_with("none.surf.gii: no such file"), "{error}");
+        let odd = folder.path().join("odd.surf.gii");
+        std::fs::write(&odd, "not GIFTI").unwrap();
+        let error = read_map(&odd).unwrap_err().to_string();
+        assert!(error.ends_with("odd.surf.gii: not a GIFTI file"), "{error}");
+        let bad = Surface {
+            points: vec![[1.0, 0.0, 0.0]; 4],
+            faces: vec![[0, 1, 9]],
+        };
+        assert_eq!(
+            bad.check("x").unwrap_err().to_string(),
+            "x: a triangle names a vertex the surface does not have"
+        );
+    }
+}

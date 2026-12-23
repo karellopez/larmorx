@@ -40,6 +40,7 @@ ROWS = (
     ("thickness", "not seen: thickness, between two heads", "{:.3f}", "higher"),
     ("contrast", "not seen: grey-white contrast, between two heads", "{:.3f}", "higher"),
     ("place", "not seen: distance of the same point in the head (mm)", "{:.2f}", "lower"),
+    ("amount", "not seen: amount of cortex at each point, from the average's", "{:.3f}", "lower"),
     ("aparc", "parcels of `aparc` that agree (drawn with FreeSurfer's)", "{:.3f}", "higher"),
     ("a2009s", "parcels of `aparc.a2009s` (the same)", "{:.3f}", "higher"),
     ("area_mean", "area changed, mean (1 = doubled or halved)", "{:.3f}", "lower"),

@@ -24,7 +24,7 @@ it.
 ## Results (the reference machine, relay 41, 2026-12-23)
 
 - **The six heads** (`docs/validation/freesurfer-mri-ca-label-clean-room.md`): on the recorded files, with voxels moved by one
-  unit and with the last bit of 1 % of the morph's positions changed, 18 of 18 runs give FreeSurfer's labels voxel for
+  unit (twice) and with the last bit of 1 % of the morph's positions changed, 24 of 24 runs give FreeSurfer's labels voxel for
   voxel; on the recorded files after every step too (11 to 13 volumes a head), with the renormalised atlas and the label
   intensities byte for byte and the output line by line.
 - **Every labelling FreeSurfer has made for `mri_ca_register`'s trials** (`again.py`; six heads, 423 runs with other morphs

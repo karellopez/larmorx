@@ -58,6 +58,7 @@ TOOL = "mri_ca_label"
 INPUTS = {
     "steps": "the recorded files, the labels after every step",
     "n1": "voxels moved by one unit",
+    "n2": "voxels moved by one unit, other ones",
     "b1": "the last bit of some of the morph's positions changed",
 }
 #: The small cases of the smoke tier: one of each kind of code.

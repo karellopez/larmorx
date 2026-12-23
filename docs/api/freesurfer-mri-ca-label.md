@@ -26,7 +26,7 @@ its own package, `larmorx-freesurfer`, which is not released yet.
 `implementation="auto"` (the default) and `"clean-room"` run it. `"replica"` raises
 `NotImplementedError` in Python and ends the command with exit status 127, both saying why.
 
-Its labels are FreeSurfer's, voxel for voxel: on six heads with three versions of each, after every step
+Its labels are FreeSurfer's, voxel for voxel: on six heads with four versions of each, after every step
 of the method, with thirteen other morphs of each head, and with the options below on a small atlas
 ([the record](../validation/freesurfer-mri-ca-label-clean-room.md)). FreeSurfer visits the voxels in random
 orders that it draws from a fixed seed, and the labels depend on them: the clean room visits them in the

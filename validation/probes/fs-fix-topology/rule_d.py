@@ -15,7 +15,9 @@ line of JSON per run in ``--out``; a run found there is not made again, so the m
     python -P validation/probes/fs-fix-topology/rule_d.py --out rule_d.jsonl --report
 
 The report: for every variant, over the defects both it and the base (seed 1234) corrected, how many patches are better,
-worse and the same, the median and mean difference of the fitness (a log-likelihood: higher is better), and the time.
+worse and the same, ``p`` (the sign test: how likely so uneven a split is by chance), the median and mean difference of the
+fitness (a log-likelihood: higher is better), the median size of the differences, the time beside the base's, and the
+defects left out because one of the two found no acceptable patch.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import shutil
 import statistics
@@ -107,7 +110,10 @@ def one(a: argparse.Namespace, env: dict, run: str, step: str, rules: str, seed:
 
 def report(rows: list[dict]) -> None:
     held = {(r["run"], r["step"], r["rules"], r["seed"]): r for r in rows if r["status"] == 0}
-    print(f"{len(rows)} runs, {len(rows) - len(held)} not ended with status 0")
+    print(f"{len(rows)} runs, {len(rows) - len(held)} not ended with status 0\n")
+    print("| Corrected | Seed | Hemispheres | Defects | Better | Worse | Same | p | Median | Mean (its error) | "
+          "Median size | Time | Refused: it, the base |")  # fmt: skip
+    print("|---" * 13 + "|")
     for rules, seed in VARIANTS[1:]:
         better = worse = same = 0
         diffs, ratio, hemis = [], [], 0
@@ -130,10 +136,14 @@ def report(rows: list[dict]) -> None:
                 worse += e < 0
                 same += e == 0
         if diffs:
-            print(f"{rules or 'FreeSurfer'} seed {seed}: {hemis} hemispheres, {len(diffs)} defects: better {better}, "
-                  f"worse {worse}, same {same}; fitness median {statistics.median(diffs):+.4g}, mean "
-                  f"{statistics.fmean(diffs):+.4g}; time {statistics.median(ratio):.2f} of the base's; "
-                  f"left out: no acceptable patch in {refused[0]} (the base in {refused[1]})")  # fmt: skip
+            n = better + worse
+            # how likely a split at least this uneven is when neither side is better
+            p = min(1.0, 2 * sum(math.comb(n, k) for k in range(min(better, worse) + 1)) / 2**n)
+            error = statistics.stdev(diffs) / math.sqrt(len(diffs)) if len(diffs) > 1 else 0.0
+            print(f"| {rules or 'FreeSurfer'} | {seed} | {hemis} | {len(diffs)} | {better} | {worse} | {same} | {p:.2f} | "
+                  f"{statistics.median(diffs):+.3f} | {statistics.fmean(diffs):+.3f} ({error:.3f}) | "
+                  f"{statistics.median(map(abs, diffs)):.3f} | {statistics.median(ratio):.2f} | "
+                  f"{refused[0]}, {refused[1]} |")  # fmt: skip
 
 
 def main(argv: list[str] | None = None) -> int:

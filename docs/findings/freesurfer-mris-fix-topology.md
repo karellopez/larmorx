@@ -198,13 +198,13 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   the lists grow in both modes, noted.
 - FS-1563: `defectSmooth`'s types 2 and 4+ sum the neighbours' offsets in `for (n = 0; n < vnum; n++) { ...; n++; }`
   (`// ATH is this supposed to be incremented again?`): every other neighbour, divided by the final counter (the count
-  rounded up to even). Class c on every `-ga` run (it shapes every candidate patch, so the search's choice). Rule D:
-  kept in both modes until the complete program can compare the full mean's surfaces with FreeSurfer's.
+  rounded up to even). Class c on every `-ga` run (it shapes every candidate patch, so the search's choice). Kept in both
+  modes: measured, no gain (rule C; "Rule D's measurement" below).
 - FS-1564: the selection's fill-out loop (12988-13000) draws the remaining crossover parents with
   `exp(dp->fitness / two_sigma_sq) / fitness_norm`, where the first loop and `fitness_norm` use `exp((dp->fitness -
   best) / two_sigma_sq)`: the fitnesses are negative log-likelihoods of tens, so the weights are near 0 (or overflow)
-  and the cumulative sum rarely passes the draw: nearly every fill-out parent is the last selected rank. Class c;
-  rule D: kept in both modes until the complete program can compare the relative weights' surfaces with FreeSurfer's.
+  and the cumulative sum rarely passes the draw: nearly every fill-out parent is the last selected rank. Class c; kept
+  in both modes: measured, no gain (rule C).
 - FS-1565: `ranks[]` (a stack array) is read at `nselected - 1` (at least 1) and at every selected rank; with one patch
   (`-patches 1`) `ranks[1]` was never written, and ranks collide when fitnesses are within `FLT_EPSILON` only pairwise
   (`defectPatchRank`'s ties are not transitive), leaving earlier generations' (or the first generation's never
@@ -215,10 +215,10 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   ranks. Class a (a hang); rule B: an error in both modes, named.
 - FS-1567: `deleteWorstVertices` discards every kept vertex with `nused == 0` (ripflag `count`), then returns 0 when
   fewer than 10 vertices were kept: the caller's `ndeleted == 0` ends the elimination and the discarded vertices are
-  not counted (`nremovedvertices`, the `vertices were eliminated` line). Class c; rule D: kept.
+  not counted (`nremovedvertices`, the `vertices were eliminated` line). Class c; kept: measured, no effect (rule C).
 - FS-1568: `deleteWorstVertices` compares `max_i` (the worst vertex's index) with the static `threshold`, not `max`
   (its fitness), and `threshold /= 2.0f` runs for `fraction > 0.1` in `double`, which 0.1f (0.10000000149) passes:
-  both rates halve it at every call of the run, never reset across defects. Class c; rule D: kept.
+  both rates halve it at every call of the run, never reset across defects. Class c; kept: measured, no gain (rule C).
 - FS-1569: `dps1`, `dps2`, `ranks`, `selected` are `MAX_PATCHES` (1,000) stack arrays: `-patches` above 1,000 writes
   past them. Class a; larmorx's room grows in both modes, noted.
 - FS-1570: a negative `-patches` (no large-defect clamp) makes no patch; the loop then copies `dps[ranks[0]]` (never

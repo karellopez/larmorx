@@ -350,7 +350,10 @@ fn expert_options(sh: &mut Sh, r: &Run, key: &str) -> Flow<Vec<String>> {
 
 /// `echo "\n $cmd \n" |& tee -a $LF`.
 fn show(sh: &mut Sh, lf: &Log, cmd: &[String]) {
-    sh.tee_echo(lf, &[format!("\\n {} \\n", cmd.join(" "))]);
+    // (`echo "\n $cmd \n"`: the new lines are the script's own, whatever reads the names' backslashes)
+    for line in [String::new(), format!(" {} ", cmd.join(" ")), String::new()] {
+        sh.tee_echo(lf, &[line]);
+    }
 }
 
 fn hemisphere(sh: &mut Sh, r: &Run, h: &str) -> Flow {

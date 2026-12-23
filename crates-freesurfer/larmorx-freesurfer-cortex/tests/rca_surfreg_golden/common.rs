@@ -44,6 +44,7 @@ pub const GOLDEN: Golden = Golden {
         "Rca-Surfreg-Run-Time",
         // (GNU time's and the load's lines, on Linux alone)
         "!@#@FS",
+        "!Command exited with non-zero status",
         // the script's own file, which the port does not have; its default atlas' folder
         "!rwxr-xr-x",
         "!ls: cannot access",

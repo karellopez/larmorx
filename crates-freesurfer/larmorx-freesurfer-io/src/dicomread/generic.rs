@@ -24,6 +24,7 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{deblank, resolve};
 use larmorx_freesurfer_mri::mri::{
     MRI_FLOAT, MRI_SHORT, MRI_UCHAR, Mri, mri_alloc_header, mri_alloc_sequence,
@@ -404,7 +405,7 @@ fn slice_direction(r: &mut Reader, list: &mut [Info]) {
         r.report("!!!!!DICOMread: warning, direction cosines all zero!!!!!!!!");
         length = 1.0;
     }
-    let d = d.map(|x| x / length);
+    let d = d.map(|x| sse::div64(x, length));
     show(r, &d);
     for i in list {
         i.vs = d;
@@ -979,7 +980,7 @@ fn header0(r: &mut Reader, i: &Info, vol: &mut Mri) -> Result<(), Fatal> {
             rms += x * x;
         }
         let rms = rms.sqrt();
-        s.map(|x| x / rms)
+        s.map(|x| sse::div(x, rms))
     } else {
         [
             c[1] * w[2] - c[2] * w[1],

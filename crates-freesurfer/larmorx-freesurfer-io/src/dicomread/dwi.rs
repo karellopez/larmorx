@@ -10,6 +10,7 @@ use larmorx_core::cscan::sscanf_f64;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply_d};
 use larmorx_freesurfer_core::matrix_ops::matrix_inverse;
+use larmorx_freesurfer_core::sse;
 
 use super::object::{Reader, c_text};
 use super::siemens::text;
@@ -135,9 +136,9 @@ fn direction_matrix(r: &mut Reader) -> Result<Option<Matrix>, Fatal> {
     show(r, "RAW", &v);
     for d in v.as_chunks_mut::<3>().0 {
         let rms = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        d[0] /= -rms;
-        d[1] /= -rms;
-        d[2] /= rms;
+        d[0] = sse::div64(d[0], -rms);
+        d[1] = sse::div64(d[1], -rms);
+        d[2] = sse::div64(d[2], rms);
     }
     show(r, "CON", &v);
     let f = v.map(|x| x as f32);

@@ -16,6 +16,7 @@ use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_core::sse;
 use larmorx_io::dicom::element::{get_element, get_element_value};
 use larmorx_io::dicom::{DcmObject, Vr, cond, make_tag};
 
@@ -338,9 +339,9 @@ impl<'a, 'b> Reader<'a, 'b> {
         }
         for d in v.as_chunks_mut::<3>().0 {
             let rms = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            d[0] /= -rms;
-            d[1] /= -rms;
-            d[2] /= rms;
+            d[0] = sse::div(d[0], -rms);
+            d[1] = sse::div(d[1], -rms);
+            d[2] = sse::div(d[2], rms);
         }
         Ok(true)
     }

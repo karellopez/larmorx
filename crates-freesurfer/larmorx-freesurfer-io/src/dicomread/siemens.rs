@@ -27,6 +27,7 @@ use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply, matrix_multiply_d};
 use larmorx_freesurfer_core::matrix_ops::{matrix_print, matrix_subtract};
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{deblank, resolve};
 use larmorx_freesurfer_mri::mri::{
     MRI_FLOAT, MRI_SHORT, Mri, mri_alloc_header, mri_alloc_sequence, mri_copy_header,
@@ -270,7 +271,7 @@ impl Loader {
             let value = |i: usize| -> f64 {
                 let v = f64::from(pixels.get(i).copied().unwrap_or(0));
                 let v = if info.use_slice_scale_factor {
-                    v / info.slice_scale_factor
+                    sse::div64(v, info.slice_scale_factor)
                 } else {
                     v
                 };
@@ -571,7 +572,7 @@ impl Loader {
         v[1] = -v[1];
         let rms = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
         for x in v.iter_mut() {
-            *x /= rms;
+            *x = sse::div(*x, rms);
         }
         self.slice_dir_cos_present = true;
         Ok(true)
@@ -959,7 +960,7 @@ fn slice_direction_from_ends(r: &mut Reader, list: &mut [Info], first: usize) {
             return;
         }
     }
-    list[first].vs = v.map(|x| (x / d) as f32);
+    list[first].vs = v.map(|x| sse::div64(x, d) as f32);
 }
 
 /// `sdfiFixImagePosition`: a mosaic's first voxel from its first slice's centre in the protocol

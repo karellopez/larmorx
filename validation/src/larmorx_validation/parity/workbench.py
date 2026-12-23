@@ -262,8 +262,10 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
             return "", command.unlike[line]
         return "reproduce: " + difference(same, theirs), ""
     if default == theirs:
-        # (WB-01 names an argument larmorx reads otherwise, whatever comes of it)
-        if set(ids(named)) - {"WB-01"} - UNDEFINED:
+        # (WB-01 names an argument larmorx reads otherwise, whatever comes of it; a volume stored in a
+        # narrower type or range may not show a voxel that WB-11 changes)
+        hidden = {"WB-01"} | UNDEFINED | ({"WB-11"} if "-nifti-output-" in line else set())
+        if set(ids(named)) - hidden:
             return f"a defect named where nothing changed: {named}", ""
         return "", "the same"
     if ids(named):

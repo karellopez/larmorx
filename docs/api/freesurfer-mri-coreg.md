@@ -1,5 +1,5 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mri_coreg.toml: edit that. -->
-# mri_coreg (registers two volumes of a head by their joint histogram, as SPM's coregistration does: a rigid transform, or up to 12 parameters)
+# mri_coreg (two volumes of a head registered by their joint histogram)
 
 `lx.freesurfer.mri_coreg` (command line `larmorx freesurfer mri_coreg`) is FreeSurfer 8.2.0's `mri_coreg`. Registers two volumes of a head by their joint histogram, as SPM's coregistration does: a rigid transform, or up to 12 parameters.
 
@@ -97,10 +97,10 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--final-cost` | `final_cost` | The last value of the cost, as text. `True`: in memory. |
 | `--log-cost` | `log_cost` | Every value of the cost, as text. `True`: in memory. |
 | `--movout` | `movout` | The moving volume after its mask. `True`: in memory. |
-| `--sd`, `-SDIR` | | `subjects_dir`. |
-| `--threads`, `--nthreads` | | `n_threads`. |
+| `--sd`, `-SDIR` | `subjects_dir` | |
+| `--threads`, `--nthreads` | `n_threads` | |
 | `--6`, `--9`, `--12` | | `dof`, which also names the parameters in the outputs. |
-| `--regheader` | | `cras0=False`. |
+| `--regheader` | `cras0=False` | |
 | `--init-reg-save-only`, `--init-cost-only`, `--checkopts`, `--nocheckopts` | | End the program before the registration. |
 | `--mat2par`, `--mat2par-vox`, `--mat2rot`, `--par2mat`, `--lrrev`, `--rms`, `--landmarks`, `--landmarks-2d` | | Programs of their own, which convert transforms: use the command line. |
 | `--rusage` | | Read, and without an effect. |

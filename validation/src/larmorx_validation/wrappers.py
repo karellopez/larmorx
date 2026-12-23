@@ -143,6 +143,7 @@ class Also:
 class Description:
     path: Path
     program: str
+    title: str
     does: str
     about: str
     returns: str
@@ -198,7 +199,7 @@ def read(path: Path) -> Description:
     """A program's description, checked."""
     d = tomllib.loads(path.read_text(encoding="utf-8"))
     where = path.name
-    unknown = set(d) - {"program", "does", "about", "returns", "spec", "records", "example",
+    unknown = set(d) - {"program", "title", "does", "about", "returns", "spec", "records", "example",
                         "subjects", "arguments", "options", "also", "left_out"}  # fmt: skip
     if unknown:
         raise DescriptionError(f"{where}: unknown fields {sorted(unknown)}")
@@ -207,6 +208,7 @@ def read(path: Path) -> Description:
     desc = Description(
         path=path,
         program=d["program"],
+        title=d["title"],
         does=" ".join(d["does"].split()),
         about=d.get("about", "").strip(),
         returns=" ".join(d["returns"].split()),
@@ -509,7 +511,10 @@ def page_source(d: Description, repo: Path = REPO) -> str:
         rows.append(f"| {_cell(option)} | {python} | {_cell(_md(_sentence(a, note=False)))} |")
     for key, why in d.left_out.items():
         option = ", ".join(f"`{s}`" for s in key.split(", "))
-        rows.append(f"| {_cell(option)} | | {_cell(why[0].upper() + why[1:])}. |")
+        if re.fullmatch(r"`[^`]+`", why):  # (another argument does it)
+            rows.append(f"| {_cell(option)} | {why} | |")
+        else:
+            rows.append(f"| {_cell(option)} | | {_cell(why[0].upper() + why[1:])}. |")
     if d.subjects:
         rows.append("| `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |")
     rows += [
@@ -525,7 +530,7 @@ def page_source(d: Description, repo: Path = REPO) -> str:
     places = " ".join(f"<{a.name}>" for a in d.arguments if not a.spellings)
     lines = [
         f"<!-- Written by `{COMMAND}` from {DESCRIPTIONS}/{d.path.name}: edit that. -->",
-        f"# {d.program} ({does[0].lower() + does[1:].rstrip('.')})",
+        f"# {d.program} ({d.title})",
         "",
         f"`lx.freesurfer.{d.function}` (command line `larmorx freesurfer {d.program}`) is FreeSurfer 8.2.0's `{d.program}`. {does}",
         "",

@@ -120,6 +120,7 @@ def test_the_names_rule() -> None:
 
 GOOD = """
 program = "p"
+title = "a p"
 does = "Does."
 returns = "Nothing."
 spec = "specs/p.md"

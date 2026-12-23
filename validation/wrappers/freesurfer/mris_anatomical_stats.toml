@@ -2,6 +2,7 @@
 # The Python function lx.freesurfer.mris_anatomical_stats and its page, written by
 # `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
 program = "mris_anatomical_stats"
+title = "the cortex measured, region by region"
 does = "Measures the cortex of a hemisphere, region by region: vertices, area, gray-matter volume, thickness, curvatures."
 about = """
 It reads a subject's folder of recon-all: the surfaces (`white`, `pial`), the thickness and an annotation that says which

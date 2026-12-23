@@ -28,6 +28,7 @@ When the program gets its clean room, its entry in `CLEAN_ROOMS` is all the func
 | Field | What it is |
 |---|---|
 | `program` | the program's own name, the file's too |
+| `title` | a few words, for the page's title |
 | `does` | one sentence: what it does, for the docstring, the page and the site |
 | `about` | how, and where recon-all or fMRIPrep runs it |
 | `spec`, `records` | its specification, and the records of its replica |

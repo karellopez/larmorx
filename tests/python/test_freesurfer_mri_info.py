@@ -14,6 +14,9 @@ import pytest
 
 import larmorx as lx
 
+#: the clean rooms, whatever replicas this machine has installed
+pytestmark = pytest.mark.usefixtures("no_replica")
+
 COSINES = ((0.0, 0.0, 1.0), (-1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
 
 
@@ -95,5 +98,5 @@ def test_failures(tmp_path: Path) -> None:
         lx.freesurfer.mri_info(tmp_path / "cut.mgz")
     with pytest.raises(FileNotFoundError):
         lx.freesurfer.mri_info(tmp_path / "missing.mgz")
-    with pytest.raises(NotImplementedError, match="larmorx-freesurfer"):
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
         lx.freesurfer.mri_info(tmp_path / "cut.mgz", implementation="replica")

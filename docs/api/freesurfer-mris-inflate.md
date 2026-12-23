@@ -1,5 +1,5 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mris_inflate.toml: edit that. -->
-# mris_inflate (inflates a surface of the cortex: the folds open, and each vertex says how deep it lay in them)
+# mris_inflate (a surface of the cortex inflated, and how deep each vertex lay)
 
 `lx.freesurfer.mris_inflate` (command line `larmorx freesurfer mris_inflate`) is FreeSurfer 8.2.0's `mris_inflate`. Inflates a surface of the cortex: the folds open, and each vertex says how deep it lay in them.
 
@@ -79,7 +79,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-rusage` | `rusage` | A file for what the run used of the machine. |
 | `<surface>` | `surface` | The surface; its name says the hemisphere (`lh.smoothwm`). |
 | `<output>` | `output` | The inflated surface. The sulcal depth is written beside it, as `<hemisphere>.<sulc>`. Without a name it comes back in memory. |
-| `-threads` | | `n_threads`. |
+| `-threads` | `n_threads` | |
 | `-seed`, `-error_ratio`, `-dt_inc`, `-dt_dec`, `-hvariable`, `-b`, `-e` | | Read, and without an effect on anything. |
 | `-v`, `-w` | | A vertex to report on, and snapshots, while the program runs. |
 | `--help`, `--usage`, `-h`, `-u`, `-?`, `--version` | | FreeSurfer's texts. |

@@ -1,5 +1,5 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mri_normalize.toml: edit that. -->
-# mri_normalize (brings a head's white matter to an intensity of 110 everywhere)
+# mri_normalize (a head's white matter at one intensity)
 
 `lx.freesurfer.mri_normalize` (command line `larmorx freesurfer mri_normalize`) is FreeSurfer 8.2.0's `mri_normalize`. Brings a head's white matter to an intensity of 110 everywhere.
 

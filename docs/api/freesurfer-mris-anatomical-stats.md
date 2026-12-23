@@ -1,5 +1,5 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mris_anatomical_stats.toml: edit that. -->
-# mris_anatomical_stats (measures the cortex of a hemisphere, region by region: vertices, area, gray-matter volume, thickness, curvatures)
+# mris_anatomical_stats (the cortex measured, region by region)
 
 `lx.freesurfer.mris_anatomical_stats` (command line `larmorx freesurfer mris_anatomical_stats`) is FreeSurfer 8.2.0's `mris_anatomical_stats`. Measures the cortex of a hemisphere, region by region: vertices, area, gray-matter volume, thickness, curvatures.
 
@@ -71,7 +71,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `<subject>` | `subject` | The subject's name in the folder of the subjects. |
 | `<hemisphere>` | `hemisphere` | The hemisphere. |
 | `<surface>` | `surface` | The surface that is measured, by its name in the subject's folder (`white`). |
-| `-sdir` | | `subjects_dir`. |
+| `-sdir` | `subjects_dir` | |
 | `-suffix` | | A warning that the option is gone. |
 | `-v` | | A vertex to report on. |
 | `--help`, `--usage`, `--version`, `-?`, `-u` | | FreeSurfer's texts. |

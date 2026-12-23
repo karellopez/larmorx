@@ -1,5 +1,5 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mri_nu_correct.mni.toml: edit that. -->
-# mri_nu_correct.mni (takes the slow variation of intensity out of a head, with ANTs' N4, and keeps its mean)
+# mri_nu_correct.mni (a head without its slow variation of intensity)
 
 `lx.freesurfer.mri_nu_correct_mni` (command line `larmorx freesurfer mri_nu_correct.mni`) is FreeSurfer 8.2.0's `mri_nu_correct.mni`. Takes the slow variation of intensity out of a head, with ANTs' N4, and keeps its mean.
 
@@ -66,8 +66,8 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--lambda` | `lambda_` | The smoothness of its spline. |
 | `--log` | `log` | The log's name (`mri_nu_correct.mni.log` beside the output). |
 | `--ants-n3`, `--no-ants-n3` | | Asks for a program of ANTs' that FreeSurfer does not bring. |
-| `--ants4-threads-nondetermistic` | | `n_threads`. |
-| `--no-uchar`, `--nouchar` | | `uchar=None`. |
+| `--ants4-threads-nondetermistic` | `n_threads` | |
+| `--no-uchar`, `--nouchar` | `uchar=None` | |
 | `--tmp`, `--tmpdir`, `--cleanup`, `--no-cleanup` | | The temporary folder, which is the call's own. |
 | `--debug` | | The shell's trace, which larmorx's script does not have. |
 | `-h`, `-u`, `-usage`, `--usage`, `-help`, `--help`, `--version` | | FreeSurfer's texts. |

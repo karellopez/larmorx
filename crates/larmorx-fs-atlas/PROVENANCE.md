@@ -78,3 +78,34 @@ steps with the searched steps' tolerance, or of the base size; the line search's
 than as its quadratic in `dt`: experiments of relay 29; an undone step that subtracts its move, keeping an
 unfolding's corrections, and UNFOLDCLR, no momentum after a step that folds: relay 30; ONESUB, one blur sub-level
 per level, as FreeSurfer's runs with `-N 1` or `-N 2` show: relay 32), `LARMORX_CAREG_JACSCALE=<f>` (the Jacobian term's direction scaled; relay 30).
+
+## `mri_em_register` (`src/em/`)
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+A second program-level clean room on the same atlas: FreeSurfer 8.2.0's `mri_em_register` (the affine registration of a
+head to the atlas), written from [`specs/freesurfer-mri-em-register.md`](../../specs/freesurfer-mri-em-register.md) and,
+for the options recon-all does not use, [`specs/mri_em_register.md`](../../specs/mri_em_register.md), by the same
+clean-room chain (relay 40, 2026-12-23) under the same rules as above. Also used: the library's behaviour specs those two
+name, the open tool `validation/investigations/freesurfer-mri-em-register-compare/`, FreeSurfer's own runs of it (their
+transforms, logs and output) and black-box runs of the official program on the small atlas of
+`validation/investigations/freesurfer-cleanroom-emreg/small.py`, through the oracle-output cache.
+
+| Piece | Spec | Relay |
+|---|---|---|
+| the command line, the help (`em/cli.rs`, `em/help.rs`), the run and its messages (`em/program.rs`) | §2, §3, §5; the options spec's §1 | 40 |
+| the variances' repair, the most likely labels, the points near other labels as bits, the labels' modes, the atlas's centre (`em/model.rs`) | §4.2, §4.3 item 1, §4.4, §4.6 | 40 |
+| the thinned samples and every sample (`em/samples.rs`) | §4.4 | 40 |
+| the intensities' scale (`em/intensity.rs`), the head's box (`em/head.rs`; `specs/freesurfer-volume.md` §20) | §4.3 | 40 |
+| the criterion of many candidates at once in whole numbers, with bounds (`Columns`, `Bricks` of `em/criterion.rs`, with `larmorx_core::wide`; FREE), and in FreeSurfer's single precision for the few that are nearly equal (`Single`) | §4.5 | 40 |
+| the search: FreeSurfer's candidates, decided in two looks (`em/search.rs`); the products in single precision (`em/affine.rs`) | §4.6 | 40 |
+| the alignments (`em/align.rs`, the library's L-BFGS) | §4.7; the options spec's §4a | 40 |
+
+Observed in FreeSurfer's runs, where the specs do not say it (HANDOFF 265 to 270): the criterion is the sum over the
+count, both in single precision; every product of transforms in single precision, `T ((S R) L)`; the grids' ends and steps
+in single precision, their sums in double; one step of angles is no turn; the last alignment's class is the one at the
+node of the voxel's nearest prior point, a sample whose own place is beyond the outermost voxels' centres has no part in
+its gradient, and the gradient is scaled by the mean inverse variance over the samples that had one; unknown samples
+beside one another are refused at a stride of one point only; a real-valued input's peak is cut to a whole number and its
+atlas image not rounded; with a starting transform the output keeps that file's array and the first call is held against
+the criterion before the intensities were scaled.

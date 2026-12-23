@@ -9,7 +9,7 @@ replay tool's reports (one JSON file per run and mode) and ``time_steps.py``'s J
 record with the commit the runs were made from (a clean one: a record stamped ``-dirty`` is redone).
 
     python -P validation/probes/fs-watershed/record.py --log <run.log> --speed <timing.json> \\
-        --replay reproduce:<dir> fix:<dir> --commit <sha> [--load <text>]
+        --replay reproduce:<dir> fix:<dir> --exact <compare.log> --commit <sha> [--load <text>]
 """
 
 from __future__ import annotations
@@ -51,8 +51,8 @@ def main() -> int:
     ap.add_argument("--replay", nargs="+", required=True, help="<mode>:<folder of reports>")
     ap.add_argument("--commit", required=True)
     ap.add_argument("--load", default="")
-    ap.add_argument("--cause", type=Path, required=True,
-                    help="compare.py --modes fix --heads of a build with glibc's tanh, tanhf and atan2f")  # fmt: skip
+    ap.add_argument("--exact", type=Path, required=True,
+                    help="compare.py --modes fix --heads of the program with --rounding exact")  # fmt: skip
     a = ap.parse_args()
     log = a.log.read_text(encoding="utf-8", errors="replace")
     steps = [r for w in a.replay for r in replays(w.partition(":")[0], Path(w.partition(":")[2]))]
@@ -64,15 +64,17 @@ def main() -> int:
         o = re.search(r"brainmask\.auto\.mgz: Dice ([\d.]+)", m[4])
         if m[1].startswith("head-") and m[2] == "fix":
             dices[m[1][5:]] = float(o[1]) if o else 1.0
-    default, rounded = brains(log), brains(a.cause.read_text(encoding="utf-8", errors="replace"))
-    if set(default) != set(rounded):
-        raise SystemExit(f"--cause is not the same cases: {sorted(set(default) ^ set(rounded))}")
+    changed = {h: d for h, d in dices.items() if d < 1.0}
+    exact_log = a.exact.read_text(encoding="utf-8", errors="replace")
+    default, exact = brains(log), brains(exact_log)
+    if set(default) != set(exact):
+        raise SystemExit(f"--exact is not the same cases: {sorted(set(default) ^ set(exact))}")
     causes = {
-        k: {"default": d, "with_c_library_functions": rounded[k]}
-        for k, d in sorted(default.items(), key=lambda x: x[1])
-        if d < 1.0 or rounded[k] < 1.0
+        k: {"default": default[k], "rounding_exact": d}
+        for k, d in sorted(exact.items(), key=lambda x: x[1])
+        if d < 1.0 or default[k] < 1.0
     }
-    only_tanh = [k for k, c in causes.items() if c["with_c_library_functions"] == 1.0]
+    only_rounding = [k for k, c in causes.items() if c["default"] == 1.0]
     memory = [
         {"case": c, "mode": m, "larmorx_mib": float(x), "freesurfer_mib": float(y)}
         for c, m, x, y in re.findall(
@@ -140,10 +142,10 @@ def main() -> int:
         "(`larmorx_validation freesurfer-replay`); the output volume and the exit status compared:",
         "",
         f"- `reproduce`: {reproduced('reproduce')} byte for byte (the provenance aside).",
-        f"- `fix` (the default): {reproduced('fix')}: the correctly rounded `tanh` in place of the C "
-        "library's moves the surface by fractions of a millimetre, and FS-1661 and FS-1663 are "
-        "corrected; the brain's overlap with FreeSurfer's (Dice): "
-        + ", ".join(f"{h} {d:.4f}" for h, d in dices.items())
+        f"- `fix` (the default): {reproduced('fix')}. It computes with the C library's own functions, as "
+        "FreeSurfer's build does (the user's decision of 2026-12-23); on the other heads FS-1661 or FS-1663 "
+        "is corrected; the brain's overlap with FreeSurfer's there (Dice): "
+        + ", ".join(f"{h} {d:.4f}" for h, d in changed.items())
         + ". FreeSurfer's strip of ds005454-sub-16 fails (its atlas registration is wrong there): "
         "`docs/findings/freesurfer-mri-watershed.md` section 5.",
         "",
@@ -162,19 +164,18 @@ def main() -> int:
         f"{fix.get('CLOSE', 0)} within Dice 0.99 without one, {fix.get('DIFFERS', 0)} other"
         + (" (COMPARE-PASS)." if "COMPARE-PASS" in log else "."),
         "",
-        "The brains of the default mode that differ from FreeSurfer's, and the same with the C library's "
-        "`tanh`, `tanhf` and `atan2f` kept (a build made for this comparison: `tanh_spread.sh`'s header): where that "
-        f"gives FreeSurfer's brain (1), as in {len(only_tanh)} of the {len(causes)}, the last bit of these "
-        "functions is the only cause; elsewhere what is left is the defects' corrections. The least "
+        "The brains that differ from FreeSurfer's by default or with `--rounding exact` (the exactly rounded "
+        "`tanh`, `tanhf` and `atan2f`: the default until 2026-12-23): where the default gives FreeSurfer's brain "
+        f"(1), as in {len(only_rounding)} of the {len(causes)}, the last bit of these functions is the only "
+        "cause of the other column; elsewhere the defects' corrections are what is left. The least "
         "Dice from the last bit alone: "
-        f"{min((causes[k]['default'] for k in only_tanh), default=1.0):.4f}.",
+        f"{min((causes[k]['rounding_exact'] for k in only_rounding), default=1.0):.4f}.",
         "",
-        "| case | Dice, the default | Dice, the C library's three functions kept |",
+        "| case | Dice, the default | Dice, `--rounding exact` |",
         "|---|---|---|",
         *[
-            f"| `{k}` | {c['default']:.4f} | "
-            + ("1" if c["with_c_library_functions"] == 1.0 else f"{c['with_c_library_functions']:.4f}")
-            + " |"
+            f"| `{k}` | " + ("1" if c["default"] == 1.0 else f"{c['default']:.4f}")
+            + f" | {c['rounding_exact']:.4f} |"
             for k, c in causes.items()
         ],
         "",

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How far mris_register's default lies from FreeSurfer's result, beside FreeSurfer's own spread.
+"""How far mris_register with the exactly rounded functions lies from FreeSurfer's result, beside FreeSurfer's own spread.
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs the replica).
 
@@ -7,7 +7,8 @@ recon-all's call (``mris_register -curv -threads 1 ?h.sphere <atlas> ?h.sphere.r
 hemispheres, each result compared with the recorded ``?h.sphere.reg`` (which the port's ``reproduce``
 mode gives bit for bit, ``replay.py``):
 
-- ``fix``: the port's default (correctly rounded functions; no defect is corrected on this call);
+- ``fix``: the port with ``--rounding exact`` (its default until 2026-12-23; the default gives
+  FreeSurfer's file since, ``replay.py --mode fix``: no defect is corrected on this call);
 - ``one-<seed>``: FreeSurfer's result with the three coordinates of ONE vertex of the input moved to
   the next ``float`` up or down;
 - ``percent-<seed>``: the same for 1 % of the vertices;
@@ -53,7 +54,7 @@ CLASSES = "average/{h}.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs"
 # the functions of `Libm` recon-all's call reaches
 FUNCTIONS = ("atan2f", "sinf", "cosf", "sin", "exp")
 NAMES = {
-    "fix": "the default",
+    "fix": "the exactly rounded functions",
     "one": "one vertex moved by a last bit",
     "percent": "1 % of the vertices moved by a last bit",
 }
@@ -126,10 +127,12 @@ def one(
         exe, env = port, environment()
         if kind == "libm":
             exe, env = flip, {**env, "LXFLIP": seed}
+        options = ["--upstream-defects", "reproduce"]
+        if kind == "fix":
+            options = ["--upstream-defects", "fix", "--rounding", "exact"]
         r = subprocess.run(
-            [str(exe), "--upstream-defects", "fix" if kind == "fix" else "reproduce", "freesurfer",
-             "mris_register", "-curv", "-threads", "1", str(sphere), str(home / ATLAS.format(h=h)),
-             str(out)],
+            [str(exe), *options, "freesurfer", "mris_register", "-curv", "-threads", "1",
+             str(sphere), str(home / ATLAS.format(h=h)), str(out)],
             env=env, capture_output=True, text=True, check=False,
         )  # fmt: skip
         if r.returncode:
@@ -148,10 +151,10 @@ def one(
 
 
 def table(rows: list[dict]) -> str:
-    """A line per hemisphere: the default, the middle and the largest of each kind of draw."""
+    """A line per hemisphere: the exactly rounded functions, the middle and the largest of each kind of draw."""
     kinds = ("fix", "one", "percent")
     lines = [
-        "| Head | | Default: mean (largest), mm | labels, % | One vertex: mean, mm | labels, % | 1 % of the vertices: mean, mm | labels, % |",
+        "| Head | | Exactly rounded: mean (largest), mm | labels, % | One vertex: mean, mm | labels, % | 1 % of the vertices: mean, mm | labels, % |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for key in sorted({(r["run"], r["hemi"]) for r in rows}):

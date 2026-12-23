@@ -7,9 +7,9 @@
 //! curvature log-likelihoods (1502-1623) and `mrisComputeGrayWhiteBorderDistributions`
 //! (15211-15368).
 //!
-//! The C library's `log` of a `double` and the C++ `float` overload (`logf`) of a `float`: the
-//! correctly rounded functions by default, glibc's in `reproduce` (`docs/findings/freesurfer-libm.md`
-//! measured that the correctly rounded ones give `mris_fix_topology`'s recorded results).
+//! The C library's `log` of a `double` and the C++ `float` overload (`logf`) of a `float` are the
+//! run's ([`Globals::libm`]): glibc's for `mris_fix_topology`, whose search follows a fitness's last
+//! bit, unless `--rounding exact` is asked for.
 
 use std::io::Write;
 use std::path::Path;

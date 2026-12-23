@@ -18,7 +18,7 @@ state is compared here with FreeSurfer's own functions before the next part is b
   and the 100 x 100 principal-curvature image, as 32-bit little-endian words.
 - The port's side: `crates-freesurfer/larmorx-freesurfer-topology/examples/fs_fixtopo_state.rs`
   (`fs_fixtopo_state <dump> <mris_fix_topology's arguments...>`, `FIXTOPO_MODE=fix` for larmorx's
-  default mode), the same dump from the program's `prepare`,
+  default mode, `LARMORX_ROUNDING=exact` for the exactly rounded functions), the same dump from the program's `prepare`,
   `larmorx_freesurfer_defect::correct::correct_topology`, `defect_distributions` and
   `tessellate::tessellate_defect_head`.
 - `cmpdump.py <fs dump> <port dump>`: `SAME <n> records`, or the first differences by section,
@@ -47,7 +47,7 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
   corrected surface's first form, the joint histogram, the initial statistics, the per-defect
   distributions, each defect in turn without retessellation between them) and part 3a (per defect
   the statistics and the edge table). `reproduce` (the example's default): SAME on all 36 recorded
-  steps (18 runs x 2 hemispheres); `FIXTOPO_MODE=fix` (larmorx's default, the correctly rounded
+  steps (18 runs x 2 hemispheres); `FIXTOPO_MODE=fix LARMORX_ROUNDING=exact` (larmorx's default until 2026-12-23, the correctly rounded
   `logf`): SAME on 34, and on ds005454-sub-16 lh (classic and 1-thread) one record differs (defect
   1's `white_mean_ll`, a last bit of glibc's `logf`; `docs/findings/freesurfer-mris-fix-topology.md`
   §2). The three defect files identical in all 36 steps in both modes (the replays with
@@ -66,7 +66,7 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
   with records: the retessellation, the fitness and terms, the patch vertices' positions, normals and curvatures, the
   defect vertices' displacements, the use counts and vertex fitnesses; the signed distance volume per defect), with
   `-ga`'s `smooth` 2 and `match` 1. `reproduce`: SAME on all 36 steps (5.2 to 11.4 million records each).
-  `fitdiff.py <fs dump> <port dump>` measures how far the fitnesses lie apart (the default mode's correctly rounded
+  `fitdiff.py <fs dump> <port dump>` measures how far the fitnesses lie apart (`LARMORX_ROUNDING=exact`'s correctly rounded
   maths against glibc's): patches differing, the largest absolute and relative differences, defects whose best first
   patch changes.
 - Timing (relay 74): a replay wrapper that, on the rebuilt subject, runs `fsfixtopo state` (`OMP_NUM_THREADS=1`) and
@@ -79,7 +79,7 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
   and the whole corrected surface at the end; `FIXTOPO_VERBOSE` sets the verbose mode. The port's side is the
   example's `FIXTOPO_SEARCH=1`; `cmpsearch.py <fs dump> <port dump>` compares them. On 6 recorded steps (ds000005's
   three runs, both hemispheres): `reproduce` SAME on 6 with the Euler lines equal to FreeSurfer's and recon-all.log's;
-  the default mode SAME on 4 (on ds000005 v8 the search's path changes at defect 12 (lh) and 4 (rh)).
+  the exactly rounded functions (the default until 2026-12-23) SAME on 4 (on ds000005 v8 the search's path changes at defect 12 (lh) and 4 (rh)).
 - The whole program (relay 75): `wrap-prog2.sh` (track C's scratch) replays each recorded step with the port's
   program (`reproduce`, the replay comparing `?h.orig.premesh` and the defect files with the recording) and runs the
   default mode beside it on a copy of the inputs; `cmplog.py <recon-all.log> <hemi> <port output>` compares the

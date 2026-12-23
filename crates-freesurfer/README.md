@@ -40,7 +40,7 @@ The rest of larmorx is Apache-2.0. Why this directory is separate is in
 | `larmorx-freesurfer-gca` | `fs.gca` (GCA atlases and morphs) |
 | `larmorx-freesurfer-robust` | `fs.robust` (Reuter's robust registration) |
 | `larmorx-freesurfer-volumes`, `-atlas`, `-topology`, `-cortex`, `-classic`, `-networks`, `-recon` | the programs of waves 3.2, 3.3, 3.4, 3.5, 3.6, N and 3.7, one module per program; each crate's `PROGRAMS` registers them |
-| `larmorx-freesurfer-cli` | the `larmorx-freesurfer` command line: `larmorx-freesurfer [--n-threads N] [--upstream-defects fix\|reproduce] [--implementation replica] freesurfer <program> <the original's arguments>` (`larmorx-freesurfer --help`; each option wins over the variable it replaces, `OMP_NUM_THREADS`, `LARMORX_UPSTREAM_DEFECTS`) |
+| `larmorx-freesurfer-cli` | the `larmorx-freesurfer` command line: `larmorx-freesurfer [--n-threads N] [--upstream-defects fix\|reproduce] [--rounding auto\|exact\|original] [--implementation replica] freesurfer <program> <the original's arguments>` (`larmorx-freesurfer --help`; each option wins over the variable it replaces, `OMP_NUM_THREADS`, `LARMORX_UPSTREAM_DEFECTS`, `LARMORX_ROUNDING`) |
 | `pyproject.toml`, `NOTICE`, `LICENSE`, `LICENSES/` | the `larmorx-freesurfer` wheel and the licences and notices it carries (below) |
 
 ## Building and testing

@@ -637,6 +637,8 @@ Options (before the family; each one given wins over the environment variable it
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS
   --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
+  --rounding auto          changes nothing here: exact and original are options of FreeSurfer's exact
+                           replicas (larmorx-freesurfer --help)
   -h, --help               Print this help
   -V, --version            Print the version
   The ANTs programs' thread variables are NSLOTS and ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS. A tool

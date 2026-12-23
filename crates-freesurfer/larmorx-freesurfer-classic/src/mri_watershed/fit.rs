@@ -33,7 +33,7 @@ use super::main::{Run, error};
 use super::template::io;
 use super::types::MriVariables;
 
-/// `tanh` of a `double` (glibc's in `reproduce`, correctly rounded otherwise).
+/// `tanh` of a `double` (the run's: glibc's, or correctly rounded with `--rounding exact`).
 #[inline]
 pub fn tanh(libm: &Libm, x: f64) -> f64 {
     libm.choose64(|| math::tanh(x), || math::tanh_glibc(x))

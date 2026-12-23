@@ -54,9 +54,9 @@ for third-party code first; none found so far: the files below are MGH's own).
 | `src/scripts/label_cortex.rs`, `help/label-cortex.txt`, `help/label-cortex-help.txt` | `scripts/label-cortex` 1-515 (queue item 3.5-28) | the whole script; FS-1995, FS-1996 |
 | `src/scripts/pctsurfcon.rs`, `help/pctsurfcon.txt`, `help/pctsurfcon-help.txt` | `scripts/pctsurfcon` 1-394 (queue item 3.5-33); `scripts/reg2subject`, `scripts/IsLTA` (what they answer) | the whole script |
 | `src/scripts/mod.rs` | (no FreeSurfer code) | what the scripts share: the programs they run, a pipe of both streams, `ls -l`'s line |
-| `src/cmdline.rs` | (no FreeSurfer code) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
-| `src/program.rs` | (no FreeSurfer code) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
-| `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash, and before each message on standard error (the order of the two in one pipe) |
+| `src/cmdline.rs` | (no FreeSurfer code; `larmorx-freesurfer-volumes`' since relay 5, named here again) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
+| `src/program.rs` | (no FreeSurfer code; `larmorx-freesurfer-volumes`' since relay 5, named here again) | what the programs from `mris_curvature_stats` on share around `main`: the streams, the version options, a crash's or a checked buffer's end, the files kept open until the end |
+| `src/stdout.rs` | (no FreeSurfer code; `larmorx-freesurfer-volumes`' since relay 5, named here again) | the run's standard output with what had been flushed before a crash, and before each message on standard error (the order of the two in one pipe) |
 
 ## Changes from the originals
 

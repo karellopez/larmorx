@@ -21,6 +21,7 @@ use larmorx_freesurfer_core::run::Program;
 
 pub mod ants_denoise;
 pub mod ants_n4;
+pub mod cmdline;
 pub mod csh;
 pub mod fs_temp_file;
 pub mod fscalc;
@@ -46,9 +47,12 @@ pub mod mri_robust_template;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mri_vol2vol;
+pub mod mri_volsynth;
 pub mod mris_calc;
+pub mod program;
 pub mod script;
 pub mod seg2cc;
+pub mod stdout;
 
 /// The programs of this crate, by their original names.
 pub const PROGRAMS: &[Program] = &[
@@ -159,6 +163,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_vol2vol::main::NAME,
         run: mri_vol2vol::main::run,
+    },
+    Program {
+        name: mri_volsynth::main::NAME,
+        run: mri_volsynth::main::run,
     },
     Program {
         name: mris_calc::main::NAME,

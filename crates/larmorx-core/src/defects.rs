@@ -4261,6 +4261,42 @@ defects! {
         "label-cortex ends with 'FREESURFER: Undefined variable.' (status 1) when the environment does not set FREESURFER, which only the v8 options (FS_V8_XOPTS) need; corrected: FREESURFER_HOME taken for it";
     FS_1996 = "FS-1996", "FreeSurfer", true,
         "label-cortex --hip-amyg with the v8 options (FS_V8_XOPTS) and their file missing gives the message 'ERROR: cannot find ...' to mri_label2label as its next arguments, which then fails on a volume named ERROR:; corrected: the message, status 1";
+    FS_1997 = "FS-1997", "FreeSurfer", true,
+        "mri_volsynth --tr (--TR) never changes the volume: FreeSurfer reads it before the option is known, and with a template sets it on the template after its header was copied; corrected: the volume's repetition time";
+    FS_1998 = "FS-1998", "FreeSurfer", true,
+        "mri_volsynth --vox-size takes three sizes and drops the argument after them (the next option, which is lost); corrected: three, and a fourth only when it is a number";
+    FS_1999 = "FS-1999", "FreeSurfer", true,
+        "mri_volsynth without something an option needs (--no-output without --o, --checker, --offset or --cp without a template, --hsynth without its output or with an input that does not read): FreeSurfer reads through a NULL and crashes (status 139); by default an error, status 1";
+    FS_2000 = "FS-2000", "FreeSurfer", true,
+        "mri_volsynth --nframes with a template and a distribution that makes its own number of frames (voxcrs and crs 3, boundingbox, sliceno and indexno 1): FreeSurfer gives the volume the larger number and reads outside its memory; by default an error, status 1, and in reproduce FreeSurfer's crash (status 139)";
+    FS_2001 = "FS-2001", "FreeSurfer", true,
+        "mri_volsynth --spike 0 does nothing (only time points above 0 are looked at); corrected: every value at time point 0 set to 1e9";
+    FS_2002 = "FS-2002", "FreeSurfer", true,
+        "mri_volsynth --spike with a time point past the last frame is refused only with a template: without one FreeSurfer writes outside the volume (status 139); by default the same error as with a template, status 1";
+    FS_2003 = "FS-2003", "FreeSurfer", true,
+        "mri_volsynth --pdf delta with --delta-crsf outside the volume: FreeSurfer writes the value at another voxel, or outside the volume's memory; by default an error, status 1";
+    FS_2004 = "FS-2004", "FreeSurfer", true,
+        "mri_volsynth --grid with a spacing of 0 never ends, with a negative one writes before the volume (status 139); larmorx ends with an error, status 1 (a spacing of 0 in both modes)";
+    FS_2005 = "FS-2005", "FreeSurfer", true,
+        "a random field drawn from an F distribution, or as a ratio (mri_volsynth --pdf F, tr, Fr), rescaled after smoothing (--rescale) to the mean and standard deviation of another distribution (for F those of a t distribution, infinite at 2 numerator degrees of freedom; for a ratio those of its denominator); corrected: its own distribution's";
+    FS_2006 = "FS-2006", "FreeSurfer", true,
+        "Gaussian smoothing with the Fourier transform (mri_volsynth --fft): the kernel is not normalised (a standard deviation of 1.3 multiplies the image by about 19) and its width is taken in voxels, not in mm; corrected: normalised, in mm, as the smoothing without --fft";
+    FS_2007 = "FS-2007", "FreeSurfer", true,
+        "a Fourier transform of a volume whose sizes are different powers of 2 (mri_volsynth --fft on 16 x 32 x 32 voxels): FreeSurfer does not put it into a cube, as it does any other volume, and reads outside it (status 139, or a wrong image); larmorx puts it into a cube in both modes, noted";
+    FS_2008 = "FS-2008", "FreeSurfer", true,
+        "mri_volsynth --hsynth ends with status 0 when its mask does not read (it goes on without one) and when its output cannot be written; by default status 1";
+    FS_2009 = "FS-2009", "FreeSurfer", true,
+        "mri_volsynth without a template and without --dim (or with a size of 0) writes a volume without voxels, status 0; by default an error, status 1";
+    FS_2010 = "FS-2010", "FreeSurfer", true,
+        "mri_volsynth goes on after a step that failed (smoothing with --nogmnnorm, --offset with a volume of another size, --curv with a thickness file of another surface): the output lacks the step and the status is 0; by default an error, status 1";
+    FS_2011 = "FS-2011", "FreeSurfer", true,
+        "mri_volsynth --cp with a control point file that does not read writes a volume of zeros, status 0; by default an error, status 1";
+    FS_2012 = "FS-2012", "FreeSurfer", true,
+        "mri_volsynth --curv with a subjects folder, subject and hemisphere too long for its 1000-byte names: FreeSurfer writes past them and aborts (status 134); by default the whole names";
+    FS_2013 = "FS-2013", "FreeSurfer", true,
+        "fscalc with a negative number as its first input ends with 'ERROR: cannot find -2.5' (the test for a file name takes it for an option); corrected: a constant volume, as for any other number";
+    FS_2014 = "FS-2014", "FreeSurfer", true,
+        "fscalc with a first input that is neither a file nor a number (a misspelled name without an extension) computes with a volume of 1s, status 0; by default the error of a missing file, status 1";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     FS_1650 = "FS-1650", "FreeSurfer", true,

@@ -53,6 +53,7 @@ pub mod segs;
 pub mod seq;
 pub mod skull;
 pub mod stats;
+pub mod synth;
 pub mod talairachex;
 pub mod topo;
 pub mod vgeom;

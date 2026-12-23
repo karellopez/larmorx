@@ -6140,6 +6140,10 @@ CORTEX_CASES = [
     ("label-cortex", "ds004173", "ds004173-sub-603309-classic"),
     ("pctsurfcon", "ds000005", "ds000005-sub-01-classic"),
     ("pctsurfcon", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_segstats", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_segstats", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_volsynth", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_volsynth", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 

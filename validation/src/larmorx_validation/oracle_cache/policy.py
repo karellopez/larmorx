@@ -470,6 +470,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_tessellate",
     "mri_vol2surf",
     "mri_vol2vol",
+    "mri_volsynth",
     "mris_anatomical_stats",
     "mris_autodet_gwstats",
     "mri_watershed",

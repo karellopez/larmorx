@@ -4,11 +4,16 @@
 //!
 //! [`program`] reads the command line ([`options`], §1) and follows FreeSurfer's steps (§3.3);
 //! [`points`] holds the steps on control points (§2), [`alone`] the options that are programs of
-//! their own (§3.2).
+//! their own (§3.2). [`passes`] does the steps that take FreeSurfer's time, for the calls that ask
+//! nothing special; the library's functions (`larmorx_fs_core::filter`) do the others.
 
 mod alone;
+mod field;
+mod middle;
 mod options;
+mod passes;
 mod points;
+mod search;
 
 use std::time::Instant;
 
@@ -21,9 +26,11 @@ use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::bits::Bits;
 use crate::input::Reader;
 use crate::text::doubles;
 use options::Options;
+use passes::Passes;
 
 const PROGRAM: &str = "mri_normalize";
 /// The white matter's intensity.
@@ -45,7 +52,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
     let mut job = Job {
-        with_label: o.label.is_some(),
+        points: None,
         o,
         reader: Reader::default(),
         threads,
@@ -56,6 +63,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     src.cmdlines.push(command);
     if let Some(label) = job.o.label.take() {
         p.mri_3d_use_label_points(&mut src, &label)?;
+        job.points = Some(label.points().len() as u64);
     }
     if job.o.renorm.is_some() {
         return job.renormalize(p, src, output);
@@ -67,8 +75,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 struct Job {
     o: Options,
     reader: Reader,
-    /// Control points come from a label.
-    with_label: bool,
+    /// The control points of a label or a file: how many.
+    points: Option<u64>,
     threads: usize,
 }
 
@@ -129,16 +137,24 @@ impl Job {
     }
 
     /// A gentle three-dimensional pass (§26) in place.
+    #[allow(clippy::too_many_arguments)]
     fn gently(
         &self,
         p: &mut Process,
         m: &mut Mri,
-        [above, below]: [f32; 2],
+        passes: &mut Option<Passes>,
+        limits: [f32; 2],
         only_points: bool,
         left_out: Option<&Mri>,
     ) -> Result<(), Stop> {
         let (sigma, threads) = (self.o.sigma, self.threads);
-        let to = Dst::Src;
+        if let Some(passes) = passes
+            && !only_points
+            && passes.gently(p, m, limits, sigma)?
+        {
+            return Ok(());
+        }
+        let ([above, below], to) = (limits, Dst::Src);
         p.mri_3d_gentle_normalize(
             m,
             None,
@@ -197,92 +213,97 @@ impl Job {
         };
         p.put_out(b"normalizing image...\n");
         let start = Instant::now();
-        let with_file = self.o.points.is_some();
         if let Some(name) = self.o.points.clone() {
             let name = given(p, "the control points", name)?;
-            p.mri_3d_use_file_points(&mut src, &name)?;
+            let n = p.mri_3d_use_file_points(&mut src, &name)?;
+            self.points = Some(n.max(0) as u64);
         }
-        let with_points = with_file || self.with_label;
         let [control_name, bias_name] = self.o.written.clone();
         p.mri_3d_write_names(control_name.as_deref(), None);
+        // (the input is needed again for the bias field of `-w` alone)
+        let input = match bias_name {
+            Some(_) => Some(copy(p, &src)?),
+            None => None,
+        };
         let (above, below) = (self.o.above, self.o.below);
+        let mild = [above, below / 2.0];
         if !self.o.longitudinal {
             let how = "doing gentle normalization with control points/label\n";
-            let mut made = copy(p, &src)?;
-            if self.o.gentle_with_points && with_points {
+            if self.o.gentle_with_points && self.points.is_some() {
                 p.put_out(format!("D{}", &how[1..]).as_bytes());
-                self.gently(p, &mut made, [above, below / 2.0], true, left_out)?;
+                let mut made = copy(p, &src)?;
+                self.gently(p, &mut made, &mut None, mild, true, left_out)?;
+                result = Some(made);
             } else {
+                // (the result so far is the input)
                 p.put_out(format!("NOT {how}").as_bytes());
             }
-            result = Some(made);
         }
+        let mut passes = None;
         let mut result = match labels {
             Some(labels) => {
                 p.put_out(b"processing with aseg\n");
-                let mut result = given(p, "the normalisation", result)?;
-                self.by_segmentation(p, &mut result, labels)?;
+                let mut result = result.unwrap_or(src);
+                passes = self.passes(p, &mut result)?;
+                self.by_segmentation(p, &mut result, &mut passes, labels)?;
                 result
             }
-            None => self.first(p, &mut src, result, with_file)?,
+            None => self.first(p, src, result)?,
         };
+        if passes.is_none() {
+            passes = self.passes(p, &mut result)?;
+        }
         let only_points = self.o.only_points;
         if !only_points {
-            self.gently(p, &mut result, [above, below / 2.0], false, left_out)?;
+            self.gently(p, &mut result, &mut passes, mild, false, left_out)?;
         }
-        let passes = self.o.passes;
-        p.put_out(format!("\nIterating {passes} times\n").as_bytes());
+        let n = self.o.passes;
+        p.put_out(format!("\nIterating {n} times\n").as_bytes());
         // (the volume before the passes: only the pruning looks at it)
         let mut before = match self.o.prune > 0 {
             true => Some(copy(p, &result)?),
             false => None,
         };
-        for pass in 1..=passes {
+        for pass in 1..=n {
             if only_points {
                 break;
             }
-            let line = format!(
-                "---------------------------------\n3d normalization pass {pass} of {passes}\n"
-            );
-            p.put_out(line.as_bytes());
+            let line = "---------------------------------\n3d normalization pass";
+            p.put_out(format!("{line} {pass} of {n}\n").as_bytes());
             if self.o.gentle {
-                self.gently(p, &mut result, [above / 2.0, below / 2.0], false, left_out)?;
-            } else {
-                p.mri_3d_normalize(
-                    before.as_mut(),
-                    &mut result,
-                    TARGET,
-                    Dst::Src,
-                    above,
-                    below,
-                    false,
-                    self.o.prune > 0,
-                    self.o.sigma,
-                    left_out,
-                    self.threads,
-                )?;
+                let limits = [above / 2.0, below / 2.0];
+                self.gently(p, &mut result, &mut passes, limits, false, left_out)?;
+                continue;
             }
+            let sigma = self.o.sigma;
+            if let Some(passes) = &mut passes
+                && passes.normalize(p, &mut result, [above, below], sigma)?
+            {
+                continue;
+            }
+            p.mri_3d_normalize(
+                before.as_mut(),
+                &mut result,
+                TARGET,
+                Dst::Src,
+                above,
+                below,
+                false,
+                self.o.prune > 0,
+                sigma,
+                left_out,
+                self.threads,
+            )?;
         }
+        drop(passes);
         p.put_out(b"Done iterating ---------------------------------\n");
-        if let Some(name) = bias_name {
-            let mut bias = points::bias_of(p, &src, &result)?;
+        if let (Some(name), Some(input)) = (bias_name, input) {
+            let mut bias = points::bias_of(p, &input, &result)?;
             named(p, "writing bias field to ", &name, "....\n");
             p.mri_write(&mut bias, &name, -1)?;
         }
         if result.kind != types::UCHAR {
-            if conformed {
-                for v in floats_of(&mut result) {
-                    let x = f32::from_le_bytes(*v);
-                    if x < 0.0 {
-                        *v = [0; 4];
-                    } else if x > 255.0 {
-                        *v = 255f32.to_le_bytes();
-                    }
-                }
-            }
-            if let Some(bytes) = p.mri_change_type(&result, types::UCHAR, 0.0, 255.0, 1)? {
-                result = bytes;
-            }
+            result = self.as_bytes(p, result, conformed)?;
         }
         named(p, "writing output to ", output, "\n");
         p.mri_write(&mut result, output, -1)?;
@@ -291,6 +312,34 @@ impl Job {
         let line = format!("3D bias adjustment took {m} minutes and {s} seconds.\n");
         p.put_out(line.as_bytes());
         Ok(0)
+    }
+
+    /// The passes made here for a volume, where they serve this program.
+    fn passes(&self, p: &mut Process, m: &mut Mri) -> Result<Option<Passes>, Stop> {
+        if !passes::serve(self, p, m) {
+            return Ok(None);
+        }
+        Passes::new(p, m, self.o.sigma, self.threads, self.points.unwrap_or(0))
+    }
+
+    /// Step 13: the result as bytes, the nearest whole numbers (of a conformed volume kept within 0
+    /// and 255).
+    fn as_bytes(&self, p: &mut Process, mut m: Mri, conformed: bool) -> Result<Mri, Stop> {
+        if let Some(bytes) = passes::as_bytes(p, &m, conformed, self.threads)? {
+            return Ok(bytes);
+        }
+        if conformed {
+            for v in floats_of(&mut m) {
+                let x = f32::from_le_bytes(*v);
+                if x < 0.0 {
+                    *v = [0; 4];
+                } else if x > 255.0 {
+                    *v = 255f32.to_le_bytes();
+                }
+            }
+        }
+        let bytes = p.mri_change_type(&m, types::UCHAR, 0.0, 255.0, 1)?;
+        Ok(bytes.unwrap_or(m))
     }
 
     /// Step 3: the voxels whose gradient is at least `t`, which cannot be control points.
@@ -314,7 +363,7 @@ impl Job {
         p: &mut Process,
         src: &Mri,
         name: Option<&[u8]>,
-    ) -> Result<Mri, Stop> {
+    ) -> Result<Labels, Stop> {
         let shown = name.unwrap_or(b"(null)");
         named(p, "Reading aseg ", shown, "\n");
         let what = [b"could not read aseg from file ", shown].concat();
@@ -326,11 +375,18 @@ impl Job {
         let (w, of) = (labels.geom.width, src.geom.width);
         p.put_out(format!("aseg read with width {w} (src width {of})\n").as_bytes());
         if extents(&labels) == extents(src) && labels.kind == src.kind {
-            return Ok(labels);
+            return Ok(Labels::Volume(labels));
         }
         p.put_out(b"************** resampling aseg to account for mismatch with source image ***************\n");
+        // (on one grid the nearest voxel is the voxel itself)
+        if passes::serve(self, p, src)
+            && passes::same_grid(&labels.geom, &src.geom)
+            && let Some(white) = passes::labelled(&labels, WHITE)
+        {
+            return Ok(Labels::White(white));
+        }
         let made = p.mri_resample(&labels, src, sample_type::NEAREST)?;
-        given(p, "resampling the segmentation", made)
+        given(p, "resampling the segmentation", made).map(Labels::Volume)
     }
 
     /// Step 8: the bias field of the segmentation's white matter, applied.
@@ -338,16 +394,33 @@ impl Job {
         &self,
         p: &mut Process,
         result: &mut Mri,
-        mut labels: Mri,
+        passes: &mut Option<Passes>,
+        labels: Labels,
     ) -> Result<(), Stop> {
-        let mut control = p.mri_clone_new(&labels)?;
-        for label in [2, 41] {
-            p.mri_copy_label(&mut labels, Dst::Given(&mut control), label)?;
-        }
-        drop(labels);
         p.put_out(b"removing outliers in the aseg WM...\n");
         let below = crate::input::to_int(p, self.o.below.into());
-        points::outliers_but_middle(p, &mut control, result, below, self.threads)?;
+        let mut control = match labels {
+            Labels::White(white) => {
+                if let Some(passes) = passes
+                    && self.o.control_out.is_none()
+                    && passes.by_white_matter(p, result, &white, below, self.o.sigma)?
+                {
+                    return Ok(());
+                }
+                let mut control = crate::voxels::like(p, result, types::FLOAT, 1)?;
+                let voxels = floats_of(&mut control);
+                white.places().for_each(|i| voxels[i] = 1f32.to_le_bytes());
+                control
+            }
+            Labels::Volume(mut labels) => {
+                let mut control = p.mri_clone_new(&labels)?;
+                for label in WHITE {
+                    p.mri_copy_label(&mut labels, Dst::Given(&mut control), label)?;
+                }
+                control
+            }
+        };
+        points::outliers_but_middle(p, &mut control, result, below)?;
         binarize(p, &mut control, 1.0)?;
         if let Some(bytes) = p.mri_change_type(&control, types::UCHAR, 0.0, 1.0, 1)? {
             control = bytes;
@@ -371,59 +444,57 @@ impl Job {
         Ok(())
     }
 
-    /// Step 9: the first normalisation without a segmentation, from the result so far.
-    fn first(
-        &self,
-        p: &mut Process,
-        src: &mut Mri,
-        so_far: Option<Mri>,
-        with_file: bool,
-    ) -> Result<Mri, Stop> {
+    /// Step 9: the first normalisation without a segmentation, from the result so far (none: the
+    /// input itself).
+    fn first(&self, p: &mut Process, mut src: Mri, so_far: Option<Mri>) -> Result<Mri, Stop> {
         let mut no_1d = self.o.no_1d;
         p.put_out(format!("processing without aseg, no1d={}\n", i32::from(no_1d)).as_bytes());
         let mut result = so_far;
         if !no_1d {
             p.put_out(b"MRInormInit(): \n");
             let mut windows = NormInfo::default();
-            p.mri_norm_init(src, &mut windows, 0, 0, 0, 0, 0.0)?;
+            p.mri_norm_init(&mut src, &mut windows, 0, 0, 0, 0, 0.0)?;
             windows.max_gradient = self.o.steepest;
             p.put_out(b"MRInormalize(): \n");
-            let to = match &mut result {
-                Some(m) => Dst::Given(m),
-                None => Dst::New,
-            };
-            match p.mri_normalize_1d(src, to, Some(&mut windows))? {
-                VolOut::Nothing => {
+            if passes::serve(self, p, &src)
+                && passes::along_rows(p, &mut src, &mut windows, self.threads)?
+            {
+                return Ok(src);
+            }
+            match p.mri_normalize_1d(&mut src, Dst::New, Some(&mut windows))? {
+                VolOut::New(m) => return Ok(m),
+                _ => {
                     p.put_out(b"1d normalization failed - trying no1d...\n");
                     no_1d = true;
                     result = None;
                 }
-                VolOut::New(m) => result = Some(m),
-                _ => {}
             }
         }
-        if no_1d {
-            if self.o.snr {
-                p.put_out(b"computing initial normalization using SNR...\n");
-                let to = match &mut result {
-                    Some(m) => Dst::Given(m),
-                    None => Dst::New,
-                };
-                let made =
-                    p.mri_normalize_high_signal(src, to, self.o.sigma, TARGET, self.threads)?;
-                if let VolOut::New(m) = made {
-                    result = Some(m);
-                }
-            } else if self.o.only_points || (self.o.gentle && with_file) {
-                if result.is_none() {
-                    result = Some(copy(p, src)?);
-                }
-            } else if !self.o.longitudinal {
-                result = Some(copy(p, src)?);
-            }
+        debug_assert!(no_1d);
+        if self.o.snr {
+            p.put_out(b"computing initial normalization using SNR...\n");
+            let (sigma, threads) = (self.o.sigma, self.threads);
+            let made = p.mri_normalize_high_signal(&mut src, Dst::New, sigma, TARGET, threads)?;
+            result = own(made).or(result);
+        } else if self.o.longitudinal {
+            // (the result of step 2)
+        } else if !(self.o.only_points || self.o.gentle && self.o.points.is_some()) {
+            return Ok(src);
+        } else if result.is_none() {
+            result = Some(src);
         }
         result.ok_or_else(|| failed(p, codes::BAD_PARM, b"could not allocate volume"))
     }
+}
+
+/// The white matter's labels.
+const WHITE: [i32; 2] = [2, 41];
+
+/// A segmentation on the input's grid.
+enum Labels {
+    Volume(Mri),
+    /// Its white matter alone.
+    White(Bits),
 }
 
 /// The volume a function made.

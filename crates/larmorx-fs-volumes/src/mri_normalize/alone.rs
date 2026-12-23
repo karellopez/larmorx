@@ -112,7 +112,7 @@ impl Job {
         let scaled = p.mri_scalar_mul(src, Dst::New, scale)?;
         let mut result = given(p, "the scaling", own(scaled))?;
         let below = crate::input::to_int(p, widen(self.o.below) / 2.0);
-        points::outliers_of_all(p, &mut control, &result, below, self.threads)?;
+        points::outliers_of_all(p, &mut control, &result, below)?;
         let bias = p.mri_build_bias_image(&mut result, &mut control, self.o.sigma, self.threads)?;
         let mut bias = given(p, "the bias field", bias)?;
         let kept = p.mri_soap_bubble(&mut bias, &mut control, Dst::Src, 50, 1.0, self.threads)?;

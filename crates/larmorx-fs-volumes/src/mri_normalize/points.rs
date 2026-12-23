@@ -41,7 +41,6 @@ pub(super) fn outliers_but_middle(
     control: &mut Mri,
     m: &Mri,
     below: i32,
-    threads: usize,
 ) -> Result<(), Stop> {
     binarize(p, control, 1.0)?;
     let plots = p.gdiag & (DIAG_WRITE | DIAG_VERBOSE) == DIAG_WRITE | DIAG_VERBOSE;
@@ -56,7 +55,7 @@ pub(super) fn outliers_but_middle(
     binarize(p, &mut middle, 1.0)?;
     let _ = p.mri_copy(&middle, Some(control))?;
     drop((distance, middle));
-    let (removed, _) = outliers(p, control, None, m, below, threads)?;
+    let (removed, _) = outliers(p, control, None, m, below)?;
     p.put_out(format!("{removed} control points removed\n").as_bytes());
     if plots {
         p.mri_write(control, b"dc.mgz", -1)?;
@@ -70,11 +69,10 @@ pub(super) fn outliers_of_all(
     control: &mut Mri,
     m: &Mri,
     below: i32,
-    threads: usize,
 ) -> Result<(), Stop> {
     let mut before = copy(p, control)?;
     binarize(p, &mut before, 1.0)?;
-    let (removed, visited) = outliers(p, control, Some(&before), m, below, threads)?;
+    let (removed, visited) = outliers(p, control, Some(&before), m, below)?;
     p.put_out(format!("{removed} control points removed (").as_bytes());
     let percent = 100.0 * f64::from(removed) / f64::from(visited);
     let percent = if visited == 0 {
@@ -95,7 +93,6 @@ fn outliers(
     around: Option<&Mri>,
     m: &Mri,
     below: i32,
-    _threads: usize,
 ) -> Result<(i32, i32), Stop> {
     let mut h = p.mri_histogram_label(m, around.unwrap_or(control), 1, 256)?;
     let smooth = p.histo_smooth(&mut h, larmorx_fs_core::maths::Output::New, 2.0)?;

@@ -11,7 +11,21 @@ This page is the port's design and plan, and where it stands. Terms and origins:
 
 Part 1, the **header reader**, is done: `larmorx_dcm2niix::read_header`. No image comes out yet.
 
-@@RESULTS@@
+Compared with the program itself, every field of its structures (floating point by its bits) and every message, with the defects reproduced:
+
+| Files | As | Read | The same | Different | The program crashed |
+|---|---|---:|---:|---:|---:|
+| the public validation sets, whole | the release | 36,989 | 36,989 | 0 | 0 |
+| ... up to 12 files of each folder | every element listed (`-v 2`) | 2,720 | 2,720 | 0 | 0 |
+| ... the same files | FreeSurfer's build | 2,720 | 2,720 | 0 | 0 |
+| nibabel's samples | every element listed | 9 | 9 | 0 | 0 |
+| made from nothing | every element listed | 12,000 | 11,780 | 0 | 220 |
+| ... the first of them | FreeSurfer's build | 4,000 | 3,920 | 0 | 80 |
+| real headers with faults | `-v 1` | 6,000 | 5,634 | 0 | 366 |
+
+A value the program never sets (memory left as it was) is counted apart where larmorx's is another: in the whole sets, the scales, times and flags of frames in the 12 files without dimension indices (DCM-18). Where the program crashes, larmorx reads on; the address sanitizer names the causes (DCM-13, 17, 19, 22). At one thread the port takes 0.4 of the program's time and a fifth of its memory (a first estimate, on a busy machine).
+
+By default, with the defects corrected, 1,388 of the 36,989 headers change: the in-plane acceleration of 630 Siemens files (DCM-24), GE table positions that were never told in 422 (DCM-11), a flag of 328 phase images (DCM-09), and 8 files for the rest. The defects, with their numbers: [`docs/findings/dcm2niix-headers.md`](findings/dcm2niix-headers.md).
 
 ## The design
 

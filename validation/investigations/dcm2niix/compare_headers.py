@@ -107,7 +107,7 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
                 unset[re.sub(r"\[\d+\]", "", field)] += 1
             else:
                 changed.append((field, x.get(field), z.get(field)))
-        if changed and len(batch) > 1:
+        if changed and len(batch) > 1 and not args.fix:
             # Memory left by the file before it? Alone, the program begins with none.
             u, changed, _, _ = compare([Path(path)], args)
             unset["a value of the file read before"] += not changed

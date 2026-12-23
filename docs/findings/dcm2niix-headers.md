@@ -31,13 +31,15 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-21 | slice times left empty in the Siemens header are unset memory | 1,510 | 0 | not looked at | memory |
 | DCM-22 | an item of the Siemens header without an end mark is read into the memory after it | 1,307, 1,329 | 3 (a) | not looked at | memory |
 | DCM-23 | in a list of numbers, one after a blank and a separator (`0.5 \0.5`) is 0; of `1\\2` the second is 0 and the third is lost | 1,565 | 0 | same | A |
-| DCM-24 | of an acceleration `p2s4` (0021,1009; 0051,1011) the in-plane factor is lost: a number followed by anything is refused | 6,364, 6,801 | @@24@@ | same | A |
+| DCM-24 | of an acceleration `p2s4` (0021,1009; 0051,1011) the in-plane factor is lost: a number followed by anything is refused | 6,364, 6,801 | 630 | same | A |
 
 (a) The defect is met; the header larmorx gives is the program's where that is defined.
 
 **DCM-03, the reasoning.** The line before the choice by element says `if (lLength > 0) // issue695: skip empty tags`. Between it and the choice stands another `if`, added later for the de-identification codes, so the test guards only that one. larmorx passes empty elements over, as the comment says, except the four that ask for their own length (the transfer syntax and the voxels).
 
 **DCM-09, measured.** Of the 36,989 files 328 have the step in their image history. In every one the image type already says that it is a phase image, so the correction changes one flag and no image; it never contradicts the image type. Corrected.
+
+**DCM-24, who meets it.** Siemens images accelerated in the plane and between slices, the usual multiband EPI: `p2s4`. 669 files of the sets have such a text; in 630 the program's header says no in-plane factor; in the other 39 another element tells it. What it does to the sidecar is measured with part 5: for the older systems the series header tells the factor again.
 
 **DCM-23, who meets it.** DICOM pads each number of a list with blanks on either side (PS3.5, 6.2, "DS"). A blank before the separator is legal and rare: none of the 36,989 files has one that matters. A file with `-10.5 \-20 \30` as its position would be placed at (-10.5, 0, 0).
 

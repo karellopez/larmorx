@@ -250,13 +250,10 @@ fn vlen(v: [f64; 3]) -> f64 {
     ))
 }
 
-/// `SCALAR_MUL(dst, s, v)`.
-fn scale(s: f64, v: [f64; 3]) -> [f64; 3] {
-    [
-        sse::mul64(s, v[0]),
-        sse::mul64(s, v[1]),
-        sse::mul64(s, v[2]),
-    ]
+/// `SCALAR_MUL(dst, 1 / len, v)`: the macro (`tritri.h`) puts no parentheses around its factor, so
+/// `v * 1 / len` is a division of each coordinate, rounded once.
+fn over(v: [f64; 3], len: f64) -> [f64; 3] {
+    v.map(|x| sse::div64(x, len))
 }
 
 /// `ISINT(x)`: `((float)(x) == (float)(int)(x))` (`macros.h`).
@@ -295,10 +292,10 @@ fn cutting_plane_debug(
     let e2 = [n[1], n[0], n[0]];
     let e1 = cross(n, e2);
     let len = vlen(e1);
-    let e1 = scale(sse::div64(1.0, len), e1);
+    let e1 = over(e1, len);
     let e2 = cross(n, e1);
     let len = vlen(e2);
-    let e2 = scale(sse::div64(1.0, len), e2);
+    let e2 = over(e2, len);
     let width = aseg.vg.depth;
     let height = aseg.vg.height;
     let mut correct = 0i32;

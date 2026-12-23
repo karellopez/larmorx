@@ -278,4 +278,15 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
 
 ## 16. Checks (relay 81)
 
-@@CHECKS@@
+- **Five more synthetic placements** of the official program (`prog.py --placed`: one, two and three volumes, labels of `aseg` and of
+  `aparc+aseg`, `--mm-min-p-grey`, a surface pressed flat and turned inside out so that each side lies ahead of the other): each run 20 times
+  with one answer; 79 cases in all. Seven more calls that crash it (`--defects`: no volume, no segmentation, a volume that is not there).
+- **One real head** (ds000005, left, the pial placement, 4 threads on both sides beside other work, first estimates; surfaces and standard output
+  identical): `--mm-refine 2 t2 <T2> t1 <T1>` with `aparc+aseg`: FreeSurfer 236 s, larmorx 26 s; `--mm-refine 1 flair <FLAIR> --mm-min-p-grey 6`
+  with `aseg.presurf`: 216 s and 22 s. Virtual memory at its peak 1.47 GiB against 1.82.
+- **Every recorded call again** and the numbers of all checks: the validation record (`docs/validation/freesurfer-mris-place-surface.md`).
+- **Speed, before and after this relay** (recon-all's first white and pial calls of that head, 8 threads, the machine's load about 30; the same
+  bits): 16.4 to 12.8 s and 20.0 to 15.1 s. The preprocessing's two volume functions on bytes read straight (2.4 s to 0.2, `brightwm.rs`), the
+  faces' normals and the edges' unit vectors in pairs of `double`s and on threads, the edge and corner tables without a copy of each vertex's lists (1 s
+  less), and in the time step's second pass the faces near a vertex looked up and set in columns once instead of once for each of its faces
+  (`Ctx::now_meet`; the batch tests in the processor's widest vectors, `larmorx_core::wide`).

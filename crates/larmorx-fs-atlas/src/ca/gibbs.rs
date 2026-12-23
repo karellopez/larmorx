@@ -10,7 +10,7 @@ use std::collections::BinaryHeap;
 use rayon::prelude::*;
 
 use super::field::Field;
-use super::order::{Stream, visits};
+use super::order::Orders;
 use crate::model::NO_CLASS;
 use crate::renorm::NONE;
 
@@ -124,7 +124,7 @@ impl<'a> Gibbs<'a> {
     }
 
     /// A later pass: `changed` are the voxels the pass before changed.
-    pub fn next_pass(&mut self, changed: &[u32], stream: &mut Stream) -> Vec<u32> {
+    pub fn next_pass(&mut self, changed: &[u32], orders: &mut Orders) -> Vec<u32> {
         let n = self.labels.len();
         for (&o, &near) in self.choice.iter().zip(&self.settled_near) {
             self.marked[o as usize] = near;
@@ -140,7 +140,7 @@ impl<'a> Gibbs<'a> {
                 asked.push(o);
             }
         }
-        let order = visits(stream, n, &asked);
+        let order = orders.one(&asked);
         let mut rank = vec![0u32; n];
         for (k, &o) in order.iter().enumerate() {
             rank[o as usize] = k as u32;

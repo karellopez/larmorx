@@ -15,6 +15,7 @@
 
 use larmorx_core::vnl_random::VnlRandom;
 use larmorx_core::wide::{self, Kernel};
+use rayon::prelude::*;
 
 /// How far back a word's two terms lie.
 const LONG: usize = 37;
@@ -141,6 +142,65 @@ pub fn visits(stream: &mut Stream, n: usize, asked: &[u32]) -> Vec<u32> {
         }
     }
     out
+}
+
+/// The random orders of a run, one after the other. Several are made at once, one a thread: an order
+/// depends on the seed and the count of voxels alone, and so does where the next one's numbers
+/// begin.
+pub struct Orders {
+    /// The generator where the next order begins.
+    stream: Stream,
+    n: usize,
+    /// The orders made ahead with the voxels they were asked for, the next one last.
+    ahead: Vec<(Vec<u32>, Stream)>,
+}
+
+impl Orders {
+    /// The orders of `n` voxels after `setRandomSeed(seed)`.
+    pub fn new(seed: i64, n: usize) -> Orders {
+        Orders {
+            stream: Stream::seeded(seed),
+            n,
+            ahead: Vec::new(),
+        }
+    }
+
+    /// The next order, of the voxels `asked` gives, which hold those that the orders after it will be
+    /// asked for (until [`Orders::forget`]): it is called only when no order is ready.
+    pub fn next(&mut self, asked: &dyn Fn() -> Vec<u32>) -> Vec<u32> {
+        if self.ahead.is_empty() {
+            let asked = asked();
+            let mut streams = vec![self.stream.clone()];
+            for _ in 1..rayon::current_num_threads() {
+                let mut s = streams[streams.len() - 1].clone();
+                s.skip(self.n);
+                streams.push(s);
+            }
+            self.ahead = streams
+                .into_par_iter()
+                .map(|mut s| (visits(&mut s, self.n, &asked), s))
+                .collect();
+            self.ahead.reverse();
+        }
+        match self.ahead.pop() {
+            Some((order, after)) => {
+                self.stream = after;
+                order
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// The orders made ahead dropped: the next one is asked for other voxels.
+    pub fn forget(&mut self) {
+        self.ahead.clear();
+    }
+
+    /// The next order, of `asked` alone.
+    pub fn one(&mut self, asked: &[u32]) -> Vec<u32> {
+        self.forget();
+        visits(&mut self.stream, self.n, asked)
+    }
 }
 
 #[cfg(test)]

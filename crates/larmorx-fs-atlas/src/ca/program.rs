@@ -14,7 +14,7 @@ use larmorx_fs_core::{Environment, Process, Stop, system};
 use super::cli::{self, Parsed, Settings};
 use super::field::Field;
 use super::gibbs::Gibbs;
-use super::order::Stream;
+use super::order::Orders;
 use super::table::{Table, forms};
 use super::unlikely::Unlikely;
 use super::{edits, map, model, pieces};
@@ -432,7 +432,7 @@ fn label(
         dims,
         point: &point,
     };
-    let mut stream = Stream::seeded(-1);
+    let mut orders = Orders::new(-1, labels.len());
     let unlikely_lines = |p: &mut Process, counts: Vec<u64>| {
         for (i, n) in counts.into_iter().enumerate() {
             line(
@@ -445,7 +445,7 @@ fn label(
     // labels unlikely at their place (§4.6)
     if let Some((window, least)) = s.unlikely {
         let counts = Unlikely::new(&field, &mut labels, &independent, least as f32)
-            .call(((window - 1) / 2).max(0) as usize, &mut stream);
+            .call(((window - 1) / 2).max(0) as usize, &mut orders);
         unlikely_lines(p, counts);
         marks.mark("unlikely labels");
     }
@@ -484,7 +484,7 @@ fn label(
             changed = if pass == 1 {
                 gibbs.first_pass()
             } else {
-                gibbs.next_pass(&changed, &mut stream)
+                gibbs.next_pass(&changed, &mut orders)
             };
             marks.mark("  a pass");
             let n = changed.len();
@@ -516,9 +516,10 @@ fn label(
             return Ok(0);
         }
         if let Some((window, least)) = s.unlikely {
+            orders.forget();
             let mut u = Unlikely::new(&field, &mut labels, &independent, least as f32);
             for half in (1..=((window - 1) / 2).max(0) as usize).rev() {
-                let counts = u.call(half, &mut stream);
+                let counts = u.call(half, &mut orders);
                 unlikely_lines(p, counts);
                 output.snapshot(p, s, u.labels, &format!("_un.w{half}.mgz"))?;
                 marks.mark(&format!("  unlikely labels, window {}", 2 * half + 1));

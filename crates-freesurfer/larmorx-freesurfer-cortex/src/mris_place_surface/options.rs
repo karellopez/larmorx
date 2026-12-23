@@ -128,6 +128,8 @@ pub struct Options {
     pub l_intensity_set: bool,
     pub l_location_set: bool,
     pub l_repulse_set: bool,
+    /// `--surf-repulse` given (FS-1866).
+    pub l_surf_repulse_set: bool,
     pub l_nspring_set: bool,
     pub l_curv_set: bool,
     /// `LOCATION_MOVE_LEN`.
@@ -230,6 +232,7 @@ impl Options {
             l_intensity_set: false,
             l_location_set: false,
             l_repulse_set: false,
+            l_surf_repulse_set: false,
             l_nspring_set: false,
             l_curv_set: false,
             location_move_len: 0.25,
@@ -497,6 +500,7 @@ pub fn parse_commandline(
                 need!(1);
                 scan!(scan_f, 0, o.parms.p.l_surf_repulse);
                 say_weight(r, "l_surf_repulse", o.parms.p.l_surf_repulse);
+                o.l_surf_repulse_set = true;
             }
             "--repulse" => {
                 need!(1);

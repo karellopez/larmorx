@@ -6499,6 +6499,96 @@ def test_mris_register_replica_needs_no_more_memory_than_freesurfer(tmp_path):
     assert c.same, f"mris_register: {c.verdict} {c.detail}"
 
 
+#: ``mris_place_surface`` (queue items 3.5-07 to 3.5-10, relay 79 of track D): recon-all's pial call on
+#: ds000005 sub-01's left hemisphere (classic), one thread; the surface compared with FreeSurfer's.
+MRIS_PLACE_SURFACE_CASES = [("ds000005-lh-pial", "ds000005-sub-01-classic", "sub-01", "lh")]
+
+
+@pytest.mark.parametrize(("name", "run", "sub", "hemi"), MRIS_PLACE_SURFACE_CASES)
+def test_mris_place_surface_replica_needs_no_more_memory_than_freesurfer(
+    tmp_path, name, run, sub, hemi
+):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mris_place_surface" if ws else None
+    subj = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects" / sub if ws else None
+    if exe is None or not exe.is_file() or not (subj / "surf" / f"{hemi}.white").is_file():
+        pytest.skip(f"FreeSurfer 8.2.0 or the {name} run was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    copies = [
+        f"surf/{hemi}.white", f"surf/autodet.gw.stats.{hemi}.dat",
+        f"label/{hemi}.cortex.label", f"label/{hemi}.cortex+hipamyg.label",
+        f"label/{hemi}.aparc.annot",
+        "mri/aseg.presurf.mgz", "mri/wm.mgz", "mri/brain.finalsurfs.mgz",
+    ]  # fmt: skip
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        "SUBJECTS_DIR": ".",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            if d.exists():
+                shutil.rmtree(d)
+            for rel in copies:
+                dst = d / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(subj / rel, dst)
+
+        reset()
+        return reset
+
+    white = f"surf/{hemi}.white"
+    out = f"surf/{hemi}.pial.T1"
+    words = [
+        "--adgws-in", f"surf/autodet.gw.stats.{hemi}.dat", "--seg", "mri/aseg.presurf.mgz",
+        "--threads", "1", "--wm", "mri/wm.mgz", "--invol", "mri/brain.finalsurfs.mgz", f"--{hemi}",
+        "--i", white, "--o", out, "--pial", "--nsmooth", "0",
+        "--rip-label", f"label/{hemi}.cortex+hipamyg.label",
+        "--pin-medial-wall", f"label/{hemi}.cortex.label", "--aparc", f"label/{hemi}.aparc.annot",
+        "--repulse-surf", white, "--white-surf", white,
+    ]  # fmt: skip
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(
+        ["mris_place_surface", *words],
+        env,
+        "freesurfer",
+        fresh(o_dir),
+        o_dir,
+        (r"[0-9.]+ minutes", r"finished in [0-9.]+ min", r"V[Mm]Pe?ak[ =]+[0-9]+"),
+        "freesurfer",
+    )
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mris_place_surface"]
+        code, mib = _peak([*cmd, *words], env, r_dir)
+        assert code == 0
+        print(f"mris_place_surface {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"mris_place_surface {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
+        )
+        if mode == "reproduce":
+            c = fsfiles.compare(
+                o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out
+            )
+            assert c.same, f"mris_place_surface {name} ({mode}): {c.verdict} {c.detail}"
+
+
 def _original_peak_of(call: list[str], where: Path) -> tuple[int, float, str]:
     """A FreeSurfer program run in a folder: its exit status, peak memory (MiB) and output. Never
     stored: the cache's key does not hold the folder's files."""

@@ -57,6 +57,7 @@ pub mod pca;
 pub mod pvlabel;
 pub mod region;
 pub mod regrid;
+pub mod reorder;
 pub mod resample;
 pub mod rotations;
 pub mod sample;

@@ -41,7 +41,7 @@ fn subjects(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
     Ok(())
 }
 
-fn getlab(p: &mut Process, t: &str) -> Result<Option<Label>, Stop> {
+pub(super) fn getlab(p: &mut Process, t: &str) -> Result<Option<Label>, Stop> {
     if t == "null" {
         return Ok(None);
     }
@@ -83,7 +83,7 @@ fn getlab(p: &mut Process, t: &str) -> Result<Option<Label>, Stop> {
     Ok(Some(label))
 }
 
-fn putlab(l: &mut Line, label: Option<&Label>) {
+pub(super) fn putlab(l: &mut Line, label: Option<&Label>) {
     let Some(a) = label else {
         l.out("null");
         return;

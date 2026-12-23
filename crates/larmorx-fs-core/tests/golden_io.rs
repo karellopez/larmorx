@@ -275,6 +275,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "cor19.reproduce",
         "183f8647170af70e1fe477d2e4f00ef65706cdedbfdd7fe063edaa75ac18d53a",
     ),
+    (
+        "morph33.fix",
+        "52819bdd80faa6215c6802f125aa3c9ebeacee41e79279cfab6f12515fcba226",
+    ),
+    (
+        "morph33.reproduce",
+        "189573523983ede20adbf35ec3ad157eecded4fae32e5a0906ed595d5146e65f",
+    ),
 ];
 
 /// The case's hash checked (or recorded); a mismatch's name.
@@ -3126,6 +3134,99 @@ fn cor19(g: &mut G) -> Vec<String> {
     v
 }
 
+/// §142: GCA morphs with their tags, plain and compressed, some cut, and MGH warp volumes of each format: the
+/// displacements and the nodes' fields.
+fn morph33(g: &mut G) -> Vec<String> {
+    let mut v = Vec::new();
+    let be = |n: i64| (n as i32).to_be_bytes();
+    let geometry = |g: &mut G, b: &mut Vec<u8>, e: [i64; 3]| {
+        b.extend(be(1));
+        for n in e {
+            b.extend(be(n));
+        }
+        for s in [1.0f32, 1.5, 0.5] {
+            b.extend(s.to_be_bytes());
+        }
+        let turned = g.one_in(2);
+        let cos: [f32; 9] = if turned {
+            [-1., 0., 0., 0., 0., -1., 0., 1., 0.]
+        } else {
+            [0.6, 0.8, 0., -0.8, 0.6, 0., 0., 0., 1.]
+        };
+        for c in cos {
+            b.extend(c.to_be_bytes());
+        }
+        for _ in 0..3 {
+            b.extend((g.int(-40, 40) as f32 / 4.0).to_be_bytes());
+        }
+    };
+    for _ in 0..90 {
+        let e = [g.int(1, 5), g.int(1, 4), g.int(1, 4)];
+        let mut b = 1.0f32.to_be_bytes().to_vec();
+        for n in [e[0], e[1], e[2], g.int(1, 3)] {
+            b.extend(be(n));
+        }
+        b.extend(20.0f32.to_be_bytes());
+        for x in 0..e[0] {
+            for y in 0..e[1] {
+                for z in 0..e[2] {
+                    let nowhere = g.one_in(12);
+                    for k in 0..6 {
+                        let own = [x, y, z][k % 3] as f32 * 2.0 + 1.0;
+                        let moved = if k > 2 {
+                            g.int(-12, 12) as f32 / 8.0
+                        } else {
+                            0.0
+                        };
+                        let v = if nowhere { 0.0 } else { own + moved };
+                        b.extend(v.to_be_bytes());
+                    }
+                    for n in [x, y, z] {
+                        b.extend(be(n));
+                    }
+                }
+            }
+        }
+        if g.one_in(2) {
+            b.extend(be(12));
+            for _ in 0..e[0] * e[1] * e[2] {
+                b.extend(be([0, 2, 17, 41, 53][g.int(0, 4) as usize]));
+            }
+        }
+        if g.one_in(2) {
+            b.extend(be(10));
+            for _ in 0..2 {
+                let size = [g.int(2, 9), g.int(2, 9), g.int(2, 9)];
+                geometry(g, &mut b, size);
+                b.extend([0u8; 512]);
+            }
+            b.extend(be(11));
+            b.extend(be(g.int(1, 2)));
+        }
+        let gz = g.one_in(2);
+        if g.one_in(12) {
+            b.truncate(b.len() - g.int(1, 40) as usize);
+        }
+        let file = if gz { "w/a.m3z" } else { "w/a.m3d" };
+        let fields = [
+            -1, -1, -1, 0, 3, 4, 10, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 12,
+        ];
+        let f = fields[g.int(0, fields.len() as i64 - 1) as usize];
+        let name = if f < 0 {
+            file.to_owned()
+        } else {
+            format!("{file}#{f}")
+        };
+        let pre = g.pick(&["", "", "", "+env=SHOW_NEG=1 ", "+gdiag=10000040 "]);
+        v.push(format!(
+            "{pre}mrd -1 1 {} {}",
+            io_cmd::hexbytes(name.as_bytes()),
+            case_file(file, &b, gz, 0)
+        ));
+    }
+    v
+}
+
 /// Labels, control points, annotation tables, point sets, registration files and a label's coordinates
 /// (parts 10 to 12).
 fn lab10(g: &mut G) -> Vec<String> {
@@ -3537,7 +3638,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 31] = [
+    let groups: [(&str, Make); 32] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -3569,6 +3670,7 @@ fn io_cases() {
         ("read30", read30),
         ("ana16", ana16),
         ("cor19", cor19),
+        ("morph33", morph33),
     ];
     let mut failed = Vec::new();
     for (name, make) in groups {

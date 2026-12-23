@@ -619,7 +619,9 @@ impl Process {
             }
             s
         };
-        let slices = map(threads, (0..n[2]).collect(), |z| wide::run(WideSlice(|| of_slice(z))));
+        let slices = map(threads, (0..n[2]).collect(), |z| {
+            wide::run(WideSlice(|| of_slice(z)))
+        });
         let mut labels = old.clone();
         let (mut tested, mut multi, mut changed) = (0i32, 0i32, 0i32);
         let (mut differs, mut wrapped) = (false, false);

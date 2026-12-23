@@ -447,7 +447,12 @@ impl Process {
 
     /// Every voxel of frame 0 of the destination from the source's: `value(i, v)`, `i` its place in the volume (asked
     /// in memory order).
-    fn store_rows(&mut self, v: &mut Vols, slow: Option<&[f32]>, mut value: impl FnMut(usize, f32) -> f32) -> Result<(), Stop> {
+    fn store_rows(
+        &mut self,
+        v: &mut Vols,
+        slow: Option<&[f32]>,
+        mut value: impl FnMut(usize, f32) -> f32,
+    ) -> Result<(), Stop> {
         let [w, h, d] = extents(v.a());
         let mut row = vec![0f32; w];
         // a volume of bytes or floats is written a row at a time

@@ -10,7 +10,7 @@
 use larmorx_core::defects::{FS_583, FS_585, FS_586};
 use larmorx_core::wide::{self, Kernel};
 
-use super::{Elem, F32, each, extents, frame, frame_mut, map, plain};
+use super::{Elem, F32, I16, U8, each, extents, frame, frame_mut, map, plain};
 use crate::clib::printf::sprintf_f64;
 use crate::diag::double_to_int;
 use crate::mri::geom::DIAG_SHOW;
@@ -166,15 +166,16 @@ fn wider<T: Copy>(row: &[T], from: usize, to: usize, by: usize, out: &mut Vec<T>
     }
 }
 
-/// The layers of the diagram. A row of voxels is a row of bits in three sets: without a mark, in the layer, and (as bytes, which the means
-/// read side by side) marked.
+/// The layers of the diagram. A row of voxels is a row of bits in three sets: without a mark, in the layer, marked (this one as bytes too, for
+/// the means made side by side).
 struct Layers {
     n: [usize; 3],
     /// Words a row (one more than its bits need).
     words: usize,
     none: Vec<u64>,
     layer: Vec<u64>,
-    marked: Vec<u8>,
+    marked: Vec<u64>,
+    mark: Vec<u8>,
     /// The first and the end row of each slice that the layer reaches.
     rows: Vec<std::ops::Range<usize>>,
 }
@@ -185,76 +186,118 @@ struct Reached {
     rows: std::ops::Range<usize>,
 }
 
+/// The bits of `k` in the marks of a row.
+fn bits_of(m: &[u8], k: u8, to: &mut [u64]) -> bool {
+    let mut any = 0;
+    for (m, to) in m.chunks(64).zip(to) {
+        *to = m
+            .iter()
+            .enumerate()
+            .fold(0, |b, (x, &m)| b | u64::from(m == k) << x);
+        any |= *to;
+    }
+    any != 0
+}
+
 impl Layers {
-    fn new(n: [usize; 3], mark: &[u8]) -> Layers {
+    /// The sets of a volume's marks (which it keeps, those [`MARKED`] alone), and the voxels that wait.
+    fn new(n: [usize; 3], mut mark: Vec<u8>, threads: usize) -> (Layers, Vec<u64>) {
         let [w, h, d] = n;
-        let words = w / 64 + 1;
+        let words = w.div_ceil(64) + 1;
+        let size = words * h;
         let mut l = Layers {
             n,
             words,
-            none: vec![0; words * h * d],
-            layer: vec![0; words * h * d],
-            marked: vec![0; mark.len()],
+            none: vec![0; size * d],
+            layer: vec![0; size * d],
+            marked: vec![0; size * d],
+            mark: Vec::new(),
             rows: vec![h..0; d],
         };
-        for (row, m) in mark.chunks(w).enumerate() {
-            for (x, &m) in m.iter().enumerate() {
-                let bit = 1u64 << (x % 64);
-                match m {
-                    NONE => l.none[row * words + x / 64] |= bit,
-                    NBR => {
-                        l.layer[row * words + x / 64] |= bit;
-                        let r = &mut l.rows[row / h];
-                        *r = r.start.min(row % h)..r.end.max(row % h + 1);
+        let mut waiting = vec![0; size * d];
+        let jobs: Vec<_> = mark
+            .chunks_mut(w * h)
+            .zip(l.none.chunks_mut(size).zip(l.layer.chunks_mut(size)))
+            .zip(l.marked.chunks_mut(size).zip(waiting.chunks_mut(size)))
+            .zip(l.rows.iter_mut())
+            .collect();
+        let waits = map(
+            threads,
+            jobs,
+            |(((mark, (none, layer)), (marked, waiting)), rows)| {
+                let mut waits = false;
+                for (y, m) in mark.chunks_mut(w).enumerate() {
+                    let at = y * words..(y + 1) * words;
+                    bits_of(m, NONE, &mut none[at.clone()]);
+                    bits_of(m, MARKED, &mut marked[at.clone()]);
+                    waits |= bits_of(m, TMP, &mut waiting[at.clone()]);
+                    if bits_of(m, NBR, &mut layer[at]) {
+                        *rows = rows.start.min(y)..y + 1;
                     }
-                    MARKED => l.marked[row * w + x] = 1,
-                    _ => {}
+                    for m in m {
+                        *m = u8::from(*m == MARKED);
+                    }
                 }
-            }
-        }
-        l
+                waits
+            },
+        );
+        l.mark = mark;
+        (
+            l,
+            if waits.contains(&true) {
+                waiting
+            } else {
+                Vec::new()
+            },
+        )
     }
 
     /// The voxels without a mark that touch the layer in slice `z`, and those that wait there (`waiting`, bits as the rows').
+    #[inline(always)]
     fn reached(&self, z: usize, waiting: &[u64]) -> Reached {
         let [_, h, d] = self.n;
-        let words = self.words;
+        let (words, size) = (self.words, self.words * h);
         let near = z.saturating_sub(1)..(z + 2).min(d);
         let (mut lo, mut hi) = (h, 0);
         for r in &self.rows[near.clone()] {
             if !r.is_empty() {
-                lo = lo.min(r.start.saturating_sub(1));
-                hi = hi.max((r.end + 1).min(h));
+                (lo, hi) = (lo.min(r.start), hi.max(r.end));
             }
         }
-        let mut out = Reached { bits: vec![0; words * h], rows: h..0 };
-        let slice = words * h;
-        for y in 0..h {
-            let mut any = 0;
-            let inside = y >= lo && y < hi;
-            for k in 0..words {
-                let mut bits = waiting.get(y * words + k).copied().unwrap_or(0);
-                if inside {
-                    let mut o = [0u64; 3];
-                    for zz in near.clone() {
-                        for yy in y.saturating_sub(1)..(y + 2).min(h) {
-                            let at = zz * slice + yy * words + k;
-                            o[1] |= self.layer[at];
-                            if k > 0 {
-                                o[0] |= self.layer[at - 1];
-                            }
-                            if k + 1 < words {
-                                o[2] |= self.layer[at + 1];
-                            }
-                        }
-                    }
-                    let touched = o[1] | o[1] << 1 | o[1] >> 1 | o[0] >> 63 | o[2] << 63;
-                    bits |= touched & self.none[z * slice + y * words + k];
+        let mut out = Reached {
+            bits: waiting.to_vec(),
+            rows: h..0,
+        };
+        out.bits.resize(size, 0);
+        if lo < hi {
+            // the three slices joined, then three rows, then three columns
+            let mut slices = self.layer[z * size + lo * words..z * size + hi * words].to_vec();
+            for zz in near.filter(|&zz| zz != z) {
+                for (a, b) in slices.iter_mut().zip(&self.layer[zz * size + lo * words..]) {
+                    *a |= b;
                 }
-                out.bits[y * words + k] = bits;
-                any |= bits;
             }
-            if any != 0 {
+            let mut row = vec![0u64; words + 2];
+            for y in lo.saturating_sub(1)..(hi + 1).min(h) {
+                row.fill(0);
+                for yy in y.saturating_sub(1).max(lo)..(y + 2).min(hi) {
+                    for (a, b) in row[1..=words].iter_mut().zip(&slices[(yy - lo) * words..]) {
+                        *a |= b;
+                    }
+                }
+                let none = &self.none[z * size + y * words..][..words];
+                for (k, (o, none)) in out.bits[y * words..][..words]
+                    .iter_mut()
+                    .zip(none)
+                    .enumerate()
+                {
+                    let (a, b, c) = (row[k], row[k + 1], row[k + 2]);
+                    *o |= (b | b << 1 | b >> 1 | a >> 63 | c << 63) & none;
+                }
+            }
+        }
+        for (y, r) in out.bits.chunks(words).enumerate() {
+            if r.iter().fold(0, |a, b| a | b) != 0 {
                 out.rows = out.rows.start.min(y)..y + 1;
             }
         }
@@ -264,56 +307,125 @@ impl Layers {
     /// The next layer, with the voxels that wait in it (empty: none do); how many voxels it has.
     fn next(&mut self, waiting: &[u64], threads: usize) -> usize {
         let [w, h, d] = self.n;
-        let slice = self.words * h;
-        let new = map(threads, (0..d).collect(), |z| self.reached(z, waiting.get(z * slice..(z + 1) * slice).unwrap_or(&[])));
-        let words = self.words;
+        let (words, size) = (self.words, self.words * h);
+        let l = &*self;
+        let new = map(threads, (0..d).collect(), |z| {
+            wide::run(Within(|| {
+                l.reached(z, waiting.get(z * size..(z + 1) * size).unwrap_or(&[]))
+            }))
+        });
         let jobs: Vec<_> = self
             .none
-            .chunks_mut(slice)
-            .zip(self.layer.chunks_mut(slice))
-            .zip(self.marked.chunks_mut(w * h).zip(self.rows.iter_mut()))
+            .chunks_mut(size)
+            .zip(
+                self.layer
+                    .chunks_mut(size)
+                    .zip(self.marked.chunks_mut(size)),
+            )
+            .zip(self.mark.chunks_mut(w * h).zip(self.rows.iter_mut()))
             .zip(new)
             .collect();
-        map(threads, jobs, |(((none, layer), (marked, rows)), new)| {
-            let mut n = 0;
-            // the layer becomes marked, the voxels reached the layer
-            for y in rows.clone() {
-                for (k, word) in layer[y * words..][..words].iter_mut().enumerate() {
-                    let mut bits = std::mem::take(word);
-                    while bits != 0 {
-                        marked[y * w + k * 64 + bits.trailing_zeros() as usize] = MARKED;
-                        bits &= bits - 1;
+        map(
+            threads,
+            jobs,
+            |(((none, (layer, marked)), (mark, rows)), new)| {
+                let mut n = 0;
+                // the layer becomes marked, the voxels reached the layer
+                for y in rows.clone() {
+                    for k in 0..words {
+                        let mut bits = std::mem::take(&mut layer[y * words + k]);
+                        marked[y * words + k] |= bits;
+                        while bits != 0 {
+                            mark[y * w + k * 64 + bits.trailing_zeros() as usize] = MARKED;
+                            bits &= bits - 1;
+                        }
                     }
                 }
-            }
-            for y in new.rows.clone() {
-                for k in y * words..(y + 1) * words {
+                for k in new.rows.start.min(new.rows.end) * words..new.rows.end * words {
                     layer[k] = new.bits[k];
                     none[k] &= !new.bits[k];
                     n += new.bits[k].count_ones() as usize;
                 }
-            }
-            *rows = new.rows;
-            n
-        })
+                *rows = new.rows;
+                n
+            },
+        )
         .into_iter()
         .sum()
     }
+}
 
-    /// The mean of the marked neighbours of voxel `(x, y, z)`, the nearest voxel standing for one past an edge.
-    fn mean(&self, v: &[f32], [x, y, z]: [usize; 3]) -> f32 {
-        let [w, h, d] = self.n;
+/// A closure's work in the widest vectors the processor has.
+struct Within<F>(F);
+
+impl<O, F: Fn() -> O> Kernel for Within<F> {
+    type Out = O;
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> O {
+        (self.0)()
+    }
+}
+
+/// The means of the layer's voxels of slice `z` that have a marked neighbour (the nearest voxel standing for one past an edge): each one's
+/// place in the slice and its mean.
+struct SliceMeans<'a, E: Elem> {
+    l: &'a Layers,
+    v: &'a [E::B],
+    z: usize,
+}
+
+/// The voxels of a row whose sums run side by side.
+const SHELL: usize = 16;
+
+impl<E: Elem> SliceMeans<'_, E> {
+    /// The mean of voxel `x` of the row whose nine rows begin at `rows`, one voxel after the other: `term(row, x)` adds a voxel.
+    #[inline(always)]
+    fn one(&self, rows: &[usize; 9], x: usize) -> Option<f32> {
+        let l = self.l;
+        let w = l.n[0];
         let (mut sum, mut n) = (0f32, 0i32);
-        let near = |c: usize, k: usize, e: usize| (c + k).saturating_sub(1).min(e - 1);
-        for dz in 0..3 {
-            for dy in 0..3 {
-                let row = (near(z, dz, d) * h + near(y, dy, h)) * w;
+        if x == 0 || x + 1 == w {
+            for &row in rows {
                 for dx in 0..3 {
-                    let i = row + near(x, dx, w);
-                    if self.marked[i] == MARKED {
-                        sum = sse::add32(sum, v[i]);
+                    let i = row + (x + dx).saturating_sub(1).min(w - 1);
+                    if l.mark[i] == MARKED {
+                        sum += E::get(self.v[i]);
                         n += 1;
                     }
+                }
+            }
+        } else {
+            let (word, shift) = ((x - 1) / 64, (x - 1) % 64);
+            for &row in rows {
+                let m = &l.marked[row / w * l.words + word..][..2];
+                let bits = (m[0] >> shift | (m[1] << 1) << (63 - shift)) & 7;
+                if bits == 0 {
+                    continue;
+                }
+                let v: &[E::B; 3] = self.v[row + x - 1..row + x + 2]
+                    .try_into()
+                    .expect("three voxels");
+                for (dx, &v) in v.iter().enumerate() {
+                    let on = (bits >> dx & 1) as u32;
+                    // (a term of +0 changes no sum that began at +0)
+                    sum += f32::from_bits(E::get(v).to_bits() & on.wrapping_neg());
+                    n += on as i32;
+                }
+            }
+        }
+        (n > 0).then(|| sum / n as f32)
+    }
+
+    /// [`SliceMeans::one`]'s mean in FreeSurfer's operand order, for a NaN.
+    fn ordered(&self, rows: &[usize; 9], x: usize) -> f32 {
+        let w = self.l.n[0];
+        let (mut sum, mut n) = (0f32, 0i32);
+        for &row in rows {
+            for dx in 0..3 {
+                let i = row + (x + dx).saturating_sub(1).min(w - 1);
+                if self.l.mark[i] == MARKED {
+                    sum = sse::add32(sum, E::get(self.v[i]));
+                    n += 1;
                 }
             }
         }
@@ -321,17 +433,7 @@ impl Layers {
     }
 }
 
-/// The means of the layer's voxels of slice `z` that have a marked neighbour: each one's place in the slice and its mean.
-struct SliceMeans<'a> {
-    l: &'a Layers,
-    v: &'a [f32],
-    z: usize,
-}
-
-/// The voxels of a row whose sums run side by side.
-const SHELL: usize = 16;
-
-impl Kernel for SliceMeans<'_> {
+impl<E: Elem> Kernel for SliceMeans<'_, E> {
     type Out = Vec<(u32, f32)>;
     #[inline(always)]
     fn run<const BYTES: usize>(self) -> Self::Out {
@@ -341,35 +443,46 @@ impl Kernel for SliceMeans<'_> {
         let near = |c: usize, k: usize, e: usize| (c + k).saturating_sub(1).min(e - 1);
         for y in l.rows[z].clone() {
             let bits = &l.layer[(z * h + y) * l.words..][..l.words];
-            let rows: [usize; 9] = std::array::from_fn(|k| (near(z, k / 3, d) * h + near(y, k % 3, h)) * w);
+            let rows: [usize; 9] =
+                std::array::from_fn(|k| (near(z, k / 3, d) * h + near(y, k % 3, h)) * w);
             for from in (0..w).step_by(SHELL) {
                 let mut on = bits[from / 64] >> (from % 64) & ((1 << SHELL) - 1);
                 if on == 0 {
                     continue;
                 }
+                let mut put = |k: usize, m: f32| {
+                    let m = if m.is_nan() {
+                        self.ordered(&rows, from + k)
+                    } else {
+                        m
+                    };
+                    out.push(((y * w + from + k) as u32, m));
+                };
+                // side by side where many voxels of the part are in the layer
+                if on.count_ones() < 5 || from == 0 || from + SHELL >= w {
+                    while on != 0 {
+                        let k = on.trailing_zeros() as usize;
+                        on &= on - 1;
+                        if let Some(m) = self.one(&rows, from + k) {
+                            put(k, m);
+                        }
+                    }
+                    continue;
+                }
                 let mut sum = [0f32; SHELL];
                 let mut count = [0i32; SHELL];
-                let inside = from > 0 && from + SHELL < w;
                 for &row in &rows {
-                    let (mut pv, mut pm) = ([0f32; SHELL + 2], [0u8; SHELL + 2]);
-                    let (values, marks): (&[f32; SHELL + 2], &[u8; SHELL + 2]) = if inside {
-                        let at = row + from - 1;
-                        (
-                            v[at..at + SHELL + 2].try_into().expect("a row's part"),
-                            l.marked[at..at + SHELL + 2].try_into().expect("a row's part"),
-                        )
-                    } else {
-                        for k in 0..SHELL + 2 {
-                            let i = row + near(from, k, w);
-                            (pv[k], pm[k]) = (v[i], l.marked[i]);
-                        }
-                        (&pv, &pm)
-                    };
+                    let at = row + from - 1;
+                    let values: &[E::B; SHELL + 2] =
+                        v[at..at + SHELL + 2].try_into().expect("a row's part");
+                    let marks: &[u8; SHELL + 2] =
+                        l.mark[at..at + SHELL + 2].try_into().expect("a row's part");
                     for dx in 0..3 {
                         for k in 0..SHELL {
                             let m = i32::from(marks[k + dx]);
-                            // (a term of +0 changes no sum that began at +0)
-                            sum[k] += f32::from_bits(values[k + dx].to_bits() & m.wrapping_neg() as u32);
+                            sum[k] += f32::from_bits(
+                                E::get(values[k + dx]).to_bits() & m.wrapping_neg() as u32,
+                            );
                             count[k] += m;
                         }
                     }
@@ -377,18 +490,54 @@ impl Kernel for SliceMeans<'_> {
                 while on != 0 {
                     let k = on.trailing_zeros() as usize;
                     on &= on - 1;
-                    if count[k] == 0 {
-                        continue;
+                    if count[k] > 0 {
+                        put(k, sum[k] / count[k] as f32);
                     }
-                    let mut m = sum[k] / count[k] as f32;
-                    if m.is_nan() {
-                        m = l.mean(v, [from + k, y, z]);
-                    }
-                    out.push(((y * w + from + k) as u32, m));
                 }
             }
         }
         out
+    }
+}
+
+/// The diagram's layers over a volume that holds the control points' values; `report` takes each layer's voxels with a value, those still
+/// without one and those it visited.
+fn grow<E: Elem>(
+    v: &mut [E::B],
+    n: [usize; 3],
+    mark: Vec<u8>,
+    mut left: usize,
+    store: fn(f32) -> E::B,
+    threads: usize,
+    mut report: impl FnMut(usize, usize, usize),
+) {
+    let [w, h, d] = n;
+    let (mut l, mut waiting) = Layers::new(n, mark, threads);
+    loop {
+        let visited = l.next(&waiting, threads);
+        waiting = Vec::new();
+        let new = {
+            let (l, v) = (&l, &*v);
+            map(threads, (0..d).collect(), |z| {
+                wide::run(SliceMeans::<E> { l, v, z })
+            })
+        };
+        // (a voxel that waited may have no marked neighbour: it has no value yet and does not count)
+        let found: usize = new.iter().map(Vec::len).sum();
+        each(
+            threads,
+            v.chunks_mut(w * h).zip(new).collect(),
+            |(v, new): (&mut [E::B], Vec<(u32, f32)>)| {
+                for (i, m) in new {
+                    v[i as usize] = store(m);
+                }
+            },
+        );
+        left = left.saturating_sub(found);
+        report(found, left, visited);
+        if found == 0 || left == 0 {
+            return;
+        }
     }
 }
 
@@ -547,161 +696,111 @@ impl Process {
                 format!("an int control volume for a 16-bit Voronoi diagram: {how}"),
             );
         }
-        let control = whole(v.b(), 0, false);
+        // the control volume's marks, and whether each voxel is a control point (its value's low byte)
+        let mark_of = |c: i32| match c {
+            CONTROL_NONE => NONE,
+            CONTROL_MARKED | CONTROL_NBR => NBR,
+            CONTROL_TMP => TMP,
+            _ => u8::MAX,
+        };
+        let ints = if v.b().kind == types::INT {
+            whole(v.b(), 0, false)
+        } else {
+            Vec::new()
+        };
         if kind == types::UCHAR {
-            for c in control.iter().filter(|&&c| c > 255) {
+            for c in ints.iter().filter(|&&c| c > 255) {
                 self.put_out(format!("ctrl={c}\n").as_bytes());
             }
         }
-        // the control points' values, 0 elsewhere
-        let source = self.frame_values(v.a())?;
-        let mut value: Vec<f32> = source
-            .into_iter()
-            .zip(&control)
-            .map(|(v, &c)| if c as u8 != 0 { v } else { 0.0 })
-            .collect();
-        let mark: Vec<u8> = control
-            .iter()
-            .map(|&c| match c {
-                CONTROL_NONE => NONE,
-                CONTROL_MARKED => NBR,
-                CONTROL_TMP => TMP,
-                CONTROL_NBR => NBR,
-                _ => u8::MAX,
-            })
-            .collect();
-        if as_bytes {
-            self.diagram_by_bytes(&mut value, &control, n, store);
+        let mark: Vec<u8> = if ints.is_empty() {
+            frame(v.b(), 0).iter().map(|&c| mark_of(c.into())).collect()
         } else {
-            let mut left = control.iter().filter(|&&c| c == CONTROL_NONE).count();
-            let mut l = Layers::new(n, &mark);
-            let mut waiting = Vec::new();
-            if mark.contains(&TMP) {
-                waiting = vec![0u64; l.words * h * d];
-                for (i, _) in mark.iter().enumerate().filter(|(_, m)| **m == TMP) {
-                    waiting[i / w * l.words + i % w / 64] |= 1 << (i % w % 64);
+            ints.iter().map(|&c| mark_of(c)).collect()
+        };
+        let left = mark.iter().filter(|&&m| m == NONE).count();
+        let tmp: Vec<usize> = mark
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| **m == TMP)
+            .map(|(i, _)| i)
+            .collect();
+        // the control points' values, 0 elsewhere, in the destination
+        {
+            let size = v.a().bytes_per_vox as usize;
+            let in_place = v.d_is_a();
+            let row = w * size;
+            for y in 0..h * d {
+                let at = y * w;
+                if !in_place {
+                    let (a, to) = v.a_and_d();
+                    frame_mut(to, 0)[y * row..][..row]
+                        .copy_from_slice(&frame(a, 0)[y * row..][..row]);
+                }
+                let out = &mut frame_mut(v.d_mut(), 0)[y * row..][..row];
+                for (x, o) in out.chunks_exact_mut(size).enumerate() {
+                    let control = if ints.is_empty() {
+                        mark[at + x] != NONE
+                    } else {
+                        ints[at + x] as u8 != 0
+                    };
+                    if !control {
+                        o.fill(0);
+                    }
                 }
             }
-            drop(mark);
-            loop {
-                let visited = l.next(&waiting, threads);
-                waiting = Vec::new();
-                let new = map(threads, (0..d).collect(), |z| wide::run(SliceMeans { l: &l, v: &value, z }));
-                // (a voxel that waited may have no marked neighbour: it has no value yet and does not count)
-                let found: usize = new.iter().map(Vec::len).sum();
-                each(threads, value.chunks_mut(slice).zip(new).collect(), |(value, new): (&mut [f32], Vec<(u32, f32)>)| {
-                    for (i, m) in new {
-                        value[i as usize] = stored(m, store);
-                    }
-                });
-                left = left.saturating_sub(found);
-                if shown {
-                    let gap = if store == Store::Round { "      " } else { "" };
-                    self.put_err(format!("Voronoi: {found} voxels assigned, {left} remaining, {visited} visited.{gap}\n").as_bytes());
+        }
+        let mut lines = Vec::new();
+        let gap = if store == Store::Round { "      " } else { "" };
+        let mut report = |found: usize, left: usize, visited: usize| {
+            if shown {
+                lines.extend(format!("Voronoi: {found} voxels assigned, {left} remaining, {visited} visited.{gap}\n").into_bytes());
+            }
+        };
+        let out = frame_mut(v.d_mut(), 0);
+        if as_bytes {
+            let mut value: Vec<f32> = I16::all(out).iter().map(|&b| I16::get(b)).collect();
+            diagram_by_bytes(&mut value, &ints, n, &mut report);
+            for (o, v) in I16::all_mut(out).iter_mut().zip(&value) {
+                *o = (*v as i16).to_le_bytes();
+            }
+        } else {
+            drop(ints);
+            match store {
+                Store::Float => grow::<F32>(
+                    F32::all_mut(out),
+                    n,
+                    mark,
+                    left,
+                    f32::to_le_bytes,
+                    threads,
+                    report,
+                ),
+                Store::Round => {
+                    grow::<I16>(I16::all_mut(out), n, mark, left, rounded, threads, report)
                 }
-                if found == 0 || left == 0 {
-                    break;
+                Store::Truncate => {
+                    grow::<U8>(U8::all_mut(out), n, mark, left, truncated, threads, report)
                 }
             }
         }
         if shown {
-            self.put_err(b"\n");
+            lines.push(b'\n');
+            self.put_err(&lines);
         }
-        // the destination, and the control volume's waiting marks taken back
-        let out = frame_mut(v.d_mut(), 0);
-        match store {
-            Store::Float => {
-                for (o, v) in F32::all_mut(out).iter_mut().zip(&value) {
-                    *o = v.to_le_bytes();
-                }
-            }
-            Store::Round => {
-                for (o, v) in out.as_chunks_mut::<2>().0.iter_mut().zip(&value) {
-                    *o = (*v as i32 as i16).to_le_bytes();
-                }
-            }
-            Store::Truncate => {
-                for (o, v) in out.iter_mut().zip(&value) {
-                    *o = *v as i32 as u8;
-                }
-            }
-        }
-        if control.contains(&CONTROL_TMP) {
-            let c = v.vol_mut(1);
-            for (i, &k) in control.iter().enumerate() {
-                if k == CONTROL_TMP {
-                    self.mri_set_vox_val(
-                        c,
-                        (i % w) as i32,
-                        (i / w % h) as i32,
-                        (i / slice) as i32,
-                        0,
-                        0.0,
-                        0,
-                    )?;
-                }
-            }
+        // the control volume's waiting marks taken back
+        for i in tmp {
+            self.mri_set_vox_val(
+                v.vol_mut(1),
+                (i % w) as i32,
+                (i / w % h) as i32,
+                (i / slice) as i32,
+                0,
+                0.0,
+                0,
+            )?;
         }
         Ok(v.out())
-    }
-
-    /// The layers of a 16-bit diagram whose int marks are read as bytes (FS-585, `reproduce`): FreeSurfer's passes.
-    fn diagram_by_bytes(
-        &mut self,
-        value: &mut [f32],
-        control: &[i32],
-        n: [usize; 3],
-        store: Store,
-    ) {
-        let [w, h, d] = n;
-        let mut mark: Vec<i32> = control
-            .iter()
-            .map(|&c| if c == CONTROL_MARKED { CONTROL_NBR } else { c })
-            .collect();
-        let mut left = control.iter().filter(|&&c| c == CONTROL_NONE).count();
-        let near = |i: usize| {
-            let (x, y, z) = (i % w, i / w % h, i / w / h);
-            let at = move |c: usize, k: usize, e: usize| (c + k).saturating_sub(1).min(e - 1);
-            (0..27).map(move |k| (at(z, k / 9, d) * h + at(y, k / 3 % 3, h)) * w + at(x, k % 3, w))
-        };
-        loop {
-            let mut changed = 0;
-            let old = mark.clone();
-            for i in 0..mark.len() {
-                if old[i] == CONTROL_NONE && near(i).any(|j| old[j] == CONTROL_NBR) {
-                    mark[i] = CONTROL_TMP;
-                }
-            }
-            for m in &mut mark {
-                *m = match *m {
-                    CONTROL_NBR => CONTROL_MARKED,
-                    CONTROL_TMP => CONTROL_NBR,
-                    other => other,
-                };
-            }
-            // the byte at a voxel's index in its row of ints
-            let byte = |i: usize| mark[i / w * w + i % w / 4].to_le_bytes()[i % w % 4];
-            for i in 0..mark.len() {
-                if byte(i) != NBR {
-                    continue;
-                }
-                let (mut sum, mut n) = (0f32, 0);
-                for j in near(i) {
-                    if byte(j) == MARKED {
-                        sum += value[j];
-                        n += 1;
-                    }
-                }
-                if n > 0 {
-                    value[i] = stored(sum / n as f32, store);
-                    changed += 1;
-                }
-            }
-            left = left.saturating_sub(changed);
-            if changed == 0 || left == 0 {
-                return;
-            }
-        }
     }
 
     /// `MRIsoapBubble(src, ctrl, dst, niter, min_change)`: up to `niter` passes of means around the control points; the source may
@@ -874,16 +973,14 @@ impl Process {
     }
 }
 
-/// A mean as the diagram's type holds it.
-fn stored(m: f32, store: Store) -> f32 {
-    match store {
-        Store::Float => m,
-        Store::Round => {
-            let v = f64::from(m);
-            (double_to_int(if v < 0.0 { v - 0.5 } else { v + 0.5 }, true).0 as i16).into()
-        }
-        Store::Truncate => (double_to_int(f64::from(m), true).0 as u8).into(),
-    }
+/// A mean as a 16-bit voxel: `nint`.
+fn rounded(m: f32) -> [u8; 2] {
+    I16::put(m, true).0
+}
+
+/// A mean as a byte: truncated.
+fn truncated(m: f32) -> [u8; 1] {
+    [double_to_int(f64::from(m), true).0 as u8]
 }
 
 /// One frame of the float soap bubble, and each pass's largest change; `box0` the control points' box, `bounds` and `most` carried from frame to frame.
@@ -994,15 +1091,22 @@ fn bubble_float(
                     let mut before = Vec::new();
                     for y in b[1].clone() {
                         // the nine rows with a column more on each side: the volume's own where they lie inside it
-                        let at: [usize; 9] = std::array::from_fn(|k| (near(z, k / 3, 1, n[2]) * h + near(y, k % 3, 1, h)) * w);
+                        let at: [usize; 9] = std::array::from_fn(|k| {
+                            (near(z, k / 3, 1, n[2]) * h + near(y, k % 3, 1, h)) * w
+                        });
                         let inside = x0 > 0 && x1 < w;
                         if !inside {
                             for (r, at) in rows.iter_mut().zip(at) {
                                 wider(&from[at..at + w], x0, x1, 1, r);
                             }
                         }
-                        let refs: [&[[u8; 4]]; 9] =
-                            std::array::from_fn(|k| if inside { &from[at[k] + x0 - 1..at[k] + x1 + 1] } else { &rows[k][..] });
+                        let refs: [&[[u8; 4]]; 9] = std::array::from_fn(|k| {
+                            if inside {
+                                &from[at[k] + x0 - 1..at[k] + x1 + 1]
+                            } else {
+                                &rows[k][..]
+                            }
+                        });
                         let i = z * slice + y * w;
                         // the work copy is older than the first means
                         let old = if old_from_work {
@@ -1067,4 +1171,62 @@ fn bubble_float(
         v.copy_from_slice(&work);
     }
     changes_of
+}
+
+/// The layers of a 16-bit diagram whose int marks are read as bytes (FS-585, `reproduce`): FreeSurfer's passes.
+fn diagram_by_bytes(
+    value: &mut [f32],
+    control: &[i32],
+    n: [usize; 3],
+    report: &mut dyn FnMut(usize, usize, usize),
+) {
+    let [w, h, d] = n;
+    let mut mark: Vec<i32> = control
+        .iter()
+        .map(|&c| if c == CONTROL_MARKED { CONTROL_NBR } else { c })
+        .collect();
+    let mut left = control.iter().filter(|&&c| c == CONTROL_NONE).count();
+    let near = |i: usize| {
+        let (x, y, z) = (i % w, i / w % h, i / w / h);
+        let at = move |c: usize, k: usize, e: usize| (c + k).saturating_sub(1).min(e - 1);
+        (0..27).map(move |k| (at(z, k / 9, d) * h + at(y, k / 3 % 3, h)) * w + at(x, k % 3, w))
+    };
+    loop {
+        let (mut found, mut visited) = (0, 0);
+        let old = mark.clone();
+        for i in 0..mark.len() {
+            if old[i] == CONTROL_NONE && near(i).any(|j| old[j] == CONTROL_NBR) {
+                mark[i] = CONTROL_TMP;
+            }
+        }
+        for m in &mut mark {
+            *m = match *m {
+                CONTROL_NBR => CONTROL_MARKED,
+                CONTROL_TMP => CONTROL_NBR,
+                other => other,
+            };
+        }
+        // the byte at a voxel's index in its row of ints
+        let byte = |i: usize| mark[i / w * w + i % w / 4].to_le_bytes()[i % w % 4];
+        for i in 0..mark.len() {
+            if byte(i) != NBR {
+                continue;
+            }
+            visited += 1;
+            let (mut sum, mut n) = (0f32, 0);
+            for j in near(i).filter(|&j| byte(j) == MARKED) {
+                sum += value[j];
+                n += 1;
+            }
+            if n > 0 {
+                value[i] = I16::get(rounded(sum / n as f32));
+                found += 1;
+            }
+        }
+        left = left.saturating_sub(found);
+        report(found, left, visited);
+        if found == 0 || left == 0 {
+            return;
+        }
+    }
 }

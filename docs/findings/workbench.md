@@ -16,8 +16,9 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 - 2.2.1 reads GIFTI and palettes with Qt's `QXmlSimpleReader` (qt5compat), not with a parser of its own: the encoding,
   the entities, the messages and their line and column numbers are Qt's. The replica translates that parser
   (`src/qt/qxml.rs`, from qt5compat 6.9.1, the version the official build carries).
-- A CMake build of 2.2.1 with Qt 6.12 and GCC 14.3 gives the same values as the official build on every line of the
-  suites. Its compressed bytes differ (another zlib), so it is compared by value (`LARMORX_WORKBENCH_ORACLE=gcc14`).
+- A CMake build of 2.2.1 with Qt 6.12 and GCC 14.3 gives the same values as the official build on 542 of the 547
+  chosen lines. The other five: its help says `Commit Date: unknown` (4 lines; it is built from an archive), and its zlib
+  1.3.2 does not report a cut `.gz` volume when it closes it (1.2.11's does). Its compressed bytes differ (another zlib), so it is compared by value (`LARMORX_WORKBENCH_ORACLE=gcc14`).
 
 ## Defects
 

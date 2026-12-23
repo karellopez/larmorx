@@ -12,7 +12,8 @@ topup's and applytopup's, fslmaths' and fslstats' (``FLIRT_CASES``, ``FAST_CASES
 fslmaths' and fslstats' since 2026-11-03); prelude's replica (``PRELUDE_CASES``, 2026-11-06) and clean-room original
 (``ORIGINAL_PRELUDE_CASES``, 2026-11-06); tedana's t2smap against the ``larmorx-gpl`` replica
 (``T2SMAP_CASES``, 2026-11-08) and its clean-room original (``T2SMAP_ORIGINAL_CALLS``,
-2026-11-11); FreeSurfer's ``talairach_avi`` against its clean room (2026-12-22); FreeSurfer's ``mri_normalize`` against the ``larmorx-freesurfer`` replica
+2026-11-11); FreeSurfer's ``talairach_avi`` and ``mri_ca_register`` against their clean rooms
+(2026-12-22); FreeSurfer's ``mri_normalize`` against the ``larmorx-freesurfer`` replica
 (``MRI_NORMALIZE_CASES``, 2026-11-19), ``mri_binarize`` (``MRI_BINARIZE_CASES``, 2026-11-21),
 ``mri_convert`` (``MRI_CONVERT_CASES``, 2026-11-21), ``mri_segstats`` (``MRI_SEGSTATS_CASES``,
 2026-11-22), ``mri_info`` (``MRI_INFO_CASES``, 2026-11-22), ``mris_calc`` (``MRIS_CALC_CASES``,
@@ -1996,6 +1997,40 @@ def test_talairach_avi_clean_room_needs_no_more_memory_than_freesurfer(tmp_path,
             f"talairach_avi ({threads} threads): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} "
             f"MiB, the entry point {entry:.1f} MiB"
         )
+
+
+@pytest.mark.parametrize("head", ["ds000005-sub-01"])
+def test_mri_ca_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, head):
+    """FreeSurfer's ``mri_ca_register`` as recon-all calls it but for the schedule (one level of one step per
+    registration: the memory is the whole call's), against its clean room through the Python entry point, eight
+    threads (2026-12-22)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_ca_register")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    tool = suite._compare()
+    call = [suite.TOOL, *tool.first_extra(1), *tool.fill(tool.ARGS)]
+
+    def fresh(d: Path):
+        def reset() -> None:
+            suite._head(d, head)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    official = str(tool.fs_home() / "bin" / call[0])
+    code, fs_mib = _original_peak([official, *call[1:]], tool.official_env(8, o_dir), "freesurfer",
+                                  fresh(o_dir), o_dir, (*tool.VOLATILE, r"tmin = [0-9.e+-]+"), "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", *call]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_ca_register: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_ca_register: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
 
 
 # --- fMRIPrep's confound estimation ----------------------------------------------------------------

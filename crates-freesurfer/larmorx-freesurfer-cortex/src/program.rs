@@ -67,8 +67,9 @@ pub type Main = fn(&mut Globals, &mut Run, &[String]) -> Result<(), Fatal>;
 
 /// The entry point of the program `name`: its `main` run with its original arguments, the settings
 /// and the two streams; the exit status. The notices of the run follow on standard error. Standard
-/// output is written when the run ends; a crash (`reproduce`) loses what FreeSurfer had not
-/// written out (all but its full 4,096-byte buffers).
+/// output is written when the run ends, and what FreeSurfer had written out by then before each message
+/// on standard error (one pipe may hold both); a crash (`reproduce`) loses the rest (all but the full
+/// 4,096-byte buffers).
 pub fn run(
     name: &str,
     main: Main,
@@ -82,10 +83,7 @@ pub fn run(
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(name);
     let mut cout = Stdout::default();
-    let mut cerr = LastByte {
-        to: &mut *err,
-        last: b'\n',
-    };
+    let mut cerr = cout.beside(&mut *out, &mut *err);
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut cerr);
         let mut r = Run {
@@ -106,34 +104,13 @@ pub fn run(
     } else {
         cout.whole()
     };
-    let _ = out.write_all(text);
-    let _ = out.flush();
+    cout.finish(text, &mut cerr);
     if cerr.last != b'\n' && !g.notices.is_empty() {
         // (a crash in the middle of a line: the notices start on their own)
         let _ = cerr.write_all(b"\n");
     }
     g.notices.print(err);
     status
-}
-
-/// Standard error, with the last byte written.
-struct LastByte<'a> {
-    to: &'a mut dyn Write,
-    last: u8,
-}
-
-impl Write for LastByte<'_> {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        let n = self.to.write(b)?;
-        if let Some(&x) = b[..n].last() {
-            self.last = x;
-        }
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.to.flush()
-    }
 }
 
 /// A status that a crash or an abort gives.

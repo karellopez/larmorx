@@ -25,6 +25,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import FS_HOME, Call, Spec, main, steps, workspace
+from mris_convert import digest
 
 PROGRAM = "mri_vol2surf"
 WS = workspace()
@@ -137,6 +138,7 @@ HEADER = ["--mov", "bold.mgh", "--regheader", "subj", "--hemi", "lh", "--o", "o.
 
 SPEC = Spec(
     program=PROGRAM,
+    digest=digest,
     calls=calls,
     time_calls=lambda record: calls(record, 0, series=True),
     time_runs=["ds000005-sub-01-classic", "ds000228-sub-pixar008-v8"],

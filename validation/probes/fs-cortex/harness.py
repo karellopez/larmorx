@@ -94,7 +94,7 @@ class Spec:
 
     @property
     def example(self) -> str:
-        return f"fs_{self.program}_golden"
+        return f"fs_{self.program.replace('-', '_')}_golden"
 
 
 def curvature_values(p: Path) -> np.ndarray:
@@ -232,8 +232,15 @@ class Harness:
         h = hashlib.sha256()
         bad = 0
         for line in self.example("cases").splitlines():
-            k, args, outs = line.split("\t")
+            k, args, outs, changes = line.split("\t")
             args, outs = args.split(), outs.split()
+            env = dict(self.env)
+            for change in changes.split():  # (NAME=value, or -NAME: not set)
+                name, _, v = change.partition("=")
+                if change.startswith("-"):
+                    env.pop(change[1:], None)
+                else:
+                    env[name] = v
 
             def result(d: Path, tag: str, rc: int, so: str, se: str, outs=outs):
                 text = self.masked(root, tag, so, se).rstrip("\n")
@@ -242,7 +249,7 @@ class Harness:
 
             d = root / f"case-{k}"
             shutil.copytree(root / "in", d)
-            want = result(d, f"case-{k}", *self.official(args, self.env, d, "golden"))
+            want = result(d, f"case-{k}", *self.official(args, env, d, "golden"))
             h.update(f"case {k} {want[0]}\n{want[1]}\n".encode())
             for x in want[2]:
                 h.update(f"{x}\n".encode())
@@ -250,7 +257,7 @@ class Harness:
             if port is not None:
                 p = root / f"port-{k}"
                 shutil.copytree(root / "in", p)
-                got = result(p, f"port-{k}", *self.port(port, "reproduce", 1, args, self.env, p))
+                got = result(p, f"port-{k}", *self.port(port, "reproduce", 1, args, env, p))
                 bad += got != want
                 line += " SAME" if got == want else f" DIFF (port exit {got[0]})"
                 if got != want:

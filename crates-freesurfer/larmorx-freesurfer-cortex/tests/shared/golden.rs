@@ -16,10 +16,20 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use sha2::{Digest, Sha256};
 
-/// One case: its arguments and the files it may write.
+/// One case: its arguments, the files it may write, what it changes in the environment (`NAME=value`,
+/// or `-NAME`: not set).
 pub struct Case {
     pub args: Vec<String>,
     pub outputs: Vec<String>,
+    pub env: Vec<String>,
+}
+
+impl Case {
+    /// The case with its changes of the environment, separated by blanks.
+    pub fn env(mut self, changes: &str) -> Case {
+        self.env = changes.split_whitespace().map(str::to_owned).collect();
+        self
+    }
 }
 
 /// A case from its arguments and outputs, separated by blanks.
@@ -28,6 +38,7 @@ pub fn c(args: &str, outputs: &str) -> Case {
     Case {
         args: words(args),
         outputs: words(outputs),
+        env: Vec::new(),
     }
 }
 
@@ -43,7 +54,8 @@ pub struct Golden {
     pub port_env: &'static [(&'static str, &'static str)],
     /// The beginnings of the lines that differ in every run (a time, the machine): only the
     /// beginning is hashed, in the streams and in the outputs; with a `*` first, what such a line
-    /// holds anywhere (only that is hashed).
+    /// holds anywhere (only that is hashed); with a `!` first, the lines that hold it are left out;
+    /// `=uname` is this machine's `uname -a` line.
     pub volatile: &'static [&'static str],
     /// Writes the inputs into a folder (the same bytes every time).
     pub inputs: fn(&Path),
@@ -114,13 +126,18 @@ fn digest_xml(text: &str) -> String {
 
 /// `text` with each line that starts as one of `volatile` cut to that beginning.
 fn steady(text: &str, volatile: &[&str]) -> String {
+    let uname = volatile
+        .contains(&"=uname")
+        .then(|| larmorx_freesurfer_volumes::script::uname_a(&Environment::from_pairs([("", "")])));
     let mut t = String::with_capacity(text.len());
     for l in text.split_inclusive('\n') {
-        let is = |v: &&&str| match v.strip_prefix('*') {
-            Some(part) => l.contains(part),
-            None => l.starts_with(**v),
+        let is = |v: &&&str| match (v.as_bytes().first(), &v[1..]) {
+            (Some(b'*' | b'!'), part) => l.contains(part),
+            (Some(b'='), _) => uname.as_deref() == Some(l.trim_end()),
+            _ => l.starts_with(**v),
         };
         match volatile.iter().find(is) {
+            Some(v) if v.starts_with('!') => {}
             Some(v) => {
                 t.push_str(v);
                 t.push('\n');
@@ -136,11 +153,11 @@ fn steady(text: &str, volatile: &[&str]) -> String {
 fn mask(out: &str, err: &str, volatile: &[&str]) -> String {
     let mut t = steady(out, volatile);
     t.push_str("--\n");
-    for l in err.split_inclusive('\n') {
-        if !l.starts_with("larmorx: ") {
-            t.push_str(l);
-        }
-    }
+    let own: String = err
+        .split_inclusive('\n')
+        .filter(|l| !l.starts_with("larmorx: "))
+        .collect();
+    t.push_str(&steady(&own, volatile));
     t
 }
 
@@ -158,10 +175,18 @@ impl Golden {
             };
         }
         (self.inputs)(dir);
+        let mut env = Environment::from_pairs(self.env.iter().chain(self.port_env).copied());
+        for change in &case.env {
+            match (change.strip_prefix('-'), change.split_once('=')) {
+                (Some(name), _) => env.remove(name),
+                (None, Some((name, value))) => env.set(name, value),
+                (None, None) => panic!("{change}: not NAME=value or -NAME"),
+            }
+        }
         let settings = Settings {
             threads: 1,
             mode,
-            env: Environment::from_pairs(self.env.iter().chain(self.port_env).copied()),
+            env,
             dir: Some(dir.to_path_buf()),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -235,7 +260,12 @@ impl Golden {
                     (self.fix_cases)()
                 };
                 for (k, c) in cases.iter().enumerate() {
-                    println!("{k}\t{}\t{}", c.args.join(" "), c.outputs.join(" "));
+                    println!(
+                        "{k}\t{}\t{}\t{}",
+                        c.args.join(" "),
+                        c.outputs.join(" "),
+                        c.env.join(" ")
+                    );
                 }
             }
             (Some("run"), 5) => {

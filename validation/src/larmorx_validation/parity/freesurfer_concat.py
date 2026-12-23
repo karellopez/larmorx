@@ -111,6 +111,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     count = int(rng.choice([0, 1, 1, 1, 2, 2, 3]))
     small = int(np.prod(shape)) <= 60
     options = [w for w in rng.choice(WORK, count) if w not in ("--scm", "--rms") or small]
+    if "--scm" in options:
+        # (FreeSurfer's components of as many frames as there are voxels take minutes)
+        options = [w for w in options if w != "--pca"]
     more = [(0.15, "--keep-datatype"), (0.1, "--mask mask.mgz"), (0.1, "--mul 0.37"), (0.1, "--add -2.5"), (0.05, "--rep 2"), (0.05, "--abs"), (0.05, "--in-frame 0"), (0.05, "--tar1 1"), (0.04, "--gmean 2"), (0.05, "--debug"), (0.2, "OMP_NUM_THREADS=3")]  # fmt: skip
     extra = [w for p, w in more if rng.random() < p]
     threads = [w for w in extra if "=" in w]

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use larmorx_core::defects::{
     FS_480, FS_563, FS_564, FS_566, FS_1200, FS_1241, FS_1242, FS_1243, FS_1244, FS_1245, FS_1246,
-    FS_1248, GLIBC_07,
+    FS_1248, FS_1742, GLIBC_07,
 };
 use larmorx_core::math;
 use larmorx_fs_core::io::ftype;
@@ -462,8 +462,6 @@ fn unfit(
 
 /// A value of an input as the output takes it: its sign first, then its weight.
 fn taken(o: &Options, weight: Option<f64>, v: f32) -> f32 {
-    // (through a `double`, which marks a NaN as seen)
-    let v = if v.is_nan() { narrow(widen(v)) } else { v };
     let v = if o.signs.absolute {
         v.abs()
     } else if o.signs.positive && v < 0.0 || o.signs.negative && v > 0.0 {
@@ -492,7 +490,7 @@ fn copy_frame(
         || (),
         |(), k, to| {
             from.read(k, to);
-            if changed || !to.iter().fold(true, |all, v| all & v.is_finite()) {
+            if changed {
                 to.iter_mut().for_each(|v| *v = taken(o, weight, *v));
             }
         },
@@ -586,6 +584,23 @@ fn steps(p: &mut Process, o: &mut Options, work: &mut Work) -> Result<(), Stop> 
     }
     if let Some(pair) = o.pair() {
         say(p, "Combining pairs");
+        if work.m.nframes % 2 != 0 {
+            // (the steps before left them)
+            let reproduce = p.mode().reproduce();
+            p.note(
+                &FS_1742,
+                if reproduce {
+                    "FreeSurfer's crash"
+                } else {
+                    "an error"
+                },
+            );
+            if reproduce {
+                return Err(CRASHED);
+            }
+            let what = b"--paired-xxx specified but there are an odd number of frames";
+            return Err(Stop::Exit(error(p, what)));
+        }
         work.into(p, kind, work.m.nframes / 2, &Pairs(pair))?;
     }
     let frames = work.m.nframes;
@@ -951,7 +966,8 @@ fn rms(p: &mut Process, o: &Options, reader: &mut Reader, work: &mut Work) -> Re
         return Err(if reproduce { CRASHED } else { Stop::Exit(1) });
     };
     p.mri_copy_header(&m, Some(&mut work.m))?;
-    if work.m.kind == types::FLOAT && extent(&m) == extent(&work.m) {
+    let fits = work.m.nframes == 1 && extent(&m) == extent(&work.m);
+    if work.m.kind == types::FLOAT && fits {
         return reduce(p, &m, &mut work.m, work.threads, &RootMeanSquare);
     }
     p.mri_rms(&m, &mut work.m)

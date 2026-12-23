@@ -315,10 +315,13 @@ impl Reduction for Extreme {
                 *o = if better { v } else { *o };
             }
         }
+        for o in out.iter_mut() {
+            *o = A::narrow(A::wide(*o));
+        }
     }
 }
 
-/// `MRIvolMaxIndex` from 1: the first frame of the largest value; `prune`: 0 where every frame is 0.
+/// `MRIvolMaxIndex` from 1: the first frame of the largest value; `prune`: 0 where no frame has a value.
 pub struct MaxIndex {
     pub prune: bool,
 }
@@ -341,7 +344,8 @@ impl Reduction for MaxIndex {
         }
         if self.prune {
             for (k, o) in out.iter_mut().enumerate() {
-                if block.frames().all(|f| f[k] == 0.0) {
+                // (a NaN is no value either)
+                if !block.frames().any(|f| f[k].abs() > 0.0) {
                     *o = 0.0;
                 }
             }
@@ -427,7 +431,7 @@ impl Reduction for Sort<'_> {
         }
         for k in (0..block.n).filter(|k| takes(self.mask, block.first + k)) {
             for (f, &v) in sorted(&mut room.floats, block, k).iter().enumerate() {
-                out[f * block.n + k] = v;
+                out[f * block.n + k] = A::narrow(A::wide(v));
             }
         }
     }
@@ -466,7 +470,7 @@ impl Reduction for Vote<'_> {
                     (best, most) = (value, more + 1);
                 }
             }
-            out[k] = best;
+            out[k] = A::narrow(A::wide(best));
             out[block.n + k] = A::narrow(A::div(most as f64, frames as f64));
         }
     }

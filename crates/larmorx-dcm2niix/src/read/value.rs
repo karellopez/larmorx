@@ -28,43 +28,50 @@ pub(crate) fn atof(s: &[u8]) -> f64 {
 }
 
 /// The numbers of `bytes` (the value, then the byte that follows it in the file), separated by
-/// blanks, `/` or `\`, into `out[1..]`; a place without a number stays as it was. Whether a blank
-/// stands before a separator, or nothing between two: the original then reads the number after them
-/// as 0 (DCM-23), as this does unless `fix`.
+/// blanks, `/` or `\`, into `out[1..]`; a place without a number stays as it was. After a blank
+/// before a separator, or two separators in a row, the original reads the next number as 0
+/// (DCM-23), as this does unless `fix`. Whether that makes a difference.
 pub(crate) fn numbers(bytes: &[u8], out: &mut [f32], fix: bool) -> bool {
+    let mut other = out.to_vec();
+    place_numbers(bytes, &mut other, !fix);
+    place_numbers(bytes, out, fix);
+    out.iter()
+        .zip(&other)
+        .any(|(a, b)| a.to_bits() != b.to_bits())
+}
+
+fn place_numbers(bytes: &[u8], out: &mut [f32], fix: bool) {
     let separates = |c: u8| matches!(c, b'/' | b'\\');
     let n = bytes.len() - 1;
-    let (mut found, mut start, mut digits, mut misread) = (0, 0, false, false);
-    let mut after_blank = false;
+    let (mut found, mut start, mut digits, mut after_blank) = (0, 0, false, false);
     if n < 1 {
-        return misread;
+        return;
     }
     for (i, &c) in bytes.iter().enumerate() {
         digits |= c.is_ascii_digit();
-        if digits && (i == n || c == b' ' || separates(c)) {
-            if found + 1 < out.len() {
-                found += 1;
-                let as_read = &bytes[start..i];
+        if !digits || !(i == n || c == b' ' || separates(c)) {
+            continue;
+        }
+        if found + 1 < out.len() {
+            found += 1;
+            let as_read = &bytes[start..i];
+            if fix {
+                // One separator after a blank is the last number's own; others leave a place empty.
                 let begins = as_read.iter().position(|&c| !(c == b' ' || separates(c)));
                 let (before, number) = as_read.split_at(begins.unwrap_or(0));
                 let separators = before.iter().filter(|&&c| separates(c)).count();
-                misread |= separators > 0;
-                if fix {
-                    // One separator after a blank is the last number's own; others leave a place empty.
-                    found += separators.saturating_sub(usize::from(after_blank));
-                    if let Some(place) = out.get_mut(found) {
-                        *place = atof(number) as f32;
-                    }
-                } else {
-                    out[found] = atof(as_read) as f32;
+                found += separators.saturating_sub(usize::from(after_blank));
+                if let Some(place) = out.get_mut(found) {
+                    *place = atof(number) as f32;
                 }
-                digits = false;
+            } else {
+                out[found] = atof(as_read) as f32;
             }
-            start = i + 1;
-            after_blank = c == b' ';
+            digits = false;
         }
+        start = i + 1;
+        after_blank = c == b' ';
     }
-    misread
 }
 
 impl Value<'_> {

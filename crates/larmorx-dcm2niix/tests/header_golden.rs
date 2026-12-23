@@ -21,7 +21,8 @@ const FILES: usize = 480;
 /// Defects whose result is memory the program never set, or a crash: such a file has no hash of its
 /// own.
 const MEMORY: [&str; 10] = [
-    "DCM-11", "DCM-12", "DCM-13", "DCM-14", "DCM-17", "DCM-18", "DCM-19", "DCM-20", "DCM-21", "DCM-22",
+    "DCM-11", "DCM-12", "DCM-13", "DCM-14", "DCM-17", "DCM-18", "DCM-19", "DCM-20", "DCM-21",
+    "DCM-22",
 ];
 
 /// What the harness prints of the files, without their folder.
@@ -107,8 +108,8 @@ fn the_program_and_the_port_read_the_same() {
 
 /// The first three: the program's own.
 const EXPECTED: &str = "\
-quiet 387 c36b4d2ea95e8abd8fdc328294bb3e37e411bdf19a3b0b3f41c6e48c078e574b
-every element 387 905cde248314f6216a757bc82349c0188a5aadf993682b78b653bde87bc7f017
-freesurfer 387 4598ba031276ee2a9539b6d764d221819177d4f938a663a0e6be9a7c3d1b4950
-corrected 480 88b0c75a1345cc35dbaa6a5a4b5d534fbb45666bee01662a25acd599198a2744
+quiet 387 d045f150c796a4cd6092a4cdaf0ca8b084023ac8c3b217a1120953ad7375f5fe
+every element 387 a56e9f41b01c637b38087d3a1dfde7833b6f4c5039a8e6b13ebd39948fd2b7d3
+freesurfer 387 3d95a08008798aa068f81a1109bb889861a989e73a773bbd9a6f2bf75b63f587
+corrected 480 74a7b13d953a3f4763abec8efad62765b0ff976397c5d8e0e119e634bab77495
 ";

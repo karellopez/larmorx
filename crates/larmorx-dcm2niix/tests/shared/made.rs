@@ -56,7 +56,7 @@ DICOMANON 1|XA10A|XA60|LABEL|CONTROL|PSEUDOCONTINUOUS|PULSED|3D pulsed continuou
 0.75\\High|SAGITTAL|CORONAL|OFF_RESONANCE|ON_RESONANCE|LINEAR|REVERSE_LINEAR|SLICE_SELECT|\
 fldyn3d1|fl2d1|AAHScout|gre_fsp|b1map|b=1000(0.5,-0.5,0.7)|Premier|SIGNA UHP|MR750|GEIIS|20201231|\
 19000101|101500.250|20201231101500.25|0.5\\0.25\\7|960.5\\400\\17.9108\\0\\-9999|\
-1\\0\\0\\0\\1\\0|-100.5\\-120\\30.25|[nii] a series (1) name|1000000750\\8\\0\\0|0|1|2|3|16|256|-5|1.5|\
+1\\0\\0\\0\\1\\0|-100.5\\-120\\30.25|-10.5 \\-20 \\30.25 |0.5 \\0.75|1\\\\2|[nii] a series (1) name|1000000750\\8\\0\\0|0|1|2|3|16|256|-5|1.5|\
 2000|0.72|1e3| 12 |12abc|a long description of more than sixty-four characters, cut_at_the_end_of_";
 
 /// One byte order and form.

@@ -395,25 +395,37 @@ pub fn placed_cases() -> Vec<Case> {
     v
 }
 
-/// The placements the default is hashed on: recon-all's three calls and the cases of the
-/// positioning's own corrections (FS-1558, FS-1863, FS-1865).
+/// A few of them, for the builds without optimization: recon-all's pial call, a target location,
+/// the second outputs.
+pub fn few_placed_cases() -> Vec<Case> {
+    let all = placed_cases();
+    let wanted = |c: &Case| {
+        let has = |x: &str| c.args.iter().any(|a| a == x);
+        (has("--pial") && has("--aparc") && has("--pin-medial-wall"))
+            || (has("--location") && has("--intensity") && !has("--mm-weights"))
+            || has("--ripflag-out")
+    };
+    all.into_iter().filter(wanted).collect()
+}
+
+/// The placements the default is hashed on: recon-all's first call and the cases of the
+/// positioning's own corrections (FS-1558, FS-1863, FS-1865, FS-1866).
 pub fn fix_placed_cases() -> Vec<Case> {
     let all = placed_cases();
     let n = all.len();
     let mut v: Vec<Case> = all
         .into_iter()
         .enumerate()
-        .filter(|(k, _)| *k < 3 || *k == n - 1)
+        .filter(|(k, _)| *k == 0 || *k == n - 1)
         .map(|(_, c)| c)
         .collect();
-    v.push(c(
-        &format!("{WHITE} --no-rip --intensity 0 --location 1 --location-mov-len 1.5"),
-        "lh.out",
-    ));
-    v.push(c(
-        &format!("{WHITE} --no-rip --cover-seg aseg.mgh"),
-        "lh.out",
-    ));
+    for args in [
+        "--intensity 0 --location 1 --location-mov-len 1.5",
+        "--cover-seg aseg.mgh",
+        "--repulse 2 --surf-repulse 3 --repulse-surf lh.cube",
+    ] {
+        v.push(c(&format!("{WHITE} --no-rip {args}"), "lh.out"));
+    }
     v
 }
 

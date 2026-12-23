@@ -25,13 +25,14 @@
 //! Defects (`larmorx_core::defects`; the mechanisms in
 //! `docs/findings/freesurfer-mris-place-surface.md`): FS-1140 (a working folder of 2,000 bytes or
 //! more), FS-1479 (`--alt-border-low`'s label beyond the surface), FS-1558 (a second output that
-//! cannot be written), FS-1559 (no input volume), FS-1865 (`--cover-seg` frees the positioning's volume), and those of
-//! the modules.
+//! cannot be written), FS-1559 (no input volume), FS-1865 (`--cover-seg` frees the
+//! positioning's volume), FS-1866 (`--repulse` and `--surf-repulse` not heeded), and those of the
+//! modules.
 
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865};
+use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866};
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
@@ -263,18 +264,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if o.checkoptsonly {
         return Ok(());
     }
-    if o.surftype == GRAY_WHITE {
-        o.parms.p.l_repulse = 5.0;
-        o.parms.p.l_surf_repulse = 0.0;
-    }
-    if o.surftype == GRAY_CSF {
-        if !o.l_repulse_set {
-            o.parms.p.l_repulse = 0.0;
-        }
-        if o.parms.p.l_surf_repulse == 0.0 {
-            o.parms.p.l_surf_repulse = 5.0;
-        }
-    }
+    repulsion_weights(g, &mut o);
     let version = get_version();
     let _ = write!(
         r.out,
@@ -313,6 +303,47 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     // the surface's many lists are released with the process, as FreeSurfer's
     std::mem::forget(surf);
     e
+}
+
+/// The weights of the two repulsions by the surface's kind: the white surface 5 from its own
+/// vertices and 0 from another surface, the pial one 0 (unless `--repulse`) and 5. FS-1866:
+/// FreeSurfer gives the white surface these whatever `--repulse` and `--surf-repulse` said, and the
+/// pial one 5 for `--surf-repulse 0`; by default larmorx keeps the weights given.
+fn repulsion_weights(g: &mut Globals, o: &mut Options) {
+    let p = &mut o.parms.p;
+    let given = (p.l_repulse, p.l_surf_repulse);
+    let official = match o.surftype {
+        GRAY_WHITE => (5.0, 0.0),
+        GRAY_CSF => (
+            if o.l_repulse_set { given.0 } else { 0.0 },
+            if given.1 == 0.0 { 5.0 } else { given.1 },
+        ),
+        _ => return,
+    };
+    let kept = (
+        if o.l_repulse_set { given.0 } else { official.0 },
+        if o.l_surf_repulse_set {
+            given.1
+        } else {
+            official.1
+        },
+    );
+    if kept != official {
+        g.notices.add(
+            &FS_1866,
+            format!(
+                "{NAME}: --repulse or --surf-repulse given, FreeSurfer places the surface with {} and {}",
+                gf(official.0),
+                gf(official.1)
+            ),
+        );
+    }
+    let w = if g.notices.reproduce() {
+        official
+    } else {
+        kept
+    };
+    (p.l_repulse, p.l_surf_repulse) = w;
 }
 
 /// The input surface read and prepared: the blend, the neighbourhood, the smoothing, the metric

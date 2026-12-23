@@ -25,12 +25,12 @@ const UNIT_FIX_SHA256: &str = "da2453c93ad6de0f403c512aaa82bc1d7556104addc5e6dc3
 
 /// Recorded 2026-12-23 from the official program on Linux x64 (`prog.py --placed`): 54 whole
 /// placements, FreeSurfer run 20 times each with one answer.
-const PLACED_SHA256: &str = "";
+const PLACED_SHA256: &str = "21cb108f552c1f1461076c2c7ff3b1a974ba0a5e56a30e43f57df7843d3d048d";
 /// Recorded 2026-12-23 from FreeSurfer's own function (`prog.py --step`): 17 cases of four tries.
-const STEP_SHA256: &str = "";
+const STEP_SHA256: &str = "3944a6bd9dfc67214e84bf66dc7178ac6e68e1d3498c5b511bffc7592b1337a3";
 /// The port's defaults on Linux x64: 6 placements, the time step's cases.
-const PLACED_FIX_SHA256: &str = "";
-const STEP_FIX_SHA256: &str = "";
+const PLACED_FIX_SHA256: &str = "852c8d76b71a27ab4ca76945e8aeadf51ace26e41b7bffe81b1276c8b14b7d77";
+const STEP_FIX_SHA256: &str = "d809129fe477749fb9f05038b20009f564ebed4552f4afa07c3a17f1b3d3c4b7";
 
 fn placed(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");
@@ -61,7 +61,11 @@ fn fix_places_the_recorded_surfaces() {
 #[test]
 fn the_time_step_is_freesurfers_both_ways() {
     for slow in [false, true] {
-        assert_eq!(step(UpstreamDefects::Reproduce, slow), STEP_SHA256, "{slow}");
+        assert_eq!(
+            step(UpstreamDefects::Reproduce, slow),
+            STEP_SHA256,
+            "{slow}"
+        );
         assert_eq!(step(UpstreamDefects::Fix, slow), STEP_FIX_SHA256, "{slow}");
     }
 }
@@ -103,6 +107,10 @@ fn fix_gives_the_recorded_outputs() {
 fn print_digests() {
     for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
         println!("{mode:?} {} unit {}", whole(mode), unit(mode));
-        println!("{mode:?} placed {} step {}", placed(mode), step(mode, false));
+        println!(
+            "{mode:?} placed {} step {}",
+            placed(mode),
+            step(mode, false)
+        );
     }
 }

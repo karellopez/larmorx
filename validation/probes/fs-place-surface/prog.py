@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--unit", action="store_true")
     ap.add_argument("--step", nargs="*", metavar="'<surface> <seed> <pinch> <tries> <step>'")
     ap.add_argument("--defects", type=Path, help="the port's larmorx-freesurfer")
-    ap.add_argument("--repeat", type=int, default=20, help="FreeSurfer's runs of each unit case")
+    ap.add_argument("--repeat", type=int, default=20, help="FreeSurfer's direct runs of each unit case and placement (0: the cached one only)")
     ap.add_argument("--only", help="case numbers, comma-separated")
     a = ap.parse_args(argv)
     only = set(a.only.split(",")) if a.only else None
@@ -336,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.golden:
         code |= golden(ws, only)
     if a.placed:
-        code |= golden(ws, only, "placed", max(1, a.repeat))
+        code |= golden(ws, only, "placed", a.repeat)
     if a.unit:
         code |= unit(ws, only, max(1, a.repeat))
     if a.step is not None:

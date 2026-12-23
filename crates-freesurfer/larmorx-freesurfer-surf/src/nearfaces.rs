@@ -720,7 +720,10 @@ mod tests {
             let mine = !one_side(du) && meet(v64, n, du, u64, gap);
             assert_eq!(mine, answer, "{v:?} {u:?}");
         }
-        assert!(certain > 50_000 && far > 10_000 && met > 5_000, "{certain} {far} {met}");
+        assert!(
+            certain > 50_000 && far > 10_000 && met > 5_000,
+            "{certain} {far} {met}"
+        );
     }
 
     #[test]

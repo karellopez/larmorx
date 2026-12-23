@@ -319,27 +319,67 @@ pub fn placed_cases() -> Vec<Case> {
     let more = [
         // the weights
         (WHITE, "--no-rip --intensity 0 --location .5", "lh.out"),
-        (PIAL, "--no-rip --location .3 --location-mov-len .25", "lh.out"),
+        (
+            PIAL,
+            "--no-rip --location .3 --location-mov-len .25",
+            "lh.out",
+        ),
         (WHITE, "--no-rip --spring .4", "lh.out"),
-        (WHITE, "--no-rip --spring 2 --tspring 0 --nspring 0 --curv 0", "lh.out"),
+        (
+            WHITE,
+            "--no-rip --spring 2 --tspring 0 --nspring 0 --curv 0",
+            "lh.out",
+        ),
         (WHITE, "--no-rip --intensity 0", "lh.out"),
-        (WHITE, "--no-rip --surf-repulse 3 --repulse-surf lh.cube", "lh.out"),
+        (
+            WHITE,
+            "--no-rip --surf-repulse 3 --repulse-surf lh.cube",
+            "lh.out",
+        ),
         (PIAL, "--no-rip --repulse 2 --surf-repulse 9", "lh.out"),
-        (PIAL, "--no-rip --repulse .5 --mm-weights --intensity .3", "lh.out"),
-        (WHITE, "--no-rip --intensity 1 --tspring .01 --nspring .01 --curv .1", "lh.out"),
+        (
+            PIAL,
+            "--no-rip --repulse .5 --mm-weights --intensity .3",
+            "lh.out",
+        ),
+        (
+            WHITE,
+            "--no-rip --intensity 1 --tspring .01 --nspring .01 --curv .1",
+            "lh.out",
+        ),
         // a surface that pushes through itself
-        (WHITE, "--no-rip --i lh.cube --intensity 3 --repulse 0 --curv 0 --nspring 0", "lh.out"),
-        (PIAL, "--no-rip --intensity 2 --surf-repulse .1 --curv 0 --nsmooth 1", "lh.out"),
+        (
+            WHITE,
+            "--no-rip --i lh.cube --intensity 3 --repulse 0 --curv 0 --nspring 0",
+            "lh.out",
+        ),
+        (
+            PIAL,
+            "--no-rip --intensity 2 --surf-repulse .1 --curv 0 --nsmooth 1",
+            "lh.out",
+        ),
         // the distance map of a segmentation
-        (PIAL, "--wm wm.mgh --seg aseg.mgh --cover-seg aseg.mgh", "lh.out"),
-        (PIAL, "--wm wm.mgh --no-rip --rh --i rh.bumpy --cover_seg aseg.mgh", "lh.out"),
+        (
+            PIAL,
+            "--wm wm.mgh --seg aseg.mgh --cover-seg aseg.mgh",
+            "lh.out",
+        ),
+        (
+            PIAL,
+            "--wm wm.mgh --no-rip --rh --i rh.bumpy --cover_seg aseg.mgh",
+            "lh.out",
+        ),
         // the second outputs, the formats
         (
             PIAL,
             "--seg aseg.mgh --wm wm.mgh --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label --ripflag-out rip.mgh --local-max lmax.mgh --target lh.targ",
             "lh.out rip.mgh lmax.mgh lh.targ",
         ),
-        (WHITE, "--no-rip --o lh.out.gii --target lh.targ.asc", "lh.targ.asc"),
+        (
+            WHITE,
+            "--no-rip --o lh.other.gii --target lh.targ.asc",
+            "lh.targ.asc",
+        ),
         (WHITE, "--no-rip --o lh.out.asc", "lh.out.asc"),
         (WHITE, "--no-rip --o lh.out.vtk", "lh.out.vtk"),
         // the writing's failures
@@ -370,7 +410,10 @@ pub fn fix_placed_cases() -> Vec<Case> {
         &format!("{WHITE} --no-rip --intensity 0 --location 1 --location-mov-len 1.5"),
         "lh.out",
     ));
-    v.push(c(&format!("{WHITE} --no-rip --cover-seg aseg.mgh"), "lh.out"));
+    v.push(c(
+        &format!("{WHITE} --no-rip --cover-seg aseg.mgh"),
+        "lh.out",
+    ));
     v
 }
 
@@ -899,7 +942,10 @@ pub fn step_digest(dir: &Path, mode: UpstreamDefects, slow: bool) -> String {
     inputs_once(dir);
     let mut h = Sha256::new();
     for (k, case) in step_cases().iter().enumerate() {
-        h.update(format!("case {k}\n{}", step_lines(dir, &case.args, mode, 1, slow).0));
+        h.update(format!(
+            "case {k}\n{}",
+            step_lines(dir, &case.args, mode, 1, slow).0
+        ));
     }
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }

@@ -95,19 +95,13 @@ impl Cells {
     ) -> Result<Cells, Fatal> {
         match Cells::counted(lay, pos, rip, res, g.threads) {
             Some(c) => Ok(c),
-            None => Ok(Cells::Table(Box::new(
-                Mht::create_vertex_table_resolution(g, io.err, mris, which, res)?,
-            ))),
+            None => Ok(Cells::Table(Box::new(Mht::create_vertex_table_resolution(
+                g, io.err, mris, which, res,
+            )?))),
         }
     }
 
-    fn counted(
-        lay: &Layout,
-        pos: &[P],
-        rip: &[bool],
-        res: f32,
-        threads: usize,
-    ) -> Option<Cells> {
+    fn counted(lay: &Layout, pos: &[P], rip: &[bool], res: f32, threads: usize) -> Option<Cells> {
         let ordinary = res.is_finite() && res > 1e-3;
         if !ordinary {
             return None;
@@ -255,8 +249,7 @@ pub(crate) fn repulsion(
         let mut d = [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
         let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         let dist = (f64::from(len) + REPULSE_E) as f32;
-        let scale =
-            4.0 * REPULSE_K / f64::from(dist * dist * dist * dist * dist * dist * dist);
+        let scale = 4.0 * REPULSE_K / f64::from(dist * dist * dist * dist * dist * dist * dist);
         if let Some(n) = near.as_deref_mut() {
             let gap = (f64::from(dist) - REPULSE_E) as f32;
             if f64::from(dist) - REPULSE_E < f64::from(n.1) {
@@ -308,12 +301,7 @@ pub struct Repeller {
 
 impl Repeller {
     /// The original surface of `mris`.
-    pub fn new(
-        g: &mut Globals,
-        io: &mut Io,
-        mris: &Mris,
-        lay: &Layout,
-    ) -> Result<Repeller, Fatal> {
+    pub fn new(g: &mut Globals, io: &mut Io, mris: &Mris, lay: &Layout) -> Result<Repeller, Fatal> {
         let n = usize::try_from(mris.nvertices).unwrap_or(0);
         let mut pos = vec![[0f32; 3]; n];
         let mut nrm = vec![[0f32; 3]; n];
@@ -554,9 +542,8 @@ pub(crate) fn intensity_lines(
     mut vox: impl FnMut([f64; 3]) -> Result<[f64; 3], Fatal>,
 ) -> Result<(), Fatal> {
     // (`x + mri_smooth->xsize * nx` in `float`)
-    let along = |s: f32| -> [f64; 3] {
-        std::array::from_fn(|k| f64::from(x[k] + s * (size[k] * n[k])))
-    };
+    let along =
+        |s: f32| -> [f64; 3] { std::array::from_fn(|k| f64::from(x[k] + s * (size[k] * n[k]))) };
     let o = vox(along(1.0))?;
     let i = vox(along(-1.0))?;
     let h = vox(x.map(f64::from))?;
@@ -594,13 +581,7 @@ pub(crate) fn triple(d: P) -> String {
 /// or `longest` mm of it, times `l_location`, added to the gradient `d`; and the step before the
 /// weight with the way's length.
 #[inline]
-pub(crate) fn location(
-    d: &mut P,
-    x: P,
-    t: P,
-    l_location: f64,
-    longest: f64,
-) -> ([f64; 3], f64) {
+pub(crate) fn location(d: &mut P, x: P, t: P, l_location: f64, longest: f64) -> ([f64; 3], f64) {
     let mut s: [f64; 3] = std::array::from_fn(|k| f64::from(t[k] - x[k]));
     let norm = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
     if norm > longest {
@@ -643,7 +624,13 @@ pub(crate) fn offsets(c: &Cols<'_>, ring: &[i32], vno: usize) -> (P, i32) {
 /// `mrisAverageSignedGradients`' passes over the gradients `d` (the diagnostic vertex's line is
 /// the caller's): each unripped vertex's gradient becomes the mean of its own and those of its
 /// unripped neighbours that do not point away from it (sums in `double`).
-pub(crate) fn average_signed(d: &mut Vec<P>, c: &Cols<'_>, ring: &Ring, passes: i32, threads: usize) {
+pub(crate) fn average_signed(
+    d: &mut Vec<P>,
+    c: &Cols<'_>,
+    ring: &Ring,
+    passes: i32,
+    threads: usize,
+) {
     let mut other = d.clone();
     let ps = par::parts(threads, d.len());
     for _ in 0..passes.max(0) {

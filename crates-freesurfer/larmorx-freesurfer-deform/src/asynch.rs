@@ -25,8 +25,9 @@
 //!
 //! The table of faces outlives a rejected step (FS-1862): FreeSurfer puts the vertices back where
 //! they were but not the table, so the next try looks faces up in the voxels of the rejected
-//! positions until one of their vertices takes its turn. The port keeps the earlier tries of the
-//! iteration and works the lists out from them.
+//! positions until one of their vertices takes its turn, and can let two of them meet. The port
+//! keeps the earlier tries of the iteration and works those lists out for `reproduce`; by default
+//! two faces that meet are seen where they are.
 //!
 //! FS-1861: a vertex of a box whose changed step would leave the box is put off to the last group
 //! by FreeSurfer, but its lists are linked wrongly: the last group is then replaced by the rest of
@@ -43,7 +44,8 @@ use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::mht::{Mht, VOXEL_RES, triangle_voxels};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nearfaces::{
-    Batch, FAR, Grid, Item, LANES, MAX_BOX, TAME, VoxBox, apart, box_of, dot, meet, one_side, plane, vox_box,
+    Batch, FAR, Grid, Item, LANES, MAX_BOX, TAME, VoxBox, apart, box_of, dot, meet, one_side,
+    plane, vox_box,
 };
 use larmorx_freesurfer_surf::par;
 
@@ -336,11 +338,7 @@ fn without_near_neighbours(
             let d = [n[0] - x[0], n[1] - x[1], n[2] - x[2]].map(|c| c / dist);
             let dot = d[0] * od[0] + d[1] * od[1] + d[2] * od[2];
             if dot > 0.0 {
-                let new = [
-                    od[0] - dot * d[0],
-                    od[1] - dot * d[1],
-                    od[2] - dot * d[2],
-                ];
+                let new = [od[0] - dot * d[0], od[1] - dot * d[1], od[2] - dot * d[2]];
                 if !ok(new) {
                     return (od, false, close);
                 }
@@ -587,7 +585,10 @@ impl Ctx<'_> {
             let f = &s.sides[j];
             // (none of the near faces has the vertex itself)
             let mut shared = [u32::MAX; 2];
-            for (s, c) in shared.iter_mut().zip(f.corners.into_iter().filter(|&c| c != me)) {
+            for (s, c) in shared
+                .iter_mut()
+                .zip(f.corners.into_iter().filter(|&c| c != me))
+            {
                 *s = c;
             }
             s.batch.cannot_meet(&shared, &f.vox);
@@ -614,7 +615,8 @@ impl Ctx<'_> {
                     continue;
                 }
                 if meet(v, m, du, u, self.tame && apart(f.p, p))
-                    && self.listed(v, Near { corners, p: u }, rank, s)? {
+                    && self.listed(v, Near { corners, p: u }, rank, s)?
+                {
                     return Ok(Some((s.sides[j].fno, s.batch.item[i].fno() as u32)));
                 }
             }
@@ -625,7 +627,8 @@ impl Ctx<'_> {
     /// Whether FreeSurfer's table lists the face `near` in one of the voxels of the triangle `v`
     /// at the turn of rank `rank`: the face's voxels when the table was made, then at the turn of
     /// each of its corners those of its place taken out and those of its new place put in (the
-    /// earlier tries of the iteration first, whose ends the table keeps).
+    /// earlier tries of the iteration first, whose ends the table keeps). By default whether they
+    /// share a voxel where they are (FS-1862).
     fn listed(
         &self,
         v: [[f64; 3]; 3],
@@ -667,7 +670,7 @@ impl Ctx<'_> {
         let (r, fresh) = (share(&list), share(&now));
         s.missed += u32::from(fresh && !r);
         s.extra += u32::from(r && !fresh);
-        Ok(r)
+        Ok(if s.g.notices.reproduce() { r } else { fresh })
     }
 }
 
@@ -816,7 +819,11 @@ impl Stepper {
                     t.rank = group[v] << VNO_BITS | topo.vno[v];
                     // (a vertex refused at its last turn is expected to be refused again)
                     let step = plus(o, d);
-                    t.at[1] = if cropped[v] == 0 { step } else { plus(o, [0.0; 3]) };
+                    t.at[1] = if cropped[v] == 0 {
+                        step
+                    } else {
+                        plus(o, [0.0; 3])
+                    };
                     for k in 0..3 {
                         (a[k], b[k]) = ends(o[k], step[k]);
                     }
@@ -1025,7 +1032,8 @@ impl Stepper {
         Ok(true)
     }
 
-    /// FreeSurfer's table as the iteration's earlier tries left it.
+    /// FreeSurfer's table as the iteration's earlier tries left it; by default one of the current
+    /// positions (FS-1862).
     fn table_after_tries(
         &mut self,
         g: &mut Globals,
@@ -1036,7 +1044,7 @@ impl Stepper {
         if let Some(t) = self.table.take() {
             return Ok(t);
         }
-        if self.tries.is_empty() {
+        if self.tries.is_empty() || !g.notices.reproduce() {
             return Mht::create_face_table(g, io.err, mris);
         }
         let n = self.tries[0].len();
@@ -1109,7 +1117,15 @@ impl Stepper {
             let mut at = firsts[s as usize];
             while at != 0 {
                 let vno = at - 1;
-                let stays = one_vertex(g, io, mris, &mut table, vno, (s != SHARED).then_some((s, sub)), near)?;
+                let stays = one_vertex(
+                    g,
+                    io,
+                    mris,
+                    &mut table,
+                    vno,
+                    (s != SHARED).then_some((s, sub)),
+                    near,
+                )?;
                 at = next[vno];
                 if stays {
                     self.counts.filled += u64::from(mris.vertex(vno).cropped != 0);
@@ -1127,7 +1143,10 @@ impl Stepper {
                 *last = if g.notices.reproduce() { at } else { vno + 1 };
             }
         }
-        self.table = Some(table);
+        // (by default the next try makes its own: FS-1862)
+        if g.notices.reproduce() {
+            self.table = Some(table);
+        }
         Ok(())
     }
 }

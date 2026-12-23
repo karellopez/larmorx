@@ -32,12 +32,12 @@ use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865};
+use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
-use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::utils::{get_vm_peak, resolve};
 use larmorx_freesurfer_core::version::{argv2cmdline, get_version, handle_version_option};
 use larmorx_freesurfer_deform::border::{
@@ -756,18 +756,11 @@ fn place(
 /// The medial wall pinned, the intersections removed, the surface and the second outputs
 /// written. FS-1558: FreeSurfer ends with status 0 when one of those cannot be written; larmorx
 /// with 1 by default, noted.
-fn finish(
-    g: &mut Globals,
-    r: &mut Run,
-    o: &mut Options,
-    surf: &mut Mris,
-) -> Result<(), Fatal> {
+fn finish(g: &mut Globals, r: &mut Run, o: &mut Options, surf: &mut Mris) -> Result<(), Fatal> {
     let env = r.env.clone();
     let dir = r.dir;
     if let Some(l) = o.pinlabel.as_ref() {
-        let _ = r
-            .out
-            .write_all(b"Pinning medial wall to white surface\n");
+        let _ = r.out.write_all(b"Pinning medial wall to white surface\n");
         rip::pin_medial_wall_to_white(surf, l);
     }
     let _ = r.out.write_all(b"Removing intersections\n");
@@ -828,7 +821,10 @@ fn finish(
     if !failed.is_empty() {
         g.notices.add(
             &FS_1558,
-            format!("{NAME}: {} could not be written (FreeSurfer ends with status 0)", failed.join(", ")),
+            format!(
+                "{NAME}: {} could not be written (FreeSurfer ends with status 0)",
+                failed.join(", ")
+            ),
         );
         if !g.notices.reproduce() {
             return Err(Fatal::Exit(1));

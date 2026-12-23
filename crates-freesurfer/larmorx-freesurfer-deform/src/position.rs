@@ -48,9 +48,9 @@ use crate::integrate::{ensure_log, log_parms_fp};
 use crate::layout::Layout;
 use crate::parms::{IntegrationParms, log_integration_parms};
 use crate::placeterms::{
-    Buckets, Cells, Cols, P, Pull, Reader, Repeller, Weights,
-    average_signed, current_cells, intensity, intensity_lines, location, location_error,
-    mean_spacing, offsets, read_general, repulsion, repulsion_energy, triple,
+    Buckets, Cells, Cols, P, Pull, Reader, Repeller, Weights, average_signed, current_cells,
+    intensity, intensity_lines, location, location_error, mean_spacing, offsets, read_general,
+    repulsion, repulsion_energy, triple,
 };
 use crate::shape::{normals, total_area};
 use crate::sse::{energy_area_scale, log_sse, spring_energy};
@@ -277,13 +277,20 @@ impl<'a> Placement<'a> {
         let diag = diag_vno.map(|d| self.lay.at[d] as usize);
         let ps = par::parts(threads, n);
         let w = |x: f32| f64::from(x);
-        let (l_loc, l_int, l_surf) = (w(parms.l_location), w(parms.l_intensity), w(parms.l_surf_repulse));
+        let (l_loc, l_int, l_surf) = (
+            w(parms.l_location),
+            w(parms.l_intensity),
+            w(parms.l_surf_repulse),
+        );
 
         // the pull and the push from the original surface
         let reader = Reader::new(g, sg, io, mris, self.brain)?;
         let voxel = {
             let m = |a: f64, b: f64| if a <= b { a } else { b };
-            m(w(self.brain.xsize), m(w(self.brain.ysize), w(self.brain.zsize)))
+            m(
+                w(self.brain.xsize),
+                m(w(self.brain.ysize), w(self.brain.zsize)),
+            )
         };
         let max_ratio = max_neg_ratio(sg.neg_area_k);
         let mut grad = std::mem::take(&mut self.m.grad);
@@ -294,7 +301,8 @@ impl<'a> Placement<'a> {
         if let Some(r) = &self.repeller {
             asked = r.cells().asked(g, io, lay, c.pos, c.rip)?;
         }
-        let (libm, vals, targets, repeller) = (&self.libm, &self.vals, &self.targets, &self.repeller);
+        let (libm, vals, targets, repeller) =
+            (&self.libm, &self.vals, &self.targets, &self.repeller);
         let longest = self.a.location_move_len;
         let sigma = w(parms.sigma);
         let mrs = &*mris;
@@ -304,9 +312,18 @@ impl<'a> Placement<'a> {
             if fzero(l_int) || val < 0.0 {
                 return Some(None);
             }
-            intensity(libm, ws, c.pos[vno], c.nrm[vno], val, val2, sigma, voxel, l_int, |p| {
-                reader.at(p).ok_or(())
-            })
+            intensity(
+                libm,
+                ws,
+                c.pos[vno],
+                c.nrm[vno],
+                val,
+                val2,
+                sigma,
+                voxel,
+                l_int,
+                |p| reader.at(p).ok_or(()),
+            )
             .ok()
             .map(Some)
         };
@@ -348,9 +365,18 @@ impl<'a> Placement<'a> {
         for vno in late.into_iter().flatten() {
             // (a sample only the general functions read)
             let (val, val2) = vals[vno];
-            let p = intensity(libm, &mut ws, c.pos[vno], c.nrm[vno], val, val2, sigma, voxel, l_int, |p| {
-                read_general(g, sg, io, mrs, self.brain, p)
-            })?;
+            let p = intensity(
+                libm,
+                &mut ws,
+                c.pos[vno],
+                c.nrm[vno],
+                val,
+                val2,
+                sigma,
+                voxel,
+                l_int,
+                |p| read_general(g, sg, io, mrs, self.brain, p),
+            )?;
             add(&mut grad[vno], p.d);
             if let Some((s, _)) = push(vno) {
                 add(&mut grad[vno], s);
@@ -379,15 +405,29 @@ impl<'a> Placement<'a> {
             }
             let (val, val2) = vals[d];
             if !fzero(l_int) && val >= 0.0 {
-                let p = intensity(libm, &mut ws, c.pos[d], c.nrm[d], val, val2, sigma, voxel, l_int, |p| {
-                    read_general(g, sg, io, mrs, self.brain, p)
-                })?;
+                let p = intensity(
+                    libm,
+                    &mut ws,
+                    c.pos[d],
+                    c.nrm[d],
+                    val,
+                    val2,
+                    sigma,
+                    voxel,
+                    l_int,
+                    |p| read_general(g, sg, io, mrs, self.brain, p),
+                )?;
                 let mut text = Vec::new();
                 let smooth = self.smooth;
                 let size = [smooth.xsize, smooth.ysize, smooth.zsize];
-                intensity_lines(&mut text, lay.vno[d] as usize, (c.pos[d], c.nrm[d], val), &p, size, |p| {
-                    mris_surface_ras_to_voxel_cached(g, sg, io, mrs, smooth, p[0], p[1], p[2])
-                })?;
+                intensity_lines(
+                    &mut text,
+                    lay.vno[d] as usize,
+                    (c.pos[d], c.nrm[d], val),
+                    &p,
+                    size,
+                    |p| mris_surface_ras_to_voxel_cached(g, sg, io, mrs, smooth, p[0], p[1], p[2]),
+                )?;
                 let _ = io.out.write_all(&text);
             }
             if let Some((s, (top, scale, dot))) = push(d) {
@@ -519,7 +559,12 @@ impl<'a> Placement<'a> {
                     s = s.map(|x| spring_scale * x / k as f32);
                 }
                 let s = s.map(|x| (f64::from(x) * l_spring) as f32);
-                let _ = writeln!(io.out, "v {} spring term:         {}", lay.vno[d], triple(s));
+                let _ = writeln!(
+                    io.out,
+                    "v {} spring term:         {}",
+                    lay.vno[d],
+                    triple(s)
+                );
             }
             let mut near_v = (0u32, 100_000.0f32, 1.0f32);
             if let Some(t) = &cells
@@ -759,8 +804,22 @@ impl<'a> Placement<'a> {
             ("sse_spring", w(parms.l_spring) * spring),
             ("sse_tspring", l_tsp * tspring),
             ("sse_curv", 0.0),
-            ("sse_val", if some(l_int) && !fzero(l_int) { l_int * val } else { 0.0 }),
-            ("sse_loc", if some(l_loc) && by_location { l_loc * loc } else { 0.0 }),
+            (
+                "sse_val",
+                if some(l_int) && !fzero(l_int) {
+                    l_int * val
+                } else {
+                    0.0
+                },
+            ),
+            (
+                "sse_loc",
+                if some(l_loc) && by_location {
+                    l_loc * loc
+                } else {
+                    0.0
+                },
+            ),
             ("sse_tps", 0.0),
         ];
         let sse = terms.iter().fold(0.0f64, |s, t| s + t.1);
@@ -1113,7 +1172,7 @@ pub fn position_surface(
         g.notices.add(
             &FS_1862,
             format!(
-                "a placement step tried again after its error rose: {} pairs of meeting faces not seen and {} seen only through the faces' places in the rejected try",
+                "a placement step tried again after its error rose: FreeSurfer looks for the faces where the rejected try put them: {} pairs that meet not seen, {} seen by that alone",
                 c.missed, c.extra
             ),
         );

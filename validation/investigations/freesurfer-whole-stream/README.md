@@ -83,6 +83,26 @@ run to run in FreeSurfer too. The step-by-step tables: [ds000005](results/ds0000
 A second run of ds000005 with larmorx's `mris_place_surface` in all six placements gives the recording's files too
 ([table](results/ds000005-reproduce-2.md)).
 
+### `reproduce` with larmorx's own `recon-all` (2026-12-23)
+
+The same head, ds000005, with nothing of the script's left: larmorx's port of `recon-all` runs the stream in its own process, every program
+larmorx's (main at batch 172, d8a90bfb5, with track C's relay 82), FreeSurfer's files its data. **Every file of the finished subject is the
+recording's**: 214 the same bytes, 115 but for provenance, 6 logs or command lines, `defect2seg`'s table of colours; status 0, 2.07 h beside
+other work (load 35 to 48).
+
+- The one exception is `talairach_avi`: larmorx has a clean room of it alone, whose matrix is not FreeSurfer's to the last digit (0.6 s against 19;
+  entries within 0.0008 of FreeSurfer's, the shifts within 0.001 mm on this head), so FreeSurfer's own script answered here, by a two-line
+  `larmorx` in the tree's `bin/`: `[ "$1 $2" = "freesurfer talairach_avi" ] && shift 2 && exec talairach_avi "$@"`.
+- **Messages:** of 195 programs 187 printed FreeSurfer's lines (twelve of them with a line of standard error at another place); the other
+  eight: the three with numbers from memory (`mri_convert`, `mri_nu_correct.mni`, `mri_watershed`), the date and size of the tree's scripts in four, and `TalAviQA: 0,00000` in FreeSurfer's log,
+  where its script lost the number to a comma of the machine's language (FS-1679).
+
+```
+python -P whole_stream.py run ds000005-sub-01-classic <out> --tree <tree> --threads 4 \
+    --recon-all "<larmorx-freesurfer> --n-threads 4 --upstream-defects reproduce freesurfer recon-all"
+python -P whole_stream.py finished ds000005-sub-01-classic <out>/subjects/sub-01 --home <tree>/home
+```
+
 ### `fix`: what a user gets
 
 How far the finished subject is from FreeSurfer's, and beside it FreeSurfer's own spread: its programs (larmorx's with `reproduce`, which

@@ -17,4 +17,5 @@ pub mod output;
 pub mod palette;
 pub mod structure;
 pub mod surface;
+pub mod volume;
 pub mod xml_writer;

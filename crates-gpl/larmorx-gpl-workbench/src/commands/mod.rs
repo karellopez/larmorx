@@ -5,6 +5,7 @@
 //! read in the declaration's order, the command itself, the provenance of its outputs, its output
 //! files written in the order the command line names them (`CommandParser::executeOperation`).
 
+mod create_signed_distance_volume;
 mod metric_mask;
 mod surface_apply_affine;
 mod surface_sphere_project_unproject;
@@ -15,6 +16,7 @@ use rayon::prelude::*;
 use crate::files::metadata::MetaData;
 use crate::files::metric::MetricFile;
 use crate::files::surface::SurfaceFile;
+use crate::files::volume::{Storage, VolumeFile};
 use crate::log::{Events, Log};
 use crate::params::{self, Arguments, Kind, Level, Parsed, Value};
 use crate::{Env, Error};
@@ -34,6 +36,7 @@ pub struct Command {
 
 /// Every command, in the order `-completion` lists them.
 pub const COMMANDS: &[Command] = &[
+    create_signed_distance_volume::COMMAND,
     metric_mask::COMMAND,
     surface_apply_affine::COMMAND,
     surface_sphere_project_unproject::COMMAND,
@@ -64,6 +67,7 @@ impl Default for Globals {
 pub(crate) enum Data {
     Metric(MetricFile),
     Surface(SurfaceFile),
+    Volume(VolumeFile),
 }
 
 impl Data {
@@ -71,6 +75,7 @@ impl Data {
         match self {
             Data::Metric(m) => &mut m.gifti.metadata,
             Data::Surface(s) => &mut s.gifti.metadata,
+            Data::Volume(v) => &mut v.metadata,
         }
     }
 }
@@ -116,6 +121,14 @@ impl Call<'_, '_> {
     pub fn set_output(&mut self, name: &str, data: Data) {
         let order = self.args.output(name).order;
         self.outputs.push((order, data));
+    }
+
+    /// Gives the output of an option its file, when the option was given.
+    pub fn set_option_output(&mut self, switch: &str, name: &str, data: Data) {
+        if let Some(option) = self.args.option(switch) {
+            let order = option.output(name).order;
+            self.outputs.push((order, data));
+        }
     }
 
     /// Reads something with its messages going to the log.
@@ -226,11 +239,16 @@ pub fn execute(
         }
     }
     outputs.sort_by_key(|(order, _)| *order);
+    let storage = Storage {
+        datatype: globals.volume_type,
+        range: globals.volume_range,
+    };
     for ((_, data), output) in outputs.iter_mut().zip(args.all_outputs()) {
         let mut events = Events::new(env.mode);
         let result = match data {
             Data::Metric(m) => m.write(&env.dir, &output.file, threads, &mut events),
             Data::Surface(s) => s.write(&env.dir, &output.file, threads, &mut events),
+            Data::Volume(v) => v.write(&env.dir, &output.file, storage, &mut events),
         };
         log.replay(events);
         result?;

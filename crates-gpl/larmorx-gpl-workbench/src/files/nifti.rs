@@ -5,10 +5,14 @@
 
 use std::path::Path;
 
+use larmorx_core::defects::WB_13;
+
 use super::binary::BinaryFile;
 use crate::Error;
 use crate::log::Events;
-use crate::maths::{Matrix, cross, dot, length, normalize, quaternion_to_matrix};
+use crate::maths::{
+    Matrix, cross, dot, length, matrix_to_quaternion, normalize, quaternion_to_matrix,
+};
 use crate::qt::number::number;
 
 /// A header's fields that these commands use, as NIfTI-2 holds them.
@@ -402,4 +406,197 @@ fn millimetres(m: &Matrix, s: f32) -> Matrix {
     let mut out = m.scaled(s);
     out.0[3][3] = 1.0;
     out
+}
+
+// ---- writing -----------------------------------------------------------------------------------
+
+/// A new volume's header (`NiftiHeader` as `VolumeFile::writeFile` fills it).
+#[derive(Clone, Debug)]
+pub(crate) struct NewHeader {
+    dims: [i64; 3],
+    pub datatype: i16,
+    slope: f64,
+    inter: f64,
+    sform: Matrix,
+    /// -1 for a left-handed grid, and the voxels' sizes.
+    pixdim: [f32; 4],
+    quaternion: Option<[f32; 4]>,
+}
+
+impl NewHeader {
+    pub fn new(
+        dims: [i64; 3],
+        sform: &Matrix,
+        storage: super::volume::Storage,
+        events: &mut Events,
+    ) -> NewHeader {
+        let (slope, inter) = storage.range.map_or((1.0, 0.0), |(low, high)| {
+            scaling(storage.datatype, low, high)
+        });
+        // `sformToQform`
+        let [i, j, k, _] = sform.columns();
+        let ((i, i_size), (j, j_size), (mut k, k_size)) =
+            (normalize(i), normalize(j), normalize(k));
+        let mut handed = 1.0;
+        if dot(k, cross(i, j)) < 0.0 {
+            handed = -1.0;
+            k = k.map(|v| -v);
+        }
+        let turn = [0, 1, 2].map(|r| [i[r], j[r], k[r]]);
+        let mut quaternion = matrix_to_quaternion(turn, false);
+        if quaternion.is_some() && matrix_to_quaternion(turn, true).is_none() {
+            events.defect(&WB_13, "");
+            if events.fix() {
+                quaternion = None;
+            }
+        }
+        NewHeader {
+            dims,
+            datatype: storage.datatype,
+            slope,
+            inter,
+            sform: *sform,
+            pixdim: [handed, i_size, j_size, k_size],
+            quaternion,
+        }
+    }
+
+    /// The slope and the intercept a stored value is to be read with (`getDataScaling`).
+    pub fn scaling(&self) -> Option<(f64, f64)> {
+        let none = self.slope == 0.0 || (self.slope == 1.0 && self.inter == 0.0);
+        (!none && numeric(self.slope) && numeric(self.inter)).then_some((self.slope, self.inter))
+    }
+
+    /// The header, with one extension of Caret's.
+    pub fn bytes(&self, extension: &[u8], events: &mut Events) -> Vec<u8> {
+        if self.scaling().is_some() && ((self.datatype & 0x70) > 0 || self.datatype >= 1536) {
+            events.warning("writing nifti file with scaling factor and floating point datatype");
+        }
+        let size = (8 + extension.len()).next_multiple_of(16);
+        let first = self.dims.iter().all(|&d| d <= i64::from(i16::MAX));
+        let mut h = if first {
+            self.version1(V1 + 4 + size)
+        } else {
+            self.version2(V2 + 4 + size)
+        };
+        let head = h.len();
+        h.extend([1, 0, 0, 0]);
+        h.extend((size as i32).to_le_bytes());
+        h.extend(30i32.to_le_bytes());
+        h.extend(extension);
+        h.resize(head + 4 + size, 0);
+        h
+    }
+
+    fn qform(&self) -> (i32, [f32; 3]) {
+        match self.quaternion {
+            Some([_, b, c, d]) => (4, [b, c, d]),
+            None => (0, [0.0; 3]),
+        }
+    }
+
+    fn version1(&self, offset: usize) -> Vec<u8> {
+        let mut h = vec![0; V1];
+        let mut put = |at: usize, bytes: &[u8]| h[at..at + bytes.len()].copy_from_slice(bytes);
+        put(0, &(V1 as i32).to_le_bytes());
+        let dims = [3, self.dims[0], self.dims[1], self.dims[2], 1, 1, 1, 1];
+        for (i, d) in dims.into_iter().enumerate() {
+            put(40 + 2 * i, &(d as i16).to_le_bytes());
+        }
+        put(70, &self.datatype.to_le_bytes());
+        put(72, &bits(self.datatype).unwrap_or(0).to_le_bytes());
+        for i in 0..8 {
+            let v = self.pixdim.get(i).copied().unwrap_or(1.0);
+            put(76 + 4 * i, &v.to_le_bytes());
+        }
+        put(108, &(offset as f32).to_le_bytes());
+        put(112, &(self.slope as f32).to_le_bytes());
+        put(116, &(self.inter as f32).to_le_bytes());
+        put(123, &[UNITS as u8]);
+        put(148, DESCRIPTION);
+        let (code, turn) = self.qform();
+        put(252, &(code as i16).to_le_bytes());
+        put(254, &4i16.to_le_bytes());
+        for i in 0..3 {
+            put(256 + 4 * i, &turn[i].to_le_bytes());
+            put(268 + 4 * i, &self.sform.0[i][3].to_le_bytes());
+            for j in 0..4 {
+                put(280 + 16 * i + 4 * j, &self.sform.0[i][j].to_le_bytes());
+            }
+        }
+        put(344, b"n+1\0");
+        h
+    }
+
+    fn version2(&self, offset: usize) -> Vec<u8> {
+        let mut h = vec![0; V2];
+        let mut put = |at: usize, bytes: &[u8]| h[at..at + bytes.len()].copy_from_slice(bytes);
+        let wide = |v: f32| f64::from(v).to_le_bytes();
+        put(0, &(V2 as i32).to_le_bytes());
+        put(4, b"n+2\0\r\n\x1a\n");
+        put(12, &self.datatype.to_le_bytes());
+        put(14, &bits(self.datatype).unwrap_or(0).to_le_bytes());
+        let dims = [3, self.dims[0], self.dims[1], self.dims[2], 1, 1, 1, 1];
+        for (i, d) in dims.into_iter().enumerate() {
+            put(16 + 8 * i, &d.to_le_bytes());
+        }
+        for i in 0..8 {
+            put(
+                104 + 8 * i,
+                &wide(self.pixdim.get(i).copied().unwrap_or(1.0)),
+            );
+        }
+        put(168, &(offset as i64).to_le_bytes());
+        put(176, &self.slope.to_le_bytes());
+        put(184, &self.inter.to_le_bytes());
+        put(240, DESCRIPTION);
+        let (code, turn) = self.qform();
+        put(344, &code.to_le_bytes());
+        put(348, &4i32.to_le_bytes());
+        for i in 0..3 {
+            put(352 + 8 * i, &wide(turn[i]));
+            put(376 + 8 * i, &wide(self.sform.0[i][3]));
+            for j in 0..4 {
+                put(400 + 32 * i + 8 * j, &wide(self.sform.0[i][j]));
+            }
+        }
+        put(500, &UNITS.to_le_bytes());
+        h
+    }
+}
+
+/// Millimetres and seconds.
+const UNITS: i32 = 2 | 8;
+/// `descrip`; larmorx's metadata names larmorx, the description the program whose results these are.
+const DESCRIPTION: &[u8] = b"Connectome Workbench, version 2.2.1";
+
+/// Whether a number is one in single precision (`isNumeric` takes a `float`).
+fn numeric(v: f64) -> bool {
+    (v as f32).is_finite()
+}
+
+/// The slope and the intercept that spread a type's range over a range of values
+/// (`setDataTypeAndScaleRange`); none when they would not be numbers.
+fn scaling(datatype: i16, low: f64, high: f64) -> (f64, f64) {
+    let (least, most) = match datatype {
+        256 => (f64::from(i8::MIN), f64::from(i8::MAX)),
+        2 => (0.0, f64::from(u8::MAX)),
+        4 => (f64::from(i16::MIN), f64::from(i16::MAX)),
+        512 => (0.0, f64::from(u16::MAX)),
+        8 => (f64::from(i32::MIN), f64::from(i32::MAX)),
+        768 => (0.0, f64::from(u32::MAX)),
+        1024 => (i64::MIN as f64, i64::MAX as f64),
+        1280 => (0.0, u64::MAX as f64),
+        16 => (f64::from(f32::MIN), f64::from(f32::MAX)),
+        64 => (f64::MIN, f64::MAX),
+        // `long double`'s own limits, as `double`s
+        _ => (f64::NEG_INFINITY, f64::INFINITY),
+    };
+    let slope = (high - low) / (most - least);
+    let inter = low - least * slope;
+    if numeric(slope) && numeric(inter) {
+        (slope, inter)
+    } else {
+        (1.0, 0.0)
+    }
 }

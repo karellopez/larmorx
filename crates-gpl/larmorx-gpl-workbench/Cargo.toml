@@ -13,6 +13,7 @@ larmorx-io.workspace = true
 # compressed by larmorx_core::zlib, zlib 1.2.11's own bytes)
 flate2.workspace = true
 rayon.workspace = true
+jiff.workspace = true
 # Unicode's normalization form C, which Workbench applies to every argument
 unicode-normalization.workspace = true
 

@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2014 Washington University School of Medicine (Connectome Workbench 2.2.1,
+// GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
+//! [`Closest::search`]'s answers from a faster index: a tree of eight boxes a node over the
+//! triangles in the order of a space-filling curve, searched from the triangle nearest to the last
+//! point.
+//!
+//! The answer is the original's to the last bit. The distance to each triangle is worked out as the
+//! original does, so its answer is the smallest of them, *m*, whenever its search looks at a triangle
+//! that has it. It looks at every triangle of a leaf of its octree whose box is nearer than the best
+//! distance so far, which is never below *m*: so a leaf nearer than *m* that holds the triangle
+//! settles it. Where rounding leaves that open, or two triangles share *m* and it matters which one
+//! came first, the original's own search answers.
+//!
+//! No triangle is left out by the boxes: the point the original finds on a triangle lies within
+//! [`SLACK`] of the triangle's size of the triangle itself (its two axes may be 0.01 from a right
+//! angle), and the boxes are that much larger.
+
+use larmorx_core::defects::UpstreamDefects;
+use rayon::prelude::*;
+
+use crate::closest::{Barycentric, Closest, Frame, Nearest, Scratch};
+use crate::maths::{Vec3, length, sub};
+
+/// How much larger than its triangle a box is, in the triangle's size, and in the coordinates'.
+const SLACK: f32 = 0.05;
+const ROUNDING: f32 = 4e-6;
+/// The largest coordinate the reasoning above is made for.
+const LARGEST: f32 = 1e5;
+/// How many children a node has.
+const WIDE: usize = 8;
+
+/// Eight boxes, by axis; a missing one is nowhere.
+#[derive(Clone, Copy, Debug)]
+struct Boxes {
+    low: [[f32; WIDE]; 3],
+    high: [[f32; WIDE]; 3],
+}
+
+impl Boxes {
+    const NOWHERE: Boxes = Boxes {
+        low: [[f32::INFINITY; WIDE]; 3],
+        high: [[f32::NEG_INFINITY; WIDE]; 3],
+    };
+
+    fn around(&self) -> (Vec3, Vec3) {
+        (
+            self.low
+                .map(|v| v.into_iter().fold(f32::INFINITY, f32::min)),
+            self.high
+                .map(|v| v.into_iter().fold(f32::NEG_INFINITY, f32::max)),
+        )
+    }
+
+    fn set(&mut self, k: usize, (low, high): (Vec3, Vec3)) {
+        for i in 0..3 {
+            self.low[i][k] = low[i];
+            self.high[i][k] = high[i];
+        }
+    }
+
+    /// The squared distances of a point to the boxes.
+    #[inline(always)]
+    fn squared(&self, p: Vec3) -> [f32; WIDE] {
+        let mut out = [0.0; WIDE];
+        for i in 0..3 {
+            let (low, high) = (&self.low[i], &self.high[i]);
+            for k in 0..WIDE {
+                let (below, above) = (low[k] - p[i], p[i] - high[k]);
+                let away = if below > above { below } else { above };
+                let away = if away > 0.0 { away } else { 0.0 };
+                out[k] += away * away;
+            }
+        }
+        out
+    }
+}
+
+/// When two triangles are equally near: what of the answer the caller needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Needs {
+    /// The distance alone.
+    Distance,
+    /// The point and whether it is a vertex, an edge or inside, whichever triangle has it.
+    Point,
+    /// The triangle.
+    Triangle,
+}
+
+/// The index.
+#[derive(Debug)]
+pub(crate) struct Quick<'a> {
+    closest: Closest<'a>,
+    mode: UpstreamDefects,
+    /// The nodes from the lowest level (whose children are triangles) up; empty when a surface is
+    /// not one the index can answer for.
+    levels: Vec<Vec<Boxes>>,
+    /// The triangles in the curve's order.
+    order: Vec<u32>,
+    frames: Vec<Frame>,
+    /// The triangles of WB-11.
+    collapsed: Vec<u32>,
+}
+
+/// What one search needs and the next can use again.
+#[derive(Debug, Default)]
+pub(crate) struct QuickScratch {
+    pub exact: Scratch,
+    stack: Vec<(f32, u32, u32)>,
+    /// The last answer's triangle and a leaf of the octree that holds it.
+    last: Option<(u32, u32)>,
+}
+
+/// Spreads 10 bits three apart.
+fn spread(x: u32) -> u32 {
+    let mut x = x & 0x3ff;
+    x = (x | x << 16) & 0x0300_00ff;
+    x = (x | x << 8) & 0x0300_f00f;
+    x = (x | x << 4) & 0x030c_30c3;
+    (x | x << 2) & 0x0924_9249
+}
+
+impl<'a> Quick<'a> {
+    /// Builds the octree and the index of a surface that has a triangle.
+    pub fn new(coordinates: &'a [f32], triangles: &'a [i32], mode: UpstreamDefects) -> Quick<'a> {
+        let closest = Closest::new(coordinates, triangles);
+        let mut quick = Quick {
+            closest,
+            mode,
+            levels: Vec::new(),
+            order: Vec::new(),
+            frames: Vec::new(),
+            collapsed: Vec::new(),
+        };
+        quick.collapsed = quick.closest.collapsed().collect();
+        let c = &quick.closest;
+        let far = coordinates.iter().any(|v| !(v.abs() <= LARGEST));
+        if far || (mode == UpstreamDefects::Reproduce && !quick.collapsed.is_empty()) {
+            return quick;
+        }
+        let largest = coordinates.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let count = triangles.len() / 3;
+        let boxes: Vec<(Vec3, Vec3)> = (0..count as u32)
+            .into_par_iter()
+            .map(|t| {
+                let (low, high) = c.bounds(t);
+                let more = SLACK * length(sub(high, low)) + ROUNDING * largest;
+                (low.map(|v| v - more), high.map(|v| v + more))
+            })
+            .collect();
+        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for (a, b) in &boxes {
+            for i in 0..3 {
+                low[i] = low[i].min(a[i]);
+                high[i] = high[i].max(b[i]);
+            }
+        }
+        let side = (0..3)
+            .fold(0.0f32, |s, i| s.max(high[i] - low[i]))
+            .max(1e-20);
+        let mut keyed: Vec<(u32, u32)> = boxes
+            .par_iter()
+            .enumerate()
+            .map(|(t, (a, b))| {
+                let at = |i: usize| spread((((a[i] + b[i]) * 0.5 - low[i]) / side * 1023.0) as u32);
+                (at(0) << 2 | at(1) << 1 | at(2), t as u32)
+            })
+            .collect();
+        keyed.par_sort_unstable();
+        let order: Vec<u32> = keyed.into_iter().map(|(_, t)| t).collect();
+        let mut levels = vec![
+            order
+                .chunks(WIDE)
+                .map(|list| {
+                    let mut node = Boxes::NOWHERE;
+                    for (k, &t) in list.iter().enumerate() {
+                        node.set(k, boxes[t as usize]);
+                    }
+                    node
+                })
+                .collect::<Vec<_>>(),
+        ];
+        while levels[levels.len() - 1].len() > 1 {
+            let above = levels[levels.len() - 1]
+                .chunks(WIDE)
+                .map(|list| {
+                    let mut node = Boxes::NOWHERE;
+                    for (k, below) in list.iter().enumerate() {
+                        node.set(k, below.around());
+                    }
+                    node
+                })
+                .collect();
+            levels.push(above);
+        }
+        quick.frames = (0..count as u32)
+            .into_par_iter()
+            .map(|t| Frame::new(quick.closest.corners(t), mode))
+            .collect();
+        quick.levels = levels;
+        quick.order = order;
+        quick
+    }
+
+    /// The octree and its searches.
+    pub fn closest(&self) -> &Closest<'a> {
+        &self.closest
+    }
+
+    /// Whether a point is one the index can answer for.
+    #[inline(always)]
+    fn answers(&self, p: Vec3) -> bool {
+        !self.levels.is_empty() && p.iter().all(|v| v.abs() <= LARGEST)
+    }
+
+    #[inline(always)]
+    fn on_triangle(&self, p: Vec3, triangle: u32) -> (f32, Nearest) {
+        let (ids, corners) = (
+            self.closest.triangle(triangle),
+            self.closest.corners(triangle),
+        );
+        let (d, place, point) = self.frames[triangle as usize].nearest(p, ids, corners);
+        let nearest = Nearest {
+            place,
+            triangle,
+            point,
+        };
+        (d, nearest)
+    }
+
+    /// [`Closest::search`]'s answer, as far as `needs` says.
+    #[inline(always)]
+    pub fn search(
+        &self,
+        p: Vec3,
+        limit: Option<f32>,
+        needs: Needs,
+        scratch: &mut QuickScratch,
+    ) -> Option<(f32, Nearest)> {
+        if self.answers(p) {
+            match self.smallest(p, limit, needs, scratch) {
+                None if limit.is_some() => return None,
+                Some((found, false)) if self.is_reached(p, &found, scratch) => return Some(found),
+                _ => {}
+            }
+        }
+        self.closest.search(p, limit, &mut scratch.exact, self.mode)
+    }
+
+    /// Whether the original's search looks at the triangle of the smallest distance.
+    #[inline(always)]
+    fn is_reached(&self, p: Vec3, found: &(f32, Nearest), scratch: &mut QuickScratch) -> bool {
+        let (
+            d,
+            Nearest {
+                triangle, point, ..
+            },
+        ) = *found;
+        if let Some((t, leaf)) = scratch.last
+            && t == triangle
+            && self.closest.oct_distance(leaf, p) < d
+        {
+            return true;
+        }
+        let leaf = self.closest.leaf_holding(triangle, point);
+        if let Some(leaf) = leaf {
+            scratch.last = Some((triangle, leaf));
+        }
+        leaf.is_some_and(|leaf| self.closest.oct_distance(leaf, p) < d)
+    }
+
+    /// The smallest distance below the limit with one of the triangles that have it, and whether
+    /// another one has it with another answer.
+    #[inline(always)]
+    fn smallest(
+        &self,
+        p: Vec3,
+        limit: Option<f32>,
+        needs: Needs,
+        scratch: &mut QuickScratch,
+    ) -> Option<((f32, Nearest), bool)> {
+        // (a box at just the best distance is opened: its triangle may share it)
+        let widened = |d: f32| d * d * 1.000_01 + f32::MIN_POSITIVE;
+        let mut best = limit.unwrap_or(f32::INFINITY);
+        let mut found: Option<Nearest> = None;
+        let mut shared = false;
+        if let Some((t, _)) = scratch.last {
+            let (d, nearest) = self.on_triangle(p, t);
+            if d < best {
+                best = d;
+                found = Some(nearest);
+            }
+        }
+        let mut within = widened(best);
+        let stack = &mut scratch.stack;
+        stack.clear();
+        stack.push((0.0, self.levels.len() as u32 - 1, 0));
+        while let Some((d, level, node)) = stack.pop() {
+            if d > within {
+                continue;
+            }
+            let boxes = self.levels[level as usize][node as usize].squared(p);
+            if level > 0 {
+                let first = stack.len();
+                for (k, &d) in boxes.iter().enumerate() {
+                    if d < within {
+                        // the nearest on top
+                        let mut at = stack.len();
+                        stack.push((d, level - 1, node * WIDE as u32 + k as u32));
+                        while at > first && stack[at - 1].0 < d {
+                            stack.swap(at - 1, at);
+                            at -= 1;
+                        }
+                    }
+                }
+                continue;
+            }
+            for (k, &d) in boxes.iter().enumerate() {
+                if d >= within {
+                    continue;
+                }
+                let t = self.order[node as usize * WIDE + k];
+                let (d, nearest) = self.on_triangle(p, t);
+                if d < best {
+                    best = d;
+                    within = widened(d);
+                    found = Some(nearest);
+                    shared = false;
+                } else if d == best
+                    && needs != Needs::Distance
+                    && let Some(f) = &found
+                    && f.triangle != t
+                {
+                    let same = f.place == nearest.place
+                        && f.point.map(f32::to_bits) == nearest.point.map(f32::to_bits);
+                    shared |= needs == Needs::Triangle || !same;
+                }
+            }
+        }
+        found.map(|f| ((best, f), shared))
+    }
+
+    /// Whether a triangle whose first two vertices are at one place could change an answer at the
+    /// distance `best` (WB-11): the two ways to look at it differ and one of them is as near.
+    #[inline(always)]
+    pub fn depends_on_collapsed(&self, p: Vec3, best: f32) -> bool {
+        self.collapsed.iter().any(|&t| {
+            let (ids, corners) = (self.closest.triangle(t), self.closest.corners(t));
+            let [a, b] = [UpstreamDefects::Fix, UpstreamDefects::Reproduce]
+                .map(|mode| Frame::new(corners, mode).nearest(p, ids, corners).0);
+            a.to_bits() != b.to_bits() && !(a > best && b > best)
+        })
+    }
+
+    /// Whether any triangle may be nearer to a point than `reach`; `false` is certain.
+    #[inline(always)]
+    pub fn may_reach(&self, p: Vec3, reach: f32, scratch: &mut QuickScratch) -> bool {
+        if !self.answers(p) {
+            return true;
+        }
+        let within = reach * reach * 1.000_01 + f32::MIN_POSITIVE;
+        let stack = &mut scratch.stack;
+        stack.clear();
+        stack.push((0.0, self.levels.len() as u32 - 1, 0));
+        while let Some((_, level, node)) = stack.pop() {
+            let boxes = self.levels[level as usize][node as usize].squared(p);
+            for (k, &d) in boxes.iter().enumerate() {
+                if d < within {
+                    if level == 0 {
+                        return true;
+                    }
+                    stack.push((d, level - 1, node * WIDE as u32 + k as u32));
+                }
+            }
+        }
+        false
+    }
+
+    /// The nearest point as weights of its triangle's vertices ([`Closest::barycentric`]).
+    #[inline(always)]
+    pub fn barycentric(&self, p: Vec3, scratch: &mut QuickScratch) -> Barycentric {
+        let (_, nearest) = self
+            .search(p, None, Needs::Triangle, scratch)
+            .expect("a surface has a triangle");
+        self.closest.weights(&nearest)
+    }
+}

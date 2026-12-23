@@ -29,7 +29,10 @@ pub mod manager;
 pub mod maths;
 pub mod params;
 pub mod qt;
+mod quick;
+mod space;
 pub mod topology;
+mod winding;
 
 use std::io::Write;
 use std::path::PathBuf;

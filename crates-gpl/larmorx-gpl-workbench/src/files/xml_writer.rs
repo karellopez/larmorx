@@ -37,6 +37,12 @@ impl<'a> XmlWriter<'a> {
         self.put(&pad)
     }
 
+    /// Lines made elsewhere for this level: `lines` gets the blanks each begins with.
+    pub fn lines(&mut self, lines: impl FnOnce(&str) -> String) -> io::Result<()> {
+        let text = lines(&" ".repeat(self.spaces * 3));
+        self.put(&text)
+    }
+
     /// `<?xml version="1.0" encoding="UTF-8"?>`.
     pub fn start_document(&mut self) -> io::Result<()> {
         self.put("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")

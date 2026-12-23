@@ -200,11 +200,24 @@ impl Palette {
         self.thresholds_set = true;
     }
 
+    /// The default settings with another palette.
+    pub fn named(name: &str) -> Palette {
+        Palette {
+            name: name.to_owned(),
+            ..Palette::default()
+        }
+    }
+
     /// The settings as XML (`encodeInXML`).
     pub fn to_xml(&self) -> String {
-        let mut out = "<PaletteColorMapping Version=\"1\">\n".to_owned();
+        self.to_xml_at("")
+    }
+
+    /// The settings as an element inside others, each line behind `pad` (`writeAsXML`).
+    pub fn to_xml_at(&self, pad: &str) -> String {
+        let mut out = format!("{pad}<PaletteColorMapping Version=\"1\">\n");
         let mut put = |tag: &str, text: &str| {
-            out.push_str(&format!("   <{tag}>{text}</{tag}>\n"));
+            out.push_str(&format!("{pad}   <{tag}>{text}</{tag}>\n"));
         };
         let list = |v: &[f32]| {
             v.iter()
@@ -261,7 +274,7 @@ impl Palette {
         put("NumericSubivisions", &self.subdivisions.to_string());
         put("ColorBarValuesMode", self.bar_mode);
         put("ShowTickMarksSelected", yes(self.tick_marks));
-        out.push_str("</PaletteColorMapping>\n");
+        out.push_str(&format!("{pad}</PaletteColorMapping>\n"));
         out
     }
 }

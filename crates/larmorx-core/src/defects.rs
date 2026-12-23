@@ -579,6 +579,12 @@ defects! {
         "a metric file whose array says it has a negative number of rows is refused with the C++ library's words alone (vector::_M_default_append)";
     WB_11 = "WB-11", "wb_command", true,
         "a triangle whose first two vertices are at one place counts as the whole half-line through its third vertex when the nearest point of a surface is looked for, so -surface-sphere-project-unproject moves a vertex to a far place or to NaN";
+    WB_12 = "WB-12", "wb_command", true,
+        "NaN in a volume written as whole numbers (-nifti-output-datatype) is converted without a check and gives 0 or the type's smallest number, by the type and the processor; 2^63 in INT64 gives -2^63, 2^64 in UINT64 gives 0";
+    WB_13 = "WB-13", "wb_command", true,
+        "a volume whose axes are not at right angles gets a qform that says they are (with the sform's code) when two of them are more than 90 degrees apart: only angles below 90 degrees are looked for";
+    WB_14 = "WB-14", "wb_command", true,
+        "-create-signed-distance-volume -winding NORMALS gives a voxel the distance 0 when the nearest vertex belongs to triangles without area alone and no other triangle stands in the way";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

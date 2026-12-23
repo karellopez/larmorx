@@ -2,7 +2,9 @@
 //! The descent (spec §4.6), the searched step and the unfolding (§4.7), and one registration's
 //! schedule of levels and blurs (§4.5).
 
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use larmorx_fs_core::Process;
@@ -399,7 +401,7 @@ impl Reg<'_> {
             let g = self.gradient(w, averages);
             let (mut dt, use_last) = if searched {
                 let dt = self.searched_step(&g, w, base, averages, s.noneg, known);
-                (dt, false)
+                (given_size().unwrap_or(dt), false)
             } else if fixed {
                 (base, have_last)
             } else {
@@ -587,7 +589,7 @@ impl Reg<'_> {
                     gp / n as f64
                 );
                 eprintln!(
-                    "trace step {} kind {} dt {:.6e} retries {} folds {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
+                    "trace step {} kind {} dt {:.12e} retries {} folds {} rms {:.6} c {:.4} undone {} small {} end {} good {} ended {}",
                     _step,
                     if was_searched { "s" } else { "m" },
                     dt,
@@ -601,6 +603,9 @@ impl Reg<'_> {
                     good,
                     ended
                 );
+            }
+            if let Some(folder) = crate::diag::switch("LARMORX_CAREG_DUMP_STEPS") {
+                dump_positions(Path::new(&folder), &self.pos);
             }
             self.recycle(g);
             c_prev = c;
@@ -635,24 +640,49 @@ fn copy_par(dst: &mut Vec<P3>, src: &[P3]) {
         .for_each(|(d, s)| d.copy_from_slice(s));
 }
 
+/// A diagnostic (`LARMORX_CAREG_STEP_SIZES=<size>,<size>,...`, relay 39): the run's searched steps
+/// take these sizes in turn instead of their search's (`-` or past the end: the search's own), to
+/// follow another run's path (FreeSurfer's, whose sizes `tools/step_sizes.py` finds) step by step.
+fn given_size() -> Option<f64> {
+    static SIZES: OnceLock<Vec<Option<f64>>> = OnceLock::new();
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let sizes = SIZES.get_or_init(|| {
+        crate::diag::text("LARMORX_CAREG_STEP_SIZES")
+            .map(|v| v.split(',').map(|s| s.parse().ok()).collect())
+            .unwrap_or_default()
+    });
+    sizes.get(NEXT.fetch_add(1, Ordering::Relaxed)).copied()?
+}
+
+/// A diagnostic (`LARMORX_CAREG_DUMP_STEPS=<folder>`, relay 39): the positions after each step of the
+/// run, `<folder>/step-<k>.f64` (k from 1, little-endian doubles in node order).
+fn dump_positions(folder: &Path, pos: &[P3]) {
+    static STEP: AtomicUsize = AtomicUsize::new(0);
+    let k = STEP.fetch_add(1, Ordering::Relaxed) + 1;
+    let bytes: Vec<u8> = pos.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+    if let Err(e) = std::fs::write(folder.join(format!("step-{k}.f64")), bytes) {
+        eprintln!("step {k}: {e}");
+    }
+}
+
 /// Whether `LARMORX_CAREG_TRACE_SEARCH` asks for a line per trial of the step search on standard
 /// error (a diagnostic outside FreeSurfer's output, relay 36).
 pub(crate) fn trace_search() -> bool {
-    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static T: OnceLock<bool> = OnceLock::new();
     *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE_SEARCH"))
 }
 
 /// Whether `LARMORX_CAREG_TRACE` asks for a line per descent step on standard error (a
 /// diagnostic outside FreeSurfer's output).
 pub(crate) fn trace() -> bool {
-    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static T: OnceLock<bool> = OnceLock::new();
     *T.get_or_init(|| crate::diag::on("LARMORX_CAREG_TRACE"))
 }
 
 /// Whether the experiment `LARMORX_CAREG_X=<name>[,...]` is asked for (a diagnostic outside
 /// FreeSurfer's behaviour).
 pub(crate) fn experiment(name: &str) -> bool {
-    static X: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    static X: OnceLock<Vec<String>> = OnceLock::new();
     X.get_or_init(|| {
         crate::diag::text("LARMORX_CAREG_X")
             .map(|v| v.split(',').map(str::to_owned).collect())

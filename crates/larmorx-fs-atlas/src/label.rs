@@ -7,6 +7,8 @@
 //! compared by log-density (the same order as the density); the nodes are searched on threads and
 //! their results combined in node order.
 
+use std::path::Path;
+
 use std::collections::HashMap;
 
 use rayon::prelude::*;
@@ -326,97 +328,7 @@ impl LabelTerm {
         nodes.sort_unstable();
         nodes.dedup();
         // step 2: the outliers, then the fill
-        let trusted: Vec<bool> = marked.to_vec();
-        let mut trusted = trusted;
-        let mut removed_all = 0;
-        for _ in 0..100 {
-            let mut sd: Vec<(f32, usize)> = Vec::new();
-            for &i in &nodes {
-                let d = dist[i];
-                if d == 0.0 {
-                    continue;
-                }
-                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                let mut s = 0.0f32;
-                let mut c = 0;
-                for dx in -2i64..=2 {
-                    for dy in -2i64..=2 {
-                        for dz in -2i64..=2 {
-                            let q = [x as i64 + dx, y as i64 + dy, z as i64 + dz];
-                            if q[0] < 0
-                                || q[1] < 0
-                                || q[2] < 0
-                                || q[0] >= nx as i64
-                                || q[1] >= ny as i64
-                                || q[2] >= nz as i64
-                            {
-                                continue;
-                            }
-                            let dq = dist[idx(q[0] as usize, q[1] as usize, q[2] as usize)];
-                            if dq != 0.0 {
-                                let e = (dq - d) as f32;
-                                s += e * e;
-                                c += 1;
-                            }
-                        }
-                    }
-                }
-                let s = (s / c as f32).sqrt();
-                if (0.001..=1e10).contains(&s) {
-                    sd.push((s, i));
-                }
-            }
-            sd.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
-            let take = (sd.len() as f64 * 0.05).ceil() as usize;
-            let mut removed = 0;
-            for &(_, i) in sd.iter().take(take) {
-                if !marked[i] {
-                    continue;
-                }
-                let d = dist[i];
-                let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                let mut out = false;
-                'q: for dx in -2i64..=2 {
-                    for dy in -2i64..=2 {
-                        for dz in -2i64..=2 {
-                            let q = idx(
-                                (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
-                                (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
-                                (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
-                            );
-                            let dq = dist[q];
-                            if dq != 0.0
-                                && (dq - d).abs() > 3.0
-                                && d.abs() > dq.abs()
-                                && dq.signum() != d.signum()
-                            {
-                                out = true;
-                                break 'q;
-                            }
-                        }
-                    }
-                }
-                if out {
-                    removed += 1;
-                    dist[i] = 0.0;
-                    trusted[i] = false;
-                    for q in [y.checked_add(1).filter(|&v| v < ny), y.checked_sub(1)]
-                        .into_iter()
-                        .flatten()
-                    {
-                        let qi = idx(x, q, z);
-                        if marked[qi] {
-                            dist[qi] = 0.0;
-                            trusted[qi] = false;
-                        }
-                    }
-                }
-            }
-            removed_all += removed;
-            if removed == 0 {
-                break;
-            }
-        }
+        let (trusted, removed_all) = remove_outliers(&nodes, marked, dist, g, [nx, ny, nz]);
         let (filled, fill_passes) = fill(&nodes, marked, &trusted, dist, [nx, ny, nz]);
         // step 3: the gradient
         let area_ok = |i: usize| {
@@ -428,29 +340,21 @@ impl LabelTerm {
                 g[i][1] += l_label * dist[i].clamp(-1.0, 1.0);
             }
         }
-        // the anterior/posterior check: x from the last to the first, then y, then z
-        let mut order = nodes.clone();
-        order.sort_unstable_by_key(|&i| (nx - 1 - i / (ny * nz), i % (ny * nz)));
-        for &i in &order {
-            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-            if !marked[i] || x == 0 || x + 1 >= nx {
-                continue;
-            }
-            let (a, b) = (idx(x - 1, y, z), idx(x + 1, y, z));
-            if !(marked[a] && marked[b]) {
-                continue;
-            }
-            if g[a][1] * g[b][1] > 0.0 && g[a][1] * g[i][1] < 0.0 {
-                dist[i] = 0.0;
-                marked[i] = false;
-            } else if z > 0 && z + 1 < nz {
-                let (a, b) = (idx(x, y, z - 1), idx(x, y, z + 1));
-                if g[b][1] * g[a][1] > 0.0 && g[b][1] * g[i][1] < 0.0 {
-                    dist[i] = 0.0;
-                    marked[i] = false;
-                }
-            }
+        // a diagnostic (LARMORX_CAREG_DUMP_LABEL=<file>, relay 39): the label nodes before the check of the
+        // run's first label term: x y z, the gradient's y, the distance, whether trusted
+        if let Some(file) = crate::diag::switch("LARMORX_CAREG_DUMP_LABEL")
+            && !Path::new(&file).exists()
+        {
+            let text: String = nodes
+                .iter()
+                .map(|&i| {
+                    let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+                    format!("{x} {y} {z} {:e} {:e} {}\n", g[i][1], dist[i], trusted[i])
+                })
+                .collect();
+            let _ = std::fs::write(&file, text);
         }
+        front_back_check(&nodes, marked, dist, g, [nx, ny, nz]);
         let mut energy = 0.0;
         for &i in &nodes {
             if !marked[i] {
@@ -482,6 +386,163 @@ impl LabelTerm {
         let _ = NO_CLASS;
         energy
     }
+}
+
+/// §4.8 step 2's outliers (rounds, at most 100): of the label nodes `nodes` (ascending), those whose
+/// distance scatters most from their neighbourhood's (the first 5 %) are removed when a node near them has
+/// a smaller distance of the other sign, more than 3 away: their distance 0 and what the search had added
+/// to their gradient gone, with the label nodes just below and above them. Returns which nodes are
+/// still trusted and how many were removed.
+fn remove_outliers(
+    nodes: &[usize],
+    marked: &[bool],
+    dist: &mut [f64],
+    g: &mut [P3],
+    dims: [usize; 3],
+) -> (Vec<bool>, usize) {
+    let [nx, ny, nz] = dims;
+    let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+    let mut trusted = marked.to_vec();
+    // relay 39: with the sums kept (LARMORX_CAREG_X=KEEPSUMS, a diagnostic: this crate until then) 26 of
+    // ds000005-sub-01's 731 label nodes differ from FreeSurfer's, as the front-back check then sees
+    // the sign of a distance that is no more; without them none does, on six heads
+    let kept = f64::from(u8::from(crate::descent::experiment("KEEPSUMS")));
+    let mut removed_all = 0;
+    for _ in 0..100 {
+        let mut sd: Vec<(f32, usize)> = Vec::new();
+        for &i in nodes {
+            let d = dist[i];
+            if d == 0.0 {
+                continue;
+            }
+            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+            let mut s = 0.0f32;
+            let mut c = 0;
+            for dx in -2i64..=2 {
+                for dy in -2i64..=2 {
+                    for dz in -2i64..=2 {
+                        let q = [x as i64 + dx, y as i64 + dy, z as i64 + dz];
+                        if q[0] < 0
+                            || q[1] < 0
+                            || q[2] < 0
+                            || q[0] >= nx as i64
+                            || q[1] >= ny as i64
+                            || q[2] >= nz as i64
+                        {
+                            continue;
+                        }
+                        let dq = dist[idx(q[0] as usize, q[1] as usize, q[2] as usize)];
+                        if dq != 0.0 {
+                            let e = (dq - d) as f32;
+                            s += e * e;
+                            c += 1;
+                        }
+                    }
+                }
+            }
+            let s = (s / c as f32).sqrt();
+            if (0.001..=1e10).contains(&s) {
+                sd.push((s, i));
+            }
+        }
+        sd.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
+        let take = (sd.len() as f64 * 0.05).ceil() as usize;
+        let mut removed = 0;
+        for &(_, i) in sd.iter().take(take) {
+            if !marked[i] {
+                continue;
+            }
+            let d = dist[i];
+            let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+            let mut out = false;
+            'q: for dx in -2i64..=2 {
+                for dy in -2i64..=2 {
+                    for dz in -2i64..=2 {
+                        let q = idx(
+                            (x as i64 + dx).clamp(0, nx as i64 - 1) as usize,
+                            (y as i64 + dy).clamp(0, ny as i64 - 1) as usize,
+                            (z as i64 + dz).clamp(0, nz as i64 - 1) as usize,
+                        );
+                        let dq = dist[q];
+                        if dq != 0.0
+                            && (dq - d).abs() > 3.0
+                            && d.abs() > dq.abs()
+                            && dq.signum() != d.signum()
+                        {
+                            out = true;
+                            break 'q;
+                        }
+                    }
+                }
+            }
+            if out {
+                removed += 1;
+                dist[i] = 0.0;
+                trusted[i] = false;
+                g[i][1] *= kept;
+                for q in [y.checked_add(1).filter(|&v| v < ny), y.checked_sub(1)]
+                    .into_iter()
+                    .flatten()
+                {
+                    let qi = idx(x, q, z);
+                    if marked[qi] {
+                        dist[qi] = 0.0;
+                        trusted[qi] = false;
+                        g[qi][1] *= kept;
+                    }
+                }
+            }
+        }
+        removed_all += removed;
+        if removed == 0 {
+            break;
+        }
+    }
+    (trusted, removed_all)
+}
+
+/// §4.8 step 3's front-back check: over the label nodes, x from the last to the first, then y, then z, a
+/// node whose gradient `g` (its y component, as the search, the outliers and step 3's first part left
+/// it) points against those of both its neighbours along x, or along z, is a label node no more: neighbours
+/// that are label nodes still, and along z only when those along x are.
+fn front_back_check(
+    nodes: &[usize],
+    marked: &mut [bool],
+    dist: &mut [f64],
+    g: &[P3],
+    dims: [usize; 3],
+) {
+    let [nx, ny, nz] = dims;
+    let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+    let mut order = nodes.to_vec();
+    order.sort_unstable_by_key(|&i| (nx - 1 - i / (ny * nz), i % (ny * nz)));
+    for &i in &order {
+        let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
+        if !marked[i] || x == 0 || x + 1 >= nx {
+            continue;
+        }
+        let (a, b) = (idx(x - 1, y, z), idx(x + 1, y, z));
+        if !(marked[a] && marked[b]) {
+            continue;
+        }
+        if opposed(g[i][1], g[a][1], g[b][1]) {
+            dist[i] = 0.0;
+            marked[i] = false;
+        } else if z > 0 && z + 1 < nz {
+            let (a, b) = (idx(x, y, z - 1), idx(x, y, z + 1));
+            // (a neighbour that went before is no label node any more, relay 39)
+            let label_nodes = marked[a] && marked[b] || crate::descent::experiment("KEEPSUMS");
+            if label_nodes && opposed(g[i][1], g[a][1], g[b][1]) {
+                dist[i] = 0.0;
+                marked[i] = false;
+            }
+        }
+    }
+}
+
+/// Whether a label node's gradient points against those of both its neighbours along an axis.
+fn opposed(own: f64, before: f64, after: f64) -> bool {
+    before * after > 0.0 && before * own < 0.0
 }
 
 /// §4.8 step 2's fill (passes, at most 100): every untrusted label node with at least one
@@ -554,6 +615,71 @@ fn fill(
 
 #[cfg(test)]
 mod tests {
+    /// The front-back check: on a line of label nodes along x the ones that point against both their
+    /// neighbours go, from the last to the first; a node beside one that went stays (its neighbour is no
+    /// label node any more), and so do the line's ends.
+    #[test]
+    fn front_back_check_order() {
+        let along_y = |v: &[f64]| v.iter().map(|&y| [9.0, y, -9.0]).collect::<Vec<_>>();
+        let run = |v: &[f64], marked: &mut Vec<bool>, dims: [usize; 3]| {
+            let nodes: Vec<usize> = (0..v.len()).filter(|&i| marked[i]).collect();
+            let mut dist: Vec<f64> = marked.iter().map(|&m| f64::from(u8::from(m))).collect();
+            super::front_back_check(&nodes, marked, &mut dist, &along_y(v), dims);
+            for (d, m) in dist.iter().zip(marked.iter()) {
+                assert!(*m || *d == 0.0);
+            }
+        };
+        let mut marked = vec![true; 7];
+        run(
+            &[1.0, -0.5, 2.0, -1.0, 0.5, 0.25, -3.0],
+            &mut marked,
+            [7, 1, 1],
+        );
+        assert_eq!(marked, [true, false, true, false, true, true, true]);
+        // along z when both neighbours along x are label nodes that do not oppose the node
+        let dims = [3, 1, 3];
+        let mut v = [-1.0; 9];
+        v[4] = 1.0; // the middle node against all of its four neighbours
+        v[1] = 1.0; // but one: its neighbours along x disagree
+        let mut marked = vec![true; 9];
+        run(&v, &mut marked, dims);
+        assert!(!marked[4]);
+        let mut marked = vec![true; 9];
+        marked[1] = false; // no label node beside it along x: left alone, along z too
+        run(&v, &mut marked, dims);
+        assert!(marked[4]);
+        // and along z a neighbour that went before is none: every other one of a row goes
+        let mut v = [0.0; 15];
+        v[..5].fill(1.0);
+        v[10..].fill(-1.0);
+        v[5..10].copy_from_slice(&[1.0, -1.0, 1.0, -1.0, 1.0]);
+        let mut marked = vec![true; 15];
+        run(&v, &mut marked, [3, 1, 5]);
+        assert_eq!(marked[5..10], [true, false, true, false, true]);
+    }
+
+    /// An outlier loses its distance and what the search had added to its gradient, and so do the label
+    /// nodes just below and above it (relay 39); the others keep theirs.
+    #[test]
+    fn outliers_lose_their_gradient() {
+        let dims = [1usize, 5, 6];
+        let nodes: Vec<usize> = (0..30).filter(|i| (1..4).contains(&(i / 6))).collect();
+        let marked: Vec<bool> = (0..30).map(|i| nodes.contains(&i)).collect();
+        let mut dist: Vec<f64> = marked.iter().map(|&m| f64::from(u8::from(m))).collect();
+        let mut g = vec![[0.0, 1.0, 0.0]; 30];
+        for y in 1..4 {
+            dist[y * 6 + 2] = -6.0; // a column far off, of the other sign
+        }
+        let (trusted, removed) = super::remove_outliers(&nodes, &marked, &mut dist, &mut g, dims);
+        assert!(removed > 0);
+        for &i in &nodes {
+            let far = i % 6 == 2;
+            assert_eq!(trusted[i], !far, "{i}");
+            assert_eq!(dist[i], if far { 0.0 } else { 1.0 }, "{i}");
+            assert_eq!(g[i][1], if far { 0.0 } else { 1.0 }, "{i}");
+        }
+    }
+
     /// The fill relaxes (relay 35): on a line of seven label nodes, trusted at the ends (1 and 3),
     /// the five between reach the spec's values after seven passes (each filled node filled again
     /// in every pass, not once).

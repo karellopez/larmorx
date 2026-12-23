@@ -53,9 +53,9 @@ impl Slice {
 
 /// The first and the last row, from `from` up to the first one, that hold the callosum.
 fn rows_up(e: &Slice, x: i32, from: i32) -> (i32, i32) {
-    let mut on = (0..=from).rev().filter(|&y| e.at(x, y) == CALLOSUM);
-    let first = on.next().unwrap_or(-1);
-    (first, on.last().unwrap_or(first))
+    let is = |y: &i32| e.at(x, *y) == CALLOSUM;
+    let last = (0..=from).rfind(is).unwrap_or(-1);
+    (last, (0..=from).find(is).unwrap_or(-1))
 }
 
 /// The slice without its fornix.

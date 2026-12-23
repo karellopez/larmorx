@@ -117,7 +117,7 @@ def _agreement(checks: Checks, program: Path, label: str) -> None:
     r = subprocess.run([str(program), "--license"], capture_output=True, timeout=60)
     text = r.stdout.decode("utf-8", "replace")
     checks.check(
-        r.returncode == 0 and "CorTechs Labs, Inc." in text and "WARRANTY" in text.upper(),
+        r.returncode == 0 and "CorTechs Labs, Inc." in text and "AS IS" in text,
         f"{label}: --license prints the FreeSurfer/CorTechs agreement",
         text[:200],
     )

@@ -67,6 +67,16 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
 - A name with a blank works (FS-1277); FreeSurfer splits it and stops.
 - A call that asks for a step that is not ported yet stops before it writes anything, and names the steps.
 
+## Not reproduced, and not compared
+
+- **File modes:** the script sets `umask 002` as it starts (or `-umask`'s), so its files are writable by the group; the port's get the mask
+  of the process that starts it (Rust's standard library sets no mask). The comparisons do not look at modes.
+- **`SET_FS_CMD_TIMING`** (the developers' profiling): the two files it copies at the end (`scripts/proc.status`, `scripts/cpuinfo`) are not made.
+- **`-show-edits`** without `-dontrun`: `mri_compile_edits` is not ported, so edits of the volumes are not counted; a line says so.
+- tcsh's trace (`-debug`, `-verbose`, `-echo`).
+- Written from the script and never compared with it: `-sbatch` (no such queue here), `-mail` (no `mail` program here), `-waitfor`'s wait
+  for a file that is not there yet, and the messages for a file `-superclean` cannot remove.
+
 ## A full disk (relay 80's open point)
 
 FreeSurfer writes its volumes through a buffer of 4,096 bytes, the port without one, so on a full disk a

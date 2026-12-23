@@ -294,9 +294,9 @@ impl Process {
                 for &c in &middle[2] {
                     let p = sse::mul64(ab, sse::widen(c));
                     if p != 0.0 {
-                        scale = scale + F80::from_f64(p);
+                        scale += F80::from_f64(p);
                         if shown {
-                            squares = squares + F80::from_f64(p) * F80::from_f64(p);
+                            squares += F80::from_f64(p) * F80::from_f64(p);
                         }
                     }
                 }
@@ -448,17 +448,19 @@ impl Process {
                 (made.insert(m), || VolOut::Nothing)
             }
         };
-        if !matches!(how(), VolOut::Nothing) {
-            if let VolOut::Nothing =
+        if !matches!(how(), VolOut::Nothing)
+            && let VolOut::Nothing =
                 self.mri_gaussian_smooth(&mut inside, std, 1, Dst::Given(out), threads)?
-            {
-                self.note(&FS_552, "the masked smoothing of a target of another size: refused (FreeSurfer crashes)");
-                self.error_exit(
-                    codes::BAD_PARM,
-                    b"MRImaskedGaussianSmooth: the target's size differs from the source's",
-                )?;
-                return Ok(VolOut::Nothing);
-            }
+        {
+            self.note(
+                &FS_552,
+                "the masked smoothing of a target of another size: refused (FreeSurfer crashes)",
+            );
+            self.error_exit(
+                codes::BAD_PARM,
+                b"MRImaskedGaussianSmooth: the target's size differs from the source's",
+            )?;
+            return Ok(VolOut::Nothing);
         }
         let VolOut::New(smoothed) = self.mri_gaussian_smooth(mask, std, 1, Dst::New, threads)?
         else {

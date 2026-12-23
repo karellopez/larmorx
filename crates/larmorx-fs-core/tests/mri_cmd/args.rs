@@ -91,6 +91,7 @@ impl Line {
     }
 
     /// Whether arguments are left.
+    #[allow(dead_code)]
     pub fn more(&self) -> bool {
         self.pos < self.toks.len()
     }

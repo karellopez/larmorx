@@ -41,9 +41,8 @@ impl Box3 {
     }
 
     fn add(&mut self, p: [i32; 3]) {
-        for k in 0..3 {
-            self.lo[k] = self.lo[k].min(p[k]);
-            self.hi[k] = self.hi[k].max(p[k]);
+        for ((lo, hi), &c) in self.lo.iter_mut().zip(&mut self.hi).zip(&p) {
+            (*lo, *hi) = ((*lo).min(c), (*hi).max(c));
         }
     }
 

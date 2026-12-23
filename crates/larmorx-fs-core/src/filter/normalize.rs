@@ -124,10 +124,9 @@ pub(crate) fn spread(bits: &mut [u8], [w, h, d]: [usize; 3], half: usize, thread
     each(threads, tiles, |mut rows| {
         let old: Vec<Vec<u8>> = rows.iter().map(|r| r.to_vec()).collect();
         for (z, r) in rows.iter_mut().enumerate() {
-            for zz in z.saturating_sub(half)..(z + half + 1).min(d) {
-                if zz != z {
-                    join(r, &old[zz]);
-                }
+            let near = z.saturating_sub(half)..(z + half + 1).min(d);
+            for other in &old[near] {
+                join(r, other);
             }
         }
     });

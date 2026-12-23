@@ -501,9 +501,9 @@ impl Process {
                 Axis::Z => [s.row(y, z + 1), s.row(y, z - 1), s.row(y, z)],
             };
             wide::run(Sobel { rows, axis, out });
-            for x in 1..w - 1 {
-                if out[x].is_nan() {
-                    out[x] = sobel_at(axis, x as i32, |c, d| {
+            for (x, o) in out.iter_mut().enumerate().take(w - 1).skip(1) {
+                if o.is_nan() {
+                    *o = sobel_at(axis, x as i32, |c, d| {
                         let row = match (axis, d) {
                             (Axis::X, 0) | (Axis::Y | Axis::Z, 0) => s.row(y, z),
                             (Axis::Z, d) => s.row(y, (z as i32 + d) as usize),

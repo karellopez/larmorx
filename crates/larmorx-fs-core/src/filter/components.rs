@@ -179,8 +179,8 @@ impl Process {
         let mut queue = vec![at];
         while let Some(p) = queue.pop() {
             fire.size += 1;
-            for k in 0..3 {
-                fire.bounds[k] = [fire.bounds[k][0].min(p[k]), fire.bounds[k][1].max(p[k])];
+            for (b, &c) in fire.bounds.iter_mut().zip(&p) {
+                *b = [b[0].min(c), b[1].max(c)];
             }
             for dz in -1..=1i32 {
                 for dy in -1..=1i32 {

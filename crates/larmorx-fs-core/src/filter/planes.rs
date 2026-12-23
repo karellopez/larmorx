@@ -623,9 +623,9 @@ impl Process {
                     let p: [i32; 3] = std::array::from_fn(|k| {
                         nint(along(at[k] as f32, d, k, yk, xk)).clamp(0, n[k] as i32 - 1)
                     });
-                    if !bytes.contains_key(&p) {
+                    if let std::collections::hash_map::Entry::Vacant(e) = bytes.entry(p) {
                         let place = self.row_place(m, p[0].into(), p[1].into(), p[2].into(), 0, 1);
-                        bytes.insert(p, self.direct_read8(m, place, 1, name)[0]);
+                        e.insert(self.direct_read8(m, place, 1, name)[0]);
                     }
                 }
             }

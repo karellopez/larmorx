@@ -889,7 +889,9 @@ impl Process {
         let counts = count.voxels.take().unwrap_or_default();
         let marks = control.voxels.as_deref_mut().unwrap_or(&mut []);
         for (c, mark) in counts.as_chunks::<4>().0.iter().zip(marks) {
-            *mark = u8::from(!(f32::from_le_bytes(*c) < 0.1));
+            // (a count of 0.1 or more, or a NaN)
+            let c = f32::from_le_bytes(*c);
+            *mark = u8::from(c >= 0.1 || c.is_nan());
         }
         let threads = self.io.threads;
         for (m, name) in index.iter_mut().zip(["x", "y", "z"]) {

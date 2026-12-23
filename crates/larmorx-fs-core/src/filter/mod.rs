@@ -22,6 +22,9 @@
 //! `threads` is explicit in every call that uses several (1: no pool, no other thread; 0: every
 //! processor).
 
+// (a comparison written as FreeSurfer's rule states it: a NaN is on the other side)
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 pub mod border;
 pub mod clusters;
 pub mod components;

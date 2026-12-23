@@ -2947,3 +2947,16 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
 - **Before a push: the Rust tests on a system without `/tmp`** (the orchestrator, 2026-12-23): `validation/investigations/no-tmp-folder/run.sh`, beside macOS's path limit and the Windows laptop. Batch 171's test of
   `pctsurfcon` gave the program no temporary folder; the laptop has a `C:\tmp`, GitHub's Windows machines have none (users are not affected: Windows sets `TMP`). And CI's cargo tests run with `--no-fail-fast`: one run
   shows every failure.
+
+## 2026-12-23: every program complete, a clean room of every program, reports of our own
+
+The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
+
+- **Every program larmorx has becomes complete, replica and clean room**, with every option, not only what a pipeline calls: "larmorx goes beyond preprocessing pipelines, it will become a tool that a lot of people use for building
+  other things." It confirms the full completeness of every tool (2026-10-12) and the completeness parts of the plan (row 7). The known gaps of the published programs: ImageMath's missing operations, ThresholdImage's `Kmeans`,
+  antsApplyTransforms' vector, tensor, multichannel and 5D images, ResampleImage's interpolations in 2D and 4D, MINC and a few old transform classes; 3dTshift's `-voxshift`, AFNI's sub-brick selectors and own format; mcflirt's `-gdt` in the
+  clean room, FLIRT's pieces that wait for FNIRT, `epi_reg`, `flirt_average`; BRIK, PAR/REC and RGB images; nipype's and niworkflows' parts that no fMRIPrep path calls.
+- **A clean room of the programs that have none yet** (ANTs and ITK, sdcflows, the resampler and nitransforms, the confounds, fMRIPrep's Python steps): confirmed again (2026-11-06, 2026-11-30; row 6).
+- **larmorprepx's reports go beyond fMRIPrep's**: "Once we have the same outputs, the way we report should be better, more dynamic and comprehensive. Because larmorprepx will be a competitor to fmriprep." First the same outputs, compared
+  with fMRIPrep's; then the report. Its design comes to the user as a pilot page before it is built for every step.
+- *Open, asked of the user:* the order once the replicas' agents are free (the surface tools, larmorprepx and the completeness parts side by side).

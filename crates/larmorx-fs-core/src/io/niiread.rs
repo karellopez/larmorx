@@ -103,7 +103,7 @@ fn scaled_size(dt: i32) -> Option<usize> {
 }
 
 /// Doubles as floats.
-fn narrowed(from: &[u8], to: &mut [u8]) {
+pub(super) fn narrowed(from: &[u8], to: &mut [u8]) {
     for (o, v) in to
         .as_chunks_mut::<4>()
         .0

@@ -29,7 +29,8 @@ names and `FS_GII`, the VTK reader, the movie.byu and icosahedron writers, the T
 the MATLAB plots; **part 10** (queue items 3.1-48's part b and 3.1-49's STL, §66-72): the raw ASCII,
 movie.byu and triangle-file readers, the quadrangle of two triangles, STL read and written; **part
 11** (queue item 3.1-48, §73-78): the binary triangle and quadrangle surface files, read and written,
-with their tags; **part 12** (queue item 3.1-48, §79-84): a surface file's type from its name, the
+with their tags; **made ready for the clean rooms, with the names and the reading of a surface (§60, §73 to §79, §82, §85, §86), by
+the spec finisher's relay 44: the open plan is §170**; **part 12** (queue item 3.1-48, §79-84): a surface file's type from its name, the
 curvature and annotation file names, a surface written in the format its name says, the ASCII patch,
 a surface file's vertex positions only. Later parts: reading surfaces through their format's identification (with the
 GIFTI surfaces of 3.1-26), curvatures, patches,
@@ -1927,11 +1928,17 @@ properties) is the caller's work (`MRISreadOverAlloc`, later).
 ## 73. The surface readers' tags
 
 After the faces, unless `FS_SKIP_TAGS` is set, both readers read tags until `TAGreadStart` returns
-0 (the end of the file, also inside a tag number: then the number is not used):
+0 (the end of the file, also inside a tag number: then the number is not used; **a tag number of 0 in the file
+ends the reading too**, whatever follows it) (**(observed)**). A file without tags leaves what a new surface has:
+the real-RAS flag 0, no command line, a group-average area of 0, a geometry whose every number is 0 (not valid) and
+whose name is empty.
 - 32 `GROUP_AVG_SURFACE_AREA`: one float (whatever the tag's length says) into the surface's
   group-average area; the quadrangle reader then prints `reading group avg surface area <a / 100,
   %2.0f> cm^2 from file`.
-- 20 `OLD_SURF_GEOM` (no length): the volume-geometry block into the surface's geometry.
+- 20 `OLD_SURF_GEOM` (no length): the volume-geometry block into the surface's geometry (`specs/freesurfer-volume.md`
+  §3). It starts from the geometry the surface has, all zeros: a line the block lacks leaves zeros there
+  (a block without its `volume` line: extents 0 0 0), except a block without a `valid` line, which gives fs.volume's
+  starting geometry (256 voxels of 1 mm, ..., not valid) and its message (**(observed)**).
 - 2 `OLD_USEREALRAS` (no length): an `int` (`freadIntEx`) into the real-RAS flag; 0 when the file
   ends in it.
 - 3 `CMDLINE`: the next command line. When the surface holds more than 1,000 already: `<who>(<file>):
@@ -2034,16 +2041,19 @@ and its newline, `ERROR_BADFILE`, returned). Written: `0xfffffe` (3 bytes); unle
 `TRIANGULARSURFACE_NOEXTRA_WRITE`, `created by <user> on <date>` and two newlines; the vertex and
 face counts (`int`s); each vertex's x, y, z (floats); each face's three vertex numbers (`int`s); the
 tag 2 and the real-RAS flag (`int`s); the tag 20 and the volume-geometry block; when the
-group-average area's size is at least `FLT_EPSILON`, `writing group avg surface area <a / 100, %2.0f>
-cm^2 into surface file` on standard output and the tag 32 with length 4 and the area (float);
+group-average area's size is not below `FLT_EPSILON` (2^-23, that value included; NaN counts: `nan cm^2`), `writing group
+avg surface area <a / 100, %2.0f> cm^2 into surface file` on standard output and the tag 32 with length 4 and the area (float);
 unless `TRIANGULARSURFACE_NOEXTRA_WRITE`, each command line as the tag 3 with its length including
 its NUL and its bytes with the NUL (**FS-350**: a command line the surface does not hold, below its
 count: FreeSurfer crashes (signal 11) with what its stream wrote so far; larmorx skips it by
 default, `reproduce` ends with status 139); then the space tags:
 
 The space tags (`__MRISwriteTriangularSurfaceTags`): S = the geometry's scanner voxel-to-RAS
-matrix (`vg_i_to_r`), T = its tkregister voxel-to-RAS matrix (`TkrVox2RASfromVolGeom`), inverses by
-`MatrixInverse`, products by `MatrixMultiply` (their messages and failures as fs.core's).
+matrix (`vg_i_to_r`), T = its tkregister voxel-to-RAS matrix (`TkrVox2RASfromVolGeom`: `specs/freesurfer-mri.md`
+§9, which prints the shape message `MRI::Shape::Shape(): volume size must be greater than 0 in every dimension` once per
+extent that is not positive: three times for a block without its `volume` line), inverses by
+`MatrixInverse`, products by `MatrixMultiply` (`specs/freesurfer-maths.md` §2.5 and §8.8; their messages and failures as
+fs.core's). The text's six decimals follow the `float` results' last bits: the products and their order as written.
 - Real-RAS flag not 0, geometry valid: data space `NIFTI_XFORM_SCANNER_ANAT`, matrix `T * S^-1`,
   transformed space `NIFTI_XFORM_UNKNOWN`. Geometry not valid: the identity, both
   `NIFTI_XFORM_SCANNER_ANAT`.
@@ -2300,6 +2310,11 @@ Then, for every reader but the icosahedron:
    gives them) and completed as §92 says; otherwise nothing.
 7. `radius` the mean radius (§90); the metric properties (§38); the current coordinates stored as
    the temporary set (§25's `TMP_VERTICES`: `tx`, `ty`, `tz`).
+   **A vertex may move here**: one whose faces' corner normals sum to 0 (two faces back to back, a face lost by FS-353)
+   is shifted by up to 0.001 mm per axis, and its neighbours with it, up to five times (§40, a fixed rule: the same
+   move every time), before `tx`, `ty`, `tz` are stored. A reader that only needs the file's contents (counts, faces,
+   an Euler number) may leave it out; a program that writes the surface it read, or computes with it, may not
+   (**(observed)**: §170's groups `squa` and `srwt`).
 8. When `<name>.avg.area.mgh` is readable (`Gdiag_no` >= 0 with verbose diagnostics first prints
    `Trying to read average area <file>`), it is read as a volume and copied as the vertices'
    `group_avg_area`, `group_avg_vtxarea_loaded` 1 (a volume that cannot be read prints `ERROR:
@@ -2457,8 +2472,10 @@ the default NaN, without vertices). Where two NaNs meet, the left operand's is k
 **Scanner to tkregister coordinates** (`MRISscanner2Tkr`): nothing when `useRealRAS` is 0;
 otherwise every vertex's current coordinates multiplied (§16's matrix multiplication) by
 `T × S⁻¹`, `S` the volume geometry's voxel-to-scanner matrix and `T` its tkregister matrix
-(fs.volume's §§ for the geometry; FreeSurfer's float 4 × 4 products and inverse; an inverse that
-cannot be made leaves no matrix and the multiplication ends the program); `useRealRAS` becomes 0.
+(`specs/freesurfer-mri.md` §3 and §9, with its shape message once per extent that is not positive; FreeSurfer's float 4 × 4
+product and inverse, `specs/freesurfer-maths.md` §2.5 and §8.8; an inverse that
+cannot be made leaves no matrix and the product ends the program with `MatrixMultiply`'s messages for an absent second
+factor, exit status 252: a block without its `voxelsize` line, or without a direction **(observed)**); `useRealRAS` becomes 0.
 **Tkregister to scanner** (`MRIStkr2Scanner`): nothing when `useRealRAS` is set; otherwise
 `S × T⁻¹`, then `useRealRAS` 1.
 
@@ -6266,3 +6283,83 @@ official build; by default identical but where a noted correction changed the re
 45): seeds 7, 13 and 17 (500 cases each): 0 different in both modes (30, 23 and 22 counted, not compared: FS-1012's faces outside the surface, the tables of vertices' FS-576, the metric properties' FS-121; 8, 5 and 10 cases past the probe's 5-second alarm: the face tables' voxel lists of huge faces, FS-911 and FS-913, and overlap walks of huge boxes, FS-1013). On the recorded heads (`real.py --smr`): three heads, both hemispheres (each `?h.sphere` with its `white` and `pial` positions and normals, a canonical face table at 1 mm and its faces assigned: 158.2 to 158.7 at 64 vertices; 158.10 along 64 white vertices' normals both ways; 158.11 of 200 faces of `?h.qsphere.nofix`): 6 of 6 identical in both modes (observed; official 22 s, port 20 s). A clean-room implementer's
 black-box forms: `mris_register` and `mris_sphere` (158.3 to 158.7 through their sums), `mris_fix_topology`
 (158.11), `mris_convert -p` and `mri_surf2surf --patch` (156).
+
+## 170. Validation plan: a surface file read and written (black box)
+
+Made ready for the clean rooms by the spec finisher's relay 44 (2026-12-23): §60's rule for GIFTI names, §73 to §77 (the binary
+triangle and quadrangle files and their tags), §79 (the type a name gives), §82 (a surface written), §83's
+`MRISreadVerticesOnly`, §85 and §86 (a surface read), §90's change to tkregister space, §92's messages and §124.6 (another
+file's positions). (Sections 160 to 169 are left to the replica tracks.) The other formats a name can choose (ASCII,
+icosahedron, movie.byu, VTK, STL, GIFTI: §54, §62, §63, §66, §67, §70, §71, §89, §107, §109) are stated but have no open cases yet.
+A read also computes neighbour lists, distances, normals, areas and the mean radius (§86, steps 4, 5 and 7): the
+probe does not print them; they have a part of their own later.
+
+**What a program needs.** Counting vertices, faces and edges (an Euler number, `mri_segstats --euler`): §73 to §75,
+§79, §85 and §86's steps 1 and 2, the messages included. A program that writes a surface (`mris_sphere`): §76 and §82
+besides.
+
+### 170.1 The probe
+
+`validation/investigations/freesurfer-surfio-probe/` (its README: every command and encoding), the prebuilt
+`<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_surfio_probe`: the fs.volume probe with this part's commands added:
+`snt` (§79), `srd`, `srf` (§85), `svo` (§83), `spo` (§124.6), `swr` (§82), `srw` (a surface read, then written).
+
+### 170.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `5c1500d9...` (built from larmorx `91660c2a4`), five passes (2026-12-23: the cache refreshed, twice from
+it, twice without it; log `oracles/logs/fs-surfio-probe-r44-2026-12-23.log`); they agree:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `stri` | 73, 74, 85, 86 | 260 | 1 | 31 | 0 | `85bf592d1698b203aa8f4e8d650aa5f6da9b96372e7eda52931d0899cce51e83` |
+| `squa` | 73, 75, 85, 86 | 200 | 21 | 13 | 0 | `f23a5085c3196f3ac42b2bf8458a15b6ad34527519ca8541562dc664900db950` |
+| `snam` | 60, 79, 85, 86 | 251 | 6 | 14 | 0 | `761a2b1305163aa035f7a5750fcdb71bd600cb15bfaf361e24bc1ad9afb4faab` |
+| `swri` | 76, 77, 82 | 225 | 0 | 24 | 0 | `e5e850c1260eb84e840968a4c29e9005591ec93e1b0f16163cc67ddccf8461ef` |
+| `srwt` | 73 to 77, 82, 85, 90 | 140 | 0 | 1 | 0 | `8198bf500624ebfb12309b7bc5a81c0a78cdfad49d3d11926f853f0578f9464f` |
+| `spos` | 83, 124.6 | 125 | 0 | 0 | 0 | `1489ae6faf8a27cafa74c4ceba7cced2d67f17929e9c6849af61f618f8817967` |
+| `srules` | 73, 74, 86, 90, 92 | 98 | 15 | 9 | 0 | `56d5413ec9124d26be7f7323784f5611d6eef613a09617927ddd4776d62d0e4d` |
+| `sreal` | 73, 74, 76, 85 | 36 | 0 | 0 | 0 | `c0f970d17b7e11d8046dab00dbc9d47861822209b90b689a7b8f1c5cdb5a170a` |
+| all | | 1,335 | 43 | 92 | 0 | |
+
+(`snam`, `srules` and `sreal` hold fixed cases only: the same hash at every seed.) With `--seed 13`, without the cache: `stri` `c7816c50...` (0); `squa` `51714094...` (27); `swri` `b580958b...` (0); `srwt` `07534da4...` (0); `spos` `38ecfd18...` (0) (**(observed)**).
+
+The groups: `stri` (260: triangle files of 4 to 66 vertices, closed or open, renumbered; the tags as FreeSurfer writes
+them or in any order with others among them, now and then cut; creator lines of five kinds; coordinates at and past
+10,000, NaN, infinite; face vertices outside the surface; negative counts). `squa` (200: the same surfaces as
+quadrangle files, in hundredths, floats and one in eight in the old format, a quadrangle per triangle or per pair of
+triangles; no vertex; more than four quadrangles a vertex). `snam` (250: 28 endings after six names, 14 more; names
+without a file, folders, empty files; the GIFTI rule with four values of `FS_GII`; the hemisphere's letter; names up
+to 1,023 bytes). `swri` (225: surfaces of both kinds written under seven names, 5 more: valid and invalid geometries,
+a voxel size of 0, Talairach matrices of four shapes, eight group-average areas, command lines, the user's name from
+three places, the older file or the GIFTI form there already). `srwt` (140: read, then written). `spos` (125: the
+positions alone, and put into another surface; another count). `srules` (98, fixed: a Talairach transform beside the
+surface, five texts of it; the real-RAS flag, the geometry and the conversion in every combination; every tag's edges;
+creator lines around 199 bytes; counts whose bytes are white space; no vertex, no face, a lone vertex, a face twice;
+the verbose lines). `sreal` (36: eight surfaces of each hemisphere of two recorded heads, printed as hashes, and
+`?h.white` written again).
+
+### 170.3 The comparison
+
+`compare.py compare`: a line must be the same as the probe's (the result, both streams), except where FreeSurfer did
+not finish and the candidate did, on a memory line, with `--mode fix` on a line where the candidate noted a defect,
+and in both modes on a line where it noted one of FS-49, FS-126, FS-167, FS-346, FS-347, FS-352, FS-354, FS-356,
+FS-359, FS-360. The crashes: the old format's files (FS-359), a face with a vertex twice, a surface without a face or
+without a vertex (failed assertions of the computations that follow the reading: a reader alone gives the surface).
+The probe as its own candidate: no unexplained difference in either mode (**(observed)**, the same log).
+
+The spec finisher read the sections as a clean-room reader and compared that reading with the probe's lines (a model
+outside the repository, under `reproduce`): the 1,174 lines of every group but `spos` and `sreal`, at the seeds 7 and 13. At
+seed 7: 852 lines equal in every byte of the result and of both streams; 217 equal but for the last digits of coordinates moved to
+tkregister space or of the matrix tag's text (the model computes those in double: the exact products are fs.mri's and fs.maths',
+compared there); 21 where a vertex of a zero normal has moved by at most 0.007 mm, 0.012 at seed 13 (§86 item 7, not modelled); 38
+memory or crash lines; 46 not modelled (files cut inside a number: fs.io's rules; the Talairach transform's texts; names of 300 bytes
+or more; a geometry whose matrix has no inverse when written). At seed 13 likewise: 839, 229, 14, 43 and 49. No other difference.
+
+### 170.4 For speed (what is free)
+
+Everything but the contents. A surface of 130,000 vertices is 4.7 MB: one read of the whole file, the two arrays
+converted from big-endian in one pass each (the check of the 10,000 mm limit in the same pass, the first offender
+found again only when there is one), the tags parsed from memory; the same for writing. FreeSurfer reads number by
+number and then computes neighbours, distances, normals and areas on every read, wanted or not: a clean room computes
+each when a program asks for it. An edge count for an Euler number needs no neighbour lists: in a closed surface it is
+`3 F / 2`; in any other the distinct pairs, by sorting or by a table per vertex.

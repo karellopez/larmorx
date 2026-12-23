@@ -72,6 +72,8 @@ class Probe:
     volatile: tuple[str, ...] = ()
     mask: Callable[[str], str] = _unmasked
     refused: tuple[str, ...] = ()
+    #: What the probe masks in the text files a run leaves (times, a seed from the clock).
+    mask_files: Callable[[str], str] | None = None
     what_differs: Callable[[str, Path, Path], str | None] = _nothing
 
 
@@ -108,6 +110,16 @@ def files_of(d: Path, given: dict[str, str]) -> list[str]:
     return [name for name, sha in contents(d).items() if given.get(name) != sha]
 
 
+def _mask_text(path: Path, mask: Callable[[str], str]) -> None:
+    """A text file rewritten without what the probe masks (a binary file stays as it is)."""
+    data = path.read_bytes()
+    if path.name.endswith(".log"):
+        # (FreeSurfer's messages end in a byte 0)
+        data = data.replace(b"\0", b"")
+    if b"\0" not in data:
+        path.write_bytes(mask(data.decode("utf-8", "replace")).encode())
+
+
 def _differences(case: Case, mode: str, a, b, probe: Probe) -> list[str]:
     (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
     diffs = [] if rc0 == rc1 else [f"exit {rc0} vs {rc1}"]
@@ -124,6 +136,9 @@ def _differences(case: Case, mode: str, a, b, probe: Probe) -> list[str]:
     if set(f0) != set(f1):
         diffs.append(f"files {sorted(f0)} vs {sorted(f1)}")
     for k in sorted(set(f0) & set(f1)):
+        if probe.mask_files is not None:
+            _mask_text(f0[k], probe.mask_files)
+            _mask_text(f1[k], probe.mask_files)
         same, why = same_result(f0[k], f1[k])
         if not same:
             diffs.append(f"{k}: {probe.what_differs(k, f0[k], f1[k]) or why}")
@@ -209,7 +224,8 @@ def main(probe: Probe, doc: str) -> int:
                 masked(out, probe),
                 masked(err, probe),
                 notes,
-                {name: kept / name for name in left},
+                # (a process number in a file's name is masked as in the streams)
+                {probe.mask(name): kept / name for name in left},
             )
         if a.show:
             print(

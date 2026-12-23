@@ -1,6 +1,6 @@
 # fs.io's clean room: what black-box runs showed (unrestricted)
 
-The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 15 but §83's GIFTI reader
+The clean room of FreeSurfer 8.2.0's file helpers, parts 1 to 16, 19, 30, 31 and 33 but §83's GIFTI reader and three frames of §142
 (`crates/larmorx-fs-core/src/io/`, and `src/labels/` for the colour tables and labels), was written from
 [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §1 to §82 and §84 to §99,
 the specs they cite, the C and POSIX standards, RFC 1950 to 1952, NumPy's description of the `.npy` format and NIfTI-1's header layout, and
@@ -586,3 +586,60 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
   machine refuses it. A length of 2^40 bytes or more (any flipped bit of the number's first three bytes) is refused by every machine, so both
   modes end so too; below that, and past what the file holds, the machine decides and the clean room reads on (FS-178). Found by the volume
   programs' clean room on 13 of 500 damaged files.
+
+## Part 16 (§101, §102: ANALYZE): what the probe showed beyond the spec's text
+
+- **The comparison:** `iana`, `ianw` and `irules16` with the seeds 7, 13 and 101 in both modes, 1,627 calls a seed: none unexplained; `irules15`'s two ANALYZE
+  reads are identical now.
+- **`SPM_START_FRAME`'s line** comes first of all, before the error of an `.img` name with a padding, once for a pair and twice for a series.
+- **The message of a corrected extent** holds the words `rows/cols` whichever was corrected: `INFO: <img> really has <n> rows/cols`.
+- **A missing `.mat` file** leaves `errno` as it was; a missing voxel file of a series leaves 2.
+- **A series' files** are each read from the header's voxel offset, as a single pair.
+- **A name of exactly `.img`** written as ANALYZE is a series' stem (`.img001.img`), not a pair.
+- **How we know:** *validated* (the three groups); *tested* (`tests/defects_io16.rs`: the header's lines at a diagnostic level above 0, long names, threads).
+
+## Part 19 (§104, §105: COR, bshort and bfloat volumes): what the probe showed beyond the spec's text
+
+- **The comparison:** `icor`, `ibvl`, `iwcb` and `irules19` with the seeds 7, 13, 101 and 202 in both modes, 1,781 calls a seed: none unexplained.
+- **`errno`:** a COR header's number beyond its type's range leaves 34; counting a bvolume's slices leaves `errno` as it was.
+- **A bvolume's header read alone** has frame records without matrices.
+- **A header without voxels written as a bvolume** ends the program only at the first voxel file: a name that cannot be opened gives its error first.
+- **`register.dat`:** §105's direction matrices are singular but for rounding; with some orientations rounding hides it and both files are
+  written (*tested*, `tests/defects_io19.rs`).
+
+## Part 33 (§142: GCA morphs read as volumes): what the probe showed beyond the spec's text
+
+- **The comparison:** `im3z`, `iwrp` and `irules33` with the seeds 7, 13, 101 and 202: every line but one, where FreeSurfer stops at its
+  licence check (the node-coordinate frames 7, 8 and 9 since 2026-12-23, through fs.filter's Voronoi diagram and soap bubble; the seed 909 too).
+- **The node-coordinate frames:** the volume carries the image geometry's direction cosines and centre; the nodes are added in the order slices, rows, columns (another
+  order changes last bits of the index volumes, which the soap bubble's printed changes show); the field is the file's integer coordinates. A head's
+  `talairach.m3z`: frames 7 and 9 bit for bit.
+- **A head's morph:** `talairach.m3z` of a recorded head (128 nodes a side, 32 MB) gives FreeSurfer's displacements, labels, Jacobians, signs and validity
+  bit for bit, messages included.
+- **The volume's resolution** is set as `MRIsetResolution` sets it: the ends of the axes, the thickness (the largest size) and the pixel size (their mean) follow.
+- **The scaled original volume** is printed from the double quotient, not from the float that is kept.
+- **An image without an inverse** (warp formats 2 and 3) ends the program at the first node: `MatrixMultiplyD(): m1 is null`.
+- **Memory and speed:** FreeSurfer keeps 264 bytes a node and computes every volume at least six times; larmorx keeps 40 and computes them once
+  (first estimates beside other jobs, one thread each: 3.1 s and 556 MiB in FreeSurfer's library, 0.44 to 0.6 s and 150 MiB in larmorx; 0.35 s on 8 threads).
+
+## A `.mat` file whose name length is -1 (FS-1720)
+
+- **What:** a version 4 `.mat` file with the name length -1 (a damaged header) makes FreeSurfer allocate no byte for the name (`length + 1` is 0) and ask the system
+  for a read of 2^64 - 1 bytes, which it refuses (`errno` 14, `Bad address`). What the stream's buffer already held of the file, up to 4,076 bytes, is written into the
+  memory that was not allocated. With 24 bytes or fewer left in the file FreeSurfer then gives `matfile: only read <n> bytes of name (4294967295 specified)` and no matrix;
+  with more it crashes or aborts. A length of -2 and below ends the program at the allocation, as the specification says.
+- **What larmorx does:** both modes give the short file's error and no matrix, whatever the file's length; a notice where FreeSurfer's memory would have been damaged.
+- **How we know:** *validated* (one line of `imat4` with the seed 101; the fixed group `ioseeds`; 13 hand lines). Version 5's name lengths of -1, -2, -8, -9,
+  2^30 and 2^31 - 1 crash FreeSurfer, and larmorx reads on.
+
+## A file that is no Signa file gives no notice
+
+- **What:** `mri_identify` tests a file it does not know by its name for GE's Signa header. FS-224 (a file left open) and FS-225 (integers read by one byte) were
+  noted for every such file, `.m3z` files among them, though no answer changed. FS-225 is noted now only where it decides whether the file is a Signa file; FS-224, which changes no answer, is not.
+- **How we know:** *validated* (`iident`, `isig`, `irules4` and `ifmt`, seeds 7 and 13, both modes, again with none unexplained).
+
+## Integer volumes made float, and the limits
+
+- `MRIchangeType` of an integer volume to float and `MRIlimits` work on whole rows of the processor's vectors now: a scaled ANALYZE volume of 256 voxels a
+  side is read in 0.16 s where FreeSurfer's library takes 1.0 (first estimates, one thread). Of -0 and +0 the first met stays, in FreeSurfer's order of the voxels.
+- The voxels of a compressed volume read on 8 threads take 0.75 MiB less (30,208 KiB for a 256-voxel head: within 10 % and 8 MiB of FreeSurfer's).

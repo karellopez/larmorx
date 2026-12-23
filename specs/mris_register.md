@@ -1,6 +1,6 @@
 # `mris_register` (FreeSurfer 8.2.0): behaviour spec
 
-Status: recon-all's call and every option but `-L` (queue items 3.5-13 and 3.5-14; relays 78 and 79 of track C). Written by the replica's author as the spec writer: behaviour, maths, conventions and messages, for the
+Status: recon-all's call and every option (queue items 3.5-13 and 3.5-14; relays 78, 79 and 81 of track C). Written by the replica's author as the spec writer: behaviour, maths, conventions and messages, for the
 clean room, which works from this file, the library modules' specs and black-box runs of the official program only:
 
 - `specs/mrisp_paint.md` §3: the map on the sphere, its reading and its sampling at a surface's vertices ("sampling
@@ -68,7 +68,7 @@ the next argument starts with `-`, compared without case; a value missing: FS-15
 | `-a n`, `-n n` | the averages (1,024), the steps per round (25; 0: only the rigid search) (`%d` scans) | W `using n_averages = %d`, `using niterations = %d` |
 | `-s x` | the distances scaled; the map's size with `-1` | W `scaling distances by %2.2f` |
 | `-1` | the template is another subject's sphere (§2) | P `treating target as a single subject's surface...` |
-| `-p n`, `-e x`, `-rusage f` | nothing | W `limiting unfolding to %d passes`; P `setting l_external = %2.1f` |
+| `-p n`, `-rusage f` | nothing; `-e x`: the weight of `-L`'s error (§3d; 10,000) | W `limiting unfolding to %d passes`; P `setting l_external = %2.1f` |
 | `-ocorr x` | the weight of the overlays after it (1; §3b) | P `setting overlay correlation coefficient to %2.1f` and W `dt_decrease=%2.3f` |
 | `-overlay-dir d` | the overlays' folder beside the surface's, `label` without it (§3b) | |
 | `-init` | with several fields, the registration made twice (§3b) | W `use initial registration` |
@@ -80,7 +80,7 @@ the next argument starts with `-`, compared without case; a value missing: FS-15
 | `-lap w` | the Laplacian's weight (§3c) | W `l_laplacian = %2.3f` |
 | `-w n` | the diagnostic show and write bits, a snapshot every n steps | W `using write iterations = %d` |
 | `-v n` | the diagnostic vertex | |
-| `-L label classes name` | not described yet | |
+| `-L label classes name` | a label held in place by a classifier (§3d); three values | the failures of §3d |
 
 Anything else reports `unknown option <arg>`, status 1. Then prints the curvatures' names (`0 inflated.H`, `1 sulc`, `2
 smoothwm (computed)`: a surface's name where there is no file). Fewer than three arguments left: the help, status 1. Prints
@@ -228,6 +228,24 @@ file; float). The gradient, after the correlation's and before the averaging: `w
 the sum over the unripped vertices of the area scale times the sum over all the neighbours of the squared length of that
 difference (double).
 
+## 3d. `-L label classes name`: a label held in place
+
+At most 99 times (the 100th: `mris_register: too many labels specified (100 max)`, status 255). Read when the option is met, in
+this order, each failure status 255 after the reader's own message:
+
+- the label file, as it is named (`mris_register: could not read label file %s`); only its vertex numbers are used;
+- the classifier, a `.gcs` file (`specs/mris_ca_label.md` §2, its sphere from `$FREESURFER_HOME/lib/bem`; `mris_register: could not read
+  GCSA file %s`);
+- the name's first entry in the classifier's colour table, letters compared without case (`mris_register: could not map name %s to
+  index`: FS-2020); its colour gives the annotation `red + 256 green + 65,536 blue`. No colour table: FS-2021.
+
+With any `-L` the registration's total error (§3) starts from the labels' error instead of 0, wherever that error is computed: each
+trial of a line minimization, each status line, each rotation of the rigid search (§4c), in the registration by several fields too. It
+is a sum in double precision over the options in order and each label's vertices in order: `-E`'s weight (10,000) for each vertex
+whose nearest node of the classifier's sphere of priors (the nearest vertex of the sphere of 100 mm to the vertex's current position,
+`specs/mris_ca_label.md`'s search) does not hold the annotation among its labels, whatever its prior. Vertices below 0 are passed over; one
+the surface does not have: FS-2022. The error has no gradient: it only decides between steps and rotations.
+
 ## 4. The map of a surface, the blur, the samples
 
 **The map of a surface** (frame f of a map of `cols` by `rows`). The surface about the origin as in sampling A (the warning too),
@@ -343,6 +361,12 @@ files)**.
 - FS-1767: a polar weight's vector takes the place of every vertex's whole gradient. Kept, both modes, noted.
 - FS-1768: more than 50 fields: memory FreeSurfer does not own. An error, both modes.
 - FS-1769: the older rigid search adds its centre twice. Kept, both modes, noted.
+- FS-2020: `-L` with a name the classifier does not have: the message names the classifier's file. Default: `mris_register: could not map
+  name <name> to index in <file>`; both status 255.
+- FS-2021: `-L` with a classifier without a colour table: `CTABfindName: ct was NULL` and `CTABannotationAtIndex: ct was NULL`, then the
+  registration with annotation 0. Default: an error (`mris_register: the classifier <file> has no colour table`), status 255.
+- FS-2022: `-L` with a label's vertex the surface does not have, or one with no node within the search's reach: memory FreeSurfer
+  does not own. Default: an error that names the vertex, status 255; `reproduce`: 139.
 
 ## 9. Validation plan (for the clean room)
 
@@ -350,6 +374,22 @@ Black-box, against the official program (never with `-v`, `-w`, never with `DIAG
 
 1. recon-all's call on the 24 recorded hemispheres: the replica gives FreeSurfer's file bit for bit; for a clean room, the
    distance between the two registered spheres vertex by vertex, against the replica's default mode (correctly rounded functions)
-   and one step of the last bit in the input.
+   and FreeSurfer's own spread (§9.1). **One recorded hemisphere has two outcomes** (§9.1): there a clean room is compared with both.
 2. The small subject of `tests/mris_register_golden/common.rs` (162 vertices): every option of §1, the variables of §4 and the
    failures (`validation/probes/fs-register/prog.py --extra`'s cases).
+
+### 9.1 FreeSurfer's own spread when its sphere changes
+
+Measured by the spec writer for `mris_sphere` (`specs/freesurfer-mris-sphere.md` §6.4, `validation/investigations/freesurfer-mris-sphere-compare/`; 2026-12-22 and
+23), so what follows is the spread of the pair of programs: the twelve recorded hemispheres, recon-all's call of `mris_register` on
+FreeSurfer's own spheres made with other `-seed`s, which lie 0.5 to 3.5 mm (mean over the vertices, after the best rotation) from each other. **(observed)**:
+
+- **On eleven of the twelve** the registered spheres lie 0.24 to 1.2 mm from each other on average (0.66 over all pairs; 95th percentile 0.6 to 3.2 mm), 98.2 % of
+  the vertices keep their `aparc` label, 95.6 % their `aparc.a2009s` label. The registration takes most of a sphere's change back.
+- **On ds005454-sub-16's right hemisphere there are two outcomes.** §4c's search ends at (-4.0, 1.0, 12.0) degrees with error 236,636 in the recorded run and at (6.0, -4.0, 20.0),
+  (6.5, -2.0, 19.0) and (7.0, -4.0, 20.0) with 231,862, 229,136 and 235,749 for seeds 1, 2 and 3; the registered spheres of these three lie 1.5 to 2.4 mm from each other and 18.3
+  to 19.6 mm from the recorded one. The recorded outcome fits the atlas less well (rank correlation of the sulcal depth over the cortex 0.642 against 0.677 to 0.714). `docs/findings/fs-mris-register-another-minimum.md`.
+- So the two local minima of the error over the rotations differ by 1 to 3 %, less than the change of the error between two spheres of one head: which one the
+  search (its first grid is coarse, then only around the best) ends in hangs on the input's last digits. **For a clean room**: a finer or a repeated first search is a
+  FREE improvement only where it ends in the outcome of lower error; it is judged by the correlation with the atlas as well as by the distance to FreeSurfer.
+- Bit-equal at 1 and 4 threads on all twelve.

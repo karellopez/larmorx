@@ -12,6 +12,7 @@ use larmorx_core::defects::{FS_258, FS_306, FS_307, FS_308, FS_309, FS_310};
 
 use crate::maths::matrix::{MATRIX_REAL, Matrix};
 use crate::maths::mfiles::{CStream, Call};
+use crate::mri::Mri;
 use crate::mri::geom::{VolGeom, fixed_name};
 use crate::mri::lta::{Lta, init_vol_geom, lta_type};
 use crate::process::{DIAG_VERBOSE, Process, Stop, codes};
@@ -26,6 +27,9 @@ const EISDIR: i32 = 21;
 /// that exists is not read here (the default geometry, as for a header that does not read; a
 /// program gives `specs/freesurfer-io.md`'s header reader by implementing
 /// [`TransformInputs::volume_geometry`]).
+/// A volume's geometry (none where its header does not read), or the `errno` of one that does not exist.
+pub type Found = Result<Option<VolGeom>, i32>;
+
 pub trait TransformInputs {
     /// The bytes of the file `name`, or the `errno` of a failed open.
     fn read_file(&mut self, name: &[u8]) -> Result<Vec<u8>, i32> {
@@ -34,11 +38,22 @@ pub trait TransformInputs {
 
     /// The volume `name`: `Ok(Some(g))` its header's geometry, `Ok(None)` a volume that exists
     /// but whose header does not read, `Err(errno)` one that does not exist (`stat` fails).
-    fn volume_geometry(&mut self, _p: &mut Process, name: &[u8]) -> Result<Option<VolGeom>, i32> {
-        match std::fs::metadata(crate::files::path_of(name)) {
-            Ok(_) => Ok(None),
-            Err(e) => Err(crate::io::errno_of(&e)),
+    fn volume_geometry(&mut self, p: &mut Process, name: &[u8]) -> Result<Found, Stop> {
+        if let Err(e) = std::fs::metadata(crate::files::path_of(name)) {
+            return Ok(Err(crate::io::errno_of(&e)));
         }
+        let m = p.mri_read_header(name, crate::io::ftype::UNKNOWN)?;
+        Ok(Ok(m.map(|m| m.geom)))
+    }
+
+    /// `MRIreadHeader(name, type)`: §63's original volumes.
+    fn volume_header(
+        &mut self,
+        p: &mut Process,
+        name: &[u8],
+        kind: i32,
+    ) -> Result<Option<Mri>, Stop> {
+        p.mri_read_header(name, kind)
     }
 
     /// Whether `name` is a folder (`stat` and `S_ISDIR`; §63's subject and slice folders).
@@ -47,9 +62,12 @@ pub trait TransformInputs {
     }
 
     /// Whether `name` opens for reading (`fopen(name, "r")`; §63's original volumes and
-    /// transforms).
-    fn opens(&mut self, name: &[u8]) -> bool {
-        std::fs::File::open(crate::files::path_of(name)).is_ok()
+    /// transforms), or the failure's `errno`.
+    fn opens(&mut self, name: &[u8]) -> Result<(), i32> {
+        match std::fs::File::open(crate::files::path_of(name)) {
+            Ok(_) => Ok(()),
+            Err(e) => Err(crate::io::errno_of(&e)),
+        }
     }
 }
 
@@ -77,14 +95,15 @@ fn average_305(name: &[u8]) -> VolGeom {
 
 /// One value a `scanf` call converted.
 #[derive(Clone, Debug, PartialEq)]
-enum Got {
+pub(crate) enum Got {
     D(i32),
     F(f32),
+    L(f64),
     S(Vec<u8>),
 }
 
 /// One `scanf` call (§21, `specs/freesurfer-maths.md` §18.1) of a format of white space,
-/// ordinary characters and the conversions `%d`, `%f`, `%s` (`%*s` read and dropped): the values
+/// ordinary characters and the conversions `%d`, `%f`, `%lf`, `%s` (`%*s` read and dropped): the values
 /// converted, in order, up to the first failure. White space just before a conversion is the
 /// conversion's own skip.
 fn scanf(p: &mut Process, s: &mut CStream, fmt: &[u8]) -> Vec<Got> {
@@ -111,6 +130,10 @@ fn scanf(p: &mut Process, s: &mut CStream, fmt: &[u8]) -> Vec<Got> {
             let got = match fmt.get(j) {
                 Some(b'd') => call.d(p, s).map(Got::D),
                 Some(b'f') => call.f(p, s).map(Got::F),
+                Some(b'l') => {
+                    j += 1;
+                    call.lf(p, s).map(Got::L)
+                }
                 _ => call.s(p, s, None).map(Got::S),
             };
             let Some(got) = got else { break };
@@ -129,7 +152,7 @@ fn scanf(p: &mut Process, s: &mut CStream, fmt: &[u8]) -> Vec<Got> {
 }
 
 /// `sscanf(line, fmt, ...)`.
-fn sscanf(p: &mut Process, line: &[u8], fmt: &[u8]) -> Vec<Got> {
+pub(crate) fn sscanf(p: &mut Process, line: &[u8], fmt: &[u8]) -> Vec<Got> {
     let mut s = CStream::new(line.to_vec());
     scanf(p, &mut s, fmt)
 }
@@ -207,6 +230,13 @@ pub mod file_type {
 }
 
 impl Process {
+    /// A transform's volume information met, told with verbose diagnostics (observed).
+    fn lta_volume_info(&mut self, which: &str) {
+        if self.gdiag & DIAG_VERBOSE != 0 {
+            self.put_err(format!("INFO: {which} volume info present\n").as_bytes());
+        }
+    }
+
     /// `TransformFileNameType(fname)` (§21): the type a file's name gives. FS-306: a name of 500
     /// bytes or more is classified whole (FreeSurfer writes past the memory it classifies it in).
     pub fn transform_file_name_type(&mut self, fname: &[u8]) -> i32 {
@@ -346,10 +376,12 @@ impl Process {
         for lt in lta.xforms.iter_mut() {
             let Some(line) = s.fgets(1023) else { break };
             if line.starts_with(b"src volume info") {
+                self.lta_volume_info("src");
                 self.read_vol_geom(&mut s, &mut lt.src);
                 if let Some(line) = s.fgets(1023)
                     && line.starts_with(b"dst volume info")
                 {
+                    self.lta_volume_info("dst");
                     self.read_vol_geom(&mut s, &mut lt.dst);
                 }
             }
@@ -515,7 +547,7 @@ impl Process {
                 let g = match name {
                     None => init_vol_geom(),
                     Some(n) => {
-                        let mut g = match inputs.volume_geometry(self, n) {
+                        let mut g = match inputs.volume_geometry(self, n)? {
                             Ok(Some(h)) => h,
                             Ok(None) => init_vol_geom(),
                             Err(e) => {

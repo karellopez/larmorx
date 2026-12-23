@@ -345,13 +345,20 @@ dependencies = [
 name = "larmorx-freesurfer-recon"
 version = "0.1.0-rc.1"
 dependencies = [
+ "larmorx-core",
  "larmorx-freesurfer-atlas",
  "larmorx-freesurfer-classic",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-cortex",
+ "larmorx-freesurfer-io",
+ "larmorx-freesurfer-mri",
  "larmorx-freesurfer-networks",
  "larmorx-freesurfer-topology",
+ "larmorx-freesurfer-volume",
  "larmorx-freesurfer-volumes",
+ "rustix",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

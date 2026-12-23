@@ -971,7 +971,12 @@ def test_a_late_print_of_a_hash_does_not_make_its_printer_the_maker():
     late = {"key": "s/main", "hash": h[:8], "ts": "2026-11-16T21:57:00Z", "line": 99999}
     got = vd.attribute(commits, [late], commands, {})[h]
     assert (got["maker"], got["how"]) == ("s/agent-impl", "subject")
-    # the same print right after the commit still names its printer
+    # the same print right after the commit: the command that carries the subject still names the
+    # maker (the user, 2026-12-23)
     soon = dict(late, ts="2026-11-13T19:46:00Z")
     got = vd.attribute(commits, [soon], commands, {})[h]
+    assert (got["maker"], got["how"]) == ("s/agent-impl", "subject, printed by another")
+    # when no command carries it, that print names its printer
+    silent = [dict(commands[0], command="git commit -q -F message.txt"), commands[1]]
+    got = vd.attribute(commits, [soon], silent, {})[h]
     assert (got["maker"], got["how"]) == ("s/main", "printed")

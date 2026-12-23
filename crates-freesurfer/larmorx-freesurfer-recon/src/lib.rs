@@ -7,13 +7,63 @@
 //!
 //! Translated from FreeSurfer's source under FreeSurfer's licence (`crates-freesurfer/LICENSE`);
 //! larmorx (Apache-2.0) never links this crate: it runs the `larmorx-freesurfer` program as a
-//! separate process (`docs/licensing.md`). Empty until its queue items bring the code
-//! (`docs/freesurfer/queue.md`); `PROVENANCE.md` lists what each item translates.
+//! separate process (`docs/licensing.md`); `PROVENANCE.md` lists what each queue item translates.
 //!
 //! [`PROGRAMS`] lists the programs of this crate that `larmorx-freesurfer` runs (one line each).
 #![forbid(unsafe_code)]
 
+pub mod common;
+pub mod csvprint;
+pub mod fs_check_os;
+pub mod fs_check_version;
+pub mod fsr_checkxopts;
+pub mod mri_seg_diff;
+pub mod rca_config;
+pub mod rca_config2csh;
+pub mod recon_all;
+pub mod registry;
+pub mod runner;
+pub mod update_needed;
+pub mod yaml;
+
 use larmorx_freesurfer_core::run::Program;
 
 /// The programs of this crate, by their original names.
-pub const PROGRAMS: &[Program] = &[];
+pub const PROGRAMS: &[Program] = &[
+    Program {
+        name: mri_seg_diff::main::NAME,
+        run: mri_seg_diff::run,
+    },
+    Program {
+        name: rca_config::NAME,
+        run: rca_config::run,
+    },
+    Program {
+        name: rca_config2csh::NAME,
+        run: rca_config2csh::run,
+    },
+    Program {
+        name: fsr_checkxopts::NAME,
+        run: fsr_checkxopts::run,
+    },
+    Program {
+        name: update_needed::NAME,
+        run: update_needed::run,
+    },
+    Program {
+        name: fs_check_version::NAME,
+        run: fs_check_version::run,
+    },
+    Program {
+        name: fs_check_os::NAME,
+        run: fs_check_os::run,
+    },
+    Program {
+        name: csvprint::NAME,
+        run: csvprint::run,
+    },
+    Program {
+        name: recon_all::NAME,
+        run: recon_all::run,
+    },
+];

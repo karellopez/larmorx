@@ -51,16 +51,68 @@ fn plain_change(from: i32, to: i32) -> bool {
 
 /// Whether a range fits the type for `MRIchangeType`'s `no_scale == 1` (§25): bytes and shorts
 /// against their ranges in `double`, ints and longs against their limits as `float`s; other
-/// types never fit.
+/// types never fit, nor does a range of NaNs (observed).
 fn range_fits(to: i32, min: f32, max: f32) -> bool {
     let (lo, hi) = (f64::from(min), f64::from(max));
     match to {
-        types::UCHAR => !(lo < 0.0 || hi > 255.0),
-        types::SHORT => !(lo < -32768.0 || hi > 32767.0),
-        types::INT => !(min < i32::MIN as f32 || max > i32::MAX as f32),
-        types::LONG => !(min < i64::MIN as f32 || max > i64::MAX as f32),
+        types::UCHAR => lo >= 0.0 && hi <= 255.0,
+        types::SHORT => lo >= -32768.0 && hi <= 32767.0,
+        types::INT => min >= i32::MIN as f32 && max <= i32::MAX as f32,
+        types::LONG => min >= i64::MIN as f32 && max <= i64::MAX as f32,
         _ => false,
     }
+}
+
+/// The values of an integer volume into a float one of its extent at once; `false` for any other pair.
+fn whole_as_floats(src: &Mri, dst: &mut Mri) -> bool {
+    fn all<const N: usize>(from: &[u8], to: &mut [u8], value: impl Fn([u8; N]) -> f32) {
+        let to = to.as_chunks_mut::<4>().0;
+        for (to, v) in to.iter_mut().zip(from.as_chunks::<N>().0) {
+            *to = value(*v).to_le_bytes();
+        }
+    }
+    let (s, d) = (&src.geom, &dst.geom);
+    let same =
+        (s.width, s.height, s.depth, src.nframes) == (d.width, d.height, d.depth, dst.nframes);
+    let size = crate::mri::sizeof(src.kind) as usize;
+    let (Some(from), Some(to)) = (src.voxels.as_deref(), dst.voxels.as_deref_mut()) else {
+        return false;
+    };
+    if !same || dst.kind != types::FLOAT || size == 0 || from.len() / size != to.len() / 4 {
+        return false;
+    }
+    match src.kind {
+        types::UCHAR => all(from, to, |[b]| f32::from(b)),
+        types::SHORT => all(from, to, |b| f32::from(i16::from_le_bytes(b))),
+        types::USHRT => all(from, to, |b| f32::from(u16::from_le_bytes(b))),
+        types::INT => all(from, to, |b| i32::from_le_bytes(b) as f32),
+        types::LONG => all(from, to, |b| i64::from_le_bytes(b) as f32),
+        _ => return false,
+    }
+    true
+}
+
+/// The smallest and the largest of a volume's numbers (`size` bytes each, as floats by `value`), from
+/// `first`: C's comparisons, a NaN never taken.
+fn extremes<const N: usize>(b: &[u8], first: f32, value: impl Fn([u8; N]) -> f32) -> (f32, f32) {
+    const LANES: usize = 16;
+    let (mut lo, mut hi) = ([first; LANES], [first; LANES]);
+    let (blocks, rest) = b.as_chunks::<N>().0.as_chunks::<LANES>();
+    for block in blocks {
+        for ((lo, hi), v) in lo.iter_mut().zip(&mut hi).zip(block) {
+            let v = value(*v);
+            *lo = if v < *lo { v } else { *lo };
+            *hi = if v > *hi { v } else { *hi };
+        }
+    }
+    for v in rest {
+        let v = value(*v);
+        lo[0] = if v < lo[0] { v } else { lo[0] };
+        hi[0] = if v > hi[0] { v } else { hi[0] };
+    }
+    let least = lo.into_iter().reduce(|a, b| if b < a { b } else { a });
+    let most = hi.into_iter().reduce(|a, b| if b > a { b } else { a });
+    (least.unwrap_or(first), most.unwrap_or(first))
 }
 
 /// The destination range of `MRIchangeType`'s rescaling (§25).
@@ -930,23 +982,50 @@ impl Process {
         if !m.has_voxels() {
             return Ok(0);
         }
-        let mut lo = self.mri_get_vox_val(m, 0, 0, 0, 0, 0)?;
-        let mut hi = lo;
-        for f in 0..m.nframes {
-            for z in 0..m.geom.depth {
-                for y in 0..m.geom.height {
+        let first = self.mri_get_vox_val(m, 0, 0, 0, 0, 0)?;
+        let g = &m.geom;
+        let e = [g.width, g.height, g.depth, m.nframes].map(|n| n.max(0) as usize);
+        let n = e.iter().product::<usize>() * crate::mri::sizeof(m.kind) as usize;
+        let walked = m.voxels.as_deref().and_then(|v| v.get(..n));
+        let fast = walked.and_then(|v| {
+            Some(match m.kind {
+                types::UCHAR => extremes(v, first, |[b]| f32::from(b)),
+                types::SHORT => extremes(v, first, |b| f32::from(i16::from_le_bytes(b))),
+                types::USHRT => extremes(v, first, |b| f32::from(u16::from_le_bytes(b))),
+                types::INT => extremes(v, first, |b| i32::from_le_bytes(b) as f32),
+                types::LONG => extremes(v, first, |b| i64::from_le_bytes(b) as f32),
+                types::FLOAT => extremes(v, first, f32::from_le_bytes),
+                _ => return None,
+            })
+        });
+        // of the two zeros the first met stays: where both are there only a walk in the original's
+        // order tells which
+        let both_zeros = |v: &[u8]| {
+            let w = v.as_chunks::<4>().0;
+            let any = |z: u32| w.iter().any(|b| u32::from_le_bytes(*b) == z);
+            any(0x8000_0000) && any(0)
+        };
+        let zeros = m.kind == types::FLOAT
+            && fast.is_some_and(|(lo, hi)| lo == 0.0 || hi == 0.0)
+            && walked.is_some_and(both_zeros);
+        let (lo, hi) = match fast {
+            Some(ends) if !zeros => ends,
+            _ => {
+                let (mut lo, mut hi) = (first, first);
+                for f in 0..m.nframes {
                     for x in 0..m.geom.width {
-                        let val = self.mri_get_vox_val(m, x, y, z, f, 0)?;
-                        if val < lo {
-                            lo = val;
-                        }
-                        if val > hi {
-                            hi = val;
+                        for y in 0..m.geom.height {
+                            for z in 0..m.geom.depth {
+                                let val = self.mri_get_vox_val(m, x, y, z, f, 0)?;
+                                lo = if val < lo { val } else { lo };
+                                hi = if val > hi { val } else { hi };
+                            }
                         }
                     }
                 }
+                (lo, hi)
             }
-        }
+        };
         *min = lo;
         *max = hi;
         Ok(0)
@@ -954,6 +1033,9 @@ impl Process {
 
     /// The values of `src` into `dst` as the voxel access converts them (every frame).
     fn copy_values(&mut self, src: &Mri, dst: &mut Mri) -> Result<(), Stop> {
+        if whole_as_floats(src, dst) {
+            return Ok(());
+        }
         for f in 0..src.nframes {
             for z in 0..src.geom.depth {
                 for y in 0..src.geom.height {

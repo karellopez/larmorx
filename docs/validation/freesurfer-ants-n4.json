@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "ba9f7d514a21",
+  "larmorx_commit": "5c316f9a42e9",
   "larmorx_testdata_commit": "52e371aab0ac",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 48
    },
-   "seconds": 1.106,
+   "seconds": 0.626,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 55
    },
-   "seconds": 2.343,
+   "seconds": 1.446,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 23
    },
-   "seconds": 1.705,
+   "seconds": 0.977,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 1.834,
+   "seconds": 1.276,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 53
    },
-   "seconds": 1.681,
+   "seconds": 0.933,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 47
    },
-   "seconds": 4.88,
+   "seconds": 3.079,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 9
    },
-   "seconds": 0.613,
+   "seconds": 0.453,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 0.3,
+   "seconds": 0.187,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 24
    },
-   "seconds": 2.437,
+   "seconds": 1.805,
    "status": "pass"
   },
   {
@@ -182,7 +182,7 @@
    "reported": {
     "how they compare": 684
    },
-   "seconds": 76.511,
+   "seconds": 52.72,
    "status": "pass"
   },
   {
@@ -197,7 +197,7 @@
     "uchar: the default against FreeSurfer's on one thread, the largest difference": 1.0
    },
    "reason": "",
-   "seconds": 29.345,
+   "seconds": 22.629,
    "status": "pass"
   },
   {
@@ -212,7 +212,7 @@
     "uchar: the default against FreeSurfer's on one thread, the largest difference": 1.0
    },
    "reason": "",
-   "seconds": 26.396,
+   "seconds": 15.409,
    "status": "pass"
   },
   {
@@ -227,7 +227,7 @@
     "uchar: the default against FreeSurfer's on one thread, the largest difference": 0.0
    },
    "reason": "",
-   "seconds": 28.578,
+   "seconds": 16.526,
    "status": "pass"
   },
   {
@@ -242,7 +242,7 @@
     "uchar: the default against FreeSurfer's on one thread, the largest difference": 0.0
    },
    "reason": "",
-   "seconds": 25.909,
+   "seconds": 17.41,
    "status": "pass"
   },
   {
@@ -257,7 +257,7 @@
     "uchar: the default against FreeSurfer's on one thread, the largest difference": 0.0
    },
    "reason": "",
-   "seconds": 25.987,
+   "seconds": 18.301,
    "status": "pass"
   },
   {
@@ -272,7 +272,7 @@
     "uchar: the default against FreeSurfer's on one thread, the largest difference": 0.0
    },
    "reason": "",
-   "seconds": 22.955,
+   "seconds": 14.786,
    "status": "pass"
   }
  ],

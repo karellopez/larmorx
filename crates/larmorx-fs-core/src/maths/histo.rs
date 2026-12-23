@@ -821,7 +821,8 @@ impl Process {
         };
         for &b in &order {
             let v = w.bin(b);
-            if v < 0.0 {
+            // below 0, or a NaN (observed): no count, and the total stays the last one's
+            if v < 0.0 || v.is_nan() {
                 w.set_count(b, 0.0);
                 continue;
             }

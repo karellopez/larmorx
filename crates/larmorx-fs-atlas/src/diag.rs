@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The developers' switches (`LARMORX_CAREG_*`: traces, a registration started from a given morph,
-//! a former formulation kept for a comparison). They are read from the process's environment in
+//! a former formulation kept for a comparison; `LARMORX_EMREG_*`: the time of the parts, a scan's). They are read from the process's environment in
 //! builds with the feature `diagnostics` only (the candidate program's); in larmorx they do not
 //! exist, so nothing outside the call's own arguments and environment changes a result.
 

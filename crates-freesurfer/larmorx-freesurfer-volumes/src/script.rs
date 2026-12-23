@@ -406,7 +406,8 @@ impl<'a> Sh<'a> {
                 }
             }
             Ok(_) => {
-                let _ = std::fs::remove_file(&p);
+                // (a link to a folder is removed as a folder on Windows)
+                let _ = std::fs::remove_file(&p).or_else(|_| std::fs::remove_dir(&p));
             }
         }
     }
@@ -568,7 +569,7 @@ impl<'a> Sh<'a> {
 
     /// The settings of a program the script runs: its environment with `PWD` tcsh's folder, the
     /// folder's physical name.
-    fn child(&self) -> Settings {
+    pub fn settings(&self) -> Settings {
         let mut env = self.env.clone();
         env.set("PWD", self.cwd.as_os_str());
         Settings {
@@ -583,7 +584,7 @@ impl<'a> Sh<'a> {
     /// (its standard error goes to the script's); a name that is none of them: tcsh's `<name>:
     /// Command not found.`, status 1.
     pub fn run(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
-        let settings = self.child();
+        let settings = self.settings();
         let mut buf = Vec::new();
         let status = match crate::PROGRAMS.iter().find(|p| p.name == prog) {
             Some(p) => (p.run)(args, &settings, &mut buf, &mut *self.err),
@@ -613,12 +614,31 @@ impl<'a> Sh<'a> {
         prog: &str,
         args: &[String],
     ) -> (u8, Vec<u8>) {
-        let settings = self.child();
+        let mut bytes = Vec::new();
+        let status = self.run_merged_live(tables, prog, args, false, &mut |b| {
+            bytes.extend_from_slice(b);
+        });
+        (status, bytes)
+    }
+
+    /// [`Sh::run_merged_in`] with the pipe's bytes given to `sink` as they come (a log that grows
+    /// while a long program runs). `alone`: a fault of the port's own (a panic) is the program's end by
+    /// `SIGABRT` (status 134), what it printed kept, and not the script's.
+    pub fn run_merged_live(
+        &mut self,
+        tables: &[&[Program]],
+        prog: &str,
+        args: &[String],
+        alone: bool,
+        sink: &mut dyn FnMut(&[u8]),
+    ) -> u8 {
+        let settings = self.settings();
         let pipe = std::cell::RefCell::new(Pipe::default());
+        let to = std::cell::RefCell::new(sink);
         let status = {
-            let mut o = PipeOut(&pipe);
-            let mut e = PipeErr(&pipe);
-            match tables
+            let mut o = PipeOut(&pipe, &to);
+            let mut e = PipeErr(&pipe, &to);
+            let mut go = || match tables
                 .iter()
                 .flat_map(|t| t.iter())
                 .find(|p| p.name == prog)
@@ -628,10 +648,16 @@ impl<'a> Sh<'a> {
                     let _ = writeln!(e, "{prog}: Command not found.");
                     1
                 }
+            };
+            if alone {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or(134)
+            } else {
+                go()
             }
         };
         let mut p = pipe.into_inner();
         p.end();
+        (to.into_inner())(&p.bytes);
         // a program that writes its standard output at its end (the C library's buffer kept
         // whole for what a crash loses): the order of its two streams in the pipe, when it printed
         // C++ error messages, is not FreeSurfer's
@@ -644,7 +670,7 @@ impl<'a> Sh<'a> {
         }
         let _ = self.err.write_all(&p.notes);
         let _ = self.err.flush();
-        (status, p.bytes)
+        status
     }
 
     /// tcsh's line for a program of a pipeline that a signal ended (a ported program's status
@@ -738,6 +764,24 @@ impl<'a> Sh<'a> {
     /// `fs_time prog args...` (module documentation): the command's status and everything on
     /// standard output.
     pub fn fs_time(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+        let mut out = Vec::new();
+        let status = self.fs_time_with(prog, args.len(), |sh| {
+            let (status, b) = sh.run(prog, args);
+            out = b;
+            status
+        });
+        out.extend_from_slice(status.1.as_bytes());
+        (status.0, out)
+    }
+
+    /// [`Sh::fs_time`] around `run`, which runs `prog` with its `nargs` arguments: its status, and the
+    /// lines `fs_time` adds after its output.
+    pub fn fs_time_with(
+        &mut self,
+        prog: &str,
+        nargs: usize,
+        run: impl FnOnce(&mut Self) -> u8,
+    ) -> (u8, String) {
         // fs_time's setenvs reach the command
         if self.var("FS_TIME_ALLOW").is_none() {
             self.env.set("FS_TIME_ALLOW", "1");
@@ -747,22 +791,25 @@ impl<'a> Sh<'a> {
         }
         let gnu_time = cfg!(target_os = "linux") && Path::new("/usr/bin/time").exists();
         if self.var("FS_TIME_ALLOW").as_deref() == Some("0") || !gnu_time {
-            return self.run(prog, args);
+            return (run(self), String::new());
         }
         let load = self.var("FSTIME_LOAD").as_deref() != Some("0");
         let loads = if load { load_averages() } else { None };
         let dt = self.date_stamp();
         let before = Usage::now();
         let t0 = Instant::now();
-        let (status, mut out) = self.run(prog, args);
+        let status = run(self);
+        let mut out = String::new();
         let elapsed = t0.elapsed();
         let after = Usage::now();
-        if status != 0 {
-            out.extend_from_slice(
-                format!("Command exited with non-zero status {status}\n").as_bytes(),
-            );
+        match status {
+            0 => {}
+            // (a program a signal ended has the shell's status, 128 and the signal)
+            129..=159 => {
+                out.push_str(&format!("Command terminated by signal {}\n", status - 128));
+            }
+            _ => out.push_str(&format!("Command exited with non-zero status {status}\n")),
         }
-        let nargs = args.len();
         let (u, s) = (
             after.utime.saturating_sub(before.utime),
             after.stime.saturating_sub(before.stime),
@@ -792,10 +839,10 @@ impl<'a> Sh<'a> {
             after.read_blocks.saturating_sub(before.read_blocks),
             after.write_blocks.saturating_sub(before.write_blocks),
         );
-        out.extend_from_slice(line.as_bytes());
+        out.push_str(&line);
         if load && let Some(l) = load_averages() {
             let dt2 = self.date_stamp();
-            out.extend_from_slice(format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n").as_bytes());
+            out.push_str(&format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n"));
         }
         (status, out)
     }
@@ -1038,7 +1085,22 @@ struct Pipe {
 }
 
 /// The ported programs that write their standard output only at their end.
-const HOLDS_STDOUT: [&str; 2] = ["AntsN4BiasFieldCorrectionFs", "mri_mask"];
+const HOLDS_STDOUT: [&str; 14] = [
+    "AntsDenoiseImageFs",
+    "AntsN4BiasFieldCorrectionFs",
+    "mri_ca_label",
+    "mri_ca_normalize",
+    "mri_ca_register",
+    "mri_cc",
+    "mri_coreg",
+    "mri_edit_wm_with_aseg",
+    "mri_em_register",
+    "mri_fill",
+    "mri_mask",
+    "mri_pretess",
+    "mri_segment",
+    "mri_watershed",
+];
 
 const PIPE_BUFFER: usize = 4096;
 const NOTE: &[u8] = b"larmorx: ";
@@ -1099,23 +1161,35 @@ impl Pipe {
     }
 }
 
-struct PipeOut<'p>(&'p std::cell::RefCell<Pipe>);
-struct PipeErr<'p>(&'p std::cell::RefCell<Pipe>);
+type Sink<'p, 's> = &'p std::cell::RefCell<&'s mut dyn FnMut(&[u8])>;
+struct PipeOut<'p, 's>(&'p std::cell::RefCell<Pipe>, Sink<'p, 's>);
+struct PipeErr<'p, 's>(&'p std::cell::RefCell<Pipe>, Sink<'p, 's>);
 
-impl Write for PipeOut<'_> {
+/// Gives what the pipe holds to the sink.
+fn pass_on(pipe: &std::cell::RefCell<Pipe>, to: Sink) {
+    let b = std::mem::take(&mut pipe.borrow_mut().bytes);
+    if !b.is_empty() {
+        (to.borrow_mut())(&b);
+    }
+}
+
+impl Write for PipeOut<'_, '_> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.0.borrow_mut().put_out(b);
+        pass_on(self.0, self.1);
         Ok(b.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         self.0.borrow_mut().flush_out();
+        pass_on(self.0, self.1);
         Ok(())
     }
 }
 
-impl Write for PipeErr<'_> {
+impl Write for PipeErr<'_, '_> {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.0.borrow_mut().put_err(b);
+        pass_on(self.0, self.1);
         Ok(b.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
@@ -1234,22 +1308,31 @@ pub fn run_time_hours(seconds: i64) -> String {
 
 /// [`run_time_hours`] for `bc -l`'s `<seconds>/<per>` (`per` above 0; 3600 for hours).
 pub fn run_time_in(seconds: i64, per: u128) -> String {
+    run_time_with(seconds, per, 2)
+}
+
+/// [`run_time_in`] with `places` decimals (1 to 9; `printf %6.3f`: 3).
+pub fn run_time_with(seconds: i64, per: u128, places: u32) -> String {
     let neg = seconds < 0;
     let s = seconds.unsigned_abs() as u128;
     // the value in units of 1e-20 of `per` seconds, truncated as bc's scale 20
     let units = s * 100_000_000_000_000_000_000u128 / per;
     // printf rounds the long double nearest to it: ties of two places only when the hundredths'
-    // rest is exactly half (5e17 units), decided by the long double's side of the decimal
-    let hundredths = units / 1_000_000_000_000_000_000;
-    let rest = units % 1_000_000_000_000_000_000;
-    let half = 500_000_000_000_000_000;
+    // rest is exactly half (5e17 units; so for other places), decided by the long double's side of
+    // the decimal
+    let step = 10u128.pow(20 - places);
+    let hundredths = units / step;
+    let rest = units % step;
+    let half = step / 2;
     let up = match rest.cmp(&half) {
         std::cmp::Ordering::Greater => true,
         std::cmp::Ordering::Less => false,
         std::cmp::Ordering::Equal => long_double_above(units, 20),
     };
     let h = hundredths + u128::from(up);
-    let text = format!("{}.{:02}", h / 100, h % 100);
+    let one = 10u128.pow(places);
+    let width = places as usize;
+    let text = format!("{}.{:0width$}", h / one, h % one);
     if neg { format!("-{text}") } else { text }
 }
 
@@ -1416,6 +1499,29 @@ mod tests {
             (3600, "1.00"),
         ] {
             assert_eq!(run_time_hours(secs), h, "{secs} s");
+        }
+    }
+
+    /// Three places, recon-all's (`printf %6.3f` of coreutils 8.32).
+    #[test]
+    fn hours_with_three_places() {
+        for (secs, h) in [
+            (0, "0.000"),
+            (1, "0.000"),
+            (2, "0.001"),
+            (9, "0.002"),
+            (27, "0.007"),
+            (45, "0.013"),
+            (63, "0.018"),
+            (81, "0.023"),
+            (99, "0.027"),
+            (7533, "2.092"),
+            (17999, "5.000"),
+            (10260, "2.850"),
+            (86409, "24.003"),
+            (999999, "277.777"),
+        ] {
+            assert_eq!(run_time_with(secs, 3600, 3), h, "{secs} s");
         }
     }
 

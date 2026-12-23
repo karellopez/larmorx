@@ -1,0 +1,46 @@
+larmorx-nc-tkregister2
+Copyright 2026 Karel Lopez Vilaret
+
+This product includes FreeSurfer developed by CorTechs Labs, Inc. and The General Hospital
+Corporation.
+
+larmorx-nc-tkregister2 is a modified version of one FreeSurfer program, tkregister2_cmdl: a
+translation of it to Rust. It is not the original Software, and is not endorsed by CorTechs Labs,
+Inc., The General Hospital Corporation or any contributor to FreeSurfer.
+
+Translated works
+================
+
+tkregister2 (FreeSurfer 8.2.0, tkregister2/tkregister2.cpp) - the FreeSurfer/CorTechs Software
+License Agreement (LICENSE)
+  Copyright (C) 2002-2011, CorTechs Labs, Inc. (La Jolla, CA) and The General Hospital Corporation
+  (Boston, MA). "Original Authors: Martin Sereno and Anders Dale, 1996; Doug Greve, 2002".
+  Translated: the program built without its window (NO_GUI): this crate's src/ (PROVENANCE.md lists
+  the functions and the changes); its usage and help texts (src/usage.txt, src/help.txt) are the
+  original's.
+  The agreement allows use, reproduction, derivative works, display and distribution for
+  non-commercial internal research and educational purposes by not-for-profit entities only (2(d)),
+  not in research sponsored by a commercial entity (2(e)); this program must not be used in the
+  evaluation or treatment of a patient (3); it comes without any warranty (4). Every copy, source or
+  executable, carries the agreement (2(b)): the program prints it with --license. The source of the
+  modifications is this crate, published at https://github.com/karellopez/larmorx (2(f)).
+
+Linked works
+============
+
+FreeSurfer 8.2.0's libraries, translated to Rust (the crates larmorx-freesurfer-core, -mri, -io,
+-volume, -filter, -surf and -gca of crates-freesurfer/) - the FreeSurfer Software License
+(LICENSES/LICENSE-larmorx-freesurfer.txt with the preface it asks for, the complete agreement in
+LICENSES/FreeSurfer-LICENSE.txt), with the works named in LICENSES/NOTICE-larmorx-freesurfer.txt
+  Copyright (C) The General Hospital Corporation (Boston, MA) "MGH" and the authors named there.
+  larmorx-freesurfer-io translates the Independent JPEG Group's library (LICENSES/IJG.txt).
+  larmorx-freesurfer-surf translates a function of Geometric Tools, LLC - the Boost Software License,
+  Version 1.0 (LICENSES/BSL-1.0.txt).
+
+larmorx-core, -io, -hdf5, -transform and -interp of larmorx - Apache License, Version 2.0, with the works
+named in larmorx's NOTICE (crates-nc/LICENSES/Apache-2.0.txt and NOTICE-larmorx.txt)
+
+The Rust crates of crates.io the program is built with: crates-nc/LICENSES/third-party-rust.txt.
+
+No code of FSL is in this program: the other crates of crates-nc/ are apart from it, and none of
+them links it.

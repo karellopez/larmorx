@@ -1,22 +1,23 @@
 # Validation: FreeSurfer's `mris_register` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `704efbe8da04` with `validation/probes/fs-register/record.py` (queue items 3.5-13 and 3.5-14).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `ddfe1940075a` with `validation/probes/fs-register/record.py` (queue items 3.5-13 and 3.5-14).
 
-- **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (src/mris_register/: the program) on larmorx-freesurfer-deform (register, rigid, corr, fields, integrate, trial, averages, overlap) and larmorx-freesurfer-surf (mrisp, mrisp_make, mrisp_fields); every option but -L, which waits for the classifier's reader (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_register ...`).
+- **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (src/mris_register/: the program) on larmorx-freesurfer-deform (register, rigid, corr, fields, integrate, trial, averages, overlap) and larmorx-freesurfer-surf (mrisp, mrisp_make, mrisp_fields); every option (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_register ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_register), its library, and its recon-all runs' recorded calls (oracles/freesurfer-8.2.0/runs/).
 
 ## recon-all's calls
 
 `mris_register -curv -threads N ?h.sphere ?h.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif ?h.sphere.reg` with `reproduce` at one thread on each recorded hemisphere (`replay.py`), the registered sphere compared byte for byte (the line of the user and the date and the command lines aside): **24 of 24 reproduced** (12 runs, both streams), the messages the same in 24. The 6 recordings made at one thread have the same inputs and results as the ones at four.
 
-FreeSurfer's library called function by function (`pieces.py`: the map of a surface, its blurs, the way back, the correlation's error and gradient, the best rotation): `PIECES 24 of 24 SAME`.
+FreeSurfer's library called function by function (`pieces.py`: the map of a surface, its blurs, the way back, the correlation's error and gradient, the best rotation): `PIECES 22 of 22 SAME`.
 
 ## Options and messages
 
 On a subject of 162 vertices made with plain arithmetic, the official program against the port (status, messages, files; `prog.py --compare`):
 
-- the golden cases, which every platform runs: 7 of 7 the same; `reproduce` `4ec1bd56ce5c05d27afe45b3b970459b9414f146fca6b108993d06bc0aaf2424`, the official program `4ec1bd56ce5c05d27afe45b3b970459b9414f146fca6b108993d06bc0aaf2424` (the same); the default `80746f9a6e6f748003b874cdaed44314302c8935c04b64ef34a61ba06595acec`;
+- the golden cases, which every platform runs: 8 of 8 the same; `reproduce` `62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82`, the official program `62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82` (the same); the default `b1b686aa553e3b3936ce0158b588465fc0302a644257153cb767e95f4e3a3537`;
 - every option, the several fields' registrations, FreeSurfer's variables and the failures (`--extra`): 111 of 115; the others are FreeSurfer's own crashes from memory it does not own (long-range distances, FS-1760; `-vsmooth`'s end, FS-1761, after the same surface);
+- a label held in place by a classifier (`-L`, `--held`): 15 of 15;
 - `-w`, every file left compared (`--writes`): 5 of 5 (214 files).
 
 ## The default's distance
@@ -55,9 +56,9 @@ FreeSurfer's result with ONE C library function correctly rounded: the mean dist
 
 ## Memory and speed
 
-`tests/parity/test_memory_peak.py::test_mris_register_replica_needs_no_more_memory_than_freesurfer` (one step a round, one thread): reproduce: larmorx 248 MiB, FreeSurfer 233 MiB.
+`tests/parity/test_memory_peak.py::test_mris_register_replica_needs_no_more_memory_than_freesurfer` (one step a round, one thread): reproduce: larmorx 249 MiB, FreeSurfer 233 MiB.
 
-recon-all's call on ds000228's left hemisphere, FreeSurfer and the port alternating in one box, the same thread count on both sides (one round, other work on the machine, loads 30 to 41 of 32 threads: a first estimate, to be taken again on a quiet machine):
+recon-all's call on ds000228's left hemisphere, FreeSurfer and the port alternating in one box, the same thread count on both sides (relay 79's build, one round, other work on the machine, loads 30 to 41 of 32 threads: a first estimate, to be taken again on a quiet machine):
 
 | Threads | Rounds | FreeSurfer, s | port, s | FreeSurfer, processor s | port, processor s |
 |---|---|---|---|---|---|

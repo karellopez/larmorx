@@ -211,7 +211,10 @@ impl Process {
             1 => {
                 if let Some(w) = call.s(self, &mut line, Some(1023)) {
                     vg.fname = w;
-                    call.ws(self, &mut line);
+                    // one more word is asked for and dropped: where the line ends first, `errno` is 0 (observed)
+                    if call.s(self, &mut line, None).is_some() {
+                        call.ws(self, &mut line);
+                    }
                 }
             }
             2 => {

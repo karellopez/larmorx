@@ -246,7 +246,8 @@ impl Process {
                     n += 1;
                     for (f, sum) in sums.iter_mut().enumerate() {
                         let v = self.vf(mri, (c, r, s), f as i32)?;
-                        *sum = sse::add64(*sum, sse::widen(v));
+                        // of two NaNs the voxel's (observed)
+                        *sum = sse::add64(sse::widen(v), *sum);
                     }
                 }
             }

@@ -1,0 +1,3 @@
+# Test programs known to fail without /tmp on Linux: name, then the reason.
+recon_official it gives Windows the system's own temporary folder (cfg!(windows)); on Linux it compares with FreeSurfer's, which used /tmp
+fs_temp_file_official some of its cases are about /tmp itself; Windows leaves them out (unix_only), and the test passes there

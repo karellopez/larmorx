@@ -30,7 +30,11 @@ const ENV: &[(&str, &str)] = &[
     ("FREESURFER", "own"),
     ("TZ", "UTC0"),
 ];
-const PORT_ENV: &[(&str, &str)] = &[("FREESURFER_HOME", "<case>/home")];
+const PORT_ENV: &[(&str, &str)] = &[
+    ("FREESURFER_HOME", "<case>/home"),
+    // (mri_segstats' temporary table: without it /tmp, which GitHub's Windows machines do not have)
+    ("TMPDIR", "<case>"),
+];
 /// What the scripts and the programs they run say of the machine, the folder and the time.
 const VOLATILE: &[&str] = &[
     "=uname",

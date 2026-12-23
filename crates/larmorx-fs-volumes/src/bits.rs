@@ -141,6 +141,15 @@ impl Bits {
         self.row
     }
 
+    /// Every row's words, one row after the other: bit `k` of a row's first word is its voxel `k`.
+    pub fn words(&self) -> &[u64] {
+        &self.words
+    }
+
+    pub fn words_mut(&mut self) -> &mut [u64] {
+        &mut self.words
+    }
+
     /// The `k`th 64 voxels of a row, each bit that of the voxel `dx` columns on; none outside the volume.
     pub fn word(&self, k: usize, [dx, y, z]: [i32; 3]) -> u64 {
         if y < 0 || z < 0 || y >= self.size[1] || z >= self.size[2] || k >= self.row {

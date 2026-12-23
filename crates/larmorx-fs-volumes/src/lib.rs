@@ -20,6 +20,7 @@
 //! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
 //! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
+//! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
 //! | `mris_calc` | `specs/mris_calc.md` | [`mris_calc`] |
 #![forbid(unsafe_code)]
 
@@ -42,7 +43,10 @@ pub mod mri_info;
 pub mod mri_make_uchar;
 pub mod mri_mask;
 pub mod mri_pretess;
+pub mod mri_segstats;
 pub mod mris_calc;
+pub mod segmentation;
+pub mod surface;
 pub mod text;
 pub mod transform;
 pub mod voxels;
@@ -71,6 +75,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_make_uchar", mri_make_uchar::program),
     ("mri_mask", mri_mask::program),
     ("mri_pretess", mri_pretess::program),
+    ("mri_segstats", mri_segstats::program),
     ("mris_calc", mris_calc::program),
 ];
 

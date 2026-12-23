@@ -276,7 +276,7 @@ files using cache prefetching", HPDC 2023. Neither program's code was read.
 
 By relay 6 of the third clean-room chain (2026-12-22 and 23), from the spec at `6c5f405a0` alone and black-box runs of the prebuilt probe `fs_io_probe`
 (9b476642): `src/io/analyze.rs` and `analyzewrite.rs` (ANALYZE pairs and series), `src/io/cor.rs` (COR folders), `src/io/bvolume.rs` (bshort and bfloat volumes),
-`src/io/gcamorph.rs` (GCA morphs and warp volumes read as volumes, but the node-coordinate frames, which wait for fs.filter). `src/volume/devxfm.rs` reads its header
+`src/io/gcamorph.rs`, since relay 9 `src/io/morphs/` (GCA morphs and warp volumes read as volumes, but the node-coordinate frames, which wait for fs.filter). `src/volume/devxfm.rs` reads its header
 through them. Tests: `tests/defects_io16.rs`, `defects_io19.rs`, `defects_io33.rs`, the golden groups `ana16`, `cor19` and `morph33`. The corrections that other
 seeds of the earlier modules' comparisons showed (`validation/investigations/freesurfer-cleanroom-seeds/`) come from black-box runs of the probes alone.
 
@@ -288,7 +288,7 @@ By relay 7 of the third clean-room chain (2026-12-23), from the spec at `99ede03
 | Input | What it gave |
 |---|---|
 | [`specs/freesurfer-filter.md`](../../specs/freesurfer-filter.md) §1 to §6, §9 to §11, §13 to §15, §19, §20, §22, §24, §26, §28, §30 and §39 | the distance maps, the Gaussian kernel and the convolutions, the matrix smoothing, the window statistics, the Sobel derivatives, the border classification, the components, the clusters, islands and holes, the non-parametric classification, the segments, the Voronoi diagram and the soap bubble, the intensity normalisation with its control points and tissue levels, the planes of least variance and the thin strands; FS-539 to FS-603, FS-1216 to FS-1218 and FS-1231 with their corrections and `reproduce` |
-| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §142 item 9 | a morph's frames 7, 8 and 9 (`src/io/gcamorph.rs`) |
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §142 item 9 | a morph's frames 7, 8 and 9 (`src/io/morphs/`) |
 | [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §18, §46, §48, §50 and §52, [`specs/freesurfer-maths.md`](../../specs/freesurfer-maths.md) §5 and §8, and this crate's clean rooms of them | the samplers, the Talairach origin, the statistics and histograms, dilation and erosion, the Gaussian matrix |
 | The main package's `larmorx_core::cubic_spline`, `larmorx_core::wide`, `larmorx_core::x87` (their public API and documentation) | the natural cubic spline, the widest vectors, the extended-precision sum of the smoothing |
 | The fourth clean-room chain's `crates/larmorx-fs-volumes/src/clusters.rs` (the same clean-room family) | the order of the islands' numbers, taken over into `src/filter/clusters.rs` |
@@ -306,3 +306,15 @@ Written under the same restrictions, from the texts below and the open fs.io pro
 | the same, §138, §140, §141, §160 | a volume's axes and dimensions reordered (`src/volume/reorder.rs`), a label's overlap with another removed (`src/labels/label.rs`); FS-843 to FS-845, FS-850, FS-937, FS-938 |
 | the same, §144, §150, §154, §158, §159 | transforms, for the linear arrays (`src/io/transform.rs`); FS-858, FS-859, FS-928 |
 | larmorx's own `larmorx_core::pages` | whole-volume lists in memory pages of 2 MiB |
+
+## Relay 9 of the third chain (2026-12-23): GCA morphs as transforms
+
+Written under the same restrictions, from the texts below (the spec writer's commit e65d3c33a) and the open fs.io probe folder with black-box runs of the prebuilt
+probe (the build of 2026-12-22) and of FreeSurfer 8.2.0's `mri_convert`.
+
+| Input | What it gave |
+|---|---|
+| [`specs/freesurfer-io.md`](../../specs/freesurfer-io.md) §142, §144, §145, §150, §154, §156 to §159 | morphs read, sampled, inverted, applied to a volume both ways and as a density, converted, copied, composed, inverted in place and written (`src/io/morphs/`, `src/io/transform.rs`), a warp volume converted for a NIfTI file; FS-856, FS-857, FS-861, FS-862, FS-875, FS-929 to FS-936 |
+| [`specs/freesurfer-volume.md`](../../specs/freesurfer-volume.md) §18 and this crate's sampler of it | the samples of whole volumes on any thread (`src/volume/points.rs`) |
+| [`specs/freesurfer-bspline.md`](../../specs/freesurfer-bspline.md) and this crate's clean room of it | the cubic B-spline onto the atlas (seen on the probe; §157's text says such a sample gives no value) |
+| larmorx's own `larmorx_core::wide` and `larmorx_core::pages` | a row's points in the widest vectors, the index volumes' sums in large pages |

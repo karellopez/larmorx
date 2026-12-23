@@ -42,23 +42,23 @@ const CASES: [&str; 14] = [
 /// The lines that name the machine, the day, the run's process and the time it took.
 fn mask(text: &str) -> String {
     let own = [
-        "Linux ",
         "FREESURFER_HOME ",
         "Started at ",
         "Ended   at ",
         "BBR-Run-Time-Sec ",
     ];
     let mut out = String::new();
+    let mut after_version = false;
     for l in segreg::mask(text).split_inclusive('\n') {
         if let Some(w) = own.iter().find(|w| l.starts_with(*w)) {
             out += w;
             out += "...\n";
             continue;
         }
-        // `date`'s line, the script by its installed name, `uname -a` elsewhere than on Linux
+        // `date`'s line; `uname -a`'s, which follows the version
         let w: Vec<&str> = l.split_whitespace().collect();
         let date = w.len() == 6 && w[3].matches(':').count() == 2;
-        let system = w.len() > 5 && (l.starts_with("Darwin ") || l.starts_with("Windows"));
+        let system = std::mem::replace(&mut after_version, l == "bbregister 8.2.0\n");
         if date || system {
             out += "...\n";
             continue;

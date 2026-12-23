@@ -19,10 +19,10 @@ from larmorx_validation.parity.freesurfer_file_names import available, official
 from larmorx_validation.parity.freesurfer_lines import (
     compare,
     compare_lines,
-    content,
     folder,
     logged_calls,
     times,
+    undated,
 )
 from larmorx_validation.parity.freesurfer_mri_info import COLOURS, recorded
 from larmorx_validation.parity.harness import (
@@ -294,7 +294,7 @@ def run_recorded(head: Path, checks: CheckList) -> None:
         final = mri / "brain.finalsurfs.mgz"
         if "classic" in str(head):
             official(PROGRAM, ["-T", "5", "brain.mgz", "brainmask.mgz", "o.mgz"], at.where, {})
-            theirs = content(final.read_bytes())
+            theirs = undated(final.read_bytes())
             mine = at.written()["o.mgz"]
             checks(
                 "the recording's brain.finalsurfs.mgz is this call's",

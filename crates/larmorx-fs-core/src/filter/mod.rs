@@ -21,8 +21,10 @@ pub mod clusters;
 pub mod components;
 pub mod convolve;
 pub mod nonpar;
+pub mod planes;
 mod runs;
 pub mod segments;
+pub mod strands;
 
 use std::sync::Mutex;
 

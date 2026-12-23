@@ -246,6 +246,86 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
         }
         // -- §22
         "sgm" | "mxs" => segments(p, l, c == "mxs")?,
+        // -- §39
+        "plv" | "pmw" => {
+            let a = getb(p, l)?;
+            let (w, n) = (l.geti(), l.geti());
+            for _ in 0..n {
+                let at = [l.geti(), l.geti(), l.geti()];
+                let k = if c == "plv" {
+                    p.mri_plane_of_least_variance(&a, w, at)?
+                } else {
+                    p.mri_plane_most_white(&a, at, w)?
+                };
+                l.puti(k.into());
+            }
+        }
+        "pmd" => {
+            let a = getb(p, l)?;
+            let (w, n) = (l.geti(), l.geti());
+            for _ in 0..n {
+                let k = l.geti();
+                let at = [l.getf(), l.getf(), l.getf()];
+                let v = p.mri_plane_median(&a, k, at, w)?;
+                l.putf(v);
+            }
+        }
+        "pcv" => {
+            let (a, _) = (getb(p, l)?, getb(p, l)?);
+            let w = l.geti();
+            let (len, hi, lo) = (l.getf(), l.getf(), l.getf());
+            for _ in 0..l.geti() {
+                let at = [l.geti(), l.geti(), l.geti()];
+                let v = p.mri_plane_curve_label(&a, at, w, len, hi, lo)?;
+                l.puti(v.into());
+            }
+        }
+        "pcs" => {
+            let (a, mut b) = (getb(p, l)?, getb(p, l)?);
+            let w = l.geti();
+            let (len, hi, lo) = (l.getf(), l.getf(), l.getf());
+            let r = p.mri_plane_curve_segment(&a, &mut b, w, len, hi, lo, threads())?;
+            putres(l, r, &a, Some(&b), &D::New);
+        }
+        "paq" => {
+            let a = getb(p, l)?;
+            let (w, n) = (l.geti(), l.geti());
+            for _ in 0..n {
+                let at = [l.geti(), l.geti(), l.geti()];
+                let k = l.geti();
+                let v = p.mri_plane_quadrants_filled(&a, at, k, w)?;
+                l.puti(v.into());
+            }
+        }
+        "isg" => {
+            let mut a = getb(p, l)?;
+            let mut d = if l.take("null") {
+                D::New
+            } else {
+                D::W(Box::new(getb(p, l)?))
+            };
+            let (lo, wh, gh) = (l.getf(), l.getf(), l.getf());
+            let r = p.mri_intensity_segmentation(&mut a, dst(&mut d), lo, wh, gh)?;
+            putres(l, r, &a, None, &d);
+        }
+        "msk" => {
+            let (mut a, mut m) = (getb(p, l)?, getb(p, l)?);
+            let mut d = getd(p, l, true)?;
+            let r = p.mri_mask_labels(&mut a, &mut m, dst(&mut d))?;
+            putres(l, r, &a, Some(&m), &d);
+        }
+        "ris" => {
+            let a = getb(p, l)?;
+            let (w, t) = (l.geti(), l.geti());
+            let r = p.mri_remove_islands(&a, w, t, threads())?;
+            putres(l, VolOut::New(r), &a, None, &D::New);
+        }
+        "thk" => {
+            let (t1, mut m) = (getb(p, l)?, getb(p, l)?);
+            let (t, n, hi) = (l.geti(), l.geti(), l.getf());
+            p.mri_thicken_thin_wm_strands(&t1, &mut m, t, n, hi, threads())?;
+            putres(l, VolOut::Src, &m, None, &D::New);
+        }
         _ => return Ok(false),
     }
     Ok(true)

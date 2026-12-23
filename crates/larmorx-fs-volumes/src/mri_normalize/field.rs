@@ -27,10 +27,14 @@ use larmorx_core::wide::{self, Kernel};
 use crate::bits::{Bits, share};
 
 /// Voxels of a row that are worked on together in the diagram, and in the smoothing.
-const LANES: usize = 16;
+const LANES: usize = 8;
 const TILE: usize = 64;
-/// What a read of [`LANES`] voxels beside the last one may touch.
+/// The places of a row of the field past its voxels, for the reads that begin at one of them.
 const PAD: usize = 64;
+/// The places of a row of the field: for volumes of up to 256 columns, and up to 512. (Their voxels'
+/// number is a power of 2: a place cut to it needs no test.)
+pub(super) const NARROW: usize = 256 + PAD;
+pub(super) const WIDE: usize = 512 + PAD;
 /// The layers of the diagram that go through the slices together.
 const LAYERS: usize = 8;
 /// The rows of the last axis that one task takes.
@@ -118,7 +122,7 @@ impl Span {
 }
 
 /// The field's memory and what stays the same from pass to pass.
-pub(super) struct Field {
+pub(super) struct Field<const S: usize> {
     size: [usize; 3],
     threads: usize,
     /// The voxels whose value may be other than 0.
@@ -126,27 +130,28 @@ pub(super) struct Field {
     /// Their box: columns, rows, slices.
     spans: [Span; 3],
     kernel: Vec<f32>,
-    slices: Vec<RwLock<Slice>>,
+    slices: Vec<RwLock<Slice<S>>>,
 }
 
 /// One slice of the field.
 #[derive(Default)]
-struct Slice {
-    /// The diagram, then the first two axes of its smoothing ([`PAD`] more values than voxels).
-    values: Vec<f32>,
+struct Slice<const S: usize> {
+    /// The diagram, then the first two axes of its smoothing: its rows.
+    values: Vec<[f32; S]>,
     /// Whether the diagram has reached a voxel, as a number and as a set.
-    reached: Vec<u8>,
+    reached: Vec<[u8; S]>,
     all: Vec<u64>,
     /// The voxels of the last two layers, a layer of an even number first, and whether it has any.
     shells: [Vec<u64>; 2],
     busy: [bool; 2],
 }
 
-impl Field {
+impl<const S: usize> Field<S> {
     /// For a volume whose voxels outside `support` are 0; none for one too small for this path.
-    pub(super) fn new(support: Bits, kernel: Vec<f32>, threads: usize) -> Option<Field> {
+    pub(super) fn new(support: Bits, kernel: Vec<f32>, threads: usize) -> Option<Field<S>> {
         let size = support.size.map(|n| n.max(0) as usize);
-        if size[0] < LANES || size[1] < 3 || size[2] < 3 || kernel.len().is_multiple_of(2) {
+        let fits = (3..=S - PAD).contains(&size[0]) && size[1] >= 3 && size[2] >= 3;
+        if !fits || kernel.len().is_multiple_of(2) {
             return None;
         }
         let [rows, slices] = support.rows()?;
@@ -191,7 +196,7 @@ impl Field {
         share(
             self.threads,
             slices,
-            |(z, s): (usize, &mut RwLock<Slice>)| {
+            |(z, s): (usize, &mut RwLock<Slice<S>>)| {
                 let s = s.get_mut().unwrap_or_else(PoisonError::into_inner);
                 s.start(
                     &volume[w * h * z..][..w * h],
@@ -265,9 +270,9 @@ impl Field {
             kernel: &self.kernel,
         };
         let tasks = self.slices[slices.from..slices.to].iter_mut().collect();
-        share(self.threads, tasks, |slice: &mut RwLock<Slice>| {
+        share(self.threads, tasks, |slice: &mut RwLock<Slice<S>>| {
             let slice = slice.get_mut().unwrap_or_else(PoisonError::into_inner);
-            wide::run(InSlice(&work, &mut slice.values[..w * h]));
+            wide::run(InSlice(&work, &mut slice.values));
         });
     }
 
@@ -285,7 +290,7 @@ impl Field {
             }
         }
         let read: Vec<_> = self.slices.iter().map(reading).collect();
-        let values: Vec<&[f32]> = read.iter().map(|s| &s.values[..]).collect();
+        let values: Vec<&[[f32; S]]> = read.iter().map(|s| &s.values[..]).collect();
         let tasks: Vec<_> = tasks.into_iter().enumerate().collect();
         share(self.threads, tasks, |(k, rows_of)| {
             wide::run(Columns {
@@ -304,30 +309,29 @@ fn any(words: &[u64]) -> bool {
     words.iter().fold(0, |a, w| a | w) != 0
 }
 
-fn reading(slice: &RwLock<Slice>) -> RwLockReadGuard<'_, Slice> {
+fn reading<const S: usize>(slice: &RwLock<Slice<S>>) -> RwLockReadGuard<'_, Slice<S>> {
     slice.read().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn writing(slice: &RwLock<Slice>) -> RwLockWriteGuard<'_, Slice> {
+fn writing<const S: usize>(slice: &RwLock<Slice<S>>) -> RwLockWriteGuard<'_, Slice<S>> {
     slice.write().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl Slice {
+impl<const S: usize> Slice<S> {
     /// The control points of a slice of the volume, and nothing else reached.
     fn start(&mut self, volume: &Voxels, control: &[u64], w: usize) {
-        let n = volume.len() + PAD;
+        let h = volume.len() / w;
         self.values.clear();
-        self.values.resize(n, 0.0);
+        self.values.resize(h, [0.0; S]);
         self.reached.clear();
-        self.reached.resize(n, 0);
+        self.reached.resize(h, [0; S]);
         let row = w.div_ceil(64);
         for (k, &bits) in control.iter().enumerate().filter(|(_, b)| **b != 0) {
-            let from = k / row * w + k % row * 64;
             let mut bits = bits;
             while bits != 0 {
-                let i = from + bits.trailing_zeros() as usize;
-                self.values[i] = f32::from_le_bytes(volume[i]);
-                self.reached[i] = 1;
+                let (y, x) = (k / row, k % row * 64 + bits.trailing_zeros() as usize);
+                self.values[y][x] = f32::from_le_bytes(volume[w * y + x]);
+                self.reached[y][x] = 1;
                 bits &= bits - 1;
             }
         }
@@ -346,7 +350,7 @@ impl Slice {
 /// through the slices together, [`LAYERS`] at a time, each two slices behind the one before: what
 /// they touch stays in the cache. A layer's values are written into a slice once the next slice's
 /// are made, for no voxel may see its own layer.
-struct Layers<'a> {
+struct Layers<'a, const S: usize> {
     size: [usize; 3],
     /// Words of a row.
     row: usize,
@@ -355,7 +359,7 @@ struct Layers<'a> {
     /// The voxels of a row that lie in the box to fill, and its rows and slices.
     mask: Vec<u64>,
     spans: [Span; 2],
-    slices: &'a [RwLock<Slice>],
+    slices: &'a [RwLock<Slice<S>>],
 }
 
 /// A task's memory: a layer's voxels in one slice and their values.
@@ -372,7 +376,7 @@ struct Made {
     /// [`LANES`] at a time from the first voxel of each group.
     groups: Vec<[f32; LANES]>,
     /// The voxels on the volume's sides.
-    edge: Vec<(usize, f32)>,
+    edge: Vec<([usize; 2], f32)>,
     any: bool,
 }
 
@@ -385,7 +389,7 @@ impl Drop for Ends<'_> {
     }
 }
 
-impl Layers<'_> {
+impl<const S: usize> Layers<'_, S> {
     /// How many voxels of a slice's set lie in the box to fill.
     fn within(&self, z: usize, words: &[u64]) -> usize {
         let [rows, slices] = self.spans;
@@ -475,16 +479,14 @@ impl Layers<'_> {
             });
         if made.any {
             // (a side of the volume: the nearest slice again)
-            let values = [0, 1, 2].map(|k| &near[k].as_ref().unwrap_or(own).values[..]);
-            let reached = [0, 1, 2].map(|k| &near[k].as_ref().unwrap_or(own).reached[..]);
+            let near = [0, 1, 2].map(|k| near[k].as_deref().unwrap_or(own));
             for y in 0..h {
                 let bits = &mut room.next[row * y..row * (y + 1)];
                 if !any(bits) {
                     continue;
                 }
                 let mut on_side = |x: usize| {
-                    let mean = mean_on_side([w, h], values, reached, [x, y]);
-                    made.edge.push((w * y + x, mean));
+                    made.edge.push(([y, x], mean_on_side([w, h], near, [x, y])));
                 };
                 if z == 0 || z + 1 == d || y == 0 || y + 1 == h {
                     for (k, &bits) in bits.iter().enumerate() {
@@ -506,11 +508,10 @@ impl Layers<'_> {
                 }
                 bits[0] &= !1;
                 bits[row - 1] &= !end;
+                let rows = [y - 1, y, y + 1];
                 wide::run(Means {
-                    values,
-                    reached,
-                    base: w * y,
-                    w,
+                    values: near.map(|s| rows.map(|y| &s.values[y])),
+                    reached: near.map(|s| rows.map(|y| &s.reached[y])),
                     bits,
                     out: &mut made.groups,
                 });
@@ -543,8 +544,8 @@ impl Layers<'_> {
             shells,
             ..
         } = &mut *slice;
-        for &(i, v) in &made.edge {
-            (values[i], reached[i]) = (v, 1);
+        for &([y, x], v) in &made.edge {
+            (values[y][x], reached[y][x]) = (v, 1);
         }
         if made.groups.is_empty() {
             return;
@@ -617,18 +618,15 @@ impl Kernel for Beside<'_> {
 }
 
 /// The values of a layer's voxels in one row that is not on a side.
-struct Means<'a> {
-    /// The slice before, its own and the next one.
-    values: [&'a [f32]; 3],
-    reached: [&'a [u8]; 3],
-    /// The row's first voxel.
-    base: usize,
-    w: usize,
+struct Means<'a, const S: usize> {
+    /// The rows around it: of the slice before, its own and the next one.
+    values: [[&'a [f32; S]; 3]; 3],
+    reached: [[&'a [u8; S]; 3]; 3],
     bits: &'a [u64],
     out: &'a mut Vec<[f32; LANES]>,
 }
 
-impl Kernel for Means<'_> {
+impl<const S: usize> Kernel for Means<'_, S> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
@@ -637,23 +635,21 @@ impl Kernel for Means<'_> {
             while bits != 0 {
                 let b = bits.trailing_zeros() as usize;
                 bits &= !((((1u128 << LANES) - 1) << b) as u64);
-                // the first neighbour of the first voxel in its slice
-                let first = self.base + 64 * k + b - 1 - self.w;
+                // (the neighbour before the first voxel; no first voxel is a row's first)
+                let at = (64 * k + b - 1) & (S - PAD - 1);
                 let mut sum = [0f32; LANES];
                 let mut count = [0u8; 2 * LANES];
                 for (values, reached) in self.values.iter().zip(&self.reached) {
-                    for dy in 0..3 {
-                        let at = first + dy * self.w;
+                    for (v, r) in values.iter().zip(reached) {
                         let v: &[f32; LANES + 2] =
-                            values[at..at + LANES + 2].try_into().expect("a row's part");
+                            v[at..at + LANES + 2].try_into().expect("a row's part");
                         for dx in 0..3 {
                             for i in 0..LANES {
                                 sum[i] += v[i + dx];
                             }
                         }
-                        let r: &[u8; 2 * LANES] = reached[at..at + 2 * LANES]
-                            .try_into()
-                            .expect("a row's part");
+                        let r: &[u8; 2 * LANES] =
+                            r[at..at + 2 * LANES].try_into().expect("a row's part");
                         for i in 0..2 * LANES {
                             count[i] += r[i];
                         }
@@ -671,26 +667,27 @@ impl Kernel for Means<'_> {
 }
 
 /// [`Layers::keep`] of the voxels that are not on a side.
-struct Kept<'a> {
+struct Kept<'a, const S: usize> {
     w: usize,
     row: usize,
     next: &'a [u64],
     out: &'a [[f32; LANES]],
-    values: &'a mut [f32],
-    reached: &'a mut [u8],
+    values: &'a mut [[f32; S]],
+    reached: &'a mut [[u8; S]],
 }
 
-impl Kernel for Kept<'_> {
+impl<const S: usize> Kernel for Kept<'_, S> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         let (w, row) = (self.w, self.row);
-        let h = self.next.len() / row;
         let mut out = self.out.iter();
         let end = 1u64 << ((w - 1) % 64);
+        let rows = self.next.chunks(row).zip(self.values).zip(self.reached);
+        let inner = self.out.len().min(1) * (self.next.len() / row).saturating_sub(2);
         // (what lies on a side of the volume has no group)
-        for y in 1..h - 1 {
-            for (k, &bits) in self.next[row * y..row * (y + 1)].iter().enumerate() {
+        for ((next, values), reached) in rows.skip(1).take(inner) {
+            for (k, &bits) in next.iter().enumerate() {
                 let mut bits = bits;
                 if k == 0 {
                     bits &= !1;
@@ -702,23 +699,20 @@ impl Kernel for Kept<'_> {
                     let b = bits.trailing_zeros() as usize;
                     let on = (bits >> b) as u32 & ((1 << LANES) - 1);
                     bits &= !((((1u128 << LANES) - 1) << b) as u64);
-                    let at = w * y + 64 * k + b;
+                    let at = (64 * k + b) & (S - PAD - 1);
                     let Some(mean) = out.next() else { return };
-                    let v: &mut [f32; LANES] = (&mut self.values[at..at + LANES])
+                    let v: &mut [f32; LANES] = (&mut values[at..at + LANES])
                         .try_into()
                         .expect("a row's part");
-                    let m: &mut [u8; LANES] = (&mut self.reached[at..at + LANES])
+                    let r: &mut [u8; LANES] = (&mut reached[at..at + LANES])
                         .try_into()
                         .expect("a row's part");
-                    if on == (1 << LANES) - 1 {
-                        *v = *mean;
-                        *m = [1; LANES];
-                        continue;
-                    }
+                    // (a voxel that is not reached holds +0: no bit)
+                    let is: [u32; LANES] =
+                        std::array::from_fn(|i| if on & 1 << i != 0 { u32::MAX } else { 0 });
                     for i in 0..LANES {
-                        let is = on >> i & 1 != 0;
-                        v[i] = if is { mean[i] } else { v[i] };
-                        m[i] |= u8::from(is);
+                        v[i] = f32::from_bits(v[i].to_bits() | mean[i].to_bits() & is[i]);
+                        r[i] |= is[i] as u8 & 1;
                     }
                 }
             }
@@ -727,20 +721,19 @@ impl Kernel for Kept<'_> {
 }
 
 /// The mean of the reached neighbours of a voxel on the volume's sides, whose places are kept inside
-/// it: `values` and `reached` of the slice before, its own and the next one.
-fn mean_on_side(
+/// it: `near` the slice before, its own and the next one.
+fn mean_on_side<const S: usize>(
     [w, h]: [usize; 2],
-    values: [&[f32]; 3],
-    reached: [&[u8]; 3],
+    near: [&Slice<S>; 3],
     [x, y]: [usize; 2],
 ) -> f32 {
     let around = |c: usize, n: usize| [c.saturating_sub(1), c, (c + 1).min(n - 1)];
     let (mut sum, mut count) = (0f32, 0u32);
-    for (values, reached) in values.iter().zip(&reached) {
+    for slice in near {
         for y in around(y, h) {
             for x in around(x, w) {
-                sum += values[y * w + x];
-                count += u32::from(reached[y * w + x]);
+                sum += slice.values[y][x];
+                count += u32::from(slice.reached[y][x]);
             }
         }
     }
@@ -769,9 +762,9 @@ struct Slices<'a> {
     kernel: &'a [f32],
 }
 
-struct InSlice<'a, 'b>(&'a Slices<'b>, &'a mut [f32]);
+struct InSlice<'a, 'b, const S: usize>(&'a Slices<'b>, &'a mut [[f32; S]]);
 
-impl Kernel for InSlice<'_, '_> {
+impl<const S: usize> Kernel for InSlice<'_, '_, S> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
@@ -785,7 +778,7 @@ impl Kernel for InSlice<'_, '_> {
         let mut along = vec![[0f32; TILE]; tiles * deep];
         let mut line = vec![0f32; w + 2 * reach + TILE];
         for y in read.from..read.to {
-            let row = &slice[w * y..][..w];
+            let row = &slice[y][..w];
             line[..reach].fill(row[0]);
             line[reach..reach + w].copy_from_slice(row);
             line[reach + w..].fill(row[w - 1]);
@@ -807,17 +800,17 @@ impl Kernel for InSlice<'_, '_> {
                 let place = |i: usize| (first + i as isize).clamp(0, h as isize - 1) as usize;
                 let rows = |i: usize| &from[place(i) - read.from];
                 let new = sums(rows, kernel);
-                slice[w * y + x..][..n].copy_from_slice(&new[..n]);
+                slice[y][x..x + n].copy_from_slice(&new[..n]);
             }
         }
     }
 }
 
 /// The last axis and the division, for a few rows of every slice.
-struct Columns<'a, R: Rule> {
-    field: &'a Field,
+struct Columns<'a, R: Rule, const S: usize> {
+    field: &'a Field<S>,
     /// The slices' values.
-    slices: &'a [&'a [f32]],
+    slices: &'a [&'a [[f32; S]]],
     control: &'a Bits,
     /// The first row.
     first: usize,
@@ -826,7 +819,7 @@ struct Columns<'a, R: Rule> {
     rule: R,
 }
 
-impl<R: Rule> Kernel for Columns<'_, R> {
+impl<R: Rule, const S: usize> Kernel for Columns<'_, R, S> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(mut self) {
@@ -855,7 +848,7 @@ impl<R: Rule> Kernel for Columns<'_, R> {
                 };
                 let needed = some.wider(reach, d);
                 for z in needed.from..needed.to {
-                    let from = &self.slices[z][y * w + x..];
+                    let from = &self.slices[z][y][x..];
                     old[z - read.from] = *from.first_chunk::<TILE>().expect("the padding");
                 }
                 for z in some.from..some.to {

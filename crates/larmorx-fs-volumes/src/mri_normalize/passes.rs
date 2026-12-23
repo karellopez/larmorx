@@ -17,16 +17,22 @@ use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 
-use super::field::{Corrected, Field, Gentle, Plain, Voxels};
+use super::field::{Corrected, Field, Gentle, NARROW, Plain, Rule, Voxels, WIDE};
 use super::search::{self, Head};
 use super::{Job, TARGET, extents, floats_of, middle};
 use crate::bits::{Bits, share};
 use crate::text::doubles;
 use crate::voxels::{in_pieces, like, to_byte};
 
+/// The field of a volume of up to 256 columns, or up to 512.
+enum Fields {
+    Narrow(Field<NARROW>),
+    Wide(Field<WIDE>),
+}
+
 /// The passes of one volume.
 pub(super) struct Passes {
-    field: Field,
+    fields: Fields,
     sizes: [f32; 3],
     threads: usize,
     /// How many control points a file or a label gives.
@@ -140,19 +146,33 @@ impl Passes {
         let kernel = kernel.iter().map(|b| f32::from_le_bytes(*b)).collect();
         let g = &m.geom;
         let sizes = [g.xsize, g.ysize, g.zsize];
-        let field = Field::new(support, kernel, threads);
-        Ok(field.map(|field| Passes {
-            field,
+        let fields = if width <= 256 {
+            Field::new(support, kernel, threads).map(Fields::Narrow)
+        } else {
+            Field::new(support, kernel, threads).map(Fields::Wide)
+        };
+        Ok(fields.map(|fields| Passes {
+            fields,
             sizes,
             threads,
             points,
         }))
     }
 
+    fn apply(&mut self, m: &mut Mri, control: &Bits, rule: impl Rule) {
+        match &mut self.fields {
+            Fields::Narrow(f) => f.apply(floats_of(m), control, rule),
+            Fields::Wide(f) => f.apply(floats_of(m), control, rule),
+        }
+    }
+
     fn head<'a>(&'a self, volume: &'a Voxels) -> Head<'a> {
         Head {
             volume,
-            support: self.field.support(),
+            support: match &self.fields {
+                Fields::Narrow(f) => f.support(),
+                Fields::Wide(f) => f.support(),
+            },
             xsize: self.sizes[0],
             threads: self.threads,
         }
@@ -186,7 +206,7 @@ impl Passes {
             control.join(&filed);
         }
         told_of_the_field(p, sigma);
-        self.field.apply(floats_of(m), &control, Gentle(TARGET));
+        self.apply(m, &control, Gentle(TARGET));
         Ok(true)
     }
 
@@ -215,7 +235,7 @@ impl Passes {
             control.join(&filed);
         }
         told_of_the_field(p, sigma);
-        self.field.apply(floats_of(m), &control, Plain(TARGET));
+        self.apply(m, &control, Plain(TARGET));
         Ok(true)
     }
 
@@ -255,7 +275,7 @@ impl Passes {
         told_of_the_field(p, 0.0);
         p.put_out(&doubles("Smoothing with sigma %g\n", &[sigma.into()]));
         p.put_out(b"Applying bias correction\n");
-        self.field.apply(floats_of(m), &control, Corrected(TARGET));
+        self.apply(m, &control, Corrected(TARGET));
         Ok(true)
     }
 }

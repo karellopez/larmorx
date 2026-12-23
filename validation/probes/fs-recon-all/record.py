@@ -53,7 +53,8 @@ def main() -> int:
     a = p.parse_args()
     sets = {k: json.loads((a.folder / f"{k}.json").read_text()) for k in SETS}
     real = json.loads((a.folder / "segdiff.json").read_text())
-    memory = [x for x in a.memory.read_text().splitlines() if x.startswith("mri_seg_diff ")]
+    lines = [x.lstrip(".") for x in a.memory.read_text().splitlines()]
+    memory = [x for x in lines if x.startswith("mri_seg_diff ")]
     day = datetime.date.today().isoformat()
     stamp = commit()
     data = {

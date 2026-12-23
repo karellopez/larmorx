@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LicenseRef-FreeSurfer
+# SPDX-License-Identifier: Apache-2.0
 """recon-all's flags and first settings as tables: `src/recon_all/flags.rs` and `defaults.rs`, made from
 the script itself.
 

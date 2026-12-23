@@ -465,10 +465,12 @@ impl<'a> Reg<'a> {
                     fields.at(x, x == x0, nx, &fill);
                     let mut s = [0.0f64; 3];
                     for y in 0..ny {
-                        b.smooth
-                            .line(Around::new(fields.slabs(x, nx), y, ny, nz), &mut s);
+                        let row = b.smooth.line(Around::new(fields.slabs(x, nx), y, ny, nz));
+                        for a in 0..3 {
+                            s[a] += row[a];
+                        }
                     }
-                    out.push(s);
+                    out.push(s.map(|v| v / 26.0));
                 }
                 this.slab_pool.put(b);
                 this.fields_pool.put(fields);
@@ -652,10 +654,10 @@ impl<'a> Reg<'a> {
                 neg += b.barrier.energy(slabs, row, w.exp_k, &mut jac);
             }
             if let Some(fields) = smooth {
-                b.smooth.squares(Around::new(fields, y, ny, nz), &mut sm);
+                sm += b.smooth.squares(Around::new(fields, y, ny, nz));
             }
         }
-        [ll, jac, sm, neg as f64]
+        [ll, jac, sm / 26.0, neg as f64]
     }
 
     /// Row `(x, y)`'s place and original volumes.

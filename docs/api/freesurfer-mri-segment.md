@@ -19,6 +19,8 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-segment.md)). By default it differs only where a defect below is corrected.
 
+**Not complete yet:** `-wlo nan` (a limit that is no number) gives other voxels than FreeSurfer's.
+
 **Speed.** recon-all's call takes some 4 seconds on one thread, FreeSurfer's some 40. Most of FreeSurfer's time goes into a
 histogram made anew around each of 390,000 undecided voxels; here the window slides from one to the next. It uses several
 threads (`n_threads`, `OMP_NUM_THREADS`), with one answer for any number of them. **Formats.** `.mgz`, `.mgh` and NIfTI

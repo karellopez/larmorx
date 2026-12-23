@@ -19,7 +19,8 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-normalize.md)). By default it differs only where a defect below is corrected.
 
-**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1.
+**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1; with `-d`, some of
+the lines about the voxel within the passes.
 recon-all and fMRIPrep use none of them.
 
 **Speed.** recon-all's two calls take some 3 seconds each on one thread, FreeSurfer's a minute or more. The field of the

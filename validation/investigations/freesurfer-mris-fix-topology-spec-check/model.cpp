@@ -256,9 +256,10 @@ static void write(const char *name, const std::vector<f32> &v)
   fwrite(v.data(), 4, v.size(), fp);
   fclose(fp);
 }
-int main(int argc, char **argv)
+static std::vector<Defect> D;
+static bool defects(const char *name, const char *labels, const char *borders, const char *hulls)
 {
-  if (argc != 5 || !read_surface(argv[1])) return 1;
+  if (!read_surface(name)) return false;
   sphere();
   centre();
   // §3.3: the ambiguous faces
@@ -299,7 +300,6 @@ int main(int argc, char **argv)
   }
   fprintf(stderr, "%d ambiguous faces found in tessellation\n", ambiguous);
   // §3.4: the defects
-  std::vector<Defect> D;
   for (int v = 0; v < nv; v++) {
     if (mark[v] != 1) continue;
     Defect d;
@@ -339,9 +339,9 @@ int main(int argc, char **argv)
   fprintf(stderr, "%zu defects to be corrected \n", D.size());
   std::vector<f32> out(nv, 0);
   for (size_t i = 0; i < D.size(); i++) for (int v : D[i].in) out[v] = (f32)(i + 1);
-  write(argv[2], out);
+  write(labels, out);
   for (size_t i = 0; i < D.size(); i++) for (int v : D[i].border) out[v] = (f32)(i + 1);
-  write(argv[3], out);
+  write(borders, out);
   for (size_t i = 0; i < D.size(); i++) {  // §3.7: the hull
     Defect &d = D[i];
     std::fill(mark.begin(), mark.end(), 0);
@@ -353,6 +353,9 @@ int main(int argc, char **argv)
     for (int v : d.border) out[v] = -1;
     for (int v : d.in) out[v] = (f32)(i + 1);
   }
-  write(argv[4], out);
-  return 0;
+  write(hulls, out);
+  return true;
 }
+#ifndef NO_MAIN
+int main(int argc, char **argv) { return argc == 5 && defects(argv[1], argv[2], argv[3], argv[4]) ? 0 : 1; }
+#endif

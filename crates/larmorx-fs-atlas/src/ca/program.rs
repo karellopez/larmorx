@@ -27,6 +27,7 @@ use crate::em::intensity;
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::mgh::Place;
+use crate::model::{NO_LEFT, NO_RIGHT};
 use crate::program::base_name;
 use crate::renorm::{self, Stores, Structures};
 
@@ -485,10 +486,10 @@ fn label(
 
     // the atlas before the labelling (§4.2)
     if s.no_right {
-        crate::model::remove_hemisphere(&mut atlas, &crate::model::RIGHT_LABELS, 64);
+        crate::model::remove_hemisphere(&mut atlas, &crate::model::RIGHT_LABELS, NO_RIGHT);
     }
     if s.no_left {
-        crate::model::remove_hemisphere(&mut atlas, &crate::model::LEFT_LABELS, 32);
+        crate::model::remove_hemisphere(&mut atlas, &crate::model::LEFT_LABELS, NO_LEFT);
     }
     if s.no_cerebellum {
         crate::model::remove_cerebellum(&mut atlas);
@@ -501,19 +502,7 @@ fn label(
     marks.mark("the means smoothed");
     if !s.label_scales.is_empty() {
         // (the classes' order at each node is kept, as the renormalisations keep it)
-        let n = usize::from(atlas.class_label.iter().copied().max().unwrap_or(0)).max(255) + 1;
-        let mut scales = renorm::Scales {
-            scale: vec![1.0; n],
-            offset: vec![0.0; n],
-            peak: vec![0.0; n],
-            computed: vec![false; n],
-        };
-        for &(l, by) in &s.label_scales {
-            let of = usize::try_from(l).ok();
-            if let Some(scale) = of.and_then(|l| scales.scale.get_mut(l)) {
-                *scale = by;
-            }
-        }
+        let scales = renorm::Scales::of_labels(&s.label_scales);
         renorm::apply_scales(&mut atlas, &scales);
     }
     if s.one_variance {

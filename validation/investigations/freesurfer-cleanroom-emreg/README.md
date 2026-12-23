@@ -12,7 +12,7 @@ checks it; it holds no FreeSurfer code. The official program runs as a black box
   criteria of the translation search, the transform after each call of the nine-parameter search, the steps of the last
   alignment, the transform in the file, the line forms and fixed numbers. No run of FreeSurfer.
 - **`small.py --candidate '<command>' [--only <names>] [--show 20]`**: an atlas of 64³ voxels and small heads made by
-  seeded random numbers and plain arithmetic, FreeSurfer's program beside the candidate on 46 sets of options (the
+  seeded random numbers and plain arithmetic, FreeSurfer's program beside the candidate on 53 sets of options (the
   search's steps and ranges, the spacing and the scales, a starting transform, rigid, one variance for all, the clamp,
   the prior, the intensities, byte, short and real inputs, other extents and voxel sizes, the alignment alone): the transform, the log and the output
   must be the same line by line (times and memory masked). Seconds a run. One at a time (a lock).
@@ -26,7 +26,8 @@ holds it.
 - `path.py`: **84 of 84 transforms are FreeSurfer's to the last digit of the file**, and so are every printed transform
   of the search, every line of the translation search and the number of steps of the last alignment; the line forms, the
   fixed numbers and the file's other fields too.
-- `small.py`: 46 of 46 the same.
+- `small.py`: 46 of 46 the same (relay 41: 52 of 53 with `-lh`, `-rh`, `-nocerebellum`, `-lscale` and `-b`; `-rh` prints one number that
+  FreeSurfer never set, FS-1385).
 - `emreg.py trial` (tag em40, `specs/freesurfer-mri-em-register.md` §6.3): items 1 to 4 pass, every displacement 0.0000 mm; the
   programs after it: `docs/validation/freesurfer-mri-em-register-clean-room.md` and the relay's notes.
 - `emreg.py cli`: with `--upstream-defects reproduce` the same but for the crashes of a missing value (status 139) and the

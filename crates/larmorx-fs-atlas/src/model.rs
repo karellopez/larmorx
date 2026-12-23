@@ -326,6 +326,9 @@ pub const LEFT_LABELS: [u16; 16] = [2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 17, 18, 26
 pub const RIGHT_LABELS: [u16; 16] = [
     41, 42, 43, 44, 46, 47, 49, 50, 51, 52, 53, 54, 58, 60, 62, 63,
 ];
+/// The atlas's flags after a removal: without the right hemisphere (`-LH`), without the left (`-RH`).
+pub const NO_RIGHT: i32 = 64;
+pub const NO_LEFT: i32 = 32;
 /// `-NOCEREBELLUM`'s labels, in their order.
 pub const CEREBELLUM_LABELS: [u16; 5] = [16, 8, 7, 46, 47];
 

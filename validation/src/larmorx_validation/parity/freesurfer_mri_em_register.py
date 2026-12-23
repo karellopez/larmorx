@@ -16,7 +16,7 @@ transform to the last digit, so the cases ask for that.
     recon-all's two calls on each of the six recorded heads, on the recorded input and on six copies
     with voxels moved by one unit (84 runs): the transform's file, and the output line by line;
 ``options``
-    an atlas of 64³ voxels and small heads of plain arithmetic, 46 sets of options: the transform, the log and
+    an atlas of 64³ voxels and small heads of plain arithmetic, 53 sets of options: the transform, the log and
     the output;
 ``command``
     25 short command lines (the spec's §6.7): the messages, the failures, the exit statuses, in both
@@ -55,7 +55,21 @@ SMOKE_HEAD = "ds000005-sub-01"
 TOOL = "mri_em_register"
 REALISATIONS = ("recorded", "p1", "p2", "p3", "p4", "p5", "p6")
 #: The option sets of the smoke tier: one of each kind of code.
-SMOKE_OPTIONS = ("plain", "mask", "skull", "float", "s", "scales-2", "rigid", "novar", "t", "l")
+SMOKE_OPTIONS = (
+    "plain",
+    "mask",
+    "skull",
+    "float",
+    "s",
+    "scales-2",
+    "rigid",
+    "novar",
+    "t",
+    "l",
+    "lh",
+    "lscale",
+    "blur",
+)
 
 CORRECTED = "FS-01: no NUL byte after an error's text"
 #: What larmorx prints otherwise than FreeSurfer in both modes, by case (the defects of the spec's §8).
@@ -67,6 +81,15 @@ ALWAYS = {
 #: ... in the corrected mode only.
 BY_DEFAULT = {
     "mask-missing-value": "FS-1375: an option without its file ends the program with a message; FreeSurfer goes on with (null)",
+}
+
+
+#: A line of the option sets' output that FreeSurfer fills from memory it never set.
+FROM_MEMORY = {
+    "rh": (
+        re.compile(r"resetting wm mean\[0\]: +\d+ -->"),
+        "FS-1385: the white matter mean printed before it is reset, a value FreeSurfer never set",
+    ),
 }
 
 
@@ -186,9 +209,15 @@ def run_options(case: Case, checks: CheckList) -> None:
         a = small.read(theirs, done)
         b = small.read(mine, subprocess.CompletedProcess([], code, out, err))
         checks("exit status", a["status"] == b["status"], detail=f"{a['status']} / {b['status']}")
+        memory = FROM_MEMORY.get(name)
+        if memory:
+            for texts in (a, b):
+                texts["output"] = memory[0].sub("resetting wm mean", texts["output"])
         for key in ("transform", "log", "output"):
             _equal(checks, f"the {key}", a[key].splitlines(), b[key].splitlines())
         checks("standard error", a["errors"] == b["errors"], detail=b["errors"][:200])
+        if memory:
+            raise Outcome(EXPECTED, memory[1])
     finally:
         for d in folders:
             shutil.rmtree(d, ignore_errors=True)
@@ -319,7 +348,9 @@ def suite() -> Suite:
         notes="A program-level clean room, which the specification's rule (`specs/freesurfer-mri-em-register.md` "
         "§6.3) would judge against FreeSurfer's own spread (its transform moves by 1.3 mm on average when the "
         "input's voxels change by one unit); it follows FreeSurfer's search and rounding closely enough that every "
-        "digit can be asked for. How: `validation/investigations/freesurfer-cleanroom-emreg/README.md`. The replica "
+        "digit can be asked for. In the trial (tag em40, 84 runs: six heads, both calls, seven inputs) every transform file is "
+        "FreeSurfer's but for its comment lines, so the rule's last item, the labels made from the transforms, is met by "
+        "identity: the programs after it are FreeSurfer's own and read nothing else (the two chains of hours were not run). How: `validation/investigations/freesurfer-cleanroom-emreg/README.md`. The replica "
         "will be in `larmorx-freesurfer`.",
         packages=("nibabel",),
     )  # fmt: skip

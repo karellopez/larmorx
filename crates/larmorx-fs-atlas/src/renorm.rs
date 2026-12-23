@@ -297,6 +297,25 @@ pub struct Scales {
     pub computed: Vec<bool>,
 }
 
+impl Scales {
+    /// The scales of a few labels (`-lscale`), 1 for every other; a scale of 0 is 1.
+    pub fn of_labels(given: &[(i32, f64)]) -> Scales {
+        let n = usize::from(u16::MAX) + 1;
+        let mut scale = vec![1.0; n];
+        for &(l, by) in given {
+            if let Some(s) = usize::try_from(l).ok().and_then(|l| scale.get_mut(l)) {
+                *s = if by == 0.0 { 1.0 } else { by };
+            }
+        }
+        Scales {
+            scale,
+            offset: vec![0.0; n],
+            peak: vec![0.0; n],
+            computed: vec![false; n],
+        }
+    }
+}
+
 /// The image's part of the renormalisation (§4.9 steps 1 to 3.2): the histogram of each aligned
 /// structure.
 ///

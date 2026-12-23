@@ -28,7 +28,7 @@ its own package, `larmorx-freesurfer`, which is not released yet.
 `NotImplementedError` in Python and ends the command with exit status 127, both saying why.
 
 Its transforms are FreeSurfer's to the last digit of the file: on six heads with seven versions of each,
-for both of recon-all's calls, and on 46 sets of options on a small atlas
+for both of recon-all's calls, and on 53 sets of options on a small atlas
 ([the record](../validation/freesurfer-mri-em-register-clean-room.md)). The clean room tries the
 transforms FreeSurfer tries, and where two are nearly equally likely it rounds as FreeSurfer does. The
 result is the same at any thread count and on every processor.
@@ -114,6 +114,9 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-clamp <v>` | `clamp` | the least log probability of a point is its negative (6) |
 | `-prior <v>` | `prior` | how sure the atlas must be of a point's structure (0.5) |
 | `-novar` | `use_variance=False` | one variance for all structures |
+| `-lh`, `-rh`, `-nocerebellum` | (command line only) | the other side's structures, or brain stem and cerebellum, taken out of the atlas |
+| `-lscale <label> <v>` | (command line only) | a structure's brightness in the atlas multiplied |
+| `-b <v>` | (command line only) | the head blurred by a Gaussian of that many voxels |
 | `-iscale <v>` | `intensity_scale` | the head's intensities multiplied by this, instead of matched to the atlas's white matter |
 | `-noiscale` | `intensity_scale=1` | the intensities as they are |
 | `-n`, `-dt`, `-m`, `-intensity`, `-dist`, `-area`, `-nlarea` | (command line only) | settings of the last alignment, which FreeSurfer prints; only `-dt` and `-intensity` have a part in it |
@@ -127,10 +130,10 @@ Options without an effect in FreeSurfer 8.2.0 (`-nomap`, `-rusage`, `-center`, `
 `-num`, `-levels`, `-reduce`, `-tr`, `-te`, `-alpha` with this kind of atlas, `-debug_voxel`,
 `-debug_label`, `-diag`, `-v`, `-p`, `-w 0`) are accepted with FreeSurfer's messages.
 
-**Not supported yet**, each ending the command with a message and exit status 1: `-var`, `-robust`, `-lh`,
-`-rh`, `-nocerebellum`, `-baby`, `-lscale`, `-renorm`, `-example`, `-insert`, `-bigvent`,
+**Not supported yet**, each ending the command with a message and exit status 1: `-var`, `-robust`, `-baby`,
+`-renorm`, `-example`, `-insert`, `-bigvent`,
 `-vent_spacing`, `-flash`, `-flash_parms`, `-t2mask`, `-amask`, `-exvivo`, `-samples`, `-fsamples`,
-`-nsamples`, `-norm`, `-f`, `-write_mean`, `-w` with a number other than 0, `-d`, `-r`, `-b`, an atlas or
+`-nsamples`, `-norm`, `-f`, `-write_mean`, `-w` with a number other than 0, `-d`, `-r`, an atlas or
 an input of several contrasts, and an output named `.xfm`. recon-all uses none of them.
 
 ### Examples of `mri_em_register`

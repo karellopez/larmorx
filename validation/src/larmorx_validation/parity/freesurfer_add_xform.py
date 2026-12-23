@@ -21,10 +21,10 @@ from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import (
     compare,
     compare_lines,
-    content,
     folder,
     logged_calls,
     times,
+    undated,
 )
 from larmorx_validation.parity.freesurfer_mri_info import draw_axes, header_tags, recorded
 from larmorx_validation.parity.harness import (
@@ -173,7 +173,7 @@ def run_recorded(head: Path, checks: CheckList) -> None:
             problem, how = compare(PROGRAM, line, at)
             checks(f"recon-all's call for {name}", not problem and how == "the same", detail=f"{problem or how}"[:900])  # fmt: skip
             # the recording's own file, which later steps read and did not change
-            whole = content(Path(words[-1]).read_bytes())
+            whole = undated(Path(words[-1]).read_bytes())
             from larmorx_validation.parity.freesurfer_file_names import larmorx
 
             code = larmorx(PROGRAM, line.split(), at.where, {}, "fix")[0][0]

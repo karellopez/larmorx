@@ -4,8 +4,9 @@ Two tools on the suites `workbench-*` (`larmorx_validation.parity.workbench`), b
 `scripts/build_workbench_oracle.sh --fetch-official` and `larmorx-gpl` built in release mode:
 
 - `lines.py <suite> [groups ...]`: chosen lines, printing only what is wrong; `--random <n> <seed>` draws lines with
-  files made for them (2026-12-23: 2,000 of `-metric-mask`, 800 of `-surface-apply-affine` and 400 of
-  `-surface-sphere-project-unproject`, none wrong);
+  files made for them (2026-12-23: 2,000 of `-metric-mask`, 1,500 of `-create-signed-distance-volume`, 1,000 of
+  `-metric-resample`, 800 of `-surface-apply-affine`, 900 of `-surface-sphere-project-unproject` and 500 of each other
+  command; none wrong);
 - `timing.py [calls ...]`: wall and processor time of both programs in turn, on a recorded head's left hemisphere, at the
   same thread counts. It prints the machine's load: a figure from a busy machine is a first estimate.
 

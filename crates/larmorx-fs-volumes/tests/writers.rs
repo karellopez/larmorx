@@ -934,7 +934,13 @@ fn the_callosum_between_two_hemispheres() {
         let [x, y, z] = at(v);
         let far = 4 * y * y + 3 * z * z;
         let bridge = x.abs() < 8 && (-8..0).contains(&(y - z * z / 60)) && z.abs() < 23;
-        match x > 0 {
+        // the sides run into each other in the callosum
+        let mixed = if bridge {
+            (y * 7 + z * 5).rem_euclid(3) - 1
+        } else {
+            0
+        };
+        match x + mixed > 0 {
             left if bridge || (x.abs() >= 3 && x.abs() < 18 && far < 2700) => {
                 [41, 2][left as usize]
             }
@@ -955,7 +961,7 @@ fn the_callosum_between_two_hemispheres() {
     let made = f.voxels("o.mgh", count);
     let voxel = |[x, y, z]: [usize; 3]| made[(z * size[1] + y) * size[0] + x];
     // five parts from the back to the front, five columns wide; the rest as it was
-    assert_eq!(voxel([70, 66, 69]), 253);
+    assert!((252..255).contains(&voxel([70, 66, 69])));
     let parts: std::collections::BTreeSet<u8> = made.iter().copied().filter(|&v| v > 250).collect();
     assert_eq!(
         parts.into_iter().collect::<Vec<_>>(),

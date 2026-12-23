@@ -15,6 +15,7 @@ use larmorx_fs_core::filter::normalize::NormInfo;
 use larmorx_fs_core::maths::{Output, Returned};
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 
 use super::field::{Corrected, Field, Gentle, NARROW, Plain, Rule, Voxels, WIDE};
@@ -287,31 +288,45 @@ fn told_of_the_field(p: &mut Process, sigma: f32) {
     p.put_out(&doubles(line, &[sigma.into()]));
 }
 
-/// The 1-D normalisation of a volume (§28's `MRInormalize`), in place; false where the library's
-/// function has to say why it fails (nothing told, nothing changed).
+/// Whether [`along_rows`] serves a program: no noise is drawn voxel by voxel (`RAN`).
+pub(super) fn serve_rows(job: &Job, p: &Process, m: &Mri) -> bool {
+    serve(job, p, m) && !p.env.is_set("RAN")
+}
+
+/// What `MRInormalize` says where it finds no peak.
+const NO_PEAKS: &[u8] = b"ERROR: MRInormalize(): could not find any valid peaks.
+Make sure the Talairach alignment is correct. See \nhttp://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Talairach_freeview
+";
+
+/// The 1-D normalisation of a volume (§28's `MRInormalize`), in place: each row times the value there
+/// of the spline through the peaks; false when it fails (told, nothing changed).
 pub(super) fn along_rows(
     p: &mut Process,
     m: &mut Mri,
     windows: &mut NormInfo,
     threads: usize,
 ) -> Result<bool, Stop> {
-    // (`RAN`: noise drawn voxel by voxel)
-    if p.env.is_set("RAN") {
-        return Ok(false);
-    }
     p.mri_norm_fill_histograms(m, windows)?;
     let (mut rows, mut scales) = (Vec::new(), Vec::new());
     let n = p.mri_norm_find_peaks(windows, &mut rows, &mut scales)?;
-    let n = n.clamp(0, rows.len().min(scales.len()) as i32) as usize;
-    let (rows, scales) = (&rows[..n], &scales[..n]);
-    if n < 2 {
+    if n == 0 {
+        p.put_out(NO_PEAKS);
+        p.error_printf(codes::BAD_PARM, b"");
         return Ok(false);
     }
+    p.put_out(format!("MRIsplineNormalize(): npeaks = {n}\n").as_bytes());
+    if n == 1 {
+        p.put_out(b"ERROR: number of peaks must be > 1 for spline\n");
+        return Ok(false);
+    }
+    p.put_out(format!("Starting OpenSpline(): npoints = {n}\n").as_bytes());
+    let n = n.clamp(0, rows.len().min(scales.len()) as i32) as usize;
+    let (rows, scales) = (&rows[..n], &scales[..n]);
     let Ok(bends) = open_spline(rows, scales, 0.0, 0.0, &mut Notices::default()) else {
+        let what = b"MRIsplineNormalize: no spline through these points";
+        p.error_printf(codes::BAD_PARM, what);
         return Ok(false);
     };
-    p.put_out(format!("MRIsplineNormalize(): npeaks = {n}\n").as_bytes());
-    p.put_out(format!("Starting OpenSpline(): npoints = {n}\n").as_bytes());
     let [w, h, _] = extents(m).map(|n| n as usize);
     let by: Vec<f32> = (0..h)
         .map(|y| open_splint(rows, scales, &bends, y as f32))

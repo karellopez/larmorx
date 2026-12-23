@@ -91,7 +91,7 @@ impl Job {
     ) -> Result<i32, Stop> {
         let (mut control, mut bias) = self.read_pair(p)?;
         binarize(p, &mut control, 128.0)?;
-        let product = p.mri_multiply(&mut src, &mut bias, Dst::New)?;
+        let product = p.mri_multiply(&mut bias, &mut src, Dst::New)?;
         let mut product = given(p, "the product", own(product))?;
         let scale = Job::scale(p, &product, &control, 128)?;
         p.mri_scalar_mul(&mut product, Dst::Src, scale)?;

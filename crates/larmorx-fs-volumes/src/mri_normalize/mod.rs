@@ -351,7 +351,6 @@ impl Job {
         let smooth = p.mri_convolve_gaussian(src, Dst::New, &kernel, self.threads)?;
         let mut smooth = given(p, "the smoothing", own(smooth))?;
         let mut size = crate::voxels::like(p, &smooth, types::FLOAT, 1)?;
-        size.cmdlines.clear();
         p.mri_sobel(&mut smooth, None, Some(&mut size), self.threads)?;
         p.mri_write(&mut size, b"m.mgz", -1)?;
         let marked = p.mri_binarize(&mut size, Dst::New, t, 0.0, 1.0)?;
@@ -461,19 +460,19 @@ impl Job {
             p.mri_norm_init(&mut src, &mut windows, 0, 0, 0, 0, 0.0)?;
             windows.max_gradient = self.o.steepest;
             p.put_out(b"MRInormalize(): \n");
-            if passes::serve(self, p, &src)
-                && passes::along_rows(p, &mut src, &mut windows, self.threads)?
-            {
-                return Ok(src);
-            }
-            match p.mri_normalize_1d(&mut src, Dst::New, Some(&mut windows))? {
-                VolOut::New(m) => return Ok(m),
-                _ => {
-                    p.put_out(b"1d normalization failed - trying no1d...\n");
-                    no_1d = true;
-                    result = None;
+            if passes::serve_rows(self, p, &src) {
+                if passes::along_rows(p, &mut src, &mut windows, self.threads)? {
+                    return Ok(src);
+                }
+            } else {
+                let made = p.mri_normalize_1d(&mut src, Dst::New, Some(&mut windows))?;
+                if let Some(m) = own(made) {
+                    return Ok(m);
                 }
             }
+            p.put_out(b"1d normalization failed - trying no1d...\n");
+            no_1d = true;
+            result = None;
         }
         debug_assert!(no_1d);
         if self.o.snr {

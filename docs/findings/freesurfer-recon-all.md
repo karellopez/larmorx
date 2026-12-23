@@ -110,7 +110,7 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
 ## The log grows while a program runs (relay 83)
 
 Every program now passes its standard output on when the C library would write it: a full buffer of 4,096 bytes, each `fflush`, before each message of the C++ error stream, and at its end (`cstdout.rs` in fs.core, track C's type of
-relay 68; 31 programs held theirs until they ended). So `recon-all.log` shows an hour's registration as it goes, and a failing program's lines stand in FreeSurfer's order (the eight cases of relay 82 that were "not reproduced" are
+relay 68; some thirty programs held theirs until they ended). So `recon-all.log` shows an hour's registration as it goes, and a failing program's lines stand in FreeSurfer's order (the eight cases of relay 82 that were "not reproduced" are
 identical). A crash still loses what the buffer held (`reproduce`). On a terminal each line appears at once, as FreeSurfer's do. The scripts (`seg2cc`, `mri_nu_correct.mni`, `defect2seg`, `label-cortex`, `rca-surfreg`,
 `bbregister`) log their programs' lines as they come too (`Sh::tee_merged`, `Sh::tee_program`).
 

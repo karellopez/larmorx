@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``python -P ours.py <method name> [--program FILE] [--threads N] [--jobs N] [--weight cortex]
+[-- <options of the program>]``: larmorx's own registration of every head, from the sphere before any
+registration, to ``heads/<head>/<L|R>/<method>.surf.gii``; its options, its printed stages and its
+seconds go to ``<method>.json``.
+
+The program is the crate's example (``cargo build --release -p larmorx-surface-registration
+--example surface_register``)."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+from common import HEADS, HEMIS, HERE, folder, load_head, ref_sphere, ref_sulc, save_json, write_map
+
+PROGRAM = HERE.parents[2] / "target/release/examples/surface_register"
+
+
+def one(head: str, hemi: str, a: argparse.Namespace, options: list[str]) -> str:
+    d = folder(head, hemi)
+    extra = []
+    if a.weight:
+        path = d / f"{a.weight}.shape.gii"
+        if not path.is_file():
+            write_map(path, load_head(head, hemi).maps[a.weight].astype(float), hemi, a.weight)
+        extra = ["--weight", str(path)]
+    command = [a.program, d / "sphere.surf.gii", d / "sulc.shape.gii", ref_sphere(hemi)]
+    command += [ref_sulc(hemi), d / f"{a.name}.surf.gii", "--threads", a.threads]
+    command += ["--structure", {"L": "CortexLeft", "R": "CortexRight"}[hemi], *extra, *options]
+    command = [str(c) for c in command]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    if done.returncode:
+        raise RuntimeError(f"{' '.join(command)}\n{done.stdout}\n{done.stderr}")
+    seconds = float(re.search(r"^seconds (\S+)", done.stdout, re.M)[1])
+    save_json(d / f"{a.name}.json", {"command": command, "printed": done.stdout, "s": seconds})
+    return f"{head} {hemi} {seconds:.2f} s"
+
+
+def main() -> None:
+    argv = sys.argv[1:]
+    cut = argv.index("--") if "--" in argv else len(argv)
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("name")
+    p.add_argument("--program", default=PROGRAM)
+    p.add_argument("--threads", type=int, default=1)
+    p.add_argument("--jobs", type=int, default=2)
+    p.add_argument("--weight")
+    p.add_argument("--heads", nargs="*", default=list(HEADS))
+    a = p.parse_args(argv[:cut])
+    with ThreadPoolExecutor(a.jobs) as pool:
+        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h in a.heads for x in HEMIS]
+        print(a.name, "; ".join(j.result() for j in jobs))
+
+
+if __name__ == "__main__":
+    main()

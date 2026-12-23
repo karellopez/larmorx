@@ -1,0 +1,16 @@
+[package]
+name = "larmorx-surface-registration"
+description = "larmorx's own registration of cortical surfaces on the sphere"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+larmorx-io.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

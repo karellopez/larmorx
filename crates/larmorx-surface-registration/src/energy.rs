@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The energy of a movement of the sphere, its slope and the matrix of a Gauss-Newton step.
+//!
+//! The unknowns are the positions `y` (unit vectors) of a regular mesh's vertices; `x` are the
+//! mesh's own. With `J` the ratio of a triangle's area after to before (from the triple product of
+//! its corners, so below 0 for a triangle turned over) and `Q` the sum of the squares of its two
+//! stretches (from the squares of its edges, the cotangents its weights), the price of a triangle is
+//!
+//! `shape (Q / 2J - 1) + area ((J + 1/J) / 2 - 1)`:
+//!
+//! 0 for a triangle that only turned, the same for a stretch and its reverse, infinite at `J = 0`.
+//! The price of the movement is the mean over the sphere; the maps' part is half the mean square
+//! of the difference between the two maps after the best straight line (both of spread 1, so half
+//! of 1 minus the square of their correlation).
+
+use rayon::prelude::*;
+
+use crate::icosphere::{Icosphere, Level};
+use crate::maps::{Field, LevelMap};
+use crate::vec3::{V3, add, cross, dot, frame, scale, sub};
+use crate::{PIECE, fill, sum};
+
+/// The prices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Price {
+    /// Of a change of shape.
+    pub shape: f64,
+    /// Of a change of area.
+    pub area: f64,
+    /// How much faster than their size large changes cost: the price `w` of a triangle becomes
+    /// `w + steep w^2`.
+    pub steep: f64,
+}
+
+/// What a triangle needs to know of itself before the movement.
+#[derive(Clone, Copy, Debug)]
+struct Rest {
+    /// Of each corner's opposite edge: `Q` is the sum of these times the edges' squares.
+    edge: [f64; 3],
+    /// 1 over its corners' triple product.
+    volume: f64,
+    /// Its share of the sphere's area.
+    share: f64,
+}
+
+/// A 2 by 2 block, row by row.
+pub type Block = [f64; 4];
+
+/// A step's linear system: one row of blocks for each vertex (itself, then its neighbours in the
+/// ring's order), and the right-hand side.
+pub struct System {
+    pub own: Vec<Block>,
+    pub off: Vec<[Block; 6]>,
+    pub slope: Vec<[f64; 2]>,
+    /// Each vertex's two directions along the sphere, that its two numbers count along.
+    pub frames: Vec<[V3; 2]>,
+}
+
+/// The parts of an energy.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Parts {
+    /// The maps' part: half of the mean square difference after the straight line.
+    pub maps: f64,
+    /// The movement's price.
+    pub price: f64,
+    /// The maps' correlation.
+    pub correlation: f64,
+}
+
+/// The energy of one level.
+pub struct Energy<'a> {
+    ico: &'a Icosphere,
+    level: &'a Level,
+    rest: Vec<Rest>,
+    /// The person's map (mean 0, spread 1 under `weight`).
+    person: Vec<f64>,
+    /// Each vertex's weight in the maps' part; they add up to 1.
+    weight: Vec<f64>,
+    reference: &'a Field,
+    price: Price,
+}
+
+/// What the maps give at one place of the vertices: the straight line and what it leaves.
+struct Fit {
+    gain: f64,
+    offset: f64,
+    maps: f64,
+    correlation: f64,
+}
+
+impl<'a> Energy<'a> {
+    pub fn new(
+        ico: &'a Icosphere,
+        level: usize,
+        person: &LevelMap,
+        reference: &'a Field,
+        price: Price,
+    ) -> Energy<'a> {
+        let l = &ico.levels[level];
+        let mut area = vec![0.0; l.faces.len()];
+        fill(&mut area, |f| {
+            let [a, b, c] = l.faces[f].map(|v| ico.points[v as usize]);
+            let n = cross(sub(b, a), sub(c, a));
+            0.5 * dot(n, n).sqrt()
+        });
+        let [whole] = sum(area.len(), |f| [area[f]]);
+        let blank = Rest {
+            edge: [0.0; 3],
+            volume: 0.0,
+            share: 0.0,
+        };
+        let mut rest = vec![blank; l.faces.len()];
+        fill(&mut rest, |f| {
+            let p = l.faces[f].map(|v| ico.points[v as usize]);
+            // the cotangent of a corner's angle over twice the area
+            let edge = std::array::from_fn(|k| {
+                let (u, v) = (sub(p[(k + 1) % 3], p[k]), sub(p[(k + 2) % 3], p[k]));
+                dot(u, v) / (2.0 * area[f]) / (2.0 * area[f])
+            });
+            Rest {
+                edge,
+                volume: 1.0 / dot(p[0], cross(p[1], p[2])),
+                share: area[f] / whole,
+            }
+        });
+        // a vertex counts by a third of its triangles' areas and by its map's weight
+        let mut weight = vec![0.0; l.vertices];
+        fill(&mut weight, |v| {
+            let around = l.around[v].iter().filter(|s| s.0 != u32::MAX);
+            person.weight[v] * around.map(|s| area[s.0 as usize]).sum::<f64>()
+        });
+        let [w] = sum(weight.len(), |i| [weight[i]]);
+        weight.iter_mut().for_each(|v| *v /= w.max(1e-300));
+        let [mean, square] = sum(weight.len(), |i| {
+            let v = person.value[i];
+            [weight[i] * v, weight[i] * v * v]
+        });
+        let spread = (square - mean * mean).max(1e-300).sqrt();
+        Energy {
+            ico,
+            level: l,
+            rest,
+            person: person.value.iter().map(|v| (v - mean) / spread).collect(),
+            weight,
+            reference,
+            price,
+        }
+    }
+
+    pub fn vertices(&self) -> usize {
+        self.level.vertices
+    }
+
+    /// The straight line from the reference's values `t` to the person's, and what it leaves.
+    fn fit(&self, t: &[[f64; 4]]) -> Fit {
+        let [m, s, c] = sum(t.len(), |i| {
+            let (w, t, p) = (self.weight[i], t[i][0], self.person[i]);
+            [w * t, w * t * t, w * t * p]
+        });
+        let variance = (s - m * m).max(1e-300);
+        // the person's map has mean 0 and spread 1
+        let correlation = c / variance.sqrt();
+        // a reference that runs against the person's map is not turned around
+        let gain = (c / variance).max(0.0);
+        Fit {
+            gain,
+            offset: -gain * m,
+            maps: 0.5 * (1.0 - 2.0 * gain * c + gain * gain * variance),
+            correlation,
+        }
+    }
+
+    fn read(&self, y: &[V3], out: &mut [[f64; 4]]) {
+        fill(out, |i| {
+            let (t, g) = self.reference.at(self.ico, y[i]);
+            [t, g[0], g[1], g[2]]
+        });
+    }
+
+    /// `J` and `Q` of a triangle.
+    #[inline(always)]
+    fn stretch(r: &Rest, y: [V3; 3]) -> (f64, f64) {
+        let e = [sub(y[2], y[1]), sub(y[0], y[2]), sub(y[1], y[0])];
+        let q = r.edge[0] * dot(e[0], e[0])
+            + r.edge[1] * dot(e[1], e[1])
+            + r.edge[2] * dot(e[2], e[2]);
+        (dot(y[0], cross(y[1], y[2])) * r.volume, q)
+    }
+
+    /// A triangle's price before `steep`, infinite when it is turned over.
+    #[inline(always)]
+    fn cost(&self, j: f64, q: f64) -> f64 {
+        if j <= 0.0 {
+            return f64::INFINITY;
+        }
+        self.price.shape * (0.5 * q / j - 1.0) + self.price.area * (0.5 * (j + 1.0 / j) - 1.0)
+    }
+
+    /// The movement's price alone.
+    pub fn price(&self, y: &[V3]) -> f64 {
+        let [e] = sum(self.rest.len(), |f| {
+            let r = &self.rest[f];
+            let (j, q) = Self::stretch(r, self.level.faces[f].map(|v| y[v as usize]));
+            let w = self.cost(j, q);
+            [r.share * (w + self.price.steep * w * w)]
+        });
+        e
+    }
+
+    /// The energy at `y`; `scratch` holds the reference's values and slopes there afterwards.
+    pub fn at(&self, y: &[V3], scratch: &mut [[f64; 4]]) -> Parts {
+        let price = self.price(y);
+        if !price.is_finite() {
+            return Parts {
+                price,
+                ..Parts::default()
+            };
+        }
+        self.read(y, scratch);
+        let fit = self.fit(scratch);
+        Parts {
+            maps: fit.maps,
+            price,
+            correlation: fit.correlation,
+        }
+    }
+
+    /// The system of a step at `y`, from the reference's values and slopes there (`read`, as
+    /// [`Energy::at`] leaves them).
+    ///
+    /// The shape's part of the matrix is the exact second derivative of `Q - 2J` (a square: the
+    /// part of a triangle's deformation that is no turn and no growth) at the present `1/J`; the
+    /// area's that of `cosh` of the logarithm of `J` with the logarithm taken as linear; the maps'
+    /// that of the square with the map taken as linear. All three are never negative.
+    pub fn system(&self, y: &[V3], read: &[[f64; 4]], out: &mut System) {
+        let n = self.level.vertices;
+        out.frames.resize(n, [[0.0; 3]; 2]);
+        fill(&mut out.frames, |i| frame(y[i]));
+        let fit = self.fit(read);
+        out.own.resize(n, [0.0; 4]);
+        out.off.resize(n, [[0.0; 4]; 6]);
+        out.slope.resize(n, [0.0; 2]);
+        let frames = &out.frames;
+        // each vertex gathers from its triangles
+        out.own
+            .par_chunks_mut(PIECE)
+            .zip(out.off.par_chunks_mut(PIECE))
+            .zip(out.slope.par_chunks_mut(PIECE))
+            .enumerate()
+            .for_each(|(piece, ((own, off), slope))| {
+                for k in 0..own.len() {
+                    let i = piece * PIECE + k;
+                    self.row(i, y, frames, &mut own[k], &mut off[k], &mut slope[k]);
+                    // the maps' part
+                    let [t, gx, gy, gz] = read[i];
+                    let g = [gx, gy, gz];
+                    let g = [dot(g, frames[i][0]), dot(g, frames[i][1])];
+                    let left = fit.gain * t + fit.offset - self.person[i];
+                    let (a, b) = (
+                        self.weight[i] * fit.gain * left,
+                        self.weight[i] * fit.gain * fit.gain,
+                    );
+                    slope[k][0] += a * g[0];
+                    slope[k][1] += a * g[1];
+                    own[k][0] += b * g[0] * g[0];
+                    own[k][1] += b * g[0] * g[1];
+                    own[k][2] += b * g[0] * g[1];
+                    own[k][3] += b * g[1] * g[1];
+                }
+            });
+    }
+
+    /// The movement's part of vertex `i`'s row.
+    #[inline]
+    fn row(
+        &self,
+        i: usize,
+        y: &[V3],
+        frames: &[[V3; 2]],
+        own: &mut Block,
+        off: &mut [Block; 6],
+        slope: &mut [f64; 2],
+    ) {
+        *own = [0.0; 4];
+        *off = [[0.0; 4]; 6];
+        *slope = [0.0; 2];
+        let around = &self.level.around[i];
+        let sides = if around[5].0 == u32::MAX { 5 } else { 6 };
+        let [t0, t1] = frames[i];
+        for s in 0..sides {
+            let (f, c) = around[s];
+            let r = &self.rest[f as usize];
+            let c = c as usize;
+            // this vertex a, then b (neighbour s) and c (neighbour s + 1), counterclockwise
+            let v = self.level.faces[f as usize];
+            let (vb, vc) = (v[(c + 1) % 3] as usize, v[(c + 2) % 3] as usize);
+            let (a, b, d) = (y[i], y[vb], y[vc]);
+            let (wa, wb, wc) = (r.edge[c], r.edge[(c + 1) % 3], r.edge[(c + 2) % 3]);
+            let (ab, ac, bc) = (sub(a, b), sub(a, d), sub(d, b));
+            let q = wa * dot(bc, bc) + wb * dot(ac, ac) + wc * dot(ab, ab);
+            let nb = cross(b, d);
+            let j = dot(a, nb) * r.volume;
+            let inverse = 1.0 / j;
+            let w = self.price.shape * (0.5 * q * inverse - 1.0)
+                + self.price.area * (0.5 * (j + inverse) - 1.0);
+            // the slope of w + steep w^2, times the triangle's share
+            let outer = r.share * (1.0 + 2.0 * self.price.steep * w);
+            let by_q = outer * self.price.shape * 0.5 * inverse;
+            let by_j = outer
+                * (0.5 * self.price.area * (1.0 - inverse * inverse)
+                    - 0.5 * self.price.shape * q * inverse * inverse);
+            // the slopes of Q and J at a, b, c
+            let qa = scale(add(scale(ab, wc), scale(ac, wb)), 2.0);
+            let ja = scale(nb, r.volume);
+            let along = |g: V3| [dot(g, t0), dot(g, t1)];
+            let (qa2, ja2) = (along(qa), along(ja));
+            slope[0] += by_q * qa2[0] + by_j * ja2[0];
+            slope[1] += by_q * qa2[1] + by_j * ja2[1];
+            // the matrix: shape
+            let h = by_q;
+            let area = outer * self.price.area * 0.5 * (j + inverse) * inverse * inverse;
+            // the sphere's own curvature takes the slope's outward part off the diagonal
+            let round = 2.0 * (wb + wc) - (wc * dot(ab, ab) + wb * dot(ac, ac)) + 2.0 * j;
+            own[0] += h * round + area * ja2[0] * ja2[0];
+            own[1] += area * ja2[0] * ja2[1];
+            own[2] += area * ja2[0] * ja2[1];
+            own[3] += h * round + area * ja2[1] * ja2[1];
+            let jb = scale(cross(d, a), r.volume);
+            let jc = scale(cross(a, b), r.volume);
+            for (at, other, w, turn, g) in [
+                (s, vb, wc, scale(d, -1.0), jb),
+                ((s + 1) % sides, vc, wb, b, jc),
+            ] {
+                let [u0, u1] = frames[other];
+                let g = [dot(g, u0), dot(g, u1)];
+                // the second derivative of the triple product a . (b x d) in a and b is
+                // t . (u x d), in a and d it is t . (b x u)
+                let mixed = |t: V3, u: V3| dot(t, cross(turn, u)) * r.volume;
+                let block = &mut off[at];
+                let two = -2.0 * w;
+                block[0] += h * (two * dot(t0, u0) - 2.0 * mixed(t0, u0)) + area * ja2[0] * g[0];
+                block[1] += h * (two * dot(t0, u1) - 2.0 * mixed(t0, u1)) + area * ja2[0] * g[1];
+                block[2] += h * (two * dot(t1, u0) - 2.0 * mixed(t1, u0)) + area * ja2[1] * g[0];
+                block[3] += h * (two * dot(t1, u1) - 2.0 * mixed(t1, u1)) + area * ja2[1] * g[1];
+            }
+        }
+    }
+}
+
+impl Default for System {
+    fn default() -> System {
+        System {
+            own: Vec::new(),
+            off: Vec::new(),
+            slope: Vec::new(),
+            frames: Vec::new(),
+        }
+    }
+}

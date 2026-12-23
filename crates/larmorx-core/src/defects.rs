@@ -571,6 +571,12 @@ defects! {
         "a GIFTI array of triangles or labels stored as floating point numbers is converted without a check: NaN and numbers outside the 32-bit range give -2147483648 on x86-64";
     WB_07 = "WB-07", "wb_command", true,
         "a GIFTI output whose name has characters that are not ASCII is written under another name, with '_' for each of their bytes and none after the last ASCII character, and an existing file of the given name is deleted";
+    WB_08 = "WB-08", "wb_command", true,
+        "-metric-mask crashes (a segmentation fault) when neither metric file has a column";
+    WB_09 = "WB-09", "wb_command", true,
+        "a GIFTI array in base64 without compression is decoded past the end of its memory, by one or two bytes when its size is no multiple of three, by all that is left when its text holds more than its dimensions say: the program aborts or not by what lies there";
+    WB_10 = "WB-10", "wb_command", true,
+        "a metric file whose array says it has a negative number of rows is refused with the C++ library's words alone (vector::_M_default_append)";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

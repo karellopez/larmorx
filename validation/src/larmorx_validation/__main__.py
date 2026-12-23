@@ -94,6 +94,8 @@ PARITY_MODULES = {
     "confounds-linalg": "confounds_linalg",
     "confounds-nipype": "confounds_nipype",
     "confounds-fmriprep": "confounds_fmriprep",
+    "workbench-metric-mask": "workbench_metric_mask",
+    "workbench-surface-apply-affine": "workbench_surface_apply_affine",
 }
 PARITY_SUITES = tuple(PARITY_MODULES)
 #: Benchmark suites: name -> module in ``larmorx_validation.bench`` (each has ``main(args)``).

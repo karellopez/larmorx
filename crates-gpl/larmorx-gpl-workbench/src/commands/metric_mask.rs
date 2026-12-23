@@ -3,6 +3,8 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! `-metric-mask` (`OperationMetricMask`).
 
+use larmorx_core::defects::WB_08;
+
 use super::{Call, Command, Data};
 use crate::Error;
 use crate::files::metric::MetricFile;
@@ -48,10 +50,11 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
             k..k + 1
         }
     };
-    let keep: Vec<bool> = match mask.columns() {
-        0 => vec![false; vertices],
-        _ => mask.column(0).iter().map(|&v| v > 0.0).collect(),
-    };
+    if mask.columns() == 0 {
+        call.log.defect(&WB_08, "");
+        return Err(Error::new("the mask metric has no column"));
+    }
+    let keep: Vec<bool> = mask.column(0).iter().map(|&v| v > 0.0).collect();
     let mut described = Vec::with_capacity(columns.len());
     let mut masked = Vec::with_capacity(columns.len());
     for k in columns {

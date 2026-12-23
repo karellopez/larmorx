@@ -46,6 +46,11 @@ const COLOURS: &[&str] = &[
     "NAVY", "OLIVE", "PURPLE", "RED", "SILVER", "TEAL", "WHITE", "YELLOW",
 ];
 
+/// Where Workbench finds a palette it cannot read, as its message says.
+const METHOD: &str =
+    "const caret::PaletteColorMapping* caret::GiftiDataArray::getPaletteColorMapping() const";
+const LOCATION: &str = "GiftiDataArray.cxx:1681";
+
 /// The palette Workbench gives a map that names none.
 const DEFAULT_NAME: &str = "ROY-BIG-BL";
 
@@ -160,8 +165,8 @@ impl Palette {
                         "Failed to parse Palette XML: Parse Error while reading \
                          PaletteColorMapping XML: {message}"
                     ),
-                    "caret::PaletteColorMapping* caret::GiftiDataArray::getPaletteColorMapping()",
-                    "GiftiDataArray.cxx:1653",
+                    METHOD,
+                    LOCATION,
                 );
                 Palette::default()
             }

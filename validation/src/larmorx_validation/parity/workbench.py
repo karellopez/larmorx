@@ -1,0 +1,300 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Parity of ``wb_command``'s commands with Connectome Workbench 2.2.1, a suite for each command
+(``workbench-metric-mask``, ...).
+
+Open to clean-room implementers: it holds command lines and the files they run on, nothing of
+Workbench's source. Each line runs in a folder of small files made for it: by the official release's
+program (GCC 9.4; through the oracle-output cache, one thread), then by larmorx with ``reproduce`` and by
+default. Compared: the exit status, both streams and every file made or changed. Set apart: larmorx's
+notices; masked: the program's own path and the outputs' ``ProgramProvenance`` (larmorx's names larmorx)
+and ``WorkingDirectory``.
+
+``LARMORX_WORKBENCH_BIN`` runs another candidate (a command line: ``larmorx-gpl workbench wb_command``);
+``LARMORX_WORKBENCH_ORACLE=gcc14`` compares with the build of ``scripts/build_workbench_oracle.sh``,
+whose newer zlib compresses otherwise: arrays then count by their values.
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import tempfile
+import zlib
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from larmorx_validation import oracle_cache
+from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite, in_tier
+
+HOME = "oracles/workbench-2.2.1"
+Answer = tuple[int, str, str, dict[str, bytes]]
+#: The signals a program's own fault raises.
+CRASHES = (4, 6, 7, 8, 11)
+
+
+@dataclass(frozen=True)
+class Command:
+    """The lines of one command. ``groups``: chosen lines by what they show; ``draw``: a line drawn with
+    files made for it; ``seeded``: each tier's count of drawn lines and their seed; ``memory``: lines
+    whose official run writes past its memory (it may abort), by the defect's ID; ``unlike``: lines
+    larmorx answers otherwise on purpose, by the reason."""
+
+    name: str
+    fill: Callable[[Path], None]
+    groups: dict[str, tuple[str, list[str]]]
+    draw: Callable[[np.random.Generator, Path], str]
+    seeded: dict[str, tuple[int, int]]
+    memory: dict[str, str] = field(default_factory=dict)
+    unlike: dict[str, str] = field(default_factory=dict)
+
+
+def official() -> tuple[Path, dict[str, str]] | None:
+    """The original program and the environment it needs."""
+    ws = workspace()
+    if ws is None:
+        return None
+    if os.environ.get("LARMORX_WORKBENCH_ORACLE") == "gcc14":
+        program, libraries = ws / HOME / "bin/wb_command", ""
+    else:
+        root = ws / HOME / "official/workbench"
+        program = root / "exe_linux64/wb_command"
+        libraries = f"{root}/libs_linux64:{root}/libs_linux64/osmesa"
+    env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LC_ALL": "C.UTF-8", "LD_LIBRARY_PATH": libraries, "OMP_NUM_THREADS": "1"}  # fmt: skip
+    return (program, env) if program.exists() else None
+
+
+def candidate() -> list[str] | None:
+    """larmorx's command line."""
+    if given := os.environ.get("LARMORX_WORKBENCH_BIN"):
+        return shlex.split(given)
+    here = Path(__file__).resolve().parents[4] / "crates-gpl/target/release/larmorx-gpl"
+    found = os.environ.get("LARMORX_GPL_BIN") or (str(here) if here.exists() else shutil.which("larmorx-gpl"))  # fmt: skip
+    return [found, "workbench", "wb_command"] if found else None
+
+
+def available() -> str:
+    """Why the suite cannot run (empty: it can)."""
+    if official() is None:
+        return "no Workbench 2.2.1 under oracles/ (scripts/build_workbench_oracle.sh --fetch-official)"
+    return "" if candidate() else "no larmorx-gpl program (cargo build --release in crates-gpl)"
+
+
+_PROVENANCE = re.compile(
+    rb"(<Name><!\[CDATA\[(?:ProgramProvenance|WorkingDirectory)\]\]></Name>\s*<Value><!\[CDATA\[).*?(\]\]></Value>)",
+    re.S,
+)
+
+
+def masked(content: bytes, program: str, by_value: bool) -> bytes:
+    """A file without what names the program that wrote it; ``by_value``: compressed arrays opened."""
+    content = _PROVENANCE.sub(rb"\1*\2", content).replace(program.encode(), b"wb_command")
+    if not by_value:
+        return content
+
+    def opened(m: re.Match[bytes]) -> bytes:
+        try:
+            return b"<Data>" + zlib.decompress(base64.b64decode(m[1])).hex().encode()
+        except (ValueError, zlib.error):
+            return m[0]
+
+    return re.sub(rb"<Data>([^<]*)", opened, content)
+
+
+class Folder:
+    """A folder that is made anew from its files for every run."""
+
+    def __init__(self, fill: Callable[[Path], None]) -> None:
+        self.root = Path(os.path.realpath(tempfile.mkdtemp(prefix="lx-workbench_")))
+        self.given = self.root / "given"
+        self.given.mkdir()
+        fill(self.given)
+
+    def run(self, words: list[str], who: str) -> tuple[Answer, list[str]]:
+        """One program's answer and larmorx's notices; ``who``: ``official`` or a mode."""
+        at = self.root / "run"
+        shutil.copytree(self.given, at, symlinks=True)
+        for p in at.rglob("*"):
+            if p.is_file() and not p.is_symlink():
+                os.utime(p, ns=(10**18, 10**18))
+                if p.name.startswith("readonly"):
+                    p.chmod(0o444)
+                if p.name.startswith("closed"):
+                    p.chmod(0)
+        words = [w.replace("<DIR>", str(at)) for w in words]
+        found = official()
+        assert found is not None
+        try:
+            if who == "official":
+                program, env = found
+                argv = [str(program), *words]
+                name = str(program)
+                random = any(w.startswith("drawn") for w in words)
+                policy = oracle_cache.Policy(threads=1, never="a line drawn with its own files" if random else "")
+                p = oracle_cache.run(argv, env=env, cwd=at, outputs=[at], policy=policy, timeout=300, runner="workbench",
+                                     inputs=sorted(q for q in at.rglob("*") if q.is_file() and os.access(q, os.R_OK)))  # fmt: skip
+            else:
+                argv = [*(candidate() or []), *words]
+                name = "wb_command"
+                env = {**found[1], "LARMORX_UPSTREAM_DEFECTS": who, "LD_LIBRARY_PATH": ""}
+                p = subprocess.run(argv, env=env, cwd=at, capture_output=True, text=True, errors="replace", timeout=300, check=False)  # fmt: skip
+            by_value = os.environ.get("LARMORX_WORKBENCH_ORACLE") == "gcc14"
+            files = {
+                str(q.relative_to(at)): masked(q.read_bytes(), name, by_value)
+                for q in sorted(at.rglob("*"))
+                if q.is_file() and q.stat().st_mtime_ns != 10**18 and os.access(q, os.R_OK)
+            }
+            files |= {str(q.relative_to(self.given)): b"gone" for q in self.given.rglob("*")
+                      if q.is_file() and not (at / q.relative_to(self.given)).exists()}  # fmt: skip
+        finally:
+            shutil.rmtree(at)
+        out, err = (t.replace(name, "wb_command").replace(str(at), "<DIR>") for t in (p.stdout, p.stderr))
+        lines = err.splitlines(True)
+        notices = [s for s in lines if s.startswith("larmorx: ")]
+        err = "".join(s for s in lines if not s.startswith("larmorx: "))
+        return (p.returncode, out, err, files), notices
+
+    def close(self) -> None:
+        """Removes the folder."""
+        shutil.rmtree(self.root)
+
+
+def difference(mine: Answer, theirs: Answer) -> str:
+    """Where two answers part, in short."""
+    if mine[0] != theirs[0]:
+        return f"status {mine[0]} / {theirs[0]}; {mine[2][-200:]!r} / {theirs[2][-200:]!r}"
+    pairs: list[tuple[str, str | bytes, str | bytes]] = [
+        ("out", mine[1], theirs[1]),
+        ("err", mine[2], theirs[2]),
+    ]
+    if sorted(mine[3]) != sorted(theirs[3]):
+        return f"files {sorted(mine[3])} / {sorted(theirs[3])}"
+    pairs += [(f"file {k}", mine[3][k], theirs[3][k]) for k in theirs[3]]
+    for what, a, b in pairs:
+        if a != b:
+            n = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))  # fmt: skip
+            return f"{what} at {n}: {a[max(n - 40, 0) : n + 60]!r} / {b[max(n - 40, 0) : n + 60]!r}"
+    return ""
+
+
+def ids(notices: Iterable[str]) -> list[str]:
+    """The defects that notices name."""
+    return [m.group() for n in notices if (m := re.search(r"\bWB-\d+", n))]
+
+
+def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
+    """What is wrong with larmorx's answers to a line (empty: nothing), and how they compare."""
+    words = [f"-{command.name}", *shlex.split(line)] if not line.startswith("!") else shlex.split(line[1:])  # fmt: skip
+    theirs, _ = at.run(words, "official")
+    same, said = at.run(words, "reproduce")
+    default, named = at.run(words, "fix")
+    code = theirs[0]
+    if code < 0:
+        if -code not in CRASHES:
+            return f"Workbench was stopped by signal {-code}: no answer to compare", ""
+        if line in command.memory and default[0] >= 0 and default == same:
+            return "", f"Workbench crashes ({command.memory[line]})"
+        ids_named = ids(named)
+        if not ids_named or default[0] < 0 or same[0] < 0:
+            return f"Workbench crashes ({-code}); larmorx: {default[0]} {named} {default[2][-200:]!r}", ""
+        return "", f"Workbench crashes ({ids_named[0]})"
+    if same != theirs:
+        if line in command.unlike and same[0] > 0 and default == same:
+            return "", command.unlike[line]
+        return "reproduce: " + difference(same, theirs), ""
+    if default == theirs:
+        # (WB-01 names an argument larmorx reads otherwise, whatever comes of it)
+        if set(ids(named)) - {"WB-01"}:
+            return f"a defect named where nothing changed: {named}", ""
+        return "", "the same"
+    if ids(named):
+        return "", "corrected (" + ", ".join(sorted(set(ids(named)))) + ")"
+    return "default: " + difference(default, theirs), ""
+
+
+def compare_lines(command: Command, lines: Iterable[str], at: Folder, how: Counter[str]) -> list[str]:  # fmt: skip
+    """:func:`compare` of several lines: what is wrong, and the count of each way in ``how``."""
+    wrong = []
+    for line in lines:
+        problem, answer = compare(command, line, at)
+        how[answer or "wrong"] += 1
+        if problem:
+            wrong.append(f"{line!r}: {problem}")
+    return wrong
+
+
+def cases(command: Command, tier: str) -> list[Case]:
+    """The suite's cases: a group of lines each, and the drawn ones."""
+    out = [Case(k, "lines", what, ("lines", k)) for k, (what, _) in command.groups.items()]
+    for t, (count, seed) in command.seeded.items():
+        if in_tier(t, tier):
+            out.append(Case(f"random-{t}", "random", f"{count} lines drawn with files made for them", ("random", (count, seed))))  # fmt: skip
+    return out
+
+
+def run_case(command: Command, case: Case, checks: CheckList) -> None:
+    """One group of lines, or the drawn ones."""
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    kind, what = case.payload
+    how: Counter[str] = Counter()
+    if kind == "lines":
+        lines = command.groups[what][1]
+        n = len(lines)
+        at = Folder(command.fill)
+        try:
+            wrong = compare_lines(command, lines, at, how)
+        finally:
+            at.close()
+    else:
+        n, seed = what
+        rng = np.random.default_rng(seed)
+        wrong = []
+        for _ in range(n):
+            drawn: list[str] = []
+            at = Folder(lambda where, drawn=drawn: drawn.append(command.draw(rng, where)))
+            try:
+                wrong += compare_lines(command, drawn, at, how)
+            finally:
+                at.close()
+    checks(f"{n} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
+    counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()))
+    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)  # fmt: skip
+
+
+def commands() -> dict[str, Command]:
+    """Every command's lines, by the suite's name."""
+    from larmorx_validation.parity import workbench_lines
+
+    return {f"workbench-{c.name}": c for c in workbench_lines.COMMANDS}
+
+
+def suite_of(name: str) -> Suite:
+    """The suite of a command."""
+    command = commands()[name]
+    count = sum(len(v) for _, v in command.groups.values())
+    return Suite(
+        name=name,
+        title=f"Connectome Workbench's wb_command -{command.name}",
+        tool=f"larmorx-gpl workbench wb_command -{command.name} (the replica, crates-gpl/larmorx-gpl-workbench)",
+        reference="Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case",
+        thresholds=[
+            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
+            ("the default", "identical, or a defect of the original named"),
+        ],
+        cases=lambda tier: cases(command, tier),
+        run_case=lambda case, checks: run_case(command, case, checks),
+        notes="Masked: the program's own path, and in the files `ProgramProvenance` (larmorx's names larmorx, in both modes) and `WorkingDirectory`.",
+        highlights=lambda results: [
+            f"**Compared:** {count} chosen lines and the drawn ones; each in both modes: exit status, both streams and every file, byte for byte.",
+        ],
+    )  # fmt: skip
+

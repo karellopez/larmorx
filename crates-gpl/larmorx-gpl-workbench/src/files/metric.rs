@@ -5,6 +5,8 @@
 
 use std::path::Path;
 
+use larmorx_core::defects::WB_10;
+
 use super::array::{DataArray, LABEL, NORMAL, Values};
 use super::gifti::GiftiFile;
 use super::palette::Palette;
@@ -66,6 +68,14 @@ impl MetricFile {
             events.warning(format!(
                 "Metric File: {name} contains data array with NIFTI_INTENT_LABEL !!!"
             ));
+        }
+        if let Some(rows) = gifti.arrays.iter().map(DataArray::rows).find(|&n| n < 0) {
+            events.defect(&WB_10, format!("'{name}' has {rows} rows"));
+            return Err(if events.fix() {
+                Error::data_file(name, &format!("A data array has {rows} rows."))
+            } else {
+                Error::new("vector::_M_default_append")
+            });
         }
         for a in &mut gifti.arrays {
             a.palette(events);

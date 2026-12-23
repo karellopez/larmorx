@@ -66,12 +66,17 @@ pub fn to_f32(s: &str) -> Option<f32> {
     (!overflow && !underflow).then_some(f)
 }
 
+/// A value as Qt prints it: a NaN and a zero without their sign.
+fn unsigned_zero(v: f64) -> f64 {
+    if v == 0.0 { 0.0 } else { v }
+}
+
 /// `QString::number(v)`: six significant digits.
 pub fn number(v: f64) -> String {
     if v.is_nan() {
         "nan".to_owned()
     } else {
-        cfmt::g(v, 6)
+        cfmt::g(unsigned_zero(v), 6)
     }
 }
 
@@ -80,7 +85,7 @@ pub fn number_f(v: f64, decimals: usize) -> String {
     if v.is_nan() {
         "nan".to_owned()
     } else {
-        cfmt::f(v, decimals)
+        cfmt::f(unsigned_zero(v), decimals)
     }
 }
 
@@ -128,6 +133,9 @@ mod tests {
         assert_eq!(number(0.5), "0.5");
         assert_eq!(number(1e6), "1e+06");
         assert_eq!(number(-f64::NAN), "nan");
+        assert_eq!(number(-0.0), "0");
         assert_eq!(number_f(1.0 / 3.0, 6), "0.333333");
+        assert_eq!(number_f(-0.0, 2), "0.00");
+        assert_eq!(number_f(-1e-9, 2), "-0.00");
     }
 }

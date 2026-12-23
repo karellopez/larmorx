@@ -167,7 +167,7 @@ fn write_array(
     events: &mut Events,
 ) -> io::Result<()> {
     let mut xml = XmlWriter::new(out);
-    xml.start_element("DataArray", &a.attributes())?;
+    xml.start_element("DataArray", &a.attributes(events))?;
     a.metadata.write(&mut xml, events)?;
     if a.intent == POINTSET {
         // always the identity, whatever matrix the file had

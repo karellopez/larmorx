@@ -107,8 +107,9 @@ impl Matrix {
         Matrix(self.0.map(|r| r.map(|v| v * s)))
     }
 
-    /// The inverse by Gauss-Jordan elimination with row pivots (`rref` beside the identity). A
-    /// singular matrix gives what the elimination leaves.
+    /// The inverse: the identity beside the matrix, reduced to echelon form with row pivots, then
+    /// the columns above the pivots cleared from the last row up (`rref_big`, which the original
+    /// takes for a matrix this wide). A singular matrix gives what the elimination leaves.
     #[must_use]
     pub fn inverse(&self) -> Matrix {
         let mut m = [[0.0f32; 8]; 4];
@@ -116,8 +117,10 @@ impl Matrix {
             row[..4].copy_from_slice(&self.0[i]);
             row[4 + i] = 1.0;
         }
-        let mut done = 0;
+        let mut pivots = Vec::with_capacity(4);
+        let mut without = Vec::new();
         for i in 0..8 {
+            let done = pivots.len();
             if done >= 4 {
                 break;
             }
@@ -130,26 +133,36 @@ impl Matrix {
                 }
             }
             let Some(pivot) = pivot else {
+                without.push(i);
                 continue;
             };
             m.swap(pivot, done);
+            pivots.push(i);
             let by = m[done][i];
             m[done][i] = 1.0;
             for v in &mut m[done][i + 1..] {
                 *v /= by;
             }
             let reduced = m[done];
-            for (j, row) in m.iter_mut().enumerate() {
-                if j == done {
-                    continue;
-                }
+            for row in &mut m[done + 1..] {
                 let factor = row[i];
                 row[i] = 0.0;
                 for k in i + 1..8 {
                     row[k] -= factor * reduced[k];
                 }
             }
-            done += 1;
+        }
+        let last = pivots.last().map_or(8, |&c| c + 1);
+        for i in (1..pivots.len()).rev() {
+            let from = m[i];
+            for row in m[..i].iter_mut().rev() {
+                let factor = row[pivots[i]];
+                row[pivots[i]] = 0.0;
+                let missing = without.iter().copied().filter(|&c| c > pivots[i]);
+                for k in missing.chain(last..8) {
+                    row[k] -= factor * from[k];
+                }
+            }
         }
         Matrix(m.map(|r| [r[4], r[5], r[6], r[7]]))
     }

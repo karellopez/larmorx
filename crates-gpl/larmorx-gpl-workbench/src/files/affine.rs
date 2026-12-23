@@ -15,7 +15,7 @@ use crate::maths::Matrix;
 /// Three rows of four numbers; a fourth row, if there is one, should be 0 0 0 1.
 fn read34(dir: &Path, name: &str, events: &mut Events) -> Result<Matrix, Error> {
     let path = dir.join(name);
-    if std::fs::metadata(&path).is_err() {
+    if name.is_empty() || std::fs::metadata(&path).is_err() {
         return Err(Error::new(format!("affine file '{name}' does not exist")));
     }
     let failed = || Error::new(format!("error while reading file '{name}'"));

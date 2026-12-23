@@ -183,8 +183,8 @@ pub struct DataArray {
     /// The palette, once it was asked for: it replaces the one in the metadata when the array is
     /// written.
     pub palette: Option<Palette>,
-    /// The byte order the file is said to have when it is written.
-    big_endian: bool,
+    /// Whether the array was read as text that says it is big-endian (WB-04).
+    pub(super) says_big_endian: bool,
 }
 
 /// The size of a value in bytes, for the types an array can hold.
@@ -213,7 +213,7 @@ impl DataArray {
             dims,
             metadata: MetaData::default(),
             palette: None,
-            big_endian: false,
+            says_big_endian: false,
         }
     }
 
@@ -279,15 +279,9 @@ impl DataArray {
         // the size as the 64-bit product Workbench computes
         let count = self.dims.iter().fold(1i64, |n, &k| n.wrapping_mul(k));
         let count = usize::try_from(count.max(0)).unwrap_or(0);
-        self.big_endian = false;
+        self.says_big_endian = d.big_endian && d.encoding == Encoding::Ascii;
         self.values = match (d.encoding, value_size(d.data_type)) {
-            (Encoding::Ascii, Some(_)) => {
-                if d.big_endian {
-                    events.defect(&WB_04, "");
-                    self.big_endian = !events.fix();
-                }
-                read_ascii(text, d.data_type, count)?
-            }
+            (Encoding::Ascii, Some(_)) => read_ascii(text, d.data_type, count)?,
             (Encoding::Ascii | Encoding::Base64 | Encoding::External, None) => {
                 return Err(unsupported(d.data_type));
             }
@@ -416,7 +410,7 @@ impl DataArray {
     }
 
     /// The attributes of the array's element, its trailing dimensions of 1 left out.
-    pub fn attributes(&self) -> Vec<(&'static str, String)> {
+    pub fn attributes(&self, events: &mut Events) -> Vec<(&'static str, String)> {
         let mut dims = self.dims.clone();
         for i in (1..dims.len()).rev() {
             if dims[i] <= 1 {
@@ -433,11 +427,13 @@ impl DataArray {
             ("Dimensionality", dims.len().to_string()),
         ];
         a.extend(DIMS.iter().zip(&dims).map(|(n, d)| (*n, d.to_string())));
-        let endian = if self.big_endian {
-            "BigEndian"
-        } else {
-            "LittleEndian"
-        };
+        let mut endian = "LittleEndian";
+        if self.says_big_endian {
+            events.defect(&WB_04, "");
+            if !events.fix() {
+                endian = "BigEndian";
+            }
+        }
         a.push(("Encoding", "GZipBase64Binary".to_owned()));
         a.push(("Endian", endian.to_owned()));
         a.push(("ExternalFileName", String::new()));
@@ -515,6 +511,10 @@ fn inflate_base64(text: &[u8], size: usize) -> Result<Vec<u8>, String> {
             "Decoding of GZip Base64 Binary data failed.Decoded 0 bytes but should be {} bytes.",
             size as i32
         ));
+    }
+    if size == 0 {
+        // whatever the data hold: nothing was asked for and nothing is missing
+        return Ok(Vec::new());
     }
     let failed = || {
         format!(

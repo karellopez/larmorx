@@ -49,7 +49,12 @@ def main() -> int:
             for call, given in (("white", "white.preaparc"), ("inflated", "inflated")):
                 if call in a.calls.split(","):
                     r = subprocess.run([a.model, "curvature", call, surf / f"{h}.{given}", a.work / "K", a.work / "H"], check=True, capture_output=True, text=True)  # fmt: skip
-                    print("  " + " | ".join(r.stderr.split("\n")))
+                    # every line but the count of draws stands in recon-all's log of the run
+                    log = (sp.recorded(head) / "scripts" / "recon-all.log").read_text(errors="replace")  # fmt: skip
+                    lines = [x for x in r.stderr.split("\n") if x and "draws" not in x]
+                    missing = [x for x in lines if x + "\n" not in log]
+                    bad += len(missing)
+                    print(f"{head} {h} {call}: {len(lines) - len(missing)} of {len(lines)} lines as in the log{''.join(' | ' + x for x in missing)}")  # fmt: skip
                     for k in "KH":
                         tell(f"{head} {h}.{given}.{k}", np.fromfile(a.work / k, "<f4"), curvatures(surf / f"{h}.{given}.{k}"), "")  # fmt: skip
     return 1 if bad else 0

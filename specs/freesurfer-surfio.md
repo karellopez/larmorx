@@ -6543,3 +6543,65 @@ The annotations and GIFTI surfaces were read through, not modelled.
 
 A curvature file is one read and one conversion of the byte order; its range comes from the same pass. A GIFTI surface's time is in base64 and zlib: both arrays at once on two threads. Annotations: a table from colour to
 entry instead of a search per vertex.
+
+## 173. Validation plan: sampled neighbours, curvatures, the table of faces or vertices (black box)
+
+Made ready for the clean rooms by the spec finisher's relay 47 (2026-12-23), in two parts. **Part A**: §140 (the sampled neighbours), §94's tangent planes, scale and histogram threshold of the curvature, §97's choices and total variation, §99.2 to §99.9 (the discrete curvatures), §102 (choices, indices, smoothed
+normals, the mean curvature, the largest radius, negative faces), §103 (the second fundamental form), §22's zero mean and normalizations, §116's averaging, §139.1 and §139.2 for the curvature. **Part B**: §136.1 to §136.6 (the table of faces or vertices, intersecting faces, two triangles), §148 (the closest searches), §158.11
+(overlapping faces). Curvature files by name are §172's.
+
+**What need not be written.** The files `curv.dat`, `k1.plt`, `k2.plt`, `curv.plt`, `v<n>`, `vn<n>`, `v<n>.log` and the lines that only the diagnostic bits or `Gdiag_no` ask for; the heartbeat's lines of §140 only for a program that sets that bit (two fixed cases show them). Not in the groups: §99.10, §102.6's error, §136.7, §148.2's `...No2`,
+`...Vertex2` and `...Set2` forms, §158.1 to §158.10.
+
+**What each program needs.**
+
+| Program | from part A | from part B |
+|---|---|---|
+| `mris_sphere` | the sampled neighbours (§140.1: its own counts per ring) and their original distances; along the sphere the same lists (§171) | |
+| `mris_curvature` | all of it but the discrete forms (those: its `-curvs` family) | |
+| `mris_register` | tangent planes, the second fundamental form, `H` as the curvature, averaging, normalization | |
+| `mris_smooth` | the second fundamental form, `H`, averaging, for a run without `-nw` | |
+| `mris_curvature_stats` | the discrete forms | |
+| `mris_fix_topology` | the second fundamental form | the table of faces at 1 mm, the overlapping faces, the intersections and their removal |
+| `mris_expand`, `mris_place_surface` | | the table of faces, a vertex's faces taken out and put back, a step tested |
+| `mris_surf2surf`, `mris_label2annot`, `mri_label2label`, `mri_aparc2aseg`, `mri_vol2surf` | | the table of vertices, the closest searches |
+
+**Traps**, each seen in the probe's lines:
+
+1. **The lists are what they are**: after a read, `sampled 10 10` gives a vertex its three rings whole and then ten vertices of **each** of the ten rings, the first three included: those stand twice. The loops over "the neighbours in use" (`vtotal`) take them twice, in this order.
+2. A draw that is refused has used up a random number, and a vertex takes up the generator where the vertex before it left it: the first difference changes every later list. Compare list by list (`lists`): the first vertex that differs tells where.
+3. A seed of 0 is no seed: the clock's (§9 of `specs/freesurfer-core.md`).
+4. `MRISpercentDistanceError` and the curvature `stretch` need stored metric properties before them: without an original area the first ends the program, without original distances the second crashes.
+5. The second fundamental form leaves a rejected neighbour's row in its matrix until an accepted one takes its place (§103.2): the row after the last accepted one can be such a leftover at the end, and it counts in the fit.
+6. The discrete forms print a progress bar, which divides by zero on a surface of fewer than 20 vertices (FS-118).
+7. The table's voxels are found in `double` for a face, in `float` for a vertex (§136.1), and a search looks at a voxel's neighbours in a fixed order: among equal distances the first wins.
+8. With a face table a search answers the face whose **centroid** is nearest, not the nearest face; with `project` 1 only faces the point projects into.
+
+### 173.1 The probe
+
+`fs_surfio_probe` (§170.1's, built once more): `smp`'s new steps (its README, "OPS: curvatures and sampled neighbours", "OPS: the table of faces or vertices").
+
+### 173.2 The groups and their reference hashes
+
+@@TABLE@@
+
+The groups: `scsamp` (200: surfaces of 4 to 130 vertices, one to three rings known, seeds of both signs, one count for every distance or a count for each, a vertex ripped now and then; the lists, then new positions on a sphere and the distance error). `scfund` (240: closed surfaces and open sheets, some with folds; the fit with and without a threshold, at one vertex,
+the mean curvature; the thirteen choices, the indices, the variation). `scdisc` (140: both discrete forms with the marks they leave). `sccurv` (240: one to three edits of given curvatures, NaN and infinite ones among them). `scrules` (197, fixed: every size to start from, more rings than there are, the limits of the counts, a surface at one point, all ripped but one; a ball, an ellipsoid, a
+plane, a half cylinder, a line, a point, special values with each fit; each choice with and without a fit; every kind; surfaces of 3 to 6 vertices; six sets of curvatures through each edit). `screal` (8: the steps of `mris_curvature`'s two calls and the sampling of `mris_sphere`, on two recorded heads, as hashes). `stnear` (240: tables of vertices or faces at five resolutions,
+on three sets of positions; four to twelve searches of every kind, near and far). `sthits` (240: surfaces pushed through themselves: every face tested, steps tested, a vertex's faces taken out and put back, the intersections marked with and without holes filled; overlapping faces on a sphere with folds). `strules` (205, fixed: resolutions from
+-1 to 5000 and not finite, every set of positions, eleven limits by five counts of shells, points on a voxel's edge, past the table and not finite, a table of the other kind, all ripped, all at one point; 300 pairs of triangles, most of them touching or in one plane). `streal` (16: two heads' white surfaces and spheres, as hashes).
+
+### 173.3 The comparison
+
+As §171.3, with FS-971, FS-974, FS-976 and FS-977 (`scsamp`), FS-48, FS-372, FS-373, FS-376 and FS-378 (the curvatures) and FS-576, FS-913, FS-1012 and FS-1013 (the table) besides in both modes. The memory lines: a normal kept after the fifth round (FS-121) and what is fitted with it. The crashes: a histogram of curvatures that are all equal or not finite (FS-364, FS-377), the
+progress bars (FS-118, FS-974), counts that sum below 0 (FS-976), `stretch` without original distances. The probe as its own candidate: no unexplained difference in either mode (**(observed)**, the same log).
+
+**The check of this text.** Part A: a model written from these sections (closed: `validation/investigations/freesurfer-mris-curvature-spec-check/`) gives `mris_curvature`'s 48 recorded files bit for bit and the sampled lists of `screal`'s hashes. It found the two gaps of §140.1 marked there. Part B was read through against the source's behaviour, not modelled.
+
+### 173.4 For speed (what is free)
+
+- **The sampling**: `specs/freesurfer-mris-curvature.md` §5: a refused draw needs no angle, only the smallest angle of that vertex to the ones taken; rings on every thread, the draws in order on one.
+- **The fit**: the six sums of `UᵀU` and three of `Uᵀz` in the list's order, many vertices side by side; the matrices' decompositions as `specs/freesurfer-maths.md` has them, no memory taken per vertex.
+- **The table**: FreeSurfer makes a list per voxel, one at a time. Free: two passes (count, then fill) into one array, or a table of only the voxels in use; faces in any order as long as each voxel's list ends in face order. For a search the voxels near the point sorted once by their distance; the order of §148.1 (e) decides only between equal distances.
+- **Intersections**: when every face is asked (`hitall`, the marks), a pair stands in both faces' searches, and §136.6's answer hardly ever depends on which of the two comes first (its limits and roundings can make it so when they only touch): test a pair once and again the other way round only where a number was near a limit. Boxes first: most pairs of one voxel
+  do not even overlap.

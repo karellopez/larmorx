@@ -31,7 +31,7 @@ static std::vector<int> face;
 static std::vector<std::vector<int>> at, corner, nb;
 static std::vector<int> n1, n2, n3, use;
 static std::vector<std::vector<f32>> dist, dist0;
-static std::vector<f32> curv, K, H, k1, k2;
+static std::vector<f32> curv, K, H, k1, k2, area;
 static int nv, nf;
 static long draws, tests;  // the sampling's random numbers and angles
 static int32_t be(const unsigned char *b) { return (int32_t)((uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]); }
@@ -235,7 +235,7 @@ static void fundamental(f64 pct)  // §103
   }
   planes();
   Ktotal = 0;
-  std::vector<f32> area(nv, 0);
+  area.assign(nv, 0);
   for (int f = 0; f < nf; f++) {
     V3 a = p[face[3 * f + 1]] - p[face[3 * f]], b = p[face[3 * f + 2]] - p[face[3 * f]];
     V3 c = {(b.z * a.y) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x)};
@@ -398,6 +398,7 @@ int main(int argc, char **argv)
     int times = atoi(argv[2]);
     if (!read_surface(argv[3])) return 1;
     std::vector<V3> to(nv);
+    normals();  // the program's own metric properties
     while (times-- > 0) {
       for (int v = 0; v < nv; v++) {
         V3 s = p[v];
@@ -419,7 +420,15 @@ int main(int argc, char **argv)
     if (inflated) sample(10, std::vector<int>(11, 10), 3);
     if (inflated) fprintf(stderr, "%ld draws, %ld angles\n", draws, tests);
     fundamental(inflated ? 0.999 : -1);
-    fprintf(stderr, "total integrated curvature = %2.3f*4pi (%2.3f)\n", (f32)(Ktotal / (4 * M_PI)), (f32)Ktotal);
+    fprintf(stderr, "total integrated curvature = %2.3f*4pi (%2.3f) --> %d handles\n", (f32)(Ktotal / (4 * M_PI)), (f32)Ktotal, nint(1 - Ktotal / (4 * M_PI)));
+    f64 ici = 0, fi = 0, var = 0;  // §102.4, §97's total variation
+    for (int v = 0; v < nv; v++) {
+      if (K[v] > 0) ici = (f64)(K[v] * area[v]) + ici;
+      f32 a = fabsf(k1[v]), b = fabsf(k2[v]), d = k1[v] * k1[v] + k2[v] * k2[v];
+      fi = (f64)((area[v] * a) * (a - b)) + fi;
+      var += d * area[v];
+    }
+    fprintf(stderr, "ICI = %2.1f, FI = %2.1f, variation=%2.3f\n", ici / (4 * M_PI), fi / (4 * M_PI), var);
     for (int i = 0; i < 2; i++) {
       curv = i ? H : K;
       if (inflated) { clip((f32)0.999); average(5); normalise(); }

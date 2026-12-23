@@ -86,7 +86,8 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
             if "" in ours:
                 return unset, [(str(batch[0]), [("larmorx ended", ours[""])])], noted, 0
             return unset, [], collections.Counter({"the program crashed": 1}), 0
-        results = [compare([one], args) for one in batch]
+        half = len(batch) // 2  # the file that ended it, by halves
+        results = [compare(part, args) for part in (batch[:half], batch[half:])]
         for u, d, n, s in results:
             unset, different, noted, same = unset + u, different + d, noted + n, same + s
         return unset, different, noted, same

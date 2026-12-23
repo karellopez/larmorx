@@ -59,6 +59,14 @@ fldyn3d1|fl2d1|AAHScout|gre_fsp|b1map|b=1000(0.5,-0.5,0.7)|Premier|SIGNA UHP|MR7
 1\\0\\0\\0\\1\\0|-100.5\\-120\\30.25|-10.5 \\-20 \\30.25 |0.5 \\0.75|1\\\\2|[nii] a series (1) name|1000000750\\8\\0\\0|0|1|2|3|16|256|-5|1.5|\
 2000|0.72|1e3| 12 |12abc|a long description of more than sixty-four characters, cut_at_the_end_of_";
 
+/// The values that mean something to the element `t`.
+fn fitting(t: u32) -> Vec<&'static str> {
+    let name = format!("{:04x},{:04x} ", t & 0xffff, t >> 16);
+    let lines = include_str!("words.txt").lines();
+    let values = lines.filter_map(|line| line.strip_prefix(&name));
+    values.flat_map(|v| v.split('|')).collect()
+}
+
 /// One byte order and form.
 pub struct Writer {
     pub big: bool,
@@ -362,6 +370,14 @@ pub fn file(i: usize, known: &[u32]) -> Vec<u8> {
                 w.element(tag(0x29, 0x1010), b"OB", &siemens_header(r)),
             ));
             continue;
+        } else if let words = fitting(t)
+            && !words.is_empty()
+            && r.chance(70)
+        {
+            (
+                r.pick(&[b"CS", b"LO", b"DS"]),
+                r.pick(&words).as_bytes().to_vec(),
+            )
         } else if own {
             (b"US", w.shorts(&[r.below(17) as u16]))
         } else {

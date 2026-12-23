@@ -125,20 +125,36 @@ impl Reader<'_> {
         true
     }
 
-    /// `p2s4`: twofold in the plane, fourfold between slices.
+    /// `p2s4`: twofold in the plane, fourfold between slices. The original refuses a factor with
+    /// anything after it, so of `p2s4` it takes the second only (DCM-24).
     fn acceleration(&mut self, mode: &Text) {
-        let mut factor = mode.clone();
-        only_after_key(&mut factor, b'p');
-        let (value, used) = strtof(factor.as_bytes());
-        self.d.accel_factor_pe = if used == factor.len() { value } else { 0.0 };
-        let mut factor = mode.clone();
-        only_after_key(&mut factor, b's');
-        let (value, used) = strtol10(factor.as_bytes());
-        self.multi_band_factor = if used == factor.len() {
+        let mut in_plane = mode.clone();
+        only_after_key(&mut in_plane, b'p');
+        let (value, used) = strtof(in_plane.as_bytes());
+        self.d.accel_factor_pe = if self.whole_factor(&in_plane, used) {
+            value
+        } else {
+            0.0
+        };
+        let mut slices = mode.clone();
+        only_after_key(&mut slices, b's');
+        let (value, used) = strtol10(slices.as_bytes());
+        self.multi_band_factor = if self.whole_factor(&slices, used) {
             value as i32
         } else {
             0
         };
+    }
+
+    /// Whether the number of `used` bytes is all there is of `factor`.
+    fn whole_factor(&mut self, factor: &Text, used: usize) -> bool {
+        let rest = &factor.as_bytes()[used..];
+        if used > 0 && !rest.is_empty() && rest.iter().all(|&b| b == b' ') {
+            self.notices
+                .add(&defects::DCM_24, "an acceleration in and between slices");
+            return self.fix();
+        }
+        rest.is_empty()
     }
 
     fn image_header(&mut self, v: &mut Value) {

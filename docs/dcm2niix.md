@@ -178,4 +178,4 @@ v1.0.20261029 (its archive's SHA-256: `be5d1a54604672110ec090fdb3a47904f8e742bbf
 - Its terms are now the two-clause BSD licence (2014 to 2025).
 - The header reader differs in 1,881 lines, series and output in 6,303, the command line in 200.
 - New: ReproIn names (`reproin.cpp`), multi-fragment compressed images put together (`dicom_fragments.cpp`), a faster lossless JPEG decoder, the CMRR sequences' measurement UUID.
-- Four of the defects below were corrected there in the same way: DCM-04, DCM-05, DCM-11 and DCM-16. DCM-01, 02, 03, 06, 07, 08, 09, 10, 15 and 23 are still there.
+- Four of the defects below were corrected there in the same way: DCM-04, DCM-05, DCM-11 and DCM-16. DCM-01, 02, 03, 06, 07, 08, 09, 10, 15, 23 and 24 are still there.

@@ -48,7 +48,9 @@ def found(folder: Path) -> dict[str, list[str]]:
     options += re.findall(r'strcmp\(argv\[i\], "(--[\w-]+)"\)', main)
     options.append("-1..-9")
     batch = (folder / "nii_dicom_batch.cpp").read_text("latin-1")
-    names = batch[batch.index("int nii_createFilename(") : batch.index("void nii_createDummyFilename(")]
+    names = batch[
+        batch.index("int nii_createFilename(") : batch.index("void nii_createDummyFilename(")
+    ]
     cmake = (folder / "CMakeLists.txt").read_text("latin-1")
     everything = "".join(p.read_text("latin-1") for p in sorted(folder.glob("*.cpp")))
     return {
@@ -61,7 +63,9 @@ def found(folder: Path) -> dict[str, list[str]]:
 
 
 def table(entries: dict[str, dict]) -> str:
-    states = Counter(e["state"].split(":")[0].split(" (")[0] for kind in entries.values() for e in kind.values())
+    states = Counter(
+        e["state"].split(":")[0].split(" (")[0] for kind in entries.values() for e in kind.values()
+    )
     counts = ", ".join(f"{n} {state}" for state, n in states.most_common())
     out = [BEGIN, f"{sum(states.values())} entries: {counts}.", ""]
     for kind, title in KINDS.items():

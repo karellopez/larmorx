@@ -84,7 +84,9 @@ def pin(root: Path) -> None:
     for licence, names in REPOSITORIES.items():
         for name in names.split():
             asked = ["git", "ls-remote", f"{OWNER}/{name}.git", "HEAD"]
-            commit = subprocess.run(asked, capture_output=True, text=True, check=True).stdout.split()[0]
+            commit = subprocess.run(
+                asked, capture_output=True, text=True, check=True
+            ).stdout.split()[0]
             folder = root / name
             if not folder.is_dir():
                 folder = download(name, commit, root)

@@ -116,7 +116,7 @@ def main() -> int:
     out += ["}", "static void volumes(const struct TDICOMdata &d, const struct TDTI4D &v) {"]
     # The harness fills the structure with the byte 0xEE before each file: a list ends where the
     # program wrote no more.
-    lists = "intenScale intenIntercept intenScalePhilips RWVIntercept RWVScale".split()
+    lists = ["intenScale", "intenIntercept", "intenScalePhilips", "RWVIntercept", "RWVScale"]
     out += [
         "\tconst int unset = 0xEEEEEEEE;",
         "\tfor (int i = 0; i < kMaxDTI4D; i++)",
@@ -138,7 +138,7 @@ def main() -> int:
         "\t}",
         "\tfor (int i = 0; i < MAX_DEID_CS; i++) {",
     ]
-    for name in "CodeValue CodeMeaning CodingSchemeDesignator CodingSchemeVersion".split():
+    for name in ["CodeValue", "CodeMeaning", "CodingSchemeDesignator", "CodingSchemeVersion"]:
         out.append(f"\t\tif (v.deID_CS[i].{name}[0]) {{")
         out.append(f'\t\t\tchar label[64]; snprintf(label, 64, "deID_CS[%d].{name}", i);')
         out.append(f"\t\t\ttext(label, v.deID_CS[i].{name}, sizeof(v.deID_CS[i].{name}));")

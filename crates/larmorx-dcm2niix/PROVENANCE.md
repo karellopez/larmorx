@@ -61,4 +61,4 @@ The conditional parts for FreeSurfer (`USING_DCM2NIIXFSWRAPPER`) that the releas
 | ... the rest (7,766 to 8,501) | `src/read/finish.rs` |
 | `remove_specialchars` (8,529) | `src/read/public.rs` |
 
-Deviations, all deliberate: nothing is global; a file's messages are kept in order instead of printed; the limits are those of the Linux build on every platform (65,535 frames; the original has 131,070 on macOS and Windows); at most 1 MiB is read ahead instead of 1,000,000 bytes for every file; numbers are read as glibc reads them. dcm2niix's defects are DCM-01 to DCM-23 (`larmorx_core::defects`), corrected by default and reproduced on request.
+Deviations, all deliberate: nothing is global; a file's messages are kept in order instead of printed; the limits are those of the Linux build on every platform (65,535 frames; the original has 131,070 on macOS and Windows); at most 1 MiB is read ahead instead of 1,000,000 bytes for every file; numbers are read as glibc reads them. dcm2niix's defects are DCM-01 to DCM-24 (`larmorx_core::defects`), corrected by default and reproduced on request.

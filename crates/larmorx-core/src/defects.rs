@@ -4855,6 +4855,8 @@ defects! {
         "dcm2niix reads a number or the ICE dimensions of a Siemens image header (0029,1010) that has no end mark on into the memory after it; larmorx stops at the end of the item, in both modes";
     DCM_23 = "DCM-23", "dcm2niix", true,
         "dcm2niix reads a number of a list as 0 when a blank stands before the separator in front of it (a pixel spacing of 0.5 \\0.5, a position of -10 \\-20 \\30: DICOM allows the blanks); corrected: the number";
+    DCM_24 = "DCM-24", "dcm2niix", true,
+        "dcm2niix loses the in-plane acceleration of a Siemens image accelerated in the plane and between slices (0021,1009 or 0051,1011 = p2s4): it takes a factor only with nothing after it; corrected: both factors";
 }
 
 /// The register entry with ID `id`.

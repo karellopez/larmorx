@@ -37,12 +37,18 @@ static std::vector<std::vector<int>> nb2;
 static std::vector<f32> K1, K2;
 static V3 cross94(V3 a, V3 b) { return {(b.z * a.y) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x)}; }
 static V3 unit94(V3 v) { f32 l = sqrtf((v.y * v.y + v.x * v.x) + v.z * v.z), s = l < 1.1920929e-07f ? 1.0f : 1.0f / l; return {v.x * s, v.y * s, s * v.z}; }
-static void fundamental(const std::vector<std::vector<int>> &near)  // §103 without a threshold
+static void fundamental(const std::vector<std::vector<int>> &near, bool axes = false)  // §103 without a threshold; with other tangents, options spec §4c.6
 {
   for (int v = 0; v < nv; v++) {
     V3 m = n[v], a = cross94(m, {m.y, m.z, m.x});
     if (sqrtf(((0 + a.x * a.x) + a.y * a.y) + a.z * a.z) < 0.001f) a = cross94(m, {m.y, -m.z, m.x});
     V3 b = {(a.z * m.y) - (a.y * m.z), (m.z * a.x) - (m.x * a.z), (m.x * a.y) - (m.y * a.x)}, E1 = unit94(a), E2 = unit94(b);
+    if (axes) {
+      a = {0, m.z, -m.y};
+      if ((a.x * a.x + a.y * a.y) + a.z * a.z < 1.1920929e-07f) a = {-m.z, 0, m.x};
+      E1 = unit94(a);
+      E2 = unit94({m.y * E1.z - m.z * E1.y, m.z * E1.x - m.x * E1.z, m.x * E1.y - m.y * E1.x});
+    }
     int c = (int)near[v].size();
     if (!c) continue;
     MATRIX *U = MatrixAlloc(c, 3, MATRIX_REAL);

@@ -16,7 +16,7 @@ mod sides;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1294, FS_1299};
+use larmorx_core::defects::{FS_53, FS_1294, FS_1299};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, Mri, types};
@@ -27,7 +27,7 @@ use larmorx_fs_core::volume::talairach::TalPoint;
 use larmorx_fs_core::volume::{Dst, VolOut, cma};
 use larmorx_fs_core::{Process, Stop};
 
-use crate::bits::Bits;
+use crate::bits::{Bits, share};
 use crate::input::Reader;
 use crate::text::doubles;
 use crate::voxels::Reading;
@@ -82,6 +82,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         ));
     };
     m.cmdlines.push(command);
+    if m.nframes > 1 {
+        p.note(&FS_53, "a volume of several frames: the first one");
+        if p.mode().reproduce() {
+            return Err(CRASHED);
+        }
+    }
     if m.kind != types::UCHAR {
         match p.mri_change_type(&m, types::UCHAR, 0.0, 0.999, 1)? {
             Some(bytes) => m = bytes,
@@ -199,10 +205,7 @@ impl Job {
             self.cut(&mut m, &[callosum_plane, pons]);
         }
         if let Some(seg) = &mut seg {
-            let made = p.mri_set_label_values(&mut m, seg, Dst::Src, BRAINSTEM, 0.0)?;
-            if let VolOut::New(made) = made {
-                m = made;
-            }
+            sides::erase(p, &mut m, seg, BRAINSTEM, self.threads)?;
             p.put_out(b"done.\n");
         }
         self.o.log = None;
@@ -582,26 +585,23 @@ impl Job {
         }
         let values = Reading::of(p, whole.as_ref().unwrap_or(seg), 0)?;
         let mut out = Bits::none(e);
-        let mut row = vec![0f32; e[0].max(0) as usize];
-        let white = |v: f32| cma::is_wm(f64::from(v));
-        for z in 0..e[2] {
-            for y in 0..e[1] {
+        let words = out.words_of_row();
+        let rows = e[1].max(1) as usize;
+        let slices: Vec<_> = out
+            .words_mut()
+            .chunks_mut(words * rows)
+            .enumerate()
+            .collect();
+        share(self.threads, slices, |(z, to)| {
+            let mut row = vec![0f32; e[0].max(0) as usize];
+            for (y, to) in to.chunks_mut(words).enumerate() {
                 match &moved {
-                    Some(moved) => moved.nearest_row(p, seg, &values, [y, z], &mut row)?,
-                    None => values.read(((z * e[1] + y) * e[0]) as usize, &mut row),
+                    Some(moved) => moved.nearest_row(seg, &values, [y as i32, z as i32], &mut row),
+                    None => values.read((z * rows + y) * row.len(), &mut row),
                 }
-                let last = row.len().saturating_sub(1);
-                for (x, &own) in row.iter().enumerate() {
-                    if own == 0.0 || !white(own) {
-                        continue;
-                    }
-                    let (left, right) = (row[x.saturating_sub(1)], row[(x + 1).min(last)]);
-                    if (left != own || right != own) && white(left) && white(right) {
-                        out.set([x as i32, y, z]);
-                    }
-                }
+                between_whites(&row, to);
             }
-        }
+        });
         Ok(out)
     }
 
@@ -774,6 +774,29 @@ impl Job {
             p.error_printf(codes::BAD_PARM, text);
         }
         Ok(())
+    }
+}
+
+/// The voxels of a row of labels that are white matter between white matter, on one side at least of
+/// another label.
+fn between_whites(row: &[f32], to: &mut [u64]) {
+    let white = |v: f32| cma::is_wm(f64::from(v));
+    let last = row.len().saturating_sub(1);
+    // (labels come in runs: only the ends of one have another beside them)
+    let mut at = 0;
+    while at <= last {
+        let own = row[at];
+        let end = row[at..].iter().position(|&v| v != own);
+        let end = end.map_or(last, |n| at + n - 1);
+        if own != 0.0 && white(own) {
+            for x in [at, end] {
+                let (left, right) = (row[x.saturating_sub(1)], row[(x + 1).min(last)]);
+                if (left != own || right != own) && white(left) && white(right) {
+                    to[x / 64] |= 1 << (x % 64);
+                }
+            }
+        }
+        at = end + 1;
     }
 }
 

@@ -2,14 +2,15 @@
 //! The fill with a segmentation (`specs/mri_fill.md` §4.2): each voxel of white matter goes to the
 //! side of the nearest structures of one.
 
+use larmorx_core::parallel::with_threads;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::volume::{Dst, VolOut};
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Environment, Process, Stop};
 
 use super::options::Options;
 use super::{CRASHED, ON, alone, extents};
 use crate::bits::Bits;
-use crate::voxels::Reading;
+use crate::voxels::{PIECE, Reading};
 
 /// The corpus callosum's labels.
 const CALLOSUM: std::ops::RangeInclusive<i32> = 251..=255;
@@ -61,9 +62,11 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
     let most = REACH / seg.geom.xsize;
     let mut reach = FIRST_REACH.min(most);
     let sides = loop {
-        let mut far = |p: &mut Process, label: i32| -> Result<Vec<f32>, Stop> {
+        let of_label = &*seg;
+        let far = |p: &mut Process, label: i32| -> Result<Vec<f32>, Stop> {
             // (the voxels outside the label)
-            let made = p.mri_extract_distance_map(seg, Dst::New, label, reach, 1, None)?;
+            let mut own = marks(p, of_label, label, threads)?;
+            let made = p.mri_extract_distance_map(&mut own, Dst::New, 1, reach, 1, None)?;
             let VolOut::New(made) = made else {
                 return Err(alone::no_volume(p, "the distance to a side"));
             };
@@ -71,8 +74,18 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
             let of = |&(k, _): &(usize, i32)| f32::from_le_bytes(v[k]);
             Ok(voxels.iter().map(of).collect())
         };
-        let _ = threads;
-        let [right, left] = [far(p, WHITE[0])?, far(p, WHITE[1])?];
+        let [right, left] = if threads > 1 {
+            // (nothing is said on the way)
+            let mode = p.mode();
+            let silent = |label| far(&mut Process::silent(Environment::new(), mode), label);
+            let both = with_threads(2, || rayon::join(|| silent(WHITE[0]), || silent(WHITE[1])));
+            match both {
+                Ok((right, left)) => [right?, left?],
+                Err(_) => [far(p, WHITE[0])?, far(p, WHITE[1])?],
+            }
+        } else {
+            [far(p, WHITE[0])?, far(p, WHITE[1])?]
+        };
         let pairs = || right.iter().zip(&left);
         if reach >= most || pairs().all(|(r, l)| r.min(*l) < reach) {
             break pairs().map(|(r, l)| usize::from(l < r)).collect::<Vec<_>>();
@@ -84,6 +97,49 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
         let [x, y, z] = [k % e[0], k / e[0] % e[1], k / e[0] / e[1]];
         p.mri_set_vox_val(seg, x, y, z, 0, WHITE[side] as f32, 0)?;
     }
+    Ok(())
+}
+
+/// A volume of bytes, 1 where the label is.
+fn marks(p: &mut Process, seg: &Mri, label: i32, threads: usize) -> Result<Mri, Stop> {
+    let mut made = crate::voxels::like(p, seg, types::UCHAR, 1)?;
+    let labels = Reading::of(p, seg, 0)?;
+    let to = made.voxels.as_deref_mut().ok_or(CRASHED)?;
+    crate::voxels::in_pieces(threads, to, |start, piece| {
+        let mut values = [0f32; PIECE];
+        let values = &mut values[..piece.len()];
+        labels.read(start, values);
+        let pairs = piece.iter_mut().zip(values.iter());
+        pairs.for_each(|(to, v)| *to = u8::from(f64::from(*v).round() == f64::from(label)));
+    });
+    Ok(made)
+}
+
+/// The input's voxels of a label set to 0.
+pub(super) fn erase(
+    p: &mut Process,
+    m: &mut Mri,
+    seg: &mut Mri,
+    label: i32,
+    threads: usize,
+) -> Result<(), Stop> {
+    if extents(m) != extents(seg) {
+        // (the library's message, and the end)
+        p.mri_set_label_values(m, seg, Dst::Src, label, 0.0)?;
+        return Ok(());
+    }
+    let labels = Reading::of(p, seg, 0)?;
+    let to = m.voxels.as_deref_mut().ok_or(CRASHED)?;
+    crate::voxels::in_pieces(threads, to, |start, piece| {
+        let mut values = [0f32; PIECE];
+        let values = &mut values[..piece.len()];
+        labels.read(start, values);
+        for (to, v) in piece.iter_mut().zip(values.iter()) {
+            if *v as i32 == label {
+                *to = 0;
+            }
+        }
+    });
     Ok(())
 }
 

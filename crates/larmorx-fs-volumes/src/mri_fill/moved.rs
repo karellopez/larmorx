@@ -59,29 +59,34 @@ impl Moved {
         )?))
     }
 
-    /// A row of the source's nearest voxels.
+    /// A row of the source's nearest voxels, 0 outside it.
     pub fn nearest_row(
         &self,
-        p: &mut Process,
         source: &Mri,
         values: &Reading<'_>,
         [y, z]: [i32; 2],
         row: &mut [f32],
-    ) -> Result<(), Stop> {
+    ) {
         let e = extents(source);
-        for (x, v) in row.iter_mut().enumerate() {
-            let voxel = [x as i32, y, z];
-            let at = self.at(voxel).map(|c| f64::from(c).round());
-            let far = |k: usize| at[k] >= f64::from(e[k]) + 1.0 || at[k] <= -2.0;
-            *v = if (0..3).all(|k| at[k] >= 0.0 && at[k] < f64::from(e[k])) {
-                let [x, y, z] = at.map(|c| c as i32);
-                values.at(((z * e[1] + y) * e[0] + x) as usize)
-            } else if (0..3).any(far) {
-                0.0
+        // (a half goes away from 0; half a voxel past the last one is still inside where the count of
+        // voxels is odd: FreeSurfer's test of that takes halves to the even number)
+        let nearest = |v: f32, n: i32| {
+            let (v, n) = (f64::from(v), f64::from(n));
+            let at = (v + 0.5).floor();
+            if at == n && v == n - 0.5 && n % 2.0 == 1.0 {
+                n - 1.0
             } else {
-                self.sample(p, source, voxel, sample_type::NEAREST)?
-            };
+                at
+            }
+        };
+        for (x, v) in row.iter_mut().enumerate() {
+            let at = self.at([x as i32, y, z]);
+            let at = [0, 1, 2].map(|k| nearest(at[k], e[k]));
+            *v = 0.0;
+            if (0..3).all(|k| at[k] >= 0.0 && at[k] < f64::from(e[k])) {
+                let [x, y, z] = at.map(|c| c as i32);
+                *v = values.at(((z * e[1] + y) * e[0] + x) as usize);
+            }
         }
-        Ok(())
     }
 }

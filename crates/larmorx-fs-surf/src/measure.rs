@@ -328,7 +328,8 @@ impl Shape {
             }
             for &v in &kept {
                 self.nudge(v, round);
-                if crossed {
+                // (a flat surface's faces are left as they were crossed first)
+                if crossed && !self.is_flat() {
                     let mesh = self.mesh.clone();
                     for c in mesh.corners().of(v) {
                         self.cross_face(c.face());
@@ -354,6 +355,11 @@ impl Shape {
             .any(|c| !self.is_face_ripped(c.face()))
     }
 
+    /// A plane or a patch, whose vertices move within it.
+    fn is_flat(&self) -> bool {
+        matches!(self.kind, form::PLANE | form::PATCH)
+    }
+
     /// One move of a vertex without a normal, its neighbours with it unless the surface is flat.
     fn nudge(&mut self, v: usize, round: u32) {
         let number = self.file_number(v);
@@ -364,7 +370,7 @@ impl Shape {
                 counter += 1;
             }
         };
-        if matches!(self.kind, form::PLANE | form::PATCH) {
+        if self.is_flat() {
             moved(&mut self.at[v], 2);
             return;
         }

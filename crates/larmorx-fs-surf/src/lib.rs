@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! FreeSurfer 8.2.0's surfaces, a clean room of `specs/freesurfer-surfio.md` (its parts made ready for
-//! clean rooms: §60, §73 to §79, §82, §83, §85, §86, §90, §92, §124.6, checked by the plan of §170).
+//! clean rooms: files, §60, §73 to §79, §82, §83, §85, §86, §90, §92, §124.6, checked by the plan of §170; what a program
+//! measures on a surface, §15 to §28, §38 to §43, §87, §88, §104.1, §152.2, checked by the plan of §171).
 //!
 //! **A surface in memory** ([`Surface`]) is larmorx's own design, for the programs that move a
 //! surface's vertices millions of times: the positions are three columns of numbers ([`Columns`]), the faces one flat
@@ -8,6 +9,11 @@
 //! when a program first asks for it ([`Mesh`]). Two surfaces of a hemisphere share one mesh. The numbering of the
 //! vertices is the file's; a program that wants near vertices near in memory renumbers a mesh by a list and gives the
 //! results back through it ([`mesh::Order`]).
+//!
+//! **A surface being worked on** ([`Shape`]): positions as four floats a vertex, neighbours to three hops ([`Rings`]) with the
+//! distances to them, normals, areas, and the steps the surface programs repeat: measure, average, scale, rotate, project onto a
+//! sphere, keep and take back. [`read::read_shape`] gives a file's with everything FreeSurfer's reading computes.
+//! [`average`] says how the averaging passes are made fast; [`Shape::arranged`] puts a whole shape into that order of vertices.
 //!
 //! **Files.** [`read::mris_read`] reads a surface as FreeSurfer's `MRISread` does, its messages and corrections
 //! included; [`read::read_contents`] stops after the file's own contents; [`read::counts`] gives the vertices, faces and

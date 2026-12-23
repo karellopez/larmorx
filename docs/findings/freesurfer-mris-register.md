@@ -146,7 +146,7 @@ The record: `docs/validation/freesurfer-mris-register.md`.
 - **Speed** on ds000228's left hemisphere, FreeSurfer and the port one after the other in one box (one round each, other work on
   the machine, loads 30 to 41 of 32 threads: a first estimate, not final figures): one thread 455 and 102 s, 4 threads 280 and
   47 s, 8 threads 295 and 66 s (processor time 426 and 100, 687 and 125, 1,146 and 165 s). Relay 78's port took 498, 470 and 368 s.
-- **Memory** (one step a round, one thread, ds000005's left hemisphere): FreeSurfer 232.7 MiB, the port 247.5. The whole call on
+- **Memory** (one step a round, one thread, ds000005's left hemisphere): FreeSurfer 232.7 MiB, the port 248.6. The whole call on
   ds000228: 229, 228 and 227 MiB at 1, 4 and 8 threads, the port 240, 246 and 247.
 
 ## 7. How far the default lies from FreeSurfer's result

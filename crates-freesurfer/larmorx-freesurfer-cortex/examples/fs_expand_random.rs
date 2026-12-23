@@ -16,8 +16,10 @@ fn main() {
     let bytes = std::fs::read(&a[0]).expect("the map");
     let n = i32::from_be_bytes(bytes[4..8].try_into().expect("a width")) as usize;
     let theirs: Vec<f32> = bytes[284..284 + 4 * n]
-        .chunks_exact(4)
-        .map(|b| f32::from_be_bytes(b.try_into().expect("4 bytes")))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_be_bytes(*b))
         .collect();
     // (the program's own mean and deviation are `float`s)
     let number = |k: usize| f64::from(a[k].parse::<f64>().expect("a number") as f32);

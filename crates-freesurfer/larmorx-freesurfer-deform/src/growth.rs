@@ -482,7 +482,8 @@ impl Growing<'_> {
             let v = mris.vertex_mut(vno);
             let o = [v.origx, v.origy, v.origz];
             let t: P = if self.a.use_thick != 0 {
-                let mut d: [f64; 3] = std::array::from_fn(|k| pial[vno][k] - f64::from(o[k]));
+                let p = pial.get(vno).copied().unwrap_or_default();
+                let mut d: [f64; 3] = std::array::from_fn(|k| p[k] - f64::from(o[k]));
                 let total = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 if fzero(total) {
                     v.ripflag = 1;

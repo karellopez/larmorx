@@ -36,10 +36,32 @@ templates and the T1w, its confounds' masks and its reports' images.
 
 ### Python (`antsApplyTransforms`)
 
-`lx.ants.apply_transforms(image, reference, transforms=(), *, invert=None, interpolation="linear", sigma=None, alpha=None, order=3, time_series=None, default_value=0.0, dtype=None, precision="float64", n_threads=1, upstream_defects="fix")`
+`lx.ants.apply_transforms(image, reference, transforms=(), *, invert=None, interpolation="linear", sigma=None, alpha=None, order=3, time_series=None, image_type=None, dimension=3, default_value=0.0, dtype=None, precision="float64", n_threads=1, upstream_defects="fix")`
 
 Resamples `image` onto the grid of `reference`. Returns an `lx.Image`: float64 data (float32
-with `precision="float32"`) on the reference grid, plus a time axis for a series.
+with `precision="float32"`) on the reference grid, plus a time axis for a series, or a
+components axis for the kinds below.
+
+**What the image holds.** `image_type` is ANTs' `-e`:
+
+| `image_type` | `-e` | The image | How it is resampled |
+|---|---|---|---|
+| `"scalar"`, `"time-series"` (the default, by the number of axes) | 0, 3 | one value per voxel, or a series of them | each volume by itself |
+| `"vector"` | 1 | `dimension` components per voxel, on the image's index axes | each component, then each vector turned from the image's axes to the reference's and by the transforms' rotation |
+| `"physical-vector"` | 6 | the same in physical space (LPS millimetres) | each component, then turned by the transforms' rotation |
+| `"tensor"` | 2 | six components, a symmetric 3 × 3 diffusion tensor (3D only) | the six components of the tensor's logarithm, then turned so that the principal direction follows the transforms (preservation of the principal direction, Alexander et al. 2001) |
+| `"multichannel"` | 4 | any number of components | each channel by itself, nothing turned |
+| `"five-dimensional"` | 5 | two further axes, as AFNI's statistics have | each volume by itself |
+
+An array holds the components along its last axis, `(x, y, z, c)` or `(x, y, z, 1, c)` as a
+NIfTI file does, a tensor's six as the lower triangle row by row (`xx, yx, yy, zx, zy, zz`, NIfTI's
+order). The result has the file's form, with the NIfTI intent in its header, so `.save(path)` writes
+the file ANTs writes. A tensor that is exactly 0 is background: it stays out of the logarithms
+and comes out as `default_value` times the identity.
+
+**Dimensions.** `dimension=2` takes 2D images and 2D transforms (a series has its images along the
+third axis); `dimension=4` takes a 4D image as *one* image, resampled in space and time through 4D
+transforms. ANTs does not implement tensors in 2D, nor tensors, series and 5D images in 4D.
 
 **Precision.** `precision="float64"` (the default) computes in double, as ANTs does by
 default; `precision="float32"` computes in single precision exactly as
@@ -80,7 +102,7 @@ aseg = lx.ants.apply_transforms(aseg_path, boldref_path, [xfm_txt], interpolatio
 
 | ANTs option | Python | Notes |
 |---|---|---|
-| `-d 3`, `--dimensionality` | – | 3D only for now |
+| `-d 2/3/4`, `--dimensionality` | `dimension=3` | ANTs' default is 3 too |
 | `-i file`, `--input` | `image` | path, `lx.Image`, nibabel image or `(array, affine)` |
 | `-r file`, `--reference-image` | `reference` | only its grid is used |
 | `-o file`, `--output` | the result | the returned image (its `.save(path)` writes it) |
@@ -88,6 +110,7 @@ aseg = lx.ants.apply_transforms(aseg_path, boldref_path, [xfm_txt], interpolatio
 | `-o CompositeTransform[file]` | (another function) | `lx.ants.combine_transforms(..., output="composite")`: [Transform outputs](#transform-outputs) |
 | `-o DisplacementField[file]`, `-o [file,1]` | (another function) | `lx.ants.combine_transforms(..., output="displacement_field", reference=...)`: [Transform outputs](#transform-outputs) |
 | `-t file` / `-t [file,1]`, `--transform` | `transforms=[file]`, `invert=[True]` | files or `lx.transforms.read(...)` lists: linear transforms, displacement fields, B-spline transforms (`BSplineTransform_double_3_3`, `_float_3_3`, as antsRegistration's `BSpline` stage writes them) and composites of them; linear transforms only can be inverted (a field or a B-spline transform has no inverse: `[file,1]` fails, as in ANTs). **Nothing is inverted by default**, unlike ANTsPy, which inverts the first of `[.mat, warp]` |
+| `-t [fixed,moving,feature]` | (command line only) | a translation between the images' centres (0), intensity centroids (1) or origins (2) |
 | `-t identity` | `transforms=()` | |
 | `-n Linear`, `--interpolation` | `interpolation="linear"` | default |
 | `-n NearestNeighbor` | `interpolation="nearest"` | |
@@ -96,7 +119,8 @@ aseg = lx.ants.apply_transforms(aseg_path, boldref_path, [xfm_txt], interpolatio
 | `-n MultiLabel[sigma,alpha]` | `interpolation="multilabel"`, `sigma=`, `alpha=` | alpha default 4 (ANTs ignores the command line's, ANTS-33 in [Upstream defects](#upstream-defects-d13)) |
 | `-n GenericLabel[Linear]` | `interpolation="genericlabel"` | `GenericLabel[NearestNeighbor]` interpolates each label's mask by nearest neighbour (ANTs ignores the parameter, ANTS-33) |
 | `-n LanczosWindowedSinc` (and Cosine, Hamming, Welch, Blackman) | `interpolation="lanczos"`, `"cosine"`, `"hamming"`, `"welch"`, `"blackman"` | ANTs' names are accepted too |
-| `-e 0` / `-e 3`, `--input-image-type` | `time_series=None/False/True` | 4D images are resampled volume by volume by default; `False` with 4D is an error, as `-e 0` is |
+| `-e 0` / `-e 3`, `--input-image-type` | `time_series=None/False/True`, or `image_type="scalar"`, `"time-series"` | 4D images are resampled volume by volume by default; `False` with 4D is an error, as `-e 0` is |
+| `-e 1`, `2`, `4`, `5`, `6` (`vector`, `tensor`, `multichannel`, `five-dimensional`, `physical-vector`) | `image_type="vector"`, ... | the table above |
 | `--time-index t` | `image.data[..., t]` | |
 | `-f value`, `--default-value` | `default_value=` | value outside the input |
 | `-u type`, `--output-data-type` | `dtype=` | `char`, `uchar`, `short`, `int`, `float`, `double`; default: the computation type (float64, or float32 with `precision="float32"`). Integers truncate toward zero; out-of-range values clamp (ANTs wraps them, ANTS-06 in [Upstream defects](#upstream-defects-d13); [finding](../findings/ants-cli.md)) |
@@ -107,8 +131,7 @@ aseg = lx.ants.apply_transforms(aseg_path, boldref_path, [xfm_txt], interpolatio
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` (or `NSLOTS`, as ITK reads them) | `n_threads=1` (0 = all CPUs) | the result does not depend on it |
 | `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce` ([Upstream defects](#upstream-defects-d13)) |
 
-Not supported yet (the command line says so): vector, tensor, multichannel and 5D images (`-e
-1, 2, 4, 5, 6`); `-d 2` and `-d 4`; initializers (`-t [fixed,moving,feature]`); MINC transform
+Not supported yet (the command line says so): image files other than NIfTI, and MINC transform
 files (`.xfm`).
 
 ### Examples of `antsApplyTransforms`
@@ -121,6 +144,17 @@ import larmorx as lx
 # No transform (the identity), Lanczos interpolation, onto the image's own grid.
 out = lx.ants.apply_transforms("t1w.nii.gz", "t1w.nii.gz", interpolation="lanczos")
 out.data.dtype  # -> dtype('float64')
+```
+
+```python example
+import numpy as np
+import larmorx as lx
+
+# Three channels resampled together, onto a grid of half the voxels.
+channels = np.random.default_rng(0).normal(size=(16, 16, 10, 3)).astype("float32")
+grid = lx.Image(np.zeros((8, 8, 10), "uint8"), np.diag([2.0, 2.0, 1.0, 1.0]))
+out = lx.ants.apply_transforms((channels, np.eye(4)), grid, image_type="multichannel")
+out.shape  # -> (8, 8, 10, 1, 3)
 ```
 
 ```bash example
@@ -288,6 +322,18 @@ a line on standard error) names the entry wherever it changed the result
 | ANTS-06 | `-u` integer types: values out of the type's range, and NaN, are converted as x86-64 converts them (they wrap around; C++ leaves it undefined): `-u uchar` turns 400.7 into 144 and −3.7 into 253 | clamped to the range, NaN to 0, with a warning (Python's `dtype=` likewise) |
 | ITK-01 | ITK's floor of a continuous index just below 0 is 0, not −1 (x86-64), in the displacement-field and windowed-sinc lookups | the exact floor; each output voxel whose lookups met a differing floor is computed again with ITK's, and the warning counts those whose value changed |
 | ITK-10 | with `--float 1`, a versor transform whose axis has a norm of at least 1 can fail to load: rounded to float, the scaled axis exceeds 1 and ITK refuses it (exit 1) | the versor is computed in double and stored as float, so the transform loads |
+| ANTS-187, ITK-120 | the vectors (`-e 1`, `-e 6`) and tensors (`-e 2`) of a chain of transforms are turned by the transforms' rotations in the opposite order of the mapping, so a chain and the one affine it collapses to give different directions (two rotations of about 35°: a median error of 17°) | each is turned by the chain's own rotation; a chain and its collapsed transform agree to 4e-15 |
+| ANTS-188 | `-e 5` keeps, for each sub-brick, only the last volume along the fourth axis | every volume |
+| ANTS-189 | `-u` is ignored for a tensor image | the tensors are written in that type |
+| ANTS-190 | with `-e` other than 0, a file of another kind (a scalar image given as vectors, a series given as channels) has its first block read as if it were the kind asked for | an error that says what the file holds |
+| ANTS-191 | `-d 4` with a tensor image or a series writes nothing and ends with exit status 0 | an error (exit status 1) |
+| ANTS-192 | `-d 2 --time-index t` is checked against memory beyond the image's size: a valid index can be refused | the index is checked against the series, in both modes |
+| ANTS-193 | without `-o`: nothing written, exit status 0 | an error |
+| ITK-35 | the Jacobian of a B-spline transform is not implemented: vectors and tensors through one abort | the B-spline's own Jacobian |
+| ITK-121 | the scale of a NIfTI file (`scl_slope`, `scl_inter`) with several components is applied to the first part of its voxels only (integer files: ITK works outside its memory and aborts) | to all of them |
+| ITK-122 | the inverse of a `ScaleTransform` has the identity as its matrix: right for points, wrong when collapsed (`Linear[...]`) and for vectors and tensors | the inverse's own matrix |
+| ITK-123 | a `Rigid3DTransform` file, which ITK writes, is not read | read |
+| ITK-124 | a vector or tensor image read as a scalar image (`-e 0`, `-e 3`) gives one gray value of its first three or four components | an error |
 | ANTS-03, ITK-02, ITK-08 | as for every ANTs program ([ImageMath](ants-image-math.md#upstream-defects-d13)) | as there |
 
 ## Deliberate and known differences
@@ -303,6 +349,13 @@ a line on standard error) names the entry wherever it changed the result
   uncaught ITK exception), an input image without a reference, a Gaussian or MultiLabel
   interpolator without an input image, an `IdentityTransform` file collapsed by `Linear[...]`
   (ANTs crashes on each), a singular collapsed affine inverted.
+- **`-e five-dimensional` with `-d 2` or `-d 4`** (ANTs crashes) is refused; so is an
+  `AzimuthElevationToCartesianTransform` file (ITK-125), in both modes.
+- **`-n Gaussian[0]`** and other widths of 0 are not reproduced: ANTs divides by 0 and writes what
+  that leaves.
+- **What ANTs does with a chain's vectors at the edges of its method**, kept (rule C): a displacement
+  field turns a vector by the inverse of its Jacobian computed to first order; a five-dimensional
+  output has spacing 1 along its last two axes.
 - **HDF5 transform outputs** name larmorx as the system (`/OSName`, `/OSVersion`) and record
   object time 0; ITK names the machine and stamps the time ([transforms-hdf5.md](transforms-hdf5.md)).
 

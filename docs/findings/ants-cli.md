@@ -63,7 +63,8 @@ without an inverse field that returns null, and the run fails with "Inverse does
 exactly the same way.
 
 **Initializer transforms** `-t [fixed,moving,feature]` (three or more parameters) build a
-rigid transform from the images. *Read.* *larmorx:* not supported yet (error).
+rigid transform from the images. *Read; verified* (parity cases `initializers/*`, 2D to 4D).
+*larmorx:* the same, with antsRegistration's code.
 
 **Pixel type.** Everything is computed in `double`, or in `float` with `--float 1`. The
 input is read straight into that type, so integer data are converted on reading. The output
@@ -187,6 +188,42 @@ image programs, 8 for DenoiseImage and the anatomical N4s; [fmriprep-oracle.md](
 *Read; verified* in fMRIPrep's working directory. *larmorx:* every `larmorx ants` program reads
 them the same way (`larmorx_ants::cli::itk_threads_from`, tested); before this, a larmorx
 program run by nipype would have used every core.
+
+### Other kinds of images and dimensions (`-e`, `-d`; 2026-12-23)
+
+*All read, and verified call by call against ANTs with CORE-MATH's functions: 985 calls, bit for bit
+(the parity cases `kinds/*`, `dimension-2/*`, `dimension-4/*`, `classes/*`).*
+
+**One scalar image per component.** ANTs takes the input apart into scalar images (lines 460-548),
+resamples each with the same resampler, and puts them together again; the vectors and tensors are
+turned after that, on the reference grid (lines 850-893).
+
+**Vectors.** `-e vector` first takes each vector from the output's index axes to physical space,
+turns it with the composite transform's `TransformVector` at the voxel's point, and takes it back;
+`-e physical-vector` leaves the first and last steps out. The transform maps the reference to the
+image, so the vector is turned by the *inverse* Jacobian at the point. For a displacement field ITK
+computes it from fourth-order central differences as `I - du/dx`, right to first order
+(`itkDisplacementFieldTransform.hxx:212-285`), and as the identity on the field's outermost voxels.
+For a chain, `CompositeTransform::TransformVector` walks the queue as it walks points but applies each
+inverse to the result of the one before, `J1^-1 (J2^-1 v)` where the chain rule gives `J2^-1 (J1^-1 v)`:
+the opposite order (ANTS-187). *Shown without larmorx:* ANTs' own collapsed affine (`-o Linear[...]`)
+maps every point as the chain and turns the vectors differently; for two rotations of about 35°
+around different axes the median angle between the two answers is 17°. *larmorx:* the chain rule's
+order by default (a chain and its collapsed transform agree to 4e-15), ANTs' with `reproduce`.
+
+**Tensors.** The logarithm of each tensor (ITK's 3 × 3 eigensystem of vnl) is resampled component
+by component, a tensor of exactly 0 replaced first by `log(-f)` times the identity (lines 460-492:
+background; with the default `-f 0` it is set apart). The exponential follows, then the
+reorientation (`PreservationOfPrincipalDirection...`, in the output's index space, with the same
+order of rotations: ITK-120). The type asked for with `-u` is not looked at (ANTS-189).
+
+**`-e five-dimensional`** builds each volume's region with one index set per loop, and the loop over
+the fourth axis overwrites the sub-brick's image: the last volume stays (ANTS-188). In 2D and 4D it
+writes a fourth index into arrays of three and reads one it never set: a crash.
+
+**What is not checked.** The number of components and of axes is compared with the file's for
+`-e scalar` only (ANTS-190); `-d 4` with `-e 2` or `3` returns "success" from the branch that
+says it is not implemented (ANTS-191); so does a call without `-o` (ANTS-193).
 
 ## larmorx's own threads: some loops ran on rayon's global pool (2026-10-26, fixed)
 

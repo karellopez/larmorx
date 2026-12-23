@@ -375,20 +375,13 @@ pub fn sample(
 ) -> Result<(), Fatal> {
     let n = places.len();
     let frames = src.nframes.max(0) as usize;
-    if interp == SAMPLE_NEAREST || interp == SAMPLE_TRILINEAR {
-        if let Some(fr) = Frames::of(src) {
-            sample_plain(
-                g.threads,
-                src,
-                &fr,
-                places,
-                interp == SAMPLE_TRILINEAR,
-                how,
-                to,
-            );
-            say_values(g, io.out, places, interp, src.nframes, &fr, src);
-            return Ok(());
-        }
+    if (interp == SAMPLE_NEAREST || interp == SAMPLE_TRILINEAR)
+        && let Some(fr) = Frames::of(src)
+    {
+        let trilinear = interp == SAMPLE_TRILINEAR;
+        sample_plain(g.threads, src, &fr, places, trilinear, how, to);
+        say_values(g, io.out, places, interp, src.nframes, &fr, src);
+        return Ok(());
     }
     let multi = interp == SAMPLE_SINC && frames > 1;
     if multi {

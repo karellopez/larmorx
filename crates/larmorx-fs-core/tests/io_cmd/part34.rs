@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of parts 34, 36, 38 and 39 of the open fs.io probe: `trn` (a transform read and used) and `tal`.
+//! The commands of parts 34, 36, 38 and 39 of the open fs.io probe: `trn` (a transform read and used), `tal` and `gcw`
+//! (a morph read and written).
 
 use larmorx_fs_core::io::StoredGeom;
-use larmorx_fs_core::io::transform::{Sample, Transform};
+use larmorx_fs_core::io::morphs::GcaMorph;
+use larmorx_fs_core::io::transform::{Map, Sample, Transform};
 use larmorx_fs_core::mri::{Mri, VolGeom, types};
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
 
 use super::part2::{fbits, getmat, ival, putmat, putvg, splitc, xstr};
 use super::part4::make_case;
+use super::part5::{FNV, fnv};
 use super::part6::putf;
 use super::part11::putdir;
 use super::part32::{getvol34, putvol34};
@@ -47,6 +50,52 @@ fn gethead(p: &mut Process, t: &Transform, a: &str) -> Result<Option<Mri>, Stop>
     }))
 }
 
+fn putd(l: &mut Line, v: f64) {
+    l.putbits(&v.to_le_bytes());
+}
+
+/// A morph printed: more than 200 nodes as the FNV-1a 64 of their texts.
+fn putmorph(l: &mut Line, g: &GcaMorph) {
+    for v in g.grid().into_iter().chain([g.spacing, g.kind]) {
+        l.puti(i64::from(v));
+    }
+    putd(l, g.exp_k);
+    putd(l, g.det);
+    let keep = std::mem::take(&mut l.r);
+    let many = g.len() > 200;
+    let mut h = FNV;
+    for i in 0..g.len() {
+        let n = g.node(i);
+        for v in n.now.into_iter().chain(n.orig) {
+            putd(l, v);
+        }
+        for v in n
+            .coordinates
+            .into_iter()
+            .chain([n.label, i32::from(n.invalid)])
+        {
+            l.puti(i64::from(v));
+        }
+        if many {
+            h = fnv(l.r.as_bytes(), h);
+            l.r.clear();
+        }
+    }
+    if many {
+        l.r = keep;
+        l.out(&format!("fnv{h:016x}"));
+    } else {
+        l.r.insert_str(0, &keep);
+    }
+    match g.index() {
+        Some(index) => index.iter().for_each(|m| putvol34(l, Some(m))),
+        None => (0..3).for_each(|_| putvol34(l, None)),
+    }
+    putmat(l, g.affine.as_ref());
+    putvg(l, &g.image);
+    putvg(l, &g.atlas);
+}
+
 /// A transform printed.
 fn puttrans(l: &mut Line, t: Option<&Transform>) {
     let Some(t) = t else {
@@ -55,7 +104,10 @@ fn puttrans(l: &mut Line, t: Option<&Transform>) {
     };
     l.puti(i64::from(t.kind));
     l.puti(0);
-    let a = &t.array;
+    let a = match &t.map {
+        Map::Array(a) => a,
+        Map::Morph(g) => return putmorph(l, g),
+    };
     l.puti(i64::from(a.kind));
     l.puti(a.xforms.len() as i64);
     for (x, i) in a.xforms.iter().zip(&a.inv_xforms) {
@@ -170,8 +222,8 @@ fn operation(
     let t = &mut all[0];
     match k {
         "inv" => {
-            gethead(p, t, a)?;
-            let r = p.transform_invert(t)?;
+            let h = gethead(p, t, a)?;
+            let r = p.transform_invert(t, h.as_ref())?;
             l.puti(i64::from(r));
         }
         "swp" => {
@@ -224,12 +276,16 @@ fn operation(
         }
         "mgs" | "mgd" | "mgc" => {
             let mut m = p.mri_alloc_header(2, 2, 2, types::UCHAR, 1)?;
-            let g = if k == "mgs" {
-                p.transform_src_geometry(t)?
+            if k == "mgc" {
+                p.transform_copy_geometry(t, &mut m)?;
             } else {
-                p.transform_dst_geometry(t)?
-            };
-            p.copy_vol_geom_to_mri(&mut m, &g);
+                let g = if k == "mgs" {
+                    p.transform_src_geometry(t)?
+                } else {
+                    p.transform_dst_geometry(t)?
+                };
+                p.copy_vol_geom_to_mri(&mut m, &g);
+            }
             l.puti(0);
             putvol34(l, Some(&m));
         }
@@ -239,7 +295,7 @@ fn operation(
             let e = p.errno;
             l.puti(i64::from(r));
             l.puti(i64::from(e));
-            putdir(l, "w", false);
+            putdir(l, "w", true);
         }
         "cpy" => {
             if let Some(c) = p.transform_copy(t)? {
@@ -252,7 +308,7 @@ fn operation(
             let r = match k {
                 "apl" => p.transform_apply(t, &mut m)?,
                 "den" => p.transform_density_map(t, &mut m)?,
-                _ => p.transform_apply_inverse_type(t, &mut m, None, 1)?,
+                _ => p.transform_apply_inverse(t, &mut m)?,
             };
             putout(l, r, None);
         }
@@ -289,8 +345,8 @@ fn operation(
             let left = getmat(p, q[1])?;
             let right = getmat(p, q[2])?;
             if ival(q[0]) != 0 {
-                p.transform_compose_in_place(t, left.as_ref(), right.as_ref())?;
-                puttrans(l, Some(t));
+                let done = p.transform_compose_in_place(t, left.as_ref(), right.as_ref())?;
+                puttrans(l, done.then_some(&*t));
             } else {
                 let r = p.transform_compose(t, left.as_ref(), right.as_ref())?;
                 puttrans(l, r.as_ref());
@@ -298,8 +354,8 @@ fn operation(
             puttrans(l, Some(t));
         }
         "ivr" => {
-            gethead(p, t, a)?;
-            p.transform_invert_replace(t)?;
+            let h = gethead(p, t, a)?;
+            p.transform_invert_replace(t, h.as_ref())?;
             puttrans(l, Some(t));
         }
         "prt" => puttrans(l, Some(t)),
@@ -323,10 +379,33 @@ fn tal(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
     Ok(())
 }
 
+/// `gcw`: a morph read and written.
+fn gcw(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
+    let format = l.geti(p)? as i32;
+    let from = l.getx(p)?;
+    let to = l.getx(p)?;
+    let case = l.tok(p)?;
+    make_case(p, &case)?;
+    p.errno = 0;
+    let Some(mut g) = p.gcam_read(&from)? else {
+        l.out("null");
+        l.puti(i64::from(p.errno));
+        return Ok(());
+    };
+    p.errno = 0;
+    let r = p.gcam_write(&mut g, &to, format)?;
+    let e = p.errno;
+    l.puti(i64::from(r));
+    l.puti(i64::from(e));
+    putdir(l, "w", true);
+    Ok(())
+}
+
 pub(super) fn call34(p: &mut Process, l: &mut Line, c: &str) -> Option<Result<(), Stop>> {
     let r = match c {
         "trn" => trn(p, l),
         "tal" => tal(p, l),
+        "gcw" => gcw(p, l),
         _ => return None,
     };
     // the probe prints `Gerror` last

@@ -54,6 +54,7 @@ pub mod morph;
 pub mod moves;
 pub mod nbhd;
 pub mod pca;
+pub(crate) mod points;
 pub mod pvlabel;
 pub mod region;
 pub mod regrid;

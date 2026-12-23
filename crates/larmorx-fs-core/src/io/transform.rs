@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Transforms as the atlas programs take them (`TRANSFORM`, `specs/freesurfer-io.md` §144, §150, §154, §158): one type
-//! over a linear transform array and a GCA morph, read by name, sampled at a point, applied to a volume, inverted,
-//! converted, composed and written. Built so far: every part of it for the linear arrays; a morph's name is refused.
+//! over a linear transform array and a GCA morph ([`super::morphs`]), read by name, sampled at a point, applied to a
+//! volume, inverted, converted, composed and written.
 
 use larmorx_core::defects::{FS_858, FS_859, FS_928};
 
+use super::morphs::GcaMorph;
 use crate::clib::printf::sprintf_f64;
 use crate::maths::Returned;
 use crate::maths::matrix::{Matrix, real_point_f};
@@ -23,8 +24,16 @@ use crate::volume::{Dst, VolOut};
 pub struct Transform {
     /// Its type: the array's when it was read (0 voxel to voxel, 1 RAS to RAS, 2 physical voxels, 14 register.dat, 15 FSL,
     /// 21 coronal RAS).
+    /// 11 for a morph.
     pub kind: i32,
-    pub array: Lta,
+    pub map: Map,
+}
+
+/// What a transform holds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Map {
+    Array(Lta),
+    Morph(Box<GcaMorph>),
 }
 
 /// How a point is read from a transform's image side (`TransformSample`, `TransformSampleReal`, `TransformSampleReal2`).
@@ -42,18 +51,26 @@ pub enum Sample {
 pub type Sampled = (i32, Option<[f32; 3]>);
 
 impl Transform {
-    fn of(array: Lta) -> Transform {
+    /// An array as a transform of its type.
+    pub fn of_array(array: Lta) -> Transform {
         Transform {
             kind: array.kind,
-            array,
+            map: Map::Array(array),
+        }
+    }
+
+    pub fn of_morph(morph: GcaMorph) -> Transform {
+        Transform {
+            kind: lta_type::MORPH_3D_TYPE,
+            map: Map::Morph(Box::new(morph)),
         }
     }
 }
 
 impl Process {
     /// FS-859: an array without transforms where FreeSurfer reads its first one: the program ends.
-    fn first_transform(&mut self, t: &Transform, who: &str) -> Result<(), Stop> {
-        if !t.array.xforms.is_empty() {
+    fn first_transform(&mut self, array: &Lta, who: &str) -> Result<(), Stop> {
+        if !array.xforms.is_empty() {
             return Ok(());
         }
         self.note(
@@ -83,7 +100,10 @@ impl Process {
         }
         // (the array itself keeps the type a new one has, voxel to voxel)
         let array = self.lta_alloc(1, volume)?;
-        Ok(Some(Transform { kind, array }))
+        Ok(Some(Transform {
+            kind,
+            map: Map::Array(array),
+        }))
     }
 
     /// `TransformRead(name)` (§144, item 2): the transform a file holds, or nothing after a message.
@@ -92,14 +112,7 @@ impl Process {
         if kind == lta_type::MORPH_3D_TYPE
             && crate::strings::file_name_only(name) != b"identity.nofile"
         {
-            let text = [
-                b"TransformRead(",
-                name,
-                b"): larmorx does not read GCA morphs as transforms yet\n",
-            ]
-            .concat();
-            self.error_printf(codes::UNSUPPORTED, &text);
-            return Ok(None);
+            return Ok(self.gcam_read(name)?.map(Transform::of_morph));
         }
         let Some(array) = self.lta_read_ex_type(name, kind, &mut FileSystem)? else {
             return Ok(None);
@@ -118,31 +131,51 @@ impl Process {
             self.error_printf(codes::BAD_FILE, &text);
             return Ok(None);
         }
-        Ok(Some(Transform::of(array)))
+        Ok(Some(Transform::of_array(array)))
     }
 
-    /// `TransformInvert(transform, volume)` (§144, item 4): the inverse transforms filled; 0.
-    pub fn transform_invert(&mut self, t: &mut Transform) -> Result<i32, Stop> {
-        self.lta_fill_inverse(&mut t.array)?;
+    /// `TransformInvert(transform, volume)` (§144, item 4): the inverse transforms filled, or a morph's inverse made on
+    /// the volume's grid (nothing without a volume); 0.
+    pub fn transform_invert(
+        &mut self,
+        t: &mut Transform,
+        volume: Option<&Mri>,
+    ) -> Result<i32, Stop> {
+        match (&mut t.map, volume) {
+            (Map::Array(a), _) => self.lta_fill_inverse(a)?,
+            (Map::Morph(g), Some(v)) => self.gcam_invert(g, v)?,
+            (Map::Morph(_), None) => {}
+        }
         Ok(codes::NONE)
     }
 
     /// `TransformSwapInverse(transform)`: the transforms and their inverses exchanged; 0.
     pub fn transform_swap_inverse(&mut self, t: &mut Transform) -> i32 {
-        std::mem::swap(&mut t.array.xforms, &mut t.array.inv_xforms);
-        codes::NONE
+        match &mut t.map {
+            Map::Array(a) => {
+                std::mem::swap(&mut a.xforms, &mut a.inv_xforms);
+                codes::NONE
+            }
+            Map::Morph(_) => {
+                self.error_printf(
+                    codes::UNSUPPORTED,
+                    b"TransformSwapInverse: MORPH_3D_TYPE not supported",
+                );
+                codes::UNSUPPORTED
+            }
+        }
     }
 
     /// An array turned voxel to voxel before a sample (§144, item 5), with its lines.
-    fn array_to_voxels(&mut self, t: &mut Transform) -> Result<(), Stop> {
-        if t.array.kind == lta_type::LINEAR_VOX_TO_VOX {
+    fn array_to_voxels(&mut self, array: &mut Lta) -> Result<(), Stop> {
+        if array.kind == lta_type::LINEAR_VOX_TO_VOX {
             return Ok(());
         }
         self.put_out(b"Converting to LTA type LINEAR_VOXEL_TO_VOXEL...\n");
-        self.lta_change_type(&mut t.array, lta_type::LINEAR_VOX_TO_VOX)?;
+        self.lta_change_type(array, lta_type::LINEAR_VOX_TO_VOX)?;
         self.put_out(b"After conversion:\n");
-        for i in 0..t.array.xforms.len() {
-            if let Some(m) = t.array.xforms[i].m_l.clone() {
+        for i in 0..array.xforms.len() {
+            if let Some(m) = array.xforms[i].m_l.clone() {
                 let text = self.matrix_ascii_write(&m);
                 self.put_out(&text);
             }
@@ -179,9 +212,13 @@ impl Process {
             Sample::Nearest => "TransformSampleReal",
             Sample::Double => "TransformSampleReal2",
         };
-        self.first_transform(t, who)?;
-        self.array_to_voxels(t)?;
-        let mut q = self.times(t.array.xforms[0].m_l.as_ref(), p)?;
+        let array = match &mut t.map {
+            Map::Array(a) => a,
+            Map::Morph(g) => return self.morph_sample(g, p, how),
+        };
+        self.first_transform(array, who)?;
+        self.array_to_voxels(array)?;
+        let mut q = self.times(array.xforms[0].m_l.as_ref(), p)?;
         if how != Sample::Linear {
             q = q.map(|q| q.map(|v| if v < 0.0 { 0.0 } else { v }));
         }
@@ -195,7 +232,10 @@ impl Process {
         t: &mut Transform,
         p: [i32; 3],
     ) -> Result<Sampled, Stop> {
-        self.sample_back(t, p.map(|v| v as f32), "TransformSampleInverse")
+        match &mut t.map {
+            Map::Array(a) => self.sample_back(a, p.map(|v| v as f32), "TransformSampleInverse"),
+            Map::Morph(g) => self.morph_node_at(g, p),
+        }
     }
 
     /// `TransformSampleInverseFloat(transform, x, y, z)` (item 7).
@@ -204,13 +244,16 @@ impl Process {
         t: &mut Transform,
         p: [f32; 3],
     ) -> Result<Sampled, Stop> {
-        self.sample_back(t, p, "TransformSampleInverseFloat")
+        match &mut t.map {
+            Map::Array(a) => self.sample_back(a, p, "TransformSampleInverseFloat"),
+            Map::Morph(g) => self.morph_between(g, p),
+        }
     }
 
-    fn sample_back(&mut self, t: &mut Transform, p: [f32; 3], who: &str) -> Result<Sampled, Stop> {
-        self.first_transform(t, who)?;
-        self.array_to_voxels(t)?;
-        let q = self.times(t.array.inv_xforms[0].m_l.as_ref(), p)?;
+    fn sample_back(&mut self, array: &mut Lta, p: [f32; 3], who: &str) -> Result<Sampled, Stop> {
+        self.first_transform(array, who)?;
+        self.array_to_voxels(array)?;
+        let q = self.times(array.inv_xforms[0].m_l.as_ref(), p)?;
         Ok((codes::NONE, q))
     }
 
@@ -262,9 +305,18 @@ impl Process {
     /// `TransformSourceVoxelToAtlas(transform, volume, x, y, z)` (item 9).
     pub fn transform_source_voxel_to_atlas(
         &mut self,
-        t: &Transform,
+        t: &mut Transform,
         p: [i32; 3],
     ) -> Result<(i32, Option<[f64; 3]>), Stop> {
+        let array = match &t.map {
+            Map::Array(a) => a,
+            Map::Morph(_) => {
+                let (status, q) = self.transform_sample(t, p.map(|v| v as f32), Sample::Linear)?;
+                // (the sample's own status is not looked at)
+                let _ = status;
+                return Ok((codes::NONE, q.map(|q| q.map(sse::widen))));
+            }
+        };
         if t.kind != lta_type::LINEAR_VOX_TO_VOX {
             self.error_exit(
                 codes::BAD_PARM,
@@ -272,9 +324,9 @@ impl Process {
             )?;
             return Ok((codes::BAD_PARM, None));
         }
-        self.first_transform(t, "TransformSourceVoxelToAtlas")?;
+        self.first_transform(array, "TransformSourceVoxelToAtlas")?;
         let [x, y, z] = p.map(f64::from);
-        let q = t.array.xforms[0]
+        let q = array.xforms[0]
             .m_l
             .as_ref()
             .and_then(|m| transform_with_matrix(m, x, y, z));
@@ -283,30 +335,55 @@ impl Process {
 
     /// `TransformGetSrcVolGeom` (item 10): the image's geometry.
     pub fn transform_src_geometry(&mut self, t: &Transform) -> Result<VolGeom, Stop> {
-        self.first_transform(t, "TransformGetSrcVolGeom")?;
-        Ok(t.array.xforms[0].src.copied())
+        match &t.map {
+            Map::Array(a) => {
+                self.first_transform(a, "TransformGetSrcVolGeom")?;
+                Ok(a.xforms[0].src.copied())
+            }
+            Map::Morph(g) => Ok(g.image.to_vol_geom()),
+        }
     }
 
     /// `TransformGetDstVolGeom` (item 10): the atlas's geometry.
     pub fn transform_dst_geometry(&mut self, t: &Transform) -> Result<VolGeom, Stop> {
-        self.first_transform(t, "TransformGetDstVolGeom")?;
-        Ok(t.array.xforms[0].dst.copied())
+        match &t.map {
+            Map::Array(a) => {
+                self.first_transform(a, "TransformGetDstVolGeom")?;
+                Ok(a.xforms[0].dst.copied())
+            }
+            Map::Morph(g) => Ok(g.atlas.to_vol_geom()),
+        }
+    }
+
+    /// `TransformCopyVolGeomToMRI(transform, volume)` (item 10): an array's first destination geometry into the volume; a
+    /// morph changes nothing. 0.
+    pub fn transform_copy_geometry(&mut self, t: &Transform, m: &mut Mri) -> Result<i32, Stop> {
+        if let Map::Array(a) = &t.map {
+            self.first_transform(a, "TransformCopyVolGeomToMRI")?;
+            let g = a.xforms[0].dst.copied();
+            self.copy_vol_geom_to_mri(m, &g);
+        }
+        Ok(codes::NONE)
     }
 
     /// `TransformWrite(transform, name)` (§150, item 1): the writer's status.
-    pub fn transform_write(&mut self, t: &Transform, name: &[u8]) -> Result<i32, Stop> {
-        self.lta_write_ex(&t.array, name)
+    pub fn transform_write(&mut self, t: &mut Transform, name: &[u8]) -> Result<i32, Stop> {
+        match &mut t.map {
+            Map::Array(a) => self.lta_write_ex(a, name),
+            Map::Morph(g) => self.gcam_write(g, name, 0),
+        }
     }
 
     /// `TransformCopy(transform, NULL)` (§150, item 2).
     pub fn transform_copy(&mut self, t: &Transform) -> Result<Option<Transform>, Stop> {
-        Ok(match self.lta_copy(&t.array, None)? {
-            Returned::New(array) => Some(Transform {
-                kind: t.kind,
-                array,
-            }),
-            _ => None,
-        })
+        let map = match &t.map {
+            Map::Array(a) => match self.lta_copy(a, None)? {
+                Returned::New(array) => Map::Array(array),
+                _ => return Ok(None),
+            },
+            Map::Morph(g) => Map::Morph(Box::new(self.morph_copy(g))),
+        };
+        Ok(Some(Transform { kind: t.kind, map }))
     }
 
     /// `TransformApplyType(transform, src, dst, interp)` (§150, item 3): `src` onto the atlas, into `dst` when given.
@@ -317,12 +394,18 @@ impl Process {
         dst: Option<&mut Mri>,
         interp: i32,
     ) -> Result<VolOut, Stop> {
-        self.lta_transform_interp(src, dst, &mut t.array, interp)
+        match &mut t.map {
+            Map::Array(a) => self.lta_transform_interp(src, dst, a, interp),
+            Map::Morph(g) => self.morph_onto_atlas(g, src, dst, src.nframes, interp),
+        }
     }
 
     /// `TransformApply(transform, src, dst)`: a new volume, between the voxels (`dst` is never used).
     pub fn transform_apply(&mut self, t: &mut Transform, src: &mut Mri) -> Result<VolOut, Stop> {
-        self.lta_transform(src, None, &mut t.array)
+        match &mut t.map {
+            Map::Array(a) => self.lta_transform(src, None, a),
+            Map::Morph(g) => self.morph_onto_atlas(g, src, None, src.nframes, 1),
+        }
     }
 
     /// `TransformCreateDensityMap(transform, src, dst)` (§150): [`Process::transform_apply`], scaled by the first
@@ -332,9 +415,13 @@ impl Process {
         t: &mut Transform,
         src: &mut Mri,
     ) -> Result<VolOut, Stop> {
-        let out = self.transform_apply(t, src)?;
-        self.first_transform(t, "TransformCreateDensityMap")?;
-        let det = match t.array.xforms[0].m_l.clone() {
+        let array = match &mut t.map {
+            Map::Array(a) => a,
+            Map::Morph(g) => return self.morph_density(g, src),
+        };
+        let out = self.lta_transform(src, None, array)?;
+        self.first_transform(array, "TransformCreateDensityMap")?;
+        let det = match array.xforms[0].m_l.clone() {
             Some(m) => self.matrix_determinant(&m),
             None => 0.0,
         };
@@ -368,8 +455,24 @@ impl Process {
         dst: Option<&mut Mri>,
         interp: i32,
     ) -> Result<VolOut, Stop> {
-        self.lta_fill_inverse(&mut t.array)?;
-        self.lta_inverse_transform_interp(src, dst, &mut t.array, interp)
+        match &mut t.map {
+            Map::Array(a) => {
+                self.lta_fill_inverse(a)?;
+                self.lta_inverse_transform_interp(src, dst, a, interp)
+            }
+            Map::Morph(g) => self.morph_onto_image(g, src, interp),
+        }
+    }
+
+    /// `TransformApplyInverse(transform, src, NULL)` (§154, §157): between the voxels for an array, the nearest voxel for a
+    /// morph.
+    pub fn transform_apply_inverse(
+        &mut self,
+        t: &mut Transform,
+        src: &mut Mri,
+    ) -> Result<VolOut, Stop> {
+        let interp = i32::from(matches!(t.map, Map::Array(_)));
+        self.transform_apply_inverse_type(t, src, None, interp)
     }
 
     /// `TransformRas2Vox(transform, src, dst)` (§154, item 2); 0.
@@ -379,7 +482,14 @@ impl Process {
         src: Option<&Mri>,
         dst: Option<&Mri>,
     ) -> Result<i32, Stop> {
-        if src.is_none() && t.array.kind != lta_type::LINEAR_VOX_TO_VOX {
+        let array = match &mut t.map {
+            Map::Array(a) => a,
+            Map::Morph(g) => {
+                self.morph_ras_to_vox(g, src)?;
+                return Ok(codes::NONE);
+            }
+        };
+        if src.is_none() && array.kind != lta_type::LINEAR_VOX_TO_VOX {
             self.note(
                 &FS_928,
                 "a linear transform taken to voxels without a source volume refused (FreeSurfer crashes)",
@@ -391,7 +501,7 @@ impl Process {
             return Ok(codes::BAD_PARM);
         }
         t.kind = lta_type::LINEAR_VOX_TO_VOX;
-        self.lta_ras_to_voxel_xform(&mut t.array, src, dst)
+        self.lta_ras_to_voxel_xform(array, src, dst)
     }
 
     /// `TransformVox2Ras(transform, src, dst)` (§154, item 3); 0.
@@ -401,8 +511,16 @@ impl Process {
         src: Option<&Mri>,
         dst: Option<&Mri>,
     ) -> Result<i32, Stop> {
-        t.kind = lta_type::LINEAR_RAS_TO_RAS;
-        self.lta_voxel_to_ras_xform(&mut t.array, src, dst)
+        match &mut t.map {
+            Map::Array(a) => {
+                t.kind = lta_type::LINEAR_RAS_TO_RAS;
+                self.lta_voxel_to_ras_xform(a, src, dst)
+            }
+            Map::Morph(g) => {
+                self.morph_vox_to_ras(g)?;
+                Ok(codes::NONE)
+            }
+        }
     }
 
     /// `TransformCompose(src, left, right, NULL)` (§154, item 4): a new transform of the source's type.
@@ -412,27 +530,47 @@ impl Process {
         left: Option<&Matrix>,
         right: Option<&Matrix>,
     ) -> Result<Option<Transform>, Stop> {
-        let Some(mut new) = self.transform_alloc(t.kind, None)? else {
+        let new = self.transform_alloc(t.kind, None)?;
+        let array = match &mut t.map {
+            Map::Array(a) => a,
+            Map::Morph(_) => {
+                self.morph_not_composed();
+                return Ok(None);
+            }
+        };
+        let Some(mut new) = new else {
             return Ok(None);
         };
-        self.lta_compose(
-            &mut t.array,
-            left,
-            right,
-            ComposeInto::Given(&mut new.array),
-        )?;
+        if let Map::Array(to) = &mut new.map {
+            self.lta_compose(array, left, right, ComposeInto::Given(to))?;
+        }
         Ok(Some(new))
     }
 
-    /// `TransformCompose(src, left, right, src)`: into the transform itself.
+    /// `TransformCompose(src, left, right, src)`: into the transform itself; whether it could be.
     pub fn transform_compose_in_place(
         &mut self,
         t: &mut Transform,
         left: Option<&Matrix>,
         right: Option<&Matrix>,
-    ) -> Result<(), Stop> {
-        self.lta_compose(&mut t.array, left, right, ComposeInto::Itself)?;
-        Ok(())
+    ) -> Result<bool, Stop> {
+        match &mut t.map {
+            Map::Array(a) => {
+                self.lta_compose(a, left, right, ComposeInto::Itself)?;
+                Ok(true)
+            }
+            Map::Morph(_) => {
+                self.morph_not_composed();
+                Ok(false)
+            }
+        }
+    }
+
+    fn morph_not_composed(&mut self) {
+        self.error_printf(
+            codes::UNSUPPORTED,
+            b"TransformCompose: MORPH_3D_TYPE unsupported",
+        );
     }
 
     /// `TransformConcat(transforms, n)` (§158, item 1): one transform for all, the first applied to an image first. An
@@ -446,21 +584,41 @@ impl Process {
             return Ok(None);
         };
         for t in earlier.iter_mut().rev() {
-            let Some(array) = self.lta_concat2(&mut t.array, &mut out.array, false)? else {
-                self.error_exit(
-                    codes::BAD_PARM,
-                    b"ERROR: TransformConcat(): LTAs do not match",
-                )?;
-                return Ok(None);
-            };
-            out.array = array;
+            match (&mut t.map, &mut out.map) {
+                (Map::Array(first), Map::Array(second)) => {
+                    let Some(array) = self.lta_concat2(first, second, false)? else {
+                        self.error_exit(
+                            codes::BAD_PARM,
+                            b"ERROR: TransformConcat(): LTAs do not match",
+                        )?;
+                        return Ok(None);
+                    };
+                    *second = array;
+                }
+                (Map::Array(first), Map::Morph(second)) => {
+                    **second = self.gcam_concat3(Some(first), second, None)?;
+                }
+                (Map::Morph(first), Map::Array(second)) => {
+                    out = Transform::of_morph(self.gcam_concat3(None, first, Some(second))?);
+                }
+                (Map::Morph(first), Map::Morph(second)) => self.morph_concat2(first, second)?,
+            }
         }
         Ok(Some(out))
     }
 
     /// `TransformInvertReplace(transform, volume)` (§158, item 3): the transform becomes its inverse.
-    pub fn transform_invert_replace(&mut self, t: &mut Transform) -> Result<(), Stop> {
-        self.lta_invert(&mut t.array, LtaInto::Itself)?;
+    pub fn transform_invert_replace(
+        &mut self,
+        t: &mut Transform,
+        volume: Option<&Mri>,
+    ) -> Result<(), Stop> {
+        match &mut t.map {
+            Map::Array(a) => {
+                self.lta_invert(a, LtaInto::Itself)?;
+            }
+            Map::Morph(g) => self.morph_invert_replace(g, volume)?,
+        }
         Ok(())
     }
 }

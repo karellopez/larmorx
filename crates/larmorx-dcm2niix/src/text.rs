@@ -48,6 +48,11 @@ impl Text {
         self.0.extend_from_slice(bytes);
     }
 
+    /// Only the first `len` bytes stay.
+    pub fn truncate(&mut self, len: usize) {
+        self.0.truncate(len);
+    }
+
     /// Every `from` becomes `to`.
     pub fn replace(&mut self, from: u8, to: u8) {
         for b in &mut self.0 {

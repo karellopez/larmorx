@@ -4857,6 +4857,36 @@ defects! {
         "dcm2niix reads a number of a list as 0 when a blank stands before the separator in front of it (a pixel spacing of 0.5 \\0.5, a position of -10 \\-20 \\30: DICOM allows the blanks); corrected: the number";
     DCM_24 = "DCM-24", "dcm2niix", true,
         "dcm2niix loses the in-plane acceleration of a Siemens image accelerated in the plane and between slices (0021,1009 or 0051,1011 = p2s4): it takes a factor only with nothing after it; corrected: both factors";
+    DCM_25 = "DCM-25", "dcm2niix", true,
+        "dcm2niix joins GE's internal sequence name (0019,109e) to itself when a file tells it more than once (EPIEPI), past 65 characters into the text after it; corrected: the name once";
+    DCM_26 = "DCM-26", "dcm2niix", true,
+        "dcm2niix decodes only a part of a compressed file of several frames: the first frame of a lossy JPEG file, the first volume of a lossless one, and run lengths on through the bytes of the next frames; the rest of the image is memory never set, or the program crashes; corrected: every frame";
+    DCM_28 = "DCM-28", "dcm2niix", true,
+        "dcm2niix takes uncompressed, run-length and lossless JPEG colours stored as luminance and chrominance (0028,0004: YBR_FULL) for red, green and blue, and refuses uncompressed ones of which two pixels share a chrominance (YBR_FULL_422); corrected: red, green and blue";
+    DCM_29 = "DCM-29", "dcm2niix", true,
+        "dcm2niix leaves the colours of a run-length or lossy JPEG image as triplets when the file calls them planar (0028,0006: 1), and then takes them for planes: the colours are mixed up; corrected: planes";
+    DCM_30 = "DCM-30", "dcm2niix", true,
+        "dcm2niix does not look whether a JPEG image has the size, colours and bits its file tells: another size gives a garbled image and memory past its end, 8 bits in a file of 16 half an image; corrected: 8 bits made 16, an error for the rest";
+    DCM_31 = "DCM-31", "dcm2niix", true,
+        "dcm2niix reads a damaged lossless JPEG image (no end mark, data that end too soon, more than four Huffman tables, a negative length) past its memory: garbage, a crash or no end; larmorx stops at the data's end in both modes, noted";
+    DCM_32 = "DCM-32", "dcm2niix", true,
+        "dcm2niix ignores the point transform of a lossless JPEG image (its lowest bits left out): the values are too small and begin at a wrong level; corrected: shifted back";
+    DCM_33 = "DCM-33", "dcm2niix", true,
+        "dcm2niix takes the Huffman tables of a lossless JPEG image in the order they come, not as its scan says, and colours stored one after the other for interleaved ones: garbage; corrected: the scan's tables, an error for separate colours";
+    DCM_34 = "DCM-34", "dcm2niix", true,
+        "dcm2niix reads run lengths that end too soon past their memory, and writes Philips' own that decode to more than the image past its image; larmorx stops at the data's end in both modes and leaves 0, noted";
+    DCM_35 = "DCM-35", "dcm2niix", true,
+        "dcm2niix takes every second voxel of an image of twelve bits a voxel (0028,0100: 12) as 16 bits, with a part of the voxel before it, and the first of each two in big-endian order; corrected: the bits as DICOM lays them out";
+    DCM_36 = "DCM-36", "dcm2niix", true,
+        "dcm2niix keeps an image of more than 32767 voxels in a direction with a negative size and a garbled matrix; corrected: an error, as NIfTI cannot hold it";
+    DCM_37 = "DCM-37", "dcm2niix", true,
+        "dcm2niix does not turn voxels of one byte stored as big-endian words (OW in an explicit big-endian file): each two neighbours are exchanged; corrected";
+    DCM_38 = "DCM-38", "dcm2niix", true,
+        "dcm2niix makes floats of memory never set of a colour image whose series' scales differ; corrected: the colours stay";
+    DCM_39 = "DCM-39", "dcm2niix", true,
+        "dcm2niix puts only the first of a file's several mosaics into an image that has room for all (the rest is memory never set), and makes an image without voxels of a mosaic too small for its slices; corrected: every mosaic, an error for the second";
+    DCM_40 = "DCM-40", "dcm2niix", true,
+        "dcm2niix takes the colours of every lossy JPEG image for luminance and chrominance, also where the image says they are red, green and blue (its components' names, Adobe's mark): wrong colours; corrected";
 }
 
 /// The register entry with ID `id`.

@@ -9,6 +9,7 @@ use super::{Element, Reader};
 use crate::code::{self, Manufacturer};
 use crate::message::{G, text};
 use crate::tags as t;
+use crate::text::Text;
 
 impl Reader<'_> {
     /// Whether the element is one of these.
@@ -77,9 +78,17 @@ impl Reader<'_> {
             }
             t::INTERNAL_PULSE_SEQUENCE_NAME_GE => {
                 let name = v.text();
-                self.d
-                    .phase_encoding_direction_displayed_uih
-                    .push(name.as_bytes());
+                let kept = &mut self.d.phase_encoding_direction_displayed_uih;
+                if !kept.is_empty() {
+                    self.notices.add(
+                        &defects::DCM_25,
+                        "GE's internal sequence name told more than once",
+                    );
+                    if self.notices.fix() {
+                        *kept = Text::new();
+                    }
+                }
+                kept.push(name.as_bytes());
                 if &name == "EPI" && self.d.epi_version_ge < code::GE_EPI_PEPOLAR_FWD {
                     self.d.internal_epi_version_ge = 1;
                     if self.d.epi_version_ge != code::GE_EPI_EPIRT {

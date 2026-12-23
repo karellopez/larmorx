@@ -769,5 +769,11 @@ impl Reader<'_> {
                 .add(&defects::DCM_12, "a file name of 65 characters or more");
         }
         self.d.image_base_name = Text::from_c(&base[..base.len().min(ROOM - 1)]);
+        let joined = &mut self.d.phase_encoding_direction_displayed_uih;
+        if self.notices.reproduce() && joined.len() >= ROOM {
+            // Past its own array the joined name is the file's name, written there last.
+            joined.truncate(ROOM);
+            joined.push(self.d.image_base_name.as_bytes());
+        }
     }
 }

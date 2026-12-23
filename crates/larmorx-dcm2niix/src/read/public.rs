@@ -358,7 +358,10 @@ impl Reader<'_> {
                     self.frames.indices = Some(n);
                 }
             }
-            t::PHOTOMETRIC_INTERPRETATION => self.palette |= &v.text() == "PALETTE_COLOR",
+            t::PHOTOMETRIC_INTERPRETATION => {
+                self.d.photometric_interpretation = v.text();
+                self.palette |= &self.d.photometric_interpretation == "PALETTE_COLOR";
+            }
             t::PLANAR_RGB => self.d.is_planar_rgb = v.int() != 0,
             t::DIM_3 => {
                 if len >= 1 {

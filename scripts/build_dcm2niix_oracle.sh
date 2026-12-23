@@ -7,8 +7,10 @@
 #   2000, no JPEG-LS, miniz's deflate, JNIfTI), CMake's release flags;
 # - <out>/bin/header_dump, header_dump_fs: the reader's structures field by field
 #   (validation/investigations/dcm2niix/make_header_dump.py), as the program and as FreeSurfer
-#   (-DUSING_DCM2NIIXFSWRAPPER) compile it (FreeSurfer also sets -DUSING_MGH_NIFTI_IO, which takes the
-#   matrix and byte-swap functions from its own copy of nifticlib: the reader uses the swaps only);
+#   (-DUSING_DCM2NIIXFSWRAPPER) compile it; with --image 1 also the NIfTI header and the voxels of each
+#   file. FreeSurfer also sets -DUSING_MGH_NIFTI_IO: the matrix and byte-swap functions come from its
+#   own nifticlib, compiled as C, whose norms are sums of doubles; the _fs builds link it where
+#   FreeSurfer 8.2.0's unit oracle exists;
 # - <out>/bin/header_dump_pattern, header_dump_fs_pattern: the same with every uninitialised local
 #   variable filled with a pattern (the two above: with zeros), to find values never set;
 # - <out>/bin/header_dump_fs82, where FreeSurfer 8.2.0's unit oracle exists: the harness on
@@ -47,18 +49,21 @@ READER=(nii_dicom.cpp jpg_0XC3.cpp ujpeg.cpp nifti1_io_core.cpp)
 
 ( cd "$C" && "$CXX" "${FLAGS[@]}" "${OPTIONS[@]}" "${ALL[@]}" -o "$OUT/bin/dcm2niix" )
 "$PYTHON" -P "$HERE/../validation/investigations/dcm2niix/make_header_dump.py" "$C/nii_dicom.h" "$OUT/build/header_dump.cpp"
+UNIT="$WS/oracles/freesurfer-8.2.0-unit"
+LIB="$UNIT/build/fs/packages"
+AFTER=()
+[[ -f "$LIB/nifti/libnifti.a" ]] && FS+=(-DUSING_MGH_NIFTI_IO)
 dump() { # <name> <option ...>
   local name="$1"; shift
-  ( cd "$C" && "$CXX" "${FLAGS[@]}" "${OPTIONS[@]}" "$@" -I. "$OUT/build/header_dump.cpp" "${READER[@]}" -o "$OUT/bin/$name" )
+  ( cd "$C" && "$CXX" "${FLAGS[@]}" "${OPTIONS[@]}" "$@" -I. "$OUT/build/header_dump.cpp" "${READER[@]}" "${AFTER[@]}" -o "$OUT/bin/$name" )
 }
 dump header_dump -ftrivial-auto-var-init=zero
 dump header_dump_pattern -ftrivial-auto-var-init=pattern
+[[ -f "$LIB/nifti/libnifti.a" ]] && AFTER=("$LIB/nifti/libnifti.a" "$("$UNIT/toolchain/bin/g++" -print-file-name=libz.so)")
 dump header_dump_fs -ftrivial-auto-var-init=zero "${FS[@]}"
 dump header_dump_fs_pattern -ftrivial-auto-var-init=pattern "${FS[@]}"
-UNIT="$WS/oracles/freesurfer-8.2.0-unit"
-if [[ -f "$UNIT/build/fs/packages/dcm2niix/libdcm2niixfs.a" ]]; then
-  LIB="$UNIT/build/fs/packages"
-  "$UNIT/toolchain/bin/g++" -O2 -w "${OPTIONS[@]}" "${FS[@]}" -DUSING_MGH_NIFTI_IO -I"$C" \
+if [[ -f "$LIB/dcm2niix/libdcm2niixfs.a" ]]; then
+  "$UNIT/toolchain/bin/g++" -O2 -w "${OPTIONS[@]}" "${FS[@]}" -I"$C" \
     "$OUT/build/header_dump.cpp" "$LIB/dcm2niix/libdcm2niixfs.a" "$LIB/nifti/libnifti.a" -lz \
     -o "$OUT/bin/header_dump_fs82"
 fi

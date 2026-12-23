@@ -315,7 +315,11 @@ A sphere against FreeSurfer's **on the same input**, vertex by vertex (both hold
   distance between the two corrected surfaces (each vertex to the nearest of the other; mean, share above 1 mm); the
   folded faces in common (Dice).
 
-### 6.3 The judging rule: PROPOSED (2026-12-23; the orchestrator decides it before any candidate exists)
+### 6.3 The judging rule: DECIDED (2026-12-23, the orchestrator, before any candidate existed)
+
+Proposed by relay 43 from three of FreeSurfer's runs a surface; accepted on the same day in its form, with three changes: five of
+FreeSurfer's runs a surface instead of three (`s3`, `s4`, `e3`, `e4` added) and the limits computed once more by the same formula, how much
+their pairs count for sized again by simulation; item 7; the folds' report. **No part of it changes after these numbers or after a result.**
 
 **A candidate runs 72 times, at one thread count that the report names**: the full call on each of the twelve surfaces
 with `-seed` 1234, 1 and 2 on the recorded input; the quick call on each surface's recorded input and on the two
@@ -326,53 +330,40 @@ It passes when all of these hold:
 1. **Each run** ends with status 0; it holds the input's vertices and faces in their order, every vertex at 100 mm within
    0.001, the other contents of §3.2 as FreeSurfer's run has them; it prints the same kinds of lines (§5).
 2. **Folds (full call)**: the folded faces left, less FreeSurfer's on the same input, averaged over the twelve surfaces, are at most
-   the margin of item 4 for that difference: 35 faces a run. Fewer always pass. This is wide (FreeSurfer leaves 23 a run on
-   average) because FreeSurfer's own number is unstable: none on ds004173-sub-603309's left hemisphere with one seed, 281 with another.
-   Without a margin the item was a coin toss: FreeSurfer's own runs put in the candidate's place failed it, 824 against 814.
+   the margin of item 4 for that difference: @@FOLDS@@ faces a run. Fewer always pass. This is wide (FreeSurfer leaves @@FOLDAVG@@ a run on
+   average) because FreeSurfer's own number is unstable: @@FOLDEX@@.
+   Without a margin the item is a coin toss: FreeSurfer's own runs put in the candidate's place failed it, 824 against 814. The report also names
+   the surface with the most folds of the candidate, and FreeSurfer's.
 3. **As little distortion (full call)**: the distance error less FreeSurfer's on the same input, and the area error less
    FreeSurfer's, each averaged over the twelve surfaces, are at most the margin of item 4 for that difference. Less
    distortion than FreeSurfer's always passes.
 4. **Agreement, pooled**: each measure below, averaged over the surfaces' means of three runs, is no further from agreement than
-   **FreeSurfer's own average over the same surfaces plus a one-sided 99 % margin**, `2.3263 x sqrt(Σ sd² (1/0.5 + 1/3)) / n`.
-   FreeSurfer's own values are the three pairs of its three runs on a surface: `s1` and `s2` (the full call with other seeds) or `e1`
-   and `e2` (the quick call with a last bit changed), each against the recorded run, and the two against each other; `sd` is a
-   surface's standard deviation over the three, `n` the number of surfaces. For the measures "less its own" (items 2, 3 and 5) FreeSurfer's
-   values are the two against the recorded run, `1/0.5` is `1/2`, and the limit is the margin alone.
+   **FreeSurfer's own average over the same surfaces plus a one-sided 99 % margin**, `2.3263 x sqrt(Σ sd² (1/@@CP@@ + 1/3)) / n`.
+   FreeSurfer's own values are the **ten pairs of its five runs** on a surface: the recorded run and `s1` to `s4` (the full call with other seeds), or the
+   recorded run and `e1` to `e4` (the quick call with a last bit changed); `sd` is a surface's standard deviation over the ten, `n` the number of
+   surfaces. For the measures "less its own" (items 2, 3 and 5) FreeSurfer's values are the four runs against the recorded one,
+   `1/@@CP@@` is `1/@@CR@@`, and the limit is the margin alone.
 
-| call | measure | surfaces, values each | FreeSurfer's own: average (least to largest) | limit | with every surface |
-|---|---|---|---|---|---|
-| quick | displacement.turned_mean | 12, 3 | 0.4612 (0.1214 to 1.633) | <= 0.6505 |  |
-| quick | folded_dice | 12, 3 | 0.8783 (0.7369 to 0.9506) | >= 0.8529 |  |
-| quick | defect_dice | 12, 3 | 0.949 (0.8746 to 0.9897) | >= 0.9355 |  |
-| quick | corrected.mean | 12, 3 | 0.009179 (0.000856 to 0.03329) | <= 0.01189 |  |
-| full | displacement.turned_mean | 12, 3 | 1.401 (0.542 to 3.543) | <= 1.918 |  |
-| full | displacement.turned_p95 | 12, 3 | 2.829 (1.075 to 6.53) | <= 3.891 |  |
-| full | registered.mean | 11, 3 | 0.6585 (0.24 to 1.206) | <= 0.8415 | 4.549 |
-| full | registered.p95 | 11, 3 | 1.72 (0.5941 to 3.215) | <= 2.267 | 14.48 |
-| full | labels.aparc.agree | 11, 3 | 0.9821 (0.9695 to 0.9898) | >= 0.9786 | 0.9362 |
-| full | labels.aparc.dice | 11, 3 | 0.9765 (0.9597 to 0.9866) | >= 0.9717 | 0.9013 |
-| full | labels.aparc.a2009s.agree | 11, 3 | 0.9562 (0.9386 to 0.9721) | >= 0.9504 | 0.8958 |
-| full | sphere.folded, less its own | 12, 2 | 12.12 (-4 to 281) | <= 35.17 |  |
-| full | sphere.distance_error, less its own | 12, 2 | 0.03315 (-0.6491 to 0.5919) | <= 0.07981 |  |
-| full | sphere.area_error, less its own | 12, 2 | -0.005496 (-0.1139 to 0.1167) | <= 0.01407 |  |
-| full | atlas.sulc_r, less its own | 12, 2 | 0.004657 (-0.01865 to 0.07253) | >= -0.006336 |  |
-| full | atlas.curv_r, less its own | 12, 2 | 0.002077 (-0.02347 to 0.06322) | >= -0.004171 |  |
+@@LIMITS@@
 
 5. **As good a registration (full call)**: the rank correlation of the head's sulcal depth with the atlas's, and that
    of its smoothed curvature, less FreeSurfer's on the same input, averaged over the twelve surfaces, are at least
    minus their margin.
 6. **No surface far off**: no surface's mean displacement (after the best rotation) over its three runs is above twice
-   the largest of FreeSurfer's own runs on any surface (largest 3.54 mm, limit 7.09, for the full call; 1.63 and 3.27 for the quick). Wide on purpose: it catches a failure, not a difference.
+   the largest of FreeSurfer's own runs on any surface (@@FAR@@). Wide on purpose: it catches a failure, not a difference.
+7. **A surface left out is still watched**: on a surface left out of item 4 (below), each of the candidate's three registered spheres lies within 5 mm, on
+   average over the vertices, of **at least one of FreeSurfer's five runs** on that surface: where FreeSurfer has two outcomes, a candidate may have
+   either, not a third.
 
 **A surface left out of item 4's measures after the registration, and why.** FreeSurfer's own registration is not stable on
 ds005454-sub-16's right hemisphere. With seeds 1 and 2 its sphere lies 1.9 and 2.3 mm from the recorded one, within the range of the
 other surfaces, but `mris_register`'s search for the first rotation prints another minimum: (6, -4, 20) and (6.5, -2, 19), for
 (-4, 1, 12) in the recorded run. The registered spheres end 19.6 and 18.3 mm from the recorded one (0.3 to 1.2 mm on the others), a
 quarter of the vertices change their `aparc` label, and with seed 1 the entorhinal and isthmus cingulate regions do not overlap at
-all. The recorded run is the odd one of the three and the worst: the other two reach a lower error in that search and a higher correlation with the atlas, and lie 2.4 mm from each other, with 95 % of the `aparc` labels
-equal. Kept in the average, this one surface would set the limits (the table's last column). So a surface that
-**one of FreeSurfer's own runs** registers more than 5 mm from its recorded run is left out of the registered displacement and the
-labels; items 1 to 3, 5, 6 and the sphere's own displacement keep it. A candidate's runs never decide this: where a candidate registers
+all. The recorded run is the odd one and the worst: the others reach a lower error in that search and a higher correlation with the atlas, and lie @@OTHERS@@ mm from each other, with 95 % of the `aparc` labels
+equal (@@S34@@; `docs/findings/fs-mris-register-another-minimum.md`). Kept in the average, this one surface would set the limits (the table's last column). So a surface that
+**one of FreeSurfer's own runs** registers more than 5 mm from another is left out of the registered displacement and the
+labels; items 1 to 3, 5, 6 and the sphere's own displacement keep it, and item 7 watches it. A candidate's runs never decide this: where a candidate registers
 elsewhere than FreeSurfer, `trial` names the surface and the average carries it. **This exclusion was written after seed 1's result was
 seen**, before any candidate existed and before seed 2's runs, which left out the same surface and no other;
 `sphere.py limits --every` prints the limits without it.
@@ -382,20 +373,13 @@ seen**, before any candidate existed and before seed 2's runs, which left out th
 pooled**: as in the program-level specs before this one, a surface's two or three runs say little about its spread,
 the average over twelve surfaces is steady.
 
-**Why the three pairs count as half a pair.** Measured against the recorded run only, two runs can look alike because the recorded one
-lies apart: the corrected surfaces' distance had a margin of 4 % that way, while FreeSurfer's pairs differ by 25 %. Three pairs of
-three runs are not three independent values either. `sphere.py chance` simulates the procedure: counted as three pairs, a program
-exactly as good as FreeSurfer stays within a distance's limit in 92 to 95 % of trials; counted as half a pair in 98 to 99 %, the
-margin meant.
+**What the ten pairs count for.** Measured against the recorded run only, two runs can look alike because the recorded one
+lies apart; every pair of the five runs is therefore used, but ten pairs of five runs are not ten independent values. `sphere.py chance` simulates the
+procedure (each run at a distance from its surface's centre, the scatter fitted to FreeSurfer's) for several counts and takes **the largest that keeps a
+program exactly as good as FreeSurfer within each limit in at least 98 % of trials**, close to the 99 % meant: @@COUNTS@@. (This way of choosing was written down before
+the new runs were seen. With three runs a surface the three pairs had counted as half a pair.)
 
-**The rule's chances** (the same command). FreeSurfer's own distances multiplied by a factor: **a program 1.5 times as far from FreeSurfer
-as FreeSurfer's runs are from each other fails** (it stays within the sphere's mean displacement in 4 % of trials, the registered mean in
-none, the quick sphere's in 14 %); **one 1.25 times as far mostly passes** (98, 72 and 99 %). **The whole rule at once** holds sixteen averaged measures, and chance alone can fail one of them. A program exactly as good as FreeSurfer passes all sixteen in about 93 % of
-trials with 99 % margins; with the 95 % margins of the program-level specs before this one (`mri_ca_register`, `mri_em_register`) in about 65 %, one trial in three failing for nothing. That is why this rule takes 99 %. The price is the limit's height: 37 % above FreeSurfer's
-own average for the full sphere's mean displacement. More of FreeSurfer's seeds would lower it. The whole-rule estimate draws all measures
-of a run together from FreeSurfer's first run of its kind a surface, lets the scatter between surfaces stand for that between runs, and
-takes the two calls as independent. `trial` was tried on stand-ins: FreeSurfer's own runs in the candidate's place pass every
-item; the same with every distance multiplied by 1.5 fail six.
+**The rule's chances** (the same command). @@CHANCES@@
 
 **What a clean room should expect.** One that follows §4 in its own arithmetic and with its own random numbers should land about as
 far from FreeSurfer as FreeSurfer's seeds do. §6.5's model averaged 1.52 mm on three surfaces where FreeSurfer's two seeds averaged

@@ -125,6 +125,11 @@ def main(argv: list[str] | None = None) -> int:
         "platform": f"{platform.system()} {platform.machine()}",
         "compared": sum(n for n, _ in compared),
         "pass": sum(n for _, n in compared),
+        # (what the generated tables read)
+        "summary": {
+            "pass": sum(n for _, n in compared),
+            "fail": sum(n for n, _ in compared) - sum(n for _, n in compared),
+        },
         "recorded_calls": replays,
         "synthetic": prog,
         "other_options_on_a_head": real,

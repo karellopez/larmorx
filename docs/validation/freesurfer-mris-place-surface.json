@@ -8,6 +8,10 @@
  "platform": "Linux x86_64",
  "compared": 638,
  "pass": 638,
+ "summary": {
+  "pass": 638,
+  "fail": 0
+ },
  "recorded_calls": [
   {
    "passed": true,

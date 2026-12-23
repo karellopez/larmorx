@@ -298,9 +298,10 @@ A sphere against FreeSurfer's **on the same input**, vertex by vertex (both hold
   original surface's edges: near FreeSurfer's printed measure, the same pairs for every program); the **area error**, the mean
   over the surface of `|log2(s² A_f / A⁰_f)|`;
 - **after it** (full call): recon-all's `mris_register` on the sphere: the registered sphere's displacement from the one
-  FreeSurfer's sphere gives; the correlation, over the cortex, of the head's sulcal depth and smoothed curvature
-  (`?h.sulc`, `?h.curv`) with the atlas's at the registered vertices (the unsmoothed curvature of `?h.smoothwm` was tried first and
-  dropped: its outliers, up to 1,570, leave a correlation near 0); the two parcellations (`mris_ca_label`: Desikan-Killiany and Destrieux): the share of
+  FreeSurfer's sphere gives; the rank correlation, over the cortex, of the head's sulcal depth and smoothed
+  curvature (`?h.sulc`, `?h.curv`) with the atlas's at the registered vertices. (Two forms were tried before on FreeSurfer's own
+  runs and dropped: the plain correlation of the unsmoothed curvature of `?h.smoothwm`, then of `?h.curv`. A few vertices far
+  out, up to 1,570 and 130, left either near 0 on some surfaces.); the two parcellations (`mris_ca_label`: Desikan-Killiany and Destrieux): the share of
   vertices with the same label, the mean Dice of the labels;
 - **after it** (quick call): `mris_fix_topology` on the sphere: the vertices it takes for defects (Dice), and the distance
   between the two corrected surfaces (each vertex to the nearest of the other; mean, share above 1 mm); the folded faces in
@@ -327,10 +328,22 @@ input**. The trial is judged once, as a whole; every figure is shown (`sphere.py
 
 @@LIMITS@@
 
-5. **As good a registration (full call)**: the correlation of the head's sulcal depth with the atlas's, and that of its mean
-   curvature, less FreeSurfer's on the same input, averaged over the twelve surfaces, are at least minus their margin.
+5. **As good a registration (full call)**: the rank correlation of the head's sulcal depth with the atlas's, and that of its
+   smoothed curvature, less FreeSurfer's on the same input, averaged over the twelve surfaces, are at least minus their margin.
 6. **No surface far off**: no surface's mean displacement (after the best rotation) over its three runs is above twice the
    largest of FreeSurfer's own runs on any surface (@@FAR@@).
+
+**A surface left out of item 4's measures after the registration, and why.** FreeSurfer's own registration is not stable on
+ds005454-sub-16's right hemisphere. With seed 1 its sphere lies 1.9 mm from the recorded one, as on other surfaces, but
+`mris_register`'s search for the first rotation prints another minimum, (6, -4, 20) for (-4, 1, 12) in the recorded run; the
+registered spheres end 19.5 mm apart (0.3 to 1.2 mm on the others), a quarter of the vertices change their `aparc` label, and
+the entorhinal and isthmus cingulate regions do not overlap at all. The recorded run is the worse of the two (rank or plain,
+the correlations with the atlas are lower). Kept in the average, this one surface would set the limits: 6.8 mm for the registered
+displacement instead of 0.9, 0.907 for the `aparc` agreement instead of 0.977, and the items would test nothing. So a surface
+that **one of FreeSurfer's own runs** registers more than 5 mm from its recorded run is left out of the registered displacement
+and the labels; items 1 to 3, 5, 6 and the sphere's own displacement keep it. A candidate's runs never decide this: where a candidate
+registers elsewhere than FreeSurfer, `trial` names the surface and the average carries it. **This exclusion was written after the
+result was seen**, before any candidate existed; `sphere.py limits --every` prints the limits without it.
 
 **Why other seeds** for the full call and not a changed last bit: the random numbers of a clean room are its own (§4.3), and
 on average they move the sphere more than a last bit does, though not on every surface (§6.4). **Why pooled**: as in the program-level specs before this one, a

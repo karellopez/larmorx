@@ -19,7 +19,19 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// What Workbench says after `ERROR: ` when a volume does not fit into the memory there is.
+const OUT_OF_MEMORY: &str = "std::bad_alloc\n\nOUT OF MEMORY\n\n\
+    This means that Workbench is unable to get memory that it needs.\nPossible causes:\n   \
+    (1) Your computer lacks sufficient RAM.\n   (2) Swap space is too small (you might increase \
+    it).\n   (3) Your computer may be using an non-English character\n       set.  Try switching to \
+    the English character set.";
+
 impl Error {
+    /// There is not enough memory.
+    pub fn out_of_memory() -> Error {
+        Error::new(OUT_OF_MEMORY)
+    }
+
     /// An error with this text.
     pub fn new(text: impl Into<String>) -> Error {
         Error(text.into())

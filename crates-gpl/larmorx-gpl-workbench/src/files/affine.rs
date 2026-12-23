@@ -6,8 +6,11 @@
 
 use std::path::Path;
 
+use larmorx_core::defects::WB_16;
+
 use super::istream::Scanner;
 use super::nifti::Header;
+use super::output;
 use crate::Error;
 use crate::log::Events;
 use crate::maths::Matrix;
@@ -50,6 +53,42 @@ fn read34(dir: &Path, name: &str, events: &mut Events) -> Result<Matrix, Error> 
 /// `readWorld`: a matrix from millimetres to millimetres.
 pub fn read_world(dir: &Path, name: &str, events: &mut Events) -> Result<Matrix, Error> {
     read34(dir, name, events)
+}
+
+/// `writeWorld`: four rows of four numbers with ten decimals. The original removes what has the
+/// name first, an empty folder as well (WB-16).
+pub fn write_world(dir: &Path, name: &str, m: &Matrix, events: &mut Events) -> Result<(), Error> {
+    let path = dir.join(name);
+    let failed = || Error::new(format!("error opening file '{name}' for writing"));
+    if name.is_empty() {
+        return Err(failed());
+    }
+    if path.is_dir() {
+        let is_empty = std::fs::read_dir(&path).is_ok_and(|mut d| d.next().is_none());
+        if !is_empty {
+            return Err(failed());
+        }
+        events.defect(&WB_16, format!("'{name}'"));
+        if events.fix() || std::fs::remove_dir(&path).is_err() {
+            return Err(failed());
+        }
+    }
+    let mut text = String::new();
+    for row in &m.0 {
+        let row = row.map(|v| fixed(f64::from(v)));
+        text.push_str(&row.join("  "));
+        text.push('\n');
+    }
+    output::write(&path, |out| out.write_all(text.as_bytes())).map_err(|_| failed())
+}
+
+/// A number with ten decimals, as C++ writes it.
+fn fixed(v: f64) -> String {
+    if v.is_finite() {
+        return format!("{v:.10}");
+    }
+    let sign = if v.is_sign_negative() { "-" } else { "" };
+    format!("{sign}{}", if v.is_nan() { "nan" } else { "inf" })
 }
 
 /// `readFlirt`: FLIRT's matrix as a matrix from millimetres to millimetres, by its source and

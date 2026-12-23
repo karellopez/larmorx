@@ -6,6 +6,7 @@ clean-room implementers."""
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import os
 import shutil
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import workbench_files
 
 #: A short name and the recorded subject: a young adult, a child, a head that moved.
 HEADS = {"adult": "ds000005-sub-01-classic", "child": "ds000228-sub-pixar008-classic", "moved": "ds004173-sub-603309-classic"}  # fmt: skip
@@ -22,6 +24,14 @@ SPHERES = {
     "R": ("fs_R/fsaverage.R.sphere.164k_fs_R.surf.gii", "fs_R/fs_R-to-fs_LR_fsaverage.R_LR.spherical_std.164k_fs_R.surf.gii"),
 }  # fmt: skip
 AFFINE = "0.99 0.02 -0.01 1.5\n-0.02 1.01 0.03 -2\n0.01 -0.03 0.98 3.25\n0 0 0 1\n"
+
+
+#: The volume of each head, by its header alone: a conformed one, a finer one and one turned a little.
+VOLUMES = {
+    "adult": ((256, 256, 256), [[-1, 0, 0, 128], [0, 0, 1, -128], [0, -1, 0, 128]]),
+    "child": ((200, 240, 220), [[0.9, 0, 0, -90], [0, 0.9, 0, -115], [0, 0, 0.9, -100]]),
+    "moved": ((176, 224, 224), [[1, 0.02, 0.05, -100], [-0.02, 1, 0.1, -115], [-0.05, -0.1, 1, -90]]),
+}  # fmt: skip
 
 
 def subject(head: str) -> Path | None:
@@ -86,8 +96,12 @@ def make(head: str) -> Path:
 
 
 def fill(head: str, where: Path) -> None:
-    """Copies the head's files and the atlas's spheres into a folder."""
+    """Copies the head's files and the atlas's spheres into a folder, and makes its volume."""
     shutil.copytree(make(head), where, dirs_exist_ok=True)
+    shape, form = VOLUMES[head]
+    sizes = np.sqrt((np.array(form)[:, :3] ** 2).sum(0)).tolist()
+    header = workbench_files.nifti(shape, sform=form, sizes=sizes, data=False)
+    (where / "t1w.nii.gz").write_bytes(gzip.compress(header, mtime=0))
     folder = atlases()
     assert folder is not None
     for side, names in SPHERES.items():

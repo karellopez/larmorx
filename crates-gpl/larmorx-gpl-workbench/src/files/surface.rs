@@ -10,6 +10,7 @@ use super::gifti::GiftiFile;
 use super::structure::{PRIMARY, structure};
 use crate::Error;
 use crate::log::Events;
+use crate::maths::Vec3;
 
 /// A surface file: two arrays, one of coordinates and one of triangles, in either order.
 #[derive(Clone, Debug)]
@@ -93,6 +94,24 @@ impl SurfaceFile {
             Values::F32(v) => v,
             _ => &mut [],
         }
+    }
+
+    /// The lowest and the highest coordinates of the triangles' vertices (`getBoundingBox`).
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        let points = self.coordinates().as_chunks::<3>().0;
+        let (mut low, mut high) = ([f32::MAX; 3], [-f32::MAX; 3]);
+        for &v in self.triangle_list() {
+            let p = points[v as usize];
+            for i in 0..3 {
+                if p[i] < low[i] {
+                    low[i] = p[i];
+                }
+                if p[i] > high[i] {
+                    high[i] = p[i];
+                }
+            }
+        }
+        (low, high)
     }
 
     /// The triangles' vertices, three numbers a triangle.

@@ -65,6 +65,43 @@ pub fn triangle_normal(v1: Vec3, v2: Vec3, v3: Vec3) -> Option<Vec3> {
     (len != 0.0).then(|| n.map(|v| (v / len) as f32))
 }
 
+/// The reduced row echelon form of a small matrix, with row pivots (`MatrixFunctions::rref`).
+pub fn reduce<const C: usize>(m: &mut [[f64; C]]) {
+    let mut done = 0;
+    for i in 0..C {
+        if done >= m.len() {
+            break;
+        }
+        let (mut largest, mut pivot) = (0.0, None);
+        for (j, row) in m.iter().enumerate().skip(done) {
+            if row[i].abs() > largest {
+                largest = row[i].abs();
+                pivot = Some(j);
+            }
+        }
+        let Some(pivot) = pivot else {
+            continue;
+        };
+        m.swap(pivot, done);
+        let by = m[done][i];
+        m[done][i] = 1.0;
+        for v in &mut m[done][i + 1..] {
+            *v /= by;
+        }
+        let from = m[done];
+        for (j, row) in m.iter_mut().enumerate() {
+            if j != done {
+                let factor = row[i];
+                row[i] = 0.0;
+                for k in i + 1..C {
+                    row[k] -= factor * from[k];
+                }
+            }
+        }
+        done += 1;
+    }
+}
+
 /// `quaternToMatrix`, from (w, x, y, z).
 pub fn quaternion_to_matrix(q: [f32; 4]) -> [[f32; 3]; 3] {
     let length_squared = f64::from(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);

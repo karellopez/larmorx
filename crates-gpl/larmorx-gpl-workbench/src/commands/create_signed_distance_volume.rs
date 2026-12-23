@@ -3,7 +3,7 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! `-create-signed-distance-volume` (`AlgorithmCreateSignedDistanceVolume`).
 
-use larmorx_core::defects::{UpstreamDefects, WB_11, WB_14};
+use larmorx_core::defects::{UpstreamDefects, WB_11, WB_14, WB_15};
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
@@ -157,7 +157,7 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     let count = usize::try_from(space.count()).unwrap_or(usize::MAX);
     frame
         .try_reserve_exact(count)
-        .map_err(|_| Error::new("std::bad_alloc"))?;
+        .map_err(|_| Error::out_of_memory())?;
     let settings = settings(call)?;
     frame.resize(count, settings.fill);
     let threads = resolve_threads(call.env.threads);
@@ -166,15 +166,15 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
         distances(&surface, &space, &settings, mode, frame)
     })
     .map_err(|e| Error::new(e.to_string()))?;
-    if done.changed > 0 {
-        let s = if done.changed == 1 { "" } else { "s" };
-        call.log
-            .defect(&WB_11, format!("{} voxel{s}", done.changed));
-    }
-    if done.sideless > 0 {
-        let s = if done.sideless == 1 { "" } else { "s" };
-        call.log
-            .defect(&WB_14, format!("{} voxel{s}", done.sideless));
+    for (defect, count) in [
+        (&WB_11, done.counts.changed),
+        (&WB_14, done.counts.sideless),
+        (&WB_15, done.counts.alone),
+    ] {
+        if count > 0 {
+            let s = if count == 1 { "" } else { "s" };
+            call.log.defect(defect, format!("{count} voxel{s}"));
+        }
     }
     if call.args.option("-roi-out").is_some() {
         let roi = done
@@ -189,19 +189,32 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The answer: the values, what is known of each voxel, and the count of those a defect changed.
+/// The answer: the values, what is known of each voxel, and the count of those that met a defect.
 struct Done {
     frame: Vec<f32>,
     marks: Vec<u8>,
-    changed: usize,
-    sideless: usize,
+    counts: Counts,
 }
 
-/// How many answers a defect changed.
+/// How many voxels met each defect.
 #[derive(Clone, Copy, Default)]
 struct Counts {
+    /// WB-11 changes the distance.
     changed: usize,
+    /// WB-14: the normals say nothing.
     sideless: usize,
+    /// WB-15: nearest to an edge of one triangle.
+    alone: usize,
+}
+
+impl Counts {
+    fn and(self, other: Counts) -> Counts {
+        Counts {
+            changed: self.changed + other.changed,
+            sideless: self.sideless + other.sideless,
+            alone: self.alone + other.alone,
+        }
+    }
 }
 
 /// What a thread keeps between two distances.
@@ -244,7 +257,8 @@ impl Measure<'_> {
             self.compare(p, voxel, limit, &found, other, thread);
         }
         let (d, nearest) = found?;
-        let mut side = self.sides.sign(p, voxel, &nearest, &mut thread.mine.exact);
+        let (mut side, alone) = self.sides.sign(p, voxel, &nearest, &mut thread.mine.exact);
+        thread.counts.alone += usize::from(alone);
         if side == 0 {
             thread.counts.sideless += 1;
             if self.fix {
@@ -268,7 +282,7 @@ impl Measure<'_> {
         let theirs = other.search(p, Some(limit), self.needs, &mut thread.other);
         let [a, b] = [found, &theirs].map(|f| {
             f.as_ref().map(|(d, nearest)| {
-                let side = self.sides.sign(p, voxel, nearest, &mut thread.mine.exact);
+                let (side, _) = self.sides.sign(p, voxel, nearest, &mut thread.mine.exact);
                 (d * side as f32).to_bits()
             })
         });
@@ -376,8 +390,7 @@ fn distances(
         counts = exactly.everywhere(&mut frame, &mut marks, true);
         listed(&marks, mark::ASKED, &mut list);
         let more = exactly.fill_gaps(exact, &mut frame, &mut marks, &mut list);
-        counts.changed += more.changed;
-        counts.sideless += more.sideless;
+        counts = counts.and(more);
     } else {
         // the distance from a triangle's middle to its vertices bounds how far the nearest vertex
         // is: only voxels near one are looked at, unless the edges are too long for that to help
@@ -411,8 +424,7 @@ fn distances(
     Done {
         frame,
         marks,
-        changed: counts.changed,
-        sideless: counts.sideless,
+        counts,
     }
 }
 
@@ -538,10 +550,7 @@ impl Exactly<'_> {
                 });
                 thread.counts
             })
-            .reduce(Counts::default, |a, b| Counts {
-                changed: a.changed + b.changed,
-                sideless: a.sideless + b.sideless,
-            })
+            .reduce(Counts::default, Counts::and)
     }
 
     /// Whether every voxel between two is certainly beyond the limit.

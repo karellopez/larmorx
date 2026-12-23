@@ -202,23 +202,14 @@ impl Whole {
         }
     }
 
-    /// What x86-64 makes of a number the type does not hold: the conversion instruction's own
-    /// answer (the smallest number of its size), cut to the type. The one for `long double` has a
-    /// 16-bit form, the one for `double` begins at 32 bits.
-    fn undefined(self, extended: bool, beyond: bool) -> i128 {
+    /// What x86-64 makes of NaN: the conversion instruction's own answer (the smallest number of 32
+    /// or 64 bits), cut to the type.
+    fn of_nan(self) -> i128 {
         match (self.bytes, self.signed) {
-            (2, true) if extended => i128::from(i16::MIN),
             (1 | 2, _) | (4, false) => 0,
             (4, true) => i128::from(i32::MIN),
             (_, true) => i128::from(i64::MIN),
-            // 2^64 itself, less 2^63, is beyond the instruction as well, which then counts twice
-            (_, false) => {
-                if beyond {
-                    0
-                } else {
-                    1 << 63
-                }
-            }
+            (_, false) => 1 << 63,
         }
     }
 }
@@ -242,31 +233,26 @@ impl Encoder {
             (Some(whole), scaling) => {
                 let (least, most) = whole.range();
                 for &v in values {
-                    // the nearest whole number, halves up; its size then decides
-                    let n = match scaling {
-                        Some(s) => floor(F80::from_f64(0.5) + scaled(v, s)),
-                        None => Some((0.5 + f64::from(v)).floor())
-                            .filter(|v| !v.is_nan())
-                            .map(|v| v as i128),
-                    };
-                    let n = match n {
-                        Some(n) if scaling.is_none() && whole.bytes == 8 && n == most + 1 => {
-                            undefined += 1;
-                            if self.fix {
-                                most
-                            } else {
-                                whole.undefined(false, true)
-                            }
+                    // the nearest whole number, halves up
+                    let v = match scaling {
+                        Some(s) => (F80::from_f64(0.5) + scaled(v, s)).to_f64(),
+                        None => 0.5 + f64::from(v),
+                    }
+                    .floor();
+                    let n = if v.is_nan() {
+                        undefined += usize::from(whole.of_nan() != 0);
+                        if self.fix { 0 } else { whole.of_nan() }
+                    } else if scaling.is_none() && whole.bytes == 8 && v as i128 == most + 1 {
+                        // the type's largest number, rounded up, is not below this one: the
+                        // conversion then goes past it
+                        undefined += 1;
+                        match (self.fix, whole.signed) {
+                            (true, _) => most,
+                            (false, true) => least,
+                            (false, false) => 0,
                         }
-                        Some(n) => n.clamp(least, most),
-                        None => {
-                            undefined += 1;
-                            if self.fix {
-                                0
-                            } else {
-                                whole.undefined(scaling.is_some(), false)
-                            }
-                        }
+                    } else {
+                        (v as i128).clamp(least, most)
                     };
                     into.extend(&n.to_le_bytes()[..whole.bytes]);
                 }
@@ -297,27 +283,4 @@ impl Encoder {
 fn extend_f80(into: &mut Vec<u8>, v: F80) {
     into.extend(v.to_le_bytes());
     into.extend([0; 6]);
-}
-
-/// The largest whole number not above `v`, far ones at the ends of what `i128` holds here; `None`
-/// for NaN.
-fn floor(v: F80) -> Option<i128> {
-    if v.is_nan() {
-        return None;
-    }
-    match v.trunc_to_i64_checked() {
-        Some(n) => {
-            let below = F80::from_i64(n) > v;
-            Some(i128::from(n) - i128::from(below))
-        }
-        // beyond 64 bits (or an unsigned 64-bit number): whole already
-        None if v > F80::from_i64(0) => {
-            let half = F80::from_u64(1 << 63);
-            Some(match (v - half).trunc_to_i64_checked() {
-                Some(n) => i128::from(n) + (1 << 63),
-                None => 1 << 100,
-            })
-        }
-        None => Some(-(1 << 100)),
-    }
 }

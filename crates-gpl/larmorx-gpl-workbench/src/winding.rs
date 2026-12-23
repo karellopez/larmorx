@@ -135,7 +135,8 @@ impl Grid {
         // a cell is as wide as a triangle on average
         let size: [usize; 2] = std::array::from_fn(|i| {
             let mean = wide[i] / f64::from(count);
-            (f64::from(high[i] - low[i]) / mean).clamp(1.0, 1024.0) as usize
+            // (a surface of no size, or with vertices nowhere, has one cell)
+            ((f64::from(high[i] - low[i]) / mean).min(1024.0) as usize).max(1)
         });
         let mut grid = Grid {
             low,
@@ -284,10 +285,17 @@ impl<'a> Sides<'a> {
         })
     }
 
-    /// 1 outside, -1 inside; 0 where the normals say nothing (WB-14). `voxel` is the point's own in
-    /// the volume of [`Sides::look_along`].
+    /// 1 outside, -1 inside; 0 where the normals say nothing (WB-14); and whether the point is
+    /// nearest to an edge of one triangle where the normals of two are asked for (WB-15). `voxel` is
+    /// the point's own in the volume of [`Sides::look_along`].
     #[inline(always)]
-    pub fn sign(&self, p: Vec3, voxel: [i64; 3], nearest: &Nearest, scratch: &mut Scratch) -> i32 {
+    pub fn sign(
+        &self,
+        p: Vec3,
+        voxel: [i64; 3],
+        nearest: &Nearest,
+        scratch: &mut Scratch,
+    ) -> (i32, bool) {
         if self.how == Winding::Normals {
             return self.by_normals(p, nearest, scratch);
         }
@@ -302,7 +310,7 @@ impl<'a> Sides<'a> {
             Winding::Negative => crossings < 0,
             _ => crossings != 0,
         };
-        if inside { -1 } else { 1 }
+        (if inside { -1 } else { 1 }, false)
     }
 
     /// The crossings of a ray upwards: into the surface less out of it.
@@ -349,24 +357,26 @@ impl<'a> Sides<'a> {
         count
     }
 
-    fn by_normals(&self, p: Vec3, nearest: &Nearest, scratch: &mut Scratch) -> i32 {
+    fn by_normals(&self, p: Vec3, nearest: &Nearest, scratch: &mut Scratch) -> (i32, bool) {
+        let mut alone = false;
         let normal = match nearest.place {
-            Place::Vertex(v) => return self.at_vertex(p, v, scratch),
+            Place::Vertex(v) => return (self.at_vertex(p, v, scratch), false),
             Place::Edge(a, b) => {
                 // the first two triangles the edge has
-                self.tiles_of(a)
+                let mut two = self
+                    .tiles_of(a)
                     .iter()
                     .filter(|&&t| self.closest.triangle(t).contains(&b))
-                    .take(2)
-                    .fold([0.0; 3], |sum, &t| add(sum, self.normals[t as usize]))
+                    .map(|&t| self.normals[t as usize]);
+                let first = two.next().unwrap_or_default();
+                let second = two.next();
+                alone = second.is_none();
+                add(add([0.0; 3], first), second.unwrap_or_default())
             }
             Place::Face => self.normals[nearest.triangle as usize],
         };
-        if dot(normal, sub(p, nearest.point)) < 0.0 {
-            -1
-        } else {
-            1
-        }
+        let behind = dot(normal, sub(p, nearest.point)) < 0.0;
+        (if behind { -1 } else { 1 }, alone)
     }
 
     fn tiles_of(&self, v: i32) -> &[u32] {

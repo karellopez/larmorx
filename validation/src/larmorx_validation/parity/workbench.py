@@ -7,7 +7,7 @@ Workbench's source. Each line runs in a folder of small files made for it: by th
 program (GCC 9.4; through the oracle-output cache, one thread), then by larmorx with ``reproduce`` and by
 default. Compared: the exit status, both streams and every file made or changed. Set apart: larmorx's
 notices; masked: the program's own path and the outputs' ``ProgramProvenance`` (larmorx's names larmorx)
-and ``WorkingDirectory``.
+and ``WorkingDirectory``, and in volumes the date (a compressed one is compared decompressed).
 
 ``LARMORX_WORKBENCH_BIN`` runs another candidate (a command line: ``larmorx-gpl workbench wb_command``);
 ``LARMORX_WORKBENCH_ORACLE=gcc14`` compares with the build of ``scripts/build_workbench_oracle.sh``,
@@ -17,10 +17,12 @@ whose newer zlib compresses otherwise: arrays then count by their values.
 from __future__ import annotations
 
 import base64
+import gzip
 import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import tempfile
 import zlib
@@ -40,6 +42,9 @@ HOME = "oracles/workbench-2.2.1"
 Answer = tuple[int, str, str, dict[str, bytes]]
 #: The signals a program's own fault raises.
 CRASHES = (4, 6, 7, 8, 11)
+#: Defects that make Workbench's answer depend on memory it never wrote: larmorx names them in both modes,
+#: and the answers may differ or not.
+UNDEFINED = {"WB-15"}
 
 
 @dataclass(frozen=True)
@@ -100,8 +105,34 @@ _PROVENANCE = re.compile(
 )
 
 
+def _volume(content: bytes, program: str) -> bytes | None:
+    """A NIfTI volume Workbench wrote (compressed or not) without its extension's date, what names the
+    program there, and the sizes that depend on them; ``None`` for another file."""
+    if content[:2] == b"\x1f\x8b":
+        try:
+            content = gzip.decompress(content)
+        except (OSError, EOFError, zlib.error):
+            return None
+    head = int.from_bytes(content[:4], "little")
+    if head not in (348, 540) or content[head : head + 4] != b"\1\0\0\0":
+        return None
+    at = slice(108, 112) if head == 348 else slice(168, 176)
+    start = int(struct.unpack("<f" if head == 348 else "<q", content[at])[0])
+    size, code = struct.unpack("<2i", content[head + 4 : head + 12])
+    text = content[head + 12 : start]
+    if code != 30:
+        return None
+    short = text.rstrip(b"\0")
+    # (one zero byte at least, then zeros up to a multiple of 16)
+    sizes = b"sizes %d %d" % (start - head - 4 - size, len(text) - (-(-(8 + len(short) + 1) // 16) * 16 - 8))  # fmt: skip
+    short = re.sub(rb"<Date><!\[CDATA\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\]\]></Date>", b"<Date/>", short)
+    return content[: at.start] + content[at.stop : head] + sizes + masked(short, program, False) + content[start:]  # fmt: skip
+
+
 def masked(content: bytes, program: str, by_value: bool) -> bytes:
     """A file without what names the program that wrote it; ``by_value``: compressed arrays opened."""
+    if (volume := _volume(content, program)) is not None:
+        return volume
     content = _PROVENANCE.sub(rb"\1*\2", content).replace(program.encode(), b"wb_command")
     if not by_value:
         return content
@@ -206,7 +237,7 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
     """What is wrong with larmorx's answers to a line (empty: nothing), and how they compare."""
     words = [f"-{command.name}", *shlex.split(line)] if not line.startswith("!") else shlex.split(line[1:])  # fmt: skip
     theirs, _ = at.run(words, "official")
-    same, _ = at.run(words, "reproduce")
+    same, undefined = at.run(words, "reproduce")
     default, named = at.run(words, "fix")
     code = theirs[0]
     if code < 0:
@@ -223,12 +254,14 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
             )
         return "", f"Workbench crashes ({ids_named[0]})"
     if same != theirs:
+        if (known := UNDEFINED & set(ids(undefined))) and same[0] == theirs[0]:
+            return "", f"Workbench reads memory it never wrote ({', '.join(sorted(known))})"
         if line in command.unlike and same[0] > 0 and default == same:
             return "", command.unlike[line]
         return "reproduce: " + difference(same, theirs), ""
     if default == theirs:
         # (WB-01 names an argument larmorx reads otherwise, whatever comes of it)
-        if set(ids(named)) - {"WB-01"}:
+        if set(ids(named)) - {"WB-01"} - UNDEFINED:
             return f"a defect named where nothing changed: {named}", ""
         return "", "the same"
     if ids(named):
@@ -297,9 +330,14 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
 
 def commands() -> dict[str, Command]:
     """Every command's lines, by the suite's name."""
-    from larmorx_validation.parity import workbench_lines
+    from larmorx_validation.parity import (
+        workbench_lines,
+        workbench_surface_lines,
+        workbench_volume_lines,
+    )
 
-    return {f"workbench-{c.name}": c for c in workbench_lines.COMMANDS}
+    modules = (workbench_lines, workbench_surface_lines, workbench_volume_lines)
+    return {f"workbench-{c.name}": c for m in modules for c in m.COMMANDS}
 
 
 def suite_of(name: str) -> Suite:

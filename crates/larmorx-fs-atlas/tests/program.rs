@@ -266,7 +266,7 @@ fn whole_program_golden_and_threads() {
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
     let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 37: the parabola's fit in FreeSurfer's order)
-    let want = "a06a1f135bc8db24aecae90ac418e40191ba5a910d275ed692272de9470ee95d 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 765c912a5453e1eae4422558bc3fa09ec53e738949062cadf696619bca00d055 1f3d4b297871058f2a6f2334fb70a95983505795ccf0257b571389dcaf9d43d4";
+    let want = "3b18b672fcd199071331a71236ddade3166bfb17747020c157b2641513fc0f05 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 765c912a5453e1eae4422558bc3fa09ec53e738949062cadf696619bca00d055 0c0bdf5591f2c8d35e7b3d1335e6dba6e67dfe939e8948e64f2a829041898178";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {
@@ -369,7 +369,7 @@ fn stated_options_golden_and_threads() {
         "3 threads differ from 1"
     );
     let _ = std::fs::remove_dir_all(&dir);
-    let want = "bf8271212af52fcb302b6137a4a29bac617c2ee99b38178cba1b7f77f8ca8d1d fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 9780e7fdbdc672ff2fc299cd1c43a25a6e16d92913765c27f8668281af5f6dc1 39f38cce4ff422b1c6d6203ce3e80dce8b0ca2d4c4e56170698621645afb8d34 79ac7bd00299da472844df30e82d75eaf300e16404e44824fd57810d627540d7";
+    let want = "679670da2cabd4e4a7bbdd0e699523ef301b4bebd317e5bdfd4f4dfb685788b4 fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 9780e7fdbdc672ff2fc299cd1c43a25a6e16d92913765c27f8668281af5f6dc1 189245e2baa95c27c751e7659239b3aa4b141240d7d2412bd64c3d00cd0ec6f3 79ac7bd00299da472844df30e82d75eaf300e16404e44824fd57810d627540d7";
     if want != "RECORD" {
         assert_eq!(first.0, want);
     } else {
@@ -527,7 +527,7 @@ fn schedule_variants_golden_and_threads() {
     hashes.push(r.0.clone());
     let _ = std::fs::remove_dir_all(&dir);
     let got = hashes.join(" ");
-    let want = "3b78c05ce149ab3e497e5665e72f54511c3d3c834a3e940a802cbdd1e6925a8c 93c643bad94b57f5b9b4ff9ba24921cb9b0b245ca299459254234c8d3a43d042 3586ade40f9aa2726308e54731631ffa02f2e782bc3e204a81c0a9cd9654e0ed 2472d1beb1f2d752b12d40ab3295e23a16de717907a708430936e5f9d1dab744 b2921c1d0c5adb2e410c897382938eed42c7451c43a1a39fe8fe63bd663d151e";
+    let want = "ec29735b8f0d0a4ffa28393b5b89f2fb19510923c6851fd348159cdca9f9007d 9026d54c6049fc277c641adcfdd866ca633310123ce811de0f6760ef66c4ed2f 67c6d077dc473c85b256e33aa17cc6a04eb28a0a3cd9b8c06b810c8be9f39281 878605781eac6c4c30074af8e77f86228eb6e585e903b82fac096114d4afc48c 1374808bb480291c788d2f647ce37744550fef671e269f18ecd77e9f67ce8129";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {

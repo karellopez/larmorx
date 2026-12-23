@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""golden_union.py <out.json> <sha>: tests/golden/golden.json of HEAD and of the merged commit, joined as data.
+"""golden_union.py <sha>: tests/golden/golden.json of HEAD and of the merged commit, joined as data and written.
 
 Reads the commits themselves (a merge with several common ancestors has no readable ancestor in the index). A case that one
 side alone changed is that side's; the tool stops when both changed one case differently, or when each side holds another
-ancestor's version of it."""
+ancestor's version of it. The stamp (`recorded`: the commit and the day) stays HEAD's: the batch records its own."""
 
+import importlib.util
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 P = "tests/golden/golden.json"
-OUT, SHA = sys.argv[1:3]
+SHA = sys.argv[1]
 
 
 def git(*args):
@@ -27,7 +29,7 @@ def join(bases, o, t, path=""):
     for k in list(o) + [k for k in t if k not in o]:
         y, z = o.get(k), t.get(k)
         olds = [b.get(k) for b in bases]
-        if y == z:
+        if y == z or (path == "/recorded" and y is not None):
             out[k] = y
         elif isinstance(y, dict) and isinstance(z, dict) and path.count("/") < 1:
             out[k] = join([x or {} for x in olds], y, z, f"{path}/{k}")
@@ -47,8 +49,10 @@ def join(bases, o, t, path=""):
 
 ours, theirs = read("HEAD"), read(SHA)
 joined = join([read(b) for b in git("merge-base", "--all", "HEAD", SHA).split()], ours, theirs)
-with open(OUT, "w") as f:
-    json.dump(joined, f)
+spec = importlib.util.spec_from_file_location("record_golden", "scripts/record_golden.py")
+record = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(record)
+Path(P).write_text(record.dumps(joined))
 
 
 def count(d):

@@ -3,6 +3,8 @@
 
 - :func:`mri_ca_register`: FreeSurfer 8.2.0's ``mri_ca_register``, the nonlinear registration of a
   head to a labelled atlas, from which recon-all labels the subcortical structures.
+- :func:`mri_em_register`: FreeSurfer 8.2.0's ``mri_em_register``, the affine registration of a head
+  to that atlas, which recon-all runs before it.
 - :func:`talairach_avi`: FreeSurfer 8.2.0's ``talairach_avi``, recon-all's Talairach step: the
   affine transform from a head's scanner coordinates to MNI305's.
 - :func:`getfullpath`, :func:`fs_temp_file`: the two small programs FreeSurfer's scripts call for
@@ -28,6 +30,7 @@ later. ``talairach_avi`` has a clean room only.
 from larmorx.freesurfer.ca_register import CaRegisterResult, LabelIntensity, mri_ca_register
 from larmorx.freesurfer.calc import CalcStatistics, mris_calc, mris_calc_stats
 from larmorx.freesurfer.concat import mri_concat
+from larmorx.freesurfer.em_register import EmRegisterResult, mri_em_register
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
 from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.itk import ants_denoise_image_fs, ants_n4_bias_field_correction_fs
@@ -48,6 +51,7 @@ from larmorx.freesurfer.volumes import (
 __all__ = [
     "CaRegisterResult",
     "CalcStatistics",
+    "EmRegisterResult",
     "LabelIntensity",
     "LinearTransform",
     "MriInfo",
@@ -64,6 +68,7 @@ __all__ = [
     "mri_ca_register",
     "mri_concat",
     "mri_edit_wm_with_aseg",
+    "mri_em_register",
     "mri_fix_amygdala_junction",
     "mri_fix_entorhinal_wm",
     "mri_info",

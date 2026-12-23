@@ -103,7 +103,28 @@ impl Reg<'_> {
     /// and every node with a volume below 0 to the 3 x 3 x 3 mean (clipped to the grid) of the
     /// positions as they stood, all at once. Returns whether no negative node is left.
     pub(crate) fn unfold(&mut self, p: &mut Process, spacing: i32) -> bool {
-        let mut n = self.negative_count(&self.pos);
+        if self.negative_count(&self.pos) == 0 {
+            return true;
+        }
+        let mut held = vec![false; self.pos.len()];
+        let mut flags = vec![0u8; self.pos.len()];
+        // the nodes with a flag
+        let mut flagged: Vec<u32> = (0..self.pos.len() as u32)
+            .into_par_iter()
+            .with_min_len(4096)
+            .filter(|&i| self.flags(i) != 0)
+            .collect();
+        for &i in &flagged {
+            flags[i as usize] = self.flags(i);
+        }
+        // (the grid is scanned in single precision, the nodes counted in double from here on)
+        let count = |flagged: &[u32], flags: &[u8]| {
+            let negative = flagged
+                .iter()
+                .filter(|&&i| flags[i as usize] & NEGATIVE != 0);
+            negative.count()
+        };
+        let mut n = count(&flagged, &flags);
         if n == 0 {
             return true;
         }
@@ -117,17 +138,6 @@ impl Reg<'_> {
         let mut fewest = n;
         let mut stale = 0;
         let mut rounds = 0usize;
-        let mut held = vec![false; self.pos.len()];
-        let mut flags = vec![0u8; self.pos.len()];
-        // the nodes with a flag
-        let mut flagged: Vec<u32> = (0..self.pos.len() as u32)
-            .into_par_iter()
-            .with_min_len(4096)
-            .filter(|&i| self.flags(i) != 0)
-            .collect();
-        for &i in &flagged {
-            flags[i as usize] = self.flags(i);
-        }
         loop {
             let before = n;
             // 1. the mask
@@ -186,10 +196,7 @@ impl Reg<'_> {
                 }
             }
             flagged.retain(|&i| flags[i as usize] != 0);
-            n = flagged
-                .iter()
-                .filter(|&&i| flags[i as usize] & NEGATIVE != 0)
-                .count();
+            n = count(&flagged, &flags);
             // 5. progress
             rounds += 1;
             if n < fewest {
@@ -281,8 +288,15 @@ mod tests {
         /// `h` times), the area-invalid nodes near it to their valid neighbours' mean, then the mask's
         /// nodes and every node with a volume below 0 to the 3 x 3 x 3 mean (clipped to the grid) of
         /// the positions as they stood, all at once. Returns whether no negative node is left.
+        /// The negative nodes, counted in double precision.
+        fn count_negative(&self) -> usize {
+            (0..self.pos.len() as u32)
+                .filter(|&i| self.flags(i) & NEGATIVE != 0)
+                .count()
+        }
+
         fn unfold_whole_grid(&mut self, p: &mut Process, spacing: i32) -> bool {
-            let mut n = self.negative_count(&self.pos);
+            let mut n = self.count_negative();
             if n == 0 {
                 return true;
             }
@@ -377,7 +391,7 @@ mod tests {
                         *o = sum.map(|v| v / cnt as f64);
                     });
                 // 4. the count again; 5. progress
-                n = self.negative_count(&self.pos);
+                n = self.count_negative();
                 rounds += 1;
                 if n < fewest {
                     fewest = n;
@@ -515,6 +529,7 @@ mod tests {
                 for &(i, v) in &odd {
                     r.a1o[i] = v;
                 }
+                r.originals_per_node();
             };
             let run = |whole: bool| {
                 let mut r = make(&edit);

@@ -563,6 +563,7 @@ fn place(
         average_vertex_positions(g, &mut io!(r, &env), surf, o.nsmoothsurf)?;
     }
     let mut mmvol = None;
+    let mut mm_kept = None;
     if let Some(name) = o.mmvolpath.clone() {
         let _ = writeln!(r.out, "Reading in multimodal volume {name}");
         mmvol = mri_read_volume(g, r.out, r.err, &env, r.dir, &name)?;
@@ -756,7 +757,18 @@ fn place(
                 pial_sigma: f64::from(o.pial_sigma),
             };
             let dir = r.dir;
-            multimodal::pial_targets(g, sg, &mut io, dir, surf, t2, seg, &vols.invol, &a)?;
+            multimodal::pial_targets(
+                g,
+                sg,
+                &mut io,
+                dir,
+                surf,
+                t2,
+                seg,
+                &vols.invol,
+                &a,
+                &mut mm_kept,
+            )?;
         } else if o.cbv_zero {
             cbv_zero(g, &mut io, surf, cover.as_ref().unwrap_or(vols.cbv()))?;
         } else {

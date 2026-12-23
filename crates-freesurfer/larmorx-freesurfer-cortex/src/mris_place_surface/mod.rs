@@ -23,6 +23,7 @@
 //! freeze fs.surf's (`larmorx_freesurfer_surf::ripmidline`).
 
 pub mod main;
+pub mod mmrange;
 pub mod modes;
 pub mod multimodal;
 pub mod options;

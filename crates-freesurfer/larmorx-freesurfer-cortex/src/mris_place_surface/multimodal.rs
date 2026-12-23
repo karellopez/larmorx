@@ -10,18 +10,22 @@
 //! target is where it is left outwards from the vertex.
 //!
 //! Speed (larmorx's arrangement, the same bits): the ranges are made once for each place of the
-//! 7 mm cube and on the run's threads, without the parts nobody reads (the fit of the white
-//! matter's histogram, the cumulative histograms); so are the vertices' searches. FreeSurfer
-//! keeps a limit it cannot find from the vertex before: filled in between the two, in order.
+//! 7 mm cube, on the run's threads ([`super::mmrange`]); so are the vertices' searches. FreeSurfer
+//! keeps a limit it cannot find from the vertex before: filled in between the two, in order. The
+//! distance maps go as far as a search looks (a search that looks farther is made again on whole
+//! ones), side by side, and those that stay the same from scale to scale are kept.
 //!
 //! Defects: FS-1874 (what lies before a histogram's lists read), FS-1875 (the segmentation and
-//! the volumes' sizes and types not checked).
+//! the volumes' sizes and types not checked), FS-1876 (for a FLAIR volume a fit nobody reads, which
+//! may never end: not made).
 
 use std::fmt::Write as _;
 use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1874, FS_1875};
+use larmorx_core::defects::{FS_22, FS_1874, FS_1875, Notices};
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -55,6 +59,7 @@ use larmorx_freesurfer_volume::mriset::mri_count_val_in_nbhd;
 use larmorx_freesurfer_volume::resize::mri_extract_region_and_pad;
 use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume};
 
+use super::mmrange::{Quick, Scratch};
 use super::options::{CONTRAST_FLAIR, CONTRAST_T2};
 
 /// `LEFT_HEMISPHERE`, `RIGHT_HEMISPHERE` (`include/mrisurf.h`).
@@ -64,6 +69,13 @@ const RIGHT_HEMISPHERE: i32 = 1;
 const CPTL_SAMPLE_DIST: f64 = 0.1;
 const NUDGE_DIST: f64 = 0.5;
 const CEREBELLUM_OFFSET: f64 = 20.0;
+
+/// How far (in voxels) the distance maps go: to the segmentation's cortex, to the surfaces.
+const NEAR_SEG: f32 = 30.0;
+const NEAR_SURF: f32 = 20.0;
+/// Linux's `errno` of a result out of range, of an argument out of the function's domain.
+const ERANGE: i32 = 34;
+const EDOM: i32 = 33;
 
 type D3 = [f64; 3];
 
@@ -130,7 +142,7 @@ fn bin_at(hs: &Histogram, bin: i32, before: &mut bool) -> f64 {
 }
 
 /// The limits from the cortex's smoothed histogram. `near`: near the cerebellum's cortex.
-fn limits(hs: &Histogram, a: &Args, mean: f64, sigma: f64, near: bool) -> Range {
+pub(super) fn limits(hs: &Histogram, a: &Args, mean: f64, sigma: f64, near: bool) -> Range {
     let mut r = Range {
         min_in: a.min_inside,
         min_out: a.min_outside,
@@ -246,8 +258,11 @@ fn range_general(
     };
     let h1 = both(g, io, Left_Cerebral_Cortex, Right_Cerebral_Cortex)?;
     let mut hs = histo_smooth(g, &h1, None, 4.0).unwrap_new();
-    let (_, mean, sigma) = histo_robust_gaussian_fit(g, io.err, dir, &mut hs, 0.2)?;
-    let (mean, sigma) = (mean.unwrap_or(0.0), sigma.unwrap_or(0.0));
+    let (mut mean, mut sigma) = (0.0, 0.0);
+    if a.contrast == CONTRAST_T2 {
+        let r = histo_robust_gaussian_fit(g, io.err, dir, &mut hs, 0.2)?;
+        (mean, sigma) = (r.1.unwrap_or(0.0), r.2.unwrap_or(0.0));
+    }
     let mut near = false;
     if a.contrast == CONTRAST_FLAIR {
         let p = vertex_to_voxel(g, sg, io, mris, mris.vertex(vno), v.aseg)?.map(|x| x as i32);
@@ -340,6 +355,11 @@ trait Look {
     fn voxel(&mut self, v: Which, p: D3) -> Result<D3, Self::E>;
     /// `MRIsampleVolume`.
     fn sample(&mut self, v: Which, x: D3) -> Result<f64, Self::E>;
+    /// Whether a distance to the vertex's own hemisphere's cortex is one the maps tell apart from
+    /// a greater one.
+    fn known(&self, _own: f64) -> Result<(), Self::E> {
+        Ok(())
+    }
     /// `MRIgetVoxVal(mri_aseg, x, y, z, 0)` as an `int`.
     fn label(&mut self, x: [i32; 3]) -> Result<i32, Self::E>;
     fn nint(&mut self, x: f64) -> Result<i32, Self::E>;
@@ -353,7 +373,10 @@ struct Late;
 /// The volumes read straight.
 struct Straight<'a> {
     vols: [(&'a Mri, Option<VolumeSampler<'a>>, Option<[[f32; 4]; 4]>); 6],
-    labels: &'a [i32],
+    labels: &'a Labels,
+    /// The distances (mm) to a hemisphere's cortex and to the pial surface below which the maps are
+    /// FreeSurfer's.
+    sure: [f64; 2],
 }
 
 impl Straight<'_> {
@@ -375,9 +398,24 @@ impl Look for &Straight<'_> {
     #[inline]
     fn sample(&mut self, v: Which, x: D3) -> Result<f64, Late> {
         let (mri, s, _) = &self.vols[self.of(v)];
-        s.as_ref()
+        let y = s
+            .as_ref()
             .and_then(|s| s.try_sample(mri, x[0], x[1], x[2], 0))
-            .ok_or(Late)
+            .ok_or(Late)?;
+        // (outside the volume: 100, exactly)
+        if matches!(v, Which::Pial) && y.abs() >= self.sure[1] && y != 100.0 {
+            return Err(Late);
+        }
+        Ok(y)
+    }
+
+    #[inline]
+    fn known(&self, own: f64) -> Result<(), Late> {
+        if own < self.sure[0] {
+            Ok(())
+        } else {
+            Err(Late)
+        }
     }
 
     #[inline]
@@ -388,7 +426,7 @@ impl Look for &Straight<'_> {
             return Err(Late);
         }
         let i = (x[2] as usize * n[1] as usize + x[1] as usize) * n[0] as usize + x[0] as usize;
-        self.labels.get(i).copied().ok_or(Late)
+        self.labels.get(i).ok_or(Late)
     }
 
     #[inline]
@@ -753,6 +791,7 @@ impl Search<'_> {
                 } else {
                     (rh, lh)
                 };
+                l.known(own)?;
                 if other <= own + CPTL_SAMPLE_DIST {
                     say!(
                         "v {vno}: terminating search at distance {} due to presence of contra hemi {}mm dist <= hemi dist {}mm",
@@ -834,12 +873,361 @@ impl Search<'_> {
     }
 }
 
+/// The segmentation's labels, by voxel.
+#[derive(Debug)]
+enum Labels {
+    Bytes(Vec<u8>),
+    Ints(Vec<i32>),
+}
+
+impl Labels {
+    #[inline]
+    fn get(&self, i: usize) -> Option<i32> {
+        match self {
+            Labels::Bytes(l) => l.get(i).map(|&x| i32::from(x)),
+            Labels::Ints(l) => l.get(i).copied(),
+        }
+    }
+}
+
+/// What does not change from one scale to the next: the segmentation without the cortex darker
+/// than the T1, its labels and cortex, the distances to each hemisphere's cortex and to the white
+/// surface, and what FreeSurfer prints while it makes that one.
+#[derive(Debug)]
+pub struct Kept {
+    seg: Mri,
+    labels: Labels,
+    cortex: Vec<bool>,
+    changed: i32,
+    white_said: Vec<u8>,
+    maps: Option<[Mri; 3]>,
+}
+
+fn sizes(m: &Mri) -> [i32; 3] {
+    [m.vg.width, m.vg.height, m.vg.depth]
+}
+
+/// The segmentation read, its cortex darker than the T1 (1.1 times it above the T2) taken out.
+fn segmentation(
+    g: &mut Globals,
+    io: &mut Io,
+    aseg: &Mri,
+    t2: &Mri,
+    t1: Option<&Mri>,
+) -> Result<Kept, Fatal> {
+    let mut seg = mri_copy(g, io.out, io.err, aseg, None)?.unwrap_new();
+    let [nx, ny, nz] = sizes(&seg);
+    let mut labels = Vec::with_capacity(nx as usize * ny as usize * nz as usize);
+    let mut cortex = Vec::with_capacity(labels.capacity());
+    let mut changed = 0;
+    let mut bytes = true;
+    for z in 0..nz {
+        for y in 0..ny {
+            for x in 0..nx {
+                let mut v = mri_get_vox_val(g, io.err, &seg, x, y, z, 0, 0)?;
+                if let Some(t1) = t1
+                    && is_cortex(v as i32)
+                {
+                    let v1 = f64::from(mri_get_vox_val(g, io.err, t1, x, y, z, 0, 0)?);
+                    let v2 = f64::from(mri_get_vox_val(g, io.err, t2, x, y, z, 0, 0)?);
+                    if 1.1 * v1 > v2 {
+                        mri_set_vox_val(g, io.err, &mut seg, x, y, z, 0, 0.0, 0)?;
+                        v = 0.0;
+                        changed += 1;
+                    }
+                }
+                labels.push(v as i32);
+                bytes &= (0..256).contains(&(v as i32));
+                // (the histograms round where the search cuts)
+                cortex.push(is_cortex(nint(g, f64::from(v))));
+            }
+        }
+    }
+    Ok(Kept {
+        seg,
+        labels: if bytes {
+            Labels::Bytes(labels.into_iter().map(|x| x as u8).collect())
+        } else {
+            Labels::Ints(labels)
+        },
+        cortex,
+        changed,
+        white_said: Vec::new(),
+        maps: None,
+    })
+}
+
+/// A volume whose distance map is wanted.
+enum Of<'a> {
+    This(&'a Mri),
+    Own(Mri),
+}
+
+/// The signed distances to the voxels of each volume's label up to its limit
+/// (`MRIdistanceTransform`), on the run's threads. FreeSurfer goes 100 voxels far; the numbers below
+/// a nearer limit are the same, since the march takes the voxels in the order of their distance.
+fn distances(g: &mut Globals, io: &mut Io, jobs: Vec<(Of, i32, f32)>) -> Result<Vec<Mri>, Fatal> {
+    let workers = g.threads.clamp(1, jobs.len().max(1));
+    let own = || {
+        let mut own = g.clone();
+        own.notices = Notices::new(g.notices.mode());
+        own
+    };
+    let queue: Vec<_> = jobs
+        .into_iter()
+        .map(|j| Mutex::new(Some((j, own()))))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let env = io.env;
+    let one = |mut g: Globals, of: &Mri, label: i32, limit: f32| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let m = mri_distance_transform(
+            &mut g,
+            &mut out,
+            &mut err,
+            env,
+            of,
+            None,
+            label,
+            limit,
+            DTRANS_MODE_SIGNED,
+            None,
+        )
+        .map(|r| {
+            let mut m = r.unwrap_new();
+            m.outside_val = 100.0;
+            m
+        });
+        (m, out, err, g.notices, g.errno)
+    };
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let k = next.fetch_add(1, Ordering::Relaxed);
+            let Some(j) = queue.get(k) else { return done };
+            let ((of, label, limit), g) = j.lock().expect("a job").take().expect("once");
+            done.push((
+                k,
+                match &of {
+                    Of::This(m) => one(g, m, label, limit),
+                    Of::Own(m) => one(g, m, label, limit),
+                },
+            ));
+        }
+    };
+    let mut done: Vec<_> = std::thread::scope(|s| {
+        let others: Vec<_> = (1..workers).map(|_| s.spawn(work)).collect();
+        let mut all = work();
+        for o in others {
+            all.extend(o.join().expect("a distance map"));
+        }
+        all
+    });
+    done.sort_by_key(|d| d.0);
+    let mut maps = Vec::with_capacity(done.len());
+    for (_, (m, out, err, notices, errno)) in done {
+        let _ = io.out.write_all(&out);
+        let _ = io.err.write_all(&err);
+        g.notices.extend(notices.into_vec());
+        g.errno = errno;
+        maps.push(m?);
+    }
+    Ok(maps)
+}
+
+/// The voxels inside the surface where it is, in a volume of half the T2's voxels with 30 mm
+/// around.
+fn interior(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    t2: &Mri,
+) -> Result<Mri, Fatal> {
+    let half = f64::from(t2.xsize / 2.0);
+    let pad = nint(g, f64::from(30.0 / t2.xsize));
+    let mut m = mris_make_bounding_volume(g, io, mris, half)?;
+    mris_fill_interior(g, sg, io, mris, half, Some(&mut m))?;
+    mri_extract_region_and_pad(g, io.out, io.err, &mut m, None, pad)
+}
+
+/// [`interior`] of the white surface.
+fn white_interior(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    t2: &Mri,
+) -> Result<Mri, Fatal> {
+    restore_vertex_positions(g, io, mris, WHITE_VERTICES)?;
+    let m = interior(g, sg, io, mris, t2)?;
+    restore_vertex_positions(g, io, mris, TMP2_VERTICES)?;
+    Ok(m)
+}
+
+/// [`interior`] of the surface as it is, smoothed (its normals stay those of the smoothed one).
+fn pial_interior(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    mris: &mut Mris,
+    t2: &Mri,
+) -> Result<Mri, Fatal> {
+    average_vertex_positions(g, io, mris, 2)?;
+    compute_metric_properties(g, sg, io, mris)?;
+    let m = interior(g, sg, io, mris, t2)?;
+    restore_vertex_positions(g, io, mris, TMP2_VERTICES)?;
+    Ok(m)
+}
+
+/// Every vertex's range, from the cubes around it: each cube's once, on the run's threads, the
+/// ones the quick way leaves (and the diagnostic vertex's) by the library; a limit not found
+/// taken from the vertex before.
+#[allow(clippy::too_many_arguments)]
+fn all_ranges(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &Mris,
+    t2: &Mri,
+    kept: &Kept,
+    whalf: i32,
+    a: &Args,
+    diag: Option<usize>,
+    text: &mut String,
+) -> Result<Vec<Range>, Fatal> {
+    let n = usize::try_from(mris.nvertices).unwrap_or(0);
+    let v = Volumes {
+        t2,
+        aseg: &kept.seg,
+    };
+    let rows = |g: &mut Globals, io: &mut Io, m: &Mri| -> Result<_, Fatal> {
+        let map = mris_make_ras2voxel_map(g, io, m, mris)?;
+        Ok(map.sras2vox.as_ref().and_then(rows4x4))
+    };
+    let (to_t2, to_seg) = (rows(g, io, t2)?, rows(g, io, &kept.seg)?);
+    let voxel = |rows: &Option<[[f32; 4]; 4]>, vno: usize| -> Option<[f64; 3]> {
+        let p = mris.vertex(vno);
+        let x = mul_rows4(rows.as_ref()?, [p.x, p.y, p.z, 1.0]);
+        let x = [f64::from(x[0]), f64::from(x[1]), f64::from(x[2])];
+        x.iter().all(|x| x.abs() < 1e6).then_some(x)
+    };
+    let quick = Quick::new(t2, &kept.cortex, whalf, a);
+
+    // the cubes, each once
+    let round = |x: f64| (if x < 0.0 { x - 0.5 } else { x + 0.5 }) as i32;
+    let mut places: Vec<([i32; 3], u32)> = Vec::with_capacity(n);
+    if quick.is_some() {
+        for vno in 0..n {
+            if mris.vertex(vno).ripflag == 0
+                && diag != Some(vno)
+                && let Some(x) = voxel(&to_t2, vno)
+            {
+                places.push((x.map(round), vno as u32));
+            }
+        }
+    }
+    places.sort_unstable();
+    let mut cubes: Vec<[i32; 3]> = places.iter().map(|p| p.0).collect();
+    cubes.dedup();
+    let mut made: Vec<Option<[Range; 2]>> = vec![None; cubes.len()];
+    if let Some(q) = &quick {
+        // (short parts: the cubes near much cortex take longer)
+        let parts = par::parts(g.threads, cubes.len());
+        let items: Vec<_> = par::cut(&mut made, &parts)
+            .into_iter()
+            .map(|out| (out, Scratch::new(g)))
+            .collect();
+        let ends = par::run_parts(&parts, items, |lo, _, (out, mut s)| {
+            for (i, r) in out.iter_mut().enumerate() {
+                *r = q.range(&mut s, cubes[lo + i]);
+            }
+            (s.erange, s.beyond)
+        });
+        if ends.iter().any(|e| e.0) {
+            g.errno = ERANGE;
+        }
+        if ends.iter().any(|e| e.1) {
+            g.notices.add(
+                &FS_22,
+                "HISTOrobustGaussianFit: a count past the histogram's arrays read (0 used)",
+            );
+        }
+    }
+    let mut ranges: Vec<Option<Range>> = vec![None; n];
+    let mut at = 0;
+    for &(cube, vno) in &places {
+        while cubes[at] != cube {
+            at += 1;
+        }
+        let Some(r) = &made[at] else { continue };
+        let mut near = false;
+        if a.contrast == CONTRAST_FLAIR {
+            let Some(x) = voxel(&to_seg, vno as usize) else {
+                continue;
+            };
+            near = near_cerebellum(&kept.labels, sizes(&kept.seg), x.map(|x| x as i32));
+        }
+        ranges[vno as usize] = Some(r[usize::from(near)]);
+    }
+
+    let mut last = Range {
+        max_in: Some(a.max_inside),
+        max_out: Some(a.max_outside),
+        ..Range::default()
+    };
+    let mut before = 0;
+    let mut out = Vec::with_capacity(n);
+    for (vno, r) in ranges.into_iter().enumerate() {
+        if mris.vertex(vno).ripflag != 0 {
+            out.push(last);
+            continue;
+        }
+        let mut r = match r {
+            Some(r) => r,
+            None => {
+                let say = (diag == Some(vno)).then_some(&mut *text);
+                range_general(g, sg, io, dir, mris, vno, &v, whalf, a, say)?
+            }
+        };
+        before += i32::from(r.before);
+        r.max_in = r.max_in.or(last.max_in);
+        r.max_out = r.max_out.or(last.max_out);
+        last = r;
+        out.push(r);
+    }
+    if before > 0 {
+        g.notices.add(
+            &FS_1874,
+            format!("mris_place_surface --mmvol: {before} vertices whose darkest limit lies below the histogram (or without cortex within 7 mm): FreeSurfer reads the number before its list (0, or next to it)"),
+        );
+    }
+    Ok(out)
+}
+
+/// `MRIcountValInNbhd(mri_aseg, 7, ...) > 0` for either cerebellar cortex: a voxel of it within 3
+/// of `x` on each axis, the places clamped to the volume.
+fn near_cerebellum(labels: &Labels, n: [i32; 3], x: [i32; 3]) -> bool {
+    let axis = |k: usize| (x[k] - 3..=x[k] + 3).map(move |i| i.clamp(0, n[k] - 1) as usize);
+    let (nx, ny) = (n[0] as usize, n[1] as usize);
+    axis(2).any(|z| {
+        axis(1).any(|y| {
+            axis(0).any(|x| {
+                labels
+                    .get((z * ny + y) * nx + x)
+                    .is_some_and(is_cerebellar_gm)
+            })
+        })
+    })
+}
+
 /// `MRIScomputePialTargetLocationsMultiModal(mris, mri_T2, NULL, 0, ..., mri_T1)` (the module's
 /// text): each vertex's target (`targx`, ...), its distance (`d`) and intensity (`val`), `val2`
 /// the smoothing scale, `marked` whether the pial surface was found and `marked2` how often.
-/// `aseg`: the segmentation; `t1`: the T1 volume. FS-1875: without a segmentation, with volumes of
-/// other sizes than its own, or a volume of a type its histograms do not take, FreeSurfer
-/// crashes; an error in larmorx, status 1.
+/// `aseg`: the segmentation; `t1`: the T1 volume; `keep`: what the scale before left. FS-1875:
+/// without a segmentation, with volumes of other sizes than its own, or a volume of a type its
+/// histograms do not take, FreeSurfer crashes; an error in larmorx, status 1.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn pial_targets(
     g: &mut Globals,
@@ -851,6 +1239,7 @@ pub fn pial_targets(
     aseg: Option<&Mri>,
     t1: &Mri,
     a: &Args,
+    keep: &mut Option<Kept>,
 ) -> Result<(), Fatal> {
     let start = std::time::Instant::now();
     let minutes = || g6(start.elapsed().as_secs_f64() / 60.0);
@@ -878,16 +1267,17 @@ pub fn pial_targets(
         a.contrast
     );
     let _ = io.out.flush();
-    let sizes = |m: &Mri| [m.vg.width, m.vg.height, m.vg.depth];
-    let t1_too = a.contrast == CONTRAST_T2;
+    let t1 = (a.contrast == CONTRAST_T2).then_some(t1);
     let wrong = match aseg {
         None => Some("no segmentation (--seg)".to_owned()),
-        Some(s) if sizes(s) != sizes(t2) || (t1_too && sizes(s) != sizes(t1)) => Some(format!(
-            "volumes of different sizes (the segmentation {:?}, the T2 or FLAIR {:?}, the T1 {:?})",
-            sizes(s),
-            sizes(t2),
-            sizes(t1)
-        )),
+        Some(s) if sizes(s) != sizes(t2) || t1.is_some_and(|t| sizes(s) != sizes(t)) => {
+            Some(format!(
+                "volumes of different sizes (the segmentation {:?}, the T2 or FLAIR {:?}, the T1 {:?})",
+                sizes(s),
+                sizes(t2),
+                t1.map(sizes)
+            ))
+        }
         Some(_) if ![MRI_UCHAR, MRI_SHORT, MRI_USHRT, MRI_FLOAT].contains(&t2.mtype) => {
             Some("a T2 or FLAIR volume that is not of bytes, shorts or floats".to_owned())
         }
@@ -906,73 +1296,46 @@ pub fn pial_targets(
         }
         crash = aseg.is_none_or(|s| sizes(s) == sizes(t2));
     }
-    let distance = |g: &mut Globals, io: &mut Io, m: &Mri, label: i32| {
-        mri_distance_transform(
-            g,
-            io.out,
-            io.err,
-            io.env,
-            m,
-            None,
-            label,
-            100.0,
-            DTRANS_MODE_SIGNED,
-            None,
-        )
-        .map(|r| r.unwrap_new())
-    };
-    let mut own = None;
-    if let Some(aseg) = aseg {
-        let mut seg = mri_copy(g, io.out, io.err, aseg, None)?.unwrap_new();
-        let [nx, ny, nz] = sizes(&seg);
-        if a.contrast == CONTRAST_T2 {
-            let mut nreset = 0;
-            for x in 0..nx {
-                for y in 0..ny {
-                    for z in 0..nz {
-                        let label = mri_get_vox_val(g, io.err, &seg, x, y, z, 0, 0)? as i32;
-                        if !is_cortex(label) {
-                            continue;
-                        }
-                        let v1 = f64::from(mri_get_vox_val(g, io.err, t1, x, y, z, 0, 0)?);
-                        let v2 = f64::from(mri_get_vox_val(g, io.err, t2, x, y, z, 0, 0)?);
-                        if 1.1 * v1 > v2 {
-                            mri_set_vox_val(g, io.err, &mut seg, x, y, z, 0, 0.0, 0)?;
-                            nreset += 1;
-                        }
-                    }
-                }
-            }
-            let _ = writeln!(io.out, "Changed {nreset} aseg cortex voxels to 0");
+
+    // the segmentation, the voxels inside the surfaces, the distances
+    if keep.is_none()
+        && let Some(aseg) = aseg
+    {
+        *keep = Some(segmentation(g, io, aseg, t2, t1)?);
+    }
+    if let Some(k) = keep.as_ref() {
+        if t1.is_some() {
+            let _ = writeln!(io.out, "Changed {} aseg cortex voxels to 0", k.changed);
         }
         let _ = writeln!(io.out, "Creating lowres distance volumes t={}", minutes());
         let _ = io.out.flush();
-        let lh = distance(g, io, &seg, Left_Cerebral_Cortex)?;
-        let rh = distance(g, io, &seg, Right_Cerebral_Cortex)?;
-        own = Some((seg, lh, rh));
     }
-
     save_vertex_positions(g, io, mris, TMP2_VERTICES)?;
-    restore_vertex_positions(g, io, mris, WHITE_VERTICES)?;
-    let half = f64::from(t2.xsize / 2.0);
-    let pad = nint(g, f64::from(30.0 / t2.xsize));
-    let inside = |g: &mut Globals, sg: &mut SurfGlobals, io: &mut Io, mris: &mut Mris| {
-        let mut m = mris_make_bounding_volume(g, io, mris, half)?;
-        mris_fill_interior(g, sg, io, mris, half, Some(&mut m))?;
-        let m = mri_extract_region_and_pad(g, io.out, io.err, &mut m, None, pad)?;
-        distance(g, io, &m, 1)
-    };
     let _ = writeln!(io.out, "Creating white distance volumes t={}", minutes());
     let _ = io.out.flush();
-    let white = inside(g, sg, io, mris)?;
-    restore_vertex_positions(g, io, mris, TMP2_VERTICES)?;
+    let mut white = None;
+    match keep.as_ref().filter(|k| k.maps.is_some()) {
+        Some(k) => {
+            let _ = io.out.write_all(&k.white_said);
+        }
+        None => {
+            let mut said = Vec::new();
+            let mut to = Io {
+                out: &mut said,
+                err: &mut *io.err,
+                env: io.env,
+            };
+            let m = white_interior(g, sg, &mut to, mris, t2);
+            let _ = io.out.write_all(&said);
+            white = Some(m?);
+            if let Some(k) = keep.as_mut() {
+                k.white_said = said;
+            }
+        }
+    }
     let _ = writeln!(io.out, "Creating pial distance volumes t={}", minutes());
     let _ = io.out.flush();
-    restore_vertex_positions(g, io, mris, TMP2_VERTICES)?;
-    average_vertex_positions(g, io, mris, 2)?;
-    compute_metric_properties(g, sg, io, mris)?;
-    let pial = inside(g, sg, io, mris)?;
-    restore_vertex_positions(g, io, mris, TMP2_VERTICES)?;
+    let pial = pial_interior(g, sg, io, mris, t2)?;
     let f1 = |x: f64| fmt_f(x, 2, 1);
     let _ = writeln!(
         io.out,
@@ -991,79 +1354,71 @@ pub fn pial_targets(
     );
 
     let n = usize::try_from(mris.nvertices).unwrap_or(0);
-    let Some((seg, lh, rh)) = own.as_ref().filter(|_| !crash) else {
+    let Some(kept) = keep.as_mut().filter(|_| !crash) else {
         let first = (0..n).find(|&v| mris.vertex(v).ripflag == 0).unwrap_or(0);
         for vno in (0..=first).step_by(20000) {
             let _ = writeln!(io.out, "   vno = {vno}, t = {}", minutes());
         }
         let _ = io.out.flush();
-        if let Some((seg, _, _)) = &own {
-            // (the histogram's own message)
+        if let Some(k) = keep.as_ref() {
+            // (the histogram's own message, with the `errno` the distance maps' roots leave)
+            g.errno = EDOM;
             let region = region(g, sg, io, mris, first, t2, whalf)?;
             let label = Left_Cerebral_Cortex;
-            mri_histogram_label_region(g, io.err, t2, seg, &region, label, 0)?;
+            mri_histogram_label_region(g, io.err, t2, &k.seg, &region, label, 0)?;
         }
         return Err(Fatal::Exit(139));
     };
-    let [nx, ny, nz] = sizes(seg);
-    let v = Volumes { t2, aseg: seg };
+    // how far the maps go, in voxels, and the distances (mm) up to which they are FreeSurfer's
+    let half = pial.xsize;
+    let mut far = [NEAR_SEG, NEAR_SURF];
+    if NEAR_SURF * half < 6.0 || NEAR_SEG * kept.seg.xsize < 15.0 {
+        far = [100.0; 2];
+    }
+    let sure = [
+        f64::from(far[0] * kept.seg.xsize) - 2.0,
+        f64::from(0.9 * far[1] * half),
+    ];
+    let mut jobs = vec![(Of::Own(pial), 1, far[1])];
+    if let Some(w) = white {
+        jobs.push((Of::Own(w), 1, far[1]));
+        jobs.push((Of::This(&kept.seg), Left_Cerebral_Cortex, far[0]));
+        jobs.push((Of::This(&kept.seg), Right_Cerebral_Cortex, far[0]));
+    }
+    let mut maps = distances(g, io, jobs)?;
+    if maps.len() == 4 {
+        let rest = maps.split_off(1);
+        kept.maps = Some(rest.try_into().ok().expect("three maps"));
+    }
+    let pial = maps.pop().expect("the pial map");
+    let kept = &*kept;
+    let [white, lh, rh] = kept.maps.as_ref().expect("made above");
+
     let diag = usize::try_from(g.gdiag_no).ok().filter(|&d| d < n);
     let mut text = String::new();
-    let mut ranges = Vec::with_capacity(n);
-    let mut last = Range {
-        max_in: Some(a.max_inside),
-        max_out: Some(a.max_outside),
-        ..Range::default()
-    };
-    let mut before = 0;
-    for vno in 0..n {
-        if mris.vertex(vno).ripflag != 0 {
-            ranges.push(last);
-            continue;
-        }
-        let say = (diag == Some(vno)).then_some(&mut text);
-        let mut r = range_general(g, sg, io, dir, mris, vno, &v, whalf, a, say)?;
-        before += i32::from(r.before);
-        r.max_in = r.max_in.or(last.max_in);
-        r.max_out = r.max_out.or(last.max_out);
-        last = r;
-        ranges.push(r);
-    }
-    if before > 0 {
-        g.notices.add(
-            &FS_1874,
-            format!("mris_place_surface --mmvol: {before} vertices whose darkest limit lies below the histogram (or without cortex within 7 mm): FreeSurfer reads the number before its list (0, or next to it)"),
-        );
-    }
+    let ranges = all_ranges(g, sg, io, dir, mris, t2, kept, whalf, a, diag, &mut text)?;
 
     let search = Search {
         mris,
         a,
         step,
-        aseg_size: f64::from(seg.xsize),
+        aseg_size: f64::from(kept.seg.xsize),
         pial_size: f64::from(pial.xsize),
     };
-    let vols = [t2, &white, &pial, seg, lh, rh];
-    let mut labels = Vec::with_capacity(nx as usize * ny as usize * nz as usize);
-    for z in 0..nz {
-        for y in 0..ny {
-            for x in 0..nx {
-                labels.push(mri_get_vox_val(g, io.err, seg, x, y, z, 0, 0)? as i32);
-            }
-        }
-    }
-    let mut maps = Vec::with_capacity(6);
+    let vols = [t2, white, &pial, &kept.seg, lh, rh];
+    let mut read = Vec::with_capacity(6);
     for m in vols {
         let map = mris_make_ras2voxel_map(g, io, m, mris)?;
-        maps.push((
+        read.push((
             m,
             VolumeSampler::new(m),
             map.sras2vox.as_ref().and_then(rows4x4),
         ));
     }
     let straight = Straight {
-        vols: maps.try_into().ok().expect("six volumes"),
-        labels: &labels,
+        vols: read.try_into().ok().expect("six volumes"),
+        labels: &kept.labels,
+        sure,
     };
     let mut found: Vec<Option<Found>> = vec![None; n];
     let ps = par::parts(g.threads, n);
@@ -1083,32 +1438,59 @@ pub fn pial_targets(
             };
         }
     });
+    drop(straight);
+    if found.iter().any(Option::is_none) {
+        // the few that look farther than the maps go, on FreeSurfer's own
+        drop(pial);
+        let mut quiet = std::io::sink();
+        let mut to = Io {
+            out: &mut quiet,
+            err: &mut *io.err,
+            env: io.env,
+        };
+        let w = white_interior(g, sg, &mut to, mris, t2)?;
+        let p = pial_interior(g, sg, &mut to, mris, t2)?;
+        let seg = &kept.seg;
+        let jobs = vec![
+            (Of::Own(p), 1, 100.0),
+            (Of::Own(w), 1, 100.0),
+            (Of::This(seg), Left_Cerebral_Cortex, 100.0),
+            (Of::This(seg), Right_Cerebral_Cortex, 100.0),
+        ];
+        let maps = distances(g, io, jobs)?;
+        let search = Search {
+            mris,
+            a,
+            step,
+            aseg_size: f64::from(seg.xsize),
+            pial_size: f64::from(maps[0].xsize),
+        };
+        for (vno, f) in found.iter_mut().enumerate() {
+            if f.is_some() {
+                continue;
+            }
+            let mut l = General {
+                g: &mut *g,
+                sg: &mut *sg,
+                io: &mut *io,
+                mris,
+                vols: [t2, &maps[1], &maps[0], seg, &maps[2], &maps[3]],
+            };
+            let say = (diag == Some(vno)).then_some(&mut text);
+            *f = Some(search.vertex(&mut l, vno, &ranges[vno], say)?);
+        }
+    }
+
     let (mut num_in, mut num_out) = (0, 0);
-    let mut done = Vec::with_capacity(n);
     for (vno, f) in found.into_iter().enumerate() {
         if vno % 20000 == 0 {
             let _ = writeln!(io.out, "   vno = {vno}, t = {}", minutes());
             let _ = io.out.flush();
         }
-        done.push(match f {
-            Some(f) => f,
-            None => {
-                let say = (diag == Some(vno)).then_some(&mut text);
-                let mut l = General {
-                    g: &mut *g,
-                    sg: &mut *sg,
-                    io: &mut *io,
-                    mris,
-                    vols,
-                };
-                let f = search.vertex(&mut l, vno, &ranges[vno], say)?;
-                let _ = io.out.write_all(std::mem::take(&mut text).as_bytes());
-                f
-            }
-        });
-    }
-    drop((straight, search));
-    for (vno, f) in done.iter().enumerate() {
+        if diag == Some(vno) {
+            let _ = io.out.write_all(text.as_bytes());
+        }
+        let f = f.expect("every vertex's");
         let v = mris.vertex_mut(vno);
         [v.targx, v.targy, v.targz] = f.targ;
         let Some(s) = f.set else { continue };

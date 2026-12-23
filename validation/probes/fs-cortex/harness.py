@@ -87,6 +87,9 @@ class Spec:
     refused: Callable[[str], bool] = lambda a: False
     digest: Callable[[Path], str] = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
     values: Callable[[Path], np.ndarray] | None = None
+    #: A tcsh script (its streams hold the date, process numbers, the machine): the calls on the
+    #: recorded runs compared by status and outputs, the extra cases' streams masked as the golden's.
+    script: bool = False
 
     @property
     def tag(self) -> str:
@@ -94,7 +97,7 @@ class Spec:
 
     @property
     def example(self) -> str:
-        return f"fs_{self.program}_golden"
+        return f"fs_{self.program.replace('-', '_')}_golden"
 
 
 def curvature_values(p: Path) -> np.ndarray:
@@ -151,6 +154,11 @@ def untimed(out: str) -> str:
     """Standard output without the lines that give a time, the working folder or the memory peak."""
     times = ("Time ", "exec_time_sec ", "cwd ", "#VMPC# ")
     return "".join(x for x in out.splitlines(True) if not x.startswith(times))
+
+
+def resolved(env: dict[str, str], d: Path) -> dict[str, str]:
+    """The environment with ``<case>`` in its values replaced by the case's folder."""
+    return {k: v.replace("<case>", str(d)) for k, v in env.items()}
 
 
 def fresh(d: Path) -> Path:
@@ -232,8 +240,15 @@ class Harness:
         h = hashlib.sha256()
         bad = 0
         for line in self.example("cases").splitlines():
-            k, args, outs = line.split("\t")
+            k, args, outs, changes = line.split("\t")
             args, outs = args.split(), outs.split()
+            env = dict(self.env)
+            for change in changes.split():  # (NAME=value, or -NAME: not set)
+                name, _, v = change.partition("=")
+                if change.startswith("-"):
+                    env.pop(change[1:], None)
+                else:
+                    env[name] = v
 
             def result(d: Path, tag: str, rc: int, so: str, se: str, outs=outs):
                 text = self.masked(root, tag, so, se).rstrip("\n")
@@ -242,7 +257,7 @@ class Harness:
 
             d = root / f"case-{k}"
             shutil.copytree(root / "in", d)
-            want = result(d, f"case-{k}", *self.official(args, self.env, d, "golden"))
+            want = result(d, f"case-{k}", *self.official(args, env, d, "golden"))
             h.update(f"case {k} {want[0]}\n{want[1]}\n".encode())
             for x in want[2]:
                 h.update(f"{x}\n".encode())
@@ -250,7 +265,7 @@ class Harness:
             if port is not None:
                 p = root / f"port-{k}"
                 shutil.copytree(root / "in", p)
-                got = result(p, f"port-{k}", *self.port(port, "reproduce", 1, args, self.env, p))
+                got = result(p, f"port-{k}", *self.port(port, "reproduce", 1, args, env, p))
                 bad += got != want
                 line += " SAME" if got == want else f" DIFF (port exit {got[0]})"
                 if got != want:
@@ -294,10 +309,13 @@ class Harness:
                 for side in ("official", "reproduce", "fix"):
                     d = fresh(where / side)
                     self.lay_out(record, call, d)
+                    own = resolved(e, d)
                     if side == "official":
-                        rc, so, se = self.official(call.args, e, d, "real", policy, d / call.cwd)
+                        rc, so, se = self.official(call.args, own, d, "real", policy, d / call.cwd)
                     else:
-                        rc, so, se = self.port(port, side, threads, call.args, e, d / call.cwd)
+                        rc, so, se = self.port(port, side, threads, call.args, own, d / call.cwd)
+                    if self.spec.script:
+                        so = se = ""
                     digests = {o: self.spec.digest(d / o) if (d / o).exists() else "absent"
                                for o in call.outputs}  # fmt: skip
                     got[side] = (rc, untimed(so), plain(se), digests)
@@ -363,6 +381,8 @@ class Harness:
                     rc, so, se = self.official(args, self.env, d, "extra")
                 else:
                     rc, so, se = self.port(port, side, 1, args, self.env, d)
+                if self.spec.script:
+                    so, se = self.masked(root, f"{name}-{side}", so, se), ""
                 got[side] = (rc, *(x.replace(str(d), "<folder>") for x in (untimed(so), plain(se))))
                 print(f"{name} {side}: exit {rc}", flush=True)
             same = got["official"] == got["reproduce"]
@@ -396,7 +416,7 @@ class Harness:
             exits_ok = True
             for _ in range(rounds):
                 for name, d, call in calls:
-                    e = {**self.env, **call.env, "OMP_NUM_THREADS": str(n)}
+                    e = {**self.env, **resolved(call.env, d), "OMP_NUM_THREADS": str(n)}
                     # (a program's own option for its threads: the count timed, on both sides)
                     args = [str(n) if k and call.args[k - 1] == "--threads" else a
                             for k, a in enumerate(call.args)]  # fmt: skip

@@ -6271,6 +6271,14 @@ CORTEX_CASES = [
     ("mri_cor2label", "ds004173", "ds004173-sub-603309-classic"),
     ("mris_convert", "ds000005", "ds000005-sub-01-classic"),
     ("mris_convert", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_vol2surf", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_vol2surf", "ds004173", "ds004173-sub-603309-classic"),
+    ("vertexvol", "ds000005", "ds000005-sub-01-classic"),
+    ("vertexvol", "ds004173", "ds004173-sub-603309-classic"),
+    ("label-cortex", "ds000005", "ds000005-sub-01-v8"),
+    ("label-cortex", "ds004173", "ds004173-sub-603309-classic"),
+    ("pctsurfcon", "ds000005", "ds000005-sub-01-classic"),
+    ("pctsurfcon", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 
@@ -6282,7 +6290,8 @@ def test_cortex_replica_needs_no_more_memory_than_freesurfer(tmp_path, program, 
     if lx is None:
         pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
     probes = Path(__file__).resolve().parents[2] / "validation" / "probes" / "fs-cortex"
-    spec = importlib.util.spec_from_file_location(f"fs_cortex_{program}", probes / f"{program}.py")
+    file = program.replace("-", "_")
+    spec = importlib.util.spec_from_file_location(f"fs_cortex_{file}", probes / f"{file}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     import harness as cortex
@@ -6297,7 +6306,7 @@ def test_cortex_replica_needs_no_more_memory_than_freesurfer(tmp_path, program, 
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
     call = module.SPEC.calls(record, 1)[0]
-    env = {**h.env, **call.env, "USER": "memory"}
+    given = {**h.env, **call.env, "USER": "memory"}
 
     def fresh(d: Path):
         def reset() -> None:
@@ -6309,6 +6318,7 @@ def test_cortex_replica_needs_no_more_memory_than_freesurfer(tmp_path, program, 
         return reset
 
     o_dir = tmp_path / "freesurfer"
+    env = cortex.resolved(given, o_dir)
     code, fs_mib = _original_peak(
         [program, *call.args], env, "freesurfer", fresh(o_dir), o_dir / call.cwd, (), "freesurfer"
     )
@@ -6317,7 +6327,7 @@ def test_cortex_replica_needs_no_more_memory_than_freesurfer(tmp_path, program, 
         r_dir = tmp_path / f"larmorx-{mode}"
         fresh(r_dir)
         cmd = [str(lx), "--upstream-defects", mode, "freesurfer", program]
-        code, mib = _peak([*cmd, *call.args], env, r_dir / call.cwd)
+        code, mib = _peak([*cmd, *call.args], cortex.resolved(given, r_dir), r_dir / call.cwd)
         assert code == 0
         print(f"{program} {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
         assert mib <= allowance(fs_mib), (

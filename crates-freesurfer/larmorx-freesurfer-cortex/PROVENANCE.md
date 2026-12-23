@@ -52,10 +52,20 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 | `src/mris_convert/main.rs` | `mris_convert/mris_convert.cpp` 1-762 (`main` and the converters), 1240-1330 (the paint files, `MRISwriteVertexNeighborsAscii`) (queue item 3.5-22, relay 3 of track F) | the program; FS-1963 to FS-1969, FS-1971 |
 | `src/mris_convert/options.rs`, `mris_convert.help.xml` | the same 767-1232; `mris_convert/mris_convert.help.xml` as it is | the command line, what goes together, the help; FS-1962 |
 | `src/mris_convert/direct.rs` | the same (the options of `get_option` that end the program), 1332-1411 (`computeAngles`); `utils/mrisutils.cpp` 2423-2480 (`ComputeMRISvolumeTH3`) | `--volume`, `--area`, `--angle` and the others; FS-1962, FS-1970 |
+| `src/mri_vol2surf/main.rs` | `mri_vol2surf/mri_vol2surf.cpp` 90-848 (`main`) (queue item 3.5-04, relay 4 of track F) | the run; the sampling is fs.surf's `vol2surf`, the mapping its `resample`; the steps along the normal added in place, the voxels hit kept as their numbers; FS-1980 to FS-1987, FS-1993 |
+| `src/mri_vol2surf/options.rs`, `usage.txt`, `help.txt` | the same 850-1420 (`parse_commandline`), 1424-1984 (`print_usage`, `print_help`, `print_version`, `argnerr`, `check_options`, `dump_options`, `singledash`) | the command line, its checks, the usage and the help; FS-1986 |
+| `src/mri_vol2surf/alone.rs` | the same 60-190 (`V2SLabel`), 1229-1413 (the options that end the program); `include/mrisurf.h` 2648-2671 (`ClosestVertex::WriteVertexDist`) | `--v2slabel`, `--profile`, `--vol2surf`, `--norm-pointset`, `--closest-vertex`; FS-1986, FS-1988, FS-1989, FS-1994 |
+| `src/mri_vol2surf/optimal.rs` | the same 2243-2473 (`build_sample_array`; its `rms_fit` diagnostic left out; `MRIvol2surf`, which nothing calls, not translated) | `--projopt`; FS-1990 to FS-1992 |
+| `src/scripts/fsr_getxopts.rs` | `scripts/fsr-getxopts` 1-80 (queue item 3.5-35, relay 4 of track F) | the whole script |
+| `src/scripts/mri_mergelabels.rs`, `help/mri_mergelabels.txt` | `scripts/mri_mergelabels` 1-171 (queue item 3.5-30) | the whole script, `bc -l`'s sums included; FS-1972 to FS-1975 |
+| `src/scripts/vertexvol.rs`, `help/vertexvol.txt` | `scripts/vertexvol` 1-228 (queue item 3.5-32) | the whole script; FS-1976, FS-1977 |
+| `src/scripts/label_cortex.rs`, `help/label-cortex.txt`, `help/label-cortex-help.txt` | `scripts/label-cortex` 1-515 (queue item 3.5-28) | the whole script; FS-1995, FS-1996 |
+| `src/scripts/pctsurfcon.rs`, `help/pctsurfcon.txt`, `help/pctsurfcon-help.txt` | `scripts/pctsurfcon` 1-394 (queue item 3.5-33); `scripts/reg2subject`, `scripts/IsLTA` (what they answer) | the whole script |
+| `src/scripts/mod.rs` | (no FreeSurfer code) | what the scripts share: the programs they run, a pipe of both streams, `ls -l`'s line |
 | `src/cmdline.rs` | (no FreeSurfer code) | numbers as `sscanf` reads them, the run's description that opens a `dump_options` |
 | `src/mris_place_surface/` (`main.rs`, `options.rs`, `modes.rs`, `preproc.rs`, `rip.rs`, `stats.rs`, `targets.rs`) | `mris_make_surfaces/mris_place_surface.cpp` 1-2174 (but the positioning, `--mmvol`, `--mm-refine`, `--tps`, `--fit`) and `utils/mrisurf_mri.cpp` 1609-1630, 7676-7731, 7976-7993, 8056-8106, 9585-9636 (`CBV_OPTIONS`, `MRISsampleProfile` as `CBVplaceConst` calls it, `AutoDetGWStats::AutoDetectStats(subject, hemi)`, `Read`, `ReadStream`, `MRIScoverSeg`) (queue items 3.5-07 to 3.5-11, relay 78 of track D) | the options and checks, the map modes, the preprocessing, the ripping, the loop over the scales; FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549, FS-1553 to FS-1560 |
 | `src/mris_place_surface/mris_place_surface.help.xml` | `mris_make_surfaces/mris_place_surface.help.xml` | copied as it is (the help's text) |
-| `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash |
+| `src/stdout.rs` | (no FreeSurfer code) | the run's standard output with what had been flushed before a crash, and before each message on standard error (the order of the two in one pipe) |
 
 ## Changes from the originals
 
@@ -80,4 +90,6 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 - `mris_convert`: FS-1962 to FS-1971 follow D13; a surface only written again is read without its areas and distances.
 - `mri_cor2label`: FS-1955 to FS-1961 follow D13; the label has the places it needs, not one for each voxel.
 - `mris_place_surface`: FS-1140 to FS-1560 as listed follow D13 (FS-1235, FS-1479 and FS-1480 the same in both modes).
+- `mri_vol2surf`: FS-1978 to FS-1994 follow D13; a step without end is refused in both modes.
+- The scripts: FS-1972 to FS-1977, FS-1995 and FS-1996 follow D13; tcsh's own traces (`--debug`) and its reading of names again (FS-1277) are not reproduced.
 - The volumes and surfaces are released by the process's end, as FreeSurfer's `exit(0)` leaves them.

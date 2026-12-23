@@ -30,6 +30,9 @@ pub const NOT_WHITE: i32 = 1;
 
 const B_NOT: u8 = 1;
 const B_WHITE: u8 = 2;
+/// The labels as bytes.
+const L_NOT: u8 = NOT_WHITE as u8;
+const L_WHITE: u8 = WHITE as u8;
 
 /// The whole numbers single precision holds without a gap.
 const WHOLE: i64 = 1 << 24;
@@ -94,6 +97,78 @@ pub(crate) fn join_neighbours(bits: &[u8], [w, h, d]: [usize; 3], threads: usize
     out
 }
 
+/// A label as a byte: 0 for one that is no class.
+fn label_byte(v: i32) -> u8 {
+    match v {
+        NOT_WHITE => L_NOT,
+        WHITE => L_WHITE,
+        _ => 0,
+    }
+}
+
+/// The border labels from the voxels' own labels and those their neighbours see, a slice at a time; the counts of white and other border
+/// voxels.
+fn mark_slices(
+    own: &[u8],
+    near: &[u8],
+    [w, h, d]: [usize; 3],
+    out: &mut [u8],
+    threads: usize,
+) -> (i32, i32) {
+    let n = w * h;
+    let bits = |z: usize, to: &mut [u8], first: bool| {
+        for (to, &b) in to.iter_mut().zip(&near[z * n..][..n]) {
+            let b = u8::from(b == L_NOT) | u8::from(b == L_WHITE) << 1;
+            *to = if first { b } else { *to | b };
+        }
+    };
+    let counts = map(
+        threads,
+        out.chunks_mut(n).enumerate().collect(),
+        |(z, out): (usize, &mut [u8])| {
+            let mut a = vec![0u8; n];
+            bits(z, &mut a, true);
+            for zz in [z.wrapping_sub(1), z + 1] {
+                if zz < d {
+                    bits(zz, &mut a, false);
+                }
+            }
+            let (mut r, mut q) = (vec![0u8; w], vec![0u8; w]);
+            let (mut white, mut not) = (0, 0);
+            for y in 0..h {
+                r.copy_from_slice(&a[y * w..][..w]);
+                if y > 0 {
+                    join(&mut r, &a[(y - 1) * w..][..w]);
+                }
+                if y + 1 < h {
+                    join(&mut r, &a[(y + 1) * w..][..w]);
+                }
+                q.copy_from_slice(&r);
+                join(&mut q[1..], &r[..w - 1]);
+                join(&mut q[..w - 1], &r[1..]);
+                let own = &own[(z * h + y) * w..][..w];
+                for ((o, &own), &near) in out[y * w..][..w].iter_mut().zip(own).zip(&q) {
+                    let is_white = own == L_WHITE && near & B_NOT != 0;
+                    let is_not = own == L_NOT && near & B_WHITE != 0;
+                    *o = if is_white {
+                        L_WHITE
+                    } else if is_not {
+                        L_NOT
+                    } else {
+                        AMBIGUOUS as u8
+                    };
+                    white += i32::from(is_white);
+                    not += i32::from(is_not);
+                }
+            }
+            (white, not)
+        },
+    );
+    counts
+        .into_iter()
+        .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+}
+
 /// The probabilities' exponential: the mode's `expf`, and whether glibc's differs.
 #[derive(Clone, Copy)]
 struct Exp {
@@ -115,14 +190,44 @@ impl Exp {
     }
 }
 
-/// The two volumes of a classification: whole-number intensities and the border labels' bits.
-struct Window<'a> {
-    v: &'a [i32],
-    bits: &'a [u8],
+/// Whole-number intensities as a volume holds them.
+pub(crate) trait Whole: Copy + Send + Sync {
+    fn int(self) -> i32;
+}
+
+impl Whole for u8 {
+    #[inline(always)]
+    fn int(self) -> i32 {
+        self.into()
+    }
+}
+
+impl Whole for i32 {
+    #[inline(always)]
+    fn int(self) -> i32 {
+        self
+    }
+}
+
+/// The two volumes of a classification: whole-number intensities and the border labels.
+struct Window<'a, V> {
+    v: &'a [V],
+    labels: &'a [u8],
     n: [usize; 3],
     exp: Exp,
     /// 32-bit squares that wrap (FS-557), as FreeSurfer's.
     wrap: bool,
+}
+
+/// The voxels of a slice that were tested: each one's place in the slice and its label.
+#[derive(Default)]
+struct Tested {
+    labels: Vec<(u32, u8)>,
+    /// How many needed the windows of 5 to 17.
+    multi: i32,
+    /// What the notices say: an exponential that is not glibc's, squares beyond 32 bits.
+    differs: bool,
+    wrapped: bool,
 }
 
 /// A window's sums of one class.
@@ -144,7 +249,7 @@ impl<O, F: Fn() -> O> Kernel for WideSlice<F> {
     }
 }
 
-impl Window<'_> {
+impl<V: Whole> Window<'_, V> {
     #[inline(always)]
     fn classify(
         &self,
@@ -156,7 +261,7 @@ impl Window<'_> {
         let half = (wsize.wrapping_sub(1)) / 2;
         let [w, h, _] = self.n;
         let centre = (at[2] * h + at[1]) * w + at[0];
-        let v = self.v[centre] as f32;
+        let v = self.v[centre].int() as f32;
         let (mut gm, mut wm, mut wvar) = (1f32, 1f32, 1f32);
         if half >= 0 {
             let inside = at.iter().zip(self.n).all(|(&c, e)| {
@@ -194,6 +299,38 @@ impl Window<'_> {
         }
     }
 
+    /// The voxels of slice `z` whose intensity lies strictly between the limits, and their labels.
+    #[inline(always)]
+    fn slice(&self, z: usize, wsize: i32, [wm_low, gray_hi]: [f32; 2]) -> Tested {
+        let mut s = Tested::default();
+        let row = z * self.n[1] * self.n[0];
+        for y in 0..self.n[1] {
+            for x in 0..self.n[0] {
+                let i = y * self.n[0] + x;
+                let val = self.v[row + i].int() as f32;
+                if !(val > wm_low && val < gray_hi) {
+                    continue;
+                }
+                let at = [x, y, z];
+                let c = self.classify(wsize, at, &mut s.differs, &mut s.wrapped);
+                let p = if c.pw > c.pg { c.pw } else { c.pg };
+                let mut label = c.label;
+                if p < 0.7 {
+                    s.multi += 1;
+                    let (mut pw, mut pg) = (0f32, 0f32);
+                    for size in [5, 9, 13, 17] {
+                        let c = self.classify(size, at, &mut s.differs, &mut s.wrapped);
+                        pw += c.pw;
+                        pg += c.pg;
+                    }
+                    label = if pg > pw { NOT_WHITE } else { WHITE };
+                }
+                s.labels.push((i as u32, label as u8));
+            }
+        }
+        s
+    }
+
     /// The sums of a window inside the volume, when single precision holds them all.
     #[inline(always)]
     fn inside(&self, half: usize, at: [usize; 3]) -> Option<(i32, f32, i32, f32, f32)> {
@@ -204,9 +341,10 @@ impl Window<'_> {
         for z in at[2] - half..=at[2] + half {
             for y in at[1] - half..=at[1] + half {
                 let from = (z * h + y) * w + at[0] - half;
-                let (v, b) = (&self.v[from..][..side], &self.bits[from..][..side]);
+                let (v, b) = (&self.v[from..][..side], &self.labels[from..][..side]);
                 for (&v, &b) in v.iter().zip(b) {
-                    let (g, l) = (i32::from(b & B_NOT), i32::from(b >> 1));
+                    let v = v.int();
+                    let (g, l) = (i32::from(b == L_NOT), i32::from(b == L_WHITE));
                     not.n += g;
                     white.n += l;
                     let (g, l) = (v & -g, v & -l);
@@ -219,17 +357,15 @@ impl Window<'_> {
             }
         }
         // the centre itself is left out
-        let (v, b) = (
-            self.v[(at[2] * h + at[1]) * w + at[0]],
-            self.bits[(at[2] * h + at[1]) * w + at[0]],
-        );
-        if b & B_NOT != 0 {
+        let i = (at[2] * h + at[1]) * w + at[0];
+        let v = i64::from(self.v[i].int());
+        if self.labels[i] == L_NOT {
             not.n -= 1;
-            not.sum -= i64::from(v);
-        } else if b & B_WHITE != 0 {
+            not.sum -= v;
+        } else if self.labels[i] == L_WHITE {
             white.n -= 1;
-            white.sum -= i64::from(v);
-            white.squares -= i64::from(v) * i64::from(v);
+            white.sum -= v;
+            white.squares -= v * v;
         }
         let whole = !negative
             && most <= 46_340
@@ -260,11 +396,11 @@ impl Window<'_> {
                         continue;
                     }
                     let i = row + near(at[0], xk, w);
-                    let v = self.v[i];
-                    if self.bits[i] & B_NOT != 0 {
+                    let v = self.v[i].int();
+                    if self.labels[i] == L_NOT {
                         ng += 1;
                         g += v as f32;
-                    } else if self.bits[i] & B_WHITE != 0 {
+                    } else if self.labels[i] == L_WHITE {
                         nw += 1;
                         wh += v as f32;
                         let square = i64::from(v) * i64::from(v);
@@ -328,61 +464,35 @@ impl Process {
         Ok(out)
     }
 
-    /// The voxels' own classes and the bits of their neighbourhoods, and the counts of border voxels.
-    fn border_labels(&mut self, src: &Mri, threads: usize) -> Result<(Vec<u8>, i32, i32), Stop> {
+    /// The border labels of a volume into `out`; the counts of border voxels, white and not.
+    fn border_labels(
+        &mut self,
+        src: &Mri,
+        out: &mut [u8],
+        threads: usize,
+    ) -> Result<(i32, i32), Stop> {
         let n = extents(src);
-        let bit = |v: i32| match v {
-            NOT_WHITE => B_NOT,
-            WHITE => B_WHITE,
-            _ => 0,
-        };
-        // a voxel's own label is rounded, its neighbours' are truncated
-        let (own, bits): (Vec<u8>, Vec<u8>) = if src.kind == types::UCHAR {
+        if n.contains(&0) {
+            return Ok((0, 0));
+        }
+        if src.kind == types::UCHAR {
             self.direct_needs_voxels(src, "MRImarkBorderVoxels")?;
-            let b: Vec<u8> = if plain(src, 0) {
-                frame(src, 0).iter().map(|&b| bit(b.into())).collect()
-            } else {
-                self.values_slowly(src, 0)?
-                    .into_iter()
-                    .map(|v| bit(v as i32))
-                    .collect()
-            };
-            (b.clone(), b)
-        } else {
-            let v = match values(src, 0) {
-                Some(v) => v,
-                None => self.values_slowly(src, 0)?,
-            };
-            v.into_iter()
-                .map(|v| {
-                    let v = f64::from(v);
-                    let own = if v < 0.0 { v - 0.5 } else { v + 0.5 };
-                    (bit(self.int_557(own)), bit(self.int_557(v)))
-                })
-                .unzip()
-        };
-        let near = if n.contains(&0) {
-            Vec::new()
-        } else {
-            join_neighbours(&bits, n, threads)
-        };
-        let (mut white, mut not) = (0, 0);
-        let labels = own
-            .iter()
-            .zip(near)
-            .map(|(&own, near)| {
-                if own & (near >> 1) & 1 != 0 {
-                    not += 1;
-                    NOT_WHITE as u8
-                } else if own & (near << 1) & 2 != 0 {
-                    white += 1;
-                    WHITE as u8
-                } else {
-                    AMBIGUOUS as u8
-                }
+            if plain(src, 0) {
+                let v = frame(src, 0);
+                return Ok(mark_slices(v, v, n, out, threads));
+            }
+        }
+        // a voxel's own label is rounded, its neighbours' are truncated
+        let (own, near): (Vec<u8>, Vec<u8>) = self
+            .frame_values(src)?
+            .into_iter()
+            .map(|v| {
+                let v = f64::from(v);
+                let own = if v < 0.0 { v - 0.5 } else { v + 0.5 };
+                (label_byte(self.int_557(own)), label_byte(self.int_557(v)))
             })
-            .collect();
-        Ok((labels, white, not))
+            .unzip();
+        Ok(mark_slices(&own, &near, n, out, threads))
     }
 
     /// `100 n / (w h d)` in single precision, as its messages print it.
@@ -429,32 +539,39 @@ impl Process {
                 return Ok(VolOut::Nothing);
             }
         }
-        let (labels, white, not) = self.border_labels(v.a(), threads)?;
-        if labels.is_empty() {
-            self.border_counts(v.a(), white, not);
+        if s.contains(&0) {
+            self.border_counts(v.a(), 0, 0);
             return Ok(v.out());
         }
         if bytes {
             self.direct_needs_voxels(v.d(), "MRImarkBorderVoxels")?;
         }
-        if s == d && v.d().kind == types::UCHAR && plain(v.d(), 0) {
-            frame_mut(v.d_mut(), 0).copy_from_slice(&labels);
+        let whole = s == d && v.d().kind == types::UCHAR && plain(v.d(), 0);
+        let (white, not) = if whole && !v.d_is_a() {
+            let (a, d) = v.a_and_d();
+            self.border_labels(a, frame_mut(d, 0), threads)?
         } else {
-            let mut l = labels.iter();
-            for z in 0..s[2] as i32 {
-                for y in 0..s[1] as i32 {
-                    for x in 0..s[0] as i32 {
-                        let label = *l.next().unwrap_or(&0);
-                        if bytes {
-                            let place = self.row_place(v.d(), x.into(), y.into(), z.into(), 0, 1);
-                            self.direct_write(v.d_mut(), place, &[label], "MRImarkBorderVoxels");
-                        } else {
-                            self.mri_set_vox_val(v.d_mut(), x, y, z, 0, label.into(), 0)?;
-                        }
-                    }
+            let mut labels = vec![0u8; s[0] * s[1] * s[2]];
+            let counts = self.border_labels(v.a(), &mut labels, threads)?;
+            for (i, &label) in labels.iter().enumerate() {
+                let (x, y, z) = (i % s[0], i / s[0] % s[1], i / s[0] / s[1]);
+                if bytes {
+                    let place = self.row_place(v.d(), x as i64, y as i64, z as i64, 0, 1);
+                    self.direct_write(v.d_mut(), place, &[label], "MRImarkBorderVoxels");
+                } else {
+                    self.mri_set_vox_val(
+                        v.d_mut(),
+                        x as i32,
+                        y as i32,
+                        z as i32,
+                        0,
+                        label.into(),
+                        0,
+                    )?;
                 }
             }
-        }
+            counts
+        };
         self.border_counts(v.a(), white, not);
         Ok(v.out())
     }
@@ -492,11 +609,11 @@ impl Process {
     ) -> Result<BorderClass, Stop> {
         self.wide_window(wsize);
         let v = self.whole_values(src)?;
-        let bits = self.label_bits(labeled, src)?;
+        let labels = self.label_bytes(labeled, src)?;
         let reproduce = self.mode().reproduce();
         let w = Window {
             v: &v,
-            bits: &bits,
+            labels: &labels,
             n: extents(src),
             exp: Exp { reproduce },
             wrap: reproduce,
@@ -512,15 +629,14 @@ impl Process {
         Ok(c)
     }
 
-    /// The classes of a label volume, voxel by voxel of `like`'s extent.
-    fn label_bits(&mut self, labeled: &Mri, like: &Mri) -> Result<Vec<u8>, Stop> {
-        let bit = |v: i32| match v {
-            NOT_WHITE => B_NOT,
-            WHITE => B_WHITE,
-            _ => 0,
-        };
+    /// The labels of a volume as bytes ([`label_byte`]), voxel by voxel of `like`'s extent.
+    fn label_bytes(&mut self, labeled: &Mri, like: &Mri) -> Result<Vec<u8>, Stop> {
         if extents(labeled) == extents(like) {
-            return Ok(self.whole_values(labeled)?.into_iter().map(bit).collect());
+            return Ok(self
+                .whole_values(labeled)?
+                .into_iter()
+                .map(label_byte)
+                .collect());
         }
         let g = &like.geom;
         let mut out = Vec::new();
@@ -528,7 +644,7 @@ impl Process {
             for y in 0..g.height {
                 for x in 0..g.width {
                     let v = self.mri_get_vox_val(labeled, x, y, z, 0, 0)?;
-                    out.push(bit(self.int_557(f64::from(v))));
+                    out.push(label_byte(self.int_557(f64::from(v))));
                 }
             }
         }
@@ -558,104 +674,84 @@ impl Process {
             .as_bytes(),
         );
         self.wide_window(wsize);
-        let border = match self.mri_mark_border_voxels(labeled, Dst::New, threads)? {
+        let own = matches!(dst, Dst::Other);
+        let mut border = match self.mri_mark_border_voxels(labeled, Dst::New, threads)? {
             VolOut::New(m) => m,
             _ => return Ok(0),
         };
         let n = extents(src);
-        let v = self.whole_values(src)?;
-        let bits = self.label_bits(&border, src)?;
+        let labels = if extents(&border) == n && plain(&border, 0) && border.kind == types::UCHAR {
+            border.voxels.take().unwrap_or_default()
+        } else {
+            self.label_bytes(&border, src)?
+        };
         drop(border);
-        let old: Vec<i32> = self.whole_values(labeled)?;
         let reproduce = self.mode().reproduce();
-        let window = Window {
-            v: &v,
-            bits: &bits,
-            n,
-            exp: Exp { reproduce },
-            wrap: reproduce,
-        };
-        // (voxel, its label), the searches over several windows, the exponential's and the squares' notices
-        struct Slice {
-            changed: Vec<(usize, u8)>,
-            tested: i32,
-            multi: i32,
-            differs: bool,
-            wrapped: bool,
-        }
-        let of_slice = |z: usize| {
-            let mut s = Slice {
-                changed: Vec::new(),
-                tested: 0,
-                multi: 0,
-                differs: false,
-                wrapped: false,
+        let limits = [wm_low, gray_hi];
+        let slices = if src.kind == types::UCHAR && plain(src, 0) {
+            let w = Window {
+                v: frame(src, 0),
+                labels: &labels,
+                n,
+                exp: Exp { reproduce },
+                wrap: reproduce,
             };
-            let row = z * n[1] * n[0];
-            for y in 0..n[1] {
-                for x in 0..n[0] {
-                    let i = row + y * n[0] + x;
-                    let val = v[i] as f32;
-                    if !(val > wm_low && val < gray_hi) {
-                        continue;
-                    }
-                    s.tested += 1;
-                    let at = [x, y, z];
-                    let c = window.classify(wsize, at, &mut s.differs, &mut s.wrapped);
-                    let p = if c.pw > c.pg { c.pw } else { c.pg };
-                    let mut label = c.label;
-                    if p < 0.7 {
-                        s.multi += 1;
-                        let (mut pw, mut pg) = (0f32, 0f32);
-                        for size in [5, 9, 13, 17] {
-                            let c = window.classify(size, at, &mut s.differs, &mut s.wrapped);
-                            pw += c.pw;
-                            pg += c.pg;
-                        }
-                        label = if pg > pw { NOT_WHITE } else { WHITE };
-                    }
-                    s.changed.push((i, label as u8));
-                }
-            }
-            s
+            map(threads, (0..n[2]).collect(), |z| {
+                wide::run(WideSlice(|| w.slice(z, wsize, limits)))
+            })
+        } else {
+            let v = self.whole_values(src)?;
+            let w = Window {
+                v: &v,
+                labels: &labels,
+                n,
+                exp: Exp { reproduce },
+                wrap: reproduce,
+            };
+            map(threads, (0..n[2]).collect(), |z| {
+                wide::run(WideSlice(|| w.slice(z, wsize, limits)))
+            })
         };
-        let slices = map(threads, (0..n[2]).collect(), |z| {
-            wide::run(WideSlice(|| of_slice(z)))
-        });
-        let mut labels = old.clone();
+        drop(labels);
+        // each voxel's label in the destination: the labels' own but for the voxels tested
+        let mut to = match dst {
+            Dst::New | Dst::Src | Dst::Other => None,
+            Dst::Given(m) => {
+                for z in 0..n[2] as i32 {
+                    for y in 0..n[1] as i32 {
+                        for x in 0..n[0] as i32 {
+                            let v = self.mri_get_vox_val(labeled, x, y, z, 0, 0)?;
+                            let v = self.int_557(f64::from(v));
+                            self.mri_set_vox_val(m, x, y, z, 0, v as f32, 0)?;
+                        }
+                    }
+                }
+                Some(m)
+            }
+        };
         let (mut tested, mut multi, mut changed) = (0i32, 0i32, 0i32);
         let (mut differs, mut wrapped) = (false, false);
         for (z, s) in slices.into_iter().enumerate() {
             self.diag_show_pct_done(sse::div32(z as f32, (n[2] as i32 - 1) as f32), 5);
-            tested += s.tested;
+            tested += s.labels.len() as i32;
             multi += s.multi;
             differs |= s.differs;
             wrapped |= s.wrapped;
-            for (i, l) in s.changed {
-                let l = i32::from(l);
-                changed += i32::from(labels.get(i).copied() != Some(l));
-                if let Some(o) = labels.get_mut(i) {
-                    *o = l;
+            for (i, l) in s.labels {
+                let (x, y, z) = (i as i32 % n[0] as i32, i as i32 / n[0] as i32, z as i32);
+                let old = self.mri_get_vox_val(labeled, x, y, z, 0, 0)?;
+                if self.int_557(f64::from(old)) == i32::from(l) {
+                    continue;
+                }
+                changed += 1;
+                if own {
+                    self.mri_set_vox_val(labeled, x, y, z, 0, l.into(), 0)?;
+                } else if let Some(m) = &mut to {
+                    self.mri_set_vox_val(m, x, y, z, 0, l.into(), 0)?;
                 }
             }
         }
         self.class_notices(differs, wrapped);
-        let to = match dst {
-            Dst::New | Dst::Src => None,
-            Dst::Other => Some(labeled),
-            Dst::Given(m) => Some(m),
-        };
-        if let Some(to) = to {
-            let mut l = labels.iter();
-            for z in 0..n[2] as i32 {
-                for y in 0..n[1] as i32 {
-                    for x in 0..n[0] as i32 {
-                        let v = *l.next().unwrap_or(&0);
-                        self.mri_set_vox_val(to, x, y, z, 0, v as f32, 0)?;
-                    }
-                }
-            }
-        }
         for (n, what) in [(tested, "tested"), (changed, "changed"), (multi, "")] {
             let p = self.percent(src, n);
             let line = if what.is_empty() {
@@ -688,7 +784,7 @@ impl Process {
                 });
             }
         };
-        let bits = self.label_bits(&border, t1)?;
+        let labels = self.label_bytes(&border, t1)?;
         drop(border);
         let (mut lo, mut hi) = (0f32, 0f32);
         self.mri_val_range(t1, &mut lo, &mut hi)?;
@@ -728,11 +824,11 @@ impl Process {
             max: -100_000.0,
         }; 2];
         let mut dropped = false;
-        for (&v, &b) in v.iter().zip(&bits) {
+        for (&v, &b) in v.iter().zip(&labels) {
             let k = if b == 0 {
                 continue;
             } else {
-                usize::from(b & B_NOT != 0)
+                usize::from(b == L_NOT)
             };
             let takes = gray_low < 0.0
                 || if k == 0 {

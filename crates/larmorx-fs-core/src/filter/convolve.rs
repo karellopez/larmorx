@@ -13,6 +13,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use larmorx_core::wide::{self, Kernel};
+
 use larmorx_core::defects::{FS_545, FS_546, FS_547, FS_548, FS_549, FS_550};
 
 use super::{Elem, F32, I16, I32, U8, each, extents, frame, frame_mut, plain};
@@ -30,8 +32,6 @@ pub const DEPTH: i32 = 2;
 
 /// The weights FreeSurfer's index tables reach past a volume's edge (FS-549).
 const TAPS: usize = 1001;
-/// The voxels of a row whose sums run side by side.
-const TILE: usize = 64;
 /// The rows of a slice that the pass from slice to slice takes together.
 const ROWS: usize = 8;
 
@@ -73,15 +73,33 @@ fn ordered(terms: impl Iterator<Item = f32>, k: &[f32]) -> f32 {
 
 /// `out[x] = Σ_i rows[i][x] k[i]`, each sum from +0 in the weights' order.
 #[inline(always)]
-fn sums<E: Elem>(rows: &[&[E::B]], k: &[f32], out: &mut [f32]) {
+pub(crate) fn sums<E: Elem, const BYTES: usize>(rows: &[&[E::B]], k: &[f32], out: &mut [f32]) {
+    // (as many sums at once as stay in the processor's registers)
+    let nan = if BYTES >= 32 {
+        tiled::<E, 64>(rows, k, out)
+    } else {
+        tiled::<E, 32>(rows, k, out)
+    };
+    if nan {
+        for (x, o) in out.iter_mut().enumerate() {
+            if o.is_nan() {
+                *o = ordered(rows.iter().map(|r| E::get(r[x])), k);
+            }
+        }
+    }
+}
+
+/// [`sums`] in tiles of `T` voxels; whether one is a NaN.
+#[inline(always)]
+fn tiled<E: Elem, const T: usize>(rows: &[&[E::B]], k: &[f32], out: &mut [f32]) -> bool {
     let mut nan = false;
-    for (c, o) in out.chunks_mut(TILE).enumerate() {
-        let (from, n) = (c * TILE, o.len());
-        let mut t = [0f32; TILE];
-        if n == TILE {
+    for (c, o) in out.chunks_mut(T).enumerate() {
+        let (from, n) = (c * T, o.len());
+        let mut t = [0f32; T];
+        if n == T {
             for (r, &w) in rows.iter().zip(k) {
-                let r: &[E::B; TILE] = r[from..from + TILE].try_into().expect("a tile");
-                for x in 0..TILE {
+                let r: &[E::B; T] = r[from..from + T].try_into().expect("a tile");
+                for x in 0..T {
                     t[x] += E::get(r[x]) * w;
                 }
             }
@@ -95,12 +113,24 @@ fn sums<E: Elem>(rows: &[&[E::B]], k: &[f32], out: &mut [f32]) {
         nan |= t[..n].iter().fold(false, |a, v| a | v.is_nan());
         o.copy_from_slice(&t[..n]);
     }
-    if nan {
-        for (x, o) in out.iter_mut().enumerate() {
-            if o.is_nan() {
-                *o = ordered(rows.iter().map(|r| E::get(r[x])), k);
-            }
-        }
+    nan
+}
+
+/// A row's sums, then stored; in the widest vectors the processor has.
+struct Line<'a, 'b, S: Elem, D: Elem> {
+    rows: &'a [&'b [S::B]],
+    k: &'a [f32],
+    t: &'a mut [f32],
+    out: &'a mut [D::B],
+    reproduce: bool,
+}
+
+impl<S: Elem, D: Elem> Kernel for Line<'_, '_, S, D> {
+    type Out = bool;
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> bool {
+        sums::<S, BYTES>(self.rows, self.k, self.t);
+        store::<D>(self.t, self.out, self.reproduce)
     }
 }
 
@@ -144,8 +174,15 @@ impl<S: Elem> Pass<'_, S> {
         &self.src[(z * h + y) * w..][..w]
     }
 
-    /// Row `(y, z)` of the result, `pad` and `rows` scratch.
-    fn sums_of<'s>(&'s self, y: usize, z: usize, pad: &'s mut Vec<S::B>, out: &mut [f32]) {
+    /// Row `(y, z)` of the result into `out` (`pad` and `t` scratch); true when a sum was outside the `int` range.
+    fn line<'s, D: Elem>(
+        &'s self,
+        [y, z]: [usize; 2],
+        pad: &'s mut Vec<S::B>,
+        t: &mut [f32],
+        out: &mut [D::B],
+        reproduce: bool,
+    ) -> bool {
         let ([w, h, d], len) = (self.n, self.k.len());
         let half = len / 2;
         let mut few: [&[S::B]; 32] = [&[]; 32];
@@ -171,7 +208,13 @@ impl<S: Elem> Pass<'_, S> {
                 };
             }
         }
-        sums::<S>(rows, self.k, out);
+        wide::run(Line::<S, D> {
+            rows,
+            k: self.k,
+            t,
+            out,
+            reproduce,
+        })
     }
 
     /// The whole convolution into a frame of `dw` columns and `dh` rows; true when a sum was outside
@@ -193,8 +236,7 @@ impl<S: Elem> Pass<'_, S> {
         each(threads, slices, |(z, s)| {
             let (mut pad, mut t) = (Vec::new(), vec![0f32; w]);
             for (y, o) in s.chunks_mut(dw).take(h).enumerate() {
-                self.sums_of(y, z, &mut pad, &mut t);
-                if store::<D>(&t, &mut o[..w], reproduce) {
+                if self.line::<D>([y, z], &mut pad, &mut t, &mut o[..w], reproduce) {
                     odd.store(true, Ordering::Relaxed);
                 }
             }
@@ -243,8 +285,7 @@ fn separable<E: Elem>(
                 };
                 let mut pad = Vec::with_capacity(w + len);
                 for (y, r) in to.chunks_mut(w).enumerate() {
-                    p.sums_of(y, 0, &mut pad, &mut t);
-                    bad |= store::<E>(&t, r, reproduce);
+                    bad |= p.line::<E>([y, 0], &mut pad, &mut t, r, reproduce);
                 }
             } else if h <= 1 {
                 to.copy_from_slice(s);
@@ -257,8 +298,7 @@ fn separable<E: Elem>(
                     axis: HEIGHT,
                 };
                 for (y, r) in o.chunks_mut(w).enumerate() {
-                    p.sums_of(y, 0, &mut Vec::new(), &mut t);
-                    bad |= store::<E>(&t, r, reproduce);
+                    bad |= p.line::<E>([y, 0], &mut Vec::new(), &mut t, r, reproduce);
                 }
             }
             if bad {
@@ -292,8 +332,13 @@ fn separable<E: Elem>(
                     (0..len)
                         .map(|i| &old[near(z as isize + i as isize - half as isize, d) * m..][..m]),
                 );
-                sums::<E>(&from, k, &mut t);
-                bad |= store::<E>(&t, o, reproduce);
+                bad |= wide::run(Line::<E, E> {
+                    rows: &from,
+                    k,
+                    t: &mut t,
+                    out: o,
+                    reproduce,
+                });
             }
             if bad {
                 odd.store(true, Ordering::Relaxed);

@@ -24,7 +24,9 @@ pub mod nonpar;
 pub mod planes;
 mod runs;
 pub mod segments;
+pub mod smooth;
 pub mod strands;
+pub mod window;
 
 use std::sync::Mutex;
 

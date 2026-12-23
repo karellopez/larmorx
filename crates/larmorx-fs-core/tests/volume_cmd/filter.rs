@@ -326,6 +326,55 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
             p.mri_thicken_thin_wm_strands(&t1, &mut m, t, n, hi, threads())?;
             putres(l, VolOut::Src, &m, None, &D::New);
         }
+        // -- §10, §11, §13
+        "gsm" | "gsn" => {
+            let mut a = getb(p, l)?;
+            let mut d = getd(p, l, false)?;
+            let r = if c == "gsm" {
+                let (s, norm) = (l.getd(), l.geti());
+                p.mri_gaussian_smooth(&mut a, s, norm, dst(&mut d), threads())?
+            } else {
+                let s = [l.getd(), l.getd(), l.getd()];
+                p.mri_gaussian_smooth_ni(&mut a, s, dst(&mut d), threads())?
+            };
+            putres(l, r, &a, None, &d);
+        }
+        "sob" => {
+            let mut a = getb(p, l)?;
+            let mut g = if l.take("null") {
+                None
+            } else {
+                Some(getb(p, l)?)
+            };
+            let mut m = if l.take("null") {
+                None
+            } else {
+                Some(getb(p, l)?)
+            };
+            let r = p.mri_sobel(&mut a, g.as_mut(), m.as_mut(), threads())?;
+            match (&r, &g) {
+                (Some(r), _) => putv(l, Some(r)),
+                (None, Some(g)) => {
+                    l.out("self");
+                    putv(l, Some(g));
+                }
+                _ => putv(l, None),
+            }
+            for v in [&g, &m].into_iter().flatten() {
+                putv(l, Some(v));
+            }
+        }
+        "mea" | "std" => {
+            let mut a = getb(p, l)?;
+            let mut d = getd(p, l, false)?;
+            let m = if c == "std" { Some(getb(p, l)?) } else { None };
+            let w = l.geti();
+            let r = match &m {
+                Some(m) => p.mri_std(&mut a, dst(&mut d), m, w, threads())?,
+                None => p.mri_mean(&mut a, dst(&mut d), w, threads())?,
+            };
+            putres(l, r, &a, m.as_ref(), &d);
+        }
         _ => return Ok(false),
     }
     Ok(true)

@@ -355,6 +355,73 @@ def limits(_args: argparse.Namespace) -> int:
     return 0
 
 
+def distance(r: dict, name: str) -> float:
+    """A measure as a distance: 0 for equal labels."""
+    return r[name] if name == "volume_abs" else 1 - r[name]
+
+
+def covered(rng: np.random.Generator, draws: int) -> None:
+    """How often a program exactly as good as FreeSurfer stays within one measure's limit, the limit's own procedure
+    simulated: each run lies ``r`` from its head's centre (log-normal, its spread fitted to the scatter of FreeSurfer's six
+    pairs), two runs ``sqrt(r1^2 + r2^2)`` apart; four of FreeSurfer's runs a head set the limit, the candidate's runs are each
+    compared with another run of FreeSurfer's (its run on that input)."""
+
+    def apart(a, b):
+        return np.sqrt(a * a + b * b)
+
+    m, runs, n = len(OWN) + 1, len(TRIAL), len(HEADS)
+    two = [(i, j) for i in range(m) for j in range(i)]
+    counts, low = (6, 4, 3, 2, 1.5, 1, 0.5), {}
+    for name, _ in POOLED:
+        v = np.array([[distance(r, name) for r in own_pairs(h)] for h in HEADS])
+        centre = v.mean(axis=1)
+        scatter = math.sqrt((v.var(axis=1, ddof=1) / centre**2).mean())
+
+        def pairs(sigma: float, k: int):
+            r = np.exp(sigma * rng.standard_normal((k, n, m)))
+            return np.stack([apart(r[..., i], r[..., j]) for i, j in two], -1)
+
+        lo, hi = 0.0, 3.0
+        for _ in range(30):
+            sigma = (lo + hi) / 2
+            q = pairs(sigma, 3000)
+            less = math.sqrt((q.var(-1, ddof=1) / q.mean(-1) ** 2).mean()) < scatter
+            lo, hi = (sigma, hi) if less else (lo, sigma)
+        weight, q = centre / centre.mean(), pairs(sigma, draws)
+        a, b = (np.exp(sigma * rng.standard_normal((draws, n, runs))) for _ in range(2))
+        mine = (apart(a, b).mean(-1) * weight).mean(-1)
+        mean, var = (q.mean(-1) * weight).mean(-1), (q.var(-1, ddof=1) * weight**2).sum(-1)
+        text = []
+        for c in counts:
+            share = float((mine <= mean + Z * np.sqrt(var * (1 / c + 1 / runs)) / n).mean())
+            low[c] = min(low.get(c, 1.0), share)
+            text.append(f"{c:g} {share:.3f}")
+        print(f"{name:11s} within its limit, FreeSurfer's six pairs counted as " + ", ".join(text))
+    best = max((c for c in counts if low[c] >= 0.98), default=None)
+    print(f"the largest count that keeps every measure at 98 %: {best} (used: {COUNT:g})")
+
+
+def chance(args: argparse.Namespace) -> int:
+    """The averaged measures at once: a program as good as FreeSurfer (each run as far from FreeSurfer's as two of
+    FreeSurfer's orders are from each other, all measures of a pair together), and one a factor further."""
+    rng = np.random.default_rng(1)
+    covered(rng, min(args.draws, 40000))
+    q = limits_of()
+    got: dict[str, list] = {name: [] for name, _ in POOLED}
+    for h in HEADS:
+        rs = own_pairs(h)
+        at = rng.integers(0, len(rs), size=(args.draws, len(TRIAL)))
+        for name in got:
+            got[name].append(np.array([distance(r, name) for r in rs])[at].mean(axis=1))
+    mean = {name: np.mean(v, axis=0) for name, v in got.items()}
+    top = {name: q[name]["limit"] if name == "volume_abs" else 1 - q[name]["limit"] for name in got}
+    for factor in (1.0, 1.1, 1.25, 1.5, 2.0):
+        each = {name: factor * v <= top[name] for name, v in mean.items()}
+        print(f"{factor:g} times as far as FreeSurfer with other orders: all {np.all(list(each.values()), axis=0).mean():.3f}; "
+              + ", ".join(f"{k} {v.mean():.3f}" for k, v in each.items()))  # fmt: skip
+    return 0
+
+
 def verdict(whole: bool, what: str, good: bool, text: str) -> bool:
     print(f"  {('pass' if good else 'FAIL') if whole else '-':4s} {what}: {text}")
     return good or not whole
@@ -546,6 +613,9 @@ def main() -> int:
     b.set_defaults(run=band)
     s.add_parser("tables").set_defaults(run=tables)
     s.add_parser("limits").set_defaults(run=limits)
+    h = s.add_parser("chance")
+    h.add_argument("--draws", type=int, default=100000)
+    h.set_defaults(run=chance)
     c = s.add_parser("candidate")
     c.add_argument("--head", required=True, choices=list(HEADS))
     c.add_argument("--input", default="recorded")

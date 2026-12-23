@@ -30,7 +30,7 @@ def _metrics(points: np.ndarray, triangles: np.ndarray, seed: int) -> dict[str, 
     odd = np.where(each % 11 == 3, np.nan, v)
     maps = {"one": v, "two": np.where(each % 3 == 0, 0, smooth), "three": np.where(patch, 0.0, -smooth), "same": v * 2}  # fmt: skip
     data = {
-        "patch": v, "speckled": np.where(rng.random(n) < 0.4, 0, smooth), "nearly": np.where(each == 5, smooth, 0), "zeros": v * 0, "full": smooth, "nan": odd, "inf": np.where(each % 11 == 3, np.inf, v), "infs": np.where(each % 11 == 3, np.where(each % 2, np.inf, -np.inf), v), "minus-zero": np.where(patch, -0.0, smooth), "large": np.where(patch, 0, smooth * 5e37), "little": np.where(patch, 0, smooth * 1e-41), "steps": np.where(patch, 0, np.rint(smooth)),
+        "patch": v, "speckled": np.where(rng.random(n) < 0.4, 0, smooth), "nearly": np.where(each == 5, smooth, 0), "zeros": v * 0, "full": smooth, "nan": odd, "inf": np.where(each % 11 == 3, np.inf, v), "infs": np.where(each % 11 == 3, np.where(each % 2, np.inf, -np.inf), v), "mixed": np.where(each % 7 == 3, np.choose(each % 3, [np.nan, np.inf, -np.inf]), v), "minus-zero": np.where(patch, -0.0, smooth), "large": np.where(patch, 0, smooth * 5e37), "little": np.where(patch, 0, smooth * 1e-41), "steps": np.where(patch, 0, np.rint(smooth)),
         "bad": patch, "bad-odd": np.where(each % 5 == 0, np.nan, np.where(patch, 1e-30, -1)), "bad-all": each >= 0, "bad-none": each < 0, "bad-one": each == 7,
         "data": each % 4 != 0, "data-half": near[:, 0] < 0.85, "data-none": each < 0, "data-odd": np.where(each % 7 == 0, np.nan, 1.0),
         "area": 0.5 + rng.random(n) * 3, "area-zero": np.zeros(n), "area-minus": rng.random(n) - 0.3, "area-some": (each % 3 > 0) * 2.0, "area-nan": np.where(each % 9, 1.0, np.nan),
@@ -66,13 +66,13 @@ def _dilate(values: str = "patch", distance: str | float = 6, more: str = "", me
 
 
 _METHODS = ("", "-nearest", "-linear")
-_KINDS = ("patch", "speckled", "nearly", "zeros", "full", "nan", "inf", "infs", "minus-zero", "large", "little", "steps", "maps")  # fmt: skip
+_KINDS = ("patch", "speckled", "nearly", "zeros", "full", "nan", "inf", "infs", "mixed", "minus-zero", "large", "little", "steps", "maps")  # fmt: skip
 _BAD = "-bad-vertex-roi @{}.func.gii"
 DILATE: dict[str, tuple[str, list[str]]] = {
     "calls": ("fMRIPrep's call", [_dilate(v, "10.000000", "-nearest", m) for v in ("patch", "maps", "speckled") for m in ("fine", "coarse")] + [_dilate(more="-nearest -disable-provenance"), _dilate(more="-nearest -column 1")]),
     "values": ("values of every kind", [_dilate(v, d, m, b) for v in _KINDS for m in _METHODS for b, d in (("fine", 6), ("coarse", 15), ("even", 0.6))]),
     "distances": ("the distance", [_dilate("patch", d, m, b) for d in (0, 0.5, 3, 12, 40, 1000, "inf", "nan", "1e39", "1e-30", "-0") for m in _METHODS for b in ("fine", "coarse")] + [_dilate(distance=d) for d in ("-1", "-1e-30", "x", "", "-inf")]),
-    "bad": ("a region of bad vertices", [_dilate(v, 6, f"{_BAD.format(b)} {m}") for b in ("bad", "bad-odd", "bad-all", "bad-none", "bad-one", "bads") for m in _METHODS for v in ("full", "patch", "nan", "maps")] + [_dilate("infs", 6, f"{_BAD.format('bad')} {m}") for m in _METHODS]),
+    "bad": ("a region of bad vertices", [_dilate(v, 6, f"{_BAD.format(b)} {m}") for b in ("bad", "bad-odd", "bad-all", "bad-none", "bad-one", "bads") for m in _METHODS for v in ("full", "patch", "nan", "maps")] + [_dilate(v, 6, f"{_BAD.format('bad')} {m}") for m in _METHODS for v in ("infs", "mixed")]),
     "maps": ("a region for each map", [_dilate("maps", 6, f"{_BAD.format(b)} -match-maps {m} {c}") for b in ("bads", "bads-2", "bads-6", "bad") for m in _METHODS for c in ("", "-column 1", "-column 2", "-column 4")] + [_dilate("patch", 6, f"{_BAD.format('bad')} -match-maps {c}") for c in ("", "-column 1")]),
     "data": ("a region with data", [_dilate(v, 6, f"-data-roi @{d}.func.gii {b} {m}") for d in ("data", "data-half", "data-none", "data-odd") for b in ("", _BAD.format("bad")) for m in _METHODS for v in ("patch", "maps")]),
     "exponent": ("the weights' exponent and the older rule", [_dilate("patch", d, f"-exponent {e} {o} {b}", m) for e in (6, 2, 2.5, 1, 0, -1, 3, 10, 40, 1000, 2.1, 100, -40, "nan", "inf", "1e39") for o in ("", "-legacy-cutoff") for b in ("", _BAD.format("bad")) for m, d in (("fine", 4), ("coarse", 9))] + [_dilate(more="-legacy-cutoff"), _dilate(more="-exponent x"), _dilate(more="-exponent 3 -nearest"), _dilate(more="-exponent 3 -linear -legacy-cutoff")]),

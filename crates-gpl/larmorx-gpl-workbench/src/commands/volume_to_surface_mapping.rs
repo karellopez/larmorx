@@ -861,7 +861,8 @@ fn inside_mean<N: Number, D: Number>(
 ) -> f32 {
     let mut sum = D::of(0.0);
     for &(place, weight) in list {
-        sum = sum + D::of((N::of(sampler.at(place)) * N::of(weight)).single());
+        // (of two that are no numbers the original's compiler keeps the new one)
+        sum = D::of((N::of(sampler.at(place)) * N::of(weight)).single()) + sum;
     }
     (sum / D::of_double(total)).single()
 }

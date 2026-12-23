@@ -55,7 +55,8 @@ class Command:
     whose official run writes past its memory (it may abort), by the defect's ID; ``unlike``: lines
     larmorx answers otherwise on purpose, by the reason; ``real``: lines on the recorded heads
     (``workbench_real.py``), with ``@`` for the hemisphere; ``rounded``: the command uses ``exp`` or
-    ``pow``, whose last bit larmorx rounds correctly by default and as glibc with ``reproduce``."""
+    ``pow``, whose last bit larmorx rounds correctly by default and as glibc with ``reproduce``; ``series``:
+    the volumes of each functional series that ``real``'s lines run on (0: on the heads)."""
 
     name: str
     fill: Callable[[Path], None]
@@ -66,6 +67,7 @@ class Command:
     unlike: dict[str, str] = field(default_factory=dict)
     real: tuple[str, ...] = ()
     rounded: bool = False
+    series: int = 0
 
 
 def official() -> tuple[Path, dict[str, str]] | None:
@@ -344,9 +346,11 @@ def cases(command: Command, tier: str) -> list[Case]:
     for t, (count, seed) in command.seeded.items():
         if in_tier(t, tier):
             out.append(Case(f"random-{t}", "random", f"{count} lines drawn with files made for them", ("random", (count, seed))))  # fmt: skip
-    for i, head in enumerate(workbench_real.HEADS if command.real else ()):
+    heads = {k: run for k, (run, _) in workbench_real.SERIES.items()} if command.series else workbench_real.HEADS  # fmt: skip
+    what = f"{command.series} volumes of a functional series on its head" if command.series else "a recorded head"  # fmt: skip
+    for i, head in enumerate(heads if command.real else ()):
         if in_tier("standard" if i else "smoke", tier):
-            out.append(Case(f"real-{head}", "real", f"a recorded head ({workbench_real.HEADS[head]}), both hemispheres", ("real", head)))  # fmt: skip
+            out.append(Case(f"real-{head}", "real", f"{what} ({heads[head]}), both hemispheres", ("real", head)))  # fmt: skip
     return out
 
 
@@ -358,10 +362,10 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
     how: Counter[str] = Counter()
     if kind in ("lines", "real"):
         if kind == "real":
-            if why := workbench_real.unavailable(what):
+            if why := (workbench_real.series_unavailable if command.series else workbench_real.unavailable)(what):  # fmt: skip
                 raise Outcome(SKIPPED, why)
             lines = [x.replace("@", side) for x in command.real for side in "LR"]
-            at = Folder(lambda where: workbench_real.fill(what, where))
+            at = Folder(lambda where: shutil.copytree(workbench_real.series(what, command.series), where, dirs_exist_ok=True) if command.series else workbench_real.fill(what, where))
         else:
             lines = command.groups[what][1]
             at = Folder(command.fill)

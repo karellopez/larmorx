@@ -108,3 +108,8 @@ the reproducible sum below the batch's resolution in both. In process (the `benc
 arctangent 14 ns per call on random pairs (the table's 400 KB read at random), the selections and the
 median 0.22-0.25 µs per 25-item list, the swaps 3-40 µs per MiB, the reproducible sum 2.0 ns per term
 on one thread and 0.7 on four (the same bits on any number of threads).
+
+## Other seeds (2026-12-23)
+
+Every group with the seeds 7, 13 and 101 in both modes, 397 runs of 166,556 calls a seed: none unexplained but the two of `fix` above, with every seed. What the
+other seeds corrected and how they ran: [`../freesurfer-cleanroom-seeds/`](../freesurfer-cleanroom-seeds/README.md).

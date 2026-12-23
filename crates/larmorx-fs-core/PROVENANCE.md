@@ -271,3 +271,11 @@ quickly, and on several threads) come from no FreeSurfer behaviour: they are wri
 the bytes before it unknown and filling them in afterwards, is published: M. Kerbiriou and R. Chikhi, "Parallel decompression of
 gzip-compressed files and random access to DNA sequences", IPDPSW 2019; M. Knespel and H. Brunst, "Rapidgzip: Parallel decompression and seeking in gzip
 files using cache prefetching", HPDC 2023. Neither program's code was read.
+
+## Clean-room implementation from specs/freesurfer-io.md (part 16, §101 and §102; part 19, §104 and §105; part 33, §142)
+
+By relay 6 of the third clean-room chain (2026-12-22 and 23), from the spec at `6c5f405a0` alone and black-box runs of the prebuilt probe `fs_io_probe`
+(9b476642): `src/io/analyze.rs` and `analyzewrite.rs` (ANALYZE pairs and series), `src/io/cor.rs` (COR folders), `src/io/bvolume.rs` (bshort and bfloat volumes),
+`src/io/gcamorph.rs` (GCA morphs and warp volumes read as volumes, but the node-coordinate frames, which wait for fs.filter). `src/volume/devxfm.rs` reads its header
+through them. Tests: `tests/defects_io16.rs`, `defects_io19.rs`, `defects_io33.rs`, the golden groups `ana16`, `cor19` and `morph33`. The corrections that other
+seeds of the earlier modules' comparisons showed (`validation/investigations/freesurfer-cleanroom-seeds/`) come from black-box runs of the probes alone.

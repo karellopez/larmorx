@@ -209,3 +209,18 @@ noise (the 128 x 128 products varied between runs from 0.2 to 4.9 ms on the prob
 - `HISTOsmooth`: the same for the kernel sums. `HISTOsmooth` and `HISTOrobustGaussianFit` remain
   slower than the probe by under 1.5 ms a call on these sizes (not yet profiled: `perf` is not
   available to this account).
+
+## Other seeds (2026-12-23)
+
+- **Real times complex** (`MatrixMultiply`, `MatrixMultiplyD`): of two NaNs the product of the real parts keeps the complex number's, the product
+  that gives the imaginary part keeps the real number's; complex times real and complex times complex as before (*validated*: every pair of
+  places of a 1 x n by n x 1 product, n from 1 to 5, both products, 1,720 calls).
+- **A complex matrix multiplied into itself** is copied first by `MatrixCopy`, so with FS-14's shifted half of its values (the group
+  `mproduct`, four lines of seed 13).
+- **`XYZApproxAngle_knownLength`**: the third product of the dot product keeps the vector's NaN, the first two the unit vector's.
+- **A binary matrix file cut inside its sizes** (FS-49): the missing bytes are the number's before, in the file's order (`00000003 000000` gives 3
+  rows and 3 columns); of the first element of a given matrix the last four missing bytes are the column count's.
+- **Cumulative histograms:** a bin whose place is a NaN counts nothing, as a negative one, and the total stays the last counted bin's.
+- **`acos`:** `Vector3Angle` differs from the correctly rounded function by one unit in the last place on one call of 85,000: glibc's own
+  rounding, allowed (the spec's §12).
+- **How we know:** *validated* (`mseeds`, and the sweeps of `validation/investigations/freesurfer-cleanroom-seeds/`).

@@ -93,19 +93,24 @@ jobs:
             crates-gpl
             crates-freesurfer
       - name: rustfmt (crates-nc)
+        # not on Windows: cargo fmt gives rustfmt every file in one command, and 32,767 characters are the limit there
+        # (2026-12-23: crates-nc with the FreeSurfer crates it builds by path, and crates-freesurfer itself, 37,127, go
+        # beyond it); the format is the same on every platform
+        if: runner.os != 'Windows'
         run: cargo fmt --all --check
       - name: clippy (crates-nc)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Failures are also printed as annotations, which GitHub shows without a login.
       - name: cargo test (crates-nc)
         run: |
-          cargo test --workspace --locked 2>&1 | tee cargo-test.log || {
+          cargo test --workspace --locked --no-fail-fast 2>&1 | tee cargo-test.log || {
             "$(command -v python || command -v python3)" ../scripts/ci_cargo_failures.py cargo-test.log
             exit 1
           }
         env:
           LARMORX_GOLDEN_MISMATCHES: ${{ github.workspace }}/golden-mismatches
       - name: rustfmt (crates-gpl)
+        if: runner.os != 'Windows'
         working-directory: crates-gpl
         run: cargo fmt --all --check
       - name: clippy (crates-gpl)
@@ -114,13 +119,14 @@ jobs:
       - name: cargo test (crates-gpl)
         working-directory: crates-gpl
         run: |
-          cargo test -p larmorx-gpl-tedana -p larmorx-gpl-cli -p larmorx-gpl-gsl --locked 2>&1 | tee cargo-test.log || {
+          cargo test -p larmorx-gpl-tedana -p larmorx-gpl-cli -p larmorx-gpl-gsl --locked --no-fail-fast 2>&1 | tee cargo-test.log || {
             "$(command -v python || command -v python3)" ../scripts/ci_cargo_failures.py cargo-test.log
             exit 1
           }
         env:
           LARMORX_GOLDEN_MISMATCHES: ${{ github.workspace }}/golden-mismatches
       - name: rustfmt (crates-freesurfer)
+        if: runner.os != 'Windows'
         working-directory: crates-freesurfer
         run: cargo fmt --all --check
       - name: clippy (crates-freesurfer)
@@ -129,7 +135,7 @@ jobs:
       - name: cargo test (crates-freesurfer)
         working-directory: crates-freesurfer
         run: |
-          cargo test --workspace --locked 2>&1 | tee cargo-test.log || {
+          cargo test --workspace --locked --no-fail-fast 2>&1 | tee cargo-test.log || {
             "$(command -v python || command -v python3)" ../scripts/ci_cargo_failures.py cargo-test.log
             exit 1
           }
@@ -172,7 +178,7 @@ jobs:
       # the AFNI replicas' golden tests (crates/larmorx-cli/tests/afni_replica_golden.rs).
       - name: cargo test
         run: |
-          cargo test --workspace --locked 2>&1 | tee cargo-test.log || {
+          cargo test --workspace --locked --no-fail-fast 2>&1 | tee cargo-test.log || {
             python scripts/ci_cargo_failures.py cargo-test.log
             exit 1
           }

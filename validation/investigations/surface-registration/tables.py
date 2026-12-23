@@ -51,6 +51,8 @@ ROWS = (
     ("shape_p99", "shape changed, 99 % below", "{:.3f}", "lower"),
     ("folded", "triangles newly turned over, all twelve", "{:d}", "lower"),
 )
+#: The same method at other prices of distortion (shape and area alike; ``ours`` is 0.5).
+LADDER = ("price-0.1", "price-0.2", "price-0.3", "price-0.5", "price-0.8", "price-1.5", "price-3")
 ODD = "ds005454"
 START, END = "<!-- tables: made by tables.py -->", "<!-- end of the tables -->"
 
@@ -119,6 +121,24 @@ def by_head(results: dict, keys=("fit", "place", "area_mean", "shape_mean")) -> 
     return f"Each cell: {order}.\n\n" + table(["head", "who", *(short[k] for k in keys)], rows)
 
 
+def ladder(results: dict) -> str:
+    keys = ("fit", "sulc", "thickness", "contrast", "place", "amount", "area_mean", "shape_mean")
+    names = ["agreement with the standard's folds", "folds, two heads", "thickness, two heads"]
+    names += ["contrast, two heads", "place in the head (mm)", "amount of cortex"]
+    names += ["area changed", "shape changed"]
+    form = {k: f for k, _, f, _ in ROWS}
+    rows = []
+    for m in [n for n in LADDER if (HERE / "results" / f"{n}.json").is_file()]:
+        rows.append(
+            [m.removeprefix("price-"), *(form[k].format(mean(load(m), k, ODD)) for k in keys)]
+        )
+    for m in ("freesurfer", "msm", "gentle"):
+        if m in results:
+            cells = [form[k].format(mean(results[m], k, ODD)) for k in keys]
+            rows.append([METHODS[m], *cells])
+    return table(["price", *names], rows)
+
+
 def spread() -> str:
     rows = []
     for one, other in DISTANCES:
@@ -175,6 +195,10 @@ def block() -> str:
             "### larmorx less MSM, one by one",
             differences(results, "msm", "ours"),
         ]
+    parts += [
+        f"### What more or less distortion buys (larmorx at other prices; without {ODD})",
+        ladder(results),
+    ]
     parts += ["### How far apart two registrations put the same point", spread()]
     parts += ["### Speed", timing()]
     return "\n\n".join(parts)
@@ -184,7 +208,13 @@ def main() -> None:
     check = "--check" in sys.argv[1:]
     if not check:
         for f in sorted((WORK / "results").glob("*.json")):
-            known = {*METHODS, *SPREAD, "timing", *(f"distance-{a}-{b}" for a, b in DISTANCES)}
+            known = {
+                *METHODS,
+                *SPREAD,
+                *LADDER,
+                "timing",
+                *(f"distance-{a}-{b}" for a, b in DISTANCES),
+            }
             if f.stem in known:
                 save_json(HERE / "results" / f.name, json.loads(f.read_text(encoding="utf-8")))
     readme = HERE / "README.md"

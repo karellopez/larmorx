@@ -55,7 +55,8 @@ python -P ours.py rotation -- --levels 3 --steps 0
 python -P ours.py ours
 python -P ours.py gentle -- --shape 0.4 --area 0.8 --steep 50
 python -P ours.py ours-bit --changed bit; python -P ours.py ours-turn --changed turn
-python -P measure.py rotation freesurfer msm gentle ours --distance msm msm-bit ...
+for p in 0.1 0.2 0.3 0.5 0.8 1.5 3; do python -P ours.py price-$p -- --shape $p --area $p; done
+python -P measure.py rotation freesurfer msm gentle ours price-* --distance msm msm-bit ...
 python -P timing.py                       # seconds at 1, 4 and 8 threads
 python -P tables.py                       # results/ and this page's tables; --check compares them
 python -P picture.py                      # a picture a hemisphere, outside git

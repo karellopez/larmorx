@@ -1,0 +1,592 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `mri_ca_label`'s command line (`specs/mri_ca_label.md` §2): the options, their messages, and what
+//! a run takes from them.
+
+use larmorx_core::defects::FS_271;
+use larmorx_fs_core::Process;
+use larmorx_fs_core::clib::{atof, atoi};
+
+use crate::em::cli::f;
+use crate::names::label_name;
+
+/// The most files of label intensities (`-ri`).
+const INTENSITY_FILES: usize = 100;
+
+/// What the options ask for.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    pub names: Vec<Vec<u8>>,
+    pub threads: Option<i32>,
+    pub gibbs: bool,
+    pub before_gibbs: Option<Vec<u8>>,
+    pub hippocampus: bool,
+    pub prior: f64,
+    pub passes: i32,
+    /// `-relabel_unlikely`: the window's size and the prior.
+    pub unlikely: Option<(i32, f64)>,
+    pub align: bool,
+    pub smoothings: i32,
+    pub regularize: f64,
+    pub regularize_mean: f64,
+    pub one_variance: bool,
+    pub ventricles: super::pieces::Ventricles,
+    pub label_scales: Vec<(i32, f64)>,
+    pub intensities: Vec<Vec<u8>>,
+    pub previous: Option<Vec<u8>>,
+    pub mask: Option<Vec<u8>>,
+    pub snapshots: Option<(i32, Vec<u8>)>,
+    pub write_renormalized: Option<Vec<u8>>,
+    pub read_renormalized: Option<Vec<u8>>,
+    pub save_atlas: Option<Vec<u8>>,
+    /// The labels taken out of the atlas.
+    pub no_right: bool,
+    pub no_left: bool,
+    pub no_cerebellum: bool,
+    pub no_hypo: bool,
+    /// `-insert-from-seg` and `-cblum-from-seg`: the volume and the labels.
+    pub insert: Option<(Vec<u8>, Vec<i32>)>,
+    pub white_by_putamen: i32,
+    pub subjects_dir: Option<Vec<u8>>,
+    pub usage_file: Option<Vec<u8>>,
+    /// The first option given whose method is not made yet.
+    pub later: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            names: Vec::new(),
+            threads: None,
+            gibbs: true,
+            before_gibbs: None,
+            hippocampus: true,
+            prior: 1.0,
+            passes: 200,
+            unlikely: None,
+            align: false,
+            smoothings: 0,
+            regularize: 0.0,
+            regularize_mean: 0.0,
+            one_variance: false,
+            ventricles: super::pieces::Ventricles {
+                distance: 3.0,
+                near: 50.0,
+                large: 100.0,
+            },
+            label_scales: Vec::new(),
+            intensities: Vec::new(),
+            previous: None,
+            mask: None,
+            snapshots: None,
+            write_renormalized: None,
+            read_renormalized: None,
+            save_atlas: None,
+            no_right: false,
+            no_left: false,
+            no_cerebellum: false,
+            no_hypo: false,
+            insert: None,
+            white_by_putamen: 0,
+            subjects_dir: None,
+            usage_file: None,
+            later: None,
+        }
+    }
+}
+
+/// What reading the command line came to.
+pub enum Parsed {
+    /// The program ends with this status.
+    Exit(i32),
+    /// The help, with this status.
+    Help(i32),
+    Done(Box<Settings>),
+}
+
+/// The long options and how many values each takes.
+const NAMES: &[(&str, usize)] = &[
+    ("NOGIBBS", 0),
+    ("THREADS", 1),
+    ("PREGIBBS", 1),
+    ("LH", 0),
+    ("RH", 0),
+    ("NOCEREBELLUM", 0),
+    ("NOWMSA", 0),
+    ("VENT_TOPO_DIST", 1),
+    ("VENT_TOPO_VOLUME_THRESH1", 1),
+    ("VENT_TOPO_VOLUME_THRESH2", 1),
+    ("PRIOR", 1),
+    ("INSERT-FROM-SEG", 1),
+    ("SA-INSERT-FROM-SEG", 1),
+    ("CBLUM-FROM-SEG", 1),
+    ("SA-CBLUM-FROM-SEG", 3),
+    ("INSERT-WM-BET-PUTCTX", 1),
+    ("SA-INSERT-WM-BET-PUTCTX", 3),
+    ("SA-AQUEDUCT", 3),
+    ("VENT-FIX", 3),
+    ("SA-VENT-FIX", 6),
+    ("FCD", 0),
+    ("READ_INTENSITIES", 1),
+    ("RI", 1),
+    ("WM", 1),
+    ("FWM", 1),
+    ("SURF", 2),
+    ("SD", 1),
+    ("RUSAGE", 1),
+    ("HISTO-NORM", 0),
+    ("SAVE_GCA", 1),
+    ("RELABEL_UNLIKELY", 2),
+    ("CONFORM", 0),
+    ("WMSA", 0),
+    ("NORMPD", 0),
+    ("BIGVENTRICLES", 0),
+    ("NOBIGVENTRICLES", 0),
+    ("WRITE_PROBS", 1),
+    ("WRITE_LIKELIHOOD", 1),
+    ("WMSA_PROBS", 1),
+    ("TL", 1),
+    ("DEBUG_VOXEL", 3),
+    ("DEBUG_NODE", 3),
+    ("DEBUG_PRIOR", 3),
+    ("DEBUG_LABEL", 1),
+    ("TR", 1),
+    ("TE", 1),
+    ("ALPHA", 1),
+    ("EXPAND", 0),
+    ("EXAMPLE", 2),
+    ("PTHRESH", 1),
+    ("NITER", 1),
+    ("NOVAR", 0),
+    ("GSMOOTH", 1),
+    ("LSCALE", 2),
+    ("REGULARIZE", 1),
+    ("REGULARIZE_MEAN", 1),
+    ("ALIGN", 0),
+    ("ALIGN-CROSS-SEQUENCE", 0),
+    ("ALIGN-AFTER", 0),
+    ("CROSS-SEQUENCE", 0),
+    ("CROSS_SEQUENCE", 0),
+    ("CROSS-SEQUENCE-NEW", 0),
+    ("CROSS_SEQUENCE_NEW", 0),
+    ("RENORMALIZE_ITER", 2),
+    ("NO_OLD_RENORMALIZE", 0),
+    ("NOHIPPO", 0),
+    ("MRI", 1),
+    ("HEQ", 1),
+    ("RENORMALIZE", 1),
+    ("WRITE_RENORM", 1),
+    ("READ_RENORM", 1),
+    ("FLASH", 0),
+    ("FLASH_PARMS", 1),
+];
+/// The options by first letter.
+const LETTERS: &[(&str, usize)] = &[
+    ("V", 1),
+    ("L", 2),
+    ("R", 1),
+    ("H", 0),
+    ("A", 1),
+    ("W", 2),
+    ("M", 1),
+    ("E", 1),
+    ("N", 1),
+    ("F", 0),
+];
+
+/// Reads the options of `argv` (`argv[0]` the program), printing their messages.
+pub fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Parsed {
+    let mut s = Settings::default();
+    let mut i = 1;
+    while i < argv.len() && argv[i].first() == Some(&b'-') {
+        let given = String::from_utf8_lossy(&argv[i][1..]).into_owned();
+        let upper = given.to_ascii_uppercase();
+        if matches!(upper.as_str(), "-HELP" | "-USAGE") {
+            return Parsed::Help(0);
+        }
+        let letter: String = upper.chars().take(1).collect();
+        let found = NAMES
+            .iter()
+            .find(|(n, _)| *n == upper)
+            .copied()
+            .or((given == "RENORM").then_some(("RENORMALIZE", 1)))
+            .or_else(|| LETTERS.iter().find(|(n, _)| *n == letter).copied());
+        let Some((name, count)) = found else {
+            if matches!(letter.as_str(), "?" | "U") {
+                return Parsed::Help(0);
+            }
+            p.flush();
+            p.put_err(format!("unknown option {}\n", String::from_utf8_lossy(&argv[i])).as_bytes());
+            return Parsed::Exit(1);
+        };
+        let Some(values) = argv.get(i + 1..i + 1 + count) else {
+            p.note(
+                &FS_271,
+                "an option without its value (FreeSurfer reads past its arguments)",
+            );
+            p.flush();
+            if p.mode().reproduce() {
+                return Parsed::Exit(139);
+            }
+            let mut m = b"mri_ca_label: option ".to_vec();
+            m.extend_from_slice(&argv[i]);
+            let plural = if count == 1 { "" } else { "s" };
+            m.extend_from_slice(format!(" needs {count} value{plural}\n").as_bytes());
+            p.put_err(&m);
+            return Parsed::Exit(1);
+        };
+        i += 1 + count;
+        // the labels that follow a segmentation's name
+        let mut labels = Vec::new();
+        if name.ends_with("INSERT-FROM-SEG") {
+            while i < argv.len() && argv[i].first().is_some_and(u8::is_ascii_digit) {
+                labels.push(atoi(&argv[i]));
+                i += 1;
+            }
+        }
+        if let Some(status) = option(p, &mut s, name, values, labels) {
+            p.flush();
+            return Parsed::Exit(status);
+        }
+    }
+    s.names = argv.get(i..).unwrap_or(&[]).to_vec();
+    Parsed::Done(Box::new(s))
+}
+
+/// One option's effect and message; the exit status of an option that ends the program.
+fn option(
+    p: &mut Process,
+    s: &mut Settings,
+    name: &str,
+    values: &[Vec<u8>],
+    labels: Vec<i32>,
+) -> Option<i32> {
+    let text = |k: usize| String::from_utf8_lossy(&values[k]).into_owned();
+    let num = |k: usize| atof(&values[k]);
+    let int = |k: usize| atoi(&values[k]);
+    // whether this option's method is still to come
+    let mut later = false;
+    let line: String = match name {
+        "NOGIBBS" => {
+            s.gibbs = false;
+            "disabling gibbs priors...".into()
+        }
+        "THREADS" => {
+            s.threads = Some(int(0));
+            format!("Setting threads to {}", int(0))
+        }
+        "PREGIBBS" => {
+            s.before_gibbs = Some(values[0].clone());
+            format!("Saving pre-gibbs to {}", text(0))
+        }
+        "LH" => {
+            s.no_right = true;
+            "removing right hemisphere labels".into()
+        }
+        "RH" => {
+            s.no_left = true;
+            "removing left hemisphere labels".into()
+        }
+        "NOCEREBELLUM" => {
+            s.no_cerebellum = true;
+            "removing cerebellum from atlas".into()
+        }
+        "NOWMSA" => {
+            s.no_hypo = true;
+            "disabling WMSA labels".into()
+        }
+        "VENT_TOPO_DIST" => {
+            s.ventricles.distance = num(0);
+            format!(
+                "setting ventricle topology distance threshold to {}mm (default=3)",
+                f("%2.1f", num(0))
+            )
+        }
+        "VENT_TOPO_VOLUME_THRESH1" => {
+            s.ventricles.near = num(0);
+            format!(
+                "setting ventricle topology volume1 threshold to {}mm^3 (default=50)",
+                f("%2.1f", num(0))
+            )
+        }
+        "VENT_TOPO_VOLUME_THRESH2" => {
+            s.ventricles.large = num(0);
+            format!(
+                "setting ventricle topology volume2 threshold to {}mm^3 (default=100)",
+                f("%2.1f", num(0))
+            )
+        }
+        "PRIOR" => {
+            s.prior = num(0);
+            format!("using Gibbs prior factor = {}", f("%2.3f", num(0)))
+        }
+        "INSERT-FROM-SEG" => {
+            let list: String = labels.iter().map(|l| format!("{l} ")).collect();
+            s.insert = Some((values[0].clone(), labels));
+            format!("Inserting from seg {}  {list}\n", text(0))
+        }
+        "CBLUM-FROM-SEG" => {
+            s.insert = Some((values[0].clone(), vec![7, 8, 46, 47, 24]));
+            format!("Inserting cblum from seg {}  ", text(0))
+        }
+        "INSERT-WM-BET-PUTCTX" => {
+            s.white_by_putamen = int(0);
+            String::new()
+        }
+        "READ_INTENSITIES" | "RI" => {
+            if s.intensities.len() == INTENSITY_FILES {
+                p.flush();
+                p.put_err(b"mri_ca_label: more than 100 -read_intensities files\n");
+                return Some(1);
+            }
+            s.intensities.push(values[0].clone());
+            format!("reading intensity scaling from {}", text(0))
+        }
+        "SD" => {
+            s.subjects_dir = Some(values[0].clone());
+            String::new()
+        }
+        "RUSAGE" => {
+            s.usage_file = Some(values[0].clone());
+            String::new()
+        }
+        "SAVE_GCA" => {
+            s.save_atlas = Some(values[0].clone());
+            format!("saving renormalized gca to {}", text(0))
+        }
+        "RELABEL_UNLIKELY" => {
+            s.unlikely = Some((int(0), num(1)));
+            format!(
+                "relabeling unlikely voxels with window_size = {} and prior threshold {}",
+                int(0),
+                f("%2.2f", num(1))
+            )
+        }
+        "NOBIGVENTRICLES" => "not handling expanded ventricles...".into(),
+        "DEBUG_VOXEL" | "DEBUG_NODE" | "DEBUG_PRIOR" => format!(
+            "debugging {} ({}, {}, {})",
+            name["DEBUG_".len()..].to_ascii_lowercase(),
+            int(0),
+            int(1),
+            int(2)
+        ),
+        "DEBUG_LABEL" => format!("debugging label {}", int(0)),
+        "TR" => format!("using TR={} msec", f("%2.1f", num(0))),
+        "TE" => format!("using TE={} msec", f("%2.1f", num(0))),
+        "ALPHA" => format!("using alpha={} degrees", f("%2.0f", num(0))),
+        "PTHRESH" => format!(
+            "using p threshold {} for adaptive renormalization",
+            f("%2.2f", num(0))
+        ),
+        "NITER" => format!("applying max likelihood for {} iterations...", int(0)),
+        "NOVAR" => {
+            s.one_variance = true;
+            "not using variance in classification".into()
+        }
+        "LSCALE" => {
+            s.label_scales.push((int(0), num(1)));
+            format!(
+                "scaling label {} by {}",
+                label_name(int(0)),
+                f("%2.2f", num(1))
+            )
+        }
+        "REGULARIZE" => {
+            s.regularize = num(0);
+            format!(
+                "regularizing covariance to be {} Cclass + {} Cpooled",
+                f("%2.2f", 1.0 - num(0)),
+                f("%2.2f", num(0))
+            )
+        }
+        "REGULARIZE_MEAN" => {
+            s.regularize_mean = num(0);
+            format!(
+                "regularizing means to be {} u(global) + {} u(r)",
+                f("%2.2f", num(0)),
+                f("%2.2f", 1.0 - num(0))
+            )
+        }
+        "ALIGN" | "ALIGN-CROSS-SEQUENCE" | "ALIGN-AFTER" => {
+            s.align = true;
+            s.regularize = 0.5;
+            s.regularize_mean = 0.5;
+            s.smoothings = 2;
+            "renormalizing sequences with structure alignment, equivalent to:\n\t-renormalize\n\t-renormalize_mean 0.500\n\t-regularize 0.500".into()
+        }
+        "NO_OLD_RENORMALIZE" => String::new(),
+        "NOHIPPO" => {
+            s.hippocampus = false;
+            "disabling auto-editting of hippocampus".into()
+        }
+        "WRITE_RENORM" => {
+            s.write_renormalized = Some(values[0].clone());
+            format!("writing renormalized GCA to in {}", text(0))
+        }
+        "READ_RENORM" => {
+            s.read_renormalized = Some(values[0].clone());
+            format!("reading renormalized GCA from {}", text(0))
+        }
+        "V" => String::new(),
+        "L" => {
+            p.flush();
+            p.put_err(b"mri_ca_label ERROR: the -l option is currently not supported. Debugging and testing needed.\n");
+            return Some(1);
+        }
+        "R" => {
+            s.previous = Some(values[0].clone());
+            format!("reading previously labeled volume from {}", text(0))
+        }
+        "A" => {
+            s.smoothings = int(0);
+            p.flush();
+            p.put_err(
+                format!(
+                    "applying mean filter {} times to conditional densities...\n",
+                    int(0)
+                )
+                .as_bytes(),
+            );
+            String::new()
+        }
+        "W" => {
+            s.snapshots = Some((int(0), values[1].clone()));
+            format!(
+                "writing out snapshots of gibbs process every {} iterations to {}",
+                int(0),
+                text(1)
+            )
+        }
+        "M" => {
+            s.mask = Some(values[0].clone());
+            format!("using {} to mask final labeling...", text(0))
+        }
+        "N" => {
+            s.passes = int(0);
+            format!("setting max iterations to {}...", int(0))
+        }
+        "FCD" => {
+            later = true;
+            "checking for focal cortical dysplasias".into()
+        }
+        "WM" => {
+            later = true;
+            format!("inserting white matter segmentation from {}", text(0))
+        }
+        "FWM" => {
+            later = true;
+            format!("inserting fixed white matter segmentation from {}", text(0))
+        }
+        "SURF" => {
+            later = true;
+            format!("using surfaces ?h.{} in directory {}", text(1), text(0))
+        }
+        "HISTO-NORM" => {
+            later = true;
+            "using prior subject histograms for initial GCA renormalization".into()
+        }
+        "CONFORM" => {
+            later = true;
+            "resampling input volume(s) to be 256^3 and 1mm^3".into()
+        }
+        "WMSA" => {
+            later = true;
+            "relabeling wm and wmsa in postprocessing".into()
+        }
+        "NORMPD" => {
+            later = true;
+            "normalizing PD image (2nd input) to GCA means[1]".into()
+        }
+        "BIGVENTRICLES" => {
+            later = true;
+            "handling expanded ventricles...".into()
+        }
+        "WRITE_PROBS" => {
+            later = true;
+            format!("writing label probabilities to {}", text(0))
+        }
+        "WRITE_LIKELIHOOD" => {
+            later = true;
+            format!("writing image likelihoods unders labeling to {}", text(0))
+        }
+        "WMSA_PROBS" => {
+            later = true;
+            format!("Writing WMSA probabilities to file {}", text(0))
+        }
+        "TL" => {
+            later = true;
+            format!("using gca {} to label thin temporal lobe...", text(0))
+        }
+        "EXPAND" => {
+            later = true;
+            "expanding ventricles in postprocessing...".into()
+        }
+        "EXAMPLE" => {
+            later = true;
+            format!(
+                "using {} and {} as example T1 and segmentations respectively.",
+                text(0),
+                text(1)
+            )
+        }
+        "GSMOOTH" => {
+            later = true;
+            format!(
+                "smoothing atlas with a Gaussian with sigma = {} mm",
+                f("%2.2f", num(0))
+            )
+        }
+        "RENORMALIZE_ITER" => {
+            later = true;
+            format!(
+                "renormalizing class means {} times after initial labeling using {} window size",
+                int(1),
+                int(0)
+            )
+        }
+        "MRI" => {
+            later = true;
+            format!("building most likely MR volume and writing to {}", text(0))
+        }
+        "HEQ" => {
+            later = true;
+            format!(
+                "reading template for histogram equalization from {}",
+                text(0)
+            )
+        }
+        "RENORMALIZE" => {
+            later = true;
+            format!(
+                "renormalizing using predicted intensity values in {}",
+                text(0)
+            )
+        }
+        "FLASH" => {
+            later = true;
+            "using FLASH forward model to predict intensity values...".into()
+        }
+        "FLASH_PARMS" => {
+            later = true;
+            format!(
+                "using FLASH forward model and tissue parms in {} to predict intensity values...",
+                text(0)
+            )
+        }
+        "H" => {
+            later = true;
+            "using GCA to histogram normalize input image...".into()
+        }
+        _ => {
+            later = true;
+            String::new()
+        }
+    };
+    if later && s.later.is_none() {
+        s.later = Some(name.to_ascii_lowercase());
+    }
+    if !line.is_empty() {
+        p.put_out(line.as_bytes());
+        p.put_out(b"\n");
+    }
+    None
+}

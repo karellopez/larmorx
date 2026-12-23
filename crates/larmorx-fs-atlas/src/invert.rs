@@ -18,6 +18,20 @@ pub struct MorphFile {
     pub orig: Vec<P3>,
     pub image: (Geometry, Vec<u8>),
     pub atlas: (Geometry, Vec<u8>),
+    /// The affine the morph started from, where the file keeps it.
+    pub affine: Option<[[f32; 4]; 4]>,
+}
+
+/// A matrix's text (`Matrix` and sixteen numbers, zeros after them).
+fn matrix_of(text: &[u8]) -> Option<[[f32; 4]; 4]> {
+    let text = text.strip_prefix(b"Matrix")?;
+    let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    let mut m = [[0.0f32; 4]; 4];
+    let mut numbers = std::str::from_utf8(&text[..end]).ok()?.split_whitespace();
+    for v in m.iter_mut().flatten() {
+        *v = numbers.next()?.parse().ok()?;
+    }
+    Some(m)
 }
 
 fn geometry_at(b: &[u8], o: usize) -> (Geometry, Vec<u8>) {
@@ -72,6 +86,7 @@ pub fn read_morph(name: &[u8], place: &Place) -> Option<MorphFile> {
     }
     let mut o = 24 + 36 * n;
     let mut geoms = None;
+    let mut affine = None;
     while let Some(tag) = i(o) {
         o += 4;
         match tag {
@@ -84,6 +99,11 @@ pub fn read_morph(name: &[u8], place: &Place) -> Option<MorphFile> {
             }
             11 => o += 4,
             12 => o += 4 * n,
+            31 => {
+                // its own number, the length, the text
+                affine = b.get(o + 12..o + 12 + 1600).and_then(matrix_of);
+                o += 12 + 1600;
+            }
             _ => break,
         }
     }
@@ -95,6 +115,7 @@ pub fn read_morph(name: &[u8], place: &Place) -> Option<MorphFile> {
         orig,
         image,
         atlas,
+        affine,
     })
 }
 

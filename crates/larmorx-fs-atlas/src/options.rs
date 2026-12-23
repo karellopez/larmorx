@@ -381,6 +381,7 @@ mod tests {
                 })
                 .collect(),
             prior_total: vec![30; 16],
+            neighbours: None,
         }
     }
 

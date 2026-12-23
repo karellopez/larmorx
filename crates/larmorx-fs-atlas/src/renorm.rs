@@ -297,6 +297,179 @@ pub struct Scales {
     pub computed: Vec<bool>,
 }
 
+/// The image's part of the renormalisation (§4.9 steps 1 to 3.2): the histogram of each aligned
+/// structure.
+///
+/// A voxel belongs to one structure at most, so all of them are found in one pass, and so are their
+/// erosions: a voxel stays where the 27 around it are of its own structure.
+pub struct Structures {
+    /// Per prior point the structure of its voxels (its place in [`ALIGN`] from 1, 0 for none).
+    of_point: Vec<u8>,
+    /// The bin size.
+    b: f64,
+    /// Per aligned structure the histogram's counts and their sum.
+    counts: Vec<(Vec<f32>, usize)>,
+}
+
+/// The data type of the input, as far as the renormalisation asks: its class means are stored in it,
+/// and its bins are at least 1 wide.
+fn stored(byte_input: bool, m: f32) -> f64 {
+    if byte_input {
+        (m as f64).round().clamp(0.0, 255.0)
+    } else {
+        m as f64
+    }
+}
+
+impl Structures {
+    /// The structures of `input` with the map `inv`; `last` are those of an earlier call for the same
+    /// input and map, taken again where the atlas gives every voxel the same structure.
+    pub fn new(
+        atlas: &Atlas,
+        input: &Image,
+        inv: &[u32],
+        byte_input: bool,
+        last: Option<Structures>,
+    ) -> Structures {
+        let [w, h, d] = input.dims;
+        let wh = w * h;
+        let data = &input.data;
+        // each prior point's structure: its most probable label, where the node has its class with a
+        // mean of 1 or more
+        let maxlab = crate::model::max_prior_labels(atlas);
+        let [_, py, pz] = atlas.prior_dims;
+        let of_point: Vec<u8> = maxlab
+            .par_iter()
+            .enumerate()
+            .with_min_len(4096)
+            .map(|(pp, &l)| {
+                let Some(k) = ALIGN.iter().position(|&a| a == i32::from(l)) else {
+                    return 0;
+                };
+                let n = atlas.node_index(
+                    atlas.node_of_prior(pp / (py * pz), 0),
+                    atlas.node_of_prior((pp / pz) % py, 1),
+                    atlas.node_of_prior(pp % pz, 2),
+                );
+                let has =
+                    (atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize).any(|c| {
+                        atlas.class_label[c] == l
+                            && stored(byte_input, atlas.class_mean[c * atlas.ninputs]) >= 1.0
+                    });
+                if has { k as u8 + 1 } else { 0 }
+            })
+            .collect();
+        if let Some(last) = last
+            && last.of_point == of_point
+        {
+            return last;
+        }
+        let mut s = vec![0u8; data.len()];
+        s.par_chunks_mut(4096)
+            .zip(inv.par_chunks(4096))
+            .for_each(|(s, inv)| {
+                for (s, &pp) in s.iter_mut().zip(inv) {
+                    if pp != NONE {
+                        *s = of_point[pp as usize];
+                    }
+                }
+            });
+        let once = erode(&s, input.dims);
+        // white matter is eroded twice
+        let white = |k: u8| k > 0 && matches!(ALIGN[k as usize - 1], 2 | 41);
+        s.par_iter_mut()
+            .zip(&once)
+            .with_min_len(4096)
+            .for_each(|(s, &k)| *s = if white(k) { k } else { 0 });
+        let twice = erode(&s, input.dims);
+        drop(s);
+        let (vmin, vmax) = data
+            .par_chunks(4096)
+            .map(|c| {
+                c.iter()
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+                        (a.min(v), b.max(v))
+                    })
+            })
+            .reduce(
+                || (f32::INFINITY, f32::NEG_INFINITY),
+                |a, b| (a.0.min(b.0), a.1.max(b.1)),
+            );
+        let (vmin, vmax) = (f64::from(vmin), f64::from(vmax));
+        // the bin size held in single precision (step 2)
+        let mut b = ((vmax - vmin) / 255.0) as f32 as f64;
+        if byte_input && b < 1.0 {
+            b = 1.0;
+        }
+        let bin_of = |v: f64| -> usize { nint((v - vmin) / b).clamp(0, 255) as usize };
+        // a border voxel (step 1): a face neighbour differs by 15 or more
+        let border = |o: usize| {
+            let (x, y, z) = (o % w, (o / w) % h, o / wh);
+            let v = data[o];
+            [
+                if x > 0 { o - 1 } else { o },
+                if x + 1 < w { o + 1 } else { o },
+                if y > 0 { o - w } else { o },
+                if y + 1 < h { o + w } else { o },
+                if z > 0 { o - wh } else { o },
+                if z + 1 < d { o + wh } else { o },
+            ]
+            .into_iter()
+            .any(|q| (data[q] - v).abs() >= 15.0)
+        };
+        let whole = (0..d)
+            .into_par_iter()
+            .map(|z| {
+                let mut n = vec![[0u32; 256]; ALIGN.len()];
+                for o in z * wh..(z + 1) * wh {
+                    let k = if white(once[o]) { twice[o] } else { once[o] };
+                    if k != 0 && data[o] != 0.0 && !border(o) {
+                        n[k as usize - 1][bin_of(f64::from(data[o]))] += 1;
+                    }
+                }
+                n
+            })
+            .reduce_with(|mut a, b| {
+                for (a, b) in a.iter_mut().flatten().zip(b.iter().flatten()) {
+                    *a += b;
+                }
+                a
+            })
+            .unwrap_or_else(|| vec![[0u32; 256]; ALIGN.len()]);
+        Structures {
+            of_point,
+            b,
+            counts: whole
+                .iter()
+                .map(|n| {
+                    (
+                        n.iter().map(|&n| n as f32).collect(),
+                        n.iter().map(|&n| n as usize).sum(),
+                    )
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The prior of every class's label at its node's own prior point ([`Atlas::prior_weight`]).
+pub fn class_priors(atlas: &Atlas) -> Vec<f32> {
+    let [_, ny, nz] = atlas.node_dims;
+    (0..atlas.nodes())
+        .into_par_iter()
+        .with_min_len(4096)
+        .flat_map_iter(|n| {
+            let pp = atlas.prior_index(
+                atlas.prior_of_node(n / (ny * nz), 0),
+                atlas.prior_of_node((n / nz) % ny, 1),
+                atlas.prior_of_node(n % nz, 2),
+            );
+            (atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize)
+                .map(move |c| atlas.prior_weight(pp, atlas.class_label[c]))
+        })
+        .collect()
+}
+
 /// The renormalisation by structure alignment (§4.9 steps 1 to 12) for a one-frame byte input,
 /// `inv` each input voxel's prior point (x fastest; [`NONE`]: no structure): the affine's map
 /// ([`affine_prior_points`]) in recon-all's call, a morph's inverse ([`inverse_prior_points`])
@@ -314,29 +487,29 @@ pub fn renormalize(
         p,
         "Starting GCAmapRenormalizeWithAlignment() without scales",
     );
+    let structures = Structures::new(atlas, input, inv, byte_input, None);
+    let weights = class_priors(atlas);
+    align(p, atlas, &structures, &weights, (base, place))?;
+    line(
+        p,
+        format!(
+            "GCAmapRenormalizeWithAlignment() took {} min",
+            f("%g", t0.elapsed().as_secs_f64() / 60.0)
+        ),
+    );
+    Ok(())
+}
+
+/// Steps 3 to 11: the structures' histograms fitted to the atlas's, the label intensities written,
+/// the class means changed. `weights`: [`class_priors`].
+pub fn align(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    structures: &Structures,
+    weights: &[f32],
+    (base, place): (&[u8], &Place),
+) -> Result<Scales, i32> {
     line(p, "renormalizing by structure alignment....");
-    let [w, h, d] = input.dims;
-    let nv = w * h * d;
-    let data = &input.data;
-    // border voxels (step 1)
-    let border: Vec<bool> = (0..nv)
-        .into_par_iter()
-        .with_min_len(4096)
-        .map(|o| {
-            let (x, y, z) = (o % w, (o / w) % h, o / (w * h));
-            let v = data[o];
-            let n = [
-                data[x.saturating_sub(1) + w * (y + h * z)],
-                data[(x + 1).min(w - 1) + w * (y + h * z)],
-                data[x + w * (y.saturating_sub(1) + h * z)],
-                data[x + w * ((y + 1).min(h - 1) + h * z)],
-                data[x + w * (y + h * z.saturating_sub(1))],
-                data[x + w * (y + h * (z + 1).min(d - 1))],
-            ];
-            n.iter().any(|&q| (q - v).abs() >= 15.0)
-        })
-        .collect();
-    let maxlab = crate::model::max_prior_labels(atlas);
     let nlabels = atlas
         .class_label
         .iter()
@@ -352,114 +525,44 @@ pub fn renormalize(
         computed: vec![false; nlabels],
     };
     line(p, "renormalizing input #0");
-    // the MR histogram's bins (step 2)
-    let vmin = data.iter().copied().fold(f32::INFINITY, f32::min) as f64;
-    let vmax = data.iter().copied().fold(f32::NEG_INFINITY, f32::max) as f64;
-    // the bin size held in single precision (step 2)
-    let mut b = ((vmax - vmin) / 255.0) as f32 as f64;
-    if byte_input && b < 1.0 {
-        b = 1.0;
+    let b = structures.b;
+    // the atlas's histograms (step 3.3), every label's in one walk over the nodes: the sums of
+    // single-precision priors in the nodes' order
+    let mut histos: Vec<Option<Vec<f32>>> = vec![None; nlabels];
+    for (c, &l) in atlas.class_label.iter().enumerate() {
+        let pr = weights[c];
+        let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255) as usize;
+        let counts = histos[l as usize].get_or_insert_with(|| vec![0.0; 256]);
+        if pr != 0.0 {
+            counts[bin] += pr;
+        }
     }
-    let bin_of = |v: f64| -> usize { nint((v - vmin) / b).clamp(0, 255) as usize };
-    // each voxel's structure label: its prior point's most probable label (§4.10)
-    let [_, py, pz] = atlas.prior_dims;
-    let node_of = |pp: usize| -> usize {
-        let (x, y, z) = (pp / (py * pz), (pp / pz) % py, pp % pz);
-        atlas.node_index(
-            atlas.node_of_prior(x, 0),
-            atlas.node_of_prior(y, 1),
-            atlas.node_of_prior(z, 2),
-        )
-    };
-    let stored = |m: f32| -> f64 {
-        if byte_input {
-            (m as f64).round().clamp(0.0, 255.0)
-        } else {
-            m as f64
-        }
-    };
-    let atlas_histo = |atlas: &Atlas, l: u16| -> Histo {
-        let mut hst = Histo {
-            counts: vec![0.0; 256],
+    let atlas_histo = |l: usize| -> Histo {
+        Histo {
+            counts: histos[l].clone().unwrap_or_else(|| vec![0.0; 256]),
             pos: (0..256).map(|i| i as f64).collect(),
-        };
-        let [nx, ny, nz] = atlas.node_dims;
-        for x in 0..nx {
-            for y in 0..ny {
-                for z in 0..nz {
-                    let n = atlas.node_index(x, y, z);
-                    let pp = atlas.prior_index(
-                        atlas.prior_of_node(x, 0),
-                        atlas.prior_of_node(y, 1),
-                        atlas.prior_of_node(z, 2),
-                    );
-                    for c in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
-                        if atlas.class_label[c] != l {
-                            continue;
-                        }
-                        let pr = atlas.prior_weight(pp, l);
-                        if pr != 0.0 {
-                            let bin = nint(atlas.class_mean[c * atlas.ninputs] as f64).clamp(0, 255)
-                                as usize;
-                            hst.counts[bin] += pr;
-                        }
-                    }
-                }
-            }
         }
-        hst
     };
-    for &l in ALIGN.iter() {
-        let lu = l as u16;
-        // 3.1: the structure, eroded
-        let member: Vec<bool> = (0..nv)
-            .into_par_iter()
-            .with_min_len(4096)
-            .map(|o| {
-                let pp = inv[o];
-                if pp == NONE || maxlab[pp as usize] != lu {
-                    return false;
-                }
-                let n = node_of(pp as usize);
-                (atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize).any(|c| {
-                    atlas.class_label[c] == lu && stored(atlas.class_mean[c * atlas.ninputs]) >= 1.0
-                })
-            })
-            .collect();
-        let times = if l == 2 || l == 41 { 2 } else { 1 };
-        let mut s = member;
-        for _ in 0..times {
-            s = erode(&s, input.dims);
-        }
-        // 3.2: the MR histogram
+    for (k, &l) in ALIGN.iter().enumerate() {
+        // 3.1, 3.2: the structure's histogram
         let mut mr = Histo {
-            counts: vec![0.0; 256],
+            counts: structures.counts[k].0.clone(),
             pos: (0..256).map(|i| (i + 1) as f64 * b).collect(),
         };
-        let mut n = 0usize;
-        for o in 0..nv {
-            if s[o] && data[o] != 0.0 && !border[o] {
-                mr.counts[bin_of(data[o] as f64)] += 1.0;
-                n += 1;
-            }
-        }
+        let n = structures.counts[k].1;
         if let Some(ls) = crate::diag::switch("LARMORX_CAREG_RENORM_DUMP") {
-            // a diagnostic (relay 36): the structure's size and its MR histogram's counts
+            // a diagnostic (relay 36): the structure's MR histogram's counts
             let ls = ls.to_string_lossy().into_owned();
             if ls.split(',').any(|x| x == l.to_string()) {
-                let size = s.iter().filter(|&&v| v).count();
                 let nz: Vec<String> = (0..256)
                     .filter(|&i| mr.counts[i] > 0.0)
                     .map(|i| format!("{}:{}", i, mr.counts[i]))
                     .collect();
-                eprintln!(
-                    "renorm dump {l} eroded {size} n {n} counts {}",
-                    nz.join(" ")
-                );
+                eprintln!("renorm dump {l} n {n} counts {}", nz.join(" "));
             }
         }
         // 3.3: the atlas histogram
-        let mut at = atlas_histo(atlas, lu);
+        let mut at = atlas_histo(l as usize);
         let Some(g) = at.peak() else {
             continue;
         };
@@ -608,7 +711,9 @@ pub fn renormalize(
         }
         sc.scale[l as usize] = a;
         sc.offset[l as usize] = 0.0;
-        sc.peak[l as usize] *= a;
+        // (a peak is a single-precision number: `mri_ca_label`'s printed peaks and its too-bright
+        // structures' means show it)
+        sc.peak[l as usize] = f64::from(sc.peak[l as usize] as f32 * a as f32);
         line(
             p,
             format!(
@@ -624,20 +729,13 @@ pub fn renormalize(
         }
     }
     // step 5: the labels not computed
-    let present: Vec<bool> = {
-        let mut v = vec![false; nlabels];
-        for &l in &atlas.class_label {
-            v[l as usize] = true;
-        }
-        v
-    };
     for l in 0..nlabels {
-        if sc.computed[l] || !present[l] {
+        if sc.computed[l] || histos[l].is_none() {
             continue;
         }
         sc.scale[l] = 1.0;
         sc.offset[l] = 0.0;
-        let mut at = atlas_histo(atlas, l as u16);
+        let mut at = atlas_histo(l);
         if let Some(g) = at.peak() {
             at.density();
             line(
@@ -825,13 +923,30 @@ pub fn renormalize(
         }
     }
     // step 10: the label intensities
-    let mut name = base.to_vec();
-    name.extend_from_slice(b".label_intensities.txt");
+    let name = intensities_name(base);
     let mut m = b"saving intensity scales to ".to_vec();
     m.extend_from_slice(&name);
     line(p, m);
+    write_intensities(p, &sc, &name, place)?;
+    // step 11: the class means, the order kept
+    apply_scales(atlas, &sc);
+    Ok(sc)
+}
+
+/// The label intensities' file of `<base>` (§3.6).
+pub fn intensities_name(base: &[u8]) -> Vec<u8> {
+    [base, b".label_intensities.txt"].concat()
+}
+
+/// Writes the label intensities (§3.6): `Err` with the exit status where the file cannot be made.
+pub fn write_intensities(
+    p: &mut Process,
+    sc: &Scales,
+    name: &[u8],
+    place: &Place,
+) -> Result<(), i32> {
     let mut text = String::new();
-    for l in 0..nlabels {
+    for l in 0..sc.scale.len() {
         if sc.computed[l] {
             text.push_str(&format!(
                 "{l} {} {} {} {}\n",
@@ -842,51 +957,61 @@ pub fn renormalize(
             ));
         }
     }
-    if std::fs::write(place.path(&name), text).is_err() {
-        let mut t = b"mri_ca_register: could not open intensity tracking file ".to_vec();
-        t.extend_from_slice(&name);
+    if std::fs::write(place.path(name), text).is_err() {
+        let mut t = p.progname.clone();
+        t.extend_from_slice(b": could not open intensity tracking file ");
+        t.extend_from_slice(name);
         p.errno = 0;
         p.error_printf(larmorx_fs_core::process::codes::NO_FILE, &t);
         return Err(255);
     }
-    // step 11: the class means, the order kept
-    apply_scales(atlas, &sc);
-    line(
-        p,
-        format!(
-            "GCAmapRenormalizeWithAlignment() took {} min",
-            f("%g", t0.elapsed().as_secs_f64() / 60.0)
-        ),
-    );
     Ok(())
 }
 
-/// 3 x 3 x 3 erosion (edges clamped).
-fn erode(s: &[bool], dims: [usize; 3]) -> Vec<bool> {
-    let [w, h, d] = dims;
-    (0..s.len())
-        .into_par_iter()
-        .with_min_len(4096)
-        .map(|o| {
-            if !s[o] {
-                return false;
-            }
-            let (x, y, z) = (o % w, (o / w) % h, o / (w * h));
-            for dz in -1i64..=1 {
-                let zz = (z as i64 + dz).clamp(0, d as i64 - 1) as usize;
-                for dy in -1i64..=1 {
-                    let yy = (y as i64 + dy).clamp(0, h as i64 - 1) as usize;
-                    for dx in -1i64..=1 {
-                        let xx = (x as i64 + dx).clamp(0, w as i64 - 1) as usize;
-                        if !s[xx + w * (yy + h * zz)] {
-                            return false;
-                        }
-                    }
+/// The voxels whose 27 around them (held inside the volume) all have their value; 0 elsewhere. One
+/// axis after the other: a run of three equal voxels along x, three equal such runs along y, three
+/// along z.
+fn erode(s: &[u8], [w, h, d]: [usize; 3]) -> Vec<u8> {
+    let wh = w * h;
+    let mut flat = vec![0u8; s.len()];
+    flat.par_chunks_mut(wh).zip(s.par_chunks(wh)).for_each_init(
+        || vec![0u8; wh],
+        |runs, (flat, s)| {
+            for (r, s) in runs.chunks_exact_mut(w).zip(s.chunks_exact(w)) {
+                for x in 0..w {
+                    let v = s[x];
+                    let same = s[x.saturating_sub(1)] == v && s[(x + 1).min(w - 1)] == v;
+                    r[x] = if same { v } else { 0 };
                 }
             }
-            true
-        })
-        .collect()
+            for y in 0..h {
+                let row = |y: usize| &runs[w * y..][..w];
+                let (up, own, down) = (row(y.saturating_sub(1)), row(y), row((y + 1).min(h - 1)));
+                for (x, f) in flat[w * y..][..w].iter_mut().enumerate() {
+                    let v = own[x];
+                    *f = if up[x] == v && down[x] == v { v } else { 0 };
+                }
+            }
+        },
+    );
+    let mut out = vec![0u8; s.len()];
+    out.par_chunks_mut(wh).enumerate().for_each(|(z, out)| {
+        let slice = |z: usize| &flat[wh * z..][..wh];
+        let (before, own, after) = (
+            slice(z.saturating_sub(1)),
+            slice(z),
+            slice((z + 1).min(d - 1)),
+        );
+        for (o, out) in out.iter_mut().enumerate() {
+            let v = own[o];
+            *out = if before[o] == v && after[o] == v {
+                v
+            } else {
+                0
+            };
+        }
+    });
+    out
 }
 
 /// Step 11: each class's mean `max(0, mu s + o)`, then the order of the means kept per node.
@@ -897,6 +1022,17 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
     let mut new_means = atlas.class_mean.clone();
     let eps = f32::EPSILON as f64;
     for node in 0..nn {
+        if atlas.class_start[node + 1] - atlas.class_start[node] == 1 {
+            // one class: no order to keep
+            let c = atlas.class_start[node] as usize;
+            let l = atlas.class_label[c] as usize;
+            if sc.scale[l].abs() >= eps {
+                let (sl, ol) = (sc.scale[l] as f32, sc.offset[l] as f32);
+                let m = f64::from(atlas.class_mean[c * n]);
+                new_means[c * n] = (m * f64::from(sl) + f64::from(ol)).max(0.0) as f32;
+            }
+            continue;
+        }
         let (x, y, z) = (node / (ny * nz), (node / nz) % ny, node % nz);
         let _ = nx;
         let pp = atlas.prior_index(

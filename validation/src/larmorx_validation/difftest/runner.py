@@ -124,6 +124,8 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "FSL-55": "the 98th percentile's selection over NaNs runs outside its vector (memory)",
     "FSL-268": "prelude's percentile sort over NaN magnitudes runs outside its values (memory)",
     "FSL-269": "prelude's sort of slice differences over NaN phases runs outside them (memory)",
+    # FreeSurfer's programs (difftest/probes.py): a line for each defect whose original output is memory's
+    "FS-1676": "a matrix that cannot be inverted: the file's name in the message is what memory held",
 }
 
 #: A refusal that names its defect (``... an error (ANTS-160)``): larmorx refuses a class (a)

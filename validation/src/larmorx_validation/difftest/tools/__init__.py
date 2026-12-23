@@ -63,6 +63,15 @@ TOOLS: dict[str, tuple[str, str]] = {
     "confounds-nipype": ("confounds", "NIPYPE"),
     "confounds-fmriprep": ("confounds", "FMRIPREP"),
     "freesurfer-talairach": ("freesurfer_talairach", "TOOL"),
+    # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there
+    "freesurfer-mri-watershed": ("freesurfer_probes", "MRI_WATERSHED"),
+    "freesurfer-mris-expand": ("freesurfer_probes", "MRIS_EXPAND"),
+    "freesurfer-mri-surf2surf": ("freesurfer_probes", "MRI_SURF2SURF"),
+    "freesurfer-mri-segreg": ("freesurfer_probes", "MRI_SEGREG"),
+    "freesurfer-mris-volmask": ("freesurfer_probes", "MRIS_VOLMASK"),
+    "freesurfer-talairach-afd": ("freesurfer_probes", "TALAIRACH_AFD"),
+    "freesurfer-mri-matrix-multiply": ("freesurfer_probes", "MRI_MATRIX_MULTIPLY"),
+    "freesurfer-avi-qa": ("freesurfer_probes", "AVI_QA"),
 }
 
 #: Tools that test the harness itself: run only when named, never part of ``all``.

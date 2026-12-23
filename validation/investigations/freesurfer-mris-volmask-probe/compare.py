@@ -276,6 +276,25 @@ def random_subject(seed: int, order2: tuple, order3: tuple):
     return prepare
 
 
+def drawn(rng: np.random.Generator) -> Case:
+    """A call at random on a subject drawn with it."""
+    words = ["--save_distance"] if rng.random() < 0.7 else []
+    words += (
+        ["--cap_distance", f"{rng.choice([0.7, 1.5, 3, 5])}"]
+        if words and rng.random() < 0.7
+        else []
+    )
+    words += [w for w in ("--save_ribbon", "--parallel") if rng.random() < 0.5]
+    words += ["--lh-only"] if rng.random() < 0.1 else ["--rh-only"] if rng.random() < 0.1 else []
+    subject = int(rng.integers(2**31))
+
+    def prepare(d: Path) -> None:
+        ws = blackbox.workspace()
+        random_subject(subject, ball(2, ws), ball(3, ws))(d)
+
+    return Case("", [*words, "subj"], prepare=prepare)
+
+
 def cases(n: int, seed: int) -> list[Case]:
     out = [Case(name, words) for name, words in SMALL]
     long = "o" * 240
@@ -321,6 +340,7 @@ PROBE = Probe(
     volatile=(TOOK,),
     mask=mask,
     refused=("--verbose",),
+    drawn=drawn,
 )
 
 if __name__ == "__main__":

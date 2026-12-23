@@ -165,8 +165,8 @@ positioning ends (`shape.rs`: the normals and the area alone are computed after 
 - **Rounding**: with the exactly rounded `exp` and `pow` of the default and everything else as FreeSurfer, 72 of 72 are still
   FreeSurfer's to the last bit: the C library's last bit decides nothing here.
 - **The time step alone** (`prog.py --step`): FreeSurfer's function with random gradients on synthetic and real surfaces, a part
-  of their vertices put within 0.008 mm of a neighbour, four tries each on one table: 51 cases, the same positions, steps
-  and refusals as both of the port's ways; they reach FS-1861 (14 cases) and FS-1862.
+  of their vertices put within 0.008 mm of a neighbour, four tries each on one table: 50 cases (31 synthetic, 19 real),
+  the same positions, steps and refusals as both of the port's ways; 12 of them reach FS-1861 and 5 FS-1862.
 - **54 synthetic placements** of the official program (every weight, output and format), each run 20 times with one answer.
 - **Real heads** (ds000005, left): `--shrink 0.7`, `--cbv-zero` and, pial, `--cover-seg aseg.presurf.mgz`: identical surfaces and streams.
 - **FreeSurfer's own variation**: its surfaces from the volume with 1 % of the voxels changed by 1, against those from the

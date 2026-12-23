@@ -1,0 +1,785 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``mris_register`` as a black box: FreeSurfer 8.2.0's own spread, and a candidate measured against it.
+
+An open comparison tool (``README.md``; the spec is ``specs/freesurfer-mris-register.md``). It holds no FreeSurfer
+code: the official programs are run, never read, through the oracle-output cache (``docs/validation/oracle-cache.md``).
+Inputs are the six recorded heads' files (``<workspace>/oracles/freesurfer-8.2.0/runs/<head>-classic-1thread/``), copied
+first; the measures are ``../freesurfer-mris-sphere-compare/sphere.py``'s, whose helpers this file uses. Each of the
+twelve hemispheres has recon-all's call:
+
+    mris_register -curv -threads <n> ../surf/?h.sphere <atlas> ../surf/?h.sphere.reg
+
+Variants of the input sphere:
+
+- ``recorded``: the recorded files;
+- ``e<k>``: one last bit: in 1 % of the sphere's vertices every coordinate moved to the next larger or smaller 32-bit
+  number (seed ``k``);
+- ``a1``: the recorded files, FreeSurfer's program with the C library's arctangent in place of its table of arctangents (its own
+  switch, the variable ``EXACT``): the same method in more exact arithmetic; ``a<k>``: the same on ``e<k-1>``'s sphere;
+- ``r<k>``: the sphere turned as a whole by 5 degrees about a random axis (seed ``k``), which means nothing to a
+  registration that begins with a search over rotations up to 32 degrees itself;
+- ``s<k>``: FreeSurfer's own sphere of the same surface with other random numbers (``mris_sphere -seed <k>``) and its
+  registration: runs of ``mris_sphere``'s comparison tool, read where it left them.
+
+Commands: ``queue`` (the jobs, one a line), ``job`` (one run and the programs that read it), ``band`` (every finished run
+and pair measured: ``band.json`` with ``--write``), ``tables``, ``limits`` (the judging rule's), ``chance`` (how often a
+program as good as FreeSurfer passes), ``candidate`` (one run), ``trial`` (the rule), ``forms``, ``cli`` (short command
+lines), ``speed``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import shlex
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import nibabel.freesurfer as nf
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "freesurfer-mris-sphere-compare"))
+
+import sphere as sp  # noqa: E402
+from compare import HEADS, fs_home, official_env, ws  # noqa: E402
+from larmorx_validation import oracle_cache  # noqa: E402
+
+HEMIS = sp.HEMIS
+BAND_FILE = HERE / "band.json"
+ATLAS = "{average}/" + sp.FOLDING
+CALL = ["-curv", "-threads", "{n}", "../surf/{h}.sphere", ATLAS, "../surf/{h}.sphere.reg"]
+#: The programs that read the registered sphere: recon-all's, and the atlas painted at its vertices.
+AFTER = sp.AFTER["full"][1:]
+TURN = 5.0
+EXACT = "FREESURFER_fastApproxAtan2f_use_atanf2"
+
+
+# ---------------------------------------------------------------- places
+
+
+def home_of(head: str, variant: str, hemi: str) -> Path:
+    """The run's folder (``SUBJECTS_DIR`` of its programs)."""
+    if variant == "recorded" or re.fullmatch(r"s\d+", variant):
+        return sp.folder(head, variant, "full", hemi)
+    return ws() / "oracles" / "inputs" / "fs-register-compare" / head / variant / hemi
+
+
+def subject(head: str, variant: str, hemi: str) -> Path:
+    if variant == "recorded":
+        return sp.recorded(head)
+    return home_of(head, variant, hemi) / HEADS[head]
+
+
+def turned(path: Path, seed: int) -> None:
+    """A surface file's vertices turned about 0 by ``TURN`` degrees around an axis drawn evenly."""
+    raw = bytearray(path.read_bytes())
+    at = raw.index(b"\n\n") + 2
+    n = int.from_bytes(raw[at : at + 4], "big")
+    first = at + 8
+    xyz = np.frombuffer(bytes(raw[first : first + 12 * n]), dtype=">f4").reshape(n, 3)
+    axis = np.random.default_rng(seed).standard_normal(3)
+    x, y, z = axis / np.sqrt((axis**2).sum())
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    t = np.deg2rad(TURN)
+    m = np.eye(3) + np.sin(t) * k + (1 - np.cos(t)) * (k @ k)
+    raw[first : first + 12 * n] = (xyz.astype(np.float64) @ m.T).astype(">f4").tobytes()
+    path.write_bytes(bytes(raw))
+
+
+def prepare(head: str, variant: str, hemi: str) -> Path:
+    """The run's folder with its input files; its subject folder."""
+    home = home_of(head, variant, hemi)
+    sub = home / HEADS[head]
+    if home.exists():
+        shutil.rmtree(home)
+    for d in ("surf", "mri", "label", "scripts"):
+        (sub / d).mkdir(parents=True)
+    ball = sub / "surf" / f"{hemi}.sphere"
+    given = variant.split("-")[-1] if variant.startswith("cand") else variant
+    shutil.copyfile(
+        subject(head, given if given[0] == "s" else "recorded", hemi) / "surf" / ball.name, ball
+    )
+    sp.give(head, hemi, sub, "full")
+    sp.give(head, hemi, sub, "after-full")
+    nudged = int(given[1:]) - (given[0] == "a") if given[0] in "ea" else 0
+    if nudged:
+        sp.nudge(ball, nudged)
+    if re.fullmatch(r"r\d+", given):
+        turned(ball, int(given[1:]))
+    return sub
+
+
+def job(args: argparse.Namespace) -> int:
+    """One variant on one hemisphere, then the programs that read the registered sphere."""
+    head, variant, hemi, n = args.head, args.variant, args.hemi, args.threads
+    if not re.fullmatch(r"[aer]\d+", variant):
+        raise SystemExit(f"{variant}: not a variant this tool runs")
+    home = home_of(head, variant, hemi)
+    if not (home / "DONE").is_file():
+        sub = prepare(head, variant, hemi)
+        for where, argv in (("scripts", ["mris_register", *CALL]), *AFTER):
+            more = {EXACT: "1"} if variant[0] == "a" and argv[0] == "mris_register" else {}
+            sp.official(sub, where, sp.fill(argv, head, hemi, n), n, home / "run.log", **more)
+        (home / "DONE").write_text(time.strftime("%Y-%m-%dT%H:%M:%S\n"))
+    print(json.dumps({"head": head, "variant": variant, "hemi": hemi}))
+    return 0
+
+
+def queue(args: argparse.Namespace) -> int:
+    for variant in args.variants.split(","):
+        for head in args.heads.split(","):
+            for hemi in HEMIS:
+                print(
+                    f"job --head {head} --variant {variant} --hemi {hemi} --threads {args.threads}"
+                )
+    return 0
+
+
+# ---------------------------------------------------------------- measures of a run
+
+MINIMUM = re.compile(r"min @ \(\s*([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)\) sse = ([\d.]+)")
+
+
+def first_rotation(head: str, variant: str, hemi: str) -> list[float] | None:
+    """The rotation (degrees) and the error the first search prints at its end."""
+    if variant == "recorded":
+        text = (sp.recorded(head) / "scripts" / "recon-all.log").read_text(errors="replace")
+        at = [m.start() for m in re.finditer(rf"^\s*mris_register .*{hemi}\.sphere ", text, re.M)]
+        text = text[at[-1] :] if at else ""
+        found = MINIMUM.search(text)
+        return [float(v) for v in found.groups()] if found else None
+    log = home_of(head, variant, hemi) / "run.log"
+    found = MINIMUM.findall(log.read_text(errors="replace")) if log.is_file() else []
+    return [float(v) for v in found[-1]] if found else None
+
+
+def done(head: str, variant: str, hemi: str) -> bool:
+    if variant == "recorded":
+        return True
+    home = home_of(head, variant, hemi)
+    return (home / ("DONE-after" if re.fullmatch(r"s\d+", variant) else "DONE")).is_file()
+
+
+def one(head: str, hemi: str, variant: str, against: str = "recorded") -> dict | None:
+    """A run's measures (the spec's section 6.2) against another run's; ``None`` while one is not there."""
+    if not (done(head, variant, hemi) and done(head, against, hemi)):
+        return None
+    ref, sub = subject(head, against, hemi), subject(head, variant, hemi)
+    reg = f"surf/{hemi}.sphere.reg"
+    a, faces = sp.read_surface(ref / reg)
+    b, other = sp.read_surface(sub / reg)
+    m = sp.original_metric(head, "recorded", hemi)
+    r = {
+        "registered": sp.displacement(a, b),
+        "same_faces": bool(np.array_equal(faces, other)),
+        "equal": bool(np.array_equal(a, b)),
+        "sphere": sp.sphere_measures(b, m),
+        "reference": sp.sphere_measures(a, m),
+        "labels": {
+            n: sp.annotation_measures(
+                ref / "label" / f"{hemi}.{n}.annot", sub / "label" / f"{hemi}.{n}.annot"
+            )
+            for n in sp.PARCELLATIONS
+        },
+        "atlas": sp.atlas_agreement(head, sub, hemi, home_of(head, variant, hemi)),
+        "atlas_reference": sp.atlas_agreement(head, ref, hemi, home_of(head, against, hemi)),
+        "rotation": first_rotation(head, variant, hemi),
+        "rotation_reference": first_rotation(head, against, hemi),
+        "seconds": sp.last_seconds(home_of(head, variant, hemi) / "run.log", "mris_register"),
+    }
+    x, y = (nf.read_morph_data(d / "surf" / f"{hemi}.jacobian_white") for d in (ref, sub))
+    fine = (x > 0) & (y > 0)
+    r["jacobian"] = float(np.abs(np.log2(y[fine] / x[fine])).mean())
+    return r
+
+
+#: The measures shown, in the tables' order; ``.``-paths into a run's measures.
+SHOWN = ("registered.mean", "registered.p95", "labels.aparc.agree", "labels.aparc.dice", "labels.aparc.a2009s.agree", "jacobian",
+         "atlas.sulc_r", "atlas.curv_r", "sphere.folded", "sphere.distance_error", "sphere.area_error")  # fmt: skip
+#: FreeSurfer's runs of a surface that the rule knows (the spec's section 6.3).
+RUNS_OF = ("recorded", "e1", "e2", "e3", "a1", "a2", "a3")
+#: Pairs measured besides every run against the recorded one.
+PAIRED = {"own": RUNS_OF[1:], "s": ("s1", "s2", "s3", "s4"), "r": ("r1", "r2")}
+
+
+def pairs_there(head: str, hemi: str) -> list[tuple[str, str]]:
+    runs = [v for group in PAIRED.values() for v in group if done(head, v, hemi)]
+    out = [(v, "recorded") for v in runs]
+    for group in PAIRED.values():
+        there = [v for v in group if v in runs]
+        out += [(b, a) for i, a in enumerate(there) for b in there[i + 1 :]]
+    return out
+
+
+def band(args: argparse.Namespace) -> int:
+    """Every finished run's and pair's measures; with ``--write`` into ``band.json``."""
+    data = json.loads(BAND_FILE.read_text()) if BAND_FILE.is_file() else {}
+    print(" ".join(SHOWN))
+    for head in HEADS:
+        for hemi in HEMIS:
+            known = data.setdefault(f"{head} {hemi}", {})
+            for variant, against in pairs_there(head, hemi):
+                key = variant if against == "recorded" else f"{variant}~{against}"
+                if key in known and not args.again:
+                    continue
+                r = known[key] = one(head, hemi, variant, against)
+                print(f"{head:22s} {hemi} {key:6s} " + " ".join(f"{sp.leaf_of(r, n):.4g}" for n in SHOWN)
+                      + f" {r['rotation']}", flush=True)  # fmt: skip
+    if args.write:
+        BAND_FILE.write_text(json.dumps(sp.rounded(data), indent=1, sort_keys=True) + "\n")
+    return 0
+
+
+# ---------------------------------------------------------------- the rule (the spec's section 6.3)
+
+#: The inputs of a trial, each beside FreeSurfer's own run on it.
+TRIAL = ("recorded", "e1", "e2")
+#: Averaged measures of a run against FreeSurfer's on the same input, and which way is better.
+POOLED = (("registered.mean", "less"), ("registered.p95", "less"), ("labels.aparc.agree", "more"), ("labels.aparc.dice", "more"),
+          ("labels.aparc.a2009s.agree", "more"), ("jacobian", "less"))  # fmt: skip
+#: Measures of a registered sphere by itself: the candidate's less FreeSurfer's on the same input.
+OWN = (("atlas.sulc_r", "more"), ("atlas.curv_r", "more"), ("sphere.folded", "less"), ("sphere.distance_error", "less"),
+       ("sphere.area_error", "less"))  # fmt: skip
+#: One-sided 99 % margins: eleven measures at once.
+Z = 2.3263
+#: A registration in another place: more than this from another of FreeSurfer's, on average (mm).
+ELSEWHERE = 5.0
+#: What the 21 pairs of FreeSurfer's seven runs, and its six differences from the recorded one, count for in a margin
+#: (``chance``: the largest that keep a program exactly as good as FreeSurfer within each limit in 98 % of trials).
+COUNT = {"pairs": 1.5, "runs": 4.0}
+
+
+def table_of(surface: str, name: str, own: bool) -> np.ndarray | None:
+    """A measure of every run of ``RUNS_OF`` (row) against every other (column); a difference: the row's less the column's."""
+    by, m = json.loads(BAND_FILE.read_text()).get(surface, {}), len(RUNS_OF)
+    t = np.zeros((m, m))
+    for i in range(m):
+        for j in range(i):
+            key = RUNS_OF[i] + ("" if j == 0 else f"~{RUNS_OF[j]}")
+            if key not in by:
+                return None
+            t[i, j] = sp.difference(by[key], name) if own else sp.leaf_of(by[key], name)
+            t[j, i] = -t[i, j] if own else t[i, j]
+    return t
+
+
+def tables_of(name: str, own: bool) -> dict[str, np.ndarray]:
+    found = {f"{h} {x}": table_of(f"{h} {x}", name, own) for h in HEADS for x in HEMIS}
+    return {s: t for s, t in found.items() if t is not None}
+
+
+def elsewhere() -> set[str]:
+    """The surfaces that one of FreeSurfer's own runs registers somewhere else than another (its runs on the same sphere and on
+    those of other random numbers): left out of the averages, watched by item 6."""
+    data = json.loads(BAND_FILE.read_text())
+    return {
+        s
+        for s, by in data.items()
+        if any(sp.leaf_of(r, "registered.mean") > ELSEWHERE for r in by.values())
+    }
+
+
+def values_of(t: np.ndarray, own: bool) -> np.ndarray:
+    """FreeSurfer's own values of a surface: every pair of its runs, or the others less the recorded one."""
+    return t[1:, 0] if own else t[np.tril_indices(len(t), -1)]
+
+
+def limit_of(name: str, better: str, own: bool) -> dict | None:
+    out = elsewhere()
+    v = [values_of(t, own) for s, t in tables_of(name, own).items() if s not in out]
+    if not v:
+        return None
+    var = (
+        sum(x.var(ddof=1) for x in v)
+        * (1 / COUNT["runs" if own else "pairs"] + 1 / len(TRIAL))
+        / len(v) ** 2
+    )
+    mean, margin = float(np.mean([x.mean() for x in v])), Z * math.sqrt(var)
+    at = (0.0 if own else mean) + (margin if better == "less" else -margin)
+    return {"surfaces": len(v), "mean": mean, "margin": margin, "limit": at,
+            "least": float(min(x.min() for x in v)), "largest": float(max(x.max() for x in v))}  # fmt: skip
+
+
+def names() -> list[tuple[str, str, bool]]:
+    return [(n, b, False) for n, b in POOLED] + [(n, b, True) for n, b in OWN]
+
+
+def limits(_args: argparse.Namespace) -> int:
+    print(f"left out: {', '.join(sorted(elsewhere())) or 'none'}")
+    print(
+        "| measure | surfaces | FreeSurfer's own: average (least to largest) | limit |\n|---|---|---|---|"
+    )
+    for name, better, own in names():
+        if q := limit_of(name, better, own):
+            print(f"| {name}{', less its own' if own else ''} | {q['surfaces']} | {q['mean']:.4g} ({q['least']:.4g} to {q['largest']:.4g}) | "
+                  f"{'<=' if better == 'less' else '>='} {q['limit']:.4g} |")  # fmt: skip
+    return 0
+
+
+GROUPS = {
+    "a last bit of the sphere": ("e1", "e2", "e3", "e2~e1", "e3~e1", "e3~e2"),
+    "its exact arctangent": ("a1", "a2~e1", "a3~e2"),
+    "the sphere turned 5 degrees": ("r1", "r2"),
+    "another sphere (mris_sphere's seeds)": ("s1", "s2", "s3", "s4"),
+}
+
+
+def tables(_args: argparse.Namespace) -> int:
+    """FreeSurfer's runs by kind of change, averaged over the surfaces; then each surface's first rotations and distances."""
+    data = json.loads(BAND_FILE.read_text())
+    out = elsewhere()
+    print("| what changes | runs | " + " | ".join(SHOWN) + " |\n|---|---|" + "---|" * len(SHOWN))
+    for what, keys in GROUPS.items():
+        got = [
+            [sp.leaf_of(by[k], n) for n in SHOWN]
+            for s, by in data.items()
+            if s not in out
+            for k in keys
+            if k in by
+        ]
+        if got:
+            print(
+                f"| {what} | {len(got)} | "
+                + " | ".join(f"{v:.4g}" for v in np.mean(got, axis=0))
+                + " |"
+            )
+    print(
+        "\n| surface | "
+        + " | ".join(
+            f"{k}: first rotation, mm" for k in ("recorded", *PAIRED["own"], "r1", *PAIRED["s"])
+        )
+        + " |"
+    )
+    print("|---" * (len(PAIRED["own"]) + len(PAIRED["s"]) + 3) + "|")
+    for s, by in data.items():
+        cells = []
+        for k in ("recorded", *PAIRED["own"], "r1", *PAIRED["s"]):
+            r = by.get(k) if k != "recorded" else next(iter(by.values()))
+            a = None if r is None else r["rotation_reference" if k == "recorded" else "rotation"]
+            far = (
+                "" if k == "recorded" or r is None else f", {sp.leaf_of(r, 'registered.mean'):.2f}"
+            )
+            cells.append("" if r is None else f"({', '.join(f'{v:g}' for v in a[:3])}){far}")
+        print(f"| {s} | " + " | ".join(cells) + " |")
+    return 0
+
+
+# ---------------------------------------------------------------- how often a program as good as FreeSurfer passes
+
+
+def fitted(v: np.ndarray, rng: np.random.Generator, m: int) -> float:
+    """The spread of the runs' distances from their surface's centre (log-normal) that gives the pairs' scatter."""
+    scatter = math.sqrt((v.var(axis=1, ddof=1) / v.mean(axis=1) ** 2).mean())
+    lo, hi = 0.0, 3.0
+    for _ in range(30):
+        sigma = (lo + hi) / 2
+        q = apart(np.exp(sigma * rng.standard_normal((3000, len(v), m))))
+        less = math.sqrt((q.var(-1, ddof=1) / q.mean(-1) ** 2).mean()) < scatter
+        lo, hi = (sigma, hi) if less else (lo, sigma)
+    return sigma
+
+
+def apart(r: np.ndarray) -> np.ndarray:
+    """The distances between every two runs that lie ``r`` from their surface's centre, in directions of their own."""
+    m = r.shape[-1]
+    return np.stack([np.hypot(r[..., i], r[..., j]) for i in range(m) for j in range(i)], -1)
+
+
+def chance(args: argparse.Namespace) -> int:
+    """Each averaged distance's limit simulated whole for several counts of the pairs, the differences' alike; then every
+    measure at once, FreeSurfer's own other runs drawn in the candidate's place; then a program a factor further away."""
+    rng, m, runs, out = np.random.default_rng(1), len(RUNS_OF), len(TRIAL), elsewhere()
+    counts, low = (21, 10, 7, 5, 4, 3, 2.5, 2, 1.5, 1, 0.5), {}
+    for name, better in POOLED:
+        v = np.array(
+            [values_of(t, False) for s, t in tables_of(name, False).items() if s not in out]
+        )
+        v = v if better == "less" else 1 - v
+        n, sigma, centre = len(v), fitted(v, rng, m), v.mean(axis=1)
+        weight = centre / centre.mean()
+        theirs = np.exp(
+            sigma * rng.standard_normal((args.draws, n, m))
+        )  # FreeSurfer's runs; the first three are the trial's
+        q = apart(theirs)
+        mine = np.exp(sigma * rng.standard_normal((args.draws, n, runs)))
+        mine = (np.hypot(mine, theirs[..., :runs]).mean(-1) * weight).mean(-1)
+        mean, var = (q.mean(-1) * weight).mean(-1), (q.var(-1, ddof=1) * weight**2).sum(-1)
+        text = []
+        for c in counts:
+            share = float((mine <= mean + Z * np.sqrt(var * (1 / c + 1 / runs)) / n).mean())
+            low[c] = min(low.get(c, 1.0), share)
+            text.append(f"{c:g} {share:.3f}")
+        print(f"{name:26s} within its limit, the pairs counted as " + ", ".join(text))
+    best = max((c for c in counts if low[c] >= 0.98), default=None)
+    print(f"the largest count that keeps every distance at 98 %: {best} (used: {COUNT['pairs']:g})")
+    n = 12 - len(out)
+    x = rng.standard_normal((args.draws, n, m))
+    own = x[..., 1:] - x[..., :1]
+    mine = (rng.standard_normal((args.draws, n, runs)) - x[..., :runs]).mean(-1).mean(-1)
+    text, best = [], None
+    for c in (6, 5, 4, 3, 2.5, 2, 1.5, 1):
+        share = float(
+            (mine <= Z * np.sqrt(own.var(-1, ddof=1).sum(-1) * (1 / c + 1 / runs)) / n).mean()
+        )
+        best = c if best is None and share >= 0.98 else best
+        text.append(f"{c:g} {share:.3f}")
+    print("a difference within its limit, FreeSurfer's six counted as " + ", ".join(text) + f"; the largest at 98 %: {best} (used: {COUNT['runs']:g})")  # fmt: skip
+    ok, picks = np.ones(args.draws, bool), {}
+    for name, better, own_ in names():
+        q, got = limit_of(name, better, own_), []
+        for s, t in tables_of(name, own_).items():
+            if s in out:
+                continue
+            at = picks.setdefault(
+                s, (np.arange(runs) + rng.integers(1, m, size=(args.draws, runs))) % m
+            )
+            got.append(t[at, np.arange(runs)].mean(axis=1))
+        mean = np.mean(got, axis=0)
+        ok &= mean <= q["limit"] if better == "less" else mean >= q["limit"]
+    print(
+        f"every measure at once: FreeSurfer's own other runs in the candidate's place pass {ok.mean():.3f}"
+    )
+    for name, better in POOLED:
+        q, v = (
+            limit_of(name, better, False),
+            [values_of(t, False) for s, t in tables_of(name, False).items() if s not in out],
+        )
+        base, top = (0.0, q["limit"]) if better == "less" else (1.0, 1 - q["limit"])
+        text = []
+        for factor in (1.0, 1.1, 1.25, 1.5, 2.0):
+            mean = np.mean(
+                [np.abs(base - rng.choice(x, size=(args.draws, runs))).mean(axis=1) for x in v],
+                axis=0,
+            )
+            text.append(f"{factor:g} times {np.mean(factor * mean <= top):.2f}")
+        print(f"{name:26s} limit {q['limit']:.4g}: " + ", ".join(text))
+    return 0
+
+
+# ---------------------------------------------------------------- a candidate
+
+
+def run_candidate(head: str, hemi: str, given: str, tag: str, command: str, threads: int) -> bool:
+    """The candidate on the variant ``given``, then the official programs that read its sphere. False when it fails."""
+    variant = f"cand-{tag}-{given}"
+    home = home_of(head, variant, hemi)
+    if (home / "DONE").is_file():
+        return True
+    sub = prepare(head, variant, hemi)
+    argv = [*shlex.split(command), *sp.fill(CALL, head, hemi, threads)]
+    t0 = time.monotonic()
+    ran = subprocess.run(argv, cwd=sub / "scripts", capture_output=True, text=True, errors="replace",
+                         env={**os.environ, "SUBJECTS_DIR": str(home)})  # fmt: skip
+    with (home / "run.log").open("a") as fh:
+        fh.write(f"== mris_register (candidate: {shlex.join(argv)})\n{ran.stdout}{ran.stderr}"
+                 f"== status {ran.returncode}, {time.monotonic() - t0:.1f} s, served False\n")  # fmt: skip
+    if ran.returncode != 0 or not (sub / "surf" / f"{hemi}.sphere.reg").is_file():
+        print(f"{head} {hemi} {given}: status {ran.returncode} ({home / 'run.log'})")
+        return False
+    for where, argv in AFTER:
+        sp.official(sub, where, sp.fill(argv, head, hemi, 1), 1, home / "run.log")
+    (home / "DONE").write_text("\n")
+    return True
+
+
+def show(head: str, hemi: str, tag: str, given: str) -> dict | None:
+    r = one(head, hemi, f"cand-{tag}-{given}", given)
+    if r:
+        print(f"{head} {hemi} {given}: " + ", ".join(f"{n} {sp.leaf_of(r, n):.4g}" for n in SHOWN)
+              + f"; first rotation {r['rotation']}, FreeSurfer's {r['rotation_reference']}; forms "
+              + forms_text(head, hemi, f"cand-{tag}-{given}", given), flush=True)  # fmt: skip
+    return r
+
+
+def candidate(args: argparse.Namespace) -> int:
+    if not run_candidate(args.head, args.hemi, args.input, args.tag, args.candidate, args.threads):
+        return 1
+    show(args.head, args.hemi, args.tag, args.input)
+    return 0
+
+
+def trial(args: argparse.Namespace) -> int:
+    """A candidate on every hemisphere and input, and the rule item by item."""
+    ok, rows = True, []
+    for head in args.heads.split(","):
+        for hemi in HEMIS:
+            for given in TRIAL:
+                if args.candidate:
+                    ok &= run_candidate(head, hemi, given, args.tag, args.candidate, args.threads)
+                if r := show(head, hemi, args.tag, given):
+                    rows.append((f"{head} {hemi}", given, r))
+    whole = len(rows) == len(HEADS) * len(HEMIS) * len(TRIAL)
+    print(f"{len(rows)} runs" + ("" if whole else " (not the whole trial: no verdict)"))
+    if not rows:
+        return 1
+    print(f"  equal to FreeSurfer's, every coordinate: {sum(r['equal'] for _, _, r in rows)} runs")
+    out = elsewhere()
+    ok &= sp.verdict(
+        whole, "the same faces in the same order", all(r["same_faces"] for _, _, r in rows), ""
+    )
+    for name, better, own in names():
+        q, per = limit_of(name, better, own), {}
+        for s, _, r in rows:
+            if s not in out:
+                per.setdefault(s, []).append(sp.difference(r, name) if own else sp.leaf_of(r, name))
+        if q is None or not per:
+            continue
+        mean = statistics.mean(statistics.mean(v) for v in per.values())
+        ok &= sp.verdict(whole, f"{name}{' less FreeSurfer' if own else ''}, average", mean <= q["limit"] if better == "less" else mean >= q["limit"],
+                         f"{mean:.5g}, limit {q['limit']:.5g} (FreeSurfer's own {q['mean']:.5g})")  # fmt: skip
+    far = {}
+    for s, _, r in rows:
+        if s not in out:
+            far.setdefault(s, []).append(sp.leaf_of(r, "registered.mean"))
+    if far:
+        s, v = max(((s, statistics.mean(v)) for s, v in far.items()), key=lambda x: x[1])
+        top = 2 * limit_of("registered.mean", "less", False)["largest"]
+        ok &= sp.verdict(whole, "no surface far off", v <= top, f"{s} {v:.4g} mm, limit {top:.4g}")
+    for s in sorted(out & {s for s, _, _ in rows}):
+        head, hemi = s.split(" ")
+        known, text, good = (
+            [v for v in ("recorded", *PAIRED["own"], *PAIRED["s"]) if done(head, v, hemi)],
+            [],
+            True,
+        )
+        by = json.loads(BAND_FILE.read_text())[s]
+        least = min(r[k]["sulc_r"] for r in by.values() for k in ("atlas", "atlas_reference"))
+        for given in TRIAL:
+            b, _ = sp.read_surface(
+                subject(head, f"cand-{args.tag}-{given}", hemi) / "surf" / f"{hemi}.sphere.reg"
+            )
+            d = {
+                k: sp.displacement(
+                    sp.read_surface(subject(head, k, hemi) / "surf" / f"{hemi}.sphere.reg")[0], b
+                )["mean"]
+                for k in known
+            }
+            k = min(d, key=d.get)
+            fit = next(r for x, g, r in rows if x == s and g == given)["atlas"]["sulc_r"]
+            good &= d[k] <= ELSEWHERE and fit >= least
+            text.append(f"{given} {d[k]:.3g} mm from {k}, correlation {fit:.3f}")
+        ok &= sp.verdict(
+            whole,
+            f"{s} (left out): each within {ELSEWHERE:g} mm of one of FreeSurfer's, its correlation at least {least:.3f}",
+            good,
+            ", ".join(text),
+        )
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------- the lines printed, short command lines, speed
+
+#: The lines that follow the descent (the spec's section 5: search).
+FREE_LINES = re.compile(
+    r"^(<n>: dt=<n>,\s+<n> negative triangles|expanding nbhd size|<n>: <n> negative triangles|singular matrix in)"
+)
+
+
+def own_output(log: Path) -> str:
+    text = log.read_text(errors="replace")
+    at = text.rfind("== mris_register")
+    return text[text.index("\n", at) + 1 : text.index("\n== status", at) + 1]
+
+
+def line_forms(text: str) -> list[str]:
+    out = []
+    for line in text.splitlines():
+        line = re.sub(
+            r"host=\S+",
+            "host=<h>",
+            re.sub(r"(writing registered surface to|cwd|cmdline) .*", r"\1 <name>", line),
+        )
+        form = sp.NUMBER.sub(
+            "<n>", re.sub(r"(from|surface) \S+\.\.\.", r"\1 <name>...", line.rstrip())
+        )
+        if not FREE_LINES.match(form):
+            out.append(form)
+    return out
+
+
+def forms_text(head: str, hemi: str, variant: str, against: str, show_: int = 0) -> str:
+    logs = [
+        home_of(head, v, hemi) / "run.log"
+        for v in (against if against != "recorded" else "e1", variant)
+    ]
+    if not all(x.is_file() for x in logs):
+        return "-"
+    a, b = (line_forms(own_output(x)) for x in logs)
+    ops = [
+        o
+        for o in sp.difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes()
+        if o[0] != "equal"
+    ]
+    text = "the same" if not ops else f"{len(ops)} differences"
+    for tag, i1, i2, j1, j2 in ops[:show_]:
+        text += f"\n    {tag}: {a[i1:i2][:3]} -> {b[j1:j2][:3]}"
+    return text
+
+
+def forms(args: argparse.Namespace) -> int:
+    for variant in args.variants.split(","):
+        print(
+            args.head,
+            args.hemi,
+            variant,
+            forms_text(args.head, args.hemi, variant, args.against, args.show),
+        )
+    return 0
+
+
+def cli_cases() -> list[tuple[str, list[str]]]:
+    """Short command lines on fsaverage4's left hemisphere (2,562 vertices); every one that runs on ends its search early
+    (``-norot``) or its descent (``-n 0``), but the last."""
+    run = ["surf/lh.sphere", "atlas.tif", "surf/lh.out"]
+    return [
+        ("no-arguments", []), ("two-arguments", run[:2]), ("help", ["--help"]), ("usage", ["-u"]), ("version", ["--version"]),
+        ("unknown", ["-zzz", *run]), ("tol-no-number", ["-tol", "x", *run]), ("surface-missing", ["surf/lh.none", *run[1:]]),
+        ("template-missing", [run[0], "none.tif", run[2]]), ("missing-value", ["-dist"]), ("no-sulc", ["-curv", "-sulc", "none", *run]),
+        ("only-rigid", ["-curv", "-n", "0", *run]), ("no-rotation", ["-curv", "-norot", *run]), ("sulc-only", ["-nocurv", *run]),
+        ("recon-all", ["-curv", "-threads", "1", *run]),
+    ]  # fmt: skip
+
+
+def cli(args: argparse.Namespace) -> int:
+    d = ws() / "oracles" / "inputs" / "fs-register-compare" / "cli"
+    (d / "surf").mkdir(parents=True, exist_ok=True)
+    for name in ("sphere", "smoothwm", "sulc"):
+        shutil.copyfile(
+            fs_home() / "subjects" / "fsaverage4" / "surf" / f"lh.{name}", d / "surf" / f"lh.{name}"
+        )
+    shutil.copyfile(fs_home() / "average" / sp.FOLDING.replace("{h}", "lh"), d / "atlas.tif")
+    differ = 0
+    for name, argv in cli_cases():
+        if args.only and name not in args.only.split(","):
+            continue
+        out = d / "surf" / "lh.out"
+        out.unlink(missing_ok=True)
+        ran = oracle_cache.run(["mris_register", *argv], env=official_env(1, d), cwd=d, outputs=[d], policy=sp.policy(1), timeout=900,
+                               runner="fs-register-cli", inputs=[*sorted((d / "surf").glob("lh.*")), d / "atlas.tif"])  # fmt: skip
+        made = sp.read_surface(out)[0] if out.is_file() else None
+        text = f"{name}: status {ran.returncode}, {'an' if made is not None else 'no'} output"
+        if args.show:
+            for label, s in (("out", ran.stdout), ("err", ran.stderr)):
+                text += "".join(f"\n    {label}| {x}" for x in s.splitlines()[-args.show :])
+        if args.candidate:
+            out.unlink(missing_ok=True)
+            c = subprocess.run(
+                [*shlex.split(args.candidate), *argv],
+                cwd=d,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=900,
+            )
+            theirs = sp.read_surface(out)[0] if out.is_file() else None
+            streams = [
+                line_forms(a) == line_forms(b)
+                for a, b in ((ran.stdout, c.stdout), (ran.stderr, c.stderr))
+            ]
+            same = c.returncode == ran.returncode and (made is None) == (theirs is None)
+            differ += not (same and all(streams))
+            text += f"; the candidate: status {c.returncode}, {'an' if theirs is not None else 'no'} output, standard output " \
+                    f"{'the same' if streams[0] else 'DIFFERS'}, standard error {'the same' if streams[1] else 'DIFFERS'}"  # fmt: skip
+            if made is not None and theirs is not None:
+                text += f", {sp.displacement(made, theirs)['mean']:.3g} mm apart"
+        print(text, flush=True)
+    return 1 if differ else 0
+
+
+def speed(args: argparse.Namespace) -> int:
+    """FreeSurfer's program (never served from the cache) and the candidate in turns."""
+    for n in (int(x) for x in args.threads.split(",")):
+        times: dict[str, list[float]] = {"FreeSurfer": [], "candidate": []}
+        for _ in range(args.repeats):
+            for who in times:
+                sub = prepare(args.head, f"cand-speed{who}-recorded", args.hemi)
+                program = (
+                    [str(fs_home() / "bin" / "mris_register")]
+                    if who == "FreeSurfer"
+                    else shlex.split(args.candidate)
+                )
+                env = official_env(n, sub.parent) if who == "FreeSurfer" else dict(os.environ)
+                t0 = time.monotonic()
+                subprocess.run(
+                    [*program, *sp.fill(CALL, args.head, args.hemi, n)],
+                    cwd=sub / "scripts",
+                    env=env,
+                    capture_output=True,
+                    check=True,
+                )
+                times[who].append(time.monotonic() - t0)
+        a, b = (statistics.median(t) for t in times.values())
+        print(
+            f"{args.head} {args.hemi} {n} threads: FreeSurfer {a:.1f} s, candidate {b:.1f} s ({a / b:.2f} times)",
+            flush=True,
+        )
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    s = p.add_subparsers(dest="command", required=True)
+    q = s.add_parser("queue")
+    q.add_argument("--variants", required=True)
+    q.add_argument("--heads", default=",".join(HEADS))
+    q.add_argument("--threads", type=int, default=1)
+    q.set_defaults(run=queue)
+    j = s.add_parser("job")
+    j.add_argument("--head", required=True, choices=list(HEADS))
+    j.add_argument("--variant", required=True)
+    j.add_argument("--hemi", choices=HEMIS, required=True)
+    j.add_argument("--threads", type=int, default=1)
+    j.set_defaults(run=job)
+    b = s.add_parser("band")
+    b.add_argument("--write", action="store_true")
+    b.add_argument("--again", action="store_true", help="also the runs and pairs band.json has")
+    b.set_defaults(run=band)
+    s.add_parser("limits").set_defaults(run=limits)
+    s.add_parser("tables").set_defaults(run=tables)
+    h = s.add_parser("chance")
+    h.add_argument("--draws", type=int, default=40000)
+    h.set_defaults(run=chance)
+    c, t = s.add_parser("candidate"), s.add_parser("trial")
+    c.add_argument("--head", required=True, choices=list(HEADS))
+    c.add_argument("--hemi", choices=HEMIS, required=True)
+    c.add_argument("--input", default="recorded")
+    t.add_argument("--heads", default=",".join(HEADS))
+    for x, needed in ((c, True), (t, False)):
+        x.add_argument("--tag", required=True)
+        x.add_argument("--candidate", required=needed)
+        x.add_argument("--threads", type=int, default=4)
+    c.set_defaults(run=candidate)
+    t.set_defaults(run=trial)
+    f = s.add_parser("forms")
+    f.add_argument("--head", required=True, choices=list(HEADS))
+    f.add_argument("--hemi", choices=HEMIS, required=True)
+    f.add_argument("--variants", required=True)
+    f.add_argument("--against", default="e1")
+    f.add_argument("--show", type=int, default=0)
+    f.set_defaults(run=forms)
+    i = s.add_parser("cli")
+    i.add_argument("--candidate")
+    i.add_argument("--only")
+    i.add_argument("--show", type=int, default=0)
+    i.set_defaults(run=cli)
+    v = s.add_parser("speed")
+    v.add_argument("--head", required=True, choices=list(HEADS))
+    v.add_argument("--hemi", choices=HEMIS, required=True)
+    v.add_argument("--threads", default="1,4,8")
+    v.add_argument("--repeats", type=int, default=3)
+    v.add_argument("--candidate", required=True)
+    v.set_defaults(run=speed)
+    args = p.parse_args()
+    return args.run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

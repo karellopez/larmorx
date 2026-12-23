@@ -33,4 +33,5 @@ $B speed --head ds005454-sub-16 --threads 1,4,8 --candidate '<command line>'
   aseg.auto_noCCseg.mgz`) in the run's `mri` folder.
 - Run it in a memory box of 3 GiB. No command sets a diagnostic level: the official program's licence check would print the licence file.
 
-Results: `band.json`; the spec's §7.2 and §7.3 hold the table and the rule.
+Results: `band.json`; the spec's §7.2 and §7.3 hold the table and the rule (decided 2026-12-23): `trial` asks first whether every label volume is
+FreeSurfer's voxel for voxel, and shows the averages and the structures only when one is not.

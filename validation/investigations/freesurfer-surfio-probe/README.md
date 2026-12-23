@@ -1,8 +1,9 @@
-# FreeSurfer 8.2.0's surface files, as a black box
+# FreeSurfer 8.2.0's surfaces, as a black box
 
-The probe behind the **(observed)** marks and the open validation plan (§170) of
+The probe behind the **(observed)** marks and the open validation plans (§170, §171) of
 [`specs/freesurfer-surfio.md`](../../../specs/freesurfer-surfio.md): a surface read (`MRISread`, `MRISfastRead`), its positions alone,
-written (`MRISwrite`), and the type a name gives. **Open to the clean-room implementers of that spec**: the files here hold only calls of
+written (`MRISwrite`), and the type a name gives (§170); what a read computes (neighbours, distances, normals, areas) and the steps the
+surface programs repeat (§171). **Open to the clean-room implementers of that spec**: the files here hold only calls of
 FreeSurfer's functions by name, the reading and printing of their arguments, results and the structures' fields, and a
 comparison loop; no FreeSurfer code, nothing written from its source. The implementer runs the prebuilt probe and the loop; building
 the probe reads the unit oracle's build tree, which is closed to FreeSurfer's clean-room implementers, so they never build it.
@@ -43,6 +44,7 @@ Numbers, strings (`x` and hexadecimal bytes), matrices and geometries (on input)
 | SURF, a surface to write | the kind (3 triangles, 0 quadrangles), the counts of vertices and faces, the coordinates (one string: little-endian floats x y z per vertex), the faces (one string: 32-bit little-endian integers, three per face), the real-RAS flag, a geometry, the group-average area (float), the count of command lines and each as a string, the Talairach matrix (`null` or a matrix), the hemisphere, the name |
 | a surface (printed) | `null`, or: the kind, the counts, the hemisphere (0 left, 1 right, 2 none, 3 both), its name, the real-RAS flag, that flag as the file gave it, the geometry (valid, three extents, three voxel sizes, the nine direction cosines, the centre, the name), the group-average area, the count of command lines and each, the coordinates and the faces as SURF's strings |
 | the files (printed) | `\|`, then, sorted by name, the name and bytes of each file of `s` that the call made or changed |
+| MEASURES (printed) | the kind, the counts of vertices and faces, the hops in use, the largest known, the distances' hops, the distances' mark (bit 1 the current ones, bit 2 the original ones), the mean count of neighbours, the radius (double), four areas (`total_area`, `orig_area`, `neg_area`, `neg_orig_area`), the mean vertex area, the mean distance and its deviation (doubles), the box (`xlo xhi ylo yhi zlo zhi`) and its centre; then one string per list, vertices first: flags (five bytes each: ripped, border, inverted, hops in use, hops known), counts (five 32-bit integers each: faces, neighbours at 1, 2 and 3 hops, in use), neighbours (each vertex's known ones, 32-bit), distances and original distances (each vertex's in use, where it has any), faces (each vertex's, a number and its place in it), positions, normals, areas, original areas, curvatures; then faces: ripped (a byte each), areas, three angles, three original angles, normals, original areas. Little-endian floats but where said |
 | `hash` | before a command's arguments: every array and file is printed as `h<bytes>:<FNV-1a, 64 bits>` |
 
 ## Commands
@@ -58,11 +60,38 @@ The spec's sections in brackets.
 | `spo FILES x x` | `MRISread` of the first name, then `MRISreadVertexPositions(surface, second name)` [§124.6] | its value, the last error's code, the surface |
 | `swr FILES SURF x` | `MRISwrite(surface, name)` [§82, §76, §77] | its value, the last error's code, the files |
 | `srw FILES x i x` | `srd`, then `MRISwrite` under the second name | `null`, or its value and the files |
+| `smp FILES x i n OPS` | `MRISread(name, dotkrRasConvert)`, then `n` steps in order [§171] | what each step returns or prints (below), then MEASURES |
+
+## OPS, the steps of `smp`
+
+Each step is a word and its arguments. A step that returns a status prints it; the others print nothing but where said. `p` is one
+string of little-endian floats x y z per vertex; floats and doubles as everywhere.
+
+| Step | What it does |
+|---|---|
+| `show` | prints MEASURES |
+| `kind i`, `patch i`, `radius d` | sets the surface's kind (`status`), its patch mark, its radius |
+| `rip v`, `ripf f` | sets a vertex's or a face's rip flag |
+| `pos p` | `MRISfreeDistsButNotOrig`, then `MRISsetXYZ` of every vertex |
+| `nsize i`, `reset i` | `MRISsetNeighborhoodSizeAndDist`; `MRISresetNeighborhoodSize` |
+| `near v h c` | `MRISfindNeighborsAtVertex(surface, v, h, c, ...)` with lists of `c` places that come unfilled; prints the count, the vertices, their hops |
+| `metric`, `normals`, `faces` | `MRIScomputeMetricProperties`; `MRIScomputeNormals`; `MRIScomputeTriangleProperties` |
+| `store`, `restore` | `MRISstoreMetricProperties`; `MRISrestoreMetricProperties` |
+| `save i`, `back i` | `MRISsaveVertexPositions(surface, i)`; `MRISrestoreVertexPositions(surface, i)` (§3's sets) |
+| `setorig`, `odist` | `MRISsetOriginalXYZfromXYZ`; `mrisComputeOriginalVertexDistances` |
+| `dscale f`, `perr` | `MRISscaleDistances`; `MRISpercentDistanceError` (printed) |
+| `avgpos n` | `MRISaverageVertexPositions` |
+| `avgrad p n` | every vertex's step (`dx dy dz`) set to `p`, `MRISaverageGradients(surface, n)`, the steps printed |
+| `origin f f f`, `centre`, `centres` | `MRISmoveOrigin`; `MRIScenter`; `MRIScenterSphere` |
+| `scale f`, `rescale` | `MRISscaleBrain`; `MRISscaleBrainArea` |
+| `rotate f f f` | `MRISrotate` |
+| `sphere d` | `MRISprojectOntoSphere(surface, d)` |
+| `meanr`, `negf`, `zeroneg` | `MRISaverageRadius` (printed); `MRIScountNegativeTriangles` (printed); `MRISzeroNegativeAreas` |
 
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at a diagnostic level above 0 once it finds the file. Of the commands here
-`spo`, `srd`, `srf`, `srw` and `swr` can reach it (`licence_reach.py` of the fs.volume probe, after each build): every line passes it
+`smp`, `spo`, `srd`, `srf`, `srw` and `swr` can reach it (`licence_reach.py` of the fs.volume probe, after each build): every line passes it
 by its own switch (`SURFER_SIDEDOOR`), and the loop refuses a level above 0 on them and any line that sets `FREESURFER_HOME`,
 `FS_LICENSE` or `DIAG_NO`. LARMORX has no such check: the switch means nothing to a candidate.
 

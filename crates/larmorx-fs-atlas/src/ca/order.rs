@@ -165,11 +165,9 @@ impl Orders {
         }
     }
 
-    /// The next order, of the voxels `asked` gives, which hold those that the orders after it will be
-    /// asked for (until [`Orders::forget`]): it is called only when no order is ready.
-    pub fn next(&mut self, asked: &dyn Fn() -> Vec<u32>) -> Vec<u32> {
+    /// The next order, of the voxels `asked`, which stay the same until [`Orders::forget`].
+    pub fn next(&mut self, asked: &[u32]) -> Vec<u32> {
         if self.ahead.is_empty() {
-            let asked = asked();
             let mut streams = vec![self.stream.clone()];
             for _ in 1..rayon::current_num_threads() {
                 let mut s = streams[streams.len() - 1].clone();
@@ -178,7 +176,7 @@ impl Orders {
             }
             self.ahead = streams
                 .into_par_iter()
-                .map(|mut s| (visits(&mut s, self.n, &asked), s))
+                .map(|mut s| (visits(&mut s, self.n, asked), s))
                 .collect();
             self.ahead.reverse();
         }

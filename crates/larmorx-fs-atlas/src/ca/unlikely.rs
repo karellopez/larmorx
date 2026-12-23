@@ -13,12 +13,12 @@
 //! ([`Change`]), made again only after a label beside it has changed, and a trial is a sum over
 //! the window's unlikely voxels.
 //!
-//! **Where they are.** One 64-bit word tells the unlikely voxels of a cube of 4 x 4 x 4: a window of
-//! 9 x 9 x 9 is 27 words at most. What is kept of a cube's voxels lies together.
+//! **Where they are.** The unlikely voxels of a cube of 4 x 4 x 4 with one label are one 64-bit word
+//! ([`Part`]) with the sum of what they add. A window of 9 x 9 x 9 meets 27 cubes at most: a part that
+//! lies in it whole is one addition, only the parts at its ends are looked at voxel by voxel.
 //!
-//! **Threads.** Before a round every visit's answer is made on all threads for the labels as they
-//! stand. In the round, in order, a visit takes its answer unless a voxel has changed near enough
-//! to its window since, and then it is made again.
+//! **Threads** make what is kept and the orders; the visits are one after the other, each a fifth
+//! of a microsecond.
 
 use rayon::prelude::*;
 
@@ -38,37 +38,37 @@ pub struct Unlikely<'a> {
     pub independent: &'a [u16],
     /// The prior below which a label is unlikely.
     least: f32,
-    cubes: Vec<Cube>,
+    /// The voxels whose visits can matter, as they were at the start.
+    matter: Vec<u32>,
+    /// Where each cube's parts begin.
+    cubes: Vec<u32>,
     /// The cubes along x, y and z.
     count: [usize; 3],
-    changes: Changes,
-}
-
-/// A cube of 4 x 4 x 4 voxels: bit `x + 4 y + 16 z` is the voxel (x, y, z) of it.
-#[derive(Clone, Copy, Default)]
-struct Cube {
-    /// The voxels that were unlikely at the start, and those that still are.
-    placed: u64,
-    odd: u64,
-    /// The place of the first of `placed` in [`Changes`]; the others follow it.
-    first: u32,
-    /// The visit of this round, from 1, that last changed a voxel in the cube.
-    touched: u32,
-}
-
-/// What every unlikely voxel adds to a window's sum, cube by cube.
-#[derive(Default)]
-struct Changes {
-    label: Vec<u16>,
+    parts: Vec<Part>,
+    /// What each unlikely voxel adds, part by part.
     inside: Vec<f64>,
     out: Vec<[f64; 6]>,
+}
+
+/// The unlikely voxels of a cube of 4 x 4 x 4 voxels that have one label: bit `x + 4 y + 16 z` is the
+/// voxel (x, y, z) of the cube.
+#[derive(Clone, Copy)]
+struct Part {
+    /// Those that were unlikely at the start, and those that still are.
+    placed: u64,
+    odd: u64,
+    /// The sum of what those that still are add ([`Change::inside`]).
+    sum: f64,
+    /// The place of the first of `placed` in what is kept; the others follow it.
+    first: u32,
+    label: u16,
 }
 
 /// What an unlikely voxel adds to a window's sum of posteriors when it and every other unlikely
 /// voxel of its label take their likeliest labels.
 #[derive(Clone, Copy, Debug)]
 struct Change {
-    /// With all its face neighbours in the window (NaN is kept for one that has to be made again).
+    /// With all its face neighbours in the window.
     inside: f64,
     /// What it adds besides when its neighbour on a side is outside the window.
     out: [f64; 6],
@@ -169,52 +169,78 @@ impl<'a> Unlikely<'a> {
             labels,
             independent,
             least,
+            matter: Vec::new(),
             cubes: Vec::new(),
             count,
-            changes: Changes::default(),
+            parts: Vec::new(),
+            inside: Vec::new(),
+            out: Vec::new(),
         };
-        s.cubes = (0..count[2])
+        s.matter = (0..s.labels.len() as u32)
             .into_par_iter()
-            .flat_map_iter(|cz| {
-                let mut sheet = vec![Cube::default(); count[0] * count[1]];
-                for z in 4 * cz..(4 * cz + 4).min(d) {
-                    for y in 0..h {
-                        let row = w * (y + h * z);
-                        for x in 0..w {
-                            if s.is_unlikely(row + x, s.labels[row + x]) {
-                                sheet[x / 4 + count[0] * (y / 4)].placed |=
-                                    1 << (x % 4 + 4 * (y % 4) + 16 * (z % 4));
-                            }
-                        }
-                    }
-                }
-                sheet
+            .with_min_len(4096)
+            .filter(|&o| s.matters(o as usize))
+            .collect();
+        // the unlikely voxels among them (an unlikely one matters), cube by cube and label by label
+        let mut odd: Vec<(u32, u16, u8)> = s
+            .matter
+            .par_iter()
+            .with_min_len(1024)
+            .filter(|&&o| s.is_unlikely(o as usize, s.labels[o as usize]))
+            .map(|&o| {
+                let (cube, bit) = s.cube_of(o as usize);
+                (cube as u32, s.labels[o as usize], bit as u8)
             })
             .collect();
-        let mut n = 0;
-        for c in &mut s.cubes {
-            c.first = n;
-            c.odd = c.placed;
-            n += c.placed.count_ones();
+        odd.par_sort_unstable();
+        s.cubes = vec![0; count[0] * count[1] * count[2] + 1];
+        for (k, &(cube, label, bit)) in odd.iter().enumerate() {
+            let same = k > 0 && odd[k - 1].0 == cube && odd[k - 1].1 == label;
+            if !same {
+                s.cubes[cube as usize + 1] += 1;
+                s.parts.push(Part {
+                    placed: 0,
+                    odd: 0,
+                    sum: 0.0,
+                    first: k as u32,
+                    label,
+                });
+            }
+            if let Some(p) = s.parts.last_mut() {
+                p.placed |= 1 << bit;
+                p.odd = p.placed;
+            }
         }
-        let odd: Vec<usize> = s
-            .cubes
-            .par_iter()
-            .enumerate()
-            .with_min_len(256)
-            .flat_map_iter(|(k, c)| voxels_of(c.placed, k, count, w, h))
-            .collect();
+        for k in 1..s.cubes.len() {
+            s.cubes[k] += s.cubes[k - 1];
+        }
         let made: Vec<Change> = odd
             .par_iter()
             .with_min_len(64)
-            .map(|&o| s.change(o))
+            .map(|&(cube, _, bit)| s.change(voxel_of(cube as usize, usize::from(bit), count, w, h)))
             .collect();
-        s.changes = Changes {
-            label: odd.iter().map(|&o| s.labels[o]).collect(),
-            inside: made.iter().map(|c| c.inside).collect(),
-            out: made.iter().map(|c| c.out).collect(),
-        };
+        s.inside = made.iter().map(|c| c.inside).collect();
+        s.out = made.iter().map(|c| c.out).collect();
+        for k in 0..s.parts.len() {
+            s.add_up(k);
+        }
         s
+    }
+
+    /// A part's sum made again.
+    fn add_up(&mut self, k: usize) {
+        let p = &mut self.parts[k];
+        let mut sum = 0.0;
+        let (mut bits, mut at) = (p.placed, p.first as usize);
+        while bits != 0 {
+            let bit = bits & bits.wrapping_neg();
+            if p.odd & bit != 0 {
+                sum += self.inside[at];
+            }
+            at += 1;
+            bits ^= bit;
+        }
+        p.sum = sum;
     }
 
     /// Voxel `o`'s cube and its place in it.
@@ -227,16 +253,27 @@ impl<'a> Unlikely<'a> {
         )
     }
 
-    /// The place of unlikely voxel `o` in `changes`.
-    fn place(&self, o: usize) -> usize {
-        let (k, b) = self.cube_of(o);
-        let c = &self.cubes[k];
-        c.first as usize + (c.placed & ((1 << b) - 1)).count_ones() as usize
+    /// The parts of cube `k`.
+    #[inline]
+    fn parts_of(&self, k: usize) -> std::ops::Range<usize> {
+        self.cubes[k] as usize..self.cubes[k + 1] as usize
+    }
+
+    /// The part of unlikely voxel `o` and its place in what is kept; `None` for a voxel that is not
+    /// unlikely.
+    fn place(&self, o: usize) -> Option<(usize, usize)> {
+        let (cube, b) = self.cube_of(o);
+        self.parts_of(cube)
+            .find(|&k| self.parts[k].odd >> b & 1 != 0)
+            .map(|k| {
+                let p = &self.parts[k];
+                let before = (p.placed & ((1 << b) - 1)).count_ones();
+                (k, (p.first + before) as usize)
+            })
     }
 
     fn is_odd(&self, o: usize) -> bool {
-        let (k, b) = self.cube_of(o);
-        self.cubes[k].odd >> b & 1 != 0
+        self.place(o).is_some()
     }
 
     fn likeliest(&self, o: usize) -> i32 {
@@ -262,30 +299,30 @@ impl<'a> Unlikely<'a> {
         !(self.independent[o] == l && self.likeliest(o) == i32::from(l)) && !is_white_hypo(l)
     }
 
-    /// The voxels whose visits can matter now: those of any later round are among them.
-    pub fn that_matter(&self) -> Vec<u32> {
-        (0..self.labels.len() as u32)
-            .into_par_iter()
-            .with_min_len(4096)
-            .filter(|&o| self.matters(o as usize))
-            .collect()
-    }
-
     /// One call with half window `half`: up to five rounds. Returns how many voxels each round
     /// changed, as the program counts them.
     pub fn call(&mut self, half: usize, orders: &mut Orders) -> Vec<u64> {
         let mut counts = Vec::new();
         // the voxels to visit: all at first, then those near a voxel whose visit changed something
         let mut near: Option<Vec<u32>> = None;
+        let mut set = Vec::new();
         while counts.len() < 5 {
             let mut marks = crate::diag::Marks::new("LARMORX_CALABEL_TIMES");
-            let mut order = orders.next(&|| self.that_matter());
+            let mut order = orders.next(&self.matter);
             if let Some(near) = &near {
                 order.retain(|o| near.binary_search(o).is_ok());
             }
-            order.retain(|&o| self.matters(o as usize));
             marks.mark(&format!("    an order, {} voxels", order.len()));
-            let (changed, kept) = self.round(&order, half);
+            let (mut changed, mut kept) = (0, Vec::new());
+            for o in order {
+                if self.matters(o as usize) {
+                    let n = self.visit(o as usize, half, &mut set);
+                    if n > 0 {
+                        changed += n;
+                        kept.push(o);
+                    }
+                }
+            }
             marks.mark("    the visits");
             counts.push(changed);
             if changed == 0 {
@@ -296,53 +333,54 @@ impl<'a> Unlikely<'a> {
         counts
     }
 
-    /// A round's visits in their order: how many voxels changed (as often as the windows hold them)
-    /// and the voxels whose visits changed some.
-    fn round(&mut self, order: &[u32], half: usize) -> (u64, Vec<u32>) {
-        for c in &mut self.cubes {
-            c.touched = 0;
-        }
-        // the answers as the labels stand, in the volume's order (its neighbours are at hand)
-        let mut by_place: Vec<(u32, u32)> = (0..).zip(order).map(|(k, &o)| (o, k)).collect();
-        by_place.par_sort_unstable();
-        let found: Vec<bool> = by_place
-            .par_iter()
-            .with_min_len(64)
-            .map(|&(o, _)| self.gains(o as usize, half))
-            .collect();
-        let mut answers = vec![false; order.len()];
-        for (&(_, k), &a) in by_place.iter().zip(&found) {
-            answers[k as usize] = a;
-        }
-        let (mut changed, mut kept, mut set) = (0, Vec::new(), Vec::new());
-        for ((visit, &o), &answer) in (1..).zip(order).zip(&answers) {
-            let o = o as usize;
-            let win = self.window(o, half);
-            let gains = if self.touched(&win) {
-                self.matters(o) && self.gains(o, half)
-            } else {
-                answer
-            };
-            if gains {
-                changed += self.change_all(self.labels[o], &win, &mut set, visit);
-                kept.push(o as u32);
+    /// Voxel `o` visited: the unlikely voxels of its window with its label take their likeliest
+    /// labels, if the window gains. Returns how often the window holds the changed ones (0: none).
+    fn visit(&mut self, o: usize, half: usize, set: &mut Vec<u32>) -> u64 {
+        let label = self.labels[o];
+        let win = self.window(o, half);
+        if win.whole && half <= 4 {
+            if self.kept_gain(label, &win) <= 0.0 {
+                return 0;
+            }
+            self.members(label, &win, set);
+        } else {
+            self.members(label, &win, set);
+            if set.is_empty() || self.gain(label, set, &win) <= 0.0 {
+                return 0;
             }
         }
-        (changed, kept)
-    }
-
-    /// Whether a voxel has changed this round in or right beside the window (or not far from it).
-    fn touched(&self, win: &Window) -> bool {
+        let mut n = 0.0;
+        for &c in set.iter() {
+            let c = c as usize;
+            n += win.times(self.at(c), self.field.dims);
+            if let Some((k, _)) = self.place(c) {
+                let (_, b) = self.cube_of(c);
+                self.parts[k].odd &= !(1 << b);
+            }
+            self.labels[c] = self.likeliest(c).max(0) as u16;
+        }
+        // what the unlikely voxels beside them add is another number now
+        for &c in set.iter() {
+            for q in self.field.beside_of(c as usize).0 {
+                if let Some((_, at)) = self.place(q) {
+                    let change = self.change(q);
+                    self.inside[at] = change.inside;
+                    self.out[at] = change.out;
+                }
+            }
+        }
+        // the sums of the cubes in and beside the window
         let low = win.low.map(|v| v.saturating_sub(1) / 4);
         let high = [0, 1, 2].map(|a| ((win.high[a] + 1) / 4).min(self.count[a] - 1));
-        (low[2]..=high[2]).any(|z| {
-            (low[1]..=high[1]).any(|y| {
+        for z in low[2]..=high[2] {
+            for y in low[1]..=high[1] {
                 let row = self.count[0] * (y + self.count[1] * z);
-                self.cubes[row + low[0]..=row + high[0]]
-                    .iter()
-                    .any(|c| c.touched != 0)
-            })
-        })
+                for k in self.cubes[row + low[0]]..self.cubes[row + high[0] + 1] {
+                    self.add_up(k as usize);
+                }
+            }
+        }
+        n as u64
     }
 
     /// The voxels within `half` of one of `centres` whose visits can matter.
@@ -391,54 +429,6 @@ impl<'a> Unlikely<'a> {
         }
     }
 
-    /// Whether the window around `o` gains when its unlikely voxels with `o`'s label change.
-    fn gains(&self, o: usize, half: usize) -> bool {
-        let win = self.window(o, half);
-        if win.whole && win.half <= 4 {
-            return self.kept_gain(self.labels[o], &win) > 0.0;
-        }
-        let mut set = Vec::new();
-        self.members(self.labels[o], &win, &mut set);
-        !set.is_empty() && self.gain(self.labels[o], &set, &win) > 0.0
-    }
-
-    /// The unlikely voxels of the window with label `label` take their likeliest labels: how often the
-    /// window holds them.
-    fn change_all(&mut self, label: u16, win: &Window, set: &mut Vec<u32>, visit: u32) -> u64 {
-        self.members(label, win, set);
-        let mut n = 0.0;
-        for &c in set.iter() {
-            let c = c as usize;
-            n += win.times(self.at(c), self.field.dims);
-            self.labels[c] = self.likeliest(c).max(0) as u16;
-            let (k, b) = self.cube_of(c);
-            self.cubes[k].odd &= !(1 << b);
-            self.cubes[k].touched = visit;
-        }
-        // what the unlikely voxels beside them add is another number now
-        for &c in set.iter() {
-            for q in self.field.beside_of(c as usize).0 {
-                if self.is_odd(q) {
-                    let k = self.place(q);
-                    self.changes.inside[k] = f64::NAN;
-                }
-            }
-        }
-        for &c in set.iter() {
-            for q in self.field.beside_of(c as usize).0 {
-                if self.is_odd(q) {
-                    let k = self.place(q);
-                    if self.changes.inside[k].is_nan() {
-                        let c = self.change(q);
-                        self.changes.inside[k] = c.inside;
-                        self.changes.out[k] = c.out;
-                    }
-                }
-            }
-        }
-        n as u64
-    }
-
     /// The unlikely voxels of the window with label `label`.
     fn members(&self, label: u16, win: &Window, set: &mut Vec<u32>) {
         let [w, h, _] = self.field.dims;
@@ -446,12 +436,21 @@ impl<'a> Unlikely<'a> {
         for cz in win.low[2] / 4..=win.high[2] / 4 {
             for cy in win.low[1] / 4..=win.high[1] / 4 {
                 for cx in win.low[0] / 4..=win.high[0] / 4 {
-                    let k = cx + self.count[0] * (cy + self.count[1] * cz);
-                    set.extend(
-                        voxels_of(self.cubes[k].odd, k, self.count, w, h)
-                            .filter(|&o| self.labels[o] == label && win.holds(self.at(o)))
-                            .map(|o| o as u32),
-                    );
+                    let cube = cx + self.count[0] * (cy + self.count[1] * cz);
+                    for part in self.parts_of(cube).map(|k| &self.parts[k]) {
+                        if part.label != label {
+                            continue;
+                        }
+                        let mut bits = part.odd;
+                        while bits != 0 {
+                            let b = bits.trailing_zeros() as usize;
+                            bits &= bits - 1;
+                            let o = voxel_of(cube, b, self.count, w, h);
+                            if win.holds(self.at(o)) {
+                                set.push(o as u32);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -467,31 +466,31 @@ impl<'a> Unlikely<'a> {
         for z in &zs[..nz] {
             for y in &ys[..ny] {
                 let row = self.count[0] * (y.cube + self.count[1] * z.cube);
-                for x in &xs[..nx] {
-                    let c = &self.cubes[row + x.cube];
-                    let mut bits = c.odd & x.inside & y.inside & z.inside;
-                    if bits == 0 {
-                        continue;
-                    }
-                    // the voxels at the window's ends, whose sides look out of it
-                    let ends = x.low | x.high | y.low | y.high | z.low | z.high;
-                    while bits != 0 {
-                        let b = bits.trailing_zeros();
-                        bits &= bits - 1;
-                        let k =
-                            c.first as usize + (c.placed & ((1 << b) - 1)).count_ones() as usize;
-                        if self.changes.label[k] != label {
+                let cubes = &self.cubes[row + xs[0].cube..=row + xs[0].cube + nx];
+                for (x, of) in xs.iter().zip(cubes.windows(2)) {
+                    for part in &self.parts[of[0] as usize..of[1] as usize] {
+                        if part.label != label {
                             continue;
                         }
-                        sum += self.changes.inside[k];
-                        if ends >> b & 1 != 0 {
-                            let out = &self.changes.out[k];
-                            for (side, end) in [x.high, x.low, y.high, y.low, z.high, z.low]
-                                .iter()
-                                .enumerate()
-                            {
-                                if end >> b & 1 != 0 {
-                                    sum += out[side];
+                        let mut bits = part.odd & x.inside & y.inside & z.inside;
+                        // the voxels at the window's ends, whose sides look out of it
+                        let ends = x.low | x.high | y.low | y.high | z.low | z.high;
+                        if bits == part.odd && bits & ends == 0 {
+                            sum += part.sum;
+                            continue;
+                        }
+                        while bits != 0 {
+                            let b = bits.trailing_zeros();
+                            bits &= bits - 1;
+                            let before = (part.placed & ((1 << b) - 1)).count_ones();
+                            let at = (part.first + before) as usize;
+                            sum += self.inside[at];
+                            if ends >> b & 1 != 0 {
+                                let sides = [x.high, x.low, y.high, y.low, z.high, z.low];
+                                for (end, out) in sides.into_iter().zip(self.out[at]) {
+                                    if end >> b & 1 != 0 {
+                                        sum += out;
+                                    }
                                 }
                             }
                         }
@@ -597,28 +596,10 @@ impl<'a> Unlikely<'a> {
     }
 }
 
-/// The voxels of cube `k` that `bits` names, in a volume of `w` columns and `h` rows.
-fn voxels_of(
-    mut bits: u64,
-    k: usize,
-    count: [usize; 3],
-    w: usize,
-    h: usize,
-) -> impl Iterator<Item = usize> {
-    let cube = [
-        k % count[0],
-        (k / count[0]) % count[1],
-        k / (count[0] * count[1]),
-    ];
-    std::iter::from_fn(move || {
-        if bits == 0 {
-            return None;
-        }
-        let b = bits.trailing_zeros() as usize;
-        bits &= bits - 1;
-        let x = 4 * cube[0] + b % 4;
-        let y = 4 * cube[1] + b / 4 % 4;
-        let z = 4 * cube[2] + b / 16;
-        Some(x + w * (y + h * z))
-    })
+/// The voxel at place `b` of cube `k`, in a volume of `w` columns and `h` rows.
+fn voxel_of(k: usize, b: usize, count: [usize; 3], w: usize, h: usize) -> usize {
+    let x = 4 * (k % count[0]) + b % 4;
+    let y = 4 * ((k / count[0]) % count[1]) + b / 4 % 4;
+    let z = 4 * (k / (count[0] * count[1])) + b / 16;
+    x + w * (y + h * z)
 }

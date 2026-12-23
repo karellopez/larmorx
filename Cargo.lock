@@ -333,7 +333,9 @@ name = "larmorx-fs-volumes"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "larmorx-fs-atlas",
  "larmorx-fs-core",
+ "larmorx-fs-surf",
  "larmorx-image",
  "rayon",
  "tempfile",

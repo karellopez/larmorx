@@ -288,6 +288,22 @@ const GOLDEN: &[(&str, &str)] = &[
         "d703c1e74abb4d7efd2ef60b5aded528f0e1efa985b40ad479186c6ec1d5f107",
     ),
     (
+        "dims32.fix",
+        "dbb3d3c2a30b327db0c1510cbee1c0ddf8b0b1756ee75dfde4e2b10840d0649b",
+    ),
+    (
+        "dims32.reproduce",
+        "0864b5c59011ba7a566f47d682b4f9b9fe3ca5411553a84927b9cfd24397bb4d",
+    ),
+    (
+        "trans34.fix",
+        "39b15571278a13e09bb4ef732f2f44ba466eb7269ccfa19a61c469c6f7f7c68e",
+    ),
+    (
+        "trans34.reproduce",
+        "104e77424a8f2aa164b3d7516956eefbc47841e8720885c70436325f48430687",
+    ),
+    (
         "other-seeds.fix",
         "f28caf6c08d55bbc545bba86e047434764457f5e5b2aa3fda5ed8f45dbaee9bd",
     ),
@@ -3552,6 +3568,103 @@ fn values24(g: &mut G) -> Vec<String> {
     l
 }
 
+/// §138, §140, §160: a volume's axes and dimensions reordered, a label's overlap with another removed.
+fn dims32(g: &mut G) -> Vec<String> {
+    let mut l = Vec::new();
+    for _ in 0..24 {
+        let e = [g.int(1, 5), g.int(1, 4), g.int(1, 3)];
+        let kind = g.pick(&["0", "1", "3", "4", "10"]);
+        let v = format!("R{}/{}/{}/{}/{kind}", e[0], e[1], e[2], g.int(1, 2));
+        let mut o = [1i64, 2, 3];
+        for i in 0..2 {
+            o.swap(i, g.int(i as i64, 2) as usize);
+        }
+        let o = o.map(|k| if g.one_in(2) { -k } else { k });
+        l.push(format!(
+            "reo {} {} {} {} {v} null",
+            g.int(0, 1),
+            o[0],
+            o[1],
+            o[2]
+        ));
+        let mut o = [1i64, 2, 3, 4];
+        for i in 0..3 {
+            o.swap(i, g.int(i as i64, 3) as usize);
+        }
+        if g.one_in(8) {
+            o[0] = o[1];
+        }
+        l.push(format!("ro4 {} {} {} {} {v}", o[0], o[1], o[2], o[3]));
+    }
+    for o in ["1 1 3", "0 0 0", "99577 2147399842 2147467883", "1 2 3"] {
+        l.push(format!("reo 0 {o} R2/3/4/1/3 R3/2/4/1/3"));
+        l.push(format!("reo 0 {o} R2/3/4/1/3 R2/3/4/1/1"));
+    }
+    l
+}
+
+/// §144, §150, §154, §158: linear transforms read by name and used in every way there is.
+fn trans34(g: &mut G) -> Vec<String> {
+    let name = |n: &str| io_cmd::hexbytes(n.as_bytes());
+    let block = |g: &mut G, valid: i64, own: &str| {
+        let e = g.pick(&["4 5 3", "3 3 3", "6 2 4"]);
+        let turn = g.pick(&[
+            "xras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0",
+            "xras   = 1 0 0\nyras   = 0 1 0\nzras   = 0 0 1",
+        ]);
+        format!(
+            "valid = {valid}\nfilename = {own}\nvolume = {e}\nvoxelsize = {} 1 1.5\n{turn}\ncras   = {} 0.5 -2\n",
+            g.pick(&["1", "2", "0.75"]),
+            g.int(-3, 3)
+        )
+    };
+    let mut l = Vec::new();
+    for i in 0..48 {
+        let kind = g.pick(&["0", "0", "1", "1", "2", "14", "21"]);
+        let valid = i64::from(!g.one_in(8));
+        let mut rows = String::new();
+        for r in 0..3 {
+            for c in 0..4 {
+                let v = if c == 3 {
+                    g.int(-8, 8) as f64 / 4.0
+                } else {
+                    f64::from(u8::from(r == c)) + g.int(-4, 4) as f64 / 32.0
+                };
+                rows += &format!("{v} ");
+            }
+            rows += "\n";
+        }
+        let (a, b) = (block(g, valid, "a.mgz"), block(g, valid, "b.mgz"));
+        let text = format!(
+            "type      = {kind}\nnxforms   = 1\nmean      = 1 2 3\nsigma     = 10000\n1 4 4\n{rows}0 0 0 1\nsrc volume info\n{a}dst volume info\n{b}subject bert\nfscale 0.15\n"
+        );
+        let f = case_file("w/t.lta", text.as_bytes(), false, 0);
+        let at = format!("{},{},{}", g.int(-2, 6), g.int(-2, 6), g.int(-2, 6));
+        let bits = |g: &mut G| {
+            [(); 3]
+                .map(|()| format!("{:08x}", (g.int(-8, 40) as f32 / 8.0).to_bits()))
+                .join(",")
+        };
+        let ops = match i % 8 {
+            0 => format!("smp:{} smr:{} prt", bits(g), bits(g)),
+            1 => format!("smi:{at} inv:s smi:{at} smv:4,4,4,{at} smf:{}", bits(g)),
+            2 => format!("dir:{},{} s2a:{at} geo mgs", bits(g), bits(g)),
+            3 => "apl:R4/5/3/2/3 den:R3/3/3/1/3".to_owned(),
+            4 => "apt:0:R4/5/3/1/0 api:1:R3/3/3/1/3".to_owned(),
+            5 => "v2r:s:d r2v:s:d cpy".to_owned(),
+            6 => "swp cct:0,0 ivr:- prt".to_owned(),
+            _ => format!("cmp:{}:null:null wrt:{}", i / 8 % 2, name("w/o.lta")),
+        };
+        l.push(format!("trn 1 {} {f} {ops}", name("w/t.lta")));
+    }
+    for n in ["identity.nofile", "w/none.lta", "w/none.dat"] {
+        l.push(format!("trn 1 {} - prt", name(n)));
+    }
+    l.push("tal 1 R4/4/4/1/0".to_owned());
+    l.push("tal 11 null".to_owned());
+    l
+}
+
 fn read30(g: &mut G) -> Vec<String> {
     let hex = |b: &[u8]| io_cmd::hexbytes(b);
     const ODD: [u32; 8] = [
@@ -3698,7 +3811,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 34] = [
+    let groups: [(&str, Make); 36] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -3732,6 +3845,8 @@ fn io_cases() {
         ("cor19", cor19),
         ("morph33", morph33),
         ("values24", values24),
+        ("dims32", dims32),
+        ("trans34", trans34),
         ("other-seeds", other_seeds),
     ];
     let mut failed = Vec::new();

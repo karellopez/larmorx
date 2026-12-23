@@ -2576,7 +2576,9 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
         lines.push_str(&last);
         lines.push('\n');
     }
-    mask_number(&in_order(&lines), "fs-check-version-test-")
+    // (a stand-in's file read as a volume: its type is letters of the case's folder)
+    let t = mask_number(&in_order(&lines), "unsupported MRI data type: ");
+    mask_number(&t, "fs-check-version-test-")
 }
 
 /// `rm -v`'s lines of files one after the other in order: it takes a folder's files as they come.

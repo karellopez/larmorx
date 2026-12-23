@@ -118,7 +118,7 @@ const VOLUMES: Digests = Digests {
 const RUNS: Digests = Digests {
     official: "d51f3d77ba14cb99cab41b0000e0fe5769e588e3c1ab2317d51bfadb822ef99f",
     official_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
-    fix: "fc79eefeb01c3b91d09402211fd73f292d0748771326e7f225f53ce8cb649bbf",
+    fix: "1416467179a8b78b765cc458a8d284c3445e7fa6ac0adec45d51ab2192dc9420",
     fix_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
 };
 const RANDOM_RUNS: Digests = Digests {

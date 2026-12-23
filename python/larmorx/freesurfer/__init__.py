@@ -22,16 +22,39 @@
   variation of intensity (N4), and denoised.
 - :func:`lta_convert`: a linear transform from one program's file to another's.
 
-FreeSurfer's programs get clean rooms in this package (Apache-2.0, each written from its spec in
-``specs/``, ``docs/licensing.md``); their replicas get their own package, ``larmorx-freesurfer``,
-later. ``talairach_avi`` has a clean room only.
+- :func:`mri_normalize`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mri_coreg`,
+  :func:`mris_anatomical_stats`: a head's white matter at one intensity, a head without its slow
+  variation of intensity, a surface inflated, two volumes registered, the cortex measured.
+- :class:`Surface`, :class:`StatsTable`, :func:`read_surface`, :func:`read_values`,
+  :func:`read_stats`, :func:`write_surface`, :func:`write_values`: what these programs read and write
+  beside volumes.
+
+The functions above the last two points run clean rooms, which are part of this package (Apache-2.0,
+each written from its spec in ``specs/``, ``docs/licensing.md``), or with
+``implementation="replica"`` (and with ``"auto"``, where it is found) FreeSurfer's exact replicas, the
+program of the package ``larmorx-freesurfer``. The functions of the last point but one have a replica
+only: they are written from one description a program (``validation/wrappers/``), as those of
+FreeSurfer's other programs will be. ``talairach_avi`` has a clean room only.
 """
 
+from larmorx.freesurfer import _programs
+from larmorx.freesurfer._engine import ProgramResult
+from larmorx.freesurfer._programs import *  # noqa: F403
 from larmorx.freesurfer.ca_register import CaRegisterResult, LabelIntensity, mri_ca_register
 from larmorx.freesurfer.calc import CalcStatistics, mris_calc, mris_calc_stats
 from larmorx.freesurfer.concat import mri_concat
 from larmorx.freesurfer.em_register import EmRegisterResult, mri_em_register
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
+from larmorx.freesurfer.formats import (
+    Measure,
+    StatsTable,
+    Surface,
+    read_stats,
+    read_surface,
+    read_values,
+    write_surface,
+    write_values,
+)
 from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.itk import ants_denoise_image_fs, ants_n4_bias_field_correction_fs
 from larmorx.freesurfer.masks import mri_binarize
@@ -54,9 +77,13 @@ __all__ = [
     "EmRegisterResult",
     "LabelIntensity",
     "LinearTransform",
+    "Measure",
     "MriInfo",
+    "ProgramResult",
     "SegmentStatistics",
     "SegmentationStatistics",
+    "StatsTable",
+    "Surface",
     "TalairachResult",
     "ants_denoise_image_fs",
     "ants_n4_bias_field_correction_fs",
@@ -78,5 +105,11 @@ __all__ = [
     "mri_segstats",
     "mris_calc",
     "mris_calc_stats",
+    "read_stats",
+    "read_surface",
+    "read_values",
     "talairach_avi",
+    "write_surface",
+    "write_values",
 ]
+__all__ += _programs.__all__

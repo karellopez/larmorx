@@ -3,7 +3,7 @@
 **Restricted** (source-derived): closed to FreeSurfer clean-room implementers, who work from
 `specs/mri_info.md`. Track A, relay 49 (2026-11-22). The replica: `crates-freesurfer/
 larmorx-freesurfer-volumes/src/mri_info/`; the probe: `validation/probes/fs-info/`; the record:
-`docs/validation/freesurfer-mri-info.md`.
+`docs/validation/freesurfer-mri-info-replica.md`.
 
 ## The defects (rules A to D; `larmorx_core::defects`)
 

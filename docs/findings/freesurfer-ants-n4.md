@@ -144,7 +144,7 @@ the default prints `error: ITK's <class>: <description>` and ends with 1.
   The random probe (seeds 1 and 7): 500 cases of both programs (365 of N4), 0 different with
   `reproduce`; the default differs only where a defect it names changes the result, or in the last
   bits (14 cases of both programs). The golden cases (19): the official value with `reproduce`.
-  The record: `docs/validation/freesurfer-ants-n4.md` (from 1ef72540).
+  The record: `docs/validation/freesurfer-ants-n4-replica.md` (from 1ef72540).
 - **Threads** (`threads.py` on ds000005's `orig.mgz`, a `float` output, fresh runs one at a time):
   FreeSurfer's output with `-e 4` differs from its one-thread output in every one of the 9,729,078
   voxels of the head (largest difference 0.0024), with `-e 8` likewise (0.0031); two runs at the

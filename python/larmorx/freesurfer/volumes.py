@@ -2,8 +2,8 @@
 """FreeSurfer's programs that change a volume: ``mri_mask``, ``mri_make_uchar``, ``mri_pretess``,
 ``mri_edit_wm_with_aseg`` and ``mri_add_xform_to_header`` (FreeSurfer 8.2.0).
 
-Clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, each written from ``specs/<program>.md``); ``implementation="replica"``
-raises ``NotImplementedError`` until the package of FreeSurfer's replicas is released.
+Clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, each written from ``specs/<program>.md``);
+``implementation="replica"`` runs FreeSurfer's exact replicas, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Any
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
@@ -64,6 +64,7 @@ def mri_mask(
     background_noise: tuple[float, int] | None = None,
     other_geometry: bool = True,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """FreeSurfer's ``mri_mask``: ``image`` with the voxels where ``mask`` is 0 set to 0, or cropped
@@ -165,7 +166,13 @@ def mri_mask(
             _run.volume(mask, folder, nifti=True, name="mask.mgh", frames=True),
         ]
         out = _result(output, folder)
-        _run.run("mri_mask", [*options, *files, out], upstream_defects=upstream_defects)
+        _run.run(
+            "mri_mask",
+            [*options, *files, out],
+            upstream_defects=upstream_defects,
+            implementation=implementation,
+            rounding=rounding,
+        )
         return _run.read_volume(out)
 
 
@@ -178,6 +185,7 @@ def mri_make_uchar(
     wm_percentile: float = 0.9,
     radius: float = 50.0,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """FreeSurfer's ``mri_make_uchar``: ``image`` as bytes, by the line that puts white matter near
@@ -212,7 +220,13 @@ def mri_make_uchar(
         source = _run.volume(image, folder, nifti=True, name="image.mgh", frames=True)
         out = _result(output, folder)
         words = [*options, source, os.path.abspath(os.fspath(talairach)), out]
-        _run.run("mri_make_uchar", words, upstream_defects=upstream_defects)
+        _run.run(
+            "mri_make_uchar",
+            words,
+            upstream_defects=upstream_defects,
+            implementation=implementation,
+            rounding=rounding,
+        )
         return _run.read_volume(out)
 
 
@@ -225,6 +239,7 @@ def mri_pretess(
     corners: bool = True,
     keep_edits: bool = False,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """FreeSurfer's ``mri_pretess``: a segmentation whose voxels of one label are joined by faces, as a
@@ -264,7 +279,13 @@ def mri_pretess(
         norm = _run.volume(intensities, folder, nifti=True, name="norm.mgh")
         out = _result(output, folder)
         words = [*options, seg, str(label), norm, out]
-        _run.run("mri_pretess", words, upstream_defects=upstream_defects)
+        _run.run(
+            "mri_pretess",
+            words,
+            upstream_defects=upstream_defects,
+            implementation=implementation,
+            rounding=rounding,
+        )
         return _run.read_volume(out)
 
 
@@ -285,6 +306,7 @@ def mri_edit_wm_with_aseg(
     medial_structures: tuple[float, float] | None = None,
     lesions: Any = None,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """FreeSurfer's ``mri_edit_wm_with_aseg``: a segmentation of the white matter edited by the labels
@@ -365,7 +387,13 @@ def mri_edit_wm_with_aseg(
         wm, brain = volume(white_matter, "wm"), volume(intensities, "brain")
         out = _result(output, folder)
         words = [*options, wm, brain, volume(segmentation, "aseg"), out]
-        _run.run("mri_edit_wm_with_aseg", words, upstream_defects=upstream_defects)
+        _run.run(
+            "mri_edit_wm_with_aseg",
+            words,
+            upstream_defects=upstream_defects,
+            implementation=implementation,
+            rounding=rounding,
+        )
         return _run.read_volume(out)
 
 
@@ -380,6 +408,8 @@ def _stand_alone(
     values: Sequence[str],
     image: Any,
     output: str | os.PathLike[str] | None,
+    implementation: ImplementationName,
+    rounding: RoundingName,
     upstream_defects: UpstreamDefectsName,
 ) -> Image:
     with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
@@ -387,7 +417,13 @@ def _stand_alone(
         volume = _run.volume(image, folder, nifti=True, name="image.mgh", frames=True)
         out = _result(output, folder)
         words = [option, labels, *values, volume, out]
-        _run.run("mri_edit_wm_with_aseg", words, upstream_defects=upstream_defects)
+        _run.run(
+            "mri_edit_wm_with_aseg",
+            words,
+            upstream_defects=upstream_defects,
+            implementation=implementation,
+            rounding=rounding,
+        )
         return _run.read_volume(out)
 
 
@@ -400,6 +436,7 @@ def mri_fix_entorhinal_wm(
     output: str | os.PathLike[str] | None = None,
     *,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """``mri_edit_wm_with_aseg -sa-fix-ento-wm``: the voxels of the entorhinal white matter's labels
@@ -408,7 +445,9 @@ def mri_fix_entorhinal_wm(
     _defects.check(upstream_defects)
     _run.check_implementation("mri_edit_wm_with_aseg", implementation)
     values = [str(int(level)), _number(left), _number(right)]
-    return _stand_alone("-sa-fix-ento-wm", labels, values, image, output, upstream_defects)
+    return _stand_alone(
+        "-sa-fix-ento-wm", labels, values, image, output, implementation, rounding, upstream_defects
+    )
 
 
 def mri_fix_amygdala_junction(
@@ -419,6 +458,7 @@ def mri_fix_amygdala_junction(
     output: str | os.PathLike[str] | None = None,
     *,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """``mri_edit_wm_with_aseg -sa-fix-acj``: the cortex' voxels beside the amygdala set to a value for
@@ -426,7 +466,16 @@ def mri_fix_amygdala_junction(
     _defects.check(upstream_defects)
     _run.check_implementation("mri_edit_wm_with_aseg", implementation)
     values = [_number(left), _number(right)]
-    return _stand_alone("-sa-fix-acj", segmentation, values, image, output, upstream_defects)
+    return _stand_alone(
+        "-sa-fix-acj",
+        segmentation,
+        values,
+        image,
+        output,
+        implementation,
+        rounding,
+        upstream_defects,
+    )
 
 
 def mri_add_xform_to_header(
@@ -436,6 +485,7 @@ def mri_add_xform_to_header(
     *,
     name_only: bool = False,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Path:
     """FreeSurfer's ``mri_add_xform_to_header``: the name of a transform's file in a volume's header.
@@ -460,5 +510,11 @@ def mri_add_xform_to_header(
     _run.check_implementation("mri_add_xform_to_header", implementation)
     out = Path(volume if output is None else output)
     words = [*(["-c"] if name_only else []), os.fspath(transform), os.fspath(volume), os.fspath(out)]  # fmt: skip
-    _run.run("mri_add_xform_to_header", words, upstream_defects=upstream_defects)
+    _run.run(
+        "mri_add_xform_to_header",
+        words,
+        upstream_defects=upstream_defects,
+        implementation=implementation,
+        rounding=rounding,
+    )
     return out

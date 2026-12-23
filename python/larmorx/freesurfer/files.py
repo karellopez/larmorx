@@ -2,9 +2,8 @@
 """``getfullpath`` and ``fs_temp_file``: the two small programs that FreeSurfer's scripts call for
 file names (FreeSurfer 8.2.0).
 
-Both are clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, written from
-``specs/getfullpath.md`` and ``specs/fs_temp_file.md``); ``implementation="replica"`` raises
-``NotImplementedError`` until the package of FreeSurfer's replicas is released.
+Both are clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/getfullpath.md`` and ``specs/fs_temp_file.md``);
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ import os
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 
 __all__ = ["fs_temp_file", "getfullpath"]
@@ -23,6 +22,7 @@ def getfullpath(
     name: str | os.PathLike[str],
     *,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> str:
     """FreeSurfer's ``getfullpath``: the full name of the file ``name``, which need not exist.
@@ -42,7 +42,13 @@ def getfullpath(
     """
     _defects.check(upstream_defects)
     _run.check_implementation("getfullpath", implementation)
-    out = _run.run("getfullpath", [os.fspath(name)], upstream_defects=upstream_defects)
+    out = _run.run(
+        "getfullpath",
+        [os.fspath(name)],
+        upstream_defects=upstream_defects,
+        implementation=implementation,
+        rounding=rounding,
+    )
     return out.removesuffix("\n")
 
 
@@ -52,6 +58,7 @@ def fs_temp_file(
     base: str | os.PathLike[str] | None = None,
     scratch: bool = False,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> str:
     """FreeSurfer's ``fs_temp_file``: makes a new empty file and returns its name,
@@ -73,5 +80,12 @@ def fs_temp_file(
     if scratch:
         args.append("--scratch")
     folders = ("FS_TMPDIR", "TMPDIR", "TMP", "TEMP", "TEMPDIR")
-    out = _run.run("fs_temp_file", args, upstream_defects=upstream_defects, variables=folders)
+    out = _run.run(
+        "fs_temp_file",
+        args,
+        upstream_defects=upstream_defects,
+        implementation=implementation,
+        rounding=rounding,
+        variables=folders,
+    )
     return out.removesuffix("\n")

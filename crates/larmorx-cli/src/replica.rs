@@ -74,8 +74,8 @@ pub const LARMORX_FREESURFER: Package = Package {
     program: "larmorx-freesurfer",
     env: "LARMORX_FREESURFER_BIN",
     licence: "LicenseRef-FreeSurfer",
-    install: "pip install larmorx-freesurfer (FreeSurfer Software License: research use only; \
-              until its first release, built from larmorx's repository, crates-freesurfer/)",
+    install: "pip install larmorx-freesurfer (FreeSurfer Software License: research use only); \
+              until its first release, build it from larmorx's repository (crates-freesurfer/)",
 };
 
 /// The replica of CorTechs Labs' `tkregister2_cmdl`, which FreeSurfer's scripts run, under its
@@ -85,8 +85,8 @@ pub const LARMORX_NC_TKREGISTER2: Package = Package {
     program: "larmorx-nc-tkregister2",
     env: "LARMORX_NC_TKREGISTER2_BIN",
     licence: "LicenseRef-FreeSurfer-CorTechs",
-    install: "pip install larmorx-nc-tkregister2 (CorTechs' terms: non-commercial use only; until \
-              its first release, built from larmorx's repository, crates-nc/)",
+    install: "pip install larmorx-nc-tkregister2 (CorTechs' terms: non-commercial use only); until \
+              its first release, build it from larmorx's repository (crates-nc/)",
 };
 
 /// A replica in larmorx-freesurfer; `original` is what this program's clean rooms say.

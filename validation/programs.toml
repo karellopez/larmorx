@@ -23,6 +23,9 @@
 # its API page states), `ports` (for a program the replica registry does not list), `original`
 # (where it is not the group's), `next_release` (ports that 0.1.0rc1 does not have: CHANGELOG.md's
 # "Unreleased" and the roadmap's dates).
+#
+# FreeSurfer's programs whose Python functions are written from their descriptions
+# (validation/wrappers/freesurfer/) are not here: their entries are made from those descriptions.
 
 [[group]]
 id = "ants"
@@ -621,9 +624,9 @@ command = "larmorx freesurfer mri_ca_register"
 python = "lx.freesurfer.mri_ca_register"
 does = "Registers a head to a labelled atlas, node by node, for the labelling of the subcortical structures."
 api = "docs/api/freesurfer-mri-ca-register.md"
-records = { clean-room = ["freesurfer-mri-ca-register-clean-room"] }
+records = { replica = ["freesurfer-mri-ca-register"], clean-room = ["freesurfer-mri-ca-register-clean-room"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -632,9 +635,9 @@ command = "larmorx freesurfer mri_em_register"
 python = "lx.freesurfer.mri_em_register"
 does = "Finds the affine transform that places a head in a labelled atlas, for the skull stripping and the subcortical steps."
 api = "docs/api/freesurfer-mri-em-register.md"
-records = { clean-room = ["freesurfer-mri-em-register-clean-room"] }
+records = { replica = ["freesurfer-mri-em-register"], clean-room = ["freesurfer-mri-em-register-clean-room"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -655,9 +658,9 @@ command = "larmorx freesurfer getfullpath"
 python = "lx.freesurfer.getfullpath"
 does = "Prints the full name of a file, its folder's links resolved."
 api = "docs/api/freesurfer-file-names.md"
-records = { clean-room = ["freesurfer-file-names"] }
+records = { replica = ["freesurfer-getfullpath"], clean-room = ["freesurfer-file-names"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -666,9 +669,9 @@ command = "larmorx freesurfer fs_temp_file"
 python = "lx.freesurfer.fs_temp_file"
 does = "Makes a new empty temporary file and prints its name."
 api = "docs/api/freesurfer-file-names.md"
-records = { clean-room = ["freesurfer-file-names"] }
+records = { replica = ["freesurfer-fs-temp-file"], clean-room = ["freesurfer-file-names"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 
 [[program]]
@@ -678,9 +681,9 @@ command = "larmorx freesurfer mri_info"
 python = "lx.freesurfer.mri_info"
 does = "Prints what a volume's header says, or answers one question about it."
 api = "docs/api/freesurfer-mri-info.md"
-records = { clean-room = ["freesurfer-mri-info"] }
+records = { replica = ["freesurfer-mri-info-replica"], clean-room = ["freesurfer-mri-info"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 
 [[program]]
@@ -690,9 +693,9 @@ command = "larmorx freesurfer lta_convert"
 python = "lx.freesurfer.lta_convert"
 does = "Converts a linear transform between FreeSurfer's, FSL's, MINC's, NiftyReg's, ITK's and tkregister's files."
 api = "docs/api/freesurfer-lta-convert.md"
-records = { clean-room = ["freesurfer-lta-convert"] }
+records = { replica = ["freesurfer-lta-convert-replica"], clean-room = ["freesurfer-lta-convert"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -701,9 +704,9 @@ command = "larmorx freesurfer mri_add_xform_to_header"
 python = "lx.freesurfer.mri_add_xform_to_header"
 does = "Writes the name of a Talairach transform into a volume's header."
 api = "docs/api/freesurfer-mri-add-xform-to-header.md"
-records = { clean-room = ["freesurfer-add-xform"] }
+records = { replica = ["freesurfer-mri-add-xform-to-header"], clean-room = ["freesurfer-add-xform"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -712,9 +715,9 @@ command = "larmorx freesurfer mri_make_uchar"
 python = "lx.freesurfer.mri_make_uchar"
 does = "Maps a volume to bytes with white matter near 110."
 api = "docs/api/freesurfer-mri-make-uchar.md"
-records = { clean-room = ["freesurfer-make-uchar"] }
+records = { replica = ["freesurfer-mri-make-uchar"], clean-room = ["freesurfer-make-uchar"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -723,9 +726,9 @@ command = "larmorx freesurfer mri_mask"
 python = "lx.freesurfer.mri_mask"
 does = "Masks a volume, or crops it to a mask."
 api = "docs/api/freesurfer-mri-mask.md"
-records = { clean-room = ["freesurfer-mask"] }
+records = { replica = ["freesurfer-mri-mask"], clean-room = ["freesurfer-mask"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 
 [[program]]
@@ -735,9 +738,9 @@ command = "larmorx freesurfer AntsN4BiasFieldCorrectionFs"
 python = "lx.freesurfer.ants_n4_bias_field_correction_fs"
 does = "Takes the slow variation of intensity out of a volume (N4)."
 api = "docs/api/freesurfer-ants-n4.md"
-records = { clean-room = ["freesurfer-ants-n4"] }
+records = { replica = ["freesurfer-ants-n4-replica"], clean-room = ["freesurfer-ants-n4"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -746,9 +749,9 @@ command = "larmorx freesurfer AntsDenoiseImageFs"
 python = "lx.freesurfer.ants_denoise_image_fs"
 does = "Denoises a volume by non-local means."
 api = "docs/api/freesurfer-ants-denoise.md"
-records = { clean-room = ["freesurfer-ants-denoise"] }
+records = { replica = ["freesurfer-ants-denoise-replica"], clean-room = ["freesurfer-ants-denoise"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -757,9 +760,9 @@ command = "larmorx freesurfer mri_binarize"
 python = "lx.freesurfer.mri_binarize"
 does = "Makes a mask of a range or of labels, and changes masks."
 api = "docs/api/freesurfer-mri-binarize.md"
-records = { clean-room = ["freesurfer-binarize"] }
+records = { replica = ["freesurfer-mri-binarize"], clean-room = ["freesurfer-binarize"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -768,9 +771,9 @@ command = "larmorx freesurfer mri_pretess"
 python = "lx.freesurfer.mri_pretess"
 does = "Joins a label's voxels by faces."
 api = "docs/api/freesurfer-mri-pretess.md"
-records = { clean-room = ["freesurfer-pretess"] }
+records = { replica = ["freesurfer-mri-pretess"], clean-room = ["freesurfer-pretess"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 
 [[program]]
@@ -780,9 +783,9 @@ command = "larmorx freesurfer mri_edit_wm_with_aseg"
 python = "lx.freesurfer.mri_edit_wm_with_aseg"
 does = "Edits the white matter's segmentation by the subcortical labels."
 api = "docs/api/freesurfer-mri-edit-wm-with-aseg.md"
-records = { clean-room = ["freesurfer-edit-wm"] }
+records = { replica = ["freesurfer-mri-edit-wm-with-aseg"], clean-room = ["freesurfer-edit-wm"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -791,9 +794,9 @@ command = "larmorx freesurfer mris_calc"
 python = "lx.freesurfer.mris_calc"
 does = "Does arithmetic on the values of volumes and curvature files, and gives their statistics."
 api = "docs/api/freesurfer-mris-calc.md"
-records = { clean-room = ["freesurfer-calc"] }
+records = { replica = ["freesurfer-mris-calc"], clean-room = ["freesurfer-calc"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 
 [[program]]
@@ -803,9 +806,9 @@ command = "larmorx freesurfer mri_segstats"
 python = "lx.freesurfer.mri_segstats"
 does = "Measures the volume of every label of a segmentation, and an image's statistics within it."
 api = "docs/api/freesurfer-mri-segstats.md"
-records = { clean-room = ["freesurfer-segstats"] }
+records = { replica = ["freesurfer-mri-segstats"], clean-room = ["freesurfer-segstats"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -814,6 +817,6 @@ command = "larmorx freesurfer mri_concat"
 python = "lx.freesurfer.mri_concat"
 does = "Puts volumes' frames one after the other, and makes means, sums and other numbers of each voxel's frames."
 api = "docs/api/freesurfer-mri-concat.md"
-records = { clean-room = ["freesurfer-concat"] }
+records = { replica = ["freesurfer-mri-concat"], clean-room = ["freesurfer-concat"] }
 ports = ["clean-room"]
-next_release = ["clean-room"]
+next_release = ["replica", "clean-room"]

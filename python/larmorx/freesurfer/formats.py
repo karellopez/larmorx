@@ -89,7 +89,7 @@ def write_surface(surface: Surface, path: str | os.PathLike[str]) -> None:
     for name, a in (("vertices", vertices), ("faces", faces)):
         if a.ndim != 2 or a.shape[1] != 3:
             raise ValueError(f"a surface's {name} are an array (n, 3), not of the shape {a.shape}")
-    if faces.size and not (0 <= faces.min() and faces.max() < len(vertices)):
+    if faces.size and not (faces.min() >= 0 and faces.max() < len(vertices)):
         raise ValueError(f"a triangle names a vertex that is not one of the {len(vertices)}")
     created = surface.created.replace("\n", " ").encode("utf-8")
     with open(path, "wb") as f:

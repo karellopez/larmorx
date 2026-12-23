@@ -12,9 +12,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_edit_wm_with_aseg.md`](../../specs/mri_edit_wm_with_aseg.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-edit-wm.md)). By default it differs only where a defect below is corrected: on a
@@ -28,11 +29,11 @@ comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 
-`lx.freesurfer.mri_edit_wm_with_aseg(white_matter, intensities, segmentation, output=None, *, keep_edits=None, fill_ventricles=True, keep_dysplasia=False, fill_white_matter=False, hemisphere=None, subcortical_dilations=None, entorhinal=None, amygdala_junction=None, medial_structures=None, lesions=None, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_edit_wm_with_aseg(white_matter, intensities, segmentation, output=None, *, keep_edits=None, fill_ventricles=True, keep_dysplasia=False, fill_white_matter=False, hemisphere=None, subcortical_dilations=None, entorhinal=None, amygdala_junction=None, medial_structures=None, lesions=None, implementation="auto", rounding="auto", upstream_defects="fix")`
 
-`lx.freesurfer.mri_fix_entorhinal_wm(image, labels, level, left, right, output=None, *, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_fix_entorhinal_wm(image, labels, level, left, right, output=None, *, implementation="auto", rounding="auto", upstream_defects="fix")`
 
-`lx.freesurfer.mri_fix_amygdala_junction(image, segmentation, left, right, output=None, *, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_fix_amygdala_junction(image, segmentation, left, right, output=None, *, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -73,7 +74,8 @@ edited volume as an `Image`.
 | `-dilate` | | nothing |
 | `--help`, `--usage`, `-?`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 FreeSurfer's diagnostic files (its diagnostic levels) are not written. FreeSurfer draws random colours for `-fix-acj`, which it
 keeps nowhere, and says that no seed is set; by default larmorx draws none and does not say it.

@@ -101,7 +101,9 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
 ];
 
-/// The family's tools.
+/// The family's tools: the clean rooms, and the programs with a replica only that have a page and a
+/// Python function (`validation/wrappers/`); `larmorx freesurfer <program>` runs the replicas of the
+/// others too.
 pub const TOOLS: &[&str] = &[
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -112,14 +114,19 @@ pub const TOOLS: &[&str] = &[
     "mri_binarize",
     "mri_ca_register",
     "mri_concat",
+    "mri_coreg",
     "mri_edit_wm_with_aseg",
     "mri_em_register",
     "mri_info",
     "mri_make_uchar",
     "mri_mask",
+    "mri_normalize",
+    "mri_nu_correct.mni",
     "mri_pretess",
     "mri_segstats",
+    "mris_anatomical_stats",
     "mris_calc",
+    "mris_inflate",
     "talairach_avi",
 ];
 

@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_normalize and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_normalize"
+does = "Brings a head's white matter to an intensity of 110 everywhere."
+about = """
+Voxels of white matter are found (control points), the bias between them and 110 is spread over the volume and
+smoothed, and the volume is multiplied by it. recon-all runs it twice in its classic stream: on `nu.mgz`, which gives
+`T1.mgz`, and with the subcortical labels and the brain mask on `norm.mgz`, which gives `brain.mgz`."""
+spec = "specs/mri_normalize.md"
+records = ["freesurfer-mri-normalize"]
+returns = "The volume of 110 (`output`), and the control points when they are asked for."
+example = """
+t1 = lx.freesurfer.mri_normalize("mri/nu.mgz", "T1.mgz", max_gradient=1, seed=1234, mprage=True)       # recon-all's first call
+brain = lx.freesurfer.mri_normalize("mri/norm.mgz", seed=1234, mprage=True, aseg="mri/aseg.presurf.mgz",
+                                    mask="mri/brainmask.mgz").output                                   # its second, in memory
+"""
+
+[arguments]
+image = "volume: The head; the volume of `orig.mgz` without its slow variation of intensity in recon-all."
+output = { is = "volume: The volume of 110, of bytes.", out = true, main = true }
+
+[options]
+"-mprage, -mgh_mprage" = "flag: The scan is an MP-RAGE like MGH's: gray matter is dark, so points up to 15 below 110 are taken."
+"-washu_mprage" = "flag: The scan is an MP-RAGE like Washington University's: points up to 22 below 110 are taken."
+"-T1" = "flag: The scan has T1 contrast."
+"-T2, -PD" = "flag: The scan has T2 or proton-density contrast."
+"-aseg, -segmentation" = "volume: The subcortical labels, which say where white matter is; no slice-wise step is run then."
+"-mask" = "volume: Voxels where this volume is 0 are left out."
+"-noskull" = "flag: The head has no skull any more."
+"-g" = { is = "float: The slice-wise step's largest change of intensity from slice to slice (1).", name = "max_gradient" }
+"-n" = { is = "int: The passes over the volume (2).", name = "passes" }
+"-a" = { is = "float: How far above 110 a control point's intensity may be (25).", name = "above" }
+"-b" = { is = "float: How far below 110 a control point's intensity may be (10).", name = "below" }
+"-p" = { is = "int: Points far from the others in intensity are taken away again (1), or not (0).", name = "prune" }
+"-no1d" = "flag: No slice-wise step first."
+"-sigma" = "float: The width of the smoothing of the bias, in voxels (8)."
+"-gentle" = "flag: Gentler passes over the volume."
+"-gentle-cp" = { is = "flag: The gentle pass takes the control points of a file into account (it does).", off = "-no-gentle-cp" }
+"-snr" = { is = "flag: Each control point weighs by the signal to noise around it (it does not).", off = "-nosnr" }
+"-conform" = { is = "flag: The volume first put on recon-all's grid, 256³ voxels of 1 mm (it is not).", off = "-noconform" }
+"-nonmax_suppress" = "int: Of neighbouring control points only the one farthest from the boundary stays (1), or all (0)."
+"-min_dist" = "float: With surfaces: how far from the boundary a control point must be, in mm (2.5)."
+"-erode" = "int: With surfaces: how many voxels their inside is shrunk by (0)."
+"-surface" = { is = "surface transform: A surface of the white matter and the transform from it to the volume (`\"identity.nofile\"`: none is needed); the control points are the voxels inside it. At most ten.", many = true, name = "surfaces" }
+"-interior" = "surface surface: The white surfaces of the two hemispheres: what is inside them becomes a control point."
+"-atlas" = "file transform int: A labelled atlas (`.gca`), the transform to it, and how far from its brain a point may be, in voxels."
+"-renorm" = "volume: The control points are the voxels that are 110 in this volume."
+"-checknorm" = "volume float float: A volume and a range: points out of the range in it are no control points."
+"-mask_orig" = "volume float: A volume and a threshold: points below it in that volume are no control points."
+"-mask_sigma" = "float float: Points where the volume, smoothed by the first number (mm), is below the second are no control points."
+"-grad" = "float: Points where the gradient is above this are no control points."
+"-f" = { is = "file: Control points a person placed (`control.dat`), beside those found.", name = "control_file" }
+"-fonly, -file_only, -fileonly" = "file: A person's control points alone; no slice-wise step."
+"-label" = "file: The vertices of this label as control points, beside those found."
+"-lonly, -label_only, -labelonly" = "file: The vertices of this label alone; no slice-wise step."
+"-r" = { is = "volume volume: The control points and the bias of an earlier run, read instead of found.", name = "read" }
+"-l" = { is = "volume volume: The same for the longitudinal stream; no slice-wise step.", name = "longitudinal" }
+"-w" = { is = "file file: Two volumes to write, the control points and the bias.", name = "write" }
+"-C" = { is = "volume: The control points, as a volume.", name = "control_points", out = true }
+"-monkey" = "flag: No slice-wise step, one pass: give the control points with `control_file`."
+"-seed" = "int: The seed of the random numbers (recon-all's is 1234); without it the clock's, as FreeSurfer's."
+
+[left_out]
+"-d, -v" = "a voxel to report on while the program runs"
+"--help, --usage, -u, -h, -?" = "FreeSurfer's help"

@@ -18,7 +18,7 @@ import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol, TypeAlias, TypeVar
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -39,16 +39,16 @@ class SpatialImage(Protocol):
     dataobj: Any
 
 
-PathLike: TypeAlias = str | os.PathLike[str]
+type PathLike = str | os.PathLike[str]
 #: A volume: a file, or an image in memory.
-VolumeLike: TypeAlias = PathLike | Image | SpatialImage | tuple[np.ndarray, np.ndarray]
+type VolumeLike = PathLike | Image | SpatialImage | tuple[np.ndarray, np.ndarray]
 #: A surface: a file, or one in memory.
-SurfaceLike: TypeAlias = PathLike | Surface
+type SurfaceLike = PathLike | Surface
 #: One value a vertex: a file, or an array.
-ValuesLike: TypeAlias = PathLike | np.ndarray
+type ValuesLike = PathLike | np.ndarray
 #: A linear transform: a file, a 4 × 4 matrix between scanner coordinates (from the moving volume's
 #: to the other's), or what :func:`~larmorx.freesurfer.lta_convert` gave.
-TransformLike: TypeAlias = PathLike | np.ndarray | LinearTransform
+type TransformLike = PathLike | np.ndarray | LinearTransform
 
 
 @dataclass(frozen=True)
@@ -111,8 +111,6 @@ class ProgramResult:
     messages: str = field(repr=False)
     implementation: Implementation
 
-
-R = TypeVar("R", bound=ProgramResult)
 
 #: The end of an output's name in the temporary folder, by its kind; a surface's and its values' name
 #: starts with the hemisphere.
@@ -247,7 +245,7 @@ def _place(path: str, given: Mapping[str, Any], known: Mapping[str, str]) -> str
     return re.sub(r"\{(\w+)(?:\|([^}]*))?\}", value, path)
 
 
-def call(program: Program, result: type[R], given: dict[str, Any]) -> R:
+def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, Any]) -> R:
     """Runs ``program`` with the arguments ``given`` to its function, and makes its ``result``."""
     options = {k: given.pop(k) for k in ("n_threads", "implementation", "rounding", "upstream_defects")}  # fmt: skip
     chosen = _run.choose(program.tool, options["implementation"])
@@ -266,7 +264,7 @@ def call(program: Program, result: type[R], given: dict[str, Any]) -> R:
             value = given[a.name]
             if a.out:
                 memory = value is True or (value is None and a.main)
-                if value is None and not a.main or value is False:
+                if (value is None and not a.main) or value is False:
                     continue
                 path = os.path.join(files.outputs, files.name(a.kind, a.name))
                 if not memory:

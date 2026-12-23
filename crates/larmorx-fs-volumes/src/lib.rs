@@ -30,6 +30,7 @@
 pub mod ants_denoise;
 pub mod ants_n4;
 pub mod argparse;
+pub mod atlas;
 pub mod bits;
 pub mod clusters;
 pub mod cxx;

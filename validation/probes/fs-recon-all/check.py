@@ -59,8 +59,22 @@ def example(*args: str) -> str:
     ).stdout  # fmt: skip
 
 
-def side(name: str, case: dict, root: Path, mode: str, uname: str) -> tuple[str, list[str]]:
-    """One side of a case in a fresh folder: its canonical text and the port's notices."""
+def timing_lines(out: bytes) -> list[str]:
+    """fs_time's lines (left out of the canonical text), their figures aside."""
+    rows = []
+    for line in out.decode(errors="replace").splitlines():
+        if line.startswith(("@#@FSTIME", "@#@FSLOADPOST")):
+            w = line.split()
+            rows.append(" ".join([w[0], *w[2:5]]))
+        elif line.startswith("Command exited with non-zero status "):
+            rows.append(line)
+    return rows
+
+
+def side(
+    name: str, case: dict, root: Path, mode: str, uname: str
+) -> tuple[str, list[str], list[str]]:
+    """One side of a case in a fresh folder: its canonical text, the port's notices, fs_time's lines."""
     top = root / f"{case['k']}-{mode}"
     shutil.rmtree(top, ignore_errors=True)
     d = top / "case"
@@ -98,7 +112,7 @@ def side(name: str, case: dict, root: Path, mode: str, uname: str) -> tuple[str,
     text = example("outcome", str(d), str(status_of(rc)), str(top / "out"), str(top / "err"), uname)
     ids = example("notices", str(top / "err")).split() if mode != "official" else []
     shutil.rmtree(top)
-    return text, ids
+    return text, ids, timing_lines(out)
 
 
 class Digests:
@@ -137,10 +151,21 @@ def main(argv: list[str] | None = None) -> int:
     uname = subprocess.run(["uname", "-a"], capture_output=True, text=True).stdout.strip()
 
     def one(case: dict) -> dict:
-        off, _ = side(a.set, case, root, "official", uname)
-        rep, ids = side(a.set, case, root, "reproduce", uname)
-        fix, fids = side(a.set, case, root, "fix", uname)
-        return {"case": case, "off": off, "rep": rep, "ids": ids, "fix": fix, "fids": fids}
+        off, _, timed = side(a.set, case, root, "official", uname)
+        rep, ids, timed_too = side(a.set, case, root, "reproduce", uname)
+        fix, fids, _ = side(a.set, case, root, "fix", uname)
+        times = "the same" if timed == timed_too else "DIFFERENT"
+        if timed != timed_too:
+            print(f"FS_TIME {case['k']}: official {timed}, port {timed_too}")
+        return {
+            "case": case,
+            "off": off,
+            "rep": rep,
+            "ids": ids,
+            "fix": fix,
+            "fids": fids,
+            "times": times,
+        }
 
     with ThreadPoolExecutor(a.jobs) as pool:
         rows = list(pool.map(one, cases))
@@ -148,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     n: Counter[str] = Counter()
     h = Digests()
     for r in rows:
+        n[f"fs_time's lines: {r['times']}"] += 1
         name = f"{r['case']['k']} {r['case']['prog']} {' '.join(r['case']['args'])}"
         if "UNMODELLED" in r["ids"]:
             n["reproduce: not reproduced"] += 1

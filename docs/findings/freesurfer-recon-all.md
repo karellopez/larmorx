@@ -50,6 +50,8 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
   `fs_time` with its output in the log as it comes and the error exit (`go`), the record in `touch/` (`touched`).
 - With two or more `-i`, `recon-all -dontrun` can never pass its first step in FreeSurfer (FS-1821): a comparison of the longer calls with
   several inputs needs `mri/orig/00N.mgz` made before.
+- A command stands behind `$fs_time` (nothing with `-notime`), behind nothing, or, once (line 1604, `rawavg2orig.lta`), behind a plain `fs_time`,
+  which `-notime` does not turn off: `Timed` in `engine.rs`.
 - `rawavg2orig.lta`, the links of `-no-emreg` and the `Restart:` block stand outside every step's condition: they run in every call.
 
 ## Kept as FreeSurfer does (rule C)

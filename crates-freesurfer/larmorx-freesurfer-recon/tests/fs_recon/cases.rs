@@ -1196,6 +1196,8 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
             || l.starts_with("larmorx: ")
             || l.starts_with("@#@FSTIME ")
             || l.starts_with("@#@FSLOADPOST ")
+            // (fs_time's, only where GNU time is installed: the probe compares them apart)
+            || l.starts_with("Command exited with non-zero status ")
         {
             continue;
         }

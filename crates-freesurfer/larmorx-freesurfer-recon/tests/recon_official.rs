@@ -51,7 +51,8 @@ fn check(cases: Vec<Case>, run: Run, d: &Digests) {
         .filter(|(k, c)| (whole || cases::quick(*k, n)) && !cases::outside(c))
         .map(|(_, c)| c)
         .collect();
-    if linux {
+    // (the script asks for the calculator bc, which a small system may not have)
+    if linux && std::path::Path::new("/usr/bin/bc").exists() {
         let expected = if whole { d.official } else { d.official_quick };
         assert_eq!(digest(&some, Reproduce, run), expected);
     }
@@ -76,10 +77,10 @@ const RECORDS: Digests = Digests {
     fix_quick: "5dbc3b54a0935d3083b37ee66a70e3c33c11f4fa1ca1d680df364c5dd45cf949",
 };
 const STEPS: Digests = Digests {
-    official: "48fa172a78197325f766d81a55b379b79282299b6734e8de23b915bd9d9b2e00",
-    official_quick: "bef8071eee1f23642df9f1ddcf3fff5b3f8295a3c986df709cf5bbc66ac96d82",
-    fix: "db20c7fb489b77a97bd137ea54a8cda767307b1737e2b9b0824c8ce8f1216373",
-    fix_quick: "de3720164f477b06377345c842d5d237936c1ad8df150cf2d429d77d0dac1e9c",
+    official: "0f4f77db6792563884be97150972a97b91dc5e50abed15758265c4914268f129",
+    official_quick: "85db8b5372eac181469fd0ef046eff2a00889d85f42aeea904c8843245ddb340",
+    fix: "8f1ebc614b5357bd5317a385cc46fddc948458e67efe188a413a4a92e3db0dbf",
+    fix_quick: "c65098d6576dbdd2c434abbc0d308cf14e093749bab4f9a6ac673b9ce2e4f789",
 };
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",

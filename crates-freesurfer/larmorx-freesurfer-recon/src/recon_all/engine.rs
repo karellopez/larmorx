@@ -19,6 +19,17 @@ pub(super) fn words(line: &str) -> Vec<String> {
     line.split_whitespace().map(str::to_owned).collect()
 }
 
+/// Whether a command runs under `fs_time`, which adds its lines to the log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Timed {
+    /// The script's plain `$cmd`.
+    No,
+    /// `$fs_time $cmd`: unless `-notime`.
+    Asked,
+    /// `fs_time $cmd`: with `-notime` too.
+    Always,
+}
+
 impl Recon<'_, '_> {
     /// A step's first lines: a rule and `#@# <what> <date>` (the second into the status file too).
     pub(super) fn title(&mut self, what: &str) {
@@ -66,9 +77,9 @@ impl Recon<'_, '_> {
         self.log_command("LF CF", &line);
     }
 
-    /// Runs the step's command, its output into the log; the error exit when it fails. `timed`:
-    /// under `fs_time`, which adds its lines. Nothing with `-dontrun`.
-    pub(super) fn go(&mut self, timed: bool) -> Flow {
+    /// Runs the step's command, its output into the log; the error exit when it fails.
+    /// Nothing with `-dontrun`.
+    pub(super) fn go(&mut self, timed: Timed) -> Flow {
         if !self.v.on("RunIt") {
             return Ok(());
         }
@@ -84,7 +95,7 @@ impl Recon<'_, '_> {
                 let _ = f.write_all(b);
             }
         };
-        let timed = timed && self.v.on("DoTime");
+        let timed = timed == Timed::Always || (timed == Timed::Asked && self.v.on("DoTime"));
         let run = |sh: &mut Sh| runner::run(sh, &cmd[0], &cmd[1..], &mut sink);
         let (status, tail) = if timed {
             self.sh.fs_time_with(&cmd[0], cmd.len() - 1, run)

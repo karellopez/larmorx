@@ -11,7 +11,7 @@ use larmorx_freesurfer_volumes::csh::{basename, dirname};
 use larmorx_freesurfer_volumes::script::Flow;
 
 use super::Recon;
-use super::engine::words;
+use super::engine::{Timed, words};
 
 /// A number `mri_info` printed (its messages are several words).
 fn one_word(s: &str) -> bool {
@@ -27,7 +27,7 @@ impl Recon<'_, '_> {
             let to = format!("{dir}/mri/orig/{:03}.mgz", k + 1);
             self.folder();
             self.command(vec!["mri_convert".into(), image.clone(), to.clone()]);
-            self.go(true)?;
+            self.go(Timed::Asked)?;
             let size = ["--nrows", "--ncols", "--nslices"]
                 .map(|what| self.last_line("mri_info", &[what, &to]));
             let Some((name, other)) = &first else {
@@ -89,7 +89,7 @@ impl Recon<'_, '_> {
             from,
             to.to_owned(),
         ]);
-        self.go(true)
+        self.go(Timed::Asked)
     }
 
     /// The runs of the session: `mri/orig/001.mgz`, ... (an old subject's: `mri/001.mgz`, ...).
@@ -248,7 +248,7 @@ impl Recon<'_, '_> {
         );
         self.folder();
         self.command(cmd);
-        self.go(true)?;
+        self.go(Timed::Asked)?;
         if self.v.on("RunIt") {
             self.touched("motion_correct.touch")?;
         }
@@ -264,7 +264,7 @@ impl Recon<'_, '_> {
                 &format!("{name} ========================================"),
             );
         }
-        self.go(false)
+        self.go(Timed::No)
     }
 
     /// `-synthsr`: the average turned into a T1-weighted contrast, used in its place from then on.
@@ -276,7 +276,7 @@ impl Recon<'_, '_> {
             let mut c = words("mri_synthsr --threads");
             c.extend([threads, "--i".into(), average, "--o".into(), made.clone()]);
             self.command(c);
-            self.go(false)?;
+            self.go(Timed::No)?;
         }
         if self.sh.exists(&made) {
             self.log("LF", "Found synthsr, so using that");
@@ -310,7 +310,7 @@ impl Recon<'_, '_> {
         }
         self.folder();
         self.command(c);
-        self.go(true)?;
+        self.go(Timed::Asked)?;
         if self.v.on("RunIt") {
             self.touched("conform.touch")?;
         }
@@ -318,7 +318,7 @@ impl Recon<'_, '_> {
         c.push(format!("{dir}/mri/transforms/talairach.xfm"));
         c.extend([orig.to_owned(), orig.to_owned()]);
         self.command(c);
-        self.go(true)
+        self.go(Timed::Asked)
     }
 
     /// A field of view of more than 256 mm needs `-cw256`.
@@ -381,6 +381,6 @@ impl Recon<'_, '_> {
         c.push(self.v.text("subjid"));
         self.log("LF", &c.join(" "));
         self.v.put("cmd", c);
-        self.go(true)
+        self.go(Timed::Always)
     }
 }

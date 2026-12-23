@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `recon-all` (command line, records, first steps), its helpers and `mri_seg_diff` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `d16ccc3adc27` with
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `02019a17b132` with
 `validation/probes/fs-recon-all/record.py` (queue items 3.7-01, 3.7-07 to 3.7-13 and the start of 3.7-02).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer
@@ -37,5 +37,7 @@ both modes. Wall times, medians of the six heads, one run each beside other jobs
 
 ## Memory
 
+- mri_seg_diff diff (reproduce): larmorx 200.5 MiB, FreeSurfer 205.8
 - mri_seg_diff diff (fix): larmorx 200.0 MiB, FreeSurfer 205.8
+- mri_seg_diff merge (reproduce): larmorx 199.5 MiB, FreeSurfer 205.8
 - mri_seg_diff merge (fix): larmorx 200.5 MiB, FreeSurfer 205.8

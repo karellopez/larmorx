@@ -6083,9 +6083,9 @@ FS_WRITERS_CASES = [
     ("mris_calc", "float.mgh stats"),
     ("mri_concat", "bytes.mgz bytes.mgz --std --o out.mgh"),
     ("mri_concat", "bytes.mgz float.mgh --paired-diff-norm --mul 100 --o out.mgh"),
-    ("mri_segstats", "--seg bytes.mgz --sum out.txt --in bytes.mgz --pv bytes.mgz --excludeid 0"),
+    ("mri_segstats", "--seg bytes.mgz --sum out.txt --in bytes.mgz --pv bytes.mgz --id 50 60"),
     ("mri_segstats", "--seg-from-input --in float.mgh --sum out.txt --avgwf out.dat"),
-    ("mri_segstats", "--seg bytes.mgz --in float.mgh --sum out.txt --regheader"),
+    ("mri_segstats", "--seg bytes.mgz --in float.mgh --sum out.txt --regheader --id 50"),
     ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
     ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
 ]

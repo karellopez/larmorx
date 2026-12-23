@@ -619,14 +619,20 @@ fn labels_their_volumes_and_statistics() {
     assert!(out.contains("\nnhits = 60, maxlabel=3\n") && out.ends_with("mri_segstats done\n"));
     let text = String::from_utf8(f.read("x")).unwrap();
     let rows: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
-    let words: Vec<Vec<&str>> = rows.iter().map(|r| r.split_whitespace().collect()).collect();
+    let words: Vec<Vec<&str>> = rows
+        .iter()
+        .map(|r| r.split_whitespace().collect())
+        .collect();
     assert_eq!(words[0][1..5], ["2", "120", "106.0", "Seg0002"], "{text}");
-    assert_eq!(words[0][5..9], ["90.0000", "17.3931", "60.0000", "100.0000"]);
+    assert_eq!(
+        words[0][5..9],
+        ["90.0000", "17.3931", "60.0000", "100.0000"]
+    );
     assert_eq!(words[1][1..5], ["3", "120", "134.0", "Seg0003"]);
     // the volume is shared out, not changed
     let line = "--seg @seg.mgh --sum @x --in @in.mgh --regheader --excludeid 2";
     assert_eq!(f.run("mri_segstats", line, Reproduce).0, 0);
-    let (status, _, err) = f.run("mri_segstats", "--seg @seg.mgh --sum @x --annot a lh b", Fix);
+    let (status, _, err) = f.run("mri_segstats", "--sd s --sum @x --annot a lh b", Fix);
     assert!(status == 1 && err.contains("larmorx does not"), "{err}");
 }
 
@@ -650,9 +656,15 @@ fn frames_of_several_volumes() {
     assert_eq!((status, err.as_str()), (0, ""));
     assert_eq!(floats("o.mgh", 60)[59], 24.0);
     let (status, out, err) = run("@a.mgh @b.mgh --combine --paired-diff --o @o.mgh", Fix);
-    assert!(status == 1 && out.ends_with("odd number of frames\n"), "{out}");
+    assert!(
+        status == 1 && out.ends_with("odd number of frames\n"),
+        "{out}"
+    );
     assert!(err.contains("FS-1742"));
-    let (status, ..) = run("@a.mgh @b.mgh --combine --paired-diff --o @o.mgh", Reproduce);
+    let (status, ..) = run(
+        "@a.mgh @b.mgh --combine --paired-diff --o @o.mgh",
+        Reproduce,
+    );
     assert_eq!(status, 139);
     let (_, _, _) = run("@a.mgh --rusage @u --o @o.mgh", Fix);
     let usage = String::from_utf8(f.read("u")).unwrap();

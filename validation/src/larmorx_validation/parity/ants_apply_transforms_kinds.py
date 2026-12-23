@@ -533,6 +533,10 @@ def _cases() -> list[AntsCase]:
     add(f"{k}/no-arguments", k, "no argument: the menu, exit status 1", expect="error")
     add(f"{k}/default-dimension", k, "without -d: 3; -z changes nothing", *I3, *AFF3, "-z", "1", *OUT, files=_files("Affine-3"))
     add(f"{k}/identity-keyword", k, "-t identity and -t [identity,1]", "-d", "3", *I3, "-t", "identity", "-t", "[identity,1]", *OUT)
+    add(f"{k}/quiet", k, "-e 0 and -v 0", "-d", "3", "-e", "0", *I3, *AFF3, "-v", "0", "-o", "{out}", files=_files("Affine-3"))
+    add(f"{k}/physical-vector", k, "-e physical-vector by its name", "-d", "3", "-e", "physical-vector", *v, *AFF3, *OUT, files=_files("Affine-3"))
+    add(f"{k}/multilabel-alpha", k, "-n MultiLabel[sigma,alpha] in 2D: ANTs ignores alpha (ANTS-33)", "-d", "2", "-i", "{gen:at-2d-labels}", "-r", "{gen:at-2d-reference}", "-n", "MultiLabel[1.5,2]", *OUT, maths=True)
+    add(f"{k}/generic-label-linear", k, "-n GenericLabel[Linear] in 2D", "-d", "2", "-i", "{gen:at-2d-labels}", "-r", "{gen:at-2d-reference}", "-n", "GenericLabel[Linear]", *OUT)
     add(f"{k}/no-output", k, "without -o ANTs writes nothing and ends with exit status 0 (ANTS-193)", "-d", "3", *I3, "-v", "1", outputs=())
     add(f"{k}/exponent-default", k, "-f 1e2", "-d", "3", *I3, "-f", "1e2", *OUT)
     for cid, what, *args in (
@@ -580,6 +584,7 @@ def output_scenarios():
             ("field.nii.gz", "-o DisplacementField[x.nii.gz] of a field and an affine", "f.nii.gz", (*ref, *warp, *aff, "-o", "DisplacementField[{out}/f.nii.gz]")),
             ("field-linear.nii.gz", "-o [x.nii.gz,1] of an affine, --float 1", "f.nii.gz", (*ref, *aff, *single, "-o", "[{out}/f.nii.gz,1]")),
             ("field.h5", "-o DisplacementField[x.h5]", "f.h5", (*ref, *aff, "-o", "DisplacementField[{out}/f.h5]")),
+            ("field.hdf5", "-o DisplacementField[x.hdf5] --float 1", "f.hdf5", (*ref, *aff, *single, "-o", "DisplacementField[{out}/f.hdf5]")),
             ("no-transforms.mat", "-o CompositeTransform[x.mat] without -t", "e.mat", ("-o", "CompositeTransform[{out}/e.mat]")),
         ):  # fmt: skip
             out.append(

@@ -580,7 +580,7 @@ def _h5_content(path: Path) -> list:
 
 def _arrays(path: Path) -> np.ndarray | None:
     """The values a transform output holds, for the fix pass."""
-    if path.suffix == ".h5":
+    if path.suffix in (".h5", ".hdf5"):
         vals = [np.frombuffer(v, np.float64) for _, k, _, v in _h5_content(path) if k == "float8"]
         vals += [np.frombuffer(v, np.float32) for _, k, _, v in _h5_content(path) if k == "float4"]
         return np.concatenate(vals) if vals else np.zeros(0)
@@ -595,7 +595,7 @@ def _compare_file(checks: CheckList, name: str, a: Path, b: Path) -> None:
     if not b.exists():
         checks(f"{name}: written", False, detail="larmorx wrote no file")
         return
-    if name.endswith(".h5"):
+    if name.endswith((".h5", ".hdf5")):
         from larmorx import _core
 
         same = _h5_content(a) == _h5_content(b)

@@ -447,6 +447,7 @@ pub fn all_cases() -> Vec<String> {
         "--mov mov.mgh --reg o.dat --identity --s s1 --ltaout o.lta",
         "--mov mov.mgh --reg o.dat --identity --s s1 --targ ax.mgh --rot 3 4 5 --ltaout o.lta",
         "--mov mov.mgh --reg o.dat --identity --regheader --s s1",
+        "--mov mov.mgh --reg o.dat --identity --regheader --s s1 --rot 3 4 5",
         "--mov mov.mgh --reg o.dat --IDENTITY --S s1",
         "--mov mov.mgh --reg o.dat --ReghEADER --s s1 --DEBUG --noedit --mgz",
         "--mov mov.mgh --debug --regheader --reg o.dat --s s1 --title a --tcl b --contrast 3 --midpoint 1 --fov 200",

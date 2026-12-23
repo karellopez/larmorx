@@ -601,17 +601,19 @@ fn register(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<State, Fata
         reg = matrix_identity(g, r.out, r.err, 4, None)?.into_new();
     }
     // FS-1771: FreeSurfer applies --rot and --trans here, before the registration exists unless it
-    // comes from a file or is the identity, and then ends with an error
+    // comes from a file or is the identity, and then ends with an error (or, with --identity and
+    // another source, turns the identity, which the other source then replaces)
     let mut late = o.mrot.is_some() || o.mtrans.is_some();
     if late {
-        let early = reg.is_some();
-        if !early {
+        let other = o.mkheaderreg || o.fslregfname.is_some() || o.int_vol_id.is_some() || o.fstal;
+        let used = reg.is_some() && !other;
+        if !used {
             g.notices.add(
                 &FS_1771,
-                "--rot, --trans with a registration computed later: FreeSurfer applies them to no matrix and ends",
+                "--rot, --trans with a registration computed later: FreeSurfer applies them before it exists",
             );
         }
-        if early || g.notices.reproduce() {
+        if used || g.notices.reproduce() {
             reg = rotate_translate(g, r, o, reg)?;
             late = false;
         }

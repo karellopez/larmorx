@@ -251,7 +251,7 @@ pub(super) fn quality(p: &mut Process, subject: &[u8], out: &[u8]) -> Result<i32
     p.put_out(&floats("wmstats: %6.2f %6.2f %6.2f %6.2f %6.2f\n", &five));
     p.put_out(&doubles("cnrstats: %6.3f %6.3f %6.3f\n", &contrast));
     let line = format!(
-        " {controls:>3}    {white_erased:>4} {white_filled:>4}    {mask_erased:>4} {mask_cloned:>4} {changes:>4}  {left:>4} {right:>4} {:>4}   ",
+        " {controls:>3}    {white_erased:>4} {white_filled:>4}    {mask_erased:>4} {mask_cloned:>4}   {changes:>4}  {left:>4} {right:>4} {:>4}   ",
         left + right
     );
     let mut line = [subject_name, line.as_bytes(), &doubles("%7.5f ", &[ratio])].concat();

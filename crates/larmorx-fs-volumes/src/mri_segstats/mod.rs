@@ -80,6 +80,7 @@ fn not_yet(p: &mut Process, what: &str) -> Stop {
 
 /// What the program says of its run.
 struct About {
+    program: Vec<u8>,
     command: Vec<u8>,
     system: Vec<u8>,
     host: Vec<u8>,
@@ -90,6 +91,7 @@ struct About {
 impl About {
     fn new(words: &[Vec<u8>]) -> About {
         About {
+            program: words[0].clone(),
             command: words.iter().flat_map(|w| [&w[..], b" "].concat()).collect(),
             system: system_name(),
             host: host_name().unwrap_or_default(),
@@ -258,6 +260,9 @@ fn run(p: &mut Process, o: &mut Options, about: &About) -> Result<i32, Stop> {
     if o.brain() {
         head.brain = brain_volumes(p, o)?;
     }
+    if o.atlas.is_some() {
+        return Err(not_yet(p, "read GCA atlases (mri_segstats --ctab-gca)"));
+    }
     let (input, partial) = inputs(p, o, &mut reader, &seg, threads)?;
     if let Some(name) = o.mask.clone() {
         mask(p, o, &mut reader, &name, &mut seg, threads)?;
@@ -340,6 +345,11 @@ fn holes(p: &mut Process, o: &Options) -> Result<Option<[i64; 2]>, Stop> {
 fn segmentation(p: &mut Process, o: &Options, reader: &mut Reader) -> Result<Mri, Stop> {
     let name = match o.source() {
         Some(Source::Volume(name)) => name,
+        _ if o.of_surface => {
+            let what =
+                "compute the areas of FreeSurfer's surfaces (mri_segstats --annot, --slabel)";
+            return Err(not_yet(p, what));
+        }
         _ => return ones(p, o),
     };
     let mut seg = load(p, reader, &name)?;
@@ -517,12 +527,9 @@ fn inputs(
 
 /// The input on the segmentation's grid by a registration.
 fn onto_segmentation(p: &mut Process, o: &Options, m: &Mri, seg: &Mri) -> Result<Mri, Stop> {
-    p.put_out(b"Input Volume Registration:\n");
-    let registration = o
-        .registration
-        .as_ref()
-        .filter(|_| !o.by_header || o.registration.is_some());
+    let registration = o.registration.as_ref();
     if let Some(r) = registration {
+        p.put_out(b"Input Volume Registration:\n");
         p.matrix_print(Some(false), Some(r), 5);
     }
     let to_input = p.vox2vox_from_tkreg(&m.geom, &seg.geom, registration)?;
@@ -649,10 +656,10 @@ fn rows(
             p.note(defect, "the id refused");
             if k > 0 && p.mode().reproduce() {
                 // (the answer for the id before it, which was valid)
-                p.error_printf(
-                    codes::BAD_PARM,
-                    format!("CTABcopyName: index {id} was OOB").as_bytes(),
-                );
+                for what in ["CTABcopyName", "CTABrgbAtIndexi"] {
+                    let text = format!("{what}: index {id} was OOB");
+                    p.error_printf(codes::BAD_PARM, text.as_bytes());
+                }
                 rows.push(row(id));
                 continue;
             }
@@ -803,6 +810,7 @@ impl Work<'_> {
             whole: Whole::of(&values, count, self.threads),
             wanted: &left,
             voxel: self.unit,
+            lists: !o.no_border,
             limit,
             below: &below,
             threads: self.threads,

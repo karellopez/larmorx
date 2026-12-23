@@ -146,6 +146,8 @@ pub struct Volumes<'a> {
     pub wanted: &'a [bool],
     /// The volume of a voxel.
     pub voxel: f32,
+    /// Whether the neighbours come from `MRIsegBorder`'s lists of six.
+    pub lists: bool,
     /// The labels that take part: from 0 to below this one.
     pub limit: i32,
     /// Set when a voxel's own label is not one of them: FreeSurfer has no mean for it.
@@ -532,15 +534,18 @@ impl Shares<'_> {
         });
         let mut wanted = self.of.wanted[own.index()];
         let mut last = own;
+        let mut listed = 0;
         for (dz, dy) in (0..3).flat_map(|z| (0..3).map(move |y| (z, y))) {
             let row = k + PADDED * (dy + PADDED * dz) - PADDED * (1 + PADDED) - 1;
             for (dx, &code) in room.codes[row..row + 3].iter().enumerate() {
                 let beside =
                     usize::from(dx != 1) + usize::from(dy != 1) + usize::from(dz != 1) == 1;
+                // (at the volume's edge a neighbour that is not there is the voxel itself)
                 if code == own || code == last && !beside {
                     continue;
                 }
                 last = code;
+                listed += usize::from(beside);
                 if !self.takes_part(code.index()) {
                     continue;
                 }
@@ -557,6 +562,14 @@ impl Shares<'_> {
                         ..Answer::default()
                     }),
                 }
+            }
+        }
+        // (the places for neighbours that FreeSurfer leaves empty hold 0, as if label 0 were beside)
+        if self.of.lists && listed < 6 {
+            let zero = room.answers[first + 1..].iter_mut();
+            for a in zero.filter(|a| self.seg.labels[a.code as usize] == 0) {
+                a.beside = true;
+                wanted |= self.of.wanted[a.code as usize];
             }
         }
         if !wanted {

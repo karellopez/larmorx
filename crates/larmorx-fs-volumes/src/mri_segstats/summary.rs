@@ -22,9 +22,7 @@ fn named(to: &mut Vec<u8>, what: &str, value: &[u8]) {
 fn file(p: &mut Process, to: &mut Vec<u8>, what: &str, gap: &str, name: &[u8]) {
     named(to, &format!("{what}{gap}"), name);
     let time = p.file_time_stamp(name).unwrap_or(b"(null)".to_vec());
-    let lead = what.trim_start_matches(' ');
-    let (blank, what) = (&what[..what.len() - lead.len()], lead);
-    named(to, &format!("{blank}{what}TimeStamp{gap}"), &time);
+    named(to, &format!("{what}TimeStamp{gap}"), &time);
 }
 
 fn measure(to: &mut Vec<u8>, names: &str, about: &str, value: f64, unit: &str) {
@@ -113,7 +111,7 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
     let mut line = |parts: &[&[u8]]| to.extend_from_slice(&[&parts.concat()[..], b"\n"].concat());
     line(&[b"# Title Segmentation Statistics "]);
     line(&[b"# "]);
-    line(&[b"# generating_program mri_segstats"]);
+    line(&[b"# generating_program ", &about.program]);
     line(&[b"# cvs_version ", VERSION.as_bytes()]);
     line(&[b"# cmdline ", &about.command]);
     line(&[b"# sysname  ", &about.system]);
@@ -148,7 +146,9 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
         file(p, &mut to, "ColorTable", " ", name);
     }
     if let Some(name) = &o.mask {
-        file(p, &mut to, "MaskVolFile", "  ", name);
+        named(&mut to, "MaskVolFile  ", name);
+        let time = p.file_time_stamp(name).unwrap_or(b"(null)".to_vec());
+        named(&mut to, "  MaskVolFileTimeStamp  ", &time);
         let threshold = widen(o.mask_threshold.unwrap_or(0.5));
         named(&mut to, "  MaskThresh ", &doubles("%f", &[threshold]));
         named(
@@ -247,7 +247,7 @@ fn table(p: &mut Process, o: &Options, coloured: bool, rows: &[Row]) -> Vec<u8> 
             for what in ["Mean", "StdDev", "Min", "Max", "Range"] {
                 to += &format!("{name}{what} ");
             }
-            to += "  ";
+            to += " ";
         }
         if o.snr {
             to += &format!("{name}SNR ");

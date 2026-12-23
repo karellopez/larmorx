@@ -10,7 +10,7 @@ use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::strings::count_items_in_string;
 use larmorx_fs_core::{Process, Stop};
 
-use super::{CRASHED, HELP, alone, not_yet};
+use super::{CRASHED, HELP, alone};
 
 /// FreeSurfer's lists hold this many entries.
 const ROOM: usize = 1000;
@@ -67,11 +67,14 @@ pub struct Options {
     pub colours_out: Option<Vec<u8>>,
     pub seg: Option<Vec<u8>>,
     pub from_input: bool,
+    /// `--annot` or `--slabel`.
+    pub of_surface: bool,
     pub input: Option<Vec<u8>>,
     pub partial: Option<Vec<u8>>,
     pub mask: Option<Vec<u8>>,
     pub brain_mask: Option<Vec<u8>>,
     pub colours: Option<Vec<u8>>,
+    pub atlas: Option<Vec<u8>>,
     pub frame: i32,
     pub subject: Option<Vec<u8>>,
     pub talairach: Option<Vec<u8>>,
@@ -361,7 +364,7 @@ fn set(p: &mut Process, o: &mut Options, name: &[u8], values: &[Vec<u8>]) -> Res
         b"--mask" => o.mask = text(),
         b"--brainmask" => o.brain_mask = text(),
         b"--ctab" => o.colours = text(),
-        b"--ctab-gca" => return Err(not_yet(p, "read GCA atlases (mri_segstats --ctab-gca)")),
+        b"--ctab-gca" => o.atlas = text(),
         b"--frame" => o.frame = int(o.frame),
         b"--subject" => o.subject = text(),
         b"--sd" => p.env.set(b"SUBJECTS_DIR", &values[0]),
@@ -456,13 +459,9 @@ fn set(p: &mut Process, o: &mut Options, name: &[u8], values: &[Vec<u8>]) -> Res
         b"--qa-stats" => {
             return Err(alone::quality(p, &values[0], &values[1]).map_or_else(|s| s, Stop::Exit));
         }
-        b"--annot" => {
-            let what = "compute the areas of FreeSurfer's surfaces (mri_segstats --annot)";
-            return Err(not_yet(p, what));
-        }
-        b"--slabel" => {
-            let what = "compute the areas of FreeSurfer's surfaces (mri_segstats --slabel)";
-            return Err(not_yet(p, what));
+        b"--annot" | b"--slabel" => {
+            o.subject = text();
+            o.of_surface = true;
         }
         _ => return Ok(false),
     }
@@ -571,7 +570,7 @@ fn number_end(text: &[u8]) -> usize {
 /// §1.4: what is wrong with the options.
 pub fn check(o: &mut Options) -> Option<&'static str> {
     let only = o.etiv_only || o.old_etiv_only;
-    if o.seg.is_none() && !only && !o.from_input {
+    if o.seg.is_none() && !only && !o.from_input && !o.of_surface {
         return Some("must specify a segmentation volume");
     }
     if o.from_input && o.input.is_none() {
@@ -588,6 +587,9 @@ pub fn check(o: &mut Options) -> Option<&'static str> {
     }
     if o.above_tentorium && !o.cortex {
         return Some("need --surf-ctx-vol  with --supratent");
+    }
+    if o.colours.is_some() && o.atlas.is_some() {
+        return Some("cannot specify ctab and gca");
     }
     if o.cortex && o.subject.is_none() {
         return Some("need --subject with --surf-ctx-vol");

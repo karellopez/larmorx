@@ -65,6 +65,9 @@ const SHARED: u32 = 64;
 const MIN_NBR_DIST: f64 = 0.01;
 /// The rank of a vertex without a turn (ripped, or without faces).
 const NO_TURN: u32 = u32::MAX;
+/// The farthest (mm, along an axis) that a corner of a face near another can be from the other's
+/// corners: both boxes are at most [`TAME`] voxels long and share one.
+const NEAR_REACH: f32 = 2.0 * TAME as f32 + 4.0;
 /// The bits of a vertex number in a rank.
 const VNO_BITS: u32 = 25;
 type P = [f32; 3];
@@ -232,6 +235,8 @@ struct Scratch {
     near: Vec<Item>,
     batch: Box<Batch>,
     sides: Vec<Side>,
+    /// The vertices whose face near the face in hand is to be looked at ([`Ctx::now_meet`]).
+    asked: Vec<(u32, Item)>,
     /// Faces that meet where FreeSurfer's outdated table does not show it, and that it shows
     /// where a table of the current positions would not (FS-1862).
     missed: u32,
@@ -247,6 +252,7 @@ impl Scratch {
             near: Vec::new(),
             batch: Box::default(),
             sides: Vec::new(),
+            asked: Vec::new(),
             missed: 0,
             extra: 0,
         }
@@ -461,9 +467,9 @@ impl Ctx<'_> {
             }
             let gc = topo.corners[g as usize];
             self.grid.near(boxes[g as usize], &mut near);
-            for h in &near {
-                let h = h.fno() as u32;
-                let hc = topo.corners[h as usize];
+            s.asked.clear();
+            for &h in &near {
+                let hc = topo.corners[h.fno()];
                 // (a face that shares a corner with this one never meets it)
                 if hc.iter().any(|c| gc.contains(c)) {
                     continue;
@@ -473,18 +479,77 @@ impl Ctx<'_> {
                         continue;
                     }
                     let m = &out[w as usize];
-                    let again = match m.filled {
+                    match m.filled {
                         // (another vertex of the two faces is another call's)
-                        Some((_, by)) => by == g,
-                        None => self.now_meets(w, h, g, s)?,
-                    };
-                    if again && found.last() != Some(&w) {
-                        found.push(w);
+                        Some((_, by)) if by != g => {}
+                        Some(_) => {
+                            if found.last() != Some(&w) {
+                                found.push(w);
+                            }
+                        }
+                        None => s.asked.push((w, h)),
                     }
                 }
             }
+            self.now_meet(g, s, found)?;
         }
         s.near = near;
+        Ok(())
+    }
+
+    /// The vertices of `s.asked` (each with one of its faces) that moved at their turn and whose
+    /// face meets the face `g` then, put in `found`.
+    fn now_meet(&self, g: u32, s: &mut Scratch, found: &mut Vec<u32>) -> Result<(), Fatal> {
+        let asked = std::mem::take(&mut s.asked);
+        let corners = self.topo.corners[g as usize];
+        let t = corners.map(|c| &self.turns[c as usize]);
+        // the triangles cannot meet for certain, many at once (relay 81 of track D, speed): the
+        // face `g` is where its corners are at each turn, one of a few places
+        let o = t[0].at[0];
+        for part in asked.chunks(LANES) {
+            let mut out = [0u32; LANES];
+            if self.tame {
+                let mut when = [0u8; LANES];
+                s.batch.n = 0;
+                for (i, &(w, h)) in part.iter().enumerate() {
+                    let own = &self.turns[w as usize];
+                    let hc = self.topo.corners[h.fno()];
+                    let p = hc.map(|c| {
+                        if c == w {
+                            own.at[1]
+                        } else {
+                            self.at(c, own.rank)
+                        }
+                    });
+                    when[i] = (0..3).fold(0, |b, k| b | u8::from(t[k].rank < own.rank) << k);
+                    s.batch.put(h, hc, p, o);
+                }
+                s.batch.planes(NEAR_REACH);
+                let mut done = 0u8;
+                for i in 0..part.len() {
+                    let now = when[i];
+                    if done >> now & 1 != 0 {
+                        continue;
+                    }
+                    done |= 1 << now;
+                    let p: [P; 3] = std::array::from_fn(|k| t[k].at[usize::from(now >> k & 1)]);
+                    s.batch.out = [0; LANES];
+                    s.batch.one_side_for_certain(&p, o, NEAR_REACH);
+                    for ((out, b), &when) in out.iter_mut().zip(&s.batch.out).zip(&when) {
+                        *out |= b * u32::from(when == now);
+                    }
+                }
+            }
+            for (&(w, h), out) in part.iter().zip(out) {
+                if out == 0
+                    && found.last() != Some(&w)
+                    && self.now_meets(w, h.fno() as u32, g, s)?
+                {
+                    found.push(w);
+                }
+            }
+        }
+        s.asked = asked;
         Ok(())
     }
 

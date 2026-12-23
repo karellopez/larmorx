@@ -71,7 +71,8 @@ DATES = (
     r"\b\d{4}:\d\d:\d\d:\d\d:\d\d:\d\d\b",
     r"\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:?\d\d|Z)?",
     r"\b[A-Za-z]{3}\.? +[A-Za-z]{3}\.? +\d{1,2} +\d\d:\d\d:\d\d(?: +[A-Z]{2,5})? +\d{4}\b",
-    r"\b[A-Za-z]{3}\.? +\d{1,2} +[A-Za-z]{3}\.? +\d{4} +\d\d:\d\d:\d\d(?: +[A-Z]{2,5})?",
+    # the day's name in the run's language: "mié 23 dic 2026 05:33:51 CET"
+    r"\b[^\W\d_]{2,4}\.? +\d{1,2} +[^\W\d_]{3,4}\.? +\d{4} +\d\d:\d\d:\d\d(?: +[A-Z]{2,5})?",
     r"\.Y\d{4}\.M\d\d\.D\d\d\.H\d\d\.M\d\d\b",
 )
 #: Header lines of text files whose value is provenance (by their key).
@@ -99,6 +100,8 @@ LOG_MASKS: tuple[str | tuple[str, str], ...] = (
         r"\1…",
     ),
     (r"\bpid\s*[=:]?\s*\d+\b", "pid …"),
+    # uname -a: the kernel of the day
+    (r"(?m)^(Linux \S+) \d\S* #.*$", r"\1 …"),
 )
 
 
@@ -210,6 +213,8 @@ _RUN_WORDS = {
 
 def masked_binary(a: bytes, b: bytes, ctx: Context) -> tuple[bool, str]:
     """Whether ``a`` and ``b`` are the same apart from provenance; the reason either way."""
+    if a == b:  # a volume's voxels: nothing to look for in 16 million equal bytes
+        return True, "only provenance differs"
     pattern = _binary_pattern(ctx)
     la, ra = _split(a, pattern)
     lb, rb = _split(b, pattern)

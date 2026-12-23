@@ -514,7 +514,7 @@ pub fn write_itk_image<T: Element>(
         .map_err(|e| super::super::format_err(path, e.to_string()))?;
     let view = ArrayViewD::from_shape(IxDyn(&geometry.size).f(), data)
         .map_err(|e| Error::InvalidArgument(format!("{}: {e}", path.display())))?;
-    super::super::write(path, &header, view, options)
+    super::super::write_with_extender(path, &header, view, options)
 }
 
 /// The NIfTI-1 header ITK 5.4.5 writes for an image of vectors with `components` values per
@@ -632,10 +632,10 @@ pub fn write_itk_components<T: Element>(
             stored.extend_from_slice(&data[c * voxels..(c + 1) * voxels]);
         }
         let view = ArrayViewD::from_shape(IxDyn(&shape).f(), &stored).map_err(invalid)?;
-        return super::super::write(path, &header, view, options);
+        return super::super::write_with_extender(path, &header, view, options);
     }
     let view = ArrayViewD::from_shape(IxDyn(&shape).f(), data).map_err(invalid)?;
-    super::super::write(path, &header, view, options)
+    super::super::write_with_extender(path, &header, view, options)
 }
 
 /// Writes an image of vectors as ITK 5.4.5 writes it ([`itk_vector_header`]). `data` holds the
@@ -672,7 +672,7 @@ pub fn write_itk_vector_image<T: Element>(
     let shape: Vec<usize> = (1..=5).map(|d| header.dim[d] as usize).collect();
     let view = ArrayViewD::from_shape(IxDyn(&shape).f(), &planar)
         .map_err(|e| Error::InvalidArgument(format!("{}: {e}", path.display())))?;
-    super::super::write(path, &header, view, options)
+    super::super::write_with_extender(path, &header, view, options)
 }
 
 #[cfg(test)]
@@ -730,6 +730,34 @@ mod tests {
         assert_eq!(upper_to_lower_order(6), Some(vec![0, 1, 3, 2, 4, 5]));
         assert_eq!(upper_to_lower_order(3), Some(vec![0, 1, 2]));
         assert_eq!(upper_to_lower_order(5), None);
+    }
+
+    /// ITK's header file of a pair is 352 bytes long: nifti_clib writes the empty extender after
+    /// the header, which nibabel does not.
+    #[test]
+    fn a_pair_has_an_extender() {
+        let dir = tempfile::tempdir().unwrap();
+        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let g = geometry(identity, [1.0; 3], [0.0; 3]);
+        let n: usize = g.size.iter().product();
+        let data = vec![1.0f32; n];
+        for name in ["x.hdr", "y.img"] {
+            let path = dir.path().join(name);
+            write_itk_image(
+                &path,
+                &g,
+                &ItkMeta::default(),
+                &data,
+                &WriteOptions::default(),
+            )
+            .unwrap();
+            let header = std::fs::read(path.with_extension("hdr")).unwrap();
+            assert_eq!((header.len(), &header[348..]), (352, &[0u8; 4][..]));
+            assert_eq!(
+                std::fs::read(path.with_extension("img")).unwrap().len(),
+                4 * n
+            );
+        }
     }
 
     #[test]

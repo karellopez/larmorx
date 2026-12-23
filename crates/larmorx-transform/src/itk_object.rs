@@ -384,9 +384,14 @@ impl<R: ItkReal> LinearObject<R> {
     /// matrix singular (ANTs: "Inverse does not exist").
     ///
     /// `ScaleTransform::GetInverse` sets the inverse's scales and leaves its matrix the identity:
-    /// it maps points rightly, but its matrix is wrong for everything else (ITK-122). `mode`
-    /// corrects or reproduces that.
-    pub fn inverse(&self, mode: UpstreamDefects) -> Option<Self> {
+    /// it maps points rightly, but its matrix is wrong for everything else (ITK-122), corrected
+    /// here; [`LinearObject::inverse_mode`] can reproduce it.
+    pub fn inverse(&self) -> Option<Self> {
+        self.inverse_mode(UpstreamDefects::Fix)
+    }
+
+    /// [`LinearObject::inverse`] with ITK-122 corrected or reproduced.
+    pub fn inverse_mode(&self, mode: UpstreamDefects) -> Option<Self> {
         if self.class == "IdentityTransform" {
             return Some(self.clone());
         }
@@ -526,7 +531,7 @@ impl TransformChain {
                 Ok(match (t, from) {
                     (Transform::Linear(_), Some(original)) => ChainObject::Linear(
                         LinearObject::<R>::read(original, mode)?
-                            .inverse(mode)
+                            .inverse_mode(mode)
                             .ok_or_else(|| {
                                 TransformError::Invalid("singular linear transform".into())
                             })?,

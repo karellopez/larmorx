@@ -17,6 +17,7 @@ must be bit-identical to ANTs with CORE-MATH's functions preloaded; every other 
 
 from __future__ import annotations
 
+import functools
 import itertools
 from pathlib import Path
 
@@ -367,33 +368,31 @@ WARP3, WARP2, WARP4 = (
 ROT3 = ("-t", "{tmp}/Euler3D-3.txt")
 
 
-def _collapsed_chain(kind: str, image: str):
+def _collapsed_chain(
+    kind: str, args: list[str], outputs: list[Path], tmp: Path
+) -> tuple[bool, str, object]:
     """The correction of ANTS-187 and ITK-120 against ANTs itself: a chain of linear transforms and
     the one affine transform ANTs collapses it to map every point alike, so they must turn vectors
     and tensors alike; ANTs' own result with the collapsed transform is the known one."""
+    import nibabel as nib
 
-    def check(args: list[str], outputs: list[Path], tmp: Path) -> tuple[bool, str, object]:
-        import nibabel as nib
-
-        both, out = tmp / "collapsed.mat", tmp / "ants-collapsed.nii.gz"
-        chain = [w for a, b in itertools.pairwise(args) if a == "-t" for w in (a, b)]
-        for call in (
-            ["-d", "3", *chain, "-o", f"Linear[{both}]"],
-            ["-d", "3", "-e", kind, "-i", args[args.index("-i") + 1], "-r", args[args.index("-r") + 1],
-             "-t", str(both), "-n", "NearestNeighbor", "-o", str(out)],
-        ):  # fmt: skip
-            code, _o, err = ants_programs.run_ants(PROGRAM, call)
-            if code != 0:
-                return False, f"ANTs exit {code}: {err[-200:]}", None
-        a, b = (np.asanyarray(nib.load(p).dataobj) for p in (out, outputs[0]))
-        worst = float(np.abs(a - b).max() / np.abs(a).max())
-        return (
-            worst < 1e-12,
-            f"ANTs through the collapsed chain: max |diff| {worst:.1e} of its largest",
-            worst,
-        )
-
-    return check
+    both, out = tmp / "collapsed.mat", tmp / "ants-collapsed.nii.gz"
+    chain = [w for a, b in itertools.pairwise(args) if a == "-t" for w in (a, b)]
+    image, reference = args[args.index("-i") + 1], args[args.index("-r") + 1]
+    for call in (
+        ["-d", "3", *chain, "-o", f"Linear[{both}]"],
+        ["-d", "3", "-e", kind, "-i", image, "-r", reference, "-t", str(both), "-n", "NearestNeighbor", "-o", str(out)],
+    ):  # fmt: skip
+        code, _o, err = ants_programs.run_ants(PROGRAM, call)
+        if code != 0:
+            return False, f"ANTs exit {code}: {err[-200:]}", None
+    a, b = (np.asanyarray(nib.load(p).dataobj) for p in (out, outputs[0]))
+    worst = float(np.abs(a - b).max() / np.abs(a).max())
+    return (
+        worst < 1e-12,
+        f"ANTs through the collapsed chain: max |diff| {worst:.1e} of its largest",
+        worst,
+    )
 
 
 def _case(cid: str, category: str, description: str, *args: str, **kw) -> AntsCase:
@@ -415,7 +414,7 @@ def _cases() -> list[AntsCase]:
     add(f"{k}/physical-inverse", "vectors", "-e physical-vector through an inverted affine", "-d", "3", "-e", "6", *v, "-t", "[{tmp}/Affine-3.txt,1]", *OUT, files=_files("Affine-3"))
     add(f"{k}/chain", "vectors", "-e physical-vector through a displacement field and an affine (its approximate inverse Jacobian at each voxel; ANTS-187: the rotations' order)", "-d", "3", "-e", "6", *v, *WARP3, *AFF3, *OUT, files=_files("Affine-3"))
     add(f"{k}/chain-float", "vectors", "--float 1: the same chain, a default value and nearest-neighbour interpolation", "-d", "3", "-e", "1", *v, *WARP3, *AFF3, "--float", "1", "-f", "2", "-n", "NearestNeighbor", *OUT, files=_files("Affine-3"))
-    add(f"{k}/two-rotations", "vectors", "two rotations that do not commute (ANTS-187): larmorx's default against ANTs through the same chain collapsed to one transform", "-d", "3", "-e", "6", *v, *ROT3, "-t", "{tmp}/Euler3D-other-3.txt", "-n", "NearestNeighbor", *OUT, files=_files("Euler3D-3", "Euler3D-other-3"), maths=True, fix_expect=_collapsed_chain("6", "at-vectors"))
+    add(f"{k}/two-rotations", "vectors", "two rotations that do not commute (ANTS-187): larmorx's default against ANTs through the same chain collapsed to one transform", "-d", "3", "-e", "6", *v, *ROT3, "-t", "{tmp}/Euler3D-other-3.txt", "-n", "NearestNeighbor", *OUT, files=_files("Euler3D-3", "Euler3D-other-3"), maths=True, fix_expect=functools.partial(_collapsed_chain, "6"))
     add(f"{k}/short", "vectors", "-u short: the vectors cast", "-d", "3", "-e", "1", *v, "-u", "short", *OUT)
     add(f"{k}/scaled", "vectors", "a vector image with a scale in its header (ITK-121: ITK scales the first third of its values)", "-d", "3", "-e", "6", "-i", "{gen:at-vectors-scaled}", *R3, *OUT)
     add(f"{k}/scaled-int16", "vectors", "the same in int16 (ITK-121: ITK corrupts its memory and aborts; larmorx's default reads it)", "-d", "3", "-e", "6", "-i", "{gen:at-vectors-int16-scaled}", *R3, *OUT, nondeterministic="ITK writes outside its memory")
@@ -425,7 +424,7 @@ def _cases() -> list[AntsCase]:
     add(f"{k}/affine", "tensors", "-e tensor through an affine: interpolated as logarithms, turned by the preservation of the principal direction; -f gives the background's diffusivity", "-d", "3", "-e", "tensor", *t, *AFF3, "-f", "0.0007", *OUT, files=_files("Affine-3"), maths=True)
     add(f"{k}/chain", "tensors", "through a displacement field and an affine (ITK-120: the rotations' order), no background value", "-d", "3", "-e", "2", *t, *WARP3, *AFF3, *OUT, files=_files("Affine-3"), maths=True)
     add(f"{k}/chain-float", "tensors", "--float 1: the same chain", "-d", "3", "-e", "2", *t, *WARP3, *AFF3, "-f", "0.0007", "--float", "1", *OUT, files=_files("Affine-3"), maths=True)
-    add(f"{k}/two-rotations", "tensors", "two rotations that do not commute (ITK-120): larmorx's default against ANTs through the same chain collapsed to one transform", "-d", "3", "-e", "2", *t, *ROT3, "-t", "{tmp}/Euler3D-other-3.txt", "-n", "NearestNeighbor", *OUT, files=_files("Euler3D-3", "Euler3D-other-3"), maths=True, fix_expect=_collapsed_chain("2", "at-tensors"))
+    add(f"{k}/two-rotations", "tensors", "two rotations that do not commute (ITK-120): larmorx's default against ANTs through the same chain collapsed to one transform", "-d", "3", "-e", "2", *t, *ROT3, "-t", "{tmp}/Euler3D-other-3.txt", "-n", "NearestNeighbor", *OUT, files=_files("Euler3D-3", "Euler3D-other-3"), maths=True, fix_expect=functools.partial(_collapsed_chain, "2"))
     add(f"{k}/output-type", "tensors", "-u float, which ANTs ignores for tensors (ANTS-189)", "-d", "3", "-e", "2", *t, "-n", "NearestNeighbor", "-u", "float", *OUT, maths=True)
     add(f"{k}/matrices", "tensors", "a file of nine values per voxel: the upper triangle of each 3 x 3 matrix", "-d", "3", "-e", "2", "-i", "{gen:at-matrices}", *R3, *OUT, maths=True)
     add(f"{k}/inverted-scale", "tensors", "an inverted ScaleTransform (ITK-122)", "-d", "3", "-e", "2", *t, "-t", "[{tmp}/Scale-3.txt,1]", *OUT, files=_files("Scale-3"), maths=True)

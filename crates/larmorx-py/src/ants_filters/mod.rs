@@ -32,7 +32,9 @@ use std::path::PathBuf;
 use larmorx_ants::image::{FileStore, ImageStore, OutputImage, ReadError};
 use larmorx_core::Grid3;
 use larmorx_core::defects::Notices;
-use larmorx_io::nifti::itk::{GeometrySource, ItkGeometry, ItkImage, ItkMeta, ItkVoxels};
+use larmorx_io::nifti::itk::{
+    GeometrySource, ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels, upper_to_lower_order,
+};
 use numpy::ndarray::{ArrayD, IxDyn, ShapeBuilder};
 use numpy::{PyArray, PyArrayDyn, PyReadonlyArray2, PyReadonlyArrayDyn, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
@@ -80,6 +82,8 @@ pub(crate) struct MemoryStore {
     inputs: HashMap<String, ItkImage>,
     aliases: HashMap<String, String>,
     outputs: HashMap<String, OutputImage>,
+    /// For the outputs of several components per voxel: how many, and of what.
+    components: HashMap<String, (usize, ItkComponents)>,
     texts: HashMap<String, String>,
     /// The names kept in memory; one that ends in `*` stands for every name it begins.
     capture: Vec<String>,
@@ -117,6 +121,25 @@ impl ImageStore for MemoryStore {
         }
     }
 
+    fn save_components(
+        &mut self,
+        name: &str,
+        image: &OutputImage,
+        components: usize,
+        kind: ItkComponents,
+        n_threads: usize,
+    ) -> Result<(), String> {
+        if self.captures(name) {
+            self.outputs.insert(name.to_owned(), image.clone());
+            if components > 1 {
+                self.components.insert(name.to_owned(), (components, kind));
+            }
+            Ok(())
+        } else {
+            FileStore.save_components(name, image, components, kind, n_threads)
+        }
+    }
+
     fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
         if self.captures(name) {
             self.texts.insert(name.to_owned(), text.to_owned());
@@ -129,14 +152,17 @@ impl ImageStore for MemoryStore {
 
 /// An in-memory image (`data`, RAS+ `affine`, `descrip`) as ITK's reader would give it: the
 /// spatial geometry from the affine (LPS); further axes with the spacings in `extra` (default
-/// 1, as for a time axis without a header) and origin 0.
+/// 1, as for a time axis without a header) and origin 0. With an `intent` of vectors or symmetric
+/// matrices the last axis of `data` holds the components, as in a NIfTI file (whose five
+/// dimensions, `x, y, z, 1, components`, are taken too).
 fn itk_image_from_py(
     data: &Bound<'_, PyAny>,
     affine: PyReadonlyArray2<'_, f64>,
     descrip: Option<Vec<u8>>,
     extra: Option<Vec<f64>>,
+    intent: i32,
 ) -> PyResult<ItkImage> {
-    let (shape, voxels) = if let Ok(a) = data.extract::<PyReadonlyArrayDyn<'_, f32>>() {
+    let (mut shape, voxels) = if let Ok(a) = data.extract::<PyReadonlyArrayDyn<'_, f32>>() {
         (
             a.shape().to_vec(),
             ItkVoxels::F32(slice_f32(&a).into_owned()),
@@ -149,9 +175,21 @@ fn itk_image_from_py(
             ItkVoxels::F64(view.t().iter().copied().collect()),
         )
     };
-    if !(2..=4).contains(&shape.len()) {
+    if intent != 0 {
+        if shape.len() < 3 {
+            return Err(PyValueError::new_err(
+                "an image of vectors or tensors has its components along its last axis",
+            ));
+        }
+        let in_file_form = shape.len() == 5;
+        shape.pop();
+        while in_file_form && shape.len() > 2 && shape.last() == Some(&1) {
+            shape.pop();
+        }
+    }
+    if !(2..=5).contains(&shape.len()) {
         return Err(PyValueError::new_err(format!(
-            "in-memory images have 2 to 4 dimensions, not {}",
+            "in-memory images have 2 to 5 dimensions, not {}",
             shape.len()
         )));
     }
@@ -175,22 +213,24 @@ fn itk_image_from_py(
             source: GeometrySource::Default,
             flipped: vec![false; 2],
         };
-    } else if shape.len() == 4 {
+    }
+    for (k, &n) in shape.iter().enumerate().skip(3) {
         let t = extra
             .as_ref()
-            .and_then(|e| e.first().copied())
+            .and_then(|e| e.get(k - 3).copied())
             .unwrap_or(1.0);
         if !(t.is_finite() && t > 0.0) {
             return Err(PyValueError::new_err(format!(
-                "the spacing of the fourth axis must be positive, not {t}"
+                "the spacing of axis {} must be positive, not {t}",
+                k + 1
             )));
         }
-        geometry = geometry.with_axis(shape[3], t, 0.0);
+        geometry = geometry.with_axis(n, t, 0.0);
     }
     Ok(ItkImage {
         geometry: geometry.stored_in_new_image(),
         voxels,
-        intent_code: 0,
+        intent_code: intent,
         meta: ItkMeta {
             descrip: descrip.unwrap_or_default(),
             aux_file: Vec::new(),
@@ -199,24 +239,29 @@ fn itk_image_from_py(
 }
 
 /// [`itk_image_from_py`] from a `(data, ras_affine, descrip)` or
-/// `(data, ras_affine, descrip, extra_spacing)` tuple.
+/// `(data, ras_affine, descrip, extra_spacing[, intent_code])` tuple.
 pub(crate) fn itk_image_from_tuple(value: &Bound<'_, PyAny>) -> PyResult<ItkImage> {
-    let message = "an in-memory image is a (data, affine, descrip[, spacing]) tuple";
+    let message = "an in-memory image is a (data, affine, descrip[, spacing[, intent]]) tuple";
     let tuple = value
         .cast::<PyTuple>()
         .map_err(|_| PyValueError::new_err(message))?;
-    if !(3..=4).contains(&tuple.len()) {
+    if !(3..=5).contains(&tuple.len()) {
         return Err(PyValueError::new_err(message));
     }
     let data = tuple.get_item(0)?;
     let affine: PyReadonlyArray2<'_, f64> = tuple.get_item(1)?.extract()?;
     let descrip: Option<Vec<u8>> = tuple.get_item(2)?.extract()?;
-    let extra: Option<Vec<f64>> = if tuple.len() == 4 {
+    let extra: Option<Vec<f64>> = if tuple.len() >= 4 {
         tuple.get_item(3)?.extract()?
     } else {
         None
     };
-    itk_image_from_py(&data, affine, descrip, extra)
+    let intent = if tuple.len() == 5 {
+        tuple.get_item(4)?.extract()?
+    } else {
+        0
+    };
+    itk_image_from_py(&data, affine, descrip, extra, intent)
 }
 
 /// An output image as `(data, ras_affine, descrip)`.
@@ -247,13 +292,59 @@ pub(crate) fn output_to_py<'py>(
     )
 }
 
+/// An output of several components per voxel as [`output_to_py`] gives a scalar one, its array as
+/// a NIfTI file holds it: `x, y, z, t` (missing axes 1), then the components (a symmetric matrix's
+/// as its lower triangle row by row).
+fn components_to_py<'py>(
+    py: Python<'py>,
+    image: OutputImage,
+    components: usize,
+    kind: ItkComponents,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let order: Vec<usize> = match kind {
+        ItkComponents::Vector => (0..components).collect(),
+        ItkComponents::SymmetricMatrix => upper_to_lower_order(components)
+            .ok_or_else(|| PyValueError::new_err("not a symmetric matrix"))?,
+    };
+    macro_rules! stored {
+        ($i:expr) => {{
+            let mut i = $i;
+            let n = i.data.len() / components;
+            i.data = order
+                .iter()
+                .flat_map(|&c| i.data[c * n..(c + 1) * n].iter().copied())
+                .collect();
+            while i.geometry.ndim < 4 {
+                i.geometry = i.geometry.with_axis(1, 1.0, 0.0);
+            }
+            i.geometry = i.geometry.with_axis(components, 1.0, 0.0);
+            i.into()
+        }};
+    }
+    output_to_py(
+        py,
+        match image {
+            OutputImage::F32(i) => stored!(i),
+            OutputImage::F64(i) => stored!(i),
+            OutputImage::I32(i) => stored!(i),
+            OutputImage::U8(i) => stored!(i),
+            OutputImage::I8(i) => stored!(i),
+            OutputImage::I16(i) => stored!(i),
+            OutputImage::U16(i) => stored!(i),
+            OutputImage::U32(i) => stored!(i),
+        },
+    )
+}
+
 /// Runs ANTs program `program` (`ImageMath`, `ThresholdImage`, `MultiplyImages`,
 /// `SmoothImage`, `ResampleImageBySpacing`, `ResampleImage`, `N4BiasFieldCorrection`,
 /// `DenoiseImage`, `antsRegistration`) with `args` (after the program name). `inputs`
 /// maps placeholder names to `(data, ras_affine, descrip)` or
 /// `(data, ras_affine, descrip, extra_spacing)` (the spacing of the axes after the third,
 /// such as the repetition time), or to a file path the name stands for; writes to the names in
-/// `outputs` (one ending in `*` is every name it begins) are returned instead of written.
+/// `outputs` (one ending in `*` is every name it begins) are returned instead of written
+/// (`antsApplyTransforms`' as `(data, ras_affine, descrip, intent_code, spacing, origin)`, the
+/// spacing and the origin of every axis of its grid, LPS).
 /// Returns `(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})`, the value of a
 /// text file its text. The
 /// program runs in the D13 mode `upstream_defects` (`"fix"` or `"reproduce"`); its notices
@@ -299,6 +390,7 @@ fn ants_program<'py>(
         "DenoiseImage" => larmorx_ants::cli::denoise_image::run,
         "ResampleImage" => larmorx_ants::cli::resample_image::run,
         "ResampleImageBySpacing" => larmorx_ants::cli::resample_image_by_spacing::run,
+        "antsApplyTransforms" => larmorx_ants::cli::apply_transforms::run_store,
         "antsRegistration" => larmorx_ants::cli::registration::run_store,
         "antsAI" => larmorx_ants::cli::ai::run_store,
         "antsAffineInitializer" => larmorx_ants::cli::affine_initializer::run,
@@ -313,7 +405,29 @@ fn ants_program<'py>(
     let code = py.detach(|| run(&args, &mut store, n_threads, mode, &mut out, &mut err));
     let produced = PyDict::new(py);
     for (name, image) in store.outputs {
-        produced.set_item(name, output_to_py(py, image)?)?;
+        // antsApplyTransforms' outputs with what their arrays do not say.
+        let extra = (program == "antsApplyTransforms").then(|| {
+            let g = image.geometry();
+            (g.spacing.clone(), g.origin.clone())
+        });
+        let value = match store.components.get(&name) {
+            Some(&(n, kind)) => components_to_py(py, image, n, kind)?,
+            None => output_to_py(py, image)?,
+        };
+        let Some((spacing, origin)) = extra else {
+            produced.set_item(name, value)?;
+            continue;
+        };
+        let intent = match store.components.get(&name) {
+            Some((_, ItkComponents::Vector)) => 1007,
+            Some((_, ItkComponents::SymmetricMatrix)) => 1005,
+            None => 0,
+        };
+        let mut items: Vec<Bound<'py, PyAny>> = value.iter().collect();
+        items.push(pyo3::types::PyInt::new(py, intent).into_any());
+        items.push(PyList::new(py, spacing)?.into_any());
+        items.push(PyList::new(py, origin)?.into_any());
+        produced.set_item(name, PyTuple::new(py, items)?)?;
     }
     for (name, text) in store.texts {
         produced.set_item(name, text)?;

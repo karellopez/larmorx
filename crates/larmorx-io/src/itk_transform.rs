@@ -827,6 +827,13 @@ pub fn read_displacement_field_notices(
 /// row). 3D fields are read by [`read_displacement_field`].
 pub fn read_displacement_field_parts(
     path: &Path,
+) -> Result<Vec<ItkTransformParts>, TransformFileError> {
+    read_displacement_field_parts_notices(path, &mut Notices::new(UpstreamDefects::Fix))
+}
+
+/// [`read_displacement_field_parts`] with D13's mode and notices in `notices` (ITK-121).
+pub fn read_displacement_field_parts_notices(
+    path: &Path,
     notices: &mut Notices,
 ) -> Result<Vec<ItkTransformParts>, TransformFileError> {
     let header = nifti::read_header(path)?;
@@ -926,7 +933,7 @@ pub fn read_itk_transform_parts(
         .unwrap_or("")
         .to_ascii_lowercase();
     if name.ends_with(".nii") || name.ends_with(".nii.gz") {
-        return read_displacement_field_parts(path, notices);
+        return read_displacement_field_parts_notices(path, notices);
     }
     let io = |source| TransformFileError::Io {
         path: path.to_path_buf(),

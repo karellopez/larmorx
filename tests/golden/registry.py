@@ -1664,6 +1664,206 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"out": Nifti(out), "float": Nifti(float_out)}
 
 
+#: antsApplyTransforms' other kinds of images (``-e``), small grids of their own.
+APPLY_SHAPE = (12, 10, 9)
+#: One file of every linear transform class ITK reads, by dimension: ``name -> (class,
+#: parameters, fixed parameters)``.
+_CENTRE = "1.5 -2.25 0.75"
+_MATRIX3 = "1.1 0.1 -0.05 -0.2 0.9 0.15 0.05 0.1 1.05"
+APPLY_CLASSES: dict[str, tuple[str, str, str]] = {
+    "CenteredAffine-3": ("CenteredAffineTransform", f"{_MATRIX3} 3 -1.5 0.5 1 -1 0.5", _CENTRE),
+    "CenteredEuler3D-3": ("CenteredEuler3DTransform", "0.2 -0.1 0.3 3 -1.5 0.5 1 -1 0.5", _CENTRE),
+    "ComposeScaleSkewVersor3D-3": (
+        "ComposeScaleSkewVersor3DTransform",
+        "0.1 -0.2 0.15 1 -1 0.5 1.1 0.9 1.05 0.05 -0.02 0.03",
+        _CENTRE,
+    ),
+    "FixedCenterOfRotationAffine-3": (
+        "FixedCenterOfRotationAffineTransform",
+        f"{_MATRIX3} 1 -1 0.5",
+        _CENTRE,
+    ),
+    "Rigid3D-3": ("Rigid3DTransform", "0.6 -0.8 0 0.8 0.6 0 0 0 1 1 -1 0.5", _CENTRE),
+    "Scale-3": ("ScaleTransform", "1.2 0.8 1.1", _CENTRE),
+    "ScaleLogarithmic-3": ("ScaleLogarithmicTransform", "0.2 -0.1 0.05", _CENTRE),
+    "Versor-3": ("VersorTransform", "0.1 -0.2 0.15", _CENTRE),
+    "CenteredAffine-2": ("CenteredAffineTransform", "1.1 0.1 -0.2 0.9 3 -1.5 1 -1", "1 2"),
+    "CenteredRigid2D-2": ("CenteredRigid2DTransform", "0.3 3 -1.5 1 -1", "0 0"),
+    "CenteredSimilarity2D-2": ("CenteredSimilarity2DTransform", "1.1 0.3 3 -1.5 1 -1", "0 0"),
+    "Scale-2": ("ScaleTransform", "1.2 0.8", "1 2"),
+    "Similarity2D-2": ("Similarity2DTransform", "0.9 0.25 1 -1", "1 2"),
+    "Affine-2": ("AffineTransform", "1.1 0.1 -0.2 0.9 1 -1", "1 2"),
+    "Affine-4": (
+        "AffineTransform",
+        "1.1 0.1 -0.05 0 -0.2 0.9 0.15 0 0.05 0.1 1.05 0.1 0 0 0.1 1.02 1 -1 0.5 0.3",
+        "1 2 3 0.5",
+    ),
+    "Scale-4": ("ScaleTransform", "1.2 0.8 1.1 0.9", "1 2 3 0.5"),
+}
+
+
+def _write_class(name: str) -> Callable[[Path], None]:
+    def write(p: Path) -> None:
+        cls, parameters, fixed = APPLY_CLASSES[name]
+        d = name[-1]
+        p.write_bytes(
+            f"#Insight Transform File V1.0\n#Transform 0\nTransform: {cls}_double_{d}_{d}\n"
+            f"Parameters: {parameters}\nFixedParameters: {fixed}\n".encode()
+        )
+
+    return write
+
+
+def _components(seed: int, grid: tuple[int, ...], n: int, intent: int) -> lx.Image:
+    """An image of ``n`` components per voxel (multiples of 1/16) as a NIfTI file holds it."""
+    data = (ints(seed, (*grid, *(1,) * (4 - len(grid)), n), -160, 160) / 16).astype(np.float32)
+    aff = affine(grid[:3], (2.0, 2.5, 3.0), (1.5, -2.25, 0.75), oblique=len(grid) > 2)
+    return lx.Image(data, aff, header_for(data, aff, intent_code=intent))
+
+
+def _tensor_image() -> lx.Image:
+    """Symmetric positive definite tensors ``A·Aᵀ + I`` over 4096 (``A`` integers), a background
+    of zeros; the lower triangle row by row."""
+    a = ints(811, (*APPLY_SHAPE, 3, 3), -4, 5)
+    m = [
+        [sum(a[..., i, k] * a[..., j, k] for k in range(3)) + int(i == j) for j in range(3)]
+        for i in range(3)
+    ]
+    data = np.stack([m[0][0], m[1][0], m[1][1], m[2][0], m[2][1], m[2][2]], axis=-1) / 4096
+    data[:2] = 0
+    data = np.asfortranarray(data[..., np.newaxis, :].astype(np.float32))
+    aff = affine(APPLY_SHAPE, (2.0, 2.5, 3.0), (1.5, -2.25, 0.75))
+    return lx.Image(data, aff, header_for(data, aff, intent_code=1005))
+
+
+def _apply_reference(shape: tuple[int, ...]) -> lx.Image:
+    zooms = (1.7, 2.2, 2.6)
+    return lx.Image(
+        np.zeros(shape, np.uint8), affine(shape[:3], zooms, (0.5, 1.0, -0.5), oblique=False)
+    )
+
+
+def _five_dimensional() -> lx.Image:
+    data = (ints(812, (*APPLY_SHAPE, 2, 3), 0, 1600) / 16).astype(np.float32)
+    aff = affine(APPLY_SHAPE, (2.0, 2.5, 3.0), (1.5, -2.25, 0.75))
+    return lx.Image(data, aff)
+
+
+_WRITERS.update(
+    {
+        "apply_vectors.nii": lambda p: lx.save(_components(801, APPLY_SHAPE, 3, 1007), p),
+        "apply_field.nii": lambda p: lx.save(_components(802, APPLY_SHAPE, 3, 1007), p),
+        "apply_channels.nii": lambda p: lx.save(_components(803, APPLY_SHAPE, 4, 1007), p),
+        "apply_tensors.nii": lambda p: lx.save(_tensor_image(), p),
+        "apply_five.nii": lambda p: lx.save(_five_dimensional(), p),
+        "apply_reference.nii": lambda p: lx.save(_apply_reference((11, 9, 8)), p),
+        "apply_plane_vectors.nii": lambda p: lx.save(_components(804, SHAPE2, 2, 1007), p),
+        "apply_plane_field.nii": lambda p: lx.save(_components(805, SHAPE2, 2, 1007), p),
+        "apply_plane_reference.nii": lambda p: lx.save(_apply_reference((21, 19)), p),
+        "apply_bold_reference.nii": lambda p: lx.save(_apply_reference((9, 8, 7, 3)), p),
+        **{f"apply_{name}.txt": _write_class(name) for name in APPLY_CLASSES},
+    }
+)
+
+
+@case("cli.ants.antsApplyTransforms.kinds", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The other kinds of images in 3D through a displacement field and an affine: vectors in
+    index space, vectors in physical space and tensors (float), turned by the chain; channels;
+    a five-dimensional image with two axes beyond the grid."""
+    chain = ("-t", ctx.file("apply_field.nii"), "-t", ctx.file("affine.mat"))
+    calls = {
+        "vectors": ("1", "apply_vectors.nii", ()),
+        "physical": ("6", "apply_vectors.nii", ("--float", "1", "-u", "short")),
+        "tensors": ("2", "apply_tensors.nii", ("-f", "0.001")),
+        "tensors_float": ("2", "apply_tensors.nii", ("--float", "1", "-n", "NearestNeighbor")),
+        "channels": ("4", "apply_channels.nii", ("-n", "BSpline[2]")),
+        "five": ("5", "apply_five.nii", ()),
+    }
+    out = {}
+    for name, (kind, image, extra) in calls.items():
+        path = ctx.out(f"{name}.nii")
+        cli(
+            "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
+            "-r", ctx.file("apply_reference.nii"), "-o", path, *extra, *chain,
+        )  # fmt: skip
+        out[name] = Nifti(path)
+    return out
+
+
+@case("cli.ants.antsApplyTransforms.reproduce", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """ANTs' defects reproduced: the order of the rotations of a chain (ANTS-187, ITK-120), a
+    five-dimensional image's last volumes (ANTS-188), a scalar image read as vectors (ANTS-190), a
+    vector image read as a series (ITK-124)."""
+    chain = ("-t", ctx.file("apply_field.nii"), "-t", ctx.file("affine.mat"))
+    calls = {
+        "vectors": ("1", "apply_vectors.nii", chain),
+        "tensors": ("2", "apply_tensors.nii", chain),
+        "five": ("5", "apply_five.nii", ()),
+        "scalar": ("1", "anat.nii", ()),
+        "gray": ("3", "apply_channels.nii", ()),
+    }
+    out = {}
+    for name, (kind, image, transforms) in calls.items():
+        path = ctx.out(f"{name}.nii")
+        cli(
+            "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
+            "-r", ctx.file("apply_reference.nii"), "-o", path, *transforms,
+            upstream_defects=REPRODUCE,
+        )  # fmt: skip
+        out[name] = Nifti(path)
+    return out
+
+
+@case("cli.ants.antsApplyTransforms.dimensions", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``-d 2`` and ``-d 4``: images, vectors and labels through a 2D field and transforms, a
+    series of 2D images, a 4D image through a 4D affine; the 2D chain as a displacement field,
+    and collapsed."""
+    flat = ("-r", ctx.file("apply_plane_reference.nii"))
+    chain = ("-t", ctx.file("apply_plane_field.nii"), "-t", ctx.file("apply_Affine-2.txt"))
+    turn = ("-t", ctx.file("apply_Similarity2D-2.txt"))
+    deep = ("-r", ctx.file("apply_bold_reference.nii"), "-t", ctx.file("apply_Affine-4.txt"))
+    calls = {
+        "plane": ("2", "-i", ctx.file("plane.nii"), *flat, *chain, "-n", "Gaussian"),
+        "plane_sinc": ("2", "-i", ctx.file("plane.nii"), *flat, *turn, "-n", "LanczosWindowedSinc"),
+        "plane_label": (
+            "2", "-i", ctx.file("plane_mask.nii"), *flat, *chain, "-n", "MultiLabel", "-u", "uchar",
+        ),
+        "plane_vectors": ("2", "-e", "1", "-i", ctx.file("apply_plane_vectors.nii"), *flat, *chain),
+        "plane_series": ("2", "-e", "3", "-i", ctx.file("anat.nii"), *flat, *turn, "--float", "1"),
+        "deep": ("4", "-i", ctx.file("bold.nii"), *deep),
+        "deep_spline": ("4", "-i", ctx.file("bold.nii"), *deep, "-n", "BSpline", "--float", "1"),
+    }  # fmt: skip
+    out: dict[str, Any] = {}
+    for name, (d, *args) in calls.items():
+        path = ctx.out(f"{name}.nii")
+        cli("ants", "antsApplyTransforms", "-d", d, *args, "-o", path)
+        out[name] = Nifti(path)
+    field, linear = ctx.out("field.nii"), ctx.out("linear.txt")
+    cli(
+        "ants", "antsApplyTransforms", "-d", "2", *flat, *chain, "-o", f"DisplacementField[{field}]"
+    )
+    cli("ants", "antsApplyTransforms", "-d", "2", *turn, *chain[2:], "-o", f"Linear[{linear},1]")
+    return {**out, "field": Nifti(field), "linear": File(linear)}
+
+
+@case("cli.ants.antsApplyTransforms.classes", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The transform classes ITK reads from files, each written back with its inverse, and the
+    inverse collapsed to an affine transform."""
+    out: dict[str, Any] = {}
+    for name in APPLY_CLASSES:
+        f = ctx.file(f"apply_{name}.txt")
+        both, inverse = ctx.out(f"{name}.txt"), ctx.out(f"{name}-inverse.txt")
+        run = ("ants", "antsApplyTransforms", "-d", name[-1])
+        cli(*run, "-t", f, "-t", f"[{f},1]", "-o", f"CompositeTransform[{both}]")
+        cli(*run, "-t", f"[{f},1]", "-o", f"Linear[{inverse}]")
+        out[name], out[f"{name}.inverse"] = File(both), File(inverse)
+    return out
+
+
 @case("cli.ants.antsRegistration", covers=("cli:ants antsRegistration",))
 def _(ctx: Context) -> dict[str, Any]:
     """Two linear registrations of ``anat2`` onto ``anat``: a rigid stage with Mattes mutual

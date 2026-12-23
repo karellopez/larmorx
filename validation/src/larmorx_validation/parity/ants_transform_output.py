@@ -607,7 +607,17 @@ def _compare_file(checks: CheckList, name: str, a: Path, b: Path) -> None:
         # larmorx's file names larmorx as the system (/OSName, /OSVersion); ITK's names the
         # machine and stamps the time. The layout is compared by replaying ITK's file through
         # larmorx's writer with ITK's strings and times (A4 part 1).
-        replay = _core.itk_h5_replay(str(a))
+        try:
+            replay = _core.itk_h5_replay(str(a))
+        except ValueError as e:
+            # A class ITK writes and does not read back (4D displacement fields are not among the
+            # transforms it registers): larmorx's reader refuses it alike.
+            checks(
+                f"{name}: a class ITK cannot read back",
+                "unknown transform type" in str(e),
+                detail=str(e).split(": ", 1)[-1],
+            )
+            return
         n = replay["differing_bytes"]
         checks(
             f"{name}: bytes, ITK's strings and object times",

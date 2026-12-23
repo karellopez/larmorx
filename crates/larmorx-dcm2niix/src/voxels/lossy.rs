@@ -58,8 +58,7 @@ struct Decoder<'a> {
     blocks: [usize; 2],
     components: Vec<Component>,
     quantisation: [[u8; 64]; 4],
-    /// For each 16 bits: the code's length and value.
-    codes: [Vec<(u8, u8)>; 4],
+    codes: [Codes; 4],
     held: i32,
     count: i32,
     restart: i32,
@@ -70,6 +69,34 @@ struct Decoder<'a> {
 }
 
 type Done<T = ()> = Result<T, Refused>;
+
+/// Bits of a code looked up at once.
+const FIRST: usize = 9;
+
+/// The codes of a Huffman table. (The original keeps the answer for each 16 bits; the same answers.)
+#[derive(Default)]
+struct Codes {
+    /// For each start of nine bits: the code's length and value; a length of 0: longer, or none.
+    fast: Vec<(u8, u8)>,
+    /// The longer codes of one length: the 16 bits they begin and end at, the length, the values.
+    longer: Vec<(usize, usize, u8, Vec<u8>)>,
+}
+
+impl Codes {
+    /// The length and value of the code the 16 bits `next` begin with; a length of 0: none.
+    #[inline(always)]
+    fn find(&self, next: usize) -> (u8, u8) {
+        match self.fast.get(next >> (16 - FIRST)) {
+            Some(&found) if found.0 > 0 => found,
+            _ => {
+                let group = self.longer.iter().find(|g| (g.0..g.1).contains(&next));
+                group.map_or((0, 0), |(from, _, length, values)| {
+                    (*length, values[(next - from) >> (16 - length)])
+                })
+            }
+        }
+    }
+}
 
 /// Decodes the picture at the start of `data`. With `colours_told`, a picture that says it holds
 /// red, green and blue (its components' names, or Adobe's mark) is not taken for luminance and
@@ -429,22 +456,28 @@ impl Decoder<'_> {
             }
             let counts: [usize; 16] = std::array::from_fn(|i| usize::from(self.byte(i + 1)));
             self.skip(17)?;
-            let mut codes = Vec::with_capacity(65536);
-            for (i, &count) in counts.iter().enumerate() {
+            let mut codes = Codes::default();
+            let mut from = 0;
+            for (length, &count) in (1u8..).zip(&counts) {
                 if self.length < count {
                     return Err(Refused::Syntax);
                 }
-                let spread = 32768 >> i;
-                if codes.len() + count * spread > 65536 {
+                let to = from + (count << (16 - length));
+                if to > 65536 {
                     return Err(Refused::Syntax);
                 }
-                for k in 0..count {
-                    let code = (i as u8 + 1, self.byte(k));
-                    codes.resize(codes.len() + spread, code);
-                }
+                let values: Vec<u8> = (0..count).map(|k| self.byte(k)).collect();
                 self.skip(count)?;
+                if usize::from(length) <= FIRST {
+                    let each = 1 << (FIRST - usize::from(length));
+                    for v in values {
+                        codes.fast.resize(codes.fast.len() + each, (length, v));
+                    }
+                } else if count > 0 {
+                    codes.longer.push((from, to, length, values));
+                }
+                from = to;
             }
-            codes.resize(65536, (0, 0));
             self.codes[(id | (id >> 3)) & 3] = codes;
         }
         if self.length != 0 {
@@ -523,7 +556,7 @@ impl Decoder<'_> {
     /// A number and its code.
     fn number(&mut self, table: usize) -> (i32, u8) {
         let next = self.show(16) as usize;
-        let (length, code) = self.codes[table].get(next).copied().unwrap_or((0, 0));
+        let (length, code) = self.codes[table].find(next);
         if length == 0 {
             self.damaged = true;
             return (0, 0);

@@ -9,7 +9,7 @@
 use larmorx_core::defects::{FS_554, FS_555, FS_556};
 use larmorx_core::wide::{self, Kernel};
 
-use super::{Elem, F32, each, extents, frame, frame_mut, plain, values};
+use super::{Elem, F32, Values, each, extents, frame, frame_mut, plain};
 use crate::mri::{Mri, types};
 use crate::process::{Process, Stop, codes};
 use crate::sse;
@@ -151,71 +151,85 @@ fn window(
     })
 }
 
-/// Every window of a frame: `None` where nothing is written.
+/// The slices of a volume that a slice's work reads, as floats.
+struct Slab {
+    v: Vec<f32>,
+    /// The first slice, and the extents of the slab.
+    first: usize,
+    n: [usize; 3],
+}
+
+impl Slab {
+    /// The slices up to `k` away from slice `z`.
+    fn around(v: &Values, [w, h, d]: [usize; 3], z: usize, k: usize) -> Slab {
+        let first = z.saturating_sub(k);
+        let count = (z + k + 1).min(d) - first;
+        let mut s = Slab {
+            v: vec![0.0; w * h * count],
+            first,
+            n: [w, h, count],
+        };
+        v.copy(first * w * h, &mut s.v);
+        s
+    }
+
+    /// Row `y` of slice `z` of the volume.
+    fn row(&self, y: usize, z: usize) -> &[f32] {
+        let [w, h, _] = self.n;
+        &self.v[((z - self.first) * h + y) * w..][..w]
+    }
+}
+
+/// Every window of a frame into a frame of floats; a voxel whose window gives nothing is left as it is.
 fn windows(
-    v: &[f32],
+    v: &Values,
     n: [usize; 3],
     half: i64,
     what: What,
-    means: Option<&[f32]>,
+    means: Option<&Values>,
     threads: usize,
-    store: &(dyn Fn(usize, &mut [u8], &[Option<f32>]) + Sync),
-    out: &mut [u8],
+    out: &mut [[u8; 4]],
 ) {
-    let [w, h, _] = n;
-    let bytes = out.len() / (w * h * n[2]);
-    each(
-        threads,
-        out.chunks_mut(w * h * bytes).enumerate().collect(),
-        |(z, out): (usize, &mut [u8])| {
-            let mut line = vec![None; w];
-            let mut fast = vec![0f32; w];
-            let zeros = vec![0f32; w];
-            for (y, out) in out.chunks_mut(w * bytes).enumerate() {
-                let row = (z * h + y) * w;
-                let means = means.map_or(&zeros[..], |m| &m[row..row + w]);
-                let k = half.max(0) as usize;
-                let whole = half >= 0 && z >= k && z + k < n[2] && y >= k && y + k < h && w > 2 * k;
-                let mut done = 0..0;
-                if whole {
-                    let side = 2 * k + 1;
-                    let rows: Vec<&[f32]> = (z - k..=z + k)
-                        .flat_map(|z| (y - k..=y + k).map(move |y| &v[(z * h + y) * w..][..w]))
-                        .collect();
-                    let inner = k..w - k;
-                    wide::run(Windows {
-                        rows: &rows,
-                        means: &means[inner.clone()],
-                        what,
-                        side,
-                        out: &mut fast[inner.clone()],
-                    });
-                    done = inner;
-                }
-                for x in 0..w {
-                    let skip = what == What::StdNonzero && means[x] == 0.0;
-                    line[x] = if skip {
-                        None
-                    } else if done.contains(&x) && !fast[x].is_nan() {
-                        Some(fast[x])
-                    } else {
-                        // (a NaN keeps FreeSurfer's operand order)
-                        window(v, n, [x, y, z], half, what, means[x])
-                    };
-                }
-                store(row, out, &line);
+    let [w, h, d] = n;
+    // (a negative window holds no voxel: nothing but the rules of an empty one)
+    let k = half.max(0) as usize;
+    let jobs = out.chunks_mut(w * h).enumerate().collect();
+    each(threads, jobs, |(z, out): (usize, &mut [[u8; 4]])| {
+        let s = Slab::around(v, n, z, k.min(d));
+        let mut t = vec![0f32; w];
+        let mut m = vec![0f32; w];
+        for (y, out) in out.chunks_mut(w).enumerate() {
+            if let Some(means) = means {
+                means.copy((z * h + y) * w, &mut m);
             }
-        },
-    );
-}
-
-/// Writes floats where there are any.
-fn store_floats(_: usize, out: &mut [u8], line: &[Option<f32>]) {
-    for (o, v) in F32::all_mut(out).iter_mut().zip(line) {
-        if let Some(v) = v {
-            *o = v.to_le_bytes();
+            let mut done = 0..0;
+            if half >= 0 && z >= k && z + k < d && y >= k && y + k < h && w > 2 * k {
+                let rows: Vec<&[f32]> = (z - k..=z + k)
+                    .flat_map(|z| (y - k..=y + k).map(move |y| (y, z)))
+                    .map(|(y, z)| s.row(y, z))
+                    .collect();
+                done = k..w - k;
+                wide::run(Windows {
+                    rows: &rows,
+                    means: &m[done.clone()],
+                    what,
+                    side: 2 * k + 1,
+                    out: &mut t[done.clone()],
+                });
+            }
+            for (x, o) in out.iter_mut().enumerate() {
+                if what == What::StdNonzero && m[x] == 0.0 {
+                    continue;
+                }
+                if done.contains(&x) && !t[x].is_nan() {
+                    *o = t[x].to_le_bytes();
+                } else if let Some(v) = window(&s.v, s.n, [x, y, z - s.first], half, what, m[x]) {
+                    // (a NaN keeps FreeSurfer's operand order)
+                    *o = v.to_le_bytes();
+                }
+            }
         }
-    }
+    });
 }
 
 /// The three derivatives.
@@ -306,57 +320,68 @@ impl Process {
         self.window_dst(&mut v, frames, None)?;
         let half = i64::from(wsize.wrapping_sub(1) / 2);
         for f in 0..frames {
-            let values = match values(v.a(), f) {
-                Some(v) => v,
-                None => self.values_slowly(v.a(), f)?,
-            };
-            self.window_frame(&mut v, &values, f, half, What::Mean, None, threads)?;
+            self.window_frame(&mut v, f, half, What::Mean, None, threads)?;
         }
         Ok(v.out())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn window_frame(
         &mut self,
         v: &mut Vols,
-        values: &[f32],
         f: i32,
         half: i64,
         what: What,
-        means: Option<&[f32]>,
+        means: Option<&Values>,
         threads: usize,
     ) -> Result<(), Stop> {
         let n = extents(v.a());
         if n.contains(&0) {
             return Ok(());
         }
-        if v.d().kind == types::FLOAT && extents(v.d()) == n && plain(v.d(), f) {
+        if v.d().kind == types::FLOAT && extents(v.d()) == n && plain(v.d(), f) && !v.d_is_a() {
+            let (a, d) = v.a_and_d();
+            let values = Values::of(self, a, f)?;
             windows(
-                values,
+                &values,
                 n,
                 half,
                 what,
                 means,
                 threads,
-                &store_floats,
-                frame_mut(v.d_mut(), f),
+                F32::all_mut(frame_mut(d, f)),
             );
             return Ok(());
         }
-        let mut i = 0;
+        // (the source itself, or a destination of another form: the results first)
+        let mut out = vec![[0u8; 4]; n[0] * n[1] * n[2]];
         for z in 0..n[2] {
             for y in 0..n[1] {
                 for x in 0..n[0] {
-                    let mean = means.map_or(0.0, |m| m[i]);
-                    i += 1;
-                    if what == What::StdNonzero && mean == 0.0 {
-                        continue;
-                    }
-                    if let Some(r) = window(values, n, [x, y, z], half, what, mean) {
-                        self.mri_set_vox_val(v.d_mut(), x as i32, y as i32, z as i32, f, r, 0)?;
-                    }
+                    let v = self.mri_get_vox_val(v.d(), x as i32, y as i32, z as i32, f, 0)?;
+                    out[(z * n[1] + y) * n[0] + x] = v.to_le_bytes();
                 }
             }
+        }
+        windows(
+            &Values::of(self, v.a(), f)?,
+            n,
+            half,
+            what,
+            means,
+            threads,
+            &mut out,
+        );
+        for (i, v_new) in out.iter().enumerate() {
+            let (x, y, z) = (i % n[0], i / n[0] % n[1], i / n[0] / n[1]);
+            self.mri_set_vox_val(
+                v.d_mut(),
+                x as i32,
+                y as i32,
+                z as i32,
+                f,
+                f32::from_le_bytes(*v_new),
+                0,
+            )?;
         }
         Ok(())
     }
@@ -398,32 +423,21 @@ impl Process {
         if !self.window_dst(&mut v, 1, Some("MRIstd"))? {
             return Ok(v.out());
         }
-        let of = |p: &mut Process, m: &Mri, like: &Mri| -> Result<Vec<f32>, Stop> {
-            if extents(m) == extents(like) {
-                return p.frame_values(m);
-            }
-            let [w, h, d] = extents(like).map(|e| e as i32);
+        let n = extents(v.a());
+        let means = if extents(mean) == n {
+            Values::of(self, mean, 0)?
+        } else {
             let mut out = Vec::new();
-            for z in 0..d {
-                for y in 0..h {
-                    for x in 0..w {
-                        out.push(p.mri_get_vox_val(m, x, y, z, 0, 0)?);
+            for z in 0..n[2] as i32 {
+                for y in 0..n[1] as i32 {
+                    for x in 0..n[0] as i32 {
+                        out.push(self.mri_get_vox_val(mean, x, y, z, 0, 0)?);
                     }
                 }
             }
-            Ok(out)
+            Values::Own(out)
         };
-        let values = of(self, v.a(), v.a())?;
-        let means = of(self, mean, v.a())?;
-        self.window_frame(
-            &mut v,
-            &values,
-            0,
-            i64::from(wsize / 2),
-            what,
-            Some(&means),
-            threads,
-        )?;
+        self.window_frame(&mut v, 0, i64::from(wsize / 2), what, Some(&means), threads)?;
         Ok(v.out())
     }
 
@@ -474,43 +488,46 @@ impl Process {
         if w < 3 || if axis == Axis::Z { depth < 3 } else { h < 3 } {
             return Ok(v.out());
         }
-        let values = self.frame_values(v.a())?;
         // the rows and slices with a derivative
         let (ys, zs) = if axis == Axis::Z {
             (0..h, 1..depth - 1)
         } else {
             (1..h - 1, 0..depth)
         };
-        let step = match axis {
-            Axis::Z => h,
-            _ => 1,
-        };
-        let row = |r: usize| &values[r * w..][..w];
-        let line = |r: usize, out: &mut [f32]| {
-            let rows = if axis == Axis::X {
-                [row(r - 1), row(r), row(r + 1)]
-            } else {
-                [row(r + step), row(r - step), row(r)]
+        let line = |s: &Slab, y: usize, z: usize, out: &mut [f32]| {
+            let rows = match axis {
+                Axis::X => [s.row(y - 1, z), s.row(y, z), s.row(y + 1, z)],
+                Axis::Y => [s.row(y + 1, z), s.row(y - 1, z), s.row(y, z)],
+                Axis::Z => [s.row(y, z + 1), s.row(y, z - 1), s.row(y, z)],
             };
             wide::run(Sobel { rows, axis, out });
             for x in 1..w - 1 {
                 if out[x].is_nan() {
                     out[x] = sobel_at(axis, x as i32, |c, d| {
-                        values[((r as i64 + i64::from(d) * step as i64) as usize) * w + c as usize]
+                        let row = match (axis, d) {
+                            (Axis::X, 0) | (Axis::Y | Axis::Z, 0) => s.row(y, z),
+                            (Axis::Z, d) => s.row(y, (z as i32 + d) as usize),
+                            (_, d) => s.row((y as i32 + d) as usize, z),
+                        };
+                        row[c as usize]
                     });
                 }
             }
         };
-        if holds && s == d && plain(v.d(), f) {
-            let jobs: Vec<_> = F32::all_mut(frame_mut(v.d_mut(), f))
+        let reach = usize::from(axis == Axis::Z);
+        if holds && s == d && plain(v.d(), f) && !v.d_is_a() {
+            let (a, to) = v.a_and_d();
+            let values = Values::of(self, a, 0)?;
+            let jobs: Vec<_> = F32::all_mut(frame_mut(to, f))
                 .chunks_mut(w * h)
                 .enumerate()
                 .filter(|(z, _)| zs.contains(z))
                 .collect();
             each(threads, jobs, |(z, out)| {
+                let slab = Slab::around(&values, s, z, reach);
                 let mut t = vec![0f32; w];
                 for y in ys.clone() {
-                    line(z * h + y, &mut t);
+                    line(&slab, y, z, &mut t);
                     for (o, v) in out[y * w + 1..][..w - 2].iter_mut().zip(&t[1..w - 1]) {
                         *o = v.to_le_bytes();
                     }
@@ -518,11 +535,13 @@ impl Process {
             });
             return Ok(v.out());
         }
+        let values = Values::Own(self.frame_values(v.a())?);
         self.direct_needs_voxels(v.d(), "MRIsobel")?;
         let mut t = vec![0f32; w];
         for z in zs {
+            let slab = Slab::around(&values, s, z, reach);
             for y in ys.clone() {
-                line(z * h + y, &mut t);
+                line(&slab, y, z, &mut t);
                 for (x, value) in t.iter().enumerate().take(w - 1).skip(1) {
                     let place = self.place_of(v.d(), x as i64, y as i64, z as i64, f.into(), 4);
                     self.direct_write(v.d_mut(), place, &value.to_le_bytes(), "MRIsobel");

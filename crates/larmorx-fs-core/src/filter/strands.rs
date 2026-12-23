@@ -10,7 +10,7 @@
 use super::border::{AMBIGUOUS, NOT_WHITE, WHITE};
 use super::planes::{most_white_of, quadrants, sample_of};
 use super::segments::Segmentation;
-use super::{each, extents, frame, frame_mut, plain, values};
+use super::{Values, each, extents, frame, frame_mut, plain, values};
 use crate::maths::histo::DIAG_WRITE;
 use crate::mri::geom::DIAG_SHOW;
 use crate::mri::{Mri, types};
@@ -73,42 +73,50 @@ fn walk(b: &Box3, mut f: impl FnMut(i32, i32, i32) -> bool) -> bool {
     true
 }
 
-/// The number of voxels that are `on` in each voxel's window of `2h + 1` a side, the nearest voxel standing for one past
-/// the edge.
-fn window_counts(on: &[u8], [w, h, d]: [usize; 3], half: usize, threads: usize) -> Vec<u32> {
-    let mut out = vec![0u32; on.len()];
+/// For each row of a volume of bytes the number of voxels that are not 0 in each voxel's window of `2 half + 1` a side, the nearest voxel
+/// standing for one past the edge: `row(y, z, counts, out)`, `out` the row to write.
+fn window_counts(
+    v: &[u8],
+    [w, h, d]: [usize; 3],
+    half: usize,
+    out: &mut [u8],
+    threads: usize,
+    row: impl Fn(usize, usize, &[u32], &mut [u8]) + Sync + Send,
+) {
     let n = w * h;
     let near = |c: usize, k: usize, e: usize| (c + k).saturating_sub(half).min(e - 1);
     each(
         threads,
         out.chunks_mut(n).enumerate().collect(),
-        |(z, out): (usize, &mut [u32])| {
-            let mut slices = vec![0u32; n];
+        |(z, out): (usize, &mut [u8])| {
+            let mut slices = vec![0u16; n];
             for k in 0..=2 * half {
-                for (s, &v) in slices.iter_mut().zip(&on[near(z, k, d) * n..][..n]) {
-                    *s += u32::from(v);
+                for (s, &v) in slices.iter_mut().zip(&v[near(z, k, d) * n..][..n]) {
+                    *s += u16::from(v != 0);
                 }
             }
-            let mut rows = vec![0u32; w];
-            for y in 0..h {
+            let (mut rows, mut counts) = (vec![0u32; w + 2 * half], vec![0u32; w]);
+            for (y, out) in out.chunks_mut(w).enumerate() {
                 rows.fill(0);
                 for k in 0..=2 * half {
-                    for (r, &v) in rows.iter_mut().zip(&slices[near(y, k, h) * w..][..w]) {
-                        *r += v;
+                    let r = &slices[near(y, k, h) * w..][..w];
+                    for (r, &v) in rows[half..].iter_mut().zip(r) {
+                        *r += u32::from(v);
                     }
                 }
-                let out = &mut out[y * w..][..w];
-                for (x, o) in out.iter_mut().enumerate() {
-                    *o = if x >= half && x + half < w {
-                        rows[x - half..=x + half].iter().sum()
-                    } else {
-                        (0..=2 * half).map(|k| rows[near(x, k, w)]).sum()
-                    };
+                let (first, last) = (rows[half], rows[half + w - 1]);
+                rows[..half].fill(first);
+                rows[half + w..].fill(last);
+                counts.fill(0);
+                for k in 0..=2 * half {
+                    for (c, &r) in counts.iter_mut().zip(&rows[k..]) {
+                        *c += r;
+                    }
                 }
+                row(y, z, &counts, out);
             }
         },
     );
-    out
 }
 
 /// The largest (or smallest) value of each voxel's 3 x 3 x 3 neighbourhood inside the volume.
@@ -180,7 +188,7 @@ struct Grow<'a> {
     n: [usize; 3],
     v: &'a mut [u8],
     thin: &'a mut [u8],
-    t1: &'a [f32],
+    t1: &'a Values<'a>,
     t1_n: [usize; 3],
     wm_hi: f32,
     outside: f64,
@@ -193,9 +201,10 @@ impl Grow<'_> {
 
     fn t1(&self, x: i32, y: i32, z: i32) -> Option<f32> {
         let p = [x, y, z];
-        (0..3)
-            .all(|k| (p[k] as usize) < self.t1_n[k])
-            .then(|| self.t1[(z as usize * self.t1_n[1] + y as usize) * self.t1_n[0] + x as usize])
+        (0..3).all(|k| (p[k] as usize) < self.t1_n[k]).then(|| {
+            self.t1
+                .get((z as usize * self.t1_n[1] + y as usize) * self.t1_n[0] + x as usize)
+        })
     }
 
     /// Step 4's passes that fill the gaps between a strand's voxels; the voxels added.
@@ -521,38 +530,44 @@ impl Process {
                 v
             }
         };
-        let from = |y: usize, z: usize| y >= half && z >= half;
         if src.kind == types::UCHAR && plain(src, 0) && plain(&out, 0) {
             let v = frame(src, 0);
-            let on: Vec<u8> = v.iter().map(|&v| u8::from(v != 0)).collect();
-            let counts = window_counts(&on, n, half, threads);
-            for (i, (o, (&v, &c))) in frame_mut(&mut out, 0)
-                .iter_mut()
-                .zip(v.iter().zip(&counts))
-                .enumerate()
-            {
-                if from(i / w % h, i / w / h) {
-                    *o = value(v.into(), c) as u8;
-                }
-            }
+            window_counts(
+                v,
+                n,
+                half,
+                frame_mut(&mut out, 0),
+                threads,
+                |y, z, counts, out| {
+                    if y >= half && z >= half {
+                        for ((o, &v), &c) in out.iter_mut().zip(&v[(z * h + y) * w..]).zip(counts) {
+                            *o = value(v.into(), c) as u8;
+                        }
+                    }
+                },
+            );
             return Ok(out);
         }
         let v = self.frame_values(src)?;
-        let on: Vec<u8> = v.iter().map(|&v| u8::from(v != 0.0)).collect();
-        let counts = window_counts(&on, n, half, threads);
+        let mut on: Vec<u8> = v.iter().map(|&v| u8::from(v != 0.0)).collect();
+        // what each voxel becomes: itself (0), 0 or 200
+        let old = on.clone();
+        window_counts(&old, n, half, &mut on, threads, |y, z, counts, out| {
+            for ((o, &on), &c) in out.iter_mut().zip(&old[(z * h + y) * w..]).zip(counts) {
+                let new = value(f32::from(on), c);
+                *o = if new == f32::from(on) {
+                    0
+                } else {
+                    1 + u8::from(new != 0.0)
+                };
+            }
+        });
         for z in half..d {
             for y in half..h {
                 for x in 0..w {
                     let i = (z * h + y) * w + x;
-                    self.mri_set_vox_val(
-                        &mut out,
-                        x as i32,
-                        y as i32,
-                        z as i32,
-                        0,
-                        value(v[i], counts[i]),
-                        0,
-                    )?;
+                    let new = [v[i], 0.0, f32::from(THICKEN)][usize::from(on[i])];
+                    self.mri_set_vox_val(&mut out, x as i32, y as i32, z as i32, 0, new, 0)?;
                 }
             }
         }
@@ -637,7 +652,7 @@ impl Process {
             self.write_strands(m, &seg, nsegments, "dilated_seg")?;
         }
         // 4. the largest segments, one after the other
-        let t1_values = self.frame_values(t1)?;
+        let t1_values = Values::of(self, t1, 0)?;
         let shown = self.gdiag & (DIAG_SHOW | DIAG_VERBOSE) == DIAG_SHOW | DIAG_VERBOSE;
         let outside = m.outside_val;
         let (mut total, mut done) = (0i32, 0);

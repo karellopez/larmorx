@@ -8,7 +8,7 @@
 
 use larmorx_core::defects::{FS_539, FS_540, FS_542, FS_543, FS_544};
 
-use super::{Elem, F32, extents, frame_mut, plain};
+use super::{Elem, F32, Values, extents, frame_mut, plain};
 use crate::mri::{Mri, types};
 use crate::process::{Process, Stop, codes};
 use crate::sse;
@@ -473,14 +473,14 @@ impl Process {
         let n = extents(v.a());
         // which voxels are the label's (in place: before the map is cleared)
         let on: Vec<bool> = if mode_marches(mode) {
-            let values = self.frame_values(v.a())?;
-            values
-                .into_iter()
-                .map(|v| {
-                    let v = f64::from(v);
-                    self.int_542(v.round()) == label
-                })
-                .collect()
+            let values = Values::of(self, v.a(), 0)?;
+            if let Values::Bytes(b) = &values {
+                b.iter().map(|&b| i32::from(b) == label).collect()
+            } else {
+                (0..n[0] * n[1] * n[2])
+                    .map(|i| self.int_542(f64::from(values.get(i)).round()) == label)
+                    .collect()
+            }
         } else {
             Vec::new()
         };

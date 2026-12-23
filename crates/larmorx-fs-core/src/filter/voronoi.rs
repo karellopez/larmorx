@@ -870,14 +870,14 @@ impl Process {
         if kind == types::FLOAT && v.d().kind == types::FLOAT {
             let mut b = Region::default();
             self.mri_bounding_box(v.b(), 0, &mut b)?;
-            let control = frame(v.b(), 0).to_vec();
             let mut bounds = Bounds::of(&b, 0);
             let mut most = 0f32;
             for f in 0..frames {
-                let map = F32::all_mut(frame_mut(v.d_mut(), f));
+                let (b_volume, d) = v.b_and_d();
+                let (control, map) = (frame(b_volume, 0), F32::all_mut(frame_mut(d, f)));
                 let passes = bubble_float(
                     map,
-                    &control,
+                    control,
                     n,
                     &b,
                     &mut bounds,

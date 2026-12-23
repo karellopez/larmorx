@@ -37,6 +37,7 @@ use rayon::prelude::*;
 
 use crate::diag::double_to_int;
 use crate::mri::{Mri, types};
+use crate::process::{Process, Stop};
 
 /// Runs `f` on every item, on `threads` threads, one item at a time (which thread takes an item is
 /// never part of a result).
@@ -219,4 +220,54 @@ pub(crate) fn values(m: &Mri, f: i32) -> Option<Vec<f32>> {
         }
     }
     Some(out)
+}
+
+/// A frame's values (`MRIgetVoxVal`) in memory order: the volume's own voxels where they can be read as they lie.
+pub(crate) enum Values<'a> {
+    Bytes(&'a [u8]),
+    Floats(&'a [[u8; 4]]),
+    Own(Vec<f32>),
+}
+
+impl Values<'_> {
+    pub(crate) fn of<'a>(p: &mut Process, m: &'a Mri, f: i32) -> Result<Values<'a>, Stop> {
+        if plain(m, f) {
+            match m.kind {
+                types::UCHAR => return Ok(Values::Bytes(frame(m, f))),
+                types::FLOAT => return Ok(Values::Floats(F32::all(frame(m, f)))),
+                _ => {}
+            }
+        }
+        Ok(Values::Own(match values(m, f) {
+            Some(v) => v,
+            None => p.values_slowly(m, f)?,
+        }))
+    }
+
+    #[inline]
+    pub(crate) fn get(&self, i: usize) -> f32 {
+        match self {
+            Values::Bytes(v) => v[i].into(),
+            Values::Floats(v) => f32::from_le_bytes(v[i]),
+            Values::Own(v) => v[i],
+        }
+    }
+
+    /// The values from place `from` on.
+    pub(crate) fn copy(&self, from: usize, out: &mut [f32]) {
+        let n = out.len();
+        match self {
+            Values::Bytes(v) => {
+                for (o, &v) in out.iter_mut().zip(&v[from..from + n]) {
+                    *o = v.into();
+                }
+            }
+            Values::Floats(v) => {
+                for (o, &v) in out.iter_mut().zip(&v[from..from + n]) {
+                    *o = f32::from_le_bytes(v);
+                }
+            }
+            Values::Own(v) => out.copy_from_slice(&v[from..from + n]),
+        }
+    }
 }

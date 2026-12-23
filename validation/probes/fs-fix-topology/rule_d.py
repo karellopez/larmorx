@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Rule D's measurement of mris_fix_topology's four kept behaviours (FS-1563, FS-1564, FS-1567, FS-1568): does correcting
-them make the genetic search find better patches?
+"""Rule D's measurement of mris_fix_topology's five kept behaviours (FS-1563, FS-1564, FS-1567, FS-1568, and FS-627, the
+distribution the patches' normals are compared with): does correcting them make the genetic search find better patches?
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it runs a build of the replica).
 
@@ -45,7 +45,7 @@ ALL = "1563,1564,1567,1568"
 #: (the corrections, the seed)
 VARIANTS = [
     ("", 1234), (ALL, 1234), ("1563", 1234), ("1564", 1234), ("1567", 1234), ("1568", 1234),
-    ("", 1235), (ALL, 1235), ("", 1236), (ALL, 1236),
+    ("", 1235), (ALL, 1235), ("", 1236), (ALL, 1236), ("627", 1234), ("627", 1235), ("627", 1236),
 ]  # fmt: skip
 RULED = re.compile(r"^RULED defect (\d+) fitness (\S+) vertices (-?\d+)$", re.M)
 #: below it a fitness holds the search's penalty (1e7) for a patch it would refuse

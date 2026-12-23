@@ -16,9 +16,9 @@ The default's differences are the last bits of AntsN4BiasFieldCorrectionFs's cor
 
 ## The script against the official one
 
-`validation/probes/fs-scripts/check.py` (mri_nu_correct.mni's cases of `crates-freesurfer/larmorx-freesurfer-volumes/tests/fs_scripts/cases.rs`: every option, message and failure, the environment's variables, recon-all's calls, MNI's N3 path with nu_correct missing, NaN, zero and 4D inputs, bc's line length; 32^3 volumes, two cases conformed to 256^3): status, both streams, the log and every file written. 85 cases: `reproduce` {'identical': 81, 'unmodelled': 4}; the default {'fix-identical': 74, 'fix-explained': 7, 'fix-unmodelled': 4}. Not reproduced: FreeSurfer's N4 on several threads (its result depends on the thread count, FS-1332), `--debug`'s trace, and N4's two streams' order in the log for an input holding NaNs (the port writes N4's standard output at its end).
+`validation/probes/fs-scripts/check.py` (mri_nu_correct.mni's cases of `crates-freesurfer/larmorx-freesurfer-volumes/tests/fs_scripts/cases.rs`: every option, message and failure, the environment's variables, recon-all's calls, MNI's N3 path with nu_correct missing, NaN, zero and 4D inputs, bc's line length; 32^3 volumes, two cases conformed to 256^3): status, both streams, the log and every file written. 85 cases (run again on 2026-12-23 from commit `1fd23168c`): `reproduce` {'identical': 83, 'unmodelled': 2}; the default {'fix-identical': 74, 'fix-explained': 9, 'fix-unmodelled': 2}. Not reproduced: FreeSurfer's N4 on several threads (its result depends on the thread count, FS-1332) and `--debug`'s trace.
 
-Recorded: `tests/fs_nucorrect_official.rs` (every case but the heavy ones `4b2e7476...`, a debug build's quick set with recon-all's call `cb3f412a...`).
+Recorded: `tests/fs_nucorrect_official.rs` (every case but the heavy ones `c5cad3f5...`, a debug build's quick set with recon-all's call `cb3f412a...`).
 
 ## Speed at equal thread counts
 

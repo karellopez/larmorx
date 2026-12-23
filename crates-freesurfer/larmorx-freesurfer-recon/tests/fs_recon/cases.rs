@@ -1945,6 +1945,9 @@ pub fn long_run_cases() -> Vec<Case> {
         "-long t1 b1 -all -no-v8 -T2pial".to_owned(),
         "-long t1 b1 -all -no-v8 -expert in/long -xopts-overwrite -nosurfreg".to_owned(),
         "-long t1 b1 -autorecon1 -no-v8 -notime".to_owned(),
+        // (FS-1828: which program's expert options reach mri_normalize)
+        "-long t1 b1 -nuintensitycor -normalization -no-v8 -expert in/expert3 -xopts-overwrite"
+            .to_owned(),
         "-long t3 b1 -addtp -autorecon1 -no-v8".to_owned(),
         "-long t3 b3 -addtp -autorecon1 -no-v8".to_owned(),
         "-long t3 b1 -addtp -autorecon1 -no-v8 -dontrun".to_owned(),
@@ -3434,7 +3437,7 @@ pub fn quick(case: &Case, k: usize, n: usize) -> bool {
 }
 
 /// Whether the default's text of a case is the same on every system: the case neither names this
-/// system or its temporary folder, nor runs a program of its own, nor makes a link to a file that is
+/// system or its temporary folder, nor runs a program of its own (or the system's `tar`), nor makes a link to a file that is
 /// not there.
 pub fn portable(case: &Case) -> bool {
     let has = |a: &str| case.args.iter().any(|x| x == a);
@@ -3446,6 +3449,7 @@ pub fn portable(case: &Case) -> bool {
         || has("--test")
         || has("-termscript")
         || has("-skip-nu-intensity-cor")
+        || has("-restart")
         || (link && !has("-dontrun")))
 }
 

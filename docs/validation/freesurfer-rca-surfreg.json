@@ -35,7 +35,7 @@
  },
  "golden_sha256": {
   "reproduce": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad",
-  "fix": "798114981b35434c6f68b19b975d3d0845441b8d13bcefef7a71b7286fe6174b",
+  "fix": "d4aada9330ba040ce687b6d69d0b7194f07cbb36cc95fdcc5a9302c178805208",
   "official": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad"
  },
  "golden_cases": [

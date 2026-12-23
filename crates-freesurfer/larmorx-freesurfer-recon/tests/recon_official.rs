@@ -116,9 +116,9 @@ const VOLUMES: Digests = Digests {
     fix_quick: "ab20d5a4a0f21e5a100667f270fbe8bdcbe32768e4511ccf3cdee210cd23ee17",
 };
 const RUNS: Digests = Digests {
-    official: "d51f3d77ba14cb99cab41b0000e0fe5769e588e3c1ab2317d51bfadb822ef99f",
+    official: "81a082a045786a0bb469f167189ce1bb10156a1145e95304ff9b9aa1a425a584",
     official_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
-    fix: "1416467179a8b78b765cc458a8d284c3445e7fa6ac0adec45d51ab2192dc9420",
+    fix: "4c5bd7362757422e67b918250b2a27efd5d87e5b271ea06cf565fe8b009de70a",
     fix_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
 };
 const RANDOM_RUNS: Digests = Digests {
@@ -164,22 +164,22 @@ const RANDOM_LAST: Digests = Digests {
     fix_quick: "9e716f8c65d8b59019d9e687f1b69d028bd57d06b2d60e4e64102e82dec16944",
 };
 const LONG: Digests = Digests {
-    official: "",
-    official_quick: "",
-    fix: "",
-    fix_quick: "",
+    official: "d8232c08eb29c725d5b03da026189d6609b8d65361303941c58f6052c996843e",
+    official_quick: "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
+    fix: "7f237d8b01bdb3e9c1d323cf51def910bb2d517b1bc27c0caac1f38ae7e55b2f",
+    fix_quick: "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce",
 };
 const LONG_RUNS: Digests = Digests {
-    official: "",
-    official_quick: "",
-    fix: "",
-    fix_quick: "",
+    official: "4e335405bafb514c18dde9ed5dd74398380812488eaf1e7fce4606ef1c0d35e9",
+    official_quick: "624c1d86e258f5000a8bfa859e551ec801d18d374ed1aff7865ca33311bd248e",
+    fix: "6cf295b5f8ef558bdf79894d230760ab9d1406d069e9d8ef903682e120ff8d6f",
+    fix_quick: "6a042d0815513b5bae6f76f3b42f3406118ff2551ef96c90a394f06fbcde9219",
 };
 const RANDOM_LONG: Digests = Digests {
-    official: "",
-    official_quick: "",
-    fix: "",
-    fix_quick: "",
+    official: "e9c0232a235bc473c612af5f7fad0e2a9f35bfd69ae04b92b1fc1b77b91b9885",
+    official_quick: "ff3624ce500e68a3bdf97062f72e88d412894bffcb8f94915eb3e48da0c861e3",
+    fix: "fe55013b59e27873afcf14093e6b03a8888d0bb9ccf0ae33b945c3468894c42e",
+    fix_quick: "1047b5cc318fa2416bac62cecaa7be51f6332fd50aecaff39020c83127793aa9",
 };
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",

@@ -30,6 +30,7 @@ licence file.
 - `heads.py`: every recorded call of recon-all (72 placements, 120 maps; six heads, both streams) replayed with the port through
   `freesurfer-replay`, the files and a placement's standard output (`HEADS-PASS`).
 - `real_head.py`: one recorded placement with other options, FreeSurfer's program and the port in turn.
+- `again.py`: calls compared before on a real head, made again with another build of the port, against FreeSurfer's digests from those logs.
 - `fs_place_surface_golden sees-all <mode> <threads> <arguments...>` (an example of the crate): the port with FS-1879 corrected.
 - `record.py`: the validation record from these runs' logs.
 

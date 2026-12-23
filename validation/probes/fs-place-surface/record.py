@@ -5,12 +5,12 @@
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe results).
 
 Reads the logs of ``heads.py`` (both modes), of ``prog.py`` (``--golden``, ``--unit``, ``--placed``, ``--step``,
-``--defects``), the memory test's printed lines, ``time_place.sh``'s and a table of ``real_head.py``'s calls (tab-separated:
-the call, its options, FreeSurfer's seconds, larmorx's, SAME or DIFF), and writes the record with the commit the runs were
-made from (a clean one: a record stamped ``-dirty`` is redone).
+``--defects``), the memory test's printed lines, ``time_place.sh``'s and ``again.py``'s JSON lines (the calls recon-all does
+not make, on a real head), and writes the record with the commit the runs were made from (a clean one: a record stamped
+``-dirty`` is redone).
 
     python -P validation/probes/fs-place-surface/record.py --heads <reproduce.log> <fix.log> --golden <log> --unit <log> \\
-        --placed <log> --step <log> --defects <log> --memory <log> --speed <log> --real <table> [--measured <text>]
+        --placed <log> --step <log> --defects <log> --memory <log> --speed <log> --real <lines>
 """
 
 from __future__ import annotations
@@ -72,7 +72,6 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("golden", "unit", "placed", "step", "defects", "memory", "speed", "real"):
         ap.add_argument(f"--{name}", type=Path, required=True)
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
-    ap.add_argument("--measured", default="", help="what else ran beside the speed figures")
     a = ap.parse_args(argv)
 
     test = (REPO / GOLDEN).read_text(encoding="utf-8")
@@ -85,6 +84,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     ]
     text = "\n".join(log(a.speed))
+    loads = [float(x) for x in re.findall(r" load ([\d.]+)$", text, re.M)]
+    rounds = len(loads) // 12
+    measured = (
+        f"{rounds} round{'s' if rounds > 1 else ''}, the machine's load {min(loads):.0f} to {max(loads):.0f}"
+        + (": first estimates" if max(loads) > 10 else "")
+    )
     speed = [
         {
             "step": int(s),
@@ -98,11 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             r"step (\d+), (\d+) threads: FreeSurfer ([\d.]+) s, larmorx ([\d.]+) s", block
         )
     ]
-    real = []
-    for line in log(a.real):
-        call, options, official, port, verdict = line.split("\t")
-        real.append({"call": call, "options": options, "official_s": float(official),
-                     "port_s": float(port), "same": verdict == "SAME"})  # fmt: skip
+    real = [json.loads(line) for line in log(a.real)]
     replays = [heads(p) for p in a.heads]
     prog = {
         "golden": cases(a.golden, r": exit \d+ SAME", r": exit \d+ (DIFF|VARIES)", "GOLDEN-PASS"),
@@ -131,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
         "memory": memory,
         "speed": speed,
         "speed_same_surfaces": "the same surfaces" in text,
-        "speed_measured": a.measured,
+        "speed_measured": measured,
     }
     out = REPO / "docs" / "validation" / f"{NAME}.json"
     out.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
@@ -147,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         "compared: the official program cannot be given one here).",
         "",
         f"**{rec['pass']} of {rec['compared']} compared cases are FreeSurfer's**, to the last bit "
-        "of every coordinate and value, with the same messages.",
+        "of every coordinate and value (the messages are compared where a section says so).",
         "",
         "- **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (src/mris_place_surface/: the "
         "program, its options, the preprocessing, what must not move, the targets on a second "
@@ -192,16 +193,18 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## The options recon-all does not use, on a real head",
         "",
-        "`real_head.py`: ds000005's left hemisphere (123,004 vertices), 4 threads on both sides, "
-        "FreeSurfer's program and the replica in turn beside other work (first estimates of the "
-        "times). No recorded head has a T2 or FLAIR image: the ones here are made from its T1.",
+        "`real_head.py` and `again.py`: ds000005's left hemisphere (123,004 vertices), 4 threads on "
+        "both sides: the surface of FreeSurfer's program, run once per call when the option was "
+        "ported, and the one of this commit's replica, compared by their digests. The times are "
+        "first estimates: each program's own run beside other work, not side by side. No recorded "
+        "head has a T2 or FLAIR image yet: the ones here are made from its T1.",
         "",
-        "| Call | Options | Surface | FreeSurfer (s) | larmorx (s) |",
-        "|---|---|---|---|---|",
+        "| Call | Surface | FreeSurfer (s) | larmorx (s) |",
+        "|---|---|---|---|",
     ]
     for r in real:
         md.append(
-            f"| {r['call']} | `{r['options']}` | {'identical' if r['same'] else 'DIFFERENT'} | "
+            f"| `{r['options']}` | {'identical' if r['same'] else 'DIFFERENT'} | "
             f"{r['official_s']:.0f} | {r['port_s']:.0f} |"
         )
     md += [
@@ -230,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "`time_place.sh`: recon-all's first white and pial placement of ds000005's left hemisphere, "
         "both programs in turn in one memory box, the same thread count on both sides"
-        + (f"; {a.measured}" if a.measured else "")
+        + f"; {measured}"
         + (". Every surface was the same:" if rec["speed_same_surfaces"] else ":"),
         "",
         "| Call | Threads | FreeSurfer (s) | larmorx (s) | Times faster |",
@@ -247,9 +250,10 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560 and FS-1860 to FS-1881 "
         "(`docs/findings/upstream-defects.md`; the mechanisms in "
-        "`docs/findings/freesurfer-mris-place-surface.md`). recon-all's calls reach only FS-1862, "
-        "which is kept in both modes: the default gives FreeSurfer's surfaces on every recorded head. "
-        "The rounding of the C library's functions (`exp`, `pow`) changes none of them either.",
+        "`docs/findings/freesurfer-mris-place-surface.md`). The default, which corrects them where the "
+        "rules say so and computes with exactly rounded functions, gives FreeSurfer's files on "
+        f"{replays[-1]['placement']['same'] + replays[-1]['map']['same']} of "
+        f"{replays[-1]['placement']['calls'] + replays[-1]['map']['calls']} recorded calls.",
         "",
     ]
     (REPO / "docs" / "validation" / f"{NAME}.md").write_text("\n".join(md), encoding="utf-8")

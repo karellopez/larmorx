@@ -283,7 +283,8 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   with one answer; 79 cases in all. Seven more calls that crash it (`--defects`: no volume, no segmentation, a volume that is not there).
 - **One real head** (ds000005, left, the pial placement, 4 threads on both sides beside other work, first estimates; surfaces and standard output
   identical): `--mm-refine 2 t2 <T2> t1 <T1>` with `aparc+aseg`: FreeSurfer 236 s, larmorx 26 s; `--mm-refine 1 flair <FLAIR> --mm-min-p-grey 6`
-  with `aseg.presurf`: 216 s and 22 s. Virtual memory at its peak 1.47 GiB against 1.82.
+  with `aseg.presurf`: 216 s and 22 s. The second call's virtual memory at its peak: 1.76 GiB
+  against 1.95.
 - **Every recorded call again** and the numbers of all checks: the validation record (`docs/validation/freesurfer-mris-place-surface.md`).
 - **Speed, before and after this relay** (recon-all's first white and pial calls of that head, 8 threads, the machine's load about 30; the same
   bits): 16.4 to 12.8 s and 20.0 to 15.1 s. The preprocessing's two volume functions on bytes read straight (2.4 s to 0.2, `brightwm.rs`), the

@@ -1258,7 +1258,7 @@
   "cli.freesurfer.mri_em_register": {
    "absent:status": {"dtype": "<f8", "sample": "0000000000e06f40", "sha256": "729bef532e854760af95391c84e7ba32d372f3384227e6d952a809b8b7f35eb5", "shape": [], "sum": "255.0"},
    "absent:stderr": {"bytes": 123, "sha256": "ee287a5dfe5e96d3338a95ee212b022b6da29479bf57fa86addc323d23b1f83f"},
-   "absent:stdout": {"bytes": 235, "sha256": "d70504a0bcfef55475677ce88249a08776d51a3734373c0048c431c2bd768fd3"},
+   "absent:stdout": {"bytes": 234, "sha256": "0771ac88dd045137b78789d4033bd46c4c86fe5703b769014835143949615149"},
    "brain.log": {"bytes": 64, "sha256": "0eebafa0276a5645e9c4898e7b921bfe54c65fd228581b7a7c36c96d0f94ec6b"},
    "brain.lta": {"bytes": 64, "sha256": "451ab30ef0357ff9aabcacb2b53a30e6b844aa6771a7350a49f1470bd78a997a"},
    "brain:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},

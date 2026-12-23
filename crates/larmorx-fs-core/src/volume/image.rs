@@ -65,7 +65,7 @@ pub fn image_alloc(rows: i32, cols: i32, format: i32, frames: i32) -> Image {
     let n = i64::from(rows) * i64::from(cols);
     let pixels = (n != 0).then(|| {
         let len = n.max(0) as usize * bytes_per_pixel(format) * frames.max(0) as usize;
-        vec![0u8; len]
+        larmorx_core::pages::zeros(len)
     });
     Image {
         orows: rows,

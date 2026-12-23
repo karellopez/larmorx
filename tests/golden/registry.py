@@ -10738,7 +10738,7 @@ def _(ctx: Context) -> dict[str, Any]:
             ("skull", ["--n-threads", "2"], ["-skull", *small, *tail, "skull.lta"]),
             ("brain", ["--n-threads", "3"], ["-uns", "3", "-mask", "mask.mgh", *small, *tail, "brain.lta"]),
             ("others", ["--n-threads", "2"], [*small, "-rigid", "-novar", "-t", "skull.lta", "-scales", "2", *tail, "others.lta"]),
-            ("absent", [], ["absent.mgh", "atlas.gca", "x.lta"]),
+            ("absent", ["--n-threads", "2"], ["absent.mgh", "atlas.gca", "x.lta"]),
             ("unknown", [], ["-qqq"]),
             ("no-argument", [], []),
             ("replica", ["--implementation", "replica"], ["-version"]),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// A black-box probe of FreeSurfer 8.2.0's surface files (specs/freesurfer-surfio.md: a surface read, written, its
-// positions alone, the type a name gives). Linked against the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags).
+// A black-box probe of FreeSurfer 8.2.0's surfaces (specs/freesurfer-surfio.md: a surface read, written, its positions
+// alone, the type a name gives; what a read computes and the steps the surface programs repeat). Linked against the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags).
 // It holds only calls of FreeSurfer's functions by name and the reading and printing of their arguments, results and
 // the structures' fields: no FreeSurfer code.
 //
@@ -15,6 +15,8 @@
 #include <sys/resource.h>
 
 #include "mrisurf.h"
+#include "mrisurf_metricProperties.h"
+#include "mrisurf_project.h"
 
 // ---- encodings (README.md, "Encodings") ------------------------------------------------------
 
@@ -185,6 +187,146 @@ static MRIS *getsurf()
   return s;
 }
 
+// ---- a surface's measures (README.md, "MEASURES") ------------------------------------------------
+
+template <class T> static void add(std::string *s, T v) { s->append((const char *)&v, sizeof v); }
+
+static void putmeasures(MRIS *s)
+{
+  puti(s->status);
+  puti(s->nvertices);
+  puti(s->nfaces);
+  puti(s->nsize);
+  puti(s->max_nsize);
+  puti(s->dist_nsize);
+  puti(s->dist_alloced_flags);
+  putf(s->avg_nbrs);
+  putd(s->radius);
+  for (float f : {s->total_area, s->orig_area, s->neg_area, s->neg_orig_area}) putf(f);
+  putd(s->avg_vertex_area);
+  putd(s->avg_vertex_dist);
+  putd(s->std_vertex_dist);
+  for (float f : {s->xlo, s->xhi, s->ylo, s->yhi, s->zlo, s->zhi, s->xctr, s->yctr, s->zctr}) putf(f);
+  std::string flags, counts, nbrs, dist, odist, faces, xyz, nxyz, area, oarea, curv;
+  for (int v = 0; v < s->nvertices; v++) {
+    const VERTEX *x = &s->vertices[v];
+    const VERTEX_TOPOLOGY *t = &s->vertices_topology[v];
+    for (int i : {(int)x->ripflag, (int)x->border, (int)x->neg, (int)t->nsizeCur, (int)t->nsizeMax}) add(&flags, (char)i);
+    for (int i : {(int)t->num, (int)t->vnum, (int)t->v2num, (int)t->v3num, (int)t->vtotal}) add(&counts, i);
+    int known = t->nsizeMax == 1 ? t->vnum : t->nsizeMax == 2 ? t->v2num : t->nsizeMax == 3 ? t->v3num : 0;
+    for (int i = 0; i < known; i++) add(&nbrs, t->v[i]);
+    for (int i = 0; i < t->vtotal; i++) {
+      if (x->dist) add(&dist, x->dist[i]);
+      if (x->dist_orig) add(&odist, x->dist_orig[i]);
+    }
+    for (int i = 0; i < t->num; i++) {
+      add(&faces, t->f[i]);
+      add(&faces, (int)t->n[i]);
+    }
+    for (float f : {x->x, x->y, x->z}) add(&xyz, f);
+    for (float f : {x->nx, x->ny, x->nz}) add(&nxyz, f);
+    add(&area, x->area);
+    add(&oarea, x->origarea);
+    add(&curv, x->curv);
+  }
+  for (const std::string &b : {flags, counts, nbrs, dist, odist, faces, xyz, nxyz, area, oarea, curv}) putbytes(b);
+  std::string frip, farea, angles, oangles, fnorm, forig;
+  for (int k = 0; k < s->nfaces; k++) {
+    const FACE *f = &s->faces[k];
+    add(&frip, (char)f->ripflag);
+    add(&farea, f->area);
+    for (int j = 0; j < 3; j++) add(&angles, f->angle[j]);
+    for (int j = 0; j < 3; j++) add(&oangles, f->orig_angle[j]);
+    const FaceNormCacheEntry *n = getFaceNorm(s, k);
+    for (float x : {n->nx, n->ny, n->nz}) add(&fnorm, x);
+    add(&forig, n->orig_area);
+  }
+  for (const std::string &b : {frip, farea, angles, oangles, fnorm, forig}) putbytes(b);
+}
+// a list of positions: one string of little-endian floats x y z per vertex
+static std::vector<float> gettriples(int nv)
+{
+  std::string b = getx();
+  if (b.size() != (size_t)nv * 12) bad("three floats per vertex");
+  std::vector<float> p(3 * (size_t)nv);
+  if (nv) memcpy(p.data(), b.data(), b.size());
+  return p;
+}
+static int getvno(int n)
+{
+  int v = geti();
+  if (v < 0 || v >= n) bad("a number inside the surface");
+  return v;
+}
+// one step on a surface (README.md, "OPS"); what it returns or writes elsewhere is printed at once
+static void surface_op(MRIS *s, const std::string &c)
+{
+  if (c == "show") putmeasures(s);
+  else if (c == "kind") s->status = (MRIS_Status)geti();
+  else if (c == "patch") s->patch = geti();
+  else if (c == "radius") s->radius = getd();
+  else if (c == "rip") s->vertices[getvno(s->nvertices)].ripflag = 1;
+  else if (c == "ripf") s->faces[getvno(s->nfaces)].ripflag = 1;
+  else if (c == "pos") {
+    std::vector<float> p = gettriples(s->nvertices);
+    MRISfreeDistsButNotOrig(s);
+    for (int v = 0; v < s->nvertices; v++) MRISsetXYZ(s, v, p[3 * v], p[3 * v + 1], p[3 * v + 2]);
+  }
+  else if (c == "nsize") MRISsetNeighborhoodSizeAndDist(s, geti());
+  else if (c == "reset") puti(MRISresetNeighborhoodSize(s, geti()));
+  else if (c == "near") {
+    int v = getvno(s->nvertices), h = geti(), room = geti();
+    if (room < 1 || room > 100000) bad("near: the room");
+    // the lists come unfilled (malloc), so that an entry read before it is written shows between the guard runs
+    int *list = (int *)malloc(room * sizeof(int)), *hops = (int *)malloc(room * sizeof(int));
+    int n = MRISfindNeighborsAtVertex(s, v, h, room, list, hops);
+    puti(n);
+    std::string a, b;
+    for (int i = 0; i < n && i < room; i++) add(&a, list[i]), add(&b, hops[i]);
+    putbytes(a);
+    putbytes(b);
+  }
+  else if (c == "metric") puti(MRIScomputeMetricProperties(s));
+  else if (c == "normals") puti(MRIScomputeNormals(s));
+  else if (c == "faces") puti(MRIScomputeTriangleProperties(s));
+  else if (c == "store") puti(MRISstoreMetricProperties(s));
+  else if (c == "restore") puti(MRISrestoreMetricProperties(s));
+  else if (c == "save") puti(MRISsaveVertexPositions(s, geti()));
+  else if (c == "back") puti(MRISrestoreVertexPositions(s, geti()));
+  else if (c == "setorig") MRISsetOriginalXYZfromXYZ(s);
+  else if (c == "odist") puti(mrisComputeOriginalVertexDistances(s));
+  else if (c == "dscale") puti(MRISscaleDistances(s, getf()));
+  else if (c == "perr") putd(MRISpercentDistanceError(s));
+  else if (c == "avgpos") puti(MRISaverageVertexPositions(s, geti()));
+  else if (c == "avgrad") {
+    // the vertices' steps set, averaged n times, printed
+    std::vector<float> p = gettriples(s->nvertices);
+    for (int v = 0; v < s->nvertices; v++) s->vertices[v].dx = p[3 * v], s->vertices[v].dy = p[3 * v + 1], s->vertices[v].dz = p[3 * v + 2];
+    puti(MRISaverageGradients(s, geti()));
+    std::string b;
+    for (int v = 0; v < s->nvertices; v++)
+      for (float f : {s->vertices[v].dx, s->vertices[v].dy, s->vertices[v].dz}) add(&b, f);
+    putbytes(b);
+  }
+  else if (c == "origin") {
+    float x = getf(), y = getf(), z = getf();
+    MRISmoveOrigin(s, x, y, z);
+  }
+  else if (c == "centre") MRIScenter(s, s);
+  else if (c == "centres") MRIScenterSphere(s);
+  else if (c == "scale") MRISscaleBrain(s, s, getf());
+  else if (c == "rescale") puti(MRISscaleBrainArea(s));
+  else if (c == "rotate") {
+    float a = getf(), b = getf(), g = getf();
+    MRISrotate(s, s, a, b, g);
+  }
+  else if (c == "sphere") MRISprojectOntoSphere(s, getd());
+  else if (c == "meanr") putd(MRISaverageRadius(s));
+  else if (c == "negf") puti(MRIScountNegativeTriangles(s));
+  else if (c == "zeroneg") puti(MRISzeroNegativeAreas(s));
+  else bad("an unknown step");
+}
+
 // ---- the commands (README.md, "Commands") ------------------------------------------------------
 
 static bool more_call(const std::string &c)
@@ -255,6 +397,20 @@ static bool more_call(const std::string &c)
       fflush(NULL);
       putfiles(g);
     }
+  }
+  else if (c == "smp") {
+    // a surface read, some steps, its measures
+    getfiles();
+    std::string n = getx();
+    MRIS *s = MRISread(n.c_str(), geti() != 0);
+    if (!s) bad("smp: the surface cannot be read");
+    int k = geti();
+    if (k < 0 || k > 100) bad("0 to 100 steps");
+    for (int i = 0; i < k; i++) {
+      std::string op = tok();
+      surface_op(s, op);
+    }
+    putmeasures(s);
   }
   else
     return false;

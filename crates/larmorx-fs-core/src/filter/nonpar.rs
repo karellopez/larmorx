@@ -170,7 +170,7 @@ impl Process {
                         None => self.values_slowly(norm, 0)?,
                     }
                 } else {
-                    let mut out = Vec::with_capacity(w * h * d);
+                    let mut out = larmorx_core::pages::room(w * h * d);
                     for z in 0..d as i32 {
                         for y in 0..h as i32 {
                             for x in 0..w as i32 {
@@ -339,7 +339,7 @@ impl Process {
         let classes: Vec<u8> = labels.iter().map(|&l| class(l)).collect();
         let near = join_neighbours(&classes, e, threads);
         let (mut hits, mut recoded) = (0, 0);
-        let mut voxels = vec![0u8; classes.len()];
+        let mut voxels = larmorx_core::pages::zeros::<u8>(classes.len());
         for (i, (&k, &near)) in classes.iter().zip(&near).enumerate() {
             voxels[i] = if k == WM { 255 } else { 1 };
             if near == 0 {

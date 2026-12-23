@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-surfio.md``'s open plan for surface files (§170): seeded and fixed cases
-of a surface read, written, read and written again, its positions alone and the type a name gives, run on the probe
+"""The comparison loop of ``specs/freesurfer-surfio.md``'s open plans for surface files (§170) and for what every program
+computes on a surface (§171): seeded and fixed cases of a surface read, written, read and written again, its positions
+alone and the type a name gives; its neighbours, distances, normals and areas after a read and after steps, run on the probe
 ``fs_surfio_probe`` (a black box) and on a candidate program that takes the same commands (README.md beside this file).
 
     python -P compare.py list    --scratch DIR                      the cases, one line each
@@ -33,17 +34,25 @@ vol = importlib.util.module_from_spec(_spec)
 sys.modules["fs_volume_loop"] = vol
 _spec.loader.exec_module(vol)
 
-Batch, f32, xs = vol.Batch, vol.f32, vol.xs
+Batch, f32, f64, xs = vol.Batch, vol.f32, vol.f64, vol.xs
 
 #: The commands here that can reach FreeSurfer's licence check (a surface read or written passes it): never with a
 #: diagnostic level above 0. The check itself is passed by its own switch, which every line sets.
-LICENCE = {"spo", "srd", "srf", "srw", "swr"}
+LICENCE = {"smp", "spo", "srd", "srf", "srw", "swr"}
 SIDE = "+env=SURFER_SIDEDOOR=1 "
 DATE = "Wed Dec 23 06:00:00 2026"
 WHEN = f"+env=FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING={DATE.replace(' ', '_')} "
 
 #: The defects whose correction may show in both modes (FreeSurfer's value there is memory it never wrote or does not own)
 MEMORY = "FS-49,FS-126,FS-167,FS-346,FS-347,FS-352,FS-354,FS-356,FS-359,FS-360"
+
+#: The same for the measures (§171)
+MEASURES = MEMORY + ",FS-121,FS-357"
+
+#: The steps of ``smp`` (README.md, "OPS")
+STEPS = {"avgpos", "avgrad", "back", "centre", "centres", "dscale", "faces", "kind", "meanr", "metric", "near", "negf", "normals", "nsize", "odist",
+         "origin", "patch", "perr", "pos", "radius", "rescale", "reset", "restore", "rip", "ripf", "rotate", "save", "scale", "setorig", "show", "sphere",
+         "store", "zeroneg"}  # fmt: skip
 
 V3 = tuple[float, float, float]
 Mesh = tuple[list[V3], list[tuple[int, int, int]]]
@@ -492,6 +501,270 @@ class Gen(vol.Gen23):
             L.append(f"+gdiag=10000040 {SIDE}srd {files((n, d))} {xs(n)} {k % 2}")
         return [Batch("srules", "srules", L, both=MEMORY)]
 
+    # -- §171: what a read computes, and the steps the surface programs repeat ------------------------------
+
+    @staticmethod
+    def pts(v: list[V3]) -> str:
+        """Positions as one string."""
+        return xs(b"".join(struct.pack("<3f", *p) for p in v))
+
+    @staticmethod
+    def smp(m: Mesh, ops: list[str], kind: str = "", env: str = "", convert: int = 1) -> str:
+        """One surface read (a triangle file, or a quadrangle file of ``kind``), then steps."""
+        d = quad(m, kind, tail()) if kind else tri(m, tail())
+        n = "surf/lh.x"
+        steps = sum(len([w for w in o.split() if w in STEPS]) for o in ops)
+        return f"{SIDE}{env}smp {files((n, d))} {xs(n)} {convert} {steps} {' '.join(ops)}".rstrip()
+
+    def odd(self, r: random.Random, m: Mesh) -> Mesh:
+        """Now and then a surface with two faces back to back, a face twice, or some faces turned round."""
+        v, f = m
+        q = r.random()
+        if q < 0.06:
+            a, b, c = r.choice(f)
+            f = [*f, (a, c, b)]
+        elif q < 0.09:
+            f = [*f, r.choice(f)]
+        elif q < 0.2:
+            f = [(a, c, b) if r.random() < 0.2 else (a, b, c) for a, b, c in f]
+        elif q < 0.24:  # a flap: a vertex whose only two faces are back to back
+            a, b, _ = r.choice(f)
+            f = [*f, (a, b, len(v)), (b, a, len(v))]
+            v = [*v, tuple(1.5 * x + 0.25 for x in v[a])]  # type: ignore[list-item]
+        return v, f
+
+    @staticmethod
+    def sheet(r: random.Random) -> Mesh:
+        """An open sheet of 2 x 2 to 6 x 6 vertices, each square cut one way or the other."""
+        a, b = r.choice([2, 3, 4, 6]), r.choice([2, 3, 5, 6])
+        v = [(i + r.uniform(-0.2, 0.2), j + r.uniform(-0.2, 0.2), r.uniform(-0.3, 0.3)) for i in range(a) for j in range(b)]  # fmt: skip
+        f = []
+        for i in range(a - 1):
+            for j in range(b - 1):
+                p, q, s, t = i * b + j, (i + 1) * b + j, (i + 1) * b + j + 1, i * b + j + 1
+                f += [(p, q, s), (p, s, t)] if r.random() < 0.5 else [(p, q, t), (q, s, t)]
+        return v, f
+
+    def of_kind(self, r: random.Random, k: int) -> Mesh:
+        """A surface for a kind: a sheet for the patches and the plane, else ``mesh``."""
+        return self.sheet(r) if k in (1, 2, 7) else self.odd(r, self.mesh(r))
+
+    def smread(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-smread")
+        L = []
+        for _ in range(200):
+            m = self.odd(r, self.mesh(r))
+            L.append(
+                self.smp(m, [], r.choice(["", "", "", "short", "float"]), convert=r.choice([0, 1]))
+            )
+        return [Batch("smread", "smread", L, both=MEASURES)]
+
+    def smnbr(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-smnbr")
+        L = []
+        for _ in range(200):
+            m = self.odd(r, self.mesh(r))
+            nv, ops = len(m[0]), []
+            for _ in range(r.choice([1, 2, 3, 4])):
+                q = r.random()
+                if q < 0.3:
+                    ops.append(f"nsize {r.choice([1, 2, 2, 3, 3])}")
+                elif q < 0.5:
+                    ops.append(f"reset {r.choice([1, 2, 3, 3, -1, 0])}")
+                elif q < 0.93:
+                    ops.append(f"near {r.randrange(nv)} {r.choice([1, 2, 3, 4, 5, 7, 12])} 1024")
+                else:
+                    ops.append(f"rip {r.randrange(nv)}")
+            L.append(self.smp(m, ops))
+        return [Batch("smnbr", "smnbr", L, both=MEASURES)]
+
+    #: The kinds of §4 with the weights of their use here
+    KINDS = (0, 0, 0, 1, 2, 2, 2, 3, 4, 4, 4, 4, 4, 5, 6, 7, 8, 9)
+
+    def placed(self, r: random.Random, m: Mesh, kind: int) -> list[V3]:
+        """New positions for a surface of a kind: on a sphere (now and then beside it), in a plane, or anywhere, with some
+        vertices put past their neighbours (folds)."""
+        v = m[0]
+        if k_plane := kind in (1, 2):
+            v = [(p[0], p[1], 0.0 if kind == 2 else p[2]) for p in v]
+        c = [sum(p[i] for p in v) / len(v) for i in range(3)]
+        rad = r.choice([1.0, 100.0, 100.0, 37.5])
+        out: list[V3] = []
+        for p in v:
+            q = [p[i] - c[i] for i in range(3)]
+            if kind == 7:
+                q[2] = 3.0
+            n = 1.0 if k_plane else math.sqrt(sum(x * x for x in q)) or 1.0
+            q = [rad * x / n for x in q]
+            if r.random() < 0.05:
+                q = [x * r.choice([0.5, 1.01, 1.5]) for x in q]
+            out.append((q[0], q[1], q[2]))
+        for _ in range(r.choice([0, 0, 1, 2, 5])):
+            f = r.choice(m[1])
+            a, b = r.sample(range(3), 2)
+            t = r.uniform(0.2, 1.8)
+            x = [out[f[a]][i] + t * (out[f[b]][i] - out[f[a]][i]) for i in range(3)]
+            if kind in (3, 4, 5, 6, 7):
+                n = math.sqrt(sum(y * y for y in x)) or 1.0
+                x = [rad * y / n for y in x]
+            out[f[a]] = (x[0], x[1], x[2])
+        return out
+
+    def smkind(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-smkind")
+        L = []
+        for _ in range(240):
+            k = r.choice(self.KINDS)
+            m = self.of_kind(r, k)
+            ops = [f"kind {k}", f"pos {self.pts(self.placed(r, m, k))}"]
+            if k in (1, 7) and r.random() < 0.6:
+                ops.append("patch 1")
+            if r.random() < 0.5:
+                ops.append(f"radius {f64(r.choice([1.0, 100.0, 100.0, 37.5]))}")
+            if r.random() < 0.15:
+                ops += [f"rip {r.randrange(len(m[0]))}" for _ in range(r.choice([1, 1, 3]))]
+            if r.random() < 0.1:
+                ops += [f"ripf {r.randrange(len(m[1]))}" for _ in range(r.choice([1, 2]))]
+            if r.random() < 0.3:
+                ops.append(f"nsize {r.choice([2, 3])}")
+            ops.append("metric")
+            q = r.random()
+            if q < 0.3:
+                ops += [
+                    "store",
+                    f"pos {self.pts(self.placed(r, m, k))}",
+                    "metric",
+                    r.choice(["perr", "restore", "perr"]),
+                ]
+            elif q < 0.5:
+                ops.append(r.choice(["negf", "zeroneg", "faces", "normals"]))
+            L.append(self.smp(m, ops))
+        return [Batch("smkind", "smkind", L, both=MEASURES)]
+
+    def smstep(self) -> list[Batch]:
+        r = random.Random(f"{self.seed}-smstep")
+        L = []
+        for _ in range(240):
+            k = r.choice(self.KINDS) if r.random() < 0.35 else -1
+            m = self.of_kind(r, k)
+            nv, ops = len(m[0]), []
+            if k >= 0:
+                ops += [f"kind {k}", f"pos {self.pts(self.placed(r, m, k))}"]
+            if r.random() < 0.12:
+                ops += [f"rip {r.randrange(nv)}" for _ in range(r.choice([1, 2]))]
+            for _ in range(r.choice([1, 2, 2, 3, 4])):
+                g = self.pts(
+                    [tuple(round(r.gauss(0, 0.4), 4) for _ in range(3)) for _ in range(nv)]
+                )  # type: ignore[misc]
+                t = [f32(round(r.uniform(-3, 3), 3)) for _ in range(3)]
+                ops.append(r.choice([
+                    f"avgpos {r.choice([1, 2, 5, 10, 0])}", f"avgpos {r.choice([1, 3])}", f"avgrad {g} {r.choice([0, 1, 2, 4, 16, 64, 160])}",
+                    f"avgrad {g} {r.choice([1, 4, 16])}", f"origin {' '.join(t)}", "centre", "centres", f"scale {f32(r.choice([0.5, 1.1, 2.0, 1.0]))}", "rescale", "rescale",
+                    f"rotate {' '.join(t)}", f"sphere {f64(r.choice([100.0, 100.0, 1.0, 0.0]))}", f"sphere {f64(100.0)}", "meanr", f"save {r.choice([0, 2, 3, 5, 7, 8, 9])}",
+                    f"back {r.choice([0, 2, 2, 3, 9])}", "setorig", "odist", "store", "metric", "metric", f"metric dscale {f32(r.choice([0.5, 1.25]))}", "metric store meanr perr",
+                    "normals", "negf"]))  # fmt: skip
+            if r.random() < 0.8:
+                ops.append("metric")
+            L.append(self.smp(m, ops))
+        return [Batch("smstep", "smstep", L, both=MEASURES)]
+
+    def smrules(self) -> list[Batch]:
+        """Fixed cases."""
+        L = []
+        o18 = split(OCTA)
+        big = [tuple(100.0 * x for x in p) for p in o18[0]]
+        m: Mesh = (big, o18[1])  # type: ignore[assignment]
+        flat: list[V3] = [(p[0], p[1], 0.0) for p in m[0]]
+        # every kind there is, and three there are not
+        for k in range(-1, 11):
+            L.append(self.smp(m, [f"kind {k}", "metric"]))
+        # every face turned round, on a sphere, a plane and a surface
+        back: Mesh = (m[0], [(a, c, b) for a, b, c in m[1]])
+        for k in (0, 2, 4, 7, 8):
+            L.append(
+                self.smp(
+                    back,
+                    [f"kind {k}", *([f"pos {self.pts(flat)}"] if k == 2 else []), "metric", "negf"],
+                )
+            )
+        # all vertices, one vertex, all faces, one face ripped
+        for k in (0, 2, 4):
+            for rip in ([f"rip {i}" for i in range(18)], ["rip 3"], [f"ripf {i}" for i in range(32)], ["ripf 5"], ["rip 3", "ripf 5"]):  # fmt: skip
+                L.append(self.smp(m, [f"kind {k}", *rip, "metric"]))
+        # positions: all at one point, on a line, a vertex at the centre, two at one place, special values
+        spots: list[list[V3]] = [
+            [(1.0, 2.0, 3.0)] * 18,
+            [(float(i), 0.0, 0.0) for i in range(18)],
+            [(0.0, 0.0, 0.0), *m[0][1:]],
+            [m[0][1], *m[0][1:]],
+            [(0.0, 0.0, 0.0)] * 18,
+            [(0.0, p[1], p[2]) for p in m[0]],
+            [tuple(1e-4 * x for x in p) for p in m[0]],  # type: ignore[misc]
+            [tuple(1e-24 * x for x in p) for p in m[0]],  # type: ignore[misc]
+            [tuple(1e18 * x for x in p) for p in m[0]],  # type: ignore[misc]
+            [(math.nan, 1.0, 2.0), *m[0][1:]],
+            [(math.inf, 1.0, 2.0), *m[0][1:]],
+            [(-0.0, -0.0, -100.0), *m[0][1:]],
+        ]
+        for v in spots:
+            for k in (0, 1, 2, 4):
+                L.append(self.smp(m, [f"kind {k}", f"pos {self.pts(v)}", "metric"]))
+        # moved vertices: once more, and after the positions are put back
+        for k in (0, 4):
+            L.append(self.smp(m, [f"kind {k}", f"pos {self.pts(spots[1])}", "metric", "show", "metric", "show", "back 2", "metric"]))  # fmt: skip
+        # neighbours: the sizes and the search's limits
+        for op in ("nsize 0", "nsize 4", "nsize -1", "reset 4", "reset 0", "reset -1", "near 0 0 100", "near 0 -1 100", "near 0 50 1024", "near 0 51 1024", "near 0 2 4", "near 0 3 1"):  # fmt: skip
+            L.append(self.smp(m, [op]))
+        L.append(self.smp(m, ["rip 4", "near 4 2 100"]))
+        L.append(self.smp(m, ["rip 4", "near 0 2 100", "near 0 4 100"]))
+        L.append(
+            self.smp(
+                m, ["nsize 2", "metric", "show", "reset 1", "metric", "show", "nsize 3", "metric"]
+            )
+        )
+        # stored and put back
+        L.append(
+            self.smp(
+                m, ["store", "show", f"pos {self.pts(flat)}", "metric", "show", "perr", "restore"]
+            )
+        )
+        L.append(
+            self.smp(
+                m, ["nsize 2", "store", "scale " + f32(2.0), "metric", "perr", "rescale", "perr"]
+            )
+        )
+        L.append(self.smp(m, ["odist", "show", "setorig", "show", "odist"]))
+        L.append(self.smp(m, ["perr"]))
+        L.append(self.smp(m, ["patch 1", "metric", "perr", "store", "perr", "kind 1", "perr"]))
+        L.append(self.smp(m, ["restore"]))
+        # each saved set, and the kinds that are none
+        for k in (-1, *range(14)):
+            L.append(self.smp(m, [f"save {k}", "origin " + " ".join([f32(5.0)] * 3), f"back {k}", "show", "metric"]))  # fmt: skip
+        # an open surface, one face, two faces back to back
+        for q in (([m[0][0], m[0][1], m[0][2]], [(0, 1, 2)]), ([m[0][0], m[0][1], m[0][2]], [(0, 1, 2), (0, 2, 1)])):  # fmt: skip
+            for k in (0, 2, 4):
+                L.append(self.smp(q, [f"kind {k}", "metric"]))
+        L.append(self.smp(m, ["scale " + f32(0.0), "metric"]))
+        L.append(self.smp(m, ["scale " + f32(-1.0), "metric"]))
+        L.append(self.smp(m, ["avgpos -3", "avgpos 200"]))
+        return [Batch("smrules", "smrules", L, both=MEASURES)]
+
+    def smreal(self) -> list[Batch]:
+        """The recorded heads: what the read of a surface computes, and the first steps of the surface programs."""
+        L = []
+        for sub in self.subjects():
+            for hemi in ("lh", "rh"):
+                for n, ops in (
+                    ("orig", []),
+                    ("smoothwm", ["nsize 2", "normals", "store", "avgpos 5", "rescale"]),
+                    ("inflated", ["nsize 3", "metric", "store", "sphere " + f64(100.0), "metric", "perr", "negf"]),
+                    ("sphere", ["kind 4", "radius " + f64(100.0), "metric", "store", "rotate " + " ".join([f32(0.1), f32(-0.2), f32(0.05)]), "metric", "perr"]),
+                    ("white", ["metric", "meanr", "centre", "metric"]),
+                ):  # fmt: skip
+                    f = f"{hemi}.{n}"
+                    L.append(f"@120 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {len(ops)} {' '.join(ops)}".rstrip())  # fmt: skip
+        return [Batch("smreal", "smreal", L, guards=False)]
+
     # -- the recorded heads' own surfaces ----------------------------------------------------------------
 
     HEADS = ("ds000005-sub-01", "ds005454-sub-16")
@@ -506,15 +779,23 @@ class Gen(vol.Gen23):
         "pial.T1",
     )
 
-    def sreal(self) -> list[Batch]:
+    def subjects(self) -> list[Path]:
+        """The recorded heads' folders (read only)."""
         here = HERE.parents[2]
         ws = next(p for p in (here, *here.parents) if (p / "oracles" / "freesurfer-8.2.0").is_dir())
-        L = []
-        for h in self.HEADS:
-            top = ws / "oracles" / "freesurfer-8.2.0" / "runs" / f"{h}-classic-1thread" / "subjects"
-            sub = next(
-                p for p in sorted(top.iterdir()) if (p / "surf").is_dir() and p.name != "fsaverage"
+        runs = ws / "oracles" / "freesurfer-8.2.0" / "runs"
+        return [
+            next(
+                p
+                for p in sorted((runs / f"{h}-classic-1thread" / "subjects").iterdir())
+                if (p / "surf").is_dir() and p.name != "fsaverage"
             )
+            for h in self.HEADS
+        ]
+
+    def sreal(self) -> list[Batch]:
+        L = []
+        for sub in self.subjects():
             for hemi in ("lh", "rh"):
                 for n in self.NAMES:
                     f = f"{hemi}.{n}"
@@ -527,7 +808,8 @@ class Gen(vol.Gen23):
 
 
 #: The groups, in the order of the spec's plan
-GROUPS = ["stri", "squa", "snam", "swri", "srwt", "spos", "srules", "sreal"]
+GROUPS = ["stri", "squa", "snam", "swri", "srwt", "spos", "srules", "sreal",
+          "smread", "smnbr", "smkind", "smstep", "smrules", "smreal"]  # fmt: skip
 
 
 class Runner(vol.Runner):
@@ -545,6 +827,10 @@ class Runner(vol.Runner):
         for mode, fill in vol.GUARDS if b.guards else ():
             genv = dict(env, LD_PRELOAD=str(self.guard), MALLOC_GUARD_=mode, MALLOC_PERTURB_=fill)
             others.append(vol.parse(self._run(argv, genv, b.never, name)))
+        if self.save is not None:
+            self.save.mkdir(parents=True, exist_ok=True)
+            for k, lines in enumerate([plain, *others]):
+                (self.save / f"{b.name}.{k}.txt").write_bytes(b"".join(ln + b"\n" for ln in lines))
         return plain, [any(o[i] != plain[i] for o in others) for i in range(len(plain))]
 
     def candidate_run(self, cand: Path, b: vol.Batch, path: Path, mode: str) -> list[bytes]:

@@ -233,6 +233,7 @@ CLEANROOM_CRATES = (
     "crates/larmorx-fs-core/",
     "crates/larmorx-fs-atlas/",
     "crates/larmorx-fs-classic/",
+    "crates/larmorx-fs-surf/",
     "crates/larmorx-fs-volumes/",
 )
 

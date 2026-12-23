@@ -11,7 +11,7 @@ use larmorx_core::defects::{FS_493, FS_497};
 
 use super::setops::ext;
 use super::{Dst, VolOut, Vols};
-use crate::filter::{box_extreme_into, extents, frame, frame_mut, plain};
+use crate::filter::{box_extreme_into, extents, frame, frame_mut, plain, put_row, values};
 use crate::maths::Returned;
 use crate::mri::{Mri, types};
 use crate::process::{Process, Stop, codes};
@@ -93,6 +93,9 @@ impl Process {
             v.set_dst(m);
         }
         self.mri_set_values(v.d_mut(), 0.0)?;
+        if self.erode_nn_rows(&mut v, nndef, erode_edges != 0)? {
+            return Ok(v.out());
+        }
         let (w, h, d) = ext(v.a());
         for c in 0..w {
             for r in 0..h {
@@ -125,6 +128,64 @@ impl Process {
             }
         }
         Ok(v.out())
+    }
+
+    /// [`Process::mri_erode_nn`] row by row, for a volume without a NaN (and, when the edges are eroded, without a
+    /// value below 0): the answer then does not depend on the order of the neighbours. False: nothing done.
+    fn erode_nn_rows(&mut self, v: &mut Vols, nndef: i32, edges: bool) -> Result<bool, Stop> {
+        let [w, h, d] = extents(v.a());
+        let Some(from) = values(v.a(), 0) else {
+            return Ok(false);
+        };
+        let whole = from.iter().fold(true, |ok, v| {
+            ok & if edges { *v >= 0.0 } else { !v.is_nan() }
+        });
+        // (two zeros of different signs compare equal: the first met stays)
+        let zero = from.iter().any(|v| v.to_bits() == 1 << 31);
+        if !whole || zero || w == 0 {
+            return Ok(false);
+        }
+        // how many of the three steps a neighbour may take: the 6 faces, the 18, or all 26
+        let most = match nndef {
+            1 => 1,
+            2 => 2,
+            _ => 3,
+        };
+        let lower = |a: &mut [f32], b: &[f32]| {
+            for (a, &b) in a.iter_mut().zip(b) {
+                *a = if b < *a { b } else { *a };
+            }
+        };
+        let row = |y: usize, z: usize| &from[(z * h + y) * w..][..w];
+        let mut out = vec![0f32; w];
+        for z in 0..d {
+            for y in 0..h {
+                out.copy_from_slice(row(y, z));
+                for zz in z.saturating_sub(1)..(z + 2).min(d) {
+                    for yy in y.saturating_sub(1)..(y + 2).min(h) {
+                        let steps = y.abs_diff(yy) + z.abs_diff(zz);
+                        if steps > most {
+                            continue;
+                        }
+                        let r = row(yy, zz);
+                        lower(&mut out, r);
+                        if steps < most {
+                            lower(&mut out[1..], r);
+                            lower(&mut out, &r[1..]);
+                        }
+                    }
+                }
+                if edges {
+                    if y == 0 || y + 1 == h || z == 0 || z + 1 == d {
+                        out.fill(0.0);
+                    }
+                    out[0] = 0.0;
+                    out[w - 1] = 0.0;
+                }
+                put_row(self, v.d_mut(), 0, y, z, &out)?;
+            }
+        }
+        Ok(true)
     }
 
     /// The destinations of `MRIerode` and `MRIerode2D`: a clone without one; a given one of

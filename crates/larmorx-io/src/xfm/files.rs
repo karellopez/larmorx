@@ -88,8 +88,8 @@ pub fn expand_filename(filename: &[u8]) -> Vec<u8> {
 
 /// [`expand_filename`] with a dialect's home directories; volume_io crashes on an expansion to
 /// nothing at the start of the name (FS-75), which larmorx expands to nothing. On Windows a
-/// backslash is a directory separator, not volume_io's escape (FS-79; `reproduce` keeps the
-/// escape).
+/// backslash is a directory separator, not volume_io's escape (FS-79, without a notice; `reproduce` keeps the
+/// escape, with one).
 pub fn expand_filename_in(
     filename: &[u8],
     dialect: &dyn Dialect,
@@ -123,14 +123,12 @@ pub(crate) fn expand_with(
         .unwrap_or(filename.len())];
     let len = filename.len();
     let backslash = backslash_separates(windows, notices);
-    if windows && filename.contains(&b'\\') {
+    // a Windows path's own separators, read as such, are nothing to tell the user about (the maintainers' decision of
+    // 2026-12-23); that they are dropped is
+    if windows && !backslash && filename.contains(&b'\\') {
         notices.add(
             &d::FS_79,
-            if backslash {
-                "a backslash of a Windows file name read as a directory separator (volume_io drops it as an escape)"
-            } else {
-                "a backslash of a Windows file name dropped as an escape, as volume_io does"
-            },
+            "a backslash of a Windows file name dropped as an escape, as volume_io does",
         );
     }
     let at = |i: usize| if i < len { filename[i] } else { 0 };

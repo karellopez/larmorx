@@ -643,3 +643,15 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
 - `MRIchangeType` of an integer volume to float and `MRIlimits` work on whole rows of the processor's vectors now: a scaled ANALYZE volume of 256 voxels a
   side is read in 0.16 s where FreeSurfer's library takes 1.0 (first estimates, one thread). Of -0 and +0 the first met stays, in FreeSurfer's order of the voxels.
 - The voxels of a compressed volume read on 8 threads take 0.75 MiB less (30,208 KiB for a 256-voxel head: within 10 % and 8 MiB of FreeSurfer's).
+
+## Transforms used by the atlas programs (§144 to §158): what the probe showed beyond the spec's text
+
+- **`TransformAlloc(type)`** makes an array whose own type stays voxel to voxel, whatever the type asked for; only the transform says the type. `TransformCompose` into a
+  new transform therefore gives an array of type 0 for a register.dat source.
+- **The last error's code** of a transform file that cannot be opened: -5 for an `.lta`, -4 for a register.dat.
+- **`TransformConcat`**'s errors are of code -4 (exit status 252).
+- **A folder in an `.xfm`'s place** opens, and its first read fails: the message is the one of an empty file, after `Is a directory`.
+
+## A median of two NaNs
+
+`median` of an even count adds the second middle to the first: of two NaNs the second one's bits stay (300 lists on the fs.core probe, all identical since).

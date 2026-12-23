@@ -2942,3 +2942,5 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   it.
 - **The clean-room audit names the real maker of a commit** (the user, 2026-12-23): it inferred the maker from the first output that printed the commit's hash, so a quiet commit of an implementer's
   counted as the orchestrator's once its merge printed it (batches 170 and 171, judged by hand). It now finds the agent whose command made the commit.
+- **CI checks the replica workspaces' format on Linux and macOS only** (the orchestrator, 2026-12-23): `cargo fmt` names every file in one command, and Windows allows 32,767 characters: batch 171's two Windows jobs
+  stopped there before any test. Every test still runs on all six platforms.

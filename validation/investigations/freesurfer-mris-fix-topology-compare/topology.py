@@ -8,6 +8,9 @@ no FreeSurfer code: the official program is run, never read, through the oracle-
   command that takes the same arguments;
 - ``queue``: the band's jobs, one a line;
 - ``same``: a run's files against the recorded ones or another run's, byte for byte (the surface's provenance aside);
+- ``fitness``: the program's own measure of each kept patch, computed again from the finished surface by a prebuilt program (``PROGRAM``), beside
+  what the run said;
+- ``tables``: the same, summed up as the spec prints it;
 - ``band``: what the runs of each hemisphere differ by, defect by defect (``band.json`` with ``--write``).
 
 Variants: ``r``: the recorded input and seed; ``s<k>``: the seed ``k``; ``e<k>``: one last bit in 1 % of the original surface's vertices.
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
@@ -27,6 +31,7 @@ import sys
 import time
 from pathlib import Path
 
+import nibabel as nib
 import numpy as np
 from scipy import sparse
 from scipy.sparse import csgraph
@@ -43,6 +48,8 @@ from compare import HEADS, official_env, ws  # noqa: E402
 ARGS = ["-threads", "{n}", "-mgz", "-sphere", "qsphere.nofix", "-inflated", "inflated.nofix", "-orig", "orig.nofix", "-out", "orig.premesh", "-ga", "-seed", "{seed}"]  # fmt: skip
 NEEDS = {"surf": ("qsphere.nofix", "inflated.nofix", "orig.nofix"), "mri": ("brain.mgz", "wm.mgz")}
 BAND_FILE = HERE / "band.json"
+#: The program that measures a finished surface's patches (closed source, prebuilt: README.md)
+PROGRAM = ws() / "oracles" / "freesurfer-8.2.0-unit" / "probes" / "fs_topology_fitness"
 LEFT = ("orig.premesh", "defect_labels", "defect_borders", "defect_chull")
 
 
@@ -243,6 +250,55 @@ def apart(a: Corrected, b: Corrected) -> list[dict]:
     return out
 
 
+def scored(head: str, h: str, premesh: Path) -> list[dict]:
+    """Per defect the terms of its patch in a finished surface, from the surface alone."""
+    given = sp.recorded(head)
+    raw = ws() / "oracles" / "inputs" / "fs-topology-compare" / head / "brain.raw"
+    if not raw.is_file():
+        brain = np.asarray(nib.load(given / "mri" / "brain.mgz").dataobj)
+        if brain.shape != (256, 256, 256) or brain.dtype != np.uint8:
+            raise SystemExit(f"{head}: brain.mgz is not a conformed volume of bytes")
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        part = raw.with_suffix(f".{os.getpid()}")
+        brain.ravel(order="F").tofile(part)
+        part.replace(raw)
+    said = subprocess.run([PROGRAM, given / "surf" / f"{h}.qsphere.nofix", given / "surf" / f"{h}.orig.nofix", raw, premesh], check=True, capture_output=True, text=True).stdout  # fmt: skip
+    out = []
+    for line in said.splitlines():
+        w = line.split()
+        t = dict(zip(TERMS, map(float, w[3:]), strict=True))
+        t["fitness"] = round(sum(WEIGHTS[k] * t[k] for k in TERMS), 4)
+        out.append({"defect": int(w[0]), "inner": int(w[1]), "faces": int(w[2]), **t})
+    return out
+
+
+def fitness(args: argparse.Namespace) -> int:
+    """The terms the program gives a finished run's patches beside those the run said."""
+    worst = {k: 0.0 for k in (*TERMS, "fitness")}
+    good = total = 0
+    for head in args.heads.split(","):
+        for h in sp.HEMIS:
+            for variant in args.variants.split(","):
+                home = folder(head, h, variant, args.who)
+                if not (home / "DONE").is_file():
+                    continue
+                ours = scored(head, h, surf(head, h, variant, args.who) / f"{h}.orig.premesh")
+                said = spoken(home / "run.log")
+                far = 0
+                for a, b in zip(ours, said, strict=True):
+                    d = {k: abs(a[k] - b["kept"][k]) for k in worst}
+                    worst = {k: max(worst[k], d[k]) for k in worst}
+                    same = max(d[k] for k in TERMS) < 1.5e-4
+                    good += same
+                    total += 1
+                    far += not same
+                    if not same and args.show:
+                        print(f"  defect {a['defect']} ({b['vertices']} vertices): " + ", ".join(f"{k} {a[k]:.4f} / {b['kept'][k]:.4f}" for k in TERMS if d[k] >= 1.5e-4))  # fmt: skip
+                print(f"{head} {h} {variant}: {len(ours) - far} of {len(ours)} defects as the run said", flush=True)  # fmt: skip
+    print(f"{good} of {total} defects as said; the largest differences: " + ", ".join(f"{k} {v:.4f}" for k, v in worst.items()))  # fmt: skip
+    return 0
+
+
 def seconds(log: Path) -> float | None:
     m = re.findall(r"== status \d+, ([\d.]+) s", log.read_text(errors="replace"))
     return float(m[-1]) if m else None
@@ -280,6 +336,44 @@ def band(args: argparse.Namespace) -> int:
     return 0
 
 
+def tables(args: argparse.Namespace) -> int:
+    """``band.json`` as the spec's section 5 prints it: per hemisphere, and pooled by the defects' sizes."""
+    got = json.loads(BAND_FILE.read_text())
+    want = args.variants.split(",")
+    print("| hemisphere | runs | defects | fitness: first patch, kept | its spread between runs | patches apart, mm: mean, largest defect | vertices, most less fewest |")  # fmt: skip
+    print("|---|---|---|---|---|---|---|")
+    sizes, spread, gain, away = [], [], [], []
+    for head in args.heads.split(","):
+        for h in sp.HEMIS:
+            runs = [got[k] for v in want if (k := f"{head} {h} {v}") in got]
+            if len(runs) < 2:
+                continue
+            kept = np.array([[d["kept"]["fitness"] for d in r["defects"]] for r in runs])
+            first = np.array([[d["first"]["fitness"] for d in r["defects"]] for r in runs])
+            size = np.array([d["vertices"] for d in runs[0]["defects"]])
+            sd = kept.std(0, ddof=1)
+            # a run of the recorded seed is the recorded surface itself
+            far = np.array([[np.nan if a["mean"] is None else a["mean"] for a in r["apart"]] for r in runs])  # fmt: skip
+            far = far[(np.nan_to_num(far) > 0).any(1)]
+            mm = np.nanmean(far, 0)
+            n = [r["counts"][0] for r in runs]
+            print(f"| {head} {h} | {len(runs)} | {len(size)} | {first.mean():.1f}, {kept.mean():.1f} | {np.sqrt((sd**2).mean()):.2f} | {np.nanmean(mm):.3f}, {np.nanmax(mm):.2f} | {max(n) - min(n)} |")  # fmt: skip
+            sizes += list(size)
+            spread += list(sd)
+            gain += list((kept - first).mean(0))
+            away += list(mm)
+    s, d, g, m = (np.array(x) for x in (sizes, spread, gain, away))
+    print("\n| defects of | how many | fitness gained by the search | its spread between runs: median, root mean square | patches apart, mm: median, 90 % below |")  # fmt: skip
+    print("|---|---|---|---|---|")
+    for lo, hi in ((0, 20), (20, 50), (50, 200), (200, 1000), (1000, 10**9)):
+        k = (s >= lo) & (s < hi)
+        if k.any():
+            name = f"{lo} to {hi - 1} vertices" if hi < 10**9 else f"{lo} vertices or more"
+            print(f"| {name} | {int(k.sum())} | {g[k].mean():.2f} | {np.median(d[k]):.2f}, {np.sqrt((d[k] ** 2).mean()):.2f} | {np.nanmedian(m[k]):.3f}, {np.nanpercentile(m[k], 90):.3f} |")  # fmt: skip
+    print(f"| all | {len(s)} | {g.mean():.2f} | {np.median(d):.2f}, {np.sqrt((d**2).mean()):.2f} | {np.nanmedian(m):.3f}, {np.nanpercentile(m, 90):.3f} |")  # fmt: skip
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
     sub = ap.add_subparsers(required=True)
@@ -297,6 +391,12 @@ def main() -> int:
     q.add_argument("--who", default="fs")
     q.add_argument("--heads", default=",".join(HEADS))
     q.set_defaults(run=queue)
+    f = sub.add_parser("fitness")
+    f.add_argument("--variants", required=True)
+    f.add_argument("--who", default="fs")
+    f.add_argument("--heads", default=",".join(HEADS))
+    f.add_argument("--show", action="store_true", help="the defects that differ")
+    f.set_defaults(run=fitness)
     b = sub.add_parser("band")
     b.add_argument("--variants", required=True)
     b.add_argument("--who", default="fs")
@@ -304,6 +404,10 @@ def main() -> int:
     b.add_argument("--write", action="store_true")
     b.add_argument("--again", action="store_true", help="also the runs measured before")
     b.set_defaults(run=band)
+    t = sub.add_parser("tables")
+    t.add_argument("--variants", default="r,s1,s2,s3,s4,s5,e1")
+    t.add_argument("--heads", default=",".join(HEADS))
+    t.set_defaults(run=tables)
     s = sub.add_parser("same")
     s.add_argument("--variants", required=True)
     s.add_argument("--who", default="fs")

@@ -8,11 +8,11 @@ foundations, track E, relay 47, 2026-12-23) from FreeSurfer 8.2.0's source, blac
 
 | Part | State |
 |---|---|
-| §1 Where it runs, §2 The reading path | READY |
+| §1 Where it runs, §2 The reading path | READY: the options spec's §2 to §4c checked by a model (§5.3) |
 | §3 What must hold and what is free | written; **the orchestrator's word wanted on the frees (§3.3)** |
 | §4 The random numbers | READY |
 | §5 FreeSurfer's own spread | first numbers (@@STATE@@); the next relay completes them |
-| §6 The judging rule | **a FIRST DESIGN, not to be used**: its measures are named, its limits wait for §5 and for the tool's own scoring |
+| §6 The judging rule | **a FIRST DESIGN, not to be used**: its measures are there and tried on FreeSurfer's own runs, its limits wait for §5 |
 | §7 The speed plan | first estimates |
 | §8 What is left to do | the plan of the next relays |
 
@@ -80,7 +80,8 @@ only recon-all's calls answers the others with a clear error and status 1, lists
 - **The random numbers** (§4). A clean room uses its own stream per defect, from the call's seed and the defect's number: then one defect's search does not change the next one's, and defects can be searched side by side.
 - **The arithmetic of the scoring**: any precision that leaves the choice between patches to more than its error.
 - **The crossing test's grid** (options spec §4b.9): FreeSurfer's filter now and then lets a crossing pass or sees one that is none. A clean room tests exactly (the orientation of three points on the sphere, `double`, with a rule for ties); so its patches have no crossing at all.
-- **FS-1563, FS-1564, FS-1567, FS-1568** (every other neighbour in the smoothing, the parents' weights, the elimination's counts): the first is part of the moved patch's positions and stays; the others belong to the search.
+- **FS-1564, FS-1567, FS-1568** (the parents' weights, the elimination's counts) belong to the search.
+- **Which neighbours the smoothing looks at** (FS-1563): FreeSurfer takes every other one in the order their edges were added, an accident of the search. A clean room takes all of them, with the same formula: to be confirmed by the fitness its patches reach.
 
 **Better always passes**: a higher fitness is the program's own aim. Two dangers in it, for §6 to watch: a search that climbs further than FreeSurfer's may use fewer vertices (the elimination) and so give coarser patches, and may cut off a real gyrus where the intensities are poor.
 
@@ -99,13 +100,18 @@ kept patch and changes no number **(observed)**. They were made with larmorx's r
 
 @@SPREAD@@
 
+### 5.3 The measure itself, and the check of the text
+
+A program written from the options spec's §2 to §4c alone (**closed** to the clean room: by this text's own writer) gives, before the search, the three defect files of the twelve recorded hemispheres byte for byte and every line with a number, and after it, **from nothing but the finished surface, the five terms of each defect's patch** as
+the run itself said them: @@FITTEXT@@ **(observed)**. So the measure is FreeSurfer's own, and any program's surface can be held against it. It found seven places where the options spec could be read wrongly; they are corrected there.
+
 ## 6. The judging rule: a first design
 
 Not to be used before §8's steps; no candidate may exist before it is final. A trial: the twelve hemispheres, each with the candidate's seeds 1 to 5 (`<n>` of them to be fixed by the rule's chances).
 
 **(a) What must be equal**, on every run: the three defect files; every vertex and face outside the defects; Euler number 2, every edge in two faces, no two faces that cut each other, no normal inward; the exit status and the forms of the lines.
 
-**(b) The fitness.** Per defect the kept patch's fitness, **computed by the tool from the file** (not the candidate's word), less the mean of FreeSurfer's runs on the same defect. Measures: its mean over all defects, each defect counted alike; its mean weighted by the defects' vertices; the share of defects where the candidate's mean is below all of FreeSurfer's runs. A limit each from FreeSurfer's own spread by the way
+**(b) The fitness.** Per defect the kept patch's fitness, **computed by the tool from the file** (not the candidate's word: `topology.py fitness`, §5.3), less the mean of FreeSurfer's runs on the same defect. Measures: its mean over all defects, each defect counted alike; its mean weighted by the defects' vertices; the share of defects where the candidate's mean is below all of FreeSurfer's runs. A limit each from FreeSurfer's own spread by the way
 of `specs/freesurfer-mris-register.md` §6.3; being better is never counted against it.
 
 **(c) Where the patch lies.** Per defect the mean distance between the candidate's patch and each of FreeSurfer's, against FreeSurfer's own patches to each other (§5): the pooled ratio, and the worst defect. It guards against a patch that is fit and elsewhere: a bridge cut where every run of FreeSurfer fills a hole.
@@ -128,7 +134,6 @@ of `specs/freesurfer-mris-register.md` §6.3; being better is never counted agai
 ## 8. What is left to do
 
 1. **The spread complete** (§5): five seeds and one noise on the twelve hemispheres; FreeSurfer's own program on two or three of them to prove the replica's for other seeds.
-2. **The tool's own fitness** of a finished patch, from the two surface files and the volumes: (b) depends on it. Its terms against `-verbose_low`'s lines, to their last digit printed, on every defect of the band.
-3. **The frees decided** (§3.3) and the rule's limits and chances (§6); then the rule goes to the orchestrator.
-4. **A closed model** of everything before the search (the defects, the kept vertices, the statistics' five lines): bit for bit against the recorded defect files and recon-all's logs, as the models of the other programs were; the text of the options spec §3 and §4 is checked by it.
-5. (d)'s runs, on two heads.
+2. **The frees decided** (§3.3) and the rule's limits and chances (§6); then the rule goes to the orchestrator.
+3. **A patch made from a given order** (options spec §4b.9 and .10: the crossing test's grid, the faces; §4c.2 and .3: smoothing and matching) in the closed model: the only part of a patch's making whose text no model has read yet. The first patch of a defect, in the edge table's own order (§4.7), is the case to compare: its terms are the first `fll=` line.
+4. (d)'s runs, on two heads.

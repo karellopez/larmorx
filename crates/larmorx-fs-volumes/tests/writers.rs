@@ -922,3 +922,55 @@ fn a_mask_whose_surface_is_one_sphere() {
     let number = |k: usize| i32::from_be_bytes(surface[text + k..text + k + 4].try_into().unwrap());
     assert_eq!(number(4), 2 * number(0) - 4);
 }
+
+#[test]
+fn the_callosum_between_two_hemispheres() {
+    let f = Folder::new();
+    std::fs::create_dir_all(f.path("s/mri")).unwrap();
+    // FreeSurfer turns the head upright around voxel 128
+    let size = [140, 136, 138];
+    let at = |v: [usize; 3]| [v[0] as i32 - 70, v[1] as i32 - 70, v[2] as i32 - 69];
+    let label = |v: [usize; 3]| {
+        let [x, y, z] = at(v);
+        let far = 4 * y * y + 3 * z * z;
+        let bridge = x.abs() < 8 && (-8..0).contains(&(y - z * z / 60)) && z.abs() < 23;
+        match x > 0 {
+            left if bridge || (x.abs() >= 3 && x.abs() < 18 && far < 2700) => {
+                [41, 2][left as usize]
+            }
+            left if x.abs() < 22 && far < 4096 => [42, 3][left as usize],
+            _ => 0,
+        }
+    };
+    f.volume("s/mri/aseg.mgz", size, label);
+    f.volume("s/mri/norm.mgz", size, |v| match label(v) {
+        0 => 0,
+        2 | 41 => 110,
+        _ => 60,
+    });
+    let line = "-m 1 -lta @up.lta -o ../../o.mgh -sdir @ s".replace("@ ", &(f.path("") + " "));
+    let (status, out, err) = f.run("mri_cc", &line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let count = size.iter().product();
+    let made = f.voxels("o.mgh", count);
+    let voxel = |[x, y, z]: [usize; 3]| made[(z * size[1] + y) * size[0] + x];
+    // five parts from the back to the front, five columns wide; the rest as it was
+    assert_eq!(voxel([70, 66, 69]), 253);
+    let parts: std::collections::BTreeSet<u8> = made.iter().copied().filter(|&v| v > 250).collect();
+    assert_eq!(
+        parts.into_iter().collect::<Vec<_>>(),
+        [251, 252, 253, 254, 255]
+    );
+    let wide = (0..size[0]).filter(|&x| voxel([x, 66, 69]) > 250).count();
+    assert_eq!((wide, voxel([60, 66, 69]), voxel([80, 66, 69])), (5, 41, 2));
+    assert!(
+        String::from_utf8(f.read("up.lta"))
+            .unwrap()
+            .contains("type      = 0")
+    );
+    let four = f.run_on(4, "mri_cc", &line, Fix);
+    assert_eq!((four.0, f.voxels("o.mgh", count) == made), (0, true));
+    let (status, _, err) = f.run("mri_cc", "-d", Fix);
+    assert!(status == 1 && err.contains("FS-1203"), "{err}");
+    assert_eq!(f.run("mri_cc", "-d 51", Reproduce).0, 139);
+}

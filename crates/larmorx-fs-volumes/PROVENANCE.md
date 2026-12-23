@@ -53,6 +53,7 @@ folders. The inputs were:
 | `mri_normalize` (`mri_normalize/`; its help), but `-surface` and `-interior` | `specs/mri_normalize.md`; for its passes `specs/freesurfer-filter.md` §2 to §5, §9, §24, §26, §28, §30, `specs/freesurfer-volume.md` §18, §28, §52, and `larmorx_core::cubic_spline` | 10 |
 | `mri_segment` (`mri_segment/`; its help) | `specs/mri_segment.md`; for its library functions `specs/freesurfer-volume.md` §44, §48, §50, §52, §59 | 10 |
 | `mri_fill` (`mri_fill/`; its help), but `-topofix` and `-atlas`'s ventricles; without a segmentation, the voxels that join surfaces which touch are not always FreeSurfer's | `specs/mri_fill.md`; for its library functions `specs/freesurfer-volume.md` §25, §50, §59, `specs/freesurfer-filter.md` §1 | 11 |
+| `mri_cc` (`mri_cc/`; its help), but the volumes its diagnostic variables write | `specs/mri_cc.md`; for its library functions `specs/freesurfer-volume.md` §25, §48, §50, `specs/freesurfer-filter.md` §22 | 11 |
 | a volume resampled through a morph for `mri_mask` (`mri_mask/moved.rs`), a morph's report (`mri_info/`) | `specs/mri_mask.md`, `specs/mri_info.md` §3.6, `specs/freesurfer-io.md` §150 to §158, with larmorx-fs-core's morphs | 11 |
 | the surface of a set of voxels: its corners, edges and faces counted, its triangles (`tessellation.rs`) | `specs/mri_binarize.md` §4, §5 | 11 |
 | an atlas' labels (`atlas.rs`), with larmorx-fs-atlas | `specs/mri_segstats.md` §3.6, `specs/mri_normalize.md` §2.6 | 11 |

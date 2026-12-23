@@ -11503,6 +11503,72 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"file": file.data, "given": given.data, "said": said}
 
 
+def _midline(folder: Path) -> None:
+    """A subject ``s`` of two hemispheres with a callosum and a fornix between them: its segmentation, its
+    intensities, its white matter and a transform. (Larger than the other cases' volumes, 140 columns: FreeSurfer
+    puts the callosum at voxel 128.)"""
+    size = (140, 136, 138)
+    x, y, z = np.meshgrid(*[np.arange(n) for n in size], indexing="ij", sparse=True)
+    x, y, z = x - 70, y - 70 + (x // 16), z - 69
+    mix = (x * 7 + y * 5 + z * 3) % 11
+    brain = (abs(x) < 22) & (4 * y**2 + 3 * z**2 < 4096)
+    white = (abs(x) >= 3) & (abs(x) < 18) & (4 * y**2 + 3 * z**2 < 2700)
+    top = z**2 // 60 - 8
+    callosum = (abs(x) < 8) & (y >= top) & (y < top + 8) & (abs(z) < 23)
+    fornix = (abs(x) < 3) & (abs(z + 2) < 3) & (y > -4) & (y < 13)
+    inside = white | callosum | fornix
+    left = x + np.where(callosum | fornix, mix % 3 - 1, 0) > 0
+    labels = np.where(inside, np.where(left, 2, 41), np.where(brain, np.where(left, 3, 42), 0))
+    labels = np.where(inside & (mix + z == 9), 4, labels)
+    norm = np.where(inside, 100 + mix, np.where(brain, 60 + mix, mix))
+    norm = np.where((x * 3 + y * 11 + z * 17) % 97 == 5, 30, norm)
+    mri = folder / "s" / "mri"
+    (mri / "transforms").mkdir(parents=True, exist_ok=True)
+    _fs_grid(mri / "aseg.mgz", labels.astype(np.uint8), 0, 1)
+    _fs_grid(mri / "norm.mgz", norm.astype(np.uint8), 0, 1)
+    head = bytearray(352)
+    struct.pack_into("<i", head, 0, 348)
+    struct.pack_into("<8h", head, 40, 3, *size, 1, 1, 1, 1)
+    struct.pack_into("<3h8f3f", head, 70, 2, 8, 0, 1, 1, 1, 1, 0, 0, 0, 0, 352, 1, 0)
+    rows = (-1, 0, 0, 70, 0, 0, 1, -69, 0, -1, 0, 68)
+    struct.pack_into("<h", head, 254, 1)
+    struct.pack_into("<12f16s4s", head, 280, *rows, b"", b"n+1")
+    wm = np.where(inside, 100 + mix, 0).astype(np.uint8)
+    (mri / "wm").write_bytes(bytes(head) + wm.tobytes(order="F"))
+    rows_of = "1 0.015625 0 1\n-0.015625 1 0.03125 -16\n0 -0.03125 1 10;\n"
+    text = f"MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n{rows_of}"
+    (mri / "transforms" / "talairach.xfm").write_text(text, newline="\n")
+
+
+@case("cli.freesurfer.mri_cc", covers=("cli:freesurfer mri_cc",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_cc``: by the segmentation (with the fornix, the transform, another number of
+    parts) and by the white matter, one hemisphere, messages."""
+    _midline(ctx.dir)
+    hide = r"corpus callosum segmentation took|#VMPC#"
+    out: dict[str, Any] = {}
+    here = "-sdir ."
+    with mock.patch.dict(os.environ, {}):
+        os.environ.pop("SUBJECTS_DIR", None)
+        out = _fs_lines(ctx, "mri_cc", [
+            f"{here} -m 1 -f -o ../../out.mgh -lta out.lta s", f"!{here} -m 0.5 -d 7 -t 1 -s 1 -o ../../out.mgh s", f"{here} -a 0 s", f"{here} -lh -o ../../out.mgh s",
+            "", "-foo", f"{here} -d", f"!{here} -d", f"{here} -d 51 s", "s", f"{here} none", f"{here} -aseg norm.mgz -m 0 s", f"{here} -m 0 -o no/out.mgh s",
+        ], hide)  # fmt: skip
+        whole = ctx.dir / "s" / "mri" / "cc_org.mgz"
+        out["by the white matter"] = np.frombuffer(gzip.decompress(whole.read_bytes())[284:284 + 140 * 136 * 138], np.uint8)  # fmt: skip
+    return out
+
+
+@case("py.freesurfer.mri_cc", covers=("lx.freesurfer.mri_cc",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_cc`` of files, on three threads."""
+    _midline(ctx.dir)
+    mri = ctx.dir / "s" / "mri"
+    made = lx.freesurfer.mri_cc(mri / "aseg.mgz", mri / "norm.mgz", ctx.dir / "out.mgz", transform=ctx.dir / "up.lta", divisions=3, max_rotation=0.5, n_threads=3)  # fmt: skip
+    said = (ctx.dir / "up.lta").read_text().split("filename")[0]
+    return {"labels": made.data, "affine": made.affine, "transform": said.split("\n", 2)[2]}
+
+
 def _morph(path: Path, image: bytes, atlas: bytes, size: Sequence[int], moved: np.ndarray) -> None:
     """A morph's file: each voxel of the atlas and its place in the image, then the two grids."""
     at = np.stack(np.meshgrid(*[np.arange(n) for n in size], indexing="ij"), -1).reshape(-1, 3)

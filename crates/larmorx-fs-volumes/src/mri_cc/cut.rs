@@ -101,7 +101,10 @@ pub fn cut(p: &mut Process, plane: &mut Mri, [zv, yv]: [i32; 2]) -> Result<i32, 
     }
     if h < END || w < END {
         // (FreeSurfer's searches go on past the slice, in the memory after it)
-        p.note(&FS_53, "no voxels past the edges of a slice of fewer than 256");
+        p.note(
+            &FS_53,
+            "no voxels past the edges of a slice of fewer than 256",
+        );
     }
     let mut fill = On {
         width: w,

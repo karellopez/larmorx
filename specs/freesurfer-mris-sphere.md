@@ -157,8 +157,8 @@ changes them in FreeSurfer too). The evidence for the rule is mixed. On fsaverag
 **(observed)**, FreeSurfer with four seeds gives spheres 0.6 to 1.5 mm apart once turned onto each other; §6.5's model with
 its own random numbers 0.6 to 0.8 mm from three of them; the same model with eight vertices drawn without the angle 3.2
 to 3.9 mm, with one vertex per 45-degree sector 2.2 to 3.0 mm. On a real surface (ds005454-sub-16's right
-hemisphere, one or two runs each) no such difference shows: 2.5 and 1.6 mm with the rule, 2.4 mm with one vertex per
-sector. The coarse surface has 9 mm edges and rings of few vertices; what holds there need not hold on a head. `q` is the mean count of
+hemisphere) no such difference is clear: against two of FreeSurfer's seeds, two runs with the rule lie 1.6 to 2.5 mm
+away (1.9 on average), one with a vertex per sector 2.2 and 2.4 mm; the seeds themselves lie 1.9 mm apart. The coarse surface has 9 mm edges and rings of few vertices; what holds there need not hold on a head. `q` is the mean count of
 neighbours per vertex (about 76).
 
 **The sphere turns.** A vertex pulled by a drawn neighbour does not pull it back, so the pulls of a draw have a small
@@ -338,7 +338,10 @@ surface's two or three runs say little about its spread, the average over twelve
 
 **The rule's chances** (`sphere.py chance`, items 4's displacements): @@CHANCE@@
 
-**What a clean room should expect.** §6.5's model, in double precision with its own random numbers, stays inside: @@EXPECT@@
+**What a clean room should expect.** One that follows §4 in its own arithmetic and with its own random numbers should land
+about as far from FreeSurfer as FreeSurfer's seeds do (§6.5's model did, on three surfaces). That is an average near
+FreeSurfer's own, so with the margin alone in hand: item 4 is meant to be passed by a program as good as FreeSurfer, and the
+chances above say how often.
 A faster descent that lands elsewhere with as little distortion fails item 4 by design unless the registration absorbs
 it; it would be an option the user asks for (D11), judged on the programs that follow.
 
@@ -364,12 +367,16 @@ room: written by this spec's writer), in double precision, with its own random n
 - **Full call**, the same surface: FreeSurfer's first 29 energies (its own trace, the variable `FREESURFER_logSSE`)
   reproduced to five or six digits, the folds' part exactly, the distances' part within 1 % (other draws); the printed
   distance errors 22.08, 22.08 and 20.76 against 21.86, 21.86 and 20.85; 9 folded faces before the last stage against 14,
-  none after three steps against none after sixteen; the sphere @@MODELFULL@@.
+  none after three steps against none after sixteen; the
+  sphere after the best rotation 1.6 to 2.5 mm from two of FreeSurfer's seeds (two runs of the model, 1.9 on average), which are
+  1.9 mm from each other. The left hemisphere: 0.8 and 1.4 mm, FreeSurfer's two seeds 1.2; 4 folded faces left against 7
+  (this model's simple removal does not end every fold). ds000228-sub-pixar008's left: 1.7 mm from the recorded one, no folds.
 - **fsaverage4's surface** (2,562 vertices), full call: 0.6 to 0.8 mm from three of FreeSurfer's seeds, as far as they are from each
   other (§4.3), after 489 energies against 491.
 
-Double precision, another line search and other random numbers therefore stay inside FreeSurfer's own spread; another draw
-**rule** does not (§4.3). The check also corrected the options spec: momentum steps belong to the quick call only, the
+So double precision, another line search and other random numbers leave the model about as far from FreeSurfer as
+FreeSurfer's seeds are from each other, on the surfaces tried (two hemispheres of one head, one of another, and
+fsaverage4): few, and one or two runs each. The trial of §6.3 is the test, not this. The check also corrected the options spec: momentum steps belong to the quick call only, the
 scale is a constant of the run, three rings are kept whole, several exit statuses.
 
 ### 6.6 The candidate

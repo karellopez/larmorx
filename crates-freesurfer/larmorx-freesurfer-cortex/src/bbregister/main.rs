@@ -12,7 +12,8 @@
 //! the lowest cost. Everything said goes to `<registration>.log` too.
 //!
 //! The ported programs run in this process ([`Script::run`]). `tkregister2_cmdl` has another licence and is a
-//! program of its own (`LARMORX_TKREGISTER2_BIN`, else the first of its name in `PATH`); `mri_fwhm`,
+//! program of its own, never linked: larmorx's (`larmorx-nc-tkregister2`: `LARMORX_NC_TKREGISTER2_BIN`, else beside this
+//! program, else in `PATH`), else the `tkregister2_cmdl` in `PATH`; `mri_fwhm`,
 //! `fslregister`, `spmregister` and `mni152reg`, which only options fMRIPrep never gives reach, are taken from
 //! `PATH` as well. FreeSurfer's small scripts `IsLTA`, `reg2subject` and `stem2fname` are functions here.
 //!
@@ -173,6 +174,46 @@ impl Write for Both<'_> {
     }
 }
 
+/// larmorx's notice lines, and the rest.
+fn without_notices(text: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let (notes, rest): (Vec<&[u8]>, Vec<&[u8]>) = text
+        .split_inclusive(|&b| b == b'\n')
+        .partition(|l| l.starts_with(b"larmorx: "));
+    (notes.concat(), rest.concat())
+}
+
+/// A program of `PATH` (on Windows also `<name>.exe`).
+fn which(sh: &mut Sh, prog: &str) -> Option<String> {
+    let mut names = vec![prog.to_owned()];
+    if cfg!(windows) {
+        names.push(format!("{prog}.exe"));
+    }
+    names.iter().find_map(|n| {
+        let (found, full) = sh.which_line(n);
+        found.then_some(full)
+    })
+}
+
+/// larmorx's program for `tkregister2_cmdl`: the one `LARMORX_NC_TKREGISTER2_BIN` names, else the one beside this program,
+/// else the first in `PATH`; and the words it takes before the original's arguments. `None`: FreeSurfer's own, if any.
+fn tkregister2(sh: &mut Sh) -> Option<(String, Vec<String>)> {
+    const OURS: &str = "larmorx-nc-tkregister2";
+    let named = sh
+        .var("LARMORX_NC_TKREGISTER2_BIN")
+        .filter(|p| !p.is_empty());
+    let beside = || {
+        let here = std::env::current_exe().ok()?;
+        let p = here
+            .parent()?
+            .join(format!("{OURS}{}", std::env::consts::EXE_SUFFIX));
+        p.is_file().then(|| p.to_string_lossy().into_owned())
+    };
+    let path = named.or_else(beside).or_else(|| which(sh, OURS))?;
+    let mode = if sh.reproduce() { "reproduce" } else { "fix" };
+    let words = ["--upstream-defects", mode, "freesurfer", "tkregister2_cmdl"];
+    Some((path, words.map(str::to_owned).to_vec()))
+}
+
 /// A program of another licence or that is not ported, in a process of its own: its status and its output, with
 /// `merged` its two streams in one pipe, else its standard error to the script's.
 fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) -> (u8, Vec<u8>) {
@@ -184,30 +225,18 @@ fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) -> (u8, Vec<u
         let _ = sh.err.write_all(&line);
         (1, Vec::new())
     };
-    let own = (prog == "tkregister2_cmdl")
-        .then(|| sh.var("LARMORX_TKREGISTER2_BIN"))
-        .flatten()
-        .filter(|p| !p.is_empty());
-    let path = match own {
-        Some(p) => p,
-        None => {
-            let (found, full) = sh.which_line(prog);
-            let (exe, full_exe) = if cfg!(windows) && !found {
-                sh.which_line(&format!("{prog}.exe"))
-            } else {
-                (false, String::new())
-            };
-            if found {
-                full
-            } else if exe {
-                full_exe
-            } else {
-                return missing(sh);
-            }
-        }
+    let ours = if prog == "tkregister2_cmdl" {
+        tkregister2(sh)
+    } else {
+        None
+    };
+    let found = ours.or_else(|| which(sh, prog).map(|p| (p, Vec::new())));
+    let Some((path, before)) = found else {
+        return missing(sh);
     };
     let mut c = std::process::Command::new(sh.path(&path));
-    c.args(args)
+    c.args(before)
+        .args(args)
         .env_clear()
         .envs(sh.env.iter())
         .env("PWD", sh.cwd.as_os_str())
@@ -241,6 +270,9 @@ fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) -> (u8, Vec<u
         }
         let _ = from.read_to_end(&mut out);
     });
+    // (larmorx's own notices are not part of the log)
+    let (notes, out) = without_notices(&out);
+    let _ = sh.err.write_all(&notes);
     let _ = sh.err.write_all(&err);
     let status = child.wait().map_or(1, |s| {
         #[cfg(unix)]
@@ -305,13 +337,9 @@ impl Script {
             // (its C++ streams follow each other in the pipe as they are written)
             let pipe = RefCell::new(Vec::new());
             let status = with(sh, &prog, args, &mut Both(&pipe), &mut Both(&pipe));
-            let (notes, text): (Vec<_>, Vec<_>) = pipe
-                .into_inner()
-                .split_inclusive(|&b| b == b'\n')
-                .map(<[u8]>::to_vec)
-                .partition(|l| l.starts_with(b"larmorx: "));
-            let _ = sh.err.write_all(&notes.concat());
-            (status, text.concat())
+            let (notes, text) = without_notices(&pipe.into_inner());
+            let _ = sh.err.write_all(&notes);
+            (status, text)
         } else if merged {
             sh.run_merged_in(&tables(), &prog, args)
         } else {

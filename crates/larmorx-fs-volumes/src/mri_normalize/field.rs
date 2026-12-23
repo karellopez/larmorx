@@ -396,10 +396,9 @@ impl Drop for Ends<'_> {
 }
 
 impl<const S: usize> Layers<'_, S> {
-    /// The first and the last voxel of a row, in its word `k`.
-    fn ends(&self, k: usize) -> u64 {
-        let last = 1 << ((self.size[0] - 1) % 64);
-        u64::from(k == 0) | if k + 1 == self.row { last } else { 0 }
+    /// The first voxel of a row in its first word, the last one in its last word.
+    fn ends(&self) -> [u64; 2] {
+        [1, 1 << ((self.size[0] - 1) % 64)]
     }
 
     /// How many voxels of a slice's set lie in the box to fill.
@@ -408,12 +407,10 @@ impl<const S: usize> Layers<'_, S> {
         if !(slices.from..slices.to).contains(&z) {
             return 0;
         }
-        let rows = words[self.row * rows.from..self.row * rows.to].chunks(self.row);
-        rows.map(|r| {
-            let bits = r.iter().zip(&self.mask).map(|(r, m)| (r & m).count_ones());
-            bits.sum::<u32>() as usize
+        wide::run(Counted {
+            words: &words[self.row * rows.from..self.row * rows.to],
+            mask: &self.mask,
         })
-        .sum()
     }
 
     /// The [`LAYERS`] layers after `first`, through all the slices: behind the block `before`, telling
@@ -494,23 +491,30 @@ impl<const S: usize> Layers<'_, S> {
             // (a side of the volume: the nearest slice again)
             let near = [0, 1, 2].map(|k| near[k].as_deref().unwrap_or(own));
             let side = z == 0 || z + 1 == d;
+            let ends = self.ends();
             // the voxels on the volume's sides
+            let mut on_side = |y: usize, k: usize, mut bits: u64| {
+                while bits != 0 {
+                    let x = 64 * k + bits.trailing_zeros() as usize;
+                    let mean = mean_on_side([w, h], near, [x, y]);
+                    made.edge.push(([y, x], mean));
+                    bits &= bits - 1;
+                }
+            };
             for (y, bits) in room.next.chunks(row).enumerate() {
-                let whole = side || y == 0 || y + 1 == h;
-                for (k, &bits) in bits.iter().enumerate() {
-                    let mut bits = if whole { bits } else { bits & self.ends(k) };
-                    while bits != 0 {
-                        let x = 64 * k + bits.trailing_zeros() as usize;
-                        made.edge.push(([y, x], mean_on_side([w, h], near, [x, y])));
-                        bits &= bits - 1;
-                    }
+                if side || y == 0 || y + 1 == h {
+                    bits.iter().enumerate().for_each(|(k, &b)| on_side(y, k, b));
+                } else {
+                    on_side(y, 0, bits[0] & ends[0]);
+                    let last = if row > 1 { ends[1] } else { ends[1] & !ends[0] };
+                    on_side(y, row - 1, bits[row - 1] & last);
                 }
             }
             if !side {
                 wide::run(Means {
                     values: near.map(|s| &s.values[..]),
                     row,
-                    ends: [self.ends(0), self.ends(row - 1)],
+                    ends,
                     next: &room.next,
                     places: &mut room.places,
                     out: &mut made.groups,
@@ -545,11 +549,29 @@ impl<const S: usize> Layers<'_, S> {
         }
         wide::run(Kept {
             row: self.row,
-            ends: [self.ends(0), self.ends(self.row - 1)],
+            ends: self.ends(),
             next: &shells[parity],
             out: &made.groups,
             values,
         });
+    }
+}
+
+/// How many voxels of some rows lie within a row's mask.
+struct Counted<'a> {
+    words: &'a [u64],
+    mask: &'a [u64],
+}
+
+impl Kernel for Counted<'_> {
+    type Out = usize;
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> usize {
+        let count = |r: &[u64]| -> u64 {
+            let bits = r.iter().zip(self.mask);
+            bits.map(|(r, m)| u64::from((r & m).count_ones())).sum()
+        };
+        self.words.chunks(self.mask.len()).map(count).sum::<u64>() as usize
     }
 }
 

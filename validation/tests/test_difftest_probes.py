@@ -79,6 +79,9 @@ def test_the_words_of_a_call_are_dropped_an_option_at_a_time():
     small, kept, _, _ = shrink.shrink(recipe, ("stdout",), run, extra=tools.get(NAME).shrink)
     assert core.arguments(small) == ["a.dat", "-om", "o.dat"]
     assert kept
+    assert not list(
+        tools.get(NAME).shrink({**recipe, "groups": [core.required("words", "a", "b")]})
+    )
 
 
 def test_every_probe_draws_the_same_call_from_the_same_seed():

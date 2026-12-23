@@ -113,7 +113,8 @@ def _shrink(recipe: dict) -> Iterator[dict]:
     words after it (what it takes is the program's to know: a call that shows the difference stays)."""
     words = arguments(recipe)
     at = [i for i, w in enumerate(words) if OPTION.match(w)]
-    for i, end in zip(reversed(at), reversed([*at[1:], len(words)]), strict=True):
+    ends = [*at[1:], len(words)] if at else []
+    for i, end in zip(reversed(at), reversed(ends), strict=True):
         for stop in range(end, i, -1):
             r = deep(recipe)
             r["groups"] = [required("words", *words[:i], *words[stop:])]

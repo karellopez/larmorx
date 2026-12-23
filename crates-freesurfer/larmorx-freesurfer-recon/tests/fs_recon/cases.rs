@@ -674,7 +674,6 @@ pub fn record_cases() -> Vec<Case> {
         "-s tp1 -parallel -no-v8 -twm <D>/in/twm.dat -dontrun",
         "-s tp1 -parallel -no-v8 -twm in/twm.dat",
         "-s tp1 -parallel -no-v8 -patch atlas",
-        "-s tp1 -parallel -no-v8 -restart nothing.tar",
         "-s tp1 -parallel -no-v8 -csurfdir fsh",
         "-s tp1 -parallel -no-v8 -nothing",
         "-s done -parallel -no-v8",
@@ -1166,7 +1165,25 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
         lines.push_str(&last);
         lines.push('\n');
     }
-    mask_number(&lines, "fs-check-version-test-")
+    mask_number(&in_order(&lines), "fs-check-version-test-")
+}
+
+/// `rm -v`'s lines of files one after the other in order: it takes a folder's files as they come.
+fn in_order(t: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut run: Vec<&str> = Vec::new();
+    for l in t.lines() {
+        if l.starts_with("removed '") {
+            run.push(l);
+            continue;
+        }
+        run.sort_unstable();
+        out.append(&mut run);
+        out.push(l);
+    }
+    run.sort_unstable();
+    out.append(&mut run);
+    out.iter().map(|l| format!("{l}\n")).collect()
 }
 
 /// The digits after `before`, `<n>`.

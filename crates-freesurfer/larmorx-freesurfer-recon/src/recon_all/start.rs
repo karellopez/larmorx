@@ -8,8 +8,9 @@
 
 use larmorx_core::defects::{FS_1818, FS_1819};
 use larmorx_freesurfer_core::ctime;
+use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::version::get_all_info;
-use larmorx_freesurfer_volumes::script::{Flow, reason};
+use larmorx_freesurfer_volumes::script::{Flow, Sh, reason};
 
 use super::Recon;
 use crate::common::{cp, raw, words_of, write_file};
@@ -193,15 +194,6 @@ impl Recon<'_, '_> {
                 "INFO: -dontrun flag is in effect, so subsequent commands",
             );
             self.log("LF", "may not have accurate arguments!");
-        }
-        if self.v.on("DoRestart") {
-            let f = self.v.text("RestartFile");
-            if self.sh.exists(&f) {
-                self.sh
-                    .say(&format!("Restart file {f} exists {}", "<".repeat(58)));
-                self.restarted = true;
-                return Ok(());
-            }
         }
         self.clean(&dir)?;
         self.seeds(&dir)?;
@@ -629,6 +621,23 @@ impl Recon<'_, '_> {
         Ok(())
     }
 
+    /// Runs `f` in the script's shell with its messages kept apart: its status and them.
+    fn aside(&mut self, f: impl FnOnce(&mut Sh) -> u8) -> (u8, String) {
+        let mut err = Vec::new();
+        let mut inner = Sh {
+            name: self.sh.name,
+            g: Globals::new(self.sh.g.notices.mode()),
+            threads: 1,
+            env: self.sh.env.clone(),
+            cwd: self.sh.cwd.clone(),
+            stack: Vec::new(),
+            out: &mut std::io::sink(),
+            err: &mut err,
+        };
+        let status = f(&mut inner);
+        (status, String::from_utf8_lossy(&err).into_owned())
+    }
+
     /// `mv -f <files> <trash>` with its line and messages in the log.
     fn to_trash(&mut self, from: &str, dir: &str) -> Flow {
         let line = format!("mv -f {from} {dir}/trash");
@@ -657,25 +666,10 @@ impl Recon<'_, '_> {
             vec![from.to_owned()]
         };
         for f in files {
-            let mut err = Vec::new();
-            let real = std::mem::replace(&mut self.quiet, true);
-            let status = {
-                let sh = &mut *self.sh;
-                let mut inner = larmorx_freesurfer_volumes::script::Sh {
-                    name: sh.name,
-                    g: larmorx_freesurfer_core::globals::Globals::new(sh.g.notices.mode()),
-                    threads: 1,
-                    env: sh.env.clone(),
-                    cwd: sh.cwd.clone(),
-                    stack: Vec::new(),
-                    out: &mut std::io::sink(),
-                    err: &mut err,
-                };
-                inner.mv(&f, &format!("{dir}/trash"))
-            };
-            self.quiet = real;
+            let to = format!("{dir}/trash");
+            let (status, err) = self.aside(|sh| sh.mv(&f, &to));
             if status != 0 {
-                self.log_text("LF", &String::from_utf8_lossy(&err));
+                self.log_text("LF", &err);
             }
         }
         Ok(())
@@ -786,8 +780,12 @@ impl Recon<'_, '_> {
                 self.sh.mkdir_p(&format!("{dir}/tmp"));
             }
             self.log_command("LF CF", &format!("cp -vf {given} {own}"));
+            let cmd = ["cp", "-vf", &given, &own].map(str::to_owned);
+            self.v.put("cmd", cmd.to_vec());
             if run {
-                if cp(self.sh, &given, &own) != 0 {
+                let (status, err) = self.aside(|sh| cp(sh, &given, &own));
+                self.log_text("LF", &err);
+                if status != 0 {
                     return self.error_exit();
                 }
                 self.log("LF", &format!("'{given}' -> '{own}'"));

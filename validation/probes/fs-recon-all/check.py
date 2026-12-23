@@ -158,7 +158,10 @@ def main(argv: list[str] | None = None) -> int:
     for k, v in h.items():
         print(f"{k}_sha256 {v.hexdigest()}")
     if a.json:
-        a.json.write_text(json.dumps(rows, indent=1))
+        used = Counter(i for r in rows for i in r["fids"] if r["fix"] != r["off"])
+        out = {"cases": len(rows), "counts": dict(n), "defects": dict(used)}
+        out |= {f"{k}_sha256": v.hexdigest() for k, v in h.items()}
+        a.json.write_text(json.dumps(out, indent=1))
     return int(any("DIFFERENT" in k and k != "default: different with a notice" for k in n))
 
 

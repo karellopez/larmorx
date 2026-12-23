@@ -63,10 +63,6 @@ pub struct Recon<'s, 'a> {
     first_home: String,
     /// When the run started, seconds.
     started: i64,
-    /// `-restart` found its file.
-    restarted: bool,
-    /// Standard output left out.
-    quiet: bool,
 }
 
 /// `recon-all`'s entry point.
@@ -113,8 +109,6 @@ impl<'s, 'a> Recon<'s, 'a> {
             unknown_text: String::new(),
             first_home,
             started: 0,
-            restarted: false,
-            quiet: false,
         }
     }
 
@@ -269,9 +263,7 @@ impl<'s, 'a> Recon<'s, 'a> {
     }
 
     fn log_bytes(&mut self, to: &str, b: &[u8]) {
-        if !self.quiet {
-            let _ = self.sh.out.write_all(b);
-        }
+        let _ = self.sh.out.write_all(b);
         for name in to.split(' ') {
             if let Err((file, why)) = self.add(name, b) {
                 let _ = writeln!(self.sh.err, "tee: {file}: {why}");

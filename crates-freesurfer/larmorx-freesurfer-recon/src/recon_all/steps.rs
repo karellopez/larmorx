@@ -89,6 +89,7 @@ const WAITING: &[(&str, &str)] = &[
     ("DoQdecCache", "-qcache"),
     ("DoVnoMatchCheck", "-vno-check"),
     ("DoSubfields", "-subfields"),
+    ("DoRestart", "-restart"),
 ];
 
 impl Recon<'_, '_> {

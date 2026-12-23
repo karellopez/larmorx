@@ -498,7 +498,7 @@ fn join(
                     }
                     let side = if n[0] == n[1] {
                         turn = 1 - turn;
-                        1 - turn
+                        turn
                     } else {
                         usize::from(n[1] > n[0])
                     };

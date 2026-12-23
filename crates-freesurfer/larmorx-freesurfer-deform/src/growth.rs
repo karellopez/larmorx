@@ -27,6 +27,7 @@ use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
+use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{nint, resolve};
 use larmorx_freesurfer_mri::mri::Mri;
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
@@ -905,13 +906,14 @@ pub fn grow_surface(
         }
         let mut avgs = parms.n_averages;
         while avgs >= parms.min_averages {
-            let q = parms.min_averages as f32 / parms.n_averages as f32;
+            // (x86-64's NaN for 0 / 0 and for a negative root: its sign is printed)
+            let q = sse::div(parms.min_averages as f32, parms.n_averages as f32);
             let factor = if q.is_nan() && g.notices.fix() {
                 1.0
             } else {
-                q.sqrt()
+                sse::sqrt(q)
             };
-            parms.l_spring = (l_spring_orig * f64::from(factor)) as f32;
+            parms.l_spring = sse::mul64(l_spring_orig, f64::from(factor)) as f32;
             let _ = writeln!(
                 io.out,
                 "***************** integrating with averages = {avgs}, niter = {niter}, l_spring = {} ***********************",

@@ -1058,6 +1058,9 @@ pub fn compute_border_values(
             s += &format!("  {name} = {};\n", wf(v, 11, 7));
         }
         let (gdiag_no, peak) = (g.gdiag_no, get_vm_peak(g));
+        // (`fscanf` at the end of /proc/self/status leaves `errno` at 0: a later message names no
+        // file)
+        g.errno = 0;
         s += &format!(
             "  sigma = {};\n  max_thickness = {};\n  step_size={};\n  STEP_SIZE={};\n  which = {}\n  thresh = {}\n  flags = {}\n  CBVfindFirstPeakD1={}\n  CBVfindFirstPeakD2={}\n  nvertices={}\n  Gdiag_no={}\n  VMPeak = {}\n",
             g6(a.sigma),

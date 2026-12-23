@@ -70,7 +70,7 @@ summary = "Its NIfTI reader and writer. The larmorprepx pipeline is planned."
 id = "freesurfer"
 name = "FreeSurfer"
 original = "FreeSurfer 8.2.0"
-summary = "`mri_ca_register`, recon-all's nonlinear registration to its atlas, and `talairach_avi`, its Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
+summary = "`mri_em_register` and `mri_ca_register`, recon-all's affine and nonlinear registrations to its atlas, and `talairach_avi`, its Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
 
 [[group]]
 id = "workbench"
@@ -627,6 +627,17 @@ next_release = ["clean-room"]
 
 [[program]]
 group = "freesurfer"
+name = "mri_em_register"
+command = "larmorx freesurfer mri_em_register"
+python = "lx.freesurfer.mri_em_register"
+does = "Finds the affine transform that places a head in a labelled atlas, for the skull stripping and the subcortical steps."
+api = "docs/api/freesurfer-mri-em-register.md"
+records = { clean-room = ["freesurfer-mri-em-register-clean-room"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
 name = "talairach_avi"
 command = "larmorx freesurfer talairach_avi"
 python = "lx.freesurfer.talairach_avi"
@@ -781,5 +792,28 @@ python = "lx.freesurfer.mris_calc"
 does = "Does arithmetic on the values of volumes and curvature files, and gives their statistics."
 api = "docs/api/freesurfer-mris-calc.md"
 records = { clean-room = ["freesurfer-calc"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "mri_segstats"
+command = "larmorx freesurfer mri_segstats"
+python = "lx.freesurfer.mri_segstats"
+does = "Measures the volume of every label of a segmentation, and an image's statistics within it."
+api = "docs/api/freesurfer-mri-segstats.md"
+records = { clean-room = ["freesurfer-segstats"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_concat"
+command = "larmorx freesurfer mri_concat"
+python = "lx.freesurfer.mri_concat"
+does = "Puts volumes' frames one after the other, and makes means, sums and other numbers of each voxel's frames."
+api = "docs/api/freesurfer-mri-concat.md"
+records = { clean-room = ["freesurfer-concat"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]

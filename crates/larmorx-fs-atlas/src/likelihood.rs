@@ -9,9 +9,8 @@ use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
 use crate::image::Image;
-use crate::lanes::Plane;
 use crate::model::NO_CLASS;
-use crate::reg::{Gaussians, P3, dot, is_unknown};
+use crate::reg::{D3, Gaussians, P3, along, dot, is_unknown};
 
 /// A node with a likelihood: its place in its slab, whether its label is unknown, its class's mean,
 /// inverse variance and `log det` (0, 1/4 and 0 for a node without a class: `v^2 / 4`).
@@ -30,6 +29,8 @@ struct Node {
 pub struct Nodes {
     all: Vec<Vec<Node>>,
     used: Vec<Vec<Node>>,
+    /// The slabs whose lists differ.
+    less: Vec<bool>,
 }
 
 impl Nodes {
@@ -67,6 +68,7 @@ impl Nodes {
             })
             .collect();
         Nodes {
+            less: vec![false; all.len()],
             used: all.clone(),
             all,
         }
@@ -78,19 +80,26 @@ impl Nodes {
             .par_iter_mut()
             .zip(&self.all)
             .zip(label_node.par_chunks(plane))
-            .for_each(|((used, all), marks)| {
-                used.clear();
-                used.extend(all.iter().filter(|n| !marks[n.at as usize]));
+            .zip(&mut self.less)
+            .for_each(|(((used, all), marks), less)| {
+                // (few slabs have label nodes: the others' lists stay)
+                let some = marks.iter().any(|&m| m);
+                if some || *less {
+                    used.clear();
+                    used.extend(all.iter().filter(|n| !marks[n.at as usize]));
+                }
+                *less = some;
             });
     }
 
     /// Slab `x`'s energy: the sum of `(v - mean)^2 / variance + log det` of the image's samples `v` at
-    /// the positions `cur`.
-    pub fn energy(&self, x: usize, image: &Image, cur: &Plane) -> f64 {
+    /// the slab's positions `pos`, or `pos + dt g` with `line` `(g, dt)`.
+    pub fn energy(&self, x: usize, image: &Image, pos: &[P3], line: Option<(&[D3], f64)>) -> f64 {
         wide::run(Energy {
             nodes: &self.used[x],
             image,
-            cur,
+            pos,
+            line,
         })
     }
 
@@ -117,7 +126,8 @@ impl Nodes {
 struct Energy<'a> {
     nodes: &'a [Node],
     image: &'a Image,
-    cur: &'a Plane,
+    pos: &'a [P3],
+    line: Option<(&'a [D3], f64)>,
 }
 
 impl Kernel for Energy<'_> {
@@ -127,7 +137,12 @@ impl Kernel for Energy<'_> {
     fn run<const BYTES: usize>(self) -> f64 {
         let mut sum = 0.0;
         for n in self.nodes {
-            let d = self.image.sample(self.cur.node(n.at as usize)) - n.mean;
+            let i = n.at as usize;
+            let mut p = self.pos[i];
+            if let Some((g, dt)) = self.line {
+                p = along(p, g[i], dt as f32);
+            }
+            let d = self.image.sample(p) - n.mean;
             sum += d * d * n.ivar + n.logdet;
         }
         sum

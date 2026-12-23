@@ -224,3 +224,13 @@ noise (the 128 x 128 products varied between runs from 0.2 to 4.9 ms on the prob
 - **`acos`:** `Vector3Angle` differs from the correctly rounded function by one unit in the last place on one call of 85,000: glibc's own
   rounding, allowed (the spec's §12).
 - **How we know:** *validated* (`mseeds`, and the sweeps of `validation/investigations/freesurfer-cleanroom-seeds/`).
+
+## Badly scaled matrices, and the seed 909 (2026-12-23)
+
+- **`MatrixInverse`'s message** of a matrix of five rows or more whose triangular factor has a zero on its diagonal names VNL's source file by the
+  official build's path (`/home/rd521/4.13.2_ubuntu20/itk/4.13.2/src/ITK/Modules/ThirdParty/VNL/...`), as the SVD's does. It is printed only where the QR determinant is
+  not 0 all the same, that is a NaN: its product overflowed before it met the zero (numbers of 1e22 beside 1e-23).
+- **The sine and cosine of an infinity**, and every function of the C library that gives a NaN: the C library's NaN (its sign set, on x86-64) in both modes.
+- **How we know:** *validated*: `minverse` and `mvectors` with the seed 909; the sweep `scaled` of `validation/investigations/freesurfer-cleanroom-seeds/` (every matrix of every group with numbers
+  between 1e-22 and 1e22, by the number, the row or the column, four in ten with a column of zeros or one repeated): no difference in either mode with the seeds 7, 13, 101 and 909; the fixed group
+  `mseeds` holds the seed 909's lines.

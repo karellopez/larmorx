@@ -699,9 +699,11 @@ For a transform `L'` against FreeSurfer's `L` **on the same input**:
   absolute difference in the brain); and, on two heads, `mri_ca_register` and `mri_ca_label` after it, the labels
   against those FreeSurfer's transform gives (`specs/freesurfer-mri-ca-register.md` §6.2's measures).
 
-### 6.3 The judging rule: DECIDED (2026-12-22, the orchestrator, before any candidate existed)
+### 6.3 The judging rule: DECIDED (2026-12-22 and 2026-12-23, the orchestrator, before any candidate existed)
 
-Proposed by relay 41 with §6.4's figures, decided as proposed on the same day; no part of it changes after a result.
+Proposed by relay 41 with §6.4's figures and decided on the same day; on 2026-12-23, still before any candidate, the label
+limits were set and the pooled margins of items 2 and 5 went from 95 % to 99 % ("The rule's chances" says why). No part of
+it changes after a result.
 
 **A candidate runs once per head, call and input: six heads, both calls, seven inputs** (the recorded one and §6.4's
 `p1` to `p6`): 84 runs, at one thread count that the report names. Each is measured (§6.2) against **FreeSurfer's run
@@ -712,36 +714,47 @@ on the same input**. The trial is judged once, as a whole; every figure is shown
    `total sample mean ...`, `spacing=..., using ... sample points` and §4.3's lines as printed, `initial log_p` within
    0.001.
 2. **Agreement, pooled.** The average over the twelve head-and-call pairs of the pair's mean over its seven runs is at
-   most **1.70 mm** for the mean displacement and at most **3.13 mm** for the 95th percentile: FreeSurfer's own
-   averages over the same pairs (1.34 and 2.40 mm) plus a one-sided 95 % margin,
-   `1.6449 x sqrt(Σ sd² (1/6 + 1/7)) / 12`.
+   most **1.8556 mm** for the mean displacement and at most **3.4374 mm** for the 95th percentile: FreeSurfer's own
+   averages over the same pairs (1.3400 and 2.3983 mm) plus a one-sided 99 % margin,
+   `2.3263 x sqrt(Σ sd² (1/6 + 1/7)) / 12`, cut at the fourth decimal.
 3. **No pair far off.** No pair's mean over its seven runs is beyond its wide limit in §6.4's table: FreeSurfer's
    average plus 3.8215 standard deviations (the trial's wide limit), or PLAN.md §11.3's 0.2 / 0.5 mm where that is
    wider (ds005454-sub-16's skull call, where FreeSurfer is steady: a candidate must be steady there too).
 4. **As good a registration.** `C(L') - C(L)` (§6.2), averaged over the 84 runs, is at least **-0.005** (FreeSurfer's
    runs against each other: standard deviation 0.013 per run).
 5. **Downstream, pooled over the six heads, seven runs each**: the skull call's brain mask against the one
-   FreeSurfer's transform for the same input gives: average Dice at least **0.988** and average volume difference at
-   most **16.0 cm³**; the brain call's normalised volume: average absolute difference at most **0.65** units.
-   (FreeSurfer's 0.991, 9.4 and 0.54 with item 2's margin.) **And the labels**, on ds000005-sub-01 and
+   FreeSurfer's transform for the same input gives: average Dice at least **0.9872** and average volume difference at
+   most **18.7369 cm³**; the brain call's normalised volume: average absolute difference at most **0.6989** units.
+   (FreeSurfer's 0.9913, 9.3916 and 0.5380 with item 2's margin.) **And the labels**, on ds000005-sub-01 and
    ds005003-sub-RS001, one run each (the recorded input): the candidate's brain-call transform taken through
    FreeSurfer's `mri_ca_normalize`, `mri_ca_register` and `mri_ca_label` (`emreg.py labels`), against the recorded
    labels: the average over the two heads of the mean Dice (the structures of 100 voxels or more) and of the share of
-   voxels that agree, each at least its limit: **mean Dice 0.900, agreement 0.990**. They are FreeSurfer's averages
-   over §6.4's four chains (0.9281 and 0.99539) less `2.3534 x sd x sqrt(1/4 + 1/2)` (item 2's margin, with Student's t
-   for four values, one-sided 95 %; the form was set before the numbers existed: 0.90048 and 0.99099, rounded to the
-   looser side; `emreg.py labels-limit`).
+   voxels that agree, each at least its limit: **mean Dice 0.9004, agreement 0.9909**. They are FreeSurfer's averages
+   over §6.4's four chains (0.9281 and 0.99539) less `2.3534 x sd x sqrt(1/4 + 1/2)` (Student's t for four values,
+   one-sided 95 %; the form was set before the numbers existed: 0.90048 and 0.99099, cut at the fourth decimal;
+   `emreg.py labels-limit`).
 
 **A duty to report, not a part of the verdict**: when item 2's average mean displacement is above **0.67 mm** (half of
 FreeSurfer's own), the report says where the candidate's path parts from FreeSurfer's.
 
 **Why pooled** and not pair by pair as the trial's displacement limits: a pair's six runs are a mixture of "the same"
 and "another maximum", so its average and deviation from six runs say little, while the average over twelve pairs is
-steady. **The rule's chances** (`rule_chance.py`, items 2 and 3, 100,000 draws from FreeSurfer's own runs): a program
-as good as FreeSurfer passes with 0.99 when its runs are drawn from the same six per pair, with 0.68 when one of the
-six is also left out of the limits (too few runs for such a mixture: the true chance lies between); one whose every
-displacement is 1.25 times FreeSurfer's passes with 0.57, 1.5 times with 0.07, twice with 0.00; one that adds a
-constant 0.5 mm never passes (item 3's steady pair).
+steady.
+
+**The rule's chances** (`whole_chance.py`, from FreeSurfer's own runs; no program is run). How often does a program exactly as
+good as FreeSurfer pass? On each input the program is given what FreeSurfer gave on another of the head's seven inputs,
+taken at random, and is measured against FreeSurfer's on this one, all measures of a run together; which of the seven counts as
+"the recorded run" when the limits are computed is drawn too; the labels are drawn from the four chains' averages, deviations and
+correlation. **With 95 % margins, as decided on 2026-12-22, it passes items 2 to 5 in 82 % of trials** (74 % against the limits
+as they stood): seven averaged measures at once, each with its 5 %, and two of FreeSurfer's runs on changed inputs lie further from
+each other (1.57 mm on average over the pairs of runs the rule measures) than from the recorded one (1.34 mm), which the
+limits are computed from. The orchestrator had decided, before this was computed, that under 90 % the margins become 99 % by the same formula. **With 99 %
+for the five pooled measures of items 2 and 5, and the label limits as set, it passes in 92 %** (97 % against the limits as they
+stand). (With 99 % for the labels too, Student's t 4.5407, the limits would be 0.8747 and 0.9869 and the chance 97 %: not
+taken, because 92 % is enough and those limits would let labels pass that differ 1.7 times (Dice) and 2.8 times (agreement) as much as FreeSurfer's own.) **It still tells a worse program**: every distance from
+FreeSurfer 1.1 times as large passes the five pooled measures in 70 % of trials, 1.25 times in 3 %, 1.5 times in none. `rule_chance.py`
+draws the displacements alone, from the distances to the recorded run (items 2 and 3): 1.25 times FreeSurfer's passes with
+0.85, 1.5 times with 0.23, twice with 0.00; a constant 0.5 mm more never passes (item 3's steady pair).
 
 **What a clean room should expect.** One that follows FreeSurfer's candidates (§4.6) lands on FreeSurfer's own
 transform: §6.5's model, in `double`, did so before the last alignment on all twelve recorded inputs and on ten of the
@@ -777,7 +790,7 @@ FreeSurfer 8.2.0, relay 41, 2026-12-22 (`emreg.py runs` and `band --write`; logs
 | ds005003-sub-RS001 | brain | 2.15, 2.14, 3.72, 2.06, 2.14, 1.22 | 2.24 / 4.01 | 3.72 / 6.53 | 5.34 / 9.37 |
 | ds005454-sub-16 | skull | 0.00, 0.00, 0.00, 0.06, 0.00, 0.00 | 0.01 / 0.02 | 0.06 / 0.14 | 0.20 / 0.50 |
 | ds005454-sub-16 | brain | 0.16, 3.17, 0.15, 0.68, 4.04, 3.80 | 2.00 / 3.83 | 4.04 / 7.41 | 9.11 / 17.94 |
-| **all** | | | **1.34 / 2.40** | 7.53 / 17.25 | pooled limit **1.70 / 3.13** |
+| **all** | | | **1.34 / 2.40** | 7.53 / 17.25 | pooled limit **1.8556 / 3.4374** |
 
 What it shows:
 
@@ -904,15 +917,12 @@ follows |
 
 The others of the options spec (its §8) belong to options recon-all does not use: their texts are in the register.
 
-## 9. Open items (after relay 43)
+## 9. Open items (after relay 44)
 
 - A better search as an option (D11): FreeSurfer's path misses higher maxima (§6.4: ds004173-sub-603309's skull call
   by 0.04 to 0.08, 8 mm away). A clean room can afford several starts; whether the brain masks and labels gain is not
   measured.
 - The last alignment (§4.7) moves three brain calls by 0.15 to 0.63 mm; a clean room that leaves it out carries that
   distance in item 2 (0.08 mm on the twelve pairs' average).
-- The replica gives status 0 for an output that cannot be written, in both modes (FS-1488), and status 139 under
-  `reproduce` for every missing value, where FreeSurfer prints `(null)` for a name it only keeps (FS-1375): for its
-  track.
 - The options recon-all does not use are stated in the options spec; its cases against the official program are
   described there in words, without an open tool yet.

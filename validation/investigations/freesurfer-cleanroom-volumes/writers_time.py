@@ -39,6 +39,11 @@ CALLS = {
         "--i {mri}/orig.mgz --min -1 --o {o}.{x}",
         "--i {mri}/aseg.mgz --match 3 42 --inv --o {o}.{x}",
     ],
+    "mri_concat": [
+        "{mri}/norm.mgz {mri}/orig.mgz {mri}/brainmask.mgz --mean --o {o}.{x}",
+        "{mri}/norm.mgz {mri}/orig.mgz {mri}/brainmask.mgz {mri}/nu.mgz --std --o {o}.{x}",
+        "{mri}/aseg.mgz {mri}/wmparc.mgz --sum --o {o}.{x}",
+    ],
     "mri_edit_wm_with_aseg": [
         "-keep-in {mri}/wm.seg.mgz {mri}/brain.mgz {mri}/aseg.presurf.mgz {o}.{x}",
         "-sa-fix-acj {mri}/aseg.presurf.mgz 255 255 {mri}/brain.finalsurfs.mgz {o}.{x}",

@@ -16,8 +16,9 @@
 //! (`larmorx_freesurfer_deform::border`) and the surface positioned; the medial wall pinned, the
 //! intersections removed, the surface written.
 //!
-//! The positioning is `larmorx_freesurfer_deform::position` (relay 79 of track D). Not ported yet:
-//! the multimodal targets (`--mmvol`, `--mm-refine`), `--tps`, `--fit`, `--hinge`, `--spring_nzr`.
+//! The positioning is `larmorx_freesurfer_deform::position` (relay 79 of track D), with the edges'
+//! forces (`edgeterms`) and the points a user sets (`tps`; relay 80); the targets on a T2 or FLAIR
+//! volume are [`super::multimodal`]'s. Not ported yet: `--mm-refine`.
 //!
 //! FreeSurfer's threads (`--threads`, `OMP_NUM_THREADS`) run the target intensities' and the metric
 //! properties' loops; the port's run on the same count, one answer for any.
@@ -47,6 +48,7 @@ use larmorx_freesurfer_deform::border::{
 use larmorx_freesurfer_deform::intersect::remove_intersections;
 use larmorx_freesurfer_deform::position::{PlaceArgs, Trace, position_surface};
 use larmorx_freesurfer_deform::shrink::shrink_faces;
+use larmorx_freesurfer_deform::tps::SurfacePointSet;
 use larmorx_freesurfer_gca::gcam::cma_label_to_name;
 use larmorx_freesurfer_io::label::label_read;
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
@@ -61,8 +63,8 @@ use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nbhd::set_neighborhood_size_and_dist;
 use larmorx_freesurfer_surf::positions::{restore_vertex_positions, save_vertex_positions};
 use larmorx_freesurfer_surf::props10::{
-    mris_corner_metric, mris_corners, mris_edge_metric, mris_edges, mris_face_metric,
-    mris_pretty_print_surf_quality_stats,
+    mris_corner_metric, mris_corners, mris_edge_metric, mris_edge_stats, mris_edges,
+    mris_face_metric, mris_pretty_print_surf_quality_stats,
 };
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::ripmidline::{GRAY_CSF, GRAY_WHITE};
@@ -74,7 +76,10 @@ use larmorx_freesurfer_surf::views::{
 };
 use larmorx_freesurfer_surf::vpos::read_vertex_positions;
 
-use super::options::{Options, check_options, not_ported, parse_commandline, white_border_low};
+use super::multimodal;
+use super::options::{
+    CONTRAST_FLAIR, Options, check_options, not_ported, parse_commandline, white_border_low,
+};
 use super::preproc::{Volumes, preprocess};
 use super::rip;
 use super::stats;
@@ -106,6 +111,8 @@ pub struct Run<'a, 'p> {
     pub dir: Option<&'a std::path::Path>,
     /// A crash (`reproduce`) that loses the standard output not yet written out.
     pub lost: bool,
+    /// `--tps-debug` given: the point set's last lines at the process's end.
+    pub farewell: bool,
     /// The unit probe's hook (`None`: the program).
     pub probe: Option<Probe<'p>>,
     /// The positioning's view for the probes.
@@ -153,6 +160,7 @@ pub fn run_probed<'p>(
             env: settings.env.clone(),
             dir: settings.dir.as_deref(),
             lost: false,
+            farewell: false,
             probe,
             trace,
             start: std::time::Instant::now(),
@@ -162,6 +170,9 @@ pub fn run_probed<'p>(
             Err(f) => f.status(),
         };
         let crash = i32::from(status) == SEGFAULT || i32::from(status) == ABORT;
+        if r.farewell && !crash {
+            SurfacePointSet::farewell(r.out);
+        }
         (status, r.lost || crash)
     };
     let text = if lost && g.notices.reproduce() {
@@ -272,12 +283,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         r.subjects_dir()
     );
     let _ = r.out.flush();
-    if o.mmvolpath.is_some() || o.use_mm_refine || !o.mmvols.is_empty() {
-        let what = "the placement on a T2 or FLAIR volume (--mmvol, --mm-refine)";
-        return Err(not_ported(r, what));
-    }
-    if o.parms.l_hinge > 0.0 || o.parms.l_spring_nzr > 0.0 {
-        let what = "the forces between edges and faces (--hinge, --spring_nzr)";
+    if o.use_mm_refine || !o.mmvols.is_empty() {
+        let what = "the placement on several volumes (--mm-refine)";
         return Err(not_ported(r, what));
     }
 
@@ -556,7 +563,16 @@ fn place(
         );
         average_vertex_positions(g, &mut io!(r, &env), surf, o.nsmoothsurf)?;
     }
-    if o.use_mm_refine_weights {
+    let mut mmvol = None;
+    let mut mm_kept = None;
+    if let Some(name) = o.mmvolpath.clone() {
+        let _ = writeln!(r.out, "Reading in multimodal volume {name}");
+        mmvol = mri_read_volume(g, r.out, r.err, &env, r.dir, &name)?;
+        if mmvol.is_none() {
+            return Err(Fatal::Exit(1));
+        }
+    }
+    if mmvol.is_some() || o.use_mm_refine_weights {
         let _ = r.out.write_all(b"Using multi modal weights \n");
         let _ = r.out.flush();
         let p = &mut o.parms.p;
@@ -590,6 +606,14 @@ fn place(
             gf(p.l_curv)
         );
         let _ = r.out.flush();
+    }
+    {
+        let p = &mut o.parms;
+        if (p.l_hinge > 0.0 || p.l_spring_nzr > 0.0) && p.l_spring_nzr != 0.0 {
+            // the edges' mean length, at which the springs rest
+            let s = mris_edge_stats(g, sg, &mut io!(r, &env), surf, 0, None)?;
+            p.l_spring_nzr_len = s.map_or(0.0, |s| s[1]) as f32;
+        }
     }
     let mid = (f64::from(surf.nvertices) / 2.0).round() as usize;
     if surf.nvertices > 0 {
@@ -661,6 +685,16 @@ fn place(
         );
     }
 
+    if let Some(t) = o.tps.as_mut() {
+        t.debug = o.tps_debug;
+        let w = o.parms.p.l_targetpointset;
+        if (w.is_nan() || w < 0.0) && !g.notices.reproduce() {
+            t.crash(g, false)?;
+            let _ = writeln!(r.err, "ERROR: --tps: the weight {} is not above 0", gf(w));
+            return Err(Fatal::Exit(1));
+        }
+    }
+
     let _ = writeln!(r.out, "n_averages {}", o.n_averages);
     r.start = std::time::Instant::now();
     // `involCBV` once `--cover-seg` has replaced it
@@ -701,7 +735,42 @@ fn place(
         o.parms.p.n_averages = o.n_averages;
         b.sigma = sigma;
         let mut io = io!(r, &env);
-        if o.cbv_zero {
+        if let Some(t2) = mmvol.as_ref() {
+            let _ = writeln!(
+                io.out,
+                "Computing pial target locations using multimodal ({})",
+                o.mm_contrast_type
+            );
+            let _ = io.out.flush();
+            let flair = o.mm_contrast_type == CONTRAST_FLAIR;
+            let a = multimodal::Args {
+                contrast: o.mm_contrast_type,
+                min_inside: f64::from(o.t2_min_inside),
+                max_inside: f64::from(o.t2_max_inside),
+                min_outside: o.t2_min_outside,
+                max_outside: o.t2_max_outside,
+                max_outward_dist: 3.0,
+                left_inside_pct: if flair { 0.01 } else { 0.1 },
+                right_inside_pct: 0.01,
+                left_outside_pct: 0.5,
+                right_outside_pct: 0.5,
+                wm_weight: 3.0,
+                pial_sigma: f64::from(o.pial_sigma),
+            };
+            let dir = r.dir;
+            multimodal::pial_targets(
+                g,
+                sg,
+                &mut io,
+                dir,
+                surf,
+                t2,
+                seg,
+                &vols.invol,
+                &a,
+                &mut mm_kept,
+            )?;
+        } else if o.cbv_zero {
             cbv_zero(g, &mut io, surf, cover.as_ref().unwrap_or(vols.cbv()))?;
         } else {
             let _ = io.out.write_all(b"Computing target border values \n");
@@ -767,7 +836,11 @@ fn place(
                     PlaceArgs {
                         check_tol: o.parms.check_tol,
                         location_move_len: o.location_move_len,
+                        l_hinge: o.parms.l_hinge,
+                        l_spring_nzr: o.parms.l_spring_nzr,
+                        l_spring_nzr_len: o.parms.l_spring_nzr_len,
                     },
+                    o.tps.as_mut(),
                     &mut r.trace,
                 )?,
             }
@@ -846,6 +919,37 @@ fn finish(g: &mut Globals, r: &mut Run, o: &mut Options, surf: &mut Mris) -> Res
         let stl = name.to_ascii_lowercase().ends_with(".stl");
         if (e != 0) != stl {
             failed.push(name);
+        }
+    }
+    if let Some(t) = o.tps.as_mut() {
+        let mut io = io!(r, &env);
+        for (name, targets) in [(&o.tps_targets, true), (&o.tps_vertices, false)] {
+            if let Some(name) = name {
+                let ps = if targets {
+                    t.targets()
+                } else {
+                    t.vertices(surf)
+                };
+                if std::fs::write(resolve(dir, name), ps.save_bytes()).is_err() {
+                    failed.push(name.clone());
+                }
+            }
+        }
+        if let Some(name) = &o.tps_mask {
+            let mut m = t.mask(g, &mut io, surf)?;
+            if mri_write(g, io.out, io.err, &env, dir, &mut m, name, None, -1)? != 0 {
+                failed.push(name.clone());
+            }
+        }
+        if let Some(name) = &o.tps_vector
+            && !t.write_tracks(g, &mut io, dir, surf, name, 10)?
+        {
+            failed.push(name.clone());
+        }
+        if let Some(name) = &o.tps_patch
+            && !t.write_as_patch(g, &mut io, dir, surf, name, 3)?
+        {
+            failed.push(name.clone());
         }
     }
     let _ = writeln!(

@@ -648,6 +648,14 @@ how = "clean room, `experimental` (2026-12-22: recon-all's call and the options 
 validation = "[{freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared}](record:freesurfer-mri-ca-register-clean-room) compared cases pass, {freesurfer-mri-ca-register-clean-room.expected} more are expected divergences: on six heads with seven versions of each, its morphs and the labels made from them are within FreeSurfer's own spread (how far FreeSurfer's move when the head's voxels change by one unit), by the rule decided before the trial; the same bytes at any thread count; FreeSurfer's peak memory"
 
 [[tool]]
+id = "freesurfer-mri-em-register-clean-room"
+title = "FreeSurfer's mri_em_register (the affine registration to a labelled atlas, which recon-all's skull stripping and subcortical steps start from)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_em_register", "lx.freesurfer.mri_em_register"]
+how = "clean room, `experimental` (2026-12-23: recon-all's two calls and the options that change the search, its start, its samples and the intensities, with every message, exit status and failure case; the options that change the atlas or the input or write more files end with a message; written from one specification of the whole program; FS-1375, FS-1381 and FS-1488 corrected by default); the replica will be in `larmorx-freesurfer`"
+validation = "[{freesurfer-mri-em-register-clean-room.pass} of {freesurfer-mri-em-register-clean-room.compared}](record:freesurfer-mri-em-register-clean-room) compared cases pass, {freesurfer-mri-em-register-clean-room.expected} more are expected divergences: FreeSurfer's transform to the last digit of the file on six heads with seven versions of each, for both of recon-all's calls, and its transform, log and output on 46 sets of options; the same at any thread count"
+
+[[tool]]
 id = "freesurfer-talairach"
 title = "FreeSurfer's talairach_avi (the affine transform to MNI305, recon-all's Talairach step)"
 eco = "freesurfer"
@@ -660,6 +668,12 @@ id = "freesurfer-mri-ca-register-clean-room"
 larmorx = "`lx.freesurfer.mri_ca_register`, `larmorx freesurfer mri_ca_register` (clean room, `crates/larmorx-fs-atlas`)"
 reference = "FreeSurfer 8.2.0's `mri_ca_register` on the same input, its labels made by FreeSurfer's `mri_ca_label` from both morphs (through the oracle cache); the rule of `specs/freesurfer-mri-ca-register.md` §6.3, decided before the trial"
 status = "`experimental` ({freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared} compared cases: the trial on six heads with seven versions of each, one step per registration on each head, every command line of the specification, the thread counts; {freesurfer-mri-ca-register-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
+
+[[record]]
+id = "freesurfer-mri-em-register-clean-room"
+larmorx = "`lx.freesurfer.mri_em_register`, `larmorx freesurfer mri_em_register` (clean room, `crates/larmorx-fs-atlas`)"
+reference = "FreeSurfer 8.2.0's `mri_em_register` on the same input (through the oracle cache)"
+status = "`experimental` ({freesurfer-mri-em-register-clean-room.pass} of {freesurfer-mri-em-register-clean-room.compared} compared cases identical: recon-all's two calls on six heads with seven versions of each, 46 sets of options on a small atlas, every command line of the specification, the thread counts; {freesurfer-mri-em-register-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
 
 [[record]]
 id = "freesurfer-talairach"
@@ -845,3 +859,32 @@ id = "freesurfer-formats"
 larmorx = "the ten clean rooms of FreeSurfer's volume programs that read volumes, on COR folders, ANALYZE, bshort, bfloat and NIfTI volumes (`crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-formats.pass} of {freesurfer-formats.compared} programs identical)"
+
+
+[[tool]]
+id = "freesurfer-segstats"
+title = "FreeSurfer's mri_segstats (the volumes of a segmentation's labels, an image's statistics within them)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_segstats", "lx.freesurfer.mri_segstats"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_segstats.md` but `--annot`, `--slabel`, `--ctab-gca` and the brain's volumes without the subject's cache; the replica in `larmorx-freesurfer`, not released yet; FS-1101 to FS-1118 and FS-1741 corrected by default)"
+validation = "[{freesurfer-segstats.pass} of {freesurfer-segstats.compared}](record:freesurfer-segstats) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit"
+
+[[record]]
+id = "freesurfer-segstats"
+larmorx = "`lx.freesurfer.mri_segstats` and `larmorx freesurfer mri_segstats` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_segstats`, run beside larmorx in a folder made for the case, and the tables of the recorded recon-all runs"
+status = "`experimental` ({freesurfer-segstats.pass} of {freesurfer-segstats.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-concat"
+title = "FreeSurfer's mri_concat (volumes' frames in one, and what is made of each voxel's frames)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_concat", "lx.freesurfer.mri_concat"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_concat.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1194 to FS-1200, FS-1241 to FS-1248 and FS-1742 corrected by default)"
+validation = "[{freesurfer-concat.pass} of {freesurfer-concat.compared}](record:freesurfer-concat) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; volumes of 3 recorded heads"
+
+[[record]]
+id = "freesurfer-concat"
+larmorx = "`lx.freesurfer.mri_concat` and `larmorx freesurfer mri_concat` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_concat`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-concat.pass} of {freesurfer-concat.compared} cases identical)"

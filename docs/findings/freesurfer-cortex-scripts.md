@@ -1,8 +1,8 @@
-# FreeSurfer 8.2.0's `label-cortex`, `pctsurfcon`, `vertexvol`, `mri_mergelabels`, `fsr-getxopts`: findings of the replicas (track F)
+# FreeSurfer 8.2.0's `label-cortex`, `pctsurfcon`, `vertexvol`, `mri_mergelabels`, `fsr-getxopts`, `rca-surfreg`: findings of the replicas (track F)
 
 **Closed to FreeSurfer clean-room implementers** (it names the scripts' internals; the behaviour is in `specs/<script>.md`).
 
-The scripts are tcsh (`scripts/`, 515, 394, 228, 171 and 80 lines); the replicas are `crates-freesurfer/larmorx-freesurfer-cortex/src/scripts/`
+The scripts are tcsh (`scripts/`, 515, 394, 228, 171, 80 and 385 lines); the replicas are `crates-freesurfer/larmorx-freesurfer-cortex/src/scripts/`
 on the shell model of `larmorx-freesurfer-volumes` (`script.rs`, `csh.rs`). Measured on Ubuntu 22.04 (tcsh 6.21, mawk 1.3.4, bc 1.07).
 
 - **FS-1995**: tcsh reads every variable of a one-line `if` before it looks at the condition: `if($UseV8) set V8XoptsFile = $FREESURFER/...`
@@ -23,4 +23,11 @@ on the shell model of `larmorx-freesurfer-volumes` (`script.rs`, `csh.rs`). Meas
   flushes it (`MatrixPrint` does, `fflush`, a message through `std::cerr`). The crate's programs now give their output so
   (`src/stdout.rs`, `Stdout::beside`): before, `mri_cor2label`'s `Scanning the volume` came before its matrix in the log.
 
-Validation: `docs/validation/freesurfer-{label-cortex,pctsurfcon,vertexvol,mri-mergelabels,fsr-getxopts}.md`.
+- **FS-2136**: `if($?FS_V8_XOPTS == 0) setenv FS_V8_XOPTS 1` in `rca-surfreg` (`label-cortex` takes 0), then `$FREESURFER/etc/...` in a block that is read only
+  when it runs: outside recon-all the script always ends there.
+- **FS-2138**: `set cmd = ($cmd $sphere)` comes before `set cmd = ($cmd $xopts)`; `mris_register` stops reading options at its first name. FreeSurfer's own
+  options file for v8 names no option for `mris_register`, so recon-all never meets it.
+- `rca-surfreg`'s log: `mris_register`'s standard output and errors in one pipe; the port's program writes its output at its end, so the lines are the same in
+  another order (told to its track); the spheres are the same.
+
+Validation: `docs/validation/freesurfer-{label-cortex,pctsurfcon,vertexvol,mri-mergelabels,fsr-getxopts,rca-surfreg}.md`.

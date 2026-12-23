@@ -120,16 +120,38 @@ pub fn write_file(sh: &mut Sh, file: &str, text: &str) -> Flow {
 
 /// `cp from to` (GNU cp, one file): its message and status 1 when it fails.
 pub fn cp(sh: &mut Sh, from: &str, to: &str) -> u8 {
+    copy(sh, from, to, false)
+}
+
+/// [`cp`]; `times`: `-p`, the copy keeps the file's times.
+pub fn copy(sh: &mut Sh, from: &str, to: &str, times: bool) -> u8 {
     let (src, dst) = (sh.path(from), sh.path(to));
     let why = match std::fs::metadata(&src) {
         Err(e) => format!("cannot stat '{from}': {}", reason(&e)),
         Ok(m) if m.is_dir() => format!("-r not specified; omitting directory '{from}'"),
-        Ok(_) => match std::fs::copy(&src, &dst) {
-            Ok(_) => return 0,
-            Err(e) if std::fs::File::open(&src).is_err() => {
-                format!("cannot open '{from}' for reading: {}", reason(&e))
+        Ok(m) => match std::fs::File::open(&src) {
+            Err(e) => format!("cannot open '{from}' for reading: {}", reason(&e)),
+            Ok(mut r) => {
+                let mut new = std::fs::OpenOptions::new();
+                new.write(true).create(true).truncate(true);
+                #[cfg(unix)]
+                {
+                    // a new file gets the mode of the old one, as far as the mask allows
+                    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                    new.mode(m.permissions().mode() & 0o777);
+                }
+                let done = new.open(&dst).and_then(|mut w| {
+                    std::io::copy(&mut r, &mut w)?;
+                    if times {
+                        w.set_modified(m.modified()?)?;
+                    }
+                    Ok(())
+                });
+                match done {
+                    Ok(()) => return 0,
+                    Err(e) => format!("cannot create regular file '{to}': {}", reason(&e)),
+                }
             }
-            Err(e) => format!("cannot create regular file '{to}': {}", reason(&e)),
         },
     };
     let _ = writeln!(sh.err, "cp: {why}");

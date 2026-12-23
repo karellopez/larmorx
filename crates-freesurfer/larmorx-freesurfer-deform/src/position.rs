@@ -21,7 +21,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1862, FS_1863, FS_1864};
+use larmorx_core::defects::{FS_1862, FS_1863, FS_1864, FS_1867};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE};
@@ -37,6 +37,7 @@ use larmorx_freesurfer_surf::mp::compute_metric_properties;
 use larmorx_freesurfer_surf::mp_slow::compute_normals;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::par;
+use larmorx_freesurfer_surf::props10::{mris_edges, stuff_vertex_coords, surf_grad_unit_vector};
 use larmorx_freesurfer_surf::props11::vertex_to_voxel;
 use larmorx_freesurfer_surf::sras::mris_surface_ras_to_voxel_cached;
 use larmorx_freesurfer_surf::valmarks::{clear_d, clear_momentum};
@@ -44,6 +45,7 @@ use larmorx_freesurfer_surf::valmarks::{clear_d, clear_momentum};
 use crate::areaterms::max_neg_ratio;
 use crate::asynch::{Counts, Motion, Stepper};
 use crate::curv;
+use crate::edgeterms::EdgeTerms;
 use crate::inflate::write_snapshot;
 use crate::integrate::{ensure_log, log_parms_fp};
 use crate::layout::Layout;
@@ -55,6 +57,7 @@ use crate::placeterms::{
 };
 use crate::shape::{normals, total_area};
 use crate::sse::{energy_area_scale, log_sse, spring_energy};
+use crate::tps::SurfacePointSet;
 
 /// `MAX_ASYNCH_MM` (`include/mrisurf_base.h`).
 const MAX_ASYNCH_MM: f64 = 0.3;
@@ -73,6 +76,24 @@ pub struct PlaceArgs {
     pub check_tol: i32,
     /// `--location-mov-len`'s length ([`LOCATION_MOVE_LEN`] unless given).
     pub location_move_len: f64,
+    /// `parms->l_hinge`: the weight of the hinges' angles ([`crate::edgeterms`]).
+    pub l_hinge: f32,
+    /// `parms->l_spring_nzr` and `l_spring_nzr_len`: the weight of the springs with a resting
+    /// length, and that length.
+    pub l_spring_nzr: f32,
+    pub l_spring_nzr_len: f32,
+}
+
+impl Default for PlaceArgs {
+    fn default() -> Self {
+        PlaceArgs {
+            check_tol: 0,
+            location_move_len: LOCATION_MOVE_LEN,
+            l_hinge: 0.0,
+            l_spring_nzr: 0.0,
+            l_spring_nzr_len: 0.0,
+        }
+    }
 }
 
 /// A probe's view of the surface at a named point of a positioning.
@@ -123,6 +144,8 @@ struct Placement<'a> {
     way: Vec<f32>,
     /// The loop reads only the normals and the area of the metric properties.
     light: bool,
+    /// The forces from the edges, made at the first gradient.
+    edges: Option<EdgeTerms>,
 }
 
 /// `100 (last - now) / last` and the like, printed.
@@ -206,6 +229,7 @@ impl<'a> Placement<'a> {
             back: Vec::new(),
             way: vertices().map(|v| v.curv).collect(),
             light: is_light(g, io, mris, parms),
+            edges: None,
             lay,
         };
         p.read_normals(mris, g.threads);
@@ -280,9 +304,11 @@ impl<'a> Placement<'a> {
         mris: &mut Mris,
         parms: &IntegrationParms,
         fits: Option<&Vec<Option<f32>>>,
+        tps: Option<&mut SurfacePointSet>,
     ) -> Result<(), Fatal> {
         let threads = g.threads;
         let n = self.lay.len();
+        let mut edges = self.edges.take();
         let diag_vno = usize::try_from(g.gdiag_no).ok().filter(|&d| d < n);
         let diag = diag_vno.map(|d| self.lay.at[d] as usize);
         let ps = par::parts(threads, n);
@@ -453,6 +479,18 @@ impl<'a> Placement<'a> {
             }
         }
 
+        if let Some(t) = tps {
+            // the points the user set
+            let mut pull = |vno: i32, s: [f64; 3]| {
+                let d = &mut grad[lay.at[vno as usize] as usize];
+                for k in 0..3 {
+                    d[k] = (w(d[k]) + s[k]) as f32;
+                }
+            };
+            let l_tps = w(parms.l_targetpointset);
+            t.cost_and_grad(g, io, mris, l_tps, Some(&mut pull))?;
+        }
+
         if parms.n_averages > 0 {
             let dot = |d: P, m: P| d[0] * m[0] + d[1] * m[1] + d[2] * m[2];
             if let Some(d) = diag {
@@ -465,6 +503,46 @@ impl<'a> Placement<'a> {
                 let _ = writeln!(io.out, " after dot = {} {}", f(w(x), 2, 2), triple(grad[d]));
             }
         }
+
+        // the edges' forces: springs with a resting length, hinges
+        let mut lines = String::new();
+        if self.a.l_hinge > 0.0 || self.a.l_spring_nzr > 0.0 {
+            if mris.edges.is_none() {
+                lines.push_str("First pass, creating edges\n");
+                mris_edges(io, mris);
+            }
+            let (rest, bend) = (self.a.l_spring_nzr_len, self.a.l_hinge);
+            if edges.is_none() {
+                edges = EdgeTerms::new(mris, lay, self.a.l_spring_nzr, rest, bend);
+            }
+            let costs = edges
+                .as_mut()
+                .map_or((None, None), |e| e.compute(lay, c, threads));
+            let t = parms.t;
+            let show = |x: f64| format_double("%14.12lf", x).unwrap_or_default();
+            if let Some(x) = costs.0 {
+                lines.push_str(&format!(
+                    "#@% {t:2} spring_nzr cost L0={}, weight={}, cost = {}\n",
+                    g32(rest),
+                    g32(self.a.l_spring_nzr),
+                    show(x)
+                ));
+            }
+            if let Some(x) = costs.1 {
+                lines.push_str(&format!(
+                    "#@% {t:2} hinge cost weight={}, cost = {}\n",
+                    g32(bend),
+                    show(x)
+                ));
+            }
+            if EdgeTerms::broken(costs) {
+                g.notices.add(
+                    &FS_1867,
+                    "the edges' forces (--hinge, --spring_nzr): an edge without length or a face without area gives its vertices no gradient, and they stay where they are",
+                );
+            }
+        }
+        let bonds = edges.as_ref();
 
         // the smoothness: springs, the push between near vertices, the curvature
         let l_spring = w(parms.l_spring);
@@ -504,6 +582,11 @@ impl<'a> Placement<'a> {
                     s = s.map(|x| spring_scale * x / k as f32);
                 }
                 add(d, s.map(|x| (f64::from(x) * l_spring) as f32));
+            }
+            if let Some(e) = bonds
+                && !c.rip[vno]
+            {
+                e.add(vno, d);
             }
             if let Some(t) = &cells
                 && !c.rip[vno]
@@ -576,6 +659,7 @@ impl<'a> Placement<'a> {
                     triple(s)
                 );
             }
+            let _ = io.out.write_all(std::mem::take(&mut lines).as_bytes());
             let mut near_v = (0u32, 100_000.0f32, 1.0f32);
             if let Some(t) = &cells
                 && let Some(b) = bucket(t, &near, d, c.pos[d])
@@ -594,6 +678,7 @@ impl<'a> Placement<'a> {
                 }
             }
         }
+        let _ = io.out.write_all(lines.as_bytes());
         if own_curv {
             for (&v, d) in lay.vno.iter().zip(&grad) {
                 let v = mris.vertex_mut(v as usize);
@@ -621,12 +706,14 @@ impl<'a> Placement<'a> {
             let _ = io.out.flush();
         }
         self.m.grad = grad;
+        self.edges = edges;
         Ok(())
     }
 
     /// The errors at the surface's positions: the root mean square of the target's
     /// (`mrisRmsValError`, or `mrisComputeRmsDistanceError` with a location's weight) and the
     /// weighted sum of squares (`MRIScomputeSSE`).
+    #[allow(clippy::too_many_arguments)]
     fn errors(
         &mut self,
         g: &mut Globals,
@@ -635,6 +722,7 @@ impl<'a> Placement<'a> {
         mris: &mut Mris,
         parms: &mut IntegrationParms,
         n_iter: Option<i32>,
+        tps: Option<&mut SurfacePointSet>,
     ) -> Result<Errors, Fatal> {
         let n = self.lay.len();
         let w = |x: f32| f64::from(x);
@@ -800,6 +888,11 @@ impl<'a> Placement<'a> {
         } else {
             0.0
         };
+        let l_tps = w(parms.l_targetpointset);
+        let sse_tps = match tps {
+            Some(t) if some(l_tps) => t.cost_and_grad(g, io, mris, l_tps, None)?,
+            _ => 0.0,
+        };
         // the curvature's error: its fits made (they print for the diagnostic vertex), its sum
         // dropped (FS-1306)
         let mut fits = None;
@@ -831,7 +924,7 @@ impl<'a> Placement<'a> {
                     0.0
                 },
             ),
-            ("sse_tps", 0.0),
+            ("sse_tps", l_tps * sse_tps),
         ];
         let sse = terms.iter().fold(0.0f64, |s, t| s + t.1);
         if parms.log_sse_count == 0 {
@@ -872,6 +965,21 @@ impl Placement<'_> {
         }
     }
 
+    /// The edges' lengths and unit vectors as the last gradient left them (where the vertices were
+    /// before the last step): a later look at the corners' angles can read them (FS-537).
+    fn last_edges(&self, mris: &mut Mris) {
+        for (&v, b) in self.lay.vno.iter().zip(&self.back) {
+            let v = mris.vertex_mut(v as usize);
+            [v.x, v.y, v.z] = *b;
+        }
+        let mut edges = mris.edges.take();
+        for e in edges.iter_mut().flat_map(|e| e.iter_mut()) {
+            let [a, b] = [0, 1].map(|k| stuff_vertex_coords(mris, e.vtxno[k]));
+            e.len = surf_grad_unit_vector(&a, &b, &mut e.u).to_f64();
+        }
+        mris.edges = edges;
+    }
+
     fn show_to(&self, trace: &mut Trace, name: &str, mris: &mut Mris, x: f64) {
         if let Some(see) = trace.see.as_mut() {
             self.put(mris, 1);
@@ -897,7 +1005,7 @@ fn bucket<'b>(cells: &'b Cells, asked: &'b Option<Buckets>, vno: usize, p: P) ->
 }
 
 /// Whether the loop reads only the normals and the area of the metric properties: no spring energy
-/// (it reads the distances), a surface that is not oriented as a sphere or a plane, no diagnostic
+/// (it reads the distances), no points of the user's (their mapping reads the vertices' areas), a surface that is not oriented as a sphere or a plane, no diagnostic
 /// vertex, and `MRIScomputeMetricProperties` not told otherwise.
 fn is_light(g: &Globals, io: &Io, mris: &Mris, parms: &IntegrationParms) -> bool {
     let other = [
@@ -906,6 +1014,7 @@ fn is_light(g: &Globals, io: &Io, mris: &Mris, parms: &IntegrationParms) -> bool
         "FREESURFER_NEW_MRIScomputeMetricProperties",
     ];
     fzero(f64::from(parms.l_spring))
+        && parms.l_targetpointset == 0.0
         && mris.status == MrisStatus::SURFACE
         && g.gdiag_no < 0
         && other.iter().all(|v| io.env.get(v).is_none())
@@ -965,7 +1074,8 @@ fn fits_by_place(
 /// vertices' target intensities (`val` in `mri_brain`, the gradient's scale `val2`) or locations
 /// (`targx`, ...), smooth and through none of its own faces, in at most `parms->niterations`
 /// iterations (the module's text); `parms->start_t` becomes the count of iterations so far and
-/// `parms->dt` its value at the start. Its lines on standard output: the parameters, one line per
+/// `parms->dt` its value at the start. `tps`: the points the user set, which `parms->l_targetpointset`
+/// weighs. Its lines on standard output: the parameters, one line per
 /// iteration (`<n>: dt: <step>, sse=<error>, rms=<root mean square> (<fall>%)`), one per halving of
 /// the step, the minutes. `trace` is the probes' view.
 ///
@@ -982,6 +1092,7 @@ pub fn position_surface(
     mri_smooth: &Mri,
     parms: &mut IntegrationParms,
     args: PlaceArgs,
+    mut tps: Option<&mut SurfacePointSet>,
     trace: &mut Trace,
 ) -> Result<(), Fatal> {
     refuse(g, io, parms)?;
@@ -1064,7 +1175,7 @@ pub fn position_surface(
     let mut p = Placement::new(g, io, mris, parms, mri_brain, mri_smooth, args)?;
     let mut stepper = Stepper::new(trace.slow);
     stepper.where_they_are = trace.where_they_are;
-    let mut here = p.errors(g, sg, io, mris, parms, None)?;
+    let mut here = p.errors(g, sg, io, mris, parms, None, tps.as_deref_mut())?;
     show(g, io, parms, -1, 0.0, &here, -1.0);
     p.show_to(trace, "start", mris, here.sse);
 
@@ -1076,7 +1187,8 @@ pub fn position_surface(
     while n < end {
         parms.t = n;
         stepper.begin();
-        p.gradient(g, sg, io, dir, mris, parms, here.fits.as_ref())?;
+        let t = tps.as_deref_mut();
+        p.gradient(g, sg, io, dir, mris, parms, here.fits.as_ref(), t)?;
         p.show_to(trace, "grad", mris, 0.0);
         let (mut now, mut delta_t);
         loop {
@@ -1087,7 +1199,7 @@ pub fn position_surface(
             p.show_to(trace, "step", mris, delta_t);
             p.metric(g, sg, io, mris)?;
             p.show_to(trace, "metric", mris, 0.0);
-            now = p.errors(g, sg, io, mris, parms, Some(n))?;
+            now = p.errors(g, sg, io, mris, parms, Some(n), tps.as_deref_mut())?;
             let by_tol = args.check_tol != 0 && (here.rms - now.rms) / here.rms < parms.tol;
             let by_sse = !by_location && 100.0 * (here.sse - now.sse) / here.sse < parms.tol;
             let by_rms = args.check_tol == 0 && !by_location && now.rms > here.rms - 0.05;
@@ -1161,6 +1273,9 @@ pub fn position_surface(
         }
         here = now;
     }
+    if p.edges.is_some() {
+        p.last_edges(mris);
+    }
     p.put(mris, g.threads);
     if p.light {
         compute_metric_properties(g, sg, io, mris)?;
@@ -1231,7 +1346,6 @@ fn refuse(g: &mut Globals, io: &mut Io, p: &IntegrationParms) -> Result<(), Fata
         ("l_spring_norm", w(p.l_spring_norm)),
         ("l_nltspring", w(p.l_nltspring)),
         ("l_repulse_ratio", w(p.l_repulse_ratio)),
-        ("l_targetpointset", w(p.l_targetpointset)),
         ("l_sphere", w(p.l_sphere)),
         ("l_external", w(p.l_external)),
         ("l_grad", w(p.l_grad)),

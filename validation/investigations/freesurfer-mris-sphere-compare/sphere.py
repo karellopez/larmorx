@@ -584,14 +584,23 @@ SHOWN = {
 }  # fmt: skip
 
 
-#: FreeSurfer's two other runs of a call, the second measured against the first: the key in ``band.json``.
-PAIR = {"full": ("s2", "s1"), "quick": ("e2", "e1")}
-#: What the three pairs of FreeSurfer's three runs count for in a margin. They share their runs, and three values
-#: say little about a surface's scatter: counted as three pairs, a program exactly as good as FreeSurfer stays
-#: within a 99 % margin in 92 to 95 % of trials, counted as half a pair in 98 to 99 % (``chance``, ``covered``).
-HALF = 0.5
-#: The runs that the spec's table shows.
-SHOWN_RUNS = ("e1", "e2", "e2~e1", "s1", "s2", "s2~s1", "u1")
+#: FreeSurfer's runs of a call that the rule knows (the spec's section 6.3): the recorded one, then four with other
+#: random numbers (full) or with a last bit of the input changed (quick, which draws none).
+RUNS_OF = {
+    "full": ("recorded", "s1", "s2", "s3", "s4"),
+    "quick": ("recorded", "e1", "e2", "e3", "e4"),
+}
+#: What the ten pairs of FreeSurfer's five runs count for in a distance's margin, and its four runs in the margin of
+#: a difference: the largest multiples of a half that keep a program exactly as good as FreeSurfer within every limit
+#: of its kind in at least 98 % of simulated trials (``chance``, ``covered``). The pairs share their runs: they are not
+#: ten independent values.
+COUNT = {"pairs": 0.5, "runs": 2.0}
+
+
+def pairs_of(call: str) -> list[tuple[str, str]]:
+    """The pairs of FreeSurfer's runs other than the recorded one: (run, the run it is measured against)."""
+    others = RUNS_OF[call][1:]
+    return [(b, a) for i, a in enumerate(others) for b in others[i + 1 :]]
 
 
 def leaf_of(r: dict, name: str) -> float | None:
@@ -611,16 +620,19 @@ def band(args: argparse.Namespace) -> int:
             for hemi in HEMIS:
                 root = folder(head, "x", call, hemi).parents[1]
                 names = sorted(d.name for d in root.iterdir() if re.fullmatch(r"[eust]\d+", d.name))
-                pairs = [(n, "recorded") for n in names] + (
-                    [PAIR[call]] if set(PAIR[call]) <= set(names) else []
-                )
+                pairs = [(n, "recorded") for n in names]
+                pairs += [(b, a) for b, a in pairs_of(call) if {a, b} <= set(names)]
                 for variant, against in pairs:
+                    key = variant if against == "recorded" else f"{variant}~{against}"
+                    known = data.setdefault(call, {}).setdefault(f"{head} {hemi}", {})
+                    if key in known and args.new:
+                        continue
                     r = one(head, hemi, call, variant, against)
                     if r is None:
                         continue
                     if against != "recorded":
-                        r["pair"], variant = True, f"{variant}~{against}"
-                    data.setdefault(call, {}).setdefault(f"{head} {hemi}", {})[variant] = r
+                        r["pair"], variant = True, key
+                    known[key] = r
                     v = [leaf_of(r, n) for n in SHOWN[call]]
                     print(f"{head:22s} {hemi} {variant:4s} " + " ".join("-" if x is None else f"{x:.4g}" for x in v),
                           flush=True)  # fmt: skip
@@ -759,8 +771,8 @@ def difference(r: dict, name: str) -> float | None:
 
 
 def own_runs(call: str) -> dict[str, list[dict]]:
-    """FreeSurfer's runs of the kind ``SPREAD``, by surface: each against the recorded run, then the two against
-    each other (``PAIR``). Without that third pair a recorded run that lies apart makes the two look alike and the
+    """FreeSurfer's runs of the kind ``SPREAD``, by surface: each against the recorded run, then every two of them against
+    each other (``pairs_of``). Without those pairs a recorded run that lies apart makes the others look alike and the
     margin too small."""
     data = json.loads(BAND_FILE.read_text()).get(call, {})
     found = {s: [r for k, r in by.items() if k.startswith(SPREAD[call])] for s, by in data.items()}
@@ -773,13 +785,24 @@ def elsewhere(call: str) -> set[str]:
     return {s for s, rs in own_runs(call).items() if any((leaf_of(r, "registered.mean") or 0) > ELSEWHERE for r in rs)}  # fmt: skip
 
 
+def registered_apart(surface: str, call: str, variant: str, against: str) -> float:
+    """The mean distance between two registered spheres of a surface, as they are (mm)."""
+    head, hemi = surface.split(" ")
+    a, b = (
+        read_surface(subject(head, v, call, hemi) / "surf" / f"{hemi}.sphere.reg")[0]
+        for v in (against, variant)
+    )
+    return displacement(a, b)["mean"]
+
+
 def after(name: str) -> bool:
     return name.startswith(("registered.", "labels."))
 
 
 def spread(call: str, name: str, own: bool, runs: int, every: bool = False) -> dict | None:
     """FreeSurfer's own values of a measure over its runs of the kind ``SPREAD``, per surface, and the
-    limit for a candidate's ``runs`` runs a surface: the pooled average and a one-sided 99 % margin (``Z``)."""
+    limit for a candidate's ``runs`` runs a surface: the pooled average and a one-sided 99 % margin (``Z``), its
+    values counted as ``COUNT`` says."""
     out = elsewhere(call) if after(name) and not every else set()
     values = []
     for surface, rs in own_runs(call).items():
@@ -797,18 +820,8 @@ def spread(call: str, name: str, own: bool, runs: int, every: bool = False) -> d
     if not values:
         return None
     k = min(len(v) for v in values)
-    # with one run a surface the surfaces' own scatter stands for the runs' (wider: a surface is not another)
-    if k > 1:
-        count = [HALF if len(v) == 3 and not own else len(v) for v in values]
-        var = (
-            sum(
-                statistics.variance(v) * (1 / c + 1 / runs)
-                for v, c in zip(values, count, strict=True)
-            )
-            / len(values) ** 2
-        )
-    else:
-        var = statistics.variance([v[0] for v in values]) * (1 + 1 / runs) / len(values)
+    count = COUNT["runs" if own else "pairs"]
+    var = sum(statistics.variance(v) for v in values) * (1 / count + 1 / runs) / len(values) ** 2
     mean = statistics.mean(statistics.mean(v) for v in values)
     return {"surfaces": len(values), "runs": k, "mean": mean, "margin": Z * math.sqrt(var),
             "largest": max(max(v) for v in values), "least": min(min(v) for v in values)}  # fmt: skip
@@ -867,100 +880,160 @@ def tables(args: argparse.Namespace) -> int:
         )
         for surface, by in data.get(call, {}).items():
             for run, r in by.items():
-                if run in SHOWN_RUNS:
+                if "~" not in run:
                     cells = [leaf_of(r, n) for n in SHOWN[call]]
                     print(
                         f"| {surface} | {run} | "
                         + " | ".join("" if c is None else f"{c:.4g}" for c in cells)
                         + " |"
                     )
+            pairs = [r for run, r in by.items() if "~" in run]
+            if pairs:
+                cells = [[leaf_of(r, n) for r in pairs] for n in SHOWN[call]]
+                print(
+                    f"| {surface} | {len(pairs)} pairs of them, average | "
+                    + " | ".join("" if None in c else f"{statistics.mean(c):.4g}" for c in cells)
+                    + " |"
+                )
     return 0
 
 
-def together(rng: np.random.Generator, draws: int, runs: int) -> None:
-    """How often a program exactly as good as FreeSurfer passes every averaged measure at once, for several
-    margins. All measures of one run are drawn together; the surfaces' scatter stands for the runs', wider than
-    it; the two calls are taken as independent. An estimate, from FreeSurfer's first run of its kind a surface."""
-    passed = {}
-    for call in CALLS:
-        names = [(n, b, False) for n, b in POOLED[call]] + [
-            (n, b, True) for n, b in OWN.get(call, ())
-        ]
-        out, rows = elsewhere(call), []
-        for surface, rs in own_runs(call).items():
-            v = [difference(rs[0], n) if own else leaf_of(rs[0], n) for n, _, own in names]
-            if surface not in out and None not in v:
-                rows.append(v)
-        if len(rows) < 3:
-            continue
-        x = np.array(rows, dtype=float)
-        x = (
-            (x - x.mean(axis=0))
-            / x.std(axis=0, ddof=1)
-            * [1 if b == "less" else -1 for _, b, _ in names]
-        )
-        n = len(x)
-        theirs = x[rng.integers(0, n, (draws, n))].mean(axis=1)
-        mine = x[rng.integers(0, n, (draws, n * runs))].mean(axis=1)
-        far = (mine - theirs) / math.sqrt((1 + 1 / runs) / n)
-        passed[call] = {z: float((far <= z).all(axis=1).mean()) for z in (1.6449, 2.0, Z, 2.5758)}
-        print(f"{call}: {len(names)} averaged measures, {n} surfaces with all of them")
-    if len(passed) == len(CALLS):
-        for z in passed["full"]:
-            print(
-                f"  margin {z:.4g}: all of full {passed['full'][z]:.2f}, of quick {passed['quick'][z]:.2f}, "
-                f"both {passed['full'][z] * passed['quick'][z]:.2f}"
-            )
+def whole(rng: np.random.Generator, draws: int, runs: int) -> None:
+    """How often a program exactly as good as FreeSurfer passes every averaged measure at once, from FreeSurfer's own
+    runs: on each input of a trial (``TRIAL``) the program gives what FreeSurfer gave in another of its five runs on
+    that surface, taken at random, and is measured against FreeSurfer's on this one, all measures together.
+    ``as set``: the limits as they stand; ``procedure``: which run counts as the recorded one is drawn too, and the limits
+    are computed from that draw."""
+    for z in (1.6449, Z):
+        passed = {"as set": 1.0, "procedure": 1.0}
+        worst = {}
+        for call in CALLS:
+            names = [(n, b, False) for n, b in POOLED[call]] + [
+                (n, b, True) for n, b in OWN.get(call, ())
+            ]
+            data = json.loads(BAND_FILE.read_text())[call]
+            out, m = elsewhere(call), len(RUNS_OF[call])
+            surfaces = sorted(own_runs(call))
+            # for each surface: what the candidate gives on each input, and the run that counts as recorded
+            picks = {
+                s: (np.arange(runs) + rng.integers(1, m, size=(draws, runs))) % m for s in surfaces
+            }
+            centre = {s: rng.integers(0, m, draws) for s in surfaces}
+            ok = {k: np.ones(draws, bool) for k in passed}
+            for name, better, own in names:
+                sign = 1.0 if better == "less" else -1.0
+                kept = [s for s in surfaces if not (after(name) and s in out)]
+                mine, avg, var = [], {k: [] for k in passed}, {k: [] for k in passed}
+                for s in kept:
+                    t = np.zeros(
+                        (m, m)
+                    )  # the measure of run i against run j (a difference: i less j)
+                    for i in range(m):
+                        for j in range(i):
+                            key = RUNS_OF[call][i] + ("" if j == 0 else f"~{RUNS_OF[call][j]}")
+                            v = data[s][key]
+                            t[i, j] = difference(v, name) if own else leaf_of(v, name)
+                            t[j, i] = -t[i, j] if own else t[i, j]
+                    mine.append(t[picks[s], np.arange(runs)].mean(axis=1))
+                    if own:  # each other run less the recorded one
+                        at = np.array([np.delete(t[:, c], c) for c in range(m)])
+                        mean, v2 = np.zeros(m), at.var(axis=1, ddof=1)
+                    else:  # every pair, whichever run is the recorded one
+                        at = t[np.tril_indices(m, -1)]
+                        mean, v2 = np.full(m, at.mean()), np.full(m, at.var(ddof=1))
+                    for k, c in (("as set", np.zeros(draws, int)), ("procedure", centre[s])):
+                        avg[k].append(mean[c])
+                        var[k].append(v2[c])
+                got = np.mean(mine, axis=0) * sign
+                count = COUNT["runs" if own else "pairs"]
+                for k in passed:
+                    margin = (
+                        z * np.sqrt(np.sum(var[k], axis=0) * (1 / count + 1 / runs)) / len(kept)
+                    )
+                    good = got <= np.mean(avg[k], axis=0) * sign + margin
+                    ok[k] &= good
+                    if k == "procedure":
+                        worst[f"{call} {name}"] = float(good.mean())
+            for k in passed:
+                passed[k] *= float(ok[k].mean())
+        low = sorted(worst.items(), key=lambda x: x[1])[:3]
+        print(f"every averaged measure at once, margins of {z:g} deviations: a program as good as FreeSurfer passes "
+              f"{passed['as set']:.3f} against the limits as set, {passed['procedure']:.3f} of the whole procedure; the measures that fail most: "
+              + ", ".join(f"{n} {v:.3f}" for n, v in low))  # fmt: skip
+
+
+COUNTS = (10, 5, 4, 3, 2.5, 2, 1.5, 1, 0.5)
 
 
 def covered(rng: np.random.Generator, draws: int, runs: int) -> None:
-    """How often a program exactly as good as FreeSurfer stays within one distance's limit, the limit's own
-    procedure simulated: each run lies ``r`` from its surface's centre (log-normal, its spread fitted to the scatter
-    of FreeSurfer's three pairs), two runs ``sqrt(r1^2 + r2^2)`` apart; three runs of FreeSurfer set the limit and the
-    candidate's runs are each compared with one of them."""
+    """How often a program exactly as good as FreeSurfer stays within one measure's limit, the limit's own
+    procedure simulated for FreeSurfer's five runs a surface. A distance: each run lies ``r`` from its surface's centre
+    (log-normal, its spread fitted to the scatter of FreeSurfer's pairs), two runs ``sqrt(r1^2 + r2^2)`` apart; a
+    difference: each run's value is normal. The candidate's runs are each compared with one of FreeSurfer's first ones."""
 
     def apart(a, b):
         return np.sqrt(a * a + b * b)
 
-    def three(sigma: float, m: int, n: int):
-        r = np.exp(sigma * rng.standard_normal((m, n, 3)))
-        return r, np.stack([apart(r[..., i], r[..., j]) for i, j in ((0, 1), (0, 2), (1, 2))], -1)
+    m = len(RUNS_OF["full"])
+    two = [(i, j) for i in range(m) for j in range(i)]
 
+    def five(sigma: float, k: int, n: int):
+        r = np.exp(sigma * rng.standard_normal((k, n, m)))
+        return r, np.stack([apart(r[..., i], r[..., j]) for i, j in two], -1)
+
+    low = dict.fromkeys(COUNTS, 1.0)
     for call in CALLS:
         for name in [n for n, better in POOLED[call] if better == "less"]:
             out = elsewhere(call) if after(name) else set()
             v = [[leaf_of(r, name) for r in rs] for s, rs in own_runs(call).items() if s not in out]
-            if any(len(x) != 3 or None in x for x in v):
+            if any(len(x) != len(two) or None in x for x in v):
+                print(f"{call:5s} {name:26s} not every pair is there yet")
                 continue
             v = np.array(v)
             n, centre = len(v), v.mean(axis=1)
             scatter = math.sqrt((v.var(axis=1, ddof=1) / centre**2).mean())
-            low, high = 0.0, 3.0
+            lo, hi = 0.0, 3.0
             for _ in range(30):
-                sigma = (low + high) / 2
-                q = three(sigma, 3000, n)[1]
+                sigma = (lo + hi) / 2
+                q = five(sigma, 3000, n)[1]
                 less = math.sqrt((q.var(-1, ddof=1) / q.mean(-1) ** 2).mean()) < scatter
-                low, high = (sigma, high) if less else (low, sigma)
+                lo, hi = (sigma, hi) if less else (lo, sigma)
             weight = centre / centre.mean()
-            theirs, q = three(sigma, draws, n)
+            theirs, q = five(sigma, draws, n)
             mine = np.exp(sigma * rng.standard_normal((draws, n, runs)))
             mine = (apart(mine, theirs[..., :runs]).mean(-1) * weight).mean(-1)
             mean, var = (q.mean(-1) * weight).mean(-1), (q.var(-1, ddof=1) * weight**2).sum(-1)
-            text = [
-                f"{c:g} pairs {(mine <= mean + Z * np.sqrt(var * (1 / c + 1 / runs)) / n).mean():.3f}"
-                for c in (3, 1, HALF)
-            ]
+            text = []
+            for c in COUNTS:
+                share = float((mine <= mean + Z * np.sqrt(var * (1 / c + 1 / runs)) / n).mean())
+                low[c] = min(low[c], share)
+                text.append(f"{c:g} {share:.3f}")
             print(
-                f"{call:5s} {name:26s} within its limit, the three pairs counted as "
+                f"{call:5s} {name:26s} within its limit, the ten pairs counted as "
                 + ", ".join(text)
             )
+    best = max((c for c in COUNTS if low[c] >= 0.98), default=None)
+    print(f"the largest count that keeps every distance at 98 %: {best} (used: {COUNT['pairs']:g})")
+    n = 12
+    x = rng.standard_normal((draws, n, m))
+    own = x[..., 1:] - x[..., :1]
+    mine = (rng.standard_normal((draws, n, runs)) - x[..., :runs]).mean(-1).mean(-1)
+    text, best = [], None
+    for c in (4, 3.5, 3, 2.5, 2, 1.5, 1):
+        share = float(
+            (mine <= Z * np.sqrt(own.var(-1, ddof=1).sum(-1) * (1 / c + 1 / runs)) / n).mean()
+        )
+        best = c if best is None and share >= 0.98 else best
+        text.append(f"{c:g} {share:.3f}")
+    print("a difference within its limit, FreeSurfer's four runs counted as " + ", ".join(text)
+          + f"; the largest at 98 %: {best} (used: {COUNT['runs']:g})")  # fmt: skip
 
 
 def chance(args: argparse.Namespace) -> int:
     """The rule's chances for its displacements: how often a program whose runs are drawn from FreeSurfer's
     own on each surface, multiplied by a factor, stays within the pooled limit."""
     rng = np.random.default_rng(1)
-    together(rng, args.draws, args.runs)
+    whole(rng, min(args.draws, 40000), args.runs)
     covered(rng, min(args.draws, 40000), args.runs)
     for call in CALLS:
         for name, better in POOLED[call]:
@@ -972,11 +1045,6 @@ def chance(args: argparse.Namespace) -> int:
                       for s, rs in own_runs(call).items() if s not in out]  # fmt: skip
             values = [v for v in values if v]
             if q is None:
-                continue
-            if q["runs"] < 2:
-                print(
-                    f"{call:5s} {name:26s} needs two of FreeSurfer's runs a surface (one draws the same value every time)"
-                )
                 continue
             at = q["mean"] + q["margin"]
             text = []
@@ -1020,6 +1088,11 @@ def trial(args: argparse.Namespace) -> int:
                 sum(leaf(r, f"{k}.folded") for _, _, r in rs) for k in ("sphere", "reference")
             )
             print(f"  folded faces in all: {mine:.0f}, FreeSurfer {theirs:.0f}")
+            for k, who in (("sphere", "the candidate"), ("reference", "FreeSurfer")):
+                s, g, n = max(
+                    ((s, g, leaf(r, f"{k}.folded")) for s, g, r in rs), key=lambda x: x[2]
+                )
+                print(f"  most folded faces of {who}: {n:.0f} on {s}, {g}")
         # a candidate's own registration elsewhere is named, never left out
         gone = [f"{s} {g}" for s, g, r in rs if (leaf_of(r, "registered.mean") or 0) > ELSEWHERE]
         if out := elsewhere(call):
@@ -1028,6 +1101,21 @@ def trial(args: argparse.Namespace) -> int:
             )
         if gone:
             print(f"  the candidate registers elsewhere than FreeSurfer: {', '.join(gone)}")
+        for s in sorted(out & set(surfaces)):  # item 7: a surface left out is still watched
+            text, good = [], True
+            for x, g, r in rs:
+                if x != s or "registered" not in r:
+                    continue
+                d = {
+                    k: registered_apart(s, call, cand_variant(args.tag, g), k)
+                    for k in RUNS_OF[call]
+                }
+                k = min(d, key=d.get)
+                good &= d[k] <= ELSEWHERE
+                text.append(f"{g} {d[k]:.3g} mm from {k}")
+            if text:
+                ok &= verdict(whole, f"{s} (left out): each registered sphere within {ELSEWHERE:g} mm of one of FreeSurfer's runs",
+                              good, ", ".join(text))  # fmt: skip
         for name, better, own in [(*x, False) for x in POOLED[call]] + [
             (*x, True) for x in OWN.get(call, ())
         ]:
@@ -1233,6 +1321,7 @@ def main() -> int:
     b = s.add_parser("band")
     b.add_argument("--calls", default="full,quick")
     b.add_argument("--write", action="store_true")
+    b.add_argument("--new", action="store_true", help="only the runs and pairs band.json lacks")
     b.set_defaults(run=band)
     n = s.add_parser("limits")
     n.add_argument("--runs", type=int, default=3, help="a candidate's runs a surface")

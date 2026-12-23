@@ -24,9 +24,10 @@ rule 3: each ported file is audited for third-party code first). None of the fil
 | `scripts/fs-check-version` | the whole script, `--test` included; its help text copied unchanged | `src/fs_check_version.rs`, `src/fs-check-version.help.txt` |
 | `scripts/rca-config` | the whole script; the behaviour of Python's `argparse` and of PyYAML that it uses, written from their documentation and from runs of the script | `src/rca_config.rs`, `src/yaml.rs` |
 | `scripts/rca-config2csh` | the whole script | `src/rca_config2csh.rs` |
+| `scripts/csvprint` | the whole script; the behaviour of Python's `csv` module that it uses, written from its documentation and from runs of the script (FS-1830) | `src/csvprint.rs` |
 | `mri_seg_diff/mri_seg_diff.cpp`; `utils/mri2.cpp` 2994-3066 | `main`, `parse_commandline`, `check_options`, `dump_options`, the usage and help texts; `MRIsegDiff`, `MRIsegMergeDiff` (FS-1807, FS-1808) | `src/mri_seg_diff/` |
 
-### `recon-all` (queue item 3.7-01, track A's relay 81)
+### `recon-all` (queue items 3.7-01 to 3.7-05, track A's relays 81 and 82)
 
 | FreeSurfer 8.2.0 `scripts/recon-all` | What | Module |
 |---|---|---|
@@ -35,19 +36,31 @@ rule 3: each ported file is audited for third-party code first). None of the fil
 | 8222-8806 | `check_params` (FS-1810, FS-1811, FS-1815) | `src/recon_all/check_params.rs` |
 | 473-1189 | the subject's folders and records, `-superclean`, `-clean-*`, the points, `-show-edits` (FS-1818, FS-1819) | `src/recon_all/start.rs`, `system.rs` |
 | 1238-1610 | the first steps: the inputs, `-motioncor` (FS-1821) | `src/recon_all/first_steps.rs`, `engine.rs` |
-| 1874-1889 | the links that stand for `mri_em_register`'s transforms | `src/recon_all/steps.rs` |
+| 1611-1736 | the networks' volumes, samseg, `-emregmask`, `-deface` (FS-1822) | `src/recon_all/networks.rs` |
+| 1737-2042 | the Talairach registration, its LTA, the links that stand for `mri_em_register`'s transforms, the check, `-synthmorph` (FS-1824) | `src/recon_all/talairach.rs` |
+| 2044-2208, 3116-3252 | `-nuintensitycor`, `-normalization`, `-normalization2`, `-maskbfs` (FS-1828) | `src/recon_all/intensity.rs` |
+| 2210-2645 | the arteries and the sinuses, `-skullstrip`, `-multistrip`, `-gcut`, `-xmask` (FS-1825, FS-1829, FS-1831) | `src/recon_all/skull_strip.rs` |
+| 2647-3040, 3066-3114 | `-gcareg` to `-asegmerge` (FS-1826, FS-1827) | `src/recon_all/aseg.rs` |
+| 3254-3496 | `-segmentation`, `-fill` | `src/recon_all/white_matter.rs` |
+| 3498-3893, 4006-4163 | `-topofit`, `-tessellate` to `-fix`, `-autodetgwstats`, `-smooth2`, `-inflate2`, `-curvHK`; how a step runs for each hemisphere (FS-1833) | `src/recon_all/hemispheres.rs` |
+| 3895-4004, 4397-4743 | the stop mask, `-white-preaparc`, `-cortex-label`, `-conf2hires`, `-whitesurfs`, `-pialsurfs`, `-T2pial`, `-FLAIRpial` (FS-1829, FS-1832) | `src/recon_all/placement.rs` |
+| 4165-4395 | `-sphere`, `-surfreg`, `-jacobian_white`, `-jacobian_dist0`, `-avgcurv`, `-cortparc`, the label of the myelinated cortex (FS-1834) | `src/recon_all/registration.rs` |
+| 4744-4818 | the measures of the surfaces every call brings up to date | `src/recon_all/surface_measures.rs` |
+| 4820-5382 | `-curvstats` to `-aparc+aseg-stats` (FS-1836) | `src/recon_all/statistics.rs` |
+| 5384-5915 | `-balabels`, `-label-v1`, `-label-exvivo-ec-avg`, `-lgi`, `-qcache`, `-vno-check`, `-subfields`, `-termscript` | `src/recon_all/last_steps.rs` |
 | 5897-6028 | the end, the error exit | `src/recon_all/finish.rs` |
 | 8810-10128 | the usage and the help, copied unchanged | `src/recon_all/recon-all.usage.txt`, `recon-all.help.txt` |
 | `distribution/etc/recon-config.yaml`, `global-expert-options.v8.txt` | copied unchanged, for an installation without them | `src/recon_all/` |
 
-Not yet: the longitudinal stream's start (1195-1232, 1339-1356) and the steps from 1611 to 5896.
+| `scripts/reconbatchjobs` | the commands of several files side by side | `Recon::batch` (`src/recon_all/engine.rs`), `side_by_side` (`src/runner.rs`) |
+
+Not yet: the longitudinal stream's start (1195-1232, 1339-1356; its branches inside the steps above are written and not compared yet) and `Restart` (3042-3064).
 
 `src/registry.rs`, `src/runner.rs` and `src/common.rs` are larmorx's own.
 
 ## Changes from the originals
 
-- Every correction is a defect of `larmorx_core::defects` with its `reproduce` switch: FS-1805 to FS-1821.
-- The programs of a step run in recon-all's own process (`src/runner.rs`), so no shell is needed; the script's
-  waits of one and two seconds between files are left out (the times differ anyway).
+- Every correction is a defect of `larmorx_core::defects` with its `reproduce` switch: FS-1805 to FS-1822, FS-1824 to FS-1836.
+- The programs of a step run in recon-all's own process (`src/runner.rs`), so no shell is needed.
 - There is no script to list (`ls -l $0`) or to copy (`scripts/recon-all.local-copy` holds one line that says so).
 - Python's tracebacks (`rca-config`, `rca-config2csh`) are their last line.

@@ -942,7 +942,7 @@ fn needs_more(p: &mut Process, arg: &[u8]) -> Parsed {
 }
 
 /// The transform's file (and the volumes it names) read from a call's folder.
-struct From<'a>(&'a Place);
+pub(crate) struct From<'a>(pub(crate) &'a Place);
 
 impl TransformInputs for From<'_> {
     fn read_file(&mut self, name: &[u8]) -> Result<Vec<u8>, i32> {
@@ -1011,7 +1011,7 @@ fn read_transform(p: &mut Process, name: &[u8], place: &Place) -> Result<[[f32; 
 }
 
 /// C's `sscanf(s, "%d", &n)`: the number read (its low 32 bits), `None` when nothing is read.
-fn scan_int(s: &[u8]) -> Option<i32> {
+pub(crate) fn scan_int(s: &[u8]) -> Option<i32> {
     let (v, used) = larmorx_core::cscan::strtol10(s);
     (used > 0).then_some(v as i32)
 }

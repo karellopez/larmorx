@@ -221,6 +221,8 @@ Environment:
 }
 
 fn main() -> ExitCode {
+    // (this process runs one program: recon-all may set its file mask)
+    larmorx_freesurfer_recon::recon_all::own_process();
     let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
     ExitCode::from(run(
         args,

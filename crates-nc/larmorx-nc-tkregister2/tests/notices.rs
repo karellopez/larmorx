@@ -52,6 +52,11 @@ fn freesurfers_licence_and_notices_are_current_copies() {
             include_str!("../LICENSES/IJG.txt"),
             include_str!("../../../crates-freesurfer/LICENSES/IJG.txt"),
         ),
+        (
+            "BSL-1.0.txt",
+            include_str!("../LICENSES/BSL-1.0.txt"),
+            include_str!("../../../crates-freesurfer/LICENSES/BSL-1.0.txt"),
+        ),
     ] {
         assert!(
             copy == original,

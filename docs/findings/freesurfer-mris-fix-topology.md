@@ -198,13 +198,13 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   the lists grow in both modes, noted.
 - FS-1563: `defectSmooth`'s types 2 and 4+ sum the neighbours' offsets in `for (n = 0; n < vnum; n++) { ...; n++; }`
   (`// ATH is this supposed to be incremented again?`): every other neighbour, divided by the final counter (the count
-  rounded up to even). Class c on every `-ga` run (it shapes every candidate patch, so the search's choice). Rule D:
-  kept in both modes until the complete program can compare the full mean's surfaces with FreeSurfer's.
+  rounded up to even). Class c on every `-ga` run (it shapes every candidate patch, so the search's choice). Kept in both
+  modes: measured, no gain (rule C; section 8).
 - FS-1564: the selection's fill-out loop (12988-13000) draws the remaining crossover parents with
   `exp(dp->fitness / two_sigma_sq) / fitness_norm`, where the first loop and `fitness_norm` use `exp((dp->fitness -
   best) / two_sigma_sq)`: the fitnesses are negative log-likelihoods of tens, so the weights are near 0 (or overflow)
-  and the cumulative sum rarely passes the draw: nearly every fill-out parent is the last selected rank. Class c;
-  rule D: kept in both modes until the complete program can compare the relative weights' surfaces with FreeSurfer's.
+  and the cumulative sum rarely passes the draw: nearly every fill-out parent is the last selected rank. Class c; kept
+  in both modes: measured, no gain (rule C).
 - FS-1565: `ranks[]` (a stack array) is read at `nselected - 1` (at least 1) and at every selected rank; with one patch
   (`-patches 1`) `ranks[1]` was never written, and ranks collide when fitnesses are within `FLT_EPSILON` only pairwise
   (`defectPatchRank`'s ties are not transitive), leaving earlier generations' (or the first generation's never
@@ -215,10 +215,10 @@ The program (`mris_fix_topology/mris_fix_topology.cpp`, 891 lines) is ported in
   ranks. Class a (a hang); rule B: an error in both modes, named.
 - FS-1567: `deleteWorstVertices` discards every kept vertex with `nused == 0` (ripflag `count`), then returns 0 when
   fewer than 10 vertices were kept: the caller's `ndeleted == 0` ends the elimination and the discarded vertices are
-  not counted (`nremovedvertices`, the `vertices were eliminated` line). Class c; rule D: kept.
+  not counted (`nremovedvertices`, the `vertices were eliminated` line). Class c; kept: measured, no effect (rule C).
 - FS-1568: `deleteWorstVertices` compares `max_i` (the worst vertex's index) with the static `threshold`, not `max`
   (its fitness), and `threshold /= 2.0f` runs for `fraction > 0.1` in `double`, which 0.1f (0.10000000149) passes:
-  both rates halve it at every call of the run, never reset across defects. Class c; rule D: kept.
+  both rates halve it at every call of the run, never reset across defects. Class c; kept: measured, no gain (rule C).
 - FS-1569: `dps1`, `dps2`, `ranks`, `selected` are `MAX_PATCHES` (1,000) stack arrays: `-patches` above 1,000 writes
   past them. Class a; larmorx's room grows in both modes, noted.
 - FS-1570: a negative `-patches` (no large-defect clamp) makes no patch; the loop then copies `dps[ranks[0]]` (never
@@ -391,3 +391,30 @@ ds002422 classic lh in both of its runs, ds004173 classic lh in both, ds005003 v
   alternating, 3 rounds, medians, load 20 to 27 beside the other relays): FreeSurfer 121.4 / 69.0 / 68.8 s, the port
   68.6 / 57.5 / 60.8 s at 1 / 4 / 8 threads. The port gains nothing from 4 to 8 threads: only the volume term's
   distances run on threads (section 5), the crossing tests of the retessellation do not.
+
+## 8. The four behaviours of the genetic search measured (relays 80 and 81): kept
+
+FS-1563, FS-1564, FS-1567 and FS-1568 shape every recon-all run, and nobody could say whether correcting them helps (rule D). Measured with
+a build in which each can be corrected (`validation/probes/fs-fix-topology/rule_d.py`): recon-all's recorded calls on 24 hemispheres
+(six heads, both streams), each defect's best patch compared with the one FreeSurfer's behaviour finds with the recorded seed (1234). The fitness is a
+log-likelihood (higher is better; from -66 to -116 for nine defects in ten here); `p`: how likely so uneven a split is by chance. Of the 764 defects 15 are left
+out: no search found an acceptable patch for them, whatever was corrected.
+
+| Corrected | Seed | Hemispheres | Defects | Better | Worse | Same | p | Mean difference (its error) | Median size |
+|---|---|---|---|---|---|---|---|---|---|
+| all four | 1234 | 24 | 749 | 359 | 380 | 10 | 0.46 | -0.002 (0.066) | 0.494 |
+| FS-1563 (the full mean) | 1234 | 24 | 749 | 345 | 395 | 9 | 0.07 | -0.119 (0.070) | 0.472 |
+| FS-1564 (weights relative to the best) | 1234 | 24 | 749 | 361 | 352 | 36 | 0.76 | +0.022 (0.065) | 0.402 |
+| FS-1567 (the unused vertices counted) | 1234 | 24 | 749 | 0 | 0 | 749 | 1.00 | +0.000 (0.000) | 0.000 |
+| FS-1568 (the fitness compared) | 1234 | 24 | 749 | 194 | 187 | 368 | 0.76 | +0.054 (0.043) | 0.013 |
+| nothing: FreeSurfer, another seed | 1235 | 24 | 749 | 370 | 345 | 34 | 0.37 | +0.121 (0.061) | 0.428 |
+| all four | 1235 | 24 | 749 | 329 | 410 | 10 | 0.00 | -0.071 (0.064) | 0.464 |
+| nothing: FreeSurfer, another seed | 1236 | 24 | 749 | 362 | 364 | 23 | 0.97 | +0.099 (0.067) | 0.421 |
+| all four | 1236 | 24 | 749 | 333 | 408 | 8 | 0.01 | -0.099 (0.071) | 0.492 |
+
+- **No correction finds better patches**, alone or together. One by one the mean differences are within twice their errors of 0; the four
+  together find a worse patch more often with each of the three seeds (380 to 359, 410 to 329 and 408 to 333, each against seed 1234's
+  uncorrected runs; the last two splits would come by chance less than once in a hundred times). FS-1567 changes no patch.
+- What each correction does change is which patch is found, by about as much as another seed does or less: FreeSurfer's own search
+  with seeds 1235 and 1236 differs by 0.43 and 0.42 in the middle, and comes out 0.12 and 0.10 better on average by chance alone.
+- So the four stay FreeSurfer's in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d.jsonl`.

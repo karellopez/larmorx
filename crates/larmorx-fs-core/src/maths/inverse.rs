@@ -6,8 +6,8 @@ use larmorx_core::defects::FS_33;
 use larmorx_core::vnl_fixed;
 use larmorx_core::vnl_qr::{Qr, RANK_DEFICIENT};
 
-use super::Returned;
 use super::matrix::Matrix;
+use super::{ITK_ROOT, Returned};
 use crate::process::{Process, Stop, codes};
 use crate::sse;
 
@@ -129,7 +129,7 @@ impl Process {
                 let (inv, infos) = f.inverse();
                 for k in infos {
                     if k != 0 {
-                        self.put_err(format!("{RANK_DEFICIENT}{k}\n").as_bytes());
+                        self.put_err(format!("{ITK_ROOT}{RANK_DEFICIENT}{k}\n").as_bytes());
                     }
                 }
                 Some(inv)

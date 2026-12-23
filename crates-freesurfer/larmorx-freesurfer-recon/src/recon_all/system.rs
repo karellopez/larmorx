@@ -4,10 +4,28 @@
 //! What recon-all's records say about the system: the limits of the process (tcsh's `limit`), the
 //! memory (`free --human`), the user and the machine's names.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_volumes::script::Sh;
 
 use crate::common::external;
+
+/// Whether the process is recon-all's own ([`super::own_process`]).
+pub static OWN_PROCESS: AtomicBool = AtomicBool::new(false);
+
+/// `umask`: the mask of the files made from now on, in recon-all's own process only (it belongs to the
+/// whole process); whether it was set (Windows has none).
+pub fn umask(mask: u32) -> bool {
+    let own = OWN_PROCESS.load(Ordering::Relaxed);
+    #[cfg(unix)]
+    if own {
+        rustix::process::umask(rustix::fs::Mode::from_bits_truncate(mask as _));
+    }
+    #[cfg(not(unix))]
+    let _ = mask;
+    own && cfg!(unix)
+}
 
 /// tcsh's names of the limits, the kernel's (`/proc/self/limits`), and their units.
 const LIMITS: &[(&str, &str, u64)] = &[

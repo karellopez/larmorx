@@ -16,22 +16,22 @@ use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
 /// Recorded 2026-11-25 by `check.py` from the official scripts (relay 59: the unreadable volumes a
-/// 13-byte text again): every case but the heavy ones (`full`), and the quick ones a debug build
+/// 13-byte text again; 2026-12-23, track F: fscalc with a number first): every case but the heavy ones (`full`), and the quick ones a debug build
 /// runs; their counts and those not reproduced.
-const OFFICIAL_SHA256: &str = "ff0eabd6989763aaa9c6c3e06212adbec7fde91fa136fa6be27d4b031b51e493";
-const N: usize = 147;
-const UNMODELLED: usize = 8;
+const OFFICIAL_SHA256: &str = "51532285afe3be0e075dd6a5ee60a78acd2b1e7273fee8de8ccd8e871d3541e3";
+const N: usize = 152;
+const UNMODELLED: usize = 7;
 const OFFICIAL_SHA256_QUICK: &str =
     "0dcdac2c37fd966dcf806d6778ef18b0f2545d74cab27f0566cb4e6d4d801a10";
 const N_QUICK: usize = 64;
 const UNMODELLED_QUICK: usize = 0;
 /// The default's texts on Linux x64 (`check.py`'s `fix_sha256`, `fix_sha256_quick`).
-const FIX_SHA256: &str = "9054423f6a2112998a8cb3598e8ad70a3bc50a60403fe235a21be6e98e915640";
+const FIX_SHA256: &str = "b17cd90aa894ca03dbb3705470be5cc9e5eb941fa73586bcd1f76bef653e13c7";
 const FIX_SHA256_QUICK: &str = "82c2bc82ac859c7780a969592e7200413a7da0963d81b13fd9ef49a22b1501c4";
 /// The default's texts of the cases without a backslash (the same on every system; Windows checks
 /// these).
 const FIX_SHA256_PORTABLE: &str =
-    "43b18637834734711f1a41fba4f2ead482d33eed7ebc180e4e4e89aad97bb9d3";
+    "05dad5f19aed7e7223660f0a098911063b71e4f57ce185044df12348c5a84712";
 
 fn hex(h: Sha256) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()

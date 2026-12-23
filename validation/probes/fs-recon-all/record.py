@@ -18,18 +18,37 @@ import datetime
 import json
 import platform
 import subprocess
+from collections import Counter
 from pathlib import Path
 from statistics import median
 
 REPO = Path(__file__).resolve().parents[3]
 OUT = REPO / "docs" / "validation" / "freesurfer-recon-all"
 SETS = {
-    "helpers": "UpdateNeeded, fsr-checkxopts, fs-check-os, fs-check-version, rca-config, rca-config2csh and "
-    "mri_seg_diff: every option, message and failure; the status, both streams and every file",
+    "helpers": "UpdateNeeded, fsr-checkxopts, fs-check-os, fs-check-version, rca-config, rca-config2csh, csvprint "
+    "and mri_seg_diff: every option, message and failure; the status, both streams and every file",
     "records": "recon-all from its first line to its last without a step: the subject's folders and records, "
     "-clean and -superclean, the points, the guards, -onlyversions; the status, both streams and every file",
     "steps": "recon-all's first steps (-i, -T2, -FLAIR, -xmask, -motioncor), with -dontrun and run on small "
     "volumes; the status, both streams and every file",
+    "volumes": "every step on the volumes (from -synthstrip to -fill), printed with -dontrun: on a new subject, on one an "
+    "earlier run made and on one with newer files, with every flag of theirs, both streams, sMRIPrep's calls; and real "
+    "runs that end at their first program; the same",
+    "surfaces": "every step on the surfaces, printed with -dontrun: on a new subject, on one an earlier run made and on one with "
+    "newer files, with every flag of theirs; the same",
+    "last": "whole streams (-all) and the last steps (from -curvstats to -termscript), printed with -dontrun, sMRIPrep's "
+    "calls among them; the same",
+    "runs": "whole real runs with stand-ins in the programs' places (each writes down its call and makes its files): both "
+    "streams, the retries of the Talairach check, edits, a failure at the first and at the second call of every program; "
+    "the same, and each program's arguments, folder and thread counts",
+    "surface-runs": "real runs of the steps on the surfaces with stand-ins: one hemisphere after the other and side by side, the "
+    "second fix of the topology, a person's points, a failure at three calls of every program; the same",
+    "last-runs": "real runs with stand-ins of recon-all -all from the image to the last table, and of the last steps, a "
+    "failure at three calls of every program; the same",
+    "random-runs": "random real runs with stand-ins: a subject in one of five states, one to six flags, a program that "
+    "fails in a third of them, a quarter with -dontrun; the same",
+    "random-surfaces": "the same for the steps on the surfaces",
+    "random-last": "the same for the groups of steps and the last ones",
     "calls": "recon-all's calls: sMRIPrep's and the reference runs', the longitudinal stream's, every refusal; the "
     "status, the messages and every variable of the script once its checks are done",
     "flags": "every flag of recon-all by each of its names and every parameter, in both streams; the same",
@@ -46,12 +65,30 @@ def commit() -> str:
     return git("rev-parse", "--short=12", "HEAD") + ("-dirty" if dirty else "")
 
 
+def joined(folder: Path, name: str) -> dict:
+    """A set's numbers; of the random runs, every seed's together."""
+    parts = [json.loads(f.read_text()) for f in sorted(folder.glob(f"{name}.json"))]
+    parts += [json.loads(f.read_text()) for f in sorted(folder.glob(f"{name}:*.json"))]
+    s = dict(parts[0])
+    if len(parts) > 1:
+        s["cases"] = sum(x["cases"] for x in parts)
+        s["runs_of_other_seeds"] = len(parts) - 1
+        for key in ("counts", "defects"):
+            n: Counter[str] = Counter()
+            for x in parts:
+                n.update(x[key])
+            s[key] = dict(n)
+    return s
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("folder", type=Path)
     p.add_argument("--memory", type=Path, required=True)
     a = p.parse_args()
-    sets = {k: json.loads((a.folder / f"{k}.json").read_text()) for k in SETS}
+    sets = {k: joined(a.folder, k) for k in SETS}
+    played = json.loads((a.folder / "recorded-steps.json").read_text())
+    printed = json.loads((a.folder / "recorded-dontrun.json").read_text())
     real = json.loads((a.folder / "segdiff.json").read_text())
     lines = [x.lstrip(".") for x in a.memory.read_text().splitlines()]
     memory = [x for x in lines if x.startswith("mri_seg_diff ")]
@@ -65,6 +102,8 @@ def main() -> int:
         "system": f"{platform.system()} {platform.machine()}",
         "reference": "FreeSurfer 8.2.0 (freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45), tcsh 6.21.00",
         "sets": sets,
+        "recorded_runs_played": played,
+        "recorded_subjects_dontrun": printed,
         "mri_seg_diff_on_heads": real,
         "memory": memory,
     }
@@ -89,21 +128,27 @@ def main() -> int:
         f"{median(r['fix_s'] for r in real if r['call'] == c):.2f} s"
         for c in ("equal", "diff", "merge")
     )
-    text = f"""# Validation: FreeSurfer's `recon-all` (command line, records, first steps), its helpers and `mri_seg_diff` (replica)
+    same = sum(not r["rows"] for r in played)
+    seen = sum(r["steps"] for r in played)
+    calls = sum(sum(n for k, n in r["counts"].items() if k != "commands") for r in printed)
+    alike = sum(r["counts"].get("identical", 0) for r in printed)
+    text = f"""# Validation: FreeSurfer's `recon-all`, its helpers and `mri_seg_diff` (replica)
 
 Status `experimental`. Generated {day} on Linux x86_64 from commit `{stamp}` with
-`validation/probes/fs-recon-all/record.py` (queue items 3.7-01, 3.7-07 to 3.7-13 and the start of 3.7-02).
+`validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-05 and 3.7-07 to 3.7-13).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer
   [--upstream-defects reproduce|fix] freesurfer recon-all ...`).
 - **Reference:** FreeSurfer 8.2.0's official scripts and `mri_seg_diff` (Ubuntu 22.04, `/bin/tcsh` 6.21.00).
-- **Not in this record:** the steps after `orig.mgz`: recon-all's port stops before it writes anything when a call asks
-  for one, and names it.
+- **Not in this record:** the longitudinal stream (`-base`, `-long`) and `-restart`: recon-all's port stops before it writes anything when a call asks
+  for one, and names it. The programs themselves: each has its own record; whole heads with larmorx's programs:
+  `validation/investigations/freesurfer-whole-stream`.
 
 ## Against the official programs
 
 `reproduce` must give FreeSurfer's result; the default may differ only where it names a defect it corrects. "Not
-reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`) and `-umask`.
+reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), the place of an error message among a failing
+program's lines, for the programs that write theirs at their end, and the links of `-curvHK -parallel`, which FreeSurfer now and then loses (FS-1833). In the whole runs (all sets but the last three) every file's mode is compared too.
 
 | Set | What is compared | Cases | `reproduce` identical | not reproduced | different | default identical | different, with a notice | without |
 |---|---|---|---|---|---|---|---|---|
@@ -113,12 +158,24 @@ system's name, limits and memory, `ls -l`'s lines, the figures of `fs_time`.
 
 Recorded: `tests/recon_official.rs` (the digests of the official runs; the default's on every system).
 
+## The recorded runs
+
+Six heads, each recorded three times (the classic stream with 4 threads and with 1, FreeSurfer 8's stream). larmorx's recon-all ran from the
+T1-weighted image with every program played from the recording (`recorded.py steps`): {same} of {len(played)} runs without a difference in {seen}
+recorded calls: the program, its arguments, folder and environment, every file of the subject's folder before the call, the list of commands and the
+state at the end. (Not compared: the environment's dump, `touch/nu.touch`'s date, and `talairach_avi_QA.log`, which the
+recorded session's language made `0,00000`: FS-1679.)
+
+`-dontrun` on the finished recorded subjects (`recorded.py dontrun`: every name, link and time), twelve calls each, sMRIPrep's among them, against
+the official script: {alike} of {calls} identical, output and folder.
+
 ## `mri_seg_diff` on the recorded heads
 
 recon-all runs it only on a second run after a person's edit, which no recording has: here with recon-all's own relabelling
 of the hypointensities in the place of the edit, on the six classic recordings (the difference of two equal segmentations,
 of two different ones, and the difference merged back): {good} of {len(real)} calls give FreeSurfer's volumes, voxels and header, in
-both modes. Wall times, medians of the six heads, one run each beside other jobs (a first estimate): {times}.
+both modes. Wall times, medians of the six heads, one run each beside other jobs (a first estimate): {times}. (Measured by
+relay 81 on `b0be2a30e`, the program unchanged since.)
 
 ## Memory
 

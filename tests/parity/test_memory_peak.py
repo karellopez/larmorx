@@ -2024,7 +2024,7 @@ def test_mri_ca_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
     o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
     official = str(tool.fs_home() / "bin" / call[0])
     code, fs_mib = _original_peak([official, *call[1:]], tool.official_env(8, o_dir), "freesurfer",
-                                  fresh(o_dir), o_dir, (*tool.VOLATILE, r"tmin = [0-9.e+-]+"), "freesurfer")  # fmt: skip
+                                  fresh(o_dir), o_dir, tool.VOLATILE, "freesurfer")  # fmt: skip
     assert code == 0
     cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", *call]
     code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
@@ -2032,6 +2032,43 @@ def test_mri_ca_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
     print(f"mri_ca_register: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
     assert mib <= allowance(fs_mib, entry), (
         f"mri_ca_register: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
+@pytest.mark.parametrize("call", ["skull", "brain"])
+def test_mri_em_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, call):
+    """FreeSurfer's ``mri_em_register`` as recon-all calls it but for the search's grid (``-s 1``: one step
+    per angle and scale; the memory is the whole call's) on one thread, against its clean room through the
+    Python entry point on eight (2026-12-23)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_em_register")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    tool = suite._tool()
+    argv = ["-s", "1", *tool.fill(tool.CALLS[call]["args"], call)]
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "transforms").mkdir(parents=True)
+            for name in tool.CALLS[call]["files"]:
+                shutil.copyfile(tool.subject_mri(suite.SMOKE_HEAD) / name, d / name)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    official = str(tool.fs_home() / "bin" / suite.TOOL)
+    code, fs_mib = _original_peak([official, *argv], tool.official_env(1, o_dir), "freesurfer",
+                                  fresh(o_dir), o_dir, tool.VOLATILE, "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *argv]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_em_register {call}: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_em_register {call}: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
     )
 
 
@@ -6279,6 +6316,10 @@ CORTEX_CASES = [
     ("label-cortex", "ds004173", "ds004173-sub-603309-classic"),
     ("pctsurfcon", "ds000005", "ds000005-sub-01-classic"),
     ("pctsurfcon", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_segstats", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_segstats", "ds004173", "ds004173-sub-603309-classic"),
+    ("mri_volsynth", "ds000005", "ds000005-sub-01-classic"),
+    ("mri_volsynth", "ds004173", "ds004173-sub-603309-classic"),
 ]
 
 
@@ -6663,6 +6704,11 @@ FS_WRITERS_CASES = [
     ("mri_edit_wm_with_aseg", "-keep-in bytes.mgz bytes.mgz bytes.mgz out.mgz"),
     ("mris_calc", "-o out.mgz bytes.mgz mul float.mgh"),
     ("mris_calc", "float.mgh stats"),
+    ("mri_concat", "bytes.mgz bytes.mgz --std --o out.mgh"),
+    ("mri_concat", "bytes.mgz float.mgh --paired-diff-norm --mul 100 --o out.mgh"),
+    ("mri_segstats", "--seg bytes.mgz --sum out.txt --in bytes.mgz --pv bytes.mgz --id 50 60"),
+    ("mri_segstats", "--seg-from-input --in float.mgh --sum out.txt --avgwf out.dat"),
+    ("mri_segstats", "--seg bytes.mgz --in float.mgh --sum out.txt --regheader --id 50"),
     ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
     ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
 ]

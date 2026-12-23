@@ -23,7 +23,8 @@
 //! [`register`] (`MRISregister`), for `mris_register`; relay 79 of track C [`fields`] (the
 //! correlation of several fields), [`lap`], [`vsmooth`], [`keeparea`] and [`external`], for its
 //! other options; relay 79 of track D [`position`] (`MRISpositionSurface`), [`placeterms`] (its forces),
-//! [`asynch`] (its time step), [`layout`] and [`shape`], for `mris_place_surface`; relay 6 of track G [`thickness`]
+//! [`asynch`] (its time step), [`layout`] and [`shape`], for `mris_place_surface`; relay 80 of track D
+//! [`edgeterms`] (`utils/surfgrad.cpp`'s forces from the edges), [`tps`] (the points a user sets); relay 6 of track G [`thickness`]
 //! (`MRISminimizeThicknessFunctional`; its search: `spherefaces`) and [`growth`] (`MRISexpandSurface` whole), for `mris_expand`.
 #![forbid(unsafe_code)]
 
@@ -35,6 +36,7 @@ pub mod border;
 pub mod corr;
 pub mod curv;
 pub mod dxyz;
+pub mod edgeterms;
 pub mod expand;
 pub mod external;
 pub mod extract;
@@ -67,5 +69,6 @@ pub mod terms;
 pub mod tess;
 pub mod thickness;
 pub mod timestep;
+pub mod tps;
 pub mod trial;
 pub mod vsmooth;

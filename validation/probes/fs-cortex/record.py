@@ -42,6 +42,84 @@ REPLAY = re.compile(r"^\S+ (\w+) t(\d+) \(\w+\):\s+(.*?)\s+skipped: (\d+)", re.M
 #: Per program: the queue item, what the replica is made of, the recorded call, the forms run beside
 #: it, the golden cases, the memory test's calls, where FreeSurfer has threads.
 ABOUT = {
+    "rca-surfreg": {
+        "item": "3.5-31",
+        "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/rca_surfreg.rs: the script) on the "
+        "shell model of larmorx-freesurfer-volumes, `mris_register` and `fsr-getxopts` in the same process, "
+        "the larmorx-freesurfer program",
+        "call": "`rca-surfreg --s <subject> --threads <n> --tif-path <atlas folder> --tif-name <atlas>`, both "
+        "hemispheres",
+        "forms": "",
+        "cases": "a small subject (`mris_register`'s spheres of 482 vertices), one registered already, one whose "
+        "folder is elsewhere: every option with the registrations not run (`-dontrun`), the failures; the "
+        "default's cases run them with a quick schedule, which FreeSurfer's script cannot take (FS-2138)",
+        "default": "The default differs through `mris_register` alone: the last bits of its correctly rounded "
+        "functions of the C library (GLIBC-07) move where its optimization ends (here by at most 0.7 to 5.3 mm at one "
+        "vertex, on every head). `freesurfer-mris-register.md` measures it against how far FreeSurfer's own result "
+        "moves when one vertex of its input changes by one last bit",
+        "golden_test": "rca_surfreg_golden",
+        "script": True,
+        "threads": "which `mris_register` uses",
+    },
+    "mri_segstats-brainvol": {
+        "program": "mri_segstats",
+        "item": "3.5-36",
+        "extent": "the brain volume statistics without their cache; the program itself: "
+        "`freesurfer-mri-segstats.md`",
+        "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_segstats/) on "
+        "larmorx-freesurfer-surf (brainvol: ComputeBrainVolumeStats; surfvol), the larmorx-freesurfer program",
+        "call": "`mri_segstats ... --subject <subject> ... --sum stats/aseg.stats` without "
+        "`stats/brainvol.stats`",
+        "real": "recon-all always leaves `stats/brainvol.stats` before `mri_segstats` runs, so no recorded step "
+        "computes the statistics. Its recorded `aseg.stats` call on every classic and v8 run, without `--pv` and "
+        "without that file: the statistics computed and written, the same with `--no-cached`, and `--qa-stats` on "
+        "every third run,",
+        "forms": "",
+        "cases": "small subjects (a ball's surfaces, volumes of 16 by 12 by 10 voxels with every kind of label) "
+        "without `stats/brainvol.stats` and without each file it is computed from: the options that read the "
+        "statistics, `--no-cached`, the failures",
+        "default": "The default counts the thalamus once in the supratentorial volume computed without the "
+        "cache (FS-312)",
+        "golden_test": "mri_segstats_brainvol_golden",
+        "script": False,
+        "memory": "the call without the cache on ds000005 sub-01's and ds004173 sub-603309's classic runs",
+        "threads": "whose counting, surface read and metric properties have OpenMP loops",
+    },
+    "mri_volsynth": {
+        "item": "none: `fscalc` runs it",
+        "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_volsynth/: the program) on "
+        "larmorx-freesurfer-volume (synth: the random fields, the shapes), larmorx-freesurfer-filter (fft: the "
+        "Fourier smoothing; gauss: the smoothing in space) and larmorx_core::ranlux (the clean room of the random "
+        "numbers and distributions FreeSurfer takes from GSL), the larmorx-freesurfer program",
+        "call": "`mri_volsynth --template <volume> --pdf <distribution> ... --o <volume>`",
+        "real": "No recorded step runs it. On every classic and v8 run's `orig.mgz` as the template: a constant "
+        "and smoothed Gaussian noise, an overlay of numbers on the left surface, and on every third run the "
+        "voxels' numbers, smoothed chi-squared noise rescaled and an F-ratio in shorts,",
+        "forms": "",
+        "cases": "volumes and a small surface: every distribution with its parameters, every shape, the smoothing "
+        "in space and by the Fourier transform, rescaling, masks, precisions, the options together, the usage, "
+        "the failures",
+        "default": "",
+        "memory": "smoothed noise on ds000005 sub-01's and ds004173 sub-603309's `orig.mgz`",
+        "threads": "whose smoothing has OpenMP loops",
+    },
+    "dicomread": {
+        "program": "mri_convert",
+        "item": "3.7-14 and 3.7-15",
+        "extent": "FreeSurfer's own DICOM loaders, `--no-dcm2niix`; FreeSurfer reads DICOM with dcm2niix "
+        "otherwise, which is not ported",
+        "replica": "crates-freesurfer/larmorx-freesurfer-io (src/dicomread/: the elements, the Siemens protocol, "
+        "the Siemens loader, the general one, the oldest one) on larmorx_io::dicom, the larmorx-freesurfer "
+        "program",
+        "call": "`mri_convert --no-dcm2niix <a file of the series> <volume>`",
+        "forms": "",
+        "cases": "made-up series of a few small images: Siemens slices, frames, mosaics and diffusion weighting, "
+        "GE's, Philips' and another maker's, in every byte order, with elements missing, scaled, signed; the "
+        "options and variables of the loaders, the failures",
+        "default": "",
+        "golden_test": "dicomread_golden",
+        "script": False,
+    },
     "mris_label2annot": {
         "item": "3.5-21",
         "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_label2annot/: the program) on "
@@ -366,8 +444,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
-    program, about, stamp = a.program, ABOUT[a.program], commit()
-    name = "freesurfer-" + program.replace("_", "-")
+    about, stamp = ABOUT[a.program], commit()
+    # (a part of a program has a record of its own name)
+    program = about.get("program", a.program)
+    name = "freesurfer-" + a.program.replace("_", "-")
     replays = []
     replay_text = a.replays.read_text(encoding="utf-8") if a.replays else ""
     for mode, threads, counts, skipped in REPLAY.findall(replay_text):
@@ -419,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         "memory": memory,
         "speed": {"rows": times, "beside": a.beside},
     }
-    script = "golden_test" in about
+    script = about.get("script", "golden_test" in about)
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{name}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     lines = [
@@ -427,7 +507,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         f"Status `experimental`. Generated {payload['generated']} on {payload['platform']} from "
         f"commit `{stamp}` with `validation/probes/fs-cortex/record.py` (queue item "
-        f"{about['item']}; the whole program).",
+        f"{about['item']}; {about.get('extent', 'the whole program')}).",
         "",
         f"- **Replica:** {payload['replica']} (`larmorx-freesurfer [--upstream-defects "
         f"reproduce|fix] freesurfer {program} ...`).",
@@ -451,7 +531,7 @@ def main(argv: list[str] | None = None) -> int:
             f"reproduced**{differ} (skipped for disk space: {r['skipped']})."
         )
     if any(r.get("differs") for r in replays):
-        lines += ["", f"{about['default']}: the size below."]
+        lines += ["", about["default"] + ("." if a.real is None else ": the size below.")]
     if about.get("right"):
         lines += ["", "## Whether the correction is right", ""]
         for x in about["right"]:
@@ -464,10 +544,14 @@ def main(argv: list[str] | None = None) -> int:
             *([""] if lines[-1] else []),
             "## The recorded calls, official against the port",
             "",
-            "The recorded call on every recorded run"
-            + (f" (and {about['forms']})" if about["forms"] else "")
-            + " on the files as the step read "
-            "them, run by the official program (one thread, through the oracle-output cache) and the port "
+            (
+                about["real"]
+                if "real" in about
+                else "The recorded call on every recorded run"
+                + (f" (and {about['forms']})" if about["forms"] else "")
+                + " on the files as the step read them,"
+            )
+            + " run by the official program (one thread, through the oracle-output cache) and the port "
             + "in both modes: the exit status, "
             + ("" if script else "both streams ")
             + "and the files compared"
@@ -495,6 +579,8 @@ def main(argv: list[str] | None = None) -> int:
             if real["recorded_with_file"]
             else "- no recorded step runs it alone: there is no file of the runs to compare with.",
         ]
+        if about["default"] and not replays and real["default_same"] < real["calls"]:
+            lines += ["", f"{about['default']}."]
     lines += [
         *([""] if lines[-1] else []),
         "## Golden cases",
@@ -505,12 +591,15 @@ def main(argv: list[str] | None = None) -> int:
         f"({'the same' if official == a.golden else 'DIFFERENT'}); case by case: "
         f"{sum(c['verdict'] == 'SAME' for c in cases)} of {len(cases)} the same. The default (with the "
         f"cases FreeSurfer cannot be compared on) `{a.golden_fix}`.",
-        "",
-        "## Linux-only cases",
-        "",
-        "The official program against the port in both modes:",
-        "",
     ]
+    if extra:
+        lines += [
+            "",
+            "## Linux-only cases",
+            "",
+            "The official program against the port in both modes:",
+            "",
+        ]
     for e in extra:
         verdict = "the same" if e["verdict"] == "SAME" else e["verdict"]
         lines.append(f"- {e['case']}: `reproduce` {verdict}; the default {e['default']}.")
@@ -533,7 +622,8 @@ def main(argv: list[str] | None = None) -> int:
             "",
             "## Speed",
             "",
-            "The recorded call on some runs (both hemispheres), FreeSurfer's program and the port "
+            f"{'The calls above' if 'real' in about else 'The recorded call'} on some runs"
+            f"{'' if 'real' in about else ' (both hemispheres)'}, FreeSurfer's program and the port "
             "alternating in the same rounds at the same thread count (`OMP_NUM_THREADS` for FreeSurfer, "
             f"{about['threads']}; `--n-threads` for the port), each call's median over the rounds, "
             f"summed. Beside the timings: {a.beside or 'not stated'}.",

@@ -75,6 +75,9 @@ const WHITE: &str = "--adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.
 /// The pial surface's.
 const PIAL: &str = "--adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --pial \
                     --repulse-surf lh.cube --white-surf lh.cube";
+/// The pial surface's with the volume's geometry in its surfaces and the segmentation.
+const MMVOL: &str = "--adgws-in gw.dat --invol t1b.mgh --lh --i lh.vgbumpy --o lh.out --pial \
+                     --repulse-surf lh.vgcube --white-surf lh.vgcube --seg aseg.mgh";
 /// The preprocessing and the segmentation.
 const VOLS: &str = "--wm wm.mgh --seg aseg.mgh";
 
@@ -392,7 +395,97 @@ pub fn placed_cases() -> Vec<Case> {
         ),
     ];
     v.extend(more.map(|(base, args, outs)| c(&format!("{base} {args}"), outs)));
+    v.extend(edge_cases());
+    v.extend(point_cases());
+    v.extend(multimodal_cases());
     v
+}
+
+/// The forces from the edges and faces (`--hinge`, `--spring_nzr`), alone in `--fit`.
+fn edge_cases() -> Vec<Case> {
+    let fit = |args: &str| {
+        let out = args.split(' ').next_back().expect("a name");
+        c(&format!("--fit {args}"), out)
+    };
+    vec![
+        c(&format!("{WHITE} --no-rip --hinge 10"), "lh.out"),
+        c(
+            &format!("{WHITE} {VOLS} --rip-label lh.cortex.label --spring_nzr 1"),
+            "lh.out",
+        ),
+        c(
+            &format!("{PIAL} --no-rip --hinge 4 --spring_nzr 3 --spring .3"),
+            "lh.out",
+        ),
+        c(
+            &format!("{WHITE} --no-rip --hinge -4 --spring_nzr -3"),
+            "lh.out",
+        ),
+        fit("lh.bumpy t1b.mgh lh.cube .1 1 1 1 2 lh.out"),
+        // (an edge without length: FS-1867)
+        fit("lh.short t1b.mgh lh.cube 0 1 5 2 3 lh.out"),
+        fit("lh.cube t1.mgh lh.cube x 1 -5 2 1 lh.out.stl"),
+        fit("lh.cube t1.mgh lh.cube 0 1 5 2 1 nodir/lh.out"),
+    ]
+}
+
+/// The points a user sets (`--tps`) and their files.
+fn point_cases() -> Vec<Case> {
+    let files = "--tps-targetpointset t.json --tps-vertexpointset v.json --tps-mask m.mgh";
+    let outs = "lh.out t.json v.json m.mgh";
+    let vg = WHITE.replace("lh.bumpy", "lh.vgbumpy");
+    vec![
+        c(
+            &format!("{WHITE} --no-rip --tps 1 points.json 2 1 1 60 1 1 {files}"),
+            outs,
+        ),
+        c(
+            &format!("{WHITE} --no-rip --tps-debug --tps .5 points.json 3 1 0 60 0 1 {files}"),
+            outs,
+        ),
+        c(
+            &format!(
+                "{PIAL} --no-rip --tps-debug --tps 3 ring.json 1 1 1 80 1 .1 {files} --hinge 1"
+            ),
+            outs,
+        ),
+        c(
+            &format!(
+                "{vg} --no-rip --tps-debug --tps 2 scanner.json 4 1 1 40 1 .5 {files} --tps-vector p.trk --tps-patch lh.patch"
+            ),
+            &format!("{outs} p.trk lh.patch"),
+        ),
+        c(
+            &format!(
+                "{WHITE} --no-rip --tps 1 points.json 2 1 1 60 1 1 --tps-mask nodir/a.mgh --tps-targetpointset nodir/a.json --tps-patch nodir/lh.p"
+            ),
+            "lh.out",
+        ),
+        c(
+            &format!("{WHITE} --no-rip --tps 0 points.json 2 1 1 60 1 1"),
+            "lh.out",
+        ),
+        c("--tps-debug --area-map lh.cube lh.area", "lh.area"),
+    ]
+}
+
+/// The targets on a T2 or FLAIR volume (`--mmvol`: recon-all's `-T2pial`, `-FLAIRpial`).
+fn multimodal_cases() -> Vec<Case> {
+    [
+        "--mmvol t2.mgh T2 --wm wm.mgh --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label --aparc lh.aparc.annot",
+        "--no-rip --mmvol t2.mgh T2 --hinge 1 --tps 1 points.json 2 1 1 60 1 1",
+        "--no-rip --mmvol t2.mgh t2 --mm_min_inside 60 --mm_max_inside 160 --mm_min_outside 90 --mm_max_outside 200",
+        "--no-rip --mmvol flair.mgh FLAIR",
+        "--no-rip --rh --mmvol flair.mgh flair --mm_min_inside 20 --mm_max_inside 90 --mm_min_outside 0 --mm_max_outside 120 --location 1",
+    ]
+    .iter()
+    .map(|a| {
+        c(
+            &format!("{MMVOL} {a} --target lh.targ"),
+            "lh.out lh.targ",
+        )
+    })
+    .collect()
 }
 
 /// A few of them, for the builds without optimization: recon-all's pial call, a target location,
@@ -404,25 +497,25 @@ pub fn few_placed_cases() -> Vec<Case> {
         (has("--pial") && has("--aparc") && has("--pin-medial-wall"))
             || (has("--location") && has("--intensity") && !has("--mm-weights"))
             || has("--ripflag-out")
+            || (has("--mmvol") && has("--hinge"))
     };
     all.into_iter().filter(wanted).collect()
 }
 
 /// The placements the default is hashed on: recon-all's first call and the cases of the
-/// positioning's own corrections (FS-1558, FS-1863, FS-1865, FS-1866).
+/// positioning's own corrections (FS-1558, FS-1863, FS-1865, FS-1866, FS-1871).
 pub fn fix_placed_cases() -> Vec<Case> {
-    let all = placed_cases();
-    let n = all.len();
-    let mut v: Vec<Case> = all
+    let mut v: Vec<Case> = placed_cases()
         .into_iter()
         .enumerate()
-        .filter(|(k, _)| *k == 0 || *k == n - 1)
+        .filter(|(k, c)| *k == 0 || c.args.iter().any(|a| a == "nodir/r.mgh"))
         .map(|(_, c)| c)
         .collect();
     for args in [
         "--intensity 0 --location 1 --location-mov-len 1.5",
         "--cover-seg aseg.mgh",
         "--repulse 2 --surf-repulse 3 --repulse-surf lh.cube",
+        "--tps 1 points.json 2 1 1 60 1 1",
     ] {
         v.push(c(&format!("{WHITE} --no-rip {args}"), "lh.out"));
     }
@@ -656,12 +749,95 @@ pub fn write_inputs(dir: &Path) {
     // (lh.bumpy pressed flat, its two sides within 0.6 mm: the time step's cases)
     let mut thin = std::fs::read(dir.join("lh.bumpy")).expect("written before");
     let text = thin.windows(2).position(|w| w == b"\n\n").expect("a text") + 2;
+    let faces = i32::from_be_bytes(thin[text + 4..text + 8].try_into().expect("four")) as usize;
     for v in 0..n as usize {
         let at = text + 8 + 12 * v + 8;
         let z = f32::from_be_bytes(thin[at..at + 4].try_into().expect("four bytes"));
         thin[at..at + 4].copy_from_slice(&(z * 0.046875).to_be_bytes());
     }
     w("lh.thin", &thin);
+    // (the volume's geometry in a surface's last block: `lh.bumpy` and `lh.cube` have none)
+    let mut tag = vec![0u8, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 20];
+    tag.extend(
+        b"valid = 1  # volume info valid\nfilename = t1.mgh\nvolume = 32 32 32\n\
+          voxelsize = 1.0 1.0 1.0\nxras   = -1.0 0.0 0.0\nyras   = 0.0 0.0 -1.0\n\
+          zras   = 0.0 1.0 0.0\ncras   = 0.0 0.0 0.0\n",
+    );
+    for (name, from) in [("lh.vgbumpy", "lh.bumpy"), ("lh.vgcube", "lh.cube")] {
+        let mut b = std::fs::read(dir.join(from)).expect("written before");
+        b.truncate(text + 8 + 12 * n as usize + 12 * faces);
+        b.extend(&tag);
+        w(name, &b);
+    }
+    // a T2 and a FLAIR of the same head: outside it bright in the one, dark in the other
+    let noise = |c: i32, r: i32, s: i32| (c * 7 + r * 13 + s * 29) % 13 - 6;
+    let of_t1 = |outside: i32, k: i32, f: &dyn Fn(i32) -> i32| {
+        volume(&|c, r, s| {
+            let v = if aseg(c, r, s) == 0 {
+                outside
+            } else {
+                f(i32::from(t1b[place(c, r, s)]))
+            };
+            (v + k * noise(c, r, s)).clamp(0, 255) as u8
+        })
+    };
+    w("t2.mgh", &of_t1(235, 1, &|v| 250 - v * 27 / 20));
+    w("flair.mgh", &of_t1(22, 2, &|v| 20 + v));
+    // points beside the surface: four (two of them nearest to one vertex), and a ring whose middle
+    // is a hole among the vertices it pulls
+    let bumpy = std::fs::read(dir.join("lh.bumpy")).expect("written before");
+    let vertex = |v: usize| -> [f32; 3] {
+        std::array::from_fn(|k| {
+            let at = text + 8 + 12 * v + 4 * k;
+            f32::from_be_bytes(bumpy[at..at + 4].try_into().expect("four bytes"))
+        })
+    };
+    let set = |name: &str, space: &str, points: &[[f32; 3]]| {
+        let points: Vec<String> = points
+            .iter()
+            .map(|p| {
+                format!(
+                    "{{\"coordinates\": {{\"x\": {}, \"y\": {}, \"z\": {}}}, \"legacy_stat\": 1}}",
+                    p[0], p[1], p[2]
+                )
+            })
+            .collect();
+        let t = format!(
+            "{{\"data_type\": \"fs_pointset\", \"points\": [{}], \"vox2ras\": \"{space}\"}}\n",
+            points.join(", ")
+        );
+        w(name, t.as_bytes());
+    };
+    let out = |v: usize, d: f32| vertex(v).map(|x| x * d);
+    let four = [
+        out(100, 1.25),
+        out(400, 0.75),
+        out(400, 0.734_375),
+        out(700, 1.1875),
+    ];
+    set("points.json", "tkreg", &four);
+    set("scanner.json", "scanner_ras", &four[..2]);
+    let middle = vertex(300);
+    let ring: Vec<[f32; 3]> = (0..n as usize)
+        .filter(|&v| {
+            let p = vertex(v);
+            let d: f32 = (0..3)
+                .map(|k| (p[k] - middle[k]) * (p[k] - middle[k]))
+                .sum();
+            (6.75..13.0).contains(&d)
+        })
+        .map(|v| out(v, 1.1875))
+        .collect();
+    set("ring.json", "tkreg", &ring);
+    w(
+        "nopoint.json",
+        b"{\"points\": [{\"coordinates\": {\"x\": 1}}], \"vox2ras\": \"tkreg\"}",
+    );
+    // `lh.bumpy` with an edge of no length
+    let mut b = bumpy.clone();
+    let from = text + 8 + 12 * 526;
+    b[from..from + 12].copy_from_slice(&bumpy[text + 8 + 12 * 476..text + 8 + 12 * 477]);
+    w("lh.short", &b);
     w("subj/surf/lh.white", &cube);
 }
 
@@ -690,6 +866,14 @@ pub fn mask(out: &str, err: &str) -> String {
         {
             t.push_str(name);
             t.push_str("<t> minutes\n");
+        } else if let Some(p) = ["distance volumes t=", "t = "].iter().find_map(|n| {
+            // (the multimodal targets' clock)
+            let p = l.find(n)?;
+            let own = p == 0 || l.starts_with("   vno = ") || l.starts_with("CPTL: ");
+            (own || n.starts_with('d')).then_some(p + n.len())
+        }) {
+            t.push_str(&l[..p]);
+            t.push_str("<t>\n");
         } else if l.starts_with("writing curvature file ") {
             t.push_str("writing curvature file <name>\n");
         } else {

@@ -584,6 +584,8 @@ def _classify_repo(rel: str, op: str) -> Class:
                 # track E's model of specs/freesurfer-mri-em-register.md (2026-12-22): closed to that program's clean room,
                 # whose open tool runs its score.py
                 "validation/investigations/freesurfer-mri-em-register-spec-check/",
+                # track E's model of specs/mri_ca_label.md (2026-12-23): closed to that program's clean room
+                "validation/investigations/freesurfer-mri-ca-label-spec-check/",
                 "validation/investigations/freesurfer-libm-inventory/",
                 # track D's replica checks (written by the replicas' author, who read GSL, Burkardt and FreeSurfer):
                 # closed to FreeSurfer's clean-room implementers (2026-11-13); the FreeSurfer probes (fs-*,

@@ -67,11 +67,23 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
         // the atlas is an argument, a file the caller has
         data: |_| None,
     },
+    volumes("mri_concat"),
     volumes("mri_edit_wm_with_aseg"),
+    CleanRoom {
+        tool: "mri_em_register",
+        no_replica: Some(
+            "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
+             which is not released yet",
+        ),
+        run: mri_em_register,
+        // the atlas is an argument, a file the caller has
+        data: |_| None,
+    },
     volumes("mri_info"),
     volumes("mri_make_uchar"),
     volumes("mri_mask"),
     volumes("mri_pretess"),
+    volumes("mri_segstats"),
     volumes("mris_calc"),
     CleanRoom {
         tool: "talairach_avi",
@@ -104,11 +116,14 @@ pub const TOOLS: &[&str] = &[
     "mri_add_xform_to_header",
     "mri_binarize",
     "mri_ca_register",
+    "mri_concat",
     "mri_edit_wm_with_aseg",
+    "mri_em_register",
     "mri_info",
     "mri_make_uchar",
     "mri_mask",
     "mri_pretess",
+    "mri_segstats",
     "mris_calc",
     "talairach_avi",
 ];
@@ -283,6 +298,17 @@ fn mri_ca_register(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Str
     larmorx_fs_atlas::run(&argv, run.env.clone(), &options, out, err)
 }
 
+fn mri_em_register(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    let mut argv = vec![os_bytes(tool.as_ref())];
+    argv.extend(bytes(run.args));
+    let options = larmorx_fs_atlas::em::Options {
+        mode,
+        threads: None,
+        place: larmorx_fs_atlas::mgh::Place(run.dir.clone()),
+    };
+    larmorx_fs_atlas::em::run(&argv, run.env.clone(), &options, out, err)
+}
+
 /// Which stream a program wrote to.
 #[derive(Clone, Copy)]
 enum To {
@@ -419,6 +445,26 @@ mod tests {
             "{err}"
         );
         assert!(data(tool, &r).is_none());
+    }
+
+    #[test]
+    fn mri_em_register_answers() {
+        let tool = "mri_em_register";
+        assert!(no_replica(tool).is_some_and(|w| w.contains("larmorx-freesurfer")));
+        let (code, out, err) = capture(tool, &["--version"], &[]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        assert!(out.starts_with("mri_em_register"), "{out}");
+        let (code, out, err) = capture(tool, &["-UNS", "3"], &[]);
+        assert_eq!((code, err.as_str()), (1, ""));
+        assert!(
+            out.starts_with("setting unknown_nbr_spacing = 3\n\t\t\t\tHelp"),
+            "{out}"
+        );
+        let (code, out, _) = capture(tool, &["-qqq"], &[]);
+        assert_eq!((code, out.as_str()), (1, "unknown option -QQQ\n"));
+        let (code, _, err) = capture(tool, &["-clamp"], &[]);
+        assert_eq!(code, 1);
+        assert!(err.contains("option -clamp needs 1 value"), "{err}");
     }
 
     #[test]

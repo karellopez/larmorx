@@ -187,7 +187,14 @@ fn spread(m: &MorphFile, img: [usize; 3]) -> Vec<Cell> {
     let at = |i: usize, j: usize, k: usize| (i * ny + j) * nz + k;
     let tiny = f64::from(f32::EPSILON);
     // the nodes in FreeSurfer's order (z outermost), by the slice below them
-    let low = |v: f64, n: usize| v.clamp(0.0, (n - 1) as f64);
+    // a place before the first voxel counts as the first, one past the last as the last; but a place
+    // whose nearest voxel is just past the last one is in no volume, and its node is left out
+    let low = |v: f64, n: usize| match v {
+        v if v < 0.0 => 0.0,
+        v if v >= n as f64 => (n - 1) as f64,
+        v => v,
+    };
+    let lost = |v: f64, n: usize| v >= n as f64 - 0.5 && v < n as f64;
     let lists: Vec<Vec<Vec<u32>>> = (0..nz)
         .into_par_iter()
         .map(|k| {
@@ -198,6 +205,9 @@ fn spread(m: &MorphFile, img: [usize; 3]) -> Vec<Cell> {
                     let (p, o) = (m.pos[n], m.orig[n]);
                     if p.iter().chain(&o).all(|v| v.abs() < tiny) {
                         continue; // no valid place
+                    }
+                    if lost(p[0], w) || lost(p[1], h) || lost(p[2], d) {
+                        continue;
                     }
                     by[low(p[2], d) as usize].push(((k * ny + j) * nx + i) as u32);
                 }
@@ -232,18 +242,24 @@ fn spread(m: &MorphFile, img: [usize; 3]) -> Vec<Cell> {
                     let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
                     let (dx, dy) = (x - x0 as f64, y - y0 as f64);
                     let dz = z - (z as usize) as f64;
-                    // at the last slice both corners are this one: the upper has no weight
-                    let wz = if upper { dz } else { 1.0 - dz };
-                    if wz == 0.0 {
-                        continue;
-                    }
+                    // (at the last slice both corners are this one)
+                    let wz = match (upper, s == d - 1) {
+                        (true, _) => [dz, 0.0],
+                        (false, true) => [1.0 - dz, dz],
+                        (false, false) => [1.0 - dz, 0.0],
+                    };
                     let v = [i as f64, j as f64, k as f64, 1.0];
                     for (xx, wx) in [(x0, 1.0 - dx), (x1, dx)] {
                         for (yy, wy) in [(y0, 1.0 - dy), (y1, dy)] {
-                            let weight = wx * wy * wz;
                             let to = &mut sum[xx + w * yy];
-                            for c in 0..4 {
-                                to[c] = (f64::from(to[c]) + weight * v[c]) as f32;
+                            for wz in wz {
+                                let weight = wx * wy * wz;
+                                if weight == 0.0 {
+                                    continue;
+                                }
+                                for c in 0..4 {
+                                    to[c] = (f64::from(to[c]) + weight * v[c]) as f32;
+                                }
                             }
                         }
                     }

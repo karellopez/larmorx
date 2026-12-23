@@ -12,6 +12,8 @@ lines), and writes the records with the commit they were made from (a clean one:
 
     python -P validation/probes/fs-scripts/record.py --probe all.json \\
         --replays <work>/replay-reproduce <work>/replay-fix --real real.json --memory memory.log
+
+``--only fscalc`` needs the probe's summary alone.
 """
 
 from __future__ import annotations
@@ -47,14 +49,15 @@ def commit() -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--probe", type=Path, required=True)
-    ap.add_argument("--replays", type=Path, nargs="+", required=True)
-    ap.add_argument("--real", type=Path, required=True)
+    ap.add_argument("--replays", type=Path, nargs="+", default=[])
+    ap.add_argument("--real", type=Path)
     ap.add_argument("--memory", type=Path)
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
+    ap.add_argument("--only", choices=sorted(ITEMS), help="this script's record alone")
     a = ap.parse_args(argv)
     stamp = commit()
     probe = json.loads(a.probe.read_text(encoding="utf-8"))
-    real = json.loads(a.real.read_text(encoding="utf-8"))["rows"]
+    real = json.loads(a.real.read_text(encoding="utf-8"))["rows"] if a.real else []
     replays: dict[str, Counter] = {}
     for folder in a.replays:
         mode = folder.name.removeprefix("replay-")
@@ -75,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
                                "freesurfer_mib": float(m[4])})  # fmt: skip
     a.out.mkdir(parents=True, exist_ok=True)
     for prog, item in ITEMS.items():
+        if a.only and prog != a.only:
+            continue
         rows = [r for r in probe["rows"] if r["prog"] == prog]
         v = Counter(r["verdict"] for r in rows)
         fv = Counter(r["fix"] for r in rows)
@@ -156,9 +161,7 @@ def main(argv: list[str] | None = None) -> int:
             "again; 32^3 volumes, NaNs and infinities in a float one): status, both streams and "
             f"every file written. {len(rows)} cases: `reproduce` {dict(v)}; the default "
             f"{dict(fv)}. Not reproduced (both modes give the names as given, with a notice): "
-            "tcsh's reading of names (FS-1277), `--debug`'s trace"
-            + (", fscalc's number as a first input (mri_volsynth)" if prog == "fscalc" else "")
-            + ".",
+            "tcsh's reading of names (FS-1277), `--debug`'s trace.",
             "",
             "Recorded: `tests/fs_scripts_official.rs` (every case of the three scripts but the "
             f"heavy ones `{probe['official_sha256'][:8]}...`, a debug build's quick set "
@@ -183,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             lines.append("")
         (a.out / f"freesurfer-{prog}.md").write_text("\n".join(lines), encoding="utf-8")
-    print(f"wrote the three records ({stamp})")
+    print(f"wrote {a.only or 'the three records'} ({stamp})")
     return 0
 
 

@@ -46,4 +46,13 @@ Kept (rule C): the box of `--bb` one voxel larger than its extent (`c <= x2`, wi
 `--hsynth` with a norm (`fMRIcovariance` leaves it out below 0.5, the sums keep it unless it is 0: a division by 0, NaN); the reversal table of
 `ReorderArray` holds 512 entries, enough for a cube of 1,024 (a larger one needs 8 GiB for a frame).
 
+## Speed: the smoothing in space
+
+`MRIgaussianSmoothNI` multiplies every line of 256 voxels by a 256 x 256 matrix, zeros included: three quarters of a call with `--fwhm 4`. The port
+line by line (`conv.rs`) took 23 s on a 256^3 volume where FreeSurfer took 10 (first estimates, busy machine). `gauss.rs` leaves out the weights that
+are exactly 0 (a sum that began at +0 is not changed by adding a zero to it; volumes with NaNs, infinities or values beyond 1e25 take the old way),
+runs many sums side by side, each in FreeSurfer's order, and takes the final division in `double` where that decides the `float`: 1.6 s in all, the
+same bytes (`tests/gauss_in_place.rs`: every width of vectors, one and three threads; the 317 golden cases). `mri_vol2surf --fwhm` uses it too. The
+other callers of `mri_gaussian_smooth` (`mri_coreg`, `mri_normalize`, `mri_convert`, `mri_robust_template`'s own axes) could.
+
 Validation: `docs/validation/freesurfer-mri-volsynth.md`.

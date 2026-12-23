@@ -115,11 +115,11 @@ A second run of ds000005 with larmorx's `mris_place_surface` in all six placemen
 | aparc.a2009s+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9508, 0.9070, 0.000 (label 72) |
 | wmparc.mgz: overlap (Dice) of all labels, median, lowest | 0.9522, 0.9453, 0.000 (label 72) |
 
-- The two streams part at step 5, the bias correction for the Talairach registration: 103 of 16,777,216 voxels differ by 1, because
-  larmorx's default rounds `exp` and `log` correctly where FreeSurfer uses the C library's. Every later step starts from other files, so
-  this table is the whole stream's distance, not one correction's ([the steps](results/ds000005-fix.md)). Corrections that reach the
-  results on this head, by the notices: FS-37 (`fs_lbfgs` keeps its best point), FS-1461 (`mri_ca_normalize`'s control points) and the
-  correctly rounded functions.
+- The two streams part at step 5, the bias correction for the Talairach registration: 103 of 16,777,216 voxels differ by 1. By the
+  program's notice its default there rounds `exp` correctly where FreeSurfer uses the C library's. Every later step starts from other
+  files, so this table is the whole stream's distance, not one correction's ([the steps](results/ds000005-fix.md)). The other
+  corrections the notices name on this head: FS-37 (`fs_lbfgs` keeps its best point), FS-1461 (`mri_ca_normalize`'s control points) and
+  more functions rounded correctly; how much each one moves alone is in its own program's findings.
 - **Whether that is much is not known yet.** The measure to hold it against is FreeSurfer's own spread: the same head with 1 % of
   its T1w's voxels one unit up or down (`nudge.py`), run with `reproduce`. A first attempt was void: the image had come out
   unchanged, a mistake of `nudge.py` since corrected (it now compares the file it wrote with the image given). The runs

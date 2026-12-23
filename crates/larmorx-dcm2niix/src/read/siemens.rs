@@ -51,7 +51,7 @@ impl Reader<'_> {
             }
             t::SLICE_TIME_SIEMENS if siemens => {
                 let slices = (len / 8) as usize;
-                if len >= 8 && len % 8 == 0 && slices <= MAX_EPI_3D {
+                if len >= 8 && len.is_multiple_of(8) && slices <= MAX_EPI_3D {
                     self.d.csa.mosaic_slices = slices as i32;
                     for z in 0..slices {
                         self.d.csa.slice_timing[z] = v.f64_at(z as u64 * 8) as f32;
@@ -196,7 +196,12 @@ impl Reader<'_> {
         }
         // The original reads on without a second item and crashes (DCM-17).
         match digits.iter().position(|&b| b == b' ') {
-            Some(at) => self.d.echo_num = atoi(&digits[at..]),
+            Some(at) => {
+                let (echo, used) = strtol10(&digits[at..]);
+                if at > 0 || used > 0 {
+                    self.d.echo_num = echo as i32;
+                }
+            }
             None => self
                 .notices
                 .add(&defects::DCM_17, "ICE dimensions of one item (0021,1106)"),

@@ -320,7 +320,7 @@ impl Reader<'_> {
             || volumes < 2
             || !self.d.is_3d_acq
             || self.d.echo_train_length < 2
-            || !(first < last)
+            || first.partial_cmp(&last) != Some(std::cmp::Ordering::Less)
         {
             return;
         }
@@ -464,7 +464,7 @@ impl Reader<'_> {
             f.list
                 .sort_by(|a, b| a.index.iter().rev().cmp(b.index.iter().rev()));
         } else {
-            f.list.sort_by(|a, b| a.index.cmp(&b.index));
+            f.list.sort_by_key(|frame| frame.index);
         }
     }
 

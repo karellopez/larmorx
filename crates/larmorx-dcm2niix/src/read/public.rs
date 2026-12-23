@@ -255,7 +255,7 @@ impl Reader<'_> {
                 v.text_into(&mut self.d.parallel_acquisition_technique)
             }
             t::INVERSION_TIMES => {
-                if len >= 8 && len % 8 == 0 {
+                if len >= 8 && len.is_multiple_of(8) {
                     self.d.ti = v.f64() as f32;
                 }
             }

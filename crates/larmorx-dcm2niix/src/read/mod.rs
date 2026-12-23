@@ -689,7 +689,7 @@ impl<'p> Reader<'p> {
     /// The overlay planes (groups 6000 to 601c).
     fn overlay(&mut self, e: &Element, v: &mut Value) {
         let group = e.tag & 0xffff;
-        if group & 0xff00 != 0x6000 || group % 2 != 0 || group & 0xff >= 0x1e {
+        if group & 0xff00 != 0x6000 || !group.is_multiple_of(2) || group & 0xff >= 0x1e {
             return;
         }
         match e.tag >> 16 {

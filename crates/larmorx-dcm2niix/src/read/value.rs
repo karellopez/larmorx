@@ -75,9 +75,12 @@ fn place_numbers(bytes: &[u8], out: &mut [f32], fix: bool) {
 }
 
 impl Value<'_> {
-    /// `n` bytes at `offset`, whatever the value's length (what follows it in the file).
+    /// `n` bytes at `offset`, whatever the value's length (what follows it in the file, zeros after
+    /// its end).
     pub fn peek(&mut self, offset: u64, n: usize) -> &[u8] {
-        self.window.at(self.at + offset, n)
+        let at = self.at + offset;
+        self.window.crossed |= at + n as u64 > self.window.len();
+        self.window.at(at, n)
     }
 
     pub fn byte(&mut self, offset: u64) -> u8 {
@@ -127,8 +130,8 @@ impl Value<'_> {
 
     pub fn int_of(&mut self, len: i32) -> i32 {
         let little = self.little;
-        let b = self.peek(0, 4);
         if len <= 3 {
+            let b = self.peek(0, 2);
             let two = [b[0], b[1]];
             i32::from(if little {
                 u16::from_le_bytes(two)
@@ -136,6 +139,7 @@ impl Value<'_> {
                 u16::from_be_bytes(two)
             })
         } else {
+            let b = self.peek(0, 4);
             let four = [b[0], b[1], b[2], b[3]];
             if little {
                 i32::from_le_bytes(four)

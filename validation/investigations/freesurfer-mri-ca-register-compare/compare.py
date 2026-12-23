@@ -81,6 +81,12 @@ ARGS = ["-nobigventricles", "-T", "transforms/talairach.lta", "-align-after", "-
 #: recon-all's next step, which turns the morph into labels.
 LABEL_ARGS = ["-relabel_unlikely", "9", ".3", "-prior", "0.5", "-align", "norm.mgz",
               "transforms/talairach.m3z", "{atlas}", "aseg.auto_noCCseg.mgz"]  # fmt: skip
+#: The file in a run's ``label`` folder that names the program that made its labels, when that is not FreeSurfer's
+#: (``--labeller``; the orchestrator's decision of 2026-12-23: the clean room's ``mri_ca_label`` gives FreeSurfer's
+#: labels voxel for voxel, in seconds, so it may label a trial's runs, with FreeSurfer's program on some of them
+#: chosen before the trial).
+LABELLER = "LABELLER.txt"
+LABELLER_HELP = "a program that takes mri_ca_label's arguments, run in place of FreeSurfer's"
 #: What the official programs print that changes from run to run without changing the result.
 VOLATILE = (
     r"#GCAMreg# pass \d+ level1 \d+ level2 \d+ tsec [0-9.e+-]+ sigma [0-9.]+",
@@ -352,14 +358,27 @@ def register(
             "seconds": round(time.monotonic() - t0, 1)}  # fmt: skip
 
 
-def label(head: str, morph: Path, folder: Path) -> dict:
-    """``mri_ca_label`` (recon-all's call, one thread) on the head's own ``norm.mgz`` with ``morph``."""
+def label(head: str, morph: Path, folder: Path, labeller: str = "") -> dict:
+    """``mri_ca_label`` (recon-all's call, one thread) on the head's own ``norm.mgz`` with ``morph``.
+
+    ``labeller``: the command of another program that takes ``mri_ca_label``'s arguments, run instead of
+    FreeSurfer's; the folder's ``LABELLER.txt`` then names it (a folder without that file holds FreeSurfer's
+    labels)."""
     mri = folder / "mri"
     (mri / "transforms").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(subject_mri(head) / "norm.mgz", mri / "norm.mgz")
     shutil.copyfile(morph, mri / "transforms" / "talairach.m3z")
     (mri / "aseg.auto_noCCseg.mgz").unlink(missing_ok=True)
+    (folder / LABELLER).unlink(missing_ok=True)
     t0 = time.monotonic()
+    if labeller:
+        env = official_env(1, folder) | {"PATH": "/usr/bin:/bin"}
+        p = subprocess.run([*shlex.split(labeller), *fill(LABEL_ARGS)], cwd=mri, env=env,
+                           capture_output=True, text=True, timeout=3600)  # fmt: skip
+        (folder / LABELLER).write_text(f"{labeller}\n")
+        (folder / "label.log").write_text(p.stdout + p.stderr)
+        return {"status": p.returncode, "served": False,
+                "seconds": round(time.monotonic() - t0, 1)}  # fmt: skip
     done = oracle_cache.run(
         ["mri_ca_label", *fill(LABEL_ARGS)],
         env=official_env(1, folder),
@@ -395,7 +414,7 @@ def job(args: argparse.Namespace) -> int:
         return 0 if r["status"] == 0 else 1
     morph = (subject_mri(head) / "transforms" / "talairach.m3z" if variant == "ref"
              else work(head, variant) / "mri" / "transforms" / "talairach.m3z")  # fmt: skip
-    r = label(head, morph, work(head, variant) / "label")
+    r = label(head, morph, work(head, variant) / "label", args.labeller)
     text = json.dumps({"head": head, "variant": variant, "label": r})
     print(text, flush=True)
     if r["status"] == 0:
@@ -838,10 +857,12 @@ def realisation_seed(realisation: str) -> int | None:
     return int(realisation[1:])
 
 
-def run_candidate(head: str, variant: str, seed: int | None, command: str, threads: int) -> bool:
+def run_candidate(
+    head: str, variant: str, seed: int | None, command: str, threads: int, labeller: str = ""
+) -> bool:
     """The candidate on a head's inputs (``norm.mgz`` perturbed with ``seed``) in ``<variant>/mri/``
-    with recon-all's arguments after its own, then FreeSurfer's ``mri_ca_label`` on its morph.
-    Whether a morph and its labels were made."""
+    with recon-all's arguments after its own, then FreeSurfer's ``mri_ca_label`` (or ``labeller``, see
+    ``label``) on its morph. Whether a morph and its labels were made."""
     mri = prepare(head, variant, seed)
     (mri / "transforms" / "talairach.m3z").unlink(missing_ok=True)
     env = official_env(threads, mri.parent)
@@ -860,7 +881,7 @@ def run_candidate(head: str, variant: str, seed: int | None, command: str, threa
     if p.returncode != 0 or not morph.is_file():
         print("  no morph written")
         return False
-    r = label(head, morph, mri.parent / "label")
+    r = label(head, morph, mri.parent / "label", labeller)
     print(f"  labels: exit {r['status']} ({'served' if r['served'] else 'run'})", flush=True)
     return r["status"] == 0
 
@@ -875,7 +896,7 @@ def candidate(args: argparse.Namespace) -> int:
     head = args.head
     variant = cand_variant(args.tag, args.realisation)
     if not run_candidate(head, variant, realisation_seed(args.realisation), args.candidate,
-                         args.threads):  # fmt: skip
+                         args.threads, args.labeller):  # fmt: skip
         return 1
     m = variant_measures(head, variant, args.realisation)
     if m is None:
@@ -1102,6 +1123,15 @@ def whole_trial(summaries: dict[str, dict]) -> tuple[bool | None, list[str]]:
                 + (f" ({'; '.join(why)})" if why else ""), *lines]  # fmt: skip
 
 
+def labelled_by(head: str, variants: list[str]) -> str:
+    """Which program made the runs' labels, in words."""
+    other = [v for v in variants if (work(head, v) / "label" / LABELLER).is_file()]
+    fs = [v for v in variants if v not in other]
+    text = f"labels: FreeSurfer's mri_ca_label on {len(fs)} runs"
+    return text + (f" ({', '.join(fs)}), another labeller on {len(other)}" if other and fs else
+                   f", another labeller on {len(other)}" if other else "")  # fmt: skip
+
+
 def trial(args: argparse.Namespace) -> int:
     """The several-runs rule (the spec's §6.3) for a candidate ``--tag`` on each head: its runs on the
     recorded inputs and on ``p1`` to ``p6`` (made first with ``--candidate`` where missing), each
@@ -1137,6 +1167,8 @@ def trial(args: argparse.Namespace) -> int:
         passed += ok
         who = "FreeSurfer" if args.freesurfer else f"cand-{args.tag}"
         print(f"{head} ({who}):")
+        if not args.freesurfer:
+            print("  " + labelled_by(head, [cand_variant(args.tag, r) for r in runs]))
         for line in lines:
             print("  " + line)
         result[head] = {"pass": ok, "summary": summaries[head],
@@ -1795,6 +1827,7 @@ def main() -> int:
     j.add_argument("--kind", choices=("register", "label"), required=True)
     j.add_argument("--threads", type=int, default=1)
     j.add_argument("--again", action="store_true")
+    j.add_argument("--labeller", default="", help=LABELLER_HELP)
     b = sub.add_parser("band")
     b.add_argument("--write", action="store_true")
     c = sub.add_parser("candidate")
@@ -1804,6 +1837,7 @@ def main() -> int:
     c.add_argument("--tag", default="1")
     c.add_argument("--realisation", default="recorded", choices=REALISATIONS)
     c.add_argument("--json", default="")
+    c.add_argument("--labeller", default="", help=LABELLER_HELP)
     tr = sub.add_parser("trial")
     tr.add_argument("--heads", default="")
     tr.add_argument("--tag", default="1")

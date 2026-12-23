@@ -30,4 +30,9 @@ The second one was not in our documents before. Its claim 13 does not depend on 
 - **The clean room does not label displacements on a grid of control points at all.** It keeps MSM's purpose (align a sphere to the standard one by sulcal depth or other maps, with a limit on the distortion) and MSM's measured behaviour as its target, and minimises
   a continuous energy over the vertices, as `mris_register` and other published methods do, with derivatives. It is judged as the other program-level clean rooms are: within MSM's own spread, on the outputs fMRIPrep uses.
 - Whether such a method comes close enough to MSM's result is an open question: a trial decides, before anything is promised.
+- **Its method comes from what was public before these patents' first date (16 July 2007)**: aligning spheres by the sulcal depth with a continuous energy and a limit on the distortion was published in 1999 (Fischl, Sereno, Tootell and Dale, Human Brain
+  Mapping 8). Each published method it takes is noted with its date and source; newer ones only after a look of their own.
+- **larmorprepx does not depend on it**: fMRIPrep itself has `--no-msm` (the alignment of the spheres then comes from FreeSurfer's registration), and only the outputs on the fsLR surface and in CIFTI use MSM's result. Until the clean room exists,
+  larmorprepx offers the same switch, and may run an MSM the user has installed under its own licence.
+- A clean room answers a licence (it copies no text), never a patent (which covers the method, however it was found).
 - Its author reads neither MSM_HOCR's source nor the patents' texts beyond this page.

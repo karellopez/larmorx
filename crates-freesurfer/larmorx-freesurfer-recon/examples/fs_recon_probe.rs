@@ -17,6 +17,8 @@
 //!
 //!     fs_recon_probe call <dir> <mode> <args>...  recon-all in this process's folder and environment, its
 //!                                             programs replaced by the stand-ins of the case in <dir>
+//!     fs_recon_probe again <set> <mode> <rounds>  the cases (32 at a time in this process) whose text changes from
+//!                                             one round to the next: a case that depends on the clock
 //!     fs_recon_probe variables <set> <k> <dir> <mode>   recon-all's variables after its checks
 //!     fs_recon_probe variables-text <dump> <dir>      a dump of them, what is not compared left out
 //!     fs_recon_probe mask <file> <dir> <uname>          a text with what varies masked
@@ -208,6 +210,44 @@ fn main() {
             cases::stand_in::PROGRAMS.join(" "),
             cases::stand_in::LONGITUDINAL.join(" ")
         ),
+        ["again", name, mode, rounds] => {
+            let mode = if mode == "fix" {
+                larmorx_core::defects::UpstreamDefects::Fix
+            } else {
+                larmorx_core::defects::UpstreamDefects::Reproduce
+            };
+            let all = set(name);
+            let mut first: Vec<String> = Vec::new();
+            for round in 0..rounds.parse().expect("a number") {
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let texts = std::sync::Mutex::new(vec![String::new(); all.len()]);
+                std::thread::scope(|s| {
+                    for _ in 0..32 {
+                        s.spawn(|| {
+                            loop {
+                                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(c) = all.get(k) else { break };
+                                let t = cases::run_case(c, mode).0;
+                                texts.lock().expect("no fault")[k] = t;
+                            }
+                        });
+                    }
+                });
+                let texts = texts.into_inner().expect("no fault");
+                for (k, (a, b)) in first.iter().zip(&texts).enumerate() {
+                    if a != b {
+                        println!("CASE {k} {} (round {round})", all[k].args.join(" "));
+                        let lines = a.lines().zip(b.lines()).filter(|(x, y)| x != y);
+                        for (x, y) in lines.take(3) {
+                            println!("- {x}\n+ {y}");
+                        }
+                    }
+                }
+                if round == 0 {
+                    first = texts;
+                }
+            }
+        }
         ["call", dir, mode, ..] => {
             let mode = if mode == "fix" {
                 larmorx_core::defects::UpstreamDefects::Fix

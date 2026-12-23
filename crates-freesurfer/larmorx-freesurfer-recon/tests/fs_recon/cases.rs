@@ -2038,12 +2038,18 @@ pub fn random_long_cases(seed: u64) -> Vec<Case> {
             if k % 5 == 4 {
                 a.push_str(" -dontrun");
             }
-            let fail = if next(3) == 0 {
+            let mut fail = if next(3) == 0 {
                 let of = [stand_in::PROGRAMS, stand_in::LONGITUDINAL][next(2)];
                 format!("{} {} {}", of[next(of.len())], 1 + next(3), 1 + next(3))
             } else {
                 String::new()
             };
+            // (which of the masks made side by side is the first changes)
+            if a.contains("-multistrip")
+                && (fail.starts_with("mri_watershed") || fail.starts_with("mri_mask"))
+            {
+                fail.clear();
+            }
             c("recon-all", &a).file("fail.txt", &fail)
         })
         .collect()
@@ -3132,6 +3138,8 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
             format!("{} {n} side by side", &l[..4])
         } else if l.starts_with("SynthSeed ") {
             "SynthSeed <n>".to_owned()
+        } else if l.starts_with("Longmc-Run-Time-Sec ") {
+            "Longmc-Run-Time-Sec <n>".to_owned()
         } else if l.starts_with("Longmc-Run-Time-") {
             l.replace(|c: char| c.is_ascii_digit(), "n")
         } else if l.starts_with("pid ") {

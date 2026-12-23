@@ -51,8 +51,9 @@ LICENCE_WORDS = {
     "GNU GPL version 3": "GPL-3.0",
 }
 OUT = "data/programs.yml"
-#: API pages that describe no program or module (Validation links the register).
-NOT_PROGRAMS = {"docs/api/upstream-defects.md"}
+#: API pages that describe no program or module of ``larmorx`` (Validation links the register;
+#: recon-all's replica is in ``larmorx-freesurfer``, which is not released yet).
+NOT_PROGRAMS = {"docs/api/upstream-defects.md", "docs/api/freesurfer-recon-all.md"}
 #: The day the statuses got their present definition: *validated* when every case of the record
 #: passes and the extensive evidence of the final validation phase exists (the writing guide, §1).
 DEFINED = "2026-11-12"

@@ -46,8 +46,16 @@ fn texts(cases: &[Case], mode: UpstreamDefects, run: Run) -> Vec<(String, Vec<St
 
 /// The digest of the cases' texts, a case with a form the port does not reproduce as `UNMODELLED`.
 fn digest(cases: &[Case], mode: UpstreamDefects, run: Run) -> String {
+    let texts = texts(cases, mode, run);
+    // (`FS_RECON_TEXTS=<folder>`: the texts themselves, to see which case changed)
+    if let Some(d) = std::env::var_os("FS_RECON_TEXTS") {
+        let first = cases.first().map_or(String::new(), |c| c.args.join("_"));
+        let name = format!("{}-{mode:?}-{}", cases.len(), first.replace('/', "+"));
+        let all: Vec<&str> = texts.iter().map(|t| t.0.as_str()).collect();
+        let _ = std::fs::write(std::path::Path::new(&d).join(name), all.join("\n=====\n"));
+    }
     let mut h = Sha256::new();
-    for (t, ids) in texts(cases, mode, run) {
+    for (t, ids) in texts {
         if mode == Reproduce && ids.iter().any(|i| i == "UNMODELLED") {
             h.update(b"UNMODELLED\n");
         } else {
@@ -164,22 +172,22 @@ const RANDOM_LAST: Digests = Digests {
     fix_quick: "9e716f8c65d8b59019d9e687f1b69d028bd57d06b2d60e4e64102e82dec16944",
 };
 const LONG: Digests = Digests {
-    official: "d8232c08eb29c725d5b03da026189d6609b8d65361303941c58f6052c996843e",
+    official: "8dc882509137b61dcecd8d44f1a17dcc529180a7783870429eb24f0b84e6b95d",
     official_quick: "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
-    fix: "7f237d8b01bdb3e9c1d323cf51def910bb2d517b1bc27c0caac1f38ae7e55b2f",
+    fix: "a6e22e623ac33c50a1fa727ce25a3b5a8b9c55d242647a3b070ae9f417d41df7",
     fix_quick: "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce",
 };
 const LONG_RUNS: Digests = Digests {
-    official: "4e335405bafb514c18dde9ed5dd74398380812488eaf1e7fce4606ef1c0d35e9",
-    official_quick: "624c1d86e258f5000a8bfa859e551ec801d18d374ed1aff7865ca33311bd248e",
-    fix: "6cf295b5f8ef558bdf79894d230760ab9d1406d069e9d8ef903682e120ff8d6f",
-    fix_quick: "6a042d0815513b5bae6f76f3b42f3406118ff2551ef96c90a394f06fbcde9219",
+    official: "083919270940709432c5de3de42292535ed6b9d6a83e16330297e43cac2ee324",
+    official_quick: "6f3f88292673f4ae472b254f2ba7a1164b050d3f505ef47b89bf629e1b0d5d71",
+    fix: "a472b9dc5e822230233574a76ac4a69a163a4bcfc432c50d0eb21033460a9b4d",
+    fix_quick: "a3b09803c66279ba250791ea41bc4de5ee103783721ee7fe1d0249971843c571",
 };
 const RANDOM_LONG: Digests = Digests {
-    official: "e9c0232a235bc473c612af5f7fad0e2a9f35bfd69ae04b92b1fc1b77b91b9885",
-    official_quick: "ff3624ce500e68a3bdf97062f72e88d412894bffcb8f94915eb3e48da0c861e3",
-    fix: "fe55013b59e27873afcf14093e6b03a8888d0bb9ccf0ae33b945c3468894c42e",
-    fix_quick: "1047b5cc318fa2416bac62cecaa7be51f6332fd50aecaff39020c83127793aa9",
+    official: "251902362ff28812e4b2d8eb127d1294496340f25713873bfd051acc4c2bd16f",
+    official_quick: "c0fa141e8b789339dbf9ddab5102642127d48166976f67cbb7c1010052b125ca",
+    fix: "ddd815ba9ba534c6d6ddaf74145973c96d2c78d06d34d7e92eb2836214f45d7b",
+    fix_quick: "cdd02980b5ba8e329c1289daf758486dfd6e986accdcd729b0adb7fc381da2db",
 };
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",

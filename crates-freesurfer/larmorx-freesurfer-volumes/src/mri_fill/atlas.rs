@@ -171,6 +171,7 @@ fn atlas_volume(
 
 /// `mriReadConditionalProbabilities(mri_T1, atlas_name, suffix, offset, m3d, NULL)`: the probability
 /// of the T1's value given the atlas's mean (frame `offset`) and deviation (the next).
+#[allow(clippy::too_many_arguments)]
 fn conditional_probabilities(
     g: &mut Globals,
     r: &mut Run,

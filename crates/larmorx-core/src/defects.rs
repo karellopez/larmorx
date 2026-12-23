@@ -577,6 +577,8 @@ defects! {
         "a GIFTI array in base64 without compression is decoded past the end of its memory, by one or two bytes when its size is no multiple of three, by all that is left when its text holds more than its dimensions say: the program aborts or not by what lies there";
     WB_10 = "WB-10", "wb_command", true,
         "a metric file whose array says it has a negative number of rows is refused with the C++ library's words alone (vector::_M_default_append)";
+    WB_11 = "WB-11", "wb_command", true,
+        "a triangle whose first two vertices are at one place counts as the whole half-line through its third vertex when the nearest point of a surface is looked for, so -surface-sphere-project-unproject moves a vertex to a far place or to NaN";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

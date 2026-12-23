@@ -23,8 +23,8 @@ static VALUES: [u8; 256] = {
 /// The bytes in base64, padded with `=`.
 pub fn encode(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
-    let mut groups = bytes.chunks_exact(3);
-    for b in &mut groups {
+    let (groups, rest) = bytes.as_chunks::<3>();
+    for b in groups {
         let v = u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2]);
         out.extend([
             ALPHABET[(v >> 18) as usize],
@@ -33,7 +33,7 @@ pub fn encode(bytes: &[u8]) -> Vec<u8> {
             ALPHABET[(v & 63) as usize],
         ]);
     }
-    match *groups.remainder() {
+    match *rest {
         [a] => out.extend([
             ALPHABET[usize::from(a >> 2)],
             ALPHABET[usize::from(a << 4 & 0x30)],
@@ -55,8 +55,8 @@ pub fn encode(bytes: &[u8]) -> Vec<u8> {
 /// no place there.
 pub fn decode(text: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    for g in text.chunks_exact(4) {
-        let [a, b, c, d] = [0, 1, 2, 3].map(|k| VALUES[usize::from(g[k])]);
+    for g in text.as_chunks::<4>().0 {
+        let [a, b, c, d] = g.map(|c| VALUES[usize::from(c)]);
         if (a | b | c | d) == NONE || [a, b, c, d].contains(&NONE) {
             break;
         }

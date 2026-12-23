@@ -14,7 +14,7 @@ use crate::log::Events;
 
 enum Source {
     Plain(File),
-    Compressed(GzFile),
+    Compressed(Box<GzFile>),
 }
 
 /// A file being read.
@@ -32,7 +32,7 @@ impl BinaryFile {
         let path = dir.join(name);
         let compressed = name.ends_with(".gz");
         let source = if compressed {
-            GzFile::open(path.to_string_lossy().as_bytes(), b"rb").map(Source::Compressed)
+            GzFile::open(path.to_string_lossy().as_bytes(), b"rb").map(|f| Source::Compressed(Box::new(f)))
         } else if path.is_dir() {
             None
         } else {

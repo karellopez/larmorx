@@ -18,6 +18,8 @@
 //! Runs of plain character data (a GIFTI file's base64) are taken in one step; every state,
 //! message and position stays the same.
 #![allow(non_upper_case_globals)]
+// the state machines keep the shape of Qt's tables
+#![allow(clippy::collapsible_match, clippy::if_same_then_else)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
@@ -3463,7 +3465,7 @@ impl<'a> Reader<'a> {
                     }
                 }
                 DoneD => {
-                    match u32::from_str_radix(&text(&self.ref_value), 10) {
+                    match text(&self.ref_value).parse::<u32>() {
                         Ok(code) => self.add_character(code),
                         Err(_) => {
                             self.report_parse_error(XMLERR_ERRORPARSINGREFERENCE);

@@ -304,11 +304,85 @@ def draw_affine(rng: np.random.Generator, where: Path) -> str:
     return line + " -flirt one.nii two.nii.gz"
 
 
+def _spheres() -> dict[str, str]:
+    """Spheres for ``-surface-sphere-project-unproject``: two meshes, moved, turned and spoilt."""
+    points, triangles = ball(3)
+    other, other_triangles = ball(5)
+    fine, fine_triangles = ball(14)
+    rng = np.random.default_rng(31)
+
+    def shaped(p: np.ndarray, size: float = 100.0) -> np.ndarray:
+        return p / np.sqrt((p**2).sum(1, keepdims=True)) * size
+
+    def meshed(p: np.ndarray, t: np.ndarray, **names: str) -> str:
+        return surface(p, t, first={"names": {"AnatomicalStructurePrimary": "CortexLeft", **names}})
+
+    moved = shaped(points + rng.normal(size=points.shape) * 0.05)
+    shuffled = np.array([np.roll(t, k) for t, k in zip(triangles, rng.integers(0, 3, len(triangles)), strict=True)])[rng.permutation(len(triangles))]  # fmt: skip
+    joined = {f"joined-{i}{j}": shaped(np.where((np.arange(len(points)) == triangles[4][i])[:, None], points[triangles[4][j]], points)) for i, j in ((0, 1), (1, 2), (2, 0))}  # fmt: skip
+    out = {
+        "in": meshed(shaped(other), other_triangles), "to": meshed(shaped(points), triangles), "from": meshed(moved, triangles, AnatomicalStructurePrimary="CortexRight", x="y"), "small": meshed(shaped(points, 1.0), triangles), "tiny": meshed(shaped(points, 1e-18), triangles), "tinier": meshed(shaped(points, 1e-22), triangles), "huge": meshed(shaped(points, 1e18), triangles), "huger": meshed(shaped(points, 1e20), triangles), "zero": meshed(points * 0, triangles),
+        "fine": meshed(shaped(fine), fine_triangles), "fine-from": meshed(shaped(fine + rng.normal(size=fine.shape) * 0.02), fine_triangles), "turned": meshed(shaped(points), triangles[:, ::-1]), "shuffled": meshed(moved, shuffled), "fewer": meshed(moved, triangles[1:]), "rewired": meshed(moved, np.vstack([triangles[1:], [[0, 5, 9]]])), "loose": meshed(np.vstack([shaped(points), [[0, 100, 0]]]), triangles), "loose-out": meshed(np.vstack([shaped(points), [[0, 101, 0]]]), triangles),
+        "half": meshed(shaped(points)[:, :] * [1, 1, 1], triangles[: len(triangles) // 2]), "one": meshed(shaped(points), triangles[:1]), "nan": meshed(np.where(np.arange(points.size).reshape(points.shape) == 13, np.nan, shaped(points)), triangles), "nan-first": meshed(np.where(np.arange(points.size).reshape(points.shape) == 0, np.nan, shaped(points)), triangles), "inf": meshed(np.where(np.arange(points.size).reshape(points.shape) == 13, np.inf, shaped(points)), triangles), "off": meshed(shaped(points) + [0.5, 0, 0], triangles), "nearly": meshed(shaped(points) * np.where(np.arange(len(points)) % 3, 1, 1.00099)[:, None], triangles), "beyond": meshed(shaped(points) * np.where(np.arange(len(points)) % 3, 1, 1.0011)[:, None], triangles),
+        "bare": gifti(array(moved, intent="POINTSET"), array(triangles, intent="TRIANGLE", kind="i4")), "nowhere": meshed(moved, triangles, AnatomicalStructurePrimary="Nowhere"), "egg": SURFACES["plain"], "metric": METRICS["plain"],
+    }  # fmt: skip
+    return out | {k: meshed(p, triangles) for k, p in joined.items()}
+
+
+SPHERES = _spheres()
+
+
+def sphere_files(where: Path) -> None:
+    """The spheres."""
+    write(where, {f"{k}.surf.gii": c for k, c in SPHERES.items()} | {"dir/x": "", "readonly.surf.gii": "kept"})
+
+
+def _sphere(a: str = "in", b: str = "to", c: str = "from", out: str = O) -> str:
+    return f"{a}.surf.gii {b}.surf.gii {c}.surf.gii {out}"
+
+
+PROJECT: dict[str, tuple[str, list[str]]] = {
+    "calls": ("fMRIPrep's kind of call", [_sphere(), _sphere("fine"), _sphere("in", "fine", "fine-from"), _sphere("to", "fine-from", "fine"), _sphere("fine", "fine", "fine-from"), _sphere(out="in.surf.gii"), _sphere(out="out.gii"), _sphere(out="dir/out.surf.gii"), _sphere() + " -disable-provenance"]),
+    "same": ("points on vertices and edges", [_sphere("to"), _sphere("to", "to", "to"), _sphere("from", "to", "to"), _sphere("in", "in", "in"), _sphere("fine", "fine", "fine"), _sphere("in", "from", "to")]),
+    "sizes": ("spheres of other sizes and without one", [_sphere(*x) for k in ("small", "tiny", "tinier", "huge", "huger", "zero", "off", "nearly", "beyond", "egg", "loose-out") for x in ((k, "to", "from"), ("in", k, "from"), ("in", "to", k))]),
+    "values": ("values that are no numbers", [_sphere(*x) for k in ("nan", "nan-first", "inf") for x in ((k, "to", "from"), ("in", k, "from"), ("in", "to", k), (k, k, k))] + [_sphere("egg", "nan", "from"), _sphere("in", "egg", "nan")]),
+    "meshes": ("meshes that match and that do not", [_sphere("in", "to", k) for k in ("turned", "shuffled", "fewer", "rewired", "loose", "in", "half")] + [_sphere("in", k, "from") for k in ("turned", "shuffled", "fewer", "rewired", "loose", "half")] + [_sphere("in", "half", "half"), _sphere("in", "one", "one"), _sphere("half"), _sphere("loose"), _sphere("in", "loose", "loose"), _sphere("in", "loose-out", "loose-out")]),
+    "joined": ("vertices at one place", [_sphere(*x) for k in ("joined-01", "joined-12", "joined-20") for x in ((k, "to", "from"), ("in", k, "from"), ("fine", k, "from"), ("in", "to", k), ("fine", k, k))]),
+    "structures": ("the structure of the output", [_sphere("in", "to", "bare"), _sphere("in", "to", "nowhere"), _sphere("bare"), _sphere("nowhere", "to", "bare")]),
+    "arguments": ("wrong arguments and files", ["", "in.surf.gii", "in.surf.gii to.surf.gii from.surf.gii", _sphere() + " more", _sphere() + " -x", _sphere("nosuch"), _sphere("in", "nosuch"), _sphere("in", "to", "nosuch"), _sphere("nosuch", "metric", "nosuch"), _sphere("in", "metric"), _sphere(out="dir"), _sphere(out="readonly.surf.gii"), "!-completion -surface-sphere-project-unproject a b c", "!-surface-sphere-project-unproject"]),
+}  # fmt: skip
+
+
+def draw_spheres(rng: np.random.Generator, where: Path) -> str:
+    """Two spheres of a mesh with its triangles in any order, and one of another mesh; sometimes with vertices
+    brought together."""
+    points, triangles = ball(int(rng.integers(1, 16)))
+    triangles = np.array([np.roll(t, k) for t, k in zip(triangles, rng.integers(0, 3, len(triangles)), strict=True)])[rng.permutation(len(triangles))]  # fmt: skip
+    other, other_triangles = ball(int(rng.integers(1, 10))) if rng.random() < 0.8 else (points, triangles)
+
+    def shaped(p: np.ndarray, much: float) -> np.ndarray:
+        p = p + rng.normal(size=p.shape) * much
+        return p / np.sqrt((p**2).sum(1, keepdims=True)) * float(rng.choice([100.0, 1.0, 37.5]))
+
+    much = float(rng.choice([0, 0, 1e-6, 0.01, 0.1, 1.0]))
+    three = [shaped(other, much), shaped(points, much), shaped(points, float(rng.choice([0, 0.02, 0.3])))]
+    if rng.random() < 0.3:
+        for t in triangles[rng.integers(0, len(triangles), int(rng.integers(1, 4)))]:
+            three[1][t[rng.integers(0, 3)]] = three[1][t[rng.integers(0, 3)]]
+    kind = str(rng.choice(["GZipBase64Binary", "ASCII"]))
+    meshes = (other_triangles, triangles, triangles)
+    write(where, {f"drawn-{k}.surf.gii": surface(p, t, first={"encoding": kind}) for k, p, t in zip("abc", three, meshes, strict=True)})  # fmt: skip
+    return "drawn-a.surf.gii drawn-b.surf.gii drawn-c.surf.gii out.surf.gii"
+
+
 #: Lines whose official run writes past the end of an array in base64.
 _PAST_THE_END = {f"{a} {b} {OUT}": "WB-09" for a, b in (("m/big.func.gii", "roi.shape.gii"), ("m/base64.func.gii", "roi.shape.gii"), ("m/blank-end.func.gii", "roi.shape.gii"), (IN, "m/big.func.gii"), ("bad/base64-more.func.gii", "roi.shape.gii"))}
 COMMANDS = (
     Command("metric-mask", metric_files, MASK, draw_mask, {"smoke": (20, 11), "standard": (400, 12), "full": (4000, 13)}, _PAST_THE_END,
-            {f"bad/koi8.func.gii roi.shape.gii {OUT}": "an encoding larmorx does not read"}),
-    Command("surface-apply-affine", surface_files, AFFINE, draw_affine, {"smoke": (10, 21), "standard": (200, 22), "full": (2000, 23)}),
+            {f"bad/koi8.func.gii roi.shape.gii {OUT}": "an encoding larmorx does not read"}, ("@.maps.shape.gii @.roi.shape.gii out.shape.gii", "@.maps.shape.gii @.roi.shape.gii out.shape.gii -column sulc")),
+    Command("surface-apply-affine", surface_files, AFFINE, draw_affine, {"smoke": (10, 21), "standard": (200, 22), "full": (2000, 23)},
+            real=("@.white.surf.gii affine.txt out.surf.gii",)),
+    Command("surface-sphere-project-unproject", sphere_files, PROJECT, draw_spheres, {"smoke": (10, 31), "standard": (200, 32), "full": (2000, 33)},
+            real=("@.sphere.reg.surf.gii @.fsaverage.surf.gii @.fsLR.surf.gii out.surf.gii",)),
 )  # fmt: skip
 assert meta({}) == "<MetaData></MetaData>"

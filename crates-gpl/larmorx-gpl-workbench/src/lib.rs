@@ -18,15 +18,18 @@
 //! process.
 #![forbid(unsafe_code)]
 
+pub mod closest;
 pub mod commands;
 pub mod error;
 pub mod fileinfo;
 pub mod files;
+pub mod heap;
 pub mod log;
 pub mod manager;
 pub mod maths;
 pub mod params;
 pub mod qt;
+pub mod topology;
 
 use std::io::Write;
 use std::path::PathBuf;

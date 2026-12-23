@@ -7,6 +7,7 @@
 
 mod metric_mask;
 mod surface_apply_affine;
+mod surface_sphere_project_unproject;
 
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
@@ -32,7 +33,11 @@ pub struct Command {
 }
 
 /// Every command, in the order `-completion` lists them.
-pub const COMMANDS: &[Command] = &[metric_mask::COMMAND, surface_apply_affine::COMMAND];
+pub const COMMANDS: &[Command] = &[
+    metric_mask::COMMAND,
+    surface_apply_affine::COMMAND,
+    surface_sphere_project_unproject::COMMAND,
+];
 
 /// The global options' values.
 #[derive(Clone, Copy, Debug)]

@@ -564,8 +564,7 @@ fn read_external(d: &Description, size: usize) -> Result<Vec<u8>, String> {
 }
 
 fn from_bytes(bytes: &[u8], d: &Description) -> Values {
-    let words = bytes.chunks_exact(4).map(|b| {
-        let b = [b[0], b[1], b[2], b[3]];
+    let words = bytes.as_chunks().0.iter().map(|&b| {
         if d.big_endian {
             u32::from_be_bytes(b)
         } else {

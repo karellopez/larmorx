@@ -58,7 +58,7 @@ impl SurfaceFile {
             triangles,
         };
         let count = surface.vertices();
-        for (i, t) in surface.triangles().enumerate() {
+        for (i, t) in surface.triangles().iter().enumerate() {
             for (j, &v) in t.iter().enumerate() {
                 if usize::try_from(v).is_ok_and(|v| v < count) && !t[j + 1..].contains(&v) {
                     continue;
@@ -95,17 +95,26 @@ impl SurfaceFile {
         }
     }
 
+    /// The triangles' vertices, three numbers a triangle.
+    pub fn triangle_list(&self) -> &[i32] {
+        self.gifti.arrays[self.triangles].i32().unwrap_or(&[])
+    }
+
     /// The triangles, three vertices each.
-    pub fn triangles(&self) -> impl ExactSizeIterator<Item = &[i32]> {
-        self.gifti.arrays[self.triangles]
-            .i32()
-            .unwrap_or(&[])
-            .chunks_exact(3)
+    pub fn triangles(&self) -> &[[i32; 3]] {
+        self.triangle_list().as_chunks().0
     }
 
     /// The structure the surface is of, from its coordinates' metadata.
     pub fn structure(&self) -> &'static str {
         structure(self.gifti.arrays[self.coordinates].metadata.get(PRIMARY))
+    }
+
+    /// Says which structure the surface is of.
+    pub fn set_structure(&mut self, structure: &str) {
+        self.gifti.arrays[self.coordinates]
+            .metadata
+            .set(PRIMARY, structure);
     }
 
     /// Writes the file.

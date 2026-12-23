@@ -306,9 +306,8 @@ impl Header {
                     }
                 }
                 let mut q = Matrix::IDENTITY;
-                for i in 0..3 {
-                    q.0[i][..3].copy_from_slice(&m[i]);
-                    q.0[i][3] = self.offset[i] as f32;
+                for ((row, turn), offset) in q.0.iter_mut().zip(&m).zip(&self.offset) {
+                    *row = [turn[0], turn[1], turn[2], *offset as f32];
                 }
                 qform = Some(q);
             } else {

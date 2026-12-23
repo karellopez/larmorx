@@ -33,6 +33,7 @@ import numpy as np
 
 from larmorx_validation import oracle_cache
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import workbench_real
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite, in_tier
 
 HOME = "oracles/workbench-2.2.1"
@@ -47,7 +48,8 @@ class Command:
     files made for it (``base64`` in a file's name: it holds arrays in base64 without compression,
     WB-09); ``seeded``: each tier's count of drawn lines and their seed; ``memory``: lines
     whose official run writes past its memory (it may abort), by the defect's ID; ``unlike``: lines
-    larmorx answers otherwise on purpose, by the reason."""
+    larmorx answers otherwise on purpose, by the reason; ``real``: lines on the recorded heads
+    (``workbench_real.py``), with ``@`` for the hemisphere."""
 
     name: str
     fill: Callable[[Path], None]
@@ -56,6 +58,7 @@ class Command:
     seeded: dict[str, tuple[int, int]]
     memory: dict[str, str] = field(default_factory=dict)
     unlike: dict[str, str] = field(default_factory=dict)
+    real: tuple[str, ...] = ()
 
 
 def official() -> tuple[Path, dict[str, str]] | None:
@@ -239,6 +242,9 @@ def cases(command: Command, tier: str) -> list[Case]:
     for t, (count, seed) in command.seeded.items():
         if in_tier(t, tier):
             out.append(Case(f"random-{t}", "random", f"{count} lines drawn with files made for them", ("random", (count, seed))))  # fmt: skip
+    for i, head in enumerate(workbench_real.HEADS if command.real else ()):
+        if in_tier("standard" if i else "smoke", tier):
+            out.append(Case(f"real-{head}", "real", f"a recorded head ({workbench_real.HEADS[head]}), both hemispheres", ("real", head)))  # fmt: skip
     return out
 
 
@@ -248,10 +254,16 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
         raise Outcome(SKIPPED, why)
     kind, what = case.payload
     how: Counter[str] = Counter()
-    if kind == "lines":
-        lines = command.groups[what][1]
+    if kind in ("lines", "real"):
+        if kind == "real":
+            if why := workbench_real.unavailable(what):
+                raise Outcome(SKIPPED, why)
+            lines = [x.replace("@", side) for x in command.real for side in "LR"]
+            at = Folder(lambda where: workbench_real.fill(what, where))
+        else:
+            lines = command.groups[what][1]
+            at = Folder(command.fill)
         n = len(lines)
-        at = Folder(command.fill)
         try:
             wrong = compare_lines(command, lines, at, how)
         finally:

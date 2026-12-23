@@ -57,12 +57,12 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
         None => read_world(dir, &affine, events),
     })?;
     let [x, y, z, offset] = matrix.columns();
-    for p in surface.coordinates_mut().chunks_exact_mut(3) {
+    for p in surface.coordinates_mut().as_chunks_mut::<3>().0 {
         let moved = add(
             add(add(scale(x, p[0]), scale(y, p[1])), scale(z, p[2])),
             offset,
         );
-        p.copy_from_slice(&moved);
+        *p = moved;
     }
     call.set_output("out-surf", Data::Surface(surface));
     Ok(())

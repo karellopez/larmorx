@@ -290,7 +290,8 @@ impl<'a> Load<'a> {
         h.dim[1] = (x / across) as i16;
         h.dim[2] = (y / down) as i16;
         h.dim[3] = n as i16;
-        if h.dim[1] < 1 || h.dim[2] < 1 || n > i32::from(i16::MAX) {
+        let too_many = i16::try_from(n).is_err() || i16::try_from(frames).is_err();
+        if h.dim[1] < 1 || h.dim[2] < 1 || too_many {
             self.notices.add(
                 &defects::DCM_39,
                 format!("a mosaic of {n} slices in {x} x {y} voxels"),

@@ -4861,6 +4861,8 @@ defects! {
         "dcm2niix joins GE's internal sequence name (0019,109e) to itself when a file tells it more than once (EPIEPI), past 65 characters into the text after it; corrected: the name once";
     DCM_26 = "DCM-26", "dcm2niix", true,
         "dcm2niix decodes only a part of a compressed file of several frames: the first frame of a lossy JPEG file, the first volume of a lossless one, and run lengths on through the bytes of the next frames; the rest of the image is memory never set, or the program crashes; corrected: every frame";
+    DCM_27 = "DCM-27", "dcm2niix", true,
+        "dcm2niix takes an image in Philips' run lengths (PMSCT_RLE1) for an uncompressed one when its compressed bytes happen to be as many as the image's: noise; corrected: decoded, where the bytes hold exactly the image";
     DCM_28 = "DCM-28", "dcm2niix", true,
         "dcm2niix takes uncompressed, run-length and lossless JPEG colours stored as luminance and chrominance (0028,0004: YBR_FULL) for red, green and blue, and refuses uncompressed ones of which two pixels share a chrominance (YBR_FULL_422); corrected: red, green and blue";
     DCM_29 = "DCM-29", "dcm2niix", true,

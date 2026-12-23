@@ -39,7 +39,7 @@ pub(crate) fn colours(frame: &mut [u8], how: Colours) {
         let triplets = frame.to_vec();
         let (r, rest) = frame.split_at_mut(n);
         let (g, b) = rest.split_at_mut(n);
-        for (i, t) in triplets.chunks_exact(3).enumerate() {
+        for (i, t) in triplets.as_chunks::<3>().0.iter().enumerate() {
             (r[i], g[i], b[i]) = (t[0], t[1], t[2]);
         }
     }
@@ -53,7 +53,12 @@ pub(crate) fn colours(frame: &mut [u8], how: Colours) {
 
 /// Pixels stored in pairs (`Y Y Cb Cr`) as triplets.
 pub(crate) fn halved(pairs: &[u8], out: &mut [u8]) {
-    for (from, to) in pairs.chunks_exact(4).zip(out.chunks_exact_mut(6)) {
+    for (from, to) in pairs
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<6>().0.iter_mut())
+    {
         let [a, b, cb, cr] = [from[0], from[1], from[2], from[3]];
         to.copy_from_slice(&[a, cb, cr, b, cb, cr]);
     }
@@ -71,7 +76,7 @@ pub(crate) fn bits(all: &[u8], first: usize, out: &mut [u8]) {
 /// voxel's low eight bits, then its high four in the low half of the second byte.
 pub(crate) fn twelve(all: &[u8], first: usize, out: &mut [u8], fix: bool) {
     let at = |i: usize| u16::from(all.get(i).copied().unwrap_or(0));
-    for (i, v) in (first..).zip(out.chunks_exact_mut(2)) {
+    for (i, v) in (first..).zip(out.as_chunks_mut::<2>().0.iter_mut()) {
         let b = i / 2 * 3 + i % 2;
         let value = match (fix, i % 2) {
             (true, 0) => at(b) | (at(b + 1) & 15) << 8,
@@ -92,6 +97,7 @@ pub(crate) fn swap(values: &mut [u8], size: usize) {
 
 /// Voxels as floats with a slope and an intercept.
 pub(crate) fn scaled(values: &[u8], datatype: i16, [slope, inter]: [f32; 2], out: &mut [u8]) {
+    let places = out.len() / 4;
     let mut put = |v: f32, i: usize| {
         if let Some(to) = out.get_mut(i * 4..i * 4 + 4) {
             to.copy_from_slice(&(v * slope + inter).to_le_bytes());
@@ -100,16 +106,16 @@ pub(crate) fn scaled(values: &[u8], datatype: i16, [slope, inter]: [f32; 2], out
     match datatype {
         nifti::UINT8 => (0..).zip(values).for_each(|(i, &b)| put(f32::from(b), i)),
         nifti::UINT16 => (0..)
-            .zip(values.chunks_exact(2))
-            .for_each(|(i, b)| put(f32::from(u16::from_le_bytes([b[0], b[1]])), i)),
+            .zip(values.as_chunks::<2>().0.iter())
+            .for_each(|(i, b)| put(f32::from(u16::from_le_bytes(*b)), i)),
         nifti::INT16 => (0..)
-            .zip(values.chunks_exact(2))
-            .for_each(|(i, b)| put(f32::from(i16::from_le_bytes([b[0], b[1]])), i)),
+            .zip(values.as_chunks::<2>().0.iter())
+            .for_each(|(i, b)| put(f32::from(i16::from_le_bytes(*b)), i)),
         nifti::INT32 => (0..)
-            .zip(values.chunks_exact(4))
-            .for_each(|(i, b)| put(i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32, i)),
-        // Colours: the original scales memory it never set (DCM-38).
-        _ => out.fill(0),
+            .zip(values.as_chunks::<4>().0.iter())
+            .for_each(|(i, b)| put(i32::from_le_bytes(*b) as f32, i)),
+        // Colours: the original scales memory it never set (DCM-38), here 0.
+        _ => (0..places).for_each(|i| put(0.0, i)),
     }
 }
 
@@ -182,7 +188,7 @@ pub fn to_triplets(h: &NiftiHeader, voxels: &mut [u8]) {
     for slice in voxels.chunks_exact_mut(3 * n) {
         planes.clear();
         planes.extend_from_slice(slice);
-        for (i, t) in slice.chunks_exact_mut(3).enumerate() {
+        for (i, t) in slice.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             t.copy_from_slice(&[planes[i], planes[n + i], planes[2 * n + i]]);
         }
     }

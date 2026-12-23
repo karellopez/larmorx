@@ -30,8 +30,8 @@ struct Table {
     id: u8,
     /// Codes of each length.
     counts: [u8; 17],
-    /// Each code's length, itself and its value, from entry 1 on.
-    codes: [(u8, i32, u8); 18],
+    /// Each code's length, itself and its value, from entry 1 on; the original's own room.
+    codes: [(u8, i32, u8); 32],
     longest: u32,
     last_value: u8,
     /// `length << 8 | value` for each start of twelve bits; 0: longer.
@@ -40,11 +40,16 @@ struct Table {
 
 impl Table {
     /// Reads one table at `at`; the bytes of its codes follow their counts.
-    fn read(bytes: &mut Bytes, verbose: bool, log: &mut Messages) -> Result<Table, &'static str> {
+    fn read(
+        bytes: &mut Bytes,
+        verbose: bool,
+        log: &mut Messages,
+        notices: &mut Notices,
+    ) -> Result<Table, &'static str> {
         let mut t = Table {
             id: bytes.next(),
             counts: [0; 17],
-            codes: [(0, -1, 0); 18],
+            codes: [(0, -1, 0); 32],
             longest: 0,
             last_value: 0,
             fast: Vec::new(),
@@ -87,20 +92,28 @@ impl Table {
                 }
                 // The original adds the counts in a byte: 256 codes and more pass its test above and
                 // leave its table, where no value stops them. They are refused in both modes.
+                if entry >= t.codes.len() {
+                    notices.add(&defects::DCM_31, "a Huffman table of 32 codes and more");
+                }
                 if value > 16 || entry >= t.codes.len() {
                     return Err("Huffman size array corrupted.\n");
                 }
-                t.codes[entry] = (length, 0, value);
+                t.codes[entry] = (length, -1, value);
             }
         }
-        let (mut code, mut length) = (0, t.codes[1].0);
-        for (size, own, _) in &mut t.codes[1..=entry] {
-            while *size > length {
+        // Codes are given to the entries the byte counts, and to those as long as the last of them.
+        let (mut code, mut length, mut k) = (0, t.codes[1].0, 1);
+        while k < t.codes.len() {
+            if t.codes[k].0 == length {
+                t.codes[k].1 = code;
+                code += 1;
+                k += 1;
+            } else if k <= usize::from(n) && t.codes[k].0 > length {
                 code <<= 1;
                 length += 1;
+            } else {
+                break;
             }
-            *own = code;
-            code += 1;
         }
         t.fill(entry);
         Ok(t)
@@ -291,10 +304,11 @@ fn scan<V: Value, const N: usize>(
     let mut planes = out.chunks_exact_mut(plane);
     let mut planes: [&mut [V]; N] = std::array::from_fn(|_| planes.next().unwrap_or_default());
     let mut left = [start; N];
+    // The first row knows its left neighbours only.
     for x in 0..width {
-        for f in 0..N {
+        for (f, plane) in planes.iter_mut().enumerate() {
             left[f] = V::new(left[f] + bits.difference(tables[f])).get();
-            planes[f][x] = V::new(left[f]);
+            plane[x] = V::new(left[f]);
         }
     }
     for row in 1..plane / width {
@@ -499,8 +513,8 @@ fn read(
                     log.out(text![" [Huffman Length ", i32::from(length), "]\n"]);
                 }
                 loop {
-                    let table =
-                        Table::read(&mut bytes, verbose, log).map_err(|message| text![message])?;
+                    let table = Table::read(&mut bytes, verbose, log, notices)
+                        .map_err(|message| text![message])?;
                     if tables.len() < 4 {
                         tables.push(table);
                     } else {
@@ -567,7 +581,9 @@ fn read(
         for f in 0..usize::from(components).min(3) {
             let of = |id: u8| tables.iter().rposition(|t| t.id == id);
             let own = selected
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .find(|s| identifiers.get(f) == Some(&s[0]))
                 .and_then(|s| of(s[1] >> 4));
             if let Some(own) = own.filter(|&own| own != chosen[f]) {
@@ -679,7 +695,13 @@ mod tests {
         b.extend([0; 10]);
         b.extend([1, 0, 0]);
         b.extend([5, 0, 1, 16]);
-        Table::read(&mut bytes(&b), false, &mut Messages::default()).unwrap()
+        Table::read(
+            &mut bytes(&b),
+            false,
+            &mut Messages::default(),
+            &mut Notices::default(),
+        )
+        .unwrap()
     }
 
     #[test]

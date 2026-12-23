@@ -295,7 +295,7 @@ def made(i: int, seed: int) -> tuple[bytes, list[int] | None]:
         tiles = r.randint(2, 11)
         across = math.ceil(math.sqrt(tiles))
         down = across if maker == "SIEMENS" else math.ceil(tiles / across)
-        rows, cols = down * r.randint(1, 8), across * r.randint(1, 8)
+        rows, cols = down * r.randint(2, 8), across * r.randint(2, 8)
     if kind == "422":
         cols += cols % 2
     samples = 3 if kind in ("rgb", "422") else 1

@@ -6,6 +6,8 @@
 pub(crate) struct Runs {
     pub values: Vec<u8>,
     pub short: bool,
+    /// Whether the compressed bytes hold exactly the image.
+    pub exact: bool,
 }
 
 /// A 32-bit number of a run-length header.
@@ -77,7 +79,12 @@ pub(crate) fn packed(
             }
         }
     }
-    Ok(Runs { values, short })
+    let exact = !short;
+    Ok(Runs {
+        values,
+        short,
+        exact,
+    })
 }
 
 /// Decodes Philips' and Elscint's run lengths into `bytes` bytes of 16-bit values: runs after an
@@ -114,10 +121,15 @@ pub(crate) fn philips(data: &[u8], bytes: usize) -> Runs {
         i += 1;
         values.extend(before.to_le_bytes());
     }
+    let exact = !short && values.len() == bytes && i == plain.len();
     // More bytes than the image holds pass the original's own memory.
     short |= values.len() < bytes || plain.len() > bytes;
     values.resize(bytes, 0);
-    Runs { values, short }
+    Runs {
+        values,
+        short,
+        exact,
+    }
 }
 
 #[cfg(test)]

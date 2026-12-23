@@ -148,7 +148,10 @@ impl Load<'_> {
         let mut bytes = |n: usize| {
             let mut all = stored.at(start, n as u64 + u64::from(words));
             if words {
-                all.chunks_exact_mut(2).for_each(|b| b.swap(0, 1));
+                all.as_chunks_mut::<2>()
+                    .0
+                    .iter_mut()
+                    .for_each(|b| b.swap(0, 1));
             }
             all
         };
@@ -448,10 +451,19 @@ impl Load<'_> {
     fn philips(&mut self, mut stored: Stored, plan: &Plan) -> Option<Source> {
         let data = self.run_bytes(&mut stored, "PMSCT_RLE1")?;
         let bytes = plan.raw.image_bytes();
-        if bytes as i32 == self.d.image_bytes {
-            return Some(Source::Whole(data)); // not compressed
-        }
         let runs = run_lengths::philips(&data, bytes);
+        if bytes as i32 == self.d.image_bytes {
+            // Not compressed, unless its bytes happen to decode to the image exactly.
+            if runs.exact {
+                self.notices.add(
+                    &defects::DCM_27,
+                    "run lengths as many as the image's own bytes",
+                );
+            }
+            if !runs.exact || self.notices.reproduce() {
+                return Some(Source::Whole(data));
+            }
+        }
         if runs.short {
             self.notices.add(
                 &defects::DCM_34,
@@ -523,7 +535,7 @@ impl Load<'_> {
         }
         self.unlike(&picture, raw);
         if self.notices.fix() && size == told && picture.bits == 8 && wide == 16 {
-            for (to, v) in out.chunks_exact_mut(2).zip(&picture.values) {
+            for (to, v) in out.as_chunks_mut::<2>().0.iter_mut().zip(&picture.values) {
                 to.copy_from_slice(&[*v, 0]);
             }
             return Some(());

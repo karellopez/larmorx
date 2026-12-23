@@ -154,7 +154,8 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
         unset.update(f"a line of {name}" for name in masked)
         if masked - {"printed", "errors"} and not ids & (HEADER_MEMORY | VOXEL_MEMORY | OTHER):
             unset["an image, no defect noted: " + path] += 1
-        voxels = all("@" in str(row[1:]) for row in changed)
+        # (A Huffman table of 32 codes and more, DCM-31, goes on printing what it reads.)
+        voxels = all(re.search(r"b'@ |DHT combination", str(row[1:])) for row in changed)
         for kinds, only in ((HEADER_MEMORY, True), (VOXEL_MEMORY, voxels)):
             if changed and only and ids & kinds:  # memory of the program's own, noted
                 unset["other memory (" + ", ".join(sorted(ids & kinds)) + ")"] += 1

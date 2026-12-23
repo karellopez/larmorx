@@ -207,9 +207,9 @@ fn lossy(r: &mut Rng, w: usize, h: usize, colours: bool) -> Vec<u8> {
     frame.extend((h as u16).to_be_bytes());
     frame.extend((w as u16).to_be_bytes());
     frame.push(n as u8);
-    for f in 0..n {
+    for (f, name) in names[..n].iter().enumerate() {
         let [a, b] = samples(f);
-        frame.extend([names[f], (a * 16 + b) as u8, f.min(1) as u8]);
+        frame.extend([*name, (a * 16 + b) as u8, f.min(1) as u8]);
     }
     out.extend(segment(0xc0, &frame));
     let dc = Code::new(r, &[0, 1, 2, 3, 4, 5, 6, 7, 8]);

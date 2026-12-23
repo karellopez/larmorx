@@ -5,7 +5,7 @@
     python -P check_corrected.py --qa <oracles/inputs/dcm2niix/qa>     two public sets
 
 The public sets: ``dcm_qa_rgb``, colours in every form made from one picture (its ``gen_rgb.py``;
-"exact", or within the rounding its own ``verify.py`` allows), and ``dcm_qa_enh_compressed``, multi-frame
+exactly, or within the differences its own ``verify.py`` allows), and ``dcm_qa_enh_compressed``, multi-frame
 files as they were and compressed: every form must give the same image. Forms larmorx does not read
 yet (JPEG 2000, JPEG-LS) are counted. Exit status 1 when an image is wrong.
 """
@@ -13,7 +13,6 @@ yet (JPEG 2000, JPEG-LS) are counted. Exit status 1 when an image is wrong.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 import subprocess
 import sys
@@ -85,18 +84,11 @@ def public(qa: Path, port: Path) -> int:
     wrong = 0
     with tempfile.TemporaryDirectory() as tmp:
         keep = Path(tmp)
-        spec = importlib.util.spec_from_file_location("gen_rgb", qa / "dcm_qa_rgb/gen_rgb.py")
-        expected = None
-        try:
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            expected = module.expected
-        except ModuleNotFoundError:  # it imports pydicom, which only its writer needs
-            source = (qa / "dcm_qa_rgb/gen_rgb.py").read_text("utf-8")
-            begin, end = source.index("ROWS, COLS"), source.index("def rgb_to_ybr_full")
-            names = {"np": np, "HERE": "", "os": os}
-            exec(source[begin:end], names)
-            expected = names["expected"]
+        # The picture's own function, without the module's imports (pydicom, for its writer only).
+        source = (qa / "dcm_qa_rgb/gen_rgb.py").read_text("utf-8")
+        names = {"np": np, "HERE": "", "os": os}
+        exec(source[source.index("ROWS, COLS") : source.index("def rgb_to_ybr_full")], names)
+        expected = names["expected"]
         for case, (most, mean) in COLOURS.items():
             path = qa / f"dcm_qa_rgb/In/{case}/{case}.dcm"
             lines_of([path], port, keep)

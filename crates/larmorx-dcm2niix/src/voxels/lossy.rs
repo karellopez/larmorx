@@ -572,7 +572,7 @@ impl Decoder<'_> {
                 break;
             }
         }
-        for row in block.chunks_exact_mut(8) {
+        for row in block.as_chunks_mut::<8>().0.iter_mut() {
             row_transform(row);
         }
         let out = &mut self.components[c].pixels[at..];
@@ -668,7 +668,7 @@ impl Decoder<'_> {
                 continue;
             }
             let (a, b, c) = (line(0, y), line(1, y), line(2, y));
-            for (x, out) in out.chunks_exact_mut(3).enumerate() {
+            for (x, out) in out.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                 if rgb {
                     out.copy_from_slice(&[a[x], b[x], c[x]]);
                     continue;

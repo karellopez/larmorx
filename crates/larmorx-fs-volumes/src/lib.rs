@@ -20,6 +20,7 @@
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 //! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
+//! | `mri_normalize` | `specs/mri_normalize.md` | [`mri_normalize`] |
 //! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
 //! | `mris_calc` | `specs/mris_calc.md` | [`mris_calc`] |
@@ -44,6 +45,7 @@ pub mod mri_edit_wm_with_aseg;
 pub mod mri_info;
 pub mod mri_make_uchar;
 pub mod mri_mask;
+pub mod mri_normalize;
 pub mod mri_pretess;
 pub mod mri_segstats;
 pub mod mris_calc;
@@ -78,6 +80,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_info", mri_info::program),
     ("mri_make_uchar", mri_make_uchar::program),
     ("mri_mask", mri_mask::program),
+    ("mri_normalize", mri_normalize::program),
     ("mri_pretess", mri_pretess::program),
     ("mri_segstats", mri_segstats::program),
     ("mris_calc", mris_calc::program),

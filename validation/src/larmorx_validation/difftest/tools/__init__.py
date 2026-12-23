@@ -65,6 +65,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-talairach": ("freesurfer_talairach", "TOOL"),
     # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there
     "freesurfer-mri-watershed": ("freesurfer_probes", "MRI_WATERSHED"),
+    "freesurfer-mris-ca-label": ("freesurfer_probes", "MRIS_CA_LABEL"),
     "freesurfer-mris-expand": ("freesurfer_probes", "MRIS_EXPAND"),
     "freesurfer-mri-surf2surf": ("freesurfer_probes", "MRI_SURF2SURF"),
     "freesurfer-mri-segreg": ("freesurfer_probes", "MRI_SEGREG"),

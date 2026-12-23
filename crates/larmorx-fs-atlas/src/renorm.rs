@@ -934,19 +934,23 @@ pub fn align(
         let k = if l == 13 || l == 52 { 0.97 } else { 0.9 };
         let pl = sc.peak[l];
         if pl >= k * sc.peak[2] || pl >= k * sc.peak[41] {
-            let new = k * (sc.peak[2] + sc.peak[41]) / 2.0;
+            // (the sum, the new peak and the new scale in single precision, the ratio in double: the
+            // written atlas shows it)
+            let both = sc.peak[2] as f32 + sc.peak[41] as f32;
+            let new = f64::from((k * f64::from(both) / 2.0) as f32);
+            let by = new / pl;
             line(
                 p,
                 format!(
                     "{} too bright - rescaling by {} (from {}) to {} (was {})",
                     label_name(l as i32),
-                    f("%2.3f", new / pl),
+                    f("%2.3f", by),
                     f("%2.3f", sc.scale[l]),
                     f("%2.1f", new),
                     f("%2.1f", pl)
                 ),
             );
-            sc.scale[l] *= new / pl;
+            sc.scale[l] = f64::from((sc.scale[l] * by) as f32);
             sc.peak[l] = new;
         }
     }

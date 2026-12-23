@@ -19,8 +19,8 @@
 //! ([`larmorx_core::cli::ReplicaOnly`]). `larmorx` passes its options to this program through
 //! those variables, never as options.
 //!
-//! The programs come from the program crates' registries ([`REGISTRIES`]: one per wave of
-//! `docs/freesurfer/waves.md`); queue item 3.1-01 made the program with none.
+//! The programs come from the program crates' tables, joined by `larmorx-freesurfer-recon`
+//! ([`larmorx_freesurfer_recon::registry`]: `recon-all` runs its steps with them).
 #![forbid(unsafe_code)]
 
 use std::io::{self, Write};
@@ -30,6 +30,7 @@ use std::process::ExitCode;
 use larmorx_core::cli::{self, Overrides, ReplicaOnly};
 use larmorx_core::defects::EXIT_BAD_MODE;
 use larmorx_freesurfer_core::run::{Program, Settings};
+use larmorx_freesurfer_recon::registry::programs;
 
 const EXIT_USAGE: u8 = 2;
 const EXIT_IO_ERROR: u8 = 1;
@@ -40,22 +41,6 @@ const FAMILY: &str = "freesurfer";
 /// The version in PEP 440's form (`0.1.0rc1`; Cargo's is `0.1.0-rc.1`), as pip and PyPI show the
 /// larmorx-freesurfer wheel's and `larmorx --version` prints larmorx's (build.rs).
 const VERSION: &str = env!("LARMORX_FREESURFER_PEP440_VERSION");
-
-/// The program crates' registries, in the waves' order.
-const REGISTRIES: &[&[Program]] = &[
-    larmorx_freesurfer_volumes::PROGRAMS,
-    larmorx_freesurfer_atlas::PROGRAMS,
-    larmorx_freesurfer_topology::PROGRAMS,
-    larmorx_freesurfer_cortex::PROGRAMS,
-    larmorx_freesurfer_classic::PROGRAMS,
-    larmorx_freesurfer_networks::PROGRAMS,
-    larmorx_freesurfer_recon::PROGRAMS,
-];
-
-/// Every program, in the waves' order.
-fn programs() -> Vec<Program> {
-    REGISTRIES.iter().flat_map(|r| r.iter().copied()).collect()
-}
 
 fn program_names(programs: &[Program]) -> String {
     if programs.is_empty() {

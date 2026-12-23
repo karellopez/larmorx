@@ -43,7 +43,8 @@ depth alone.
   same points lie nearer to each other in the head in ten of twelve; thickness and contrast agree as well or slightly
   better. MSM takes half an hour a hemisphere, this a few seconds.
 - **At its default price** larmorx distorts more than MSM and less than FreeSurfer, in every hemisphere, and its folds
-  agree better with the standard than those of both. Against MSM the maps that nobody saw agree better too. Against
+  agree better with the standard than those of both. Against MSM thickness, contrast and the place in the head agree better too, the amount of cortex a
+  little less. Against
   FreeSurfer it is a draw on five heads: FreeSurfer is a little ahead in thickness and in the place in the head (it
   aligns three maps, not one), larmorx in contrast and in the amount of cortex; on ds005454, whose surfaces lack
   cortex, larmorx is clearly ahead.

@@ -36,6 +36,7 @@ pub mod mri_convert;
 pub mod mri_coreg;
 pub mod mri_edit_wm_with_aseg;
 pub mod mri_fill;
+pub mod mri_fwhm;
 pub mod mri_info;
 pub mod mri_label2vol;
 pub mod mri_make_uchar;
@@ -111,6 +112,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_edit_wm_with_aseg::main::NAME,
         run: mri_edit_wm_with_aseg::main::run,
+    },
+    Program {
+        name: mri_fwhm::main::NAME,
+        run: mri_fwhm::main::run,
     },
     Program {
         name: mri_info::main::NAME,

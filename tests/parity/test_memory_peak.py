@@ -6884,6 +6884,20 @@ FREESURFER_CORTEX_CASES = {
         ("s/surf/lh.midthickness",),
         _EXPAND_TIMES,
     ),
+    "mri_fwhm": (
+        "mri_fwhm",
+        "--so --fwhm 5 --i s/mri/brainmask.mgz --o out.mgz",
+        ("mri/brainmask.mgz",),
+        ("out.mgz",),
+        (),
+    ),
+    "mri_fwhm-measured": (
+        "mri_fwhm",
+        "--i s/mri/brainmask.mgz --nframesmin 1 --auto-mask .1 --fwhm 3 --o out.mgz --ar1red r.mgz --dat d.txt",
+        ("mri/brainmask.mgz",),
+        ("out.mgz", "r.mgz", "d.txt"),
+        (),
+    ),
     "mris_expand-distance": (
         "mris_expand",
         "-navgs 1 0 -t 1 s/surf/lh.white 0.5 s/surf/lh.out",

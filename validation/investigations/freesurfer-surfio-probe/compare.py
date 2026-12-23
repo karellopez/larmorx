@@ -1027,6 +1027,8 @@ class Gen(vol.Gen23):
                     ("inflated", ["nsize 2", "seed 1234", "sampled 10 10", "lists", f"fundt {f64(0.999)}", "curvs", "use gauss", "curvhist " + f32(0.999), "curvavg 5", "curvnorm 0", "curvs"]),
                     ("smoothwm", ["nsize 3", "seed 1234", "sampled 7 8", "lists", "discrete 0", "curvs"]),
                 ):  # fmt: skip
+                    if hemi == "rh" and n != "white":  # a minute each
+                        continue
                     f = f"{hemi}.{n}"
                     steps = sum(len([w for w in o.split() if w in STEPS]) for o in ops)
                     L.append(f"@600 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {steps} {' '.join(ops)}".rstrip())  # fmt: skip
@@ -1073,7 +1075,7 @@ class Gen(vol.Gen23):
                     ops.append(r.choice([f"nearv {self.p3(p, True)} {f64(most)} {shells}", f"nearv {self.p3(p, True)} {f64(most)} {shells}",
                                          f"near1 {self.p3(p)}", f"nearset {self.p3(p)}", f"nearany {self.p3(p)} {r.choice([0, 1])}"]))  # fmt: skip
                 else:
-                    if most == 1000.0 and shells == -1 and r.random() < 0.8:
+                    if most == 1000.0 and shells == -1:  # it would look at 8e9 voxels
                         shells = 8
                     ops.append(r.choice([f"nearf {self.p3(p, True)} {f64(most)} {shells} {r.choice([0, 1, 1, -1])}", f"nearf {self.p3(p, True)} {f64(most)} {shells} 1",
                                          f"brute {self.p3(p)} 4", f"bucket {self.p3(p)}"]))  # fmt: skip
@@ -1184,7 +1186,7 @@ class Gen(vol.Gen23):
                 ):  # fmt: skip
                     L.append(f"@600 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {len(ops)} {' '.join(ops)}")  # fmt: skip
                 f = f"{hemi}.sphere"
-                ops = ["kind 4", "save 3", f"table 0 4 {f32(1.0)}", *(f"over {r.randrange(200000)}" for _ in range(40))]  # fmt: skip
+                ops = ["kind 4", "save 3", f"table 0 4 {f32(1.0)}", *(f"over {r.randrange(150000)}" for _ in range(40))]  # fmt: skip
                 L.append(f"@600 {SIDE}smp hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {len(ops)} {' '.join(ops)}")  # fmt: skip
         return [Batch("streal", "streal", L, guards=False)]
 

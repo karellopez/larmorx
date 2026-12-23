@@ -16,6 +16,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
   under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
   not-for-profit entities only), apart from every other package because of that licence; `larmorx[all]`, the
   standalone archives and the `-all` container image include it.
+- **Connectome Workbench's `wb_command`** (2.2.1; `larmorx workbench wb_command`, `lx.workbench`), a
+  replica in `larmorx-gpl`: its command line, messages, GIFTI files and volumes, and ten of the thirteen
+  commands fMRIPrep runs, byte for byte: `-create-signed-distance-volume`, `-metric-fill-holes`,
+  `-metric-mask`, `-metric-remove-islands`, `-metric-resample`, `-surface-affine-regression`,
+  `-surface-apply-affine`, `-surface-modify-sphere`, `-surface-resample` and
+  `-surface-sphere-project-unproject`
+  ([docs/api/workbench.md](docs/api/workbench.md)).
 - **larmorx's own command-line options**, between `larmorx` (or `lx`) and the family, so that
   they never clash with the original programs' options:
   `larmorx [--n-threads N] [--implementation auto|replica|clean-room] [--upstream-defects fix|reproduce] <family> <tool> ...`

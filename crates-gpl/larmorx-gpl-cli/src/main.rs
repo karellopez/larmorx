@@ -3,12 +3,13 @@
 //! The `larmorx-gpl` command line: bit-exact replicas of tools of the GPL licence family, with
 //! the original programs' arguments (`larmorx-gpl <family> <tool> [original arguments]`):
 //! today tedana's `t2smap` (`larmorx-gpl tedana t2smap ...`, GPL-3.0-only: the binary as a whole
-//! is distributed under the GNU GPL version 3).
+//! is distributed under the GNU GPL version 3) and Connectome Workbench's `wb_command`
+//! (`larmorx-gpl workbench wb_command -metric-mask ...`).
 //!
 //! It mirrors `larmorx` (the Apache-2.0 command line): the same family and tool names, its own
 //! exit statuses 0 (success) and 2 (a usage error of this program), and the tool's own statuses
 //! otherwise. larmorx's own options stand before the family, as `larmorx`'s do (`larmorx-gpl
-//! [--n-threads N] [--upstream-defects fix|reproduce] [--implementation replica] tedana <tool>
+//! [--n-threads N] [--upstream-defects fix|reproduce] [--implementation replica] <family> <tool>
 //! ...`, the user's decision of 2026-11-11, parsed by [`larmorx_core::cli::parse`]); each one
 //! given wins over the variable it replaces: D13's choice over `LARMORX_UPSTREAM_DEFECTS` (`fix`,
 //! the default, or `reproduce`), the thread count over `OMP_NUM_THREADS` (0, the default: every
@@ -26,7 +27,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use larmorx_core::cli::{self, Overrides, ReplicaOnly};
-use larmorx_core::defects::EXIT_BAD_MODE;
+use larmorx_core::defects::{EXIT_BAD_MODE, UpstreamDefects};
 use larmorx_gpl_tedana::decay::Libraries;
 use larmorx_gpl_tedana::workflow::Env;
 
@@ -37,17 +38,62 @@ const EXIT_IO_ERROR: u8 = 1;
 /// larmorx-gpl wheel's and `larmorx --version` prints larmorx's (build.rs).
 const VERSION: &str = env!("LARMORX_GPL_PEP440_VERSION");
 
+/// How this program was asked to run a tool.
+struct Settings {
+    /// D13: the originals' defects corrected or reproduced.
+    mode: UpstreamDefects,
+    /// The thread count, 0 for every logical CPU.
+    threads: usize,
+}
+
 /// A tool: its name and the function that runs it with the original arguments.
-type ToolFn = fn(&[String], &Env, &mut dyn Write, &mut dyn Write) -> u8;
+type ToolFn = fn(&[String], &Settings, &mut dyn Write, &mut dyn Write) -> u8;
 
-const TEDANA_TOOLS: &[(&str, ToolFn)] = &[("t2smap", larmorx_gpl_tedana::t2smap)];
+/// A family of tools: its name and its tools.
+type Family = (&'static str, &'static [(&'static str, ToolFn)]);
 
-fn tool_names() -> String {
-    TEDANA_TOOLS
-        .iter()
-        .map(|(n, _)| *n)
-        .collect::<Vec<_>>()
-        .join(", ")
+const FAMILIES: &[Family] = &[
+    ("tedana", &[("t2smap", t2smap)]),
+    ("workbench", &[("wb_command", wb_command)]),
+];
+
+fn t2smap(args: &[String], s: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    match libraries() {
+        Ok(libraries) => {
+            let env = Env {
+                columns: std::env::var("COLUMNS").ok(),
+                terminal_columns: None,
+                mode: s.mode,
+                libraries,
+                threads: s.threads,
+            };
+            larmorx_gpl_tedana::t2smap(args, &env, out, err)
+        }
+        Err(e) => failure(EXIT_USAGE, &e, err),
+    }
+}
+
+fn wb_command(args: &[String], s: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    match std::env::current_dir() {
+        Ok(dir) => {
+            let env = larmorx_gpl_workbench::Env {
+                mode: s.mode,
+                threads: s.threads,
+                dir,
+            };
+            larmorx_gpl_workbench::run(args, &env, out, err)
+        }
+        Err(e) => failure(EXIT_IO_ERROR, &format!("the working folder: {e}"), err),
+    }
+}
+
+fn failure(status: u8, message: &str, err: &mut dyn Write) -> u8 {
+    let _ = writeln!(err, "Error: {message}");
+    status
+}
+
+fn tool_names(tools: &[(&str, ToolFn)]) -> String {
+    tools.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")
 }
 
 /// The tools whose originals have their own thread option, which wins when it is given (else
@@ -75,16 +121,11 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    run_tools(args, TEDANA_TOOLS, out, err)
+    run_families(args, FAMILIES, out, err)
 }
 
-/// [`run`] with the `tedana` family's `tools` (the tests' probes).
-fn run_tools<I, S>(
-    args: I,
-    tools: &[(&str, ToolFn)],
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> u8
+/// [`run`] with other `families` (the tests' probes).
+fn run_families<I, S>(args: I, families: &[Family], out: &mut dyn Write, err: &mut dyn Write) -> u8
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
@@ -104,7 +145,7 @@ where
         Some("-V" | "--version") => (0, writeln!(out, "larmorx-gpl {VERSION}")),
         Some("-h" | "--help") => (0, out.write_all(usage(&prog).as_bytes())),
         None => (EXIT_USAGE, err.write_all(usage(&prog).as_bytes())),
-        Some("tedana") => {
+        Some(family) if let Some((_, tools)) = families.iter().find(|(n, _)| *n == family) => {
             let tool = args.next();
             let rest: Vec<String> = args.collect();
             match tool.as_deref() {
@@ -113,32 +154,28 @@ where
                     writeln!(
                         err,
                         "error: {name} after the family: {prog}'s own options go before it \
-                         ({prog} {name} ... tedana <tool> ...); after the tool, an option is the \
+                         ({prog} {name} ... {family} <tool> ...); after the tool, an option is the \
                          tool's\n\nRun '{prog} --help' for usage."
                     ),
                 ),
                 Some(tool) => match tools.iter().find(|(n, _)| *n == tool) {
-                    Some((_, f)) => match (given.upstream_defects(), libraries()) {
-                        (Ok(mode), Ok(libraries)) => {
-                            let env = Env {
-                                columns: std::env::var("COLUMNS").ok(),
-                                terminal_columns: None,
+                    Some((_, f)) => match given.upstream_defects() {
+                        Ok(mode) => {
+                            let settings = Settings {
                                 mode,
-                                libraries,
                                 threads: threads(&given),
                             };
-                            (f(&rest, &env, out, err), Ok(()))
+                            (f(&rest, &settings, out, err), Ok(()))
                         }
-                        (Err(e), _) => (EXIT_BAD_MODE, writeln!(err, "Error: {e}")),
-                        (_, Err(e)) => (EXIT_USAGE, writeln!(err, "Error: {e}")),
+                        Err(e) => (EXIT_BAD_MODE, writeln!(err, "Error: {e}")),
                     },
                     None => (
                         EXIT_USAGE,
                         writeln!(
                             err,
-                            "error: unknown tedana tool '{tool}' (available: {})\n\nRun '{prog} \
+                            "error: unknown {family} tool '{tool}' (available: {})\n\nRun '{prog} \
                              --help' for usage.",
-                            tool_names()
+                            tool_names(tools)
                         ),
                     ),
                 },
@@ -146,8 +183,8 @@ where
                     EXIT_USAGE,
                     writeln!(
                         err,
-                        "error: missing tedana tool (available: {})",
-                        tool_names()
+                        "error: missing {family} tool (available: {})",
+                        tool_names(tools)
                     ),
                 ),
             }
@@ -211,8 +248,7 @@ Usage: {prog} [options] <family> <tool> [original arguments]
        {prog} --version | --help
 
 Tools:
-  tedana    {tedana}
-
+{tools}
 Options (before the family; each one given wins over the environment variable it replaces):
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
@@ -231,7 +267,10 @@ Environment:
                             shared: numpy 2.3.5 and SciPy 1.15.3's
 ",
         version = VERSION,
-        tedana = tool_names(),
+        tools = FAMILIES
+            .iter()
+            .map(|(family, tools)| format!("  {family:<10}{}\n", tool_names(tools)))
+            .collect::<String>(),
         own = OWN_THREAD_OPTIONS,
     )
 }
@@ -240,8 +279,9 @@ fn main() -> ExitCode {
     let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
     ExitCode::from(run(
         args,
-        &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
+        // (not locked: a panic in one of a tool's threads must be able to say so)
+        &mut io::stdout(),
+        &mut io::stderr(),
     ))
 }
 
@@ -273,20 +313,25 @@ mod tests {
         assert!(e.contains("unknown tedana tool 'nope'"));
         let (c, o, _) = run_capture(&["larmorx-gpl", "tedana", "t2smap", "-v"]);
         assert_eq!((c, o.as_str()), (0, "t2smap v26.0.3\n"));
+        let (c, o, _) = run_capture(&["larmorx-gpl", "workbench", "wb_command", "-metric-ma"]);
+        assert_eq!((c, o.as_str()), (0, "-metric-mask  MASK A METRIC FILE\n"));
+        let (c, _, e) = run_capture(&["larmorx-gpl", "workbench", "nope"]);
+        assert_eq!(c, EXIT_USAGE);
+        assert!(e.contains("unknown workbench tool 'nope' (available: wb_command)"));
     }
 
     /// What the probe tool received: the thread count and D13's mode.
     static PROBED: std::sync::Mutex<Vec<(usize, &'static str)>> = std::sync::Mutex::new(Vec::new());
 
-    fn probe(_: &[String], env: &Env, out: &mut dyn Write, _: &mut dyn Write) -> u8 {
-        PROBED.lock().unwrap().push((env.threads, env.mode.name()));
-        let _ = writeln!(out, "probe {} {}", env.threads, env.mode.name());
+    fn probe(_: &[String], s: &Settings, out: &mut dyn Write, _: &mut dyn Write) -> u8 {
+        PROBED.lock().unwrap().push((s.threads, s.mode.name()));
+        let _ = writeln!(out, "probe {} {}", s.threads, s.mode.name());
         0
     }
 
     fn run_probe(args: &[&str]) -> (u8, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run_tools(args, &[("probe", probe)], &mut out, &mut err);
+        let code = run_families(args, &[("tedana", &[("probe", probe)])], &mut out, &mut err);
         (
             code,
             String::from_utf8(out).unwrap(),

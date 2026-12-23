@@ -7100,3 +7100,48 @@ def test_tkregister2_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
         )
         files = {p.name: p.read_bytes() for p in r_dir.iterdir()}
         assert files == {p.name: p.read_bytes() for p in o_dir.iterdir()}, name
+
+
+#: The real calls of ``wb_command`` on the left hemisphere of a recorded head (2026-12-23, 1 thread:
+#: Workbench 33, 55 and 180 MiB, larmorx-gpl 6, 20 and 45).
+WORKBENCH_CALLS = [
+    "-create-signed-distance-volume L.white.surf.gii t1w.nii.gz out.nii.gz",
+    "-metric-fill-holes L.white.surf.gii L.roi.shape.gii out.shape.gii",
+    "-metric-mask L.maps.shape.gii L.roi.shape.gii out.shape.gii",
+    "-metric-remove-islands L.white.surf.gii L.roi.shape.gii out.shape.gii",
+    "-metric-resample L.maps.shape.gii L.sphere.reg.surf.gii L.fsLR.surf.gii ADAP_BARY_AREA -area-surfs L.white.surf.gii L.fsaverage.surf.gii -current-roi L.roi.shape.gii out.shape.gii",
+    "-surface-affine-regression L.white.surf.gii L.sphere.reg.surf.gii out.txt",
+    "-surface-apply-affine L.white.surf.gii affine.txt out.surf.gii",
+    "-surface-modify-sphere L.sphere.reg.surf.gii 100 out.surf.gii",
+    "-surface-resample L.white.surf.gii L.sphere.reg.surf.gii L.fsLR.surf.gii BARYCENTRIC out.surf.gii",
+    "-surface-sphere-project-unproject L.sphere.reg.surf.gii L.fsaverage.surf.gii L.fsLR.surf.gii out.surf.gii",
+]
+
+
+@pytest.mark.parametrize("line", WORKBENCH_CALLS, ids=[c.split()[0][1:] for c in WORKBENCH_CALLS])
+def test_wb_command_needs_no_more_memory_than_workbench(tmp_path, line):
+    """``wb_command``'s replica through the Python entry point, on one thread and eight."""
+    workbench = pytest.importorskip("larmorx_validation.parity.workbench")
+    from larmorx_validation.parity import workbench_real
+
+    if why := workbench.available() or workbench_real.unavailable("adult"):
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    folders = [tmp_path / "workbench", tmp_path / "larmorx"]
+    for d in folders:
+        workbench_real.fill("adult", d)
+    program, env = workbench.official()
+    out = line.split()[-1]
+    code, wb_mib = _original_peak([str(program), *line.split()], env, "workbench", (folders[0] / out).unlink, folders[0])  # fmt: skip
+    assert code == 0
+    gpl = workbench.candidate()[0]
+    l_env = {"PATH": env["PATH"], "PYTHONPATH": os.environ.get("PYTHONPATH", ""), "LARMORX_GPL_BIN": gpl}  # fmt: skip
+    for threads in ("1", "8"):
+        cmd = [sys.executable, "-m", "larmorx", "--n-threads", threads, "workbench", "wb_command", *line.split()]  # fmt: skip
+        code, mib, entry, _ = larmorx_peak(cmd, l_env, folders[1], wb_mib)
+        assert code == 0
+        print(
+            f"{line.split()[0]} ({threads} threads): larmorx {mib:.1f} MiB, Workbench {wb_mib:.1f}"
+        )
+        assert mib <= allowance(wb_mib, entry), line

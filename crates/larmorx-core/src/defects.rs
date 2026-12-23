@@ -557,6 +557,46 @@ defects! {
         "t2smap fails with IndexError: index 0 is out of bounds for axis 1 with size 0 when the adaptive mask removes every voxel of the mask (no voxel left for the fit), with both fit types and both fit modes, after writing the adaptive mask image";
     TED_46 = "TED-46", "tedana", true,
         "t2smap's log-linear fit (also the start of curvefit) solves each echo-count group as one batched least-squares problem, so a voxel whose observations have no slope (all equal: no decay, e.g. saturated samples) gets the batch's rounding noise as its slope instead of 0: T2* 1 ms where the noise is negative, 1e16 ms and more where it is positive (the cap can move with them), decided by the voxel's place in the batch and the LAPACK and BLAS builds, never the 500 ms an exact zero slope gives";
+    WB_01 = "WB-01", "wb_command", true,
+        "every argument is rewritten before it is read, in Unicode's composed form and with every dash as '-', file names included: a file whose name is written otherwise is not found, and an output gets another name";
+    WB_02 = "WB-02", "wb_command", true,
+        "GIFTI outputs lose every character that is not ASCII from their metadata, column names and label names, each of its bytes with a warning";
+    WB_03 = "WB-03", "wb_command", true,
+        "a metadata text, column name or label name that holds ']]>' ends its CDATA section early in a GIFTI output, which is then no XML and cannot be read again";
+    WB_04 = "WB-04", "wb_command", true,
+        "a surface whose arrays are ASCII text and say BigEndian is written with little-endian bytes that still say BigEndian: every program that reads it, Workbench too, swaps them into wrong numbers";
+    WB_05 = "WB-05", "wb_command", true,
+        "a GIFTI array in base64 with blanks or line breaks inside its text is refused: the decoder stops at the first one";
+    WB_06 = "WB-06", "wb_command", true,
+        "a GIFTI array of triangles or labels stored as floating point numbers is converted without a check: NaN and numbers outside the 32-bit range give -2147483648 on x86-64";
+    WB_07 = "WB-07", "wb_command", true,
+        "a GIFTI output whose name has characters that are not ASCII is written under another name, with '_' for each of their bytes and none after the last ASCII character, and an existing file of the given name is deleted";
+    WB_08 = "WB-08", "wb_command", true,
+        "-metric-mask crashes (a segmentation fault) when neither metric file has a column";
+    WB_09 = "WB-09", "wb_command", true,
+        "a GIFTI array in base64 without compression is decoded past the end of its memory, by one or two bytes when its size is no multiple of three, by all that is left when its text holds more than its dimensions say: the program aborts or not by what lies there";
+    WB_10 = "WB-10", "wb_command", true,
+        "a metric file whose array says it has a negative number of rows is refused with the C++ library's words alone (vector::_M_default_append)";
+    WB_11 = "WB-11", "wb_command", true,
+        "a triangle whose first two vertices are at one place counts as the whole half-line through its third vertex when the nearest point of a surface is looked for, so -surface-sphere-project-unproject moves a vertex to a far place or to NaN, -create-signed-distance-volume gives wrong distances and the resampling commands wrong weights";
+    WB_12 = "WB-12", "wb_command", true,
+        "NaN in a volume written as INT32, INT64 or UINT64 (-nifti-output-datatype) is converted without a check and gives -2^31, -2^63 or 2^63 on x86-64; 2^63 in INT64 gives -2^63, 2^64 in UINT64 gives 0";
+    WB_13 = "WB-13", "wb_command", true,
+        "a volume whose axes are not at right angles gets a qform that says they are (with the sform's code) when two of them are more than 90 degrees apart: only angles below 90 degrees are looked for";
+    WB_14 = "WB-14", "wb_command", true,
+        "-create-signed-distance-volume -winding NORMALS gives a voxel the distance 0 when the nearest vertex belongs to triangles without area alone and no other triangle stands in the way";
+    WB_15 = "WB-15", "wb_command", true,
+        "-create-signed-distance-volume -winding NORMALS reads memory that was never written for a voxel nearest to an edge of a single triangle (the border of an open surface): it crashes, or adds the normal of another triangle, by what lies there";
+    WB_16 = "WB-16", "wb_command", true,
+        "a command that writes an affine deletes an empty folder that has the output's name and writes the file in its place";
+    WB_17 = "WB-17", "wb_command", true,
+        "-surface-affine-regression with a source surface that lies in a plane, or with vertices that are no numbers, writes an affine of unrelated numbers or NaN and succeeds";
+    WB_18 = "WB-18", "wb_command", true,
+        "the ADAP_BARY_AREA method divides by 0 where a vertex goes only to new vertices whose area is 0: every new vertex that gets a part of it is NaN";
+    WB_19 = "WB-19", "wb_command", true,
+        "a surface with 50 or more triangles at one place crashes every command that looks for the nearest point of it (a segmentation fault: its search tree divides that place without end)";
+    WB_20 = "WB-20", "wb_command", true,
+        "-metric-fill-holes and -metric-remove-islands cut every area but the first one's down to whole square millimetres before they look for the largest: a smaller one that comes first is taken when the two differ by less than that, always when all are below 1 mm2";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

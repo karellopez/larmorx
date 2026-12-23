@@ -15,6 +15,7 @@
 resolver = "3"
 members = [
     "larmorx-gpl-tedana",
+    "larmorx-gpl-workbench",
     "larmorx-gpl-cli",
     "larmorx-gpl-gsl",
     "tools/cbrtf-measure",
@@ -43,11 +44,16 @@ larmorx-optim = { path = "../crates/larmorx-optim", version = "0.1.0-rc.1" }
 # ANALYZE 7.5 and MGH/MGZ as nibabel loads them (larmorx_tedana::formats), for the t2smap replica
 larmorx-tedana = { path = "../crates/larmorx-tedana", version = "0.1.0-rc.1" }
 larmorx-gpl-tedana = { path = "larmorx-gpl-tedana", version = "0.1.0-rc.1" }
+larmorx-gpl-workbench = { path = "larmorx-gpl-workbench", version = "0.1.0-rc.1" }
 larmorx-afni-replica = { path = "../crates/larmorx-afni-replica", version = "0.1.0-rc.1" }
 glibc-reference = { path = "tools/glibc-reference" }
 rayon = "1.12.0"
 thiserror = "2.0.21"
 tempfile = "3.27.0"
+# Unicode's normalization form C, which Workbench applies to its arguments (larmorx-gpl-workbench)
+unicode-normalization = { version = "0.1.25", default-features = false }
+# the local time a volume's extension carries (larmorx-gpl-workbench), on every system
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 # dev-dependencies of the golden tests (as the root workspace's)
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 sha2 = { version = "0.11.0", default-features = false }

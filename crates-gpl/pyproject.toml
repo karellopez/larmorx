@@ -7,9 +7,10 @@
 #
 # The program includes tedana's t2smap translated to Rust (crates larmorx-gpl-tedana, GPL-3.0-only:
 # tedana is LGPL-2.1-only, distributed under the GNU GPL version 3 as the LGPL's section 3 allows),
-# so the program as a whole is GPL-3.0-only. The wheel carries the licences and notices (LICENSE,
+# so the program as a whole is GPL-3.0-only; and Connectome Workbench's wb_command (crate
+# larmorx-gpl-workbench: Workbench is GPL-2.0-or-later, Qt's XML parser GPL-3.0-only). The wheel carries the licences and notices (LICENSE,
 # NOTICE, LICENSES/: the GPL, tedana's LGPL-2.1 text, the Apache-2.0 text and notices of the larmorx
-# crates it includes) and this workspace's source (the tedana translation and the program); the
+# crates it includes) and this workspace's source (the two translations and the program); the
 # rest of its Corresponding Source (the larmorx crates and the Rust crates it is built with, as
 # Cargo.lock pins them) is the repository at the release's commit (NOTICE says where). The
 # verification tools of tools/ (glibc's LGPL translations) are not part of the program or the
@@ -20,7 +21,7 @@ build-backend = "maturin"
 
 [project]
 name = "larmorx-gpl"
-description = "Bit-exact Rust replica of tedana's t2smap (multi-echo fMRI), run by larmorx as a separate program; GNU GPL version 3 only"
+description = "Bit-exact Rust replicas of tedana's t2smap and of Connectome Workbench's wb_command (surface commands), run by larmorx as a separate program; GNU GPL version 3 only"
 # PyPI's description (PYPI.md); README.md is this directory's page for developers.
 readme = "PYPI.md"
 requires-python = ">=3.12"
@@ -31,7 +32,7 @@ authors = [
 # Apache-2.0 larmorx crates with the works they translate (LICENSES/NOTICE-larmorx.txt) and the
 # Rust crates it is built with (the wheel's SBOM). tedana's LGPL-2.1-only code is distributed
 # under the GPL version 3 (NOTICE). scripts/release/licences.py derives it.
-license = "GPL-3.0-only AND Apache-2.0 AND BSD-3-Clause AND bzip2-1.0.6 AND HDF5 AND IJG AND libtiff AND LicenseRef-CTN AND LicenseRef-MNI AND MIT AND MPL-2.0 AND NetCDF AND PSF-2.0 AND SunPro AND Zlib"
+license = "GPL-3.0-only AND Apache-2.0 AND BSD-3-Clause AND bzip2-1.0.6 AND HDF5 AND IJG AND libtiff AND LicenseRef-CTN AND LicenseRef-MNI AND MIT AND MPL-2.0 AND NetCDF AND PSF-2.0 AND SunPro AND Unicode-3.0 AND Zlib"
 license-files = [
     "LICENSE",
     "NOTICE",
@@ -50,8 +51,9 @@ license-files = [
     "larmorx-gpl-*/PROVENANCE.md",
     "larmorx-gpl-*/src/*.rs",
     "larmorx-gpl-*/src/**/*.rs",
+    "larmorx-gpl-*/src/text/*.txt",
 ]
-keywords = ["neuroimaging", "mri", "fmri", "multi-echo", "tedana", "t2star"]
+keywords = ["neuroimaging", "mri", "fmri", "multi-echo", "tedana", "t2star", "workbench", "surface", "gifti"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",

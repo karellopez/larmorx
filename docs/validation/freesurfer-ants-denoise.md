@@ -1,49 +1,65 @@
-# Validation: FreeSurfer's `AntsDenoiseImageFs` (replica)
+# Parity: FreeSurfer AntsDenoiseImageFs: the clean room
 
-Status `experimental`. Generated 2026-12-06 on Linux x86_64 from commit `ac1f354bebbc` with `validation/probes/fs-ants/record.py` (queue item 3.2-30: the whole program).
+**All cases agree.** 11 cases on the `standard` tier: 11 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
-## Random cases against the official program
+- **Validated:** larmorx freesurfer AntsDenoiseImageFs (the clean room, crates/larmorx-fs-volumes)
+- **Reference:** FreeSurfer 8.2.0's AntsDenoiseImageFs, run beside larmorx in a folder made for the case, and recon-all's own output
+- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-ants-denoise --tier standard`
+- **Original programs:** 1324 runs: 0 from the oracle cache, 1324 run (1324 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-`validation/probes/fs-ants/prog.py`: small volumes of every type with random options; exit status, both streams and every file, byte for byte (`fix-libm`: the default's correctly rounded C library functions, GLIBC-07):
+**Compared:** 84 chosen lines (every option, kind of volume and the failures), seeded volumes, and recon-all's call on the six recorded heads: exit status, both streams and every file written.
 
-- seed 1: 81 cases; 69 identical, 4 fix-explained, 8 fix-libm; `fix`'s notices {'FS-01': 4, 'FS-841': 4}.
-- seed 7: 54 cases; 50 identical, 2 fix-explained, 2 fix-libm; `fix`'s notices {'FS-01': 2, 'FS-841': 2}.
+**Time** of recon-all's call on a recorded head (`-i brain.mgz -o out.mgz`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 59: a first estimate unless it is near 0):
 
-## The recorded heads
+| Threads | FreeSurfer | larmorx | FreeSurfer, processor | larmorx, processor |
+|---|---|---|---|---|
+| 1 | 35.5 | 9.7 | 29.6 | 7.4 |
+| 4 | one thread only | 10.3 | one thread only | 7.3 |
+| 8 | one thread only | 13.6 | one thread only | 7.9 |
 
-`validation/probes/fs-ants/real.py direct` (one thread both sides; three runs side by side, FreeSurfer's times from its fresh runs of the same calls the same day, the record's own being served by the oracle-output cache; the quiet timings are under the thread counts below):
+## Thresholds
 
-- ds000005-sub-01, denoise: `reproduce` identical in every byte; `fix` identical; 3.7 s against FreeSurfer's 18.2 s; peak 207.8 MiB against 342.2.
-- ds000228-sub-pixar008, denoise: `reproduce` identical in every byte; `fix` identical; 3.5 s against FreeSurfer's 16.5 s; peak 207.2 MiB against 342.5.
-- ds002422-sub-02, denoise: `reproduce` identical in every byte; `fix` identical; 4.1 s against FreeSurfer's 24.4 s; peak 207.8 MiB against 342.2.
-- ds004173-sub-603309, denoise: `reproduce` identical in every byte; `fix` identical; 4.0 s against FreeSurfer's 22.5 s; peak 207.8 MiB against 342.5.
-- ds005003-sub-RS001, denoise: `reproduce` identical in every byte; `fix` identical; 4.2 s against FreeSurfer's 25.2 s; peak 207.8 MiB against 342.2.
-- ds005454-sub-16, denoise: `reproduce` identical in every byte; `fix` identical; 3.6 s against FreeSurfer's 16.0 s; peak 207.8 MiB against 342.8.
+| Quantity | Requirement |
+|---|---|
+| exit status, both streams (ITK's message at an abort too), the files written | identical with `reproduce` |
+| the default | the same, or the spec's answer with the defect named, or the C library's last bits |
 
-## The recorded steps
+## Results by category
 
-`validation/probes/fs-ants/real.py replay` (the replay tool; the steps run by the port):
+| Category | Cases | Pass | Both reject | Expected divergence | Fail |
+|---|---|---|---|---|---|
+| lines | 3 | 3 | 0 | 0 | 0 |
+| random | 2 | 2 | 0 | 0 | 0 |
+| recorded | 6 | 6 | 0 | 0 | 0 |
 
-- `reproduce`: 12 steps; 12 'reproduced'.
-- `fix`: 12 steps; 12 'reproduced'.
+## Environment
 
-## Thread counts and speed
+| Component | Version |
+|---|---|
+| larmorx | 0.1.0rc1 (ba9f7d514a21) |
+| larmorx-testdata | 52e371aab0ac |
+| Python | 3.12.16 |
+| Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
+| CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
+| numpy | 2.3.5 |
 
-`validation/probes/fs-ants/threads.py` on ds000005-sub-01 (fresh runs, one at a time; the same thread count on both sides):
+## Notes
 
-- official, 1 thread: 17.9 s, peak 342.2 MiB, output `e72bf7f832178171`.
-- port, 1 thread: 3.5 s, peak 207.5 MiB, output `e72bf7f832178171`.
+The clean room was written from `specs/AntsDenoiseImageFs.md` and runs of FreeSurfer's program, around larmorx's own filter (a port of ITKAdaptiveDenoising's). Not the same, and left out: `--rician` on a volume that keeps (`FS_LEAVE_NANS=1`) infinite voxels of both signs a few voxels apart.
 
-## Golden cases
+## All cases
 
-`crates-freesurfer/larmorx-freesurfer-volumes/tests/ants_golden.rs` (19 cases of both programs, 32^3 inputs made with integer arithmetic): `reproduce` `53a40358bf6527e90f40760bfb82f07958caceecd65658ab67c3a1a3f69d7439` (the official programs' value, `prog.py --golden`), `fix` `4b41a11b49a92c739707abefbffdb5d9621a06d060c2e36036f4d1fa3f186653`.
-
-## Memory
-
-`tests/parity/test_memory_peak.py` (one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
-
-- AntsDenoiseImageFs recon_all (fix): larmorx 207.2 MiB, FreeSurfer 342.5
-
-## Defects
-
-`docs/findings/freesurfer-ants-n4.md`, `freesurfer-ants-denoise.md`; the specs `specs/AntsDenoiseImageFs.md`.
+| Case | Status | Checks passed | What it tests |
+|---|---|---|---|
+| `messages` | pass | 2/2 | the command line: the help, versions, missing and wrong words |
+| `volumes` | pass | 2/2 | every kind of volume with both noise models |
+| `files` | pass | 2/2 | what cannot be read or written, and in place |
+| `random-smoke` | pass | 2/2 | 40 lines drawn with volumes made for them |
+| `random-standard` | pass | 2/2 | 1200 lines drawn with volumes made for them |
+| `head-ds000005-sub-01-classic` | pass | 3/3 | recon-all's call on a recorded head |
+| `head-ds000228-sub-pixar008-classic` | pass | 3/3 | recon-all's call on a recorded head |
+| `head-ds002422-sub-02-classic` | pass | 3/3 | recon-all's call on a recorded head |
+| `head-ds004173-sub-603309-classic` | pass | 3/3 | recon-all's call on a recorded head |
+| `head-ds005003-sub-RS001-classic` | pass | 3/3 | recon-all's call on a recorded head |
+| `head-ds005454-sub-16-classic` | pass | 3/3 | recon-all's call on a recorded head |

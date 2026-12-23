@@ -54,6 +54,13 @@ http://www.csit.fsu.edu/~burkardt/cpp_src/spline/spline.html, as FreeSurfer 8.2.
   Vilaret; FreeSurfer's acceptance of a NaN knot (FS-103) is an error by default and reproduced
   on request.
 
+Geometric Tools' distance from a point to a triangle, Geometric Tools, LLC, Copyright (c)
+1998-2010 (http://www.geometrictools.com, file version 4.10.0 of 2009/11/18) - the Boost Software License,
+Version 1.0 (LICENSES/BSL-1.0.txt)
+  Translated: DistancePointToFace as FreeSurfer 8.2.0's include/utilsmath.h carries it (crate
+  larmorx-freesurfer-surf, module geomtools). Modified: adapted by FreeSurfer to its vertices; translated
+  from C++ to Rust in 2026 by Karel Lopez Vilaret, the triangle's own terms computed once.
+
 EPFL's B-splines and spline pyramids (Biomedical Imaging Group, Ecole polytechnique federale de
 Lausanne), as FreeSurfer 8.2.0's utils/mriBSpline.cpp (Martin Reuter, MGH's notice) follows them
   The file is based on P. Thevenaz, T. Blu and M. Unser, "Interpolation Revisited", IEEE

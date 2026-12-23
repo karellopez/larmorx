@@ -1,4 +1,4 @@
-# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 14)
+# FreeSurfer 8.2.0's file helpers, as a black box (fs.io parts 1 to 16, 30, 31 and 33)
 
 The probe behind the **(observed)** marks and the validation plans (§9 and §18) of
 [`specs/freesurfer-io.md`](../../../specs/freesurfer-io.md) for its part 1 (§1 to §9: the binary
@@ -21,7 +21,11 @@ files' rest, labels read, written, made and copied, control points, the annotati
 (§84 to §86: volumes written by name and by type, point-set files read; §83's GIFTI reader is fs.surfio's) and its
 part 12 (§87 to §89: a label's coordinates converted, one frame of a volume written) and its part 13 (§90 to §92: MGH
 and MGZ volumes written, the tags after their voxels) and its part 14 (§93 to §96: NIfTI files and NIfTI-1 pairs
-written).
+written), and, on their commands with a few more, its part 15 (§97 to §99: NIfTI files and pairs read), part 16 (§101
+to §103: ANALYZE volumes read and written), part 30 (§134: volumes read whole with their non-finite voxels removed),
+part 31 (§136: the conformed-size checks and the command lines), part 33 (§142: GCA morphs read as volumes) and part 19
+(§104, §105: COR folders, bshort and bfloat volumes read and written); and
+the names of the CMA labels ([`specs/freesurfer-volume.md`](../../../specs/freesurfer-volume.md) §23).
 **Open to the clean-room implementer of that spec**: the files here hold only calls of FreeSurfer's
 functions (and of the C library's and zlib's) by name, the reading and printing of their arguments
 and results, and a comparison loop; no FreeSurfer code, nothing written from its source. The
@@ -34,7 +38,7 @@ Later parts of the spec add their commands to the same probe.
 | `fs_io_probe.cpp` | the probe: a batch of calls from a file, each in a child process of its own; its commands below |
 | `gifti_statics.cpp` | part 3's calls by name of two GIFTI helpers that FreeSurfer's library does not export (`gifti_alloc_and_add_darray`, `gifti_get_DA_value_2D`): `build.sh` compiles it with the library's GIFTI source file included and that file's own compile command; it holds no FreeSurfer code |
 | `build.sh` | builds it with the unit oracle's compiler (Ubuntu's GCC 8.4.0) and FreeSurfer's flags against `<workspace>/oracles/freesurfer-8.2.0-unit` (queue item 3.1-02): `build.sh <workspace> <output>` (the spec writer's or the orchestrator's step, not the implementer's) |
-| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47, §55, §64, §74, §82, §86, §89, §92 and §94: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 5 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, 4 groups of seeded cases and 1 of fixed cases (`irules8`) for part 8, 4 groups of seeded cases and 1 of fixed cases (`irules9`) for part 9, 5 groups of seeded cases and 1 of fixed cases (`irules10`) for part 10, 3 groups of seeded cases and 1 of fixed cases (`irules11`) for part 11 (`imwrw` through part 13's MGH writer), 3 groups of seeded cases and 1 of fixed cases (`irules12`) for part 12 (`imwfw` through that writer too), 2 groups of seeded cases and 1 of fixed cases (`irules13`) for part 13, 2 groups of seeded cases and 1 of fixed cases (`irules14`) for part 14, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
+| `compare.py` | the comparison loop of the spec's §9, §18, §24, §33, §39, §47, §55, §64, §74, §82, §86, §89, §92 and §94: 7 groups of seeded cases and 2 of fixed cases (`irules1`, `irules1b`; 2,601 calls) for part 1, 4 groups of seeded cases and 1 of fixed cases (`irules2`) for part 2, 3 groups of seeded cases and 1 of fixed cases (`irules3`) for part 3, 4 groups of seeded cases and 1 of fixed cases (`irules4`) for part 4, 5 groups of seeded cases and 1 of fixed cases (`irules5`) for part 5, 5 groups of seeded cases and 1 of fixed cases (`irules6`) for part 6, 4 groups of seeded cases and 1 of fixed cases (`irules7`) for part 7, 4 groups of seeded cases and 1 of fixed cases (`irules8`) for part 8, 4 groups of seeded cases and 1 of fixed cases (`irules9`) for part 9, 5 groups of seeded cases and 1 of fixed cases (`irules10`) for part 10, 3 groups of seeded cases and 1 of fixed cases (`irules11`) for part 11 (`imwrw` through part 13's MGH writer), 3 groups of seeded cases and 1 of fixed cases (`irules12`) for part 12 (`imwfw` through that writer too), 2 groups of seeded cases and 1 of fixed cases (`irules13`) for part 13, 2 groups of seeded cases and 1 of fixed cases (`irules14`) for part 14, the same for parts 15 (`irules15`), 16 (`irules16`), 19 (`irules19`), 30 (`irules30`) and 33 (`irules33`), 1 and 1 (`irules31`) for part 31, 1 of fixed cases (`icma`) for the labels' names, run on the probe (four times: plainly, plainly again in another process with the stack below each call zeroed, and in two guard runs, through the oracle-output cache) and on a candidate program that takes the same commands; `list`, `refs`, `compare` |
 | `dump_diff.py` | two dumps of a group (`compare.py refs --dump`), for instance before and after a rebuild of the probe: the lines that differ, by kind (memory in both, in one, in neither); exit 1 when a line that is no memory line in either differs (relay 32) |
 
 The prebuilt probe: `<workspace>/oracles/freesurfer-8.2.0-unit/probes/fs_io_probe`; its guard runs use
@@ -53,8 +57,8 @@ never wrote can come out otherwise (relay 32's finding; `dump_diff.py` compares 
 fs_io_probe batch <file>      # or - for standard input
 ```
 
-Each line of the file is one call: `[@<seconds>] [+gdiagno=<n>] [+gdiag=<hex>] [+env=<NAME>=<value>]
-<command> <arguments>`. Before the first call the probe makes the **fixture** (below) in the folder `fx`
+Each line of the file is one call: `[@<seconds>] [+gdiagno=<n>] [+gdiag=<hex>] [+env=<NAME>=<value>] [+zpi=<n>]
+[+zpo=<n>] <command> <arguments>`. Before the first call the probe makes the **fixture** (below) in the folder `fx`
 of its working folder (an old `fx` is removed first) and works inside it; after the last call it removes `fx`
 again (the working folder is left as it was found: the oracle-output cache stores nothing of it). Each call runs in a child
 process of its own with an alarm of 2 seconds (`@` sets another), at most 1 GiB of address space (a
@@ -65,8 +69,10 @@ where the call ended the program (status 0 too: every finished call prints a res
 <signal>`, `TIMEOUT`. `errno` is 0 before each call. `+gdiagno=<n>` sets FreeSurfer's diagnostic index
 `Gdiag_no` to n and points its diagnostic stream at standard output (as a program's diagnostic set-up
 does); without it `Gdiag_no` is -1. `+gdiag=<hex>` sets `Gdiag`. `+env=NAME=value` sets an environment
-variable for that call. Standard error is byte-oriented before the call (as in a program that has
-written to it). The loop's runs start from an environment of `PATH`, `LC_ALL=C` and
+variable for that call (a value holds no blank). `+zpi=<n>` and `+zpo=<n>` set the two process-wide paddings of an
+ANALYZE series' numbers, `N_Zero_Pad_Input` and `N_Zero_Pad_Output` (-1 without them; the spec's §101 and §102); with
+`+zpo=` the line's result ends with `N_Zero_Pad_Output`'s value after the call. Standard error is byte-oriented before
+the call (as in a program that has written to it). The loop's runs start from an environment of `PATH`, `LC_ALL=C` and
 `OMP_NUM_THREADS=1` only.
 
 ## The fixture
@@ -437,6 +443,7 @@ one token, applied in order:
 | `lbl:<seed>` | the morph's labels, `(seed + 7 i) mod 1000 - 500`, `i` with z fastest |
 | `vox:<offset>:S` | the voxels' bytes from that byte on |
 | `typ:<n>` | the type, changed after the allocation (types the allocation refuses) |
+| `nam:S` | the volume's name (relay 42) |
 
 | Command | Calls | Prints |
 |---|---|---|
@@ -447,20 +454,41 @@ one token, applied in order:
 `mwx` can reach the licence check (it is in `LICENCE_COMMANDS`), `mgw` and `mtw` cannot. A link of the case to `/dev/full`
 is a full disk. No line leaves a file outside the case's folder.
 
+### Commands of parts 16, 30 and 31, and the labels' names
+
+Part 16 (ANALYZE) runs on `mrd`, `mrh`, `mwx` and `mwr` with the prefixes `+zpi=` and `+zpo=`; part 19 (COR,
+bshort and bfloat volumes) on `mrd`, `mrh` and `mwx`; part 33 (GCA morphs) on `mrd`, `mrh` and `mri`; where a morph is
+a warp volume, FreeSurfer runs its licence check, and the line passes it with `+env=SURFER_SIDEDOOR=1` (a candidate
+has no such check and ignores the variable). Each line of the commands below ends with `Gerror`'s value after the call.
+
+| Command | Calls | Prints |
+|---|---|---|
+| `mrr k n S1 ... Sn F` | the frame-list switch set to `k`; the case; then `MRIread` of each of the 1 to 4 names in turn in this one process, `SURFER_SIDEDOOR` set as for `mwr` [§134] | per name: the volume (part 6's form) and `errno` (0 before each) |
+| `mrx k f S F` | the same with `MRIreadEx(S, f)` [§134] | the volume and `errno` |
+| `rnn d V field...` | `MRIremoveNaNs(V, d ? NULL : V)`, `V` part 13's volume [§134] | 1 when `V` itself came back, else 0; the volume returned (part 6's form); `V`'s own voxels after the call; `errno` |
+| `cnf w h d r b1 ... b12 s` | on a geometry of this extent, RAS flag `r`, voxel sizes and direction cosines (`xsize ysize zsize x_r x_a x_s y_r y_a y_s z_r z_a z_s`, float bits): `mriConformed`, `MRIfindMinSize`, `MRIfindRightSize` with the size `s` (float bits) [§136] | the first's answer; the second's value (bits) and width; the third's; `errno` |
+| `acl n S1 [S2]` | on a new 1 x 1 x 1 volume, `n` times `MRIaddCommandLine` of `S1`, the call's number from 0 and `S2` joined [§136] | the sum of the values returned; the volume's count; its first and last lines, for a count of 1 to 1,000; `errno` |
+| `cma a b` | `cma_label_to_name` of each label from `a` to `b` (at most 4,096) [fs.volume's §23] | a string each |
+
+`mrr` and `mrx` can reach the licence check (they are in `LICENCE_COMMANDS`), the others cannot.
+
 ## The licence check
 
 FreeSurfer's licence check prints the licence file's lines at any diagnostic level above 0 once it finds the file
 (`FREESURFER_HOME` or `FS_LICENSE` naming it). Parts 1 to 5's commands cannot reach it; part 6's six commands, `mgr`,
-`mrd`, `mrh`, `mri`, `rrr` and `xfm`, part 10's `rrm`, part 11's `mwr` and `mwt`, part 12's `mwf` and part 13's `mwx` can (the volume probe's `licence_reach.py <probe> fs_io_probe.cpp`, the spec
-writer's or the orchestrator's step after each build: from the prebuilt probe's own code, through readers that call a
-volume reader which checks the licence; part 7's `bsp`, `bd3`, `brc`, `bacq`, `bvx`, `bkr` and `brv` cannot, nor
-parts 8 and 9's commands, nor part 10's others, nor part 11's `lps`, nor part 12's `lcv`, nor part 13's `mgw` and `mtw`; part 9's `ctd` and `cts` set `FREESURFER_HOME` for their own call only, to the fixture's
-folder `h`, which holds no licence file). The loop (`compare.py`) refuses a batch where a line sets a diagnostic level
-above 0 (`+gdiagno=`) on one of them (`LICENCE_COMMANDS`), or where a line (`+env=`) or the batch sets
-`FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO`; the probe's runs start from `PATH`, `LC_ALL` and `OMP_NUM_THREADS` only,
-so a call that reaches the check ends with `FREESURFER_HOME is not defined` (`EXIT 255`) without reading any licence
-file (a candidate makes no licence check, `specs/freesurfer-core.md` §19). No line of part 6, 11, 13 or 14 sets `+gdiagno=` (of part 12's, a few of `lcv`'s only); `mwr`, `mwt`, `mwf` and `mwx` set FreeSurfer's own `SURFER_SIDEDOOR`
-for their call, so the check returns before it looks for any file.
+`mrd`, `mrh`, `mri`, `rrr` and `xfm`, part 10's `rrm`, part 11's `mwr` and `mwt`, part 12's `mwf`, part 13's `mwx` and
+part 30's `mrr` and `mrx` can (the volume probe's `licence_reach.py <probe> fs_io_probe.cpp`, the spec writer's or the
+orchestrator's step after each build: from the prebuilt probe's own code, through readers that call a volume reader
+which checks the licence; part 7's `bsp`, `bd3`, `brc`, `bacq`, `bvx`, `bkr` and `brv` cannot, nor parts 8 and 9's
+commands, nor part 10's others, nor part 11's `lps`, nor part 12's `lcv`, nor part 13's `mgw` and `mtw`; part 9's
+`ctd` and `cts` set `FREESURFER_HOME` for their own call only, to the fixture's folder `h`, which holds no licence
+file). The loop (`compare.py`) refuses a batch where a line sets a diagnostic level above 0 (`+gdiagno=`) on one of
+them (`LICENCE_COMMANDS`), or where a line (`+env=`) or the batch sets `FREESURFER_HOME`, `FS_LICENSE` or `DIAG_NO`;
+the probe's runs start from `PATH`, `LC_ALL` and `OMP_NUM_THREADS` only, so a call that reaches the check ends with
+`FREESURFER_HOME is not defined` (`EXIT 255`) without reading any licence file (a candidate makes no licence check,
+`specs/freesurfer-core.md` §19). No line of part 6, 11 or 13 to 33 sets `+gdiagno=` (of part 12's, a few of `lcv`'s
+only); `mwr`, `mwt`, `mwf`, `mwx`, `mrr` and `mrx` set FreeSurfer's own `SURFER_SIDEDOOR` for their call, so the check
+returns before it looks for any file.
 
 ## The comparison loop
 
@@ -799,3 +827,23 @@ Part 3's groups (relay 26 of the spec finisher):
   §92.1 gives their new hashes. `licence_reach.py`: `mwx` joins `LICENCE_COMMANDS`, `mgw` and `mtw` cannot reach the check. The probe
   as its own candidate over parts 1 to 14 (25,963 calls) and over part 15's groups: no unexplained line in either mode (logs
   `oracles/logs/fs-io-probe-r40-{final,part15,seed13diff}-2026-12-22.log`).
+- Relay 42 (2026-12-22), the prebuilt probe from `87abbbac` (`9b476642...`: `MRIread`, `MRIreadEx`, `MRIremoveNaNs`, the
+  conformed-size checks, the command lines, the labels' names, the paddings of an ANALYZE series' names): part 30's
+  three groups (699 calls: `irea` 400 with 18 crash lines, `irnn` 200, `irules30` 99 with 2 and 3 exits), part 31's
+  two (625 calls: `icnf` 500, `irules31` 125 with one memory line) and the labels' names (`icma`, 20 calls), in five
+  passes at seed 7 that agree; seed 13 without the cache (the spec's §137.2); the probe as its own candidate: every
+  line identical in either mode (log `oracles/logs/fs-io-probe-r42-small-2026-12-22.log`).
+  Part 16's three groups (1,627 calls: `iana` 600 with 83 memory or crash lines and 16 exits, `ianw` 400 with 21,
+  `irules16` 627 with 80 and 15) the same way (the spec's §103.2; log
+  `oracles/logs/fs-io-probe-r42-part16-2026-12-22.log`).
+  Part 33's three groups (1,083 calls: `im3z` 400 with 5 memory lines and 12 exits, `iwrp` 200 with 5 and 7,
+  `irules33` 483 with 14 and 25) the same way (the spec's §143.2; log
+  `oracles/logs/fs-io-probe-r42-part33-2026-12-22.log`).
+  Part 19's four groups (1,781 calls: `icor` 360 with 6 memory or crash lines and 3 exits, `ibvl` 360 with 2, `iwcb`
+  400 with 67, `irules19` 661 with 49 and 4) the same way, on the same build (the spec's §106.2; log
+  `oracles/logs/fs-io-probe-r42-part19-2026-12-22.log`).
+  Parts 1 to 15 on this build (27,499 calls, 73 groups, five passes that agree on every group): 66 hashes unchanged;
+  `itags`, `ivgs`, `ifst`, `irules2`, `imat4`, `irules5` and `irules15` moved on memory lines and on numbers cut by
+  the end of a file (the spec's §137.1 gives the new hashes and counts); seed 13 without the cache. The probe as its
+  own candidate: no unexplained line with `--mode fix`, three with `--mode reproduce` (FS-245's memory contents,
+  `imat4` and `irules5`) (log `oracles/logs/fs-io-probe-r42-final-2026-12-22.log`).

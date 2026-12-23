@@ -27,6 +27,7 @@ pub mod interpolate_into;
 pub mod io_frames;
 pub mod label_coords;
 pub mod labels;
+pub mod linederiv;
 pub mod ltaapply;
 pub mod ltaconv;
 pub mod ltaops;

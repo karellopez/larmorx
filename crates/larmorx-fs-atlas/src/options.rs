@@ -14,7 +14,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::strings::fgetl;
 
 use crate::gca::Atlas;
-use crate::mgh::path_of;
+use crate::mgh::Place;
 use crate::model::NO_CLASS;
 use crate::names::label_name;
 use crate::renorm::Scales;
@@ -96,7 +96,7 @@ fn ri_error(p: &mut Process, text: String) -> i32 {
 /// `-ri`'s files (spec §4.11), read in order: per label the mean over the files of the scales
 /// and offsets (single precision; a file without the label gives 1 and 0). The exit status when
 /// a file does not open (255) or a line fails (FS-1483, 1).
-pub fn read_intensities(p: &mut Process, files: &[Vec<u8>]) -> Result<Scales, i32> {
+pub fn read_intensities(p: &mut Process, files: &[Vec<u8>], place: &Place) -> Result<Scales, i32> {
     let nl = MAX_LABEL + 1;
     let mut ssum = vec![0.0f32; nl];
     let mut osum = vec![0.0f32; nl];
@@ -104,7 +104,7 @@ pub fn read_intensities(p: &mut Process, files: &[Vec<u8>]) -> Result<Scales, i3
         let name = String::from_utf8_lossy(file).into_owned();
         line(p, format!("reading label scales and offsets from {name}"));
         line(p, format!("reading intensity scales from {name}"));
-        let fh = match std::fs::File::open(path_of(file)) {
+        let fh = match std::fs::File::open(place.path(file)) {
             Ok(fh) => fh,
             Err(e) => {
                 p.errno = e.raw_os_error().unwrap_or(2);
@@ -259,14 +259,14 @@ pub fn gca_bytes(atlas: &Atlas) -> Vec<u8> {
 /// `-write_gca <file>` (spec §4.11): `writing normalized gca to <file>...` and the atlas written
 /// (compressed as a gzip stream when the name holds `.gcz`, as FreeSurfer's file is: relay 32); a
 /// file that cannot be made prints its C-style error and the program goes on.
-pub fn write_gca(p: &mut Process, atlas: &Atlas, name: &[u8]) {
+pub fn write_gca(p: &mut Process, atlas: &Atlas, name: &[u8], place: &Place) {
     let mut m = b"writing normalized gca to ".to_vec();
     m.extend_from_slice(name);
     m.extend_from_slice(b"...");
     line(p, m);
     let bytes = gca_bytes(atlas);
     let zlib = name.windows(4).any(|w| w == b".gcz");
-    let ok = std::fs::File::create(path_of(name)).is_ok_and(|fh| {
+    let ok = std::fs::File::create(place.path(name)).is_ok_and(|fh| {
         let w = std::io::BufWriter::new(fh);
         if zlib {
             let mut z = flate2::write::GzEncoder::new(w, flate2::Compression::default());
@@ -293,7 +293,7 @@ pub fn write_gca(p: &mut Process, atlas: &Atlas, name: &[u8]) {
 /// class). `Err(255)` when the file cannot be made (FS-280, rule B: its message printed).
 pub fn write_vector_field(
     p: &mut Process,
-    name: &[u8],
+    (name, place): (&[u8], &Place),
     pos: &[[f64; 3]],
     orig: &[[f64; 3]],
     class: &[u32],
@@ -318,7 +318,7 @@ pub fn write_vector_field(
         text.extend_from_slice(&sprintf_f64(b"%f", mean));
         text.push(b'\n');
     }
-    if std::fs::write(path_of(name), &text).is_err() {
+    if std::fs::write(place.path(name), &text).is_err() {
         let mut t = b"mri_ca_register: could not open vector field file ".to_vec();
         t.extend_from_slice(name);
         t.extend_from_slice(b" for writing");
@@ -398,10 +398,16 @@ mod tests {
         for name in ["w.gca", "w.gcz"] {
             let path = tmp(name);
             let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
-            write_gca(&mut p, &a, path.to_string_lossy().as_bytes());
-            let b = Atlas::read(path.to_string_lossy().as_bytes()).unwrap_or_else(|e| {
-                panic!("{}", String::from_utf8_lossy(&e.message));
-            });
+            write_gca(
+                &mut p,
+                &a,
+                path.to_string_lossy().as_bytes(),
+                &Place::default(),
+            );
+            let b = Atlas::read(path.to_string_lossy().as_bytes(), &Place::default())
+                .unwrap_or_else(|e| {
+                    panic!("{}", String::from_utf8_lossy(&e.message));
+                });
             assert_eq!(b.flags, 0x21);
             assert_eq!((b.node_dims, b.prior_dims), (a.node_dims, a.prior_dims));
             assert_eq!(
@@ -420,7 +426,7 @@ mod tests {
         }
         // a file that cannot be made: the C-style error, the program goes on
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
-        write_gca(&mut p, &a, b"/nonexistent-folder/x.gca");
+        write_gca(&mut p, &a, b"/nonexistent-folder/x.gca", &Place::default());
     }
 
     #[test]
@@ -456,7 +462,7 @@ mod tests {
         std::fs::write(&f2, "2 WM 0.90 0.0\n").unwrap();
         let names = [f1.clone(), f2.clone()].map(|f| f.to_string_lossy().as_bytes().to_vec());
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
-        let sc = read_intensities(&mut p, &names).unwrap();
+        let sc = read_intensities(&mut p, &names, &Place::default()).unwrap();
         assert_eq!(sc.scale[2], ((1.10f32 + 0.90f32) / 2.0) as f64);
         assert_eq!(sc.offset[2], 1.0);
         assert_eq!(sc.scale[17], ((0.90f32 + 1.0f32) / 2.0) as f64);
@@ -466,16 +472,27 @@ mod tests {
         std::fs::write(&f2, "2 WM 0.90 0.0\n17 Hippocampus\n").unwrap();
         let one = [names[1].clone()];
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
-        assert_eq!(read_intensities(&mut p, &one).err(), Some(1));
+        assert_eq!(
+            read_intensities(&mut p, &one, &Place::default()).err(),
+            Some(1)
+        );
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Reproduce);
-        let sc = read_intensities(&mut p, &one).unwrap();
+        let sc = read_intensities(&mut p, &one, &Place::default()).unwrap();
         assert_eq!((sc.scale[17] as f32, sc.offset[17]), (0.90, 0.0));
         std::fs::write(&f2, "6000 X 1.0 0.0\n").unwrap();
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Reproduce);
-        assert_eq!(read_intensities(&mut p, &one).err(), Some(1));
+        assert_eq!(
+            read_intensities(&mut p, &one, &Place::default()).err(),
+            Some(1)
+        );
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
         assert_eq!(
-            read_intensities(&mut p, &[b"/nonexistent-folder/ri.txt".to_vec()]).err(),
+            read_intensities(
+                &mut p,
+                &[b"/nonexistent-folder/ri.txt".to_vec()],
+                &Place::default()
+            )
+            .err(),
             Some(255)
         );
     }
@@ -496,7 +513,7 @@ mod tests {
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
         write_vector_field(
             &mut p,
-            path.to_string_lossy().as_bytes(),
+            (path.to_string_lossy().as_bytes(), &Place::default()),
             &[[1.5, 2.0, -0.25], [0.0; 3]],
             &[[1.0, 2.0, 0.0], [0.0; 3]],
             &[1, NO_CLASS],
@@ -509,7 +526,15 @@ mod tests {
         );
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
         assert_eq!(
-            write_vector_field(&mut p, b"/nonexistent-folder/vf.txt", &[], &[], &[], &a).err(),
+            write_vector_field(
+                &mut p,
+                (b"/nonexistent-folder/vf.txt", &Place::default()),
+                &[],
+                &[],
+                &[],
+                &a
+            )
+            .err(),
             Some(255)
         );
     }

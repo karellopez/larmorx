@@ -72,13 +72,14 @@ fn f(x: f64, p: usize) -> String {
 /// -explode`) is written as a surface, then `\nwriting patch to <name>.patch` and its patch file
 /// (`MRISwritePatch`), then its `d` values as its curvature (`MRISdToCurv`), `\nwriting curvature to
 /// <name>.curv` and that curvature file (`MRISwriteCurvature`), all on standard output. The
-/// thickness weights' vector field and a parameterized sphere's files are not ported yet.
+/// thickness weights' vector field is not ported yet; with verbose diagnostics a parameterized
+/// sphere's map ([`crate::register::write_map_snapshot`], relay 79 of track C).
 pub fn write_snapshot(
     g: &mut Globals,
     io: &mut Io,
     dir: Option<&Path>,
     mris: &mut Mris,
-    parms: &IntegrationParms,
+    parms: &mut IntegrationParms,
     t: i32,
 ) -> Result<i32, Fatal> {
     const F: &str = "mrisWriteSnapshot";
@@ -128,9 +129,7 @@ pub fn write_snapshot(
         let _ = writeln!(io.out, "done.");
     }
     if mris.status == MrisStatus::PARAMETERIZED_SPHERE && diag::verbose_on(g) {
-        let msg =
-            "mrisWriteSnapshot: a parameterized sphere's snapshot is not ported yet (larmorx)";
-        log::error_exit(g, io.err, ERROR_BADPARM, msg)?;
+        crate::register::write_map_snapshot(g, io, dir, mris, parms, t)?;
     }
     if !fzero(f64::from(parms.l_area)) && diag::verbose_on(g) {
         let name = bounded(io.err, format!("{base_name}{t:04}.area_error"), F, 2338);

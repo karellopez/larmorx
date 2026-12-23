@@ -309,7 +309,7 @@ impl Process {
                 self.errno = match e.kind() {
                     std::io::ErrorKind::NotFound => 2,
                     std::io::ErrorKind::PermissionDenied => 13,
-                    _ => e.raw_os_error().unwrap_or(2),
+                    _ => crate::io::errno_of(&e),
                 };
                 let mut m = b"ERROR: opening ".to_vec();
                 m.extend_from_slice(fname);

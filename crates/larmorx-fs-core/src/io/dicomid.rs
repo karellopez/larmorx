@@ -51,6 +51,8 @@ pub struct IoState {
     pub(super) header_alone: bool,
     /// The threads a compressed volume is written on ([`Process::set_io_threads`](crate::Process::set_io_threads)).
     pub(super) threads: usize,
+    /// §134: a voxel that is not finite was named, once in the process.
+    pub(super) nan_said: bool,
     /// `MRIIO_Strip_Pound` (§26): on at the start.
     pub(crate) strip_pound: bool,
     /// §32: the last name `IsDICOM` was asked and its answer.
@@ -64,6 +66,7 @@ impl Default for IoState {
         IoState {
             header_alone: false,
             threads: 1,
+            nan_said: false,
             strip_pound: true,
             dicom_kept: None,
             ctn: CondStack::new(),

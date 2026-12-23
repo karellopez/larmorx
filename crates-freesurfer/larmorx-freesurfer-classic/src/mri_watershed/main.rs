@@ -37,7 +37,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::cscan::sscanf_f64;
 use larmorx_core::defects::{
-    FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671,
+    Defect, FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671,
 };
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::globals::Globals;
@@ -118,11 +118,21 @@ pub struct Run<'a, 'b> {
     pub hook: Option<UnitHook>,
     /// Their view of the template deformation's stages.
     pub surf_hook: Option<SurfHook>,
-    /// The sphere's own marks averaged whatever the mode (FS-1664; the unit checks of what
-    /// FreeSurfer never reaches).
-    pub own_marks: bool,
+    /// The defects corrected whatever the mode, by their IDs (FS-1661, FS-1663, FS-1664 only: the unit
+    /// checks of what FreeSurfer never reaches, and one correction's effect measured alone; empty in
+    /// the program).
+    pub corrected: Vec<String>,
     /// An input that is not conformed taken as it is (the golden cases' small heads).
     pub no_conform: bool,
+}
+
+impl Run<'_, '_> {
+    /// Whether `defect` is corrected in this run (one kept by default, FS-1664, only when a unit check
+    /// or a measurement asks for it).
+    pub fn corrects(&self, g: &Globals, defect: &Defect) -> bool {
+        (defect.fixed_by_default && !g.notices.reproduce())
+            || self.corrected.iter().any(|d| d == defect.id)
+    }
 }
 
 /// A unit check's view of a stage of the template deformation.
@@ -148,7 +158,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             dir: settings.dir.as_deref(),
             hook: None,
             surf_hook: None,
-            own_marks: false,
+            corrected: Vec::new(),
             no_conform: false,
         };
         match main(&mut g, &mut r, args) {

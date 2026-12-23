@@ -421,7 +421,8 @@ def whole_path_texts(args: Sequence[str]) -> list[str]:
 #: ``mri_watershed`` from relay 1 of track G (no cached run yet: its first probe runs FreeSurfer's functions directly),
 #: ``talairach_afd``, ``mri_matrix_multiply``, ``fs_temp_dir``, ``avi2talxfm`` and
 #: ``extract_talairach_avi_QA.awk`` from relay 2 of track G (from their probe's first runs),
-#: ``mris_register`` from relay 78 of track C (as track F's).
+#: ``mris_register`` from relay 78 of track C (as track F's), ``mris_ca_label`` from relay 3 of track G and
+#: ``mris_volmask`` and ``mri_surf2surf`` from its relay 4 (likewise).
 EXTENSION_FROM_WHOLE_PATH = (
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
@@ -467,6 +468,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_segment",
     "mri_segstats",
     "mri_surf2volseg",
+    "mri_surf2surf",
     "mri_tessellate",
     "mri_vol2surf",
     "mri_vol2vol",
@@ -474,6 +476,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_anatomical_stats",
     "mris_autodet_gwstats",
     "mri_watershed",
+    "mris_ca_label",
     "mris_calc",
     "mris_convert",
     "mris_curvature",
@@ -486,11 +489,13 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mris_jacobian",
     "mris_label2annot",
     "mris_register",
+    "mris_place_surface",
     "mris_remesh",
     "mris_remove_intersection",
     "mris_smooth",
     "mris_sphere",
     "mris_topo_fixer",
+    "mris_volmask",
     "mrisp_paint",
     "pctsurfcon",
     "rca-surfreg",

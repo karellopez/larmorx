@@ -36,8 +36,8 @@ fn name_of_several(name: &[u8], suffix: Option<&[u8]>, place: usize) -> Vec<u8> 
 }
 
 impl Process {
-    /// The threads `.mgz` and `.nii.gz` volumes are compressed on (1 at the start; FreeSurfer writes them on
-    /// one). The files are the same, byte for byte, for every count.
+    /// The threads a volume's voxels are read and written on (1 at the start; FreeSurfer uses one). The volumes,
+    /// the files, the messages and the errors are the same for every count.
     pub fn set_io_threads(&mut self, threads: usize) {
         self.io.threads = threads.max(1);
     }
@@ -65,7 +65,9 @@ impl Process {
     }
 
     /// `MRIwrite(mri, name, NULL, intent)` (§84), or with a list of one volume, after FreeSurfer's
-    /// licence check (the caller's): the status.
+    /// licence check (the caller's): the status. By default a compressed file of a megabyte of voxels
+    /// or more holds the same data as FreeSurfer's in other compressed bytes, written several times faster (with
+    /// `reproduce` the bytes are FreeSurfer's).
     pub fn mri_write(&mut self, m: &mut Mri, name: &[u8], intent: i32) -> Result<i32, Stop> {
         let name = cstr(name);
         match self.format_to_write(name) {

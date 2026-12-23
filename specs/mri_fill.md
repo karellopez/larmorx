@@ -1,6 +1,6 @@
 # `mri_fill` (FreeSurfer 8.2.0): behaviour spec
 
-Status: complete but `-atlas`'s ventricle filling (queue items 3.2-34 to 3.2-37: the command line,
+Status: complete (queue items 3.2-34 to 3.2-37: the command line,
 the cutting planes, the seeds, both fills, `-topofix`, `-auto-man`, what it prints and writes, every
 message, the exit statuses, the defects with their switches, and the validation plan, §8). Written
 by the replica's author (track D, relays 58 and 59) as the spec writer: behaviour, maths,
@@ -353,8 +353,7 @@ the needed count changes) until a pass fills none and the count reaches 0.
    (`MRI3DreadSmall: could not open file <f>`) and start with the old 3D morph's magic number
    0xabcdef42, big-endian (`file <f> not an old 3d morph file.` / `Try a new 3d morph read
    routine.`), each followed by the error `mri_fill: could not open transform file <f>` and an
-   empty line (`ERROR_NOFILE`). The filling itself is **not specified yet** (not ported: the
-   replica stops with a message, status 1).
+   empty line (`ERROR_NOFILE`). Then `filling ventricles using atlas <atlas>...` and the filling: §4.5.
 2. `-topofix <norm>`: the fill split into the left's and the right's values; the intensities read
    (not read: `could not read volume <norm>` on standard error and the fill unchanged); each side
    corrected (`specs/mri_pretess.md`'s removals with the other side's value forbidden; FS-1286 to
@@ -364,6 +363,56 @@ the needed count changes) until a pass fills none and the count reaches 0.
    else `No edits to apply`. Unless `-no-auto-man` or the edits file is `nofile`: `Writing edits to
    <f>` and each edit as `%3d %3d %3d %g %g` (column, row, slice truncated; the two values); the file
    not opened: `ERROR: opening <f>` on standard output, status 1.
+
+### 4.5 `-atlas`: the ventricles filled from an atlas
+
+FreeSurfer 8.2.0 ships no atlas of this kind and has no program that makes the morph; the files are what
+follows. All messages of this section go to standard error.
+
+**The morph** (`.m3d`, big-endian): the magic number, the version (1; not checked), the grid's width, height
+and depth (`int`s), the nodes' spacing in mm (`float`), 256 unused bytes, then x, y, z (`float`s, mm) of each
+node, the width outermost and the depth innermost. FS-2070: a file that ends early, a grid without nodes.
+**A place moved by it** (all in `float`): voxel `(x, y, z)` times the volume's slice thickness (mm), divided by the
+spacing; at or past the grid's extent the last node, below 0 the first; the eight nodes around it weighted by the
+distances, each term `((wx wy) wz) v`, added in the order (0,0,0), (0,0,1), (0,1,0), ... (1,1,1) (x, y, z; the last
+varies first); divided by the thickness. **An atlas volume brought into the subject's space**: the same grid and
+type; each voxel the volume's trilinear sample (`MRIsampleVolume`) at the moved place when that has x and y above
+-1, z above 0 and each below the extent, else 0; stored in the volume's type (bytes truncated).
+
+**Per side** (left, then right), with the atlas file `A = $FREESURFER_HOME/average/<atlas>_<side>_ventricle.mgz` (five
+frames of bytes, percentages and T1 values: prior; mean and deviation inside; mean and deviation outside):
+
+1. `reading T1 volume from <T1>...` with `<T1>` = `$SUBJECTS_DIR/<subject>/mri/T1` (a COR folder, or a file known by its
+   contents): `mri_fill: could not read T1 volume from <T1>`; `reading atlas priors from A#0 offset 0...`: `mri_fill: could
+   not read priors file A#0`; then twice (inside: frames 1 and 2; outside: 3 and 4) `reading atlas means from A#<k>...`,
+   `reading atlas sigmas from A#<k+1>...`: `could not read mean file`, `could not read std file` (each `ERROR_NOFILE`). Each volume is
+   brought into the subject's space by the morph when read. After the left side's, `main` reads the T1 once more
+   (`mri_fill: could not read T1 volume <T1>` and an empty line).
+2. The conditional probability of the T1's byte v given mean m and deviation s (0: 1), in `float`:
+   `n = 1 / (s sqrt(2 pi))` (computed in `double`, stored in `float`), `p = n expf(-(v - m)^2 / (2 s^2))`, times 100.
+3. The posterior, in `float`: `p1`, `p2` and the prior `q` each divided by 100; `p1 q / (p1 q + p2 (1 - q))`, times 100,
+   rounded (half away from 0) to a byte; where both products are 0: 0.
+4. The start: the voxels at 90 or more take the side's label L (`-lval`, `-rval`, as a byte), the others 0; `V` the count.
+   Limits along x: the left from `X = nint` of the column of the callosum's Talairach place moved by -10 mm in x, to the
+   last column; the right from 0 to the column of the place moved by +10 mm.
+5. Rounds. A round whose predecessor added no voxel (the first too) takes the box of L's voxels; each round cuts its
+   box to the x limits. In the first: L's voxels of the box within 10 of any of its faces are set to 0, the box shrinks by
+   10 on each side, and the volume is written as `left_ventricle_p_fill.mgz` (when L is the left's label) or
+   `right_ventricle_p_fill.mgz` in the working folder. `ventricle bounding box [x0, y0, z0] --> [x1, y1, z1]`; then one
+   pass over the box (x innermost, z outermost): each voxel that is L **now** sets its 26 neighbours whose T1 is below 50 and
+   that are not L to L (also outside the box); `<n> ventricular voxels filled`. The rounds end when `V` plus all added
+   exceeds 20,000, or after a round that took a new box and added none. `%5d ventricular voxels, %5d from atlas %5d from
+   fill.` (sum, V, added).
+6. The right side only: the volume written as `right_ventricle.mgz`. Dilated twice (`MRIdilate`), joined to the fill (the larger byte).
+
+**Then:** a copy F with the two seeds alone (the right's value at the right's seed, then the left's; FS-2073); the left's
+label grown in F from the seed through the fill's voxels of that label, then the right's (`MRIgrowLabel`: passes over
+the label's box, as in 5 without the T1, neighbours outside the volume skipped; each pass prints `<n> voxels filled, total =
+<sum>.`, until one adds none); a copy B with 1 at voxel (0, 0, 0): the background (0) grown with 1: first every
+voxel on or outside the faces of the box of the non-zero voxels (counted in the sum), then passes in the box. F's voxels
+above 0 are copied into the fill; the fill's others are set to 0 and to 1 in B; the fill is 0 where B is; at last every voxel
+0 in both, in the scan's order, takes the most frequent label above 5 of the cube around it (the smallest of equals; the
+cube of 3, 5, 7, then 9 voxels a side, the first that holds one; the fill as it is by then), else 0.
 
 ## 5. The output and the exit statuses
 
@@ -399,10 +448,15 @@ summaries and the background components' removal: the replica's `topofix.rs`; FS
 | FS-1301 | `-lhonly`/`-rhonly` without a segmentation refill the side left out from (-1, -1, -1): a crash | the crash | that side not refilled |
 | FS-1302 | a fill's seed outside the volume (`-fillonly` with `-rhv`/`-lhv` outside it, fewer slices than the seed's) | the neighbouring row's byte, or the crash | an error |
 
+| FS-2070 | `-atlas`: a morph file that ends early: `freadFloat: fread failed` per missing number and memory for it; a grid without nodes: a crash | the messages, each missing number the one before it with its bytes reversed; the crash (width below 0: `m3dalloc: could not allocate node width`, status 254) | `MRI3DreadSmall: <f>: ...` and the open failure's error, status 255 |
+| FS-2071 | `-atlas`: a T1 or an atlas volume of another extent than the white matter, or not of bytes: its bytes taken as they lie, or a crash | as FreeSurfer | `mri_fill: -atlas: <f> is <w> x <h> x <d> of type <t>, the white matter ...`, status 1 |
+| FS-2072 | `-atlas`: a file name, `FREESURFER_HOME` or `SUBJECTS_DIR` of 1,024 bytes or more: an abort (the morph's and the T1's second name: cut, `main: Truncation on line <n>`) | as FreeSurfer (134) | the whole name |
+| FS-2073 | `-atlas` with `-lhonly` or `-rhonly`: the side left out has the seed (-1, -1, -1): a crash | the crash | that side has no seed: its label is not grown |
+
 ## 8. Validation plan
 
 - The open probe `validation/investigations/freesurfer-mri-fill-probe/compare.py` (its README):
-  111 synthetic command lines per seed and 18 on two recorded heads, against the official program;
+  148 synthetic command lines per seed (37 of them `-atlas`) and 22 on two recorded heads (4 of them `-atlas`), against the official program;
   `reproduce` must give FreeSurfer's on every comparable case, the default may differ only with a
   notice.
 - The replays of recon-all's 12 recorded `mri_fill` steps (6 heads, both streams) with the replay

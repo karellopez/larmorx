@@ -37,7 +37,14 @@ callosum label), `aseg_onehemi.mgz` (one side only), `empty.mgz`, `norm.mgz`, `w
 `bad.xfm`, `lut.txt` (FreeSurfer's `SubCorticalMassLUT.txt`), `bad_lut.txt`, `points.dat` (control
 points) and `sub/mri/transforms/atl.m3d` (a file that is not a 3D morph).
 
-It runs 111 command lines: no arguments, one, three; the help and version options; unknown
+and into `<seed>/a/`, for `-atlas`, a brain of 88 x 56 x 60 voxels of 2 mm (`wm.mgz`, `aseg.mgz`), subjects
+(`sub/mri/T1`, a NIfTI file named without an extension; `fsub` of `float`s, `ssub` and `bsub` of other
+extents), their morphs (`mri/transforms/<atlas>.m3d`: near the identity, coarse, one node, NaNs and
+infinities, spacing 0 and below 0, cut short, without nodes) and a folder in `$FREESURFER_HOME`'s
+place (`home/average/<atlas>_<side>_ventricle.mgz`: five frames of bytes; others of `float`s, `int`s,
+another extent, four frames).
+
+It runs 148 command lines: no arguments, one, three; the help and version options; unknown
 options; each missing or unreadable input, transform and colour table; an output into a missing
 folder and a read-only folder; every option that takes values given without them (FS-1292); the
 segmentation's path (recon-all's) with the segmentation as `int`, bytes, without callosum labels,
@@ -46,18 +53,20 @@ with one side, empty; with `-ctab`, `-a` and `-L`, `-xform` (with and without `N
 (edits written, `nofile`, `-no-auto-man`, volumes of another extent, an edits file that does not
 open), `-F`, `-D`, `-ccmask`, `-debug_voxel`, `-fillven`, `-T`, `-C` and `-CV` (inside and outside
 the volume), `-lh`/`-rh` and `-lhv`/`-rhv` seeds (one outside), `-atlas` (a morph file that is not
-one, and one missing), 1 mm voxels, the `float` white matter (NaNs as they are with
+one, and one missing; 37 cases on `a`, with other labels, one hemisphere, seeds, no segmentation, names
+of 1,024 bytes and more), 1 mm voxels, the `float` white matter (NaNs as they are with
 `FS_LEAVE_NANS`), two frames, a `.nii.gz` output; the fill without a segmentation (the cutting
 planes found, `-xform`, `-ccmask`, `-C`/`-P` and `-CV`/`-PV` seeds, a pons seed outside, `-lhonly`
 and `-rhonly` (FS-1301), `-T 0`, the logs with `-D`, `-F`, 1 mm voxels, an empty volume, 2^3);
 `-fillonly` (from the default voxel, `-rhv`, `-lhv` with `-lval 300`, one slice: FS-1302),
 `-findrhv`, `-findlhv`, `-pointset` (none, one, a missing points file, a missing volume).
 
-`--heads` adds 18 cases on recorded heads (`oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic`
+`--heads` adds 22 cases on recorded heads (`oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic`
 and `ds004173-sub-603309-v8`: their `wm.mgz`, `aseg.presurf.mgz`, `norm.mgz`, `filled.mgz` and an
 edited copy, `transforms/talairach.lta`, the colour table): the fill without a segmentation (with
 and without `-ccmask -T 3`), `-topofix`, `-lhonly`, `-rhonly -rval 120`, Talairach seeds `-C`/`-P`
-with the logs and `-D`, `-CV`, `-fillonly -rhv`, `-auto-man` with `-ctab`.
+with the logs and `-D`, `-CV`, `-fillonly -rhv`, `-auto-man` with `-ctab`; `-atlas` with an atlas made
+from the head's own segmentation and its T1 as a COR folder, with and without `-segmentation`.
 
 Compared, per case: the exit status, standard output and error (`--all-info`'s time stamp, the
 `filling took` line, the case's folder and the candidate's notices aside) and every file written

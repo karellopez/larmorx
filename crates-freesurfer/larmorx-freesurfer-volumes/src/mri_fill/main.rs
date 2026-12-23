@@ -22,8 +22,8 @@
 //! FS-1295 ([`super::planes`]), FS-1296, FS-1297 ([`super::hemi`]), FS-1298 (a step that returns no
 //! volume: FreeSurfer goes on and crashes), FS-1299 (an output that is not written: status 0);
 //! FS-1301 (`-lhonly` and `-rhonly` without a segmentation crash), FS-1302 (a seed outside the
-//! volume: [`super::hemi`]); FS-1287 to FS-1290 (`-topofix`: [`super::topofix`]). `-atlas` (the ventricles filled from an
-//! atlas after the fill) is not ported yet: no recorded step reaches it.
+//! volume: [`super::hemi`]); FS-1287 to FS-1290 (`-topofix`: [`super::topofix`]); FS-2070 to FS-2073
+//! (`-atlas`, the ventricles filled from an atlas after the fill: [`super::atlas`]).
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -34,9 +34,7 @@ use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
-use larmorx_freesurfer_core::log::{
-    self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOFILE, Fatal, errno_of,
-};
+use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, errno_of};
 use larmorx_freesurfer_core::matrix_ops::matrix_print;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
@@ -70,12 +68,13 @@ use larmorx_freesurfer_volume::talairachex::{
 };
 use larmorx_freesurfer_volume::vgeom::get_vol_geom;
 
+use super::atlas::{Found, fill_ventricles};
 use super::hemi::{
     FillState, fill_with_aseg, mri_combine_hemispheres, mri_fill_degenerate_locations,
     mri_fill_volume,
 };
 use super::local::{
-    Ax, FILL_LABELS, MRI_HORIZONTAL, MRI_LEFT_HEMISPHERE, MRI_RIGHT_HEMISPHERE, SEGFAULT,
+    ABORT, Ax, FILL_LABELS, MRI_HORIZONTAL, MRI_LEFT_HEMISPHERE, MRI_RIGHT_HEMISPHERE, SEGFAULT,
     WM_MIN_VAL, WM_THRESH, int64, ix, vox,
 };
 use super::planes::{
@@ -253,7 +252,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let crashed = i32::from(status) == SEGFAULT && g.notices.reproduce();
+    let crashed = matches!(i32::from(status), SEGFAULT | ABORT) && g.notices.reproduce();
     let keep = if crashed {
         cout.kept_by_crash()
     } else {
@@ -274,7 +273,7 @@ fn print_help(g: &mut Globals, r: &mut Run) -> Fatal {
     Fatal::Exit(0)
 }
 
-fn read(g: &mut Globals, r: &mut Run, fname: &str) -> Result<Option<Mri>, Fatal> {
+pub(super) fn read(g: &mut Globals, r: &mut Run, fname: &str) -> Result<Option<Mri>, Fatal> {
     mri_read_volume(g, r.out, r.err, r.env, r.dir, fname)
 }
 
@@ -820,7 +819,7 @@ fn vox_to_tal(
 }
 
 /// `MRItalairachToVoxelEx(mri, x, y, z, ..., lta)` (see [`vox_to_tal`]).
-fn tal_to_vox(
+pub(super) fn tal_to_vox(
     g: &mut Globals,
     r: &mut Run,
     m: &Mri,
@@ -901,7 +900,7 @@ fn cc_mask_volumes(
 }
 
 /// `MRIwrite(mri, fname)`'s status.
-fn write(g: &mut Globals, r: &mut Run, m: &mut Mri, fname: &str) -> Result<i32, Fatal> {
+pub(super) fn write(g: &mut Globals, r: &mut Run, m: &mut Mri, fname: &str) -> Result<i32, Fatal> {
     mri_write(
         g,
         r.out,
@@ -917,7 +916,7 @@ fn write(g: &mut Globals, r: &mut Run, m: &mut Mri, fname: &str) -> Result<i32, 
 
 /// FS-1299: an output `MRIwrite` did not write. FreeSurfer goes on and ends with status 0 (the
 /// `-fillonly` and `-F` exits too); by default status 1 at the end.
-fn unwritten(g: &mut Globals, fname: &str) -> bool {
+pub(super) fn unwritten(g: &mut Globals, fname: &str) -> bool {
     g.notices.add(
         &FS_1299,
         if g.notices.reproduce() {
@@ -1989,8 +1988,16 @@ pub fn main(g: &mut Globals, r: &mut Run, o: &mut Options, args: &[String]) -> R
         };
     drop(mri_im);
 
+    let mut aside = true;
     if let Some(atlas) = o.atlas_name.clone() {
-        atlas_not_ported(g, r, &atlas, o.sname.as_deref())?;
+        let found = Found {
+            wm_lh,
+            wm_rh,
+            cc_tal,
+            lta: lta_r,
+        };
+        let (fill, sname) = (o.fill.clone(), o.sname.clone());
+        aside = fill_ventricles(g, r, &fill, &atlas, sname.as_deref(), &mut mri_fill, &found)?;
     }
 
     if o.topofix {
@@ -2114,7 +2121,7 @@ pub fn main(g: &mut Globals, r: &mut Run, o: &mut Options, args: &[String]) -> R
             );
         }
     }
-    if failed {
+    if failed || !aside {
         return Err(Fatal::Exit(1));
     }
     Ok(())
@@ -2141,84 +2148,3 @@ fn refill(g: &mut Globals, other_only: bool, side: &str) -> bool {
     );
     g.notices.reproduce()
 }
-
-/// `-atlas`'s ventricle filling after the fill (`MRI3DreadSmall`, `mriReadBinaryProbabilities`,
-/// `MRIfillVentricle`, ...): not ported yet: FreeSurfer's checks of the environment and of the
-/// morph file (`<SUBJECTS_DIR>/<subject>/mri/transforms/<atlas>.m3d`: it must open and start with
-/// the old 3D morph's magic number), then a clear message and status 1. No recorded step reaches
-/// it.
-fn atlas_not_ported(
-    g: &mut Globals,
-    r: &mut Run,
-    atlas: &str,
-    sname: Option<&str>,
-) -> Result<(), Fatal> {
-    if r.env.get("FREESURFER_HOME").is_none() {
-        log::error_exit(
-            g,
-            r.err,
-            ERROR_BADPARM,
-            &format!("{NAME}: could not read FREESURFER_HOME from environment"),
-        )?;
-    }
-    let Some(sd) = r.env.get("SUBJECTS_DIR") else {
-        log::error_exit(
-            g,
-            r.err,
-            ERROR_BADPARM,
-            &format!("{NAME}: could not read SUBJECTS_DIR from environment"),
-        )?;
-        return Ok(());
-    };
-    let sd = sd.to_string_lossy().into_owned();
-    let fname = format!(
-        "{sd}/{}/mri/transforms/{atlas}.m3d",
-        sname.unwrap_or("(null)")
-    );
-    // MRI3DreadSmall's checks: the file opens and starts with the old 3D morph's magic number
-    let bytes = match std::fs::read(resolve(r.dir, &fname)) {
-        Ok(b) => b,
-        Err(e) => {
-            g.errno = errno_of(&e).unwrap_or(0);
-            log::error_printf(
-                g,
-                r.err,
-                ERROR_NOFILE,
-                &format!("MRI3DreadSmall: could not open file {fname}"),
-            );
-            log::error_exit(
-                g,
-                r.err,
-                ERROR_NOFILE,
-                &format!("{NAME}: could not open transform file {fname}\n"),
-            )?;
-            return Ok(());
-        }
-    };
-    let magic = bytes
-        .get(..4)
-        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-    if magic != Some(M3D_MAGIC) {
-        log::error_printf(
-            g,
-            r.err,
-            ERROR_BADFILE,
-            &format!("file {fname} not an old 3d morph file.\nTry a new 3d morph read routine.\n"),
-        );
-        log::error_exit(
-            g,
-            r.err,
-            ERROR_NOFILE,
-            &format!("{NAME}: could not open transform file {fname}\n"),
-        )?;
-        return Ok(());
-    }
-    let _ = writeln!(
-        r.err,
-        "{NAME}: -atlas (filling ventricles using atlas {atlas} with {fname}) is not ported yet"
-    );
-    Err(Fatal::Exit(1))
-}
-
-/// `M3D_MAGIC` (`include/mrimorph.h`): an old 3D morph file's first four bytes (big-endian).
-const M3D_MAGIC: u32 = 0xabcd_ef42;

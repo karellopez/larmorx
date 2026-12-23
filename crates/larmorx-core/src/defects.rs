@@ -4601,6 +4601,14 @@ defects! {
         "mris_expand -thickness replaces the pial position of each vertex in turn while the later ones still read their neighbours': a few vertices' targets are made from positions already replaced; kept in both modes (on a whole head 125 of 123,004 vertices, 0.00001 mm on average), noted";
     FS_2068 = "FS-2068", "FreeSurfer", true,
         "mris_expand -n (several surfaces) with -a and a distance in mm starts from positions it never read, all 0: the surface is lost and the program does not end; larmorx smooths the surface given by default, noted";
+    FS_2070 = "FS-2070", "FreeSurfer", true,
+        "mri_fill -atlas goes on with memory it never read when its 3D morph file ends before its last node, and crashes when the morph has no nodes; larmorx says so and ends as for a morph it cannot read, status 255 (reproduce: FreeSurfer's messages, the missing numbers the last one with its bytes reversed in turn, or the crash), noted";
+    FS_2071 = "FS-2071", "FreeSurfer", true,
+        "mri_fill -atlas with a T1 or an atlas volume of another extent than the white matter, or not of bytes, reads its bytes as if it were one, or crashes; larmorx ends with a message and status 1 by default (reproduce: FreeSurfer's result, or status 139), noted";
+    FS_2072 = "FS-2072", "FreeSurfer", true,
+        "mri_fill -atlas aborts (checked buffers) when a folder, the subject and the atlas's name make a file name of 1,024 bytes or more; larmorx takes the whole name by default (reproduce: the abort, or the name cut short), noted";
+    FS_2073 = "FS-2073", "FreeSurfer", true,
+        "mri_fill -atlas with -lhonly or -rhonly crashes: the side left out has no seed, and its seed is marked outside the volume; larmorx leaves that side out by default (reproduce: status 139), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,

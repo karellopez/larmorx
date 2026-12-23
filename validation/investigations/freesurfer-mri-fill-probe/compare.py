@@ -66,7 +66,7 @@ POLICY = oracle_cache.Policy(
     formats="freesurfer",
     volatile=(r"TimeStamp: \S+", r"filling took \S+ minutes"),
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 TOOK = re.compile(r"filling took \S+ minutes")
 #: Never a diagnostic setting on the official program (an option or the variables).
 DIAG_ARG = re.compile(r"^(--?diag|-[wW])", re.I)
@@ -192,6 +192,144 @@ def small(d: Path, rng: np.random.Generator) -> None:
     (tr / "atl.m3d").write_bytes(b"\x00\x01\x02\x03 not a morph")
 
 
+#: The atlas cases' volumes: 2 mm voxels, wide enough that the ventricles' start (what lies more
+#: than 10 voxels inside its box) is not empty.
+A = (88, 56, 60)
+
+
+def morph(path: Path, nodes: np.ndarray, spacing: float, cut: int | None = None) -> None:
+    """An old 3D morph file: big-endian magic number, version, extents, spacing, 256 unused bytes,
+    then each node's x, y, z in mm (the first axis outermost); ``cut``: only that many bytes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    head = np.array([0xABCDEF42, 1, *nodes.shape[:3]], ">u4").tobytes()
+    data = head + np.array([spacing], ">f4").tobytes() + bytes(256) + nodes.astype(">f4").tobytes()
+    path.write_bytes(data[:cut])
+
+
+def wave(shape: tuple[int, ...], spacing: float, rng: np.random.Generator, mm: float) -> np.ndarray:
+    """The nodes of a morph near the identity over ``shape`` mm: each node's own place moved by
+    a smooth wave of at most ``mm``."""
+    n = [int(np.ceil(s / spacing)) + 1 for s in shape]
+    at = np.stack(np.meshgrid(*[np.arange(k) * spacing for k in n], indexing="ij"), axis=-1)
+    f = rng.uniform(0.02, 0.08, size=(3, 3))
+    ph = rng.uniform(0, 6, size=3)
+    return at + mm * np.sin(np.einsum("ijkl,ml->ijkm", at, f) + ph)
+
+
+def nifti(path: Path, data: np.ndarray, affine: np.ndarray) -> None:
+    """A NIfTI file under a name without an extension (``mri/T1``: the program reads what it is
+    from its contents)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".nii")
+    nib.save(nib.Nifti1Image(data, affine), str(tmp))
+    tmp.rename(path)
+
+
+def ventricles(d: Path, rng: np.random.Generator) -> None:
+    """The inputs in ``a``: a brain of ``A`` voxels (``wm.mgz``, ``aseg.mgz``, ``tal.xfm``), a subject
+    (``sub/mri/T1``, its morphs ``sub/mri/transforms/<atlas>.m3d``) and a folder that stands for
+    ``$FREESURFER_HOME`` with atlases of the two ventricles (``home/average/<atlas>_<side>_ventricle
+    .mgz``: five frames of bytes: the prior, the mean and deviation inside, those outside)."""
+    a = d / "a"
+    if (a / ".complete-v1").exists():
+        return
+    if a.exists():
+        shutil.rmtree(a)
+    aff = lia(A, 2.0)
+    x, y, z = np.meshgrid(*[np.arange(n) for n in A], indexing="ij")
+    wm = np.zeros(A, np.uint8)
+    seg = np.zeros(A, np.int32)
+    right, left = (x >= 4) & (x < 40), (x >= 48) & (x < 84)
+    body = (y >= 4) & (y < 40) & (z >= 6) & (z < 54)
+    bridge = (x >= 38) & (x < 50) & (y >= 16) & (y < 26) & (z >= 12) & (z < 48)
+    stem = (x >= 34) & (x < 54) & (y >= 40) & (y < 54) & (z >= 22) & (z < 40)
+    wm[(right | left) & body | bridge | stem] = 110
+    seg[right & body] = 41
+    seg[left & body] = 2
+    seg[bridge] = np.where(x[bridge] < 44, 41, 2)
+    core = (abs(x - 43.5) < 3) & bridge
+    seg[core] = rng.choice([251, 252, 253, 254, 255], size=int(core.sum()))
+    seg[stem] = 16
+    # the ventricles: two bent tubes; some of the fill missing in and around them
+    vent = {}
+    for side, cx, lab in (("right", 24.0, 43), ("left", 64.0, 4)):
+        c = cx + 2 * np.sin(z / 8.0 + rng.uniform(0, 6))
+        vent[side] = ((x - c) / 11) ** 2 + ((y - 22) / 13) ** 2 + ((z - 30) / 20) ** 2 < 1
+        seg[vent[side]] = lab
+        wm[vent[side] & (rng.uniform(size=A) < 0.7)] = 0
+    wm[(wm > 0) & (rng.uniform(size=A) < 0.02)] = 0
+    save(a / "wm.mgz", wm, aff)
+    save(a / "aseg.mgz", seg, aff)
+    shutil.copy(d / "s" / "tal.xfm", a / "tal.xfm")
+    both = vent["right"] | vent["left"]
+    t1 = np.where(both, 30, 105) + rng.normal(0, 12, size=A)
+    t1 = np.clip(np.rint(t1), 0, 255).astype(np.uint8)
+    nifti(a / "sub" / "mri" / "T1", t1, aff)
+    nifti(a / "fsub" / "mri" / "T1", t1.astype(np.float32) + 0.25, aff)
+    nifti(a / "ssub" / "mri" / "T1", t1[:60, :50, :40].copy(), aff)
+    nifti(a / "bsub" / "mri" / "T1", np.pad(t1, ((0, 4), (0, 2), (0, 3))), aff)
+    avg = a / "home" / "average"
+
+    def atlas(name: str, prior: dict[str, np.ndarray], stats: tuple[int, int, int, int]) -> None:
+        for side in ("left", "right"):
+            f = np.zeros((*A, 5), np.uint8)
+            f[..., 0] = prior[side]
+            for k, v in enumerate(stats):
+                f[..., k + 1] = np.clip(v + rng.integers(-2, 3, size=A) * (v > 4), 0, 255)
+            save(avg / f"{name}_{side}_ventricle.mgz", f, aff)
+
+    def blur(m: np.ndarray, n: int, top: float) -> np.ndarray:
+        f = m.astype(np.float64)
+        for _ in range(n):
+            for ax in range(3):
+                f = (np.roll(f, 1, ax) + 2 * f + np.roll(f, -1, ax)) / 4
+        return np.rint(f * top).astype(np.uint8)
+
+    atlas("atl", {s: blur(m, 3, 100) for s, m in vent.items()}, (30, 12, 105, 14))
+    # a prior everywhere, small deviations (0: taken as 1), percentages above 100
+    atlas("wide", {s: np.maximum(blur(m, 6, 140), 20) for s, m in vent.items()}, (40, 0, 90, 3))
+    atlas("low", {s: blur(m, 3, 60) for s, m in vent.items()}, (30, 40, 60, 40))
+    for side in ("left", "right"):
+        one = nib.load(str(avg / f"atl_{side}_ventricle.mgz"))
+        data = np.asarray(one.dataobj)
+        save(avg / f"flt_{side}_ventricle.mgz", data.astype(np.float32), aff)
+        save(avg / f"int_{side}_ventricle.mgz", data.astype(np.int32), aff)
+        save(avg / f"small_{side}_ventricle.mgz", data[:60, :40, :44].copy(), aff)
+        save(avg / f"four_{side}_ventricle.mgz", data[..., :4].copy(), aff)
+    mm = tuple(2.0 * n for n in A)
+    for sub in ("sub", "fsub", "ssub", "bsub"):
+        t = a / sub / "mri" / "transforms"
+        for k, name in enumerate(("atl", "wide", "low", "flt", "int", "small", "four", "noatlas")):
+            morph(
+                t / f"{name}.m3d",
+                wave(mm, (8.0, 5.0, 16.0)[k % 3], rng, 2.5),
+                (8.0, 5.0, 16.0)[k % 3],
+            )
+    t = a / "sub" / "mri" / "transforms"
+    odd = wave(mm, 8.0, rng, 30.0)
+    odd[2, 3, 1] = (np.nan, 10, 10)
+    odd[3, 3, 3] = (np.inf, 10, 10)
+    odd[5, 2, 4] = (10, -np.inf, 10)
+    odd[6, 2, 4] = (1e30, -1e30, 7)
+    near = wave(mm, 8.0, rng, 1.0)
+    for name, nodes, sp, cut in (
+        ("odd", odd, 8.0, None),
+        ("coarse", near[:4, :3, :2], 8.0, None),
+        ("one", near[2:3, 2:3, 2:3], 8.0, None),
+        ("still", near, 0.0, None),
+        ("back", near, -8.0, None),
+        ("short", near[:3, :3, :3], 8.0, 280 + 12 * 20 + 6),
+        ("headonly", near[:2, :2, :2], 8.0, 280),
+        ("nonodes", near[:0], 8.0, None),
+    ):
+        morph(t / f"{name}.m3d", nodes, sp, cut)
+        for side in ("left", "right"):
+            shutil.copy(avg / f"atl_{side}_ventricle.mgz", avg / f"{name}_{side}_ventricle.mgz")
+    neg = (t / "coarse.m3d").read_bytes()
+    (t / "minus.m3d").write_bytes(neg[:8] + (-4 & 0xFFFFFFFF).to_bytes(4, "big") + neg[12:])
+    (a / ".complete-v1").write_text("complete\n", encoding="utf-8")
+
+
 def fs_home_dir() -> Path:
     ws = workspace()
     if ws is None:
@@ -216,12 +354,12 @@ def inputs(ws: Path, seed: int) -> Path:
     """The inputs of ``seed`` (written once: a marker file says they are complete)."""
     d = ws / "oracles" / "inputs" / "fs-fill-prog" / str(seed)
     done = d / ".complete-v1"
-    if done.exists():
-        return d
-    if d.exists():
-        shutil.rmtree(d)
-    small(d, np.random.default_rng(seed))
-    done.write_text("complete\n", encoding="utf-8")
+    if not done.exists():
+        if d.exists():
+            shutil.rmtree(d)
+        small(d, np.random.default_rng(seed))
+        done.write_text("complete\n", encoding="utf-8")
+    ventricles(d, np.random.default_rng(seed + 1000))
     return d
 
 
@@ -364,6 +502,76 @@ def cases() -> list[Case]:
         Case(["-pointset", "wm.mgz", "pts.mgz", "missing.dat"]),
         Case(["-pointset", "missing.mgz", "pts.mgz", "points.dat"]),
     ]
+    # -atlas: the ventricles filled from an atlas
+    env = {"SUBJECTS_DIR": ".", "FREESURFER_HOME": "home"}
+    at = [*SEG, "-xform", "tal.xfm"]
+    c += [
+        Case([*at, "-atlas", name, sub, *more, *IO], folder="a", env={**env, **extra})
+        for name, sub, more, extra in (
+            ("atl", "sub", [], {}),
+            ("wide", "sub", [], {}),
+            ("low", "sub", [], {}),
+            ("odd", "sub", [], {}),
+            ("coarse", "sub", [], {}),
+            ("one", "sub", [], {}),
+            ("still", "sub", [], {}),
+            ("back", "sub", [], {}),
+            ("atl", "sub", ["-lval", "300"], {}),
+            ("atl", "sub", ["-lval", "7", "-rval", "7"], {}),
+            ("atl", "sub", ["-lval", "3", "-rval", "4"], {}),
+            ("atl", "sub", ["-lhonly"], {}),
+            ("atl", "sub", ["-rhonly"], {}),
+            ("atl", "sub", ["-CV", "30", "20", "30"], {}),
+            ("atl", "sub", ["-a", "cut.log", "-ccmask"], {}),
+            # what cannot be read, or does not fit
+            ("missing", "sub", [], {}),
+            ("noatlas", "sub", [], {}),
+            ("atl", "nosub", [], {}),
+            ("short", "sub", [], {}),
+            ("headonly", "sub", [], {}),
+            ("nonodes", "sub", [], {}),
+            ("minus", "sub", [], {}),
+            ("flt", "sub", [], {}),
+            ("int", "sub", [], {}),
+            ("small", "sub", [], {}),
+            ("four", "sub", [], {}),
+            ("atl", "fsub", [], {}),
+            ("atl", "ssub", [], {}),
+            ("atl", "bsub", [], {}),
+            ("x" * 1100, "sub", [], {}),
+            ("atl", "y" * 1100, [], {}),
+            ("atl", "sub", [], {"FREESURFER_HOME": "home/" * 300}),
+            ("atl", "sub", [], {"FREESURFER_HOME": "home/../" * 124 + "home"}),
+        )
+    ]
+    c += [
+        Case(
+            [
+                "-xform",
+                "tal.xfm",
+                "-CV",
+                "44",
+                "20",
+                "30",
+                "-PV",
+                "44",
+                "46",
+                "31",
+                "-atlas",
+                name,
+                "sub",
+                *more,
+                *IO,
+            ],
+            folder="a",
+            env=env,
+        )
+        for name, more in (("atl", []), ("wide", ["-T", "3"]))
+    ]
+    c += [
+        Case([*at, "-atlas", "atl", "sub", *IO], folder="a", env=env, readonly=True),
+        Case(["-atlas", "atl", "sub", *at, *IO], folder="a", env={"SUBJECTS_DIR": "."}),
+    ]
     return c
 
 
@@ -438,13 +646,58 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
                 folder=run,
             ),
         ]
+    env = {"SUBJECTS_DIR": ".", "FREESURFER_HOME": "home"}
+    for run in HEAD_RUNS:
+        name = head_atlas(ws, root, run)
+        x = ["-xform", "transforms/talairach.lta", "-atlas", "own", "sub"]
+        out += [
+            Case([*x, "-segmentation", "aseg.presurf.mgz", *io], folder=name, env=env),
+            Case([*x, *io], folder=name, env=env),
+        ]
     return root, out
 
 
+def head_atlas(ws: Path, root: Path, run: str) -> str:
+    """A head with an atlas of its ventricles made from its own segmentation (blurred, moved by a
+    morph's inverse only as far as the morph is near the identity) and its T1 as a COR folder."""
+    name = f"{run}-atlas"
+    m = root / name
+    if (m / ".complete-v1").exists():
+        return name
+    if m.exists():
+        shutil.rmtree(m)
+    shutil.copytree(root / run, m, ignore=shutil.ignore_patterns(".complete*", "filled*"))
+    subjects = ws / "oracles" / "freesurfer-8.2.0" / "runs" / run / "subjects"
+    rec = next(p for p in sorted(subjects.iterdir()) if p.name != "fsaverage") / "mri"
+    t1 = m / "sub" / "mri" / "T1"
+    t1.mkdir(parents=True)
+    env = base_env(m)
+    subprocess.run(
+        ["mri_convert", "--out_type", "cor", str(rec / "T1.mgz"), str(t1)],
+        env=env, cwd=m, check=True, capture_output=True,
+    )  # fmt: skip
+    rng = np.random.default_rng(8)
+    seg = nib.load(str(m / "aseg.presurf.mgz"))
+    lab = np.asarray(seg.dataobj)
+    for side, labels in (("left", (4, 5)), ("right", (43, 44))):
+        f = np.isin(lab, labels).astype(np.float32)
+        for _ in range(4):
+            for ax in range(3):
+                f = (np.roll(f, 1, ax) + 2 * f + np.roll(f, -1, ax)) / 4
+        out = np.zeros((*lab.shape, 5), np.uint8)
+        out[..., 0] = np.rint(f * 100)
+        for k, v in enumerate((30, 15, 95, 25)):
+            out[..., k + 1] = v + rng.integers(-3, 4, size=lab.shape, dtype=np.int16)
+        save(m / "home" / "average" / f"own_{side}_ventricle.mgz", out, seg.affine)
+    morph(t1.parent / "transforms" / "own.m3d", wave(lab.shape, 8.0, rng, 1.5), 8.0)
+    (m / ".complete-v1").write_text("complete\n", encoding="utf-8")
+    return name
+
+
 def mask(text: str, port: bool, folder: Path) -> str:
-    """The messages without what differs between the sides: the time (``--all-info``'s report
-    and the fill's), the case's folder, the candidate's notices."""
-    text = STAMP.sub("TimeStamp: <time>", text)
+    """The messages without what differs between the sides: the time and the kernel (``--all-info``'s
+    report), the fill's time, the case's folder, the candidate's notices."""
+    text = STAMP.sub(r"\1: <now>", text)
     text = TOOK.sub("filling took <t> minutes", text)
     text = text.replace(str(folder), "<folder>")
     if port:
@@ -511,7 +764,7 @@ def run_case(
         e = dict(env)
         e.update(case.env)
         if "SUBJECTS_DIR" in case.env:
-            e["SUBJECTS_DIR"] = str(d)
+            e["SUBJECTS_DIR"] = str(d) if case.folder == "s" else "."
         if side == "official":
             given = sorted(p for p in d.rglob("*") if p.is_file())
             done = oracle_cache.run(

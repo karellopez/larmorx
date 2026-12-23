@@ -37,6 +37,8 @@ pub const WM_THRESH: f32 = 54.0;
 pub const MRI_HORIZONTAL: i32 = 2;
 /// The status of a process ended by `SIGSEGV`, as a shell reports it.
 pub const SEGFAULT: i32 = 139;
+/// The status of a process ended by `abort` (`SIGABRT`), as a shell reports it.
+pub const ABORT: i32 = 134;
 
 /// `(int) v` of a voxel value (`cvttss2si`; FS-17 beyond the `int` range or NaN).
 #[inline]

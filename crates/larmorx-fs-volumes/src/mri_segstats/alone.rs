@@ -12,10 +12,10 @@ use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::volume::ltaread::FileSystem;
 use larmorx_fs_core::{Process, Stop};
 
-use super::options::{contents, no_number, number_or_end, pieces};
+use super::options::{no_number, number_or_end, pieces};
 use super::statistics::{OfFrame, Robust, Statistics};
 use super::{ABORTED, CRASHED, ETIV_SCALE, not_yet, subject_file, write_file};
-use crate::input::Reader;
+use crate::input::{Reader, contents};
 use crate::segmentation::Segmentation;
 use crate::surface::Surface;
 use crate::text::{doubles, floats};

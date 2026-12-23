@@ -5,12 +5,12 @@ use larmorx_core::cscan::{sscanf_f32, sscanf_f64, sscanf_i32, strtol10};
 use larmorx_core::defects::{FS_1103, FS_1104, FS_1105, FS_1107, FS_1108, FS_1109};
 use larmorx_fs_core::clib::{atoi, strerror};
 use larmorx_fs_core::cmdargs::is_single_dash;
-use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::strings::count_items_in_string;
 use larmorx_fs_core::{Process, Stop};
 
 use super::{CRASHED, HELP, alone, noted};
+use crate::input::contents;
 
 /// FreeSurfer's lists hold this many entries.
 const ROOM: usize = 1000;
@@ -501,16 +501,6 @@ pub fn no_number(p: &mut Process, option: &[u8], word: &[u8]) -> Stop {
 /// `--stiv`: the first number of a file, or the argument's.
 fn segmented_volume(word: &[u8]) -> f64 {
     sscanf_f64(contents(word).as_deref().unwrap_or(word)).unwrap_or(0.0)
-}
-
-/// What C reads of a file that `fopen` opens (nothing of a folder), or its `errno`.
-pub fn contents(name: &[u8]) -> Result<Vec<u8>, i32> {
-    const FOLDER: i32 = 21;
-    match std::fs::read(larmorx_fs_core::files::path_of(name)) {
-        Ok(text) => Ok(text),
-        Err(e) if errno_of(&e) == FOLDER => Ok(Vec::new()),
-        Err(e) => Err(errno_of(&e)),
-    }
 }
 
 /// A line of a file as C's `fgets` of `size` bytes gives them.

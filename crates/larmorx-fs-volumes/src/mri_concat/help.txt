@@ -1,0 +1,19 @@
+Concatenates input data sets.
+EXAMPLES:
+  mri_concat --i f1.mgh --i f2.mgh --o cout.mgh
+  mri_concat f1.mgh f2.mgh --o cout.mgh
+  mri_concat f*.mgh --o cout.mgh
+  mri_concat f*.mgh --o coutmn.mgh --mean
+  mri_concat f*.mgh --o coutdiff.mgh --paired-diff
+  mri_concat f*.mgh --o coutdiff.mgh --paired-diff-norm
+  mri_concat f*.mgh --o coutdiff.mgh --paired-diff-norm1
+
+Conjunction takes the min of the abs across frames
+at each voxel. The output value at the voxel is the min, 
+including the true sign of the min. Eg, if the two frames are:
+   +2.1 and +3.4 --> +2.1
+   -2.1 and -3.4 --> -2.1
+   +2.1 and -3.4 --> +2.1
+   -2.1 and +3.4 --> -2.1
+See: Nichols, Brett,Andersson, Wager, and Poline
+NeuroImage, Volume 25, Issue 3, 15 April 2005, 653-660.

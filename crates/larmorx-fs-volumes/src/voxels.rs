@@ -275,7 +275,7 @@ pub fn store<S>(
 }
 
 /// [`encode`] of many values: those it leaves, with their places.
-fn encode_all(kind: i32, values: &[f32], bytes: &mut [u8]) -> Vec<(usize, f32)> {
+pub fn encode_all(kind: i32, values: &[f32], bytes: &mut [u8]) -> Vec<(usize, f32)> {
     let finite = values.iter().fold(true, |all, v| all & v.is_finite());
     match kind {
         types::UCHAR if finite => {

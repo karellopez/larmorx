@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! ImageMath's operations on 4D time series (`ImageMath_Templates.hxx`, ANTs v2.6.5) with
 //! ANTs' own filters behind them (`Utilities/`): a mask over every volume ([`mask_series`]),
-//! volumes joined into a series ([`assemble`]), the pair-wise differences of an alternating
+//! volumes joined into a series ([`assemble`],
+//! [`set_volume`]), the pair-wise differences of an alternating
 //! series ([`simple_subtraction`], `itkAlternatingValueSimpleSubtractionImageFilter`), its two
 //! halves ([`split_alternating`], `itkSplitAlternatingTimeSeriesImageFilter`) and the mean along
 //! an axis ([`average_over_axis`], `itkAverageOverDimensionImageFilter`).
@@ -41,35 +42,44 @@ pub fn mask_series(series: &mut AntsImage<f32>, mask: &AntsImage<f32>) {
     }
 }
 
-/// `TimeSeriesAssemble`: `volumes` along a new last axis of `spacing` and `origin`, on the
-/// first's grid. A smaller volume fills the voxels it has (ANTS-181), the others stay 0.
-pub fn assemble(volumes: &[AntsImage<f32>], spacing: f64, origin: f64) -> AntsImage<f32> {
-    let first = &volumes[0];
-    let geometry = first
-        .geometry
-        .clone()
-        .with_axis(volumes.len(), spacing, origin)
-        .stored_in_new_image();
-    let strides = larmorx_image::strides(first.size());
-    let mut data = vec![0.0f32; first.len() * volumes.len()];
-    for (block, v) in data.chunks_exact_mut(first.len()).zip(volumes) {
-        if v.size() == first.size() {
-            block.copy_from_slice(&v.data);
-            continue;
-        }
-        for (linear, &value) in v.data.iter().enumerate() {
-            let (mut rest, mut at) = (linear, 0);
-            for (&n, &step) in v.size().iter().zip(&strides) {
-                at += (rest % n) * step;
-                rest /= n;
-            }
-            block[at] = value;
-        }
-    }
-    AntsImage {
-        data,
-        geometry,
+/// `TimeSeriesAssemble`, one volume after the other: the series of `volumes` volumes on the
+/// grid of `first`, along a new last axis of `spacing` and `origin`, all 0.
+pub fn assemble(
+    first: &AntsImage<f32>,
+    volumes: usize,
+    spacing: f64,
+    origin: f64,
+) -> Result<AntsImage<f32>, FilterError> {
+    let n = first.len().saturating_mul(volumes);
+    Ok(AntsImage {
+        data: larmorx_core::alloc::filled(n, 0.0f32)
+            .map_err(|e| FilterError::Invalid(e.to_string()))?,
+        geometry: first
+            .geometry
+            .clone()
+            .with_axis(volumes, spacing, origin)
+            .stored_in_new_image(),
         meta: Default::default(),
+    })
+}
+
+/// Writes `volume` as volume `t` of `series`. A smaller one fills the voxels it has (ANTS-181).
+pub fn set_volume(series: &mut AntsImage<f32>, t: usize, volume: &AntsImage<f32>) {
+    let size = series.size()[..series.dim() - 1].to_vec();
+    let n: usize = size.iter().product();
+    let block = &mut series.data[t * n..(t + 1) * n];
+    if volume.size() == size {
+        block.copy_from_slice(&volume.data);
+        return;
+    }
+    let strides = larmorx_image::strides(&size);
+    for (linear, &value) in volume.data.iter().enumerate() {
+        let (mut rest, mut at) = (linear, 0);
+        for (&n, &step) in volume.size().iter().zip(&strides) {
+            at += (rest % n) * step;
+            rest /= n;
+        }
+        block[at] = value;
     }
 }
 
@@ -243,7 +253,10 @@ mod tests {
             image(&[2, 1, 1], vec![1.0, 2.0]),
             image(&[1, 1, 1], vec![3.0]),
         ];
-        let mut s = assemble(&v, 2.0, 0.5);
+        let mut s = assemble(&v[0], 2, 2.0, 0.5).unwrap();
+        for (t, volume) in v.iter().enumerate() {
+            set_volume(&mut s, t, volume);
+        }
         assert_eq!(s.data, [1.0, 2.0, 3.0, 0.0]);
         assert_eq!((s.geometry.spacing[3], s.geometry.origin[3]), (2.0, 0.5));
         mask_series(&mut s, &image(&[2, 1, 1], vec![0.0, 1.0]));

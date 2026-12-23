@@ -193,8 +193,9 @@ def format_extensions(itk: Path, registry: Path) -> dict[str, tuple[list[str], l
 # --- the parity suites --------------------------------------------------------------------------
 
 
-def case_words(program: str) -> list[list[str]]:
-    """The command lines of the parity cases that compare a result of ``program``."""
+def case_words(program: str, failing: bool = False) -> list[list[str]]:
+    """The command lines of the parity cases that compare a result of ``program``; with
+    ``failing``, those of the cases both programs must reject."""
     out = []
     for name in PROGRAMS[program][0]:
         module = importlib.import_module(f"larmorx_validation.parity.{name}")
@@ -202,9 +203,9 @@ def case_words(program: str) -> list[list[str]]:
         for tier in ("full", "panel"):
             for case in suite.cases(tier):
                 p = case.payload
-                if getattr(p, "expect", "pass") in ("error", "divergence", "guard"):
-                    continue
-                if getattr(p, "expect_error", False):
+                expect = getattr(p, "expect", "pass")
+                fails = expect == "error" or getattr(p, "expect_error", False)
+                if expect in ("divergence", "guard") or fails != failing:
                     continue
                 if getattr(p, "program", program) != program:
                     continue
@@ -527,11 +528,17 @@ def format_rows(
     return rows
 
 
-def operation_rows(ants: Path, larmorx: Path, cases: list[list[str]]) -> list[Row]:
+def _by_operation(cases: list[list[str]]) -> dict[tuple[str, int], int]:
     counts: dict[tuple[str, int], int] = {}
     for w in cases:
         if len(w) > 2 and w[0].isdigit():
             counts[w[2], int(w[0])] = counts.get((w[2], int(w[0])), 0) + 1
+    return counts
+
+
+def operation_rows(ants: Path, larmorx: Path, cases: list[list[str]]) -> list[Row]:
+    counts = _by_operation(cases)
+    failing = _by_operation(case_words("ImageMath", failing=True))
     rows = []
     for op, dims, function, line, lines in operations(ants):
         for dim in dims:
@@ -555,6 +562,11 @@ def operation_rows(ants: Path, larmorx: Path, cases: list[list[str]]) -> list[Ro
                 s, detail = "missing", ""
             else:
                 s, detail = ("cases", f"{n} cases") if n else ("no case", "")
+                if not n and (k := failing.get((op, dim), 0)):
+                    s = "both fail"
+                    detail = (
+                        f"{k} cases: ANTs fails whatever it is given; larmorx's default does it"
+                    )
             where = f"ImageMath_Templates.hxx:{line}, {function}, {lines} lines"
             rows.append(Row("ImageMath", "operations", f"`{op}`, {dim}D", where, s, detail))
     return rows

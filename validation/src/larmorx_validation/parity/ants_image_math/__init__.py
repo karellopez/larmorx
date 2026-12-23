@@ -23,6 +23,7 @@ GROUPS = (
     "values",
     "grids",
     "series",
+    "dimensions",
 )
 
 

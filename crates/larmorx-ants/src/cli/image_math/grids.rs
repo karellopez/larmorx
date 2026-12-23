@@ -282,20 +282,19 @@ fn run_make_image(ctx: &mut Context<'_>) -> Result<(), OpError> {
 fn run_stack(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let output = ctx.output().to_owned();
     let names: Vec<String> = ctx.argv[4..].to_vec();
-    let mut images: Vec<AntsImage<f32>> = Vec::with_capacity(names.len());
-    for name in &names {
+    let mut stack: AntsImage<f32> = ctx.read(&names[0])?;
+    for name in &names[1..] {
         let image: AntsImage<f32> = ctx.read(name)?;
-        if let Some(first) = images.first()
-            && let Some(why) = grids::stack_mismatch(&first.geometry, &image.geometry)
-        {
+        if let Some(why) = grids::stack_mismatch(&stack.geometry, &image.geometry) {
             return Err(OpError::Reported {
                 message: format!("larmorx: stack: {why} ('{name}')"),
                 to_stderr: true,
             });
         }
-        images.push(image);
+        grids::stack_on(&mut stack, &image);
     }
-    ctx.write(&output, grids::stack(&images))?;
+    stack.meta = Default::default(); // a new image
+    ctx.write(&output, stack)?;
     Ok(())
 }
 

@@ -217,17 +217,13 @@ pub fn stack_mismatch(first: &ItkGeometry, other: &ItkGeometry) -> Option<&'stat
     None
 }
 
-/// `stack`: the images one after the other along the last axis, on the first image's grid
-/// (they match it: [`stack_mismatch`]).
-pub fn stack(images: &[AntsImage<f32>]) -> AntsImage<f32> {
-    let mut geometry = images[0].geometry.clone();
-    let last = geometry.ndim - 1;
-    geometry.size[last] = images.iter().map(|i| i.size()[last]).sum();
-    AntsImage {
-        data: images.iter().flat_map(|i| i.data.iter().copied()).collect(),
-        geometry: geometry.stored_in_new_image(),
-        meta: Default::default(),
-    }
+/// `stack`, one image after the other: `next`'s voxels after those of `stack` along the last
+/// axis (`stack` starts as the first image; the others match it: [`stack_mismatch`]).
+pub fn stack_on(stack: &mut AntsImage<f32>, next: &AntsImage<f32>) {
+    let last = stack.geometry.ndim - 1;
+    stack.geometry.size[last] += next.size()[last];
+    stack.data.reserve_exact(next.data.len());
+    stack.data.extend_from_slice(&next.data);
 }
 
 /// `stack2` (`TileImageFilter` with one tile per axis and the images along the last): each

@@ -89,13 +89,19 @@ pub fn flatten(data: &[f32], fraction: f32, n_threads: usize) -> Result<Vec<f32>
     map(data, n_threads, |v| if v > limit { limit } else { v })
 }
 
-/// `Finite`: NaN and infinite values become `value`.
+/// `Finite`: NaN and infinite values become `value`, in place.
 pub fn replace_non_finite(
-    data: &[f32],
+    data: &mut [f32],
     value: f32,
     n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    map(data, n_threads, |v| if v.is_finite() { v } else { value })
+) -> Result<(), FilterError> {
+    Ok(parallel::with_threads(n_threads, || {
+        data.par_iter_mut().with_min_len(CHUNK).for_each(|v| {
+            if !v.is_finite() {
+                *v = value;
+            }
+        });
+    })?)
 }
 
 /// `CorruptImage`: adds uniform noise in `[−noise / 2, noise / 2)` drawn from C's `rand()`,
@@ -103,29 +109,27 @@ pub fn replace_non_finite(
 /// a Gaussian of variance `smooth` in voxels² when that is above 0
 /// (`DiscreteGaussianImageFilter` without the image spacing, maximum error 0.01).
 pub fn corrupt(
-    input: VolumeRef<'_, f32>,
+    mut noisy: Vec<f32>,
+    size: &[usize],
+    spacing: &[f64],
     noise: f32,
     smooth: f32,
     n_threads: usize,
     mode: UpstreamDefects,
 ) -> Result<(Vec<f32>, Vec<Notice>), FilterError> {
     let mut rng = GlibcRandom::seeded(1);
-    let mut noisy: Vec<f32> = input
-        .data
-        .iter()
-        .map(|&v| {
-            let r = f64::from(rng.rand()) / 2_147_483_648.0 - 0.5;
-            v + r as f32 * noise
-        })
-        .collect();
+    for v in noisy.iter_mut() {
+        let r = f64::from(rng.rand()) / 2_147_483_648.0 - 0.5;
+        *v += r as f32 * noise;
+    }
     let mut notices = Notices::new(mode);
     if smooth > 0.0 {
-        let d = input.dim();
+        let d = size.len();
         let mut options = DiscreteGaussianOptions::new(d, f64::from(smooth));
         options.maximum_error = vec![f64::from(0.01f32); d];
         options.use_image_spacing = false;
         options.upstream_defects = mode;
-        if !options.overflowing_axes(input.spacing).is_empty() {
+        if !options.overflowing_axes(spacing).is_empty() {
             notices.add(
                 &defects::ANTS_14,
                 if mode.fix() {
@@ -140,7 +144,7 @@ pub fn corrupt(
                 },
             );
         }
-        let volume = VolumeRef::new(&noisy, input.size, input.spacing);
+        let volume = VolumeRef::new(&noisy, size, spacing);
         noisy = discrete_gaussian(volume, &options, n_threads)?;
     }
     Ok((noisy, notices.into_vec()))
@@ -151,13 +155,13 @@ pub fn corrupt(
 ///
 /// ANTs takes `1 − CDF(t)` only from `t = 1` on and `CDF(t)` below, so a `t` between 0 and 1
 /// gets 0.5 to 0.84 instead of 0.5 down to 0.16 (ANTS-167): reproduced with
-/// [`UpstreamDefects::Reproduce`], `1 − CDF(t)` for every positive `t` otherwise.
+/// [`UpstreamDefects::Reproduce`], `1 − CDF(t)` for every positive `t` otherwise. In place.
 pub fn p_values(
-    data: &[f32],
+    data: &mut [f32],
     dof: u32,
     n_threads: usize,
     mode: UpstreamDefects,
-) -> Result<(Vec<f32>, Vec<Notice>), FilterError> {
+) -> Result<Vec<Notice>, FilterError> {
     let mut notices = Notices::new(mode);
     let between = data.iter().filter(|&&v| v > 0.0 && v < 1.0).count();
     if between > 0 {
@@ -177,20 +181,19 @@ pub fn p_values(
         );
     }
     let upper_from = |t: f32| if mode.fix() { t > 0.0 } else { t >= 1.0 };
-    let out = parallel::with_threads(n_threads, || {
-        data.par_iter()
-            .with_min_len(1 << 10)
-            .map(|&t| {
-                if !t.is_finite() || t == 0.0 {
-                    // ANTs leaves a zero as it is (its sign too).
-                    return if t.is_finite() { t } else { 0.0 };
-                }
+    parallel::with_threads(n_threads, || {
+        data.par_iter_mut().with_min_len(1 << 10).for_each(|v| {
+            let t = *v;
+            if !t.is_finite() {
+                *v = 0.0;
+            } else if t != 0.0 {
+                // ANTs leaves a zero as it is (its sign too).
                 let cdf = t_distribution::cdf(f64::from(t), u64::from(dof));
-                (if upper_from(t) { 1.0 - cdf } else { cdf }) as f32
-            })
-            .collect()
+                *v = (if upper_from(t) { 1.0 - cdf } else { cdf }) as f32;
+            }
+        });
     })?;
-    Ok((out, notices.into_vec()))
+    Ok(notices.into_vec())
 }
 
 /// `PearsonCorrelation`: the correlation of `a` and `b` over the voxels where `mask` is
@@ -361,31 +364,50 @@ pub fn majority_vote(
     Ok(pairs.into_iter().unzip())
 }
 
-/// `MostLikely`: the number (from 1) of the probability image with the largest value at each
-/// voxel among those above `threshold` and above 0; 0 where there is none. Of equal values the
-/// first image's wins.
-pub fn most_likely(
-    images: &[&[f32]],
+/// `MostLikely`, one probability image after the other: the number (from 1) of the image with
+/// the largest value at each voxel among those above the threshold and above 0; 0 where there is
+/// none. Of equal values the first image's wins.
+#[derive(Clone, Debug)]
+pub struct MostLikely {
     threshold: f32,
-    n_threads: usize,
-) -> Result<Vec<i32>, FilterError> {
-    let n = images.first().map_or(0, |v| v.len());
-    Ok(parallel::with_threads(n_threads, || {
-        (0..n)
-            .into_par_iter()
-            .with_min_len(CHUNK)
-            .map(|i| {
-                let (mut best, mut label) = (0.0f32, 0i32);
-                for (k, image) in images.iter().enumerate() {
-                    if image[i] > threshold && image[i] > best {
-                        best = image[i];
-                        label = k as i32 + 1;
+    best: Vec<f32>,
+    labels: Vec<i32>,
+    images: i32,
+}
+
+impl MostLikely {
+    pub fn new(voxels: usize, threshold: f32) -> Self {
+        MostLikely {
+            threshold,
+            best: vec![0.0; voxels],
+            labels: vec![0; voxels],
+            images: 0,
+        }
+    }
+
+    /// The next image.
+    pub fn add(&mut self, image: &[f32], n_threads: usize) -> Result<(), FilterError> {
+        self.images += 1;
+        let (number, threshold) = (self.images, self.threshold);
+        Ok(parallel::with_threads(n_threads, || {
+            self.best
+                .par_iter_mut()
+                .with_min_len(CHUNK)
+                .zip(&mut self.labels)
+                .zip(image)
+                .for_each(|((best, label), &v)| {
+                    if v > threshold && v > *best {
+                        *best = v;
+                        *label = number;
                     }
-                }
-                label
-            })
-            .collect()
-    })?)
+                });
+        })?)
+    }
+
+    /// The label of each voxel.
+    pub fn labels(self) -> Vec<i32> {
+        self.labels
+    }
 }
 
 /// `AverageLabels`: for the labels 1 to the largest, the share of `images` that have the label
@@ -676,6 +698,19 @@ mod tests {
     }
 
     #[test]
+    fn the_most_likely_of_three() {
+        let mut m = MostLikely::new(4, 0.2);
+        for image in [
+            [0.1, 0.5, 0.3, 0.0],
+            [0.15, 0.5, 0.4, 0.0],
+            [0.19, 0.6, 0.1, 0.0],
+        ] {
+            m.add(&image, 1).unwrap();
+        }
+        assert_eq!(m.labels(), [0, 3, 2, 0]);
+    }
+
+    #[test]
     fn neighbourhoods_against_a_direct_sum() {
         let size = [5usize, 4, 3];
         let data: Vec<f32> = (0..60).map(|i| ((i * 37) % 11) as f32).collect();
@@ -719,14 +754,19 @@ mod tests {
     #[test]
     fn p_values_of_both_tails() {
         let t = [-2.0f32, 0.0, 0.5, 2.0, f32::NAN];
-        let (fix, notices) = p_values(&t, 10, 1, UpstreamDefects::Fix).unwrap();
+        let run = |mode| {
+            let mut data = t.to_vec();
+            let notices = p_values(&mut data, 10, 1, mode).unwrap();
+            (data, notices)
+        };
+        let (fix, notices) = run(UpstreamDefects::Fix);
         assert_eq!(notices.len(), 1);
         assert!((fix[0] - 0.036_694).abs() < 1e-5);
         assert_eq!(fix[1], 0.0);
         assert!((fix[2] - 0.313_947).abs() < 1e-5);
         assert_eq!(fix[3], fix[0]);
         assert_eq!(fix[4], 0.0);
-        let (ants, _) = p_values(&t, 10, 1, UpstreamDefects::Reproduce).unwrap();
+        let (ants, _) = run(UpstreamDefects::Reproduce);
         assert!((ants[2] - 0.686_053).abs() < 1e-5);
     }
 }

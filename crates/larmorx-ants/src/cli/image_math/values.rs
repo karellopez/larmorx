@@ -122,7 +122,7 @@ fn run_finite(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let fn1 = ctx.required(4)?.to_owned();
     let ants = atof(&fn1) as f32;
     let given = ctx.number_or(5, 0.0) as f32;
-    let image: AntsImage<f32> = ctx.read(&fn1)?;
+    let mut image: AntsImage<f32> = ctx.read(&fn1)?;
     if ants.to_bits() != given.to_bits() && image.data.iter().any(|v| !v.is_finite()) {
         let (own, theirs) = (format_g(f64::from(given)), format_g(f64::from(ants)));
         let detail = if ctx.fix() {
@@ -133,8 +133,8 @@ fn run_finite(ctx: &mut Context<'_>) -> Result<(), OpError> {
         ctx.notices.add(&defects::ANTS_166, detail);
     }
     let value = if ctx.fix() { given } else { ants };
-    let data = values::replace_non_finite(&image.data, value, ctx.n_threads)?;
-    ctx.write(&output, image.with_data(data))?;
+    values::replace_non_finite(&mut image.data, value, ctx.n_threads)?;
+    ctx.write(&output, image)?;
     Ok(())
 }
 
@@ -145,15 +145,24 @@ fn run_corrupt(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let fn1 = ctx.required(4)?.to_owned();
     let noise = ctx.number_or(5, 1.0) as f32;
     let smooth = ctx.number_or(6, 1.0) as f32;
-    let image: AntsImage<f32> = ctx.read(&fn1)?;
+    let mut image: AntsImage<f32> = ctx.read(&fn1)?;
     let mode = ctx.notices.mode();
-    let (data, notices) = values::corrupt(image.view(), noise, smooth, ctx.n_threads, mode)?;
+    let g = &image.geometry;
+    let voxels = std::mem::take(&mut image.data);
+    let (data, notices) = values::corrupt(
+        voxels,
+        &g.size,
+        &g.spacing,
+        noise,
+        smooth,
+        ctx.n_threads,
+        mode,
+    )?;
     ctx.notices.extend(notices);
-    let image = if smooth > 0.0 {
-        image.derived(data)
-    } else {
-        image.with_data(data)
-    };
+    image.data = data;
+    if smooth > 0.0 {
+        image.meta = Default::default(); // a filter's output
+    }
     ctx.write(&output, image)?;
     Ok(())
 }
@@ -179,12 +188,12 @@ fn run_p_value(ctx: &mut Context<'_>) -> Result<(), OpError> {
             format!("{dof} degrees of freedom are used as in ANTs"),
         );
     }
-    let image: AntsImage<f32> = ctx.read(&fn1)?;
+    let mut image: AntsImage<f32> = ctx.read(&fn1)?;
     // `unsigned int dof = std::stoi(...)`: a negative number wraps around.
     let mode = ctx.notices.mode();
-    let (data, notices) = values::p_values(&image.data, dof as u32, ctx.n_threads, mode)?;
+    let notices = values::p_values(&mut image.data, dof as u32, ctx.n_threads, mode)?;
     ctx.notices.extend(notices);
-    ctx.write(&output, image.with_data(data))?;
+    ctx.write(&output, image)?;
     Ok(())
 }
 
@@ -551,18 +560,22 @@ fn run_most_likely(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: MostLikely needs a threshold and at least one image (ANTs aborts: ITK cannot write an empty image)",
         ));
     }
-    let mut images: Vec<AntsImage<f32>> = Vec::with_capacity(names.len());
-    for name in &names {
-        images.push(ctx.read(name)?);
+    // One image at a time, as ANTs.
+    let AntsImage { data, geometry, .. } = ctx.read::<f32>(&names[0])?;
+    let mut votes = values::MostLikely::new(data.len(), threshold);
+    votes.add(&data, ctx.n_threads)?;
+    drop(data);
+    for name in &names[1..] {
+        let image: AntsImage<f32> = ctx.read(name)?;
+        let v = ctx.aligned(name, &image, &geometry.size)?;
+        votes.add(&v, ctx.n_threads)?;
     }
-    let size = images[0].size().to_vec();
-    let mut aligned = Vec::with_capacity(images.len());
-    for (name, image) in names.iter().zip(&images) {
-        aligned.push(ctx.aligned(name, image, &size)?);
-    }
-    let maps: Vec<&[f32]> = aligned.iter().map(|v| v.as_ref()).collect();
-    let data = values::most_likely(&maps, threshold, ctx.n_threads)?;
-    ctx.write(&output, images[0].derived(data))?;
+    let labels = AntsImage {
+        data: votes.labels(),
+        geometry,
+        meta: Default::default(),
+    };
+    ctx.write(&output, labels)?;
     Ok(())
 }
 

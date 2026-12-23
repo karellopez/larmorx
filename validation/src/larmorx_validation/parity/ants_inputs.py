@@ -544,3 +544,21 @@ def _(t):
 def _(t):
     """A 4D series of one volume (its fourth axis kept in the header)."""
     save(np.random.default_rng(45).uniform(0, 9, (8, 9, 7, 1)).astype(np.float32), t)
+
+
+@builder("slice-2d-operand")
+def _(t):
+    """A second 2D operand on slice-2d's grid: a third of it 0, some of it negative."""
+    rng = np.random.default_rng(46)
+    d = rng.normal(5, 10, SHAPE[:2]).astype(np.float32)
+    d[rng.uniform(size=d.shape) < 0.3] = 0.0
+    save(d, t, affine=np.diag([1.5, 1.2, 1.0, 1.0]))
+
+
+@builder("series-4d-operand")
+def _(t):
+    """A second 4D operand on series-4d's grid: a third of it 0, some of it negative."""
+    rng = np.random.default_rng(47)
+    d = rng.normal(5, 10, (16, 20, 14, 5)).astype(np.float32)
+    d[rng.uniform(size=d.shape) < 0.3] = 0.0
+    save(d, t)

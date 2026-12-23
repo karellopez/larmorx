@@ -115,6 +115,11 @@ CASES = [
     ("ImageMath", "256x256x128", "1,1,1", "3 {out} GD {in} 1"),
     ("ImageMath", "256x256x128", "1,1,1", "3 {out} GE {in} 1"),
     ("ImageMath", "256x256x128", "1,1,1", "3 {out} TruncateImageIntensity {in} 0.01 0.999 256"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} HistogramMatch {in} {in} 128 10"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} NeighborhoodStats {in} 0 1"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} MostLikely 0.2 {in} {in} {in}"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} stack {in} {in} {in}"),
+    ("ImageMath", "256x256x128", "1,1,1", "4 {out} TimeSeriesAssemble 2 0 {in} {in} {in}"),
     (
         "N4BiasFieldCorrection",
         "128x128x96",

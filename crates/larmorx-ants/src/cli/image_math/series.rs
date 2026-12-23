@@ -105,18 +105,18 @@ fn run_assemble(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let spacing = f64::from(ctx.number(4)? as f32);
     let origin = f64::from(ctx.number(5)? as f32);
     let names: Vec<String> = ctx.argv[6..].to_vec();
-    let mut volumes: Vec<AntsImage<f32>> = Vec::with_capacity(names.len());
-    for name in &names {
+    // The series is allocated once and filled volume by volume, as in ANTs.
+    let first = read_volume(ctx, &names[0])?;
+    let size = first.size().to_vec();
+    check_spacing("TimeSeriesAssemble", spacing)?;
+    let mut out = series::assemble(&first, names.len(), spacing, origin)?;
+    series::set_volume(&mut out, 0, &first);
+    drop(first);
+    for (t, name) in names.iter().enumerate().skip(1) {
         let v = read_volume(ctx, name)?;
-        if let Some(first) = volumes.first()
-            && v.size() != first.size()
-        {
-            let sizes = format!(
-                "'{name}' is {:?}, the first volume {:?}",
-                v.size(),
-                first.size()
-            );
-            let larger = v.size().iter().zip(first.size()).any(|(a, b)| a > b);
+        if v.size() != size {
+            let sizes = format!("'{name}' is {:?}, the first volume {size:?}", v.size());
+            let larger = v.size().iter().zip(&size).any(|(a, b)| a > b);
             if larger || ctx.fix() {
                 ctx.notices.add(
                     &defects::ANTS_181,
@@ -133,10 +133,9 @@ fn run_assemble(ctx: &mut Context<'_>) -> Result<(), OpError> {
                 ),
             );
         }
-        volumes.push(v);
+        series::set_volume(&mut out, t, &v);
     }
-    check_spacing("TimeSeriesAssemble", spacing)?;
-    ctx.write(&output, series::assemble(&volumes, spacing, origin))?;
+    ctx.write(&output, out)?;
     Ok(())
 }
 

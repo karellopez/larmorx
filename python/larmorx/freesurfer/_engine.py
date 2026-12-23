@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: Apache-2.0
+"""How the functions made from a program's description run (``_programs/``, one module a program,
+written by ``python -m larmorx_validation wrappers`` from ``validation/wrappers/freesurfer/``).
+
+A function says what its program's arguments are (:class:`Program`); :func:`call` turns the values it
+was given into the program's command line, with images, surfaces and arrays in memory as files of a
+temporary folder, runs the implementation chosen, and gives back the function's result: what the
+program wrote, read into memory where the caller named no file for it.
+"""
+
+from __future__ import annotations
+
+import operator
+import os
+import re
+import tempfile
+import warnings
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol, TypeAlias, TypeVar
+
+import numpy as np
+
+from larmorx import _defects
+from larmorx._replica import Implementation
+from larmorx.freesurfer import _run, formats
+from larmorx.freesurfer.formats import Surface
+from larmorx.freesurfer.transforms import LinearTransform, _lta, lta_convert
+from larmorx.image import Image
+
+__all__ = ["Also", "Argument", "Program", "ProgramResult", "call"]
+
+
+class SpatialImage(Protocol):
+    """An image of nibabel's."""
+
+    affine: Any
+    dataobj: Any
+
+
+PathLike: TypeAlias = str | os.PathLike[str]
+#: A volume: a file, or an image in memory.
+VolumeLike: TypeAlias = PathLike | Image | SpatialImage | tuple[np.ndarray, np.ndarray]
+#: A surface: a file, or one in memory.
+SurfaceLike: TypeAlias = PathLike | Surface
+#: One value a vertex: a file, or an array.
+ValuesLike: TypeAlias = PathLike | np.ndarray
+#: A linear transform: a file, a 4 × 4 matrix between scanner coordinates (from the moving volume's
+#: to the other's), or what :func:`~larmorx.freesurfer.lta_convert` gave.
+TransformLike: TypeAlias = PathLike | np.ndarray | LinearTransform
+
+
+@dataclass(frozen=True)
+class Argument:
+    """An argument of a program.
+
+    ``option`` is its spelling (``None``: by its place); ``kind`` the kinds of its values, one a word
+    (``"volume float"``; ``"int*"`` as many as given; ``"flag"`` none). ``off`` is the option that
+    turns a flag off, ``out`` says that the program writes the file, ``main`` that it always does
+    (without a name it comes back in memory), ``many`` that the option may be given many times.
+    """
+
+    name: str
+    option: str | None
+    kind: str
+    off: str | None = None
+    out: bool = False
+    main: bool = False
+    many: bool = False
+    choices: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Also:
+    """A file that a program writes without being asked by an option: ``path`` with ``{folder}``
+    (the main output's), ``{hemi}``, ``{subjects_dir}``, and ``{name}`` or ``{name|default}`` for an
+    argument's value."""
+
+    name: str
+    kind: str
+    path: str
+
+
+@dataclass(frozen=True)
+class Program:
+    """A program: its name and arguments, in the order of its command line; ``subjects`` says that
+    it reads the folder of the subjects."""
+
+    tool: str
+    arguments: tuple[Argument, ...]
+    also: tuple[Also, ...] = ()
+    subjects: bool = False
+
+
+@dataclass(frozen=True, eq=False, kw_only=True)
+class ProgramResult:
+    """What every program's result has.
+
+    Attributes
+    ----------
+    log
+        What the program printed on its standard output.
+    messages
+        What it printed on its standard error (a corrected defect's notice is a warning instead).
+    implementation
+        Which implementation ran (:class:`larmorx.Implementation`).
+    """
+
+    log: str = field(repr=False)
+    messages: str = field(repr=False)
+    implementation: Implementation
+
+
+R = TypeVar("R", bound=ProgramResult)
+
+#: The end of an output's name in the temporary folder, by its kind; a surface's and its values' name
+#: starts with the hemisphere.
+_ENDS = {"volume": ".mgh", "transform": ".lta", "stats": ".stats", "text": ".txt", "file": ""}
+_OF_A_SURFACE = ("surface", "values")
+
+
+def _read_transform(path: str) -> LinearTransform:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", _defects.UpstreamDefectWarning)
+        return lta_convert(path, implementation="clean-room")
+
+
+#: How an output is read into memory.
+_READ: dict[str, Callable[[str], Any]] = {
+    "volume": _run.read_volume,
+    "surface": formats.read_surface,
+    "values": formats.read_values,
+    "stats": formats.read_stats,
+    "transform": _read_transform,
+    "text": lambda path: Path(path).read_text(encoding="utf-8", errors="replace"),
+}
+
+#: A transform's name that is no file.
+_IDENTITY = "identity.nofile"
+
+
+def _absolute(value: PathLike) -> str:
+    return os.path.abspath(os.fspath(value))
+
+
+def _is_path(value: object) -> bool:
+    return isinstance(value, (str, os.PathLike))
+
+
+class _Files:
+    """A call's temporary folder: the inputs that were in memory, and the outputs no one named."""
+
+    def __init__(self, folder: str, hemisphere: str):
+        self.folder = folder
+        self.hemisphere = hemisphere
+        self.outputs = os.path.join(folder, "out")
+        os.mkdir(self.outputs)
+
+    def name(self, kind: str, name: str) -> str:
+        if kind in _OF_A_SURFACE:
+            return f"{self.hemisphere}.{name}"
+        return f"{name}{_ENDS.get(kind, '')}"
+
+    def word(self, kind: str, value: Any, name: str) -> str:
+        """An input's value as the program's command line says it."""
+        if kind == "int":
+            return str(operator.index(value))
+        if kind == "float":
+            return repr(float(value))
+        if kind == "str":
+            return str(value)
+        if kind == "volume":
+            return _run.volume(value, self.folder, nifti=True, name=self.name(kind, name), frames=True)  # fmt: skip
+        if kind == "transform" and isinstance(value, LinearTransform):
+            value = value.matrix
+        if _is_path(value):
+            whole = os.fspath(value)
+            return whole if kind == "transform" and whole == _IDENTITY else _absolute(whole)
+        path = os.path.join(self.folder, self.name(kind, name))
+        if kind == "surface" and isinstance(value, Surface):
+            formats.write_surface(value, path)
+        elif kind == "values":
+            formats.write_values(value, path)
+        elif kind == "transform":
+            matrix = np.asarray(value, dtype=float)
+            if matrix.shape != (4, 4):
+                raise ValueError(f"{name}: a transform's matrix is 4 × 4, not {matrix.shape}")
+            Path(path).write_text(_lta(matrix), encoding="utf-8")
+        else:
+            raise TypeError(f"{name}: a {kind} is a file's name, not {type(value).__name__}")
+        return path
+
+
+def _values(a: Argument, value: Any) -> list[Any]:
+    """An option's values, one for each kind of ``a``."""
+    kinds = a.kind.split()
+    if len(kinds) == 1 and not kinds[0].endswith("*"):
+        return [value]
+    if isinstance(value, (str, bytes)) or not isinstance(value, (Sequence, np.ndarray)):
+        raise TypeError(f"{a.name} takes {a.kind.replace('*', ' ...')}, not {value!r}")
+    if not kinds[0].endswith("*") and len(value) != len(kinds):
+        raise ValueError(f"{a.name} takes {len(kinds)} values ({a.kind}), not {len(value)}")
+    return list(value)
+
+
+def _words(a: Argument, value: Any, files: _Files, name: str) -> list[str]:
+    """The words of one argument that is no flag, for one of its values."""
+    given = _values(a, value)
+    kinds = a.kind.split()
+    if kinds[0].endswith("*"):
+        kinds = [kinds[0][:-1]] * len(given)
+    if a.choices and value not in a.choices:
+        raise ValueError(f"{a.name} must be one of {', '.join(map(repr, a.choices))}, not {value!r}")  # fmt: skip
+    several = len(kinds) > 1
+    words = [
+        files.word(k, v, f"{name}-{i}" if several else name)
+        for i, (k, v) in enumerate(zip(kinds, given, strict=True))
+    ]
+    return [a.option, *words] if a.option else words
+
+
+def _hemisphere(program: Program, given: Mapping[str, Any]) -> str:
+    """The hemisphere a call is about: what an argument says, or a surface, or a file's name."""
+    said = given.get("hemisphere")
+    if said in ("lh", "rh"):
+        return said
+    for a in program.arguments:
+        value = given.get(a.name)
+        if isinstance(value, Surface) and value.hemisphere:
+            return value.hemisphere
+        if a.kind in _OF_A_SURFACE and _is_path(value) and (h := formats.hemisphere_of(value)):
+            return h
+    return "lh"
+
+
+def _place(path: str, given: Mapping[str, Any], known: Mapping[str, str]) -> str:
+    """:class:`Also`'s ``path`` for a call."""
+
+    def value(m: re.Match[str]) -> str:
+        name, default = m[1], m[2]
+        if name in known:
+            return known[name]
+        v = given.get(name)
+        return str(default if v is None else v)
+
+    return re.sub(r"\{(\w+)(?:\|([^}]*))?\}", value, path)
+
+
+def call(program: Program, result: type[R], given: dict[str, Any]) -> R:
+    """Runs ``program`` with the arguments ``given`` to its function, and makes its ``result``."""
+    options = {k: given.pop(k) for k in ("n_threads", "implementation", "rounding", "upstream_defects")}  # fmt: skip
+    chosen = _run.choose(program.tool, options["implementation"])
+    settings: dict[str, str] = {}
+    subjects = given.pop("subjects_dir", None)
+    if program.subjects:
+        if subjects is None:
+            subjects = os.environ.get("SUBJECTS_DIR")
+        if subjects is not None:
+            settings["SUBJECTS_DIR"] = _absolute(subjects)
+    with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
+        files = _Files(folder, _hemisphere(program, given))
+        words: list[str] = []
+        outputs: dict[str, tuple[str, str, bool]] = {}  # name -> kind, file, in memory
+        for a in program.arguments:
+            value = given[a.name]
+            if a.out:
+                memory = value is True or (value is None and a.main)
+                if value is None and not a.main or value is False:
+                    continue
+                path = os.path.join(files.outputs, files.name(a.kind, a.name))
+                if not memory:
+                    path = _absolute(value)
+                elif a.kind == "folder":
+                    raise ValueError(f"{a.name}: name the folder; it cannot come back in memory")
+                outputs[a.name] = (a.kind, path, memory)
+                words += [a.option, path] if a.option else [path]
+            elif a.kind == "flag":
+                if value is not None and value:
+                    words.append(str(a.option))
+                elif value is not None and a.off is not None:
+                    words.append(a.off)
+            elif value is not None:
+                many = list(value) if a.many else [value]
+                for k, v in enumerate(many):
+                    words += _words(a, v, files, f"{a.name}-{k}" if len(many) > 1 else a.name)
+        main = next(iter(outputs.values()), None)
+        known = {
+            "folder": os.path.dirname(main[1]) if main else files.outputs,
+            "hemi": files.hemisphere,
+            "subjects_dir": settings.get("SUBJECTS_DIR", ""),
+        }
+        for also in program.also:
+            in_memory = main is not None and main[2]
+            outputs[also.name] = (also.kind, _place(also.path, given, known), in_memory)
+        out, err, implementation = _run.run_chosen(
+            program.tool,
+            words,
+            chosen,
+            cwd=folder,
+            settings=settings,
+            n_threads=options["n_threads"],
+            rounding=options["rounding"],
+            upstream_defects=options["upstream_defects"],
+            above=2,
+        )
+        named = {a.name for a in program.arguments if a.main}
+        found: dict[str, Any] = {a.name: None for a in program.arguments if a.out}
+        for name, (kind, path, memory) in outputs.items():
+            if not os.path.exists(path):
+                if name in named:
+                    raise RuntimeError(
+                        f"larmorx freesurfer {program.tool} ended without an error and without "
+                        f"its output {path}:\n{out}{err}".rstrip()
+                    )
+                found[name] = None
+            else:
+                found[name] = _READ[kind](path) if memory and kind in _READ else Path(path)
+    return result(**found, log=out, messages=err, implementation=implementation)

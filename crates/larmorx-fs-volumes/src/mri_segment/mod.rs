@@ -13,7 +13,7 @@ mod steps;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1226, FS_1230};
+use larmorx_core::defects::{FS_17, FS_1226, FS_1230};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
@@ -30,8 +30,9 @@ const WHITE: u8 = 5;
 
 /// The command line.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
-    let command: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
-    let command = p.all_info(&command, PROGRAM.as_bytes());
+    // (what the output keeps of the call: each argument and a space)
+    let command = argv.iter().flat_map(|w| [&w[..], b" "]);
+    let command: Vec<u8> = command.flatten().copied().collect();
     let (versions, argv) = p.handle_version_option(argv, PROGRAM.as_bytes());
     let args = argv.get(1..).unwrap_or_default();
     if versions > 0 && args.is_empty() {
@@ -105,7 +106,14 @@ fn run(
     if o.window_mm > 0.0 {
         let g = &m.geom;
         let size = (f64::from(g.xsize) + f64::from(g.ysize) + f64::from(g.zsize)) / 3.0;
-        o.window = to_int(p, (o.window_mm / size).round());
+        let window = (o.window_mm / size).round();
+        // (FreeSurfer's window is then the smallest `int`: none)
+        if window.abs() > f64::from(i32::MAX) && p.mode().fix() {
+            p.note(&FS_17, "an error");
+            let what = format!("-wsizemm {}: the window is too wide", o.window_mm);
+            return Err(failed(p, codes::BAD_PARM, what.as_bytes()));
+        }
+        o.window = to_int(p, window);
         let line = format!("wsizemm = %g, voxres = %g, wsize = {}\n", o.window);
         p.put_out(&doubles(&line, &[o.window_mm, size]));
     }

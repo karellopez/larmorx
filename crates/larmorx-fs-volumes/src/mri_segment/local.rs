@@ -215,7 +215,10 @@ impl<'a> Smoothed<'a> {
     fn region(&self, from: i32, to: i32) -> (usize, usize) {
         let last = self.n as i32 - 1;
         let first = from.saturating_sub(self.low);
-        let first = if first > last { 0 } else { (first - 1).max(0) };
+        let first = match first {
+            first if first > last => 0,
+            first => first.saturating_sub(1).max(0),
+        };
         let end = to.saturating_sub(self.low).max(0);
         let end = if end >= last { last } else { end + 1 };
         (first as usize, end as usize)

@@ -243,8 +243,8 @@ pub(super) fn parse<'a>(
 }
 
 /// Whether FreeSurfer goes on from an option with so few of its values.
-fn kept_without(act: Act, _given: usize) -> bool {
-    matches!(act, Act::LogFile | Act::Blur)
+fn kept_without(act: Act, given: usize) -> bool {
+    matches!(act, Act::LogFile | Act::Blur) || matches!(act, Act::Labels) && given == 0
 }
 
 fn option(
@@ -347,16 +347,17 @@ fn option(
             o.log_file = values.first().cloned().unwrap_or_default();
         }
         Act::Labels => {
-            let real = |k: usize, v: f64| sscanf_f64(&values[k]).unwrap_or(v);
-            let int = |k: usize, v: i32| sscanf_i32(&values[k]).unwrap_or(v);
+            let real = |k: usize, v: f64| values.get(k).and_then(|w| sscanf_f64(w)).unwrap_or(v);
+            let int = |k: usize, v: i32| values.get(k).and_then(|w| sscanf_i32(w)).unwrap_or(v);
+            let none = b"(null)".to_vec();
             let of = Labels {
-                file: values[0].clone(),
+                file: values.first().cloned().unwrap_or(none),
                 quantiles: [real(1, 3.0), real(2, 3.0)],
                 dilations: [int(3, 2), int(4, 2)],
             };
             p.put_out(&[b"Using aseg ", &of.file[..], b"\n"].concat());
             let [a, b] = of.dilations;
-            let line = format!("  params %lf %lf {a} {b}\n");
+            let line = format!("  params %f %f {a} {b}\n");
             p.put_out(&doubles(&line, &of.quantiles));
             o.labels = Some(of);
         }

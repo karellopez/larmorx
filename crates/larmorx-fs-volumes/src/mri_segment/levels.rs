@@ -148,6 +148,7 @@ fn by_intensity(
     number(p, "gray hi:  ", gray_hi);
     p.put_out(b"Doing initial trinary intensity segmentation \n");
     let then = "Using local statistics to label ambiguous voxels\n";
+    let in_mask = mask.is_some();
     let mut labels = labelled(
         p,
         m,
@@ -167,7 +168,7 @@ fn by_intensity(
             gray: [c.gray_mean, c.gray_std],
         };
         if ![s.white, s.gray].concat().iter().all(|v| v.is_finite()) {
-            let what = b"class statistics not finite - check input volume!\n";
+            let what = b"class statistics not finite - check input volume!";
             return Err(failed(p, codes::BAD_PARM, what));
         }
         slack = s.white[1];
@@ -190,17 +191,11 @@ fn by_intensity(
             logged(o, &s, wm_low, gray_hi);
         }
         p.put_out(b"Redoing initial intensity segmentation...\n");
-        drop(labels);
+        // (into the mask again, when the first ones are there)
+        let into = in_mask.then_some(labels);
         let then = "Recomputing local statistics to label ambiguous voxels...\n";
-        labels = labelled(
-            p,
-            m,
-            [wm_low, o.wm_hi, gray_hi],
-            o.window,
-            None,
-            then,
-            threads,
-        )?;
+        let limits = [wm_low, o.wm_hi, gray_hi];
+        labels = labelled(p, m, limits, o.window, into, then, threads)?;
     }
     limits(p, o, wm_low, gray_hi);
     let levels = Levels {
@@ -299,8 +294,15 @@ fn by_segmentation(
         dilations,
         threads,
     )?;
-    let labels = labels.ok_or(Stop::Exit(1))?;
-    let (_, found) = p.mri_compute_class_statistics_seg(m, &mut aseg)?;
+    let Some(labels) = labels else {
+        // (FS-574: a dilation less than once, noted by the library)
+        if p.mode().reproduce() {
+            return Err(Stop::Exit(139));
+        }
+        let what = b"-seg: the two dilations have to be at least 1";
+        return Err(failed(p, codes::BAD_PARM, what));
+    };
+    let (_, found) = p.mri_compute_class_statistics_seg(m, &mut relabelled)?;
     if found.contains(&None) {
         p.note(
             &FS_1231,

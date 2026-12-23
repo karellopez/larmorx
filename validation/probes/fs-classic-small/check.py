@@ -238,7 +238,10 @@ def golden(fs: Path, env: dict[str, str], ex: Path) -> int:
             prog, *args = [w for w in line.split("\t") if w]
             cmd = ["awk", "-f", str(fs / "bin" / prog)] if prog == AWK else [prog]
             p = subprocess.run(
-                [*cmd, *args], env={**env, "FS_TMPDIR": "afd"}, cwd=d, capture_output=True
+                [*cmd, *args],
+                env={**env, "FS_TMPDIR": "afd", "TMPDIR": "afd"},
+                cwd=d,
+                capture_output=True,
             )
             (Path(t) / "o").write_bytes(p.stdout)
             (Path(t) / "e").write_bytes(p.stderr)

@@ -35,7 +35,11 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | the energies, the gradient's terms, its length limit, smoothing and borders (`reg.rs`; relay 30: the length limit of §4.7 step 5, `-MAX_GRAD`; §4.4's unknown labels 0, 190, 191, 255; the label marks left as they were by a gradient whose label weight is 0; relay 31: the barrier's original volumes computed once, at the affine's placement, a reset changing the original positions only) | §4.4, §4.5 step 2, §4.7 | 27, 30, 31 |
 | the descent, the searched and momentum steps, the switches, the folds and the unfolding, the schedule (`descent.rs`; relay 28: §4.7's exact end rule, the search's range and rounds, the parabola in single precision; relay 29: the unfolding's exact rounds, the fold descent, §4.4.1's negative count by the original area; relay 30: the fold descent's lines, base step (FS-1407) and label state; relay 31: §4.7's "Taking a move back", the fold descent's last round as the last move; relay 36: the parabola's rows from the double products; relay 37: a round of the search stops at its first candidate whose RMS is above the one before it, FREE; the parabola's fit in the order of §4.7's "The fit's arithmetic", the refinement's sizes as it writes them) | §4.4.1, §4.5 to §4.7 | 27, 28, 29, 30, 31, 37 |
 | the label term (`label.rs`) | §4.8 | 27 |
-| the smoothness sums over the 26 neighbours laid out for speed (`smooth.rs`, relay 37: the displacements by component, four nodes' sums side by side, each node's sum the same operations in the same order) | §4.4, §4.7 step 3 | 37 |
+| the smoothness sums over the 26 neighbours from box sums (`smooth.rs`; relay 38, in place of relay 37's sums node by node: `S(d) - 27 d`, and the same for the products; FREE) | §4.4, §4.7 step 3 | 38 |
+| the volume barrier, its direction and the gradient's end, a row of nodes at a time in the copy compiled for the processor's vectors (`lanes.rs`, with `larmorx_core::wide`; the plain forms are in its tests; FREE) | §4.4, §4.7 steps 4 and 5 | 38 |
+| the likelihood over the lists of the nodes that have one (`likelihood.rs`; FREE) | §4.4, §4.7 step 2 | 38 |
+| the unfolding's rounds on the folded nodes and their surroundings alone (`unfold.rs`; the rounds of relay 30 over the whole grid are in its tests; FREE) | §4.7 "The unfolding" | 30, 38 |
+| the developers' switches, read only in builds with the feature `diagnostics` (`diag.rs`) | none | 38 |
 | the wall time of the program's parts (`prof.rs`, relay 37: `LARMORX_CAREG_PROFILE=1`, a diagnostic outside FreeSurfer's behaviour) | none | 37 |
 | the morph's inverse and the renormalisation by structure alignment, the label intensities written (`renorm.rs`; `specs/freesurfer-maths.md` §5.3; relay 29: the affine's map of §4.9 (FS-1482), the fit's grid accumulated in double and its scale stored as a float; relay 31: step 11's ranks on the means in single precision, step 2's bin size in single precision) | §4.9, §4.10, §3.6 | 27, 29, 31 |
 | `-invert-and-save`: a morph file read, its inverse written as a morph (`invert.rs`) | §2.5, §4.10 | 27 |
@@ -61,7 +65,8 @@ The renormalisation's structures (§4.9) come from the affine's map (FS-1482, th
 this clean room's relay 28): computed so, the fitted peaks equal FreeSurfer's recorded ones on ds000005-sub-01 and
 ds000228-sub-pixar008 and all but one label of ds005003-sub-RS001.
 
-Diagnostics outside FreeSurfer's behaviour (environment variables; standard error only): `LARMORX_CAREG_TRACE` (a line
+Diagnostics outside FreeSurfer's behaviour (environment variables, read only in builds with the crate's feature
+`diagnostics`: the candidate program's, never larmorx's; standard error only): `LARMORX_CAREG_TRACE` (a line
 per descent step and per gradient), `LARMORX_CAREG_FITDUMP`, `LARMORX_CAREG_FORCE_SCALE=<label>:<scale>`,
 `LARMORX_CAREG_RENORM_REGISTERED` (the renormalisation through registration 1's morph, FS-1482's intent),
 `LARMORX_CAREG_START=<k>:<morph>` (registration `k` from a morph file's positions), `LARMORX_CAREG_EVAL=<morph>` (the

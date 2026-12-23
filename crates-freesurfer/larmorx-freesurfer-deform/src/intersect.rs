@@ -10,15 +10,30 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
 use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::discrete::{clear_marks, dilate_marked};
+use larmorx_freesurfer_surf::mht::Crossings;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::positions::{restore_vertex_positions, save_vertex_positions};
-use larmorx_freesurfer_surf::props10::mris_mark_intersections;
+use larmorx_freesurfer_surf::props10::{mark_crossings, mris_mark_intersections};
 use larmorx_freesurfer_surf::soap::soap_bubble_vertex_positions;
 use larmorx_freesurfer_surf::valmarks::not_marked;
 use larmorx_freesurfer_surf::views::TMP2_VERTICES;
 
 /// `MAX_INT_REMOVAL_NEIGHBORS`.
 const MAX_INT_REMOVAL_NEIGHBORS: i32 = 5;
+
+/// `mrisMarkIntersections(mris, FillHoles)` from the kept answers, or whole.
+fn mark(
+    g: &mut Globals,
+    io: &mut Io,
+    mris: &mut Mris,
+    fill_holes: i32,
+    kept: &Option<Crossings>,
+) -> Result<i32, Fatal> {
+    match kept {
+        Some(c) => Ok(mark_crossings(g, mris, c.hits())),
+        None => mris_mark_intersections(g, io, mris, fill_holes),
+    }
+}
 
 /// `MRISremoveIntersections(mris, FillHoles)`: the intersecting faces' vertices marked
 /// (`mrisMarkIntersections` with `FillHoles`); none: `NO_ERROR` at once. Otherwise `removing
@@ -38,7 +53,12 @@ pub fn remove_intersections(
     fill_holes: i32,
 ) -> Result<i32, Fatal> {
     let mut n = 0i32;
-    let mut num = mris_mark_intersections(g, io, mris, fill_holes)?;
+    // without the holes' filling, the faces' answers kept from step to step (relay 78)
+    let mut kept = match fill_holes {
+        0 => Some(Crossings::new(g, io.err, mris)?),
+        _ => None,
+    };
+    let mut num = mark(g, io, mris, fill_holes, &kept)?;
     if num == 0 {
         return Ok(NO_ERROR);
     }
@@ -49,7 +69,7 @@ pub fn remove_intersections(
     let mut nbrs = 0i32;
     let mut no_progress = 0i32;
     clear_marks(mris);
-    num = mris_mark_intersections(g, io, mris, fill_holes)?;
+    num = mark(g, io, mris, fill_holes, &kept)?;
     while num > 0 {
         if num > old_num || (num == old_num && no_progress >= nbrs) {
             no_progress += 1;
@@ -81,14 +101,26 @@ pub fn remove_intersections(
         old_num = num;
         let _ = writeln!(io.out, "{n:03}: {num} intersecting");
         not_marked(mris);
+        if let Some(c) = &mut kept {
+            let free: Vec<usize> = (0..usize::try_from(mris.nvertices).unwrap_or(0))
+                .filter(|&vno| {
+                    let v = mris.vertex(vno);
+                    v.ripflag == 0 && v.marked != 1
+                })
+                .collect();
+            c.before_move(g, io.err, mris, &free)?;
+        }
         soap_bubble_vertex_positions(g, io, mris, 100);
+        if let Some(c) = &mut kept {
+            c.after_move(g, io.err, mris)?;
+        }
         let step = n;
         n += 1;
         if step > 100 {
             break;
         }
         clear_marks(mris);
-        num = mris_mark_intersections(g, io, mris, fill_holes)?;
+        num = mark(g, io, mris, fill_holes, &kept)?;
     }
     if num > min_int {
         restore_vertex_positions(g, io, mris, TMP2_VERTICES)?;

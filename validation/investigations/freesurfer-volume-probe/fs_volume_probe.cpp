@@ -1146,8 +1146,19 @@ static void write_file(const std::string &path, const std::string &bytes)
 
 // ---- the commands (README.md, "Commands") ------------------------------------------------------
 
+#ifdef FS_PROBE_MORE
+// a probe that includes this file for its encodings (../freesurfer-filter-probe/) answers its own commands here
+static bool more_call(const std::string &c);
+#endif
+
 static void call(const std::string &c)
 {
+#ifdef FS_PROBE_MORE
+  if (more_call(c)) {
+    if (P != T.size()) bad("extra arguments");
+    return;
+  }
+#endif
   // part 1: the geometry's text block, copies, matrices, comparison, printer
   if (c == "vgwrite") {
     VOL_GEOM vg;

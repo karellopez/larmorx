@@ -70,7 +70,7 @@ summary = "Its NIfTI reader and writer. The larmorprepx pipeline is planned."
 id = "freesurfer"
 name = "FreeSurfer"
 original = "FreeSurfer 8.2.0"
-summary = "`talairach_avi`, recon-all's Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
+summary = "`mri_ca_register`, recon-all's nonlinear registration to its atlas, and `talairach_avi`, its Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
 
 [[group]]
 id = "workbench"
@@ -616,6 +616,17 @@ ports = ["own"]
 
 [[program]]
 group = "freesurfer"
+name = "mri_ca_register"
+command = "larmorx freesurfer mri_ca_register"
+python = "lx.freesurfer.mri_ca_register"
+does = "Registers a head to a labelled atlas, node by node, for the labelling of the subcortical structures."
+api = "docs/api/freesurfer-mri-ca-register.md"
+records = { clean-room = ["freesurfer-mri-ca-register-clean-room"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
 name = "talairach_avi"
 command = "larmorx freesurfer talairach_avi"
 python = "lx.freesurfer.talairach_avi"
@@ -657,5 +668,95 @@ python = "lx.freesurfer.mri_info"
 does = "Prints what a volume's header says, or answers one question about it."
 api = "docs/api/freesurfer-mri-info.md"
 records = { clean-room = ["freesurfer-mri-info"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "lta_convert"
+command = "larmorx freesurfer lta_convert"
+python = "lx.freesurfer.lta_convert"
+does = "Converts a linear transform between FreeSurfer's, FSL's, MINC's, NiftyReg's, ITK's and tkregister's files."
+api = "docs/api/freesurfer-lta-convert.md"
+records = { clean-room = ["freesurfer-lta-convert"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_add_xform_to_header"
+command = "larmorx freesurfer mri_add_xform_to_header"
+python = "lx.freesurfer.mri_add_xform_to_header"
+does = "Writes the name of a Talairach transform into a volume's header."
+api = "docs/api/freesurfer-mri-add-xform-to-header.md"
+records = { clean-room = ["freesurfer-add-xform"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_make_uchar"
+command = "larmorx freesurfer mri_make_uchar"
+python = "lx.freesurfer.mri_make_uchar"
+does = "Maps a volume to bytes with white matter near 110."
+api = "docs/api/freesurfer-mri-make-uchar.md"
+records = { clean-room = ["freesurfer-make-uchar"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_mask"
+command = "larmorx freesurfer mri_mask"
+python = "lx.freesurfer.mri_mask"
+does = "Masks a volume, or crops it to a mask."
+api = "docs/api/freesurfer-mri-mask.md"
+records = { clean-room = ["freesurfer-mask"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "AntsN4BiasFieldCorrectionFs"
+command = "larmorx freesurfer AntsN4BiasFieldCorrectionFs"
+python = "lx.freesurfer.ants_n4_bias_field_correction_fs"
+does = "Takes the slow variation of intensity out of a volume (N4)."
+api = "docs/api/freesurfer-ants-n4.md"
+records = { clean-room = ["freesurfer-ants-n4"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "AntsDenoiseImageFs"
+command = "larmorx freesurfer AntsDenoiseImageFs"
+python = "lx.freesurfer.ants_denoise_image_fs"
+does = "Denoises a volume by non-local means."
+api = "docs/api/freesurfer-ants-denoise.md"
+records = { clean-room = ["freesurfer-ants-denoise"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_binarize"
+command = "larmorx freesurfer mri_binarize"
+python = "lx.freesurfer.mri_binarize"
+does = "Makes a mask of a range or of labels, and changes masks."
+api = "docs/api/freesurfer-mri-binarize.md"
+records = { clean-room = ["freesurfer-binarize"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_pretess"
+command = "larmorx freesurfer mri_pretess"
+python = "lx.freesurfer.mri_pretess"
+does = "Joins a label's voxels by faces."
+api = "docs/api/freesurfer-mri-pretess.md"
+records = { clean-room = ["freesurfer-pretess"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]

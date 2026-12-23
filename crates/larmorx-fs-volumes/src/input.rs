@@ -3,14 +3,16 @@
 //! are not finite (`specs/freesurfer-io.md` §134) and the test for FreeSurfer's conformed grid
 //! (§136).
 
-use larmorx_core::defects::FS_841;
+use larmorx_core::defects::{FS_17, FS_841};
 use larmorx_fs_core::clib::glob::file_name_from_wildcard;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::sse::{mul32, widen};
+use larmorx_fs_core::sse::{div64, mul32, mul64, narrow, widen};
 use larmorx_fs_core::{Process, Stop};
+
+use crate::text::doubles;
 
 /// The variable that keeps the voxels that are not finite.
 const LEAVE: &str = "FS_LEAVE_NANS";
@@ -91,4 +93,80 @@ pub fn is_conformed(p: &mut Process, g: &VolGeom) -> bool {
         && [g.xsize, g.ysize, g.zsize]
             .iter()
             .all(|&s| p.nint(widen(mul32(s, 10_000.0))) == 10_000)
+}
+
+/// C's `(int) x`: the number cut toward 0; one that no `int` holds (FS-17) the nearest one by
+/// default (0 for a NaN), the smallest `int` with `reproduce`.
+pub fn to_int(p: &mut Process, x: f64) -> i32 {
+    if x > -2_147_483_649.0 && x < 2_147_483_648.0 {
+        return x as i32;
+    }
+    if p.mode().fix() {
+        p.note(&FS_17, "the nearest integer (0 for a NaN)");
+        return x as i32;
+    }
+    p.note(&FS_17, "-2147483648");
+    i32::MIN
+}
+
+/// The volume's lengths along its axes in mm.
+fn lengths(g: &VolGeom) -> [f32; 3] {
+    [
+        mul32(g.xsize, g.width as f32),
+        mul32(g.ysize, g.height as f32),
+        mul32(g.zsize, g.depth as f32),
+    ]
+}
+
+/// The longest of three lengths, by FreeSurfer's comparisons.
+fn longest([x, y, z]: [f32; 3]) -> f32 {
+    let first = if x > y { x } else { y };
+    if z > first { z } else { first }
+}
+
+/// `MRIfindMinSize`: the smallest voxel size and the cube's width that holds the volume with it.
+pub fn find_min_size(p: &mut Process, g: &VolGeom) -> (f32, i32) {
+    let (x, y, z) = (g.xsize, g.ysize, g.zsize);
+    let size = if x > y {
+        if y > z { z } else { y }
+    } else if z > x {
+        x
+    } else {
+        z
+    };
+    let size = narrow(widen(size));
+    let ratio = div64(widen(longest(lengths(g))), widen(size));
+    let width = p.nint(mul64(ratio, 10_000.0)) / 10_000;
+    (size, width.max(256))
+}
+
+/// `MRIfindRightSize`: the width of the cube of voxels of that size that holds the volume: 256
+/// when it fits or nearly fits; else more, with FreeSurfer's warning.
+pub fn find_right_size(p: &mut Process, g: &VolGeom, size: f32) -> i32 {
+    let sides = lengths(g);
+    let ratio = div64(widen(longest(sides)), widen(size));
+    let width = to_int(p, ratio.ceil());
+    if f64::from(width) / 256.0 - 1.0 < 0.1 {
+        return 256;
+    }
+    let mut warning =
+        b"WARNING ==================++++++++++++++++++++++++=======================================
+The physical sizes are "
+            .to_vec();
+    let [w, h, d] = sides.map(widen);
+    warning.extend(doubles("(%.2f mm, %.2f mm, %.2f mm)", &[w, h, d]));
+    warning.extend_from_slice(
+        b", which cannot fit in 256^3 mm^3 volume.
+The resulting volume will have ",
+    );
+    warning.extend_from_slice(width.to_string().as_bytes());
+    warning.extend_from_slice(
+        b" slices.
+If you find problems, please let us know (freesurfer@nmr.mgh.harvard.edu).
+==================================================++++++++++++++++++++++++===============
+
+",
+    );
+    p.put_err(&warning);
+    width
 }

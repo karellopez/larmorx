@@ -459,6 +459,15 @@ shown = "the volume programs' clean-room chain's handoff of its relay 6, whole: 
 nature = "behaviour seen from outside and requests, written by a clean-room implementer who opens no restricted material"
 judgement = "no slip: the two clean-room chains exchange requests about their shared library, as the orchestrator's task told this agent to (judged by the orchestrator from the call and its output, batch 169, 2026-12-22)"
 
+[[access]]
+agent = "a8f037bd0d7f29445"
+line = 1214
+time = "2026-12-23T01:29:49Z"
+declared = "yes"
+shown = "one section of the volume programs' clean-room chain's handoff of its relay 7: four requests to the shared clean-room library (a volume whose first voxel is no number, functions that go voxel by voxel, options that wait for surfaces, a file to take over), then lines of its own build"
+nature = "behaviour seen from outside and requests, written by a clean-room implementer who opens no restricted material"
+judgement = "no slip: the orchestrator's entry of 2026-12-23 00:57 told this agent to read that section (judged by the orchestrator from the call and its whole output, batch 170, 2026-12-23)"
+
 [[edit]]
 agent = "orchestrator"
 commit = "0feafe98f"
@@ -495,6 +504,12 @@ commit = "d1a8ecb55"
 what = "9 lines in the clean-room 3dTshift command line, after reading the GPL replica's command line: a constant naming the implementation ('implementation: original (larmorx X, Apache-2.0), clean-room 3dTshift') and one log call"
 judgement = "plumbing in larmorx's own words, nothing AFNI-derived; the only edit of clean-room code by an agent that had read a replica; the rule that such an agent never edits a clean-room crate was written later (2026-10-20)"
 
+[[edit]]
+agent = "orchestrator"
+commit = "b30db775f"
+what = "not the orchestrator's: the library clean room's own implementer (relay 6, a8f037bd0d7f29445) joined its fix for Windows and macOS with its running work, in its own branch, and solved a two-line conflict in its own file (io/mriread.rs); the audit's table of commits names it as the maker, while the list of merges with lines of their own puts every one under the orchestrator"
+judgement = "a clean-room implementer's edit of its own crate; the orchestrator did not touch the file (judged from the commit, the audit's table and both transcripts, batch 169's fix, 2026-12-23)"
+
 # ------------------------------------------------- the verdicts, per clean-room original
 
 [verdict]
@@ -523,7 +538,7 @@ judgement = "plumbing in larmorx's own words, nothing AFNI-derived; the only edi
 "FreeSurfer/fs-core" = "clean: FreeSurfer's core services, mathematics and volume structure, written from specs/freesurfer-core.md, specs/freesurfer-maths.md and specs/freesurfer-mri.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probes), FreeSurfer 8.2.0's official programs and the C library; no content of FreeSurfer's source, the replica or a document written from the source seen; reads beyond the briefs only of another family's generic C (the AArch64 NaN emulation's build line and two README rows in FSL's mcflirt probe folder) and a count of the maths probe folder's lines, judged no contamination; one scanner false positive (its own files)"
 "FreeSurfer/mri_ca_register" = "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only)"
 "FreeSurfer/fs-talairach" = "clean: the classic stream's Talairach registration (talairach_avi and the Washington University programs it runs), a clean room only by the user's decision of 2026-11-12: its behaviour spec specs/freesurfer-talairach.md was written by the same chain from black-box runs of the installed programs, their help and messages, and public documents, its judging rule decided by the orchestrator before any code, then the program from that spec (relays 1 to 3, 2026-12-22); no source, script or binary content of the programs was opened (two slips judged below: library names, one line of an unrelated note)"
-"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file and mri_info so far), written by the fourth clean-room chain from specs/getfullpath.md, specs/fs_temp_file.md, specs/mri_info.md, the library clean room's crates and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
+"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess and mri_binarize so far), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
 "tedana/t2smap" = "clean: seven clean relays wrote it from specs/t2smap.md and black-box runs of tedana; no content of tedana's source or of the replica seen before or during the work (names, builds, black-box runs of the replica program and licence files only; one declared slip of another family: the header bytes of the PyPI larmorx-nc program); its shared runs with the replica (23.5 % of tokens, read at the merge of 2026-11-12) are tedana's observable texts (messages, log locations, the help, dataset_description.json) written through the same main-package APIs (argparse, the defect notices, PyError)"
 
 # ------------------------------------------------- what the evidence cannot see
@@ -580,3 +595,9 @@ agent = "orchestrator"
 commit = "e8b4474b9"
 what = "the t2smap wiring relay's own merge of main (b13195fb) into its branch (made by that clean-room implementer, not the orchestrator): its resolution adds `mod tedana;` beside main's `mod stream;` in larmorx-py's module list and rewrites one row of docs/api/tedana-t2smap.md's option table (`--implementation`'s values); no clean-room crate file (the dossier's list is empty)"
 judgement = "no algorithmic content; nothing tedana-derived"
+
+[[edit]]
+agent = "orchestrator"
+commit = "07ebe5962"
+what = "the library clean room's own commit (its relay 6, agent a8f037bd0d7f29445, transcript line 1045, 2026-12-23T01:21:10Z: the script that changes the three lines of crates/larmorx-fs-core/tests/defects_io30.rs and commits them in its own folder, 13 seconds before the commit's date), not the orchestrator's: the audit infers the maker from the first printed hash, and the implementer's commit was quiet while the orchestrator's merge printed it nine minutes later"
+judgement = "a clean-room implementer's edit of a test (a path longer than macOS allows left out there); the orchestrator only merged it"

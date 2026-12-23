@@ -65,7 +65,7 @@ fn getvol11(p: &mut Process, t: &str) -> Result<Mri, Stop> {
 }
 
 /// A volume given with its fields (part 13).
-fn getvol13(p: &mut Process, l: &mut Line) -> Result<Mri, Stop> {
+pub(super) fn getvol13(p: &mut Process, l: &mut Line) -> Result<Mri, Stop> {
     let t = l.tok(p)?;
     let with = t.starts_with('V');
     let q = splitc(t.get(1..).unwrap_or_default(), '/');
@@ -144,6 +144,7 @@ fn getvol13(p: &mut Process, l: &mut Line) -> Result<Mri, Stop> {
                 }
             }
             "typ" => m.kind = ival(v),
+            "nam" => m.geom.fname = xstr(p, v)?,
             _ => return Err(bad(p, "an unknown field")),
         }
     }

@@ -1,0 +1,328 @@
+{
+ "tool": "mris_volmask",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.5-19 (mris_volmask, the whole program)",
+ "commit": "177ec04e4e8e",
+ "date": "2026-12-22",
+ "platform": "Linux x86_64",
+ "recorded_steps": [
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  }
+ ],
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 140
+   },
+   "fix": {
+    "SAME": 110,
+    "FIXED": 30
+   }
+  },
+  "default_notices": {
+   "FS-1698": 1,
+   "FS-1699": 2,
+   "FS-1903": 3,
+   "FS-1900": 2,
+   "FS-1902": 2,
+   "FS-1910": 1,
+   "FS-01": 3,
+   "FS-1905": 7,
+   "FS-1907": 1,
+   "FS-1904": 8,
+   "FS-1906": 2,
+   "FS-1901": 1
+  },
+  "passed": true
+ },
+ "golden": {
+  "reproduce": "e95e71a87dd7d46217b57d5c5e4d90aec160dbe27bd4799b0d3bdb24ecee726d",
+  "fix": "fec704c7fc9690ac74b6414c576e5160d3da2d110f9eae9ca6970bc1297eff65",
+  "passed": true
+ },
+ "memory": [
+  {
+   "case": "mris_volmask",
+   "mode": "reproduce",
+   "larmorx_mib": 255.6,
+   "freesurfer_mib": 1500.7
+  },
+  {
+   "case": "mris_volmask",
+   "mode": "fix",
+   "larmorx_mib": 255.7,
+   "freesurfer_mib": 1500.7
+  }
+ ],
+ "speed": {
+  "ds000005-sub-01-classic 0087-mris_volmask": {
+   "1": {
+    "runs": 1,
+    "official_s": 651.4,
+    "port_s": 12.66
+   },
+   "4": {
+    "runs": 1,
+    "official_s": 193.93,
+    "port_s": 6.06
+   },
+   "8": {
+    "runs": 1,
+    "official_s": 225.22,
+    "port_s": 6.81
+   }
+  }
+ },
+ "speed_load": "a first estimate, one round (at one thread the faster of two), load average 45 to 64 from other work on the machine"
+}

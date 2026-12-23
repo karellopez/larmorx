@@ -133,3 +133,18 @@ pub const LABELS: [u8; 32] = [
 pub fn in_stats_table(l: u8) -> bool {
     l != 1
 }
+
+/// An MGH volume of floats, the header of [`mgh_u8`]'s volumes of 1 mm.
+pub fn mgh_f32(dims: [i32; 3], value: impl Fn(i32, i32, i32) -> f32) -> Vec<u8> {
+    let mut b = mgh_u8(dims, 1.0, |_, _, _| 0);
+    b.truncate(284);
+    b[20..24].copy_from_slice(&3i32.to_be_bytes());
+    for s in 0..dims[2] {
+        for r in 0..dims[1] {
+            for c in 0..dims[0] {
+                b.extend_from_slice(&value(c, r, s).to_be_bytes());
+            }
+        }
+    }
+    b
+}

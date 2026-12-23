@@ -250,6 +250,7 @@ dependencies = [
  "larmorx-afni-replica",
  "larmorx-ants",
  "larmorx-core",
+ "larmorx-fs-atlas",
  "larmorx-fs-classic",
  "larmorx-fs-core",
  "larmorx-fs-volumes",
@@ -323,6 +324,8 @@ version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
  "larmorx-fs-core",
+ "larmorx-image",
+ "rayon",
  "tempfile",
 ]
 

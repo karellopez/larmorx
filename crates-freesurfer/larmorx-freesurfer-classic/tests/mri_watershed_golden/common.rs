@@ -486,7 +486,7 @@ pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects, threads: usize) -> 
             dir: Some(dir),
             hook: None,
             surf_hook: None,
-            own_marks: false,
+            corrected: Vec::new(),
             no_conform: true,
         };
         match ws_main(&mut g, &mut r, &cases()[k]) {

@@ -6,6 +6,7 @@ use larmorx_core::defects::FS_430;
 
 use super::ctabops::rgb_to_annotation;
 use super::lines::Lines;
+use crate::files::has_folder;
 use crate::io::CFile;
 use crate::maths::mfiles::{CStream, Call};
 use crate::mri::ColorTable;
@@ -78,7 +79,7 @@ impl Process {
             return 0;
         }
         let name = c_str(name);
-        let file = if name.contains(&b'/') {
+        let file = if has_folder(name) {
             name.to_vec()
         } else {
             self.annotation_path(name)

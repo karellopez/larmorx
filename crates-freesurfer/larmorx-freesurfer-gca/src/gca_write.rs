@@ -21,13 +21,46 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, NO_ERROR};
 use larmorx_freesurfer_core::utils;
 use larmorx_freesurfer_io::colortab_bin::znz_ctab_write_into_binary;
-use larmorx_freesurfer_io::fio::{znz_write_float, znz_write_int};
+use larmorx_freesurfer_io::fio::znzwrite_bytes;
 use larmorx_io::znz::ZnzFile;
 
 use crate::gca::{
     FILE_TAG, GCA_FLASH, GCA_INT_VERSION, GCA_NO_MRF, GIBBS_NEIGHBORS, Gca, TAG_GCA_COLORTABLE,
     TAG_GCA_DIRCOS, TAG_GCA_TYPE, TAG_PARAMETERS,
 };
+
+/// The numbers written, gathered before they reach the file (FreeSurfer's C library gathers them too).
+struct Sink<'a> {
+    f: &'a mut ZnzFile,
+    b: Vec<u8>,
+    room: usize,
+}
+
+impl Sink<'_> {
+    fn bytes(&mut self, v: [u8; 4]) {
+        self.b.extend_from_slice(&v);
+        if self.b.len() >= self.room {
+            self.flush();
+        }
+    }
+
+    /// `znzwriteInt`.
+    fn int(&mut self, v: i32) {
+        self.bytes(v.to_be_bytes());
+    }
+
+    /// `znzwriteFloat`.
+    fn float(&mut self, v: f32) {
+        self.bytes(v.to_be_bytes());
+    }
+
+    fn flush(&mut self) {
+        if !self.b.is_empty() {
+            znzwrite_bytes(self.f, &self.b);
+            self.b.clear();
+        }
+    }
+}
 
 /// `GCAwrite(gca, fname)` in the folder `dir` (the program's working folder): the atlas as the
 /// module's header describes it; `NO_ERROR`, or `ERROR_BADPARM` after `GCAwrite(<fname>): could not
@@ -52,11 +85,17 @@ pub fn gca_write(
         );
         return ERROR_BADPARM;
     };
-    let f = &mut fp;
+    let mut sink = Sink {
+        f: &mut fp,
+        b: Vec::new(),
+        // a compressed file's bytes keep FreeSurfer's writes one by one
+        room: if gzipped { 0 } else { 1 << 16 },
+    };
+    let f = &mut sink;
     let ni = gca.ninputs.max(0) as usize;
-    znz_write_float(f, GCA_INT_VERSION as f32);
-    znz_write_float(f, gca.prior_spacing);
-    znz_write_float(f, gca.node_spacing);
+    f.float(GCA_INT_VERSION as f32);
+    f.float(gca.prior_spacing);
+    f.float(gca.node_spacing);
     for v in [
         gca.prior_width,
         gca.prior_height,
@@ -67,24 +106,24 @@ pub fn gca_write(
         gca.ninputs,
         gca.flags,
     ] {
-        znz_write_int(f, v);
+        f.int(v);
     }
     let mrf = gca.flags & GCA_NO_MRF == 0;
     for x in 0..gca.node_width {
         for y in 0..gca.node_height {
             for z in 0..gca.node_depth {
                 let gcan = gca.node(x, y, z);
-                znz_write_int(f, gcan.nlabels);
-                znz_write_int(f, gcan.total_training);
+                f.int(gcan.nlabels);
+                f.int(gcan.total_training);
                 for n in 0..gcan.nlabels.max(0) as usize {
                     let gc = &gcan.gcs[n];
-                    znz_write_int(f, i32::from(gcan.labels[n]));
+                    f.int(i32::from(gcan.labels[n]));
                     for r in 0..ni {
-                        znz_write_float(f, gc.means[r]);
+                        f.float(gc.means[r]);
                     }
                     // the upper triangle, row by row
                     for &c in gc.covars.iter().take(ni * (ni + 1) / 2) {
-                        znz_write_float(f, c);
+                        f.float(c);
                     }
                     if !mrf {
                         continue;
@@ -94,12 +133,12 @@ pub fn gca_write(
                     let nb = gc.nbrs.as_deref();
                     for i in 0..GIBBS_NEIGHBORS {
                         let count = nb.map_or(0, |b| b.nlabels[i]);
-                        znz_write_int(f, i32::from(count));
+                        f.int(i32::from(count));
                         if let Some(b) = nb {
                             let (labels, priors) = b.of(i);
                             for (j, &l) in labels.iter().enumerate() {
-                                znz_write_int(f, i32::from(l));
-                                znz_write_float(f, priors[j]);
+                                f.int(i32::from(l));
+                                f.float(priors[j]);
                             }
                         }
                     }
@@ -113,50 +152,52 @@ pub fn gca_write(
                 let Some(gcap) = gca.prior(x, y, z) else {
                     continue;
                 };
-                znz_write_int(f, i32::from(gcap.nlabels));
-                znz_write_int(f, gcap.total_training);
+                f.int(i32::from(gcap.nlabels));
+                f.int(gcap.total_training);
                 for n in 0..gcap.nlabels.max(0) as usize {
-                    znz_write_int(f, i32::from(gcap.labels[n]));
-                    znz_write_float(f, gcap.priors[n]);
+                    f.int(i32::from(gcap.labels[n]));
+                    f.float(gcap.priors[n]);
                 }
             }
         }
     }
     // the tagged section: the type always
-    znz_write_int(f, FILE_TAG);
-    znz_write_int(f, TAG_GCA_TYPE);
-    znz_write_int(f, 1);
-    znz_write_int(f, gca.gtype);
+    f.int(FILE_TAG);
+    f.int(TAG_GCA_TYPE);
+    f.int(1);
+    f.int(gca.gtype);
     if gca.gtype == GCA_FLASH {
-        znz_write_int(f, TAG_PARAMETERS);
+        f.int(TAG_PARAMETERS);
         // three parameters per input
-        znz_write_int(f, 3);
+        f.int(3);
         for n in 0..ni {
-            znz_write_float(f, gca.trs.get(n).copied().unwrap_or(0.0) as f32);
-            znz_write_float(f, gca.fas.get(n).copied().unwrap_or(0.0) as f32);
-            znz_write_float(f, gca.tes.get(n).copied().unwrap_or(0.0) as f32);
+            f.float(gca.trs.get(n).copied().unwrap_or(0.0) as f32);
+            f.float(gca.fas.get(n).copied().unwrap_or(0.0) as f32);
+            f.float(gca.tes.get(n).copied().unwrap_or(0.0) as f32);
         }
     }
     if let Some(ct) = gca.ct.as_ref() {
         if g.gdiag & DIAG_SHOW != 0 && verbose_on(g) {
             let _ = writeln!(out, "writing colortable into GCA file...");
         }
-        znz_write_int(f, TAG_GCA_COLORTABLE);
-        znz_ctab_write_into_binary(g, out, err, Some(ct), Some(f));
+        f.int(TAG_GCA_COLORTABLE);
+        f.flush();
+        znz_ctab_write_into_binary(g, out, err, Some(ct), Some(f.f));
     }
-    znz_write_int(f, TAG_GCA_DIRCOS);
+    f.int(TAG_GCA_DIRCOS);
     for v in [
         gca.x_r, gca.x_a, gca.x_s, gca.y_r, gca.y_a, gca.y_s, gca.z_r, gca.z_a, gca.z_s, gca.c_r,
         gca.c_a, gca.c_s,
     ] {
-        znz_write_float(f, v);
+        f.float(v);
     }
-    znz_write_int(f, gca.width);
-    znz_write_int(f, gca.height);
-    znz_write_int(f, gca.depth);
-    znz_write_float(f, gca.xsize);
-    znz_write_float(f, gca.ysize);
-    znz_write_float(f, gca.zsize);
+    f.int(gca.width);
+    f.int(gca.height);
+    f.int(gca.depth);
+    f.float(gca.xsize);
+    f.float(gca.ysize);
+    f.float(gca.zsize);
+    sink.flush();
     fp.close();
     NO_ERROR
 }

@@ -1,0 +1,157 @@
+SPDX-License-Identifier: Apache-2.0
+For default_distance.py's libm-* results only, never committed as code: each function of
+`larmorx_core::math::choice`'s `Libm` named in the variable LXFLIP (comma-separated) takes the other
+choice (correctly rounded for glibc's, and back). Applied to a COPY of the sources:
+    rsync -a --exclude target crates crates-freesurfer Cargo.toml Cargo.lock rust-toolchain.toml <copy>/
+    git -C <copy> apply <this file>     (or: patch -p1 -d <copy> < <this file>)
+    cargo build --release -p larmorx-freesurfer-cli     (in <copy>/crates-freesurfer)
+
+--- a/crates/larmorx-core/src/math/choice.rs
++++ b/crates/larmorx-core/src/math/choice.rs
+@@ -49,6 +49,12 @@
+     differed: AtomicBool,
+ }
+ 
++static FLIP: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
++fn flip(name: &str) -> bool {
++    let v = FLIP.get_or_init(|| std::env::var("LXFLIP").map_or(Vec::new(), |s| s.split(',').map(str::to_owned).collect()));
++    !name.is_empty() && v.iter().any(|x| x == name)
++}
++
+ impl Default for Libm {
+     /// [`Libm::quiet`] of [`UpstreamDefects::Fix`]: correctly rounded, without the witness.
+     fn default() -> Libm {
+@@ -122,7 +128,11 @@
+     /// looks (for a site whose correctly rounded form is its own expression).
+     #[inline]
+     pub fn choose64(&self, cr: impl Fn() -> f64, glibc: impl Fn() -> f64) -> f64 {
+-        let v = if self.glibc { glibc() } else { cr() };
++        self.named64("", cr, glibc)
++    }
++    #[inline]
++    pub fn named64(&self, name: &'static str, cr: impl Fn() -> f64, glibc: impl Fn() -> f64) -> f64 {
++        let v = if self.glibc ^ flip(name) { glibc() } else { cr() };
+         if self.watching() {
+             let o = if self.glibc { cr() } else { glibc() };
+             self.note(o.to_bits() != v.to_bits());
+@@ -133,7 +143,11 @@
+     /// [`Libm::choose64`] for `f32`.
+     #[inline]
+     pub fn choose32(&self, cr: impl Fn() -> f32, glibc: impl Fn() -> f32) -> f32 {
+-        let v = if self.glibc { glibc() } else { cr() };
++        self.named32("", cr, glibc)
++    }
++    #[inline]
++    pub fn named32(&self, name: &'static str, cr: impl Fn() -> f32, glibc: impl Fn() -> f32) -> f32 {
++        let v = if self.glibc ^ flip(name) { glibc() } else { cr() };
+         if self.watching() {
+             let o = if self.glibc { cr() } else { glibc() };
+             self.note(o.to_bits() != v.to_bits());
+@@ -144,92 +158,92 @@
+     /// `e^x` ([`super::exp`] or [`super::exp_glibc`]).
+     #[inline]
+     pub fn exp(&self, x: f64) -> f64 {
+-        self.choose64(|| super::exp(x), || super::exp_glibc(x))
++        self.named64("exp", || super::exp(x), || super::exp_glibc(x))
+     }
+ 
+     /// The natural logarithm ([`super::log`] or [`super::log_glibc`]).
+     #[inline]
+     pub fn log(&self, x: f64) -> f64 {
+-        self.choose64(|| super::log(x), || super::log_glibc(x))
++        self.named64("log", || super::log(x), || super::log_glibc(x))
+     }
+ 
+     /// The base-10 logarithm ([`super::log10`] or [`super::log10_glibc`]).
+     #[inline]
+     pub fn log10(&self, x: f64) -> f64 {
+-        self.choose64(|| super::log10(x), || super::log10_glibc(x))
++        self.named64("log10", || super::log10(x), || super::log10_glibc(x))
+     }
+ 
+     /// The base-2 logarithm ([`super::log2`] or [`super::log2_glibc`]).
+     #[inline]
+     pub fn log2(&self, x: f64) -> f64 {
+-        self.choose64(|| super::log2(x), || super::log2_glibc(x))
++        self.named64("log2", || super::log2(x), || super::log2_glibc(x))
+     }
+ 
+     /// `x^y` ([`super::pow`] or [`super::pow_glibc`]).
+     #[inline]
+     pub fn pow(&self, x: f64, y: f64) -> f64 {
+-        self.choose64(|| super::pow(x, y), || super::pow_glibc(x, y))
++        self.named64("pow", || super::pow(x, y), || super::pow_glibc(x, y))
+     }
+ 
+     /// The sine ([`super::sin`] or [`super::sin_glibc`]).
+     #[inline]
+     pub fn sin(&self, x: f64) -> f64 {
+-        self.choose64(|| super::sin(x), || super::sin_glibc(x))
++        self.named64("sin", || super::sin(x), || super::sin_glibc(x))
+     }
+ 
+     /// The cosine ([`super::cos`] or [`super::cos_glibc`]).
+     #[inline]
+     pub fn cos(&self, x: f64) -> f64 {
+-        self.choose64(|| super::cos(x), || super::cos_glibc(x))
++        self.named64("cos", || super::cos(x), || super::cos_glibc(x))
+     }
+ 
+     /// `e^x` for `f32` ([`super::expf`] or [`super::expf_glibc`]).
+     #[inline]
+     pub fn expf(&self, x: f32) -> f32 {
+-        self.choose32(|| super::expf(x), || super::expf_glibc(x))
++        self.named32("expf", || super::expf(x), || super::expf_glibc(x))
+     }
+ 
+     /// The natural logarithm for `f32` ([`super::logf`] or [`super::logf_glibc`]).
+     #[inline]
+     pub fn logf(&self, x: f32) -> f32 {
+-        self.choose32(|| super::logf(x), || super::logf_glibc(x))
++        self.named32("logf", || super::logf(x), || super::logf_glibc(x))
+     }
+ 
+     /// `x^y` for `f32` ([`super::powf`] or [`super::powf_glibc`]).
+     #[inline]
+     pub fn powf(&self, x: f32, y: f32) -> f32 {
+-        self.choose32(|| super::powf(x, y), || super::powf_glibc(x, y))
++        self.named32("powf", || super::powf(x, y), || super::powf_glibc(x, y))
+     }
+ 
+     /// The sine for `f32` ([`super::sinf`] or [`super::sinf_glibc`]).
+     #[inline]
+     pub fn sinf(&self, x: f32) -> f32 {
+-        self.choose32(|| super::sinf(x), || super::sinf_glibc(x))
++        self.named32("sinf", || super::sinf(x), || super::sinf_glibc(x))
+     }
+ 
+     /// The cosine for `f32` ([`super::cosf`] or [`super::cosf_glibc`]).
+     #[inline]
+     pub fn cosf(&self, x: f32) -> f32 {
+-        self.choose32(|| super::cosf(x), || super::cosf_glibc(x))
++        self.named32("cosf", || super::cosf(x), || super::cosf_glibc(x))
+     }
+ 
+     /// The base-10 logarithm for `f32` ([`super::log10f`] or [`super::log10f_glibc`]).
+     #[inline]
+     pub fn log10f(&self, x: f32) -> f32 {
+-        self.choose32(|| super::log10f(x), || super::log10f_glibc(x))
++        self.named32("log10f", || super::log10f(x), || super::log10f_glibc(x))
+     }
+ 
+     /// The arc cosine for `f32` ([`super::acosf`] or [`super::acosf_glibc`]).
+     #[inline]
+     pub fn acosf(&self, x: f32) -> f32 {
+-        self.choose32(|| super::acosf(x), || super::acosf_glibc(x))
++        self.named32("acosf", || super::acosf(x), || super::acosf_glibc(x))
+     }
+ 
+     /// `atan2(y, x)` for `f32`: by default the correctly rounded double [`super::atan2`] of the
+     /// two rounded to `f32`; with `reproduce` [`super::atan2f_glibc`] (fdlibm's).
+     #[inline]
+     pub fn atan2f(&self, y: f32, x: f32) -> f32 {
+-        self.choose32(
++        self.named32("atan2f", 
+             || super::atan2(f64::from(y), f64::from(x)) as f32,
+             || super::atan2f_glibc(y, x),
+         )

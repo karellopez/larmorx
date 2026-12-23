@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer fs_temp_file, larmorx freesurfer getfullpath (the clean rooms, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's programs, each run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-22 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-file-names --tier standard`
+- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-file-names --tier standard`
 - **Original programs:** 6777 runs: 0 from the oracle cache, 6777 run (6777 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 278 chosen names, seeded ones made of the same pieces (blanks, patterns, braces, backslashes, dashes), and every option, variable and message of `fs_temp_file`.
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (f496f6447a4f) |
+| larmorx | 0.1.0rc1 (ba9f7d514a21) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

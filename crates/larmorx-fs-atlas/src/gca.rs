@@ -7,7 +7,7 @@
 
 use std::io::Read;
 
-use crate::mgh::{Geometry, path_of};
+use crate::mgh::{Geometry, Place};
 
 /// The atlas's grids, classes and priors.
 #[derive(Clone, Debug)]
@@ -167,14 +167,14 @@ impl Atlas {
     }
 
     /// Reads the atlas `name` (`.gcz` names through zlib).
-    pub fn read(name: &[u8]) -> Result<Atlas, ReadError> {
+    pub fn read(name: &[u8], place: &Place) -> Result<Atlas, ReadError> {
         let msg = |tail: &str, errno: i32| {
             let mut m = b"GCAread(".to_vec();
             m.extend_from_slice(name);
             m.extend_from_slice(tail.as_bytes());
             ReadError { message: m, errno }
         };
-        let raw = match std::fs::read(path_of(name)) {
+        let raw = match std::fs::read(place.path(name)) {
             Ok(r) => r,
             Err(e) => {
                 let errno = e.raw_os_error().unwrap_or(2);

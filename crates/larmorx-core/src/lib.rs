@@ -37,10 +37,12 @@
 //!   bit-exact with the hardware, for replicas of programs that compute in `long double`.
 //! - [`python`]: CPython's `argparse` (parsing, usage, help, errors), `textwrap` and number
 //!   parsing and printing, for replicas of Python programs' command lines and messages.
+//! - [`wide`]: a loop run in the copy compiled for the processor's widest vectors (AVX2, AVX-512),
+//!   chosen at run time, with the same bits.
 //! - [`zlib`]: zlib 1.2.11's compressor (`deflate`, `compress2`) and checksums, giving zlib's
 //!   own bytes (gzip and zlib files identical to those of programs linked with it).
-// No unsafe code, except the audited CPU-feature dispatch in `math` and `numpy` (`dot`, `gemm`)
-// and the audited thin list's allocation in `thinlist` (CLAUDE.md rule 5).
+// No unsafe code, except the audited CPU-feature dispatch in `math`, `numpy` (`dot`, `gemm`) and
+// `wide`, and the audited thin list's allocation in `thinlist` (CLAUDE.md rule 5).
 #![deny(unsafe_code)]
 
 pub mod affine;
@@ -89,6 +91,7 @@ pub mod vnl_random;
 pub mod vnl_svd;
 pub mod vnl_svd_complex;
 pub mod vnl_svd_f32;
+pub mod wide;
 pub mod x87;
 pub mod zlib;
 

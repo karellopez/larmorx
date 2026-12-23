@@ -240,10 +240,26 @@ fn fs177_fs178_skips() {
             "{e}"
         );
         assert!(noted(&p, "FS-177"));
-        // a length far beyond the machine's memory reads what the file holds (both modes)
+        // a length no machine holds ends the program too (both modes)
+        for len in [1 << 40, i64::MAX] {
+            let (mut p, _, err) = proc(mode);
+            let mut fp = CFile::open(&f, b"rb").expect("opens");
+            assert_eq!(p.tag_skip(&mut fp, 40, len), Err(Stop::Exit(254)));
+            let e = String::from_utf8_lossy(&err.text()).into_owned();
+            let shown = if mode.reproduce() {
+                (len as u32).to_string()
+            } else {
+                len.to_string()
+            };
+            assert!(
+                e.contains(&format!("tag=40, failed to calloc {shown} bytes!\n")),
+                "{e}"
+            );
+        }
+        // one that a large machine may hold reads what the file holds (both modes)
         let (mut p, _, _) = proc(mode);
         let mut fp = CFile::open(&f, b"rb").expect("opens");
-        assert_eq!(p.tag_skip(&mut fp, 40, 1 << 40), Ok(3));
+        assert_eq!(p.tag_skip(&mut fp, 40, (1 << 40) - 1), Ok(3));
         assert!(noted(&p, "FS-178"));
         let (mut p, _, _) = proc(mode);
         let mut z = ZnzFile::open(&f, b"rb", true).expect("opens");

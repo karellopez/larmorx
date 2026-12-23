@@ -140,6 +140,115 @@ pub struct Mht {
     pub f: Vec<MhtFace>,
 }
 
+/// The faces of a surface that intersect another (`MHTdoesFaceIntersect` of every face against
+/// the table of all), kept while some vertices move: larmorx's own (relay 78 of track D, speed).
+/// Whether a face intersects depends on its own corners and on the faces its voxels list, so a
+/// step that moves a few vertices can change the answer of their faces and of the faces listed in
+/// the voxels those faces touched before or touch after; the others keep theirs. FreeSurfer makes
+/// the whole table and tests every face again at each step of its removal of intersections.
+pub struct Crossings {
+    mht: Mht,
+    hit: Vec<bool>,
+    /// The step a face was last put on `again`.
+    stamp: Vec<u32>,
+    step: u32,
+    again: Vec<i32>,
+    moved: Vec<i32>,
+}
+
+impl Crossings {
+    /// The table of the current positions and every face's answer.
+    pub fn new(g: &mut Globals, err: &mut dyn Write, mris: &Mris) -> Result<Crossings, Fatal> {
+        let mht = Mht::create_face_table(g, err, mris)?;
+        let n = usize::try_from(mris.nfaces).unwrap_or(0);
+        let mut hit = Vec::with_capacity(n);
+        for fno in 0..mris.nfaces {
+            hit.push(mht.does_face_intersect(g, err, mris, fno)? != 0);
+        }
+        Ok(Crossings {
+            mht,
+            hit,
+            stamp: vec![0; n],
+            step: 0,
+            again: Vec::new(),
+            moved: Vec::new(),
+        })
+    }
+
+    /// Whether each face intersects another.
+    pub fn hits(&self) -> &[bool] {
+        &self.hit
+    }
+
+    /// Before the vertices `vnos` move: their faces taken out of the table.
+    pub fn before_move(
+        &mut self,
+        g: &mut Globals,
+        err: &mut dyn Write,
+        mris: &Mris,
+        vnos: &[usize],
+    ) -> Result<(), Fatal> {
+        self.step += 1;
+        let step = self.step;
+        self.again.clear();
+        self.moved.clear();
+        for &vno in vnos {
+            let t = mris.topology(vno);
+            for &fno in &t.f.as_deref().unwrap_or(&[])[..usize::from(t.num)] {
+                if self.stamp[fno as usize] != step {
+                    self.stamp[fno as usize] = step;
+                    self.moved.push(fno);
+                }
+            }
+        }
+        // (the moved faces are asked again whatever their voxels list)
+        self.again.extend_from_slice(&self.moved);
+        for i in 0..self.moved.len() {
+            let fno = self.moved[i];
+            self.touch(g, err, mris, fno, Some(false))?;
+        }
+        Ok(())
+    }
+
+    /// After they moved: their faces put back and every face whose answer can have changed asked
+    /// again.
+    pub fn after_move(
+        &mut self,
+        g: &mut Globals,
+        err: &mut dyn Write,
+        mris: &Mris,
+    ) -> Result<(), Fatal> {
+        for i in 0..self.moved.len() {
+            let fno = self.moved[i];
+            self.touch(g, err, mris, fno, Some(true))?;
+        }
+        for &fno in &self.again {
+            self.hit[fno as usize] = self.mht.does_face_intersect(g, err, mris, fno)? != 0;
+        }
+        Ok(())
+    }
+
+    /// The face's voxels changed and the faces they list put on `again` (a moved face put back
+    /// later lists itself with the ones before it; every moved face is there already).
+    fn touch(
+        &mut self,
+        g: &mut Globals,
+        err: &mut dyn Write,
+        mris: &Mris,
+        fno: i32,
+        change: Option<bool>,
+    ) -> Result<(), Fatal> {
+        let (stamp, again, step) = (&mut self.stamp, &mut self.again, self.step);
+        self.mht
+            .face_with_near(g, err, mris, fno, change, &mut |f| {
+                if stamp[f as usize] != step {
+                    stamp[f as usize] = step;
+                    again.push(f);
+                }
+            })
+    }
+}
+
 /// `VOXEL_LISTgw`: a face's voxels, each once, in the order found.
 struct VoxelList {
     voxels: Vec<[i32; 3]>,
@@ -749,6 +858,38 @@ impl Mht {
                 self.add_at_vox(i, j, k, fno);
             } else {
                 self.remove_at_vox(i, j, k, fno);
+            }
+        }
+        Ok(())
+    }
+
+    /// One face added to or taken out of the voxels its triangle now touches (`mhtFaceToMHT`),
+    /// and every face those voxels list then given to `near` (before the taking out): larmorx's
+    /// own, for the intersections kept from step to step ([`Crossings`]).
+    fn face_with_near(
+        &mut self,
+        g: &mut Globals,
+        err: &mut dyn Write,
+        mris: &Mris,
+        fno: i32,
+        change: Option<bool>,
+        near: &mut dyn FnMut(i32),
+    ) -> Result<(), Fatal> {
+        if mris.face(fno as usize).ripflag != 0 {
+            return Ok(());
+        }
+        let [p0, p1, p2] = self.triangle(g, err, mris, fno)?;
+        let mut list = VoxelList::new();
+        sample_triangle(g, err, self.vres, p0, p1, p2, &mut list)?;
+        for &[i, j, k] in &list.voxels {
+            let at = key(coerce(i), coerce(j), coerce(k));
+            if let Some(b) = self.buckets.get(&at) {
+                b.iter().for_each(|&f| near(f));
+            }
+            match change {
+                Some(true) => self.add_at_vox(i, j, k, fno),
+                Some(false) => self.remove_at_vox(i, j, k, fno),
+                None => {}
             }
         }
         Ok(())

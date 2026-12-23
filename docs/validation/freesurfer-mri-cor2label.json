@@ -1,0 +1,526 @@
+{
+ "name": "freesurfer-mri-cor2label",
+ "tool": "mri_cor2label (FreeSurfer 8.2.0)",
+ "status": "experimental",
+ "larmorx_commit": "416a3dba00b9",
+ "generated": "2026-12-22",
+ "platform": "Linux x86_64",
+ "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mri_cor2label/: the program) on larmorx-freesurfer-surf (look: the surface read; labels on a surface) and larmorx-freesurfer-io, the larmorx-freesurfer program",
+ "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_cor2label) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
+ "replays": [],
+ "real": {
+  "runs": [
+   "ds000005-sub-01-classic",
+   "ds000005-sub-01-classic-1thread",
+   "ds000005-sub-01-v8",
+   "ds000228-sub-pixar008-classic",
+   "ds000228-sub-pixar008-classic-1thread",
+   "ds000228-sub-pixar008-v8",
+   "ds002422-sub-02-classic",
+   "ds002422-sub-02-classic-1thread",
+   "ds002422-sub-02-v8",
+   "ds004173-sub-603309-classic",
+   "ds004173-sub-603309-classic-1thread",
+   "ds004173-sub-603309-v8",
+   "ds005003-sub-RS001-classic",
+   "ds005003-sub-RS001-classic-1thread",
+   "ds005003-sub-RS001-v8",
+   "ds005454-sub-16-classic",
+   "ds005454-sub-16-classic-1thread",
+   "ds005454-sub-16-v8"
+  ],
+  "calls": 114,
+  "same": 114,
+  "default_same": 114,
+  "default_same_files": 0,
+  "default_largest_difference": "",
+  "forms": {
+   "threshold": 36,
+   "values": 36,
+   "shaped": 12,
+   "ring": 12,
+   "structure": 18
+  },
+  "recorded_same_as_run": 0,
+  "recorded_with_file": 0,
+  "pass": true
+ },
+ "golden_sha256": {
+  "reproduce": "fd2daa2ee900a9032039fc0a729f66eec60f5243ce01592c5cd1260d151c9fb6",
+  "fix": "6213bbd60d0ad3ea817dd2c97c5f1f212a5886650f249b13c29eebd65123d0f5",
+  "official": "fd2daa2ee900a9032039fc0a729f66eec60f5243ce01592c5cd1260d151c9fb6"
+ },
+ "golden_cases": [
+  {
+   "case": 0,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 1,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 2,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 3,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 4,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 5,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 6,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 7,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 8,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 9,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 10,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 11,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 12,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 13,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 14,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 15,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 16,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 17,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 18,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 19,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 20,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 21,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 22,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 23,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 24,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 25,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 26,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 27,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 28,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 29,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 30,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 31,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 32,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 33,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 34,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 35,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 36,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 37,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 38,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 39,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 40,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 41,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 42,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 43,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 44,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 45,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 46,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 47,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 48,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 49,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 50,
+   "official_exit": 139,
+   "verdict": "SAME"
+  },
+  {
+   "case": 51,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 52,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 53,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 54,
+   "official_exit": 0,
+   "verdict": "SAME"
+  },
+  {
+   "case": 55,
+   "official_exit": 1,
+   "verdict": "SAME"
+  },
+  {
+   "case": 56,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 57,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 58,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 59,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 60,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 61,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 62,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 63,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 64,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 65,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 66,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 67,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 68,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 69,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 70,
+   "official_exit": 255,
+   "verdict": "SAME"
+  },
+  {
+   "case": 71,
+   "official_exit": 255,
+   "verdict": "SAME"
+  }
+ ],
+ "golden_compare_pass": true,
+ "extra": [
+  {
+   "case": "missing-input",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "missing-map",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "long-surface-path",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "long-surface-name",
+   "verdict": "SAME",
+   "default": "differs"
+  }
+ ],
+ "memory": [
+  {
+   "case": "mri_cor2label ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 112.6,
+   "freesurfer_mib": 142.7
+  },
+  {
+   "case": "mri_cor2label ds000005",
+   "mode": "fix",
+   "larmorx_mib": 112.0,
+   "freesurfer_mib": 142.7
+  },
+  {
+   "case": "mri_cor2label ds004173",
+   "mode": "reproduce",
+   "larmorx_mib": 108.3,
+   "freesurfer_mib": 137.5
+  },
+  {
+   "case": "mri_cor2label ds004173",
+   "mode": "fix",
+   "larmorx_mib": 108.7,
+   "freesurfer_mib": 137.5
+  }
+ ],
+ "speed": {
+  "rows": [
+   {
+    "threads": 1,
+    "calls": 18,
+    "rounds": 3,
+    "freesurfer_s": 24.62,
+    "port_s": 14.32,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      1.024,
+      2.38
+     ],
+     "port": [
+      0.228,
+      1.803
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 4,
+    "calls": 18,
+    "rounds": 3,
+    "freesurfer_s": 23.61,
+    "port_s": 14.11,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      0.996,
+      2.339
+     ],
+     "port": [
+      0.234,
+      1.953
+     ]
+    },
+    "exit_ok": true
+   },
+   {
+    "threads": 8,
+    "calls": 18,
+    "rounds": 3,
+    "freesurfer_s": 24.55,
+    "port_s": 14.15,
+    "port_faster_in_every_call": true,
+    "call_medians_s": {
+     "freesurfer": [
+      0.944,
+      2.569
+     ],
+     "port": [
+      0.266,
+      1.778
+     ]
+    },
+    "exit_ok": true
+   }
+  ],
+  "beside": "other agents' relays and this relay's own gates (a first estimate; the final figures on a quiet machine); machine load 56.13 to 64.86 (3 rounds)"
+ }
+}

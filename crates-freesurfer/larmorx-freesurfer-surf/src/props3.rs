@@ -351,10 +351,7 @@ fn search(
                 }
                 vlist.push(nb);
                 if vlist.len() == 100_001 {
-                    g.notices.add(
-                        &FS_370,
-                        format!("vertex {vno}'s search lists more than 100,000 vertices (FreeSurfer writes past its list)"),
-                    );
+                    note_long_list(g, vno);
                 }
                 mris.vertex_mut(nb as usize).marked = ns as i16;
                 let vn2 = mris.vertex(nb as usize);
@@ -526,6 +523,22 @@ pub fn find_closest_pial_vertices_canonical_coords(
     NO_ERROR
 }
 
+/// FS-370: a search's list of more than 100,000 vertices.
+fn note_long_list(g: &mut Globals, vno: usize) {
+    g.notices.add(
+        &FS_370,
+        format!("vertex {vno}'s search lists more than 100,000 vertices (FreeSurfer writes past its list)"),
+    );
+}
+
+/// The vertex's result of [`crate::thickness::nearest_both_ways`], when it ran.
+fn near(
+    fast: &Option<Vec<Option<crate::thickness::Nearest>>>,
+    vno: usize,
+) -> Option<crate::thickness::Nearest> {
+    fast.as_ref().and_then(|f| f[vno])
+}
+
 /// `MRISmeasureCorticalThickness(mris, nbhd_size, max_thick)`: the thickness of each unripped
 /// vertex (0 for a ripped one) as the mean of two distances, each at most `max_thick`: from its
 /// original (white) position to the nearest current (pial) position within `nbhd_size` rings
@@ -540,6 +553,12 @@ pub fn measure_cortical_thickness(
     nbhd_size: i32,
     max_thick: f32,
 ) -> i32 {
+    // the diagnostic vertex's and the verbose lines come from the general searches only
+    let fast = if g.gdiag_no < 0 && !verbose_on(g) {
+        crate::thickness::nearest_both_ways(mris, nbhd_size, g.threads)
+    } else {
+        None
+    };
     let mut counts = Counts::new(nbhd_size);
     let (mut nwg_bad, mut ngw_bad) = (0, 0);
     let nv = mris.nvertices;
@@ -551,10 +570,20 @@ pub fn measure_cortical_thickness(
             mris.vertex_mut(vno).curv = 0.0;
             continue;
         }
-        let v = mris.vertex(vno);
-        let d = own_distance([sub(v.x, v.origx), sub(v.y, v.origy), sub(v.z, v.origz)]);
-        let (mut min_dist, min_n, _) =
-            search(g, io, mris, vno, nbhd_size, Search::OrigToCurrent, d, 'A');
+        let (mut min_dist, min_n) = match near(&fast, vno) {
+            Some(n) => {
+                if n.long {
+                    note_long_list(g, vno);
+                }
+                n.to_current
+            }
+            None => {
+                let v = mris.vertex(vno);
+                let d = own_distance([sub(v.x, v.origx), sub(v.y, v.origy), sub(v.z, v.origz)]);
+                let (d, n, _) = search(g, io, mris, vno, nbhd_size, Search::OrigToCurrent, d, 'A');
+                (d, n)
+            }
+        };
         counts.add(g, min_n);
         if min_dist > max_thick {
             nwg_bad += 1;
@@ -569,10 +598,15 @@ pub fn measure_cortical_thickness(
         if mris.vertex(vno).ripflag != 0 {
             continue;
         }
-        let v = mris.vertex(vno);
-        let d = own_distance([sub(v.x, v.origx), sub(v.y, v.origy), sub(v.z, v.origz)]);
-        let (mut min_dist, min_n, _) =
-            search(g, io, mris, vno, nbhd_size, Search::CurrentToOrig, d, 'B');
+        let (mut min_dist, min_n) = match near(&fast, vno) {
+            Some(n) => n.to_original,
+            None => {
+                let v = mris.vertex(vno);
+                let d = own_distance([sub(v.x, v.origx), sub(v.y, v.origy), sub(v.z, v.origz)]);
+                let (d, n, _) = search(g, io, mris, vno, nbhd_size, Search::CurrentToOrig, d, 'B');
+                (d, n)
+            }
+        };
         counts.add(g, min_n);
         let curv = mris.vertex(vno).curv;
         if verbose_on(g) && f64::from(sub(curv, min_dist).abs()) > 4.0 {

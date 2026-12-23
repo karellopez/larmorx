@@ -186,7 +186,9 @@ pub fn run_case(dir: &Path, k: usize, mode: UpstreamDefects) -> String {
     let settings = Settings {
         threads: 1,
         mode,
-        env: Environment::from_pairs([("FS_TMPDIR", "afd")]),
+        // TMPDIR for the case whose --base is no folder: without it the program falls back to /tmp, which
+        // Windows need not have (CI's has none on its drive); the text is the same (the folder is masked)
+        env: Environment::from_pairs([("FS_TMPDIR", "afd"), ("TMPDIR", "afd")]),
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());

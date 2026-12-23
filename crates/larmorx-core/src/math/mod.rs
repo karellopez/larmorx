@@ -395,18 +395,52 @@ pub use logf::logf;
 pub use sinf::{cosf, sinf};
 
 /// [`exp`] of every value of `x`, in place, with exactly [`exp`]'s bits for each (speed: its
-/// fast path four values at a time, compiled with AVX2 and FMA where the CPU has them so that
-/// the four run in one vector; [`exp`] itself for the values its fast path leaves).
+/// fast path four or eight values at a time, compiled for AVX2 or AVX-512 where the CPU has them
+/// ([`crate::wide`]) so that they run in one vector; [`exp`] itself for the values its fast path
+/// leaves).
 pub fn exp_in_place(x: &mut [f64]) {
-    #[cfg(target_arch = "x86_64")]
-    if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
-        return fma::exp_in_place(x);
+    crate::wide::run(ExpInPlace(x));
+}
+
+struct ExpInPlace<'a>(&'a mut [f64]);
+
+impl crate::wide::Kernel for ExpInPlace<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        if BYTES == 64 {
+            exp::exp_in_place::<8>(self.0);
+        } else {
+            exp::exp_in_place::<4>(self.0);
+        }
     }
-    exp::exp_in_place(x)
+}
+
+/// [`log1p`] of every value of `x`, in place, with exactly [`log1p`]'s bits for each (speed: its
+/// fast path for values below 2^-12 in magnitude, four or eight at a time, as
+/// [`exp_in_place`]; [`log1p`] itself for the others).
+pub fn log1p_in_place(x: &mut [f64]) {
+    crate::wide::run(Log1pInPlace(x));
+}
+
+struct Log1pInPlace<'a>(&'a mut [f64]);
+
+impl crate::wide::Kernel for Log1pInPlace<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        if BYTES == 64 {
+            log1p::log1p_in_place::<8>(self.0);
+        } else {
+            log1p::log1p_in_place::<4>(self.0);
+        }
+    }
 }
 
 /// The kernels compiled with FMA enabled. AUDIT (unsafe): each call is guarded by
-/// `is_x86_feature_detected!("fma")` in `dispatch!` (and `"avx2"` for [`exp_in_place`]). Calling a `#[target_feature]` function
+/// `is_x86_feature_detected!("fma")` in `dispatch!`. Calling a `#[target_feature]` function
 /// requires `unsafe` only because the feature must be present, and the guard ensures it.
 #[cfg(target_arch = "x86_64")]
 #[allow(unsafe_code)]
@@ -427,16 +461,6 @@ mod fma {
     fma_copy!(cos);
     fma_copy!(exp);
 
-    #[inline]
-    pub(super) fn exp_in_place(x: &mut [f64]) {
-        #[target_feature(enable = "avx2,fma")]
-        fn kernel(x: &mut [f64]) {
-            super::exp::exp_in_place(x)
-        }
-        // SAFETY: only called after `is_x86_feature_detected!("avx2")` and `("fma")` returned
-        // true.
-        unsafe { kernel(x) }
-    }
     fma_copy!(log);
     fma_copy!(log10);
     fma_copy!(log2);
@@ -685,6 +709,65 @@ mod tests {
                 ),
             ] {
                 assert_eq!(a.to_bits(), b.to_bits(), "{k}: {x:e} {w:e}");
+            }
+        }
+    }
+
+    /// [`super::log1p_in_place`] and [`super::exp_in_place`] in every copy this processor has: the
+    /// scalar functions' bits for every value, over each range of the fast paths and its boundaries,
+    /// special values and random bit patterns, at every offset from the lanes' blocks.
+    #[test]
+    fn in_place_copies_are_the_scalar_functions() {
+        let mut v: Vec<f64> = Vec::new();
+        let mut z = 0x9e37_79b9_7f4a_7c15u64;
+        for _ in 0..60_000 {
+            z ^= z << 13;
+            z ^= z >> 7;
+            z ^= z << 17;
+            v.push(f64::from_bits(z));
+            // magnitudes from 2^-70 to 2^4, both signs; and exponentials of [-40, 10]
+            let e = 1023 - 70 + (z >> 52 & 0x7ff) % 74;
+            v.push(f64::from_bits(z & 0x800f_ffff_ffff_ffff | e << 52));
+            v.push(super::exp(
+                (z >> 12) as f64 / (1u64 << 52) as f64 * 50.0 - 40.0,
+            ));
+        }
+        for e in [53i64, 21, 20, 12, 4, 0] {
+            for d in -3i64..=3 {
+                for sign in [0u64, 1 << 63] {
+                    v.push(f64::from_bits((((1023 - e) << 52) + d) as u64 | sign));
+                }
+            }
+        }
+        v.extend([
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            -2.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+        ]);
+        type Scalar = fn(f64) -> f64;
+        for w in crate::wide::widths() {
+            for off in 0..8 {
+                let mut l = v[off..].to_vec();
+                crate::wide::run_at(w, super::Log1pInPlace(&mut l));
+                let mut e = v[off..].to_vec();
+                crate::wide::run_at(w, super::ExpInPlace(&mut e));
+                for (f, got, name) in [
+                    (super::log1p as Scalar, &l, "log1p"),
+                    (super::exp, &e, "exp"),
+                ] {
+                    for (&x, &y) in v[off..].iter().zip(got) {
+                        let r = f(x);
+                        assert!(
+                            r.to_bits() == y.to_bits() || (r.is_nan() && y.is_nan()),
+                            "{w:?}: {name}({x:e}) = {r:e}, in place {y:e}"
+                        );
+                    }
+                }
             }
         }
     }

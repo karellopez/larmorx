@@ -14,6 +14,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 
 use super::errno::{EBADF, EINVAL, EISDIR};
 use super::errno_of;
+use super::pargz::Convert;
 use crate::files::path_of;
 
 /// The size of a stream's read buffer.
@@ -322,6 +323,38 @@ impl CFile {
         }
         self.pos += got as u64;
         (got, None)
+    }
+
+    /// The stream's next bytes, turned by `convert` into `to` on several threads: `true` when they are all
+    /// there; else nothing was read (and `to` holds anything).
+    pub(super) fn volume(&mut self, to: &mut [u8], convert: &Convert<'_>, threads: usize) -> bool {
+        let Kind::File {
+            file,
+            wbuf,
+            readable: true,
+            start,
+            end,
+            ..
+        } = &mut self.kind
+        else {
+            return false;
+        };
+        if self.error || !wbuf.is_empty() || !file.metadata().is_ok_and(|m| m.is_file()) {
+            return false;
+        }
+        let Ok(place) = file.stream_position() else {
+            return false;
+        };
+        let n = (to.len() / convert.to * convert.from) as u64;
+        let done = super::pargz::plain_volume(file, self.pos, to, convert, threads);
+        // a read at a place moves the file's own on some systems
+        let next = if done { self.pos + n } else { place };
+        if file.seek(SeekFrom::Start(next)).is_err() || !done {
+            return false;
+        }
+        (*start, *end) = (0, 0);
+        self.pos = next;
+        true
     }
 
     /// `fread(out, size, nmemb, fp)` into the first `size x nmemb` bytes of `out` (fewer when

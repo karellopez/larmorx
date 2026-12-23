@@ -1,0 +1,673 @@
+// SPDX-License-Identifier: LicenseRef-FreeSurfer
+// Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
+// 2026 Karel Lopez Vilaret.
+//! `mris_place_surface`'s golden cases: `mris_autodet_gwstats`' 32^3 volumes and closed surfaces
+//! (`mris_autodet_gwstats_golden/common.rs`: a white block in gray matter, 866 vertices), with a
+//! segmentation of every label the program looks for, two annotations, labels, an overlay, a
+//! statistics file and a T1 with voxels of 255, all made with exact arithmetic (the same bytes on
+//! every platform). [`cases`] are the program's runs (the three map modes, the preprocessed volume,
+//! the help, the checks and the failures), compared with FreeSurfer's official program;
+//! [`unit_cases`] the state before each positioning, compared with FreeSurfer's program built with
+//! its positioning replaced (`validation/probes/fs-place-surface/place_unit.cpp`). Shared by the
+//! test `mris_place_surface_golden` and the example `fs_place_surface_golden`, with which
+//! `validation/probes/fs-place-surface/prog.py` runs both.
+#![allow(dead_code)]
+
+#[path = "../mris_autodet_gwstats_golden/common.rs"]
+pub mod gw;
+
+use std::path::Path;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::run::{Environment, Settings};
+use larmorx_freesurfer_cortex::autodet::AutoDetGwStats;
+use larmorx_freesurfer_cortex::mris_place_surface::main::run_probed;
+use larmorx_freesurfer_surf::mris::{Mris, Vertex};
+use sha2::{Digest, Sha256};
+
+pub use gw::{Case, digest};
+
+/// The environment of every run (the probe gives the official program the same values).
+pub const ENV: [(&str, &str); 3] = [
+    ("OMP_NUM_THREADS", "1"),
+    ("USER", "golden"),
+    ("SUBJECTS_DIR", "."),
+];
+
+/// A case from its arguments in one text and its outputs.
+fn c(args: &str, outputs: &str) -> Case {
+    let words = |s: &str| s.split_whitespace().map(str::to_owned).collect();
+    Case {
+        args: words(args),
+        outputs: words(outputs),
+    }
+}
+
+/// The white surface's common arguments.
+const WHITE: &str = "--adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white";
+/// The pial surface's.
+const PIAL: &str = "--adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --pial \
+                    --repulse-surf lh.cube --white-surf lh.cube";
+/// The preprocessing and the segmentation.
+const VOLS: &str = "--wm wm.mgh --seg aseg.mgh";
+
+/// The cases whose `reproduce` run must equal the official program's (the ones that end before
+/// the positioning).
+pub fn cases() -> Vec<Case> {
+    let mut v = vec![
+        // the map modes
+        c("--curv-map lh.bumpy 2 10 lh.o1", "lh.o1"),
+        c("--curv-map rh.bumpy 1 0 rh.o2", "rh.o2"),
+        c("--curv-map lh.cube 3 3 lh.o3 --bogus", "lh.o3"),
+        c("--curv-map lh.cube x 3 lh.o4", "lh.o4"),
+        c("--area-map lh.bumpy lh.o5", "lh.o5"),
+        c("--area-map lh.cube lh.o6.mgh", "lh.o6.mgh"),
+        c("--thickness lh.cube lh.bumpy 20 5 lh.o7", "lh.o7"),
+        c("--thickness lh.bumpy lh.cube 3 .2 lh.o8", "lh.o8"),
+        c("--THICKNESS rh.cube rh.bumpy 0 5 rh.o9", "rh.o9"),
+        // their failures
+        c("--curv-map lh.bumpy 2 10", ""),
+        c("--curv-map lh.missing 2 10 lh.x", "lh.x"),
+        c("--area-map lh.bumpy", ""),
+        c("--area-map lh.missing lh.x", "lh.x"),
+        c("--thickness lh.cube lh.bumpy 20 5", ""),
+        c("--thickness lh.missing lh.bumpy 20 5 lh.x", "lh.x"),
+        c("--thickness lh.cube lh.missing 20 5 lh.x", "lh.x"),
+        c("--curv-map lh.bumpy 2 10 nodir/lh.x", "nodir/lh.x"),
+        // the help, the version, no argument
+        c("", ""),
+        c("--help", ""),
+        c("--HELP --i x", ""),
+        c("--version", ""),
+        c("--Version --i x", ""),
+        // the checks
+        c("--lh", ""),
+        c("--white", ""),
+        c("--white --i lh.cube", ""),
+        c("--white --i a --o b --s subj lh orig out", ""),
+        c("--white --o b --s subj lh orig out", ""),
+        c("--pial --i a --o b", ""),
+        c(
+            "--pial --i a --o b --repulse-surf r --pin-medial-wall lh.cortex.label",
+            "",
+        ),
+        c("--white --i a --o b --fill-lat-vents 1 1 0", ""),
+        c("--white --i a --o b --checkopts", ""),
+        c("--white --i a --o b --checkopts --nocheckopts --lh", ""),
+        c("--white --i a --o b --pin-medial-wall missing.label", ""),
+        c("--white --i a --o b --stopmask missing.mgh", ""),
+        c("--white --i a --o b --cover-seg missing.mgh", ""),
+        c("--mmvol t1.mgh pd", ""),
+        c("--mmvol t1.mgh t2 --i a --o b", ""),
+        c("--adgws-in missing.dat", ""),
+        // the options' errors
+        c("--i", ""),
+        c("--s a b c", ""),
+        c("--rip-projection 1 2", ""),
+        c("--fit a b c", ""),
+        c("--tps 1 2 3", ""),
+        c("--bogus", ""),
+        c("-white", ""),
+        c("--WHITE", ""),
+        c("--long", ""),
+        c(
+            "--debug --threads 2 --Intensity .3 --hinge 1 --spring_nzr 2 --spring 3 --tspring .4 --nspring .5 --curv 6 --surf-repulse 7 --repulse 8 --location 9 --location-mov-len .5 --max-threads --max-threads-1 --nope",
+            "",
+        ),
+        c("--intensity abc --surf-repulse abc --nope", ""),
+        // the inputs that do not read
+        c(
+            "--white --adgws-in gw.dat --i lh.missing --o lh.x --invol t1.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol missing.mgh --lh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg missing.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --wm missing.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --aparc missing.annot",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --white-surf lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --repulse-surf lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --blend-surf .5 lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-label missing.label",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-surf lh.missing",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-overlay missing.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-overlay t1.mgh",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --seg aseg.mgh --rip-bg --no-rip-midline",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --i lh.cube --o lh.x --invol t1.mgh --lh --no-rip --alt-border-low missing.label .5",
+            "lh.x",
+        ),
+        c(
+            "--white --adgws-in gw.dat --adgws-out nodir/g.dat --i lh.cube --o lh.x --invol t1.mgh --lh",
+            "nodir/g.dat",
+        ),
+        // the statistics detected (--s), written, and the preprocessed volume alone
+        c(
+            "--white --s subj lh orig out --adgws-out g1.dat --outvol-only v1.mgh",
+            "g1.dat v1.mgh",
+        ),
+        c(
+            "--white --s missing lh orig out --outvol-only x.mgh",
+            "x.mgh",
+        ),
+        c(
+            "--white --sd subj --s . lh orig out --outvol-only x.mgh",
+            "x.mgh",
+        ),
+    ];
+    // the preprocessed volume
+    for (k, (base, more)) in [
+        (WHITE, ""),
+        (WHITE, "--restore-255"),
+        (PIAL, "--restore-255"),
+        (WHITE, "--invol t1f.mgh"),
+        (WHITE, "--fill-lat-vents 0 1 0"),
+        (PIAL, "--fill-lat-vents 2 1 0"),
+        (WHITE, "--fill-lat-vents 1 1 1"),
+        (WHITE, "--nsmooth 2 --blend-surf .25 lh.cube"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let bins = if more.contains("lat-vents 0") {
+            "bin0.mgz"
+        } else if more.contains("lat-vents") {
+            "bin0.mgz bin.mgz"
+        } else {
+            ""
+        };
+        v.push(c(
+            &format!("{base} {VOLS} {more} --outvol-only w{k}.mgh"),
+            &format!("w{k}.mgh {bins}"),
+        ));
+    }
+    v
+}
+
+/// The cases of the state before each positioning (FreeSurfer gives one answer to each: `prog.py
+/// --unit` runs every one several times).
+pub fn unit_cases() -> Vec<Case> {
+    [
+        // recon-all's three calls (the v8 stream's options on the white ones)
+        format!("{WHITE} {VOLS} --threads 1 --nsmooth 5 --rip-bg-no-annot --rip-bg --rip-bg-lof --restore-255"),
+        format!("{WHITE} {VOLS} --nsmooth 0 --rip-label lh.cortex.label --rip-bg --rip-surf lh.cube --aparc lh.aparc.annot --rip-bg-lof"),
+        format!("{PIAL} {VOLS} --nsmooth 0 --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label --aparc lh.aparc.annot"),
+        // the midline with an annotation, both surfaces, both hemispheres
+        format!("{WHITE} {VOLS} --aparc lh.aparc.annot --rip-bg"),
+        format!("{PIAL} {VOLS} --aparc lh.aparc.annot"),
+        format!("{WHITE} {VOLS} --rh --i rh.bumpy"),
+        format!("{WHITE} {VOLS} --i lh.cube --rip-wmsa --rip-lesion --no-rip-freeze"),
+        format!("{WHITE} {VOLS} --rip-lesion --rip-projection -1 3 .25 --no-rip-midline"),
+        format!("{PIAL} {VOLS} --rip-wmsa --rip-bg --rip-bg-no-annot"),
+        // an annotation without entorhinal, unknown or the basal ganglia's regions
+        format!("{WHITE} {VOLS} --aparc lh.plain.annot --no-rip-midline --rip-bg --rip-bg-lof"),
+        format!("{WHITE} {VOLS} --rip-overlay over.mgh --no-rip-midline"),
+        // no volume but the T1, no segmentation, a float T1
+        format!("{WHITE} --no-rip"),
+        format!("{WHITE} --invol t1f.mgh --no-rip"),
+        format!("{PIAL} --invol t1f.mgh --no-rip"),
+        // the target intensities' options
+        format!("{WHITE} {VOLS} --first-peak-d1"),
+        format!("{WHITE} --no-rip --first-peak-d2"),
+        format!("{WHITE} --no-rip --first-peak-d1 --first-peak-d2 --max-cbv-dist 3"),
+        format!("{PIAL} --no-rip --stopmask stop.mgh"),
+        format!("{WHITE} --no-rip --alt-border-low lh.cortex.label .4"),
+        format!("{WHITE} --no-rip --neg-sign"),
+        format!("{WHITE} --no-rip --white_border_hi 100 --white_outside_low 30 --white_inside_hi 118.5 --white_outside_hi 90 --white_border_low_factor .75"),
+        format!("{WHITE} --no-rip --white_border_low 60"),
+        format!("{PIAL} --no-rip --pial_border_hi 74 --pial_border_low 20 --pial_outside_low 5 --pial_inside_hi 101 --pial_outside_hi 50"),
+        format!("{WHITE} --no-rip --max-cbv-dist .7 --n_averages 9 --subiters 2"),
+        format!("{WHITE} --no-rip --n_averages 1 --intensity .1 --repulse 2 --nspring 3 --spring 4 --location .2 --mm-weights"),
+        format!("{PIAL} --no-rip --mm-weights --tspring 3 --surf-repulse 2"),
+        // the surface's preparation
+        format!("{WHITE} --no-rip --nsmooth 3 --smooth-after-rip"),
+        format!("{WHITE} --no-rip --blend-surf .25 lh.cube"),
+        // the distance maps, the shrunk triangles
+        format!("{WHITE} --no-rip --cbv-zero"),
+        format!("{PIAL} --no-rip --cbv-zero --invol t1f.mgh"),
+        format!("{WHITE} --no-rip --cover-seg aseg.mgh"),
+        format!("{PIAL} --no-rip --rh --i rh.bumpy --cover_seg aseg.mgh --cbv-zero"),
+        format!("{WHITE} --no-rip --shrink .5"),
+        format!("{WHITE} --no-rip --shrink 10"),
+        // the statistics detected from --s
+        "--white --s subj lh orig out".to_owned(),
+        "--pial --s subj lh white out --repulse-surf lh.cube --use-aparc --white_border_low_factor .5".to_owned(),
+    ]
+    .iter()
+    .map(|a| c(a, ""))
+    .collect()
+}
+
+/// A case FreeSurfer has no single answer to (FS-1552): at the first scale one vertex is compared
+/// with a sample no vertex has written yet, and 20 identical runs on one thread gave two answers
+/// (15 and 5). Hashed with the default only.
+pub fn varying_case() -> Case {
+    c(
+        &format!("{WHITE} --no-rip --i lh.cube --first-peak-d2 --stopmask stop.mgh"),
+        "",
+    )
+}
+
+/// The unit cases the default is hashed on: recon-all's white call, those a correction can
+/// reach (FS-1549, FS-1550, FS-1552, FS-1555) and [`varying_case`].
+pub fn fix_unit_cases() -> Vec<Case> {
+    let mut all: Vec<Option<Case>> = unit_cases().into_iter().map(Some).collect();
+    let mut take = |k: usize| all[k].take().expect("each once");
+    vec![
+        take(0),
+        take(9),
+        take(15),
+        varying_case(),
+        take(21),
+        take(34),
+        take(35),
+    ]
+}
+
+/// An MGH file of `w` x 1 x 1 floats (an overlay).
+fn overlay(vals: &[f32]) -> Vec<u8> {
+    let mut b = Vec::new();
+    for v in [1, vals.len() as i32, 1, 1, 1, 3, 0] {
+        b.extend_from_slice(&v.to_be_bytes());
+    }
+    b.extend_from_slice(&0i16.to_be_bytes());
+    b.resize(284, 0);
+    for v in vals {
+        b.extend_from_slice(&v.to_be_bytes());
+    }
+    b
+}
+
+/// The segmentation's label of a voxel of `gw`'s block (voxels 10 to 21 on every axis): this
+/// hemisphere's white matter and, around the block, its cortex, with a region of each other label
+/// the program looks for on the block's sides.
+fn aseg(c: i32, r: i32, s: i32) -> u8 {
+    let inside = |x: i32| (10..22).contains(&x);
+    let near = |x: i32| (7..25).contains(&x);
+    if !(near(c) && near(r) && near(s)) {
+        return 0;
+    }
+    let block = inside(c) && inside(r) && inside(s);
+    match (c / 4, r / 4, s / 4) {
+        // the sides' corners of the block: cells of 4 voxels
+        (2, 2, 2) => 41,
+        (2, 2, 3) => 4,
+        (2, 3, 2) => 12,
+        (2, 3, 3) if block => 12,
+        (2, 4, 2) => 26,
+        (2, 5, 4) => 138,
+        (3, 2, 2) => 251,
+        (3, 2, 4) => 25,
+        (3, 5, 2) => 77,
+        (3, 5, 4) => 247,
+        (4, 2, 3) => 10,
+        (4, 5, 3) => 81,
+        (5, 2, 2) => 30,
+        (5, 3, 3) if block => 12,
+        (5, 3, 3) => 0,
+        (5, 4, 4) => 16,
+        (5, 5, 2) => 43,
+        (5, 5, 5) => 17,
+        (4, 4, 5) => 42,
+        _ if block => 2,
+        _ => 3,
+    }
+}
+
+/// An annotation file: every vertex's colour (by its number) and the table of `names`.
+fn annot(n: i32, names: &[&str], outside: bool) -> Vec<u8> {
+    let colour = |k: i32| {
+        [
+            (20 + 9 * k) & 0xff,
+            (200 - 7 * k) & 0xff,
+            (3 * k + 1) & 0xff,
+        ]
+    };
+    let mut b = Vec::new();
+    b.extend_from_slice(&n.to_be_bytes());
+    for v in 0..n {
+        // runs of 60 vertices a region; some vertices without a colour, some with one the table
+        // does not hold
+        let k = (v / 60) % names.len() as i32;
+        let [r, g, bl] = colour(k);
+        let a = if v % 97 == 0 {
+            0
+        } else if outside && v % 5 == 0 {
+            0x00ff_ffff
+        } else {
+            r + (g << 8) + (bl << 16)
+        };
+        b.extend_from_slice(&v.to_be_bytes());
+        b.extend_from_slice(&a.to_be_bytes());
+    }
+    let mut int = |x: i32| b.extend_from_slice(&x.to_be_bytes());
+    int(1);
+    int(-2);
+    int(names.len() as i32);
+    let text = |b: &mut Vec<u8>, s: &str| {
+        b.extend_from_slice(&(s.len() as i32 + 1).to_be_bytes());
+        b.extend_from_slice(s.as_bytes());
+        b.push(0);
+    };
+    text(&mut b, "golden.ctab");
+    b.extend_from_slice(&(names.len() as i32).to_be_bytes());
+    for (k, name) in names.iter().enumerate() {
+        b.extend_from_slice(&(k as i32).to_be_bytes());
+        text(&mut b, name);
+        for x in colour(k as i32) {
+            b.extend_from_slice(&x.to_be_bytes());
+        }
+        b.extend_from_slice(&0i32.to_be_bytes());
+    }
+    b
+}
+
+/// The names of the inputs written beside `gw`'s.
+pub const MORE_INPUTS: [&str; 13] = [
+    "t1b.mgh",
+    "aseg.mgh",
+    "stop.mgh",
+    "over.mgh",
+    "gw.dat",
+    "lh.cortex.label",
+    "lh.aparc.annot",
+    "lh.plain.annot",
+    "rh.aparc.annot",
+    "subj/mri/aseg.presurf.mgz",
+    "subj/surf/lh.white",
+    "subj/label/lh.aparc.annot",
+    "subj/surf/rh.orig",
+];
+
+/// Writes the inputs into `dir` (the same bytes every time).
+pub fn write_inputs(dir: &Path) {
+    gw::write_inputs(dir);
+    std::fs::create_dir_all(dir.join("subj/label")).expect("a folder");
+    let w = |name: &str, b: &[u8]| std::fs::write(dir.join(name), b).expect("written");
+    let t1 = std::fs::read(dir.join("t1.mgh")).expect("written before");
+    let place = |c: i32, r: i32, s: i32| 284 + ((s * 32 + r) * 32 + c) as usize;
+    let volume = |f: &dyn Fn(i32, i32, i32) -> u8| {
+        let mut b = t1.clone();
+        for s in 0..32 {
+            for r in 0..32 {
+                for c in 0..32 {
+                    b[place(c, r, s)] = f(c, r, s);
+                }
+            }
+        }
+        b
+    };
+    // the T1 with a bright patch outside the block and voxels of 255 inside and beside it
+    let t1b = volume(&|c, r, s| {
+        let v = t1[place(c, r, s)];
+        if (23..26).contains(&c) && (12..17).contains(&r) && (12..17).contains(&s) {
+            150
+        } else if (c + 2 * r + 3 * s) % 61 == 0 && (8..24).contains(&c) && (8..24).contains(&r) {
+            255
+        } else {
+            v
+        }
+    });
+    let seg = volume(&aseg);
+    w("t1b.mgh", &t1b);
+    w("aseg.mgh", &seg);
+    w(
+        "stop.mgh",
+        &volume(&|c, r, s| u8::from((c + r) % 7 < 2 && s > 15)),
+    );
+    let n = 866;
+    let vals: Vec<f32> = (0..n).map(|v| (v % 11) as f32 / 8.0).collect();
+    w("over.mgh", &overlay(&vals));
+    let stats = AutoDetGwStats {
+        hemicode: 1,
+        white_border_hi: 112.0,
+        white_border_low: 82.25,
+        white_outside_low: 52.0,
+        white_inside_hi: 120.0,
+        white_outside_hi: 112.0,
+        pial_border_hi: 62.5,
+        pial_border_low: 24.0,
+        pial_outside_low: 10.0,
+        pial_inside_hi: 82.0,
+        pial_outside_hi: 55.75,
+        mid_gray: 50.5,
+        white_mean: 104.5,
+        gray_mean: 66.25,
+        ..Default::default()
+    };
+    w("gw.dat", stats.print().as_bytes());
+    let mut label = String::from("#!ascii label  , from subject  vox2ras=TkReg\n");
+    let inside: Vec<i32> = (0..n).filter(|v| v % 9 != 0 && *v > 120).collect();
+    label.push_str(&format!("{}\n", inside.len()));
+    for v in inside {
+        label.push_str(&format!("{v}  0.000  0.000  0.000 0.0000000000\n"));
+    }
+    w("lh.cortex.label", label.as_bytes());
+    let dk = [
+        "unknown",
+        "entorhinal",
+        "medialorbitofrontal",
+        "insula",
+        "rostralanteriorcingulate",
+        "lateralorbitofrontal",
+        "precentral",
+    ];
+    let aparc = annot(n, &dk, false);
+    w("lh.aparc.annot", &aparc);
+    w("rh.aparc.annot", &aparc);
+    w(
+        "lh.plain.annot",
+        &annot(n, &["one", "insula", "three"], true),
+    );
+    w("subj/mri/aseg.presurf.mgz", &seg);
+    w("subj/label/lh.aparc.annot", &aparc);
+    let cube = std::fs::read(dir.join("lh.cube")).expect("written before");
+    w("subj/surf/lh.white", &cube);
+}
+
+/// The inputs written the first time a case runs in `dir` (no case writes over one).
+fn inputs_once(dir: &Path) {
+    if !dir.join("subj/surf/lh.white").exists() {
+        write_inputs(dir);
+    }
+}
+
+/// The two streams as the golden hash takes them: [`gw::mask`], then the lines a run's time,
+/// memory or folder changes.
+pub fn mask(out: &str, err: &str) -> String {
+    let mut t = String::new();
+    for l in gw::mask(out, err).split_inclusive('\n') {
+        if let Some(p) = l.find("VMPeak = ") {
+            t.push_str(&l[..p]);
+            t.push_str("VMPeak = <kB>\n");
+        } else if l.contains("finished in ") && l.ends_with(" min\n") {
+            let p = l.find("finished in ").expect("found");
+            t.push_str(&l[..p]);
+            t.push_str("finished in <t> min\n");
+        } else if l.starts_with("writing curvature file ") {
+            t.push_str("writing curvature file <name>\n");
+        } else {
+            t.push_str(l);
+        }
+    }
+    t
+}
+
+fn settings(dir: &Path, mode: UpstreamDefects) -> Settings {
+    Settings {
+        threads: 1,
+        mode,
+        env: Environment::from_pairs(ENV),
+        dir: Some(dir.to_path_buf()),
+    }
+}
+
+/// Runs `args` in `dir` (with the inputs, the outputs `outs` removed first) with `mode`: the exit status and the two streams (masked by [`mask`]).
+pub fn run_args(
+    dir: &Path,
+    args: &[String],
+    outs: &[String],
+    mode: UpstreamDefects,
+) -> (u8, String) {
+    for name in outs {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
+    inputs_once(dir);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = larmorx_freesurfer_cortex::mris_place_surface::main::run(
+        args,
+        &settings(dir, mode),
+        &mut out,
+        &mut err,
+    );
+    let text = mask(
+        &String::from_utf8_lossy(&out),
+        &String::from_utf8_lossy(&err),
+    );
+    (status, text)
+}
+
+/// The fields of a vertex the unit probe digests, in its order.
+type Get = fn(&Vertex) -> f32;
+pub const FIELDS: [(&str, Get); 24] = [
+    ("x", |v| v.x),
+    ("y", |v| v.y),
+    ("z", |v| v.z),
+    ("nx", |v| v.nx),
+    ("ny", |v| v.ny),
+    ("nz", |v| v.nz),
+    ("val", |v| v.val),
+    ("val2", |v| v.val2),
+    ("d", |v| v.d),
+    ("mean", |v| v.mean),
+    ("curv", |v| v.curv),
+    ("targx", |v| v.targx),
+    ("targy", |v| v.targy),
+    ("targz", |v| v.targz),
+    ("origx", |v| v.origx),
+    ("origy", |v| v.origy),
+    ("origz", |v| v.origz),
+    ("whitex", |v| v.whitex),
+    ("whitey", |v| v.whitey),
+    ("whitez", |v| v.whitez),
+    ("marked", |v| f32::from(v.marked)),
+    ("marked2", |v| f32::from(v.marked2)),
+    ("ripflag", |v| f32::from(v.ripflag)),
+    ("annotation", |v| v.annotation as f32),
+];
+
+/// The probe's lines for one positioning: `<k> <field> <FNV-1a of the field over the vertices>`.
+pub fn probe_lines(m: &Mris, k: usize) -> String {
+    let mut text = String::new();
+    for (name, get) in FIELDS {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for vno in 0..m.nvertices as usize {
+            for b in get(m.vertex(vno)).to_bits().to_le_bytes() {
+                h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        text.push_str(&format!("{k} {name} {h:016x}\n"));
+    }
+    text
+}
+
+/// The streams up to the last positioning (what follows is the positioning's and the writing's).
+pub fn until_placed(text: &str) -> String {
+    const END: &str = "  done positioning surface\n";
+    let (out, err) = text.split_once("--\n").unwrap_or((text, ""));
+    let out = out.rfind(END).map_or(out, |p| &out[..p + END.len()]);
+    format!("{out}--\n{err}")
+}
+
+/// Runs `args` in `dir` (as [`run_args`]) with each positioning replaced by the probe's digests:
+/// the digests and the masked streams up to the last positioning.
+pub fn probe_args(dir: &Path, args: &[String], mode: UpstreamDefects) -> (String, String) {
+    inputs_once(dir);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let (mut lines, mut k) = (String::new(), 0);
+    let mut hook = |m: &Mris, _: i32| {
+        lines.push_str(&probe_lines(m, k));
+        k += 1;
+    };
+    run_probed(
+        args,
+        &settings(dir, mode),
+        &mut out,
+        &mut err,
+        Some(&mut hook),
+    );
+    let text = mask(
+        &String::from_utf8_lossy(&out),
+        &String::from_utf8_lossy(&err),
+    );
+    (lines, until_placed(&text))
+}
+
+/// The digest of `cases` run in `dir` with `mode`: each case's status, masked streams (without
+/// their last new lines) and outputs' digests.
+pub fn cases_digest(dir: &Path, cases: &[Case], mode: UpstreamDefects) -> String {
+    let mut h = Sha256::new();
+    for (k, case) in cases.iter().enumerate() {
+        let (status, text) = run_args(dir, &case.args, &case.outputs, mode);
+        h.update(format!(
+            "case {k} {status}\n{}\n",
+            text.trim_end_matches('\n')
+        ));
+        for name in &case.outputs {
+            h.update(format!("{name} {}\n", digest(&dir.join(name))));
+        }
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The digest of the unit cases: the probe's lines and the streams of each.
+pub fn unit_digest(dir: &Path, cases: &[Case], mode: UpstreamDefects) -> String {
+    let mut h = Sha256::new();
+    for (k, case) in cases.iter().enumerate() {
+        let (lines, text) = probe_args(dir, &case.args, mode);
+        h.update(format!(
+            "case {k}\n{lines}{}\n",
+            text.trim_end_matches('\n')
+        ));
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}

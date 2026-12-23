@@ -362,6 +362,8 @@ pub fn remove_overlap_with_smoothing(
         -1,
         f(0.0, 4)
     );
+    // relay 79 of track C (speed): the steps on the few vertices they move, where that serves
+    let mut patch = crate::overlap::Patch::of(g, sg, io, mris).filter(|p| p.count() == negative);
     while negative > 0 {
         let old_neg = negative;
         if parms.t % 100 == 0
@@ -380,11 +382,20 @@ pub fn remove_overlap_with_smoothing(
             parms.t,
             f(parms.dt, 4)
         );
-        smoothing_time_step(g, sg, io, mris, parms.dt, parms.max_nbrs)?;
+        let served = match patch.as_mut() {
+            Some(p) => p.step(g, sg, io, mris, parms.dt, parms.max_nbrs)?,
+            None => false,
+        };
         parms.t += 1;
-        project_surface(g, sg, io, mris)?;
-        mp::compute_metric_properties(g, sg, io, mris)?;
-        negative = props::count_negative_faces(mris);
+        if let Some(p) = patch.as_ref().filter(|_| served) {
+            negative = p.count();
+        } else {
+            smoothing_time_step(g, sg, io, mris, parms.dt, parms.max_nbrs)?;
+            project_surface(g, sg, io, mris)?;
+            mp::compute_metric_properties(g, sg, io, mris)?;
+            negative = props::count_negative_faces(mris);
+            patch = crate::overlap::Patch::of(g, sg, io, mris).filter(|p| p.count() == negative);
+        }
         if negative < min_neg {
             min_neg = negative;
             min_neg_iter = parms.t;
@@ -422,6 +433,9 @@ pub fn remove_overlap_with_smoothing(
             break;
         }
         let _ = io.out.flush();
+    }
+    if let Some(p) = patch.as_mut() {
+        p.end(g, sg, io, mris)?;
     }
     if negative > 0 {
         let _ = writeln!(io.out, "{:03}: {negative} negative triangles", parms.t);

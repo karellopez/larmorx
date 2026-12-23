@@ -8,7 +8,7 @@ model that checked the spec's text lies in `../freesurfer-mri-ca-label-spec-chec
 T=validation/investigations/freesurfer-mri-ca-label-compare/calabel.py
 B="scripts/orchestration/boxed.sh 3 python -P $T"       # PYTHONPATH=validation/src
 $B heads                                                 # the six recorded heads and their files
-$B queue --variants n1,b1                                # FreeSurfer's runs, one command line each (half an hour each, 2.0 GB)
+$B queue --variants n1,n2                                # FreeSurfer's runs, one command line each (half an hour each, 2.0 GB)
 $B job --head ds005454-sub-16 --variant steps            # one of them; `steps`: with the labels after each step as volumes
 $B band --write                                          # every finished run and pair: band.json
 $B tables                                                # the spec's table of FreeSurfer's spread

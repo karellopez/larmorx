@@ -106,7 +106,7 @@ options.
 `Autodetecting stats`, `Computing class statistics for intensity windows...`, the class statistics
 (`MRIcomputeClassStatistics(input, labels, gray_low, 110)`: white mean and deviation, gray mean and
 deviation); any not finite: `ErrorExit(ERROR_BADPARM)` `mri_segment: class statistics not finite -
-check input volume!`; ` white_mean <g>`, ` white_sigma <g>`, ` gray_mean <g>`, ` gray_sigma <g>`.
+check input volume!` (no newline of its own); ` white_mean <g>`, ` white_sigma <g>`, ` gray_mean <g>`, ` gray_sigma <g>`.
 Unless `wm_low` is set: `|gray_sigma| < FLT_EPSILON`: `wm_low = (white_mean + gray_mean) / 2`; else
 with `wm_low_factor` 0: `gray_mean + gray_sigma`; else `using wm_low_factor = <%2.1f>` and `(1 - f)
 gray_mean + f white_mean` in `double` (FS-1232). Unless `gray_hi` is set: `gray_mean + 2
@@ -124,12 +124,12 @@ again (a new volume), `Recomputing local statistics to label ambiguous voxels...
 input's: FS-1222. Its relabelling (`MRIreclassifyWMCtxNonPar(input, aseg, 30)`; it fails: status 1),
 its ambiguous voxels (`MRIclassifyAmbiguousNonPar(input, relabelled, aseg, Qwm, Qctx, NdilWM,
 NdilCtx)`, which writes `wm.pdf.dat` and `ctx.pdf.dat` into the working folder), the class
-statistics of the relabelled aseg (`MRIcomputeClassStatisticsSeg`; FS-1231). Unless set: `wm_low =
+statistics of the relabelled aseg, not of the volume the ambiguous voxels gave (`MRIcomputeClassStatisticsSeg`; FS-1231). A dilation `NdilWM` or `NdilCtx` below 1 leaves no dilated volume: a crash (FS-575), not status 1. Unless set: `wm_low =
 gray_mean + gray_sigma` (with a factor: `using wm_low_factor = <%2.1f>` and `f gray_mean + (1 - f)
 white_mean`); `gray_hi` as above; the six lines as above (no log file).
 
 With `-min-wm-mask` (FS-1224): the mask's dimensions must be the input's (FS-1223); the labels are
-then made in the mask (FreeSurfer) or a clone of the input (the same values).
+then made in the mask itself (FreeSurfer; both times, so a mask that is not of bytes gives labels of its type) or in a clone of the input (the same values).
 
 ## 3. The steps
 
@@ -142,7 +142,7 @@ then made in the mask (FreeSurfer) or a clone of the input (the same values).
    copy written as the output (FS-1226), status 0.
 1. The thresholds and labels (§2).
 2. `using local geometry to label remaining ambiguous voxels...`, `polvwsize = <d>, polvlen = <g>,
-   gray_hi = <g>, wm_low = <g>`; the ambiguous voxels by the planes of least variance
+   gray_hi = <g>, wm_low = <g>`; the ambiguous voxels by the planes of least variance into a new volume, which step 3 then changes in place
    (`MRIcpolvMedianCurveSegment(input, labels, polvwsize, polvlen, gray_hi, wm_low)`; FS-1216 to
    FS-1218).
 3. `\nReclassifying voxels using Gaussian border classifier niter=<n>` (a blank line first); `n`
@@ -158,7 +158,8 @@ then made in the mask (FreeSurfer) or a clone of the input (the same values).
    lowthr=<wm_low - 5>, hithr=<gray_hi>`, `  smoothing input volume with sigma = <%2.3f>`; `S`
    smoothed into a clone (`MRIgaussian1d(blur_sigma, 100)`, `MRIconvolveGaussian`); each voxel of
    `S` (its value as an `int`) within `[wm_low - 5, gray_hi]` tested: set to 0 where the smoothed
-   volume's `MRIvoxelDirection(..., 3)` is above 0; the two count lines as step 5.
+   volume's `MRIvoxelDirection(..., 3)` is above 0; the two count lines as step 5. An exponential below the smallest number (the tails of a Gaussian, here or in step 3) leaves `errno` at `ERANGE`, so an error printed
+   later, by step 7's thickening, begins with `error: Numerical result out of range` (**(observed)**, the clean room's relay 10).
 7. `thicken = <n>`. With `thicken` not 0: unless `-no1d_remove`, `removing 1-dimensional
    structures...` and the 1-D removal (step 10); then `thickening thin strands....`, `thickness
    <d>`, `nsegments <d>`, `wm_hi <g>` and `MRIthickenThinWMStrands(input, S, S, thickness,

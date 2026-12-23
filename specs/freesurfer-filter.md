@@ -898,7 +898,7 @@ is x86-64's conversion to `int` (FS-17 beyond its range).
 - **The peaks** (`MRInormFindPeaks(mni, inputs, outputs)`): each window's histogram smoothed with
   sigma (`HISTOsmooth`, one smoothed histogram reused), its last peak between bins 3 and `nbins - 3`
   (`HISTOfindLastPeakInRegion`, window 7, 15 %); a window without one is left out; the others give
-  `input = y + dy / 2` and `output = ` the unsmoothed histogram's bin value at the peak. Then the
+  `input = y + dy / 2` (in single precision, not a whole division: `y + 3.5` for a window of 7 rows) and `output = ` the unsmoothed histogram's bin value at the peak. Then the
   check below, and each kept output becomes `wm / output` (single precision).
 - **The peak check** (`MRInormCheckPeaks(mni, inputs, outputs, n)`): 0 peaks when `n < (above +
   below) / 3`. The maximum gradient is `mni`'s (1 when `|g| < FLT_EPSILON`). The candidates are the
@@ -925,13 +925,14 @@ is x86-64's conversion to `int` (FS-17 beyond its range).
   window of half-width `ceil(3 / xsize)` within them become 128, else 0; then, among voxels whose
   value truncates to 0 (but those `not_control` marks), those within `[wm - below, wm + above]` (single precision, then bytes) with a
   window of `ceil(2 / xsize)` become 128. Then the outlier removal (2 neighbours), the file's points
-  (255), the count, and the volume binarised (`>= 1` to 1, else 0).
+  (255), the count, and the volume binarised (`>= 1` to 1, else 0). With the diagnostic voxel inside the volume, before the field is built: `(<x>, <y>, <z>) is a control point (T1=%2.0f)`, or
+  `... is NOT a control point (T1=%2.0f)`, on standard output (the three-dimensional search and the pruning print this line too, and the search `val <v> - setting (<x>, <y>, <z>) as a control point` when that voxel becomes one).
 - **Outlier removal** (`min_nbrs`): in scan order, each voxel above 0 whose 3 x 3 x 3 neighbourhood
   (clamped: an edge voxel counts itself again) holds fewer than `min_nbrs + 1` voxels above 0 is
   set to 0 (later voxels see it).
 - **Control points from a file** (`MRI3dUseFileControlPoints(mri, fname)`): nothing for `nofile`
   (any case); the points of `MRIreadControlPoints` (none when it fails); `FS_THRESH_CTRL` (`%f`; 0
-  when unset; FS-593 when not a number), `thresholding control points at <%2.1f>` when above 0; for
+  when unset; FS-593 when not a number), `thresholding control points at %2.1f` (`... at 60.0`, no brackets) when above 0; for
   tkregister coordinates each point whose voxel (the position rounded) is at most the threshold is
   reported `unlikely control point <i> - (<x>, <y>, <z>) = <v>` (`%2.1f` of the position, `%2.0f`
   of the voxel at the truncated position) and, with `FS_THRESH_CTRL` set, `FS_THRESH_CTRL detected

@@ -20,12 +20,14 @@ pub mod border;
 pub mod clusters;
 pub mod components;
 pub mod convolve;
+pub mod distance;
 pub mod nonpar;
 pub mod planes;
 mod runs;
 pub mod segments;
 pub mod smooth;
 pub mod strands;
+pub mod voronoi;
 pub mod window;
 
 use std::sync::Mutex;

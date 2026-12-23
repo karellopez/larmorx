@@ -375,6 +375,36 @@ pub(super) fn call(p: &mut Process, l: &mut Line, c: &str) -> Result<bool, Stop>
             };
             putres(l, r, &a, m.as_ref(), &d);
         }
+        // -- §2, §6
+        "dtr" | "edm" => {
+            let mut a = getb(p, l)?;
+            let mut d = getd(p, l, false)?;
+            let (label, max, mode) = (l.geti(), l.getf(), l.geti());
+            let m = if l.take("null") {
+                None
+            } else {
+                Some(getb(p, l)?)
+            };
+            let r = if c == "dtr" {
+                p.mri_distance_transform(&mut a, dst(&mut d), label, max, mode, m.as_ref())?
+            } else {
+                p.mri_extract_distance_map(&mut a, dst(&mut d), label, max, mode, m.as_ref())?
+            };
+            putres(l, r, &a, None, &d);
+        }
+        // -- §24
+        "vor" | "sbb" => {
+            let (mut a, mut k) = (getb(p, l)?, getb(p, l)?);
+            let mut d = getd(p, l, true)?;
+            let r = if c == "vor" {
+                p.mri_voronoi_diagram(&mut a, &mut k, dst(&mut d), threads())?
+            } else {
+                let (n, least) = (l.geti(), l.getf());
+                p.mri_soap_bubble(&mut a, &mut k, dst(&mut d), n, least, threads())?
+            };
+            putres(l, r, &a, Some(&k), &d);
+            putv(l, Some(&k));
+        }
         _ => return Ok(false),
     }
     Ok(true)

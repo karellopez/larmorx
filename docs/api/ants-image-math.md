@@ -382,6 +382,7 @@ the entry wherever it changed the result, in both modes
 | ANTS-183 | `TimeSeriesSubset` of 0 volumes writes nothing, exit 0 | an error |
 | ANTS-184 | `SplitAlternatingTimeSeries` aborts for every series | the two halves, each with twice the repetition time |
 | ANTS-185 | `ClosestSimplifiedHeaderMatrix` on an image turned by 30 to 60 degrees writes a direction ITK cannot read | the nearest axes |
+| ANTS-186 | `MajorityVoting` counts a negative label's votes outside its array (a crash, or a result that depends on memory; `reproduce` refuses) | a label like any other |
 | ITK-118 | `Project` moves the origin by the axis' number instead of its length (10⁹ mm for the first axis) | the middle of the projected range |
 | ITK-119 | `stack2` writes the identity direction | the first image's |
 | ITK-02 | a file with more dimensions than the operation's (a 4D series read in 3D) is read with an identity direction | the file's direction of its first `D` axes, where they do not reach into the others (every NIfTI time series) |

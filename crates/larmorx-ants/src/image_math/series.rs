@@ -173,18 +173,6 @@ pub fn average_over_axis(
     let g = &image.geometry;
     let geometry = without_axis(g, axis)?;
     let n = g.size[axis];
-    let mut notices = Notices::new(mode);
-    notices.add(
-        &defects::ANTS_180,
-        if mode.fix() {
-            format!(
-                "the mean of {n} values is their sum over {n}; ANTs divides by {}",
-                n + 1
-            )
-        } else {
-            format!("the sum of {n} values is divided by {}, as in ANTs", n + 1)
-        },
-    );
     let divisor = if mode.fix() { n as f32 } else { (n + 1) as f32 };
     let step: usize = g.size[..axis].iter().product();
     let mut data = vec![0.0f32; image.data.len() / n.max(1)];
@@ -202,6 +190,21 @@ pub fn average_over_axis(
                 }
             });
     })?;
+    // The divisor changes every sum but 0, an infinity and NaN.
+    let mut notices = Notices::new(mode);
+    if data.iter().any(|v| *v != 0.0 && v.is_finite()) {
+        notices.add(
+            &defects::ANTS_180,
+            if mode.fix() {
+                format!(
+                    "the mean of {n} values is their sum over {n}; ANTs divides by {}",
+                    n + 1
+                )
+            } else {
+                format!("the sum of {n} values is divided by {}, as in ANTs", n + 1)
+            },
+        );
+    }
     let out = AntsImage {
         data,
         geometry,

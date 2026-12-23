@@ -487,7 +487,7 @@ fn mask_name(output: &str, ants: bool) -> Option<String> {
             .rfind(['.', 'n', 'i'])
             .and_then(|p| p.checked_sub(".nii".len()))?
     } else {
-        let file = output.rfind(['/', '\\']).map_or(0, |p| p + 1);
+        let file = file_start(output);
         let name = &output[file..];
         let stem = name.strip_suffix(".gz").unwrap_or(name);
         file + stem.rfind('.').unwrap_or(stem.len())
@@ -513,14 +513,29 @@ fn run_majority_voting(ctx: &mut Context<'_>) -> Result<(), OpError> {
     for name in &names[images.len()..] {
         images.push(ctx.read(name)?);
     }
+    if images.iter().any(|i| i.data.iter().any(|&l| l < 0)) {
+        // ANTS-186: memory ANTs never wrote, so nothing to reproduce.
+        if !ctx.fix() {
+            ctx.notices.add(
+                &defects::ANTS_186,
+                "a negative label: refused (ANTs' result depends on memory outside its votes)",
+            );
+            return Err(OpError::crash(
+                "larmorx: MajorityVoting: a negative label (ANTs counts its votes outside its array, ANTS-186)",
+            ));
+        }
+        ctx.notices.add(
+            &defects::ANTS_186,
+            "negative labels are voted for like any other; ANTs counts their votes outside its array",
+        );
+    }
     let size = images[0].size().to_vec();
     let mut aligned = Vec::with_capacity(images.len());
     for (name, image) in names.iter().zip(&images) {
         aligned.push(ctx.aligned(name, image, &size)?);
     }
     let labels: Vec<&[i32]> = aligned.iter().map(|v| v.as_ref()).collect();
-    let (data, mask) = values::majority_vote(&labels, fraction, ctx.n_threads)
-        .map_err(|e| OpError::crash(format!("larmorx: MajorityVoting: {e}")))?;
+    let (data, mask) = values::majority_vote(&labels, fraction, ctx.n_threads)?;
     let (voted, mask) = (images[0].derived(data), images[0].derived(mask));
     ctx.write(&output, voted)?;
     if fraction.is_none() {
@@ -579,14 +594,23 @@ fn run_most_likely(ctx: &mut Context<'_>) -> Result<(), OpError> {
     Ok(())
 }
 
+/// Where the file's name starts in a path.
+pub(super) fn file_start(path: &str) -> usize {
+    path.rfind(std::path::is_separator).map_or(0, |p| p + 1)
+}
+
+/// `path` in two at the first dot from `from` on.
+fn split_at_dot(path: &str, from: usize) -> Option<(String, String)> {
+    let at = from + path[from..].find('.')?;
+    Some((path[..at].to_owned(), path[at..].to_owned()))
+}
+
 /// The two parts an operation joins its numbered outputs' names from: ANTs splits the whole
 /// path at its first dot (ANTS-170), larmorx the file's name. `None` without a dot (ANTs
 /// aborts: `std::string::substr` throws).
 pub(super) fn split_name(ctx: &mut Context<'_>, output: &str) -> Option<(String, String)> {
-    let split = |at: usize| (output[..at].to_owned(), output[at..].to_owned());
-    let folder = output.rfind(['/', '\\']).map_or(0, |p| p + 1);
-    let ants = output.find('.').map(split);
-    let own = output[folder..].find('.').map(|p| split(folder + p));
+    let ants = split_at_dot(output, 0);
+    let own = split_at_dot(output, file_start(output));
     if ants != own {
         ctx.notices.add(
             &defects::ANTS_170,
@@ -650,6 +674,20 @@ fn run_average_labels(ctx: &mut Context<'_>) -> Result<(), OpError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbered_names() {
+        let joined = |s: Option<(String, String)>| s.map(|(a, b)| format!("{a}|{b}"));
+        let path = "/data/v1.2/out.nii.gz";
+        // ANTS-170: ANTs splits the folder's name.
+        assert_eq!(
+            joined(split_at_dot(path, 0)).unwrap(),
+            "/data/v1|.2/out.nii.gz"
+        );
+        let own = split_at_dot(path, file_start(path));
+        assert_eq!(joined(own).unwrap(), "/data/v1.2/out|.nii.gz");
+        assert_eq!(split_at_dot("/data/v1.2/out", 11), None);
+    }
 
     #[test]
     fn mask_names() {

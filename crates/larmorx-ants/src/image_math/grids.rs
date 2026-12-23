@@ -147,7 +147,8 @@ pub fn project(
         .map(|i| g.origin[i] + g.direction[i][axis] * half)
         .collect();
     let mut notices = Notices::new(mode);
-    if ants != own {
+    // Compared as NIfTI's header holds them.
+    if ants.iter().zip(&own).any(|(a, b)| *a as f32 != *b as f32) {
         notices.add(
             &defects::ITK_118,
             if mode.fix() {

@@ -5,7 +5,7 @@
 use larmorx_core::defects;
 
 use super::grids::{check_spacing, collapsed};
-use super::values::split_name;
+use super::values::{file_start, split_name};
 use super::{Context, OpError, Operation};
 use crate::image::AntsImage;
 use crate::image_math::{grids, series};
@@ -156,7 +156,7 @@ fn run_disassemble(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     let image: AntsImage<f32> = ctx.read_long_required(&fn1)?;
     // The name is split at the first dot of the file's name (unlike the operations below).
-    let folder = output.rfind('/').map_or(0, |p| p + 1);
+    let folder = file_start(&output);
     let Some(dot) = output[folder..].find('.').map(|p| folder + p) else {
         return Err(no_extension("TimeSeriesDisassemble", &output));
     };

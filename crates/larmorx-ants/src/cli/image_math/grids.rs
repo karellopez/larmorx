@@ -217,7 +217,8 @@ fn run_simplified_header(ctx: &mut Context<'_>) -> Result<(), OpError> {
         .iter()
         .map(|o| (o * 100.0).round() / 100.0 + 0.0)
         .collect();
-    if ants != own {
+    // Compared as NIfTI's header holds them.
+    if ants.iter().zip(&own).any(|(a, b)| *a as f32 != *b as f32) {
         ctx.notices.add(
             &defects::ANTS_174,
             if ctx.notices.fix() {
@@ -492,7 +493,13 @@ fn run_shift(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     let n = image.size()[axis] as i64;
     let (own, ants) = (i64::from(shift), i64::from(shift as u32));
-    if own.rem_euclid(n) != ants.rem_euclid(n) {
+    let shift = if ctx.fix() { own } else { ants };
+    let out = grids::cyclic_shift(&image, axis, shift, ctx.n_threads)?;
+    // The other reading changes nothing in an image that repeats along the axis.
+    let other = if ctx.fix() { ants } else { own };
+    if own.rem_euclid(n) != ants.rem_euclid(n)
+        && grids::cyclic_shift(&image, axis, other, ctx.n_threads)?.data != out.data
+    {
         let detail = if ctx.fix() {
             format!(
                 "a shift of {own}; ANTs shifts by {} instead",
@@ -506,8 +513,6 @@ fn run_shift(ctx: &mut Context<'_>) -> Result<(), OpError> {
         };
         ctx.notices.add(&defects::ANTS_175, detail);
     }
-    let shift = if ctx.fix() { own } else { ants };
-    let out = grids::cyclic_shift(&image, axis, shift, ctx.n_threads)?;
     ctx.write(&output, out)?;
     Ok(())
 }

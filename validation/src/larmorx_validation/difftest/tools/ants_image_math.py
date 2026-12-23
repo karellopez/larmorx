@@ -93,6 +93,8 @@ MORE = {
 PRINTS = ("PearsonCorrelation",)
 #: Of these, the ones whose images are labels.
 LABELS = ("MajorityVoting",)
+#: Values as drawn: no offset, no special or extreme values.
+PLAIN = {"specials": 0.0, "extreme": 0.0, "scaling": 0.0}
 OPERATIONS = (
     *ARITHMETIC,
     "abs",
@@ -278,7 +280,8 @@ def _more(d: gen.Draw, op: str, main: dict, other_image, opt) -> list[str]:
         return [number("value", "7", "-1e3", "0"), *index, *opt("physical", (None, "0", "1"))]
     if op == "MajorityVoting":
         others = [
-            other_image(f"b{k}", contents=("labels",)) for k in range(d.integer("images", 1, 3))
+            other_image(f"b{k}", contents=("labels",), **PLAIN)
+            for k in range(d.integer("images", 1, 3))
         ]
         return others
     if op == "MostLikely":
@@ -332,7 +335,8 @@ def draw(d: gen.Draw) -> dict:
     weights = (5, 2, 1, 0.3, 0.3) if binary else None
     kw = {"contents": contents, "weights": weights} if binary else {}
     if op in LABELS:
-        kw = {"contents": ("labels",), "weights": None}
+        # Labels from 0 up: ANTs' votes for a negative one depend on memory (ANTS-186).
+        kw = {"contents": ("labels",), "weights": None} | PLAIN
     main = _ants.image(d.child("a"), ndim, **kw)
     inputs = {"a": main}
     if op == "TimeSeriesMask":

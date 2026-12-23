@@ -51,11 +51,17 @@ ITK 4's threading.
 - **`NeighborhoodStats`** is ANTs' own functor on ITK's moving histogram: the distinct values of
   the box in ascending order with their counts, so the sums do not depend on the path the
   histogram took. The variance divides by `count − 1`: radius 0 gives 0/0, NaN. Voxels outside the
-  image are left out, not repeated. The entropy is in nats.
+  image are left out, not repeated. The entropy is in nats. On an image with an axis of one voxel
+  ITK's moving histogram removes values it does not hold (ITK-95, known from the grayscale
+  morphology): radius 0 crashes, larger radii give wrong statistics; larmorx gives the true ones
+  in both modes.
 - **`MajorityVoting`** breaks a tie for the label that first reached the winning count in the
   images' order. With a fraction it writes a second image whose name it makes with
   `find_last_of(".nii")`, a search for the last of the *characters* `.`, `n`, `i`: `out.nii.gz`
   gives `out_Mask.nii.gz`, `out.nii` gives `ou_Maskt.nii`, `out.mha` aborts (ANTS-168). *Verified.*
+  A negative label indexes the array of votes with a number near 2^64: before the array, in memory
+  ANTs does not own. It crashed for labels near -10^9 and exited 0 for small ones (random testing),
+  with whatever the memory held (ANTS-186).
 - **`AverageLabels`** makes its output images in a loop and never stores them, so the first
   label above 0 is written through an empty vector: a crash (ANTS-169). *Verified.* Images without
   labels write nothing. *larmorx:* one image per label, the share of the inputs that have it.

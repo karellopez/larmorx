@@ -8,6 +8,8 @@
 //! `NeighborhoodStats` ([`neighborhood_statistic`]) and `CorrelationUpdate`
 //! ([`correlation_update`]).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use larmorx_core::defects::{self, Notice, Notices, UpstreamDefects};
 use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_core::{math, parallel};
@@ -163,7 +165,32 @@ pub fn p_values(
     mode: UpstreamDefects,
 ) -> Result<Vec<Notice>, FilterError> {
     let mut notices = Notices::new(mode);
-    let between = data.iter().filter(|&&v| v > 0.0 && v < 1.0).count();
+    // The t values between 0 and 1 whose two readings differ (at a tiny t both are 0.5).
+    let between = AtomicUsize::new(0);
+    parallel::with_threads(n_threads, || {
+        data.par_iter_mut().with_min_len(1 << 10).for_each(|v| {
+            let t = *v;
+            if !t.is_finite() {
+                *v = 0.0;
+            } else if t != 0.0 {
+                // ANTs leaves a zero as it is (its sign too).
+                let cdf = t_distribution::cdf(f64::from(t), u64::from(dof));
+                let (lower, upper) = (cdf as f32, (1.0 - cdf) as f32);
+                let (ants, own) = if t >= 1.0 {
+                    (upper, upper)
+                } else if t > 0.0 {
+                    (lower, upper)
+                } else {
+                    (lower, lower)
+                };
+                if ants != own {
+                    between.fetch_add(1, Ordering::Relaxed);
+                }
+                *v = if mode.fix() { own } else { ants };
+            }
+        });
+    })?;
+    let between = between.into_inner();
     if between > 0 {
         notices.add(
             &defects::ANTS_167,
@@ -180,19 +207,6 @@ pub fn p_values(
             },
         );
     }
-    let upper_from = |t: f32| if mode.fix() { t > 0.0 } else { t >= 1.0 };
-    parallel::with_threads(n_threads, || {
-        data.par_iter_mut().with_min_len(1 << 10).for_each(|v| {
-            let t = *v;
-            if !t.is_finite() {
-                *v = 0.0;
-            } else if t != 0.0 {
-                // ANTs leaves a zero as it is (its sign too).
-                let cdf = t_distribution::cdf(f64::from(t), u64::from(dof));
-                *v = (if upper_from(t) { 1.0 - cdf } else { cdf }) as f32;
-            }
-        });
-    })?;
     Ok(notices.into_vec())
 }
 
@@ -313,18 +327,14 @@ pub fn voxel_differences(
 
 /// `MajorityVoting`: at each voxel the label most of `images` have; of labels with as many
 /// votes, the one that reached them first in the images' order. With `fraction`, a voxel whose
-/// winner has a smaller share of the votes keeps 0 and is marked 1 in the second result.
-/// Negative labels are refused (ANTs counts them outside its array and crashes).
+/// winner has a smaller share of the votes keeps 0 and is marked 1 in the second result. ANTs
+/// counts a negative label's votes outside its array (ANTS-186); here it is a label like any
+/// other.
 pub fn majority_vote(
     images: &[&[i32]],
     fraction: Option<f32>,
     n_threads: usize,
 ) -> Result<(Vec<i32>, Vec<i32>), FilterError> {
-    if images.iter().any(|v| v.iter().any(|&l| l < 0)) {
-        return Err(FilterError::Invalid(
-            "a negative label (ANTs counts its votes outside its array and crashes)".into(),
-        ));
-    }
     let n = images.first().map_or(0, |v| v.len());
     let count = images.len();
     let pairs: Vec<(i32, i32)> = parallel::with_threads(n_threads, || {
@@ -694,7 +704,10 @@ mod tests {
         let (labels, mask) = majority_vote(&images, Some(0.5), 1).unwrap();
         assert_eq!(labels, [2, 2, 0, 5]);
         assert_eq!(mask, [0, 0, 1, 0]);
-        assert!(majority_vote(&[&[-1]], None, 1).is_err());
+        assert_eq!(
+            majority_vote(&[&[-1], &[-1], &[2]], None, 1).unwrap().0,
+            [-1]
+        );
     }
 
     #[test]

@@ -1121,6 +1121,8 @@ defects! {
         "SplitAlternatingTimeSeries aborts for every series: its filter has no method for ITK 5's threading (and, as written, would give each half the series' repetition time, though its volumes are two apart)";
     ANTS_185 = "ANTS-185", "ImageMath", true,
         "ClosestSimplifiedHeaderMatrix rounds each element of the direction by itself: turned by 30 to 60 degrees about an axis, two elements of a row become 1 and the header holds no direction (ITK then refuses to read the image)";
+    ANTS_186 = "ANTS-186", "ImageMath", true,
+        "MajorityVoting counts the votes for a negative label outside its array, in memory it does not own: a crash, or a result that depends on it";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,

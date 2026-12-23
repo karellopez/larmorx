@@ -59,6 +59,8 @@ pub struct Distances {
     pub(crate) without: Option<Vec<bool>>,
     /// The hops they were computed for (0: none).
     pub hops: i32,
+    /// The rings that may hold something other than 0.
+    pub(crate) written: u8,
 }
 
 impl Distances {
@@ -139,6 +141,8 @@ pub struct Shape {
     pub bounds: Box3,
     /// The threads the measures may use; the results are the same for every count.
     pub threads: usize,
+    /// A list of distances no longer wanted, for the next, and the rings it holds.
+    pub(crate) spare: Option<(Vec<f32>, u8)>,
     pub(crate) sets: BTreeMap<i32, Vec<Four>>,
     pub(crate) ripped: Option<Vec<bool>>,
     pub(crate) ripped_faces: Option<Vec<bool>>,
@@ -186,6 +190,7 @@ impl Shape {
             totals: Totals::default(),
             bounds: Box3::default(),
             threads: threads.max(1),
+            spare: None,
             sets: BTreeMap::new(),
             ripped: None,
             ripped_faces: None,
@@ -253,6 +258,7 @@ impl Shape {
             order.arranged(c)
         });
         let rings = (&*self.rings, &*s.rings);
+        s.spare = None;
         s.distance = self.distance.moved(rings.0, rings.1, order.old_of());
         s.original_distance = self
             .original_distance
@@ -325,6 +331,7 @@ impl Distances {
                 .as_ref()
                 .map(|w| old_of.iter().map(|&v| w[v as usize]).collect()),
             hops: self.hops,
+            written: self.written,
         }
     }
 }

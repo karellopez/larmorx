@@ -296,8 +296,8 @@ impl Arrangement {
                     let mut ends = vec![0, all.len()];
                     for _ in 0..DEEP {
                         let mut ring = Vec::new();
-                        for i in ends[ends.len() - 2]..all.len() {
-                            for &w in list(all[i]) {
+                        for &v in &all[ends[ends.len() - 2]..] {
+                            for &w in list(v) {
                                 if place[w as usize] == u32::MAX {
                                     place[w as usize] = 0;
                                     ring.push(w);
@@ -365,7 +365,7 @@ impl Arrangement {
                     mean: std::marker::PhantomData,
                 })
                 .collect();
-            each(threads, jobs, |j| wide::run(j));
+            each(threads, jobs, wide::run);
             std::mem::swap(values, &mut work);
         }
     }

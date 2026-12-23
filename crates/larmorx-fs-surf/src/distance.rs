@@ -67,6 +67,9 @@ fn along<R: Real>(u: [f32; 3], r: f32, q: [f32; 3], l: f32) -> f32 {
     R::mul(angle.abs(), r)
 }
 
+/// The neighbours worked on side by side.
+const SIDE: usize = 8;
+
 /// The distances of the vertices from `first` on, whose lists begin at place `base`.
 struct Lengths<'a> {
     s: &'a Shape,
@@ -77,6 +80,69 @@ struct Lengths<'a> {
     count: usize,
     base: usize,
     to: &'a mut [f32],
+}
+
+/// The straight distances from `p` to some of its neighbours.
+#[inline(always)]
+fn straight_to(at: &[Four], p: [f32; 3], near: &[u32], to: &mut [f32]) {
+    for (near, to) in near.chunks(SIDE).zip(to.chunks_mut(SIDE)) {
+        let mut q = [[0f32; SIDE]; 3];
+        for (i, &w) in near.iter().enumerate() {
+            let w = &at[w as usize];
+            for k in 0..3 {
+                q[k][i] = w[k];
+            }
+        }
+        let mut d = [0f32; SIDE];
+        for i in 0..SIDE {
+            d[i] = straight::<Plain>(p, [q[0][i], q[1][i], q[2][i]]);
+        }
+        to.copy_from_slice(&d[..to.len()]);
+        if d.iter().any(|d| d.is_nan()) {
+            for (i, to) in to.iter_mut().enumerate() {
+                *to = straight::<Exact>(p, [q[0][i], q[1][i], q[2][i]]);
+            }
+        }
+    }
+}
+
+/// The distances along the sphere from `p` to some of its neighbours, of the given lengths.
+#[inline(always)]
+fn along_to(s: &Shape, at: &[Four], length: &[f32], p: [f32; 3], near: &[u32], to: &mut [f32]) {
+    let (u, r) = direction::<Plain>(p);
+    let wide = u.map(f64::from);
+    for (near, to) in near.chunks(SIDE).zip(to.chunks_mut(SIDE)) {
+        let mut q = [[0f32; SIDE]; 3];
+        let mut l = [1f32; SIDE];
+        for (i, &w) in near.iter().enumerate() {
+            let w = w as usize;
+            for k in 0..3 {
+                q[k][i] = at[w][k];
+            }
+            l[i] = length[w];
+        }
+        // the cosine, and the distance where the angle is small, which it nearly always is
+        let (mut c, mut d) = ([0f64; SIDE], [0f32; SIDE]);
+        for i in 0..SIDE {
+            let dot = (wide[0] * f64::from(q[0][i])
+                + wide[1] * f64::from(q[1][i])
+                + f64::from(q[2][i]) * wide[2]) as f32;
+            let norm = if dot.abs() > l[i] { dot.abs() } else { l[i] };
+            c[i] = f64::from(dot / norm);
+            d[i] = ((2.0 * (1.0 - c[i])).sqrt() as f32).abs() * r;
+        }
+        for (i, (&w, to)) in near.iter().zip(to).enumerate() {
+            let w = w as usize;
+            *to = if l[i] < f32::EPSILON || s.is_ripped(w) {
+                0.0
+            } else if c[i] < f64::from(0.99f32) || d[i].is_nan() {
+                let (u, r) = direction::<Exact>(p);
+                along::<Exact>(u, r, three(&at[w]), l[i])
+            } else {
+                d[i]
+            };
+        }
+    }
 }
 
 impl Kernel for Lengths<'_> {
@@ -93,32 +159,9 @@ impl Kernel for Lengths<'_> {
             let near = &rings.items[places.clone()];
             let to = &mut self.to[places.start - self.base..places.end - self.base];
             let p = three(&self.at[v]);
-            let Some(length) = self.length else {
-                for (to, &w) in to.iter_mut().zip(near) {
-                    let q = three(&self.at[w as usize]);
-                    let d = straight::<Plain>(p, q);
-                    *to = if d.is_nan() {
-                        straight::<Exact>(p, q)
-                    } else {
-                        d
-                    };
-                }
-                continue;
-            };
-            let (u, r) = direction::<Plain>(p);
-            for (to, &w) in to.iter_mut().zip(near) {
-                let (q, l) = (three(&self.at[w as usize]), length[w as usize]);
-                *to = if self.s.is_ripped(w as usize) || l < f32::EPSILON {
-                    0.0
-                } else {
-                    let d = along::<Plain>(u, r, q, l);
-                    if d.is_nan() {
-                        let (u, r) = direction::<Exact>(p);
-                        along::<Exact>(u, r, q, l)
-                    } else {
-                        d
-                    }
-                };
+            match self.length {
+                None => straight_to(self.at, p, near, to),
+                Some(length) => along_to(self.s, self.at, length, p, near, to),
             }
         }
     }
@@ -127,7 +170,10 @@ impl Kernel for Lengths<'_> {
 impl Shape {
     /// The distances forgotten (§15: freed).
     pub fn forget_distances(&mut self) {
-        self.distance = Distances::default();
+        let old = std::mem::take(&mut self.distance);
+        // (its memory serves the next ones)
+        let own = old.values.map(|v| (v, old.written));
+        self.spare = own.or(self.spare.take());
     }
 
     /// The original distances forgotten, their hops kept.
@@ -152,8 +198,13 @@ impl Shape {
     }
 
     /// The distances from these positions to the neighbours in use, on a surface of the kind (§20): `None` when no vertex
-    /// has a neighbour.
-    fn lengths(&self, at: &[Four], sphere: bool) -> Option<Vec<f32>> {
+    /// has a neighbour. `spare`: a list of them no longer wanted.
+    fn lengths(
+        &self,
+        at: &[Four],
+        sphere: bool,
+        spare: Option<(Vec<f32>, u8)>,
+    ) -> Option<Vec<f32>> {
         let n = self.vertices();
         let rings = &*self.rings;
         let any = (0..n).any(|v| !self.is_ripped(v) && rings.known[v] > 0 && rings.count[v][2] > 0);
@@ -172,7 +223,16 @@ impl Shape {
                 })
                 .collect()
         });
-        let mut values = larmorx_core::pages::zeros::<f32>(rings.items.len());
+        let mut values = match spare {
+            Some((mut v, written)) if v.len() == rings.items.len() => {
+                // (what is written now covers what was, unless there were more rings)
+                if i32::from(written) > self.hops {
+                    v.fill(0.0);
+                }
+                v
+            }
+            _ => larmorx_core::pages::zeros::<f32>(rings.items.len()),
+        };
         // the vertices in pieces, each with its part of the lists
         let size = n.div_ceil(self.threads * 4).max(1);
         let mut jobs = Vec::new();
@@ -195,7 +255,7 @@ impl Shape {
                 to,
             });
         }
-        each(self.threads, jobs, |j| wide::run(j));
+        each(self.threads, jobs, wide::run);
         Some(values)
     }
 
@@ -213,10 +273,14 @@ impl Shape {
     /// The distances to the neighbours in use computed (`mrisComputeVertexDistances`).
     pub fn measure_distances(&mut self, p: &mut Process) -> Result<(), Stop> {
         let sphere = self.way(p, self.hops, self.kind)?;
+        let written = self.distance.written;
+        let own = self.distance.values.take().map(|v| (v, written));
+        let spare = own.or_else(|| self.spare.take());
         self.distance = Distances {
-            values: self.lengths(&self.at, sphere),
+            values: self.lengths(&self.at, sphere, spare),
             without: self.ripped.clone(),
             hops: self.hops,
+            written: self.hops as u8,
         };
         Ok(())
     }
@@ -226,9 +290,10 @@ impl Shape {
         let sphere = self.way(p, self.hops, self.original_kind)?;
         let at = self.positions(crate::shape::set::ORIGINAL).into_owned();
         self.original_distance = Distances {
-            values: self.lengths(&at, sphere),
+            values: self.lengths(&at, sphere, None),
             without: self.ripped.clone(),
             hops: self.hops,
+            written: self.hops as u8,
         };
         Ok(())
     }

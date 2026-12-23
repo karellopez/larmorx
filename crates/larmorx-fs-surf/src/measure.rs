@@ -2,19 +2,17 @@
 //! The metric properties (`MRIScomputeMetricProperties`, §38 to §42): the vertices' normals and areas, the faces' areas and
 //! normals, the box, the distances, which faces are inside out.
 //!
-//! The faces are worked on sixteen side by side, and what each corner holds is added to its vertex in the order of the
+//! The faces are worked on sixteen side by side ([`crate::lanes`]), and what each corner holds is added to its vertex in the order of the
 //! faces, which is the order of the vertex's own list: the same sums as FreeSurfer's, vertex by vertex.
 
 use larmorx_core::defects::FS_121;
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::process::{Process, Stop};
 
-use crate::real::{Exact, Plain, Real, less, three};
+use crate::lanes::{LANES, Many, Single, corners, cross, face, length, less, outwards, unit};
+use crate::real::{self, Exact, Plain, Real, three};
 use crate::shape::{Box3, Four, Shape, form};
 use crate::threads::{each, pieces, ranges};
-
-/// The faces worked on side by side.
-const LANES: usize = 16;
 
 /// FNV-1a of the three numbers' bytes, as a move in -0.001 to 0.001 mm (§40's `h`).
 pub(crate) fn shift(round: u32, vertex: u32, counter: u32) -> f32 {
@@ -28,79 +26,12 @@ pub(crate) fn shift(round: u32, vertex: u32, counter: u32) -> f32 {
     (0.002 * f - 0.001) as f32
 }
 
-/// §40's cross product of the edge that comes into a corner and the one that goes out.
-#[inline(always)]
-fn cross<R: Real>(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [
-        R::sub(R::mul(a[1], b[2]), R::mul(b[1], a[2])),
-        R::sub(R::mul(b[0], a[2]), R::mul(a[0], b[2])),
-        R::sub(R::mul(a[0], b[1]), R::mul(b[0], a[1])),
-    ]
-}
-
-/// A vector's length, its squares added in order.
-#[inline(always)]
-fn length<R: Real>(v: [f32; 3]) -> f32 {
-    R::sqrt(R::add(
-        R::add(R::mul(v[0], v[0]), R::mul(v[1], v[1])),
-        R::mul(v[2], v[2]),
-    ))
-}
-
-/// `v` divided by its length where that is above 0.
-#[inline(always)]
-fn unit<R: Real>(v: [f32; 3]) -> [f32; 3] {
-    let len = length::<R>(v);
-    if len > 0.0 {
-        v.map(|c| R::div(c, len))
-    } else {
-        v
-    }
-}
-
-/// A face's three corners: each one's unit normal and, beside it, its area.
-#[inline(always)]
-fn corners<R: Real>(p: [[f32; 3]; 3]) -> [Four; 3] {
-    let edges = [
-        less::<R>(p[1], p[0]),
-        less::<R>(p[2], p[1]),
-        less::<R>(p[0], p[2]),
-    ];
-    let units = edges.map(unit::<R>);
-    std::array::from_fn(|c| {
-        let (a, b) = ((c + 2) % 3, c);
-        let [x, y, z] = unit::<R>(cross::<R>(units[a], units[b]));
-        let area = R::div(length::<R>(cross::<R>(edges[a], edges[b])), 2.0);
-        [x, y, z, area]
-    })
-}
-
-/// A face's unit normal and, beside it, its area (§41).
-#[inline(always)]
-fn face<R: Real>(p: [[f32; 3]; 3]) -> Four {
-    let (a, b) = (less::<R>(p[1], p[0]), less::<R>(p[2], p[0]));
-    let n = [
-        R::sub(R::mul(b[2], a[1]), R::mul(a[2], b[1])),
-        R::sub(R::mul(a[2], b[0]), R::mul(a[0], b[2])),
-        R::sub(R::mul(a[0], b[1]), R::mul(a[1], b[0])),
-    ];
-    let s = n.map(|c| R::mul(c, c));
-    let area = R::mul(R::sqrt(R::add(s[2], R::add(s[0], s[1]))), 0.5);
-    let len = R::sqrt(R::add(R::add(s[1], s[0]), s[2]));
-    let by = if len.abs() < f32::EPSILON {
-        1.0
-    } else {
-        R::div(1.0, len)
-    };
-    [R::mul(n[0], by), R::mul(n[1], by), R::mul(by, n[2]), area]
-}
-
 /// A face's three angles (§41), by FreeSurfer's table of arctangents.
 fn angles(p: &mut Process, q: [[f32; 3]; 3], n: Four) -> [f32; 3] {
     type E = Exact;
     std::array::from_fn(|k| {
         let (o, u, w) = (q[k], q[(k + 2) % 3], q[(k + 1) % 3]);
-        let (a, b) = (less::<E>(u, o), less::<E>(w, o));
+        let (a, b) = (real::less::<E>(u, o), real::less::<E>(w, o));
         // (B x A) . n, the last product first
         let c = [
             E::sub(E::mul(b[1], a[2]), E::mul(b[2], a[1])),
@@ -114,24 +45,14 @@ fn angles(p: &mut Process, q: [[f32; 3]; 3], n: Four) -> [f32; 3] {
     })
 }
 
-/// Whether a face's normal points inwards, seen from the origin (§42).
-#[inline(always)]
-fn inwards<R: Real>(p: [[f32; 3]; 3], n: Four) -> bool {
-    let sum: [f32; 3] =
-        std::array::from_fn(|k| R::mul(R::add(R::add(p[0][k], p[1][k]), p[2][k]), n[k]));
-    R::add(R::add(sum[0], sum[1]), sum[2]) < 0.0
-}
-
 fn nan(v: &Four) -> bool {
     v.iter().any(|c| c.is_nan())
 }
 
-/// A face's sixteen neighbours in the list side by side: their corners by axis.
-type Block = [[[f32; LANES]; 3]; 3];
-
+/// Sixteen faces' corners' positions, by corner and axis.
 #[inline(always)]
-fn gather(at: &[Four], faces: &[[u32; 3]; LANES]) -> Block {
-    let mut p: Block = [[[0.0; LANES]; 3]; 3];
+fn gather(at: &[Four], faces: &[[u32; 3]; LANES]) -> [[Many; 3]; 3] {
+    let mut p = [[[0f32; LANES]; 3]; 3];
     for (i, f) in faces.iter().enumerate() {
         for (k, &v) in f.iter().enumerate() {
             let q = &at[v as usize];
@@ -140,7 +61,18 @@ fn gather(at: &[Four], faces: &[[u32; 3]; LANES]) -> Block {
             }
         }
     }
-    p
+    p.map(|c| c.map(Many))
+}
+
+/// Four numbers of face `i` of sixteen.
+#[inline(always)]
+fn of_lane(n: &[Many; 4], i: usize) -> Four {
+    [n[0].0[i], n[1].0[i], n[2].0[i], n[3].0[i]]
+}
+
+/// A face's corners as single numbers.
+fn singles(p: [[f32; 3]; 3]) -> [[Single; 3]; 3] {
+    p.map(|c| c.map(Single))
 }
 
 /// Every corner's normal and area, added to its vertex.
@@ -166,23 +98,18 @@ impl Kernel for CornerSums<'_> {
         };
         let (blocks, rest) = s.mesh.faces().as_chunks::<LANES>();
         for (b, faces) in blocks.iter().enumerate() {
-            let p = gather(&s.at, faces);
-            let mut c = [[[0f32; LANES]; 4]; 3];
-            for i in 0..LANES {
-                let one = corners::<Plain>(p.map(|q| q.map(|a| a[i])));
-                for k in 0..3 {
-                    for a in 0..4 {
-                        c[k][a][i] = one[k][a];
-                    }
-                }
-            }
+            let c = corners(gather(&s.at, faces));
             for (i, f) in faces.iter().enumerate() {
-                add(b * LANES + i, f, c.map(|q| q.map(|a| a[i])));
+                add(b * LANES + i, f, [0, 1, 2].map(|k| of_lane(&c[k], i)));
             }
         }
         let done = blocks.len() * LANES;
         for (i, f) in rest.iter().enumerate() {
-            add(done + i, f, corners::<Plain>(s.places(f)));
+            add(
+                done + i,
+                f,
+                corners(singles(s.places(f))).map(|c| c.map(|n| n.0)),
+            );
         }
     }
 }
@@ -202,14 +129,14 @@ impl Kernel for Corners<'_> {
         let faces = &self.s.mesh.faces()[self.first..][..self.to.len()];
         let (blocks, rest) = faces.as_chunks::<LANES>();
         let (to, last) = self.to.split_at_mut(blocks.len() * LANES);
-        for (faces, to) in blocks.iter().zip(to.chunks_exact_mut(LANES)) {
-            let p = gather(&self.s.at, faces);
+        for (faces, to) in blocks.iter().zip(to.as_chunks_mut::<LANES>().0) {
+            let c = corners(gather(&self.s.at, faces));
             for (i, to) in to.iter_mut().enumerate() {
-                *to = corners::<Plain>(p.map(|q| q.map(|a| a[i])));
+                *to = [0, 1, 2].map(|k| of_lane(&c[k], i));
             }
         }
         for (f, to) in rest.iter().zip(last) {
-            *to = corners::<Plain>(self.s.places(f));
+            *to = corners(singles(self.s.places(f))).map(|c| c.map(|n| n.0));
         }
     }
 }
@@ -224,49 +151,44 @@ struct Faces<'a> {
     to: &'a mut [Four],
 }
 
-impl Faces<'_> {
-    #[inline(always)]
-    fn one<R: Real>(p: [[f32; 3]; 3], signed: bool) -> Four {
-        let f = face::<R>(p);
-        if signed && inwards::<R>(p, f) {
-            f.map(|c| -c)
-        } else {
-            f
-        }
-    }
-}
-
 impl Kernel for Faces<'_> {
     type Out = ();
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let signed = self.signed;
+        if self.signed {
+            self.all::<true>();
+        } else {
+            self.all::<false>();
+        }
+    }
+}
+
+impl Faces<'_> {
+    #[inline(always)]
+    fn all<const SIGNED: bool>(self) {
         let (blocks, rest) = self.faces.as_chunks::<LANES>();
         let done = blocks.len() * LANES;
         let (to, last) = self.to.split_at_mut(done);
         let skip = |i: usize| self.ripped.is_some_and(|r| r[i]);
-        for (b, (faces, to)) in blocks.iter().zip(to.chunks_exact_mut(LANES)).enumerate() {
-            let p = gather(self.at, faces);
-            let mut n = [[0f32; LANES]; 4];
-            for i in 0..LANES {
-                let one = Faces::one::<Plain>(p.map(|q| q.map(|a| a[i])), signed);
-                for a in 0..4 {
-                    n[a][i] = one[a];
-                }
-            }
+        let one = |f: &[u32; 3]| {
+            let p = f.map(|v| three(&self.at[v as usize]));
+            face::<Single, SIGNED>(singles(p)).map(|n| n.0)
+        };
+        for (b, (faces, to)) in blocks.iter().zip(to.as_chunks_mut::<LANES>().0).enumerate() {
+            let n = face::<Many, SIGNED>(gather(self.at, faces));
             for (i, to) in to.iter_mut().enumerate() {
                 if !skip(b * LANES + i) {
-                    *to = n.map(|a| a[i]);
+                    *to = of_lane(&n, i);
                     if nan(to) {
-                        *to = Faces::one::<Exact>(p.map(|q| q.map(|a| a[i])), signed);
+                        *to = one(&faces[i]);
                     }
                 }
             }
         }
         for (i, (f, to)) in rest.iter().zip(last).enumerate() {
             if !skip(done + i) {
-                *to = Faces::one::<Exact>(f.map(|v| three(&self.at[v as usize])), signed);
+                *to = one(f);
             }
         }
     }
@@ -346,8 +268,8 @@ impl Shape {
                 continue;
             }
             any = true;
-            let q = corners::<Exact>(self.places(&self.mesh.faces()[c.face()]))[c.place()];
-            s = std::array::from_fn(|k| <Exact as Real>::add(s[k], q[k]));
+            let q = corners(singles(self.places(&self.mesh.faces()[c.face()])))[c.place()];
+            s = std::array::from_fn(|k| <Exact as Real>::add(s[k], q[k].0));
         }
         (s, any)
     }
@@ -374,16 +296,18 @@ impl Shape {
                 sum = s.corner_sum(v).0;
             }
             let n = three(&sum);
-            let len = length::<Exact>(n);
-            if !(len > 0.0) && s.has_face(v) {
+            // (a NaN has no direction either)
+            let n = n.map(Single);
+            let directed = length(n).0 > 0.0;
+            if !directed && s.has_face(v) {
                 return false;
             }
             s.area[v] = third(sum[3]);
             if s.original_area[v] < 0.0 {
                 s.original_area[v] = s.area[v];
             }
-            let [x, y, z] = unit::<Exact>(n);
-            s.normal[v] = [x, y, z, 0.0];
+            let [x, y, z] = unit(n);
+            s.normal[v] = [x.0, y.0, z.0, 0.0];
             true
         };
         let mut kept = Vec::new();
@@ -466,9 +390,9 @@ impl Shape {
     /// A face's normal as the cross product of two of its edges, not of unit length (§40).
     fn cross_face(&mut self, f: usize) {
         if !self.is_face_ripped(f) {
-            let [a, b, c] = self.places(&self.mesh.faces()[f]);
-            let [x, y, z] = cross::<Exact>(less::<Exact>(c, a), less::<Exact>(b, c));
-            self.face[f] = [x, y, z, self.face[f][3]];
+            let [a, b, c] = singles(self.places(&self.mesh.faces()[f]));
+            let [x, y, z] = cross(less(c, a), less(b, c));
+            self.face[f] = [x.0, y.0, z.0, self.face[f][3]];
         }
     }
 
@@ -526,37 +450,56 @@ impl Shape {
     /// The mean distance between neighbours, and its deviation (§41).
     fn measure_mean_distance(&mut self) {
         type E = Exact;
-        let n = self.vertices();
-        let order: Option<&[u32]> = self.order.as_ref().map(|o| o.new_of());
-        let (mut sum, mut squares, mut count) = (0.0f64, 0.0f64, 0.0f64);
-        if let Some(values) = self.distance.values() {
-            for r in ranges(n) {
-                let (mut s, mut q, mut c) = (0.0f64, 0.0f64, 0.0f64);
-                for i in r {
-                    let v = order.map_or(i, |o| o[i] as usize);
-                    if self.is_ripped(v) {
-                        continue;
-                    }
-                    let places = self.rings.places(v, 1);
-                    for (&w, &d) in self.rings.items[places.clone()].iter().zip(&values[places]) {
-                        if self.is_ripped(w as usize) {
-                            continue;
-                        }
-                        let d = E::wide(d);
-                        s = E::add64(s, d);
-                        q = E::add64(E::mul64(d, d), q);
-                        c += 1.0;
-                    }
-                }
-                sum = E::add64(sum, s);
-                squares = E::add64(squares, q);
-                count += c;
-            }
+        let mut sums = self.distance_sums::<Plain>();
+        if sums.iter().any(|s| s.is_nan()) {
+            sums = self.distance_sums::<Exact>();
         }
+        let [sum, squares, count] = sums;
         let mean = E::div64(sum, count);
         let spread = E::sub64(E::div64(squares, count), E::mul64(mean, mean));
         self.totals.distance = mean;
         self.totals.distance_deviation = E::sqrt64(E::div64(E::mul64(spread, count), count - 1.0));
+    }
+
+    /// The first ring's distances, their squares and their number, added up reproducibly.
+    fn distance_sums<R: Real>(&self) -> [f64; 3] {
+        let Some(values) = self.distance.values() else {
+            return [0.0; 3];
+        };
+        let order: Option<&[u32]> = self.order.as_ref().map(|o| o.new_of());
+        let mut parts = vec![[0f64; 3]; self.vertices().min(128)];
+        let jobs = parts.iter_mut().zip(ranges(self.vertices())).collect();
+        each(self.threads, jobs, |(part, r): (&mut [f64; 3], _)| {
+            let (mut s, mut q, mut n) = (0.0, 0.0, 0usize);
+            for i in r {
+                let v = order.map_or(i, |o| o[i] as usize);
+                let places = self.rings.places(v, 1);
+                if self.ripped.is_none() {
+                    n += places.len();
+                    for &d in &values[places] {
+                        let d = R::wide(d);
+                        s = R::add64(s, d);
+                        q = R::add64(R::mul64(d, d), q);
+                    }
+                    continue;
+                }
+                if self.is_ripped(v) {
+                    continue;
+                }
+                for (&w, &d) in self.rings.items[places.clone()].iter().zip(&values[places]) {
+                    if !self.is_ripped(w as usize) {
+                        let d = R::wide(d);
+                        s = R::add64(s, d);
+                        q = R::add64(R::mul64(d, d), q);
+                        n += 1;
+                    }
+                }
+            }
+            *part = [s, q, n as f64];
+        });
+        parts.iter().fold([0.0; 3], |t, p| {
+            std::array::from_fn(|k| R::add64(t[k], p[k]))
+        })
     }
 
     /// `MRIScomputeMetricProperties` (§38): normals, box, distances at the hops in use, faces, vertices' areas, totals, the
@@ -622,7 +565,11 @@ impl Shape {
     pub(crate) fn orient(&mut self) {
         for f in 0..self.face.len() {
             if !self.is_face_ripped(f)
-                && inwards::<Exact>(self.places(&self.mesh.faces()[f]), self.face[f])
+                && outwards(
+                    singles(self.places(&self.mesh.faces()[f])),
+                    self.face[f].map(Single),
+                )
+                .0 < 0.0
             {
                 self.face[f] = self.face[f].map(|c| -c);
                 let n = self.face.len();

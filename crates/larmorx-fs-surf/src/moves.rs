@@ -61,14 +61,14 @@ impl Shape {
             }
         }
         let b = &mut self.bounds;
-        for k in 0..3 {
-            b.low[k] = E::add(by[k], b.low[k]);
+        for (k, &d) in by.iter().enumerate() {
+            b.low[k] = E::add(d, b.low[k]);
             b.high[k] = if k == 2 {
-                E::add(b.high[k], by[k])
+                E::add(b.high[k], d)
             } else {
-                E::add(by[k], b.high[k])
+                E::add(d, b.high[k])
             };
-            b.centre[k] = E::add(by[k], b.centre[k]);
+            b.centre[k] = E::add(d, b.centre[k]);
         }
     }
 
@@ -441,6 +441,7 @@ impl Shape {
                 }
             }
             self.original_distance.without = without.filter(|w| w.contains(&true));
+            self.original_distance.written = 3;
         }
         for f in 0..self.face.len() {
             if !self.is_face_ripped(f) {
@@ -479,6 +480,7 @@ impl Shape {
                     to[places.clone()].copy_from_slice(&from[places]);
                 }
             }
+            self.distance.written = 3;
         }
         for f in 0..self.face.len() {
             if !self.is_face_ripped(f) {
@@ -508,11 +510,15 @@ impl Shape {
         let scale = if self.patch {
             1.0
         } else {
-            if !(self.totals.area > 0.0) {
-                return Err(failed(p, METRIC, 1682, "mris->total_area > 0.0"));
-            }
-            if !(self.totals.original_area > 0.0) {
-                return Err(failed(p, METRIC, 1683, "mris->orig_area > 0.0"));
+            // (a NaN is not above 0)
+            for (area, line, test) in [
+                (self.totals.area, 1682, "mris->total_area > 0.0"),
+                (self.totals.original_area, 1683, "mris->orig_area > 0.0"),
+            ] {
+                let some = area > 0.0;
+                if !some {
+                    return Err(failed(p, METRIC, line, test));
+                }
             }
             E::wide(E::sqrt(E::div(self.totals.original_area, self.totals.area)))
         };

@@ -20,6 +20,7 @@
 pub mod average;
 pub mod columns;
 pub mod distance;
+mod lanes;
 mod measure;
 pub mod mesh;
 mod moves;

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The comparison loop of ``specs/freesurfer-surfio.md``'s open plan for surface files (§169): seeded and fixed cases
+"""The comparison loop of ``specs/freesurfer-surfio.md``'s open plan for surface files (§170): seeded and fixed cases
 of a surface read, written, read and written again, its positions alone and the type a name gives, run on the probe
 ``fs_surfio_probe`` (a black box) and on a candidate program that takes the same commands (README.md beside this file).
 
@@ -37,7 +37,7 @@ Batch, f32, xs = vol.Batch, vol.f32, vol.xs
 
 #: The commands here that can reach FreeSurfer's licence check (a surface read or written passes it): never with a
 #: diagnostic level above 0. The check itself is passed by its own switch, which every line sets.
-LICENCE = {"srd", "srf", "spo", "swr", "srw", "svo"}
+LICENCE = {"spo", "srd", "srf", "srw", "swr"}
 SIDE = "+env=SURFER_SIDEDOOR=1 "
 DATE = "Wed Dec 23 06:00:00 2026"
 WHEN = f"+env=FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING={DATE.replace(' ', '_')} "
@@ -48,7 +48,15 @@ MEMORY = "FS-49,FS-126,FS-167,FS-346,FS-347,FS-352,FS-354,FS-356,FS-359,FS-360"
 V3 = tuple[float, float, float]
 Mesh = tuple[list[V3], list[tuple[int, int, int]]]
 
-TAG_REALRAS, TAG_CMD, TAG_GEOM, TAG_SPACE, TAG_MATRIX, TAG_SPACE2, TAG_AREA = 2, 3, 20, 22, 23, 24, 32
+TAG_REALRAS, TAG_CMD, TAG_GEOM, TAG_SPACE, TAG_MATRIX, TAG_SPACE2, TAG_AREA = (
+    2,
+    3,
+    20,
+    22,
+    23,
+    24,
+    32,
+)
 
 
 def i4(*v: int) -> bytes:
@@ -77,7 +85,11 @@ def geom(r: random.Random | None, valid: int = 1, name: str = "orig.mgz", drop: 
         size = tuple(r.choice([1.0, 0.8, 0.5, 1.2, 2.0]) for _ in range(3))  # type: ignore[assignment]
         a, b = r.uniform(-0.5, 0.5), r.uniform(-0.5, 0.5)
         ca, sa, cb, sb = math.cos(a), math.sin(a), math.cos(b), math.sin(b)
-        cos = [(-ca, sa * sb, -sa * cb), (0.0, -cb, -sb), (sa, ca * sb, -ca * cb)] if r.random() < 0.5 else cos
+        cos = (
+            [(-ca, sa * sb, -sa * cb), (0.0, -cb, -sb), (sa, ca * sb, -ca * cb)]
+            if r.random() < 0.5
+            else cos
+        )
         ras = tuple(round(r.uniform(-40, 40), 4) for _ in range(3))  # type: ignore[assignment]
     lines = [f"valid = {valid}  # volume info {'valid' if valid else 'invalid'}", f"filename = {name}",
              "volume = " + " ".join(map(str, dims)), "voxelsize = " + " ".join(vol.e15(v) for v in size),
@@ -103,9 +115,11 @@ def tri(mesh: Mesh, tags: bytes = b"", line: bytes = b"created by nobody on a da
     return b"\xff\xff\xfe" + line + i4(*n) + b"".join(f4(*p) for p in v) + b"".join(i4(*q) for q in f) + tags  # fmt: skip
 
 
-def quad(mesh: Mesh, kind: str, tags: bytes = b"", pairs: bool = False) -> bytes:
+def quad(
+    mesh: Mesh, kind: str, tags: bytes = b"", pairs: bool = False, middle: bool = False
+) -> bytes:
     """A quadrangle file: ``short`` (hundredths), ``float``, or ``old`` (no magic number, face lists). A quadrangle per
-    triangle, ``a b c c`` or ``a b b c``, or per two triangles that share an edge (``pairs``)."""
+    triangle, ``a b c c`` or now and then (``middle``) ``a b b c``, or per two triangles that share an edge (``pairs``)."""
     v, f = mesh
     q, k = [], 0
     while k < len(f):
@@ -115,9 +129,11 @@ def quad(mesh: Mesh, kind: str, tags: bytes = b"", pairs: bool = False) -> bytes
             q.append((a, b, c, d))
             k += 2
             continue
-        q.append((a, b, c, c) if (a + b) % 2 else (a, b, b, c))
+        q.append((a, b, b, c) if middle and (a + b) % 2 else (a, b, c, c))
         k += 1
-    out = {"short": b"\xff\xff\xff", "float": b"\xff\xff\xfd", "old": b""}[kind] + i3(len(v), len(q))
+    out = {"short": b"\xff\xff\xff", "float": b"\xff\xff\xfd", "old": b""}[kind] + i3(
+        len(v), len(q)
+    )
     for i, p in enumerate(v):
         out += struct.pack(">3h", *(max(-32768, min(32767, round(100 * x))) for x in p)) if kind == "short" else f4(*p)  # fmt: skip
         if kind == "old":
@@ -128,7 +144,10 @@ def quad(mesh: Mesh, kind: str, tags: bytes = b"", pairs: bool = False) -> bytes
 
 OCTA: Mesh = ([(1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)],
               [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)])  # fmt: skip
-TETRA: Mesh = ([(1, 1, 1), (-1, -1, 1), (-1, 1, -1), (1, -1, -1)], [(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)])
+TETRA: Mesh = (
+    [(1, 1, 1), (-1, -1, 1), (-1, 1, -1), (1, -1, -1)],
+    [(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)],
+)
 
 
 def split(m: Mesh) -> Mesh:
@@ -160,7 +179,9 @@ def le(mesh: Mesh) -> tuple[str, str]:
 
 def files(*fs: tuple[str, bytes | str]) -> str:
     """FILES (README.md)."""
-    return " ".join([str(len(fs)), *(f"{xs(n)} {b if isinstance(b, str) else xs(b)}" for n, b in fs)])
+    return " ".join(
+        [str(len(fs)), *(f"{xs(n)} {b if isinstance(b, str) else xs(b)}" for n, b in fs)]
+    )
 
 
 GEOM = " ".join(["1", "256 256 256", *[f32(1.0)] * 3, "1", *(f32(v) for v in (-1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -17.25, 12.125, 0, 0, 0)), xs("orig.mgz")])  # fmt: skip
@@ -184,7 +205,10 @@ class Gen(vol.Gen23):
         if k == 5:  # a strip: the octahedron without two faces
             f = f[:-2]
         s, c = r.choice([1.0, 10.0, 37.5]), [r.choice([0.0, r.uniform(-60, 60)]) for _ in range(3)]
-        v = [tuple(round(s * x + c[i] + r.uniform(-0.05, 0.05) * s, 5) for i, x in enumerate(p)) for p in v]
+        v = [
+            tuple(round(s * x + c[i] + r.uniform(-0.05, 0.05) * s, 5) for i, x in enumerate(p))
+            for p in v
+        ]
         order = list(range(len(v)))
         r.shuffle(order)
         back = {o: i for i, o in enumerate(order)}
@@ -214,7 +238,9 @@ class Gen(vol.Gen23):
 
     PLACES = ("s/lh.white", "rh.pial", "surf/lh.sphere", "surf/rh.inflated", "surf/Lh.x", "both.y", "surf/x", "surf/lh.a.b.white", "lh.white.preaparc")  # fmt: skip
 
-    def readline(self, r: random.Random, data: bytes, more: tuple[tuple[str, bytes], ...] = ()) -> str:
+    def readline(
+        self, r: random.Random, data: bytes, more: tuple[tuple[str, bytes], ...] = ()
+    ) -> str:
         """One read of one file."""
         n = r.choice(self.PLACES)
         env = SIDE + ("+env=FS_SKIP_TAGS=1 " if r.random() < 0.05 else "")
@@ -254,7 +280,7 @@ class Gen(vol.Gen23):
         for _ in range(200):
             m = self.mesh(r)
             kind = r.choice(["short", "short", "short", "float", "float", "float", "float", "old"])
-            d = quad(m, kind, self.tags(r), r.random() < 0.6)
+            d = quad(m, kind, self.tags(r), r.random() < 0.6, r.random() < 0.12)
             q = r.random()
             if q < 0.03:
                 d = d[: r.randrange(3, len(d))]
@@ -279,7 +305,17 @@ class Gen(vol.Gen23):
         m = self.mesh(random.Random(1))
         good = tri(m, tail())
         # names without a file, a folder, an empty file, a file of two bytes; the GIFTI rule for readers
-        for n in ("lh.white", "surf/lh.white", "missing/lh.white", "x.mgz", "x.nii", "x.MGH", "lh.white.gii", "x.annot", "x.label"):
+        for n in (
+            "lh.white",
+            "surf/lh.white",
+            "missing/lh.white",
+            "x.mgz",
+            "x.nii",
+            "x.MGH",
+            "lh.white.gii",
+            "x.annot",
+            "x.label",
+        ):
             for k in (0, 1):
                 L.append(f"{SIDE}srd 0 {xs(n)} {k}")
             L.append(f"{SIDE}+env=FS_GII=.gii srd 0 {xs(n)} 1")
@@ -293,8 +329,10 @@ class Gen(vol.Gen23):
         for n in ("lh.x", "rh.x", "both.x", "Rh.x", "Bx", "xlh.x", ".lh", "a/rh/x", "a/x", "r", "surf/l", "lh.x@tri", "lh.x#1", "lh.a b", "lh.annot", "x.label", "x.annot", "lh." + "n" * 240):  # fmt: skip
             L.append(f"{SIDE}srd {files((n, good))} {xs(n)} 1")
         for k in (290, 299, 300, 310, 1000, 1018, 1023):
-            L.append(f"{SIDE}srd {files(('lh.x', good))} {xs('./' * ((k - 4) // 2) + 'lh.x' + ('' if k % 2 == 0 else ''))} 1")
-        L.append(f"{SIDE}srd {files(('lh.x', good))} {xs('s/../lh.x')} 1")
+            L.append(
+                f"{SIDE}srd {files(('lh.x', good))} {xs('./' * ((k - 4) // 2) + 'lh.x' + ('' if k % 2 == 0 else ''))} 1"
+            )
+        L.append(f"{SIDE}srd {files(('lh.x', good), ('sub/', b''))} {xs('sub/../lh.x')} 1")
         return [Batch("snam", "snam", L, both=MEMORY)]
 
     # -- §76, §77, §82: written ------------------------------------------------------------------------
@@ -320,13 +358,36 @@ class Gen(vol.Gen23):
             tal = "null"
             if not valid and r.random() < 0.6:
                 n = r.choice([(4, 4), (4, 4), (4, 4), (3, 4), (1, 1)])
-                tal = " ".join([str(n[0]), str(n[1]), *(f32(round(r.uniform(-2, 2), 3)) for _ in range(n[0] * n[1]))])
+                tal = " ".join(
+                    [
+                        str(n[0]),
+                        str(n[1]),
+                        *(f32(round(r.uniform(-2, 2), 3)) for _ in range(n[0] * n[1])),
+                    ]
+                )
             area = r.choice([0.0, 0.0, 80000.0, 91234.5, 1e-8, 1.1920929e-07, -5.0, math.nan])
-            cmds = tuple(r.choice(["mris_sphere a b", "", "y" * 900, "a\tb"]) for _ in range(r.choice([0, 0, 1, 3])))
+            cmds = tuple(
+                r.choice(["mris_sphere a b", "", "y" * 900, "a\tb"])
+                for _ in range(r.choice([0, 0, 1, 3]))
+            )
             s = surf(m, kind, r.choice([0, 0, 1, 2]), self.geo(r, valid, r.random() < 0.05), area, cmds, tal, r.choice([0, 1, 2, 3]), r.choice(["lh.x", "surf/rh.y", ""]))  # fmt: skip
-            env = SIDE + WHEN + r.choice(["+env=USER=me ", "+env=LOGNAME=you ", "+env=USER=a_b +env=LOGNAME=c ", "", "+env=USER= "])
+            env = (
+                SIDE
+                + WHEN
+                + r.choice(
+                    [
+                        "+env=USER=me ",
+                        "+env=LOGNAME=you ",
+                        "+env=USER=a_b +env=LOGNAME=c ",
+                        "",
+                        "+env=USER= ",
+                    ]
+                )
+            )
             env += "+env=TRIANGULARSURFACE_NOEXTRA_WRITE=1 " if r.random() < 0.15 else ""
-            name = r.choice(["lh.out", "surf/rh.out", "out", "lh.out.white", "lh.x@tri", "x.annot", "x.label"])
+            name = r.choice(
+                ["lh.out", "surf/rh.out", "out", "lh.out.white", "lh.x@tri", "x.annot", "x.label"]
+            )
             had: list[tuple[str, bytes]] = [("surf/", b"")]
             if r.random() < 0.06:
                 had.append((name + ".gii", b"g"))
@@ -366,11 +427,15 @@ class Gen(vol.Gen23):
             if r.random() < 0.06:
                 d = d[: r.randrange(3, len(d))]
             if r.random() < 0.4:
-                L.append(f"{SIDE}svo {files(('surf/lh.b', d))} {xs(r.choice(['surf/lh.b'] * 9 + ['surf/lh.c']))}")
+                L.append(
+                    f"{SIDE}svo {files(('surf/lh.b', d))} {xs(r.choice(['surf/lh.b'] * 9 + ['surf/lh.c']))}"
+                )
                 continue
             name = r.choice(["surf/lh.b", "lh.b", "b", "smoothwm", "surf/lh.c"])
             where = {"smoothwm": "surf/lh.smoothwm"}.get(name, "surf/lh.b")
-            L.append(f"{SIDE}spo {files(('surf/lh.a', tri(m, tail())), (where, d))} {xs('surf/lh.a')} {xs(name)}")
+            L.append(
+                f"{SIDE}spo {files(('surf/lh.a', tri(m, tail())), (where, d))} {xs('surf/lh.a')} {xs(name)}"
+            )
         for n in ("x.asc", "x.tri", "x.geo", "x.mgz", "lh.none"):
             L.append(f"{SIDE}svo 0 {xs(n)}")
         return [Batch("spos", "spos", L, both=MEMORY)]
@@ -387,8 +452,12 @@ class Gen(vol.Gen23):
         n = "sub/surf/lh.white"
         for x in (self.XFM, b"", b"MNI Transform File\n", b"nonsense\n", self.XFM[:-30]):
             for tags in (tail(), tail(valid=0), b""):
-                L.append(f"{SIDE}srd {files((n, tri(m, tags)), ('sub/mri/transforms/talairach.xfm', x))} {xs(n)} 1")
-        L.append(f"{SIDE}srd {files((n, good), ('sub/mri/transforms/talairach.xfm/', b''))} {xs(n)} 1")
+                L.append(
+                    f"{SIDE}srd {files((n, tri(m, tags)), ('sub/mri/transforms/talairach.xfm', x))} {xs(n)} 1"
+                )
+        L.append(
+            f"{SIDE}srd {files((n, good), ('sub/mri/transforms/talairach.xfm/', b''))} {xs(n)} 1"
+        )
         L.append(f"{SIDE}{WHEN}+env=USER=me srw {files((n, tri(m, tail(valid=0))), ('sub/mri/transforms/talairach.xfm', self.XFM))} {xs(n)} 1 {xs('lh.out')}")  # fmt: skip
         # the real-RAS flag, the geometry and the conversion
         for real in (0, 1, 2, -1):
@@ -411,7 +480,9 @@ class Gen(vol.Gen23):
             p = [(math.cos(i), math.sin(i), i / 7) for i in range(k)]
             f = [(0, i, i + 1) for i in range(1, k - 1)]
             L.append(f"{SIDE}srd {files((n, tri((p, f), v)))} {xs(n)} 1")
-        L.append(f"{SIDE}+env=TRIANGULARSURFACE_NOEXTRA_READ=1 srd {files((n, tri(m, v, b'')))} {xs(n)} 1")
+        L.append(
+            f"{SIDE}+env=TRIANGULARSURFACE_NOEXTRA_READ=1 srd {files((n, tri(m, v, b'')))} {xs(n)} 1"
+        )
         L.append(f"{SIDE}+env=TRIANGULARSURFACE_NOEXTRA_READ=1 srd {files((n, good))} {xs(n)} 1")
         # no vertex, no face, a vertex without a face, two faces that are the same, a face with a vertex twice
         for q in (([], []), (m[0], []), ([*m[0], (0.0, 0.0, 0.0)], m[1]), (m[0], [*m[1], m[1][0]]), (m[0], [*m[1], (0, 0, 1)])):  # fmt: skip
@@ -421,13 +492,22 @@ class Gen(vol.Gen23):
         L.append(f"{SIDE}{WHEN}+env=USER=me srw {files((n, good))} {xs(n)} 0 {xs('lh.out')}")
         # verbose diagnostics (the licence rule: no level above 0)
         for k, d in enumerate((good, quad(m, "float", v), quad(m, "short", v), quad(m, "old", v))):
-            L.append(f"+gdiag=4000040 {SIDE}srd {files((n, d))} {xs(n)} {k % 2}")
+            L.append(f"+gdiag=10000040 {SIDE}srd {files((n, d))} {xs(n)} {k % 2}")
         return [Batch("srules", "srules", L, both=MEMORY)]
 
     # -- the recorded heads' own surfaces ----------------------------------------------------------------
 
     HEADS = ("ds000005-sub-01", "ds005454-sub-16")
-    NAMES = ("orig.nofix", "orig", "smoothwm", "inflated", "sphere", "sphere.reg", "white", "pial.T1")
+    NAMES = (
+        "orig.nofix",
+        "orig",
+        "smoothwm",
+        "inflated",
+        "sphere",
+        "sphere.reg",
+        "white",
+        "pial.T1",
+    )
 
     def sreal(self) -> list[Batch]:
         here = HERE.parents[2]
@@ -435,13 +515,17 @@ class Gen(vol.Gen23):
         L = []
         for h in self.HEADS:
             top = ws / "oracles" / "freesurfer-8.2.0" / "runs" / f"{h}-classic-1thread" / "subjects"
-            sub = next(p for p in sorted(top.iterdir()) if (p / "surf").is_dir() and p.name != "fsaverage")
+            sub = next(
+                p for p in sorted(top.iterdir()) if (p / "surf").is_dir() and p.name != "fsaverage"
+            )
             for hemi in ("lh", "rh"):
                 for n in self.NAMES:
                     f = f"{hemi}.{n}"
                     L.append(f"@60 {SIDE}srd hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1")
                 f = f"{hemi}.white"
-                L.append(f"@60 {SIDE}{WHEN}+env=USER=me srw hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {xs('lh.out')}")
+                L.append(
+                    f"@60 {SIDE}{WHEN}+env=USER=me srw hash 1 {xs(f)} @{sub / 'surf' / f} {xs(f)} 1 {xs('lh.out')}"
+                )
         return [Batch("sreal", "sreal", L, guards=False)]
 
 

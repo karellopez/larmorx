@@ -41,6 +41,9 @@ impl Form {
 /// A label that its voxel cannot have.
 pub const IMPOSSIBLE: f64 = -1e8;
 
+/// Of [`Table::only`]: a prior point that lists several labels.
+pub const SEVERAL: u16 = u16::MAX;
+
 /// The hypointensities.
 pub fn is_hypo(l: u16) -> bool {
     (77..=82).contains(&l)
@@ -72,6 +75,11 @@ pub struct Table {
     pub log_prior: Vec<f64>,
     /// Per prior point the logarithm for a label it does not list.
     pub log_unlisted: Vec<f64>,
+    /// Per prior point the only label it lists, 0 when it lists none, [`SEVERAL`] when it lists more.
+    pub only: Vec<u16>,
+    /// Per class the sum of the logarithms on its six sides when its own label is on all of them, NaN
+    /// where one was never seen there.
+    pub calm: Vec<f64>,
     /// Per prior point its likeliest label (the first largest prior), -1 without labels.
     pub likeliest: Vec<i32>,
     /// The logarithms of the priors of [`crate::gca::Neighbours`].
@@ -143,6 +151,8 @@ impl Table {
             log_prior: Vec::with_capacity(a.prior_label.len()),
             log_unlisted: Vec::with_capacity(a.priors()),
             likeliest: Vec::with_capacity(a.priors()),
+            only: Vec::with_capacity(a.priors()),
+            calm: Vec::new(),
             log_beside: Vec::new(),
             log_never: a.node_total.iter().map(|&n| log(unseen(n))).collect(),
             found: RwLock::new(HashMap::new()),
@@ -153,12 +163,40 @@ impl Table {
             t.log_unlisted.extend(unlisted);
             t.likeliest.extend(likeliest);
         }
+        t.only = a
+            .prior_start
+            .par_windows(2)
+            .with_min_len(4096)
+            .map(|s| match s[1] - s[0] {
+                0 => 0,
+                1 => a.prior_label[s[0] as usize],
+                _ => SEVERAL,
+            })
+            .collect();
+        t.calm = vec![f64::NAN; a.class_label.len()];
         if let Some(nb) = &a.neighbours {
             t.log_beside = nb
                 .prior
                 .par_iter()
                 .with_min_len(4096)
                 .map(|&v| if v == 1.0 { 0.0 } else { log(f64::from(v)) })
+                .collect();
+            t.calm = a
+                .class_label
+                .par_iter()
+                .enumerate()
+                .with_min_len(4096)
+                .map(|(c, &l)| {
+                    (0..6)
+                        .map(|s| {
+                            let of = nb.start[6 * c + s] as usize..nb.start[6 * c + s + 1] as usize;
+                            of.clone()
+                                .find(|&i| nb.label[i] == l)
+                                .filter(|&i| f64::from(nb.prior[i]).abs() >= 1e-15)
+                                .map_or(f64::NAN, |i| t.log_beside[i])
+                        })
+                        .sum()
+                })
                 .collect();
         }
         t

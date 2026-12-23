@@ -38,8 +38,11 @@ pub struct Unlikely<'a> {
     pub independent: &'a [u16],
     /// The prior below which a label is unlikely.
     least: f32,
-    /// The voxels whose visits can matter, as they were at the start.
+    /// The voxels whose visits can matter, as they were at the start; an order names them by their
+    /// places here.
     matter: Vec<u32>,
+    /// The label each of them has now, [`DONE`] once its visits cannot matter.
+    now: Vec<u16>,
     /// Where each cube's parts begin.
     cubes: Vec<u32>,
     /// The cubes along x, y and z.
@@ -49,6 +52,9 @@ pub struct Unlikely<'a> {
     inside: Vec<f64>,
     out: Vec<[f64; 6]>,
 }
+
+/// No label: a voxel whose visits cannot matter.
+const DONE: u16 = u16::MAX;
 
 /// The unlikely voxels of a cube of 4 x 4 x 4 voxels that have one label: bit `x + 4 y + 16 z` is the
 /// voxel (x, y, z) of the cube.
@@ -170,6 +176,7 @@ impl<'a> Unlikely<'a> {
             independent,
             least,
             matter: Vec::new(),
+            now: Vec::new(),
             cubes: Vec::new(),
             count,
             parts: Vec::new(),
@@ -181,6 +188,7 @@ impl<'a> Unlikely<'a> {
             .with_min_len(4096)
             .filter(|&o| s.matters(o as usize))
             .collect();
+        s.now = s.matter.iter().map(|&o| s.labels[o as usize]).collect();
         // the unlikely voxels among them (an unlikely one matters), cube by cube and label by label
         let mut odd: Vec<(u32, u16, u8)> = s
             .matter
@@ -304,23 +312,22 @@ impl<'a> Unlikely<'a> {
     pub fn call(&mut self, half: usize, orders: &mut Orders) -> Vec<u64> {
         let mut counts = Vec::new();
         // the voxels to visit: all at first, then those near a voxel whose visit changed something
-        let mut near: Option<Vec<u32>> = None;
+        let mut near: Option<Vec<bool>> = None;
         let mut set = Vec::new();
         while counts.len() < 5 {
             let mut marks = crate::diag::Marks::new("LARMORX_CALABEL_TIMES");
-            let mut order = orders.next(&self.matter);
-            if let Some(near) = &near {
-                order.retain(|o| near.binary_search(o).is_ok());
-            }
-            marks.mark(&format!("    an order, {} voxels", order.len()));
+            let order = orders.next(&self.matter);
+            marks.mark("    an order");
             let (mut changed, mut kept) = (0, Vec::new());
-            for o in order {
-                if self.matters(o as usize) {
-                    let n = self.visit(o as usize, half, &mut set);
-                    if n > 0 {
-                        changed += n;
-                        kept.push(o);
-                    }
+            for k in order {
+                let k = k as usize;
+                if self.now[k] == DONE || near.as_ref().is_some_and(|near| !near[k]) {
+                    continue;
+                }
+                let n = self.visit(k, half, &mut set);
+                if n > 0 {
+                    changed += n;
+                    kept.push(self.matter[k]);
                 }
             }
             marks.mark("    the visits");
@@ -333,10 +340,11 @@ impl<'a> Unlikely<'a> {
         counts
     }
 
-    /// Voxel `o` visited: the unlikely voxels of its window with its label take their likeliest
-    /// labels, if the window gains. Returns how often the window holds the changed ones (0: none).
-    fn visit(&mut self, o: usize, half: usize, set: &mut Vec<u32>) -> u64 {
-        let label = self.labels[o];
+    /// The voxel at place `k` of `matter` visited: the unlikely voxels of its window with its label
+    /// take their likeliest labels, if the window gains. Returns how often the window holds the
+    /// changed ones (0: none).
+    fn visit(&mut self, k: usize, half: usize, set: &mut Vec<u32>) -> u64 {
+        let (o, label) = (self.matter[k] as usize, self.now[k]);
         let win = self.window(o, half);
         if win.whole && half <= 4 {
             if self.kept_gain(label, &win) <= 0.0 {
@@ -358,6 +366,13 @@ impl<'a> Unlikely<'a> {
                 self.parts[k].odd &= !(1 << b);
             }
             self.labels[c] = self.likeliest(c).max(0) as u16;
+            if let Ok(k) = self.matter.binary_search(&(c as u32)) {
+                self.now[k] = if self.matters(c) {
+                    self.labels[c]
+                } else {
+                    DONE
+                };
+            }
         }
         // what the unlikely voxels beside them add is another number now
         for &c in set.iter() {
@@ -383,30 +398,27 @@ impl<'a> Unlikely<'a> {
         n as u64
     }
 
-    /// The voxels within `half` of one of `centres` whose visits can matter.
-    fn near(&self, centres: &[u32], half: usize) -> Vec<u32> {
-        let mut out: Vec<u32> = centres
-            .par_iter()
-            .with_min_len(64)
-            .flat_map_iter(|&c| {
-                let w = self.window(c as usize, half);
-                let mut out = Vec::new();
-                for z in w.low[2]..=w.high[2] {
-                    for y in w.low[1]..=w.high[1] {
-                        let row = self.field.dims[0] * (y + self.field.dims[1] * z);
-                        for x in w.low[0]..=w.high[0] {
-                            if self.matters(row + x) {
-                                out.push((row + x) as u32);
-                            }
+    /// Of the voxels that matter, those within `half` of one of `centres`.
+    fn near(&self, centres: &[u32], half: usize) -> Vec<bool> {
+        let mut near = vec![false; self.matter.len()];
+        let w = self.field.dims[0];
+        for &c in centres {
+            let win = self.window(c as usize, half);
+            for z in win.low[2]..=win.high[2] {
+                for y in win.low[1]..=win.high[1] {
+                    let row = w * (y + self.field.dims[1] * z);
+                    let (from, to) = ((row + win.low[0]) as u32, (row + win.high[0]) as u32);
+                    let first = self.matter.partition_point(|&o| o < from);
+                    for (near, &o) in near[first..].iter_mut().zip(&self.matter[first..]) {
+                        if o > to {
+                            break;
                         }
+                        *near = true;
                     }
                 }
-                out
-            })
-            .collect();
-        out.par_sort_unstable();
-        out.dedup();
-        out
+            }
+        }
+        near
     }
 
     #[inline]

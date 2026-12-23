@@ -11,6 +11,7 @@ use rayon::prelude::*;
 
 use super::field::Field;
 use super::order::Orders;
+use super::table::SEVERAL;
 use crate::model::NO_CLASS;
 use crate::renorm::NONE;
 
@@ -41,19 +42,25 @@ impl<'a> Gibbs<'a> {
         fixed: Option<&'a [bool]>,
     ) -> Gibbs<'a> {
         let n = labels.len();
-        let count = |o: usize| match field.point[o] {
-            NONE => 0,
-            p => field.listed(p).len(),
+        let several = |o: usize| match field.point[o] {
+            NONE => false,
+            p => field.table.only[p as usize] == SEVERAL,
+        };
+        // (0 is the only label of a point that lists none, too: such a voxel is looked at each pass
+        // and keeps what it has)
+        let one = |o: usize| match field.point[o] {
+            NONE => false,
+            p => field.listed(p).len() == 1,
         };
         let choice: Vec<u32> = (0..n as u32)
             .into_par_iter()
             .with_min_len(4096)
-            .filter(|&o| count(o as usize) > 1 && fixed.is_none_or(|f| !f[o as usize]))
+            .filter(|&o| several(o as usize) && fixed.is_none_or(|f| !f[o as usize]))
             .collect();
         let settled_near = choice
             .par_iter()
             .with_min_len(1024)
-            .map(|&o| around(field.dims, o as usize).any(|q| count(q) == 1))
+            .map(|&o| around(field.dims, o as usize).any(one))
             .collect();
         let mut g = Gibbs {
             field,
@@ -142,8 +149,8 @@ impl<'a> Gibbs<'a> {
         }
         let order = orders.one(&asked);
         let mut rank = vec![0u32; n];
-        for (k, &o) in order.iter().enumerate() {
-            rank[o as usize] = k as u32;
+        for (at, &k) in (0..).zip(&order) {
+            rank[asked[k as usize] as usize] = at;
         }
         self.pass(|o| u64::from(rank[o]))
     }

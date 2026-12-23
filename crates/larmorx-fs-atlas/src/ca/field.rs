@@ -2,9 +2,10 @@
 //! The labels under the atlas's Markov field (`specs/mri_ca_label.md` §4.3): what every step of the
 //! labelling asks of a voxel.
 
+use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
-use super::table::{Form, IMPOSSIBLE, Table};
+use super::table::{Form, IMPOSSIBLE, SEVERAL, Table};
 use crate::gca::{Atlas, Neighbours};
 use crate::model::NO_CLASS;
 use crate::renorm::NONE;
@@ -157,18 +158,86 @@ impl Field<'_> {
         own.log + w * self.sides(labels, o, label, own.class, &self.beside_of(o))
     }
 
-    /// The mean of the posterior over the volume (weight `w`): slice by slice, in order.
-    pub fn mean_posterior(&self, labels: &[u16], w: f64) -> f64 {
-        let slice = self.dims[0] * self.dims[1];
-        let sums: Vec<f64> = (0..self.dims[2])
+    /// The mean of the posterior over the volume (weight `w`): slice by slice, in order. A voxel among
+    /// its own label (nearly all are) takes its class's sum over the sides ([`Table::calm`]), and one
+    /// of the dark background what its prior point always gives (`dark`: [`Field::in_the_dark`]).
+    pub fn mean_posterior(&self, labels: &[u16], w: f64, dark: &[f64]) -> f64 {
+        let [nx, ny, nz] = self.dims;
+        let slice = nx * ny;
+        let sums: Vec<f64> = (0..nz)
             .into_par_iter()
-            .map(|z| {
-                (z * slice..(z + 1) * slice)
-                    .map(|o| self.posterior(labels, o, labels[o], w))
-                    .sum()
-            })
+            .map_init(
+                || vec![0u8; nx],
+                |calm, z| {
+                    let mut sum = 0.0;
+                    for y in 0..ny {
+                        let row = nx * (y + ny * z);
+                        calm.fill(0);
+                        if z > 0 && z + 1 < nz && y > 0 && y + 1 < ny {
+                            let at = |o: usize| &labels[o..o + nx];
+                            wide::run(Calm {
+                                own: at(row),
+                                beside: [
+                                    at(row - nx),
+                                    at(row + nx),
+                                    at(row - slice),
+                                    at(row + slice),
+                                ],
+                                calm,
+                            });
+                        }
+                        for (x, &calm) in calm.iter().enumerate() {
+                            let o = row + x;
+                            let l = labels[o];
+                            if calm != 0 {
+                                let p = self.point[o];
+                                if l == 0 && self.image[o] == 0.0 && p != NONE {
+                                    let v = dark[p as usize];
+                                    if !v.is_nan() {
+                                        sum += v;
+                                        continue;
+                                    }
+                                }
+                                if let Some(v) = self.among_its_own(self.own(o, l), w) {
+                                    sum += v;
+                                    continue;
+                                }
+                            }
+                            sum += self.posterior(labels, o, l, w);
+                        }
+                    }
+                    sum
+                },
+            )
             .collect();
         sums.iter().sum::<f64>() / labels.len() as f64
+    }
+
+    /// The posterior of a label with itself on every side, where its class has seen that.
+    #[inline]
+    fn among_its_own(&self, own: Own, w: f64) -> Option<f64> {
+        if own.class == NO_CLASS {
+            return Some(own.log);
+        }
+        let sides = self.table.calm[own.class as usize];
+        (!sides.is_nan()).then(|| own.log + w * sides)
+    }
+
+    /// Per prior point that lists only the unknown label, the posterior of that label with itself
+    /// around it where the image is 0; NaN for another point.
+    pub fn in_the_dark(&self, w: f64) -> Vec<f64> {
+        (0..self.table.only.len() as u32)
+            .into_par_iter()
+            .with_min_len(4096)
+            .map(|p| {
+                let listed = self.listed(p);
+                if self.table.only[p as usize] != 0 || listed.is_empty() {
+                    return f64::NAN;
+                }
+                self.among_its_own(self.own_listed(listed.start, 0.0), w)
+                    .unwrap_or(f64::NAN)
+            })
+            .collect()
     }
 
     /// The first labelling (§4.4): of the labels a voxel's prior point lists the one with the largest
@@ -182,14 +251,12 @@ impl Field<'_> {
                 if p == NONE {
                     continue;
                 }
-                let listed = self.listed(p);
-                if listed.len() <= 1 {
-                    *out = listed
-                        .map(|e| self.atlas.prior_label[e])
-                        .next()
-                        .unwrap_or(0);
+                let only = self.table.only[p as usize];
+                if only != SEVERAL {
+                    *out = only;
                     continue;
                 }
+                let listed = self.listed(p);
                 let v = f64::from(self.image[o]);
                 let mut best: Option<(f32, u16)> = None;
                 for e in listed {
@@ -202,5 +269,36 @@ impl Field<'_> {
             }
         });
         out
+    }
+}
+
+/// Whether each voxel of a row has its own label on all six sides (never at the row's ends).
+struct Calm<'a> {
+    own: &'a [u16],
+    beside: [&'a [u16]; 4],
+    calm: &'a mut [u8],
+}
+
+impl Kernel for Calm<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let n = self.own.len();
+        if n < 3 {
+            return;
+        }
+        let (left, own, right) = (&self.own[..n - 2], &self.own[1..n - 1], &self.own[2..]);
+        let [a, b, c, d] = self.beside.map(|r| &r[1..n - 1]);
+        let calm = &mut self.calm[1..n - 1];
+        for x in 0..n - 2 {
+            let l = own[x];
+            let same = (left[x] == l)
+                & (right[x] == l)
+                & (a[x] == l)
+                & (b[x] == l)
+                & (c[x] == l)
+                & (d[x] == l);
+            calm[x] = u8::from(same);
+        }
     }
 }

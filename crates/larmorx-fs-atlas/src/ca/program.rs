@@ -480,6 +480,7 @@ fn label(
         let mut gibbs = Gibbs::new(&field, &mut labels, s.prior, None);
         marks.mark("  every voxel's best label");
         let mut changed = Vec::new();
+        let mut dark = Vec::new();
         for pass in 1.. {
             changed = if pass == 1 {
                 gibbs.first_pass()
@@ -490,9 +491,12 @@ fn label(
             let n = changed.len();
             let mut text = format!("pass {pass}: {n} changed.");
             if pass <= 2 && n > 10_000 {
+                if pass == 1 {
+                    dark = field.in_the_dark(s.prior);
+                }
                 text.push_str(&format!(
                     " image ll: {}, PF={}",
-                    f("%2.3f", field.mean_posterior(gibbs.labels, s.prior)),
+                    f("%2.3f", field.mean_posterior(gibbs.labels, s.prior, &dark)),
                     f("%2.3f", s.prior)
                 ));
                 marks.mark("  the image's likelihood");

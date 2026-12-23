@@ -97,14 +97,14 @@ impl Kernel for Places<'_> {
     }
 }
 
-/// Of a random order of `n` voxels, the visits of the voxels `asked` (each once), in order. The
-/// stream is left past the permutation's draws.
+/// Of a random order of `n` voxels, the visits of the voxels `asked` (each once), in order: each by
+/// its place in `asked`. The stream is left past the permutation's draws.
 pub fn visits(stream: &mut Stream, n: usize, asked: &[u32]) -> Vec<u32> {
     let mut holds = vec![0u64; n.div_ceil(64)];
     let mut who = vec![0u32; n];
-    for &v in asked {
+    for (k, &v) in (0..).zip(asked) {
         holds[v as usize / 64] |= 1 << (v % 64);
-        who[v as usize] = v;
+        who[v as usize] = k;
     }
     let mut block = [0u32; LONG + WORDS];
     let mut places = [0u32; DRAWS];
@@ -219,7 +219,10 @@ mod tests {
                 let all = p.compute_permutation(n as i32).ok().unwrap_or_default();
                 let asked: Vec<u32> = (0..n as u32).filter(|v| v % 7 != 3).collect();
                 let mut skipped = s.clone();
-                let got = visits(&mut s, n, &asked);
+                let got: Vec<u32> = visits(&mut s, n, &asked)
+                    .into_iter()
+                    .map(|k| asked[k as usize])
+                    .collect();
                 let want: Vec<u32> = all
                     .iter()
                     .map(|&v| v as u32)

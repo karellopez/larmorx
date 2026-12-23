@@ -101,15 +101,83 @@ pub fn grey_and_white(f: &Field<'_>, labels: &mut [u16]) -> [u64; 2] {
         .reduce(|| [0; 2], |a, b| [a[0] + b[0], a[1] + b[1]])
 }
 
-/// The volume as the rules below read it.
+/// A part of the volume as the rules below read it: the box of the structures they are about, with
+/// room for every distance they look (or up to the volume's end).
 struct Look<'a, 'b> {
     f: &'a Field<'b>,
+    low: [usize; 3],
+    dims: [usize; 3],
 }
 
-impl Look<'_, '_> {
+/// The farthest a rule looks from a voxel, and one more for what it changes beside it.
+const ROOM: usize = 12;
+
+impl<'a, 'b> Look<'a, 'b> {
+    /// The box around the voxels with one of the labels `of`; `None` without such a voxel.
+    fn around(f: &'a Field<'b>, labels: &[u16], of: &[u16]) -> Option<Look<'a, 'b>> {
+        let [w, h, d] = f.dims;
+        let boxes: Vec<[[usize; 2]; 3]> = labels
+            .par_chunks(w * h)
+            .enumerate()
+            .filter_map(|(z, s)| {
+                let mut r: Option<[[usize; 2]; 3]> = None;
+                for (y, row) in s.chunks_exact(w).enumerate() {
+                    for (x, l) in row.iter().enumerate() {
+                        if of.contains(l) {
+                            let r = r.get_or_insert([[x, x], [y, y], [z, z]]);
+                            r[0] = [r[0][0].min(x), r[0][1].max(x)];
+                            r[1][1] = y;
+                        }
+                    }
+                }
+                r
+            })
+            .collect();
+        let all = boxes
+            .into_iter()
+            .reduce(|a, b| [0, 1, 2].map(|k| [a[k][0].min(b[k][0]), a[k][1].max(b[k][1])]))?;
+        let low = all.map(|r| r[0].saturating_sub(ROOM));
+        let end = [w, h, d];
+        Some(Look {
+            f,
+            low,
+            dims: [0, 1, 2].map(|a| (all[a][1] + ROOM).min(end[a] - 1) - low[a] + 1),
+        })
+    }
+
+    /// The box's rows: where each begins in the volume.
+    fn rows(&self) -> impl Iterator<Item = usize> + use<'_> {
+        let [w, h, _] = self.f.dims;
+        let [x, y, z] = self.low;
+        (0..self.dims[2])
+            .flat_map(move |dz| (0..self.dims[1]).map(move |dy| x + w * (y + dy + h * (z + dz))))
+    }
+
+    fn cut(&self, labels: &[u16]) -> Vec<u16> {
+        self.rows()
+            .flat_map(|o| &labels[o..o + self.dims[0]])
+            .copied()
+            .collect()
+    }
+
+    fn put(&self, part: &[u16], labels: &mut [u16]) {
+        for (o, row) in self.rows().zip(part.chunks_exact(self.dims[0])) {
+            labels[o..o + self.dims[0]].copy_from_slice(row);
+        }
+    }
+
+    /// The box's voxel `o` in the volume.
+    fn of_volume(&self, o: usize) -> usize {
+        let [w, h, _] = self.f.dims;
+        let [bw, bh, _] = self.dims;
+        let at = [o % bw, (o / bw) % bh, o / (bw * bh)];
+        let [x, y, z] = [0, 1, 2].map(|a| self.low[a] + at[a]);
+        x + w * (y + h * z)
+    }
+
     /// Whether the voxel's prior point lists `l`.
     fn can_be(&self, o: usize, l: u16) -> bool {
-        match self.f.point[o] {
+        match self.f.point[self.of_volume(o)] {
             NONE => false,
             p => self.f.listed(p).any(|e| self.f.atlas.prior_label[e] == l),
         }
@@ -117,7 +185,7 @@ impl Look<'_, '_> {
 
     /// The voxel `by` steps away along axis `a`, held inside the volume.
     fn off(&self, o: usize, a: usize, by: isize) -> usize {
-        let [w, h, d] = self.f.dims;
+        let [w, h, d] = self.dims;
         let (n, stride) = [(w, 1), (h, w), (d, w * h)][a];
         let at = (o / stride) % n;
         let to = (at as isize + by).clamp(0, n as isize - 1) as usize;
@@ -161,29 +229,31 @@ impl Look<'_, '_> {
 }
 
 /// The hippocampus's rules (§4.8). Returns how many voxels changed.
-pub fn hippocampus(f: &Field<'_>, labels: &mut [u16]) -> u64 {
-    let look = Look { f };
-    let [w, h, d] = f.dims;
-    let wh = w * h;
+pub fn hippocampus(f: &Field<'_>, volume: &mut [u16]) -> u64 {
+    let Some(look) = Look::around(f, volume, &[4, 5, 17, 43, 44, 53]) else {
+        return 0;
+    };
+    let mut cut = look.cut(volume);
+    let n = hippocampus_in(&look, &mut cut);
+    look.put(&cut, volume);
+    n
+}
+
+fn hippocampus_in(look: &Look<'_, '_>, labels: &mut [u16]) -> u64 {
+    let f = look.f;
     let hippo = |l: u16| side_of(l, |s| s.hippocampus);
     let ventricle = |l: u16| SIDES.into_iter().find(|s| s.ventricles.contains(&l));
-    // the voxels the rules start from: the structures' box with room for every distance looked at
     let mut n = 0u64;
+    // the voxels with some labels, in the scan's order
     let list = |labels: &[u16], keep: &(dyn Fn(u16) -> bool + Sync)| -> Vec<usize> {
-        (0..d)
-            .into_par_iter()
-            .flat_map_iter(|z| {
-                labels[z * wh..(z + 1) * wh]
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &l)| keep(l))
-                    .map(move |(i, _)| z * wh + i)
-                    .collect::<Vec<_>>()
-            })
+        (0..)
+            .zip(labels)
+            .filter(|&(_, &l)| keep(l))
+            .map(|(o, _)| o)
             .collect()
     };
     let known = |o: usize| {
-        let p = f.point[o];
+        let p = f.point[look.of_volume(o)];
         p != NONE && {
             let node = f.table.node[p as usize] as usize;
             SIDES
@@ -207,7 +277,8 @@ pub fn hippocampus(f: &Field<'_>, labels: &mut [u16]) -> u64 {
             }
         } else if let Some(s) = hippo(l) {
             // (here a class without training is none: the nearest trained one stands for it)
-            let node = f.table.node[f.point[o] as usize] as usize;
+            let v = look.of_volume(o);
+            let node = f.table.node[f.point[v] as usize] as usize;
             let density = |l: u16| {
                 f.atlas
                     .class_of(node, l)
@@ -218,7 +289,7 @@ pub fn hippocampus(f: &Field<'_>, labels: &mut [u16]) -> u64 {
                         crate::model::nearest_class(f.atlas, at, l)
                     })
                     .map_or(0.0, |c| {
-                        larmorx_core::math::exp(f.forms[c].log_density(f64::from(f.image[o])))
+                        larmorx_core::math::exp(f.forms[c].log_density(f64::from(f.image[v])))
                     })
             };
             let near = |a: usize, way: isize| look.steps(&before, o, a, way, 2, &[s.white]) <= 2;
@@ -322,7 +393,7 @@ pub fn hippocampus(f: &Field<'_>, labels: &mut [u16]) -> u64 {
         let mut near: Vec<usize> = Vec::new();
         for o in list(&before, &|l| hippo(l).is_some()) {
             near.extend(
-                super::gibbs::around(f.dims, o)
+                super::gibbs::around(look.dims, o)
                     .filter(|&q| side_of(before[q], |s| s.cortex).is_some()),
             );
         }
@@ -334,7 +405,7 @@ pub fn hippocampus(f: &Field<'_>, labels: &mut [u16]) -> u64 {
                 continue;
             };
             if look.can_be(o, s.hippocampus)
-                && super::gibbs::around(f.dims, o)
+                && super::gibbs::around(look.dims, o)
                     .filter(|&q| before[q] == s.hippocampus)
                     .count()
                     >= 20
@@ -371,17 +442,21 @@ pub fn hippocampus(f: &Field<'_>, labels: &mut [u16]) -> u64 {
 }
 
 /// The amygdala's rule (§4.9). Returns how many voxels changed.
-pub fn amygdala(f: &Field<'_>, labels: &mut [u16]) -> u64 {
-    let look = Look { f };
+pub fn amygdala(f: &Field<'_>, volume: &mut [u16]) -> u64 {
+    let Some(look) = Look::around(f, volume, &[18, 54]) else {
+        return 0;
+    };
+    let mut labels = look.cut(volume);
     let mut n = 0;
     for o in 0..labels.len() {
         let Some(s) = side_of(labels[o], |s| s.amygdala) else {
             continue;
         };
-        if look.runs_above(labels, o, s.white, s.amygdala) && look.can_be(o, s.cortex) {
+        if look.runs_above(&labels, o, s.white, s.amygdala) && look.can_be(o, s.cortex) {
             labels[o] = s.cortex;
             n += 1;
         }
     }
+    look.put(&labels, volume);
     n
 }

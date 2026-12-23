@@ -200,6 +200,23 @@ with fewer and fewer of the words after it. A finding is triaged as any other (b
 also added to the probe's own list of cases, which the program's record runs, and kept as a permanent case, which the
 suite `freesurfer-probes` runs.
 
+The first trials (2026-12-23, seeds 20261223 and 20261224, one or two cases at a time, an hour and a quarter in all): 18,225 calls of ten programs. No
+difference: 17,114 agree, 632 name a correction that changed nothing on that call (*notice*), 479 are undefined (FS-1676: `mri_matrix_multiply` inverts
+an MNI file's matrix, whose fourth row is what memory held).
+
+| Program | Calls | agree | notice | undefined |
+|---|---|---|---|---|
+| `talairach_afd` | 4,673 | 4,673 | | |
+| `mri_matrix_multiply` | 5,131 | 4,260 | 392 | 479 |
+| `extract_talairach_avi_QA.awk` | 2,889 | 2,889 | | |
+| `mri_surf2surf` | 3,021 | 3,021 | | |
+| `mris_ca_label` | 1,008 | 876 | 132 | |
+| `mri_segreg` | 494 | 489 | 5 | |
+| `mris_volmask` | 481 | 481 | | |
+| `bbregister` | 404 | 313 | 91 | |
+| `mris_expand` | 64 | 52 | 12 | |
+| `mri_watershed` (`reproduce` only) | 60 | 60 | | |
+
 ## Memory and time limits; heavy cases
 
 On 2026-10-25 one random N4BiasFieldCorrection case of the first night (a 4D image whose header

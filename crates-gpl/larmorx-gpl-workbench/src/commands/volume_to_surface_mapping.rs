@@ -894,7 +894,8 @@ fn myelin(
     };
     if thick.len() != vertices {
         // the original reads on behind the metric's values
-        events.defect(&WB_24, "");
+        let detail = format!("{} values, {vertices} vertices", thick.len());
+        events.defect(&WB_24, detail);
         if fix {
             return Err(Error::new(
                 "thickness metric has a different number of vertices than the surface",

@@ -89,7 +89,9 @@ _NEAR = FORM * [1.0005, 1, 1, 1]
 _FAR = FORM * [1.002, 1, 1, 1]
 _LABELS = "<LabelTable>{}</LabelTable><VolumeType>Label</VolumeType>"
 _TABLE = '<Label Key="0" Red="1" Green="1" Blue="1" Alpha="0">{}</Label><Label Key="7" Red="1" Green="0" Blue="0" Alpha="1">{}</Label>'
-_HIERARCHY = '<MetaData><MD><Name>CaretHierarchy</Name><Value><![CDATA[{}]]></Value></MD></MetaData>'
+_HIERARCHY = (
+    "<MetaData><MD><Name>CaretHierarchy</Name><Value><![CDATA[{}]]></Value></MD></MetaData>"
+)
 
 
 def _named(*names: str) -> bytes:
@@ -137,7 +139,12 @@ def _volumes() -> dict[str, bytes]:
     out |= {f"e/{k}.nii": volume(four, extension=e) for k, e in EXTENSIONS.items()}
     out["e/v2.nii"] = volume(four, extension=EXTENSIONS["names"], version=2)
     out["e/named.nii.gz"] = volume(four, extension=EXTENSIONS["names"], zipped=True)
-    for name, form in {"sheared": _SHEARED, "tilted": _TILTED, "side": _SIDE, "front": _FRONT}.items():
+    for name, form in {
+        "sheared": _SHEARED,
+        "tilted": _TILTED,
+        "side": _SIDE,
+        "front": _FRONT,
+    }.items():
         out[f"{name}.nii"] = volume(v, form=form)
         out[f"{name}-roi.nii"] = volume(_region(form=form).astype(float), "uint8", form=form)
     odd = np.where(np.arange(v.size).reshape(v.shape) % 97 == 0, np.nan, v)
@@ -226,7 +233,7 @@ MAPPING: dict[str, tuple[str, list[str]]] = {
     "select": ("one map of several", [_map(v, f"-enclosing -subvol-select {k}", "coarse") for v in ("e/names.nii", "five.nii") for k in ("1", "3", "4", "0", "-1", "first", "'second one'", "Second", "''", "1.0", "+2", "' 2'", "x", "99999999999", "6")] + [_map("e/same.nii", "-cubic -subvol-select x", "coarse"), _ribbon("-subvol-select 2", "four.nii.gz"), _ribbon("-interpolate TRILINEAR -subvol-select 3", "four.nii.gz"), _myelin("2 -subvol-select 2", "four.nii.gz"), _map("t/complex64.nii", "-trilinear -subvol-select 1"), _ribbon("-subvol-select 1", "t/rgb24.nii"), _ribbon(f"-subvol-select 2 {BAD} -dilate-missing 3", "five.nii", "coarse")]),
     "ribbon": ("the ribbon and its options", [_ribbon(f"-volume-roi {r} {w} {BAD} {SHOW} {TEXT}") for r in ("roi.nii.gz", "weights.nii", "roi-odd.nii", "roi-none.nii", "roi-four.nii", "roi-near.nii", "roi-far.nii", "roi-small.nii", "roi-inf.nii") for w in ("", "-weighted")] + [_ribbon(f"-voxel-subdiv {n} {t} {TEXT}", mesh=m) for n in (1, 2, 4, 5) for t in ("", "-thin-columns") for m in ("fine", "coarse")]
                + [_ribbon(f"{t} {BAD} {TEXT}", f"{g}.nii", m) for g in ("sheared", "tilted", "side", "front", "slice", "row", "two", "voxel", "plane", "nan", "infs", "mixed", "large") for t in ("", "-thin-columns") for m in ("fine", "coarse")] + [_ribbon(f"-volume-roi {g}-roi.nii {SHOW}", f"{g}.nii") for g in ("sheared", "tilted", "side", "front")] + [_ribbon(f"{t} {TEXT}", "whole.nii", "whole") for t in ("", "-thin-columns", "-voxel-subdiv 2")]),
-    "surfaces": ("surfaces of every kind", [_ribbon(f"{t} {BAD} {TEXT}", inner=a, outer=b) for t in ("", "-thin-columns") for a, b in (("shuffled", ""), ("turned", ""), ("nan", ""), ("", "far"), ("joined", ""), ("", "wide"), ("whole", "whole"))] + [_ribbon(BAD, inner="fewer"), _ribbon(BAD, outer="fewer"), _ribbon(BAD, mesh="fewer"), _ribbon(BAD, inner="coarse"), _ribbon(BAD, mesh="loose"), _ribbon(f"{BAD} -dilate-missing 2", mesh="loose"), _ribbon(BAD, mesh="right", inner="fine", outer="fine"), f"one.nii.gz fine.mid.surf.gii out.func.gii -ribbon-constrained fine.mid.surf.gii fine.mid.surf.gii {BAD}", f"one.nii.gz fine.mid.surf.gii out.func.gii -ribbon-constrained fine.out.surf.gii fine.in.surf.gii {BAD}", f"one.nii.gz fine.mid.surf.gii out.func.gii -ribbon-constrained fine.mid.surf.gii fine.mid.surf.gii -gaussian 1"]),
+    "surfaces": ("surfaces of every kind", [_ribbon(f"{t} {BAD} {TEXT}", inner=a, outer=b) for t in ("", "-thin-columns") for a, b in (("shuffled", ""), ("turned", ""), ("nan", ""), ("", "far"), ("joined", ""), ("", "wide"), ("whole", "whole"))] + [_ribbon(BAD, inner="fewer"), _ribbon(BAD, outer="fewer"), _ribbon(BAD, mesh="fewer"), _ribbon(BAD, inner="coarse"), _ribbon(BAD, mesh="loose"), _ribbon(f"{BAD} -dilate-missing 2", mesh="loose"), _ribbon(BAD, mesh="right", inner="fine", outer="fine"), f"one.nii.gz fine.mid.surf.gii out.func.gii -ribbon-constrained fine.mid.surf.gii fine.mid.surf.gii {BAD}", f"one.nii.gz fine.mid.surf.gii out.func.gii -ribbon-constrained fine.out.surf.gii fine.in.surf.gii {BAD}", "one.nii.gz fine.mid.surf.gii out.func.gii -ribbon-constrained fine.mid.surf.gii fine.mid.surf.gii -gaussian 1"]),
     "gaussian": ("less weight away from the surface", [_ribbon(f"-gaussian {g} {o} {TEXT}", mesh=m) for g in ("1", "0.4", "0.2", "0.05", "10", "1e10") for o in ("", "-volume-roi weights.nii -weighted", "-thin-columns") for m in ("fine", "coarse")] + [_ribbon(f"-gaussian {g}") for g in ("0", "-1", "nan", "inf", "1e-30", "x")] + [_ribbon(f"-gaussian 0.5 {TEXT}", inner="joined", mesh="joined", outer="fine"), _ribbon(f"-gaussian 0.5 {TEXT}", inner="nan"), _ribbon(f"-gaussian 0.3 {TEXT}", "tilted.nii"), _ribbon("-gaussian 0.5 -interpolate TRILINEAR", inner="joined", mesh="joined", outer="fine")]),
     "interpolate": ("values at points inside the ribbon", [_ribbon(f"-interpolate {i} {o} {BAD}", v, m) for i in _INSIDE for v, m in (("one.nii.gz", "fine"), ("four.nii.gz", "coarse"), ("tilted.nii", "fine"), ("nan.nii", "coarse"), ("infs.nii", "coarse"), ("mixed.nii", "fine"), ("mixed.nii", "coarse"), ("slice.nii", "coarse")) for o in ("", "-thin-columns -voxel-subdiv 2", "-gaussian 0.4")] + [_ribbon(f"-interpolate {i} -volume-roi {r} {w} -gaussian 0.7 {BAD}") for i in _INSIDE for r in ("weights.nii", "roi-odd.nii", "roi-near.nii", "roi-none.nii", "roi-inf.nii", "roi-far.nii") for w in ("", "-weighted")]
                     + [_ribbon(f"-interpolate {i}") for i in ("cubic", "", "LINEAR")] + [_ribbon(f"-interpolate CUBIC {o}") for o in (SHOW, TEXT)] + [_ribbon(BAD + " -interpolate TRILINEAR", inner="nan"), _ribbon("-interpolate TRILINEAR", outer="wide"), _ribbon("-interpolate CUBIC", mesh="fewer")]),
@@ -261,7 +268,9 @@ def _drawn_mesh(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
 
 def _drawn_values(rng: np.random.Generator, shape: tuple[int, ...], form: np.ndarray, name: str) -> tuple[str, bytes]:  # fmt: skip
     """A volume of a type, scale and layout drawn at random."""
-    kind = str(rng.choice(list(KINDS), p=np.array([2, 4, 1, 6, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1]) / 25))
+    kind = str(
+        rng.choice(list(KINDS), p=np.array([2, 4, 1, 6, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1]) / 25)
+    )
     _, of, parts = KINDS[kind]
     v = rng.normal(size=shape if parts == 1 else (*shape, parts)) * float(rng.choice([1, 30, 1000]))
     v = np.abs(v) if of[0] == "u" else v

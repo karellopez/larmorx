@@ -203,3 +203,28 @@ impl Weights {
         v[0] * w[0] + v[1] * w[1] + v[2] * w[2] + v[3] * w[3]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splines_go_through_the_voxels() {
+        let dims = [5, 19, 7];
+        let frame: Vec<f32> = (0..5 * 19 * 7)
+            .map(|k| (k * 37 % 101) as f32 - 40.0)
+            .collect();
+        let spline = Spline::new(&frame, dims);
+        for (k, v) in frame.iter().enumerate() {
+            let at = [k % 5, k / 5 % 19, k / 95].map(|v| v as f32);
+            assert!((spline.sample(at) - v).abs() < 1e-3, "{at:?}");
+        }
+        assert_eq!(spline.sample([-0.02, 0.0, 0.0]), 0.0);
+        assert_eq!(spline.sample([1.0, 18.02, 0.0]), 0.0);
+        // what is no number counts as 0; a volume of one value has it everywhere
+        let flat = Spline::new(&[f32::NAN; 8], [2, 2, 2]);
+        assert_eq!(flat.sample([0.5, 0.25, 1.0]), 0.0);
+        let flat = Spline::new(&[3.0; 27], [3, 3, 3]);
+        assert!((flat.sample([0.3, 1.7, 2.005]) - 3.0).abs() < 1e-5);
+    }
+}

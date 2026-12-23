@@ -10,6 +10,7 @@ import numpy as np
 
 from larmorx._defects import UpstreamDefectsName
 from larmorx._replica import ImplementationName
+from larmorx.image import Image
 from larmorx.workbench._files import Affine, MetricLike, PathLike, Surface, SurfaceLike
 from larmorx.workbench._run import Call
 from larmorx.workbench.metric import ResamplingMethod, area_options
@@ -17,6 +18,7 @@ from larmorx.workbench.metric import ResamplingMethod, area_options
 __all__ = [
     "surface_affine_regression",
     "surface_apply_affine",
+    "surface_apply_warpfield",
     "surface_modify_sphere",
     "surface_resample",
     "surface_sphere_project_unproject",
@@ -50,6 +52,39 @@ def surface_affine_regression(
         call.run("surface-affine-regression", args)
         matrix = np.loadtxt(call.keep("out.txt", out), ndmin=2)
     return Affine(matrix, call.implementation, call.log)
+
+
+def surface_apply_warpfield(
+    surface: SurfaceLike,
+    warpfield: PathLike | Image,
+    *,
+    fnirt_forward: PathLike | None = None,
+    out: PathLike | None = None,
+    provenance: bool = True,
+    n_threads: int = 0,
+    implementation: ImplementationName = "auto",
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> Surface:
+    """``wb_command -surface-apply-warpfield``: a surface with each vertex moved by a field of
+    displacements.
+
+    ``warpfield``: a NIfTI file or a :class:`larmorx.Image` of three maps, the displacements in
+    millimetres along x, y and z. A surface needs the *inverse* of the field that moves the volume it
+    lies in. ``fnirt_forward``: the field is FNIRT's, and this is the file of the forward one, whose
+    header says what its numbers mean. A vertex outside the field is an error. The other options as
+    in :func:`larmorx.workbench.metric_mask`."""
+    call = Call(implementation, upstream_defects, n_threads, provenance)
+    with call.folder():
+        args = [
+            call.surface(surface, "in.surf.gii"),
+            call.volume(warpfield, "warp.nii"),
+            "out.surf.gii",
+        ]
+        if fnirt_forward is not None:
+            args += ["-fnirt", call.path(fnirt_forward)]
+        call.run("surface-apply-warpfield", args)
+        result = Surface.load(call.keep("out.surf.gii", out))
+    return replace(result, implementation=call.implementation, log=call.log)
 
 
 def surface_modify_sphere(

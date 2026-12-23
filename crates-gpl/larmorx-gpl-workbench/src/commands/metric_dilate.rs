@@ -153,7 +153,8 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     if matched && maps != metric.columns() {
         // WB-22: the original has this check where it is never reached; it reads the column when
         // the region has it
-        call.log.defect(&WB_22, "");
+        let detail = format!("{maps} in the region, {} in the data", metric.columns());
+        call.log.defect(&WB_22, detail);
         if call.env.mode.fix() || column.is_none_or(|k| k >= maps) {
             return Err(Error::new(
                 "match bad vertex maps was specified, but the number of maps in the bad vertex \
@@ -171,7 +172,8 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     }
     if matched && column.is_none() {
         // the original takes the region's map -1
-        call.log.defect(&WB_21, "");
+        let s = if maps == 1 { "" } else { "s" };
+        call.log.defect(&WB_21, format!("{maps} map{s}"));
     }
     let columns = column.map_or(0..metric.columns(), |k| k..k + 1);
     let request = Request {

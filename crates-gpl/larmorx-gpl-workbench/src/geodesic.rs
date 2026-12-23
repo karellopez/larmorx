@@ -348,3 +348,51 @@ impl<'a> Walker<'a> {
         path.reverse();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::array::{DataArray, POINTSET, TRIANGLE, Values};
+    use crate::files::gifti::GiftiFile;
+
+    /// A square of 5 x 5 vertices 1 apart, each little square cut along the same diagonal.
+    fn square() -> SurfaceFile {
+        let points = (0..25).flat_map(|k| [(k % 5) as f32, (k / 5) as f32, 0.0]);
+        let faces = (0..25i32)
+            .filter(|k| k % 5 < 4 && k / 5 < 4)
+            .flat_map(|k| [k, k + 1, k + 5, k + 1, k + 6, k + 5]);
+        let arrays = vec![
+            DataArray::new(POINTSET, Values::F32(points.collect()), &[25, 3]),
+            DataArray::new(TRIANGLE, Values::I32(faces.collect()), &[32, 3]),
+        ];
+        let gifti = GiftiFile {
+            arrays,
+            ..GiftiFile::default()
+        };
+        SurfaceFile::from_gifti(gifti, "square").unwrap()
+    }
+
+    #[test]
+    fn ways_over_and_across_edges() {
+        let surface = square();
+        let ways = Ways::new(&surface, None);
+        let mut walker = Walker::new(&ways);
+        // the diagonal that no edge follows is a way across one
+        let mut near = Vec::new();
+        walker.within(12, 1.5, &mut near);
+        let mut found: Vec<usize> = near.iter().map(|n| n.0).collect();
+        found.sort_unstable();
+        assert_eq!(found, [6, 7, 8, 11, 12, 13, 16, 17, 18]);
+        assert_eq!(near[0], (12, 0.0));
+        assert!((near[8].1 - 2.0f32.sqrt()).abs() < 1e-6);
+        let mut region = [false; 25];
+        region[24] = true;
+        assert_eq!(walker.nearest(12, &region, 1.0), None);
+        let (v, d) = walker.nearest(12, &region, 9.0).unwrap();
+        assert!(v == 24 && (d - 8.0f32.sqrt()).abs() < 1e-6);
+        assert!(walker.neighbour_distances(0).iter().all(|&d| d == 1.0));
+        let mut path = Vec::new();
+        walker.along_line(10, 14, &mut path);
+        assert_eq!(path, [10, 11, 12, 13, 14]);
+    }
+}

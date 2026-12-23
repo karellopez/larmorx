@@ -1121,15 +1121,18 @@ def image_math_operations() -> list[str]:
 #: ``lx.workbench``'s functions run Connectome Workbench's commands with only their replicas.
 REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
     "lx.workbench.create_signed_distance_volume": "workbench wb_command -create-signed-distance-volume",
+    "lx.workbench.metric_dilate": "workbench wb_command -metric-dilate",
     "lx.workbench.metric_fill_holes": "workbench wb_command -metric-fill-holes",
     "lx.workbench.metric_mask": "workbench wb_command -metric-mask",
     "lx.workbench.metric_remove_islands": "workbench wb_command -metric-remove-islands",
     "lx.workbench.metric_resample": "workbench wb_command -metric-resample",
     "lx.workbench.surface_affine_regression": "workbench wb_command -surface-affine-regression",
     "lx.workbench.surface_apply_affine": "workbench wb_command -surface-apply-affine",
+    "lx.workbench.surface_apply_warpfield": "workbench wb_command -surface-apply-warpfield",
     "lx.workbench.surface_modify_sphere": "workbench wb_command -surface-modify-sphere",
     "lx.workbench.surface_resample": "workbench wb_command -surface-resample",
     "lx.workbench.surface_sphere_project_unproject": "workbench wb_command -surface-sphere-project-unproject",
+    "lx.workbench.volume_to_surface_mapping": "workbench wb_command -volume-to-surface-mapping",
 }
 
 #: The replicas' golden cases: the AFNI replicas' (built into larmorx since 2026-10-29, cases

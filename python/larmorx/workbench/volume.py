@@ -80,10 +80,10 @@ def create_signed_distance_volume(
             if value != default:
                 args += [switch, str(value)]
         call.run("create-signed-distance-volume", args)
-        distance = _held(call.keep(name, out), call.implementation)
+        distance = held(call.keep(name, out), call.implementation)
         region = None
         if roi or roi_out is not None:
-            region = _held(call.keep(roi_name, roi_out), call.implementation)
+            region = held(call.keep(roi_name, roi_out), call.implementation)
     return SignedDistance(distance, region, call.implementation, call.log)
 
 
@@ -92,7 +92,7 @@ def _ending(out: PathLike | None) -> str:
     return ".nii.gz" if out is not None and os.fspath(out).endswith(".gz") else ".nii"
 
 
-def _held(path: str, implementation: Implementation) -> Image:
+def held(path: str, implementation: Implementation) -> Image:
     """A volume in memory; the file may go."""
     image = load(path)
     return image.replace(data=np.array(image.data), implementation=implementation)

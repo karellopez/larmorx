@@ -365,7 +365,15 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
             if why := (workbench_real.series_unavailable if command.series else workbench_real.unavailable)(what):  # fmt: skip
                 raise Outcome(SKIPPED, why)
             lines = [x.replace("@", side) for x in command.real for side in "LR"]
-            at = Folder(lambda where: shutil.copytree(workbench_real.series(what, command.series), where, dirs_exist_ok=True) if command.series else workbench_real.fill(what, where))
+            at = Folder(
+                lambda where: (
+                    shutil.copytree(
+                        workbench_real.series(what, command.series), where, dirs_exist_ok=True
+                    )
+                    if command.series
+                    else workbench_real.fill(what, where)
+                )
+            )
         else:
             lines = command.groups[what][1]
             at = Folder(command.fill)

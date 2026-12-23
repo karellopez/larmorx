@@ -416,3 +416,43 @@ impl Unexpected {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+
+    fn read(text: &str) -> Extension {
+        let extensions = [
+            (6, b"a comment".to_vec()),
+            (CARET, text.as_bytes().to_vec()),
+        ];
+        Extension::read(&extensions, &mut Events::new(UpstreamDefects::Fix))
+    }
+
+    #[test]
+    fn names_types_and_labels() {
+        let map = |i: usize, rest: &str| {
+            format!("<VolumeInformation Index=\"{i}\">{rest}</VolumeInformation>")
+        };
+        let table =
+            "<LabelTable><Label Key=\"0\">V1</Label><Label Key=\"4\">???</Label></LabelTable>";
+        let first = map(
+            0,
+            &format!("<GuiLabel>one</GuiLabel>{table}<VolumeType>Label</VolumeType>"),
+        );
+        let third = map(2, "<GuiLabel>three</GuiLabel>");
+        let whole = read(&format!(
+            "<CaretExtension>{first}{third}</CaretExtension>\0junk"
+        ));
+        assert_eq!([0, 1, 2].map(|k| whole.name(k)), ["one", "", "three"]);
+        assert!(whole.is_label());
+        assert_eq!([whole.unassigned(0), whole.unassigned(2)], [4, 0]);
+        // what stands before an error counts
+        let cut = read(&format!(
+            "<CaretExtension>{first}<VolumeInformation Index=\"-1\">"
+        ));
+        assert_eq!(cut.name(0), "one");
+        assert!(!read("no XML").is_label());
+    }
+}

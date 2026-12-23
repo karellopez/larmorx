@@ -20,7 +20,8 @@
 //!     fs_recon_probe mask <file> <dir> <uname>          a text with what varies masked
 //!
 //! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`, `steps`, `volumes`, `runs`, `random-runs`,
-//! `surfaces`, `surface-runs`, `random-surfaces`, `last`, `last-runs`, `random-last`.
+//! `surfaces`, `surface-runs`, `random-surfaces`, `last`, `last-runs`, `random-last`, `long`, `long-runs`,
+//! `random-long`.
 
 #[path = "../tests/fs_recon/cases.rs"]
 mod cases;
@@ -58,6 +59,12 @@ fn set(name: &str) -> Vec<cases::Case> {
         "last" => cases::last_cases(),
         "last-runs" => cases::last_run_cases(),
         "random-last" => cases::random_last_cases(84),
+        "long" => cases::long_cases(),
+        "long-runs" => cases::long_run_cases(),
+        "random-long" => cases::random_long_cases(85),
+        _ if name.starts_with("random-long:") => {
+            cases::random_long_cases(name[12..].parse().expect("a seed"))
+        }
         _ if name.starts_with("random-last:") => {
             cases::random_last_cases(name[12..].parse().expect("a seed"))
         }
@@ -194,7 +201,11 @@ fn main() {
                 }
             }
         }
-        ["stand-ins"] => println!("{}", cases::stand_in::PROGRAMS.join(" ")),
+        ["stand-ins"] => println!(
+            "{} {}",
+            cases::stand_in::PROGRAMS.join(" "),
+            cases::stand_in::LONGITUDINAL.join(" ")
+        ),
         ["stand-in", prog, ..] => {
             let args: Vec<String> = a[2..].iter().map(|s| (*s).to_owned()).collect();
             let home = std::env::var("HOME").expect("the case's folder");

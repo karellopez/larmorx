@@ -81,6 +81,37 @@ pub fn run(sh: &mut Sh, prog: &str, args: &[String], sink: &mut dyn FnMut(&[u8])
     sh.run_merged_live(registry::TABLES, prog, args, true, sink)
 }
 
+/// `prog args` in a script, its two streams the script's own; its status.
+pub fn straight(sh: &mut Sh, prog: &str, args: &[String]) -> u8 {
+    let out = std::mem::replace(&mut sh.out, Box::leak(Box::new(std::io::sink())));
+    let status = captured(sh, prog, args, out);
+    let _ = out.flush();
+    sh.out = out;
+    sh.signal_line(status);
+    status
+}
+
+/// `prog args` with its standard output going to `to` (`` `prog args` ``, or a file), its standard error the
+/// script's; its status.
+pub fn captured(sh: &mut Sh, prog: &str, args: &[String], to: &mut dyn Write) -> u8 {
+    let replaced = INSTEAD.with_borrow(Clone::clone);
+    if let Some(f) = replaced
+        && let Some((status, text)) = f(&sh.settings(), prog, args)
+    {
+        let _ = to.write_all(&text);
+        return status;
+    }
+    let ported = registry::find(prog).filter(|_| !APART.iter().any(|(p, _)| *p == prog));
+    let Some(p) = ported else {
+        return run(sh, prog, args, &mut |b| {
+            let _ = to.write_all(b);
+        });
+    };
+    let settings = sh.settings();
+    let go = || (p.run)(args, &settings, to, &mut *sh.err);
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or(ABORT)
+}
+
 /// Whether recon-all has a way to run `prog`: ported, another package's, or on the user's `PATH`.
 pub fn there_is(sh: &mut Sh, prog: &str) -> bool {
     stand_in()
@@ -102,14 +133,34 @@ fn elsewhere(sh: &mut Sh, prog: &str) -> Option<String> {
 /// The system's commands the steps use on files.
 const FILE_COMMANDS: &[&str] = &["cp", "rm", "ln", "mv"];
 
-/// `cp [-p] from to`, `rm [-f | -Rf] names...`, `ln -s to [name]` or `mv -f [-v] from to` (GNU's), its messages on the shell's standard error: its
+/// `cp [-f] [-p] from to`, `cp names... folder`, `rm [-f | -Rf] names...`, `ln -s to [name]` or `mv -f [-v] from to` (GNU's), its messages on the shell's standard error: its
 /// status; `None` for another command.
 pub fn file_command(sh: &mut Sh, prog: &str, args: &[String]) -> Option<u8> {
     let (flags, names): (Vec<&String>, Vec<&String>) =
         args.iter().partition(|a| a.starts_with('-'));
     let has = |f: &str| flags.iter().any(|a| *a == f);
     match (prog, &names[..]) {
-        ("cp", [from, to]) => Some(copy(sh, from, to, has("-p"))),
+        ("cp", [from, to]) if !sh.path(to).is_dir() => {
+            // (`-f`: a file there that cannot be written is removed first)
+            if has("-f") && sh.path(to).is_file() {
+                let locked = std::fs::OpenOptions::new().write(true).open(sh.path(to));
+                if locked.is_err() && sh.exists(from) {
+                    sh.rm_f(to);
+                }
+            }
+            Some(copy(sh, from, to, has("-p")))
+        }
+        ("cp", [names @ .., folder]) if !names.is_empty() => {
+            if !sh.path(folder).is_dir() {
+                let _ = writeln!(sh.err, "cp: target '{folder}' is not a directory");
+                return Some(1);
+            }
+            let mut status = 0;
+            for n in names {
+                status |= copy(sh, n, &format!("{folder}/{}", basename(n)), has("-p"));
+            }
+            Some(status)
+        }
         ("ln", [to, name]) => Some(link(sh, to, name)),
         ("ln", [to]) => Some(link(sh, to, &basename(to))),
         ("mv", [from, to]) => {

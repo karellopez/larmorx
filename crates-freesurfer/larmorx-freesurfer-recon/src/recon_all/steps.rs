@@ -3,15 +3,11 @@
 // 2026 Karel Lopez Vilaret.
 //! recon-all's steps (`scripts/recon-all` 1190-5896), in the script's order.
 //!
-//! Ported: every step but the longitudinal stream's start and `-restart`. [`WAITING`] lists the switches whose
-//! steps are not ported yet, [`WANTED`] the programs a switch needs that have no port yet.
+//! [`WANTED`] lists the programs a switch needs that had no port when it was written.
 
 use larmorx_freesurfer_volumes::script::Flow;
 
 use super::Recon;
-
-/// The switches of steps that are not ported yet, with the flag that asks for each.
-const WAITING: &[(&str, &str)] = &[("longitudinal", "-long"), ("DoRestart", "-restart")];
 
 /// The programs that the steps of a switch run and that had no port when this was written, with the flag
 /// that asks for them (a run needs each of them ported or on the user's `PATH`).
@@ -82,37 +78,8 @@ const HOW: &[(&str, &str)] = &[
 ];
 
 impl Recon<'_, '_> {
-    /// Stops a run that asks for a step that is not ported yet, before it writes into the subject's
-    /// folder; with `-dontrun`, only a note.
-    pub(super) fn not_ported(&mut self) -> Flow {
-        let mut waiting: Vec<&str> = WAITING
-            .iter()
-            .filter(|(switch, _)| self.v.on(switch))
-            .map(|(_, flag)| *flag)
-            .collect();
-        if self.v.on("DoCreateBaseInput") && self.v.on("DoCreateBaseSubj") {
-            waiting.push("-base");
-        }
-        if waiting.is_empty() {
-            return self.no_program();
-        }
-        let list = waiting.join(" ");
-        if self.v.on("RunIt") {
-            let _ = writeln!(
-                self.sh.err,
-                "larmorx: recon-all: these steps are not ported yet: {list}"
-            );
-            return Err(1);
-        }
-        let _ = writeln!(
-            self.sh.err,
-            "larmorx: recon-all: -dontrun: the lines of these steps are not reproduced yet: {list}"
-        );
-        Ok(())
-    }
-
     /// Stops a run that needs a program there is no way to run, before it writes into the subject's folder.
-    fn no_program(&mut self) -> Flow {
+    pub(super) fn no_program(&mut self) -> Flow {
         if !self.v.on("RunIt") {
             return Ok(());
         }
@@ -128,6 +95,11 @@ impl Recon<'_, '_> {
                 }
             }
         }
+        for (p, flag) in self.longitudinal_programs() {
+            if !crate::runner::there_is(self.sh, p) {
+                missing.push(format!("{p} ({flag})"));
+            }
+        }
         if missing.is_empty() {
             return Ok(());
         }
@@ -141,9 +113,21 @@ impl Recon<'_, '_> {
 
     /// The steps, in the script's order.
     pub(super) fn steps(&mut self) -> Flow {
+        self.steps_to_labels()?;
+        self.restart()?;
+        self.steps_after_labels()
+    }
+
+    /// The steps before `-restart`'s place; none when the run starts again there.
+    fn steps_to_labels(&mut self) -> Flow {
+        if self.again {
+            return Ok(());
+        }
         let dir = self.v.text("subjdir");
+        self.time_point()?;
         self.inputs()?;
         self.other_inputs()?;
+        self.base_of_points()?;
         self.v.one("origvol", format!("{dir}/mri/orig.mgz"));
         self.v.one("rawavg", format!("{dir}/mri/rawavg.mgz"));
         if self.v.on("DoMotionCor") {
@@ -165,7 +149,10 @@ impl Recon<'_, '_> {
         self.atlas_warp()?;
         self.neck()?;
         self.entorhinal()?;
-        self.atlas_labels()?;
+        self.atlas_labels()
+    }
+
+    fn steps_after_labels(&mut self) -> Flow {
         self.corpus_callosum()?;
         self.merged_labels()?;
         self.normalization2()?;

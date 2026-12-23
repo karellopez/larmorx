@@ -9,16 +9,15 @@
 //! `skull_strip.rs`, `aseg.rs`, `white_matter.rs`, then on the surfaces `hemispheres.rs`, `placement.rs`,
 //! `registration.rs`, `surface_measures.rs`, and the last ones `statistics.rs`, `last_steps.rs`).
 //!
-//! Done: everything before the first step and after the last (3.7-01) and every step (3.7-02 to 3.7-05) but the
-//! longitudinal stream's start (`-long`, `-base`) and `-restart`. A run that asks for a step that is not ported yet, or
-//! for a program there is no way to run, stops before it writes anything and names them; with `-dontrun`
-//! it goes on, prints the commands of every ported step and leaves the others' out, with a note.
+//! Done: everything before the first step and after the last (3.7-01), every step (3.7-02 to 3.7-05), the
+//! longitudinal stream's start (`longitudinal.rs`: `-long`, `-base`) and `-restart` (3.7-06). A run that asks for a
+//! program there is no way to run stops before it writes anything and names it.
 //!
 //! Threads: recon-all's own (`-openmp <n>`, `-parallel`: 4, else 1, as FreeSurfer), whatever larmorx's
 //! `--n-threads` says; the results do not depend on them.
 //!
 //! Defects (`larmorx_core::defects`): FS-1809 to FS-1821 (the arguments and the records), FS-1822 to
-//! FS-1836 (the steps), FS-1274, FS-1277, FS-1278 (every script's).
+//! FS-1836 (the steps), FS-1838 and FS-1839 (`-long`, `-base`), FS-1274, FS-1277, FS-1278 (every script's).
 
 mod aseg;
 mod check_params;
@@ -27,10 +26,11 @@ mod engine;
 mod finish;
 mod first_steps;
 pub mod flags;
-mod getxopts;
+pub(crate) mod getxopts;
 mod hemispheres;
 mod intensity;
 mod last_steps;
+mod longitudinal;
 mod networks;
 pub mod parse;
 mod placement;
@@ -83,6 +83,8 @@ pub struct Recon<'s, 'a> {
     first_home: String,
     /// When the run started, seconds.
     started: i64,
+    /// `-restart` with its file there: the steps before its place are left out.
+    again: bool,
 }
 
 /// Says that this process is recon-all's own: a run may then set the process's file mask (the
@@ -137,12 +139,13 @@ impl<'s, 'a> Recon<'s, 'a> {
             unknown_text: String::new(),
             first_home,
             started: 0,
+            again: false,
         }
     }
 
     fn main(&mut self) -> Flow {
         self.prepare()?;
-        self.not_ported()?;
+        self.no_program()?;
         self.begin()?;
         if self.sh.reproduce() && !self.sh.which_line("bc").0 {
             self.sh.notice(

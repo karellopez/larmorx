@@ -172,6 +172,8 @@ impl Process {
             ftype::NII => self.nii_read(&a.file, volume),
             ftype::NIFTI1 => self.nifti1_read(&a.file, volume),
             ftype::ANALYZE | ftype::ANALYZE4D => self.analyze_read(&a.file, volume),
+            // the frame chooses the morph's field: the volume has one frame then
+            ftype::MORPH => self.morph_read(&a.file, a.frames.map(|f| f.0)),
             ftype::COR => self.cor_read(&a.file, volume),
             ftype::BSHORT => self.bvolume_read(&a.file, volume, types::SHORT),
             ftype::BFLOAT => self.bvolume_read(&a.file, volume, types::FLOAT),
@@ -258,6 +260,9 @@ impl Process {
         let Some(mut m) = self.read_format(&a, volume)? else {
             return Ok(None);
         };
+        if a.kind == ftype::MORPH {
+            a.frames = a.frames.map(|_| (0, 0));
+        }
         m.geom.fname = name.to_vec();
         self.reinit_cache(&mut m.geom)?;
         let Some((first, last)) = a.frames else {

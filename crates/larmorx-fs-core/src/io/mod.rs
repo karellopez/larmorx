@@ -48,6 +48,7 @@ pub mod dicomid;
 pub mod dti;
 pub mod format;
 pub mod fstags;
+mod gcamorph;
 pub mod gii;
 pub mod gz;
 pub mod image;

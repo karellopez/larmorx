@@ -410,7 +410,7 @@ fn edge_cases() -> Vec<Case> {
     vec![
         c(&format!("{WHITE} --no-rip --hinge 10"), "lh.out"),
         c(
-            &format!("{WHITE} --rip-label lh.cortex.label --spring_nzr 1"),
+            &format!("{WHITE} {VOLS} --rip-label lh.cortex.label --spring_nzr 1"),
             "lh.out",
         ),
         c(

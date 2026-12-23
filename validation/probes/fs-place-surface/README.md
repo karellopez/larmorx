@@ -19,13 +19,13 @@ licence file.
 - `prog.py --unit`: 36 small synthetic cases of the state before each positioning, the same way, FreeSurfer's side run 20
   times each (`--repeat`): a case whose answer changes is `VARIES` and fails, as it can match by chance (FS-1552's
   third case did; it is hashed with the port's default only). `UNIT-PASS`.
-- `prog.py --placed`: 54 small synthetic placements run whole by the official program (every weight, second output and format
+- `prog.py --placed`: 74 small synthetic placements run whole by the official program (every weight, second output and format
   the options give), the same way, each also run 20 times directly (`PLACED-PASS`).
 - `step_unit.cpp`, `prog.py --step`: FreeSurfer's time step alone (`mrisAsynchronousTimeStep`) with random gradients, some vertices
   put within 0.008 mm of a neighbour, four tries on one table of faces, against the port's step that evaluates every vertex at
   once (1 and 4 threads) and the one that takes them in turn; on 17 synthetic cases and the real surfaces named after it
   (`STEP-PASS`).
-- `prog.py --defects <larmorx-freesurfer>`: 18 calls that crash the official program or make it use memory never written
+- `prog.py --defects <larmorx-freesurfer>`: 28 calls that crash the official program or make it use memory never written
   (`DEFECTS-PASS`).
 
 ```

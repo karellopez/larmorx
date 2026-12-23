@@ -14,9 +14,9 @@ Ported in relay 78 (queue items 3.5-07 and 3.5-09, and the parts of 3.5-08 and 3
 parser and the checks, the three map modes, `AutoDetGWStats::Read`, the intensity preprocessing, `RIP_MNGR` with
 `MRISripMidline`, `MRISripBasalGanglia` and `MRISripSegs`, `MRIScomputeBorderValues_new`, `MRISfindExpansionRegions`,
 `mrisRmsValError`, `MRISshrinkFaces`, `MRIScoverSeg`, `CBVplaceConst`. Relay 79: `MRISpositionSurface` with its terms, time
-step and errors, and the program's end (§7 to §10). Not ported yet: the multimodal targets (`--mmvol`, `--mm-refine`);
-`--tps`; `--fit`; `--hinge` and `--spring_nzr`. The program ends with `... is not ported yet (larmorx)` and status 1 where it
-would need them.
+step and errors, and the program's end (§7 to §10). Relay 80: `--hinge`, `--spring_nzr`, `--fit`, `--tps` with its files, `--mmvol`
+(§11 to §14). Not ported yet: `--mm-refine` (`MRIS_MultimodalRefinement`, `resurf/Code/mris_multimodal_refinement.h`, 819 lines; recon-all
+never calls it): the program ends with `... is not ported yet (larmorx)` and status 1.
 
 `MRIScomputeBorderValues` calls `..._new` behind `if (1)`: `..._old` (800 lines) is never reached and not ported.
 
@@ -196,3 +196,57 @@ beside them, load 50 to 94; seconds; ds000005 classic, left; the same surfaces o
 What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 s), the reading and the quality lines (4 s).
 
 **Memory** (`tests/parity/test_memory_peak.py`, the pial placement, one thread): 664 MiB against FreeSurfer's 821.
+
+## 11. The edges' forces (`surfgrad.cpp`, relay 80)
+
+- The costs and gradients are x87 `long double` stored in `double`s: `DMatrixMultiply` adds `double` products in a `long double`,
+  `DVectorDot` multiplies in one. `edgeterms.rs` computes each stored number in pairs of `double`s and keeps it when the
+  x87's roundings (a few times 2^-64) cannot move it to another `double`; the rest goes through `F80`. 300,000 random and
+  chosen cases (near ties, cancellations) give the same bits.
+- `DMatrixAddMul` opens an OpenMP region for matrices of three rows, inside a loop that is already parallel; the loops over the
+  edges are serial. With `--hinge` the gradient costs FreeSurfer more than the rest of the step.
+- `SurfGradUnitVector`'s own gradient is computed for `--spring_nzr` and read by nobody.
+- **FS-1867**: a NaN gradient reaches `mrisAsynchronousTimeStep`, whose test of the step (`MHTisVectorFilled`) answers "filled" for it:
+  the vertex stays.
+- `--fit`: `targsurf` is commented out (`ignore for now`), **FS-1869**. `MRIScornerStats` reads the edges' unit vectors of the last
+  gradient (FS-537), so the quality lines depend on where the surface was one step before: `position.rs` puts them back.
+
+## 12. The point sets (`targetpointset.cpp`, relay 80)
+
+- **FS-1871**: `m_shl` grows by one hop list for each vertex ever nearest to a point and is read by the point's place in the
+  current list (`m_shl[k]`). On the synthetic surfaces nearly every run reaches it.
+- **FS-1872**: `TargetPointSet.surf` is set behind `if(parms.l_targetpointset > 0)`, and `mri` only for points that are not `tkreg`.
+- **FS-1873**: `MRISfindClosestVertex` answers -1 beyond 10,000 mm; `surf->vertices[-1]` is then read and written, and the heap's check
+  ends the program at the end (`double free or corruption`, 4 of 4 runs).
+- `GetVmPeak` reads `/proc/self/status` with `fscanf` to its end, which leaves `errno` at 0: a later error message has no `No such file
+  or directory` line although the surface's reader has left ENOENT (found with a hardware watch on `errno`).
+
+## 13. The targets on a T2 or FLAIR volume (`MRIScomputePialTargetLocationsMultiModal`, relay 80)
+
+- Three limits (`max_gray_inside`, `max_gray_outside`, for a FLAIR both) are declared outside the vertex loop: a search that finds no
+  bin keeps the previous vertex's. The parallel copy of the function (`...Par`) is called by nobody here.
+- **FS-1874**: `hs->bins[-1]` and `[-2]` are the two halves of the allocator's size field: 0, and a `float` of about 1e-42.
+- **FS-1876**: `HISTOrobustGaussianFit` of the white matter's histogram is read only by code behind `#if 0`; for a FLAIR neither is the
+  cortex's. Where the histogram ends early it takes its window from memory past the lists: on one synthetic FLAIR 13 of 20
+  identical runs had not ended after 60 s (each normally takes 4 s), one crashed and six gave the same answer, larmorx's.
+- **Speed** (`mmrange.rs`, `multimodal.rs`; the same bits): 69,000 different cubes for 120,000 vertices, each once; the fit tries about
+  800 widths with an exponential good to 12 digits, in eight lanes, and only the widths within a billionth of the best with
+  the library's own steps; the distance maps stop 10 mm (30 mm for the labels) away instead of 50 and 100, a search that would
+  need more is made again on the whole ones; the maps of the labels and of the white surface are kept from scale to scale.
+
+## 14. Checks (relay 80)
+
+- **The 72 recorded placements by default** (4 threads, FS-1862 as FreeSurfer's): 72 of 72 reproduced, files and standard output.
+- **20 more synthetic placements** of the official program (`prog.py --placed`: `--hinge`, `--spring_nzr`, `--fit`, `--tps` with its five files,
+  `--mmvol` T2 and FLAIR), each run 20 times with one answer: 74 cases in all.
+- **One real head** (ds000005, left, 4 threads on both sides; the machine under load, first estimates; surfaces and standard output
+  identical):
+
+  | Call | FreeSurfer | larmorx | Times faster |
+  |---|---|---|---|
+  | white.preaparc `--hinge 5` | 439 s | 30 s | 14 |
+  | white.preaparc `--spring_nzr 1` | 330 s | 32 s | 10 |
+  | pial `--hinge 2 --spring_nzr .5` | 435 s | 45 s | 10 |
+  | pial `--mmvol` T2 (a T2 made from the T1: no recorded head has one) | 2,224 s | PORTT2 s | TIMEST2 |
+
+  The same T2 call's virtual memory at its peak: 1.79 GiB against FreeSurfer's 2.17.

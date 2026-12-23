@@ -16,8 +16,9 @@
 //! (`larmorx_freesurfer_deform::border`) and the surface positioned; the medial wall pinned, the
 //! intersections removed, the surface written.
 //!
-//! The positioning is `larmorx_freesurfer_deform::position` (relay 79 of track D). Not ported yet:
-//! the multimodal targets (`--mmvol`, `--mm-refine`), `--tps`, `--fit`, `--hinge`, `--spring_nzr`.
+//! The positioning is `larmorx_freesurfer_deform::position` (relay 79 of track D), with the edges'
+//! forces (`edgeterms`) and the points a user sets (`tps`; relay 80); the targets on a T2 or FLAIR
+//! volume are [`super::multimodal`]'s. Not ported yet: `--mm-refine`.
 //!
 //! FreeSurfer's threads (`--threads`, `OMP_NUM_THREADS`) run the target intensities' and the metric
 //! properties' loops; the port's run on the same count, one answer for any.

@@ -143,7 +143,8 @@ impl Golden {
     }
 
     /// Runs the program with `args` in `dir` (which holds the inputs) with `mode`: its golden text.
-    /// The environment: the folder's own `FREESURFER_HOME`, the subjects in it.
+    /// The environment: the folder's own `FREESURFER_HOME`, the subjects in it, a user, the folder
+    /// for temporary files.
     pub fn run_args(
         &self,
         dir: &Path,
@@ -157,6 +158,9 @@ impl Golden {
             env: Environment::from_pairs([
                 ("FREESURFER_HOME", format!("{}/home", dir.display())),
                 ("SUBJECTS_DIR", ".".to_owned()),
+                // (nothing of the machine's own: neither its user's name nor its temporary folder)
+                ("USER", "golden".to_owned()),
+                ("TMPDIR", dir.display().to_string()),
             ]),
             dir: Some(dir.to_path_buf()),
         };

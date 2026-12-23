@@ -668,7 +668,7 @@ pub fn align(
         }
         let best_a = f64::from(best_a as f32);
         let name = label_name(l);
-        let val = sc.peak[l as usize] * best_a;
+        let val = f64::from(sc.peak[l as usize] as f32 * best_a as f32);
         if val < lo || val > hi || mr.pos[m] < lo || mr.pos[m] > hi {
             line(
                 p,

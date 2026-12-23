@@ -177,14 +177,18 @@ struct Output<'a> {
 }
 
 impl Output<'_> {
-    fn write(&self, p: &mut Process, labels: &[u16], name: &[u8], table: bool) -> Result<(), End> {
+    fn write(
+        &self,
+        p: &mut Process,
+        labels: &[u16],
+        name: &[u8],
+        table: Option<larmorx_fs_core::mri::ctab::ColorTable>,
+    ) -> Result<(), End> {
         let g = &self.like.geom;
         let mut m = p.mri_alloc_sequence(g.width, g.height, g.depth, types::INT, 1)?;
         p.mri_copy_header(&self.like, Some(&mut m))?;
         m.voxels = Some(bytes_of(labels));
-        if table {
-            m.ct = p.ctab_read_default();
-        }
+        m.ct = table;
         p.mri_add_command_line(&mut m, self.command);
         let status = p.mri_write(&mut m, &file_name(name, self.place), 0)?;
         if status != 0 {
@@ -211,7 +215,7 @@ impl Output<'_> {
         };
         let name = [stem.as_slice(), tail.as_bytes()].concat();
         named(p, "writing snapshot to ", &name);
-        self.write(p, labels, &name, false)
+        self.write(p, labels, &name, None)
     }
 }
 
@@ -323,12 +327,14 @@ fn label(
                 m.set(r as i32 + 1, c as i32 + 1, v);
             }
         }
-        let det = p.matrix_determinant(&m);
+        // the size of a node's cell in the image: the inverse's determinant times the spacing's cube
+        let det = f64::from(p.matrix_determinant(&m));
+        let cell = f64::from(morph.spacing).powi(3) / det;
         line(
             p,
             format!(
                 "setting orig areas to linear transform determinant scaled {}",
-                f("%2.2f", f64::from(det))
+                f("%2.2f", cell)
             ),
         );
     }
@@ -400,7 +406,7 @@ fn label(
             });
         }
         if let Some(name) = &s.write_renormalized {
-            crate::options::write_gca(p, &atlas, name, place);
+            crate::options::write_atlas(p, &atlas, name, place);
         }
         if crate::diag::text("LARMORX_CALABEL_STOP").as_deref() == Some("renorm") {
             return Ok(0);
@@ -408,6 +414,9 @@ fn label(
     }
     if s.regularize_mean > 0.0 {
         crate::model::regularize_means(&mut atlas, s.regularize_mean);
+    }
+    if let Some(name) = &s.save_atlas {
+        crate::options::write_atlas(p, &atlas, name, place);
     }
     if s.align {
         densities = forms(&atlas);
@@ -519,8 +528,9 @@ fn label(
         line(p, t);
     }
     marks.mark("small pieces");
+    let colours = p.ctab_read_default();
     named(p, "writing labeled volume to ", out_name);
-    output.write(p, &labels, out_name, true)?;
+    output.write(p, &labels, out_name, colours)?;
     marks.mark("the output written");
     p.print_rusage(b"mri_ca_label ");
     let seconds = start.elapsed().as_secs_f64().round() as u64;

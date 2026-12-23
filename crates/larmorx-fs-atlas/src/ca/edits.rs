@@ -206,12 +206,20 @@ pub fn hippocampus(f: &Field<'_>, labels: &mut [u16]) -> u64 {
                 n += 1;
             }
         } else if let Some(s) = hippo(l) {
+            // (here a class without training is none: the nearest trained one stands for it)
+            let node = f.table.node[f.point[o] as usize] as usize;
             let density = |l: u16| {
-                let c = f.own(o, l).class;
-                if c == crate::model::NO_CLASS {
-                    return 0.0;
-                }
-                larmorx_core::math::exp(f.forms[c as usize].log_density(f64::from(f.image[o])))
+                f.atlas
+                    .class_of(node, l)
+                    .filter(|&c| f.atlas.class_ntrain[c] >= 1)
+                    .or_else(|| {
+                        let [_, ny, nz] = f.atlas.node_dims;
+                        let at = [node / (ny * nz), (node / nz) % ny, node % nz];
+                        crate::model::nearest_class(f.atlas, at, l)
+                    })
+                    .map_or(0.0, |c| {
+                        larmorx_core::math::exp(f.forms[c].log_density(f64::from(f.image[o])))
+                    })
             };
             let near = |a: usize, way: isize| look.steps(&before, o, a, way, 2, &[s.white]) <= 2;
             let above = before[look.off(o, 1, -1)] == s.white;

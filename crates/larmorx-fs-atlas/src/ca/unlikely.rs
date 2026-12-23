@@ -7,7 +7,10 @@
 //! asked of the round's permutation ([`super::order::visits`]).
 //!
 //! A visit's trial changes the posterior of the changed voxels and of their face neighbours alone.
-//! The window's mean grows exactly when the sum of those changes is above 0.
+//! The window's mean grows exactly when the sum of those changes is above 0. What an unlikely voxel
+//! adds to that sum when it changes with the others of its label around it does not depend on the
+//! window, but for its sides that look out of it: so it is kept ([`Change`]), made again only after a
+//! label beside it has changed, and a trial is a sum over the window's unlikely voxels.
 
 use rayon::prelude::*;
 
@@ -29,6 +32,20 @@ pub struct Unlikely<'a> {
     pub least: f32,
     /// One bit a voxel: its label is unlikely there.
     odd: Vec<u64>,
+    /// `odd` as it was at the start, with the count of its bits before each word: the place of an
+    /// unlikely voxel in `changes`.
+    placed: Vec<(u64, u32)>,
+    changes: Vec<Change>,
+}
+
+/// What an unlikely voxel adds to a window's sum of posteriors when it and every other unlikely
+/// voxel of its label take their likeliest labels.
+#[derive(Clone, Copy, Debug)]
+struct Change {
+    /// With all its face neighbours in the window; NaN when it has to be made again.
+    inside: f64,
+    /// What it adds besides when its neighbour on a side is outside the window.
+    out: [f64; 6],
 }
 
 /// A window of voxels: its corners, and whether the volume cuts it.
@@ -75,6 +92,8 @@ impl<'a> Unlikely<'a> {
             independent,
             least,
             odd: Vec::new(),
+            placed: Vec::new(),
+            changes: Vec::new(),
         };
         s.odd = (0..s.labels.len().div_ceil(64))
             .into_par_iter()
@@ -87,7 +106,86 @@ impl<'a> Unlikely<'a> {
                 bits
             })
             .collect();
+        let mut n = 0;
+        s.placed = s
+            .odd
+            .iter()
+            .map(|&bits| {
+                let before = n;
+                n += bits.count_ones();
+                (bits, before)
+            })
+            .collect();
+        s.changes = s
+            .placed
+            .par_iter()
+            .enumerate()
+            .with_min_len(256)
+            .flat_map_iter(|(k, &(bits, _))| {
+                (0..64)
+                    .filter(move |b| bits >> b & 1 != 0)
+                    .map(move |b| 64 * k + b)
+            })
+            .map(|o| s.change(o))
+            .collect();
         s
+    }
+
+    /// The place of unlikely voxel `o` in `changes`.
+    fn place(&self, o: usize) -> usize {
+        let (bits, before) = self.placed[o / 64];
+        before as usize + (bits & ((1 << (o % 64)) - 1)).count_ones() as usize
+    }
+
+    fn is_odd(&self, o: usize) -> bool {
+        self.odd[o / 64] >> (o % 64) & 1 != 0
+    }
+
+    /// [`Change`] of the unlikely voxel `c` (not at the volume's end).
+    fn change(&self, c: usize) -> Change {
+        let f = self.field;
+        let label = self.labels[c];
+        let new = self.likeliest(c).max(0) as u16;
+        let (was, is) = (f.own(c, label), f.own(c, new));
+        let never = if f.point[c] == NONE { 0.0 } else { f.never(c) };
+        // this voxel's own term for the neighbour's label before and after
+        let own = |s: usize, before: u16, after: u16| {
+            let mut d = 0.0;
+            if was.class != NO_CLASS {
+                d -= f.log_side(was.class, s, before, never);
+            }
+            if is.class != NO_CLASS {
+                d += f.log_side(is.class, s, after, never);
+            }
+            d
+        };
+        let mut change = Change {
+            inside: is.log - was.log,
+            out: [0.0; 6],
+        };
+        for (s, &q) in f.beside_of(c).0.iter().enumerate() {
+            let l = self.labels[q];
+            let still = own(s, l, l);
+            let inside = if q == c {
+                own(s, label, new)
+            } else if l == label && self.is_odd(q) {
+                own(s, label, self.likeliest(q).max(0) as u16)
+            } else {
+                // a neighbour that keeps its label sees this one's change
+                let sees = f.own(q, l).class;
+                still
+                    + if sees == NO_CLASS {
+                        0.0
+                    } else {
+                        let never = f.never(q);
+                        f.log_side(sees, OPPOSITE[s], new, never)
+                            - f.log_side(sees, OPPOSITE[s], label, never)
+                    }
+            };
+            change.inside += inside;
+            change.out[s] = still - inside;
+        }
+        change
     }
 
     fn likeliest(&self, o: usize) -> i32 {
@@ -124,7 +222,9 @@ impl<'a> Unlikely<'a> {
             .filter(|&o| self.matters(o as usize))
             .collect();
         while counts.len() < 5 {
+            let mut marks = crate::diag::Marks::new("LARMORX_CALABEL_TIMES");
             let order = visits(stream, n, &asked);
+            marks.mark(&format!("    an order, {} voxels", asked.len()));
             let mut changed = 0;
             let mut kept = Vec::new();
             let mut set = Vec::new();
@@ -139,6 +239,7 @@ impl<'a> Unlikely<'a> {
                     kept.push(o as u32);
                 }
             }
+            marks.mark("    the visits");
             counts.push(changed);
             if changed == 0 {
                 break;
@@ -219,7 +320,15 @@ impl<'a> Unlikely<'a> {
                 }
             }
         }
-        if set.is_empty() || self.gain(label, set, &win) <= 0.0 {
+        if set.is_empty() {
+            return 0;
+        }
+        let gain = if win.whole {
+            self.kept_gain(set, &win)
+        } else {
+            self.gain(label, set, &win)
+        };
+        if gain <= 0.0 {
             return 0;
         }
         let mut n = 0.0;
@@ -229,7 +338,40 @@ impl<'a> Unlikely<'a> {
             self.labels[c] = self.likeliest(c).max(0) as u16;
             self.odd[c / 64] &= !(1 << (c % 64));
         }
+        // what the unlikely voxels beside them add is another number now
+        for &c in set.iter() {
+            for q in self.field.beside_of(c as usize).0 {
+                if self.is_odd(q) {
+                    let at = self.place(q);
+                    self.changes[at].inside = f64::NAN;
+                }
+            }
+        }
         n as u64
+    }
+
+    /// [`Unlikely::gain`] from what is kept, for a window the volume does not cut.
+    fn kept_gain(&mut self, set: &[u32], win: &Window) -> f64 {
+        let mut sum = 0.0;
+        for &c in set {
+            let c = c as usize;
+            let k = self.place(c);
+            if self.changes[k].inside.is_nan() {
+                self.changes[k] = self.change(c);
+            }
+            let change = &self.changes[k];
+            sum += change.inside;
+            let at = self.at(c);
+            for a in 0..3 {
+                if at[a] == win.high[a] {
+                    sum += change.out[2 * a];
+                }
+                if at[a] == win.low[a] {
+                    sum += change.out[2 * a + 1];
+                }
+            }
+        }
+        sum
     }
 
     /// By how much the window's sum of posteriors (weight 1) changes when the voxels of `set`, all of

@@ -29,6 +29,7 @@ from common import (
     HEMIS,
     WORK,
     atlas,
+    changed,
     folder,
     in_image,
     read_surface,
@@ -70,14 +71,22 @@ def start(head: str, hemi: str):
     work = d / "msm-start"
     in_image(
         "wb_command",
-        ["-surface-affine-regression", d / "sphere.surf.gii", d / "freesurfer.surf.gii"]
-        + [work / "affine.mat"],
+        [
+            "-surface-affine-regression",
+            d / "sphere.surf.gii",
+            d / "freesurfer.surf.gii",
+            work / "affine.mat",
+        ],
         work,
     )
     in_image(
         "wb_command",
-        ["-surface-apply-affine", d / "sphere.surf.gii", work / "affine.mat"]
-        + [work / "turned.surf.gii"],
+        [
+            "-surface-apply-affine",
+            d / "sphere.surf.gii",
+            work / "affine.mat",
+            work / "turned.surf.gii",
+        ],
         work,
     )
     in_image(
@@ -95,23 +104,9 @@ def msm(head: str, hemi: str, kind: str = "msm") -> None:
         shutil.rmtree(work)
     work.mkdir(parents=True)
     sphere = d / "msm-start" / "start.surf.gii"
-    xyz, faces = read_surface(sphere)
-    rng = np.random.default_rng(20261223)
-    if kind == "msm-bit":
-        x = xyz.astype(np.float32)
-        x = np.where(rng.random(x.shape) < 0.5, np.nextafter(x, np.float32(-1e9)), x)
-        x = np.where(rng.random(x.shape) < 0.5, np.nextafter(x, np.float32(1e9)), x)
-        sphere = d / "msm-start" / "start-bit.surf.gii"
-        write_surface(sphere, x, faces, hemi, sphere=True)
-    elif kind == "msm-turn":
-        axis = np.array([1.0, 2.0, 2.0]) / 3.0
-        angle = np.deg2rad(1.0)
-        k = np.array(
-            [[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]], float
-        )
-        turn = np.eye(3) + np.sin(angle) * k + (1 - np.cos(angle)) * k @ k
-        sphere = d / "msm-start" / "start-turn.surf.gii"
-        write_surface(sphere, xyz @ turn.T, faces, hemi, sphere=True)
+    _, faces = read_surface(sphere)
+    if kind != "msm":
+        sphere = changed(sphere, kind.removeprefix("msm-"), hemi)
     args = [
         f"--conf={CONF}",
         f"--indata={d / 'sulc.shape.gii'}",

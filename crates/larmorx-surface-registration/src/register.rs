@@ -45,21 +45,19 @@ pub struct Options {
     pub n_threads: usize,
 }
 
-impl Default for Options {
-    fn default() -> Options {
-        let stage = |level, price: f64| Stage {
-            level,
-            price: Price {
-                shape: price,
-                area: price,
-                steep: 0.0,
-            },
-            steps: 30,
-        };
+impl Options {
+    /// Every stage from 162 to 40,962 vertices at these prices.
+    pub fn with_price(price: Price) -> Options {
         Options {
-            stages: vec![stage(3, 0.2), stage(4, 0.2), stage(5, 0.2), stage(6, 0.2)],
+            stages: (2..=6)
+                .map(|level| Stage {
+                    level,
+                    price,
+                    steps: 30,
+                })
+                .collect(),
             enough: 1e-4,
-            tolerance: 1e-2,
+            tolerance: 0.1,
             iterations: 100,
             rotation: Some(Search {
                 reach: 72.0,
@@ -70,6 +68,28 @@ impl Default for Options {
             flatten: None,
             n_threads: 0,
         }
+    }
+
+    /// Little distortion: about that of MSM with sMRIPrep's settings, on the six heads of the bench.
+    pub fn gentle() -> Options {
+        Options::with_price(Price {
+            shape: 0.4,
+            area: 0.8,
+            steep: 50.0,
+        })
+    }
+}
+
+impl Default for Options {
+    /// The balance between the folds' agreement and the distortion chosen on the bench's heads
+    /// (`validation/investigations/surface-registration/`): less distortion than FreeSurfer's
+    /// registration, more agreement.
+    fn default() -> Options {
+        Options::with_price(Price {
+            shape: 0.5,
+            area: 0.5,
+            steep: 2.0,
+        })
     }
 }
 
@@ -431,5 +451,234 @@ fn descend(
         steps,
         iterations,
         seconds: clock.elapsed().as_secs_f64(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rotation::matrix;
+    use larmorx_core::fnv::fnv1a_64;
+
+    /// FNV-1a's start.
+    const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+
+    /// A bumpy map: polynomials of the position, so that every platform makes the same numbers.
+    fn bumps(p: V3) -> f64 {
+        let [x, y, z] = p;
+        let a = 4.0 * x * x * x - 3.0 * x;
+        let b = 8.0 * y * y * y * y - 8.0 * y * y + 1.0;
+        let c = 16.0 * z * z * z * z * z - 20.0 * z * z * z + 5.0 * z;
+        a * b + 0.7 * b * c + 0.5 * c * a + x * y - 0.6 * z
+    }
+
+    /// The movement the test's person differs from the reference by.
+    fn bend(p: V3) -> V3 {
+        let [x, y, z] = p;
+        unit([x + 0.09 * y * z, y - 0.08 * x * x, z + 0.07 * x * y])
+    }
+
+    struct Heads {
+        person: Surface,
+        map: Vec<f64>,
+        reference: Surface,
+        target: Vec<f64>,
+        truth: Vec<V3>,
+    }
+
+    /// A person whose map is the reference's bent and turned.
+    fn heads() -> Heads {
+        let ico = Icosphere::new(5);
+        let reference = Surface {
+            points: ico.points.iter().map(|&p| scale(p, 100.0)).collect(),
+            faces: ico.levels[5].faces.clone(),
+        };
+        let coarse = ico.levels[4].vertices;
+        let person = Surface {
+            points: ico.points[..coarse]
+                .iter()
+                .map(|&p| scale(p, 37.0))
+                .collect(),
+            faces: ico.levels[4].faces.clone(),
+        };
+        let turned = matrix([0.05, -0.04, 0.06]);
+        let truth: Vec<V3> = ico.points[..coarse]
+            .iter()
+            .map(|&p| bend(turn(&turned, p)))
+            .collect();
+        Heads {
+            map: truth.iter().map(|&p| 3.0 * bumps(p) + 10.0).collect(),
+            target: ico.points.iter().map(|&p| bumps(p)).collect(),
+            person,
+            reference,
+            truth,
+        }
+    }
+
+    fn run_on(h: &Heads, options: &Options) -> Registration {
+        register(
+            &Input {
+                sphere: &h.person,
+                map: &h.map,
+                weight: None,
+            },
+            &Input {
+                sphere: &h.reference,
+                map: &h.target,
+                weight: None,
+            },
+            options,
+        )
+        .unwrap()
+    }
+
+    fn quick(price: f64) -> Options {
+        let mut o = Options::with_price(Price {
+            shape: price,
+            area: price,
+            steep: 0.0,
+        });
+        o.stages.truncate(4);
+        o.n_threads = 2;
+        o
+    }
+
+    #[test]
+    fn a_bent_map_is_laid_back() {
+        let h = heads();
+        let done = run_on(&h, &quick(0.02));
+        let apart = |points: &[V3]| {
+            let far = points
+                .iter()
+                .zip(&h.truth)
+                .map(|(&p, &t)| (2.0 - 2.0 * dot(unit(p), t)).max(0.0).sqrt() * 100.0);
+            far.sum::<f64>() / h.truth.len() as f64
+        };
+        let turned: Vec<V3> = h
+            .person
+            .points
+            .iter()
+            .map(|&p| turn(&done.rotation, p))
+            .collect();
+        assert!(done.reports[3].after.correlation > 0.995);
+        // from about 4 mm after the rotation to well under one
+        assert!(apart(&turned) > 2.5, "{}", apart(&turned));
+        assert!(
+            apart(&done.sphere.points) < 0.9,
+            "{}",
+            apart(&done.sphere.points)
+        );
+        for f in &done.sphere.faces {
+            let [a, b, c] = f.map(|v| done.sphere.points[v as usize]);
+            assert!(dot(a, cross(b, c)) > 0.0, "nothing is turned over");
+        }
+        assert_eq!(done.unfolded, 0);
+        // a higher price: less movement, less agreement
+        let stiff = run_on(&h, &quick(2.0));
+        let (a, b) = (&done.reports[3].after, &stiff.reports[3].after);
+        assert!(b.correlation < a.correlation && b.price / 2.0 < a.price / 0.02);
+    }
+
+    #[test]
+    fn every_thread_count_gives_the_same_bits() {
+        let h = heads();
+        let bits = |n: usize| {
+            let mut o = quick(0.3);
+            o.n_threads = n;
+            run_on(&h, &o).sphere.points
+        };
+        let one = bits(1);
+        for n in [2, 3, 8] {
+            assert!(
+                one.iter()
+                    .flatten()
+                    .zip(bits(n).iter().flatten())
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "{n} threads"
+            );
+        }
+        // the same bits on every platform: a check sum recorded on Linux x86-64
+        let bytes: Vec<u8> = one.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+        assert_eq!(fnv1a_64(FNV_BASIS, &bytes), 0, "the result changed");
+    }
+
+    #[test]
+    fn a_triangle_of_the_person_turned_over_by_the_movement_is_turned_back() {
+        let ico = Icosphere::new(4);
+        let faces = &ico.levels[4].faces;
+        let before: Vec<V3> = ico.points.iter().map(|&p| scale(p, 100.0)).collect();
+        let mut points = before.clone();
+        let over = |points: &[V3]| {
+            faces
+                .iter()
+                .filter(|f| {
+                    let [a, b, c] = f.map(|v| points[v as usize]);
+                    dot(a, cross(b, c)) <= 0.0
+                })
+                .count()
+        };
+        let ring = ico.levels[4].ring[700];
+        points[700] = add(
+            scale(points[ring[0] as usize], 1.4),
+            scale(points[700], -0.4),
+        );
+        points[700] = scale(unit(points[700]), 100.0);
+        assert!(over(&points) > 0);
+        assert!(unfold(&mut points, &before, faces) > 0);
+        assert_eq!(over(&points), 0);
+        // one that was turned over before is carried along
+        let mut still = before.clone();
+        still[700] = scale(
+            unit(add(
+                scale(before[ring[0] as usize], 1.4),
+                scale(before[700], -0.4),
+            )),
+            100.0,
+        );
+        let kept = still.clone();
+        assert_eq!(unfold(&mut still, &kept, faces), 0);
+        assert_eq!(still, kept);
+    }
+
+    #[test]
+    fn wrong_input_is_named() {
+        let h = heads();
+        let error = |map: &[f64], weight: Option<&[f64]>, o: &Options| {
+            let input = Input {
+                sphere: &h.person,
+                map,
+                weight,
+            };
+            let reference = Input {
+                sphere: &h.reference,
+                map: &h.target,
+                weight: None,
+            };
+            register(&input, &reference, o).err().unwrap().to_string()
+        };
+        let o = quick(1.0);
+        assert_eq!(
+            error(&h.map[1..], None, &o),
+            "the person's sphere: 2561 values for 2562 vertices"
+        );
+        let mut odd = h.map.clone();
+        odd[5] = f64::NAN;
+        assert_eq!(
+            error(&odd, None, &o),
+            "the person's sphere: a value of the map is not a number"
+        );
+        assert_eq!(
+            error(&h.map, Some(&vec![2.0; h.map.len()]), &o),
+            "the person's sphere: the weights are not one number from 0 to 1 for each vertex"
+        );
+        let mut none = o.clone();
+        none.stages.clear();
+        assert_eq!(error(&h.map, None, &none), "a stage's level is from 1 to 8");
+        let mut back = o.clone();
+        back.stages.reverse();
+        assert_eq!(
+            error(&h.map, None, &back),
+            "the stages go from coarse to fine"
+        );
     }
 }

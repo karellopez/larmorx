@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """``python -P ours.py <method name> [--program FILE] [--threads N] [--jobs N] [--weight cortex]
-[-- <options of the program>]``: larmorx's own registration of every head, from the sphere before any
+[--changed bit|turn] [-- <options of the program>]``: larmorx's own registration of every head, from the sphere before any
 registration, to ``heads/<head>/<L|R>/<method>.surf.gii``; its options, its printed stages and its
-seconds go to ``<method>.json``.
+seconds go to ``<method>.json``. ``--changed`` starts from a sphere that differs by nothing real
+(``common.changed``).
 
 The program is the crate's example (``cargo build --release -p larmorx-surface-registration
 --example surface_register``)."""
@@ -15,7 +16,18 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from common import HEADS, HEMIS, HERE, folder, load_head, ref_sphere, ref_sulc, save_json, write_map
+from common import (
+    HEADS,
+    HEMIS,
+    HERE,
+    changed,
+    folder,
+    load_head,
+    ref_sphere,
+    ref_sulc,
+    save_json,
+    write_map,
+)
 
 PROGRAM = HERE.parents[2] / "target/release/examples/surface_register"
 
@@ -23,12 +35,15 @@ PROGRAM = HERE.parents[2] / "target/release/examples/surface_register"
 def one(head: str, hemi: str, a: argparse.Namespace, options: list[str]) -> str:
     d = folder(head, hemi)
     extra = []
+    sphere = d / "sphere.surf.gii"
+    if a.changed:
+        sphere = changed(sphere, a.changed, hemi)
     if a.weight:
         path = d / f"{a.weight}.shape.gii"
         if not path.is_file():
             write_map(path, load_head(head, hemi).maps[a.weight].astype(float), hemi, a.weight)
         extra = ["--weight", str(path)]
-    command = [a.program, d / "sphere.surf.gii", d / "sulc.shape.gii", ref_sphere(hemi)]
+    command = [a.program, sphere, d / "sulc.shape.gii", ref_sphere(hemi)]
     command += [ref_sulc(hemi), d / f"{a.name}.surf.gii", "--threads", a.threads]
     command += ["--structure", {"L": "CortexLeft", "R": "CortexRight"}[hemi], *extra, *options]
     command = [str(c) for c in command]
@@ -49,6 +64,7 @@ def main() -> None:
     p.add_argument("--threads", type=int, default=1)
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--weight")
+    p.add_argument("--changed", choices=("bit", "turn"))
     p.add_argument("--heads", nargs="*", default=list(HEADS))
     a = p.parse_args(argv[:cut])
     with ThreadPoolExecutor(a.jobs) as pool:

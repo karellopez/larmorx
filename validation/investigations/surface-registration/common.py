@@ -65,14 +65,17 @@ def ref_sulc(hemi: str) -> Path:
 def fslr(hemi: str, what: str) -> Path:
     """A file of TemplateFlow's fsLR template with 32k vertices (the image's copy)."""
     base = WORK / "smriprep" / "tpl-fsLR"
-    return base / {
-        "sphere": f"tpl-fsLR_hemi-{hemi}_den-32k_sphere.surf.gii",
-        "roi": f"tpl-fsLR_hemi-{hemi}_den-32k_desc-nomedialwall_dparc.label.gii",
-        "middle": f"tpl-fsLR_den-32k_hemi-{hemi}_midthickness.surf.gii",
-        "area": f"tpl-fsLR_hemi-{hemi}_den-32k_desc-vaavg_midthickness.shape.gii",
-        "inflated": f"tpl-fsLR_den-32k_hemi-{hemi}_inflated.surf.gii",
-        "very_inflated": f"tpl-fsLR_den-32k_hemi-{hemi}_veryinflated.surf.gii",
-    }[what]
+    return (
+        base
+        / {
+            "sphere": f"tpl-fsLR_hemi-{hemi}_den-32k_sphere.surf.gii",
+            "roi": f"tpl-fsLR_hemi-{hemi}_den-32k_desc-nomedialwall_dparc.label.gii",
+            "middle": f"tpl-fsLR_den-32k_hemi-{hemi}_midthickness.surf.gii",
+            "area": f"tpl-fsLR_hemi-{hemi}_den-32k_desc-vaavg_midthickness.shape.gii",
+            "inflated": f"tpl-fsLR_den-32k_hemi-{hemi}_inflated.surf.gii",
+            "very_inflated": f"tpl-fsLR_den-32k_hemi-{hemi}_veryinflated.surf.gii",
+        }[what]
+    )
 
 
 # ------------------------------------------------------------------------------------- files
@@ -149,6 +152,28 @@ def load_head(head: str, hemi: str) -> Head:
     with np.load(d / "maps.npz") as z:
         maps = {k: z[k] for k in z.files}
     return Head(head, hemi, xyz, faces, maps)
+
+
+def changed(path: Path, kind: str, hemi: str) -> Path:
+    """``path``'s sphere changed by nothing real, beside it: ``bit`` moves about half of the
+    coordinates by one unit in the last place of single precision, up or down at random (a fixed
+    seed); ``turn`` turns the sphere by one degree about an axis."""
+    xyz, faces = read_surface(path)
+    if kind == "bit":
+        rng = np.random.default_rng(20261223)
+        x = xyz.astype(np.float32)
+        x = np.where(rng.random(x.shape) < 0.5, np.nextafter(x, np.float32(-1e9)), x)
+        xyz = np.where(rng.random(x.shape) < 0.5, np.nextafter(x, np.float32(1e9)), x)
+    elif kind == "turn":
+        a = np.array([1.0, 2.0, 2.0]) / 3.0
+        k = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+        angle = np.deg2rad(1.0)
+        xyz = xyz @ (np.eye(3) + np.sin(angle) * k + (1 - np.cos(angle)) * k @ k).T
+    else:
+        raise ValueError(kind)
+    out = path.with_name(path.name.replace(".surf.gii", f"-{kind}.surf.gii"))
+    write_surface(out, xyz, faces, hemi, sphere=True)
+    return out
 
 
 # --------------------------------------------------------------------------- original programs

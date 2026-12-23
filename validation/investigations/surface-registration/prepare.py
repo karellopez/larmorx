@@ -42,8 +42,18 @@ def package_data() -> None:
     out.mkdir(parents=True, exist_ok=True)
     copy = f"cp -r {PACKAGE}/atlases {PACKAGE}/msm {FSLR} /out/ && chmod -R u+w /out"
     subprocess.run(
-        ["apptainer", "exec", "--cleanenv", "--no-home", "--bind", f"{out}:/out", str(IMAGE)]
-        + ["bash", "-c", copy],
+        [
+            "apptainer",
+            "exec",
+            "--cleanenv",
+            "--no-home",
+            "--bind",
+            f"{out}:/out",
+            str(IMAGE),
+            "bash",
+            "-c",
+            copy,
+        ],
         check=True,
     )
 

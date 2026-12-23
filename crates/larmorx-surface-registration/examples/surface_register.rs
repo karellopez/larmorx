@@ -23,8 +23,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut o = Options::default();
     let mut structure = "CortexLeft".to_owned();
-    let (mut shape, mut area, mut steep) = (vec![0.2], vec![0.2], vec![0.0]);
-    let (mut levels, mut steps) = (vec![3.0, 4.0, 5.0, 6.0], vec![30.0]);
+    let price = o.stages[0].price;
+    let (mut shape, mut area, mut steep) = (vec![price.shape], vec![price.area], vec![price.steep]);
+    let (mut levels, mut steps) = (vec![2.0, 3.0, 4.0, 5.0, 6.0], vec![30.0]);
     let mut weight = None;
     for pair in rest.chunks(2) {
         let [name, value] = pair else {

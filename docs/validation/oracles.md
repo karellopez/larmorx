@@ -111,6 +111,29 @@ gives the first 2,000 draws the official `mri_normalize -seed 1234` makes (read 
 build: `oracles/freesurfer-8.2.0-unit/bin/BUILD_INFO.txt`; the details:
 `validation/investigations/freesurfer-unit-oracle/README.md` (closed to FreeSurfer clean-room implementers).
 
+## dcm2niix v1.0.20241211 (the version inside FreeSurfer 8.2.0) and its header harness
+
+`scripts/build_dcm2niix_oracle.sh` (two minutes, in an 8 GiB box) builds the program from its own release with
+the options FreeSurfer's build has, and a harness that prints every field of its header structures, in the
+release's build and in FreeSurfer's, each with unset memory as zeros and as a pattern, and on FreeSurfer 8.2.0's
+own library where the unit oracle above exists. What they are for: `docs/dcm2niix.md`.
+`oracles/dcm2niix-1.0.20241211/BUILD_INFO.txt`:
+
+```text
+dcm2niix v1.0.20241211 (github.com/rordenlab/dcm2niix, tag v1.0.20241211), built 2026-12-23T21:33:38+01:00
+archive sha256: 3c7643ac6a1cd9517209eb06f430ad5e2b39583e6a35364f015e5ec3380f9ee2
+compiler: x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0
+flags: -O3 -DNDEBUG -msse2 -mfpmath=sse -w -static-libstdc++ -static-libgcc -DmyDisableOpenJPEG -DmyEnableJNIFTI
+FreeSurfer's flags for header_dump_fs*: -DUSING_DCM2NIIXFSWRAPPER
+script: scripts/build_dcm2niix_oracle.sh at a0ee77be6eed5310957ade681bce781da6b30678
+d4a3df5957baecd99008f32c1665d3e64b7e9e40c212b302903b933a661cd020  dcm2niix
+1ebcf59db505b42b9bce9dc330da7bbc9f34bcb448aaeee686a478666cdf86b5  header_dump
+aee08b16ec70a1d9ba8a427d1288985459d797c363eb684d7a78ed71bf7f88f7  header_dump_fs
+9859d31144cdbdf458fe785904fc715841ed0b5afa45264bcab0527d7f4dda97  header_dump_fs82
+315e5b9e6965c8457de3fad3f0e5704c68d020a7fc0fdc7de1516a02cd737fb0  header_dump_fs_pattern
+ff058d483c416a63633cebf554b472a6d57d71fc4f2dd50e2be5b98779512b8e  header_dump_pattern
+```
+
 ## ANTs 2.6.5, GCC 11.4 -O3 (kept as evidence only; miscompiles float roundings)
 
 `oracles/{d}/BUILD_INFO.txt`:

@@ -285,6 +285,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "larmorx-dcm2niix"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "larmorx-fs-atlas"
 version = "0.1.0-rc.1"
 dependencies = [

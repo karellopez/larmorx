@@ -105,8 +105,8 @@ other way round as seen from outside (`specs/freesurfer-mris-sphere.md` §4.1).
 ### 4.2 What is kept (MUST)
 
 - `D_vj`, for `j` in `N1(v)`: the straight distance between the two on the smoothed white surface; `A⁰_f`: its face areas.
-- **They are compared with the sphere's without any scale.** The area scale is the sphere's own area over the sum of its faces' areas at the
-  start: 1 to four decimals **(observed: 0.99996)**, never the ratio of the two surfaces' areas. A hemisphere of 80,000 mm² on a sphere of 125,664 mm²
+- **They are compared with the sphere's without any scale.** The area scale is the sum of the sphere's face areas at the start over the sphere's own
+  area: 1 to four decimals **(observed: 0.99996)**, never the ratio of the two surfaces' areas. A hemisphere of 80,000 mm² on a sphere of 125,664 mm²
   has distances about a quarter longer there than on the cortex, and the energy keeps pulling every edge shorter, which it cannot have. FreeSurfer's atlas was made so; `mris_sphere`, by contrast,
   scales. (`s² = Σ|A_f| / (4 π 100²)` at the start; a clean room may take 1.)
 - `q`: the mean count of vertices within **three** rings of a vertex (about 37), although only the first ring's distances are compared: the

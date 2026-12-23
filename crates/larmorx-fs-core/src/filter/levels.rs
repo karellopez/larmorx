@@ -7,8 +7,8 @@
 
 use larmorx_core::defects::{FS_588, FS_591, FS_595, FS_597, FS_598, FS_599};
 
-use super::normalize::{FILED, FOUND, NormInfo, WHITE_MATTER, spread, text};
-use super::{Values, extents, plain};
+use super::normalize::{FILED, FOUND, NormInfo, WHITE_MATTER, spread as spread_bits, text};
+use super::{Values, extents, plain, set_plain};
 use crate::maths::histo::{DIAG_WRITE, Histogram};
 use crate::maths::{Output, Returned};
 use crate::mri::geom::DIAG_SHOW;
@@ -510,7 +510,7 @@ impl Process {
                     u8::from(v >= hi || v <= low)
                 })
                 .collect();
-            spread(&mut bad, n, half, threads);
+            spread_bits(&mut bad, n, half, threads);
             let f = Field {
                 v: &values,
                 n,
@@ -668,6 +668,7 @@ impl Process {
         drop(c);
         let n = extents(&copy);
         let bytes = v.d().kind == types::UCHAR;
+        let whole = plain(v.d(), 0) && extents(v.d()) == n;
         let (from, by) = (Values::of(self, &copy, 0)?, Values::of(self, &bias, 0)?);
         for i in 0..n[0] * n[1] * n[2] {
             let at = [i % n[0], i / n[0] % n[1], i / n[0] / n[1]].map(|c| c as i32);
@@ -692,7 +693,9 @@ impl Process {
                     .as_bytes(),
                 );
             }
-            self.mri_set_vox_val(v.d_mut(), at[0], at[1], at[2], 0, new, 0)?;
+            if !(whole && set_plain(v.d_mut(), i, new)) {
+                self.mri_set_vox_val(v.d_mut(), at[0], at[1], at[2], 0, new, 0)?;
+            }
         }
         if !only_file && (extents(v.d()) != n || v.d().nframes != copy.nframes) {
             // (the copy back is discarded: only its messages are left of it)
@@ -851,6 +854,20 @@ impl Process {
             )
             .as_bytes(),
         );
+        // which voxels have fluid in the box of each distance: only those are searched
+        let fluid = {
+            let v = Values::of(self, src, 0)?;
+            let csf: Vec<u8> = (0..w * h * d)
+                .map(|i| u8::from(v.get(i) <= l.csf_threshold))
+                .collect();
+            let boxes: [Vec<u8>; 2] = [CSF_NEAR, CSF_FAR].map(|most| {
+                let half = self.nint(sse::widen(sse::div32(most, src.geom.xsize)));
+                let mut b = csf.clone();
+                spread_bits(&mut b, n, half.clamp(0, i32::MAX) as usize, threads);
+                b
+            });
+            boxes
+        };
         // the outer points one by one, columns outermost
         let mut outside = outside;
         outside.sort_unstable_by_key(|&i| (i % w, i / w % h, i / w / h));
@@ -871,7 +888,7 @@ impl Process {
                     .as_bytes(),
                 );
             }
-            if self.csf_in_window(src, at, CSF_NEAR, l.csf_threshold)? {
+            if fluid[0][i] != 0 && self.csf_in_window(src, at, CSF_NEAR, l.csf_threshold)? {
                 if told {
                     self.put_out(
                         format!(
@@ -906,7 +923,8 @@ impl Process {
                         if v <= hi {
                             continue;
                         }
-                        gone = self.csf_in_window(src, at, CSF_FAR, l.csf_threshold)?;
+                        gone = fluid[1][i] != 0
+                            && self.csf_in_window(src, at, CSF_FAR, l.csf_threshold)?;
                         if told {
                             let how = if gone {
                                 "removing"

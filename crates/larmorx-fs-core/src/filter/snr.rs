@@ -6,7 +6,7 @@ use larmorx_core::defects::{FS_17, FS_601, FS_602, FS_603};
 
 use super::normalize::{FILED, text};
 use super::segments::Segment;
-use super::{Values, extents};
+use super::{Values, extents, plain, set_plain};
 use crate::maths::histo::DIAG_WRITE;
 use crate::mri::{Mri, types};
 use crate::process::{DIAG_VERBOSE, Process, Stop};
@@ -225,6 +225,7 @@ impl Process {
         };
         let [w, h, d] = extents(v.a()).map(|e| e as i32);
         let bytes = v.d().kind == types::UCHAR;
+        let whole = plain(v.d(), 0) && extents(v.d()) == extents(v.a());
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {
@@ -238,7 +239,9 @@ impl Process {
                     if bytes && n > 255.0 {
                         n = 255.0;
                     }
-                    self.mri_set_vox_val(v.d_mut(), x, y, z, 0, n, 0)?;
+                    if !(whole && set_plain(v.d_mut(), ((z * h + y) * w + x) as usize, n)) {
+                        self.mri_set_vox_val(v.d_mut(), x, y, z, 0, n, 0)?;
+                    }
                 }
             }
         }

@@ -13,7 +13,7 @@ use larmorx_core::defects::{
     FS_17, FS_587, FS_588, FS_589, FS_590, FS_591, FS_592, FS_593, FS_594, FS_595, FS_600,
 };
 
-use super::{Elem, F32, Values, each, extents, frame_mut, plain};
+use super::{Elem, F32, Values, each, extents, frame_mut, plain, set_plain};
 use crate::clib::atof;
 use crate::clib::printf::sprintf_f64;
 use crate::labels::label::{Label, coords};
@@ -1163,6 +1163,7 @@ impl Process {
         };
         let [w, h, d] = extents(v.a()).map(|e| e as i32);
         let bytes = v.d().kind == types::UCHAR;
+        let whole = plain(v.d(), 0) && extents(v.d()) == extents(v.a());
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {
@@ -1177,7 +1178,9 @@ impl Process {
                     if bytes && n > 255.0 {
                         n = 255.0;
                     }
-                    self.mri_set_vox_val(v.d_mut(), x, y, z, 0, n, 0)?;
+                    if !(whole && set_plain(v.d_mut(), ((z * h + y) * w + x) as usize, n)) {
+                        self.mri_set_vox_val(v.d_mut(), x, y, z, 0, n, 0)?;
+                    }
                 }
             }
         }

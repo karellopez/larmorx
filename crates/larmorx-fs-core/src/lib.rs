@@ -27,7 +27,10 @@
 //! transforms and registration files; Bruker studies; 2-D images; volumes written by name, by type
 //! and by frame, as MGH and MGZ; NIfTI files and pairs read and written), and its colour tables (`labels`,
 //! the same spec's part 9: text tables, random colours, lookups, tissue-type schemas) and labels
-//! (its parts 10 to 12: labels, control points, annotation tables, point sets).
+//! (its parts 10 to 12: labels, control points, annotation tables, point sets), and its volume filters (`filter`,
+//! `specs/freesurfer-filter.md` plans §41 to §44: convolutions and smoothing, window statistics, derivatives, distance
+//! maps, classification, components, clusters and segments, the Voronoi diagram and the soap bubble, the intensity
+//! normalisation, the planes of least variance).
 //!
 //! No global state: a program run owns one [`Process`], which holds what FreeSurfer keeps
 //! process-wide (§1) and the environment table it reads (porting guide §9.1: the library never

@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! FreeSurfer 8.2.0's volume filters (`fs.filter`), a clean room of `specs/freesurfer-filter.md`:
-//! the Gaussian kernel and the convolutions (§9, `convolve`), the white-matter border
-//! classification (§14, `border`), the connected components (§15, `components`), the volume
-//! clusters, islands and holes (§19, `clusters`), the non-parametric classification (§20,
-//! `nonpar`), the connected segments (§22, `segments`) and the planes of least variance with the
-//! thin strands (§39, `planes` and `strands`).
+//! FreeSurfer 8.2.0's volume filters (`fs.filter`), a clean room of `specs/freesurfer-filter.md` (the functions `mri_segment`,
+//! `mri_normalize`, `mri_fill`, `mri_binarize` and `mri_watershed` use: its plans §41 to §44):
+//!
+//! - the distance maps (§2 to §6, `distance`);
+//! - the Gaussian kernel and the convolutions (§9, `convolve`), the matrix smoothing (§10, `smooth`), the window
+//!   statistics and the Sobel derivatives (§11, §13, `window`);
+//! - the white-matter border classification (§14, `border`) and the non-parametric one (§20, `nonpar`);
+//! - the connected components (§15, `components`), the clusters, islands and holes (§19, `clusters`), the
+//!   connected segments (§22, `segments`);
+//! - the Voronoi diagram and the soap bubble (§24, `voronoi`);
+//! - the intensity normalisation (§26, `normalize`; §28, `levels`; §30, `snr`);
+//! - the planes of least variance (§39, `planes`) and the thin strands (`strands`).
 //!
 //! **How it is built.** Every filter has one path for the volumes programs work on (a source and a
 //! destination that hold what the call names) and one that follows FreeSurfer's rules voxel by voxel for
@@ -182,6 +188,24 @@ pub(crate) fn frame_mut(m: &mut Mri, f: i32) -> &mut [u8] {
     let [w, h, d] = extents(m);
     let n = w * h * d * m.bytes_per_vox as usize;
     &mut m.voxels.as_deref_mut().unwrap_or(&mut [])[n * f as usize..][..n]
+}
+
+/// `MRIsetVoxVal(m, voxel i of frame 0, v)` for a finite value and a [`plain`] volume of bytes or floats; false (nothing done) for others.
+#[inline]
+pub(crate) fn set_plain(m: &mut Mri, i: usize, v: f32) -> bool {
+    let kind = m.kind;
+    let Some(b) = m.voxels.as_deref_mut() else {
+        return false;
+    };
+    if !v.is_finite() {
+        return false;
+    }
+    match kind {
+        types::FLOAT => F32::all_mut(b)[i] = v.to_le_bytes(),
+        types::UCHAR => b[i] = (f64::from(v.clamp(0.0, 255.0)) + 0.5) as u8,
+        _ => return false,
+    }
+    true
 }
 
 /// Row `(y, z)` of frame `f` of a [`plain`] volume as floats (`MRIgetVoxVal`'s values), written into

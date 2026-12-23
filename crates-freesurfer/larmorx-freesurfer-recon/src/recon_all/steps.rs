@@ -103,6 +103,10 @@ impl Recon<'_, '_> {
         if missing.is_empty() {
             return Ok(());
         }
+        // (the checks made `-long`'s folder: an empty one goes again)
+        if self.v.on("longitudinal") {
+            let _ = std::fs::remove_dir(self.sh.path(&self.v.text("subjdir")));
+        }
         let list = missing.join(", ");
         let _ = writeln!(
             self.sh.err,

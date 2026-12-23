@@ -238,13 +238,23 @@ impl Call<'_> {
         match self.prog {
             "talairach_afd" | "mri_log_likelihood" | "mris_euler_number" | "vno_match_check"
             | "my-script" | "mri_diff" => {}
-            // (the transforms between time points and base, one a volume)
-            "mri_robust_template" if self.args.iter().any(|a| a.contains("_to_")) => {
-                let after = self.args.iter().skip_while(|a| *a != "--lta").skip(1);
-                for to in after.take_while(|a| !a.starts_with("--")) {
+            // (a transform and a scale for each image)
+            "mri_robust_template" => {
+                for flag in ["--lta", "--iscaleout"] {
+                    let after = self.args.iter().skip_while(|a| *a != flag).skip(1);
+                    for to in after.take_while(|a| !a.starts_with("--")) {
+                        self.write(to, text);
+                    }
+                }
+                // (a real volume when its first image is one: recon-all asks for its size)
+                let from = self.after("--mov").expect("a volume");
+                let from = std::fs::read(self.cwd.join(from)).unwrap_or_default();
+                let to = self.after("--template").expect("a volume");
+                if from.starts_with(&[0x1f, 0x8b]) {
+                    let _ = std::fs::write(self.cwd.join(to), from);
+                } else {
                     self.write(to, text);
                 }
-                self.write(self.after("--template").expect("a volume"), text);
             }
             "mri_robust_register" => {
                 for f in ["--lta", "--halfmov", "--halfmovlta"] {

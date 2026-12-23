@@ -1,9 +1,8 @@
 # FreeSurfer's `recon-all` and its helpers: findings
 
 **Closed to FreeSurfer clean-room implementers** (written from FreeSurfer 8.2.0's `scripts/recon-all` and
-its helpers; `docs/porting-guide.md` §1). The behaviour is in `specs/recon-all.md`. Queue items 3.7-01 to 3.7-05 and 3.7-07
-to 3.7-13 (track A, relays 81 and 82): the command line, the records and every step; the longitudinal stream's start (`-base`, `-long`) and
-`-restart` are not ported yet.
+its helpers; `docs/porting-guide.md` §1). The behaviour is in `specs/recon-all.md`. Queue items 3.7-01 to 3.7-13
+(track A, relays 81 to 83): the command line, the records, every step, the longitudinal stream's start (`-base`, `-long`) and `-restart`.
 
 ## How it was compared
 
@@ -64,6 +63,15 @@ settings before the arguments. 31 blocks have a function of their own.
 | FS-1834 | `if: Expression Syntax.` at `-surfreg` with an expert file | line 4220: `if($XOptsFile)` where `$#XOptsFile` was meant. So **`-all -expert <file>` can never finish in 8.2.0** (sMRIPrep gives `-expert` with `mris_inflate -n 50` for every T1w image with voxels under 1 mm: with 8.2.0 its `-autorecon-hemi` stops there; fMRIPrep 25.2.6 ships 7.3.2) |
 | FS-1835 | an expert line that holds `-n` alone is lost | `fsr-getxopts` ends with `echo "$optslist"` |
 | FS-1836 | `-wmparc`: `mri_segstats` gets `mri_surf2volseg-wmparc`'s expert options | line 5165: `$xopts` is still the volume's, and it is added after the command was printed |
+| FS-1837 | `-sd` of `rca-long-tp-init`, `rca-base-init`, `longmc` ends them with status 0 | `setenv SUBJECTS_DIR = $argv[1]`: tcsh's `setenv` takes two words |
+| FS-1838 | `-base-affine`, `-base-invol` (with `-base`) and `-conf2hires` (with `-long`) do nothing | these blocks moved from recon-all to scripts of their own in FreeSurfer 8; lines 1204-1210 and 1343-1350 do not pass the options on. `longmc -conf2hires` exists for the last one, so `conf2hires` works on a resampled `rawavg.mgz` |
+| FS-1839 | `rca-long-tp-init` gets `rca-base-init`'s expert options | line 1207; and `-expert` is not given on, so `longmc`'s are never read |
+| FS-2080 | `subjid: Undefined variable.` instead of the script's own message | `subjid` is never set before `$#subjid`, or before `-tp`'s comparison |
+| FS-2081 | the order of a time point's runs in `longmc` | `find ... -iname "[0-9][0-9][0-9].mgz"` prints a folder's entries as the file system gives them (a commented `ls` above it was sorted) |
+| FS-2082 | a failed `make_upright` ends with status 0 | nothing looks at `$status`, and the last command is an `echo` |
+| FS-2083 | the base's missing `norm.mgz` | `mri_add_new_tp` tests `$newtpvol` twice |
+| FS-2084 | `Division by 0.`; `001.MGZ` | `if($dname == ".")` with `/`; `-iname` finds what `fname2stem` does not know |
+| FS-2085 | `mri/orig_nu.log` of `-long` holds only the times | line 2189: `if($RunIt) $fs_time $cmd >& orig_nu.log`: `time -o /dev/stdout` opens the file again and empties it, and its line lies over the program's; tcsh opens the file of a one-line `if` before it looks at the condition, so `-dontrun` empties it |
 
 FS-1274 (a subject whose name holds `-help` or `-version`: `sub-version2` makes recon-all print its build stamp and
 end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here they reach the subject's name.
@@ -99,6 +107,35 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
 - **A program without a port** (the networks of FreeSurfer 8, `mri_gcut`, `mri_deface`, ...: `WANTED` in `steps.rs`) runs from the user's
   `PATH` when their own FreeSurfer is there, with a note; without it recon-all stops before it writes anything and names the programs.
 
+## The log grows while a program runs (relay 83)
+
+Every program now passes its standard output on when the C library would write it: a full buffer of 4,096 bytes, each `fflush`, before each message of the C++ error stream, and at its end (`cstdout.rs` in fs.core, track C's type of
+relay 68; 31 programs held theirs until they ended). So `recon-all.log` shows an hour's registration as it goes, and a failing program's lines stand in FreeSurfer's order (the eight cases of relay 82 that were "not reproduced" are
+identical). A crash still loses what the buffer held (`reproduce`). On a terminal each line appears at once, as FreeSurfer's do. The scripts (`seg2cc`, `mri_nu_correct.mni`, `defect2seg`, `label-cortex`, `rca-surfreg`,
+`bbregister`) log their programs' lines as they come too (`Sh::tee_merged`, `Sh::tee_program`).
+
+## The longitudinal stream (relay 83)
+
+- `rca-long-tp-init` and `rca-base-init` are recon-all's old blocks as scripts of their own (new in FreeSurfer 8), `longmc` the images' part; `crates-freesurfer/larmorx-freesurfer-recon/src/longitudinal/`. The log of both is `rca-base-init.log`, and
+  `rca-long-tp-init`'s head names the other script (kept, rule C).
+- Everything of the base is copied at every call of `recon-all -long`, whatever steps it asks for: the switches (`-noskullstrip`, ...) are not given on. Harmless: only what is older is copied. `-force-update` is not given on either; it
+  would only map the control points again over a person's edits, so it stays so (rule C).
+- `longmc` with several runs writes `<run>-to-base.lta` into the **time point's own** `mri/orig`, the same names for every base: two long runs of one time point from two bases at the same time can mix them up. Kept (rule C: FreeSurfer makes them
+  anew at each run) and noted here; run them one after the other.
+- Programs of this stream without a port: `mri_concatenate_lta` (every base; a time point with several runs), `mri_diff` (bases of several time points, `-addtp`), `mri_map_cpdat` (control points), `mri_fuse_segmentations`
+  (`-long -calabel`): recon-all names them and stops unless they are on the `PATH`.
+- `-restart`'s `printenv` and `set` print the environment and larmorx's own table of the script's variables; not compared.
+
+## sMRIPrep's calls one after the other (relay 83)
+
+`smriprep_calls.py` takes sMRIPrep's own interface (`smriprep.interfaces.freesurfer.ReconAll`, 0.20) and its workflow's nodes: before each call it looks at the subject's files and adds `-no<step>` for those that are there. On a subject FreeSurfer's script works on and on
+larmorx's it asked for the same command every time: 31 scenarios (T1 alone, two of them, with a T2 or a FLAIR image, voxels under 1 mm, a wide field of view, both streams, everything again on the finished subject, and a failure at one of 20 programs
+with a second run that goes on), 341 calls, every one the same in status, streams, files and modes.
+
+- **sMRIPrep on images with voxels under 1 mm stops with FreeSurfer 8.2.0** at the first `-autorecon-hemi` (FS-1834): it gives `-hires -expert <file>` once, recon-all keeps the file, and every later call with `-surfreg` ends with `if: Expression
+  Syntax.`. larmorx goes on by default.
+- A trap for whoever writes such a loop: sMRIPrep takes a step's flag for given when its text stands anywhere in the command, in a folder's name too (`/data/x-fix/...` hides `-nofix`).
+
 ## Kept as FreeSurfer does (rule C)
 
 - A step without a command of its own keeps the last command in its touch file (`asegmerge.touch`: `tkregister2_cmdl`, the last of the
@@ -116,16 +153,13 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
 - `scripts/recon-all.local-copy` holds one line (there is no script to copy); `fs-check-version`'s `ls -l` of itself is
   left out; `scripts/recon-all.env` lists the variables in the names' order, without those tcsh adds.
 - A name with a blank works (FS-1277); FreeSurfer splits it and stops.
-- A call that asks for a step that is not ported yet stops before it writes anything, and names the steps.
+- A call that needs a program there is no way to run stops before it writes anything, and names it.
 
 ## Not reproduced, and not compared
 
 - **File modes:** the script sets `umask 002` as it starts (or `-umask`'s), so its files are writable by the group. The port sets the same mask
   when recon-all is the whole process (the program `larmorx-freesurfer`; `recon_all::own_process`), and the comparisons look at every file's
   mode; inside another process (Python's, a test's) and on Windows the files get that process's mask.
-- **The order of a failing program's messages** in the log: twelve ported programs write their standard output at their end, so an error
-  message (at once) stands before the lines FreeSurfer prints before it (`HOLDS_STDOUT` in `larmorx-freesurfer-volumes/src/script.rs`; a note says
-  so). It also means that a long program's lines appear in the log only when it ends.
 - **`SET_FS_CMD_TIMING`** (the developers' profiling): the two files it copies at the end (`scripts/proc.status`, `scripts/cpuinfo`) are not made.
 - **`-show-edits`** without `-dontrun`: `mri_compile_edits` is not ported, so edits of the volumes are not counted; a line says so.
 - tcsh's trace (`-debug`, `-verbose`, `-echo`).

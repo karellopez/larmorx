@@ -35,7 +35,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from check import EXAMPLE, NEVER, example, modes, stand_ins, status_of  # noqa: E402
-
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
@@ -296,7 +295,9 @@ def main(argv: list[str] | None = None) -> int:
     shutil.rmtree(root, ignore_errors=True)
     for r in rows:
         what = {k: v for k, v in r["scenario"].items() if v}
-        print(f"{r['k']} {what}: {r['calls']} calls, {r['stopped']} stopped, {r['nothing to do']} with nothing to do")
+        print(
+            f"{r['k']} {what}: {r['calls']} calls, {r['stopped']} stopped, {r['nothing to do']} with nothing to do"
+        )
         for f in r["different"]:
             print(f"DIFFERENT {f}")
     total = Counter()

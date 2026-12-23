@@ -163,6 +163,24 @@ const RANDOM_LAST: Digests = Digests {
     fix: "15f245cad21b9ad8812e605aeb7394aebecffd89fa7116d40bbb4fa008962997",
     fix_quick: "9e716f8c65d8b59019d9e687f1b69d028bd57d06b2d60e4e64102e82dec16944",
 };
+const LONG: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const LONG_RUNS: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
+const RANDOM_LONG: Digests = Digests {
+    official: "",
+    official_quick: "",
+    fix: "",
+    fix_quick: "",
+};
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",
     official_quick: "ac2f32cb3d1d04df482cf1e6ddbca8a77ad18dea6933544dd89c267328f3841d",
@@ -245,6 +263,21 @@ fn last_streams() {
 #[test]
 fn random_last_streams() {
     check(cases::random_last_cases(84), cases::run_case, &RANDOM_LAST);
+}
+
+#[test]
+fn longitudinal_scripts() {
+    check(cases::long_cases(), cases::run_case, &LONG);
+}
+
+#[test]
+fn longitudinal_streams() {
+    check(cases::long_run_cases(), cases::run_case, &LONG_RUNS);
+}
+
+#[test]
+fn random_longitudinal_streams() {
+    check(cases::random_long_cases(85), cases::run_case, &RANDOM_LONG);
 }
 
 #[test]

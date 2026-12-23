@@ -64,6 +64,11 @@ pub const CONFIG: &str = include_str!("recon-config.yaml");
 pub const V8_OPTIONS: &str = include_str!("global-expert-options.v8.txt");
 const USAGE: &str = include_str!("recon-all.usage.txt");
 const HELP: &str = include_str!("recon-all.help.txt");
+/// larmorx's own lines after FreeSurfer's help.
+const OWN_HELP: &str = "larmorx: recon-all runs larmorx's own programs; from FreeSurfer's installation (FREESURFER_HOME) it needs the atlases and the average subject.\n\
+    larmorx: A program larmorx has no port of (FreeSurfer 8's networks, mri_gcut, mri_deface, samseg, ...) runs from your own\n\
+    larmorx: FreeSurfer when it is on the PATH, and a line says so; without it recon-all names it and stops before it writes anything.\n\
+    larmorx: Threads: -openmp <n> and -parallel, as FreeSurfer; the results do not depend on them.\n";
 
 /// A run of recon-all.
 pub struct Recon<'s, 'a> {
@@ -170,6 +175,9 @@ impl<'s, 'a> Recon<'s, 'a> {
         if asks_for(self.sh, &input, "-help") {
             raw(self.sh, USAGE);
             raw(self.sh, &format!("{version}\n\n{HELP}"));
+            if !self.sh.reproduce() {
+                raw(self.sh, OWN_HELP);
+            }
             return Err(1);
         }
         if asks_for(self.sh, &input, "-version") {

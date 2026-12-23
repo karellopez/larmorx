@@ -417,3 +417,43 @@ impl Images<'_, '_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_core::run::Environment;
+
+    /// The runs come in their names' order by default, whatever the folder's own is.
+    #[test]
+    fn the_runs_in_the_order_of_their_names() {
+        let dir = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(dir.path().join("more")).expect("a folder");
+        for f in [
+            "003.mgz",
+            "001.mgz",
+            "more/004.mgz",
+            "002.MGZ",
+            "01.mgz",
+            "0011.mgz",
+            "001.nii",
+        ] {
+            std::fs::write(dir.path().join(f), "").expect("a file");
+        }
+        let settings = Settings {
+            threads: 1,
+            mode: UpstreamDefects::Fix,
+            env: Environment::default(),
+            dir: Some(dir.path().to_path_buf()),
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut sh = Sh::new(NAME, &settings, &mut out, &mut err);
+        let folder = dir.path().to_string_lossy().into_owned();
+        let found: Vec<String> = runs(&mut sh, &folder)
+            .iter()
+            .map(|r| r[folder.len() + 1..].to_owned())
+            .collect();
+        assert_eq!(found, ["001.mgz", "002.MGZ", "003.mgz", "more/004.mgz"]);
+        assert_eq!(stem_of("a/002.MGZ"), "a/002");
+    }
+}

@@ -138,8 +138,7 @@ pub(super) struct Field<const S: usize> {
 struct Slice<const S: usize> {
     /// The diagram, then the first two axes of its smoothing: its rows.
     values: Vec<[f32; S]>,
-    /// Whether the diagram has reached a voxel, as a number and as a set.
-    reached: Vec<[u8; S]>,
+    /// The voxels the diagram has reached.
     all: Vec<u64>,
     /// The voxels of the last two layers, a layer of an even number first, and whether it has any.
     shells: [Vec<u64>; 2],
@@ -331,15 +330,12 @@ impl<const S: usize> Slice<S> {
         let h = volume.len() / w;
         self.values.clear();
         self.values.resize(h, [0.0; S]);
-        self.reached.clear();
-        self.reached.resize(h, [0; S]);
         let row = w.div_ceil(64);
         for (k, &bits) in control.iter().enumerate().filter(|(_, b)| **b != 0) {
             let mut bits = bits;
             while bits != 0 {
                 let (y, x) = (k / row, k % row * 64 + bits.trailing_zeros() as usize);
                 self.values[y][x] = f32::from_le_bytes(volume[w * y + x]);
-                self.reached[y][x] = 1;
                 bits &= bits - 1;
             }
         }
@@ -513,7 +509,6 @@ impl<const S: usize> Layers<'_, S> {
             if !side {
                 wide::run(Means {
                     values: near.map(|s| &s.values[..]),
-                    reached: near.map(|s| &s.reached[..]),
                     row,
                     ends: [self.ends(0), self.ends(row - 1)],
                     next: &room.next,
@@ -541,14 +536,9 @@ impl<const S: usize> Layers<'_, S> {
     /// The values of a layer (its set is the one of `parity`) put into the diagram of a slice.
     fn keep(&self, z: usize, parity: usize, made: &Made) {
         let mut slice = writing(&self.slices[z]);
-        let Slice {
-            values,
-            reached,
-            shells,
-            ..
-        } = &mut *slice;
+        let Slice { values, shells, .. } = &mut *slice;
         for &([y, x], v) in &made.edge {
-            (values[y][x], reached[y][x]) = (v, 1);
+            values[y][x] = v;
         }
         if made.groups.is_empty() {
             return;
@@ -559,7 +549,6 @@ impl<const S: usize> Layers<'_, S> {
             next: &shells[parity],
             out: &made.groups,
             values,
-            reached,
         });
     }
 }
@@ -658,7 +647,6 @@ fn groups<const S: usize>(k: usize, mut bits: u64, mut each: impl FnMut(usize, u
 struct Means<'a, const S: usize> {
     /// The rows of the slice before, its own and the next one.
     values: [&'a [[f32; S]]; 3],
-    reached: [&'a [[u8; S]]; 3],
     next: &'a [u64],
     row: usize,
     ends: [u64; 2],
@@ -678,20 +666,16 @@ impl<const S: usize> Means<'_, S> {
         // the rows around each in the three slices, and the neighbour before its first voxel (no
         // group begins at a row's first)
         let mut values = [[&[[0f32; S]; 3]; 3]; N];
-        let mut reached = [[&[[0u8; S]; 3]; 3]; N];
         let mut at = [0; N];
         for (g, &[y, x]) in places.iter().enumerate() {
             let y = y as usize;
             for z in 0..3 {
                 values[g][z] = self.values[z][y - 1..y + 2].try_into().expect("three rows");
-                reached[g][z] = self.reached[z][y - 1..y + 2]
-                    .try_into()
-                    .expect("three rows");
             }
             at[g] = (x as usize).wrapping_sub(1) & (S - PAD - 1);
         }
         let mut sum = [[0f32; LANES]; N];
-        let mut count = [[0u8; 2 * LANES]; N];
+        let mut count = [[0u32; LANES]; N];
         for z in 0..3 {
             for y in 0..3 {
                 for dx in 0..3 {
@@ -702,15 +686,8 @@ impl<const S: usize> Means<'_, S> {
                             .expect("a group");
                         for i in 0..LANES {
                             sum[g][i] += v[i];
+                            count[g][i] += u32::from(v[i] != 0.0);
                         }
-                    }
-                }
-                for g in 0..N {
-                    let r: &[u8; 2 * LANES] = reached[g][z][y][at[g]..at[g] + 2 * LANES]
-                        .try_into()
-                        .expect("a group");
-                    for i in 0..2 * LANES {
-                        count[g][i] += r[i];
                     }
                 }
             }
@@ -718,8 +695,7 @@ impl<const S: usize> Means<'_, S> {
         let mut mean = [[0f32; LANES]; N];
         for g in 0..N {
             for i in 0..LANES {
-                let n = count[g][i] + count[g][i + 1] + count[g][i + 2];
-                mean[g][i] = sum[g][i] / f32::from(n);
+                mean[g][i] = sum[g][i] / count[g][i] as i32 as f32;
             }
         }
         mean
@@ -729,7 +705,7 @@ impl<const S: usize> Means<'_, S> {
 impl<const S: usize> Kernel for Means<'_, S> {
     type Out = ();
     #[inline(always)]
-    fn run<const BYTES: usize>(mut self) {
+    fn run<const BYTES: usize>(self) {
         let places = std::mem::take(self.places);
         let mut places = places;
         places.clear();
@@ -756,7 +732,6 @@ struct Kept<'a, const S: usize> {
     ends: [u64; 2],
     out: &'a [[f32; LANES]],
     values: &'a mut [[f32; S]],
-    reached: &'a mut [[u8; S]],
 }
 
 impl<const S: usize> Kernel for Kept<'_, S> {
@@ -765,13 +740,10 @@ impl<const S: usize> Kernel for Kept<'_, S> {
     fn run<const BYTES: usize>(self) {
         let mut out = self.out.iter();
         inner(self.next, self.row, self.ends, |y, k, bits| {
-            let (values, reached) = (&mut self.values[y], &mut self.reached[y]);
+            let values = &mut self.values[y];
             groups::<S>(k, bits, |at, on| {
                 let Some(mean) = out.next() else { return };
                 let v: &mut [f32; LANES] = (&mut values[at..at + LANES])
-                    .try_into()
-                    .expect("a row's part");
-                let r: &mut [u8; LANES] = (&mut reached[at..at + LANES])
                     .try_into()
                     .expect("a row's part");
                 // (a voxel that is not reached holds +0: no bit)
@@ -779,7 +751,6 @@ impl<const S: usize> Kernel for Kept<'_, S> {
                     std::array::from_fn(|i| if on & 1 << i != 0 { u32::MAX } else { 0 });
                 for i in 0..LANES {
                     v[i] = f32::from_bits(v[i].to_bits() | mean[i].to_bits() & is[i]);
-                    r[i] |= is[i] as u8 & 1;
                 }
             });
         });
@@ -799,7 +770,7 @@ fn mean_on_side<const S: usize>(
         for y in around(y, h) {
             for x in around(x, w) {
                 sum += slice.values[y][x];
-                count += u32::from(slice.reached[y][x]);
+                count += u32::from(slice.values[y][x] != 0.0);
             }
         }
     }

@@ -4137,6 +4137,8 @@ defects! {
         "fname2stem stops with 'Division by 0.' for a file in the root folder, and knows its extensions in small letters only: longmc with several runs, which takes 001.MGZ for a run, stops there with a message of the shell's; corrected: both are taken";
     FS_2085 = "FS-2085", "FreeSurfer", true,
         "recon-all -long -normalization writes the output of mri_nu_correct.mni into mri/orig_nu.log and then the run's times over it: the log of the correction is lost; -dontrun empties the file; corrected: the program's lines, then the times, and nothing written with -dontrun";
+    FS_1823 = "FS-1823", "FreeSurfer", true,
+        "recon-all -show-edits does not count the edits of the volumes when one of the volumes it looks at is not there: the message of the missing one makes grep take the log for a binary file; larmorx counts them by default (reproduce: grep's message and the smaller number), noted";
     FS_2086 = "FS-2086", "FreeSurfer", true,
         "mri_concatenate_lta of a transform file that cannot be read crashes (status 139) after the reader's message; larmorx says that the file cannot be read, status 1 (reproduce: status 139), noted";
     FS_2087 = "FS-2087", "FreeSurfer", true,

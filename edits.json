@@ -1,0 +1,19 @@
+{
+ "cases": 14,
+ "counts": {
+  "fs_time's lines: the same": 14,
+  "the files' modes: the same": 14,
+  "reproduce: identical": 14,
+  "default: identical": 10,
+  "default: different with a notice": 4
+ },
+ "defects": {
+  "FS-01": 4,
+  "FS-04": 2,
+  "FS-1823": 2
+ },
+ "official_sha256": "5df694c6f2025a30e13ac51083de1c65b714239328e2bf11b4198eb4a97314ea",
+ "official_sha256_quick": "b9a9987b7303634e51201a462603ab99958757eef12e075bf5768092a6ea5034",
+ "fix_sha256": "b6e9e167c46569f81a57f9eb5094f74dc9d6c9f975cf76f1d983fe4f3686cae8",
+ "fix_sha256_quick": "680124ed441fe0389afcb3ef2fa8dd0ca6c75ec1387546028877873bb36886e7"
+}

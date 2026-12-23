@@ -284,7 +284,7 @@ impl Recon<'_, '_> {
                 return self.too_few(row.needs);
             }
             for step in row.does {
-                self.step(*step)?;
+                self.setting(*step)?;
             }
         }
         Ok(())
@@ -309,7 +309,7 @@ impl Recon<'_, '_> {
         }
     }
 
-    fn step(&mut self, step: Step) -> Flow {
+    fn setting(&mut self, step: Step) -> Flow {
         match step {
             Step::On(names) => {
                 if names.contains(&"verbose") || names.contains(&"echo") {

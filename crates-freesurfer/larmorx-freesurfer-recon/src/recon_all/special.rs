@@ -259,7 +259,8 @@ impl Recon<'_, '_> {
             }
             Special::Umask => {
                 let m = self.take()?;
-                if m.is_empty() || !m.bytes().all(|b| (b'0'..b'8').contains(&b)) {
+                let mask = u32::from_str_radix(&m, 8).ok().filter(|&n| n <= 0o777);
+                let Some(mask) = mask.filter(|_| !m.starts_with('+')) else {
                     let how = if self.sh.reproduce() {
                         "status 0, as in FreeSurfer"
                     } else {
@@ -271,11 +272,13 @@ impl Recon<'_, '_> {
                     );
                     let _ = writeln!(self.sh.err, "umask: Improper mask.");
                     return Err(u8::from(!self.sh.reproduce()));
+                };
+                if !super::system::umask(mask) {
+                    let _ = writeln!(
+                        self.sh.err,
+                        "larmorx: recon-all: -umask {m} does nothing here: the files get the mask of the process"
+                    );
                 }
-                let _ = writeln!(
-                    self.sh.err,
-                    "larmorx: recon-all: -umask {m} is not reproduced: the files get the mask recon-all was started with"
-                );
             }
             Special::Watershed => self.watershed()?,
             Special::Xmask => {

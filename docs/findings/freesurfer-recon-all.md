@@ -1,8 +1,9 @@
 # FreeSurfer's `recon-all` and its helpers: findings
 
 **Closed to FreeSurfer clean-room implementers** (written from FreeSurfer 8.2.0's `scripts/recon-all` and
-its helpers; `docs/porting-guide.md` §1). The behaviour is in `specs/recon-all.md`. Queue items 3.7-01 and 3.7-07
-to 3.7-13, and the first steps of 3.7-02 (track A, relay 81); the other steps are not ported yet.
+its helpers; `docs/porting-guide.md` §1). The behaviour is in `specs/recon-all.md`. Queue items 3.7-01 to 3.7-03 and 3.7-07
+to 3.7-13 (track A, relays 81 and 82): the command line, the records and every step on the volumes, up to `-fill`; the steps on
+the surfaces are not ported yet.
 
 ## How it was compared
 
@@ -13,6 +14,15 @@ to 3.7-13, and the first steps of 3.7-02 (track A, relay 81); the other steps ar
   variables (tcsh's `set`) and its environment into a file; the port gives its own at the same place
   (`validation/probes/fs-recon-all/variables.py`). About 280 variables a call, compared by name.
 - Every official run has a `/tmp` of its own (`bwrap`): the script leaves files there.
+
+- **Real runs in seconds** (relay 82): both sides run with the same stand-ins for the 40 programs of the steps
+  (`tests/fs_recon/stand_in.rs`): each writes down its arguments, folder and thread counts, makes its program's files (a line that names
+  the call) and ends with the status the case asks for. The official script finds them on its `PATH`, the port through a hook of its
+  runner (`runner::with_stand_in`). So whole streams, a failure at every program, the Talairach check's retries, FreeSurfer 8's
+  networks and random mixtures of flags, states and failures are compared as real runs, `fs_time`'s lines, the touch files and the
+  file modes among them. A stand-in waits for a tick of the file system's clock (Linux: 4 ms): files made within one have the same time.
+- **The recorded runs** (relay 82, `recorded.py`): the port runs recon-all from the T1-weighted image and every program is played from the
+  recording: the call must be the recorded one and the whole folder what it was before it.
 
 ## The parser as a table
 
@@ -40,6 +50,16 @@ settings before the arguments. 31 blocks have a function of their own.
 | FS-1820 | `-umask 99` ends with status 0 | tcsh's own error for the built-in `umask` ends the script with 0 |
 | FS-1821 | `if: Expression Syntax.` on an unreadable input | lines 1262 and 1427: `mri_info`'s message, several words, stands where a number should |
 
+| FS-1822 | `-samseg -force-update` always fails | line 1693: `set cmd = ($cmd force-update)`, without the dashes `samseg2recon` wants |
+| FS-1824 | `fs-synthmorph-reg`'s expert options are read and dropped | lines 2033-2035: `$xopts` is not in the command |
+| FS-1825 | `mri_vsinus_seg` gets another program's expert options | line 2241: `$xopts` stands in the command before its own are read |
+| FS-1826 | `vols: Subscript out of range.` | line 2892: `$vols[1]` of a table that is not there; with `-dontrun` it never is on a new subject, so FreeSurfer 8's stream (the default) cannot be printed past this step |
+| FS-1827 | a failed `mri_ca_label` is not noticed | line 3039 tests the status of the `touch` or `rm -f` after it |
+| FS-1828 | `-long`: `mri_normalize` gets `mri_nu_correct.mni`'s expert options | lines 2127, 2184: `xopts` is set twice before it is used |
+| FS-1829 | the error file names the wrong command | the skull registration is `cmd2`; the error exit prints `cmd` |
+| FS-1830 | `csvprint`: `IndexError` on a row one value short | `if(len(row)<i)` where `<=` was meant |
+| FS-1831 | a failed `mri_log_likelihood` is not noticed | line 2509 tests the status of `rm -f ll_tmp` |
+
 FS-1274 (a subject whose name holds `-help` or `-version`: `sub-version2` makes recon-all print its build stamp and
 end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here they reach the subject's name.
 
@@ -54,7 +74,25 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
   which `-notime` does not turn off: `Timed` in `engine.rs`.
 - `rawavg2orig.lta`, the links of `-no-emreg` and the `Restart:` block stand outside every step's condition: they run in every call.
 
+- The steps on the volumes (`networks.rs`, `talairach.rs`, `intensity.rs`, `skull_strip.rs`, `aseg.rs`, `white_matter.rs`) are one function a
+  block of the script, in its order (`steps.rs`). The script's `goto talairach` (a failed check starts the registration again) is a loop.
+- **The Talairach check where decimals have a comma** (FS-1679, track G's): the system's `awk` turns the registration's quality into `0,00000`, `bc`
+  cannot read that, the z-score is empty, and tcsh takes `( < -9)` for false: every registration passes the second half of the check. So it was in
+  all twelve recorded classic runs (a Spanish session: `TalAviQA: 0,00000`, `z-score: `). The port reads the number with its point in both modes
+  (`extract_talairach_avi_QA.awk`), so its check works in every language.
+- `UpdateNeeded` decides about 13 steps only; the others run whenever they are asked for.
+- With `-dontrun` the script still writes every touch file, `nu.touch`'s date, `synthseg.tiv.dat`, `-multistrip`'s command files, the link of
+  `-skip-nu-intensity-cor` and the copy of an edited `talairach.xfm`; the port does too.
+- `reconbatchjobs` (bash: commands side by side, all at once, their output into the log at the end) is `Recon::batch`: threads of one process.
+  `-multistrip` uses it, `-parallel`'s hemispheres will.
+- **A program without a port** (the networks of FreeSurfer 8, `mri_gcut`, `mri_deface`, ...: `WANTED` in `steps.rs`) runs from the user's
+  `PATH` when their own FreeSurfer is there, with a note; without it recon-all stops before it writes anything and names the programs.
+
 ## Kept as FreeSurfer does (rule C)
+
+- A step without a command of its own keeps the last command in its touch file (`asegmerge.touch`: `tkregister2_cmdl`, the last of the
+  version check's list, when only `-asegmerge` was asked for and nothing was to do).
+- The Talairach check's retry with the atlas of young adults runs the same registration again when `-custom-tal-atlas` was given.
 
 - `-brainstem-structures` prints its `ERROR` text and goes on.
 - `-long` with one argument says `requires one argument`; `requires two argument` has no `s`.
@@ -71,8 +109,12 @@ end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here t
 
 ## Not reproduced, and not compared
 
-- **File modes:** the script sets `umask 002` as it starts (or `-umask`'s), so its files are writable by the group; the port's get the mask
-  of the process that starts it (Rust's standard library sets no mask). The comparisons do not look at modes.
+- **File modes:** the script sets `umask 002` as it starts (or `-umask`'s), so its files are writable by the group. The port sets the same mask
+  when recon-all is the whole process (the program `larmorx-freesurfer`; `recon_all::own_process`), and the comparisons look at every file's
+  mode; inside another process (Python's, a test's) and on Windows the files get that process's mask.
+- **The order of a failing program's messages** in the log: twelve ported programs write their standard output at their end, so an error
+  message (at once) stands before the lines FreeSurfer prints before it (`HOLDS_STDOUT` in `larmorx-freesurfer-volumes/src/script.rs`; a note says
+  so). It also means that a long program's lines appear in the log only when it ends.
 - **`SET_FS_CMD_TIMING`** (the developers' profiling): the two files it copies at the end (`scripts/proc.status`, `scripts/cpuinfo`) are not made.
 - **`-show-edits`** without `-dontrun`: `mri_compile_edits` is not ported, so edits of the volumes are not counted; a line says so.
 - tcsh's trace (`-debug`, `-verbose`, `-echo`).

@@ -1,7 +1,7 @@
 # fs-recon-all: `recon-all`, its helpers and `mri_seg_diff` against FreeSurfer 8.2.0's official programs
 
 **Closed to FreeSurfer clean-room implementers**: the scripts read FreeSurfer's script and run the replica's example
-(the behaviour is `specs/recon-all.md`, whose section 8 says how a clean room checks itself).
+(the behaviour is `specs/recon-all.md`, whose section 9 says how a clean room checks itself).
 
 What it shows: the replica `crates-freesurfer/larmorx-freesurfer-recon` gives the official programs' results with
 `--upstream-defects reproduce`, case by case, and by default differs only where it names a defect. Queue items 3.7-01

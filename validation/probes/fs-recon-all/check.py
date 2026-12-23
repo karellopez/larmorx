@@ -59,6 +59,35 @@ def example(*args: str) -> str:
     ).stdout  # fmt: skip
 
 
+def modes(d: Path) -> list[str]:
+    """Every file and folder of a run (not the installation's) with its mode; a link without."""
+    rows = []
+    for top, folders, files in os.walk(d):
+        if Path(top) == d:
+            folders[:] = [f for f in folders if f not in ("fsh", "tmp")]
+        for name in sorted(folders + files):
+            p = Path(top) / name
+            # (the script's copy of itself is a line of text in the port)
+            if not p.is_symlink() and name != "recon-all.local-copy":
+                rows.append(f"{p.stat().st_mode & 0o7777:o} {p.relative_to(d)}")
+    return sorted(rows)
+
+
+def stand_ins(top: Path, real: Path) -> Path:
+    """A folder of programs that play recon-all's (tests/fs_recon/stand_in.rs), for the official script;
+    asked for their version, they are the real ones."""
+    to = top / "stand-ins"
+    to.mkdir()
+    for prog in example("stand-ins").split():
+        f = to / prog
+        f.write_text(
+            f'#!/bin/bash\ncase "$1" in -all-info|-version|--version) exec -a {prog} {real / prog} "$@";; esac\n'
+            f'exec {EXAMPLE} stand-in {prog} "$@"\n'
+        )
+        f.chmod(0o755)
+    return to
+
+
 def timing_lines(out: bytes) -> list[str]:
     """fs_time's lines (left out of the canonical text), their figures aside."""
     rows = []
@@ -73,8 +102,9 @@ def timing_lines(out: bytes) -> list[str]:
 
 def side(
     name: str, case: dict, root: Path, mode: str, uname: str
-) -> tuple[str, list[str], list[str]]:
-    """One side of a case in a fresh folder: its canonical text, the port's notices, fs_time's lines."""
+) -> tuple[str, list[str], list[str], list[str]]:
+    """One side of a case in a fresh folder: its canonical text, the port's notices, fs_time's lines, the
+    modes of its files."""
     top = root / f"{case['k']}-{mode}"
     shutil.rmtree(top, ignore_errors=True)
     d = top / "case"
@@ -89,6 +119,8 @@ def side(
         for part in ("bin", "python"):
             (d / "fsh" / part).symlink_to(home / part)
         env["PATH"] = f"{home / 'bin'}:{env['PATH']}"
+        if case["stand_in"]:
+            env["PATH"] = f"{stand_ins(top, home / 'bin')}:{env['PATH']}"
         env["FS_LICENSE"] = freesurfer_env()["FS_LICENSE"]
         tmp = ["bwrap", "--dev-bind", "/", "/", "--bind", str(top / "tmp"), "/tmp"]
         r = oracle_cache.run(
@@ -99,6 +131,8 @@ def side(
         rc, out, err = r.returncode, r.stdout_bytes, r.stderr_bytes
     else:
         cmd = [str(PORT), "--upstream-defects", mode, "freesurfer", case["prog"], *args]
+        if case["stand_in"]:
+            cmd = [str(EXAMPLE), "run", name, str(case["k"]), str(d), mode]
         tmp = ["bwrap", "--dev-bind", "/", "/", "--bind", str(top / "tmp"), "/tmp"]
         r = subprocess.run(
             [*tmp, "--chdir", str(d), "--", *cmd],
@@ -111,8 +145,9 @@ def side(
         (d / "fsh" / part).unlink(missing_ok=True)
     text = example("outcome", str(d), str(status_of(rc)), str(top / "out"), str(top / "err"), uname)
     ids = example("notices", str(top / "err")).split() if mode != "official" else []
+    made = modes(d)
     shutil.rmtree(top)
-    return text, ids, timing_lines(out)
+    return text, ids, timing_lines(out), made
 
 
 class Digests:
@@ -147,16 +182,21 @@ def main(argv: list[str] | None = None) -> int:
     if a.only:
         wanted = {int(k) for k in a.only.split(",")}
         cases = [c for c in cases if c["k"] in wanted]
-    root = workspace() / "oracles" / "inputs" / "fs-recon-all" / f"{a.set}-{os.getpid()}"
+    root = workspace() / "oracles" / "inputs" / "fs-recon-all" / f"{a.set.replace(':', '-')}-{os.getpid()}"
     uname = subprocess.run(["uname", "-a"], capture_output=True, text=True).stdout.strip()
+    # recon-all sets a file mask of its own: both sides start from another one
+    os.umask(0o077)
 
     def one(case: dict) -> dict:
-        off, _, timed = side(a.set, case, root, "official", uname)
-        rep, ids, timed_too = side(a.set, case, root, "reproduce", uname)
-        fix, fids, _ = side(a.set, case, root, "fix", uname)
+        off, _, timed, made = side(a.set, case, root, "official", uname)
+        rep, ids, timed_too, made_too = side(a.set, case, root, "reproduce", uname)
+        fix, fids, _, _ = side(a.set, case, root, "fix", uname)
         times = "the same" if timed == timed_too else "DIFFERENT"
         if timed != timed_too:
             print(f"FS_TIME {case['k']}: official {timed}, port {timed_too}")
+        if made != made_too:
+            differ = sorted(set(made) ^ set(made_too))
+            print(f"MODES {case['k']}: {len(differ)} rows: {differ[:6]}")
         return {
             "case": case,
             "off": off,
@@ -165,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
             "fix": fix,
             "fids": fids,
             "times": times,
+            "modes": "the same" if made == made_too else "DIFFERENT",
         }
 
     with ThreadPoolExecutor(a.jobs) as pool:
@@ -174,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     h = Digests()
     for r in rows:
         n[f"fs_time's lines: {r['times']}"] += 1
+        n[f"the files' modes: {r['modes']}"] += 1
         name = f"{r['case']['k']} {r['case']['prog']} {' '.join(r['case']['args'])}"
         if "UNMODELLED" in r["ids"]:
             n["reproduce: not reproduced"] += 1

@@ -8,7 +8,6 @@
 
 use larmorx_core::defects::{FS_1818, FS_1819};
 use larmorx_freesurfer_core::ctime;
-use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::version::get_all_info;
 use larmorx_freesurfer_volumes::script::{Flow, Sh, reason};
 
@@ -162,6 +161,19 @@ impl Recon<'_, '_> {
         ] {
             self.sh.mkdir_p(d);
         }
+        // (an edited talairach.xfm is kept under this date)
+        let tm = ctime::localtime(&self.sh.env, self.started);
+        self.v.one(
+            "DateString",
+            format!(
+                "{:02}{:02}{:02}{:02}{:02}",
+                tm.year % 100,
+                tm.mon + 1,
+                tm.mday,
+                tm.hour,
+                tm.min
+            ),
+        );
         self.v.one("touchdir", format!("{dir}/touch"));
         let (config, unknown) = (self.config_text.clone(), self.unknown_text.clone());
         for (f, t) in [("recon-config.yaml", config), ("unknown-args.txt", unknown)] {
@@ -428,6 +440,9 @@ impl Recon<'_, '_> {
             t.push_str(&super::system::nu_correct_version(self.sh));
         }
         self.append("LF", &t)?;
+        // (the script's loop variable: what a step without a command of its own keeps in its touch file)
+        self.v
+            .one("cmd", VERSIONS.split_whitespace().last().unwrap_or(""));
         for f in [".xdebug_mris_curvature_stats", ".xdebug_mris_calc"] {
             self.sh.rm_f(f);
         }
@@ -620,18 +635,7 @@ impl Recon<'_, '_> {
 
     /// Runs `f` in the script's shell with its messages kept apart: its status and them.
     pub(super) fn aside(&mut self, f: impl FnOnce(&mut Sh) -> u8) -> (u8, String) {
-        let mut err = Vec::new();
-        let mut inner = Sh {
-            name: self.sh.name,
-            g: Globals::new(self.sh.g.notices.mode()),
-            threads: 1,
-            env: self.sh.env.clone(),
-            cwd: self.sh.cwd.clone(),
-            stack: Vec::new(),
-            out: &mut std::io::sink(),
-            err: &mut err,
-        };
-        let status = f(&mut inner);
+        let (status, err) = crate::runner::aside(self.sh, f);
         (status, String::from_utf8_lossy(&err).into_owned())
     }
 

@@ -65,7 +65,7 @@ pub fn python_error<T>(sh: &mut Sh, line: &str) -> Flow<T> {
 }
 
 /// Python's error for a file that does not open.
-fn os_error(name: &str, e: &std::io::Error) -> String {
+pub fn os_error(name: &str, e: &std::io::Error) -> String {
     use std::io::ErrorKind::{IsADirectory, NotFound, PermissionDenied};
     let (kind, n) = match e.kind() {
         NotFound => ("FileNotFoundError", 2),
@@ -269,7 +269,7 @@ pub fn apply(sh: &mut Sh, config: &mut Parameters, args: &[String]) -> Flow<Vec<
 }
 
 /// Python's `repr` of a text without control characters.
-fn python_repr(s: &str) -> String {
+pub fn python_repr(s: &str) -> String {
     let q = if s.contains('\'') && !s.contains('"') {
         '"'
     } else {

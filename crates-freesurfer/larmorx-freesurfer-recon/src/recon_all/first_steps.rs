@@ -119,6 +119,7 @@ impl Recon<'_, '_> {
         let orig = format!("{dir}/mri/orig.mgz");
         self.title("MotionCor");
         if !self.v.any(&["longitudinal", "DoCreateBaseSubj"]) {
+            self.v.clear("cmd");
             let runs = self.runs(&dir);
             self.check_runs(&dir, &runs)?;
             self.average(&dir, &runs)?;
@@ -207,16 +208,7 @@ impl Recon<'_, '_> {
             self.log("LF", "Only one run found so motion");
             self.log("LF", "correction will not be performed. I'll");
             self.log("LF", "copy the run to rawavg and continue.");
-            self.command(vec!["cp".into(), run.clone(), to.clone()]);
-            if self.v.on("RunIt") {
-                let run = run.clone();
-                let (status, err) = self.aside(|sh| crate::common::cp(sh, &run, &to));
-                self.log_text("LF", &err);
-                if status != 0 {
-                    return self.error_exit();
-                }
-            }
-            return Ok(());
+            return self.step(Timed::No, vec!["cp".into(), run.clone(), to]);
         }
         let beside = |r: &String, end: &str| {
             let name = basename(r);

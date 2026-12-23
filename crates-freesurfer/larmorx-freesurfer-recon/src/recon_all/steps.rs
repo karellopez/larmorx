@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! recon-all's steps (`scripts/recon-all` 1190-5896).
+//! recon-all's steps (`scripts/recon-all` 1190-5896), in the script's order.
 //!
-//! Ported: the inputs and the motion correction (`first_steps.rs`), the links that stand for
-//! `mri_em_register`'s transforms when it does not run (always made).
-//! [`WAITING`] lists the switches whose steps are not ported yet.
+//! Ported: every step on the volumes, from the inputs to `-fill`. [`WAITING`] lists the switches whose
+//! steps are not ported yet, [`WANTED`] the programs a switch needs that have no port yet.
 
 use larmorx_freesurfer_volumes::script::Flow;
 
@@ -14,34 +13,7 @@ use super::Recon;
 /// The switches of steps that are not ported yet, with the flag that asks for each.
 const WAITING: &[(&str, &str)] = &[
     ("longitudinal", "-long"),
-    ("SynthStrip", "-synthstrip"),
-    ("UseSynthSeg", "-synthseg"),
-    ("CblumFromSynthSeg", "-cblum-from-synthseg"),
-    ("SynthSegForSurf", "-synthseg-for-surf"),
-    ("FixVSinus", "-fix-vsinus"),
-    ("UseSamseg", "-samseg"),
-    ("DoDeface", "-deface"),
-    ("DoTalairach", "-talairach"),
-    ("DoTalCheck", "-tal-check"),
-    ("UseSynthMorph", "-synthmorph"),
-    ("DoNuIntensityCor", "-nuintensitycor"),
-    ("SkipNuIntensityCor", "-skip-nu-intensity-cor"),
-    ("DoNormalization", "-normalization"),
-    ("FixMCADura", "-fix-mca-dura"),
-    ("DoSkullStrip", "-skullstrip"),
-    ("DoGCAReg", "-gcareg"),
-    ("DoCANormalize", "-canorm"),
-    ("DoCAReg", "-careg"),
-    ("DoRemoveNeck", "-rmneck"),
-    ("DoSkullLTA", "-skull-lta"),
-    ("FixEntoWM", "-fix-ento-wm"),
-    ("DoCALabel", "-calabel"),
-    ("DoCCSeg", "-ccseg"),
-    ("DoASegMerge", "-asegmerge"),
-    ("DoNormalization2", "-normalization2"),
-    ("DoMaskBFS", "-maskbfs"),
-    ("DoSegmentation", "-segmentation"),
-    ("DoFill", "-fill"),
+    ("TopoFitLevel", "-topofit"),
     ("DoTessellate", "-tessellate"),
     ("DoSmooth1", "-smooth1"),
     ("DoInflate1", "-inflate1"),
@@ -89,6 +61,48 @@ const WAITING: &[(&str, &str)] = &[
     ("DoRestart", "-restart"),
 ];
 
+/// The programs that the steps of a switch run and that had no port when this was written, with the flag
+/// that asks for them (a run needs each of them ported or on the user's `PATH`).
+const WANTED: &[(&str, &str, &[&str])] = &[
+    ("DoSynthSR", "-synthsr", &["mri_synthsr"]),
+    ("SynthStrip", "-synthstrip", &["mri_synthstrip"]),
+    ("UseSynthSeg", "-synthseg", &["mri_synthseg"]),
+    (
+        "CblumFromSynthSeg",
+        "-cblum-from-synthseg",
+        &["mri_synthseg"],
+    ),
+    ("SynthSegForSurf", "-synthseg-for-surf", &["mri_synthseg"]),
+    (
+        "FixVSinus",
+        "-fix-vsinus",
+        &["mri_synthseg", "mri_vsinus_seg"],
+    ),
+    ("UseSamseg", "-samseg", &["samseg", "samseg2recon"]),
+    ("DoDeface", "-deface", &["mri_deface"]),
+    ("DoSamsegReg", "-samseg-reg", &["run_samseg"]),
+    ("UseMincMritotal", "-use-mritotal", &["talairach"]),
+    (
+        "UseSynthMorph",
+        "-synthmorph",
+        &["rca-talairach", "fs-synthmorph-reg"],
+    ),
+    ("FixMCADura", "-fix-mca-dura", &["mri_mcadura_seg"]),
+    ("DoMultiStrip", "-multistrip", &["mri_log_likelihood"]),
+    ("DoGcut", "-gcut", &["mri_gcut"]),
+    ("DoRemoveNeck", "-rmneck", &["mri_remove_neck"]),
+    ("FixEntoWM", "-fix-ento-wm", &["mri_entowm_seg"]),
+];
+
+/// The switches of [`WANTED`] that say how a step works: they count when the step runs.
+const HOW: &[(&str, &str)] = &[
+    ("DoSynthSR", "DoMotionCor"),
+    ("DoSamsegReg", "DoTalairach"),
+    ("UseMincMritotal", "DoTalairach"),
+    ("DoMultiStrip", "DoSkullStrip"),
+    ("DoGcut", "DoSkullStrip"),
+];
+
 impl Recon<'_, '_> {
     /// Stops a run that asks for a step that is not ported yet, before it writes into the subject's
     /// folder; with `-dontrun`, only a note.
@@ -98,19 +112,14 @@ impl Recon<'_, '_> {
             .filter(|(switch, _)| self.v.on(switch))
             .map(|(_, flag)| *flag)
             .collect();
-        for (name, flag) in [
-            ("EMRegMaskArg", "-emregmask"),
-            ("TermScriptList", "-termscript"),
-        ] {
-            if !self.v.words(name).is_empty() {
-                waiting.push(flag);
-            }
+        if !self.v.words("TermScriptList").is_empty() {
+            waiting.push("-termscript");
         }
         if self.v.on("DoCreateBaseInput") && self.v.on("DoCreateBaseSubj") {
             waiting.push("-base");
         }
         if waiting.is_empty() {
-            return Ok(());
+            return self.no_program();
         }
         let list = waiting.join(" ");
         if self.v.on("RunIt") {
@@ -127,6 +136,34 @@ impl Recon<'_, '_> {
         Ok(())
     }
 
+    /// Stops a run that needs a program there is no way to run, before it writes into the subject's folder.
+    fn no_program(&mut self) -> Flow {
+        if !self.v.on("RunIt") {
+            return Ok(());
+        }
+        let mut missing: Vec<String> = Vec::new();
+        for (switch, flag, programs) in WANTED {
+            let step = HOW.iter().find(|(how, _)| how == switch);
+            if !self.v.on(switch) || step.is_some_and(|(_, step)| !self.v.on(step)) {
+                continue;
+            }
+            for p in *programs {
+                if !crate::runner::there_is(self.sh, p) {
+                    missing.push(format!("{p} ({flag})"));
+                }
+            }
+        }
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let list = missing.join(", ");
+        let _ = writeln!(
+            self.sh.err,
+            "larmorx: recon-all: these programs are not ported yet, nor on the PATH: {list}"
+        );
+        Err(1)
+    }
+
     /// The steps, in the script's order.
     pub(super) fn steps(&mut self) -> Flow {
         let dir = self.v.text("subjdir");
@@ -138,42 +175,27 @@ impl Recon<'_, '_> {
             self.motion_correction()?;
         }
         self.average_to_orig()?;
-        self.atlas_links()
-    }
-
-    /// Without `mri_em_register` (`-no-emreg-strip`, `-no-emreg-aseg`) the Talairach transform stands
-    /// for its result: a link of its name.
-    fn atlas_links(&mut self) -> Flow {
-        let dir = format!("{}/mri/transforms", self.v.text("subjdir"));
-        self.sh.pushd(&dir, true)?;
-        for (switch, link) in [
-            ("EMRegStrip", "talairach_with_skull.lta"),
-            ("EMRegAseg", "talairach.lta"),
-        ] {
-            if self.v.on(switch) {
-                continue;
-            }
-            self.log("LF CF", &format!("ln -sf talairach.xfm.lta {link}"));
-            if self.v.on("RunIt") {
-                self.sh.rm_f(link);
-                self.link("talairach.xfm.lta", link);
-            }
-        }
-        self.sh.popd(true)
-    }
-
-    /// `ln -s to name`; where the system has no such links (Windows without the right), a copy.
-    fn link(&mut self, to: &str, name: &str) {
-        let at = self.sh.path(name);
-        #[cfg(unix)]
-        let done = std::os::unix::fs::symlink(to, &at);
-        #[cfg(windows)]
-        let done = std::os::windows::fs::symlink_file(to, &at)
-            .or_else(|_| std::fs::copy(self.sh.path(to), &at).map(|_| ()));
-        if let Err(e) = done {
-            let why = larmorx_freesurfer_volumes::script::reason(&e);
-            let line = format!("ln: failed to create symbolic link '{name}': {why}");
-            self.log("LF", &line);
-        }
+        self.synthstrip()?;
+        self.synthseg()?;
+        self.samseg()?;
+        self.atlas_mask()?;
+        self.deface()?;
+        self.talairach_steps()?;
+        self.bias_correction()?;
+        self.normalization()?;
+        self.vessels()?;
+        self.skull_strip()?;
+        self.atlas_registration()?;
+        self.atlas_normalization()?;
+        self.atlas_warp()?;
+        self.neck()?;
+        self.entorhinal()?;
+        self.atlas_labels()?;
+        self.corpus_callosum()?;
+        self.merged_labels()?;
+        self.normalization2()?;
+        self.mask_final_volume()?;
+        self.white_matter()?;
+        self.fill()
     }
 }

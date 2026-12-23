@@ -801,8 +801,13 @@ impl<'a> Sh<'a> {
         let mut out = String::new();
         let elapsed = t0.elapsed();
         let after = Usage::now();
-        if status != 0 {
-            out.push_str(&format!("Command exited with non-zero status {status}\n"));
+        match status {
+            0 => {}
+            // (a program a signal ended has the shell's status, 128 and the signal)
+            129..=159 => {
+                out.push_str(&format!("Command terminated by signal {}\n", status - 128));
+            }
+            _ => out.push_str(&format!("Command exited with non-zero status {status}\n")),
         }
         let (u, s) = (
             after.utime.saturating_sub(before.utime),
@@ -1009,7 +1014,22 @@ struct Pipe {
 }
 
 /// The ported programs that write their standard output only at their end.
-const HOLDS_STDOUT: [&str; 2] = ["AntsN4BiasFieldCorrectionFs", "mri_mask"];
+const HOLDS_STDOUT: [&str; 14] = [
+    "AntsDenoiseImageFs",
+    "AntsN4BiasFieldCorrectionFs",
+    "mri_ca_label",
+    "mri_ca_normalize",
+    "mri_ca_register",
+    "mri_cc",
+    "mri_coreg",
+    "mri_edit_wm_with_aseg",
+    "mri_em_register",
+    "mri_fill",
+    "mri_mask",
+    "mri_pretess",
+    "mri_segment",
+    "mri_watershed",
+];
 
 const PIPE_BUFFER: usize = 4096;
 const NOTE: &[u8] = b"larmorx: ";

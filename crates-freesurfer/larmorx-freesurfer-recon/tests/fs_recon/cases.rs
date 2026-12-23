@@ -15,9 +15,15 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_io::mriio::mri_write;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri, mri_alloc};
+use larmorx_freesurfer_recon::runner::{StandIn, with_stand_in};
 
 /// The fixture's build stamp.
 pub const STAMP: &str = "freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45";
+#[path = "stand_in.rs"]
+pub mod stand_in;
+
+use stand_in::{ENTO, VOLUMES};
+
 const CONFIG: &str = include_str!("../../src/recon_all/recon-config.yaml");
 
 /// One call.
@@ -293,6 +299,15 @@ pub fn helper_cases() -> Vec<Case> {
     v
 }
 
+/// Expert options for every program of the steps on the volumes.
+const EXPERT3: &str = "synthstrip -b 2\nsynthseg --robust\nsamseg --x\nsamseg2recon --y\n\
+    mri_nu_correct.mni --stop .001\ntalairach --z\ntalairach_avi --debug\ntalairach_afd -V\n\
+    fs-synthmorph-reg --t2\nmri_normalize -b 21\nmri_mcadura_seg --m\nmri_vsinus_seg --v\n\
+    mri_watershed -T 25 -less\nmri_em_register -novar\nmri_log_likelihood -l\nmri_gcut -T 0.5\n\
+    mri_ca_normalize -r\nmri_ca_register -levels 3\nmri_remove_neck -q\nmri_entowm_seg --e\n\
+    mri_ca_label -a\nmri_mask -abc 1\nbfsfixentowm -c\nbfsfixacj -d\nmri_segment -wlo 1\n\
+    mri_edit_wm_with_aseg -f\nmri_pretess -g\nmri_fill -h2\n";
+
 /// The files of recon-all's fixture: the installation's atlases (empty: recon-all looks only whether
 /// they are there), inputs, expert options.
 const RECON_FILES: &[(&str, &str)] = &[
@@ -333,6 +348,7 @@ const RECON_FILES: &[(&str, &str)] = &[
     ("in/twm.dat", "1 2 3\ninfo\nnumpoints 1\nuseRealRAS 1\n"),
     ("in/expert", "mri_normalize -mprage\nmri_watershed -T 25\n"),
     ("in/expert2", "mri_normalize -a\nmri_normalize -b\n"),
+    ("in/expert3", EXPERT3),
     ("in/license.txt", "nothing\n"),
     ("subjects/base1/base-tps", "tp1\ntp2\n"),
     ("subjects/badbase/base-tps", "tp1\nbadbase\n"),
@@ -381,6 +397,50 @@ const RECON_FILES: &[(&str, &str)] = &[
     ("subjects/tworaw/mri/orig/002.mgz", ""),
     ("subjects/hasavg/mri/rawavg.mgz", ""),
     ("subjects/hasavg/mri/orig.mgz", ""),
+];
+/// What an earlier run left in a subject's folder (`made`: every file of one age; `late`: the files of
+/// [`NEWER`] edited after it).
+const MADE: &[&str] = &[
+    "mri/orig.mgz",
+    "mri/orig_nu.mgz",
+    "mri/nu.mgz",
+    "mri/T1.mgz",
+    "mri/brainmask.auto.mgz",
+    "mri/brainmask.mgz",
+    "mri/norm.mgz",
+    "mri/aseg.auto_noCCseg.mgz",
+    "mri/aseg.auto.mgz",
+    "mri/aseg.presurf.mgz",
+    "mri/brain.mgz",
+    "mri/antsdn.brain.mgz",
+    "mri/brain.finalsurfs.mgz",
+    "mri/wm.seg.mgz",
+    "mri/wm.mgz",
+    "mri/filled.mgz",
+    "mri/filled.auto.mgz",
+    "mri/synthstrip.mgz",
+    "mri/synthseg.rca.mgz",
+    "mri/mca-dura.mgz",
+    "mri/vsinus.mgz",
+    "mri/entowm.mgz",
+    "mri/samseg.rca/seg.mgz",
+    "mri/transforms/talairach.auto.xfm",
+    "mri/transforms/talairach.xfm",
+    "mri/transforms/talairach.xfm.lta",
+    "mri/transforms/talairach.lta",
+    "mri/transforms/talairach.m3z",
+    "mri/transforms/talairach_with_skull.lta",
+    "mri/transforms/talairach_avi.log",
+];
+/// The files of `late` that are newer than what is made from them, and by how much.
+const NEWER: &[(&str, u64)] = &[
+    ("mri/orig.mgz", 90),
+    ("mri/nu.mgz", 60),
+    ("mri/T1.mgz", 60),
+    ("mri/aseg.auto.mgz", 60),
+    ("mri/norm.mgz", 60),
+    ("mri/brain.mgz", 70),
+    ("mri/transforms/talairach.xfm", 60),
 ];
 const V8: &str = include_str!("../../src/recon_all/global-expert-options.v8.txt");
 
@@ -742,6 +802,437 @@ pub fn step_cases() -> Vec<Case> {
     v
 }
 
+/// recon-all's steps on the volumes (from `-synthstrip` to `-fill`), their commands with `-dontrun`: on a new
+/// subject, on one an earlier run made (`made`), and on one with files edited since (`late`), with every
+/// flag of theirs; and real runs that end at the first program.
+pub fn volume_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let old = "-no-v8 -dontrun";
+    let one = |v: &mut Vec<Case>, a: String| v.push(c("recon-all", &a));
+    // whole parts of the stream, sMRIPrep's calls among them
+    for s in ["tp1", "made", "late", "edited"] {
+        for a in [
+            "-autorecon1",
+            "-autorecon2-volonly",
+            "-autorecon1 -noskullstrip -noT2pial -noFLAIRpial",
+            "-autorecon1 -autorecon2-volonly -force-update",
+        ] {
+            one(&mut v, format!("-s {s} {a} {old}"));
+        }
+    }
+    for a in [
+        "-autorecon1 -autorecon2-volonly -3T",
+        "-autorecon1 -autorecon2-volonly -clean",
+        "-autorecon1 -autorecon2-volonly -cm -hires",
+        "-autorecon1 -autorecon2-volonly -no-ants-n4 -randomness -no-mprage",
+        "-autorecon1 -autorecon2-volonly -washu_mprage -mprage -rng-seed 7",
+        "-autorecon1 -autorecon2-volonly -noaseg",
+        "-autorecon1 -autorecon2-volonly -nosubcortseg",
+        "-autorecon1 -autorecon2-volonly -lh",
+        "-autorecon1 -autorecon2-volonly -rh -no-cerebellum",
+        "-autorecon1 -autorecon2-volonly -no-emreg",
+        "-autorecon1 -autorecon2-volonly -expert in/expert3 -xopts-overwrite",
+        "-autorecon1 -autorecon2-volonly -notime",
+        "-autorecon1 -autorecon2-volonly -gca my.gca -gca-dir atlas -gca-skull my.gca",
+    ] {
+        for s in ["tp1", "late"] {
+            one(&mut v, format!("-s {s} {a} {old}"));
+        }
+    }
+    // each step with its own flags
+    for a in [
+        "-deface",
+        "-synthstrip",
+        "-synthstrip -autorecon1 -use-gpu",
+        "-synthseg",
+        "-synthseg -autorecon1 -autorecon2-volonly",
+        "-cblum-from-synthseg -calabel",
+        "-synthseg-for-surf -segmentation",
+        "-samseg",
+        "-samseg-reg -talairach",
+        "-emregmask in/mask.mgz -gcareg",
+        "-talairach -talairach-nu -clean-tal",
+        "-talairach -use-mritotal -tal-check",
+        "-talairach -custom-tal-atlas mine -tal-check",
+        "-talairach -schwartzya3t-atlas",
+        "-talairach -synthmorph -tal-check",
+        "-talairach -synthmorph -force-update -expert in/expert3 -xopts-overwrite",
+        "-notalairach -tal-check",
+        "-nuintensitycor -no-numakeuchar -nuiterations 5",
+        "-nuintensitycor-3T -ants-n3",
+        "-skip-nu-intensity-cor",
+        "-normalization -norm3diters 3 -normmaxgrad 2 -norm1-b 4 -norm1-n 5",
+        "-normalization2 -norm3diters 3 -norm2-b 4 -norm2-n 5 -noaseg-inorm2",
+        "-normalization -normalization2 -usecontrolpoints",
+        "-fix-mca-dura -maskbfs",
+        "-fix-vsinus",
+        "-fix-vsinus -normalization -expert in/expert3 -xopts-overwrite",
+        "-fix-mca-dura -fix-vsinus -synthmorph -maskbfs",
+        "-skullstrip -wsless -wsatlas -wscopy -wsthresh 30",
+        "-skullstrip -wsmore -wsseed 1 2 3 -nowsgcaatlas",
+        "-skullstrip -wstalxfm",
+        "-skullstrip -clean-bm -clean-lta",
+        "-skullstrip -watershed 0",
+        "-skullstrip -watershed 2",
+        "-skullstrip -watershed 3",
+        "-skullstrip -watershed 4 -expert in/expert -xopts-overwrite",
+        "-skullstrip -no-emreg-strip",
+        "-skullstrip -gcut",
+        "-skullstrip -multistrip",
+        "-skullstrip -multistrip -gcut -clean-bm",
+        "-gcareg -no-emreg-aseg",
+        "-gcareg -gca-output-name x -canorm -careg",
+        "-canorm-usecps",
+        "-careg -gcareg-iters 3 -gcareg-tol 0.1 -uncompress -bigventricles -secondpassrenorm -no-ca-align-after",
+        "-careg -twm <D>/in/twm.dat",
+        "-careg -synthseg",
+        "-careg -synthseg -synthmorph",
+        "-rmneck -rmneck-radius 30",
+        "-skull-lta",
+        "-fix-ento-wm",
+        "-fix-ento-wm -fix-ga -maskbfs -segmentation",
+        "-calabel -clean-aseg",
+        "-calabel -nowmsa -no-ca-align",
+        "-ccseg",
+        "-asegmerge",
+        "-maskbfs -fix-acj",
+        "-segmentation -clean-wm",
+        "-segmentation -no-ants-denoise -nothicken -wsizemm 9 -seg-wlo 100 -seg-ghi 120",
+        "-wmseg-from-aseg",
+        "-segmentation -no-use-aseg",
+        "-segmentation -fix-acj -fix-ento-wm -synthseg",
+        "-fill -use-new-fixer",
+        "-fill -pons-crs 1 2 3 -cc-crs 4 5 6 -lh-crs 7 8 9 -rh-crs 1 1 1",
+        "-fill -no-allow-filled-edit -no-use-aseg",
+    ] {
+        for s in ["tp1", "made", "late"] {
+            one(&mut v, format!("-s {s} {a} {old}"));
+        }
+    }
+    // FreeSurfer 8's stream
+    let full = |a: &str| c("recon-all", a).file("subjects/tp1/stats/entowm.stats", ENTO);
+    for a in [
+        "-s tp1 -autorecon1 -autorecon2-volonly -dontrun",
+        "-s made -autorecon1 -autorecon2-volonly -dontrun",
+        "-s late -autorecon1 -autorecon2-volonly -dontrun",
+        "-s late -autorecon1 -autorecon2-volonly -dontrun -force-update -openmp 3",
+        "-s late -autorecon1 -autorecon2-volonly -dontrun -no-synthseg -no-synthstrip -no-synthmorph",
+    ] {
+        v.push(full(a));
+        v.push(c("recon-all", a));
+    }
+    // files that change what a step does
+    let made = |a: &str| c("recon-all", &format!("-s made {a} {old}"));
+    v.push(made("-fix-ento-wm").file(
+        "subjects/made/stats/entowm.stats",
+        &ENTO.replace(" 377 ", " 37 "),
+    ));
+    v.push(made("-fix-ento-wm").file("subjects/made/stats/entowm.stats", "# nothing\n"));
+    v.push(made("-calabel").file("subjects/made/mri/aseg.manedit.mgz", ""));
+    v.push(
+        made("-calabel -maskbfs")
+            .file("subjects/made/mri/aseg.manedit.mgz", "")
+            .file("subjects/made/mri/aseg.manedit.tmp.mgz", "")
+            .file("subjects/made/mri/brain.finalsurfs.manedit.mgz", ""),
+    );
+    v.push(made("-asegmerge").file("subjects/made/mri/aseg.manedit.mgz", ""));
+    v.push(
+        made("-segmentation")
+            .file("subjects/made/mri/wm1.txt", "0 0 0\n")
+            .file("subjects/made/mri/wm255.txt", "0 0 0\n"),
+    );
+    v.push(
+        made("-segmentation")
+            .file("subjects/made/mri/wm1.txt", "3 0 0\n")
+            .file("subjects/made/mri/wm255.txt", "0 0 0\n"),
+    );
+    v.push(
+        made("-skullstrip")
+            .file("subjects/made/mri/optimal_preflood_height", "20\n")
+            .file("subjects/made/mri/optimal_skullstrip_invol", "orig\n"),
+    );
+    v.push(
+        made("-skullstrip -multistrip")
+            .file("subjects/made/mri/brainmask_orig_PFH5.auto.mgz", "")
+            .file("subjects/made/mri/brainmask_T1_PFH5.auto.mgz", "")
+            .env("WATERSHED_PREFLOOD_HEIGHTS", "5 7"),
+    );
+    v.push(
+        made("-skullstrip -multistrip")
+            .file("subjects/made/mri/brainmask_T1_PFH5.auto.mgz", "")
+            .env("GOTO_LL_CALC", "1"),
+    );
+    for s in ["made", "tp1"] {
+        v.push(
+            c("recon-all", &format!("-s {s} -skullstrip {old}"))
+                .file(&format!("subjects/{s}/mri/orig/rawmask.mgz"), ""),
+        );
+    }
+    v.push(made("-fill").env("FS_ALLOW_FILLED_EDIT", "0"));
+    v.push(made("-talairach -tal-check").file("subjects/made/mri/transforms/bak/x", ""));
+    // real runs that end at their first program
+    for a in [
+        "-talairach",
+        "-tal-check",
+        "-nuintensitycor",
+        "-skip-nu-intensity-cor",
+        "-normalization",
+        "-skullstrip",
+        "-skullstrip -nowsgcaatlas",
+        "-skullstrip -no-emreg-strip -notime",
+        "-emregmask in/mask.mgz",
+        "-gcareg",
+        "-gcareg -no-emreg-aseg",
+        "-canorm",
+        "-careg",
+        "-skull-lta",
+        "-calabel",
+        "-ccseg",
+        "-asegmerge",
+        "-normalization2",
+        "-maskbfs",
+        "-segmentation",
+        "-wmseg-from-aseg",
+        "-fill",
+    ] {
+        one(&mut v, format!("-s tp1 {a} -no-v8"));
+    }
+    v.push(
+        c("recon-all", "-s made -asegmerge -no-v8").file("subjects/made/mri/aseg.auto.mgz", "new"),
+    );
+    one(&mut v, "-s late -asegmerge -no-v8".to_owned());
+    v.push(
+        c("recon-all", "-s tp1 -skullstrip -no-v8").file("subjects/tp1/mri/orig/rawmask.mgz", ""),
+    );
+    v
+}
+
+/// Whether the case's programs are replaced ([`stand_in`]).
+pub fn replaced(case: &Case) -> bool {
+    case.files.iter().any(|f| f.0 == "fail.txt")
+}
+
+/// Whole runs with stand-ins for the programs: the streams, the ones that start again, and a failure at every
+/// program.
+pub fn run_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let r = |a: &str, fail: &str| c("recon-all", a).file("fail.txt", fail);
+    let both = "-autorecon1 -autorecon2-volonly";
+    let new = "-s new -i v/one.mgz";
+    for a in [
+        format!("{new} {both} -no-v8"),
+        format!("{new} {both}"),
+        format!("{new} -i v/two.mgz {both} -no-v8 -notime"),
+        format!(
+            "{new} -autorecon1 -noskullstrip -noT2pial -noFLAIRpial -no-v8 -openmp 3 -itkthreads 2"
+        ),
+        format!("-s made {both} -no-v8"),
+        format!("-s made {both}"),
+        format!("-s late {both} -no-v8"),
+        format!("-s late {both}"),
+        format!("-s late {both} -force-update -openmp 2"),
+        format!("-s late {both} -clean -no-v8"),
+        format!("-s edited {both} -no-v8"),
+        format!("{new} {both} -no-v8 -multistrip -gcut"),
+        format!("{new} {both} -no-v8 -no-emreg -deface"),
+        format!("{new} {both} -no-v8 -xmask v/two.mgz"),
+        format!("{new} {both} -no-v8 -samseg -samseg-reg -emregmask v/two.mgz"),
+        format!("{new} {both} -no-v8 -noaseg"),
+        format!("{new} {both} -no-v8 -wmseg-from-aseg -rmneck -skull-lta"),
+        format!("{new} {both} -no-v8 -gca-output-name x"),
+        format!("{new} {both} -no-v8 -cblum-from-synthseg"),
+        format!("{new} {both} -expert in/expert3 -xopts-overwrite"),
+        format!("{new} {both} -no-v8 -expert in/expert3 -xopts-overwrite -skip-nu-intensity-cor"),
+    ] {
+        v.push(r(&a, ""));
+    }
+    // the check of the Talairach transform fails, once, twice, always
+    let tal = "-s made -talairach -tal-check -no-v8";
+    for n in 1..=3 {
+        let fail: String = (1..=n).map(|k| format!("talairach_afd {k} 1\n")).collect();
+        v.push(r(tal, &fail));
+    }
+    for eta in ["0.90 0.98", "0.90 0.90", "0.93850", "0.93849", "x"] {
+        v.push(r(tal, "").file("eta.txt", eta));
+    }
+    v.push(
+        r("-s made -tal-check -no-v8", "")
+            .file("subjects/made/mri/transforms/talairach_avi.log", "x"),
+    );
+    v.push(r("-s made -tal-check -no-v8", "talairach_afd 1 1"));
+    // too little entorhinal white matter; edits of the white matter and of the labels
+    v.push(
+        r("-s made -fix-ento-wm -no-v8 -force-update", "")
+            .file("ento.txt", &ENTO.replace(" 420 ", " 42 ")),
+    );
+    v.push(r("-s made -fix-ento-wm -no-v8 -force-update", "").file("ento.txt", "# x\n"));
+    v.push(r("-s made -segmentation -no-v8", "").file("counts.txt", "0 12"));
+    v.push(r("-s made -segmentation -no-v8 -force-update", "").file("counts.txt", "7 0"));
+    v.push(r("-s made -calabel -no-v8", "").file("subjects/made/mri/aseg.manedit.mgz", ""));
+    // each program fails, at its first and at its second call
+    for prog in stand_in::PROGRAMS {
+        for k in 1..=2 {
+            let fail = format!("{prog} {k} {}", if k == 1 { 1 } else { 3 });
+            let a = match *prog {
+                "mri_deface" => format!("{new} -deface -no-v8"),
+                "mri_gcut" | "mri_log_likelihood" => {
+                    format!("{new} -autorecon1 -multistrip -gcut -no-v8")
+                }
+                "mri_synthsr" => format!("{new} -motioncor -synthsr -no-v8"),
+                "mri_robust_template" => format!("{new} -i v/two.mgz -motioncor -no-v8"),
+                "mri_motion_correct.fsl" => {
+                    format!("{new} -i v/two.mgz -motioncor -flirt-motioncor -no-v8")
+                }
+                "samseg" | "samseg2recon" | "run_samseg" => {
+                    format!("{new} -autorecon1 -samseg -samseg-reg -no-v8")
+                }
+                "talairach" => format!("{new} -autorecon1 -use-mritotal -no-v8"),
+                "mri_seg_diff" => "-s made -calabel -no-v8".to_owned(),
+                "mri_binarize" => "-s made -segmentation -no-v8".to_owned(),
+                "mri_vol2vol" => format!("{new} -autorecon1 -emregmask v/two.mgz -no-v8"),
+                "mri_remove_neck" => format!("{new} {both} -rmneck -no-v8"),
+                p if p.starts_with("mri_synth")
+                    || p.contains("synthmorph")
+                    || p.ends_with("_seg")
+                    || p.starts_with("rca") =>
+                {
+                    format!("{new} {both}")
+                }
+                _ => format!("{new} {both} -no-v8"),
+            };
+            v.push(r(&a, &fail));
+        }
+    }
+    v
+}
+
+/// Random runs with stand-ins: a subject in a random state, one to six flags of the steps on the
+/// volumes, a program that fails in one of three.
+pub fn random_run_cases(seed: u64) -> Vec<Case> {
+    let mut state = seed;
+    let mut next = |n: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((state >> 33) as usize) % n
+    };
+    let subjects = ["tp1", "made", "late", "edited", "new -i v/one.mgz"];
+    (0..300)
+        .map(|k| {
+            let mut a = format!("-s {}", subjects[next(subjects.len())]);
+            for _ in 0..1 + next(6) {
+                a.push(' ');
+                a.push_str(STEP_FLAGS[next(STEP_FLAGS.len())]);
+            }
+            if next(3) > 0 {
+                a.push_str(" -no-v8");
+            }
+            if k % 4 == 3 {
+                a.push_str(" -dontrun");
+            }
+            let fail = if next(3) == 0 {
+                let p = stand_in::PROGRAMS[next(stand_in::PROGRAMS.len())];
+                format!("{p} {} {}", 1 + next(2), 1 + next(3))
+            } else {
+                String::new()
+            };
+            let mut case = c("recon-all", &a).file("fail.txt", &fail);
+            if next(4) == 0 {
+                case = case.file("counts.txt", ["3 0", "0 5", "2 2"][next(3)]);
+            }
+            case
+        })
+        .collect()
+}
+
+/// The flags of the random runs.
+const STEP_FLAGS: &[&str] = &[
+    "-autorecon1",
+    "-autorecon2-volonly",
+    "-force-update",
+    "-notime",
+    "-clean",
+    "-clean-tal",
+    "-clean-lta",
+    "-clean-bm",
+    "-clean-aseg",
+    "-clean-wm",
+    "-3T",
+    "-cm",
+    "-lh",
+    "-rh",
+    "-no-cerebellum",
+    "-no-emreg",
+    "-no-emreg-strip",
+    "-no-emreg-aseg",
+    "-noaseg",
+    "-nosubcortseg",
+    "-no-use-aseg",
+    "-usecontrolpoints",
+    "-randomness",
+    "-no-mprage",
+    "-expert in/expert3 -xopts-overwrite",
+    "-synthstrip",
+    "-synthseg",
+    "-cblum-from-synthseg",
+    "-synthseg-for-surf",
+    "-samseg",
+    "-samseg-reg",
+    "-emregmask in/mask.mgz",
+    "-deface",
+    "-talairach",
+    "-talairach-nu",
+    "-notalairach",
+    "-use-mritotal",
+    "-custom-tal-atlas mine",
+    "-tal-check",
+    "-notal-check",
+    "-synthmorph",
+    "-nuintensitycor",
+    "-nonuintensitycor",
+    "-skip-nu-intensity-cor",
+    "-ants-n3",
+    "-no-ants-n4",
+    "-no-numakeuchar",
+    "-normalization",
+    "-normalization2",
+    "-fix-mca-dura",
+    "-fix-vsinus",
+    "-fix-ento-wm",
+    "-fix-ga",
+    "-fix-acj",
+    "-skullstrip",
+    "-noskullstrip",
+    "-multistrip",
+    "-gcut",
+    "-wsthresh 30",
+    "-wsless",
+    "-nowsgcaatlas",
+    "-wstalxfm",
+    "-watershed 2",
+    "-gcareg",
+    "-gca-output-name x",
+    "-canorm",
+    "-canorm-usecps",
+    "-careg",
+    "-bigventricles",
+    "-secondpassrenorm",
+    "-rmneck",
+    "-skull-lta",
+    "-calabel",
+    "-nowmsa",
+    "-ccseg",
+    "-asegmerge",
+    "-maskbfs",
+    "-segmentation",
+    "-wmseg-from-aseg",
+    "-no-ants-denoise",
+    "-nothicken",
+    "-fill",
+    "-use-new-fixer",
+    "-no-allow-filled-edit",
+];
+
 /// Whether a case leaves files outside its folder (`-onlyversions` in `/tmp`): only the probe, which
 /// gives each run a `/tmp` of its own, runs it with `reproduce`.
 pub fn outside(case: &Case) -> bool {
@@ -1012,7 +1503,7 @@ pub fn write_fixture(dir: &Path, case: &Case) {
             for (name, body) in RECON_FILES {
                 text(dir, name, body);
             }
-            if case.args.iter().any(|a| a.starts_with("v/")) {
+            if replaced(case) || case.args.iter().any(|a| a.starts_with("v/")) {
                 let f = |x: i32, y: i32, z: i32| f64::from((x * 7 + y * 5 + z * 3) % 200);
                 put(dir, "v/one.mgz", volume(MRI_UCHAR, [20, 18, 16], f));
                 put(
@@ -1022,6 +1513,39 @@ pub fn write_fixture(dir: &Path, case: &Case) {
                 );
                 put(dir, "v/other.mgz", volume(MRI_UCHAR, [20, 18, 15], f));
                 put(dir, "v/four.mgz", volume(MRI_FLOAT, [8, 8, 8 * 4], f));
+            }
+            for s in ["made", "late"] {
+                if !case.args.iter().any(|a| a == s) {
+                    continue;
+                }
+                for f in MADE {
+                    text(dir, &format!("subjects/{s}/{f}"), "");
+                }
+                text(dir, &format!("subjects/{s}/stats/entowm.stats"), ENTO);
+                text(
+                    dir,
+                    &format!("subjects/{s}/stats/synthseg.vol.csv"),
+                    VOLUMES,
+                );
+            }
+            if replaced(case) {
+                // (recon-all reads the size of these)
+                for s in ["made", "late"] {
+                    if case.args.iter().any(|a| a == s) {
+                        for f in ["orig/001", "rawavg", "orig"] {
+                            let to = dir.join(format!("subjects/{s}/mri/{f}.mgz"));
+                            std::fs::create_dir_all(to.parent().expect("a folder"))
+                                .expect("a folder");
+                            std::fs::copy(dir.join("v/one.mgz"), &to).expect("copied");
+                            touch(&to, 0);
+                        }
+                    }
+                }
+            }
+            if case.args.iter().any(|a| a == "late") {
+                for (f, dt) in NEWER {
+                    touch(&dir.join("subjects/late").join(f), *dt);
+                }
             }
         }
         _ => {}
@@ -1070,8 +1594,35 @@ pub fn run_port(case: &Case, dir: &Path, mode: UpstreamDefects) -> (u8, Vec<u8>,
     let settings = settings_of(case, dir, mode);
     let p = larmorx_freesurfer_recon::registry::find(case.prog).expect("a registered program");
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = (p.run)(&args_of(case, dir), &settings, &mut out, &mut err);
+    let mut run = || (p.run)(&args_of(case, dir), &settings, &mut out, &mut err);
+    let status = if replaced(case) {
+        with_stand_in(player(dir), run)
+    } else {
+        run()
+    };
     (status, out, err)
+}
+
+/// The stand-ins of a case in `dir`, for the port.
+fn player(dir: &Path) -> StandIn {
+    let dir = dir.to_path_buf();
+    std::sync::Arc::new(move |s: &Settings, prog: &str, args: &[String]| {
+        if !stand_in::PROGRAMS.contains(&prog) {
+            return None;
+        }
+        let env = |k: &str| {
+            let v = s.env.get(k).map(|v| v.to_string_lossy().into_owned());
+            v.unwrap_or_default()
+        };
+        let call = stand_in::Call {
+            case: &dir,
+            cwd: s.dir.as_deref().expect("a folder"),
+            env: &env,
+            prog,
+            args,
+        };
+        Some(call.play())
+    })
 }
 
 fn settings_of(case: &Case, dir: &Path, mode: UpstreamDefects) -> Settings {
@@ -1201,7 +1752,13 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
         {
             continue;
         }
-        let l = if l.starts_with("pid ") {
+        // the numbers of the commands that ran side by side: how many there were is compared
+        let l = if l.starts_with("Waiting for PID ") || l.starts_with("PIDs (") {
+            let n = l.split('(').nth(1).map_or(0, |t| t.split(' ').count());
+            format!("{} {n} side by side", &l[..4])
+        } else if l.starts_with("SynthSeed ") {
+            "SynthSeed <n>".to_owned()
+        } else if l.starts_with("pid ") {
             "pid <n>".to_owned()
         } else if l.starts_with("ERROR: current group (") {
             "ERROR: current group <x>".to_owned()
@@ -1389,18 +1946,40 @@ fn content(p: &Path, dir: &Path, uname: &str) -> String {
                 m.mtype,
                 hex(Sha256::digest(m.chunk.as_deref().unwrap_or(&[])))
             ),
-            _ => "an unreadable volume".to_owned(),
+            _ => {
+                // (a stand-in's file says what made it)
+                let t = std::fs::read(p).unwrap_or_default();
+                if t.starts_with(stand_in::MADE_BY.as_bytes()) {
+                    mask(&t, dir, uname)
+                } else {
+                    "an unreadable volume".to_owned()
+                }
+            }
         };
     }
     if name.ends_with("recon-all.local-copy") {
         return "the script\n".to_owned();
     }
     let t = mask(&std::fs::read(p).unwrap_or_default(), dir, uname);
+    if name.ends_with("calls.txt") {
+        return calls_in_order(&t);
+    }
     if name.contains("scripts") || t.contains("program versions used") {
         record(&name, &t)
     } else {
         t
     }
+}
+
+/// The calls of the stand-ins, those of one program after the other in the names' order: programs that
+/// run side by side are written down as they start.
+fn calls_in_order(t: &str) -> String {
+    let mut lines: Vec<&str> = t.lines().collect();
+    let prog = |l: &str| l.split(' ').next().unwrap_or("").to_owned();
+    for part in lines.chunk_by_mut(|a, b| prog(a) == prog(b)) {
+        part.sort_unstable();
+    }
+    lines.iter().map(|l| format!("{l}\n")).collect()
 }
 
 /// The canonical text of a run in `dir`.
@@ -1417,7 +1996,11 @@ pub fn outcome(dir: &Path, status: u8, out: &[u8], err: &[u8], uname: &str) -> S
     );
     for p in walk(dir) {
         let rel = p.strip_prefix(dir).expect("below");
-        let rel = rel.to_string_lossy().replace('\\', "/");
+        let mut rel = rel.to_string_lossy().replace('\\', "/");
+        // (an edited transform is kept under the run's date)
+        if let Some(k) = rel.find("bak/talairach.xfm.") {
+            rel.truncate(k + "bak/talairach.xfm.".len());
+        }
         if p.is_dir() {
             t.push_str(&format!("== {rel}/\n"));
         } else {

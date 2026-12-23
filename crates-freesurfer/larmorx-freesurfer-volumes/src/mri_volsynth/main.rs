@@ -40,7 +40,7 @@ use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::curvfile::write_curvature;
 use larmorx_freesurfer_surf::surfmri::copy_mri;
 use larmorx_freesurfer_volume::arith::{Pair, Tri, mri_abs, mri_divide, mri_scalar_mul};
-use larmorx_freesurfer_volume::frames::{mri_const, mri_randn};
+use larmorx_freesurfer_volume::frames::mri_randn;
 use larmorx_freesurfer_volume::mri2ops::mri_index_no;
 use larmorx_freesurfer_volume::resize::mri_seq_change_type;
 use larmorx_freesurfer_volume::synth::{self, Field};
@@ -316,7 +316,7 @@ fn synthesize(
 ) -> Result<Made, Fatal> {
     let dims = o.dim;
     let constant = |g: &mut Globals, r: &mut Run, dims: [i32; 4], v: f64| {
-        mri_const(g, r.out, r.err, dims, v as f32, None).map(|m| m.unwrap_new())
+        synth::constant(g, r.out, r.err, dims, v as f32)
     };
     let pdf = o.pdfname.clone();
     // the grid of the distributions made on one: the template's, else the options'
@@ -519,7 +519,7 @@ fn sphere(g: &mut Globals, r: &mut Run, o: &Options) -> Result<Mri, Fatal> {
 
 /// `--pdf delta` (FS-2003).
 fn delta(g: &mut Globals, r: &mut Run, o: &Options) -> Result<Mri, Fatal> {
-    let mut m = mri_const(g, r.out, r.err, o.dim, o.delta_off_value as f32, None)?.unwrap_new();
+    let mut m = synth::constant(g, r.out, r.err, o.dim, o.delta_off_value as f32)?;
     let at = o.delta_crsf.unwrap_or(o.dim.map(|d| d / 2));
     let _ = writeln!(
         r.out,
@@ -591,7 +591,7 @@ fn cube(g: &mut Globals, r: &mut Run, o: &Options) -> Result<Mri, Fatal> {
             return Err(Fatal::Exit(1));
         }
     }
-    let mut m = mri_const(g, r.out, r.err, o.dim, 0.0, None)?.unwrap_new();
+    let mut m = synth::constant(g, r.out, r.err, o.dim, 0.0)?;
     [m.vg.xsize, m.vg.ysize, m.vg.zsize, m.tr] = o.res;
     let v = o.value_a as f32;
     let mut set = |c: i32, row: i32, s: i32| mri_set_vox_val(g, r.err, &mut m, c, row, s, 0, v, 0);

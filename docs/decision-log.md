@@ -2922,3 +2922,28 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
   new tests on the Windows laptop from another drive letter after its last merge, and `validation/investigations/macos-paths/` makes Linux refuse
   the paths macOS refuses. Found this way: on Windows a volume named with backslashes only was not found (the clean-room library), and every user was
   "unknown user" outside Linux.
+- **`mris_sphere`'s judging rule** (the orchestrator, 2026-12-23, before any clean room of it exists; `specs/freesurfer-mris-sphere.md` §6.3): 72 runs of a candidate on
+  twelve surfaces, judged once as a whole against FreeSurfer's own runs with other seeds; each of the sixteen averaged measures with a one-sided 99 % margin, not the 95 % of the
+  two program-level rules before it, because sixteen measures judged at once would fail a program exactly as good as FreeSurfer in about one trial of three (simulated). Two more of
+  FreeSurfer's seeds first, to narrow the limits by the same formula. One hemisphere on which FreeSurfer's own runs register 18 to 20 mm apart is left out of the averages after the
+  registration, by a test on FreeSurfer's runs alone; there a candidate must come within 5 mm of at least one of FreeSurfer's results.
+- **`mri_em_register`'s label limits** (the orchestrator, 2026-12-23): mean Dice at least 0.9004 and agreement at least 0.9909, the computed numbers, not rounded to the looser side.
+- **`mris_place_surface`'s FS-1862 kept as FreeSurfer has it** (rule C, the orchestrator, 2026-12-23): its correction was measured on the 72 recorded placements: the finished surfaces have as many
+  meeting faces with it as without it, and four of them move away from FreeSurfer's. The default follows with track D's next relay.
+- **The recorded FreeSurfer subjects are read only** (the orchestrator, 2026-12-23): two of its own checks wrote into five of them (a program that saves its result into the subject,
+  another that writes beside its inputs); the three changed files were restored from the recordings' own blobs, and all 6,096 recorded files of the 18 runs were checked by their SHA-256.
+  Checks run on copies; `scripts/orchestration/merge/recordings_check.py` proves the originals.
+- **FreeSurfer's rounding by default in three replicas** (the user, 2026-12-23: "I think yes, but we can have an option to set off that rounding and of course the clean room will be different"):
+  `mri_watershed`, `mris_fix_topology` and `mris_register` (and `rca-surfreg` through it) use the C library's functions as FreeSurfer's build does, because a last digit there grows into a visible
+  difference (up to 5.3 mm at one vertex of a registered sphere), so that a default run gives FreeSurfer's result. An option of larmorx's turns it off and gives the exactly rounded functions; every other replica keeps
+  the exactly rounded ones by default. The clean rooms keep their own arithmetic.
+- **2 MiB memory pages on Linux** (the user, 2026-12-23): one more audited unsafe line, in the library clean room's allocation of large volumes (a trial: a segmentation read in 21 ms instead of 52).
+- **`tkregister2_cmdl` in a small package of its own**, `larmorx-nc-tkregister2` (the user, 2026-12-23; it changes the decision of 2026-11-12 that put it into the `larmorx-nc` wheel): one licence a package; `larmorx[all]` installs
+  it.
+- **The clean-room audit names the real maker of a commit** (the user, 2026-12-23): it inferred the maker from the first output that printed the commit's hash, so a quiet commit of an implementer's
+  counted as the orchestrator's once its merge printed it (batches 170 and 171, judged by hand). It now finds the agent whose command made the commit.
+- **CI checks the replica workspaces' format on Linux and macOS only** (the orchestrator, 2026-12-23): `cargo fmt` names every file in one command, and Windows allows 32,767 characters: batch 171's two Windows jobs
+  stopped there before any test. Every test still runs on all six platforms.
+- **Before a push: the Rust tests on a system without `/tmp`** (the orchestrator, 2026-12-23): `validation/investigations/no-tmp-folder/run.sh`, beside macOS's path limit and the Windows laptop. Batch 171's test of
+  `pctsurfcon` gave the program no temporary folder; the laptop has a `C:\tmp`, GitHub's Windows machines have none (users are not affected: Windows sets `TMP`). And CI's cargo tests run with `--no-fail-fast`: one run
+  shows every failure.

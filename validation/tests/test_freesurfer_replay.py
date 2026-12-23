@@ -77,6 +77,35 @@ def test_a_volume_differing_only_in_provenance_is_the_same_result(tmp_path):
     assert c.verdict == ff.DIFFERS and "voxels: 1 of 120 differ, by at most 0.5" in c.detail, c
 
 
+def test_a_path_in_a_field_of_fixed_length_is_provenance():
+    # a morph names its atlas in 1,024 bytes, the rest of them 0
+    def field(home: str, name: str = "/average/a.gca", after: bytes = b"\x01") -> bytes:
+        return b"\x07" + (home + name).encode().ljust(1024, b"\0") + after + b"tail"
+
+    good = ff.masked_binary(field(REC), field(REP), ctx())
+    assert good[0], good
+    assert ff.masked_binary(field(REP), field(REC), ff.Context(pairs=((REP, REC),)))[0]
+    assert not ff.masked_binary(field(REC), field(REP, "/average/b.gca"), ctx())[0]
+    assert not ff.masked_binary(field(REC), field(REP, after=b"\x02"), ctx())[0]
+    assert not ff.masked_binary(field(REC), field(REP, after=b"\0\x01"), ctx())[0]
+
+
+def test_a_morphs_nodes_are_measured(tmp_path):
+    def morph(path: Path, home: str, moved: float) -> Path:
+        head = np.array([1.0], ">f4").tobytes() + np.array([2, 2, 2, 1], ">i4").tobytes()
+        nodes = np.arange(8 * 9, dtype=">f4").reshape(8, 9)
+        nodes[5, 3] += moved
+        body = head + np.array([0.1], ">f4").tobytes() + nodes.tobytes()
+        path.write_bytes(gzip.compress(body + (home + "/a.gca").encode().ljust(512, b"\0")))
+        return path
+
+    a = morph(tmp_path / "a.m3z", REC, 0)
+    assert ff.compare(a, morph(tmp_path / "b.m3z", REP, 0), ctx()).verdict == ff.PROVENANCE
+    c = ff.compare(a, morph(tmp_path / "c.m3z", REP, 0.5), ctx())
+    assert c.verdict == ff.DIFFERS, c
+    assert "1 of 8 nodes moved, by 0.0625 voxels on average, at most 0.5" in c.detail, c
+
+
 def test_a_length_field_must_follow_the_masked_run(tmp_path):
     text_a, text_b = f"{REC}/x.xfm\0".encode(), f"{REP}/x.xfm\0".encode()
     good = ff.masked_binary(record(31, text_a), record(31, text_b), ctx())
@@ -182,6 +211,10 @@ def test_logs_mask_times_and_report_what_is_left(tmp_path):
         "mri_fill done\nmri_fill took 0.91 minutes\n@#@FSTIME 2026:11:13:01:00:00 a N 1 e 0.9\n"
     )
     c_.write_text("mri_fill failed\nmri_fill took 0.91 minutes\n")
+    kernel, days = "Linux alice 6.8.0-{n}-generic #{n} SMP x86_64\n", ("mié", "Wed")
+    for path, n, day in ((a, 124, days[0]), (b, 138, days[1])):
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(kernel.format(n=n) + f"{day} 23 dic 2026 05:3{n % 10}:51 CET\n")
     assert ff.compare(a, b, ctx()).verdict == ff.PROVENANCE
     c = ff.compare(a, c_, ctx())
     assert c.verdict == ff.LOG and not c.same, c

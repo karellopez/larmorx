@@ -1,0 +1,900 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The program (`specs/freesurfer-mri-em-register.md` §1 to §5): the command line, the files, the
+//! atlas's model, the search, the alignments, and the messages in their order.
+
+use std::io::Write;
+use std::time::Instant;
+
+use larmorx_core::defects::{FS_1383, FS_1488, UpstreamDefects};
+use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
+use larmorx_fs_core::mri::lta::lta_type;
+use larmorx_fs_core::mri::types;
+use larmorx_fs_core::mri::volume::Mri;
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::volume::ltawrite::{FileOutputs, TransformOutputs};
+use larmorx_fs_core::{Environment, Process, Stop};
+
+use super::affine;
+use super::align::{Aligned, Alignment, Classes};
+use super::cli::{self, Parsed, Rows, Settings, f};
+use super::criterion::{Grid, Single, Voxel};
+use super::help::HELP;
+use super::samples::{self, Samples, Thinning};
+use super::search::{Ranges, Search, halved};
+use super::{intensity, model};
+use crate::gca::Atlas;
+use crate::mgh::Place;
+use crate::program::base_name;
+
+/// A run's options outside FreeSurfer's command line (larmorx's own).
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub mode: UpstreamDefects,
+    /// The thread count (`None`: `-threads`, else `OMP_NUM_THREADS`, else the machine's).
+    pub threads: Option<usize>,
+    /// Where relative names start.
+    pub place: Place,
+}
+
+fn line(p: &mut Process, text: impl AsRef<[u8]>) {
+    p.put_out(text.as_ref());
+    p.put_out(b"\n");
+}
+
+/// `<before><name><after>` and a new line.
+fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
+    p.put_out(before.as_bytes());
+    p.put_out(name);
+    p.put_out(after.as_bytes());
+    p.put_out(b"\n");
+}
+
+/// A diagnostic (`LARMORX_EMREG_TIMES`): the time since the last mark, on standard error.
+pub(super) struct Marks(Option<Instant>);
+
+impl Marks {
+    pub(super) fn new() -> Marks {
+        Marks(crate::diag::switch("LARMORX_EMREG_TIMES").map(|_| Instant::now()))
+    }
+
+    pub(super) fn mark(&mut self, what: &str) {
+        if let Some(since) = &mut self.0 {
+            eprintln!("TIME {:8.1} ms {what}", since.elapsed().as_secs_f64() * 1e3);
+            *since = Instant::now();
+        }
+    }
+}
+
+/// A run that ends early: the exit status.
+enum End {
+    Status(i32),
+    Stop(Stop),
+}
+
+impl From<Stop> for End {
+    fn from(s: Stop) -> End {
+        End::Stop(s)
+    }
+}
+
+/// Runs the program on `argv` (`argv[0]` the program's name) and returns its exit status.
+pub fn run(
+    argv: &[Vec<u8>],
+    env: Environment,
+    options: &Options,
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
+) -> i32 {
+    let start = Instant::now();
+    let from_env = env
+        .get("OMP_NUM_THREADS")
+        .and_then(|v| std::str::from_utf8(v).ok())
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0);
+    let mut p = Process::new(env, options.mode, out, err);
+    p.progname = b"mri_em_register".to_vec();
+    p.set_random_seed(-1);
+    let (removed, left) = p.handle_version_option(argv, b"mri_em_register");
+    if removed > 0 && left.len() <= 1 {
+        p.flush();
+        return 0;
+    }
+    let help = |p: &mut Process| {
+        p.put_out(HELP.as_bytes());
+        p.flush();
+        1
+    };
+    let s = match cli::parse(&mut p, &left, &options.place) {
+        Parsed::Exit(status) => {
+            p.flush();
+            return status;
+        }
+        Parsed::Help => return help(&mut p),
+        Parsed::Done(s) => s,
+    };
+    if s.names.len() < 3 {
+        return help(&mut p);
+    }
+    if let Some(o) = s.unsupported.first() {
+        p.flush();
+        let why = if o == "CONTRAST" {
+            p.note(
+                &FS_1383,
+                "-contrast ends with an error (FreeSurfer says it is no longer supported, then crashes)",
+            );
+            "is no longer supported"
+        } else {
+            "is not supported yet"
+        };
+        let o = o.to_ascii_lowercase();
+        p.put_err(format!("mri_em_register: -{o} {why}\n").as_bytes());
+        return 1;
+    }
+    if s.names
+        .last()
+        .is_some_and(|n| n.to_ascii_lowercase().ends_with(b"xfm"))
+    {
+        p.flush();
+        p.put_err(b"mri_em_register: an .xfm output is not supported yet\n");
+        return 1;
+    }
+    let threads = options
+        .threads
+        .or(s
+            .threads
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|&n| n > 0))
+        .or(from_env)
+        .unwrap_or_else(|| larmorx_core::parallel::resolve_threads(0));
+    let status = larmorx_core::parallel::with_threads(threads, || {
+        match register(&mut p, &s, &options.place, threads, start) {
+            Ok(status) | Err(End::Status(status)) => status,
+            Err(End::Stop(stop)) => stop.status(),
+        }
+    });
+    p.flush();
+    status.unwrap_or(1)
+}
+
+/// Prints a C-style fatal error and gives its exit status.
+fn fatal(p: &mut Process, code: i32, text: &[u8]) -> End {
+    p.error_printf(code, text);
+    p.flush();
+    End::Status(larmorx_fs_core::messages::exit_status(code))
+}
+
+/// `mri_em_register: could not open <what> <name>.` and an empty line, status 255.
+fn cannot_open(p: &mut Process, what: &str, name: &[u8]) -> End {
+    let mut m = format!("mri_em_register: could not open {what} ").into_bytes();
+    m.extend_from_slice(name);
+    m.extend_from_slice(b".\n");
+    fatal(p, codes::NO_FILE, &m)
+}
+
+/// Minutes and seconds as the program prints a time.
+fn took(p: &mut Process, what: &str, from: Instant) {
+    let seconds = from.elapsed().as_secs_f64().round() as u64;
+    line(
+        p,
+        format!(
+            "{what} took {} minutes and {} seconds.",
+            seconds / 60,
+            seconds % 60
+        ),
+    );
+}
+
+/// A transform with five decimals.
+fn show(p: &mut Process, l: &Rows) {
+    let m = matrix(l);
+    p.matrix_print(Some(false), Some(&m), 5);
+}
+
+fn matrix(l: &Rows) -> Matrix {
+    let mut m = Matrix::zeros(4, 4, MATRIX_REAL);
+    for (r, row) in l.iter().enumerate() {
+        for (c, &v) in row.iter().enumerate() {
+            m.set(r as i32 + 1, c as i32 + 1, v);
+        }
+    }
+    m
+}
+
+fn stars(p: &mut Process, n: usize) {
+    line(p, "*".repeat(n));
+}
+
+/// A volume's file name from the call's folder.
+fn file_name(name: &[u8], place: &Place) -> Vec<u8> {
+    match place.0 {
+        Some(_) => larmorx_fs_core::env::os_bytes(place.path(name).as_os_str()),
+        None => name.to_vec(),
+    }
+}
+
+/// The output written in the call's folder under the name as given, which its first line repeats.
+struct Beside<'a>(&'a Place, FileOutputs);
+
+impl TransformOutputs for Beside<'_> {
+    fn create(&mut self, name: &[u8]) -> Result<(), i32> {
+        self.1.create(&file_name(name, self.0))
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.1.write(bytes);
+    }
+}
+
+/// Everything after the command line.
+fn register(
+    p: &mut Process,
+    s: &Settings,
+    place: &Place,
+    threads: usize,
+    start: Instant,
+) -> Result<i32, End> {
+    let mut marks = Marks::new();
+    let n = s.names.len();
+    let (inputs, atlas_name, out_name) = (&s.names[..n - 2], &s.names[n - 2], &s.names[n - 1]);
+    line(
+        p,
+        format!("\n== Number of threads available to mri_em_register for OpenMP = {threads} == "),
+    );
+    line(p, format!("reading {} input volumes...", inputs.len()));
+    let mut log_name = base_name(out_name);
+    log_name.extend_from_slice(b".log");
+    named(p, "logging results to ", &log_name, "");
+    // the atlas (§3.3) and its model (§4.2)
+    named(p, "reading '", atlas_name, "'...");
+    let since = Instant::now();
+    let read = Atlas::read(atlas_name, place);
+    took(p, "GCAread", since);
+    marks.mark("the atlas read");
+    let mut atlas = match read {
+        Ok(a) => a,
+        Err(e) => {
+            p.errno = e.errno;
+            p.error_printf(codes::BAD_FILE, &e.message);
+            return Err(cannot_open(p, "GCA", atlas_name));
+        }
+    };
+    if s.novar {
+        for t in crate::model::regularize_covariances(&mut atlas, 1.0) {
+            line(p, t);
+        }
+    }
+    if atlas.ninputs == 1 {
+        for t in model::repair_variances(&mut atlas) {
+            line(p, t);
+        }
+    }
+    marks.mark("the variances");
+    // the inputs, each with the mask (§3.1, §3.2)
+    let mut volume: Option<Mri> = None;
+    for name in inputs {
+        named(p, "reading '", name, "'...");
+        let Some(mut v) = p.mri_read(
+            &file_name(name, place),
+            larmorx_fs_core::io::ftype::UNKNOWN,
+            true,
+        )?
+        else {
+            p.errno = 0;
+            return Err(cannot_open(p, "input volume", name));
+        };
+        if let Some(mask_name) = &s.mask {
+            let read = p.mri_read(
+                &file_name(mask_name, place),
+                larmorx_fs_core::io::ftype::UNKNOWN,
+                true,
+            )?;
+            let Some(mask) = read else {
+                p.errno = 0;
+                return Err(cannot_open(p, "mask volume", mask_name));
+            };
+            for _ in 0..5 {
+                line(p, "MRImask(): AllowDiffGeom = 1");
+            }
+            masked(&mut v, &mask);
+        }
+        volume.get_or_insert(v);
+    }
+    let Some(mut input) = volume else {
+        return Ok(1);
+    };
+    if atlas.ninputs != inputs.len() {
+        p.errno = 0;
+        let t = format!(
+            "mri_em_register: must specify {} input volumes, not {} for this atlas\n",
+            atlas.ninputs,
+            inputs.len()
+        );
+        return Err(fatal(p, codes::BAD_PARM, t.as_bytes()));
+    }
+    if atlas.ninputs != 1 {
+        p.flush();
+        p.put_err(b"mri_em_register: an atlas of more than one input is not supported yet\n");
+        return Ok(1);
+    }
+    line(p, "freeing gibbs priors...done.");
+    // the output's centre, from the input before its intensities change (§3.5)
+    marks.mark("the input and the mask");
+    let mut lta = match (&s.array, intensity::middle(&input, 70)) {
+        (Some(array), _) => array.clone(),
+        (None, Some(c)) => {
+            let mut lta = p.lta_alloc(1, None)?;
+            for x in lta.xforms.iter_mut().chain(&mut lta.inv_xforms) {
+                [x.x0, x.y0, x.z0] = c;
+            }
+            lta
+        }
+        (None, None) => p.lta_alloc(1, Some(&input))?,
+    };
+    marks.mark("the output's centre");
+    // the starting transform (§3.4)
+    let mut l: Rows = match s.start {
+        Some(m) => m,
+        None => {
+            line(p, "accounting for voxel sizes in initial transform");
+            let g = &input.geom;
+            let sizes = [g.xsize, g.ysize, g.zsize].map(f64::from);
+            affine::single::scales(sizes)
+        }
+    };
+    let likely = model::most_likely(&atlas);
+    let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
+    let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
+    marks.mark("the most likely labels");
+    let origin = model::centre(
+        &atlas,
+        extent,
+        [input.geom.xsize, input.geom.ysize, input.geom.zsize],
+        input.kind,
+    );
+    marks.mark("the atlas's centre");
+    // the passes (§4.4, §4.6)
+    let mut spacing = s.spacing;
+    let mut align_tolerance = s.tol.unwrap_or(1e-5);
+    let mut step = 0;
+    let bounds = model::unknown_bounds(&atlas);
+    for pass in 0..s.scales.max(0) {
+        line(p, &bounds);
+        let how = Thinning {
+            spacing: f64::from(spacing),
+            prior: s.prior,
+        };
+        let (thinned, text) = {
+            let mut draw = || p.random_number(0.0, 1.0).unwrap_or(0.0);
+            samples::thinned(&atlas, &near, how, &mut draw)
+        };
+        marks.mark("the thinned samples");
+        line(p, text);
+        stars(p, 48);
+        line(
+            p,
+            format!(
+                "spacing={spacing}, using {} sample points, tol={}...",
+                thinned.len(),
+                f("%2.2e", align_tolerance)
+            ),
+        );
+        stars(p, 48);
+        line(p, "register_mri: find_optimal_transform");
+        line(
+            p,
+            format!(
+                "find_optimal_transform: nsamples {}, passno {pass}, spacing {spacing}",
+                thinned.len()
+            ),
+        );
+        let clamp = s.clamp;
+        let first = value(&atlas, &thinned, clamp, &input, &l, extent);
+        if pass == 0 {
+            let scale = if s.no_intensity_scale {
+                s.intensity_scale as f32
+            } else {
+                match intensity::scale(p, &atlas, &likely, &input)? {
+                    Ok(v) => v,
+                    Err(status) => {
+                        p.flush();
+                        return Err(End::Status(status));
+                    }
+                }
+            };
+            intensity::multiply(&mut input, scale);
+            if s.start.is_none() {
+                line(p, format!("initial log_p = {}", f("%2.3f", first)));
+            }
+        }
+        marks.mark("the intensities");
+        p.flush();
+        with_voxels(&input, |v| match v {
+            Voxels::Bytes(data) => search(
+                p,
+                s,
+                &atlas,
+                &thinned,
+                (spacing, pass, first as f32),
+                origin,
+                Grid::new(data, extent),
+                &mut l,
+                &mut step,
+            ),
+            Voxels::Values(data) => search(
+                p,
+                s,
+                &atlas,
+                &thinned,
+                (spacing, pass, first as f32),
+                origin,
+                Grid::new(data, extent),
+                &mut l,
+                &mut step,
+            ),
+        });
+        marks.mark("the search");
+        // §4.7: this pass's alignment, whose result is not kept (FS-1371)
+        stars(p, 47);
+        line(
+            p,
+            format!("Computing MAP estimate using {} samples...", thinned.len()),
+        );
+        stars(p, 47);
+        let done = align(
+            p,
+            s,
+            &atlas,
+            &thinned,
+            0.0,
+            align_tolerance,
+            &input,
+            &l,
+            step,
+            (&log_name, place),
+        )?;
+        step += done.steps;
+        line(p, "Resulting transform:");
+        show(p, &l);
+        let after = value(&atlas, &thinned, clamp, &input, &l, extent);
+        line(
+            p,
+            format!(
+                "\npass {}, spacing {spacing}: log(p) = {} (old={})",
+                pass + 1,
+                f("%2.3f", after),
+                f("%2.3f", first)
+            ),
+        );
+        spacing /= 2;
+        align_tolerance *= 10.0;
+    }
+    marks.mark("the pass's alignment");
+    step += 2;
+    // the last alignment, over every sample
+    let (all, without) = samples::every(&atlas, &likely, &near);
+    marks.mark("every sample");
+    if without > 0 {
+        stars(p, 38);
+        line(p, format!("those with gc cannot be found = {without}"));
+        stars(p, 38);
+    }
+    line(p, "transform before final EM align:");
+    show(p, &l);
+    line(p, "");
+    stars(p, 50);
+    line(p, " EM alignment process ...");
+    line(
+        p,
+        format!(
+            " Computing final MAP estimate using {} samples. ",
+            all.len()
+        ),
+    );
+    stars(p, 50);
+    let done = align(
+        p,
+        s,
+        &atlas,
+        &all,
+        s.clamp,
+        1e-7,
+        &input,
+        &l,
+        step,
+        (&log_name, place),
+    )?;
+    marks.mark("the last alignment");
+    l = done.transform;
+    line(p, "final transform:");
+    show(p, &l);
+    line(p, "");
+    // the output (§3.5)
+    named(p, "writing output transformation to ", out_name, "...");
+    lta.kind = lta_type::LINEAR_VOX_TO_VOX;
+    if let Some(x) = lta.xforms.first_mut() {
+        x.m_l = Some(matrix(&l));
+        x.kind = lta_type::LINEAR_VOX_TO_VOX;
+        x.src = input.geom.clone();
+        x.src.fname = inputs[0].clone();
+        x.src.valid = 1;
+        x.dst = geometry(&atlas, atlas_name);
+    }
+    let mut status = 0;
+    let mut to = Beside(place, FileOutputs::default());
+    if p.lta_write_to(&lta, out_name, &mut to)? != 0 {
+        p.note(
+            &FS_1488,
+            "an output that cannot be written ends with status 1 (FreeSurfer: 0)",
+        );
+        status = i32::from(!p.mode().reproduce());
+    }
+    marks.mark("the output");
+    let seconds = start.elapsed().as_secs_f64();
+    let peak = p.vm_peak();
+    line(p, format!("#VMPC# mri_em_register VmPeak  {peak}"));
+    line(
+        p,
+        format!(
+            "FSRUNTIME@ mri_em_register {} hours {threads} threads",
+            f("%7.4f", seconds / 3600.0)
+        ),
+    );
+    took(p, "registration", start);
+    Ok(status)
+}
+
+/// The atlas's geometry for the output's `dst` block.
+fn geometry(atlas: &Atlas, name: &[u8]) -> larmorx_fs_core::mri::geom::VolGeom {
+    let g = &atlas.geometry;
+    larmorx_fs_core::mri::geom::VolGeom {
+        valid: 1,
+        width: g.width,
+        height: g.height,
+        depth: g.depth,
+        xsize: g.sizes[0],
+        ysize: g.sizes[1],
+        zsize: g.sizes[2],
+        x: g.cosines[0],
+        y: g.cosines[1],
+        z: g.cosines[2],
+        c: g.centre,
+        fname: name.to_vec(),
+        ..Default::default()
+    }
+}
+
+/// §3.2: every input voxel whose mask voxel is below 5 becomes 0 (a mask of another extent changes
+/// nothing).
+fn masked(v: &mut Mri, mask: &Mri) {
+    use rayon::prelude::*;
+    let g = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth];
+    if g(v) != g(mask) {
+        return;
+    }
+    let size = v.bytes_per_vox as usize;
+    let Some(data) = v.voxels.as_deref_mut() else {
+        return;
+    };
+    if mask.kind == types::UCHAR && size == 1 {
+        let m = mask.voxels.as_deref().unwrap_or(&[]);
+        data.par_chunks_mut(1 << 16)
+            .zip(m.par_chunks(1 << 16))
+            .for_each(|(d, m)| {
+                for (d, &m) in d.iter_mut().zip(m) {
+                    *d = if m < 5 { 0 } else { *d };
+                }
+            });
+        return;
+    }
+    let m = intensity::values(mask);
+    for (d, &m) in data.chunks_mut(size).zip(&m) {
+        if m < 5.0 {
+            d.fill(0);
+        }
+    }
+}
+
+/// The input's first frame as the search reads it.
+enum Voxels<'a> {
+    Bytes(&'a [u8]),
+    Values(&'a [f32]),
+}
+
+fn with_voxels<T>(m: &Mri, f: impl FnOnce(Voxels<'_>) -> T) -> T {
+    if m.kind == types::UCHAR {
+        f(Voxels::Bytes(m.voxels.as_deref().unwrap_or(&[])))
+    } else {
+        f(Voxels::Values(&intensity::values(m)))
+    }
+}
+
+/// The criterion of `l` over `set`.
+fn value(
+    atlas: &Atlas,
+    set: &Samples,
+    clamp: f64,
+    input: &Mri,
+    l: &Rows,
+    extent: [usize; 3],
+) -> f64 {
+    let exact = Single::new(set, f64::from(atlas.prior_spacing), clamp);
+    let Some(m) = affine::single::inverse(l) else {
+        return f64::NEG_INFINITY;
+    };
+    f64::from(with_voxels(input, |v| match v {
+        Voxels::Bytes(data) => exact.value(Grid::new(data, extent), &m),
+        Voxels::Values(data) => exact.value(Grid::new(data, extent), &m),
+    }))
+}
+
+/// One pass's search (§4.6), its lines printed; `l` becomes the best transform.
+#[allow(clippy::too_many_arguments)]
+fn search<V: Voxel>(
+    p: &mut Process,
+    s: &Settings,
+    atlas: &Atlas,
+    set: &Samples,
+    (spacing, pass, first): (i32, i32, f32),
+    origin: [f64; 3],
+    grid: Grid<'_, V>,
+    l: &mut Rows,
+    step: &mut i32,
+) {
+    let whole = size_of::<V>() == 1;
+    let spacing_voxels = f64::from(atlas.prior_spacing);
+    let search = Search::new(set, spacing_voxels, s.clamp, whole, grid, origin);
+    // (with a starting transform the first call is held against the criterion before the intensities
+    // were scaled: observed)
+    let mut now = if pass == 0 && s.start.is_some() {
+        first
+    } else {
+        search.value(l)
+    };
+    if pass == 0 && s.start.is_none() {
+        stars(p, 48);
+        line(p, "First Search limited to translation only.");
+        stars(p, 48);
+        let mut range = (-200.0, 200.0);
+        for _ in 0..8 {
+            let mut by = [0.0; 3];
+            if let Some((moved, better, v)) = search.translate(l, range, 19, now) {
+                (by, *l, now) = (moved, better, v);
+            }
+            line(
+                p,
+                format!(
+                    "max log p = {} @ ({}, {}, {})",
+                    f("%12.6f", f64::from(now)),
+                    f("%4.3f", by[0]),
+                    f("%4.3f", by[1]),
+                    f("%4.3f", by[2])
+                ),
+            );
+            range = halved(range);
+        }
+        line(
+            p,
+            format!(
+                "Found translation: ({}, {}, {}): log p = {}",
+                f("%2.1f", f64::from(l[0][3])),
+                f("%2.1f", f64::from(l[1][3])),
+                f("%2.1f", f64::from(l[2][3])),
+                f("%4.3f", f64::from(now))
+            ),
+        );
+        *step += 1;
+    }
+    if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse().ok()) {
+        bench(&search, l, n, s.max_angle);
+    }
+    let tolerance = s.tol.unwrap_or(0.001);
+    let least = if spacing >= 8 { 0.025 } else { 0.1 };
+    let scale_steps = s.scale_steps.unwrap_or(if spacing >= 16 { 5 } else { 3 });
+    let (mut k, mut reach) = (1.0f64, s.max_scale);
+    let (mut divisions, mut good, mut done) = (0, false, false);
+    // the scans that found nothing better: the same scan around the same transform needs no second look
+    let mut without: Vec<(Rows, Ranges)> = Vec::new();
+    for iteration in 0.. {
+        let since = Instant::now();
+        let old = now;
+        stars(p, 40);
+        line(
+            p,
+            format!("Nine parameter search.  iteration {iteration} nscales = {divisions} ..."),
+        );
+        stars(p, 40);
+        p.flush();
+        let angle = s.max_angle * k;
+        let shift = k * f64::from(spacing) / 16.0 * s.trans;
+        let scales = if s.rigid {
+            (1.0, 1.0)
+        } else {
+            (1.0 - reach, 1.0 + reach)
+        };
+        let mut r = Ranges {
+            scale: scales,
+            angle: (-angle, angle),
+            shift: (-shift, shift),
+            scale_steps,
+            angle_steps: s.angle_steps,
+            shift_steps: 3,
+        };
+        for _ in 0..2 {
+            if !without.contains(&(*l, r)) {
+                match search.scan(l, &r, now) {
+                    Some((better, v)) => (*l, now) = (better, v),
+                    None => without.push((*l, r)),
+                }
+            }
+            r = r.halved();
+        }
+        *step += 1;
+        let (new, old) = (f64::from(now), f64::from(old));
+        let least_good = old + (tolerance * old).abs();
+        line(
+            p,
+            format!(
+                "Result so far: scale {}: max_log_p={}, old_max_log_p ={} (thresh={})",
+                f("%2.3f", k),
+                f("%2.3f", new),
+                f("%2.3f", old),
+                f("%2.1f", least_good)
+            ),
+        );
+        show(p, l);
+        if new < least_good {
+            k *= 0.25;
+            if k < least {
+                line(p, format!("min search scale {} reached", f("%f", least)));
+                break;
+            }
+            reach *= k;
+            done = !good;
+            good = false;
+            divisions += 1;
+            line(p, format!("reducing scale to {}", f("%2.4f", k)));
+        } else {
+            good = true;
+        }
+        took(p, "iteration", since);
+        p.flush();
+        if divisions >= 3 && done {
+            break;
+        }
+    }
+}
+
+/// A diagnostic (`LARMORX_EMREG_BENCH=<n>`): the least time of `n` scans of each of three sizes, on
+/// standard error, around the transform whose twelve numbers are in `LARMORX_EMREG_AT`; the program
+/// ends there.
+fn bench<V: Voxel>(search: &Search<'_, V>, l: &Rows, n: usize, max_angle: f64) {
+    let mut l = *l;
+    let at = crate::diag::text("LARMORX_EMREG_AT").unwrap_or_default();
+    let at = at.split_whitespace().filter_map(|v| v.parse().ok());
+    l.as_flattened_mut()
+        .iter_mut()
+        .zip(at)
+        .for_each(|(v, a)| *v = a);
+    let now = search.value(&l);
+    for (k, e) in [(1.0, 0.15), (0.25, 0.0375), (0.0625, 0.0023)] {
+        let r = Ranges {
+            scale: (1.0 - e, 1.0 + e),
+            angle: (-max_angle * k, max_angle * k),
+            shift: (-15.0 * k, 15.0 * k),
+            scale_steps: 3,
+            angle_steps: 5,
+            shift_steps: 3,
+        };
+        let (mut least, mut found) = (f64::INFINITY, None);
+        for _ in 0..n {
+            let since = Instant::now();
+            found = search.scan(&l, &r, now);
+            least = least.min(since.elapsed().as_secs_f64());
+        }
+        let best = found.map(|f| f.1);
+        eprintln!(
+            "BENCH k {k} least {:.1} ms best {best:?} from {now}",
+            least * 1e3
+        );
+    }
+    std::process::exit(0);
+}
+
+/// One alignment (§4.7) with its lines and the log's (§3.6).
+#[allow(clippy::too_many_arguments)]
+fn align(
+    p: &mut Process,
+    s: &Settings,
+    atlas: &Atlas,
+    set: &Samples,
+    clamp: f64,
+    tolerance: f64,
+    input: &Mri,
+    l: &Rows,
+    step: i32,
+    (log_name, place): (&[u8], &Place),
+) -> Result<Aligned, End> {
+    line(
+        p,
+        format!(
+            "dt = {}, momentum={}, tol={}",
+            f("%2.2e", s.dt),
+            f("%2.2f", s.momentum),
+            f("%2.2e", tolerance)
+        ),
+    );
+    line(p, s.weights.lines(true));
+    let mut log = match std::fs::File::options()
+        .append(true)
+        .create(true)
+        .open(place.path(log_name))
+    {
+        Ok(f) => f,
+        Err(e) => {
+            p.errno = e.raw_os_error().unwrap_or(2);
+            let mut m = b"mri_em_register: could not open log file ".to_vec();
+            m.extend_from_slice(log_name);
+            return Err(fatal(p, codes::NO_FILE, &m));
+        }
+    };
+    let mut text = format!(
+        "dt={}, momentum={}, tol={}, niteratons={}\n{}\naligning input volume to GCA.\n",
+        f("%2.2e", s.dt),
+        f("%2.2f", s.momentum),
+        f("%2.2e", tolerance),
+        s.iterations,
+        s.weights.lines(false)
+    );
+    line(p, "Aligning input volume to GCA...");
+    line(p, "Transform matrix");
+    show(p, l);
+    line(p, format!("nsamples {}", set.len()));
+    line(p, "Quasinewton: input matrix");
+    show(p, l);
+    let exact = &Single::new(set, f64::from(atlas.prior_spacing), clamp);
+    let g = &input.geom;
+    let extent = [g.width, g.height, g.depth].map(|v| v as usize);
+    let sizes = [g.xsize, g.ysize, g.zsize];
+    let outside = input.outside_val as f32;
+    let classes = &Classes::new(atlas, set);
+    let run = Alignment {
+        atlas,
+        samples: set,
+        exact,
+        sizes,
+        outside,
+        tolerance,
+        dt: s.dt * s.weights.intensity,
+        classes,
+        rigid: s.rigid,
+    };
+    let done = with_voxels(input, |v| match v {
+        Voxels::Bytes(data) => run.run(p, Grid::new(data, extent), l, step),
+        Voxels::Values(data) => run.run(p, Grid::new(data, extent), l, step),
+    })?;
+    let Some(done) = done else {
+        // the C library's last failure is an exponential that became 0
+        p.errno = 34;
+        return Err(fatal(
+            p,
+            codes::BAD_PARM,
+            b"TransformInvert: xform noninvertible ",
+        ));
+    };
+    line(
+        p,
+        format!(
+            "outof QuasiNewtonEMA: {:03}: -log(p) = {}  tol {}",
+            step + done.steps + 1,
+            f("%6.1f", f64::from(done.value)),
+            f("%f", tolerance)
+        ),
+    );
+    for t in &done.log {
+        text.push_str(t);
+        text.push('\n');
+    }
+    // (a log that cannot be written any more is no reason to lose the registration)
+    let _ = log.write_all(text.as_bytes());
+    Ok(done)
+}

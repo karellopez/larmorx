@@ -22,6 +22,7 @@ pub mod colortab;
 pub mod colortab_bin;
 pub mod ctrpoints;
 pub mod dicom_probe;
+pub mod dicomread;
 pub mod dti;
 pub mod fio;
 pub mod fscnpy;

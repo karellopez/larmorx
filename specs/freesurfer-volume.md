@@ -355,10 +355,12 @@ All map each voxel of each frame of the source's extent into the destination (a 
 
 ## 10. Two volumes: products, differences, sums, quotients
 
-The second volume is walked with the first's extent and frames.
+The second volume is walked with the first's extent and frames; the direct loops below find the slices of `b` and of a given `dst` by
+counting over `a`'s depth (slice `z` of frame `f` is the volume's slice `z + f x a's depth`), so volumes of another depth read other
+frames' slices (FS-289) (item 381).
 
 - `MRImultiply(a, b, dst)`: without `dst` a one-frame volume of `a`'s extent and type with its
-  header; frame 0: `va * vb`.
+  header; frame 0: `va * vb` (of two NaNs `b`'s).
 - `MRIsubtract(a, b, dst)`: frames = `a`'s (1 when 0); without `dst` a new volume of `a`'s extent,
   type and those frames with its header. Types differ: `va - vb` read and written. One type: direct,
   `(float) va - (float) vb`, stored as `nint` in an integer destination's bits (wrapping: a
@@ -383,7 +385,7 @@ The second volume is walked with the first's extent and frames.
   moving on in `b`, so the rest of the row divides the wrong voxels and writes one place early
   (`reproduce`); the default moves on in all three.
 - `MRIscaleAndMultiply(a, s, b, dst)`: without `dst` a one-frame volume of `a`'s extent and type with
-  its header; frame 0, `uchar` (direct): `nint(va * (vb / s))` clipped to [0, 255]. FS-291 as
+  its header; frame 0, `uchar` (direct): `va * (vb / s)` clipped to [0, 255] as a `float`, then `nint`. FS-291 as
   `MRIinvertContrast` (§9), for the three volumes: `<t>` the first source's type when it is not
   `uchar`, else the second's, else the destination's (**(observed)**: `vtwo`, 2 lines with a tensor
   destination given, which keeps the last row's result; `vrules`).
@@ -613,12 +615,13 @@ in `*pval`; when a sampler fails before setting it, `*pval` keeps the caller's v
   Sx)` over x (accumulators on the left). A point whose `ceil(z)` equals the depth gives 0. Bytes and
   shorts clip a negative result to 0; bytes clip above 255, shorts above 65535 (to those values). More
   than 128 weights on an axis: an error (FS-302). Another type gives `MRIsincSampleVolume: unsupported
-  type <t>` at the first voxel.
+  type <t>` at the first voxel (`MRIsincSampleVolumeFrame: ...` from the function of a frame).
 
 ## 19. Moving a volume (3.1-35)
 - `MRItranslate(src, dst, dx, dy, dz)`: without a destination a clone of the source (extent, type,
   frames, header), else the destination cleared; each voxel `(i, j, k)` of the source's extent whose
-  point `(i - dx, j - dy, k - dz)` lies in `[0, extent)` on all three axes gets the trilinear sample
+  point `(i - dx, j - dy, k - dz)` lies in `[0, extent)` on all three axes (a NaN `i - dx` is outside, a NaN `j - dy` or `k - dz` is
+  not) gets the trilinear sample
   there stored as `(unsigned char) nint(val)` (the low byte of the rounded value; FS-301 for other
   destination types); the rest stay 0. The destination's `ras_good_flag` becomes 0.
 - `MRIrotate_I(src, dst, R, O)`: first `R`'s inverse (`MatrixInverse`, `specs/freesurfer-maths.md`
@@ -715,7 +718,8 @@ Returns `NO_ERROR` (0). A centre of mass that is not a number: FS-305.
   3. Then, for each transform, the next raw line (`fgets` of at most 1,022 bytes; at the end of the
      file nothing more for it): when it starts with the 15 bytes `src volume info`, the source
      geometry is read from the stream (§3), the next raw line is read, and when that one starts with
-     `dst volume info` the destination's geometry (§3).
+     `dst volume info` the destination's geometry (§3). With `DIAG_VERBOSE` set each of the two prints its line on standard
+     error: `INFO: src volume info present`, `INFO: dst volume info present` (**(observed)**, item 384).
   4. The subject empty and `fscale` 0.15; then each remaining raw line starting with `subject` sets
      the subject to its second word (`%*s %s`), each starting with `fscale` sets `fscale` (`%*s
      %f`).
@@ -1177,7 +1181,7 @@ Where two NaNs meet in an operation below, the result keeps the first operand's 
   longs or floats: the values as `MRIgetVoxVal`/`MRIsetVoxVal` convert them. Otherwise `MRIlimits`;
   `no_scale > 1`: the values; `no_scale == 1`: the values, after `******* WARNING - forcing scaling of
   values to prevent cropping of input [<min>, <max>]` and `***** DISABLING forcing and not doing scaling
-  ********` (standard output; `%2.0f`) when the range does not fit the type (bytes [0, 255], shorts
+  ********` (standard output; `%2.0f`) when the range does not fit the type (a range of NaNs does not; bytes [0, 255], shorts
   [-32768, 32767] in `double`; ints and longs against their limits as `float`s; other types never fit).
   `no_scale == 0`: `MRIchangeType: Building histogram <min> <max> 1000, flo=<f_low>, fhi=<f_high>,
   dest_type=<type>` (standard output, `%g`); bin size `(max - min) / 1000` (`float`); with the
@@ -2092,7 +2096,7 @@ them as that function does).
 - `MRImax(a, b, out)`: without `out`, a new volume of `a`'s type, extent and frames (failing: `ERROR: MRImax: could
   not alloc output`) with `a`'s header; then `out` must have `a`'s four dimensions (`ERROR: MRImax: dimension
   mismatch`; both + `\n`, `NULL`); `b` is not checked. Each voxel (frames, columns, rows, slices): `a` unless `a < b`
-  (the voxels as `double`s), into `out` (any type). `MRImultiplyConst`, `MRIaddConst`: `v * k`, `v + k` (`double`),
+  (the voxels as `float`s: a signalling NaN keeps its bits), into `out` (any type). `MRImultiplyConst`, `MRIaddConst`: `v * k`, `v + k` (`double`),
   into a new `float` volume with the source's header, or into the given one (any type and extent, not checked);
   columns, rows, slices, frames.
 - `MRIframeBinarize(mri, thresh, mask)`: 1 where every frame's magnitude is above `thresh` (`double`; a volume without
@@ -2878,7 +2882,7 @@ its voxels are read or written: FS-58.
   `nint(v) == l`. `MRInot(src, dst)`: check; clone; columns outermost: `1` where `nint(v) == 0`, else `0`.
   `MRIcopyLabeledVoxels(src, lab, dst, l)`: check (src, lab); where `lab == (float) l` the source's value written into
   `dst` (frame 0); the count. `MRIsetLabelValues(src, lab, dst, l, v)`: check (src, lab); `dst = MRIcopy(src, dst)`;
-  columns outermost, frame 0 where `(int)` of `lab` is `l` set to `v`. `MRIlabelInVolume(src, l)`: 1 at the first
+  columns outermost over the output's extent, frame 0 where `(int)` of `lab` is `l` set to `v`. `MRIlabelInVolume(src, l)`: 1 at the first
   frame-0 `(int)` value equal to `l` (columns outermost), else 0.
 - `MRIcomputeCentroid(mri)`: columns outermost, frame 0 values (`double`) whose magnitude is not below `FLT_EPSILON`:
   `norm = norm + v`, `xc = x v + xc` (likewise y, z); divided by `norm` when it is above 0; returns 0 and the three.
@@ -3440,8 +3444,8 @@ relay 16: `MRIaseg2volMU` with upsampling, the groups `vrules16`, `vv2v` and `vr
   translation `c - M (n/2 + 1)` in `float`) and `ncols` its width. Without `srclta`: the volume's own vox2ras (section
   13, base 1), the volume's width and no map. For each warp voxel 1 to extent - 2 (columns outermost): its frames 0 to 2
   are an RAS point; its voxel there (`MatrixMultiplyD` by the inverse vox2ras), minus 1 in `float`, reversed left to
-  right with `LRRev` (`ncols - 1 - c`), through the map (`MatrixMultiplyD`); outside the volume (a coordinate below 0 or
-  not below the extent) skipped; else every frame sampled (`MRIsampleVolumeFrameType`) into `out` (**(observed)**:
+  right with `LRRev` (`ncols - 1 - c`), through the map (`MatrixMultiplyD`); outside the volume (a coordinate below 0, or at or
+  past the extent: a NaN is neither, and is sampled) skipped; else every frame sampled (`MRIsampleVolumeFrameType`) into `out` (**(observed)**:
   `vrules16`, warp points placed through the array's other end land at their voxels of the volume, for the volume the
   array's source and its destination, arrays of types 0 and 1, both reversals and both sample types; the same points
   read in the volume's own space, without an array, land outside). A sample fails on a volume type the sampler cannot
@@ -3491,7 +3495,7 @@ read and written as the voxel functions do outside a volume (fs.mri §5, FS-52, 
   the mean `0 / 0`, the default NaN (`ffc00000`), and the other four 0; returns `m` (0 and all five 0 for an empty
   segment) (**(observed)**: `vsegs`, `vrules15`).
 - **`MRIsegFrameAvg(seg, segid, mri, favg)`**: each frame's mean over the segment (columns outermost, then rows, then
-  slices; `sum + v` in `double`, the running sum the first operand, then divided by the count); all 0 for an empty
+  slices; `v + sum` in `double`, the voxel the first operand (its NaN is kept), then divided by the count); all 0 for an empty
   segment; returns the count (**(observed)**: `vsegs`, `vrules15`).
 - **`MRIindexNo(in, out)`**: frame 0 holds each voxel's index `s h w + r w + c` (`out` new: `float`, one frame, the
   input's header) (**(observed)**: `vsegs`).
@@ -3549,7 +3553,8 @@ read and written as the voxel functions do outside a volume (fs.mri §5, FS-52, 
   (in `int`, see FS-517 below). Inside the volume: `MRIextractRegion` (`  using
   MRIextractRegion()`); otherwise a new volume of `FoV` (the volume's type, frames, header, pulse parameters, colour
   table), its centre set from the RAS of the first voxel (`MRIp0ToCRAS`, printed as `P0 <g> <g> <g>` and `c_ras of new
-  volume ...`), the voxels inside the volume copied. With `iKeep`, voxels whose value is in none of its labels become 0.
+  volume ...`), the voxels inside the volume copied. With `iKeep`, voxels whose value (as a `float`: 0.5 is not 0) equals none of its
+  labels become 0.
   Printed first: `MRIcropAroundCRS()`, `vol size`, `center` (`%g`), `fov`, `limits <c0> <c1>   <r0> <r1>   <s0> <s1>` and
   `iKeep ...`. A FoV of 0 inside the volume takes `MRIextractRegion`, whose volume prints `MRI::Shape::Shape(): volume
   size must be greater than 0 in every dimension` (fs.mri §4) and is returned; a negative FoV outside it ends the
@@ -4226,7 +4231,7 @@ FS-53, FS-323), counted and not compared; FS-504 and FS-890 may differ in both m
   ras2vox(src))`, the destination the source when none is given, both matrices from the volumes' geometry fields);
   without one (a destination volume is then not read, **(observed)**), from the transform's own geometries,
   `ras2vox(D) (M vox2ras(S))` (`float` products, the inner one first), `S` its source geometry's voxel-to-RAS matrix
-  with base 0 (`vg_i_to_r`, section 4) computed first, then `D` its destination geometry's RAS-to-voxel matrix, whatever
+  with base 0 (`VGgetVoxelToRasXform(.., 0)`: its translation computed in `float`, as §55's; not `vg_i_to_r`'s, item 391) computed first, then `D` its destination geometry's RAS-to-voxel matrix, whatever
   their `valid` (**(observed)**): the conversion in the other direction, FS-955, which the original keeps on purpose
   (and so larmorx, in both modes, without a notice). A matrix of another size than 4 x 4: the inner product's error
   (`MatrixMultiply: m1 cols <c> does not match m2 rows 4`, `specs/freesurfer-maths.md` §8.1), then the outer product,
@@ -4426,6 +4431,11 @@ for `vresamp` after its sources were given a good RAS in most cases, `fs-volume-
 | all | | 23,981 | 1,856 | 1,089 | 23 | |
 
 The probe's groups `vbspline` and `vbsrules` are fs.bspline's (`specs/freesurfer-bspline.md` §9).
+
+A fixed group since the library's clean room (its relay 6): `vseeds`, the 54 lines of `seed_lines.txt` in the probe's folder, which it had answered
+otherwise than FreeSurfer when the seeds 13 and 101 were run: no memory line, no exit,
+`8b5b8f18ee04c08a2e79cfbac9ba6e802d422c7d856d9aa9894e3516dab89a80` at every seed. Its loop also allows FS-964 in `vbspline` and FS-53
+in `vtopo` in both modes.
 
 Part 4's groups (relay 7): `vsample` (§18: the eight samplers at points inside, at and past the
 edges, whole and within `FLT_EPSILON` of whole, NaN, infinite and beyond the `int` range, frames past

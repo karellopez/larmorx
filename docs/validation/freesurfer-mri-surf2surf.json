@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.5-23 (mri_surf2surf, the whole program)",
- "commit": "177ec04e4e8e",
- "date": "2026-12-22",
+ "commit": "e7cea95d0f12",
+ "date": "2026-12-23",
  "platform": "Linux x86_64",
  "recorded_steps": [],
  "open_probe": {
@@ -47,85 +47,87 @@
   {
    "case": "mri_surf2surf",
    "mode": "reproduce",
-   "larmorx_mib": 287.8,
+   "larmorx_mib": 288.1,
    "freesurfer_mib": 480.4
   },
   {
    "case": "mri_surf2surf",
    "mode": "fix",
-   "larmorx_mib": 287.2,
+   "larmorx_mib": 288.1,
    "freesurfer_mib": 480.4
   }
  ],
+ "heads": [],
+ "spread": [],
  "speed": {
   "bbregister's RMS": {
    "1": {
     "runs": 3,
-    "official_s": 3.28,
-    "port_s": 1.13
+    "official_s": 1.64,
+    "port_s": 0.66
    },
    "4": {
     "runs": 3,
-    "official_s": 2.26,
-    "port_s": 0.87
+    "official_s": 1.28,
+    "port_s": 0.54
    },
    "8": {
     "runs": 3,
-    "official_s": 2.42,
-    "port_s": 1.04
+    "official_s": 1.39,
+    "port_s": 0.61
    }
   },
   "thickness to ico 7": {
    "1": {
     "runs": 3,
-    "official_s": 4.73,
-    "port_s": 2.32
+    "official_s": 2.53,
+    "port_s": 1.42
    },
    "4": {
     "runs": 3,
-    "official_s": 3.81,
-    "port_s": 1.7
+    "official_s": 2.33,
+    "port_s": 1.05
    },
    "8": {
     "runs": 3,
-    "official_s": 3.84,
-    "port_s": 1.83
+    "official_s": 2.54,
+    "port_s": 1.23
    }
   },
   "thickness smoothed by 10 mm": {
    "1": {
     "runs": 3,
-    "official_s": 3.55,
-    "port_s": 2.22
+    "official_s": 1.66,
+    "port_s": 0.61
    },
    "4": {
     "runs": 3,
-    "official_s": 2.63,
-    "port_s": 1.86
+    "official_s": 1.58,
+    "port_s": 0.71
    },
    "8": {
     "runs": 3,
-    "official_s": 2.94,
-    "port_s": 2.23
+    "official_s": 1.71,
+    "port_s": 0.72
    }
   },
   "annotation to fsaverage5": {
    "1": {
     "runs": 3,
-    "official_s": 2.88,
-    "port_s": 1.08
+    "official_s": 1.74,
+    "port_s": 0.69
    },
    "4": {
     "runs": 3,
-    "official_s": 3.07,
-    "port_s": 1.01
+    "official_s": 1.71,
+    "port_s": 0.63
    },
    "8": {
     "runs": 3,
-    "official_s": 3.27,
-    "port_s": 1.31
+    "official_s": 1.73,
+    "port_s": 0.68
    }
   }
  },
- "speed_load": "a first estimate, load average 56 to 64 from other work on the machine"
+ "speed_load": "a first estimate, three rounds, load average 24 to 28 from other work on the machine"
 }

@@ -1,0 +1,1103 @@
+{
+ "name": "freesurfer-tkregister2",
+ "status": "experimental",
+ "date": "2026-12-23",
+ "commit": "1b5def1ab090",
+ "platform": "Linux x86_64",
+ "cases": {
+  "cases": 587,
+  "reproduce_equal": 582,
+  "fix_differ": 144,
+  "skipped": 5,
+  "reproduce_differ": 0,
+  "first_differ": [],
+  "fix_differ_without_notice": [],
+  "official_sha256": "96f8b631cc00ead730deb232ad9100319f53dca26742f5b266994482f3432d3b",
+  "fix_notices": {
+   "FS-01": 24,
+   "FS-11": 3,
+   "FS-164": 2,
+   "FS-1770": 3,
+   "FS-1771": 4,
+   "FS-1772": 3,
+   "FS-1773": 13,
+   "FS-1774": 19,
+   "FS-1775": 26,
+   "FS-1776": 5,
+   "FS-1777": 3,
+   "FS-1778": 1,
+   "FS-1779": 1,
+   "FS-1780": 2,
+   "FS-1781": 2,
+   "FS-1782": 18,
+   "FS-1783": 6,
+   "FS-1784": 4,
+   "FS-1785": 2,
+   "FS-1786": 1,
+   "FS-1788": 26,
+   "FS-1789": 2,
+   "FS-221": 7,
+   "FS-249": 2,
+   "FS-306": 5
+  }
+ },
+ "golden": {
+  "cases": 34,
+  "reproduce_equal": 34,
+  "fix_differ": 12,
+  "reproduce_differ": 0,
+  "first_differ": [],
+  "fix_differ_without_notice": [],
+  "official_sha256": "ec0d5b8767e49c9fbddc3b13863f957103c25baa2e9e764f5781a6c7da04537f",
+  "fix_notices": {
+   "FS-1770": 1,
+   "FS-1771": 1,
+   "FS-1772": 1,
+   "FS-1773": 1,
+   "FS-1774": 1,
+   "FS-1775": 1,
+   "FS-1776": 2,
+   "FS-1777": 1,
+   "FS-1779": 1,
+   "FS-1780": 1,
+   "FS-1781": 1,
+   "FS-1788": 1
+  },
+  "default_sha256": "52cc7cd07c4d690c8f8314169e9f7b697187e5e52642b430bbcfbb7030c38c35"
+ },
+ "verify": {
+  "outputs": 673,
+  "default": {
+   "regheader: --reg (largest movement, mm)": 3.935593907225448e-05,
+   "int: --reg (largest movement, mm)": 3.841316630195972e-05,
+   "lta: --reg (largest movement, mm)": 3.073212282372772e-05,
+   "regheader: --ltaout (largest movement, mm)": 4.394346094813454e-05,
+   "regheader: the target's geometry in the array (largest number, mm)": 9.536743217353205e-08,
+   "fstal: --reg (largest movement, mm)": 2.995573541187225e-05,
+   "fstal: --xfmout (largest movement, mm)": 3.3928591774935896e-05,
+   "int: --freeview (largest movement, mm)": 5.121874652288103e-05,
+   "vox2vox: --reg (largest movement, mm)": 8.981333877760309e-05,
+   "vox2vox: --ltaout (largest movement, mm)": 0.0002608668819886035,
+   "vox2vox: the target's geometry in the array (largest number, mm)": 9.536743217353205e-08,
+   "fstal: --ltaout (largest movement, mm)": 4.907756456819937e-05,
+   "fstal: the target's geometry in the array (largest number, mm)": 4.7683716086766026e-08,
+   "regheader: --freeview (largest movement, mm)": 3.802009969468095e-05,
+   "regheader, --targ-orientation: --reg (largest movement, mm)": 1.078959323386176e-05,
+   "regheader, --targ-orientation: --ltaout (largest movement, mm)": 2.59299183921726e-05,
+   "regheader, --targ-orientation: the target's geometry in the array (largest number, mm)": 9.536743217353205e-08,
+   "regheader, --targ-orientation: --xfmout (largest movement, mm)": 1.8689606734804888e-05,
+   "int: --ltaout (largest movement, mm)": 6.221513467635781e-05,
+   "int: the target's geometry in the array (largest number, mm)": 9.536743217353205e-08,
+   "fstal: --freeview (largest movement, mm)": 3.0072578865635943e-05,
+   "regheader: --xfmout (largest movement, mm)": 4.282078668815581e-05,
+   "lta: --ltaout (largest movement, mm)": 5.567344829637239e-05,
+   "lta: the target's geometry in the array (largest number, mm)": 9.536743217353205e-08,
+   "lta: --xfmout (largest movement, mm)": 4.324172444954771e-05,
+   "lta: --freeview (largest movement, mm)": 4.361240256749814e-05,
+   "int: --xfmout (largest movement, mm)": 5.829318147938157e-05,
+   "vox2vox: --xfmout (largest movement, mm)": 0.00015199095763924746,
+   "vox2vox: --freeview (largest movement, mm)": 0.00020869115931348683,
+   "regheader, --targ-orientation: --freeview (largest movement, mm)": 1.705984584756327e-05
+  },
+  "freesurfer": {
+   "regheader: --reg (largest movement, mm)": 3.935593907225448e-05,
+   "int: --reg (largest movement, mm)": 226.28028586386915,
+   "lta: --reg (largest movement, mm)": 3.073212282372772e-05,
+   "regheader: --ltaout (largest movement, mm)": 748.9227490602995,
+   "regheader: the target's geometry in the array (largest number, mm)": 0.0,
+   "fstal: --reg (largest movement, mm)": 260.25832111868027,
+   "fstal: --xfmout (largest movement, mm)": 273.6071662358451,
+   "int: --freeview (largest movement, mm)": 226.28028728217714,
+   "vox2vox: --reg (largest movement, mm)": 1067.3729279816278,
+   "vox2vox: --ltaout (largest movement, mm)": 1067.3730402584126,
+   "vox2vox: the target's geometry in the array (largest number, mm)": 0.0,
+   "fstal: --ltaout (largest movement, mm)": 260.25835706250786,
+   "fstal: the target's geometry in the array (largest number, mm)": 12.25,
+   "regheader: --freeview (largest movement, mm)": 3.802009969468095e-05,
+   "regheader, --targ-orientation: --reg (largest movement, mm)": 1.078959323386176e-05,
+   "regheader, --targ-orientation: --ltaout (largest movement, mm)": 3.193555013546175e-05,
+   "regheader, --targ-orientation: the target's geometry in the array (largest number, mm)": 2.0,
+   "regheader, --targ-orientation: --xfmout (largest movement, mm)": 226.27419156059443,
+   "int: --ltaout (largest movement, mm)": 226.28029575940013,
+   "int: the target's geometry in the array (largest number, mm)": 0.0,
+   "fstal: --freeview (largest movement, mm)": 247.77782692003072,
+   "regheader: --xfmout (largest movement, mm)": 4.282078668815581e-05,
+   "lta: --ltaout (largest movement, mm)": 5.567344829637239e-05,
+   "lta: the target's geometry in the array (largest number, mm)": 0.0,
+   "lta: --xfmout (largest movement, mm)": 4.324172444954771e-05,
+   "lta: --freeview (largest movement, mm)": 4.361240256749814e-05,
+   "int: --xfmout (largest movement, mm)": 226.28028667022684,
+   "vox2vox: --xfmout (largest movement, mm)": 1067.372931624952,
+   "vox2vox: --freeview (largest movement, mm)": 1067.372921119265,
+   "regheader, --targ-orientation: --freeview (largest movement, mm)": 226.2741807692892
+  }
+ },
+ "real": [
+  {
+   "head": "ds000005-sub-01",
+   "call": "header",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "lta",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "int",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "fslregout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.mat",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "ltaout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.lta",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "conf2hires",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "conf2hires-back",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "fstal-reg",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1776"
+   ],
+   "files": [
+    "/out.dat",
+    "/out.xfm"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "fstal",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/sub/mri/transforms/talairach.xfm",
+    "/sub/mri/transforms/talairach.xfm~",
+    "/sub/touch/talairach.tkregister2.touch"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "gca",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds000005-sub-01",
+   "call": "gca-skull",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1777"
+   ],
+   "files": [
+    "/out.dat",
+    "/sub/mri/transforms/talairach_with_skull.lta",
+    "/tmp/tmp.<T>"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "header",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "lta",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "int",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "fslregout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.mat",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "ltaout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.lta",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "conf2hires",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "conf2hires-back",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "fstal-reg",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1776"
+   ],
+   "files": [
+    "/out.dat",
+    "/out.xfm"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "fstal",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/sub/mri/transforms/talairach.xfm",
+    "/sub/mri/transforms/talairach.xfm~",
+    "/sub/touch/talairach.tkregister2.touch"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "gca",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "gca-skull",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1777"
+   ],
+   "files": [
+    "/out.dat",
+    "/sub/mri/transforms/talairach_with_skull.lta",
+    "/tmp/tmp.<T>"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "header",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "lta",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "int",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "fslregout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.mat",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "ltaout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.lta",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "conf2hires",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "conf2hires-back",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "fstal-reg",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1776"
+   ],
+   "files": [
+    "/out.dat",
+    "/out.xfm"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "fstal",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/sub/mri/transforms/talairach.xfm",
+    "/sub/mri/transforms/talairach.xfm~",
+    "/sub/touch/talairach.tkregister2.touch"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "gca",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "gca-skull",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1777"
+   ],
+   "files": [
+    "/out.dat",
+    "/sub/mri/transforms/talairach_with_skull.lta",
+    "/tmp/tmp.<T>"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "header",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "lta",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "int",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "fslregout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.mat",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "ltaout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.lta",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "conf2hires",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "conf2hires-back",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "fstal-reg",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1776"
+   ],
+   "files": [
+    "/out.dat",
+    "/out.xfm"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "fstal",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/sub/mri/transforms/talairach.xfm",
+    "/sub/mri/transforms/talairach.xfm~",
+    "/sub/touch/talairach.tkregister2.touch"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "gca",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "gca-skull",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1777"
+   ],
+   "files": [
+    "/out.dat",
+    "/sub/mri/transforms/talairach_with_skull.lta",
+    "/tmp/tmp.<T>"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "header",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "lta",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "int",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "fslregout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.mat",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "ltaout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.lta",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "conf2hires",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "conf2hires-back",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "fstal-reg",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1776"
+   ],
+   "files": [
+    "/out.dat",
+    "/out.xfm"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "fstal",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/sub/mri/transforms/talairach.xfm",
+    "/sub/mri/transforms/talairach.xfm~",
+    "/sub/touch/talairach.tkregister2.touch"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "gca",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "gca-skull",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1777"
+   ],
+   "files": [
+    "/out.dat",
+    "/sub/mri/transforms/talairach_with_skull.lta",
+    "/tmp/tmp.<T>"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "header",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "lta",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "int",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "fslregout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.mat",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "ltaout",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.lta",
+    "/reg.dat",
+    "/reg.dat~"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "conf2hires",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "conf2hires-back",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "fstal-reg",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1776"
+   ],
+   "files": [
+    "/out.dat",
+    "/out.xfm"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "fstal",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/sub/mri/transforms/talairach.xfm",
+    "/sub/mri/transforms/talairach.xfm~",
+    "/sub/touch/talairach.tkregister2.touch"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "gca",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [],
+   "fix_status": 0,
+   "fix_notes": [],
+   "files": [
+    "/out.dat",
+    "/out.lta"
+   ]
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "gca-skull",
+   "status": 0,
+   "reproduce": true,
+   "fix_differs_in": [
+    "files"
+   ],
+   "fix_status": 0,
+   "fix_notes": [
+    "FS-1777"
+   ],
+   "files": [
+    "/out.dat",
+    "/sub/mri/transforms/talairach_with_skull.lta",
+    "/tmp/tmp.<T>"
+   ]
+  }
+ ],
+ "times": {
+  "header": {
+   "official": {
+    "median_ms": 120.38,
+    "runs": 25
+   },
+   "port": {
+    "median_ms": 38.81,
+    "runs": 25
+   }
+  },
+  "ltaout": {
+   "official": {
+    "median_ms": 121.42,
+    "runs": 25
+   },
+   "port": {
+    "median_ms": 39.13,
+    "runs": 25
+   }
+  }
+ },
+ "times_load": [
+  24.9404296875,
+  32.3251953125,
+  50.93994140625
+ ],
+ "times_beside": "the other tracks' relays",
+ "memory": [
+  {
+   "call": "header",
+   "mode": "reproduce",
+   "larmorx_mib": 5.0,
+   "freesurfer_mib": 9.0
+  },
+  {
+   "call": "header",
+   "mode": "fix",
+   "larmorx_mib": 5.0,
+   "freesurfer_mib": 9.0
+  },
+  {
+   "call": "ltaout",
+   "mode": "reproduce",
+   "larmorx_mib": 5.5,
+   "freesurfer_mib": 8.8
+  },
+  {
+   "call": "ltaout",
+   "mode": "fix",
+   "larmorx_mib": 5.5,
+   "freesurfer_mib": 8.8
+  }
+ ]
+}

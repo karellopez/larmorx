@@ -70,3 +70,8 @@ corrected / **unexplained**, in each mode.
 
 What the runs showed beyond the spec's text (FS-331, `surfaceRASFromRAS_`, the float-to-uchar
 order, FS-165's place, `MRItkreg2FSL`'s chain): [`docs/findings/fs-mri-clean-room.md`](../../../docs/findings/fs-mri-clean-room.md).
+
+## Other seeds (2026-12-23)
+
+Every group with the seeds 7, 13 and 101 in both modes, 9,519 calls a seed: none unexplained. What the
+other seeds corrected and how they ran: [`../freesurfer-cleanroom-seeds/`](../freesurfer-cleanroom-seeds/README.md).

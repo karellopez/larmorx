@@ -1,7 +1,7 @@
 # `fscalc` (FreeSurfer 8.2.0): behaviour spec
 
-Status: complete but the path of a first input that is a number (it needs `mri_volsynth`, not
-ported yet: §5). Queue item 3.5-29, brought into the volumes crates (`larmorx-freesurfer-volumes`
+Status: complete (a first input that is a number since track F's relay 5, with
+`specs/mri_volsynth.md`). Queue item 3.5-29, brought into the volumes crates (`larmorx-freesurfer-volumes`
 for the replica) because mergeseg runs it. Written by the replica's author (track A, relay 58) as
 the spec writer, for the clean room. The shell's behaviours are `specs/seg2cc.md` §2;
 **(observed)** marks measurements on the official script.
@@ -39,9 +39,10 @@ spec an input and an operation` (status 1).
 3. The first input `<i1>`: a file that exists: `mri_convert <i1> <tmp>/tmp.mgh` (with `--float`:
    `-odt float` after). Otherwise: when its last component ends with `.mgh`, `.mgz`, `.nii`,
    `.nii.gz`, `.img`, `.bhdr`, `.annot`, `.m3z` or `.gii` (and is more than that ending):
-   `ERROR: cannot find <i1>`, status 1; else it is a number: the template is the first of the later
+   `ERROR: cannot find <i1>`, status 1 (also for a name that starts with a dash, FS-2013); else it
+   is a number (whatever it holds, FS-2014): the template is the first of the later
    words that is an existing file (none: `ERROR: no inputs are files (that exist)`, status 1), and
-   `mri_volsynth --template <template> --pdf const --val-a <i1> --o <tmp>/tmp.mgh` (§5). The command
+   `mri_volsynth --template <template> --pdf const --val-a <i1> --o <tmp>/tmp.mgh` (`specs/mri_volsynth.md`). The command
    line through `tee`; unless `--no-run`, the program's standard output through `tee`, a failure:
    status 1 (no message).
 4. While words are left: `----------------------` through `tee`; the next word is the operation
@@ -63,13 +64,13 @@ FS-1274, FS-1277, FS-1278 (`specs/seg2cc.md`): the operation's leading `-` is fo
 shell's `echo`, so the operation `-n` (the echo's option) stays `-n` (`ERROR: operation -n not
 recognized`); by default `n`.
 
-## 5. Not ported yet
+- FS-2013: a first input that starts with a dash and is longer than it (`-2.5`) counts as a name
+  with an extension: `ERROR: cannot find -2.5`; by default a number is a number, and any other
+  such word stays the error.
+- FS-2014: a word that is no number goes to `mri_volsynth --val-a`, which keeps its 1: a volume of
+  1s, status 0; by default `ERROR: cannot find <word>`, status 1.
 
-A first input that is a number runs FreeSurfer's `mri_volsynth`, which is not ported: the port
-prints the command line, then `larmorx: fscalc: a first input that is a number (<i1>) needs
-FreeSurfer's mri_volsynth, which is not ported yet` on standard error, status 1, in both modes.
-
-## 6. Validation plan
+## 5. Validation plan
 
 As `specs/seg2cc.md` §9: 32^3 float and integer volumes, one with NaNs and infinities, a volume of
 another extent (mris_calc's error), every option, operation kind and failure; the output's voxels,

@@ -1,24 +1,25 @@
 # FreeSurfer's `mris_register` can settle in another place: one recorded hemisphere (unrestricted)
 
 FreeSurfer 8.2.0, seen from outside: its own programs run as black boxes on its own surfaces, nothing from its source. Found by the
-spec writer (track E) in its relays 43 and 44 (2026-12-23) while measuring `mris_sphere`'s spread
+spec writer (track E) in its relays 43 to 45 (2026-12-23) while measuring `mris_sphere`'s spread
 ([`specs/freesurfer-mris-sphere.md`](../../specs/freesurfer-mris-sphere.md) §6.4); this file is open to everyone.
 
 **What.** recon-all's registration of the **right hemisphere of `ds005454-sub-16`** to the average folding pattern
 (`rh.sphere.reg`, with it `rh.aparc.annot`, `rh.aparc.a2009s.annot` and every map onto fsaverage) lies about **19 mm** from where the
 same programs put it when only `mris_sphere`'s random numbers change (`-seed`, an official option; recon-all passes 1234). On the
-other eleven recorded surfaces the same change moves the registration 0.2 to 1.2 mm.
+other eleven recorded surfaces the same change moves the registration 0.2 to 1.6 mm.
 
 | `mris_sphere -seed` | the first rotation `mris_register` prints (degrees) | its error | distance of the registered sphere to seed 1234's | to the other seeds' | rank correlation with the atlas over the cortex: sulcal depth, smoothed curvature |
 |---|---|---|---|---|---|
-| **1234 (recon-all's)** | (-4.0, 1.0, 12.0) | 236,636 | - | 18.3 to 19.5 mm | 0.642, 0.362 |
-| 1 | (6.0, -4.0, 20.0) | 231,862 | 19.5 mm | 1.5 to 2.4 mm | 0.677, 0.398 |
-| 2 | (6.5, -2.0, 19.0) | 229,136 | 18.3 mm | 1.7 to 2.4 mm | 0.714, 0.425 |
-| 3 | (7.0, -4.0, 20.0) | 235,749 | 18.6 mm | 1.5 to 1.7 mm | 0.694, 0.413 |
+| **1234 (recon-all's)** | (-4.0, 1.0, 12.0) | 236,636 | - | 18.3 to 19.6 mm | 0.642, 0.362 |
+| 1 | (6.0, -4.0, 20.0) | 231,862 | 19.6 mm | 1.5 to 2.4 mm | 0.677, 0.398 |
+| 2 | (6.5, -2.0, 19.0) | 229,136 | 18.3 mm | 1.7 to 3.4 mm | 0.714, 0.425 |
+| 3 | (7.0, -4.0, 20.0) | 235,749 | 18.6 mm | 1.5 to 2.6 mm | 0.694, 0.413 |
+| 4 | (5.5, -4.0, 20.5) | 233,396 | 18.6 mm | 2.2 to 3.4 mm | 0.666, 0.380 |
 
-(Distances: the mean over the vertices, along the sphere of 100 mm radius.) **The three other seeds agree with each other; recon-all's own run is the odd one, and the worse one.** The spheres themselves are no further
-apart than on other surfaces (1.9 to 2.3 mm after the best rotation), so the difference is made by `mris_register`: its search for the
-first rotation ends in one of two places whose errors differ by 1 to 3 %, and the rest of the registration stays there. recon-all's
+(Distances: the mean over the vertices, along the sphere of 100 mm radius.) **The four other seeds agree with each other; recon-all's own run is the odd one, and the worse one.** The spheres themselves are no further
+apart than on other surfaces (1.7 to 2.3 mm after the best rotation), so the difference is made by `mris_register`: its search for the
+first rotation ends in one of two places whose errors differ by 0.4 to 3 %, and the rest of the registration stays there. recon-all's
 two recorded runs of this head (1 and 4 threads) agree with each other bit for bit: nothing is random, the outcome hangs on the input's
 last digits.
 

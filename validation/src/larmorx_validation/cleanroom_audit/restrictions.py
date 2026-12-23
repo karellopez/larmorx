@@ -586,6 +586,13 @@ def _classify_repo(rel: str, op: str) -> Class:
                 "validation/investigations/freesurfer-mri-em-register-spec-check/",
                 # track E's model of specs/mri_ca_label.md (2026-12-23): closed to that program's clean room
                 "validation/investigations/freesurfer-mri-ca-label-spec-check/",
+                # track E's model of specs/freesurfer-mris-register.md (2026-12-23): closed to the surface programs' clean rooms
+                "validation/investigations/freesurfer-mris-register-spec-check/",
+                # track E's model of specs/freesurfer-mris-inflate.md (2026-12-23): closed to the surface programs' clean rooms
+                "validation/investigations/freesurfer-mris-inflate-spec-check/",
+                # track E's models of specs/freesurfer-mris-curvature.md, -smooth.md and mris_fix_topology.md (2026-12-23): closed to the surface programs' clean rooms
+                "validation/investigations/freesurfer-mris-curvature-spec-check/",
+                "validation/investigations/freesurfer-mris-fix-topology-spec-check/",
                 "validation/investigations/freesurfer-libm-inventory/",
                 # track D's replica checks (written by the replicas' author, who read GSL, Burkardt and FreeSurfer):
                 # closed to FreeSurfer's clean-room implementers (2026-11-13); the FreeSurfer probes (fs-*,

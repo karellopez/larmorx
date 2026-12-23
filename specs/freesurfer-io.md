@@ -112,7 +112,8 @@ volume's axes reordered, the selective-average headers, a label's overlap with a
 stacked autoencoders; **part 38** (§154-155): transforms applied backwards, converted and composed; **part 39**
 (§156-159): warp volumes without their geometries, volumes resampled through morphs, transforms composed and
 inverted in place; **part 40** (§160-161): a volume's four dimensions reordered; **part 41** (§162-163): a surface
-moved through a transform; **part 42** (§164-165): GE ROI series read.
+moved through a transform; **part 42** (§164-165): GE ROI series read. **Part 24's §119 (curvature files and annotations as volumes) and part 35's
+§148 (TIFF images read) are ready for the clean rooms: the open plan is §170** (sections 166 to 169 are left to the replica tracks).
 
 ## 1. Conventions
 
@@ -7319,7 +7320,7 @@ NaN and infinity as for any one-frame read (`nan_inf_check`, §42); without a fr
    position-invalid and, for one of its two parallelepipeds, that one's original area is positive while its own area
    (`area1` or `area2`, a border's 0 included) is 0 or less, else 0; 20 the smaller of `area1` and `area2` (`a < b ? a
    :
-   b`) for a valid node, else 0; 21 that smaller area `d` for a valid node: 0 above 1, `-log10f(d)` in (0, 1] (so -0 at exactly 1), `log10f(|d|)` otherwise (the single-precision `log10f`; NaN quiet), else 0; 23 the node's own status, 0 after reading (the *labeled* of the labels' tag is the morph's, not the nodes': **(observed)**); 24 the validity (0, 1, 2). FreeSurfer's `logf` and `log10f` are glibc 2.35's (not correctly rounded: `log10f` is 1 ulp off on about 30 million positive floats, `specs/glibc-dbl.md`'s family); larmorx's default is the correctly rounded functions, glibc's with `reproduce` (GLIBC-07 noted where the two give another value for the volume). 11, 12 and anything past 24 end the program at the first node: `GCAMwriteMRI(<f>): unknown which parameter` (`ERROR_BADPARM`, status 252). 7, 8, 9 (the node coordinates `xn`, `yn`, `zn`) go through the morph's inverse onto a `float` volume of the image geometry (its sizes and voxel sizes): every node that is not position-invalid (z outermost, then y, then x) adds its own x, y and z (its grid indices; and 1 to a count) trilinearly around its current position clamped into the image (below 0 to 0, at or past the extent to the extent - 1), as `MRIinterpolateIntoVolume` does (`specs/freesurfer-volume.md` §27): **a clamped position that rounds past the last voxel (half to even: above extent - 0.5, or equal to it where that rounds up) is "unambiguously outside" and adds nothing**, so a node within half a voxel of the image's far face is lost (**(observed)**, relay 43; the eight weights from `d = position - (float) corner` and `1 - d` in `double`, `((wx wy) wz) value` added to each `float` voxel in `double`, the corners in the order (lower x, lower y, lower z), (lower, lower, upper), (lower, upper, lower), ...); each voxel with a count is divided by it (`float`) and is a control point unless its count is below 0.1; then each index volume, its own source and destination, is filled from its control points (the Voronoi diagram, then the soap bubble of at most 50 passes with a minimum change of 1: `specs/freesurfer-filter.md` §24; both sections together give FreeSurfer's index volumes bit for bit, **(observed)**, relay 43). Each index volume's header is the given volume's (`MRIcopyHeader`), and each voxel of the result takes the field's value at the node `nint` of its three indices (nothing where they fall outside the grid). With `Gdiag & DIAG_SHOW` and `DIAG_VERBOSE`: `performing soap bubble of x indices...` (and y, z) and those functions' own lines. With `DIAG_WRITE` too: the index volumes written into the working folder (`xi.mgz`, `c.mgz`, `xis.mgz`, `yi.mgz`, `zi.mgz`; the Voronoi diagram's `ctrl.mgh`).
+   b`) for a valid node, else 0; 21 that smaller area `d` for a valid node: 0 above 1, `-log10f(d)` in (0, 1] (so -0 at exactly 1), `log10f(|d|)` otherwise (the single-precision `log10f`; NaN quiet), else 0; 23 the node's own status, 0 after reading (the *labeled* of the labels' tag is the morph's, not the nodes': **(observed)**); 24 the validity (0, 1, 2). FreeSurfer's `logf` and `log10f` are glibc 2.35's (not correctly rounded: `log10f` is 1 ulp off on about 30 million positive floats, `specs/glibc-dbl.md`'s family); larmorx's default is the correctly rounded functions, glibc's with `reproduce` (GLIBC-07 noted where the two give another value for the volume). 11, 12 and anything past 24 end the program at the first node: `GCAMwriteMRI(<f>): unknown which parameter` (`ERROR_BADPARM`, status 252). 7, 8, 9 (the node coordinates `xn`, `yn`, `zn`) go through the morph's inverse onto a `float` volume of the image geometry (its sizes and voxel sizes): every node that is not position-invalid (z outermost, then y, then x) adds its own x, y and z (its grid indices; and 1 to a count) trilinearly around its current position clamped into the image (below 0 to 0, at or past the extent to the extent - 1), as `MRIinterpolateIntoVolume` does (`specs/freesurfer-volume.md` §27): **a clamped position that rounds past the last voxel (half to even: above extent - 0.5, or equal to it where that rounds up) is "unambiguously outside" and adds nothing**, so a node within half a voxel of the image's far face is lost (**(observed)**, relay 43; the eight weights from `d = position - (float) corner` and `1 - d` in `double`, `((wx wy) wz) value` added to each `float` voxel in `double`, the corners in the order (lower x, lower y, lower z), (lower, lower, upper), (lower, upper, lower), ...); each voxel with a count is divided by it (`float`) and is a control point unless its count is below 0.1; then each index volume, its own source and destination, is filled from its control points (the Voronoi diagram, then the soap bubble of at most 50 passes with a minimum change of 1: `specs/freesurfer-filter.md` §24; both sections together give FreeSurfer's index volumes bit for bit, **(observed)**, relay 43). Each index volume's header is the given volume's (`MRIcopyHeader`), and each voxel of the result takes the field's value at the node `nint` of its three indices (nothing where they fall outside the grid); the result has the image geometry's direction cosines and centre. With `Gdiag & DIAG_SHOW` and `DIAG_VERBOSE`: `performing soap bubble of x indices...` (and y, z) and those functions' own lines. With `DIAG_WRITE` too: the index volumes written into the working folder (`xi.mgz`, `c.mgz`, `xis.mgz`, `yi.mgz`, `zi.mgz`; the Voronoi diagram's `ctrl.mgh`).
 
 **larmorx by default**: a grid whose nodes would take more than 16 GiB refused before any node is made, with
 FreeSurfer's message at the allocation a machine of that memory refuses (rule B, FS-851, both modes); compressed
@@ -7446,7 +7447,7 @@ array (the LTA of `specs/freesurfer-volume.md`) or a GCA morph (§142). Its type
 1 RAS to RAS, 2 physical voxels, 14 register.dat, 15 FSL, 21 coronal RAS, ...) or 11 for a morph.
 
 1. **Making one.** Of a linear type: an array of one transform (`LTAalloc(1, volume)`: the identity, `sigma` 10000,
-   centred on the volume's bounding box of voxels above 70, or 0 without a volume). Of type 11:
+   centred on the volume's bounding box of voxels above 70, or 0 without a volume); the array's own type stays 0, whatever type was asked for. Of type 11:
    `TransformAlloc(MORPH_3D_TYPE): unsupported` (an error, `ERROR_UNSUPPORTED`) and nothing.
 2. **Reading one** (`TransformRead`). A name whose file part (after the last `/`, cut at its last `#`, then its last
    `@`) is `identity.nofile`: an identity RAS-to-RAS array of one transform, no file read. Otherwise by
@@ -7455,7 +7456,7 @@ array (the LTA of `specs/freesurfer-volume.md`) or a GCA morph (§142). Its type
    §142's items 1 to 7 read it (its messages, without item 1's last error, which is `mri_read`'s; nothing when it
    cannot be read), its type and positions as the file holds them (a RAS morph is **not** taken to voxels here),
    anything else as the volume spec's `LTAreadEx` reads it (its messages; `specs/freesurfer-volume.md` §21), the
-   transform taking the array's type. A file that cannot be read gives nothing.
+   transform taking the array's type. A file that cannot be read gives nothing; the error's code is -5 for an `.lta` and -4 for a register.dat.
 3. **Freeing one**: the array or the morph; `NO_ERROR`.
 4. **Inverting one** (`TransformInvert(t, volume)`): an array's inverse transforms filled (each matrix's inverse; a
    matrix that cannot be inverted ends the program, `TransformInvert: xform noninvertible`); a morph's inverse index
@@ -7469,7 +7470,8 @@ array (the LTA of `specs/freesurfer-volume.md`) or a GCA morph (§142). Its type
    geometries must be valid), `After conversion:` and each transform's matrix as `MatrixAsciiWriteInto` prints it
    (`1 4 4` and the rows, `%+f` two spaces apart). The array keeps the new type: a second sample prints nothing.
 6. **Sampling an image voxel to the atlas** (`TransformSample(t, x, y, z)`, `float`s; the status and a point). A morph
-   without its inverse: `TransformSample: gcam has not been inverted!` (`ERROR_UNSUPPORTED`), the point 0. A morph:
+   without its inverse: `TransformSample: gcam has not been inverted!` (`ERROR_UNSUPPORTED`; the same words, this function's name included, in
+   `TransformSampleReal` and `TransformSampleReal2`), the point 0. A morph:
    the point clamped to its inverse index volumes (below 0 to 0, at or past the extent to the extent - 1; `float`
    comparisons, NaN kept); each index volume sampled trilinearly at it (`MRIsampleVolume`,
    `specs/freesurfer-volume.md` §18: whole coordinates take the nearest voxel, and a clamped point that rounds past
@@ -7558,7 +7560,8 @@ RAS and voxels and the composition with matrices (§154), composing several and 
    `float`s, the 512 name bytes as the geometry holds them); the tag 11 and the type; the tag 12 and each node's
    label (x outermost); with an affine matrix, the tag 31 and §12's matrix tag with tag number 0 (its 64-bit length
    1,600 and the text `Matrix` and the sixteen numbers). `NO_ERROR`. It is the layout §142 item 2 reads.
-4. **The warp volume** (`Warpfield::convert`, then `Warpfield::write`): a morph of type RAS is first taken to voxels
+4. **The warp volume** (`Warpfield::convert`, then `Warpfield::write`): the format -1 ends the program before anything else
+   (`[ERROR] unknown dataformat` on standard output, status 1); a format outside 0 to 3 is written like the others, every frame 0. A morph of type RAS is first taken to voxels
    (`converting GCAM from GCAM_RAS to GCAM_VOX`, §142 item 8). `[INFO] Warpfield::convert(): converting GCAM ...`,
    `[INFO] Warpfield::convert(): gcam       [<w> x <h> x <d>]`, `... gcam image [...]`, `... gcam atlas [...]` (the
    grid's and the geometries' extents; standard output). A three-frame `float` volume of the grid with the atlas
@@ -7573,7 +7576,8 @@ RAS and voxels and the composition with matrices (§154), composing several and 
    voxel count: 0`. Then the volume is written as its name's format (the `MRIwrite`); a write that fails: `ERROR:
    Warpfield::write(<name>)` (standard output).
 5. **A warp volume written as NIfTI** (the `niiWrite` of a volume of intent 3): in another format than RAS
-   displacements (3), `[INFO] niiWrite(): convert displacement from <f> to 3` (as before) and the volume's own three
+   displacements (3), `[INFO] niiWrite(): convert displacement from <f> to 3` (after the line `[INFO] niiWrite(): MGZ_INTENT_WARPMAP => NIFTI_INTENT_DISPVECT, ...` and
+   before the orientation's warning) and the volume's own three
    frames converted to RAS displacements in place (the caller's volume changes): with the image geometry's
    voxel-to-RAS matrix (with shears) and its inverse, and the atlas geometry's voxel-to-RAS matrix (with shears),
    each atlas voxel's value `v`: from 0, `M_image (v, 1) - M_atlas (c, r, s, 1)`; from 1, `M_image ((v + (c, r, s)),
@@ -7729,7 +7733,8 @@ defaults: `crates-freesurfer/larmorx-freesurfer-io/tests/tiff_images.rs`.
    the date's override `FREESURFER_REPLACEMENT_FOR_CREATION_TIME_STRING`); their status.
 2. **`TransformCopy(t, NULL)`**: a new transform of the same type: copies of the inverse's three index volumes when
    the source has them; a linear array copied (`LTAcopy`); a GCA morph copied (`GCAMcopy`: the sizes, `neg`,
-   `exp_k`, the spacing, the geometries, `ninputs`, the type, the status, the determinant and every node; into a
+   `exp_k`, the spacing, the geometries (each assigned onto a new one named `unknown`: after a shorter name's NUL the bytes left are `unknown`'s, not the
+   file's), `ninputs`, the type, the status, the determinant and every node; into a
    given morph of another grid: `GCAMcopy: incompatible size.` and the end, `ERROR_BADPARM`). FS-875: FreeSurfer's
    copy of a morph keeps neither the inverse's index volumes nor the affine (a new morph has neither, and the copies
    are made into the destination's own): by default both are copied; `reproduce` leaves them out. FS-876: a given
@@ -7950,11 +7955,12 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
    double-precision sums, the point stored as single precision); the offset is added in double precision and the point
    stored as single precision again. Then, per frame: when the point is inside the source (`x > -1`, `y > -1`, `x`
    below the source's width and `y` below its height, `z` below its depth, and `z` exactly 0 for a source of one slice
-   or `z > 0` for more: FS-932 below), the source's sample there with the interpolation (`MRIsampleVolumeFrameType`,
-   `specs/freesurfer-volume.md` §18: whole points take the nearest voxel whatever the interpolation; 1 trilinear;
-   every other code but 2 and 5 the nearest voxel; a point that rounds past the volume 0; sinc, 2, and cubic B-spline,
-   5, print `MRIsampleVolumeFrameType(<type>): unsupported interpolation type` or its B-spline message and give no
-   value: FS-930, FS-931); else 0. The value is stored as single precision through the type's clipping
+   or `z > 0` for more: FS-932 below), the source's sample there with the interpolation. **Cubic B-spline, 5, is a real one here**: the
+   source's coefficients of degree 3 are made once, before the voxels (`MRItoBSpline`), and each point is sampled from them (`MRIsampleBSpline`;
+   both `specs/freesurfer-bspline.md`), whole points too, with no message. Every other code goes to `MRIsampleVolumeFrameType`
+   (`specs/freesurfer-volume.md` §18: whole points take the nearest voxel whatever the interpolation; 1 trilinear;
+   every other code but 2 the nearest voxel; a point that rounds past the volume 0; sinc, 2, prints
+   `MRIsampleVolumeFrameType(<type>): unsupported interpolation type` and gives no value: FS-930, FS-931); else 0. The value is stored as single precision through the type's clipping
    (`MRIsetVoxVal`, `specs/freesurfer-mri.md` §5). With `USE_AVERAGE305` set, `INFO: Environmental variable
    USE_AVERAGE305 set` and `INFO: Modifying dst c_(r,a,s), using average_305 values` go to standard error and the
    output's centre becomes (-0.0950, -16.5100, 9.7500).
@@ -7978,8 +7984,8 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
    outside gives the sampler's 0; FS-930, FS-931), stored as in
    item 1.
 4. **Defects.**
-   - FS-930: a sample that gives no value (sinc; cubic B-spline in item 3; a volume type the trilinear sampler does
-     not read) writes the value of the voxel written before it in the same call (the previous sample's, or 0 from a
+   - FS-930: a sample that gives no value (sinc; cubic B-spline in item 3 only, where the same sampler is asked for it and prints its B-spline message; a volume
+     type the trilinear sampler does not read) writes the value of the voxel written before it in the same call (the previous sample's, or 0 from a
      point outside). larmorx by default writes 0 and notes it; `reproduce` writes the previous value.
    - FS-931: when no voxel has been written yet in the call, that value is memory contents (both modes: 0, noted).
    - FS-932: a point with `z` in (-1, 0] (the first slice included) of a source of more than one slice gives 0 in item
@@ -7994,7 +8000,7 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
 
 ## 158. Transforms composed and inverted in place (`TransformConcat`, `TransformInvertReplace`)
 
-1. **`TransformConcat(array, n)`**: the composition, the first transform applied to an image first. No transform:
+1. **`TransformConcat(array, n)`** (its errors are `ERROR_BADPARM`, status 252): the composition, the first transform applied to an image first. No transform:
    `TransformConcat(): no transform passed`, the program ends. The result starts as a copy of the last transform
    (§150's copy: a morph's copy without its inverse and affine as FreeSurfer's, FS-875), then each earlier transform,
    from the second last to the first, is composed into it:
@@ -8020,12 +8026,12 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
    or the field's number>, <of its destination>) ` (standard output), the atlas geometry on standard error and `ERROR:
    GCAMconcat3(): LTA 2 geometry does not match atlas src or dst`, the end. `lta1` must end at the morph's image, or
    start there (`WARNING: GCAMconcat3(): inverting LTA 1 to match geometry`); else `gcam->image vol geom`, the image
-   geometry as an LTA file's geometry block (standard output) and `ERROR: GCAMconcat3(): LTA 1 geometry does not
+   geometry as `LTAdumpVolGeom` prints it (`specs/freesurfer-volume.md` §62; standard output) and `ERROR: GCAMconcat3(): LTA 1 geometry does not
    match`. A missing array is the identity on the morph's atlas (`lta2`) or image (`lta1`). Both become voxel to voxel
    with their inverses. The new morph has `lta2`'s destination extent divided by the morph's spacing (integer
    division: FS-935) nodes per axis, `lta1`'s source as image, `lta2`'s destination as atlas, the morph's spacing,
    type voxels (a morph in RAS is converted first: `GCAMconcat3(): converting from GCAM_RAS to GCAM_VOX`, after the
-   allocation). Each node `(c, r, s)` (c slowest): the point `(c, r, s)` times the spacing (single precision), through
+   allocation). Its `exp_k` and `det` are 0 (**(observed)**). Each node `(c, r, s)` (c slowest): the point `(c, r, s)` times the spacing (single precision), through
    `lta2`'s inverse (the double-accumulated product, `specs/freesurfer-maths.md` §2.5, single-precision elements),
    sampled through the morph (outside: position-invalid (2), zero positions, node coordinates 0), through `lta1`'s
    inverse: its current position; its original position the first point; its node coordinates its indices; its label
@@ -8037,7 +8043,8 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
    (`MRIreadHeader`): none gives `ERROR: reading <name>` and no morph (FS-936); else `GCAMfillInverse: Must invert
    gcam explicitely! ` and the inverse is made on it (§154). Each node `(x, y, z)` of the image grid then takes the
    three index volumes' values there as its original and current positions, and the same values truncated to integers
-   as its node coordinates (out of the integer range or NaN: FS-17). The new morph's spacing is 1, its type voxels,
+   as its node coordinates (out of the integer range or NaN: FS-17). Index volumes made before for an image of another extent are read at the place their
+   own rows and slices give the voxel `(x, y, z)` (past their end memory contents). The new morph's spacing is 1, its type voxels,
    its `exp_k` and `det` 0, every node valid with label 0, no affine, no inverse. The old morph is freed.
 4. **Defects.** FS-934 (an array whose transforms do not chain: FreeSurfer then reads the array it did not get, a
    crash), FS-935 (a spacing of 0: an integer division by zero, a crash), FS-936 (no morph after the inversion: the
@@ -8110,7 +8117,10 @@ formats -1 to 7; transforms made; the diagnostic bits).
 
 `compare.py compare` as §143.3: the path in the line `...gcamorph.cpp:3513 width:<w> too small for parallelism` is taken
 from the probe's own output. A difference is allowed in both modes on a line where the candidate noted FS-857 to
-FS-861, FS-928, FS-931 or FS-933 to FS-936, or one of the defects §143.3 allows. Compressed files are compared by the
+FS-861, FS-928, FS-931 or FS-933 to FS-936, or one of the defects §143.3 allows. **Such an allowance hides the whole line**: a candidate that notes one of
+these where FreeSurfer has a value of its own passes unseen (it happened with interpolation 5 of §157 item 1), so its lines are worth a look of their own. The
+bytes after a name's NUL in a linear array's printed geometries are FreeSurfer's memory of an earlier name, in no file: a candidate that leaves them out differs there (2 to 11 lines
+of `itrl` a seed, 7 of `irules34`), an accepted difference that `compare.py` still counts as unexplained. Compressed files are compared by the
 bytes zlib gives. The probe as its own candidate: no unexplained difference in either mode (**(observed)**, the same log).
 
 The spec finisher read §142, §144, §145, §150, §154, §157 and §158 as a clean-room reader and compared that reading
@@ -8362,3 +8372,27 @@ Returns 0; every failure ends the program (`ErrorExit`, code `ERROR_BADPARM`, th
   file`, four-digit slice names.
 - Black box: FreeSurfer 8.2.0's `mri_convert --roi --in_k_count <n> <first slice> <out>.mgz` on such series, the
   outputs compared byte for byte.
+
+## 170. Validation plan: curvature files and annotations as volumes, TIFF images read (black box)
+
+Made ready for the clean rooms by the spec finisher's relay 46 (2026-12-23): §119's `MRISreadCurvAsMRI` and `ReadAnnotAsMRISeg`, and §148's items
+1 to 4 (TIFF images read through `MRIread`: pages, layouts, orientation, resolutions, stripped pages). The library's clean room had written both of §119's readers from the text: nothing was missing for the first. Not here: tiled
+pages and separate planes (§148 items 3 and 5: FreeSurfer's outcome is mostly memory contents), `FS_TIFF_DEBUG`, writing (item 7).
+
+- **The TIFF file itself** (directories, fields, codecs, libtiff's messages) is the main package's `larmorx_io::tiff`; what is FreeSurfer's is which pages, which layouts, and that **a page's first row is the image's row 0 only with the orientation 4
+  (bottom-left); with 1 (top-left, also when the field is missing) it is the last row**. 32-bit samples are floats whatever the file's sample format says: FreeSurfer's own files say signed integers (tag 339 = 2) and hold floats.
+- **`mris_register`'s atlases** (`?h.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif`): nine pages of 256 x 512 floats, little-endian, one Deflate strip a page (codec 32946), orientation 4, sample format 2.
+- **The probe**: `fs_io_probe` as it is (`21ca7868...`), its command `mrr` (part 30). `compare.py --groups ival,itif`.
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `ival` | 119 | 200 | 3 | 1 | 0 | `6ec46b57a9e17f1cab5f65115240306c76c7677adad3cc389ebd770541ae23ba` |
+| `itif` | 148 | 240 | 21 | 48 | 0 | `a6298af9a3de3f090cc30216e63ada4e4714647b88bd4a071ec75f2efbff539c` |
+
+Five passes that agree (2026-12-23: the cache refreshed, twice from it, twice without it; log `oracles/logs/fs-io-probe-r46-2026-12-23.log`). With `--seed 13`, without the cache: `ival` `cfc61168...` (4 memory or crash lines, no exit), `itif` `dee7e090...` (20, 41 exits). The
+probe as its own candidate: every line identical in either mode (**(observed)**).
+
+`ival` (curvature files of one to twelve values in the new and the old format, cut, with other counts of values per vertex, non-finite values, vertex counts of 0, -1 and too many; annotations with tables of both versions, none or another tag, entries
+out of order or outside). `itif` (one to three pages of 1 to 9 by 1 to 7 pixels: bytes, 16-bit and 32-bit integers, floats, doubles, bits, three and four samples; none, LZW, PackBits and both Deflate codes; strips of one row, two or all; orientations 1, 4
+and 3; three resolution units; both byte orders; a page of another size; pages asked for with `#n` and `#a:b`, one in twenty past the last; cut files). Both-mode defects: part 15's, FS-49, FS-53, FS-167; FS-814, FS-863, FS-867, FS-871, FS-873. The exits: doubles, the third
+orientation, pages of other sizes. The crashes: pages past the last (FS-864), files cut in their directory.

@@ -4391,6 +4391,8 @@ defects! {
         "extract_talairach_avi_QA.awk (recon-all's Talairach quality number) on a machine whose language writes decimals with a comma: the system's awk reads every number up to its point and prints 0,00000; larmorx reads and prints the numbers with a point in both modes, noted";
     FS_1680 = "FS-1680", "FreeSurfer", true,
         "talairach_afd with a training file (-afd) that holds more numbers than it should: FreeSurfer writes the extra ones past its tables and crashes or aborts for the covariance's and the probabilities' file; larmorx ends with the message FreeSurfer has for a wrong count by default, noted; reproduce: the crash's or the abort's status";
+    FS_1720 = "FS-1720", "FreeSurfer", true,
+        "a version 4 .mat file whose name length is -1 (a damaged header): FreeSurfer allocates no memory for the name and reads up to 4,076 bytes of the file into it, so a file with more than a few bytes left crashes or aborts; larmorx refuses the file in both modes with the message FreeSurfer gives for a shorter one (only read <n> bytes of name (4294967295 specified)), noted";
     FS_1681 = "FS-1681", "FreeSurfer", true,
         "mris_ca_label -ml-annot (an atlas's most likely labels on an icosahedron): FreeSurfer always ends with a failed assertion, before it writes anything; larmorx writes the annotation by default, noted; reproduce: the assertion's lines and the crash's status, 139";
     FS_1682 = "FS-1682", "FreeSurfer", true,
@@ -4477,8 +4479,6 @@ defects! {
         "mri_surf2surf --conv with a number of averages instead of a width: FreeSurfer's Gaussian has no width and its values are not numbers; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's values";
     FS_1924 = "FS-1924", "FreeSurfer", true,
         "mri_surf2surf --rms without a registration of a surface's positions and without --tval: FreeSurfer computes no RMS and ends with a message about a file type; larmorx says what is missing by default, noted; reproduce: FreeSurfer's messages";
-    FS_1720 = "FS-1720", "FreeSurfer", true,
-        "a version 4 .mat file whose name length is -1 (a damaged header): FreeSurfer allocates no memory for the name and reads up to 4,076 bytes of the file into it, so a file with more than a few bytes left crashes or aborts; larmorx refuses the file in both modes with the message FreeSurfer gives for a shorter one (only read <n> bytes of name (4294967295 specified)), noted";
     FS_1925 = "FS-1925", "FreeSurfer", true,
         "mri_segreg --seed with --rot-rand, --trans-rand or --noise: FreeSurfer has taken its random numbers' seed from the clock before it reads --seed, which changes only what it prints; larmorx uses it by default (rule A), noted; reproduce: the clock's seed";
     FS_1926 = "FS-1926", "FreeSurfer", true,

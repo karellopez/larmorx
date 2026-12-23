@@ -425,25 +425,21 @@ since relay 3, are identical.
 
 | Group | Calls | Seed | reproduce | fix |
 |---|---|---|---|---|
-| im3z | 400 | 7 | 326 / 0 / 0 / 5 / 49 / **20** | 257 / 0 / 0 / 5 / 138 / **0** |
-|  | 400 | 13 | 321 / 0 / 0 / 2 / 51 / **26** | 255 / 0 / 0 / 2 / 143 / **0** |
-|  | 400 | 101 | 302 / 0 / 0 / 5 / 57 / **36** | 241 / 0 / 0 / 5 / 154 / **0** |
-| iwrp | 200 | 7 | 187 / 0 / 0 / 1 / 0 / **12** | 158 / 0 / 0 / 1 / 41 / **0** |
-|  | 200 | 13 | 182 / 0 / 0 / 0 / 1 / **17** | 150 / 0 / 0 / 1 / 49 / **0** |
-|  | 200 | 101 | 187 / 0 / 0 / 1 / 1 / **11** | 155 / 0 / 0 / 1 / 44 / **0** |
-| irules33 | 483 | 7 | 438 / 0 / 0 / 14 / 8 / **23** | 356 / 0 / 0 / 14 / 113 / **0** |
-|  | 483 | 13 | 438 / 0 / 0 / 14 / 8 / **23** | 356 / 0 / 0 / 14 / 113 / **0** |
-|  | 483 | 101 | 438 / 0 / 0 / 14 / 8 / **23** | 356 / 0 / 0 / 14 / 113 / **0** |
-| all | 1,083 | 7 | 951 / 0 / 0 / 20 / 57 / **55** | 771 / 0 / 0 / 20 / 292 / **0** |
-|  | 1,083 | 13 | 941 / 0 / 0 / 16 / 60 / **66** | 761 / 0 / 0 / 17 / 305 / **0** |
-|  | 1,083 | 101 | 927 / 0 / 0 / 20 / 66 / **70** | 752 / 0 / 0 / 20 / 311 / **0** |
+| im3z | 400 | 7 | 360 / 0 / 0 / 5 / 35 / **0** | 291 / 0 / 0 / 5 / 104 / **0** |
+|  | 400 | 13 | 357 / 0 / 0 / 2 / 41 / **0** | 291 / 0 / 0 / 2 / 107 / **0** |
+|  | 400 | 101 | 345 / 0 / 0 / 5 / 50 / **0** | 284 / 0 / 0 / 5 / 111 / **0** |
+| iwrp | 200 | 7 | 199 / 0 / 0 / 1 / 0 / **0** | 170 / 0 / 0 / 1 / 29 / **0** |
+|  | 200 | 13 | 199 / 0 / 0 / 0 / 1 / **0** | 167 / 0 / 0 / 1 / 32 / **0** |
+|  | 200 | 101 | 199 / 0 / 0 / 1 / 0 / **0** | 167 / 0 / 0 / 1 / 32 / **0** |
+| irules33 | 483 | 7 | 460 / 0 / 0 / 14 / 8 / **1** | 378 / 0 / 0 / 14 / 91 / **0** |
+|  | 483 | 13 | 460 / 0 / 0 / 14 / 8 / **1** | 378 / 0 / 0 / 14 / 91 / **0** |
+|  | 483 | 101 | 460 / 0 / 0 / 14 / 8 / **1** | 378 / 0 / 0 / 14 / 91 / **0** |
 
-The unexplained lines of part 33 are the frames 7, 8 and 9 (a node's coordinates carried onto the image: they need fs.filter's Voronoi diagram and soap
-bubble, `specs/freesurfer-filter.md` §24), refused with a message of larmorx's own until then (in `fix` the refusal's C-style error is counted as FS-01's
-correction), and one line of `irules33` where FreeSurfer stops at its licence check, which larmorx does not make. The golden groups `ana16`, `cor19` and
+(Relay 7, 2026-12-23: the frames 7, 8 and 9, a node's coordinates carried onto the image through fs.filter's Voronoi diagram and soap bubble; the seed 909 gives none unexplained but
+the same line either.) The one unexplained line of `irules33` is where FreeSurfer stops at its licence check, which larmorx does not make. The golden groups `ana16`, `cor19` and
 `morph33` (460 lines) were compared with the probe as well: no other difference but FreeSurfer's crashes and one line of memory contents.
 
-A recorded head's `talairach.m3z` (128 nodes a side): the displacements and the fields 3, 16, 19 and 24 are FreeSurfer's, bit for bit, on 1, 4 and 8 threads.
+A recorded head's `talairach.m3z` (128 nodes a side): the displacements and the fields 3, 7, 9, 16, 19 and 24 are FreeSurfer's, bit for bit, on 1 and 4 threads (the first of them on 8 too).
 
 ## Golden cases, defect tests, speed
 

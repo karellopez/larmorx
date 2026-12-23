@@ -6,6 +6,7 @@
 use larmorx_core::defects::{FS_265, FS_289, FS_291, FS_292, FS_296, FS_332};
 
 use super::{Dst, VolOut, Vols};
+use crate::filter::Values;
 use crate::mri::voxels::Place;
 use crate::mri::{Mri, Region, VolGeom, types};
 use crate::process::{Process, Stop, codes};
@@ -367,6 +368,28 @@ impl Process {
         let (mut a, mut b) = (10000.0f32, -10000.0f32);
         let g = &m.geom;
         for f in 0..m.nframes {
+            if crate::filter::plain(m, f) && matches!(m.kind, types::UCHAR | types::FLOAT) {
+                // (a NaN is neither smaller nor larger)
+                match Values::of(self, m, f)? {
+                    Values::Bytes(v) => {
+                        let (lo, hi) = v
+                            .iter()
+                            .fold((255, 0), |(l, h): (u8, u8), &v| (l.min(v), h.max(v)));
+                        if !v.is_empty() {
+                            (a, b) = (a.min(lo.into()), b.max(hi.into()));
+                        }
+                    }
+                    Values::Floats(v) => {
+                        for v in v {
+                            let v = f32::from_le_bytes(*v);
+                            a = if v < a { v } else { a };
+                            b = if v > b { v } else { b };
+                        }
+                    }
+                    Values::Own(_) => {}
+                }
+                continue;
+            }
             for z in 0..g.depth {
                 for y in 0..g.height {
                     for x in 0..g.width {
@@ -497,6 +520,21 @@ impl Process {
         let (mut a, mut b) = (10000.0f32, -10000.0f32);
         let mut first = true;
         let g = &m.geom;
+        if m.nframes == 1
+            && let Some(on) = super::histograms::labelled(m, labeled, label)
+        {
+            let v = Values::of(self, m, 0)?;
+            for (i, _) in on.iter().enumerate().filter(|(_, on)| **on != 0) {
+                let val = v.get(i);
+                if std::mem::take(&mut first) {
+                    (a, b) = (val, val);
+                }
+                a = if val < a { val } else { a };
+                b = if val > b { val } else { b };
+            }
+            (*lo, *hi) = (a, b);
+            return Ok(0);
+        }
         for f in 0..m.nframes {
             for z in 0..g.depth {
                 for y in 0..g.height {

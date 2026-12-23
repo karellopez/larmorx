@@ -609,8 +609,11 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
 
 ## Part 33 (§142: GCA morphs read as volumes): what the probe showed beyond the spec's text
 
-- **The comparison:** `im3z`, `iwrp` and `irules33` with the seeds 7, 13, 101 and 202: every line but the node-coordinate frames (7, 8 and 9: they need
-  fs.filter's Voronoi diagram and soap bubble, and are refused until then) and one line where FreeSurfer stops at its licence check.
+- **The comparison:** `im3z`, `iwrp` and `irules33` with the seeds 7, 13, 101 and 202: every line but one, where FreeSurfer stops at its
+  licence check (the node-coordinate frames 7, 8 and 9 since 2026-12-23, through fs.filter's Voronoi diagram and soap bubble; the seed 909 too).
+- **The node-coordinate frames:** the volume carries the image geometry's direction cosines and centre; the nodes are added in the order slices, rows, columns (another
+  order changes last bits of the index volumes, which the soap bubble's printed changes show); the field is the file's integer coordinates. A head's
+  `talairach.m3z`: frames 7 and 9 bit for bit.
 - **A head's morph:** `talairach.m3z` of a recorded head (128 nodes a side, 32 MB) gives FreeSurfer's displacements, labels, Jacobians, signs and validity
   bit for bit, messages included.
 - **The volume's resolution** is set as `MRIsetResolution` sets it: the ends of the axes, the thickness (the largest size) and the pixel size (their mean) follow.

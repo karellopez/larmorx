@@ -187,6 +187,29 @@ impl<'a> Vols<'a> {
         }
     }
 
+    /// The first source and the destination, two volumes: a destination that is the source itself, or
+    /// none, is the caller's mistake.
+    pub(crate) fn a_and_d(&mut self) -> (&mut Mri, &mut Mri) {
+        let d: &mut Mri = match &mut self.d {
+            Slot::None | Slot::A => panic!("no separate destination"),
+            Slot::Own(m) => m,
+            Slot::B => self.b.as_deref_mut().expect("a second volume"),
+            Slot::Given(m) => m,
+        };
+        (self.a, d)
+    }
+
+    /// The second source and the destination, two volumes (as [`Vols::a_and_d`]).
+    pub(crate) fn b_and_d(&mut self) -> (&Mri, &mut Mri) {
+        let d: &mut Mri = match &mut self.d {
+            Slot::None | Slot::B => panic!("no separate destination"),
+            Slot::Own(m) => m,
+            Slot::A => self.a,
+            Slot::Given(m) => m,
+        };
+        (self.b.as_deref().expect("a second volume"), d)
+    }
+
     /// The volume `w` mutably (0 the first source, 1 the second, 2 the destination).
     pub(crate) fn vol_mut(&mut self, w: usize) -> &mut Mri {
         match w {

@@ -29,30 +29,30 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
 use larmorx_freesurfer_core::matrix_ops::fzero;
 use larmorx_freesurfer_mri::mri::Mri;
-use larmorx_freesurfer_surf::aaa::SurfGlobals;
-use larmorx_freesurfer_surf::cols::Ring;
-use larmorx_freesurfer_surf::coords::{self, Io};
+use larmorx_freesurfer_surf::aaa::{MrisStatus, SurfGlobals};
+use larmorx_freesurfer_surf::coords::Io;
 use larmorx_freesurfer_surf::metric::{clear_curvature, store_metric_properties};
 use larmorx_freesurfer_surf::mp::compute_metric_properties;
 use larmorx_freesurfer_surf::mp_slow::compute_normals;
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::par;
-use larmorx_freesurfer_surf::props4::track_total_distance;
 use larmorx_freesurfer_surf::props11::vertex_to_voxel;
 use larmorx_freesurfer_surf::sras::mris_surface_ras_to_voxel_cached;
 use larmorx_freesurfer_surf::valmarks::{clear_d, clear_momentum};
 
 use crate::areaterms::max_neg_ratio;
-use crate::asynch::{Counts, Stepper};
+use crate::asynch::{Counts, Motion, Stepper};
 use crate::curv;
 use crate::inflate::write_snapshot;
 use crate::integrate::{ensure_log, log_parms_fp};
+use crate::layout::Layout;
 use crate::parms::{IntegrationParms, log_integration_parms};
 use crate::placeterms::{
-    BLOCK, Buckets, Cells, Cols, P, Pull, Reader, Repeller, Weights, all_neighbours,
+    Buckets, Cells, Cols, P, Pull, Reader, Repeller, Weights,
     average_signed, current_cells, intensity, intensity_lines, location, location_error,
     mean_spacing, offsets, read_general, repulsion, repulsion_energy, triple,
 };
+use crate::shape::{normals, total_area};
 use crate::sse::{energy_area_scale, log_sse, spring_energy};
 
 /// `MAX_ASYNCH_MM` (`include/mrisurf_base.h`).
@@ -101,17 +101,22 @@ struct Placement<'a> {
     brain: &'a Mri,
     smooth: &'a Mri,
     libm: Libm,
-    ring: Ring,
-    all: Ring,
+    lay: Layout,
     repeller: Option<Repeller>,
     /// Each vertex's target location, when one is used.
     targets: Vec<P>,
     /// Each vertex's target intensity and scale.
     vals: Vec<(f32, f32)>,
-    cols: Cols,
-    /// The columns are those of the surface as it is.
-    fresh: bool,
-    grad: Vec<P>,
+    /// The surface in motion, its normals, and the vertices the springs leave out.
+    m: Motion,
+    nrm: Vec<P>,
+    rim: Vec<bool>,
+    /// The positions before the step in hand.
+    back: Vec<P>,
+    /// The way moved along the normal (`curv`).
+    way: Vec<f32>,
+    /// The loop reads only the normals and the area of the metric properties.
+    light: bool,
 }
 
 /// `100 (last - now) / last` and the like, printed.
@@ -165,52 +170,96 @@ impl<'a> Placement<'a> {
         smooth: &'a Mri,
         a: PlaceArgs,
     ) -> Result<Placement<'a>, Fatal> {
-        let n = usize::try_from(mris.nvertices).unwrap_or(0);
+        let lay = Layout::of(mris).expect("the surface's lists");
         let repeller = if fzero(f64::from(parms.l_surf_repulse)) {
             None
         } else {
-            Some(Repeller::new(g, io, mris)?)
+            Some(Repeller::new(g, io, mris, &lay)?)
         };
+        let vertices = || lay.vno.iter().map(|&v| mris.vertex(v as usize));
         let targets = if fzero(f64::from(parms.l_location)) {
             Vec::new()
         } else {
-            (0..n)
-                .map(|v| {
-                    let v = mris.vertex(v);
-                    [v.targx, v.targy, v.targz]
-                })
-                .collect()
+            vertices().map(|v| [v.targx, v.targy, v.targz]).collect()
         };
-        Ok(Placement {
+        let mut p = Placement {
             a,
             brain,
             smooth,
             libm: Libm::quiet(g.mode()),
-            ring: Ring::of(mris).expect("the surface's neighbour lists"),
-            all: all_neighbours(mris),
             repeller,
             targets,
-            vals: (0..n)
-                .map(|v| {
-                    let v = mris.vertex(v);
-                    (v.val, v.val2)
-                })
-                .collect(),
-            cols: Cols::default(),
-            fresh: false,
-            grad: Vec::new(),
-        })
+            vals: vertices().map(|v| (v.val, v.val2)).collect(),
+            m: Motion::of(mris, &lay),
+            nrm: Vec::new(),
+            rim: Vec::new(),
+            back: Vec::new(),
+            way: vertices().map(|v| v.curv).collect(),
+            light: is_light(g, io, mris, parms),
+            lay,
+        };
+        p.read_normals(mris, g.threads);
+        Ok(p)
     }
 
-    fn see(&mut self, mris: &Mris, threads: usize) {
-        if !self.fresh {
-            self.cols.fill(mris, threads);
-            self.fresh = true;
+    /// The surface's normals (and border) read after its metric properties.
+    fn read_normals(&mut self, mris: &Mris, threads: usize) {
+        let n = self.lay.len();
+        self.nrm.resize(n, [0.0; 3]);
+        self.rim.resize(n, false);
+        let ps = par::parts(threads, n);
+        let items: Vec<_> = par::cut(&mut self.nrm, &ps)
+            .into_iter()
+            .zip(par::cut(&mut self.rim, &ps))
+            .collect();
+        let vno = &self.lay.vno;
+        par::run_parts(&ps, items, |lo, hi, (ns, rs)| {
+            for ((&v, n), r) in vno[lo..hi].iter().zip(ns).zip(rs) {
+                let v = mris.vertex(v as usize);
+                *n = [v.nx, v.ny, v.nz];
+                *r = v.border != 0 && v.neg == 0;
+            }
+        });
+    }
+
+    /// The metric properties at the columns' positions: only the normals and the surface's area
+    /// ([`crate::shape`]) where the loop reads nothing else, else the surface's own.
+    fn metric(
+        &mut self,
+        g: &mut Globals,
+        sg: &mut SurfGlobals,
+        io: &mut Io,
+        mris: &mut Mris,
+    ) -> Result<(), Fatal> {
+        if self.light {
+            let (lay, pos, rip) = (&self.lay, &self.m.pos, &self.m.rip);
+            let unit = sg.unitize_normal_face != 0;
+            if normals(lay, pos, rip, unit, &mut self.nrm, g.threads)
+                && let Some(a) = total_area(lay, pos, g.threads)
+            {
+                mris.total_area = a;
+                return Ok(());
+            }
+        }
+        self.m.put_positions(mris, &self.lay, g.threads);
+        compute_metric_properties(g, sg, io, mris)?;
+        self.read_normals(mris, g.threads);
+        // (a vertex whose normal cannot be computed is moved a little)
+        self.m.take_positions(mris, &self.lay, g.threads);
+        Ok(())
+    }
+
+    fn cols(&self) -> Cols<'_> {
+        Cols {
+            pos: &self.m.pos,
+            nrm: &self.nrm,
+            rip: &self.m.rip,
+            rim: &self.rim,
         }
     }
 
-    /// The gradient at the surface's positions, stored in its `dx`, `dy`, `dz`. `fits`: the
-    /// curvature fits already made there.
+    /// The gradient at the surface's positions, in the columns. `fits`: the curvature fits already
+    /// made there.
     #[allow(clippy::too_many_arguments)]
     fn gradient(
         &mut self,
@@ -223,9 +272,9 @@ impl<'a> Placement<'a> {
         fits: Option<&Vec<Option<f32>>>,
     ) -> Result<(), Fatal> {
         let threads = g.threads;
-        self.see(mris, threads);
-        let n = self.cols.pos.len();
-        let diag = usize::try_from(g.gdiag_no).ok().filter(|&d| d < n);
+        let n = self.lay.len();
+        let diag_vno = usize::try_from(g.gdiag_no).ok().filter(|&d| d < n);
+        let diag = diag_vno.map(|d| self.lay.at[d] as usize);
         let ps = par::parts(threads, n);
         let w = |x: f32| f64::from(x);
         let (l_loc, l_int, l_surf) = (w(parms.l_location), w(parms.l_intensity), w(parms.l_surf_repulse));
@@ -237,12 +286,14 @@ impl<'a> Placement<'a> {
             m(w(self.brain.xsize), m(w(self.brain.ysize), w(self.brain.zsize)))
         };
         let max_ratio = max_neg_ratio(sg.neg_area_k);
-        let c = &self.cols;
+        let mut grad = std::mem::take(&mut self.m.grad);
+        let lay = &self.lay;
+        let c = &self.cols();
+        let cropped = &self.m.cropped;
         let mut asked = None;
         if let Some(r) = &self.repeller {
-            asked = r.cells().asked(g, io, &c.pos, &c.rip)?;
+            asked = r.cells().asked(g, io, lay, c.pos, c.rip)?;
         }
-        self.grad.resize(n, [0.0; 3]);
         let (libm, vals, targets, repeller) = (&self.libm, &self.vals, &self.targets, &self.repeller);
         let longest = self.a.location_move_len;
         let sigma = w(parms.sigma);
@@ -261,20 +312,18 @@ impl<'a> Placement<'a> {
         };
         let push = |vno: usize| {
             let r = repeller.as_ref()?;
-            if mrs.vertex(vno).cropped != 0 {
+            if cropped[vno] != 0 {
                 return None;
             }
             let b = bucket(r.cells(), &asked, vno, c.pos[vno])?;
             Some(r.push(libm, c, vno, b, l_surf, max_ratio))
         };
-        let late = par::run_parts(&ps, par::cut(&mut self.grad, &ps), |lo, _, ds| {
+        let late = par::run_parts(&ps, par::cut(&mut grad, &ps), |lo, _, ds| {
             let mut ws = Weights::default();
             let mut late = Vec::new();
             for (i, d) in ds.iter_mut().enumerate() {
                 let vno = lo + i;
                 if c.rip[vno] {
-                    let v = mrs.vertex(vno);
-                    *d = [v.dx, v.dy, v.dz];
                     continue;
                 }
                 *d = [0.0; 3];
@@ -302,9 +351,9 @@ impl<'a> Placement<'a> {
             let p = intensity(libm, &mut ws, c.pos[vno], c.nrm[vno], val, val2, sigma, voxel, l_int, |p| {
                 read_general(g, sg, io, mrs, self.brain, p)
             })?;
-            add(&mut self.grad[vno], p.d);
+            add(&mut grad[vno], p.d);
             if let Some((s, _)) = push(vno) {
-                add(&mut self.grad[vno], s);
+                add(&mut grad[vno], s);
             }
         }
         if let Some(d) = diag.filter(|&d| !c.rip[d]) {
@@ -336,7 +385,7 @@ impl<'a> Placement<'a> {
                 let mut text = Vec::new();
                 let smooth = self.smooth;
                 let size = [smooth.xsize, smooth.ysize, smooth.zsize];
-                intensity_lines(&mut text, d, (c.pos[d], c.nrm[d], val), &p, size, |p| {
+                intensity_lines(&mut text, lay.vno[d] as usize, (c.pos[d], c.nrm[d], val), &p, size, |p| {
                     mris_surface_ras_to_voxel_cached(g, sg, io, mrs, smooth, p[0], p[1], p[2])
                 })?;
                 let _ = io.out.write_all(&text);
@@ -344,8 +393,10 @@ impl<'a> Placement<'a> {
             if let Some((s, (top, scale, dot))) = push(d) {
                 let _ = writeln!(
                     io.out,
-                    "v {d} inside repulse term:  {}\nmax_scale @ {top} = {}, max dot = {}",
+                    "v {} inside repulse term:  {}\nmax_scale @ {} = {}, max dot = {}",
+                    lay.vno[d],
                     triple(s),
+                    lay.vno[top as usize],
                     f(w(scale), 2, 2),
                     f(w(dot), 2, 2)
                 );
@@ -355,13 +406,13 @@ impl<'a> Placement<'a> {
         if parms.n_averages > 0 {
             let dot = |d: P, m: P| d[0] * m[0] + d[1] * m[1] + d[2] * m[2];
             if let Some(d) = diag {
-                let x = dot(self.grad[d], c.nrm[d]);
+                let x = dot(grad[d], c.nrm[d]);
                 let _ = write!(io.out, "before averaging dot = {} ", f(w(x), 2, 2));
             }
-            average_signed(&mut self.grad, c, &self.ring, parms.n_averages, threads);
+            average_signed(&mut grad, c, &lay.ring, parms.n_averages, threads);
             if let Some(d) = diag {
-                let x = dot(self.grad[d], c.nrm[d]);
-                let _ = writeln!(io.out, " after dot = {} {}", f(w(x), 2, 2), triple(self.grad[d]));
+                let x = dot(grad[d], c.nrm[d]);
+                let _ = writeln!(io.out, " after dot = {} {}", f(w(x), 2, 2), triple(grad[d]));
             }
         }
 
@@ -380,8 +431,8 @@ impl<'a> Placement<'a> {
         };
         let (mut cells, mut near) = (None, None);
         if !fzero(l_rep) {
-            let t = current_cells(g, io, mris, c, 1.0)?;
-            near = t.asked(g, io, &c.pos, &c.rip)?;
+            let t = current_cells(g, io, mris, lay, c, 1.0)?;
+            near = t.asked(g, io, lay, c.pos, c.rip)?;
             cells = Some(t);
         }
         // (the diagnostic vertex's fit prints, writes its data: FreeSurfer's own loop)
@@ -391,11 +442,11 @@ impl<'a> Placement<'a> {
             _ if own_curv || fzero(l_curv) => None,
             Some(e) => Some(e),
             None => {
-                made = curv::constants(g, io, mris)?;
+                made = fits_by_place(g, io, mris, lay, c)?;
                 Some(&made)
             }
         };
-        let (ring, all) = (&self.ring, &self.all);
+        let (ring, all) = (&lay.ring, &lay.all);
         let before = |vno: usize, d: &mut P| {
             if !fzero(l_spring) && !c.rip[vno] && !c.rim[vno] {
                 let (mut s, k) = offsets(c, ring.list(vno), vno);
@@ -448,7 +499,7 @@ impl<'a> Placement<'a> {
         };
         let springs = !fzero(l_nsp) || !fzero(l_tsp);
         let both = !own_curv;
-        par::run_parts(&ps, par::cut(&mut self.grad, &ps), |lo, _, ds| {
+        par::run_parts(&ps, par::cut(&mut grad, &ps), |lo, _, ds| {
             for (i, d) in ds.iter_mut().enumerate() {
                 let vno = lo + i;
                 before(vno, d);
@@ -468,7 +519,7 @@ impl<'a> Placement<'a> {
                     s = s.map(|x| spring_scale * x / k as f32);
                 }
                 let s = s.map(|x| (f64::from(x) * l_spring) as f32);
-                let _ = writeln!(io.out, "v {d} spring term:         {}", triple(s));
+                let _ = writeln!(io.out, "v {} spring term:         {}", lay.vno[d], triple(s));
             }
             let mut near_v = (0u32, 100_000.0f32, 1.0f32);
             if let Some(t) = &cells
@@ -478,9 +529,10 @@ impl<'a> Placement<'a> {
                 if near_v.1 < 1.0 {
                     let _ = writeln!(
                         io.out,
-                        "v {d} self repulse term:   {}\nmin_dist @ {} = {}, scale = {}",
+                        "v {} self repulse term:   {}\nmin_dist @ {} = {}, scale = {}",
+                        lay.vno[d],
                         triple(s),
-                        near_v.0,
+                        lay.vno[near_v.0 as usize],
                         f(w(near_v.1), 2, 2),
                         f(w(near_v.2), 2, 1)
                     );
@@ -488,29 +540,32 @@ impl<'a> Placement<'a> {
             }
         }
         if own_curv {
-            put_gradient(mris, &self.grad, threads);
+            for (&v, d) in lay.vno.iter().zip(&grad) {
+                let v = mris.vertex_mut(v as usize);
+                [v.dx, v.dy, v.dz] = *d;
+            }
             curv::quadratic_curvature_term(g, io, dir, mris, l_curv)?;
-            for (vno, d) in self.grad.iter_mut().enumerate() {
-                let v = mris.vertex(vno);
+            for (i, d) in grad.iter_mut().enumerate() {
+                let v = mris.vertex(lay.vno[i] as usize);
                 *d = [v.dx, v.dy, v.dz];
-                let m = (!fzero(l_tsp) && !c.rip[vno]).then(|| mean(vno));
-                tspring(vno, m, d);
+                let m = (!fzero(l_tsp) && !c.rip[i]).then(|| mean(i));
+                tspring(i, m, d);
             }
         }
-        put_gradient(mris, &self.grad, threads);
-        if diag.is_some_and(|d| d > 0) {
-            let d = diag.unwrap_or(0);
+        if let (Some(d), Some(i)) = (diag_vno.filter(|&d| d > 0), diag) {
             let v = mris.vertex(d);
             let t = |a: f32, b: f32, c: f32| format!("[{},{},{}]", g32(a), g32(b), g32(c));
+            let [dx, dy, dz] = grad[i];
             let _ = writeln!(
                 io.out,
                 "vno={d}  xyz={}; nxyz={}; dxyz={};",
                 t(v.x, v.y, v.z),
                 t(v.nx, v.ny, v.nz),
-                t(v.dx, v.dy, v.dz)
+                t(dx, dy, dz)
             );
             let _ = io.out.flush();
         }
+        self.m.grad = grad;
         Ok(())
     }
 
@@ -526,9 +581,7 @@ impl<'a> Placement<'a> {
         parms: &mut IntegrationParms,
         n_iter: Option<i32>,
     ) -> Result<Errors, Fatal> {
-        self.fresh = false;
-        self.see(mris, g.threads);
-        let n = self.cols.pos.len();
+        let n = self.lay.len();
         let w = |x: f32| f64::from(x);
         let (l_rep, l_int, l_loc, l_tsp, l_curv) = (
             w(parms.l_repulse),
@@ -539,19 +592,20 @@ impl<'a> Placement<'a> {
         );
         let by_location = !fzero(l_loc);
         let diag = usize::try_from(g.gdiag_no).ok().filter(|&d| d < n);
+        let diag = diag.map(|d| self.lay.at[d] as usize);
         let reader = Reader::new(g, sg, io, mris, self.brain)?;
+        let (lay, c) = (&self.lay, &self.cols());
         // the push between near vertices is summed over buckets as wide as the mean distance
         // between neighbours (FreeSurfer computes the metric properties once more for it: the
         // same values at the same positions)
         let (mut cells, mut near) = (None, None);
         if !fzero(l_rep) {
-            let res = mean_spacing(&self.cols, &self.all, g.threads) as f32;
-            let t = current_cells(g, io, mris, &self.cols, res)?;
-            near = t.asked(g, io, &self.cols.pos, &self.cols.rip)?;
+            let res = mean_spacing(c, lay, g.threads) as f32;
+            let t = current_cells(g, io, mris, lay, c, res)?;
+            near = t.asked(g, io, lay, c.pos, c.rip)?;
             cells = Some(t);
         }
-        let c = &self.cols;
-        let (ring, all, vals, targets) = (&self.ring, &self.all, &self.vals, &self.targets);
+        let (ring, all, vals, targets) = (&lay.ring, &lay.all, &self.vals, &self.targets);
         let tsp = l_tsp.abs() >= 1e-15;
         let area_scale = energy_area_scale(mris);
         /// One vertex's parts; `None` where the general functions must read the volume.
@@ -607,33 +661,36 @@ impl<'a> Placement<'a> {
         let (mut val, mut hits, mut loc, mut valid) = (0.0f64, 0i32, 0.0f64, 0i32);
         let (mut repulse, mut tspring) = (0.0f64, 0.0f64);
         let mut late = false;
-        par::map_blocks_ordered(
-            g.threads,
-            n.div_ceil(BLOCK),
-            |b| -> Vec<Part> { (b * BLOCK..n.min((b + 1) * BLOCK)).map(part).collect() },
-            |ps| {
-                for p in ps {
-                    late |= p.late;
-                    if let Some(v) = p.val {
-                        val += v;
-                        hits += 1;
-                    }
-                    if let Some(v) = p.loc {
-                        loc += v;
-                        valid += 1;
-                    }
-                    if let Some(v) = p.repulse {
-                        repulse += v;
-                    }
-                    if let Some(v) = p.tspring {
-                        tspring += v;
-                    }
-                }
-            },
-        );
+        // every vertex's parts by place, then the sums in the order of their numbers
+        let mut parts = vec![Part::default(); n];
+        let ps = par::parts(g.threads, n);
+        par::run_parts(&ps, par::cut(&mut parts, &ps), |lo, _, out| {
+            for (i, p) in out.iter_mut().enumerate() {
+                *p = part(lo + i);
+            }
+        });
+        for &i in &lay.at {
+            let p = &parts[i as usize];
+            late |= p.late;
+            if let Some(v) = p.val {
+                val += v;
+                hits += 1;
+            }
+            if let Some(v) = p.loc {
+                loc += v;
+                valid += 1;
+            }
+            if let Some(v) = p.repulse {
+                repulse += v;
+            }
+            if let Some(v) = p.tspring {
+                tspring += v;
+            }
+        }
         if late {
             (val, hits) = (0.0, 0);
-            for vno in 0..n {
+            for &vno in &lay.at {
+                let vno = vno as usize;
                 let target = vals[vno].0;
                 if c.rip[vno] || target < 0.0 {
                     continue;
@@ -674,7 +731,8 @@ impl<'a> Placement<'a> {
                 repulsion(c, all.list(d), d, b, 1.0, Some(&mut gap));
                 let _ = writeln!(
                     io.out,
-                    "v {d}: repulse sse:    min_dist={}, v_sse {}",
+                    "v {}: repulse sse:    min_dist={}, v_sse {}",
+                    lay.vno[d],
                     f(w(gap.1), 2, 4),
                     f(e, 2, 4)
                 );
@@ -693,7 +751,7 @@ impl<'a> Placement<'a> {
             if diag.is_some() {
                 curv::quadratic_curvature_sse(g, io, mris, l_curv)?;
             } else {
-                fits = Some(curv::constants(g, io, mris)?);
+                fits = Some(fits_by_place(g, io, mris, lay, c)?);
             }
         }
         let terms: [(&str, f64); 7] = [
@@ -717,6 +775,41 @@ impl<'a> Placement<'a> {
     }
 }
 
+impl Placement<'_> {
+    /// `mrisTrackTotalDistanceNew`: each unripped vertex's step along its normal added to its way.
+    fn track(&mut self) {
+        for (i, w) in self.way.iter_mut().enumerate() {
+            if !self.m.rip[i] {
+                let (d, n) = (self.m.od[i], self.nrm[i]);
+                *w += d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+            }
+        }
+    }
+
+    /// The columns put into the surface: positions, gradient, step, crops, the way moved, the
+    /// positions before the last step (`t2x`, ...); the marks cleared.
+    fn put(&self, mris: &mut Mris, threads: usize) {
+        self.m.write(mris, &self.lay, threads);
+        for (&v, n) in self.lay.vno.iter().zip(&self.nrm) {
+            let v = mris.vertex_mut(v as usize);
+            [v.nx, v.ny, v.nz] = *n;
+        }
+        for (&v, (&w, b)) in self.lay.vno.iter().zip(self.way.iter().zip(&self.back)) {
+            let v = mris.vertex_mut(v as usize);
+            v.curv = w;
+            v.marked = 0;
+            [v.t2x, v.t2y, v.t2z] = *b;
+        }
+    }
+
+    fn show_to(&self, trace: &mut Trace, name: &str, mris: &mut Mris, x: f64) {
+        if let Some(see) = trace.see.as_mut() {
+            self.put(mris, 1);
+            see(name, mris, x);
+        }
+    }
+}
+
 #[inline]
 fn add(d: &mut P, s: P) {
     for k in 0..3 {
@@ -733,31 +826,69 @@ fn bucket<'b>(cells: &'b Cells, asked: &'b Option<Buckets>, vno: usize, p: P) ->
     }
 }
 
-/// The gradient stored in the surface.
-fn put_gradient(mris: &mut Mris, grad: &[P], threads: usize) {
-    let ps = par::parts(threads, grad.len());
-    let verts = &mut mris.vertices.as_mut().expect("MRIS::vertices is NULL")[..grad.len()];
-    par::run_parts(&ps, par::cut(verts, &ps), |lo, _, vs| {
-        for (v, d) in vs.iter_mut().zip(&grad[lo..]) {
-            [v.dx, v.dy, v.dz] = *d;
-        }
-    });
+/// Whether the loop reads only the normals and the area of the metric properties: no spring energy
+/// (it reads the distances), a surface that is not oriented as a sphere or a plane, no diagnostic
+/// vertex, and `MRIScomputeMetricProperties` not told otherwise.
+fn is_light(g: &Globals, io: &Io, mris: &Mris, parms: &IntegrationParms) -> bool {
+    let other = [
+        "FS_FASTER_MP",
+        "FREESURFER_OLD_MRIScomputeMetricProperties",
+        "FREESURFER_NEW_MRIScomputeMetricProperties",
+    ];
+    fzero(f64::from(parms.l_spring))
+        && mris.status == MrisStatus::SURFACE
+        && g.gdiag_no < 0
+        && other.iter().all(|v| io.env.get(v).is_none())
 }
 
-/// The vertices' positions saved in, or taken back from, their second temporary ones.
-fn keep_positions(mris: &mut Mris, back: bool, threads: usize) {
-    let n = usize::try_from(mris.nvertices).unwrap_or(0);
-    let ps = par::parts(threads, n);
-    let verts = &mut mris.vertices.as_mut().expect("MRIS::vertices is NULL")[..n];
-    par::run_parts(&ps, par::cut(verts, &ps), |_, _, vs| {
-        for v in vs.iter_mut() {
-            if back {
-                (v.x, v.y, v.z) = (v.t2x, v.t2y, v.t2z);
-            } else {
-                (v.t2x, v.t2y, v.t2z) = (v.x, v.y, v.z);
+/// The curvature fits' constant terms by place ([`curv::constant`], and [`curv::constant_general`]
+/// where that leaves one); all of them by FreeSurfer's own matrices ([`curv::constants`]), which
+/// print and note, when a fit fails.
+fn fits_by_place(
+    g: &mut Globals,
+    io: &mut Io,
+    mris: &mut Mris,
+    lay: &Layout,
+    c: &Cols<'_>,
+) -> Result<Vec<Option<f32>>, Fatal> {
+    let n = lay.len();
+    let mut out = vec![None; n];
+    let ps = par::parts(g.threads, n);
+    let rest = par::run_parts(&ps, par::cut(&mut out, &ps), |lo, _, out| {
+        let mut rest = Vec::new();
+        for (i, e) in out.iter_mut().enumerate() {
+            let i = lo + i;
+            if c.rip[i] {
+                continue;
+            }
+            let near = lay.all.list(i).iter().map(|&u| c.pos[u as usize]);
+            *e = curv::constant(c.pos[i], c.nrm[i], near);
+            if e.is_none() {
+                rest.push(i);
             }
         }
+        rest
     });
+    // the few whose numbers are out of the ordinary, through the general factorization
+    let mut quiet = true;
+    let rest: Vec<usize> = rest.into_iter().flatten().collect();
+    if !rest.is_empty() {
+        // (the surface may not have followed the columns)
+        for (i, &v) in lay.vno.iter().enumerate() {
+            let v = mris.vertex_mut(v as usize);
+            [v.x, v.y, v.z] = c.pos[i];
+            [v.nx, v.ny, v.nz] = c.nrm[i];
+        }
+    }
+    for i in rest {
+        out[i] = curv::constant_general(mris, lay.vno[i] as usize);
+        quiet &= out[i].is_some();
+    }
+    if quiet {
+        return Ok(out);
+    }
+    let e = curv::constants(g, io, mris)?;
+    Ok(lay.vno.iter().map(|&v| e[v as usize]).collect())
 }
 
 /// `MRISpositionSurface(mris, mri_brain, mri_smooth, parms)`: the surface moved towards its
@@ -861,13 +992,10 @@ pub fn position_surface(
     }
 
     let mut p = Placement::new(g, io, mris, parms, mri_brain, mri_smooth, args)?;
-    let mut stepper = Stepper::new(mris);
-    stepper.slow = trace.slow;
+    let mut stepper = Stepper::new(trace.slow);
     let mut here = p.errors(g, sg, io, mris, parms, None)?;
     show(g, io, parms, -1, 0.0, &here, -1.0);
-    if let Some(see) = trace.see.as_mut() {
-        see("start", mris, here.sse);
-    }
+    p.show_to(trace, "start", mris, here.sse);
 
     let by_location = !fzero(f64::from(parms.l_location));
     let mut dt = parms.dt;
@@ -878,22 +1006,16 @@ pub fn position_surface(
         parms.t = n;
         stepper.begin();
         p.gradient(g, sg, io, dir, mris, parms, here.fits.as_ref())?;
-        if let Some(see) = trace.see.as_mut() {
-            see("grad", mris, 0.0);
-        }
+        p.show_to(trace, "grad", mris, 0.0);
         let (mut now, mut delta_t);
         loop {
-            keep_positions(mris, false, g.threads);
-            clear_marks(mris, g.threads);
-            delta_t = stepper.step(g, io, mris, parms.momentum as f32, dt as f32, max_mm as f32)?;
+            p.back.clone_from(&p.m.pos);
+            let (momentum, step) = (parms.momentum as f32, dt as f32);
+            delta_t = stepper.step(g, io, mris, &p.lay, &mut p.m, momentum, step, max_mm as f32)?;
             parms.t = n + 1;
-            if let Some(see) = trace.see.as_mut() {
-                see("step", mris, delta_t);
-            }
-            compute_metric_properties(g, sg, io, mris)?;
-            if let Some(see) = trace.see.as_mut() {
-                see("metric", mris, 0.0);
-            }
+            p.show_to(trace, "step", mris, delta_t);
+            p.metric(g, sg, io, mris)?;
+            p.show_to(trace, "metric", mris, 0.0);
             now = p.errors(g, sg, io, mris, parms, Some(n))?;
             let by_tol = args.check_tol != 0 && (here.rms - now.rms) / here.rms < parms.tol;
             let by_sse = !by_location && 100.0 * (here.sse - now.sse) / here.sse < parms.tol;
@@ -903,7 +1025,11 @@ pub fn position_surface(
                 reductions += 1;
                 parms.dt *= REDUCTION_PCT;
                 dt = parms.dt;
-                clear_momentum(mris);
+                for (o, &r) in p.m.od.iter_mut().zip(&p.m.rip) {
+                    if !r {
+                        *o = [0.0; 3];
+                    }
+                }
                 let _ = writeln!(
                     io.out,
                     "rms = {}/{}, sse={}/{}, time step reduction {reductions} of {} to {}  {} {} {}",
@@ -920,10 +1046,8 @@ pub fn position_surface(
                 if !by_location && now.rms > here.rms {
                     let _ = writeln!(io.out, "   RMS increased, rejecting step");
                     mris.dist_nsize = 0;
-                    keep_positions(mris, true, g.threads);
-                    coords::compute_surface_dimensions(mris);
-                    compute_metric_properties(g, sg, io, mris)?;
-                    p.fresh = false;
+                    p.m.pos.clone_from(&p.back);
+                    p.metric(g, sg, io, mris)?;
                     done = reductions > MAX_REDUCTIONS;
                 }
             }
@@ -931,12 +1055,13 @@ pub fn position_surface(
                 break;
             }
         }
-        track_total_distance(mris, true);
+        p.track();
         show(g, io, parms, n, delta_t, &now, here.rms);
         if parms.write_iterations > 0
             && (n + 1) % parms.write_iterations == 0
             && g.gdiag & DIAG_WRITE != 0
         {
+            p.put(mris, g.threads);
             write_snapshot(g, io, dir, mris, parms, n + 1)?;
         }
         if let Some(d) = diag {
@@ -964,6 +1089,10 @@ pub fn position_surface(
             break;
         }
         here = now;
+    }
+    p.put(mris, g.threads);
+    if p.light {
+        compute_metric_properties(g, sg, io, mris)?;
     }
     parms.start_t = n;
     parms.dt = base_dt;
@@ -1012,18 +1141,6 @@ fn g64(x: f64) -> String {
 
 fn g32(x: f32) -> String {
     g64(f64::from(x))
-}
-
-/// `MRISclearMarks(mris)` on the run's threads.
-fn clear_marks(mris: &mut Mris, threads: usize) {
-    let n = usize::try_from(mris.nvertices).unwrap_or(0);
-    let ps = par::parts(threads, n);
-    let verts = &mut mris.vertices.as_mut().expect("MRIS::vertices is NULL")[..n];
-    par::run_parts(&ps, par::cut(verts, &ps), |_, _, vs| {
-        for v in vs.iter_mut() {
-            v.marked = 0;
-        }
-    });
 }
 
 /// The weights of the terms no ported caller can set.

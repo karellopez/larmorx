@@ -280,6 +280,142 @@ pub(crate) fn constants(
         .collect())
 }
 
+/// One vertex's constant term from columns of positions, `x` its own, `n` its normal (relay 79 of
+/// track D, speed): [`fit_fast`]'s operations in one pass over the neighbours, the 5 x 5 product
+/// factored in place and only the last row of its inverse solved for. `None` where a number is out
+/// of the ordinary (a diagonal of the factor below 1e-3, an entry above 1e3: with those bounds the
+/// whole inverse is finite and nothing is printed); the caller then takes the general fits.
+#[inline]
+pub(crate) fn constant(
+    x: [f32; 3],
+    n: [f32; 3],
+    nbrs: impl Iterator<Item = [f32; 3]> + Clone,
+) -> Option<f32> {
+    let (e1, e2) = props::tangent_plane(n[0], n[1], n[2]).0;
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let row = |y: [f32; 3]| -> ([f32; 5], f32) {
+        let d = [y[0] - x[0], y[1] - x[1], y[2] - x[2]];
+        let (u, v) = (dot(e1, d), dot(e2, d));
+        ([u * u, v * v, u, v, 1.0], dot(d, n))
+    };
+    // the product's upper half, each entry summed neighbour by neighbour
+    let mut m = [[0f32; 5]; 5];
+    let mut count = 0;
+    for y in nbrs.clone() {
+        let (r, _) = row(y);
+        for i in 0..5 {
+            for j in 0..5 {
+                m[i][j] += r[i] * r[j];
+            }
+        }
+        count += 1;
+    }
+    if count < 5 {
+        return None;
+    }
+    let last = last_row(m)?;
+    // the pseudo-inverse's last row by the heights
+    let mut e = 0f32;
+    for y in nbrs {
+        let (r, h) = row(y);
+        let p = last[0] * r[0] + last[1] * r[1] + last[2] * r[2] + last[3] * r[3] + last[4] * r[4];
+        e += h * p;
+    }
+    e.is_finite().then_some(e)
+}
+
+/// One unripped vertex's constant term by [`fit_fast`], its tangent plane made first.
+pub(crate) fn constant_general(mris: &mut Mris, vno: usize) -> Option<f32> {
+    let v = mris.vertex_mut(vno);
+    let (e1, e2) = props::tangent_plane(v.nx, v.ny, v.nz).0;
+    (v.e1x, v.e1y, v.e1z) = (e1[0], e1[1], e1[2]);
+    (v.e2x, v.e2y, v.e2z) = (e2[0], e2[1], e2[2]);
+    fit_fast(mris, vno, &mut FastBuf::default())
+}
+
+/// The last row of the inverse of the symmetric matrix `m` as `vnl_qr<float>` solves for it
+/// ([`Qr`]'s operations on fixed arrays): LINPACK's reflections, each applied to the identity's
+/// columns, whose last elements the factor's last diagonal divides. `None` as [`constant`] says.
+#[inline]
+fn last_row(m: [[f32; 5]; 5]) -> Option<[f32; 5]> {
+    // (column by column; symmetric)
+    let mut x = m;
+    // the identity's columns, transformed: `q[row][column]`
+    let mut q = [[0f32; 5]; 5];
+    for (i, r) in q.iter_mut().enumerate() {
+        r[i] = 1.0;
+    }
+    let mut det = 0f32;
+    let ordinary = |r: f32| r.abs() >= 1e-3 && r.abs() <= 1e3;
+    for l in 0..4 {
+        // `snrm2`
+        let (mut scale, mut ssq) = (0f32, 1f32);
+        for &v in &x[l][l..] {
+            if v != 0.0 {
+                let a = v.abs();
+                if scale < a {
+                    let r = scale / a;
+                    ssq = r * r * ssq + 1.0;
+                    scale = a;
+                } else {
+                    let r = a / scale;
+                    ssq += r * r;
+                }
+            }
+        }
+        let mut norm = (f64::from(ssq).sqrt() * f64::from(scale)) as f32;
+        if x[l][l] != 0.0 && x[l][l] < 0.0 {
+            norm = -norm;
+        }
+        if !ordinary(norm) {
+            return None;
+        }
+        let k = 1.0 / norm;
+        let mut v = x[l];
+        for c in &mut v[l..] {
+            *c *= k;
+        }
+        v[l] += 1.0;
+        for j in l + 1..5 {
+            let mut t = 0f32;
+            for i in l..5 {
+                t += v[i] * x[j][i];
+            }
+            let t = -t / v[l];
+            if t != 0.0 {
+                for i in l..5 {
+                    x[j][i] += t * v[i];
+                }
+            }
+            if x[j][l].abs() > 1e3 {
+                return None;
+            }
+        }
+        // (`qraux` is not 0: at least 1 here)
+        let mut t = [0f32; 5];
+        for i in l..5 {
+            for c in 0..5 {
+                t[c] += v[i] * q[i][c];
+            }
+        }
+        for c in &mut t {
+            *c = -*c / v[l];
+        }
+        for i in l..5 {
+            for c in 0..5 {
+                let y = t[c] * v[i] + q[i][c];
+                q[i][c] = if t[c] == 0.0 { q[i][c] } else { y };
+            }
+        }
+        det = if l == 0 { -norm } else { det * norm };
+    }
+    let last = x[4][4];
+    if !ordinary(last) || det * -last == 0.0 {
+        return None;
+    }
+    Some(q[4].map(|v| v / last))
+}
+
 /// The diagnostic vertex's data file `qcurv.dat` (`fopen(.., "w")` in the current folder): one
 /// line `<nbr %d> <u %f> <v %f> <height %f>` per neighbour. FS-1309: FreeSurfer writes without
 /// checking the file was created and crashes where it was not; larmorx writes nothing then

@@ -181,7 +181,7 @@ pub fn compute_tangent_planes(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> 
 
 /// One vertex's tangent plane ([`compute_tangent_planes`]): the normalized `e1` and `e2`, and
 /// whether `e1`'s squared length is below 1e-15 (a degenerate plane).
-fn tangent_plane(nx: f32, ny: f32, nz: f32) -> (([f32; 3], [f32; 3]), bool) {
+pub fn tangent_plane(nx: f32, ny: f32, nz: f32) -> (([f32; 3], [f32; 3]), bool) {
     let n = [nx, ny, nz];
     let mut e1 = v3_cross(n, [ny, nz, nx], false);
     // VectorLen: the sum from the first row, `float`

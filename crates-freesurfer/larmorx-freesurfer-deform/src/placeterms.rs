@@ -37,70 +37,25 @@ use larmorx_freesurfer_surf::sras::{mris_load_ras2voxel_map, mris_surface_ras_to
 use larmorx_freesurfer_surf::views::{CURRENT_VERTICES, ORIGINAL_VERTICES};
 use larmorx_freesurfer_volume::sample::{VolumeSampler, sample_volume};
 
+use crate::layout::Layout;
+
 /// `REPULSE_K`, `REPULSE_E` (`include/mrisurf_base.h`).
 const REPULSE_K: f64 = 1.0;
 const REPULSE_E: f64 = 0.25;
-/// The vertices of one block of the ordered sums.
-pub(crate) const BLOCK: usize = 1024;
-
 pub(crate) type P = [f32; 3];
 
-/// The surface's columns the terms read: positions, normals, rip flags, and whether a vertex takes
-/// no spring term (a border vertex with a positive area).
-#[derive(Debug, Default)]
-pub struct Cols {
-    pub pos: Vec<P>,
-    pub nrm: Vec<P>,
-    pub rip: Vec<bool>,
-    pub rim: Vec<bool>,
+/// The surface's columns the terms read, by place ([`crate::layout`]): positions, normals, rip flags,
+/// and whether a vertex takes no spring term (a border vertex with a positive area).
+#[derive(Clone, Copy, Debug)]
+pub struct Cols<'a> {
+    pub pos: &'a [P],
+    pub nrm: &'a [P],
+    pub rip: &'a [bool],
+    pub rim: &'a [bool],
 }
 
-impl Cols {
-    /// The columns filled from `mris` on `threads` threads.
-    pub fn fill(&mut self, mris: &Mris, threads: usize) {
-        let n = usize::try_from(mris.nvertices).unwrap_or(0);
-        let vs = &mris.vertices.as_deref().unwrap_or(&[])[..n];
-        self.pos.resize(n, [0.0; 3]);
-        self.nrm.resize(n, [0.0; 3]);
-        self.rip.resize(n, false);
-        self.rim.resize(n, false);
-        let ps = par::parts(threads, n);
-        let items: Vec<_> = par::cut(&mut self.pos, &ps)
-            .into_iter()
-            .zip(par::cut(&mut self.nrm, &ps))
-            .zip(par::cut(&mut self.rip, &ps))
-            .zip(par::cut(&mut self.rim, &ps))
-            .collect();
-        par::run_parts(&ps, items, |lo, hi, (((p, m), r), b)| {
-            for (i, v) in vs[lo..hi].iter().enumerate() {
-                p[i] = [v.x, v.y, v.z];
-                m[i] = [v.nx, v.ny, v.nz];
-                r[i] = v.ripflag != 0;
-                b[i] = v.border != 0 && v.neg == 0;
-            }
-        });
-    }
-}
-
-/// The neighbours in use of every vertex (`vtotal` of them), in one array.
-pub(crate) fn all_neighbours(mris: &Mris) -> Ring {
-    let n = usize::try_from(mris.nvertices).unwrap_or(0);
-    let mut off = Vec::with_capacity(n + 1);
-    let mut nbr = Vec::new();
-    off.push(0u32);
-    for vno in 0..n {
-        let t = mris.topology(vno);
-        let k = usize::try_from(t.vtotal).unwrap_or(0);
-        if k > 0 {
-            nbr.extend_from_slice(&t.v.as_deref().expect("VERTEX_TOPOLOGY::v is NULL")[..k]);
-        }
-        off.push(nbr.len() as u32);
-    }
-    Ring { off, nbr }
-}
-
-/// The vertices in each voxel of a hash table of vertices (`MHTcreateVertexTable_Resolution`),
-/// unripped ones in increasing number.
+/// The vertices in each voxel of a hash table of vertices (`MHTcreateVertexTable_Resolution`): the
+/// places of the unripped ones, in the order of their numbers.
 #[derive(Debug)]
 pub enum Cells {
     /// Counted over the voxels of the surface's bounding box.
@@ -127,16 +82,18 @@ fn voxel(x: f32, res: f32) -> Option<i32> {
 
 impl Cells {
     /// The table of the positions `pos` (the set `which` of `mris`) at the resolution `res`.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         g: &mut Globals,
         io: &mut Io,
         mris: &Mris,
+        lay: &Layout,
         pos: &[P],
         rip: &[bool],
         which: i32,
         res: f32,
     ) -> Result<Cells, Fatal> {
-        match Cells::counted(pos, rip, res, g.threads) {
+        match Cells::counted(lay, pos, rip, res, g.threads) {
             Some(c) => Ok(c),
             None => Ok(Cells::Table(Box::new(
                 Mht::create_vertex_table_resolution(g, io.err, mris, which, res)?,
@@ -144,7 +101,13 @@ impl Cells {
         }
     }
 
-    fn counted(pos: &[P], rip: &[bool], res: f32, threads: usize) -> Option<Cells> {
+    fn counted(
+        lay: &Layout,
+        pos: &[P],
+        rip: &[bool],
+        res: f32,
+        threads: usize,
+    ) -> Option<Cells> {
         let ordinary = res.is_finite() && res > 1e-3;
         if !ordinary {
             return None;
@@ -202,6 +165,13 @@ impl Cells {
             items[next[c] as usize] = i as u32;
             next[c] += 1;
         }
+        // (each voxel's few vertices in the order of their numbers)
+        for c in off.windows(2) {
+            let l = &mut items[c[0] as usize..c[1] as usize];
+            if l.len() > 1 {
+                l.sort_unstable_by_key(|&i| lay.vno[i as usize]);
+            }
+        }
         Some(Cells::Counted {
             res,
             lo,
@@ -217,6 +187,7 @@ impl Cells {
         &self,
         g: &mut Globals,
         io: &mut Io,
+        lay: &Layout,
         pos: &[P],
         rip: &[bool],
     ) -> Result<Option<Buckets>, Fatal> {
@@ -230,7 +201,7 @@ impl Cells {
                 continue;
             }
             let b = t.acq_bucket(g, io.err, p[0], p[1], p[2])?;
-            all.push(b.map(|(_, l)| l.iter().map(|&v| v as u32).collect()));
+            all.push(b.map(|(_, l)| l.iter().map(|&v| lay.at[v as usize]).collect()));
         }
         Ok(Some(all))
     }
@@ -266,7 +237,7 @@ impl Cells {
 /// `l_repulse`; and, for the diagnostic vertex, the nearest of them within its line.
 #[inline]
 pub(crate) fn repulsion(
-    c: &Cols,
+    c: &Cols<'_>,
     nbrs: &[i32],
     vno: usize,
     bucket: &[u32],
@@ -308,7 +279,7 @@ pub(crate) fn repulsion(
 
 /// `mrisComputeRepulsiveEnergy`'s sum of a vertex: `K / (distance + E)^6` over the same vertices.
 #[inline]
-pub(crate) fn repulsion_energy(c: &Cols, nbrs: &[i32], vno: usize, bucket: &[u32]) -> f64 {
+pub(crate) fn repulsion_energy(c: &Cols<'_>, nbrs: &[i32], vno: usize, bucket: &[u32]) -> f64 {
     let x = c.pos[vno];
     let mut e = 0.0f64;
     for &u in bucket {
@@ -337,7 +308,12 @@ pub struct Repeller {
 
 impl Repeller {
     /// The original surface of `mris`.
-    pub fn new(g: &mut Globals, io: &mut Io, mris: &Mris) -> Result<Repeller, Fatal> {
+    pub fn new(
+        g: &mut Globals,
+        io: &mut Io,
+        mris: &Mris,
+        lay: &Layout,
+    ) -> Result<Repeller, Fatal> {
         let n = usize::try_from(mris.nvertices).unwrap_or(0);
         let mut pos = vec![[0f32; 3]; n];
         let mut nrm = vec![[0f32; 3]; n];
@@ -349,14 +325,14 @@ impl Repeller {
             .zip(par::cut(&mut rip, &ps))
             .collect();
         par::run_parts(&ps, items, |lo, hi, ((p, m), r)| {
-            for vno in lo..hi {
-                let v = mris.vertex(vno);
-                p[vno - lo] = [v.origx, v.origy, v.origz];
-                m[vno - lo] = compute_set_normal(mris, vno, Set::Original).1;
-                r[vno - lo] = v.ripflag != 0;
+            for (i, &vno) in lay.vno[lo..hi].iter().enumerate() {
+                let v = mris.vertex(vno as usize);
+                p[i] = [v.origx, v.origy, v.origz];
+                m[i] = compute_set_normal(mris, vno as usize, Set::Original).1;
+                r[i] = v.ripflag != 0;
             }
         });
-        let cells = Cells::new(g, io, mris, &pos, &rip, ORIGINAL_VERTICES, 1.0)?;
+        let cells = Cells::new(g, io, mris, lay, &pos, &rip, ORIGINAL_VERTICES, 1.0)?;
         Ok(Repeller { pos, nrm, cells })
     }
 
@@ -371,7 +347,7 @@ impl Repeller {
     pub(crate) fn push(
         &self,
         libm: &Libm,
-        c: &Cols,
+        c: &Cols<'_>,
         vno: usize,
         bucket: &[u32],
         l_repulse: f64,
@@ -647,7 +623,7 @@ pub(crate) fn location_error(x: P, t: P) -> f64 {
 /// The mean offset of a vertex to its unripped neighbours (`float`, neighbour by neighbour), as
 /// the spring terms take it: the sum and the count.
 #[inline]
-pub(crate) fn offsets(c: &Cols, ring: &[i32], vno: usize) -> (P, i32) {
+pub(crate) fn offsets(c: &Cols<'_>, ring: &[i32], vno: usize) -> (P, i32) {
     let x = c.pos[vno];
     let mut s = [0f32; 3];
     let mut n = 0;
@@ -667,7 +643,7 @@ pub(crate) fn offsets(c: &Cols, ring: &[i32], vno: usize) -> (P, i32) {
 /// `mrisAverageSignedGradients`' passes over the gradients `d` (the diagnostic vertex's line is
 /// the caller's): each unripped vertex's gradient becomes the mean of its own and those of its
 /// unripped neighbours that do not point away from it (sums in `double`).
-pub(crate) fn average_signed(d: &mut Vec<P>, c: &Cols, ring: &Ring, passes: i32, threads: usize) {
+pub(crate) fn average_signed(d: &mut Vec<P>, c: &Cols<'_>, ring: &Ring, passes: i32, threads: usize) {
     let mut other = d.clone();
     let ps = par::parts(threads, d.len());
     for _ in 0..passes.max(0) {
@@ -706,41 +682,58 @@ pub(crate) fn average_signed(d: &mut Vec<P>, c: &Cols, ring: &Ring, passes: i32,
 }
 
 /// `MRIScomputeTotalVertexSpacingStats`' mean: over the unripped vertices, the distances to their
-/// neighbours in use, summed in order.
-pub(crate) fn mean_spacing(c: &Cols, all: &Ring, threads: usize) -> f64 {
+/// neighbours in use, summed in the order of the vertices' numbers.
+pub(crate) fn mean_spacing(c: &Cols<'_>, lay: &Layout, threads: usize) -> f64 {
     let n = c.pos.len();
-    let (mut total, mut count) = (0.0f64, 0u64);
-    let block = |b: usize| -> Vec<f32> {
-        let mut out = Vec::with_capacity(BLOCK * 20);
-        for vno in b * BLOCK..n.min((b + 1) * BLOCK) {
-            if c.rip[vno] {
-                continue;
-            }
-            let x = c.pos[vno];
-            for &u in all.list(vno) {
+    let all = &lay.all;
+    let ps = par::parts(threads, n);
+    let mut dist = vec![0f32; all.nbr.len()];
+    let ends: Vec<(usize, usize)> = ps
+        .iter()
+        .map(|&(lo, hi)| (all.off[lo] as usize, all.off[hi] as usize))
+        .collect();
+    par::run_parts(&ps, par::cut(&mut dist, &ends), |lo, hi, out| {
+        let mut out = out.iter_mut();
+        for i in lo..hi {
+            let x = c.pos[i];
+            for (&u, d) in all.list(i).iter().zip(&mut out) {
                 let y = c.pos[u as usize];
-                let d = [y[0] - x[0], y[1] - x[1], y[2] - x[2]];
-                out.push((d[2] * d[2] + (d[0] * d[0] + d[1] * d[1])).sqrt());
+                let e = [y[0] - x[0], y[1] - x[1], y[2] - x[2]];
+                *d = (e[2] * e[2] + (e[0] * e[0] + e[1] * e[1])).sqrt();
             }
-        }
-        out
-    };
-    par::map_blocks_ordered(threads, n.div_ceil(BLOCK), block, |ds| {
-        count += ds.len() as u64;
-        for d in ds {
-            total += f64::from(d);
         }
     });
+    let (mut total, mut count) = (0.0f64, 0u64);
+    for &i in &lay.at {
+        let i = i as usize;
+        if c.rip[i] {
+            continue;
+        }
+        let l = &dist[all.off[i] as usize..all.off[i + 1] as usize];
+        count += l.len() as u64;
+        for &d in l {
+            total += f64::from(d);
+        }
+    }
     total / count as f64
 }
 
-/// The current positions' table at `res`.
+/// The current positions' table at `res` (the surface given the columns' positions first when the
+/// hash table itself must be made).
 pub(crate) fn current_cells(
     g: &mut Globals,
     io: &mut Io,
-    mris: &Mris,
-    c: &Cols,
+    mris: &mut Mris,
+    lay: &Layout,
+    c: &Cols<'_>,
     res: f32,
 ) -> Result<Cells, Fatal> {
-    Cells::new(g, io, mris, &c.pos, &c.rip, CURRENT_VERTICES, res)
+    if let Some(t) = Cells::counted(lay, c.pos, c.rip, res, g.threads) {
+        return Ok(t);
+    }
+    for (&v, p) in lay.vno.iter().zip(c.pos) {
+        let v = mris.vertex_mut(v as usize);
+        [v.x, v.y, v.z] = *p;
+    }
+    Cells::new(g, io, mris, lay, c.pos, c.rip, CURRENT_VERTICES, res)
 }

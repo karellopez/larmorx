@@ -23,7 +23,8 @@ By default the logarithm and the exponential are correctly rounded instead of th
 head here and there by 1 of 255; and the defects below are corrected.
 
 **Speed.** recon-all's call on a head takes some 40 times less of the processor's time than FreeSurfer's, on one thread;
-[the record](../validation/freesurfer-ants-n4.md) has the figures. **Formats.** `.mgz`, `.mgh` and NIfTI files.
+[the record](../validation/freesurfer-ants-n4.md) has the figures. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
+comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 

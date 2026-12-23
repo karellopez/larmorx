@@ -23,7 +23,8 @@ head, at most a few voxels (FS-1237).
 **Speed.** FreeSurfer asks its questions about each voxel's surroundings at every voxel, in ten passes. Here each label
 is a set with a bit per voxel: what depends on the labels alone is worked out for 64 voxels at a time, and only the
 voxels where a pass may act are looked at one by one, in FreeSurfer's order. recon-all's call takes about a fortieth of the
-processor's time, and a quarter of the memory. **Formats.** `.mgz`, `.mgh` and NIfTI files.
+processor's time, and a quarter of the memory. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
+comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 

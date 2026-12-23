@@ -283,7 +283,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_add_xform_to_header.md` and runs of FreeSurfer's program. COR folders are not read yet "
-        "(the library's reader comes later); a folder as the output gets its `COR-.info`.",
+        notes="The clean room was written from `specs/mri_add_xform_to_header.md` and runs of FreeSurfer's program. A COR folder as the "
+        "input, and the other formats: the record `freesurfer-formats`.",
         highlights=highlights,
     )

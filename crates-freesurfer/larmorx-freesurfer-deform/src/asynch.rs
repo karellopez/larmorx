@@ -160,14 +160,20 @@ impl Turn {
 }
 
 /// A vertex's turn evaluated.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Moved {
     /// `odx`, `ody`, `odz` after it.
     od: P,
     new: P,
-    filled: bool,
+    /// The step was refused: the vertex's face and the other face that would have met.
+    filled: Option<(u32, u32)>,
+    /// A neighbour was near enough to turn the step.
+    near: bool,
     /// FS-1861: the changed step leaves the vertex's box.
     leaves: bool,
+    /// FS-1862: the pairs of faces the table shows otherwise than one of the current positions.
+    missed: u32,
+    extra: u32,
 }
 
 /// The boxes of the step's groups.
@@ -512,6 +518,7 @@ struct Near {
 
 /// A vertex's face with the vertex moved: its corners, places and voxels.
 struct Side {
+    fno: u32,
     corners: [u32; 3],
     p: [P; 3],
     vox: VoxBox,
@@ -525,8 +532,8 @@ struct Scratch {
     sides: Vec<Side>,
     /// Faces that meet where FreeSurfer's outdated table does not show it, and that it shows
     /// where a table of the current positions would not (FS-1862).
-    missed: u64,
-    extra: u64,
+    missed: u32,
+    extra: u32,
 }
 
 impl Scratch {
@@ -624,7 +631,8 @@ fn ends(a: f32, b: f32) -> (f32, f32) {
 }
 
 /// The part of `od` towards each neighbour not farther than `near` removed
-/// (`mrisRemoveNeighborGradientComponent`): the new step, or `None` when `ok` refuses one.
+/// (`mrisRemoveNeighborGradientComponent`): the new step, whether `ok` took every change, and
+/// whether a neighbour was that near.
 #[inline]
 fn without_near_neighbours(
     x: P,
@@ -633,12 +641,13 @@ fn without_near_neighbours(
     nbrs: impl Iterator<Item = P>,
     ok: impl Fn(P) -> bool,
     mut say: impl FnMut(P, P),
-) -> (P, bool) {
+) -> (P, bool, bool) {
+    let mut close = false;
     for n in nbrs {
-        let d = [n[0] - x[0], n[1] - x[1], n[2] - x[2]];
-        let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let dist = distance(n, x);
         if dist <= near {
-            let d = d.map(|c| c / dist);
+            close = true;
+            let d = [n[0] - x[0], n[1] - x[1], n[2] - x[2]].map(|c| c / dist);
             let dot = d[0] * od[0] + d[1] * od[1] + d[2] * od[2];
             if dot > 0.0 {
                 let new = [
@@ -647,14 +656,21 @@ fn without_near_neighbours(
                     od[2] - dot * d[2],
                 ];
                 if !ok(new) {
-                    return (od, false);
+                    return (od, false, close);
                 }
                 say(od, new);
                 od = new;
             }
         }
     }
-    (od, true)
+    (od, true, close)
+}
+
+/// The distance between two points, in `float`.
+#[inline]
+fn distance(a: P, b: P) -> f32 {
+    let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
 }
 
 /// What every evaluation of a step reads (every index a place).
@@ -684,6 +700,13 @@ fn box_of(p: [P; 3]) -> (P, P) {
         }
     }
     (lo, hi)
+}
+
+/// Whether two triangles' boxes are more than [`APART`] apart.
+#[inline]
+fn apart(p: [P; 3], q: [P; 3]) -> bool {
+    let ((a, b), (c, d)) = (box_of(p), box_of(q));
+    (0..3).any(|k| c[k] - b[k] > APART || a[k] - d[k] > APART)
 }
 
 #[inline]
@@ -858,48 +881,141 @@ impl Ctx<'_> {
     fn turn(&self, vno: usize, s: &mut Scratch) -> Result<Moved, Fatal> {
         let topo = self.topo;
         let t = self.turns[vno];
-        let shared = t.rank >> VNO_BITS == SHARED;
+        let x = t.at[0];
         let svi = t.rank >> VNO_BITS;
-        let (od, stays) = without_near_neighbours(
-            t.at[0],
+        let mut m = Moved::default();
+        let stays;
+        (m.od, stays, m.near) = without_near_neighbours(
+            x,
             self.od[vno],
             self.near,
             topo.ring
                 .list(vno)
                 .iter()
                 .map(|&u| self.at(u as u32, t.rank)),
-            |new| shared || self.sub.of(plus(t.at[0], new)) == svi,
+            |new| svi == SHARED || self.sub.of(plus(x, new)) == svi,
             |_, _| {},
         );
         if !stays {
-            return Ok(Moved {
-                od,
-                new: t.at[0],
-                filled: false,
-                leaves: true,
-            });
+            m.new = x;
+            m.leaves = true;
+            return Ok(m);
         }
-        let new = plus(t.at[0], od);
-        if self.filled(vno, t.rank, new, s)? {
-            let od = [0.0; 3];
-            return Ok(Moved {
-                od,
-                new: plus(t.at[0], od),
-                filled: true,
-                leaves: false,
-            });
+        m.new = plus(x, m.od);
+        (s.missed, s.extra) = (0, 0);
+        m.filled = self.filled(vno, t.rank, m.new, s)?;
+        (m.missed, m.extra) = (s.missed, s.extra);
+        if m.filled.is_some() {
+            m.od = [0.0; 3];
+            m.new = plus(x, m.od);
         }
-        Ok(Moved {
-            od,
-            new,
-            filled: false,
-            leaves: false,
-        })
+        Ok(m)
+    }
+
+    /// The vertices whose turn may be another one now that vertex `v` has moved to another place
+    /// at its own, put in `found`: of its later neighbours all but those surely refused again; of
+    /// the later corners of the faces near its own, those that were refused because of one of its
+    /// faces and those that moved and now meet one.
+    fn affected(
+        &self,
+        v: u32,
+        boxes: &[VoxBox],
+        out: &[Moved],
+        changed: &impl Fn(u32) -> bool,
+        s: &mut Scratch,
+        found: &mut Vec<u32>,
+    ) -> Result<(), Fatal> {
+        let topo = self.topo;
+        let rank = self.turns[v as usize].rank;
+        let later = |w: u32| {
+            let r = self.turns[w as usize].rank;
+            r > rank && r != NO_TURN
+        };
+        let ring = topo.ring.list(v as usize);
+        for &w in ring {
+            let w = w as u32;
+            if later(w) && !self.refused_again(w as usize, &out[w as usize], changed) {
+                found.push(w);
+            }
+        }
+        let mut near = std::mem::take(&mut s.near);
+        for &g in topo.faces_of(v as usize) {
+            if topo.face_rip[g as usize] {
+                continue;
+            }
+            let gc = topo.corners[g as usize];
+            self.grid.near(boxes[g as usize], &mut near);
+            for h in &near {
+                let h = h.fno() as u32;
+                let hc = topo.corners[h as usize];
+                // (a face that shares a corner with this one never meets it)
+                if hc.iter().any(|c| gc.contains(c)) {
+                    continue;
+                }
+                for w in hc {
+                    if !later(w) {
+                        continue;
+                    }
+                    let m = &out[w as usize];
+                    let again = match m.filled {
+                        // (another vertex of the two faces is another call's)
+                        Some((_, by)) => by == g,
+                        None => self.now_meets(w, h, g, s)?,
+                    };
+                    if again && found.last() != Some(&w) {
+                        found.push(w);
+                    }
+                }
+            }
+        }
+        s.near = near;
+        Ok(())
+    }
+
+    /// Whether the face `h` of vertex `w`, which moved at its turn, meets the face `g` then.
+    fn now_meets(&self, w: u32, h: u32, g: u32, s: &mut Scratch) -> Result<bool, Fatal> {
+        let t = &self.turns[w as usize];
+        let v = self.topo.corners[h as usize]
+            .map(|c| if c == w { t.at[1] } else { self.at(c, t.rank) });
+        let corners = self.topo.corners[g as usize];
+        let p = corners.map(|c| self.at(c, t.rank));
+        let (v64, u) = (v.map(|p| p.map(f64::from)), p.map(|p| p.map(f64::from)));
+        let (n, d) = plane(v64);
+        let du = u.map(|u| dot(n, u) + d);
+        if one_side(du) {
+            return Ok(false);
+        }
+        Ok(meet(v64, n, du, u, self.tame && apart(v, p))
+            && self.listed(v64, Near { corners, p: u }, t.rank, s)?)
+    }
+
+    /// Whether the turn `m` of vertex `w`, refused, is refused again whatever the vertices
+    /// `changed` have just become: neither of the two faces that would meet has one, and none of
+    /// its neighbours turns its step.
+    fn refused_again(&self, w: usize, m: &Moved, changed: &impl Fn(u32) -> bool) -> bool {
+        let Some((f, g)) = m.filled else {
+            return false;
+        };
+        let topo = self.topo;
+        let t = self.turns[w];
+        let same = |f: u32| !topo.corners[f as usize].iter().any(|&c| changed(c));
+        !m.near
+            && same(f)
+            && same(g)
+            && topo.ring.list(w).iter().all(|&u| {
+                !changed(u as u32) || distance(self.at(u as u32, t.rank), t.at[0]) > self.near
+            })
     }
 
     /// `MHTisVectorFilled`: whether a face of `vno`, moved to `new`, meets a face the table lists
     /// in its voxels that shares no corner with it.
-    fn filled(&self, vno: usize, rank: u32, new: P, s: &mut Scratch) -> Result<bool, Fatal> {
+    fn filled(
+        &self,
+        vno: usize,
+        rank: u32,
+        new: P,
+        s: &mut Scratch,
+    ) -> Result<Option<(u32, u32)>, Fatal> {
         let topo = self.topo;
         let me = vno as u32;
         s.sides.clear();
@@ -913,6 +1029,7 @@ impl Ctx<'_> {
                 hi[k] = hi[k].max(b[k]);
             }
             s.sides.push(Side {
+                fno: f,
                 corners,
                 p,
                 vox: vox_box(a, b),
@@ -944,11 +1061,12 @@ impl Ctx<'_> {
             if self.tame {
                 b.planes(reach);
             }
-            if self.batch_meets(me, rank, new, reach, s)? {
-                return Ok(true);
+            let met = self.batch_meets(me, rank, new, reach, s)?;
+            if met.is_some() {
+                return Ok(met);
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// Whether a moved face of `me` (`s.sides`) meets a face of the batch the table lists.
@@ -959,7 +1077,7 @@ impl Ctx<'_> {
         new: P,
         reach: f32,
         s: &mut Scratch,
-    ) -> Result<bool, Fatal> {
+    ) -> Result<Option<(u32, u32)>, Fatal> {
         let topo = self.topo;
         for j in 0..s.sides.len() {
             let f = &s.sides[j];
@@ -986,16 +1104,13 @@ impl Ctx<'_> {
                 if one_side(du) {
                     continue;
                 }
-                let apart = self.tame && {
-                    let ((a, b), (c, d)) = (box_of(f.p), box_of(p));
-                    (0..3).any(|k| c[k] - b[k] > APART || a[k] - d[k] > APART)
-                };
-                if meet(v, m, du, u, apart) && self.listed(v, Near { corners, p: u }, rank, s)? {
-                    return Ok(true);
+                if meet(v, m, du, u, self.tame && apart(f.p, p))
+                    && self.listed(v, Near { corners, p: u }, rank, s)? {
+                    return Ok(Some((s.sides[j].fno, s.batch.item[i].fno() as u32)));
                 }
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// Whether FreeSurfer's table lists the face `near` in one of the voxels of the triangle `v`
@@ -1041,8 +1156,8 @@ impl Ctx<'_> {
             }
         }
         let (r, fresh) = (share(&list), share(&now));
-        s.missed += u64::from(fresh && !r);
-        s.extra += u64::from(r && !fresh);
+        s.missed += u32::from(fresh && !r);
+        s.extra += u32::from(r && !fresh);
         Ok(r)
     }
 }
@@ -1161,7 +1276,7 @@ impl Stepper {
     ) -> Result<bool, Fatal> {
         let n = topo.len();
         let threads = g.threads;
-        let (old, od) = (&m.pos, &m.od);
+        let (old, od, cropped) = (&m.pos, &m.od, &m.cropped);
         let ps = par::parts(threads, n);
         // each vertex's whole step, its turn, and its box over the iteration's tries: a vertex
         // that can come within `near` of a neighbour may be turned aside, as far as its step is long
@@ -1190,9 +1305,11 @@ impl Stepper {
                 let (mut a, mut b) = (o, o);
                 if group[v] != NO_TURN {
                     t.rank = group[v] << VNO_BITS | topo.vno[v];
-                    t.at[1] = plus(o, d);
+                    // (a vertex refused at its last turn is expected to be refused again)
+                    let step = plus(o, d);
+                    t.at[1] = if cropped[v] == 0 { step } else { plus(o, [0.0; 3]) };
                     for k in 0..3 {
-                        (a[k], b[k]) = ends(o[k], t.at[1][k]);
+                        (a[k], b[k]) = ends(o[k], step[k]);
                     }
                     let l = len(d);
                     let aside = topo.ring.list(v).iter().any(|&u| {
@@ -1251,8 +1368,8 @@ impl Stepper {
         self.tries.push(turns);
         self.out.resize(n, Moved::default());
 
-        // every turn, each earlier one taken whole
-        let (mut missed, mut extra, mut again) = (0, 0, 0u64);
+        // every turn, each earlier one as expected
+        let mut again = 0u64;
         let mut changed: Vec<u32> = Vec::new();
         {
             let ctx = Ctx {
@@ -1276,64 +1393,37 @@ impl Stepper {
                     if ctx.turns[v].rank == NO_TURN {
                         continue;
                     }
-                    match ctx.turn(v, &mut s) {
-                        Ok(m) => *o = m,
-                        Err(f) => return (Err(f), 0, 0),
-                    }
+                    *o = ctx.turn(v, &mut s)?;
                     if o.leaves || bits(o.new) != bits(ctx.turns[v].at[1]) {
                         diff.push(v as u32);
                     }
                 }
-                (Ok(diff), s.missed, s.extra)
+                Ok::<_, Fatal>(diff)
             });
-            for (d, m, e) in done {
+            for d in done {
                 changed.extend(d?);
-                missed += m;
-                extra += e;
             }
         }
         // the turns that see a changed one, until none changes
         self.stamp.resize(n, 0);
         let mut leaves = false;
-        let mut near_faces = Vec::new();
         while !changed.is_empty() {
             let turns = self.tries.last_mut().expect("the current try");
-            for &v in &changed {
-                let v = v as usize;
-                leaves |= self.out[v].leaves;
-                turns[v].at[1] = self.out[v].new;
-            }
-            if leaves {
-                break;
-            }
             self.round = self.round.wrapping_add(1);
             if self.round == 0 {
                 self.stamp.fill(0);
                 self.round = 1;
             }
-            let (round, stamp) = (self.round, &mut self.stamp);
-            let mut look: Vec<u32> = Vec::new();
+            let new = self.round;
             for &v in &changed {
-                let rank = turns[v as usize].rank;
-                let mut see = |w: u32| {
-                    let r = turns[w as usize].rank;
-                    if r > rank && r != NO_TURN && stamp[w as usize] != round {
-                        stamp[w as usize] = round;
-                        look.push(w);
-                    }
-                };
-                for &u in topo.ring.list(v as usize) {
-                    see(u as u32);
-                }
-                for &f in topo.faces_of(v as usize) {
-                    self.grid.near(self.boxes[f as usize], &mut near_faces);
-                    for h in &near_faces {
-                        topo.corners[h.fno()].into_iter().for_each(&mut see);
-                    }
-                }
+                let v = v as usize;
+                leaves |= self.out[v].leaves;
+                turns[v].at[1] = self.out[v].new;
+                self.stamp[v] = new;
             }
-            look.sort_unstable();
-            again += look.len() as u64;
+            if leaves {
+                break;
+            }
             let ctx = Ctx {
                 topo,
                 tries: &self.tries,
@@ -1344,36 +1434,54 @@ impl Stepper {
                 near,
                 tame,
             };
-            let lp = par::parts(if look.len() < 64 { 1 } else { threads }, look.len());
+            // (short lists of long work: parts from 256 items on)
+            let pieces = |n: usize| -> Vec<(usize, usize)> {
+                let t = if n < 256 { 1 } else { threads.max(1) };
+                (0..t).map(|k| (k * n / t, (k + 1) * n / t)).collect()
+            };
+            let cp = pieces(changed.len());
+            let (boxes, stamp, out) = (&self.boxes, &self.stamp, &self.out);
+            let has_new = |u: u32| stamp[u as usize] == new;
+            let items = cp.iter().map(|_| Scratch::new(g)).collect();
+            let found = par::run_parts(&cp, items, |lo, hi, mut s| {
+                let mut found: Vec<u32> = Vec::new();
+                for &v in &changed[lo..hi] {
+                    ctx.affected(v, boxes, out, &has_new, &mut s, &mut found)?;
+                }
+                Ok::<_, Fatal>(found)
+            });
+            let mut look: Vec<u32> = Vec::new();
+            for f in found {
+                look.extend(f?);
+            }
+            look.sort_unstable();
+            look.dedup();
+            let lp = pieces(look.len());
             let items = lp.iter().map(|_| Scratch::new(g)).collect();
             let done = par::run_parts(&lp, items, |lo, hi, mut s| {
-                let r: Result<Vec<Moved>, Fatal> = look[lo..hi]
-                    .iter()
-                    .map(|&v| ctx.turn(v as usize, &mut s))
-                    .collect();
-                (r, s.missed, s.extra)
-            });
-            let mut all = Vec::with_capacity(look.len());
-            for (r, m, e) in done {
-                all.extend(r?);
-                missed += m;
-                extra += e;
-            }
-            changed.clear();
-            for (&v, m) in look.iter().zip(all) {
-                if m.leaves || bits(m.new) != bits(ctx.turns[v as usize].at[1]) {
-                    changed.push(v);
+                let mut all = Vec::new();
+                for &w in &look[lo..hi] {
+                    all.push((w, ctx.turn(w as usize, &mut s)?));
                 }
-                self.out[v as usize] = m;
+                Ok::<_, Fatal>(all)
+            });
+            let mut next = Vec::new();
+            for d in done {
+                for (w, m) in d? {
+                    again += 1;
+                    if m.leaves || bits(m.new) != bits(ctx.turns[w as usize].at[1]) {
+                        next.push(w);
+                    }
+                    self.out[w as usize] = m;
+                }
             }
+            changed = next;
         }
         if leaves {
             self.tries.pop();
             return Ok(false);
         }
         self.counts.again += again;
-        self.counts.missed += missed;
-        self.counts.extra += extra;
         // the surface moved
         let turns = self.tries.last().expect("the current try");
         let out = &self.out;
@@ -1384,13 +1492,15 @@ impl Stepper {
             .zip(par::cut(&mut m.cropped, &ps))
             .collect();
         let filled = par::run_parts(&ps, items, |lo, _, (((pos, grad), od), cropped)| {
-            let mut filled = 0u64;
+            let (mut filled, mut missed, mut extra) = (0u64, 0, 0);
             for i in 0..pos.len() {
                 if turns[lo + i].rank == NO_TURN {
                     continue;
                 }
                 let m = &out[lo + i];
-                if m.filled {
+                missed += u64::from(m.missed);
+                extra += u64::from(m.extra);
+                if m.filled.is_some() {
                     cropped[i] = cropped[i].wrapping_add(1);
                     filled += 1;
                 } else {
@@ -1398,9 +1508,13 @@ impl Stepper {
                 }
                 (pos[i], od[i], grad[i]) = (m.new, m.od, m.od);
             }
-            filled
+            (filled, missed, extra)
         });
-        self.counts.filled += filled.iter().sum::<u64>();
+        for (f, m, e) in filled {
+            self.counts.filled += f;
+            self.counts.missed += m;
+            self.counts.extra += e;
+        }
         Ok(true)
     }
 
@@ -1537,7 +1651,7 @@ fn one_vertex(
     let f2 = |x: f32| fmt_f(f64::from(x), 2, 2);
     let triple = |d: P| format!("({}, {}, {})", f2(d[0]), f2(d[1]), f2(d[2]));
     let mut said = String::new();
-    let (od, stays) = without_near_neighbours(
+    let (od, stays, _) = without_near_neighbours(
         x,
         od,
         near,

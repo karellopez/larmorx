@@ -282,7 +282,8 @@ def run_path(case: Case, checks: CheckList) -> None:
     tool = _compare()
     head, tag, options, align = case.payload
     extra, drop = tuple(options.split()), () if align else ("-align-after",)
-    done = tool.register(head, f"exp-{tag}", 4, None, extra, drop=drop)
+    # (one thread: the cache serves such a run after the first; FreeSurfer's morph is the same at any count)
+    done = tool.register(head, f"exp-{tag}", 1, None, extra, drop=drop)
     checks("FreeSurfer: exit status 0", done["status"] == 0)
     folder = _head(work() / "path" / case.name, head)
     try:

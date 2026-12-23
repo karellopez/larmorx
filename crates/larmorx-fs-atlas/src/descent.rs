@@ -116,8 +116,8 @@ impl Reg<'_> {
         let stop_at_rise = !experiment("FULLSEARCH");
         // FREE (relay 39): the first round's best is looked for from the previous search's on, one
         // candidate up or down at a time, instead of from the smallest candidate: along the line the
-        // RMS falls to one minimum and rises, so both find the same one (176 of 176 searches of a whole
-        // run), this one with about half the candidates. When the way leads down to the round's first
+        // RMS falls to one minimum and rises, so both find the same one (432 of 432 searches of two whole
+        // runs), this one with about half the candidates. When the way leads down to the round's first
         // candidate, or to nothing below the current RMS, the round is made as written, with the
         // energies already known.
         let mut tried: Vec<Option<(f64, usize)>> = Vec::new();

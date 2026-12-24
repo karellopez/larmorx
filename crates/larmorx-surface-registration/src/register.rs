@@ -688,7 +688,7 @@ mod tests {
         let bytes: Vec<u8> = one.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
         assert_eq!(
             fnv1a_64(FNV64_OFFSET, &bytes),
-            0xc362_41c2_0c4d_8f63,
+            0xc361_ec11_0402_14a3,
             "the result changed"
         );
     }

@@ -12,7 +12,8 @@ alternately (with ``--base <larmorx-freesurfer>``, a second port binary, the bui
 in the same rounds: relay 61 of track D), each timed on the wall clock; the exit statuses must be
 the recorded one. The rebuilt
 folder is removed after its step. The outputs' identity is the replays' (the program's validation
-record); this measures time only. Run it inside a memory box on a quiet machine (the user's rule
+record); this measures time only. Keep ``--work`` short: several of FreeSurfer's programs end with
+"buffer overflow detected" (status -6) when a file's whole name passes 255 bytes. Run it inside a memory box on a quiet machine (the user's rule
 of 2026-11-30: the same thread count on both sides):
 
     scripts/orchestration/boxed.sh 16 python -P validation/probes/fs-speed/time_steps.py \\
@@ -105,7 +106,7 @@ def main() -> int:
                 rows.append(row)
                 print(f"{run} {step.label} t{n}: FreeSurfer {min(t_fs):.2f} s, port {min(t_port):.2f} s"
                       f"{f', base {min(t_base):.2f} s' if base else ''}"
-                      f"{'' if ok else ' EXIT DIFFERS'}", flush=True)  # fmt: skip
+                      f"{'' if ok else f' EXIT {sorted(codes)}, recorded {step.exit}'}", flush=True)  # fmt: skip
                 shutil.rmtree(dest)
     a.json.parent.mkdir(parents=True, exist_ok=True)
     a.json.write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")

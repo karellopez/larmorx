@@ -145,5 +145,6 @@ fn the_columns_give_the_same_bits() {
             }
         }
     }
-    assert!(compared > 200, "{compared} finite means");
+    // (three counts of samples without a mean that is no number, twice, 12 transforms)
+    assert_eq!(compared, 72 * wide::widths().count());
 }

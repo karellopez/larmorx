@@ -140,7 +140,8 @@ fn the_bytes_are_those_of_the_lines_one_by_one() {
         }
     }
     wide::limit(wide::Width::Avx512);
-    assert!(compared >= 340, "{compared}");
+    // (16 volumes, nine kernels, two numbers of threads, in each width the processor has: one on ARM)
+    assert_eq!(compared, 16 * 9 * 2 * wide::widths().count());
     // `norm` 0 is refused, as there
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     let mut m = volume(&mut g, (4, 4, 4, 1), MRI_FLOAT, 0);

@@ -12,7 +12,7 @@ people who were never used to choose its two prices.
   ([the bench](../../validation/investigations/surface-registration/README.md), with that first table).
   Two groups came afterwards, each chosen by a rule and written down before anything of them was downloaded. The default's prices were
   never touched. *Gentle*'s price of shape was raised once, from 0.4 to 0.45 (2026-12-24), because the largest changes of shape
-  lay a little above MSM's; again on the six heads alone, and every number here was measured anew.
+  lay a little above MSM's; again on the six heads alone. Every number here was measured anew but *gentle*'s part of the table of wrong ends, which is still the first price's.
   - *Forty people* of 21 public datasets of OpenNeuro, with OpenNeuro's own FreeSurfer results: of each kind (children, a
     teenager, adults, people over 60, 1.5 T and 7 T scanners, brain tumours) the first by number
     (`new_heads.json` beside the bench, with each file's checksum).

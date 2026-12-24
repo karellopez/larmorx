@@ -28,6 +28,9 @@ GE = [
     "plane5/s1",
     # Cut short: of version 4 ITK takes the file's last bytes, wherever they are.
     "cut4/s1",
+    # Large enough for the programs that smooth.
+    "wide4/s1",
+    "wide5/s1",
 ]
 GE_REFUSED = ["words4/s1", "cut5/s1", "small5/s1"]
 BRUKER = [
@@ -45,6 +48,7 @@ BRUKER = [
     "method",
     "lone",
     "spectrum",
+    "wide",
 ]
 BRUKER_REFUSED = ["no_order", "strange", "broken", "short"]
 
@@ -190,6 +194,8 @@ def _ge(folder: Path) -> None:
     volume("ct5", {f"s{k}": _signa5(k, modality="CT", exam=4 + (k > 2)) for k in (1, 2, 3)})
     volume("plane5", {f"s{k}": _signa5(k, plane=4) for k in (1, 2)})
     volume("cut5", {"s1": _signa5(1)[:-9]})
+    volume("wide4", {f"s{k}": _signa4(k, "AXIAL", size=(14, 12)) for k in range(1, 9)})
+    volume("wide5", {f"s{k}": _signa5(k, size=(14, 12)) for k in range(1, 9)})
     volume("small5", {"s1": _signa5(1)[:4000]})
 
 
@@ -317,6 +323,7 @@ def _bruker(folder: Path) -> None:
     image("strange", VisuCoreWordType="_64BIT_FLOAT")
     image("broken", text="a line of its own\n")
     image("short", cut=7)
+    image("wide", size=(14, 12), frames=8, positions=8, groups=("(8, <FG_SLICE>, <>, 0, 2)",))
     # A NIfTI image that happens to lie beside a visu_pars.
     import nibabel as nib
 

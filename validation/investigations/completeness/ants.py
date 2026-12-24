@@ -536,9 +536,9 @@ FOREIGN = {
     ("MGH", ".mgh", 2): "g_flat.mgh",
     ("MGH", ".mgz", 2): "g_flat.mgz",
     ("MGH", ".mgz", 4): "g_series.mgz",
-    ("Bruker2dseq", "2dseq", 3): "br/slices/2dseq",
-    ("GE4", "a slice of Signa 4.x", 3): "ge/axial4/s1",
-    ("GE5", "a slice of Signa 5.x", 3): "ge/axial5/s1",
+    ("Bruker2dseq", "2dseq", 3): "br/wide/2dseq",
+    ("GE4", "a slice of Signa 4.x", 3): "ge/wide4/s1",
+    ("GE5", "a slice of Signa 5.x", 3): "ge/wide5/s1",
 }
 
 

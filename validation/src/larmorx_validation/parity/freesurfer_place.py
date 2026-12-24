@@ -15,6 +15,7 @@ import itertools
 import os
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -28,8 +29,9 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-place"
 PROGRAM = "mris_place_surface"
 #: The defects by which FreeSurfer answers from memory that is not the case's: numbers a file ends before, a histogram read
-#: outside its bins, what an earlier vertex left behind a search's last place.
-MEMORY = ("FS-167", "FS-22", "FS-1552")
+#: outside its bins, what an earlier vertex left behind a search's last place, the
+#: number before a list (on one head it hangs on the length of an output's name).
+MEMORY = ("FS-167", "FS-22", "FS-1552", "FS-1874")
 #: Those that larmorx names and keeps in both modes.
 KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874")
 #: What a line holds that is the run's own, not the answer's.
@@ -73,7 +75,8 @@ HEADS: dict[str, dict] = {
     "named": {"size": 40, "steps": 4, "noise": 0.3, "regions": True},
     # (found by random testing: the removal of the crossings draws all the vertices together; it ends with crossings left; a search
     # passes the volume's last slices; the order of the moves with voxels above 1 mm;
-    # lines along the planes between the voxels; vertices that become still between two scales, close together)
+    # lines along the planes between the voxels; vertices that become still between two scales, close together; a pial surface's
+    # midline in bright voxels)
     "point": {"size": 32, "steps": 1, "crush": True, "seed": 1033702541},
     "knot": {
         "size": 28,
@@ -88,6 +91,7 @@ HEADS: dict[str, dict] = {
     "verge": {"size": 28, "steps": 4, "noise": 0.05, "voxel": 1.3, "seed": 1218275420},
     "ball": {"size": 28, "steps": 3, "noise": 0.05, "folds": 0.0, "seed": 68863808},
     "dense": {"size": 28, "steps": 5, "folds": 0.09, "voxel": 0.7, "seed": 143926176},
+    "grey": {"size": 32, "steps": 4, "seed": 1302017618},
     "edge": {"size": 28, "steps": 4, "noise": 0.9, "folds": 0.22, "voxel": 0.7, "seed": 243342031},
 }
 BASE = "--adgws-in {h}/surf/autodet.gw.stats.lh.dat --threads 1 --invol {h}/mri/brain.finalsurfs.mgz --lh"
@@ -143,13 +147,13 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--pin-medial-wall", "--pin-medial-wall none.label", *(f"{e} --pin-medial-wall {f}".strip() for e in ("", "SUBJECTS_DIR=.") for f in ("./none.label", "a/label/lh.cortex", "bad/text")), f"{on('a', 'first')} --checkopts", f"{on('a', 'first')} --CheckOpts --nocheckopts --nothing", f"{on('a', 'pial')} --checkopts", less(on("a", "pial", "--checkopts"), "--white-surf"), less(on("a", "pial", "--checkopts"), "--repulse-surf"),
         "--rip-projection 1 2", "--fill-lat-vents 1 2", "--blend-surf 1", "--sd /nowhere", "--supiters 2", "--max_reductions 1", "--stop x", "--no-rip-bg-no-annot", "--no-rip-bg-lof --no-rip-wmsa --no-rip-lesion --rip-freeze --no-pin-medial-wall", "--white_border_hi 5 --pial_inside_hi x", "--white-border-low 5", "--intensity x --curv x --tspring x",
         "--intensity 0.3 --CURV 2 --tspring x --nspring 1e-3 --repulse 2 --surf-repulse 3 --white --checkopts --i a --o b", "--outvol-only"]),
-    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense")]),
+    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense", "grey")]),
     "second": ("the second placement, with labels, the basal ganglia and a surface to look from", [on(h, "second", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "oblique")]),
     "pial": ("the pial placement", [on(h, "pial", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "fine", "coarse", "float")]),
     "weights": ("other weights, averages, distances and smoothing", [
         on("a", "first", m) for m in ("--intensity 0.35 --tspring 0.5 --nspring 0.1 --curv 0.6", "--repulse 0", "--n_averages 9", "--n_averages 0", "--n_averages -1", "--n_averages x", "--max-cbv-dist 1.5", "--nsmooth 0", "--nsmooth 2")] + [
         on("a", "pial", m) for m in ("--surf-repulse 0", "--repulse 3", "--surf-repulse 2 --intensity 0.3", "--n_averages 5", "--n_averages 1", "--n_averages 0", "--max-cbv-dist 2", "--tspring 1.5 --nspring 1.7")] + [
-        on("a", "first", "--tspring 1.5 --nspring 1.7"), on("point", "second"), on("knot", "second", f"--rip-midline {OUTS}"), on("knot", "second", OUTS), on("edge", "pial", "--target lh.target"), on("verge", "first", "--max-cbv-dist 6.2375"), on("dense", "first"), on("ball", "first"), on("ball", "pial", "--intensity 0.571 --nsmooth 6")]),
+        on("a", "first", "--tspring 1.5 --nspring 1.7"), on("point", "second"), on("knot", "second", f"--rip-midline {OUTS}"), on("knot", "second", OUTS), on("edge", "pial", "--target lh.target"), on("verge", "first", "--max-cbv-dist 6.2375"), on("dense", "first"), on("grey", "pial", "--rip-midline"), on("ball", "first"), on("ball", "pial", "--intensity 0.571 --nsmooth 6")]),
     "statistics": ("the intensities' statistics: files that are not whole, the limits given one by one", [
         *(on("a", "first", "--adgws-out out.dat").replace("a/surf/autodet.gw.stats.lh.dat", f"bad/{f}.dat") for f in ("short", "words", "empty", "shifted", "more")), on("a", "first", "--adgws-out out.dat"), on("a", "first", "--adgws-out no/out.dat"),
         on("a", "first", "--white_border_hi 101 --white_outside_low 51 --white_inside_hi 111 --white_outside_hi 104 --adgws-out out.dat"), on("a", "first", "--white_border_low 71"), on("a", "first", "--white_border_low_factor 0.5"), on("a", "first", "--white_border_low 71 --white_border_low_factor 0.9"),
@@ -200,46 +204,61 @@ LINES: dict[str, tuple[str, list[str]]] = {
 RANDOM = {"smoke": (12, 1), "standard": (150, 2)}
 
 
+#: What may stand in a drawn line, each with its chance: `{low:high}` is a number drawn between the two, a whole one when both are.
+CHOICES: tuple[tuple[str, float], ...] = (
+    *((f"--{name} {{{low}:{high}}}", 0.1) for name, low, high in (("intensity", 0.02, 0.6), ("tspring", 0.0, 1.4), ("nspring", 0.0, 1.4), ("curv", 0.0, 2.0), ("max-cbv-dist", 0.5, 9.0), ("repulse", 0.0, 8.0), ("surf-repulse", 0.0, 8.0))),
+    ("--n_averages {0:14}", 0.12), ("--nsmooth {0:6}", 0.1), ("--subiters 2", 0.04), ("--smooth-after-rip", 0.06), ("--blend-surf {0.0:1.2} r/surf/lh.white0", 0.05),
+    ("--no-rip", 0.03), ("--no-rip-midline", 0.05), ("--no-rip-freeze", 0.05), ("--no-rip-bg", 0.05), ("--rip-midline", 0.12), ("--rip-bg --aparc r/label/lh.aparc.annot", 0.06), ("--rip-bg --rip-bg-no-annot", 0.05), ("--rip-bg-lof", 0.05),
+    ("--rip-wmsa", 0.05), ("--rip-lesion", 0.05), ("--rip-projection -{0.0:3.0} {0.0:3.0} 0.5", 0.05), ("--rip-label r/label/lh.cortex.label", 0.05), ("--rip-surf r/surf/lh.white0", 0.05), ("--rip-overlay r/surf/lh.overlay.mgz", 0.15),
+    ("--no-intensity-proc", 0.04), ("--restore-255", 0.06), ("--fill-lat-vents {1:4} {1:3} {1:4}", 0.05), ("--stopmask r/mri/stop.mgz", 0.06), ("--alt-border-low r/label/lh.cortex.label {0.3:1.3}", 0.05), ("--neg-sign", 0.03),
+    ("--first-peak-d1", 0.06), ("--first-peak-d2", 0.06), ("--hinge {0.0:200.0}", 0.05), ("--spring_nzr {0.0:200.0}", 0.05), ("--location {0.0:0.5}", 0.04),
+    *((f"--{name} {{{low}:{high}}}", 0.02) for name, low, high in (("white_border_hi", 95.0, 125.0), ("white_border_low", 50.0, 80.0), ("white_outside_low", 40.0, 60.0), ("white_inside_hi", 105.0, 125.0), ("white_outside_hi", 90.0, 120.0), ("pial_border_hi", 45.0, 65.0), ("pial_border_low", 15.0, 40.0), ("pial_outside_low", 5.0, 20.0), ("pial_inside_hi", 80.0, 110.0), ("pial_outside_hi", 35.0, 60.0), ("white_border_low_factor", 0.5, 1.3))),
+    ("--ripflag-out rip.mgz", 0.3), ("--local-max max.mgz", 0.3), ("--target lh.target", 0.3), ("--outvol out.mgz", 0.15), ("--adgws-out out.dat", 0.05),
+)  # fmt: skip
+#: Not beside a second volume, whose later scales are not FreeSurfer's with it yet (refused by name).
+NOT_WITH_A_SECOND = "--intensity"
+
+
+def spelled(choice: str, number: Callable[[float, float, bool], float]) -> str:
+    """A choice with its numbers drawn: ``number(low, high, whole)``."""
+
+    def one(m: re.Match) -> str:
+        whole = "." not in m.group(0)
+        n = number(float(m.group(1)), float(m.group(2)), whole)
+        return str(int(n)) if whole else f"{n:.3f}"
+
+    return re.sub(r"\{([\d.]+):([\d.]+)\}", one, choice)
+
+
 def draw(rng: np.random.Generator, where: Path) -> str:
     """A head in the folder, and a line that places one of its surfaces."""
     shutil.rmtree(where / "r", ignore_errors=True)
-    how = {"size": int(rng.choice([28, 32, 40])), "steps": int(rng.choice([2, 3, 4], p=[0.2, 0.6, 0.2])), "noise": float(rng.choice([0.05, 0.15, 0.4, 0.8])), "folds": float(rng.uniform(0, 0.22)),
-           "voxel": float(rng.choice([0.7, 0.8, 1.0, 1.3], p=[0.1, 0.1, 0.7, 0.1])), "kind": [np.uint8, np.int16, np.float32][rng.choice(3, p=[0.8, 0.1, 0.1])], "crush": bool(rng.random() < 0.25)}  # fmt: skip
+    how = {"size": int(rng.choice([28, 32, 40])), "steps": int(rng.choice([2, 3, 4, 5], p=[0.15, 0.5, 0.2, 0.15])), "noise": float(rng.choice([0.05, 0.15, 0.4, 0.8])), "folds": float(rng.uniform(0, 0.22)),
+           "voxel": float(rng.choice([0.7, 0.8, 1.0, 1.3], p=[0.1, 0.1, 0.7, 0.1])), "kind": [np.uint8, np.int16, np.float32][rng.choice(3, p=[0.8, 0.1, 0.1])], "crush": bool(rng.random() < 0.25), "regions": bool(rng.random() < 0.3)}  # fmt: skip
     if rng.random() < 0.2:
         how["axes"] = OBLIQUE
+    if how["steps"] == 5:
+        # (FreeSurfer needs a minute for so dense a surface on a larger head)
+        how["size"] = 28
     second = bool(rng.random() < 0.08)
     if second:
         how |= {"size": 32, "steps": 3, "second": True}
     make(where / "r", seed=int(rng.integers(1 << 30)), **how)
     way = "pial" if second else str(rng.choice(list(WAYS)))
     more = [
-        f"--{name} {rng.uniform(*span):.3f}"
-        for name, span in (("intensity", (0.05, 0.5)), ("tspring", (0, 1)), ("nspring", (0, 1)), ("curv", (0, 2)), ("max-cbv-dist", (1, 8)))
-        if rng.random() < 0.15
-    ]  # fmt: skip
+        spelled(
+            c,
+            lambda low, high, whole: (
+                rng.integers(low, high + 1) if whole else rng.uniform(low, high)
+            ),
+        )
+        for c, chance in CHOICES
+        if rng.random() < chance
+        and (how["regions"] or "overlay" not in c)
+        and not (second and c.startswith(NOT_WITH_A_SECOND))
+    ]
     if second:
-        # (with an intensity's weight the second scale's sum is not FreeSurfer's yet: the handoff's item 31)
-        more = [m for m in more if not m.startswith("--intensity")]
         more.append("--mmvol r/mri/T2.mgz T2")
-    if rng.random() < 0.2:
-        more.append(f"--n_averages {rng.integers(0, 12)}")
-    for option, chance in (
-        ("--first-peak-d1", 0.08),
-        ("--first-peak-d2", 0.08),
-        ("--stopmask r/mri/stop.mgz", 0.06),
-        ("--hinge 100 --spring_nzr 100", 0.08),
-        ("--smooth-after-rip --nsmooth 2", 0.06),
-        ("--subiters 2", 0.05),
-        ("--restore-255", 0.08),
-        ("--rip-wmsa --rip-lesion", 0.08),
-        ("--rip-midline", 0.08),
-    ):
-        if rng.random() < chance:
-            more.append(option)
-    if rng.random() < 0.15 and way != "pial":
-        more.append(str(rng.choice(["--no-rip", "--no-rip-midline", "--no-rip-freeze"])))
-    if rng.random() < 0.5:
-        more.append(f"{OUTS} --local-max max.mgz --target lh.target")
     return on("r", way, " ".join(more))
 
 

@@ -22,9 +22,7 @@ from larmorx_validation.difftest.core import Tool, arguments, deep, group
 NAME = "freesurfer-place"
 KINDS = {"uint8": np.uint8, "int16": np.int16, "float32": np.float32}
 #: A head with nothing special.
-PLAIN = {"size": 32, "steps": 3, "noise": 0.15, "folds": 0.12, "voxel": 1.0, "kind": "uint8", "oblique": False, "crush": False}  # fmt: skip
-#: The weights and distances, and the numbers drawn for each.
-NUMBERS = {"intensity": (0.02, 0.6), "tspring": (0.0, 1.2), "nspring": (0.0, 1.4), "curv": (0.0, 2.0), "max-cbv-dist": (0.5, 9.0), "repulse": (0.0, 8.0), "surf-repulse": (0.0, 8.0)}  # fmt: skip
+PLAIN = {"size": 32, "steps": 3, "noise": 0.15, "folds": 0.12, "voxel": 1.0, "kind": "uint8", "oblique": False, "crush": False, "regions": False, "second": False}  # fmt: skip
 
 
 def draw(d: gen.Draw) -> dict:
@@ -37,23 +35,36 @@ def draw(d: gen.Draw) -> dict:
         "kind": d.choice("kind", tuple(KINDS), (0.7, 0.15, 0.15)),
         "oblique": d.chance("oblique", 0.25),
         "crush": d.chance("crush", 0.3),
+        "regions": d.chance("regions", 0.3),
+        "second": d.chance("second", 0.08),
         "seed": d.seed(),
     }
     way = d.choice("way", ("first", "second", "pial"))
+    if head["second"]:
+        head |= {"size": 32, "steps": 3}
+        way = "pial"
+    if head["steps"] == 5:
+        # (FreeSurfer needs a minute for so dense a surface on a larger head)
+        head["size"] = 28
+    from larmorx_validation.parity import freesurfer_place as suite
+
     groups = []
-    for name, (low, high) in NUMBERS.items():
-        if d.chance(f"--{name}", 0.12):
-            value = low + (high - low) * d.integer(f"{name} value", 0, 40) / 40
-            groups.append(group(f"--{name}", f"--{name}", f"{value:g}"))
-    for name, most in (("n_averages", 14), ("nsmooth", 6)):
-        if d.chance(f"--{name}", 0.12):
-            groups.append(group(f"--{name}", f"--{name}", str(d.integer(f"{name} value", 0, most))))
-    for flag in ("--no-rip", "--no-rip-midline", "--no-rip-freeze", "--no-rip-bg", "--rip-midline"):
-        if d.chance(flag, 0.07):
-            groups.append(group(flag, flag))
-    for flag, file in (("--ripflag-out", "rip.mgz"), ("--local-max", "max.mgz"), ("--target", "lh.target"), ("--outvol", "out.mgz")):  # fmt: skip
-        if d.chance(flag, 0.3):
-            groups.append(group(flag, flag, file))
+    for choice, chance in suite.CHOICES:
+        name = choice.split(" {")[0]
+        if not d.chance(name, chance) or ("overlay" in choice and not head["regions"]):
+            continue
+        if head["second"] and choice.startswith(suite.NOT_WITH_A_SECOND):
+            continue
+
+        def number(low: float, high: float, whole: bool, name: str = name) -> float:
+            if whole:
+                return d.integer(f"{name}: {low:g}", int(low), int(high))
+            return low + (high - low) * d.integer(f"{name}: {low:g}", 0, 200) / 200
+
+        words = suite.spelled(choice, number).split()
+        groups.append(group(words[0], *words))
+    if head["second"]:
+        groups.append(group("--mmvol", "--mmvol", "r/mri/T2.mgz", "T2"))
     options = [way, *(g["args"][0] for g in groups)]
     return {"groups": groups, "inputs": {}, "options": options, "extra": {"head": head, "way": way}}
 
@@ -84,14 +95,20 @@ def _run(case, checks) -> None:
         raise Outcome("skipped", why)
     recipe = case.payload["recipe"]
     head = dict(recipe["extra"]["head"])
-    how = {k: head[k] for k in ("size", "steps", "noise", "folds", "voxel", "crush")}
+    how = {
+        k: head[k]
+        for k in ("size", "steps", "noise", "folds", "voxel", "crush", "regions", "second")
+        if k in head
+    }
     how["kind"] = KINDS[head["kind"]]
     if head["oblique"]:
         how["axes"] = suite.OBLIQUE
     line = suite.on("r", recipe["extra"]["way"], " ".join(arguments(recipe)))
     ways: Counter[str] = Counter()
     with folder(lambda where: suite.make(where / "r", seed=head["seed"], **how)) as at:
-        wrong = compare_lines(suite.PROGRAM, [line], at, ways, mask=suite.mask)
+        wrong = compare_lines(
+            suite.PROGRAM, [line], at, ways, mask=suite.mask, memory=suite.MEMORY, kept=suite.KEPT
+        )
     checks("the answer", not wrong, detail="; ".join(wrong)[:2000])
     corrected = [k for k in ways if k and k != "the same"]
     if not wrong and corrected:

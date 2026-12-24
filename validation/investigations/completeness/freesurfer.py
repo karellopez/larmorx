@@ -135,6 +135,7 @@ class Judge:
         self.index: dict[str, list[runs.Call]] = {}
         self.lock = threading.Lock()
         self.memo: dict[str, list] = {}
+        self.kept = time.monotonic()
         self.shas = {}
         for n in ("larmorx", "larmorx_main"):
             p = getattr(a, n)
@@ -161,6 +162,10 @@ class Judge:
         got = what()
         with self.lock:
             self.memo[key] = got
+            due = self.a.state and time.monotonic() - self.kept > 60
+            if due:  # (a run that is stopped goes on where it was)
+                self.kept = time.monotonic()
+                self.saved.write_text(json.dumps(self.memo), encoding="utf-8")
         return got
 
     def candidate(self, which: str) -> list[str]:
@@ -180,6 +185,9 @@ class Judge:
     ) -> list:
         """``[FreeSurfer's status, what differs, what of the text, larmorx's last line, how near]``."""
 
+        # (a call on a whole head: what FreeSurfer took is the measure, other work shares the machine)
+        limit = max(self.a.timeout, 4 * call.seconds)
+
         def ask() -> list:
             r = runs.Replays(self.store, self.work, calls.TEXTS)
             exe = self.ws / blackbox.FS_HOME / "bin" / program
@@ -188,13 +196,13 @@ class Judge:
                     call,
                     program,
                     self.candidate(which),
-                    self.a.timeout,
+                    limit,
                     edit,
                     exe,
                     which == "replica",
                 )
             except subprocess.TimeoutExpired:
-                return [0, [f"more than {self.a.timeout:.0f} s"], [], "", ""]
+                return [0, [f"more than {limit:.0f} s"], [], "", ""]
             except Exception as e:  # an input the cache does not hold: another call is asked
                 return [-1, [f"{type(e).__name__}: {str(e)[:120]}"], [], "", ""]
             bad, said = r.last
@@ -480,7 +488,7 @@ class Judge:
             and c.largest > 50_000
             and i.proves(c.words)
         ]
-        for c in [c for c in sorted(mine, key=plain) if self.whole(c)][:3]:
+        for c in [c for c in sorted(mine, key=lambda c: c.seconds) if self.whole(c)][:3]:
             code, bad, text, _, _ = self.cached(c, i.program, None)
             if code == 0 and not bad and not text:
                 return said("yes", shown(c.command))

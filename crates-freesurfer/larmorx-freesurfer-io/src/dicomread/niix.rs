@@ -430,7 +430,17 @@ impl Reader<'_, '_> {
         self.niix_messages(&messages, Some(&done), &shown);
         self.g.notices.extend(std::mem::take(&mut done.notices));
         if done.status != 0 {
-            return self.nothing(file, &set, plain);
+            let uneven = b"Unable to equalize slice distances";
+            let planes = messages
+                .iter()
+                .any(|(_, line)| line.windows(uneven.len()).any(|w| w == uneven));
+            let none = self.nothing(file, &set, plain)?;
+            if planes && self.g.notices.fix() && wanted.options.stack == Stack::Always {
+                self.report(
+                    "(where the slices do not lie above one another, as those of a localizer in three planes, mri_convert --dcm2niix-no-ForceStackSameSeries makes a volume of each plane)",
+                );
+            }
+            return Ok(none);
         }
         if let Some((series, _)) = kept.images.first()
             && self.g.notices.fix()

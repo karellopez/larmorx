@@ -243,11 +243,50 @@ def inputs(d: Path) -> None:
     )
 
 
+def old_atlas(version: float) -> bytes:
+    """An atlas in the layout before version 4: its nodes alone, without prior points."""
+    b = [struct.pack(">ff4i", version, 4.0, 16, 16, 16, 1)]
+    if version == 3.0:
+        b.append(struct.pack(">i", 0))
+    for x in range(16):
+        for y in range(16):
+            for z in range(16):
+                b.append(struct.pack(">2i", len(CLASSES), 60 + (x * 5 + y * 3 + z) % 17))
+                for k in CLASSES:
+                    v = gaussian("a.gca", k, (x + 2 * y + 3 * z + k) % 5, (x + y * z) % 7)
+                    b.append(struct.pack(">B2f", k, *v))
+                    b.extend(struct.pack(">2if", 1, k, 1.0) for _ in range(6))
+    return b"".join(b)
+
+
+def with_table(version: int) -> bytes:
+    """`a.gca` with a binary colour table after its other tags."""
+    entries = {0: "Unknown", 2: "Left-WM", 3: "Left-Cortex", 41: "Right-WM"}
+
+    def text(s: str) -> bytes:
+        return struct.pack(">i", len(s) + 1) + s.encode() + b"\0"
+
+    colours = {k: struct.pack(">4i", 10 * i, 200 - i, 7 + i, i) for i, k in enumerate(entries)}
+    if version == 2:
+        table = struct.pack(">2i", -2, 42) + text("table.txt") + struct.pack(">i", len(entries))
+        table += b"".join(struct.pack(">i", k) + text(n) + colours[k] for k, n in entries.items())
+    else:
+        table = struct.pack(">i", len(entries)) + text("table.txt")
+        table += b"".join(text(n) + colours[k] for k, n in entries.items())
+    return atlas_bytes() + struct.pack(">i", 4) + table
+
+
 def extra(name: str) -> bytes:
     """A file that only some cases read."""
+    if name in ("old2.gca", "old3.gca"):
+        return old_atlas(float(name[3]))
+    if name in ("table1.gca", "table2.gca"):
+        return with_table(int(name[5]))
     pose = ((4.3, -2.4, 1.8), 0.12)  # (h.mgh's)
     if name in ATLASES:
         return atlas_bytes(name)
+    if name == "z.gcz":
+        return gzip.compress(atlas_bytes(), mtime=0)
     if name in ("e1.mgh", "e2.mgh"):  # FLASH images of the head
         s = HEAD_SEQUENCES[int(name[1]) - 1]
         means = {k: flash(*v, s) for k, v in TISSUE.items()}
@@ -256,6 +295,12 @@ def extra(name: str) -> bytes:
         return volume_bytes(
             head(5, *pose, 1.0, {k: 130 - m for k, (m, _) in CLASSES.items()} | {0: 6.0})
         )
+    if name == "fr.mgh":  # two images in one file
+        one = volume_bytes(head(1, *pose, 0.93))
+        other = head(5, *pose, 1.0, {k: 130 - m for k, (m, _) in CLASSES.items()})
+        n = N**3
+        frames = one[:16] + struct.pack(">i", 2) + one[20 : 284 + n]
+        return frames + volume_bytes(other)[284 : 284 + n] + one[284 + n :]
     if name == "z.mgh":  # a head where the atlas has it
         return volume_bytes(head(11, (0.0, 0.0, 0.0), 0.0, 1.0))
     k = moved(*pose)
@@ -294,7 +339,7 @@ def extra(name: str) -> bytes:
     return text.encode()
 
 
-EXTRAS = (*[a for a in ATLASES if a != "a.gca"], "e1.mgh", "e2.mgh", "h2.mgh", "z.mgh", "seg.mgh", "segi.mgh", "t1.mgh",
+EXTRAS = ("old2.gca", "old3.gca", "table1.gca", "table2.gca", *[a for a in ATLASES if a != "a.gca"], "e1.mgh", "e2.mgh", "z.gcz", "fr.mgh", "h2.mgh", "z.mgh", "seg.mgh", "segi.mgh", "t1.mgh",
           "t2.mgh", "t2f.mgh", "r.txt", "rbad.txt", "fp.txt", "fpbad.txt", "cp.dat", "i.lta")  # fmt: skip
 
 
@@ -507,6 +552,14 @@ CASES = {
     "debug-voxel-priors": "-scales 0 -debug_voxel 10 5 7 -lscale 3 2 h.mgh",
     "debug-voxel-priors-2": "-scales 0 -debug_voxel 11 10 8 -lscale 3 1.18 -lscale 24 0.2 h.mgh",
     "debug-voxel-outside": "-scales 0 -debug_voxel 30 5 7 -lscale 3 2 h.mgh",
+    "atlas-table-1": "-scales 0 -t t.lta h.mgh @table1.gca",
+    "atlas-table-2": "-exvivo -scales 0 -t i.lta h.mgh @table2.gca",
+    "frames": "-steps 2 fr.mgh",
+    "frames-files": "-steps 2 -b 0.5 -norm n.mgh -fsamples fs.mgh -write_mean mean.mgh fr.mgh",
+    "frames-two": "-steps 2 -d 1 0 0 h.mgh fr.mgh @v.gca",
+    "atlas-gcz": "-scales 0 -t t.lta h.mgh @z.gcz",
+    "name-99": "-scales 0 -t t.lta h.mgh >%s.lta" % ("n" * 99),
+    "name-100": "-scales 0 -t t.lta h.mgh >%s.lta" % ("n" * 100),
     "contrast": "-contrast h.mgh",
     "debug-voxel": "-steps 2 -debug_voxel 5 6 7 h.mgh",
     "debug-voxel-lscale": "-steps 2 -debug_voxel 5 6 7 -lscale 4 3 -lscale 2 0.7 h.mgh",

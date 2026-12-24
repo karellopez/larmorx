@@ -6,7 +6,7 @@ use std::io::Write;
 use std::time::Instant;
 
 use larmorx_core::defects::{
-    FS_335, FS_1380, FS_1383, FS_1387, FS_1394, FS_1444, FS_1488, UpstreamDefects,
+    FS_335, FS_1374, FS_1380, FS_1383, FS_1387, FS_1394, FS_1444, FS_1488, UpstreamDefects,
 };
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::{Lta, lta_type};
@@ -230,6 +230,17 @@ fn register(
     );
     line(p, format!("reading {} input volumes...", inputs.len()));
     let mut log_name = base_name(out_name);
+    if log_name.len() >= 100 {
+        p.note(
+            &FS_1374,
+            "an output whose name has 100 characters or more: the whole name",
+        );
+        if p.mode().reproduce() {
+            p.flush();
+            p.put_err(b"*** buffer overflow detected ***: terminated\n");
+            return Err(End::Status(134));
+        }
+    }
     log_name.extend_from_slice(b".log");
     named(p, "logging results to ", &log_name, "");
     // the atlas (§3.3) and its model (§4.2)
@@ -240,12 +251,8 @@ fn register(
     } else {
         Atlas::read(atlas_name, place)
     };
-    if let Ok(a) = &read
-        && a.kind == flash::KIND_FLASH
-    {
-        for t in sequences_read(a) {
-            line(p, t);
-        }
+    for t in read.iter().flat_map(|a| &a.said) {
+        line(p, t);
     }
     took(p, "GCAread", since);
     marks.mark("the atlas read");
@@ -668,24 +675,6 @@ fn register(
     Ok(status)
 }
 
-/// The lines an atlas of FLASH images is read with: its sequences.
-fn sequences_read(atlas: &Atlas) -> Vec<String> {
-    let mut out = vec![format!(
-        "reading {} MR parameters out of GCA header...",
-        atlas.ninputs
-    )];
-    for (i, [tr, angle, te]) in atlas.mr.iter().enumerate() {
-        let degrees = 360.0 * f64::from(*angle) / (2.0 * std::f64::consts::PI);
-        out.push(format!(
-            "input {i}: TR={} msec, FA={} deg, TE={} msec",
-            f("%2.1f", f64::from(*tr)),
-            f("%2.1f", degrees),
-            f("%2.1f", f64::from(*te))
-        ));
-    }
-    out
-}
-
 /// The inputs, each with its masks (§3.1, §3.2), as the frames of one volume of the first's type, and
 /// their sequences as their files give them.
 fn read_inputs(
@@ -707,6 +696,13 @@ fn read_inputs(
             return Err(cannot_open(p, "input volume", name));
         };
         sequences.push([v.tr, v.flip_angle as f32, v.te]);
+        // (the first image of a file of several)
+        if v.nframes > 1 {
+            if let Some(b) = &mut v.voxels {
+                b.truncate(b.len() / v.nframes as usize);
+            }
+            v.nframes = 1;
+        }
         if let Some(mask_name) = &s.mask {
             let Some(mask) = read(p, mask_name)? else {
                 p.errno = 0;

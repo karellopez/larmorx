@@ -413,7 +413,11 @@ fn place_in_atlas(
 
 /// The atlas read (§3), its error the program's end.
 fn atlas_from(p: &mut Process, name: &[u8], place: &Place) -> Result<Atlas, End> {
-    Atlas::read_with_neighbours(name, place).map_err(|e| {
+    let read = Atlas::read_with_neighbours(name, place);
+    for t in read.iter().flat_map(|a| &a.said) {
+        line(p, t);
+    }
+    read.map_err(|e| {
         p.errno = e.errno;
         p.error_printf(codes::BAD_FILE, &e.message);
         fatal(
@@ -764,7 +768,10 @@ fn label_with(
         }
         marks.mark("small pieces");
     }
-    let colours = p.ctab_read_default();
+    let colours = match &of.atlas.table {
+        Some((table, _)) => Some(table.clone()),
+        None => p.ctab_read_default(),
+    };
     if s.insert.is_some() || s.white_by_putamen > 0 {
         let mut whole: Vec<i32> = labels.iter().map(|&l| i32::from(l)).collect();
         if s.white_by_putamen > 0 {

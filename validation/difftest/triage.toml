@@ -4637,3 +4637,17 @@ signature = ["reproduce: file o", "reproduce: file o.nii.gz"]
 status = "fixed"
 explanation = "The half-hour trial: a NIfTI header's quaternion of directions that are no numbers (all files at one place, `--slice-reverse`): which of two such values a sum keeps, and so its sign, follows the order in FreeSurfer's official build now."
 link = "validation/difftest/cases/freesurfer-mri-convert-dicom/directions-that-are-no-numbers.json"
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: file o.mgh", "reproduce: files left", "reproduce: stderr", "reproduce: exit status"]
+status = "fixed"
+explanation = "The half-hour trial, four calls of FreeSurfer's older loaders and one of dcm2niix, all on damaged files: an element of an unknown representation (`UN`) is told when it is freed (`FreeElementData: 21 unrecognized`); a b-value stored as text is read as a number all the same; the centre of a first file without its place is memory (FS-2126, named since). The other one: a mosaic whose count is damaged crashes the original, larmorx says that the sizes differ (for track F, seed 1360597709 of the probe)."
+
+[[difference]]
+tool = "freesurfer-mri-info-dicom"
+implementation = "replica"
+signature = ["reproduce: exit status"]
+status = "open"
+explanation = "The third trial: a damaged Siemens image header (0029,1010) crashes the original while it reads the file; larmorx reads it without a notice. For track F (crates/larmorx-dcm2niix): seed 17751940 of the probe."

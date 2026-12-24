@@ -1801,6 +1801,31 @@ mod tests {
         m
     }
 
+    /// The quaternion of directions that are no numbers, as FreeSurfer's official build writes it on a series
+    /// whose files are all at one place (`mri_convert --slice-reverse`): the third column is negated, and a sum
+    /// of two such values keeps its first one's sign.
+    #[test]
+    fn a_quaternion_of_no_numbers_keeps_the_signs() {
+        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        let mut m = volume(&mut g, MRI_UCHAR, 1);
+        let none = f32::from_bits(0xffc0_0000);
+        let v = &mut m.vg;
+        for x in [
+            &mut v.x_r, &mut v.x_a, &mut v.x_s, &mut v.y_r, &mut v.y_a, &mut v.y_s, &mut v.z_r,
+            &mut v.z_a, &mut v.z_s,
+        ] {
+            *x = none;
+        }
+        let mut hdr = NiftiHeader([0; 348]);
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        mri_to_nifti_qform(&mut g, &mut o, &mut e, &m, &mut hdr).unwrap();
+        let bits = |at: usize| u32::from_le_bytes(hdr.0[at..at + 4].try_into().unwrap());
+        assert_eq!(
+            [76, 256, 260, 264].map(bits),
+            [0xbf80_0000, 0x7fc0_0000, 0xffc0_0000, 0x7fc0_0000]
+        );
+    }
+
     fn write(
         mode: UpstreamDefects,
         env: &Environment,

@@ -4389,6 +4389,8 @@ defects! {
         "a NIfTI image (or a DICOM series) whose sform has other voxel sizes than its pixdim, as a sheared or scaled one has: FreeSurfer warns ('voxels sizes are inconsistent') and takes the directions of the one with the sizes of the other, so the voxels lie elsewhere than the sform says; larmorx takes the sform's own sizes by default (reproduce: pixdim's), noted";
     FS_2125 = "FS-2125", "FreeSurfer", true,
         "FreeSurfer's own reading of a DICOM series (mri_convert --no-dcm2niix) sorts two files of one place and number by their acquisition time, but reads the series time (0008,0031) for it: the same for both, or, where the file has none, memory never set; corrected: the acquisition time (0008,0032)";
+    FS_2126 = "FS-2126", "FreeSurfer", false,
+        "FreeSurfer's oldest reading of a DICOM series (mri_convert --no-dcm2niix -dicomread0) of a first file without its place (0020,0032), or with fewer than three numbers in it: the volume's centre is computed from memory never set; larmorx takes 0 for each number the file does not tell in both modes, noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

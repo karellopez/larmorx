@@ -87,11 +87,11 @@ A Siemens file goes through sections 1 to 4 first, its volume thrown away. Then 
 `postsort: nframes = 0`; more than one: `Generating log file dicom.log` (each file, a tab, its image number), `Starting filenames for the studies`, each on a line after a blank, `Use <file> as the starting filename for this extraction.`, `If like to use the different one, please pick one of the files listed above.`: FreeSurfer takes the first study always (FS-2143), the default the given file's. `WARNING: NumberOfFrames 0 != Found Count of slices <n>.`
 The last image number less the first above the count: `Currently non-Siemens mosaic image cannot be handled.  Exit`, status 1. `about to read in image`; 8 or 16 bits: `ReadDICOMImage2 <bits> bit`, `reading DICOM image...`, each file read again (a missing image number is then its place, from 0); a slice a file, bytes or shorts (the low 16 bits; FS-2141), no rescaling, no diffusion. Prints `postread: nframes = <n>` and the report of the first file.
 
-The header: the slices' direction from the first place to the last (one file: the cross product); the centre: the first file's place plus half of (columns - 1, rows - 1, slices - 1) steps. The report: a line of 49 dashes, `DICOM meta-header`, an empty line, then names and values between tabs, `not found` for what no file has **(observed)**.
+The header: the slices' direction from the first place to the last (one file: the cross product); the centre: the first file's place (memory where the file does not tell it; 0 in larmorx, FS-2126) plus half of (columns - 1, rows - 1, slices - 1) steps. The report: a line of 49 dashes, `DICOM meta-header`, an empty line, then names and values between tabs, `not found` for what no file has **(observed)**.
 
 ## 8. The defects
 
-FS-2015 to FS-2019, FS-2130 to FS-2134, FS-2139 to FS-2144 (`larmorx_core::defects`).
+FS-2015 to FS-2019, FS-2125, FS-2126, FS-2130 to FS-2134, FS-2139 to FS-2144 (`larmorx_core::defects`).
 
 ## 9. Validation plan (for the clean room)
 

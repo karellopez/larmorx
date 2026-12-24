@@ -23,7 +23,8 @@ pub fn dwi_params(r: &mut Reader) -> Result<Weighting, Fatal> {
     let Some(maker) = r.value(0x8, 0x70) else {
         return Ok(Err(10));
     };
-    let maker = maker.text().to_vec();
+    let element = maker;
+    let maker = element.text().to_vec();
     let read = if maker.eq_ignore_ascii_case(b"SIEMENS") || maker.eq_ignore_ascii_case(b"SIEMENS ")
     {
         siemens_dwi(r)?
@@ -42,6 +43,7 @@ pub fn dwi_params(r: &mut Reader) -> Result<Weighting, Fatal> {
         Ok(x) => x,
         Err(e) => return Ok(Err(e)),
     };
+    r.release(&element);
     let rms = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     let f6 = |x: f64| cfmt::f(x, 6);
     if b != 0.0
@@ -141,6 +143,7 @@ fn direction_matrix(r: &mut Reader) -> Result<Option<Matrix>, Fatal> {
         d[2] = sse::div64(d[2], rms);
     }
     show(r, "CON", &v);
+    r.release(&x);
     let f = v.map(|x| x as f32);
     let (c, y) = ([f[0], f[1], f[2]], [f[3], f[4], f[5]]);
     let s = [

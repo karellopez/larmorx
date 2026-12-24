@@ -13,7 +13,7 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::cscan::{sscanf_f32, sscanf_f64};
 use larmorx_core::defects::{
-    FS_2019, FS_2125, FS_2134, FS_2139, FS_2140, FS_2141, FS_2142, FS_2143, FS_2144,
+    FS_2019, FS_2125, FS_2126, FS_2134, FS_2139, FS_2140, FS_2141, FS_2142, FS_2143, FS_2144,
 };
 use larmorx_freesurfer_core::cname::CName;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -980,7 +980,7 @@ fn header0(r: &mut Reader, i: &Info, vol: &mut Mri) -> Result<(), Fatal> {
     vol.imnr0 = 1;
     vol.imnr1 = i32::from(i.n_frames);
     let mut v = [0.0f32; 6];
-    if !r.image_dir_cos(&i.file, &mut v)? {
+    if r.image_dir_cos(&i.file, &mut v)? < v.len() {
         r.g.notices.add(
             &FS_2144,
             format!("RASFromOrientation: {} has no direction: 0", i.file),
@@ -1012,7 +1012,12 @@ fn header0(r: &mut Reader, i: &Info, vol: &mut Mri) -> Result<(), Fatal> {
     r.vol_res(&i.file, &mut size)?;
     let n = [i.columns, i.rows, i.n_frames].map(|x| i32::from(x) - 1);
     let mut centre = [0.0f32; 3];
-    r.image_position(&i.file, &mut centre)?;
+    if r.image_position(&i.file, &mut centre)? < centre.len() {
+        r.g.notices.add(
+            &FS_2126,
+            format!("RASFromOrientation: {} does not tell its place: 0", i.file),
+        );
+    }
     for (k, x) in centre.iter_mut().enumerate() {
         for j in 0..3 {
             let step = axes[j][k] * size[j];

@@ -43,11 +43,13 @@ impl Value {
         u16::from_le_bytes([at(0), at(1)])
     }
 
-    /// `d.fd[k]`.
+    /// `d.fd[k]`, whatever the element holds: the room behind its value is zeroed.
     pub fn fd(&self, k: usize) -> f64 {
-        self.bytes
-            .get(8 * k..8 * k + 8)
-            .map_or(0.0, |b| f64::from_le_bytes(b.try_into().expect("8 bytes")))
+        let mut b = [0; 8];
+        for (to, from) in b.iter_mut().zip(self.bytes.iter().skip(8 * k)) {
+            *to = *from;
+        }
+        f64::from_le_bytes(b)
     }
 }
 
@@ -57,8 +59,8 @@ pub fn c_text(b: &[u8]) -> &[u8] {
 }
 
 /// `sscanf(s, "%f", ...)` or more of them separated by blanks: each number read replaces its
-/// setting, up to the first that does not scan.
-pub fn scan_floats(g: &mut Globals, s: &[u8], to: &mut [f32]) {
+/// setting, up to the first that does not scan; how many.
+pub fn scan_floats(g: &mut Globals, s: &[u8], to: &mut [f32]) -> usize {
     let mut b = Bytes::new(s);
     let mut sc = Scanf::new(&mut b);
     for (k, x) in to.iter_mut().enumerate() {
@@ -66,10 +68,11 @@ pub fn scan_floats(g: &mut Globals, s: &[u8], to: &mut [f32]) {
             sc.text(&mut g.errno, b" ");
         }
         let Some(v) = sc.f(&mut g.errno, true) else {
-            break;
+            return k;
         };
         *x = v;
     }
+    to.len()
 }
 
 /// The loaders' view of the run: its streams, environment and folder, and the last file's object.
@@ -207,6 +210,18 @@ impl<'a, 'b> Reader<'a, 'b> {
         })
     }
 
+    /// `FreeElementData`: a line (without its end) on standard error for a representation it does not
+    /// know, among them `UN`, which some archives give every element.
+    pub fn release(&mut self, v: &Value) {
+        if let Some(vr) = v.vr {
+            let mut s = Std {
+                out: &mut *self.out,
+                err: &mut *self.err,
+            };
+            dicom_probe::free_element_data(&mut s, vr);
+        }
+    }
+
     /// The value of an element FreeSurfer does not ask for here: no message, no condition.
     pub fn quiet(&mut self, group: u16, element: u16) -> Option<Value> {
         let (_, o) = self.object.as_ref()?;
@@ -290,6 +305,7 @@ impl<'a, 'b> Reader<'a, 'b> {
         let Some(v) = self.element(file, 0x20, 0x11)? else {
             return Ok(-1);
         };
+        self.release(&v);
         // (`sscanf("%d")` of a value that is no number leaves the memory it had)
         Ok(larmorx_core::cscan::sscanf_i32(v.text()).unwrap_or(0))
     }
@@ -302,19 +318,20 @@ impl<'a, 'b> Reader<'a, 'b> {
         if rows && v.vr != Some(Vr::Us) {
             self.say(&format!("bad element for {file}"));
         }
+        self.release(&v);
         Ok(i32::from(v.us()))
     }
 
-    /// The numbers of a text element with `n - 1` backslashes; `None` without it.
+    /// The numbers of a text element with `n - 1` backslashes: how many read, 0 without it.
     fn backslashed<const N: usize>(
         &mut self,
         file: &str,
         group: u16,
         element: u16,
         to: &mut [f32; N],
-    ) -> Result<bool, Fatal> {
+    ) -> Result<usize, Fatal> {
         let Some(v) = self.element(file, group, element)? else {
-            return Ok(false);
+            return Ok(0);
         };
         let mut s = v.text().to_vec();
         let mut n = 0;
@@ -325,17 +342,20 @@ impl<'a, 'b> Reader<'a, 'b> {
             }
         }
         if n != N - 1 {
-            return Ok(false);
+            return Ok(0);
         }
-        scan_floats(self.g, &s, to);
-        Ok(true)
+        let read = scan_floats(self.g, &s, to);
+        self.release(&v);
+        // (all of them put right, whatever read: not 0)
+        Ok(read.max(1))
     }
 
     /// `dcmImageDirCos(file, ...)`: the unit directions of the columns and of the rows in RAS
-    /// (0020,0037); whether they read (what they were otherwise).
-    pub fn image_dir_cos(&mut self, file: &str, v: &mut [f32; 6]) -> Result<bool, Fatal> {
-        if !self.backslashed(file, 0x20, 0x37, v)? {
-            return Ok(false);
+    /// (0020,0037); how many of the 6 numbers read (the others are what they were).
+    pub fn image_dir_cos(&mut self, file: &str, v: &mut [f32; 6]) -> Result<usize, Fatal> {
+        let read = self.backslashed(file, 0x20, 0x37, v)?;
+        if read == 0 {
+            return Ok(0);
         }
         for d in v.as_chunks_mut::<3>().0 {
             let rms = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
@@ -343,19 +363,21 @@ impl<'a, 'b> Reader<'a, 'b> {
             d[1] = sse::div(d[1], -rms);
             d[2] = sse::div(d[2], rms);
         }
-        Ok(true)
+        Ok(read)
     }
 
-    /// `dcmImagePosition(file, ...)`: the first voxel's place in RAS (0020,0032).
-    pub fn image_position(&mut self, file: &str, p: &mut [f32; 3]) -> Result<bool, Fatal> {
-        if !self.backslashed(file, 0x20, 0x32, p)? {
-            return Ok(false);
+    /// `dcmImagePosition(file, ...)`: the first voxel's place in RAS (0020,0032); how many of the 3 numbers
+    /// read.
+    pub fn image_position(&mut self, file: &str, p: &mut [f32; 3]) -> Result<usize, Fatal> {
+        let read = self.backslashed(file, 0x20, 0x32, p)?;
+        if read == 0 {
+            return Ok(0);
         }
         // (a product, not a negation: the sign of a NaN stays)
         const TURNED: f64 = -1.0;
         p[0] = (f64::from(p[0]) * TURNED) as f32;
         p[1] = (f64::from(p[1]) * TURNED) as f32;
-        Ok(true)
+        Ok(read)
     }
 
     /// `dcmGetVolRes(file, ...)`: the columns', rows' and slices' distances: (0028,0030), then the
@@ -370,6 +392,7 @@ impl<'a, 'b> Reader<'a, 'b> {
         };
         s[k] = b' ';
         scan_floats(self.g, &s, &mut res[..2]);
+        self.release(&v);
         if self.g.dicom.reader.auto_slice_tag {
             self.say("Automatically determining SliceResElTag");
             match self.element(file, 0x18, 0x23)? {
@@ -383,11 +406,15 @@ impl<'a, 'b> Reader<'a, 'b> {
             let [a, b] = self.g.dicom.reader.slice_tags;
             self.say(&format!("SliceResElTag order is {a:x} then {b:x}"));
         }
-        for tag in self.g.dicom.reader.slice_tags {
+        for (k, tag) in self.g.dicom.reader.slice_tags.into_iter().enumerate() {
             let Some(v) = self.element(file, 0x18, tag)? else {
                 continue;
             };
             scan_floats(self.g, v.text(), &mut res[2..]);
+            // (the first one's is kept when its value is)
+            if k == 1 || res[2] == 0.0 {
+                self.release(&v);
+            }
             if res[2] != 0.0 {
                 return Ok(true);
             }

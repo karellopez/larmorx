@@ -1,0 +1,60 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's, reproduce: exit status, reproduce: files left, reproduce: stdout",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: stdout: stdout line 5: ['0.000000 -1000.000000 -0.000000 0.000000 1000.000000 '] vs ['Ref Series No = 24']; reproduce: files left: files ['o.bvals', 'o.mgz', 'o.voxel_space.bvecs'] vs ['o.mgz']; reproduce: file o.mgz: o.mgz: differs: bytes outside the provenance records differ (near offset 19: '@ V@; @R A'); shape/type (np.int32(4), np.int32(5), np.int32(3)) >f4 vs (np.int32(4), np.int32(5), np.int32(3), np.int32(2)) >f4; voxels: shape (4, 5, 3) vs (4, 5, 3, 2); reproduce: FreeSurfer's: ; fix, without a notice: stdout: stdout line 5: ['0.000000 -1000.000000 -0.000000 0.000000 1000.000000 '] vs ['Ref Series No = 24']; fix, without a notice: files left: files ['o.bvals', 'o.mgz', 'o.voxel_space.bvecs'] vs ['o.mgz']",
+  "n": 9443,
+  "seed": "20261226",
+  "shrink_moves": [
+   "tool move 2",
+   "tool move 2",
+   "tool move 2"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's",
+   "reproduce: exit status",
+   "reproduce: files left",
+   "reproduce: stdout"
+  ]
+ },
+ "id": "b-value-stored-as-text",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1195088725
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "--no-dcm2niix",
+     "in/this.dcm",
+     "o.mgz"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 9443,
+  "options": [
+   "--dcm2niix-opts",
+   "--no-dcm2niix",
+   "-f",
+   "-odt"
+  ],
+  "seed": "20261226",
+  "tool": "freesurfer-mri-convert-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-convert-dicom"
+}

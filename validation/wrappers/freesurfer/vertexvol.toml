@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.vertexvol and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "vertexvol"
+title = "the cortex's volume at each vertex"
+does = "Measures the volume of the cortex at each vertex of a hemisphere, between the white and the outer surface."
+about = """
+A script of FreeSurfer's, which recon-all runs once a hemisphere: it makes `?h.volume`, and `?h.area.mid`, the area half way between the two surfaces."""
+spec = "specs/vertexvol.md"
+records = ["freesurfer-vertexvol"]
+returns = "The files of the volume and of the area in the subject's `surf` folder."
+subjects = true
+example = """
+r = lx.freesurfer.vertexvol("sub-01", left=True, subjects_dir="derivatives/freesurfer")
+lx.freesurfer.read_values(r.lh_volume)                                                               # cubic mm
+"""
+
+[options]
+"--s" = { is = "str: The subject's name in the folder of the subjects.", name = "subject", main = true }
+"--lh" = { is = "flag: The left hemisphere.", name = "left" }
+"--rh" = { is = "flag: The right hemisphere.", name = "right" }
+"--th3" = { is = "flag: The volume of the space between the surfaces, vertex by vertex (it is); else the area times the thickness.", off = "--no-th3" }
+
+[also]
+lh_volume = { is = "values: The left hemisphere's volume.", path = "{subjects_dir}/{subject}/surf/lh.volume" }
+rh_volume = { is = "values: The right hemisphere's.", path = "{subjects_dir}/{subject}/surf/rh.volume" }
+lh_area = { is = "values: The left hemisphere's area half way.", path = "{subjects_dir}/{subject}/surf/lh.area.mid" }
+rh_area = { is = "values: The right hemisphere's.", path = "{subjects_dir}/{subject}/surf/rh.area.mid" }
+
+[left_out]
+"--o" = "another name for the volume: use the command line"
+"--log, --nolog, --no-log, --tmp, --tmpdir, --cleanup, --nocleanup" = "read, and without an effect on anything"
+"--debug" = "for looking at its work"

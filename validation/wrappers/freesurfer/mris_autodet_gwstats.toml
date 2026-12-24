@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_autodet_gwstats and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_autodet_gwstats"
+title = "the intensities of white and gray matter around a surface"
+does = "Finds the intensities that separate white matter, gray matter and what lies outside, from an image and a first surface."
+about = """
+From the most frequent intensities on both sides of the surface it makes the limits between which `mris_place_surface` looks for the borders. recon-all runs it once a
+hemisphere, on `?h.orig.premesh`."""
+spec = "specs/mris_autodet_gwstats.md"
+records = ["freesurfer-mris-autodet-gwstats"]
+returns = "The limits, as the text file that `mris_place_surface` reads (`output`)."
+example = """
+r = lx.freesurfer.mris_autodet_gwstats("mri/brain.finalsurfs.mgz", "surf/autodet.gw.stats.lh.dat", wm="mri/wm.mgz",
+                                       surf="surf/lh.orig.premesh")                         # recon-all's call
+"""
+
+[options]
+"--i" = { is = "volume: The image (`brain.finalsurfs.mgz`).", name = "image", place = true }
+"--o" = { is = "text: The limits.", name = "output", out = true, main = true }
+"--wm" = "volume: The segmentation of the white matter (`wm.mgz`)."
+"--surf" = "surface: The surface; its name says the hemisphere."
+"--surfs" = "surface surface: Both hemispheres' surfaces, for one set of limits."
+"--lh-surf" = "surface: The left one alone."
+"--rh-surf" = "surface: The right one alone."
+"--min_border_white, -wlo" = { is = "float: Sets this limit: the darkest border of the white surface.", name = "min_border_white" }
+"--max_border_white" = "float: Its brightest border."
+"--min_gray_at_white_border" = "float: The darkest gray matter beside it."
+"--max_gray, -ghi" = { is = "float: The brightest gray matter.", name = "max_gray" }
+"--max_gray_at_csf_border" = "float: The brightest gray matter at the outer border."
+"--min_gray_at_csf_border" = "float: The darkest there."
+"--max_csf" = "float: The brightest voxel outside the cortex."
+
+[left_out]
+"--s, --sd" = "the files by their names in a subject's folder: name them"
+"--threads, --nthreads" = "`n_threads`"
+"--debug, --checkopts, --nocheckopts" = "what the program says or checks while it runs"
+"--help, --version" = "FreeSurfer's texts"

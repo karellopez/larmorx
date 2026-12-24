@@ -3,15 +3,19 @@
 """FreeSurfer's programs whose functions are written from their descriptions."""
 
 from larmorx.freesurfer._programs.bbregister import BbregisterResult, bbregister
+from larmorx.freesurfer._programs.label_cortex import LabelCortexResult, label_cortex
 from larmorx.freesurfer._programs.mri_brainvol_stats import (
     MriBrainvolStatsResult,
     mri_brainvol_stats,
 )
 from larmorx.freesurfer._programs.mri_ca_normalize import MriCaNormalizeResult, mri_ca_normalize
 from larmorx.freesurfer._programs.mri_convert import MriConvertResult, mri_convert
+from larmorx.freesurfer._programs.mri_cor2label import MriCor2labelResult, mri_cor2label
 from larmorx.freesurfer._programs.mri_coreg import MriCoregResult, mri_coreg
+from larmorx.freesurfer._programs.mri_fwhm import MriFwhmResult, mri_fwhm
 from larmorx.freesurfer._programs.mri_label2label import MriLabel2labelResult, mri_label2label
 from larmorx.freesurfer._programs.mri_label2vol import MriLabel2volResult, mri_label2vol
+from larmorx.freesurfer._programs.mri_mergelabels import MriMergelabelsResult, mri_mergelabels
 from larmorx.freesurfer._programs.mri_nu_correct_mni import (
     MriNuCorrectMniResult,
     mri_nu_correct_mni,
@@ -36,6 +40,10 @@ from larmorx.freesurfer._programs.mris_anatomical_stats import (
     MrisAnatomicalStatsResult,
     mris_anatomical_stats,
 )
+from larmorx.freesurfer._programs.mris_autodet_gwstats import (
+    MrisAutodetGwstatsResult,
+    mris_autodet_gwstats,
+)
 from larmorx.freesurfer._programs.mris_ca_label import MrisCaLabelResult, mris_ca_label
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
 from larmorx.freesurfer._programs.mris_curvature import MrisCurvatureResult, mris_curvature
@@ -43,6 +51,7 @@ from larmorx.freesurfer._programs.mris_euler_number import MrisEulerNumberResult
 from larmorx.freesurfer._programs.mris_expand import MrisExpandResult, mris_expand
 from larmorx.freesurfer._programs.mris_fix_topology import MrisFixTopologyResult, mris_fix_topology
 from larmorx.freesurfer._programs.mris_inflate import MrisInflateResult, mris_inflate
+from larmorx.freesurfer._programs.mris_jacobian import MrisJacobianResult, mris_jacobian
 from larmorx.freesurfer._programs.mris_label2annot import MrisLabel2annotResult, mris_label2annot
 from larmorx.freesurfer._programs.mris_place_surface import (
     MrisPlaceSurfaceResult,
@@ -57,16 +66,23 @@ from larmorx.freesurfer._programs.mris_remove_intersection import (
 from larmorx.freesurfer._programs.mris_smooth import MrisSmoothResult, mris_smooth
 from larmorx.freesurfer._programs.mris_sphere import MrisSphereResult, mris_sphere
 from larmorx.freesurfer._programs.mris_volmask import MrisVolmaskResult, mris_volmask
+from larmorx.freesurfer._programs.mrisp_paint import MrispPaintResult, mrisp_paint
+from larmorx.freesurfer._programs.pctsurfcon import PctsurfconResult, pctsurfcon
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
+from larmorx.freesurfer._programs.vertexvol import VertexvolResult, vertexvol
 
 __all__ = [
     "BbregisterResult",
+    "LabelCortexResult",
     "MriBrainvolStatsResult",
     "MriCaNormalizeResult",
     "MriConvertResult",
+    "MriCor2labelResult",
     "MriCoregResult",
+    "MriFwhmResult",
     "MriLabel2labelResult",
     "MriLabel2volResult",
+    "MriMergelabelsResult",
     "MriNuCorrectMniResult",
     "MriRobustRegisterResult",
     "MriRobustTemplateResult",
@@ -79,6 +95,7 @@ __all__ = [
     "MriVolsynthResult",
     "MriWatershedResult",
     "MrisAnatomicalStatsResult",
+    "MrisAutodetGwstatsResult",
     "MrisCaLabelResult",
     "MrisConvertResult",
     "MrisCurvatureResult",
@@ -86,6 +103,7 @@ __all__ = [
     "MrisExpandResult",
     "MrisFixTopologyResult",
     "MrisInflateResult",
+    "MrisJacobianResult",
     "MrisLabel2annotResult",
     "MrisPlaceSurfaceResult",
     "MrisRegisterResult",
@@ -94,14 +112,21 @@ __all__ = [
     "MrisSmoothResult",
     "MrisSphereResult",
     "MrisVolmaskResult",
+    "MrispPaintResult",
+    "PctsurfconResult",
     "ReconAllResult",
+    "VertexvolResult",
     "bbregister",
+    "label_cortex",
     "mri_brainvol_stats",
     "mri_ca_normalize",
     "mri_convert",
+    "mri_cor2label",
     "mri_coreg",
+    "mri_fwhm",
     "mri_label2label",
     "mri_label2vol",
+    "mri_mergelabels",
     "mri_nu_correct_mni",
     "mri_robust_register",
     "mri_robust_template",
@@ -114,6 +139,7 @@ __all__ = [
     "mri_volsynth",
     "mri_watershed",
     "mris_anatomical_stats",
+    "mris_autodet_gwstats",
     "mris_ca_label",
     "mris_convert",
     "mris_curvature",
@@ -121,6 +147,7 @@ __all__ = [
     "mris_expand",
     "mris_fix_topology",
     "mris_inflate",
+    "mris_jacobian",
     "mris_label2annot",
     "mris_place_surface",
     "mris_register",
@@ -129,5 +156,8 @@ __all__ = [
     "mris_smooth",
     "mris_sphere",
     "mris_volmask",
+    "mrisp_paint",
+    "pctsurfcon",
     "recon_all",
+    "vertexvol",
 ]

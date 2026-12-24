@@ -590,6 +590,89 @@ def test_mris_expand(tmp_path: Path) -> None:
     assert 0.5 < moved.mean() < 2
 
 
+def test_mri_fwhm(tmp_path: Path) -> None:
+    """A noise of our own: smoothed, and its smoothness measured, against the command."""
+    data = np.random.default_rng(1).normal(size=(24, 24, 24, 12)).astype(np.float32)
+    affine = np.diag([2.0, 2, 2, 1])
+    r = fs.mri_fwhm((data, affine), smooth_only=True, fwhm=6, output=True, **FAITHFUL)
+    assert r.dat is None and r.output.data.std() < 0.2 * data.std()
+    lx.save(lx.Image(r.output.data, r.output.affine), tmp_path / "s.mgz")
+    ours = fs.mri_fwhm(tmp_path / "s.mgz", dat=True, ar_n=(3,), nframesmin=5, **FAITHFUL)
+    command(tmp_path, "mri_fwhm", "--i s.mgz --dat w.dat --arN 3 ar.mgz --nframesmin 5")
+    assert ours.dat == (tmp_path / "w.dat").read_text() and 4.5 < float(ours.dat) < 7.5
+    assert np.array_equal(ours.ar_n.data, voxels(tmp_path / "ar.mgz"))
+
+
+def test_mris_autodet_gwstats() -> None:
+    """recon-all's call; the files' names, which its file holds, aside."""
+    r = fs.mris_autodet_gwstats(
+        HEAD / "mri/brain.finalsurfs.mgz",
+        wm=HEAD / "mri/wm.mgz",
+        surf=HEAD / "surf/lh.orig.premesh",
+        **FAITHFUL,
+    )
+    recorded = (HEAD / "surf/autodet.gw.stats.lh.dat").read_text()
+
+    def limits(text: str) -> list[str]:
+        return [s for s in text.splitlines() if "/" not in s and ".mgz" not in s]
+
+    assert limits(r.output) == limits(recorded) and len(limits(recorded)) > 15
+
+
+def test_mri_cor2label(tmp_path: Path) -> None:
+    r = fs.mri_cor2label(HEAD / "mri/aseg.mgz", id=17, volume=True, **IN)
+    command(tmp_path, "mri_cor2label", "--i {head}/mri/aseg.mgz --id 17 --l h.label")
+    commanded = fs.read_label(tmp_path / "h.label")
+    assert np.array_equal(r.output.positions, commanded.positions)
+    assert float(r.volume.split()[0]) == len(commanded.positions) > 1000
+
+
+def test_mris_jacobian_and_mrisp_paint() -> None:
+    """recon-all's two calls on the registered sphere."""
+    sphere = HEAD / "surf/lh.sphere.reg"
+    r = fs.mris_jacobian(HEAD / "surf/lh.white.preaparc", sphere, **FAITHFUL)
+    assert np.array_equal(r.output, fs.read_values(HEAD / "surf/lh.jacobian_white"))
+    atlas = fs_home("average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif")
+    r = fs.mrisp_paint(atlas, sphere, frame=6, averages=5, **FAITHFUL)
+    assert np.array_equal(r.output, fs.read_values(HEAD / "surf/lh.avg_curv"))
+
+
+def test_scripts_on_a_subject() -> None:
+    """label-cortex, vertexvol and pctsurfcon as recon-all calls them, against the files it wrote."""
+    files = ["label/lh.cortex.label", "surf/lh.volume", "surf/lh.area.mid", "surf/lh.w-g.pct.mgh"]
+    recorded = {name: (HEAD / name).read_bytes() for name in files}
+    for name in files:
+        (HEAD / name).unlink()
+    # (FreeSurfer's label-cortex needs a variable that its own set-up makes, FS-1995)
+    scripts = {**IN, "upstream_defects": "fix"}
+    r = fs.label_cortex("sub-01", left=True, **scripts)
+    assert r.lh == HEAD / files[0] and r.rh == HEAD / "label/rh.cortex.label"
+    r = fs.vertexvol("sub-01", left=True, **scripts)
+    assert (r.lh_volume, r.lh_area) == (HEAD / files[1], HEAD / files[2])
+    r = fs.pctsurfcon("sub-01", lh_only=True, **scripts)
+    assert r.lh_map == HEAD / files[3] and np.median(fs.read_stats(r.lh_table).columns["Mean"]) > 5
+    for name, content in recorded.items():
+        if name.endswith((".label", ".mgh")):
+            # (the label's first line and the map's last tags name the subject's folder)
+            read = fs.read_label if name.endswith("label") else fs.formats.read_overlay
+            (HEAD / "again").write_bytes(content)
+            again = shutil.copyfile(HEAD / "again", (HEAD / name).with_name("lh.again.mgh"))
+            a, b = read(HEAD / name), read(again)
+            if name.endswith("label"):
+                assert np.array_equal(a.vertices, b.vertices)
+            else:
+                assert np.array_equal(a, b)
+        else:
+            assert (HEAD / name).read_bytes() == content, name
+
+
+def test_mri_mergelabels() -> None:
+    names = [HEAD / f"label/lh.{n}_exvivo.label" for n in ("V1", "V2")]
+    r = fs.mri_mergelabels(labels=names, **FAITHFUL)
+    both = np.concatenate([fs.read_label(n).vertices for n in names])
+    assert np.array_equal(r.output.vertices, both)
+
+
 #: The hand-written functions: a call of each, and what is compared of its result.
 BOTH = {
     "mri_mask": lambda **k: fs.mri_mask(T1, BRAIN, **k).data,

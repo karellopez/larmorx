@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mrisp_paint and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mrisp_paint"
+title = "an atlas's map seen from a subject's vertices"
+does = "Reads a map on the sphere, such as an atlas's folding, at the vertices of a registered sphere."
+about = """
+recon-all reads with it the average folding of the atlas at each vertex of the subject (`?h.avg_curv`)."""
+spec = "specs/mrisp_paint.md"
+records = ["freesurfer-mrisp-paint"]
+returns = "One value a vertex (`output`)."
+example = """
+atlas = "average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"                     # in FreeSurfer's folder
+r = lx.freesurfer.mrisp_paint(atlas, "surf/lh.sphere.reg", frame=6, averages=5)          # recon-all's call
+r.output
+"""
+
+[arguments]
+map = "file: The map, a `.tif` of FreeSurfer's atlases."
+sphere = "surface: The registered sphere."
+output = { is = "values: The map's values.", out = true, main = true }
+
+[options]
+"-F" = { is = "int: Which of the map's pages (0; the atlas of folding has three for each of its measures).", name = "frame" }
+"-A" = { is = "int: Averages the values over neighbours so many times (0).", name = "averages" }
+"-N" = { is = "flag: Divides them by the root of the next page, the spread between subjects.", name = "normalize" }
+"-S" = { is = "flag: Their square roots.", name = "square_root" }
+
+[left_out]
+"-coords, -variance, -SDIR" = "a map of positions, and a comparison with a subject's own values: use the command line"
+"-NFRAMES" = "not made by FreeSurfer either"
+"-W, -V" = "for looking at its work"
+"-help, -usage, -version, -?, -H, -U" = "FreeSurfer's texts"

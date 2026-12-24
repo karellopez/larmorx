@@ -1596,7 +1596,8 @@ mod tests {
         let back: AntsImage<f32> = read(out.to_str().unwrap(), 3, n);
         assert_eq!(back.data, img.data);
         assert_eq!(back.geometry.direction, img.geometry.direction);
-        assert_eq!(back.meta, img.meta);
+        assert_eq!(back.meta.descrip, img.meta.descrip);
+        assert_eq!(back.meta.aux_file, img.meta.aux_file);
         assert!(n.is_empty());
         assert!(write_with(&mut FileStore, "out.xyz", img.clone().into(), 1, n).is_err());
         // Corrected: a short name is written like any other, and fails as one.

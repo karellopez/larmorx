@@ -4,7 +4,7 @@
 //! The cases of `fs_dicom_series_official.rs` and of the example `fs_dicom_series_probe`: folders of
 //! small DICOM series made from seeded whole numbers (`larmorx-dcm2niix`'s own test data: the same files
 //! everywhere), each read by one call of `mri_convert` or `mri_info`. A call names its files in a list
-//! (`list.txt`), so that no disk's order plays a part.
+//! (`in/list.txt`), so that no disk's order plays a part.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -18,30 +18,30 @@ use super::series;
 /// `@` is the DICOM file, `@1` the same with no other file beside it; `NAME=value` before the program
 /// sets a variable.
 pub const CALLS: [&str; 24] = [
-    "mri_convert --dcm2niix-dicom-flist list.txt @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-no-ForceStackSameSeries @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-opts v=1 @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-info-dump i.txt -siemens-ascii-dump -siemens-ascii-alt-dump @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-no-ForceStackSameSeries @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts v=1 @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-info-dump i.txt -siemens-ascii-dump -siemens-ascii-alt-dump @ o.mgh",
     "mri_info @1",
-    "mri_convert --dcm2niix-dicom-flist list.txt -createBIDS --dcm2niix-outdir . @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt -createBIDS --dcm2niix-outdir . @ o.mgh",
     "mri_convert --dcm2niix-singlefile @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-opts m=2,i=y,p=n @ o.mgh",
-    "NII_RESCALE_OFF=1 mri_convert --dcm2niix-dicom-flist list.txt @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --no-rescale-dicom --bvec-scanner @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --first-dicom f.txt @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt -nth 0 @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt -it dicom --split @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-opts b=y,ba=n,t=y,f=%f_%p_%s,zz=1,o=. @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-opts m=n,b=i @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-opts v @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist none.txt @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.lst --dcm2niix-info-dump i.txt @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt -dicomread0 --auto-slice-res -ot nii @ o.nii",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts m=2,i=y,p=n @ o.mgh",
+    "NII_RESCALE_OFF=1 mri_convert --dcm2niix-dicom-flist in/list.txt @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --no-rescale-dicom --bvec-scanner @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --first-dicom f.txt @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt -nth 0 @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt -it dicom --split @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts b=y,ba=n,t=y,f=%f_%p_%s,zz=1,o=. @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts m=n,b=i @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts v @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/none.txt @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.lst --dcm2niix-info-dump i.txt @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt -dicomread0 --auto-slice-res -ot nii @ o.nii",
     "mri_convert --dcm2niix-singlefile --dcm2niix-opts v=1 --dcm2niix-info-dump i.txt @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-no-ForceStackSameSeries -odt float @ o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt -it siemens_dicom --dcm2niix-opts x=y,v=n,m=o @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-no-ForceStackSameSeries -odt float @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt -it siemens_dicom --dcm2niix-opts x=y,v=n,m=o @ o.mgh",
     "mri_convert --in_like @1 @1 o.mgh",
-    "mri_convert --dcm2niix-dicom-flist list.txt --dcm2niix-outdir a,b @ o.mgh",
+    "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-outdir a,b @ o.mgh",
 ];
 
 /// Defects after which FreeSurfer's answer is memory contents (dcm2niix's and its own part's), and
@@ -87,8 +87,10 @@ pub fn make(case: &Case, dir: &Path) {
         std::fs::write(dir.join("in").join(name), bytes).expect("a file");
         let _ = writeln!(list, "{}/in/{name}", dir.display());
     }
-    for name in ["list.txt", "list.lst"] {
-        std::fs::write(dir.join(name), &list).expect("the list");
+    if case.call.iter().any(|w| w.starts_with("in/list.")) {
+        for name in ["in/list.txt", "in/list.lst"] {
+            std::fs::write(dir.join(name), &list).expect("the list");
+        }
     }
 }
 
@@ -218,7 +220,7 @@ pub fn line(status: &str, out: &[u8], err: &[u8], dir: &Path) -> String {
     let mut wrote = String::new();
     for path in &files {
         let name = named(path);
-        if name.starts_with("in/") || name.starts_with("list.") {
+        if name.starts_with("in/") {
             continue;
         }
         let data = std::fs::read(path).expect("a file");

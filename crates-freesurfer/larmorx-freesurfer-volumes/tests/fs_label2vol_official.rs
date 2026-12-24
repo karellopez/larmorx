@@ -43,14 +43,17 @@ fn reproduce_gives_the_official_outputs() {
     assert_eq!((skipped, hex.as_str()), (SKIPPED, OFFICIAL_SHA256));
 }
 
-/// The default differs from `reproduce` only where a defect it corrects is noted.
+/// The default differs from `reproduce` only where a defect it corrects is noted, or where FreeSurfer's
+/// program asks for a folder of subjects it does not read (FS-2023, which goes without a notice).
 #[test]
 fn fix_differs_only_with_a_notice() {
     for line in cases::generate(1, N) {
         let (r, _) = cases::run_line(&line, UpstreamDefects::Reproduce);
         let (f, ids) = cases::run_line(&line, UpstreamDefects::Fix);
         assert!(
-            r == f || !ids.is_empty(),
+            r == f
+                || !ids.is_empty()
+                || r.contains("ERROR: SUBJECTS_DIR not defined in environment"),
             "{}",
             &line[line.len().saturating_sub(200)..]
         );

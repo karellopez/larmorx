@@ -2,7 +2,7 @@
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
 //! `mri_vol2vol`, `mri_coreg --s` and `mri_label2vol --fill-ribbon` without `FREESURFER_HOME`, and
-//! `mri_vol2vol` without `SUBJECTS_DIR` too (FS-2023):
+//! `mri_vol2vol` and `mri_label2vol --seg` without `SUBJECTS_DIR` too (FS-2023):
 //! by default they give what they give with it; with `reproduce` they end as FreeSurfer's programs. The
 //! cases are those of the three programs' own tests that end with status 0. (The scripts' tests:
 //! `fs_scripts_official.rs`, `fs_nucorrect_official.rs`; the surface programs': beside theirs.)
@@ -85,6 +85,27 @@ fn mri_vol2vol_asks_for_no_installation() {
 fn mri_coreg_finds_the_subject_without_an_installation() {
     let n = check(coreg::prelude(), "bert", 2, coreg::run_line, &[HOME]);
     assert!(n > 0, "{n}");
+}
+
+/// A case of `mri_label2vol`, the line that says the folder left empty and the one that says there is none
+/// left out.
+fn label2vol_without_the_folder(line: &str, mode: UpstreamDefects) -> (String, Vec<&'static str>) {
+    let (text, ids) = label2vol::run_line(line, mode);
+    let text = text.replacen("SUBJECTS_DIR not defined\\x0a", "", 1);
+    let said = "setenv SUBJECTS_DIR ";
+    let Some(start) = text.find(said).map(|i| i + said.len()) else {
+        return (text, ids);
+    };
+    let end = start + text[start..].find('\\').expect("the line's end");
+    (format!("{}{}", &text[..start], &text[end..]), ids)
+}
+
+#[test]
+fn mri_label2vol_of_a_segmentation_asks_for_no_subjects() {
+    let lines = label2vol::generate(1, 600);
+    let run = label2vol_without_the_folder;
+    let n = check(lines, "--seg", 6, run, &["SUBJECTS_DIR"]);
+    assert!(n > 3, "{n}");
 }
 
 #[test]

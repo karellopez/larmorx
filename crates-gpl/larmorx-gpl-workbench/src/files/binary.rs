@@ -4,10 +4,10 @@
 //! Binary files, compressed when their name ends in `.gz` (`CaretBinaryFile`).
 
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
-use larmorx_io::znz::GzFile;
+use larmorx_io::znz::{GzFile, Whence};
 
 use crate::Error;
 use crate::log::Events;
@@ -45,7 +45,7 @@ impl BinaryFile {
             } else {
                 "file"
             };
-            let why = if fs::metadata(&path).is_err() {
+            let why = if name.is_empty() || fs::metadata(&path).is_err() {
                 ", file does not exist, or folder permissions prevent seeing it"
             } else {
                 ""
@@ -106,6 +106,29 @@ impl BinaryFile {
             }
         }
         Ok(())
+    }
+
+    /// Goes to a place counted from the file's beginning.
+    pub(crate) fn seek(&mut self, to: i64) -> Result<(), Error> {
+        let name = &self.name;
+        match &mut self.source {
+            Source::Plain(f) => {
+                let to = u64::try_from(to).unwrap_or(u64::MAX);
+                match f.seek(SeekFrom::Start(to)) {
+                    Ok(_) => Ok(()),
+                    Err(_) => Err(Error::new(format!("seek failed in file '{name}'"))),
+                }
+            }
+            Source::Compressed(z) => {
+                if z.gztell() == to || z.gzseek(to, Whence::Set) == to {
+                    Ok(())
+                } else {
+                    Err(Error::new(format!(
+                        "seek failed in compressed file '{name}'"
+                    )))
+                }
+            }
+        }
     }
 
     /// Closes the file. zlib says here that a compressed file ends before its data do; Workbench

@@ -160,6 +160,10 @@ fn by_format(
     depth: Depth,
     shape: &mut Making,
 ) -> Result<Option<Surface>, Stop> {
+    // (FreeSurfer checks its licence key here; a valid one leaves `errno` at 0: observed, `mris_inflate` of a surface with a NaN)
+    if !p.env.is_set("SURFER_SIDEDOOR") {
+        p.errno = 0;
+    }
     match kind {
         format::SURFACE_VOLUME => {
             let msg = text(&[

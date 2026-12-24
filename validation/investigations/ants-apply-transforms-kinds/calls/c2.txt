@@ -1,0 +1,560 @@
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/AffineTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/AffineTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/AffineTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/AffineTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/AffineTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/AffineTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/AffineTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/AffineTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/AffineTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/AffineTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/AffineTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/AffineTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/AffineTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/AffineTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/MatrixOffsetTransformBase_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/MatrixOffsetTransformBase_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/MatrixOffsetTransformBase_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/MatrixOffsetTransformBase_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/MatrixOffsetTransformBase_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/MatrixOffsetTransformBase_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/MatrixOffsetTransformBase_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/MatrixOffsetTransformBase_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/MatrixOffsetTransformBase_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/MatrixOffsetTransformBase_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/MatrixOffsetTransformBase_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/MatrixOffsetTransformBase_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/MatrixOffsetTransformBase_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/MatrixOffsetTransformBase_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/ScaleTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/ScaleTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/ScaleTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/ScaleTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/ScaleTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/ScaleTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/ScaleTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/ScaleTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/ScaleTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/ScaleTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/ScaleTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/ScaleTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/ScaleTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/ScaleTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/TranslationTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/TranslationTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/TranslationTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/TranslationTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/TranslationTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/TranslationTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/TranslationTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/TranslationTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/TranslationTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/TranslationTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/TranslationTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/TranslationTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/TranslationTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/TranslationTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/IdentityTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/IdentityTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/IdentityTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/IdentityTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/IdentityTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/IdentityTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/IdentityTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/IdentityTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/IdentityTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/IdentityTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/IdentityTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/IdentityTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/IdentityTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/IdentityTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/AffineTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/AffineTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/AffineTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/AffineTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/AffineTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/AffineTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/AffineTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/AffineTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/AffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/AffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/AffineTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/AffineTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/AffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/AffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/AffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/AffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/MatrixOffsetTransformBase_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/MatrixOffsetTransformBase_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/MatrixOffsetTransformBase_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/MatrixOffsetTransformBase_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/MatrixOffsetTransformBase_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/MatrixOffsetTransformBase_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/MatrixOffsetTransformBase_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/MatrixOffsetTransformBase_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/MatrixOffsetTransformBase_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/MatrixOffsetTransformBase_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/MatrixOffsetTransformBase_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/MatrixOffsetTransformBase_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/MatrixOffsetTransformBase_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/MatrixOffsetTransformBase_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/MatrixOffsetTransformBase_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/MatrixOffsetTransformBase_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/ScaleTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/ScaleTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/ScaleTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/ScaleTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/ScaleTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/ScaleTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/ScaleTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/ScaleTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/ScaleTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/ScaleTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/ScaleTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/ScaleTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/TranslationTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/TranslationTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/TranslationTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/TranslationTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/TranslationTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/TranslationTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/TranslationTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/TranslationTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/TranslationTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/TranslationTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/TranslationTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/TranslationTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/TranslationTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/TranslationTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/TranslationTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/TranslationTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/IdentityTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/IdentityTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/IdentityTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/IdentityTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/IdentityTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/IdentityTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/IdentityTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/IdentityTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/IdentityTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/IdentityTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/IdentityTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/IdentityTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/IdentityTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/IdentityTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/IdentityTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/IdentityTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/AffineTransform_4.txt -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/AffineTransform_4.txt --float 1 -v 1 -o {o}
+-d 4 -t x/AffineTransform_4.txt -v 1 -o Linear[{o}.txt]
+-d 4 -t x/AffineTransform_4.txt -v 1 -o Linear[{o}.txt,1]
+-d 4 -t x/AffineTransform_4.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t x/AffineTransform_4.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/AffineTransform_4.txt,1] -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/AffineTransform_4.txt,1] --float 1 -v 1 -o {o}
+-d 4 -t [x/AffineTransform_4.txt,1] -v 1 -o Linear[{o}.txt]
+-d 4 -t [x/AffineTransform_4.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 4 -t [x/AffineTransform_4.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t [x/AffineTransform_4.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t x/AffineTransform_4.txt -n NearestNeighbor -v 1 -o {o}
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t [x/AffineTransform_4.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/MatrixOffsetTransformBase_4.txt -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/MatrixOffsetTransformBase_4.txt --float 1 -v 1 -o {o}
+-d 4 -t x/MatrixOffsetTransformBase_4.txt -v 1 -o Linear[{o}.txt]
+-d 4 -t x/MatrixOffsetTransformBase_4.txt -v 1 -o Linear[{o}.txt,1]
+-d 4 -t x/MatrixOffsetTransformBase_4.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t x/MatrixOffsetTransformBase_4.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/MatrixOffsetTransformBase_4.txt,1] -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/MatrixOffsetTransformBase_4.txt,1] --float 1 -v 1 -o {o}
+-d 4 -t [x/MatrixOffsetTransformBase_4.txt,1] -v 1 -o Linear[{o}.txt]
+-d 4 -t [x/MatrixOffsetTransformBase_4.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 4 -t [x/MatrixOffsetTransformBase_4.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t [x/MatrixOffsetTransformBase_4.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t x/MatrixOffsetTransformBase_4.txt -n NearestNeighbor -v 1 -o {o}
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t [x/MatrixOffsetTransformBase_4.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/ScaleTransform_4.txt -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/ScaleTransform_4.txt --float 1 -v 1 -o {o}
+-d 4 -t x/ScaleTransform_4.txt -v 1 -o Linear[{o}.txt]
+-d 4 -t x/ScaleTransform_4.txt -v 1 -o Linear[{o}.txt,1]
+-d 4 -t x/ScaleTransform_4.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t x/ScaleTransform_4.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/ScaleTransform_4.txt,1] -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/ScaleTransform_4.txt,1] --float 1 -v 1 -o {o}
+-d 4 -t [x/ScaleTransform_4.txt,1] -v 1 -o Linear[{o}.txt]
+-d 4 -t [x/ScaleTransform_4.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 4 -t [x/ScaleTransform_4.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t [x/ScaleTransform_4.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t x/ScaleTransform_4.txt -n NearestNeighbor -v 1 -o {o}
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t [x/ScaleTransform_4.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/TranslationTransform_4.txt -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/TranslationTransform_4.txt --float 1 -v 1 -o {o}
+-d 4 -t x/TranslationTransform_4.txt -v 1 -o Linear[{o}.txt]
+-d 4 -t x/TranslationTransform_4.txt -v 1 -o Linear[{o}.txt,1]
+-d 4 -t x/TranslationTransform_4.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t x/TranslationTransform_4.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/TranslationTransform_4.txt,1] -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/TranslationTransform_4.txt,1] --float 1 -v 1 -o {o}
+-d 4 -t [x/TranslationTransform_4.txt,1] -v 1 -o Linear[{o}.txt]
+-d 4 -t [x/TranslationTransform_4.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 4 -t [x/TranslationTransform_4.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t [x/TranslationTransform_4.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t x/TranslationTransform_4.txt -n NearestNeighbor -v 1 -o {o}
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t [x/TranslationTransform_4.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/IdentityTransform_4.txt -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t x/IdentityTransform_4.txt --float 1 -v 1 -o {o}
+-d 4 -t x/IdentityTransform_4.txt -v 1 -o Linear[{o}.txt]
+-d 4 -t x/IdentityTransform_4.txt -v 1 -o Linear[{o}.txt,1]
+-d 4 -t x/IdentityTransform_4.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t x/IdentityTransform_4.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/IdentityTransform_4.txt,1] -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [x/IdentityTransform_4.txt,1] --float 1 -v 1 -o {o}
+-d 4 -t [x/IdentityTransform_4.txt,1] -v 1 -o Linear[{o}.txt]
+-d 4 -t [x/IdentityTransform_4.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 4 -t [x/IdentityTransform_4.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -t [x/IdentityTransform_4.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t x/IdentityTransform_4.txt -n NearestNeighbor -v 1 -o {o}
+-d 4 -e 6 -i v4.nii.gz -r r4.nii.gz -t [x/IdentityTransform_4.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/CenteredAffineTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/CenteredAffineTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/CenteredAffineTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/CenteredAffineTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/CenteredAffineTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/CenteredAffineTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/CenteredAffineTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/CenteredAffineTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/CenteredAffineTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/CenteredAffineTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/CenteredAffineTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/CenteredAffineTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/CenteredAffineTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/CenteredAffineTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/CenteredRigid2DTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/CenteredRigid2DTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/CenteredRigid2DTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/CenteredRigid2DTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/CenteredRigid2DTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/CenteredRigid2DTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/CenteredRigid2DTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/CenteredRigid2DTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/CenteredRigid2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/CenteredRigid2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/CenteredRigid2DTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/CenteredRigid2DTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/CenteredRigid2DTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/CenteredRigid2DTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/CenteredSimilarity2DTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/CenteredSimilarity2DTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/CenteredSimilarity2DTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/CenteredSimilarity2DTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/CenteredSimilarity2DTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/CenteredSimilarity2DTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/CenteredSimilarity2DTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/CenteredSimilarity2DTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/CenteredSimilarity2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/CenteredSimilarity2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/CenteredSimilarity2DTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/CenteredSimilarity2DTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/CenteredSimilarity2DTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/CenteredSimilarity2DTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/Euler2DTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/Euler2DTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/Euler2DTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/Euler2DTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/Euler2DTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/Euler2DTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/Euler2DTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/Euler2DTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/Euler2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/Euler2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/Euler2DTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/Euler2DTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/Euler2DTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/Euler2DTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/Rigid2DTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/Rigid2DTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/Rigid2DTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/Rigid2DTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/Rigid2DTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/Rigid2DTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/Rigid2DTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/Rigid2DTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/Rigid2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/Rigid2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/Rigid2DTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/Rigid2DTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/Rigid2DTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/Rigid2DTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/Similarity2DTransform_2.txt -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t x/Similarity2DTransform_2.txt --float 1 -v 1 -o {o}
+-d 2 -t x/Similarity2DTransform_2.txt -v 1 -o Linear[{o}.txt]
+-d 2 -t x/Similarity2DTransform_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 2 -t x/Similarity2DTransform_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t x/Similarity2DTransform_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/Similarity2DTransform_2.txt,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [x/Similarity2DTransform_2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -t [x/Similarity2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 2 -t [x/Similarity2DTransform_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 2 -t [x/Similarity2DTransform_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -t [x/Similarity2DTransform_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t x/Similarity2DTransform_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t [x/Similarity2DTransform_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/CenteredAffineTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/CenteredAffineTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/CenteredAffineTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/CenteredAffineTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/CenteredAffineTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/CenteredAffineTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/CenteredAffineTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/CenteredAffineTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/CenteredAffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/CenteredAffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/CenteredAffineTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/CenteredAffineTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/CenteredAffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/CenteredAffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/CenteredAffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/CenteredAffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/CenteredEuler3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/CenteredEuler3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/CenteredEuler3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/CenteredEuler3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Euler3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Euler3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/Euler3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/Euler3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/Euler3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/Euler3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Euler3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Euler3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/Euler3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/Euler3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/Euler3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/Euler3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/Euler3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/Euler3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/Euler3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/Euler3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ComposeScaleSkewVersor3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ComposeScaleSkewVersor3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/ComposeScaleSkewVersor3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/ComposeScaleSkewVersor3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/ComposeScaleSkewVersor3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/ComposeScaleSkewVersor3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/ComposeScaleSkewVersor3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/ComposeScaleSkewVersor3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/ComposeScaleSkewVersor3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/FixedCenterOfRotationAffineTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/FixedCenterOfRotationAffineTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/FixedCenterOfRotationAffineTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/FixedCenterOfRotationAffineTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/FixedCenterOfRotationAffineTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/FixedCenterOfRotationAffineTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/FixedCenterOfRotationAffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/FixedCenterOfRotationAffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/FixedCenterOfRotationAffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/QuaternionRigidTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/QuaternionRigidTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/QuaternionRigidTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/QuaternionRigidTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/QuaternionRigidTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/QuaternionRigidTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/QuaternionRigidTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/QuaternionRigidTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/QuaternionRigidTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/QuaternionRigidTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/QuaternionRigidTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/QuaternionRigidTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/QuaternionRigidTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/QuaternionRigidTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/QuaternionRigidTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/QuaternionRigidTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Rigid3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Rigid3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/Rigid3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/Rigid3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/Rigid3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/Rigid3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Rigid3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Rigid3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/Rigid3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/Rigid3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/Rigid3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/Rigid3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/Rigid3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/Rigid3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/Rigid3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/Rigid3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScalableAffineTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScalableAffineTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/ScalableAffineTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/ScalableAffineTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/ScalableAffineTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/ScalableAffineTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScalableAffineTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScalableAffineTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/ScalableAffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/ScalableAffineTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/ScalableAffineTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/ScalableAffineTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/ScalableAffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/ScalableAffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/ScalableAffineTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/ScalableAffineTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleLogarithmicTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleLogarithmicTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/ScaleLogarithmicTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/ScaleLogarithmicTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/ScaleLogarithmicTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/ScaleLogarithmicTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleLogarithmicTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleLogarithmicTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/ScaleLogarithmicTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/ScaleLogarithmicTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/ScaleLogarithmicTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/ScaleLogarithmicTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/ScaleLogarithmicTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/ScaleLogarithmicTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/ScaleLogarithmicTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/ScaleLogarithmicTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleSkewVersor3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleSkewVersor3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/ScaleSkewVersor3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/ScaleSkewVersor3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/ScaleSkewVersor3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/ScaleSkewVersor3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleSkewVersor3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleSkewVersor3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/ScaleSkewVersor3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/ScaleSkewVersor3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/ScaleSkewVersor3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/ScaleSkewVersor3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/ScaleSkewVersor3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/ScaleSkewVersor3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/ScaleSkewVersor3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/ScaleSkewVersor3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleVersor3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/ScaleVersor3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/ScaleVersor3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/ScaleVersor3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/ScaleVersor3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/ScaleVersor3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleVersor3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/ScaleVersor3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/ScaleVersor3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/ScaleVersor3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/ScaleVersor3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/ScaleVersor3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/ScaleVersor3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/ScaleVersor3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/ScaleVersor3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/ScaleVersor3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Similarity3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Similarity3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/Similarity3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/Similarity3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/Similarity3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/Similarity3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Similarity3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Similarity3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/Similarity3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/Similarity3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/Similarity3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/Similarity3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/Similarity3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/Similarity3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/Similarity3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/Similarity3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/VersorRigid3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/VersorRigid3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/VersorRigid3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/VersorRigid3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/VersorRigid3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/VersorRigid3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/VersorRigid3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/VersorRigid3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/VersorRigid3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/VersorRigid3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/VersorRigid3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/VersorRigid3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/VersorRigid3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/VersorRigid3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/VersorRigid3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/VersorRigid3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/VersorTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/VersorTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/VersorTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/VersorTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/VersorTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/VersorTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/VersorTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/VersorTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/VersorTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/VersorTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/VersorTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/VersorTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/VersorTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/VersorTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/VersorTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/VersorTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/AzimuthElevationToCartesianTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/AzimuthElevationToCartesianTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/AzimuthElevationToCartesianTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/AzimuthElevationToCartesianTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/AzimuthElevationToCartesianTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/AzimuthElevationToCartesianTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/AzimuthElevationToCartesianTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/AzimuthElevationToCartesianTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/AzimuthElevationToCartesianTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/AzimuthElevationToCartesianTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/AzimuthElevationToCartesianTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/AzimuthElevationToCartesianTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/AzimuthElevationToCartesianTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/AzimuthElevationToCartesianTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/AzimuthElevationToCartesianTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/AzimuthElevationToCartesianTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Rigid3DPerspectiveTransform_3_2.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/Rigid3DPerspectiveTransform_3_2.txt --float 1 -v 1 -o {o}
+-d 3 -t x/Rigid3DPerspectiveTransform_3_2.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/Rigid3DPerspectiveTransform_3_2.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/Rigid3DPerspectiveTransform_3_2.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/Rigid3DPerspectiveTransform_3_2.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/Rigid3DPerspectiveTransform_3_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/Rigid3DPerspectiveTransform_3_2.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/Rigid3DPerspectiveTransform_3_2.txt,1] -n NearestNeighbor -v 1 -o {o}

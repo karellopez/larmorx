@@ -597,6 +597,14 @@ defects! {
         "a surface with 50 or more triangles at one place crashes every command that looks for the nearest point of it (a segmentation fault: its search tree divides that place without end)";
     WB_20 = "WB-20", "wb_command", true,
         "-metric-fill-holes and -metric-remove-islands cut every area but the first one's down to whole square millimetres before they look for the largest: a smaller one that comes first is taken when the two differ by less than that, always when all are below 1 mm2";
+    WB_21 = "WB-21", "wb_command", true,
+        "-metric-dilate -bad-vertex-roi ... -match-maps without -column takes the region's map number -1: it crashes, or reads memory that is no map";
+    WB_22 = "WB-22", "wb_command", true,
+        "-metric-dilate -match-maps never compares the region's number of maps with the data's: its check stands behind the statement that ends the command; a map the region does not have is read all the same";
+    WB_23 = "WB-23", "wb_command", true,
+        "-volume-to-surface-mapping converts the ends of the box of voxels around a vertex to 32-bit integers without a check: beyond 2147483647 voxels the box is empty and the vertex gets 0";
+    WB_24 = "WB-24", "wb_command", true,
+        "-volume-to-surface-mapping -myelin-style does not compare the thickness metric's number of vertices with the surface's: missing ones are read from the memory behind it";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,
@@ -1163,10 +1171,78 @@ defects! {
         "ClosestSimplifiedHeaderMatrix rounds each element of the direction by itself: turned by 30 to 60 degrees about an axis, two elements of a row become 1 and the header holds no direction (ITK then refuses to read the image)";
     ANTS_186 = "ANTS-186", "ImageMath", true,
         "MajorityVoting counts the votes for a negative label outside its array, in memory it does not own: a crash, or a result that depends on it";
+    ANTS_187 = "ANTS-187", "antsApplyTransforms", true,
+        "antsApplyTransforms turns the vectors of a vector image (-e vector, physical-vector) by the rotations of a chain of transforms in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ANTS_188 = "ANTS-188", "antsApplyTransforms", true,
+        "antsApplyTransforms -e five-dimensional keeps only the last volume along the fourth axis when it has more than one, and crashes with -d 2 and -d 4 (it writes a fourth index into three-dimensional indices, and leaves the fifth unset)";
+    ANTS_189 = "ANTS-189", "antsApplyTransforms", true,
+        "antsApplyTransforms ignores the output type (-u) of a tensor image";
+    ANTS_190 = "ANTS-190", "antsApplyTransforms", true,
+        "antsApplyTransforms checks the file's dimensions and components for scalar images only: with another -e, a file of another kind has its first block read and the rest dropped, or its components mixed into the ones expected, without a word";
+    ANTS_191 = "ANTS-191", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 4 with a tensor image or a time series writes nothing and ends with exit status 0 (it says why only with --verbose 1)";
+    ANTS_192 = "ANTS-192", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 2 checks --time-index against memory after the image's size (it reads the size of a fourth axis from a three-dimensional image)";
+    ANTS_193 = "ANTS-193", "antsApplyTransforms", true,
+        "antsApplyTransforms without -o does all its work, writes nothing and ends with exit status 0";
+    ANTS_194 = "ANTS-194", "ImageMath", true,
+        "TimeSeriesToMatrix takes its output's extension from the first dot of the name: a name with another dot (run-1.bold.csv) writes nothing, without a word";
+    ANTS_195 = "ANTS-195", "ImageMath", true,
+        "STAPLE makes NaN of the whole image for a label nobody drew (one skipped between 1 and the largest), or that everybody drew everywhere";
+    ANTS_196 = "ANTS-196", "ImageMath", true,
+        "ComputeTimeSeriesLeverage leaves out the last of the k neighbours of each volume, and gives NaN for a volume left without any";
+    ANTS_197 = "ANTS-197", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction places the label volumes one repetition time too late, so it subtracts label values of another time than the control's";
+    ANTS_198 = "ANTS-198", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction writes the last volume of an odd number outside its memory (a crash), and aborts when the control series is asked for without the label's";
+    ANTS_199 = "ANTS-199", "ImageMath", true,
+        "SliceTimingCorrection writes nothing for any series and exits 0 (its filter has no method for ITK 5's threading)";
+    ANTS_200 = "ANTS-200", "ImageMath", true,
+        "PASL and pCASL do not use the values of the M0 image they are given: 2800 stands for every voxel that is not 0";
+    ANTS_201 = "ANTS-201", "ImageMath", true,
+        "PASL takes a slice's delay from the number of the volume, so the decay grows along the series; pCASL computes another formula than the model it states, and its sign does not follow which volume is the control";
+    ANTS_202 = "ANTS-202", "ImageMath", true,
+        "PASL and pCASL write NaN where nothing is computed (M0 is 0), MTR where both images are 0";
+    ANTS_203 = "ANTS-203", "ImageMath", true,
+        "PASLQuantifyCBF aborts for every image (its filter has no method for ITK 5's threading); as written it would also take the bolus' time from the inversion time, give the first slice a negative delay and count lambda twice";
+    ANTS_204 = "ANTS-204", "ImageMath", true,
+        "CompCorrAuto writes the voxels of other labels than 1 outside its memory, and fills the voxels that never change with random numbers seeded by the clock";
+    ANTS_205 = "ANTS-205", "ImageMath", true,
+        "SliceTimingCorrection, TimeSeriesInterpolationSubtraction, PASLQuantifyCBF, PASL and pCASL ignore words they do not know (an interpolation, a parameter), without a word";
+    ANTS_206 = "ANTS-206", "ImageMath", true,
+        "LabelStats and DiceAndMinDistSum count voxels in single precision, up to 2^24, and LabelStats sums the values in it: a large label's mass loses digits";
+    ANTS_207 = "ANTS-207", "ImageMath", true,
+        "LabelThickness counts a border voxel for the difference of its label and its smallest neighbour's, so for another label where two touch at the border, and takes the voxel's size as its volume to the power 0.3333 in every dimension";
+    ANTS_208 = "ANTS-208", "ImageMath", true,
+        "RemoveLabelInterfaces changes the image while it reads it: only the side of an interface it meets first is removed";
+    ANTS_209 = "ANTS-209", "ImageMath", true,
+        "CorrelationVoting leaves the product of the neighbourhood's first voxel out of its correlations, which can decide the wrong label, and divides by 0 where an image is constant, so that its label wins";
+    ANTS_210 = "ANTS-210", "ImageMath", true,
+        "ClusterThresholdVariate also removes the clusters of exactly the smallest size asked for";
+    ANTS_211 = "ANTS-211", "ImageMath", true,
+        "EnumerateLabelInterfaces puts 'face' before the whole path of its output, so it aborts for an output in another folder";
+    ANTS_212 = "ANTS-212", "ImageMath", true,
+        "Check3TissueLabeling writes one posterior in the place of another when all three labels change, and does not rename the labels when the first one stays";
+    ANTS_213 = "ANTS-213", "ImageMath", true,
+        "ROIStatistics reads the values at positions in single precision: each takes about a millionth of its neighbours', so voxels of value 0 are counted among the region's voxels with a value";
+    ANTS_214 = "ANTS-214", "MultiplyImages", true,
+        "MultiplyImages with a vector or tensor image and a scalar one: of four components the last is multiplied by ITK's default alpha, and of six or seven all are multiplied by 0 (the image's name taken for a number)";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
         "ITK's tile filter writes the identity direction instead of its first input's (ImageMath stack2)";
+    ITK_120 = "ITK-120", "antsApplyTransforms", true,
+        "ITK's composite transform turns a diffusion tensor by its transforms' rotations in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ITK_121 = "ITK-121", "ITK", true,
+        "ITK applies the scale of a NIfTI file (scl_slope, scl_inter) with several components per voxel to the first part of its values only";
+    ITK_122 = "ITK-122", "ITK", true,
+        "the inverse ITK makes of a ScaleTransform has the inverse scales but the identity matrix: right for points, wrong for everything that uses its matrix (a collapsed affine, tensors, vectors in a chain)";
+    ITK_123 = "ITK-123", "ITK", true,
+        "ITK cannot read a Rigid3DTransform file, which it writes: the class is missing from its list of transforms";
+    ITK_124 = "ITK-124", "ITK", true,
+        "an image of several values per voxel (vectors, tensors) read where a scalar image is expected gives, without a word, one gray value of the first three or four of them";
+    ITK_125 = "ITK-125", "ITK", true,
+        "an AzimuthElevationToCartesianTransform read from a file maps through a default spherical grid: its geometry is not among the parameters a file holds";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,
@@ -1944,7 +2020,7 @@ defects! {
     FS_626 = "FS-626", "FreeSurfer", true,
         "the normal-dot and principal-curvature distributions mris_fix_topology learns its retessellation from (mrisComputeNormalDotDistribution, mrisComputePrincipalCurvatureDistributions) accept histograms of too few bins: the normal-dot one divides its bin size by the bin count minus 2 (zero or negative below 3 bins; with one bin its largest dots are counted one past the last bin, outside its counts), a curvature histogram without bins counts every vertex one before its first bin (memory corrupted); every caller passes 100 bins";
     FS_627 = "FS-627", "FreeSurfer", false,
-        "the normal-dot distribution of mris_fix_topology (mrisComputeNormalDotDistribution) takes each edge's dot product with the vertex normal as dx nx + dy ny dz nz, a product where the sum dx nx + dy ny + dz nz is meant, so the histogram is not that of the edges' normal components";
+        "the normal-dot distribution of mris_fix_topology (mrisComputeNormalDotDistribution) takes each edge's dot product with the vertex normal as dx nx + dy ny dz nz, a product where the sum dx nx + dy ny + dz nz is meant, so the histogram is not that of the edges' normal components; kept in both modes (measured on 345 defects of 16 recorded hemispheres: the sum finds other patches, not better ones), noted";
     FS_628 = "FS-628", "FreeSurfer", true,
         "the principal-curvature distribution of mris_fix_topology (mrisComputePrincipalCurvatureDistributions) floors and normalises the first 100 x 100 voxels of its k1-k2 volume whatever the volume's size: a larger volume keeps its other voxels as raw counts outside the normalisation, and a smaller one, or one not of floats, is read and written outside its voxels (every caller passes 100 x 100 floats)";
     FS_629 = "FS-629", "FreeSurfer", true,
@@ -2277,8 +2353,8 @@ defects! {
         "mri_fill -D (the cutting planes' statistics appended to cc.log and pons.log in the working folder) crashes when such a file cannot be opened: larmorx ends with an error, exit status 1";
     FS_1296 = "FS-1296", "FreeSurfer", true,
         "mri_fill never ends on some settings: -T 27 or more (the hole filling fills holes with 0 again and again), equal fill values for the two hemispheres when they overlap, or a fill value that does not change a voxel stored as a byte (256, or below 5) where degenerate locations are filled: larmorx ends with an error in both modes";
-    FS_1297 = "FS-1297", "FreeSurfer", false,
-        "mri_fill without a segmentation fills degenerate locations (voxels joined diagonally) found along x and y only: its test along z compares each voxel with itself: kept (to be measured on the surfaces of that fill)";
+    FS_1297 = "FS-1297", "FreeSurfer", true,
+        "mri_fill without a segmentation looks for voxels joined diagonally along x and y only: its test along z compares each voxel with itself; larmorx tests along z too by default (measured on five heads: 3 of 237 holes fewer in the surfaces made of the fill, none more; reproduce: FreeSurfer's fill), noted";
     FS_1298 = "FS-1298", "FreeSurfer", true,
         "mri_fill goes on without a volume where a step gives none (a white matter of a type that cannot be made bytes; -auto-man's two volumes of different extents) and crashes: larmorx ends with an error, exit status 1";
     FS_1299 = "FS-1299", "FreeSurfer", true,
@@ -4793,6 +4869,32 @@ defects! {
         "mris_expand -thickness replaces the pial position of each vertex in turn while the later ones still read their neighbours': a few vertices' targets are made from positions already replaced; kept in both modes (on a whole head 125 of 123,004 vertices, 0.00001 mm on average), noted";
     FS_2068 = "FS-2068", "FreeSurfer", true,
         "mris_expand -n (several surfaces) with -a and a distance in mm starts from positions it never read, all 0: the surface is lost and the program does not end; larmorx smooths the surface given by default, noted";
+    FS_2070 = "FS-2070", "FreeSurfer", true,
+        "mri_fill -atlas goes on with memory it never read when its 3D morph file ends before its last node, and crashes when the morph has no nodes; larmorx says so and ends as for a morph it cannot read, status 255 (reproduce: FreeSurfer's messages, the missing numbers the last one with its bytes reversed in turn, or the crash), noted";
+    FS_2071 = "FS-2071", "FreeSurfer", true,
+        "mri_fill -atlas with a T1 or an atlas volume of another extent than the white matter, or not of bytes, reads its bytes as if it were one, or crashes; larmorx ends with a message and status 1 by default (reproduce: FreeSurfer's result, or status 139), noted";
+    FS_2072 = "FS-2072", "FreeSurfer", true,
+        "mri_fill -atlas aborts (checked buffers) when a folder, the subject and the atlas's name make a file name of 1,024 bytes or more; larmorx takes the whole name by default (reproduce: the abort, or the name cut short), noted";
+    FS_2073 = "FS-2073", "FreeSurfer", true,
+        "mri_fill -atlas with -lhonly or -rhonly crashes: the side left out has no seed, and its seed is marked outside the volume; larmorx leaves that side out by default (reproduce: status 139), noted";
+    FS_2074 = "FS-2074", "FreeSurfer", true,
+        "mri_fwhm --synth draws the same noise whatever --seed says: the seed is printed and never used; larmorx draws from the seed given by default (reproduce: FreeSurfer's one sequence, which larmorx also takes without --seed), noted";
+    FS_2075 = "FS-2075", "FreeSurfer", true,
+        "mri_fwhm --mb-rad and --mb-tan blur nothing unless --smooth-only is given: the blur's centre and step are set only there; larmorx blurs by default (reproduce: FreeSurfer's, the volume as it was but for --mb-tan's first column of the first row, lost), noted";
+    FS_2076 = "FS-2076", "FreeSurfer", true,
+        "a median filter of an even width (mri_fwhm --median) takes a window one voxel wider and writes past its list of values; larmorx asks for an odd width by default (reproduce: the median of the values its list holds), noted";
+    FS_2077 = "FS-2077", "FreeSurfer", true,
+        "mri_fwhm --smooth-only without --o smooths and then crashes; larmorx says that --o is missing by default, status 1 (reproduce: status 139), noted";
+    FS_2078 = "FS-2078", "FreeSurfer", true,
+        "mri_fwhm ends with status 0 when a volume it was asked for could not be written, and crashes when the file of --fwhmdat or --fwhmvolmn does not open; larmorx ends with status 1 by default (reproduce: FreeSurfer's end), noted";
+    FS_2079 = "FS-2079", "FreeSurfer", true,
+        "mri_fwhm --inorm does nothing unless --smooth-only is given with a smoothing, and --smooth-only without a smoothing measures the smoothness as if it were not given; kept in both modes, noted";
+    FS_2230 = "FS-2230", "FreeSurfer", true,
+        "mri_fwhm --soap with a volume it cannot read goes on without it and crashes; larmorx ends after the reader's message by default, status 1 (reproduce: status 139), noted";
+    FS_2231 = "FS-2231", "FreeSurfer", true,
+        "mri_fwhm --median of a series that is not of floats takes, for the last slices of a frame, the first slices of the next frame into its window (after the last frame, memory outside the volume); larmorx repeats the frame's last slice, as for every other face, by default (reproduce: FreeSurfer's window; after the last frame the last slice), noted";
+    FS_2232 = "FS-2232", "FreeSurfer", true,
+        "mri_fwhm --ar2 of a volume of one frame has no variance, goes on without it and crashes; larmorx ends after the message by default, status 1 (reproduce: status 139), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,

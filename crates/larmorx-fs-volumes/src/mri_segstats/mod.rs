@@ -15,7 +15,9 @@ mod summary;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use larmorx_core::defects::{Defect, FS_469, FS_1111, FS_1113, FS_1115, FS_1116, FS_1118, FS_1741};
+use larmorx_core::defects::{
+    Defect, FS_469, FS_1111, FS_1113, FS_1115, FS_1116, FS_1117, FS_1118, FS_1741,
+};
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::mri::ctab::ColorTable;
@@ -78,6 +80,60 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 fn noted(p: &mut Process, defect: &'static Defect, fixed: &str, theirs: &str) {
     let reproduce = p.mode().reproduce();
     p.note(defect, if reproduce { theirs } else { fixed });
+}
+
+/// §3.6: a colour for each label of an atlas, drawn at random, with its name in FreeSurfer's table.
+fn atlas_colours(p: &mut Process, name: &[u8]) -> Result<ColorTable, Stop> {
+    let unread = |p: &mut Process, name: &[u8]| {
+        p.put_out(&[b"ERROR: reading ", name, b"\n"].concat());
+        Stop::Exit(1)
+    };
+    let Some(atlas) = crate::atlas::read(p, name) else {
+        return Err(unread(p, name));
+    };
+    let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
+    let file = [&home[..], b"/FreeSurferColorLUT.txt"].concat();
+    p.put_out(&[b"GCAcolorTableCMA: using ctab ", &file[..], b"\n"].concat());
+    let Some(names) = p.ctab_read_ascii(&file) else {
+        return Err(unread(p, &file));
+    };
+    let mut labels = atlas.class_label;
+    labels.sort_unstable();
+    labels.dedup();
+    let largest = labels.last().map_or(0, |&n| i32::from(n));
+    if largest >= 1000 {
+        p.note(&FS_1117, "every label kept");
+    }
+    let mut table = p.ctab_alloc(largest + 1)?.ok_or(Stop::Exit(1))?;
+    let mut entries = std::mem::take(&mut table.entries);
+    let mut next = labels.into_iter().peekable();
+    for (n, entry) in entries.iter_mut().enumerate() {
+        if next.next_if(|&l| usize::from(l) == n).is_none() {
+            *entry = None;
+            continue;
+        }
+        let Some(known) = names.entries.get(n).and_then(Option::as_ref) else {
+            if p.mode().reproduce() {
+                p.note(&FS_1117, "FreeSurfer's crash");
+                return Err(CRASHED);
+            }
+            p.note(&FS_1117, "an error");
+            let text = format!("mri_segstats: --ctab-gca: label {n} of the atlas is not in ");
+            p.put_err(&[text.as_bytes(), &file[..], b"\n"].concat());
+            return Err(Stop::Exit(1));
+        };
+        let mut colour = [0, 0, 0, 255];
+        for c in &mut colour[..3] {
+            *c = p.random_number(0.0, 255.0)?.round() as i32;
+        }
+        if let Some(entry) = entry {
+            entry.rgbai = colour;
+            entry.rgbaf = colour.map(|c| (f64::from(c as f32) / 255.0) as f32);
+            entry.name.clone_from(&known.name);
+        }
+    }
+    table.entries = entries;
+    Ok(table)
 }
 
 /// What larmorx cannot do yet: one line, exit status 1.
@@ -269,8 +325,8 @@ fn run(p: &mut Process, o: &mut Options, about: &About) -> Result<i32, Stop> {
     if o.brain() {
         head.brain = brain_volumes(p, o)?;
     }
-    if o.atlas.is_some() {
-        return Err(not_yet(p, "read GCA atlases (mri_segstats --ctab-gca)"));
+    if let Some(name) = o.atlas.clone() {
+        colours = Some(atlas_colours(p, &name)?);
     }
     let (input, partial) = inputs(p, o, &mut reader, &seg, threads)?;
     if let Some(name) = o.mask.clone() {

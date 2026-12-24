@@ -3,8 +3,7 @@
 statistics of an image within it.
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mri_segstats.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's replicas is
-released.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ import numpy as np
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 
 __all__ = ["SegmentStatistics", "SegmentationStatistics", "mri_segstats"]
@@ -97,6 +96,7 @@ def mri_segstats(
     holes: bool = False,
     n_threads: int = 1,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> SegmentationStatistics:
     """FreeSurfer's ``mri_segstats``: the volume of every label of a segmentation and the statistics of
@@ -203,7 +203,7 @@ def mri_segstats(
             words += ["--brain-vol-from-seg", "--subcortgray"] if brain_volumes else []
             words += ["--surf-wm-vol", "--surf-ctx-vol", "--totalgray", "--supratent"] if surface_volumes else []  # fmt: skip
             words += ["--euler"] if holes else []
-        _run.run("mri_segstats", words, upstream_defects=upstream_defects, n_threads=n_threads,
+        _run.run("mri_segstats", words, upstream_defects=upstream_defects, implementation=implementation, rounding=rounding, n_threads=n_threads,
                  settings=settings)  # fmt: skip
         with open(table, encoding="utf-8", errors="replace") as f:
             text = f.read()

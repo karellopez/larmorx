@@ -46,6 +46,12 @@ CALLS = {
         "bbregister's pass 2": f"--mov template.mgh --init-reg reg.dat --out-reg out.dat {B2}",
         "bbregister's pass 2, 9 parameters": f"--mov template.mgh --init-reg reg.dat --out-reg out.dat {B2} --dof 9",
     },
+    "mri_fwhm": {
+        "bbregister's --fwhm": "--so --fwhm 5 --i bold.nii.gz --o o.nii.gz",
+        "the smoothness in a mask": "--i bold.nii.gz --auto-mask .2 --sum s.txt --ar1red r.mgz",
+        "to 9 mm": "--i bold.nii.gz --auto-mask .2 --to-fwhm 9 --to-fwhm-tol .05 --dat d.txt",
+        "a median filter": "--so --median 3 --i mean.nii.gz --o m.nii.gz",
+    },
     "mris_expand": {"sMRIPrep's call": "-thickness lh.white 0.5 lh.midthickness"},
     "mri_surf2surf": {
         "bbregister's RMS": "--reg reg.dat --reg-diff reg2.dat --sval-xyz white --rms rms.dat --s sub-01 --hemi lh",

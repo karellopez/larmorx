@@ -188,9 +188,10 @@ impl TransformChain {
         for (t, from) in self.transforms.iter().zip(&self.inverted_from) {
             steps.push(match (t, from) {
                 (Transform::Linear(_), Some(original)) => {
-                    Step::Linear(instantiate(original)?.inverse().ok_or_else(|| {
+                    let inverse = instantiate(original)?.inverse().ok_or_else(|| {
                         TransformError::Invalid("singular linear transform".into())
-                    })?)
+                    })?;
+                    Step::Linear(original.finish_inverse(inverse))
                 }
                 (Transform::Linear(l), None) => Step::Linear(instantiate(l)?),
                 (Transform::DisplacementField(f), _) => Step::Field(f),

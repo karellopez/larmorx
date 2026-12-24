@@ -1990,7 +1990,9 @@ and `(int)(nVFMultiplier * m)` faces (never fewer than the counts; FS-02 for a p
 `int` range), `n` and `m` in use, type `MRIS_TRIANGULAR_SURFACE` (3). Per vertex three floats, set
 as `MRISsetXYZ` does, its face count 0; then a coordinate whose size is beyond 10000, or that is not
 finite, ends the program: `<program>: vertex <v> x coordinate <value>!` (`y`, `z`; `%f`;
-`ERROR_BADFILE`, exit status 251), the first in x, y, z order. Per face three `int`s; a vertex
+`ERROR_BADFILE`, exit status 251), the first in x, y, z order (a program with a valid licence leaves `errno` at 0 there, so
+the message stands alone; behind the side door, as the probes run, `errno`'s text of the search for `<name>.gii`, §86, comes first **(observed)**: `mris_inflate` and the probe on the
+same file). Per face three `int`s; a vertex
 number below 0 or not below the vertex count ends the program: `f[<f>]->v[<k>] = <v> - out of
 range!` and its newline (exit status 251); then each of the face's three vertices counts the face
 (one byte: FS-147, `mrisReadTriangleFile(<file>): vertex <v> is in more than 255 faces`, `NULL`, by
@@ -4571,8 +4573,8 @@ the ranges over its width and height, its `xstart` and `ystart` the low ends (th
 geometry untouched). Each such vertex is counted (`+= 1`) in its `k1` bin and its `k2` bin
 (`(k - low) / bin_size` truncated as in 126.3, kept within 0 and the last bin) and at voxel
 (`(k1 - xstart) / xsize`, `(k2 - ystart) / ysize`) of the volume's first slice and frame, each kept
-within the volume's columns and rows. The counts are then normalised as in 126.3 by the number of
-vertices counted. In the volume's first slice, every voxel whose magnitude is below `FLT_EPSILON`
+within the volume's columns and rows. The counts are then normalised as in 126.3 (0 becomes 0.01, then
+all divided; **no smoothing**) by the number of vertices counted. In the volume's first slice, every voxel whose magnitude is below `FLT_EPSILON`
 becomes 0.1; their sum (`float`, column by column, each column's rows in order) then divides each.
 With `Gdiag`'s write and verbose bits the histograms are plotted to `k1.plt` and `k2.plt` and the
 volume written to `mri_k1_k2.mgh`. `NO_ERROR`. FS-628: FreeSurfer floors and normalises the first
@@ -5004,7 +5006,8 @@ in `float`, each sum divided by 3 in `float`; a `which` the coordinate accessor 
 the program with its message), then lists each face whose rip flag is 0, in face order, in every
 voxel its triangle touches (136.2). A vertex table (`MHTcreateVertexTable_Resolution(surf, which,
 res)`, `MHTcreateVertexTable` at 1 mm) takes the same centroids, then lists each vertex whose rip
-flag is 0 in the voxel of its `which` position, here computed in `float` (`x / res` then `+ 1000`).
+flag is 0 in the voxel of its `which` position, here computed in `float` (`x / res` then `+ 1000`). **A point given in `float` is looked up the same way, in `float`** (the bucket of a vertex, `MHTacqBucket`: the
+repulsions of the surface placement, `specs/mris_place_surface.md` §9.2 and §9.4); only the points of a triangle's sampling (136.2) and the searches of §148 are `double` **(observed**: with the lookup in `double` the placement's first error differs by 0.4 in 1,831,639).
 
 **136.2 The voxels a triangle touches.** For corners `a`, `b`, `c` (the face's first, second and
 third, `double`): `recip = 1 / res` (1 when `res` is 0). The longer of `|a - b|` and `|a - c|`

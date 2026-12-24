@@ -121,6 +121,7 @@ static std::vector<char> inverted;            // in a face turned inside out on 
 static std::vector<std::vector<int>> before;  // the neighbours before the correction
 static std::vector<f32> white, gray, map, J;  // inside and outside intensities; the curvatures' map; the joint histogram
 static f32 lo1, lo2, s1, s2;
+static std::vector<f32> first1, first2;       // the curvatures those rest on
 static HISTOGRAM *h;                          // the normals' dots
 static int cell2(int v) { return bin((K1[v] - lo1) / s1, 99) * 100 + bin((K2[v] - lo2) / s2, 99); }
 static f64 dots_at(int v)  // the mean log-likelihood of a vertex's normal against its neighbours' offsets
@@ -186,6 +187,7 @@ static bool statistics(const char *round, const char *orig, const char *volume, 
   for (int v = 0; v < nv; v++) lo1 = std::min(lo1, K1[v]), hi1 = std::max(hi1, K1[v]), lo2 = std::min(lo2, K2[v]), hi2 = std::max(hi2, K2[v]);
   lo1 = std::max(-3.0f, lo1); hi1 = std::min(3.0f, hi1); lo2 = std::max(-3.0f, lo2); hi2 = std::min(3.0f, hi2);
   s1 = (hi1 - lo1) / 100.0f; s2 = (hi2 - lo2) / 100.0f;
+  first1 = K1; first2 = K2;
   map.assign(100 * 100, 0);
   for (int v = 0; v < nv; v++) map[cell2(v)] += 1.0f;
   for (f32 &x : map) if (fabsf(x) < 1.1920929e-07f) x = 0.1;

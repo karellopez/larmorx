@@ -40,6 +40,7 @@ pub mod mri_diff;
 pub mod mri_edit_wm_with_aseg;
 pub mod mri_fill;
 pub mod mri_fuse_segmentations;
+pub mod mri_fwhm;
 pub mod mri_info;
 pub mod mri_label2vol;
 pub mod mri_make_uchar;
@@ -137,6 +138,10 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: mri_map_cpdat::main::NAME,
         run: mri_map_cpdat::main::run,
+    },
+    Program {
+        name: mri_fwhm::main::NAME,
+        run: mri_fwhm::main::run,
     },
     Program {
         name: mri_info::main::NAME,

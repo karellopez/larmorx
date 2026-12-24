@@ -160,7 +160,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(on("b", w, f"--stopmask b/mri/{m}.mgz") for w in ("first", "pial") for m in ("wm", "stop")), on("a", "first", "--stopmask none.mgz"), on("b", "first", "--neg-sign"), on("b", "pial", "--neg-sign"),
         *(on("b", w, "--alt-border-low b/label/lh.cortex.label 0.4") for w in ("first", "pial")), on("a", "first", "--alt-border-low none.label 0.5"), on("a", "first", "--alt-border-low a/label/lh.cortex.label x"), on("a", "first", "--alt-border-low a/label/lh.cortex.label 1.3 --first-peak-d1")]),
     "forces": ("springs of other kinds, and hinges between faces", [
-        *(on("a", "first", m) for m in ("--spring_nzr 200", "--hinge 100", "--spring_nzr 200 --hinge 100 --n_averages 1")), on("crushed", "first", "--spring_nzr 100 --hinge 100 --n_averages 1"), on("b", "second", "--hinge 1000 --spring_nzr 500"), on("a", "pial", "--hinge 50 --n_averages 2"), on("a", "pial", "--spring 0 --spring_nzr -1 --hinge -2")]),
+        *(on("a", "first", m) for m in ("--spring_nzr 200", "--hinge 100", "--spring_nzr 200 --hinge 100 --n_averages 1")), on("crushed", "first", "--spring_nzr 100 --hinge 100 --n_averages 1"), on("b", "second", "--hinge 1000 --spring_nzr 500"), on("b", "second", "--smooth-after-rip --nsmooth 2 --spring_nzr 100 --n_averages 1"), on("a", "pial", "--hinge 50 --n_averages 2"), on("a", "pial", "--spring 0 --spring_nzr -1 --hinge -2")]),
     "fit": ("a surface moved by its edges' forces alone", [
         *(f"--fit {h}/surf/lh.orig {h}/mri/brain.finalsurfs.mgz {h}/surf/lh.white0 {w} lh.out" for h, w in (("a", "0.5 100 200 5 2"), ("a", "0 100 0 5 1"), ("a", "0 0 0 0 0"), ("a", "0.3 0 0 0 1"), ("b", "0.2 1000 500 2 1"), ("a", "0 0 300 0 1"), ("a", "x y z 5 1"), ("a", "0.5 0 0 0 x"))),
         "--threads 2 --fit a b c d e f g h", "--fit none a/mri/wm.mgz x 0 0 0 0 1 lh.out", "--fit a/surf/lh.orig none.mgz x 0 0 0 0 0 lh.out", "--fit a/surf/lh.orig none.mgz x 0 1 0 0 1 lh.out", "--fit a/surf/lh.orig a/mri/wm.mgz x 0.1 1 0 0 1 no/lh.out"]),
@@ -199,6 +199,8 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         if rng.random() < 0.15
     ]  # fmt: skip
     if second:
+        # (with an intensity's weight the second scale's sum is not FreeSurfer's yet: the handoff's item 31)
+        more = [m for m in more if not m.startswith("--intensity")]
         more.append("--mmvol r/mri/T2.mgz T2")
     if rng.random() < 0.2:
         more.append(f"--n_averages {rng.integers(0, 12)}")

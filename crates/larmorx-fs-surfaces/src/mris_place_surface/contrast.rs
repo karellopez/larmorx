@@ -130,7 +130,7 @@ fn dimensions(m: &Mri) -> [i32; 3] {
 
 impl Second {
     #[allow(clippy::too_many_arguments)]
-    /// `brain`: the intensity volume with the bright voxels as they were; `volume`: the second one.
+    /// `brain`: the intensity volume with the bright voxels as they were; `volume`: the second one; `first`: where the vertices began.
     pub fn new(
         p: &mut Process,
         contrast: Contrast,
@@ -138,7 +138,7 @@ impl Second {
         volume: Mri,
         labels: Option<&Mri>,
         brain: &Mri,
-        s: &Shape,
+        first: &[Four],
         surface: &VolGeom,
     ) -> Result<Second, Stop> {
         // (FreeSurfer crashes or reads outside the volumes)
@@ -187,8 +187,8 @@ impl Second {
             volume,
             labels,
             changed,
-            found: vec![false; s.vertices()],
-            first: s.at.clone(),
+            found: vec![false; first.len()],
+            first: first.to_vec(),
             to_white: None,
             cortex: None,
         })

@@ -351,7 +351,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         if let Some(brain) = whole {
             let (labels, g) = (labels.as_ref(), &surface.geometry);
             run.second = Some(Second::new(
-                p, *contrast, o.range, volume, labels, &brain, &s, g,
+                p, *contrast, o.range, volume, labels, &brain, &begun, g,
             )?);
         }
     }
@@ -663,6 +663,10 @@ impl Placement<'_> {
                 .white(p, self.o.border_factor, self.o.border_low_given),
             Kind::Pial => self.stats.pial(),
         };
+        // (the resting length asks for the surface's measures: the normals are those of a surface smoothed late, observed)
+        if terms.stretch > 0.0 {
+            s.measure(p)?;
+        }
         let edges = (terms.stretch > 0.0 || terms.hinge > 0.0).then(|| {
             let edges = Edges::new(s);
             let long = edges.resting_length(s);

@@ -8,6 +8,9 @@ repository.workspace = true
 
 [dependencies]
 larmorx-core.workspace = true
+# FreeSurfer's surface and value files, read by its clean rooms
+larmorx-fs-core.workspace = true
+larmorx-fs-surf.workspace = true
 larmorx-io.workspace = true
 rayon.workspace = true
 sha2.workspace = true

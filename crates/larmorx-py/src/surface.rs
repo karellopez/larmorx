@@ -64,14 +64,20 @@ fn surface_to<'py>(py: Python<'py>, s: &Surface) -> Arrays<'py> {
     )
 }
 
-/// The surface of a GIFTI file: positions, triangles, the part of the brain it says it is.
+/// The surface of a GIFTI file or of FreeSurfer's: positions, triangles, the part of the brain it says it is.
 #[pyfunction]
 fn surface_read(py: Python<'_>, path: PathBuf) -> PyResult<(Arrays<'_>, String)> {
     let s = py.detach(|| Surface::read(&path)).map_err(to_err)?;
     Ok((surface_to(py, &s), s.structure))
 }
 
-/// The values of a GIFTI map (its first array).
+/// Whether a map's file is FreeSurfer's own (its sulcal depth has the other sign than fsLR's).
+#[pyfunction]
+fn surface_is_freesurfer_map(path: PathBuf) -> bool {
+    surface::is_freesurfer_map(&path)
+}
+
+/// The values of a map: GIFTI (its first array) or FreeSurfer's own.
 #[pyfunction]
 fn surface_read_map(py: Python<'_>, path: PathBuf) -> PyResult<Bound<'_, PyArray1<f64>>> {
     let v = py.detach(|| surface::read_map(&path)).map_err(to_err)?;
@@ -97,9 +103,7 @@ type Missing = (PathBuf, Vec<(String, String, u64, &'static str)>);
 
 /// What a named standard's files need: `(folder, [(name, url, bytes, sha256), ...] still missing)`.
 #[pyfunction]
-fn surface_standard_files(
-    name: &str,
-) -> PyResult<Missing> {
+fn surface_standard_files(name: &str) -> PyResult<Missing> {
     if !standard::NAMES.contains(&name) {
         return Err(PyValueError::new_err(format!(
             "no standard is named {name:?}: {}",
@@ -118,14 +122,13 @@ fn surface_standard_files(
 }
 
 /// A named standard's sphere and its map for a half of the brain: `hemisphere` as the user gives it
-/// (or none), `structure` and `path` as the person's sphere says it.
+/// (or none), `structure` as the person's sphere says it.
 #[pyfunction]
 fn surface_standard<'py>(
     py: Python<'py>,
     name: &str,
     hemisphere: Option<&str>,
     structure: &str,
-    path: Option<PathBuf>,
 ) -> PyResult<(Arrays<'py>, String, Bound<'py, PyArray1<f64>>)> {
     let given = hemisphere
         .map(|h| {
@@ -138,7 +141,7 @@ fn surface_standard<'py>(
         structure: structure.to_owned(),
         ..Surface::default()
     };
-    let said = Hemisphere::of(&person, path.as_deref());
+    let said = Hemisphere::of(&person);
     let (sphere, map) = py
         .detach(|| {
             let half = cli::half(given, said)?;
@@ -242,6 +245,7 @@ fn surface_register<'py>(
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(surface_read, m)?)?;
     m.add_function(wrap_pyfunction!(surface_read_map, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_is_freesurfer_map, m)?)?;
     m.add_function(wrap_pyfunction!(surface_write_sphere, m)?)?;
     m.add_function(wrap_pyfunction!(surface_standard_files, m)?)?;
     m.add_function(wrap_pyfunction!(surface_standard, m)?)?;

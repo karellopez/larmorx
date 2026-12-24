@@ -10,7 +10,7 @@ use larmorx_core::cli::{Overrides, omp_num_threads};
 use crate::energy::Price;
 use crate::register::{AMBIGUOUS, Input, Options, Registration, register};
 use crate::standard::{self, Hemisphere, NAMES, ToFetch};
-use crate::surface::{Surface, change, read_map};
+use crate::surface::{Surface, change, is_freesurfer_map, read_map};
 
 /// The tools on the command line.
 pub const TOOLS: &[&str] = &["register"];
@@ -23,7 +23,7 @@ const HELP: &str = "Usage: larmorx surface register --sphere FILE --map FILE --r
                                 --reference-map FILE --out FILE [options]
 
 Lays a person's cortex, drawn on a sphere, over a standard one until the folds of both agree:
-larmorx's own method, used where fMRIPrep runs MSM. Files are GIFTI.
+larmorx's own method, used where fMRIPrep runs MSM. Files are GIFTI or FreeSurfer's own.
 
   --sphere FILE            the person's sphere before any registration
   --map FILE               a map on it, the sulcal depth first; once more for each further map
@@ -31,7 +31,7 @@ larmorx's own method, used where fMRIPrep runs MSM. Files are GIFTI.
                            sulcal depth as its map (9 MB, fetched once by larmorx's Python package)
   --reference-sphere FILE  another standard's sphere
   --reference-map FILE     the same map of the standard, one for each --map, in the same order
-  --out FILE               the person's sphere, moved onto the standard's (radius 100)
+  --out FILE               the person's sphere, moved onto the standard's (radius 100; GIFTI)
 
 Options:
   --distortion NAME        moderate (default): the folds agree better than with FreeSurfer's
@@ -39,7 +39,8 @@ Options:
                            MSM with fMRIPrep's settings
   --hemisphere L|R         which half --reference is for, when the sphere's file does not say it
   --invert                 turn the sign of the person's maps: FreeSurfer's sulcal depth and curvature
-                           grow into the sulci, fsLR's average maps onto the gyri
+                           grow into the sulci, fsLR's average maps onto the gyri. With --reference
+                           FreeSurfer's own file (lh.sulc) is turned without being asked
   --weight FILE            how much each of the person's vertices counts, 0 to 1 (0: a lesion)
   --importance A[,B...]    how much each map counts (default 1 each)
   --no-rotation            the spheres lie on each other already: no search for the best turn
@@ -298,10 +299,11 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
         };
         paths.iter().map(map).collect::<Result<Vec<_>, _>>()
     };
-    let own = maps(&r.maps, if r.invert { -1.0 } else { 1.0 })?;
+    let itself = r.reference.is_some() && r.maps.iter().all(|m| is_freesurfer_map(m));
+    let own = maps(&r.maps, if r.invert || itself { -1.0 } else { 1.0 })?;
     let (reference, theirs) = match &r.reference {
         Some(name) => {
-            let half = half(r.hemisphere, Hemisphere::of(&person, Some(&r.sphere)))?;
+            let half = half(r.hemisphere, Hemisphere::of(&person))?;
             let folder = standard::folder(&|n| std::env::var_os(n));
             let (sphere, map) = standard::read(name, half, folder.as_deref())?;
             (sphere, vec![map])
@@ -340,7 +342,10 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
         )));
     }
     done.sphere.write_sphere(&r.out)?;
-    Ok((summary(&person, &done), warnings))
+    let turned =
+        "sign of the map:                turned (FreeSurfer's sulcal depth grows into the sulci)\n";
+    let turned = if itself { turned } else { "" };
+    Ok((format!("{turned}{}", summary(&person, &done)), warnings))
 }
 
 /// What a registration did, in words.

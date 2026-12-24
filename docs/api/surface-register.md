@@ -50,21 +50,24 @@ Returns a `SurfaceRegistration`:
 | `shape_mean`, `shape_95` | the same for the shape: the larger of a triangle's two stretches over the smaller (1: twice) |
 | `turned_over_found`, `laid_out_anew`, `turned_over_left` | the last pass: the triangles it found turned over or pressed flat, the vertices it moved, the triangles still turned over |
 
-A person's left half on fsLR:
+A person's left half on fsLR, from FreeSurfer's own files:
 
 ```python
 import larmorx as lx
 
 done = lx.surface.register(
-    "sub-01_hemi-L_sphere.surf.gii",      # FreeSurfer's lh.sphere as GIFTI
-    "sub-01_hemi-L_sulc.shape.gii",       # its sulcal depth
+    "sub-01/surf/lh.sphere",
+    "sub-01/surf/lh.sulc",
     reference="fsLR",                     # the standard sphere and its sulcal depth, fetched once
-    invert=True,                          # FreeSurfer's sulcal depth has the other sign
     n_threads=4,
 )
 print(done.agreement, done.ambiguity, done.area_mean)
 done.sphere.save_sphere("sub-01_hemi-L_space-fsLR_desc-reg_sphere.surf.gii")
 ```
+
+The files may also be GIFTI (`sub-01_hemi-L_sphere.surf.gii`, `sub-01_hemi-L_sulc.shape.gii`). FreeSurfer's sulcal depth has
+the other sign than fsLR's: its own file (`lh.sulc`) is turned without being asked when the standard is given by its
+name; a GIFTI file does not say whose sign it has, so `invert=True` turns it.
 
 `reference="fsLR"` stands for the two files a side that fMRIPrep gives MSM (the HCP pipelines', version 5.0.0:
 `fsaverage.L_LR.spherical_std.164k_fs_LR.surf.gii` and `L.refsulc.164k_fs_LR.shape.gii`). They are fetched into
@@ -73,14 +76,14 @@ each time they are read; they are under the HCP pipelines' own licence, of the B
 is read from the sphere's file or its name (`lh.`, `hemi-L`), or given by `hemisphere="L"`. Any other standard goes in as
 `reference_sphere` and `reference_maps`.
 
-`lx.surface.read_surface(path)` and `lx.surface.read_map(path)` read GIFTI files. A surface may also be
-given as `(points, faces)` and a map as an array, so FreeSurfer's own files can come through nibabel.
+`lx.surface.read_surface(path)` and `lx.surface.read_map(path)` read GIFTI files and FreeSurfer's own (triangle and
+quadrangle surfaces, one value a vertex). A surface may also be given as `(points, faces)` and a map as an array.
 
 ## Command line
 
 ```bash
 larmorx --n-threads 4 surface register \
-    --sphere sub-01_hemi-L_sphere.surf.gii --map sub-01_hemi-L_sulc.shape.gii --invert \
+    --sphere sub-01/surf/lh.sphere --map sub-01/surf/lh.sulc \
     --reference fsLR --out sub-01_hemi-L_space-fsLR_desc-reg_sphere.surf.gii
 ```
 
@@ -100,7 +103,7 @@ belong.
 | `--out FILE` | `result.sphere` | the moved sphere, GIFTI |
 | `--distortion NAME` | `distortion` | `moderate` (default) or `gentle` |
 | `--prices SHAPE,AREA,STEEP` | `prices` | the prices themselves: moderate is `0.5,0.5,2`, gentle `0.4,0.8,50` |
-| `--invert` | `invert` | turns the sign of the person's maps |
+| `--invert` | `invert` | turns the sign of the person's maps (FreeSurfer's own file is turned by itself with `--reference`) |
 | `--weight FILE` | `weight` | how much each of the person's vertices counts, 0 to 1 |
 | `--importance A[,B...]` | `importance` | how much each map counts (default 1 each) |
 | `--no-rotation` | `rotation=False` | the spheres lie on each other already |

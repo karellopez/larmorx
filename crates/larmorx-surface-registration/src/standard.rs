@@ -44,15 +44,18 @@ impl Hemisphere {
         }
     }
 
-    /// What a surface says of itself: the part of the brain its file names, else its file's name
-    /// (`lh.sphere`, `sub-01_hemi-L_...`).
-    pub fn of(surface: &Surface, path: Option<&Path>) -> Option<Hemisphere> {
+    /// The part of the brain a surface says it is.
+    pub fn of(surface: &Surface) -> Option<Hemisphere> {
         match surface.structure.as_str() {
-            "CortexLeft" => return Some(Hemisphere::Left),
-            "CortexRight" => return Some(Hemisphere::Right),
-            _ => {}
+            "CortexLeft" => Some(Hemisphere::Left),
+            "CortexRight" => Some(Hemisphere::Right),
+            _ => None,
         }
-        let name = path?.file_name()?.to_str()?;
+    }
+
+    /// What a file's name says: `lh.sphere`, `sub-01_hemi-L_...`.
+    pub fn of_name(path: &Path) -> Option<Hemisphere> {
+        let name = path.file_name()?.to_str()?;
         let entity = |s: &str| s.contains("_hemi-") || s.starts_with("hemi-");
         let word = if entity(name) {
             let after = &name[name.find("hemi-")? + 5..];
@@ -206,8 +209,7 @@ mod tests {
 
     #[test]
     fn a_file_says_which_half_it_is() {
-        let unsaid = Surface::default();
-        let of = |name: &str| Hemisphere::of(&unsaid, Some(Path::new(name)));
+        let of = |name: &str| Hemisphere::of_name(Path::new(name));
         assert_eq!(of("/a/rh.b/lh.sphere"), Some(Hemisphere::Left));
         assert_eq!(of("rh.sphere.surf.gii"), Some(Hemisphere::Right));
         assert_eq!(
@@ -216,15 +218,12 @@ mod tests {
         );
         assert_eq!(of("hemi-L_sphere.surf.gii"), Some(Hemisphere::Left));
         assert_eq!(of("sphere.surf.gii"), None);
-        assert_eq!(Hemisphere::of(&unsaid, None), None);
+        assert_eq!(Hemisphere::of(&Surface::default()), None);
         let said = Surface {
             structure: "CortexRight".to_owned(),
             ..Surface::default()
         };
-        assert_eq!(
-            Hemisphere::of(&said, Some(Path::new("lh.sphere"))),
-            Some(Hemisphere::Right)
-        );
+        assert_eq!(Hemisphere::of(&said), Some(Hemisphere::Right));
         assert_eq!(Hemisphere::from_word("LH"), Some(Hemisphere::Left));
         assert_eq!(Hemisphere::from_word("both"), None);
     }

@@ -42,6 +42,11 @@ references; the one patent on the sphere it brought up, US 6,633,686 of Washingt
 diffeomorphisms by a velocity field, is another method and is listed there as expired since 2019-05-24). That is a
 reading by the author, not legal advice.
 
+## FreeSurfer's files
+
+`surface` reads FreeSurfer's own surfaces and value files through larmorx's clean rooms of them (`larmorx-fs-surf`,
+`larmorx-fs-core`), written from this repository's specifications; none of FreeSurfer's code is in either.
+
 ## Data
 
 The crate holds no data. `standard` names four files of the HCP pipelines (version 5.0.0; Washington University,

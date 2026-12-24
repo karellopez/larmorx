@@ -208,6 +208,35 @@ def test_no_search_for_the_rotation(sphere):
     assert np.abs(done.sphere.points / 100 - points).max() < 2e-4
 
 
+def test_freesurfers_own_files(sphere, tmp_path, monkeypatch):
+    fs = pytest.importorskip("nibabel.freesurfer")
+    points, faces = sphere
+    own, theirs = bumps(bent(points)), bumps(points)
+    fs.write_geometry(tmp_path / "lh.sphere", points * 100.0, faces)
+    fs.write_morph_data(tmp_path / "lh.sulc", -own)
+    person = lx.surface.read_surface(tmp_path / "lh.sphere")
+    assert person.structure == "CortexLeft" and np.array_equal(person.faces, faces)
+    assert np.array_equal(person.points, (points * 100.0).astype(np.float32).astype(float))
+    values = lx.surface.read_map(tmp_path / "lh.sulc")
+    assert np.array_equal(values, (-own).astype(np.float32).astype(float))
+    straight = lx.surface.register(person, -values, (points, faces), theirs, finest=3).sphere.points
+    # against a standard given as files the sign is the user's to say
+    done = lx.surface.register(
+        tmp_path / "lh.sphere", tmp_path / "lh.sulc", (points, faces), theirs, finest=3, invert=True
+    )
+    assert np.array_equal(done.sphere.points, straight)
+    # a named standard turns FreeSurfer's own file by itself, asked or not
+    monkeypatch.setattr(
+        "larmorx.surface.registration._standard",
+        lambda name, half, person: (lx.surface.Surface(points, faces, "CortexLeft"), [theirs]),
+    )
+    for more in ({}, {"invert": True}):
+        done = lx.surface.register(
+            tmp_path / "lh.sphere", tmp_path / "lh.sulc", reference="fsLR", finest=3, **more
+        )
+        assert np.array_equal(done.sphere.points, straight)
+
+
 def test_a_named_standard(sphere, tmp_path, monkeypatch):
     points, faces = sphere
     m = bumps(points)
@@ -223,14 +252,16 @@ def test_a_named_standard(sphere, tmp_path, monkeypatch):
     monkeypatch.setattr("larmorx._fetch.fetch", fetch)
     left = lx.surface.Surface(points, faces, "CortexLeft")
     # (nothing arrives here, so the file it needs is named)
-    with pytest.raises(ValueError, match="fsaverage.L_LR.spherical_std.164k_fs_LR.surf.gii is not in"):
+    with pytest.raises(
+        ValueError, match=r"fsaverage\.L_LR\.spherical_std\.164k_fs_LR\.surf\.gii is not in"
+    ):
         lx.surface.register(left, m, reference="fsLR")
     assert fetched == [("the fsLR standard sphere and its sulcal depth", folder, files)]
     with pytest.raises(ValueError, match="says it is CortexLeft, not CortexRight"):
         lx.surface.register(left, m, reference="fsLR", hemisphere="R")
     with pytest.raises(ValueError, match="does not say which half"):
         lx.surface.register((points, faces), m, reference="fsLR")
-    with pytest.raises(ValueError, match="fsaverage.R_LR"):
+    with pytest.raises(ValueError, match=r"fsaverage\.R_LR"):
         lx.surface.register((points, faces), m, reference="fsLR", hemisphere="rh")
     with pytest.raises(ValueError, match='hemisphere is "L" or "R"'):
         lx.surface.register((points, faces), m, reference="fsLR", hemisphere="both")

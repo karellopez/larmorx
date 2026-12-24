@@ -128,13 +128,14 @@ def _arrays(surface: Surface) -> tuple[np.ndarray, np.ndarray]:
 
 
 def read_surface(path: str | os.PathLike[str]) -> Surface:
-    """The surface of a GIFTI file (``.surf.gii``)."""
+    """The surface of a GIFTI file (``.surf.gii``) or of FreeSurfer's own (``lh.sphere``)."""
     (points, faces), structure = _core.surface_read(Path(path))
     return Surface(points, faces, structure)
 
 
 def read_map(path: str | os.PathLike[str]) -> np.ndarray:
-    """The values of a GIFTI map (its first array): one a vertex."""
+    """The values of a map, one a vertex: of a GIFTI file (its first array) or of FreeSurfer's own
+    (``lh.sulc``)."""
     return _core.surface_read_map(Path(path))
 
 
@@ -147,10 +148,16 @@ def _as_surface(value: Any) -> Surface:
     return Surface(np.asarray(points), np.asarray(faces))
 
 
-def _as_maps(value: Any, invert: bool) -> list[np.ndarray]:
-    """One map or several: paths or arrays."""
+def _as_maps(value: Any, invert: bool, named: bool = False) -> list[np.ndarray]:
+    """One map or several: paths or arrays. With a ``named`` standard FreeSurfer's own files are turned:
+    their sulcal depth grows into the sulci."""
     if isinstance(value, (str, os.PathLike)) or (isinstance(value, np.ndarray) and value.ndim == 1):
         value = [value]
+    if named and all(
+        isinstance(v, (str, os.PathLike)) and _core.surface_is_freesurfer_map(Path(v))
+        for v in value
+    ):
+        invert = True
     maps = [
         read_map(v) if isinstance(v, (str, os.PathLike)) else np.asarray(v, dtype=np.float64)
         for v in value
@@ -160,17 +167,14 @@ def _as_maps(value: Any, invert: bool) -> list[np.ndarray]:
     return [np.ascontiguousarray(-m if invert else m) for m in maps]
 
 
-def _standard(name: str, hemisphere: str | None, person: Surface, path: Any):
+def _standard(name: str, hemisphere: str | None, person: Surface):
     """A named standard's sphere and sulcal map, fetched at the first use."""
     from larmorx import _fetch
 
     folder, files = _core.surface_standard_files(name)
     if files:
         _fetch.fetch(f"the {name} standard sphere and its sulcal depth", folder, files)
-    path = path if isinstance(path, (str, os.PathLike)) else None
-    (points, faces), structure, values = _core.surface_standard(
-        name, hemisphere, person.structure, path
-    )
+    (points, faces), structure, values = _core.surface_standard(name, hemisphere, person.structure)
     return Surface(points, faces, structure), [values]
 
 
@@ -198,10 +202,11 @@ def register(
     ----------
     sphere
         The person's sphere before any registration (FreeSurfer's ``?h.sphere``): the path of a
-        GIFTI file, a :class:`Surface`, or ``(points, faces)``. Its radius does not matter.
+        GIFTI file or of FreeSurfer's own, a :class:`Surface`, or ``(points, faces)``. Its radius
+        does not matter.
     maps
         The person's map, or a list of maps with the most telling one first: the path of a GIFTI
-        file or one number a vertex. The sulcal depth is what the method was measured with.
+        file or of FreeSurfer's own (``lh.sulc``), or one number a vertex. The sulcal depth is what the method was measured with.
     reference_sphere, reference_maps
         The standard's sphere and the same maps of it, in the same order.
     reference
@@ -220,7 +225,8 @@ def register(
         ``(0.4, 0.8, 50)``).
     invert
         Turn the sign of the person's maps. FreeSurfer's sulcal depth and curvature grow into the
-        sulci, fsLR's average maps onto the gyri.
+        sulci, fsLR's average maps onto the gyri. With ``reference`` FreeSurfer's own file is
+        turned without being asked.
     weight
         How much each of the person's vertices counts, 0 to 1 (a path or one number a vertex): 0
         where the maps say nothing, as in a lesion.
@@ -256,11 +262,11 @@ def register(
             raise ValueError("prices are three numbers of 0 or more: shape, area, steep")
     if (reference is None) != (reference_sphere is not None and reference_maps is not None):
         raise ValueError("give reference, or reference_sphere and reference_maps")
-    person, own = _as_surface(sphere), _as_maps(maps, invert)
+    person, own = _as_surface(sphere), _as_maps(maps, invert, reference is not None)
     if reference is None:
         target, theirs = _as_surface(reference_sphere), _as_maps(reference_maps, False)
     else:
-        target, theirs = _standard(reference, hemisphere, person, sphere)
+        target, theirs = _standard(reference, hemisphere, person)
     if weight is not None:
         (weight,) = _as_maps(weight, False)
     importance = [float(v) for v in importance]

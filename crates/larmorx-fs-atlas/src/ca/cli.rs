@@ -13,6 +13,7 @@ use crate::mgh::Place;
 use crate::names::label_name;
 
 use super::program::file_name;
+use super::sequence::By;
 
 /// `-cblum-from-seg`'s labels.
 const CEREBELLUM: [i32; 4] = [7, 8, 46, 47];
@@ -96,6 +97,8 @@ pub struct Settings {
     /// `-f`; `-gsmooth` (mm).
     pub weigh: bool,
     pub gaussian: Option<f64>,
+    /// `-renormalize_iter`, `-cross-sequence`, `-cross-sequence-new`.
+    pub by_histograms: Option<By>,
     /// `-histo-norm`.
     pub by_subjects: bool,
     /// The first option given whose method is not made yet.
@@ -160,6 +163,7 @@ impl Default for Settings {
             hypo_priors: None,
             weigh: false,
             gaussian: None,
+            by_histograms: None,
             by_subjects: false,
             later: None,
         }
@@ -257,7 +261,6 @@ const NAMES: &[(&str, usize)] = &[
     ("CROSS-SEQUENCE", 0),
     ("CROSS_SEQUENCE", 0),
     ("CROSS-SEQUENCE-NEW", 0),
-    ("CROSS_SEQUENCE_NEW", 0),
     ("RENORMALIZE_ITER", 2),
     ("NO_OLD_RENORMALIZE", 0),
     ("NOHIPPO", 0),
@@ -584,6 +587,13 @@ fn option(
             s.smoothings = 2;
             "renormalizing sequences with structure alignment, equivalent to:\n\t-renormalize\n\t-renormalize_mean 0.500\n\t-regularize 0.500".into()
         }
+        "CROSS-SEQUENCE" | "CROSS_SEQUENCE" | "CROSS-SEQUENCE-NEW" => {
+            let new = name.ends_with("NEW");
+            s.by_histograms = Some(if new { By::Tissue } else { By::Label });
+            s.smoothings = 2;
+            s.regularize = 0.5;
+            "labeling across sequences, equivalent to:\n\t-renormalize 1 9\n\t-a 2\n\t-regularize 0.500".into()
+        }
         "NO_OLD_RENORMALIZE" => String::new(),
         "NOHIPPO" => {
             s.hippocampus = false;
@@ -714,7 +724,7 @@ fn option(
             )
         }
         "RENORMALIZE_ITER" => {
-            later = true;
+            s.by_histograms = (int(1) > 0).then_some(By::Label);
             format!(
                 "renormalizing class means {} times after initial labeling using {} window size",
                 int(1),

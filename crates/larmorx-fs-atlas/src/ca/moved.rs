@@ -572,18 +572,18 @@ impl Find for Moved<'_> {
     }
 }
 
-fn made(r: Returned<Matrix>) -> Option<Matrix> {
+pub(super) fn made(r: Returned<Matrix>) -> Option<Matrix> {
     match r {
         Returned::New(m) => Some(m),
         _ => None,
     }
 }
 
-fn rows(m: &Matrix) -> Rows {
+pub(super) fn rows(m: &Matrix) -> Rows {
     [1, 2, 3, 4].map(|r| [1, 2, 3, 4].map(|c| m.at(r, c)))
 }
 
-fn matrix(m: &Rows) -> Matrix {
+pub(super) fn matrix(m: &Rows) -> Matrix {
     let mut out = Matrix::zeros(4, 4, MATRIX_REAL);
     for (r, row) in m.iter().enumerate() {
         for (c, &v) in row.iter().enumerate() {

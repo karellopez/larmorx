@@ -32,7 +32,7 @@ use crate::gca::Atlas;
 use crate::mgh::Place;
 use crate::model::{NO_LEFT, NO_RIGHT};
 use crate::program::base_name;
-use crate::renorm::{self, Scales};
+use crate::renorm::{self, Order, Scales};
 
 /// A run's options outside FreeSurfer's command line (larmorx's own).
 #[derive(Clone, Debug)]
@@ -299,7 +299,7 @@ fn register(
         } else {
             Scales::of_labels(&s.label_scales)
         };
-        for t in renorm::apply_scales_telling(&mut atlas, &scales, s.shown.voxel) {
+        for t in renorm::apply_scales_telling(&mut atlas, &scales, Order::Priors, s.shown.voxel) {
             line(p, t);
         }
     }

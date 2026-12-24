@@ -98,10 +98,13 @@ def training() -> list[np.ndarray]:
     return out
 
 
-def atlas_bytes(tissue: bool = False) -> bytes:
+def atlas_bytes(tissue: bool = False, named: dict[int, int] | None = None) -> bytes:
     """Version 5.0 with the labels beside each class; ``tissue``: each class's T1 and proton density in place of
-    its intensity."""
+    its intensity; ``named``: some labels under other numbers."""
     heads = training()
+    for old, new in (named or {}).items():
+        heads = [np.where(h == old, new, h) for h in heads]
+    known = CLASSES | {new: CLASSES[old] for old, new in (named or {}).items()}
     inputs = 2 if tissue else 1
     b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, inputs, 0)]
     steps = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -120,7 +123,7 @@ def atlas_bytes(tissue: bool = False) -> bytes:
                 labels = list(dict.fromkeys(own.ravel().tolist()))
                 b.append(struct.pack(">2i", len(labels), own.size))
                 for k in labels:
-                    m, v = CLASSES[k]
+                    m, v = known[k]
                     m, v = m + ((x + 2 * y + 3 * z + k) % 5) / 2.0, v + (x + y * z) % 7
                     if tissue:
                         b.append(struct.pack(">i5f", k, 3600 - 26 * m, 1400 - 3 * m, 90 * v, 5 * v, 40 * v))  # fmt: skip
@@ -257,6 +260,8 @@ def _make() -> None:
         _MORE.update({
             "p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0), "wm.mgh": volume_bytes(white),
             "wi.mgh": volume_bytes(white, 1),
+            # (the brain stem as the pons, a label above 100, which FreeSurfer's loop over the labels needs)
+            "pons.gca": atlas_bytes(named={16: 174}),
             "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
             "n.mgh": volume_bytes(holed, 1), "kb.mgh": volume_bytes(k), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
             "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
@@ -343,6 +348,12 @@ CASES = {
     "tissue-atlas": "t.mgh h.m3z pd.gca o.mgh",
     "histogram": f"-h {END}",
     "histogram-align": f"-h -write_renorm r.gca {CALL} {END}",
+    "iterate": "-renormalize_iter 9 1 -save_gca q.gca -w 1 step h.mgh h.m3z pons.gca o.mgh",
+    "iterate-crash": f"-renormalize_iter 9 2 {END}",
+    "iterate-float": "-renormalize_iter 0 1 -save_gca q.gca -relabel_unlikely 5 .1 f.mgh h.lta pons.gca o.mgh",
+    "cross-sequence": "-cross-sequence -save_gca q.gca g.mgh h.m3z pons.gca o.mgh",
+    "cross-sequence-new": f"-cross-sequence-new -save_gca q.gca -w 1 step {END}",
+    "cross-sequence-new-dark": "-cross_sequence_new -save_gca q.gca x.mgh h.m3z pons.gca o.mgh",
     "heq-align": f"-heq g.mgh {CALL} {END}",
     "heq-missing": f"-heq none.mgh {END}",
     "wm-window": f"-wm wm.mgh -relabel_unlikely 5 .1 -w 1 step {END}",
@@ -435,7 +446,9 @@ def masked(text: str, d: Path) -> str:
 
 
 def read(d: Path, p: subprocess.CompletedProcess | object) -> dict[str, str | bytes]:
-    out: dict[str, str | bytes] = {"status": str(p.returncode), "output": masked(p.stdout, d), "errors": masked(p.stderr, d)}  # fmt: skip
+    # (a crash: the signal itself, or the shell's number for it)
+    code = 139 if p.returncode == -11 else p.returncode
+    out: dict[str, str | bytes] = {"status": str(code), "output": masked(p.stdout, d), "errors": masked(p.stderr, d)}  # fmt: skip
     for f in sorted(d.rglob("*")):
         if f.is_file() and f.name not in _MADE and f.name not in _MORE:
             data = f.read_bytes()
@@ -466,6 +479,14 @@ def read(d: Path, p: subprocess.CompletedProcess | object) -> dict[str, str | by
                 data = b"\n".join(v for v in data.splitlines() if int(v.split()[0]) in listed)
             out[f.name] = re.sub(rb"TimeStamp: \S+", b"TimeStamp", data)
     return out
+
+
+def same_until_crash(official: dict, ours: dict) -> None:
+    """Where both crash, FreeSurfer's last lines were still in its buffer: ours count as far as they go."""
+    if official.get("status") == ours.get("status") == "139":
+        kept = official["output"].splitlines()[:-1]
+        official["output"] = "\n".join(kept)
+        ours["output"] = "\n".join(ours["output"].splitlines()[: len(kept)])
 
 
 def difference(a: str | bytes | None, b: str | bytes | None) -> str:
@@ -533,6 +554,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
             p = subprocess.run(command, cwd=d, env=env, capture_output=True, text=True)
         got[who] = read(d, p)
     a, b = got["fs"], got["candidate"]
+    same_until_crash(a, b)
     off = [k for k in {**a, **b} if a.get(k) != b.get(k)]
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     for k in off if args.show else ():

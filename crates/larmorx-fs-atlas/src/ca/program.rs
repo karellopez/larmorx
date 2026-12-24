@@ -17,8 +17,9 @@ use super::cli::{self, Alone, Parsed, Settings};
 use super::field::Field;
 use super::gibbs::Gibbs;
 use super::more;
-use super::moved::Moved;
+use super::moved::{Moved, made, matrix, rows};
 use super::order::Orders;
+use super::sequence::{self, By, Forth};
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
 use super::{acquisition, edits, gaussian, insert, laplacian, map, model, pieces};
@@ -33,7 +34,7 @@ use crate::image::Image;
 use crate::mgh::Place;
 use crate::model::{NO_LEFT, NO_RIGHT};
 use crate::program::base_name;
-use crate::renorm::{self, Stores, Structures};
+use crate::renorm::{self, Bins, Order, Stores, Structures};
 
 /// A run's options outside FreeSurfer's command line (larmorx's own).
 #[derive(Clone, Debug)]
@@ -357,14 +358,26 @@ fn by_itself(p: &mut Process, alone: &Alone, place: &Place, command: &[u8]) -> R
     Ok(status)
 }
 
-/// Where each voxel of the image falls in the atlas (§4.1), with the transform's messages.
+/// Where the image and the atlas lie to each other.
+struct Placed {
+    /// Each voxel's prior point.
+    point: Vec<u32>,
+    /// Whether a morph gave them.
+    morph: bool,
+    /// The way back, where it was asked for.
+    forth: Option<Forth>,
+}
+
+/// Where each voxel of the image falls in the atlas (§4.1), with the transform's messages; `both`: the way
+/// back too.
 fn place_in_atlas(
     p: &mut Process,
     transform: &[u8],
     place: &Place,
     atlas: &Atlas,
     dims: [usize; 3],
-) -> Result<(Vec<u32>, bool), End> {
+    both: bool,
+) -> Result<Placed, End> {
     let closed = |p: &mut Process| {
         let mut m = transform.to_vec();
         m.extend_from_slice(b": could not open transform");
@@ -396,7 +409,17 @@ fn place_in_atlas(
                 }
             }
         }
-        return Ok((map::prior_points_linear(&l, dims, atlas), false));
+        let mut forth = None;
+        if both {
+            let inverse = p.matrix_inverse(Some(&matrix(&l)), None)?;
+            let inverse = made(inverse).map_or(l, |m| rows(&m));
+            forth = Some(Forth::Linear(inverse));
+        }
+        return Ok(Placed {
+            point: map::prior_points_linear(&l, dims, atlas),
+            morph: false,
+            forth,
+        });
     }
     let morph = match std::fs::metadata(place.path(transform)) {
         Ok(_) => crate::invert::read_morph(transform, place),
@@ -431,10 +454,11 @@ fn place_in_atlas(
             codes::BAD_PARM,
         )));
     }
-    Ok((
-        map::prior_points(&(&morph).into(), dims, atlas.prior_dims),
-        true,
-    ))
+    Ok(Placed {
+        point: map::prior_points(&(&morph).into(), dims, atlas.prior_dims),
+        morph: true,
+        forth: both.then_some(Forth::Nodes(morph.pos)),
+    })
 }
 
 /// The atlas read (§3), its error the program's end.
@@ -595,7 +619,12 @@ fn label(
     if transform.as_slice() != b"none" {
         named(p, "reading transform from ", transform);
     }
-    let (point, morph) = place_in_atlas(p, transform, place, &atlas, dims)?;
+    let both = s.by_histograms.is_some();
+    let Placed {
+        point,
+        morph,
+        forth,
+    } = place_in_atlas(p, transform, place, &atlas, dims, both)?;
     if let Some(name) = crate::diag::text("LARMORX_CALABEL_MAP") {
         let b: Vec<u8> = point.iter().flat_map(|v| v.to_le_bytes()).collect();
         let _ = std::fs::write(name, b);
@@ -656,6 +685,7 @@ fn label(
             image,
             point,
             morph,
+            forth,
             weights,
             stores,
             sizes,
@@ -717,6 +747,7 @@ struct Labelling<'a> {
     point: Vec<u32>,
     /// Whether a morph gave them.
     morph: bool,
+    forth: Option<Forth>,
     /// The prior of each class's label at its node ([`renorm::class_priors`]).
     weights: Vec<f32>,
     stores: Stores,
@@ -877,16 +908,38 @@ fn label_with(
                 return Ok(0);
             }
         }
+        let iterated = !renormalized && s.by_histograms.is_some();
+        if let Some((how, forth)) = s.by_histograms.zip(of.forth.as_ref()).filter(|_| iterated) {
+            // the atlas by the image's histograms (§5.17)
+            line(p, "renormalizing input #0");
+            let bins = Bins::new(&of.image.data, of.stores);
+            let (scales, order) = match how {
+                By::Label => {
+                    let priors = renorm::class_priors(&of.atlas);
+                    let sc = sequence::by_label(p, &of.atlas, &of.image, &bins, forth, &priors)?;
+                    (sc, Order::Priors)
+                }
+                By::Tissue => {
+                    let field = field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
+                    (sequence::by_tissue(p, &field, &bins)?, Order::Middle)
+                }
+            };
+            renorm::apply_scales_telling(&mut of.atlas, &scales, order, None);
+            if let Some(name) = &s.save_atlas {
+                crate::options::write_atlas(p, &of.atlas, name, place);
+            }
+            line(p, "relabeling volume...");
+        }
         if s.regularize_mean > 0.0 {
             crate::model::regularize_means(&mut of.atlas, s.regularize_mean);
         }
         if let Some(name) = s.save_atlas.as_ref().filter(|_| s.align) {
             crate::options::write_atlas(p, &of.atlas, name, place);
         }
-        if renormalized || s.regularize_mean > 0.0 {
+        if renormalized || iterated || s.regularize_mean > 0.0 {
             densities = forms(&of.atlas);
         }
-        if renormalized {
+        if renormalized || iterated {
             labels =
                 field_of(&of.atlas, &of.table, &densities, &of.image, &of.point).first_labels();
             marks.mark("the labels after it");

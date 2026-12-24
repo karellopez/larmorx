@@ -36,7 +36,7 @@ from small import calabel, oracle_cache  # noqa: E402
 N = 256
 CALL = "-relabel_unlikely 9 .3 -prior 0.5 -align"
 END = "norm.mgz t.m3z {atlas} o.mgz"
-#: Each case: the head, and the arguments ({atlas}: FreeSurfer's atlas; {pd}: :func:`tissue_atlas`).
+#: Each case: the head, and the arguments ({atlas}: FreeSurfer's atlas; {many}: :func:`many`; {pd}: :func:`tissue_bytes`).
 CASES = {
     "plain": ("ds000005", END),
     "edges": ("ds000228", f"-e 1 -w 1 step {END}"),
@@ -57,6 +57,10 @@ CASES = {
     "previous": ("ds000005", f"-r seg.mgz -e 1 -expand -bigventricles -m bm.mgz -cblum-from-seg exseg.mgz {END}"),
     "right-histogram": ("ds002422", f"-rh -h -relabel_unlikely 5 .1 -w 1 step -write_likelihood lk.mgz {END}"),
     "gaussian": ("ds005454", f"-gsmooth 3 -w 1 step -write_likelihood lk.mgz -relabel_unlikely 5 .1 {END}"),
+    "subjects": ("ds002422", f"-histo-norm -w 1 step -write_likelihood lk.mgz {END}"),
+    "iterate": ("ds000228", "-renormalize_iter 9 1 -w 1 step -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.m3z {many} o.mgz"),
+    "cross-sequence": ("ds004173", "-cross-sequence -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.lta {many} o.mgz"),
+    "tissues": ("ds005454", f"-cross-sequence-new -w 1 step -save_gca q.gca -write_likelihood lk.mgz {END}"),
     "affine": ("ds004173", "-prior 0.5 -relabel_unlikely 9 .3 -w 1 step norm.mgz t.lta {atlas} o.mgz"),
     "affine-align": ("ds000005", "-relabel_unlikely 9 .3 -prior 0.5 -align -w 1 step norm.mgz t.lta {atlas} o.mgz"),
     "flash-parms": ("ds000228", f"-flash_parms fp.txt -save_gca q.gca -w 1 step {CALL} {END}"),
@@ -160,8 +164,13 @@ def tissue_bytes(b: bytes) -> bytes:
     return b"".join([*out, bytes(tail)])
 
 
+def many() -> Path:
+    """The one atlas of FreeSurfer's with labels above 100 (the vermis, the pons, the head's tissues)."""
+    return Path(calabel.careg.fill(["{atlas}"])[0]).parent / "aseg+spmhead+vermis+pons.ixi.gca"
+
+
 def fill(args: str) -> list[str]:
-    made = {"{pd}": lambda: atlas_made("pd", tissue_bytes)}
+    made = {"{pd}": lambda: atlas_made("pd", tissue_bytes), "{many}": many}
     out = [str(made[w]()) if w in made else w for w in args.split()]
     return calabel.careg.fill(out)
 

@@ -46,7 +46,7 @@ pub const GRAY: Tissue = Tissue {
 
 /// The mode of the classes of some labels: 256 bins of whole intensities, each node's first class of
 /// each label counted with its prior at the node's own prior point; the first bin of the largest count.
-fn mode(p: &mut Process, atlas: &Atlas, counted: &dyn Fn(u16) -> bool) -> i32 {
+pub(crate) fn mode(p: &mut Process, atlas: &Atlas, counted: &dyn Fn(u16) -> bool) -> i32 {
     let mut bins = [0f32; 256];
     let (mut far, [nx, ny, nz]) = (false, atlas.node_dims);
     for z in 0..nz {

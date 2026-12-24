@@ -228,7 +228,7 @@ pub struct Structures {
 /// The bins of an image's histograms (§4.9 step 2).
 #[derive(Clone, Copy)]
 pub(crate) struct Bins {
-    least: f64,
+    pub least: f64,
     /// (held in single precision)
     pub size: f64,
 }
@@ -1045,13 +1045,23 @@ fn erode(s: &[u8], [w, h, d]: [usize; 3]) -> Vec<u8> {
 
 /// Step 11: each class's mean `max(0, mu s + o)`, then the order of the means kept per node.
 pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
-    apply_scales_telling(atlas, sc, None);
+    apply_scales_telling(atlas, sc, Order::Priors, None);
+}
+
+/// How two classes whose order the scales changed are brought back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Order {
+    /// Each moves towards the other by the other's prior.
+    Priors,
+    /// Both go to their middle, a quarter of their old distance to each side (the scales by tissue).
+    Middle,
 }
 
 /// [`apply_scales`] with the lines FreeSurfer prints of the node `shown` (`-debug_voxel`).
 pub(crate) fn apply_scales_telling(
     atlas: &mut Atlas,
     sc: &Scales,
+    how: Order,
     shown: Option<[i32; 3]>,
 ) -> Vec<String> {
     let mut told = Vec::new();
@@ -1140,6 +1150,14 @@ pub(crate) fn apply_scales_telling(
                 .copied()
                 .find(|&k| lab(cls[k]) == jl)
                 .unwrap_or(before[r]);
+            if how == Order::Middle {
+                let k = before[r];
+                let (middle, apart) = ((new[i] + new[k]) / 2.0, old[i] - old[k]);
+                new[i] = middle + apart / 4.0;
+                new[j] = middle - apart / 4.0;
+                corrections += 1;
+                continue;
+            }
             let pi = atlas.prior_weight(pp, atlas.class_label[cls[i]]) as f64;
             let pj = atlas.prior_weight(pp, atlas.class_label[cls[j]]) as f64;
             if pi < eps && pj < eps {

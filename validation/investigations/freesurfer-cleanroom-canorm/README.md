@@ -59,7 +59,7 @@ FreeSurfer makes every volume of the field whole, four or five times a pass. Her
   largest value around each voxel are made once a pass, and no value can be further from the voxel's own than they are
   from each other: one comparison in place of 54.
 - **The masks** are a bit a voxel: the brain mask closed, made wider and laid on the head, and the inner voxels of a segmentation's
-  structures, sixty-four voxels at a time (`-seg` on a head: 19 s before, 5.6 s after, one thread).
+  structures, sixty-four voxels at a time (`-seg` on ds000005: 22.4 s before, 5.6 s after, one thread, busy machine).
 
 What is left: two thirds of the time is the field's layers, which wait for memory (`spread.rs`, `fill`): 16-bit numbers beside the rows of
 bits would halve what is read.

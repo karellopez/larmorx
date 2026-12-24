@@ -54,18 +54,35 @@ def commit() -> str:
     return head + ("-dirty" if dirty else "")
 
 
+#: The defects through which an answer of FreeSurfer's comes from memory it does not own, or is a crash.
+COUNTED = ("FS-597", "FS-601", "FS-1016")
+
+
 def probe_cases(progs: list[dict]) -> list[dict]:
     """The probe's command lines (``prog.py``'s rows), one case each."""
     out = []
     for p in progs:
         for r in p["rows"]:
             rep, fix = r["reproduce"], r.get("fix")
-            ids = ", ".join(rep["notices"])
+            ids = ", ".join(x for x in rep["notices"] if x in COUNTED)
             cmd = record_cases.command("mri_normalize", r["args"])
-            if rep.get("skip"):
+            crashed = r["official_exit"] < 0
+            if rep.get("skip") and crashed:
                 outcome, why = (
                     "expected-divergence",
-                    f"FreeSurfer reads memory it does not own, or crashes ({ids}): its answer is not one to compare",
+                    f"FreeSurfer crashes ({ids}): there is no answer to compare",
+                )
+            elif rep.get("skip") and rep["differ"] == ["stdout"]:
+                outcome, why = (
+                    "expected-divergence",
+                    (
+                        f"FreeSurfer's exit status and files, every one; a line it prints holds a number read from memory it does not own ({ids})"
+                    ),
+                )
+            elif rep.get("skip") and rep["differ"]:
+                outcome, why = (
+                    "expected-divergence",
+                    f"FreeSurfer reads memory it does not own ({ids}): its answer is not one to compare",
                 )
             elif rep["differ"]:
                 outcome, why = "fail", "; ".join(rep["differ"])[:240]

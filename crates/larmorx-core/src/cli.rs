@@ -2,8 +2,9 @@
 //! larmorx's own command-line options, as the tools' command lines receive them.
 //!
 //! `larmorx [--n-threads N] [--implementation auto|replica|clean-room] [--upstream-defects
-//! fix|reproduce] [--rounding auto|exact|original] <family> <tool> <the original's arguments>`
-//! (the user's decisions of 2026-11-11 and, for `--rounding`, 2026-12-23): the options stand
+//! fix|reproduce] [--rounding auto|exact|original] [--personal-details keep|remove] <family>
+//! <tool> <the original's arguments>` (the user's decisions of 2026-11-11 and, for `--rounding`,
+//! 2026-12-23, for `--personal-details`, 2026-12-24): the options stand
 //! between `larmorx` and the family, so they never clash with an original program's options, and
 //! they carry the Python API's names (`n_threads`, `implementation`, `upstream_defects`,
 //! `rounding`). Each one given wins over the environment variable it
@@ -17,17 +18,21 @@
 //! `--implementation` takes ([`ImplementationOption`]): a replica program runs its replicas
 //! only, so it takes `replica` and refuses the rest ([`ReplicaOnly`]). `--rounding` is
 //! FreeSurfer's exact replicas' ([`FreesurferReplicas`]); every other program takes its `auto`,
-//! which changes nothing, and refuses the rest.
+//! which changes nothing, and refuses the rest. `--personal-details remove` is the ANTs programs'
+//! ([`crate::personal`]); every other program takes `keep` and refuses `remove`, so that nobody
+//! believes them gone.
 
 use crate::defects::{BadMode, UpstreamDefects};
 use crate::math::rounding::{self, Rounding};
+use crate::personal::{self, PersonalDetails};
 
 /// larmorx's own options, in the order `--help` lists them.
-pub const OPTIONS: [&str; 4] = [
+pub const OPTIONS: [&str; 5] = [
     "--n-threads",
     "--implementation",
     "--upstream-defects",
     "--rounding",
+    "--personal-details",
 ];
 
 /// What a program's `--implementation` takes.
@@ -38,6 +43,10 @@ pub trait ImplementationOption: Sized {
     /// Whether the program's tools take `--rounding exact` and `original` ([`Rounding`]); `auto`
     /// is every program's.
     const TAKES_ROUNDING: bool = false;
+
+    /// Whether some of the program's tools take `--personal-details remove`; `keep` is every
+    /// program's.
+    const TAKES_PERSONAL_DETAILS: bool = false;
 
     /// The value written after `--implementation`, or the message of the usage error.
     fn from_option(value: &str) -> Result<Self, String>;
@@ -96,6 +105,8 @@ pub struct Given<I> {
     pub upstream_defects: Option<UpstreamDefects>,
     /// `--rounding auto|exact|original`.
     pub rounding: Option<Rounding>,
+    /// `--personal-details keep|remove`.
+    pub personal_details: Option<PersonalDetails>,
 }
 
 impl<I> Default for Given<I> {
@@ -105,6 +116,7 @@ impl<I> Default for Given<I> {
             implementation: None,
             upstream_defects: None,
             rounding: None,
+            personal_details: None,
         }
     }
 }
@@ -116,6 +128,7 @@ impl<I> Given<I> {
             n_threads: self.n_threads,
             upstream_defects: self.upstream_defects,
             rounding: self.rounding,
+            personal_details: self.personal_details,
         }
     }
 }
@@ -137,6 +150,7 @@ pub fn parse<I: ImplementationOption>(args: &[String]) -> Result<(Given<I>, usiz
             "--n-threads" => N_THREADS_VALUES,
             "--implementation" => I::VALUES,
             "--rounding" => rounding::VALUES,
+            "--personal-details" => personal::VALUES,
             _ => UPSTREAM_DEFECTS_VALUES,
         };
         let value = match inline {
@@ -174,6 +188,16 @@ pub fn parse<I: ImplementationOption>(args: &[String]) -> Result<(Given<I>, usiz
                 }
                 g.rounding = Some(r);
             }
+            "--personal-details" => {
+                if g.personal_details.is_some() {
+                    return Err(twice());
+                }
+                let p = PersonalDetails::parse(value).ok_or_else(wrong)?;
+                if p == PersonalDetails::Remove && !I::TAKES_PERSONAL_DETAILS {
+                    return Err(personal_details_refused());
+                }
+                g.personal_details = Some(p);
+            }
             _ => {
                 if g.upstream_defects.is_some() {
                     return Err(twice());
@@ -193,6 +217,15 @@ pub fn rounding_refused(r: Rounding) -> String {
          runs them (larmorx-freesurfer --rounding {r} freesurfer <program> ...); here \
          --rounding takes auto (or is left out)"
     )
+}
+
+/// The message of `--personal-details remove` given to a program whose tools do not write the
+/// details of a DICOM file, or do not take the option.
+pub fn personal_details_refused() -> String {
+    "--personal-details remove: only the ANTs programs have this choice (larmorx \
+     --personal-details remove ants <program> ...); here --personal-details takes keep (or is \
+     left out)"
+        .to_owned()
 }
 
 /// `arg` as one of [`OPTIONS`]: its name, and the value written after `=`.
@@ -242,6 +275,9 @@ pub struct Overrides {
     /// `--rounding auto|exact|original`. `None`: [`rounding::ENV`] (`LARMORX_ROUNDING`), which
     /// the programs that have the choice read.
     pub rounding: Option<Rounding>,
+    /// `--personal-details keep|remove`. `None`: [`personal::ENV`] (`LARMORX_PERSONAL_DETAILS`),
+    /// which the programs that have the choice read.
+    pub personal_details: Option<PersonalDetails>,
 }
 
 impl Overrides {
@@ -255,6 +291,13 @@ impl Overrides {
     pub fn upstream_defects(&self) -> Result<UpstreamDefects, BadMode> {
         self.upstream_defects
             .map_or_else(UpstreamDefects::from_env, Ok)
+    }
+
+    /// What becomes of a DICOM file's personal details: the option's, else
+    /// [`PersonalDetails::from_env`] (an error when the variable holds neither value).
+    pub fn personal_details(&self) -> Result<PersonalDetails, String> {
+        self.personal_details
+            .map_or_else(PersonalDetails::from_env, Ok)
     }
 
     /// Whether no option was given (the run reads its environment only).
@@ -277,6 +320,9 @@ impl Overrides {
         if let Some(r) = self.rounding {
             env.push((rounding::ENV, Some(r.name().to_owned())));
         }
+        if let Some(p) = self.personal_details {
+            env.push((personal::ENV, Some(p.name().to_owned())));
+        }
         env
     }
 }
@@ -295,16 +341,19 @@ mod tests {
             n_threads: Some(0),
             upstream_defects: Some(UpstreamDefects::Reproduce),
             rounding: Some(Rounding::Exact),
+            personal_details: Some(PersonalDetails::Remove),
         };
         assert!(!given.is_empty());
         assert_eq!(given.n_threads_or(|| panic!("not read")), 0);
         assert_eq!(given.upstream_defects(), Ok(UpstreamDefects::Reproduce));
+        assert_eq!(given.personal_details(), Ok(PersonalDetails::Remove));
         assert_eq!(
             given.environment(),
             [
                 ("OMP_NUM_THREADS", None),
                 ("LARMORX_UPSTREAM_DEFECTS", Some("reproduce".to_owned())),
-                ("LARMORX_ROUNDING", Some("exact".to_owned()))
+                ("LARMORX_ROUNDING", Some("exact".to_owned())),
+                ("LARMORX_PERSONAL_DETAILS", Some("remove".to_owned()))
             ]
         );
         let three = Overrides {
@@ -341,6 +390,7 @@ mod tests {
                 implementation: Some(ReplicaOnly),
                 upstream_defects: Some(UpstreamDefects::Reproduce),
                 rounding: None,
+                personal_details: None,
             }
         );
         assert_eq!(
@@ -349,6 +399,7 @@ mod tests {
                 n_threads: Some(0),
                 upstream_defects: Some(UpstreamDefects::Reproduce),
                 rounding: None,
+                personal_details: None,
             }
         );
         for refused in ["auto", "clean-room", "original"] {
@@ -389,6 +440,39 @@ mod tests {
         assert_eq!(
             parse::<ReplicaOnly>(&a(&["--help"])),
             Ok((Given::default(), 0))
+        );
+    }
+
+    /// `--personal-details`: every program takes `keep`; `remove` only one that says so.
+    #[test]
+    fn a_program_that_cannot_remove_personal_details_says_so() {
+        #[derive(Debug, PartialEq)]
+        struct Writes;
+        impl ImplementationOption for Writes {
+            const VALUES: &'static str = "";
+            const TAKES_PERSONAL_DETAILS: bool = true;
+            fn from_option(_: &str) -> Result<Self, String> {
+                Ok(Writes)
+            }
+        }
+        let (keep, remove) = (
+            ["--personal-details", "keep"],
+            ["--personal-details=remove"],
+        );
+        let (g, k) = parse::<ReplicaOnly>(&a(&keep)).unwrap();
+        assert_eq!((g.personal_details, k), (Some(PersonalDetails::Keep), 2));
+        assert_eq!(
+            parse::<ReplicaOnly>(&a(&remove)).unwrap_err(),
+            personal_details_refused()
+        );
+        let (g, _) = parse::<Writes>(&a(&remove)).unwrap();
+        assert_eq!(
+            g.overrides().personal_details,
+            Some(PersonalDetails::Remove)
+        );
+        assert_eq!(
+            parse::<Writes>(&a(&["--personal-details", "no"])).unwrap_err(),
+            "--personal-details must be keep or remove, not 'no'"
         );
     }
 

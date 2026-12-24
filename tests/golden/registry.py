@@ -1805,6 +1805,103 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _dicom(path: str, syntax: str, pixels: bytes, *, encapsulated: bool = False) -> None:
+    """A made DICOM file (nobody's): 8-bit frames of 24 by 20 with a name, a date and a rescale."""
+
+    def element(group: int, number: int, kind: bytes, value: bytes) -> bytes:
+        value += (b"\0" if kind == b"UI" else b" ") * (len(value) % 2)
+        return struct.pack("<HH2sH", group, number, kind, len(value)) + value
+
+    short = lambda number, v: element(0x28, number, b"US", struct.pack("<H", v))  # noqa: E731
+    mr = b"1.2.840.10008.5.1.4.1.1.4"
+    head = (
+        element(2, 2, b"UI", mr)
+        + element(2, 3, b"UI", b"1.2.3")
+        + element(2, 16, b"UI", syntax.encode())
+    )
+    body = [
+        element(8, 0x16, b"UI", mr),
+        element(8, 0x20, b"DA", b"20200102"),
+        element(0x10, 0x10, b"PN", b"Nobody^Known"),
+        element(0x18, 0x50, b"DS", b"3.5"),
+        element(0x20, 0x32, b"DS", b"-10\\20\\30.5"),
+        element(0x20, 0x37, b"DS", b"1\\0\\0\\0\\0.8\\0.6"),
+        short(2, 1),
+        element(0x28, 4, b"CS", b"MONOCHROME2"),
+        short(0x10, 20),
+        short(0x11, 24),
+        element(0x28, 0x30, b"DS", b"1.25\\0.75"),
+        *(short(k, v) for k, v in ((0x100, 8), (0x101, 8), (0x102, 7), (0x103, 0))),
+        element(0x28, 0x1052, b"DS", b"-3.5"),
+        element(0x28, 0x1053, b"DS", b"0.25"),
+    ]
+    pixels += b"\0" * (len(pixels) % 2)
+    if encapsulated:
+        items = (
+            b"\xfe\xff\0\xe0"
+            + bytes(4)
+            + b"\xfe\xff\0\xe0"
+            + struct.pack("<I", len(pixels))
+            + pixels
+        )
+        body.append(
+            b"\xe0\x7f\x10\0OB\0\0\xff\xff\xff\xff" + items + b"\xfe\xff\xdd\xe0" + bytes(4)
+        )
+    else:
+        body.append(b"\xe0\x7f\x10\0OB\0\0" + struct.pack("<I", len(pixels)) + pixels)
+    length = element(2, 0, b"UL", struct.pack("<I", len(head)))
+    Path(path).write_bytes(bytes(128) + b"DICM" + length + head + b"".join(body))
+
+
+@case("cli.ants.image_formats.more", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """MINC and JPEG 2000 written and read back, DICOM read (plain and JPEG 2000), and a DICOM file's personal details in an
+    NRRD file: kept by default, taken out on request."""
+    out: dict[str, Any] = {}
+    one = ("--n-threads", "1", "ants", "ImageMath")
+    minc, again, back = ctx.out("a.mnc"), ctx.out("b.mnc"), ctx.out("minc.nii")
+    cli(*one, "3", minc, "m", ctx.file("anat.nii"), "0.37")
+    cli(*one, "3", again, "Normalize", minc)
+    cli(*one, "3", back, "m", again, "2")
+    out["MINC"] = Nifti(back)
+    wavelets, back = ctx.out("a.j2k"), ctx.out("wavelets.nii")
+    cli(*one, "2", wavelets, "Byte", ctx.file("plane.nii"))
+    out["JPEG 2000"] = File(wavelets)
+    cli(*one, "2", back, "m", wavelets, "1")
+    out["JPEG 2000 read"] = Nifti(back)
+    pixels = bytes((7 * x + 3 * y + (x * y) % 5) % 256 for y in range(20) for x in range(24))
+    flat = ctx.out("flat.nii")
+    lx.save(
+        lx.Image(np.frombuffer(pixels, "u1").reshape(20, 24).T.astype(np.float32), np.eye(4)), flat
+    )
+    stream = ctx.out("flat.j2k")
+    cli(*one, "2", stream, "Byte", flat)
+    for name, syntax, data in (
+        ("plain", "1.2.840.10008.1.2.1", pixels),
+        ("wavelets", "1.2.840.10008.1.2.4.90", Path(stream).read_bytes()),
+    ):
+        dicom, back = ctx.out(f"{name}.dcm"), ctx.out(f"{name}.nii")
+        _dicom(dicom, syntax, data, encapsulated=name != "plain")
+        cli(*one, "3", back, "m", dicom, "2")
+        out[f"DICOM {name}"] = Nifti(back)
+    for choice in ("keep", "remove"):
+        kept = ctx.out(f"{choice}.nrrd")
+        cli(
+            "--personal-details",
+            choice,
+            "ants",
+            "ImageMath",
+            "3",
+            kept,
+            "Normalize",
+            ctx.out("plain.dcm"),
+        )
+        head = Path(kept).read_bytes().split(b"\n\n")[0]
+        assert (b"Nobody" in head) == (choice == "keep")
+        out[f"DICOM's elements, {choice}"] = head
+    return out
+
+
 @case("cli.ants.SmoothImage", covers=("cli:ants SmoothImage",))
 def _(ctx: Context) -> dict[str, Any]:
     out = ctx.out("out.nii")

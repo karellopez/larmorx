@@ -13,6 +13,8 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::cscan;
 
+use crate::itk_transform::{itk_number, itk_number_f32};
+
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, Value, beside, failed,
     file_bytes, has_extension, swap_elements, write_file,
@@ -1253,6 +1255,17 @@ fn header_text(image: &Image<'_>, data_file: Option<&str>) -> Vec<u8> {
                 Value::Float(v) => cfmt::ostream(f64::from(*v)).into_bytes(),
                 Value::Int(v) => v.to_string().into_bytes(),
                 Value::UnsignedInt(v) => v.to_string().into_bytes(),
+                // `itk::Array`'s `operator<<`.
+                Value::Array(a) => {
+                    let list: Vec<String> = match a {
+                        Samples::F32(v) => v.iter().map(|x| itk_number_f32(*x)).collect(),
+                        Samples::F64(v) => v.iter().map(|x| itk_number(*x)).collect(),
+                        Samples::I32(v) => v.iter().map(ToString::to_string).collect(),
+                        Samples::U32(v) => v.iter().map(ToString::to_string).collect(),
+                        _ => continue,
+                    };
+                    format!("[{}]", list.join(", ")).into_bytes()
+                }
                 _ => continue,
             };
             key_values.push((key, text));

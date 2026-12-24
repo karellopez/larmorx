@@ -796,6 +796,19 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ITK-144 | ITK `BioRadImageIO` | 16-bit voxels are written with their bytes swapped: read back, by ITK too, they are other numbers | in the format's order |
 | ITK-145 | ITK `BioRadImageIO` | the voxel sizes in the notes of a stack are looked for after its first slice, inside the voxels, and dropped when the note of another variable follows them | read |
 | ITK-146 | ITK `PNGImageIO`, `LSMImageIO` | a volume written as PNG keeps its first slice, a series written as LSM its first volume, and nothing says so | an error (rule B) |
+| ITK-147 | ITK `JPEG2000ImageIO` (OpenJPEG of 2008) | JPEG 2000 files laid out otherwise than ITK's own are misread or refused: one whose image does not start at the first point of its grid, or has fewer samples than points, is read as large as the grid, the other pixels from the memory; tiles in several parts end the program; a precinct without code-blocks, or packet headers in the main header, is refused; and writing one row or column of pixels ends the program | read; written |
+| ITK-148 | ITK `GDCMImageIO` (GDCM 3.0) | a DICOM file whose voxels end early, or are fewer than its header says, is read without a word: the missing ones are what the memory holds | an error |
+| ITK-149 | ITK `GDCMImageIO` | integers with a positive rescale intercept are refused: `Pixel type larger than output type` | read |
+| ITK-150 | ITK `GDCMImageIO` (GDCM's `Bitmap`) | values of 32 bits under MONOCHROME1 are inverted in a buffer that was never filled: memory | inverted |
+| ITK-151 | ITK `GDCMImageIO` (GDCM's `Unpacker12Bits`) | signed values packed in 12 bits lose their sign | signed |
+| ITK-152 | ITK `GDCMImageIO` | the single bits after the last whole byte of a mask are taken from the memory | the file's bits |
+| ITK-153 | ITK `GDCMImageIO` | values of 24 bits in words of 32, and of 12 bits in padded words, are refused | read |
+| ITK-154 | ITK `GDCMImageIO` (GDCM's `RLECodec`) | colours of 16 bits a sample in run lengths have their bytes mixed | in their order |
+| ITK-155 | ITK `GDCMImageIO` (GDCM's `JPEGCodec`) | a JPEG frame that stands in several fragments, as the standard allows, is refused | read |
+| ITK-156 | ITK `MINCImageIO` | the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes; a file with a single time point (or component) is refused after a read past the end of an array | the volumes of a series |
+| ITK-157 | ITK `MINCImageIO` (libminc 2.4.06) | a MINC file in the format of HDF5 1.10 or later is refused: `Could not open file` | read |
+| ITK-158 | ITK `Bruker2dseqImageIO`, `MetaImageIO` | any file beside one named `visu_pars`, a NIfTI image too, is read as the raw voxels of Bruker's `2dseq`; a Bruker image of one dimension is read without its slope and offset; and a Bruker image written as MetaImage ends the program, at an empty list among its parameters | the file's own format; scaled; written |
+| ITK-159 | ITK `JPEG2000ImageIO` | signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers, and a picture of a few pixels whose code is longer than the room it gets (1.3 times its bytes and nine), are written as files without a picture | their values; an error; written |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 just below 0 (x86-64) | the exact floor |
 | ITK-02 | ITK reader | extra dimensions read with an identity direction | the file's direction, where it applies |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | integer labels |

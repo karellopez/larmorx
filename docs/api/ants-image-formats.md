@@ -36,6 +36,11 @@ smooth = lx.ants.smooth_image("t1.nrrd", 2.0)   # any of the formats, by its pat
 | JPEG | `.jpg`, `.jpeg` | 2 | 8 bits, gray | spacing, in whole dots |
 | BMP | `.bmp` | 2 | 8 bits | spacing, in whole dots a metre |
 | BioRad | `.pic` | 2, 3 | 8 and 16 bits unsigned | the first axis' spacing |
+| MINC 2 | `.mnc`, `.mnc2` | 2, 3 | all, vectors, tensors | everything; its variables, `history`, the order of the dimensions, the stored type |
+| JPEG 2000 | `.jp2`, `.j2k` | 2 | 8 and 16 bits unsigned, gray, without loss | nothing |
+| DICOM | by its content | read only | – | read: geometry, every element of its public dictionary |
+| GE Signa 4.x, 5.x | by its content | read only | – | read: geometry, the patient's number, the date |
+| Bruker | `2dseq` beside its `visu_pars` | read only | – | read: geometry, the parameters |
 
 "All" is 8-, 16- and 32-bit integers, float and double. ImageMath's `Byte` operation and
 antsApplyTransforms' `-u uchar` make the 8-bit images the picture formats want. A program whose
@@ -44,12 +49,43 @@ pixel type a format cannot hold stops and says so, as in ANTs.
 **The direction is lost** in every format from VTK down: read back, the image lies elsewhere. larmorx
 says so when the image is turned (ITK-135). For brain images use NIfTI, MetaImage, NRRD, HDF5 or MGH.
 
-**Not yet**: MINC (`.mnc`), JPEG 2000 (`.jp2`, `.j2k`), DICOM
-([what it needs](../findings/itk-dicom-study.md)), Bruker's `2dseq` and GE Signa files; colour JPEG;
-TIFF in tiles, in separate planes, of 1 to 4 bits or in rarer codecs. larmorx names the format and stops.
+**Not yet**: writing DICOM ([what ANTs writes](../findings/itk-dicom-study.md)); DICOM files compressed as JPEG-LS or 12-bit progressive JPEG; colour JPEG; TIFF in tiles, in separate
+planes, of 1 to 4 bits or in rarer codecs. larmorx names the format and stops.
 
-**What ANTs itself cannot do**: read its own `.nia` and JPEG 2000 files (it crashes), write `.jpt`, read
-or write MINC transforms (`.xfm`: its build has no such reader).
+**What ANTs itself cannot do**: read its own `.nia` (it crashes), read or write `.jpt`, read MINC 1 files (netCDF)
+and `.mnc.gz`, read or write MINC transforms (`.xfm`: its build has no such reader).
+
+### One file, one image
+
+- **DICOM**: one file is one image, or all frames of a multi-frame file. A folder of slices is no image to ANTs' programs; make
+  one with a converter first (`larmorx dcm2niix`). Uncompressed, deflated, run-length, JPEG (lossless, lossy, 8 to 16
+  bits) and JPEG 2000 pixels are read; the geometry comes from the elements the storage class puts it in, functional groups
+  included. The values have the rescale slope and intercept applied.
+- **GE Signa**: any slice names the volume. The others are the files beside it of the same series, echo and size.
+- **Bruker**: the whole `2dseq`, each frame with its slope and offset, as the `visu_pars` beside it says.
+- **MINC**: time points are a series (ITK-156). Files are written with a fixed text where libminc writes the user's name, the
+  machine's, the time and the process (`ident`).
+
+## Personal details
+
+ITK keeps what it finds in a file's header beside the image and writes it into the formats with room for it. An
+operation that works on the image in place (ImageMath's `Normalize`, for one) thus carries a DICOM file's patient name, birth date and numbers into the **NRRD, MetaImage, HDF5 and MINC** files it writes. NIfTI files
+and the others have no place for them.
+
+**They stay by default, as in ANTs.** To take them out:
+
+```bash
+larmorx --personal-details remove ants ImageMath 3 out.nrrd Normalize slice.dcm
+```
+
+or set `LARMORX_PERSONAL_DETAILS=remove`; in Rust, `FileStore { personal_details: PersonalDetails::Remove }`. (The
+functions of `lx.ants` return arrays and geometry, never such a file, so they have no argument for it; `lx`' programs run from
+Python, `larmorx.cli`, take the option.) What goes: DICOM's groups of the patient, the request and the visit; every name of a
+person, date and time; institutions, stations, serial numbers, identifiers and descriptions, as DICOM's basic confidentiality
+profile lists them; the same in MINC's variables; GE's patient number and date.
+
+**This is no full anonymisation.** A face stays in the voxels; a name typed into a free text (a comment, MINC's
+`history`) or into a file's name stays too.
 
 ## Transforms
 
@@ -85,13 +121,27 @@ is the computer's memory, larmorx writes zeros.
 | ITK-143 | a 2D LSM file lacks its spacing | written |
 | ITK-144 | 16-bit BioRad voxels written with swapped bytes | in the format's order |
 | ITK-145 | the spacing in a BioRad stack's notes missed | read |
-| ITK-146 | a volume as PNG, a series as LSM: the first slice (volume) alone | an error |
+| ITK-146 | a volume as PNG or JPEG 2000, a series as LSM: the first slice (volume) alone | an error |
+| ITK-147 | JPEG 2000 laid out otherwise than ITK's own: memory around an image that does not start at its grid's first point; a crash at tiles in several parts; precincts without code-blocks and packet headers in the main header refused; a crash writing one row or column | read, written |
+| ITK-148 | a DICOM file cut short, or with fewer voxels than its header says: memory | an error |
+| ITK-149 | DICOM values of a positive rescale intercept refused | read |
+| ITK-150 | MONOCHROME1 of 12 or 32 bits: memory | inverted |
+| ITK-151 | signed DICOM values of 12 bits lose their sign | signed |
+| ITK-152 | the bits after the last whole byte of a DICOM mask: memory | the bits |
+| ITK-153 | DICOM values of 24 bits in 32, or 12 in padded words, refused | read |
+| ITK-154 | the bytes of 16-bit colours in run lengths mixed | in their order |
+| ITK-155 | a JPEG frame in several fragments refused | read |
+| ITK-156 | the time points of a MINC file are channels; a file with one refused | the volumes of a series |
+| ITK-157 | MINC files in the format of HDF5 1.10 or later refused | read |
+| ITK-158 | any file beside a `visu_pars` read as Bruker's voxels; a Bruker spectrum without its slope and offset; a Bruker image as MetaImage: a crash | the file's own format; scaled; written |
+| ITK-159 | JPEG 2000: signed samples read as unsigned, 16-bit colours mixed; other types than unsigned integers, and pictures of a few pixels, written as a file without a picture | their values; an error; written |
 
 ## How it was checked
 
 [Record](../validation/ants-image-formats.md): each ending with each pixel type and dimension, about
-90 made files covering every kind of each format ITK reads, vectors and tensors, each program from one
-format into another, and displacement fields, against the ANTs 2.6.5 programs. Written files are
+500 made files covering every kind of each format ITK reads (220 of DICOM, 65 of MINC, 80 of JPEG 2000), vectors and
+tensors, each program from one format into another, and displacement fields, against the ANTs 2.6.5 programs. No
+file is a person's. Written files are
 identical byte for byte once their compressed parts are opened (HDF5: in everything they hold). What
 is open, format by format and program by program:
 [completeness](../completeness/ants.md). Details: [findings](../findings/itk-image-formats.md).

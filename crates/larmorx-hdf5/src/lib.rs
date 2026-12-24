@@ -20,6 +20,7 @@
 //! layout follow the HDF5 1.12.1 source that ITK v5.4.5 bundles (`PROVENANCE.md`).
 #![forbid(unsafe_code)]
 
+pub mod attribute;
 pub mod btree;
 pub mod checksum;
 pub mod dataset;
@@ -35,7 +36,8 @@ pub(crate) mod source;
 pub mod superblock;
 pub mod write;
 
-pub use dataset::{Chunk, DatasetInfo};
+pub use attribute::Attribute;
+pub use dataset::{Block, Chunk, DatasetInfo};
 pub use datatype::{Datatype, FloatType};
 pub use error::{Error, Result};
 pub use file::{File, ObjectKind};

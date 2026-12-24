@@ -313,6 +313,19 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-144 | ITK `BioRadImageIO` | 16-bit voxels are written with their bytes swapped: read back, by ITK too, they are other numbers | c | none | in the format's order (2026-12-24) | – |
 | ITK-145 | ITK `BioRadImageIO` | the voxel sizes in the notes of a stack are looked for after its first slice, inside the voxels, and dropped when the note of another variable follows them | c | none | read (2026-12-24) | – |
 | ITK-146 | ITK `PNGImageIO`, `LSMImageIO` | a volume written as PNG keeps its first slice, a series written as LSM its first volume, and nothing says so | c | none | an error (rule B) (2026-12-24) | – |
+| ITK-147 | ITK `JPEG2000ImageIO` (OpenJPEG of 2008) | JPEG 2000 files laid out otherwise than ITK's own are misread or refused: one whose image does not start at the first point of its grid, or has fewer samples than points, is read as large as the grid, the other pixels from the memory; tiles in several parts end the program; a precinct without code-blocks, or packet headers in the main header, is refused; and writing one row or column of pixels ends the program | a, e | none | read; written (2026-12-24) | `reproduce`: zeros for the memory, an error for the crashes |
+| ITK-148 | ITK `GDCMImageIO` (GDCM 3.0) | a DICOM file whose voxels end early, or are fewer than its header says, is read without a word: the missing ones are what the memory holds | a | none | an error (2026-12-24) | `reproduce`: zeros for the memory |
+| ITK-149 | ITK `GDCMImageIO` | integers with a positive rescale intercept are refused: `Pixel type larger than output type` | e | none | read (2026-12-24) | – |
+| ITK-150 | ITK `GDCMImageIO` (GDCM's `Bitmap`) | values of 32 bits under MONOCHROME1 are inverted in a buffer that was never filled: memory | a | none | inverted (2026-12-24) | `reproduce`: zeros for the memory |
+| ITK-151 | ITK `GDCMImageIO` (GDCM's `Unpacker12Bits`) | signed values packed in 12 bits lose their sign | c | none | signed (2026-12-24) | – |
+| ITK-152 | ITK `GDCMImageIO` | the single bits after the last whole byte of a mask are taken from the memory | a | none | the file's bits (2026-12-24) | `reproduce`: zeros for the memory |
+| ITK-153 | ITK `GDCMImageIO` | values of 24 bits in words of 32, and of 12 bits in padded words, are refused | e | none | read (2026-12-24) | – |
+| ITK-154 | ITK `GDCMImageIO` (GDCM's `RLECodec`) | colours of 16 bits a sample in run lengths have their bytes mixed | c | none | in their order (2026-12-24) | – |
+| ITK-155 | ITK `GDCMImageIO` (GDCM's `JPEGCodec`) | a JPEG frame that stands in several fragments, as the standard allows, is refused | e | none | read (2026-12-24) | – |
+| ITK-156 | ITK `MINCImageIO` | the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes; a file with a single time point (or component) is refused after a read past the end of an array | a, c | none | the volumes of a series (2026-12-24) | – |
+| ITK-157 | ITK `MINCImageIO` (libminc 2.4.06) | a MINC file in the format of HDF5 1.10 or later is refused: `Could not open file` | e | none | read (2026-12-24) | – |
+| ITK-158 | ITK `Bruker2dseqImageIO`, `MetaImageIO` | any file beside one named `visu_pars`, a NIfTI image too, is read as the raw voxels of Bruker's `2dseq`; a Bruker image of one dimension is read without its slope and offset; and a Bruker image written as MetaImage ends the program, at an empty list among its parameters | a, c, e | none | the file's own format; scaled; written (2026-12-24) | the crash is an error with `reproduce` |
+| ITK-159 | ITK `JPEG2000ImageIO` | signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers, and a picture of a few pixels whose code is longer than the room it gets (1.3 times its bytes and nine), are written as files without a picture | a, c | none | their values; an error; written (2026-12-24) | – |
 | FS-01 | FreeSurfer 8.2.0, the library's error messages (most programs) | the error messages most of FreeSurfer's library prints end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools | f (message) | a log that captures them (`recon-all.log`) reads as a binary file to text tools | no such byte (rule A), noted; `reproduce` the byte | – |
 | FS-02 | FreeSurfer 8.2.0, the `PROFILE` environment variable | a PROFILE environment variable beyond the 32-bit integer range, or NaN, sets the profiling level -2147483648 | a (an undefined conversion) | none (neither recon-all nor fMRIPrep sets it) | kept within the range, NaN 0 (rule A), noted; `reproduce` -2147483648 | – |
 | FS-03 | FreeSurfer 8.2.0 internal assertions | a failed internal assertion ends the program with a segmentation fault (exit status 139) after its message; with FREESURFER_HANG_ON_ASSERT set it first waits for ever | a (crash) | none known | exit status 1 after the message (rule A), noted; `reproduce` status 139 | the endless wait not reproduced |
@@ -5505,6 +5518,97 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **Evidence:** validated (`ants-image-formats`: `write/png-uchar-3d`, `write/lsm-uchar-4d`). [itk-image-formats.md](itk-image-formats.md).
 - **fMRIPrep:** none (it reads and writes NIfTI).
 - **larmorx:** an error (rule B) (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-147 ITK `JPEG2000ImageIO` (OpenJPEG of 2008): JPEG 2000 files laid out otherwise than ITK's own are misread or refused — (a, e)
+- **What:** JPEG 2000 files laid out otherwise than ITK's own are misread or refused: one whose image does not start at the first point of its grid, or has fewer samples than points, is read as large as the grid, the other pixels from the memory; tiles in several parts end the program; a precinct without code-blocks, or packet headers in the main header, is refused; and writing one row or column of pixels ends the program.
+- **Evidence:** validated (`ants-image-formats`: `jpeg2000/shifted`, `jpeg2000/markers_start-j2k`, `jpeg2000/rgb_lrcp`, `jpeg2000/heads_main-j2k`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** read; written (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros for the memory, an error for the crashes.
+
+### ITK-148 ITK `GDCMImageIO` (GDCM 3.0): a DICOM file whose voxels end early, or are fewer than its header says, is read without a  — (a)
+- **What:** a DICOM file whose voxels end early, or are fewer than its header says, is read without a word: the missing ones are what the memory holds.
+- **Evidence:** validated (`ants-image-formats`: `dicom/too_few`, `dicom/cut`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** an error (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros for the memory.
+
+### ITK-149 ITK `GDCMImageIO`: integers with a positive rescale intercept are refused — (e)
+- **What:** integers with a positive rescale intercept are refused: `Pixel type larger than output type`.
+- **Evidence:** validated (`ants-image-formats`: `dicom/ct_positive`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-150 ITK `GDCMImageIO` (GDCM's `Bitmap`): values of 32 bits under MONOCHROME1 are inverted in a buffer that was never filled — (a)
+- **What:** values of 32 bits under MONOCHROME1 are inverted in a buffer that was never filled: memory.
+- **Evidence:** validated (`ants-image-formats`: `dicom/dark_u32`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** inverted (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros for the memory.
+
+### ITK-151 ITK `GDCMImageIO` (GDCM's `Unpacker12Bits`): signed values packed in 12 bits lose their sign — (c)
+- **What:** signed values packed in 12 bits lose their sign.
+- **Evidence:** validated (`ants-image-formats`: `dicom/i12`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** signed (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-152 ITK `GDCMImageIO`: the single bits after the last whole byte of a mask are taken from the memory — (a)
+- **What:** the single bits after the last whole byte of a mask are taken from the memory.
+- **Evidence:** validated (`ants-image-formats`: `dicom/bits_rest`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** the file's bits (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros for the memory.
+
+### ITK-153 ITK `GDCMImageIO`: values of 24 bits in words of 32, and of 12 bits in padded words, are refused — (e)
+- **What:** values of 24 bits in words of 32, and of 12 bits in padded words, are refused.
+- **Evidence:** validated (`ants-image-formats`: `dicom/u24in32`, `dicom/u12_padded`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-154 ITK `GDCMImageIO` (GDCM's `RLECodec`): colours of 16 bits a sample in run lengths have their bytes mixed — (c)
+- **What:** colours of 16 bits a sample in run lengths have their bytes mixed.
+- **Evidence:** validated (`ants-image-formats`: `dicom/rle_rgb16`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** in their order (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-155 ITK `GDCMImageIO` (GDCM's `JPEGCodec`): a JPEG frame that stands in several fragments, as the standard allows, is refused — (e)
+- **What:** a JPEG frame that stands in several fragments, as the standard allows, is refused.
+- **Evidence:** validated (`ants-image-formats`: `dicom/jpeg_split`, `dicom/jpeg_frames_split`). [itk-dicom-study.md](itk-dicom-study.md).
+- **fMRIPrep:** none (its input is converted to NIfTI before).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-156 ITK `MINCImageIO`: the time points of a MINC file are read as channels of one 3D image — (a, c)
+- **What:** the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes; a file with a single time point (or component) is refused after a read past the end of an array.
+- **Evidence:** validated (`ants-image-formats`: `minc/time`, `minc/time_one`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** the volumes of a series (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-157 ITK `MINCImageIO` (libminc 2.4.06): a MINC file in the format of HDF5 1.10 or later is refused — (e)
+- **What:** a MINC file in the format of HDF5 1.10 or later is refused: `Could not open file`.
+- **Evidence:** validated (`ants-image-formats`: `minc/notes_new`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-158 ITK `Bruker2dseqImageIO`, `MetaImageIO`: any file beside one named `visu_pars`, a NIfTI image too, is read as the raw voxels of Bru — (a, c, e)
+- **What:** any file beside one named `visu_pars`, a NIfTI image too, is read as the raw voxels of Bruker's `2dseq`; a Bruker image of one dimension is read without its slope and offset; and a Bruker image written as MetaImage ends the program, at an empty list among its parameters.
+- **Evidence:** validated (`ants-image-formats`: `scanners/br-other`, `scanners/br-spectrum-3d`, `scanners/br-slices-kept`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** the file's own format; scaled; written (2026-12-24).
+- **D13 / gap:** the crash is an error with `reproduce`.
+
+### ITK-159 ITK `JPEG2000ImageIO`: signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of  — (a, c)
+- **What:** signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers, and a picture of a few pixels whose code is longer than the room it gets (1.3 times its bytes and nine), are written as files without a picture.
+- **Evidence:** validated (`ants-image-formats`: `jpeg2000/signed`, `jpeg2000/rgb16-j2k`, `jpeg2000/write-jp2-float`, `jpeg2000/write-j2k-3d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** their values; an error; written (2026-12-24).
 - **D13 / gap:** none.
 
 ### ITK-18 The joint-histogram MI swaps its marginals — (c)

@@ -226,6 +226,75 @@ pub(crate) fn read_raw(file: &File, info: &DatasetInfo, n_threads: usize) -> Res
     }
 }
 
+/// A part of a dataset as [`read_blocks`] gives it: `extent` elements along each dimension from `start`, the element at
+/// `k` at the row-major place of `k` in an array of `shape`.
+#[derive(Clone, Copy, Debug)]
+pub struct Block<'a> {
+    pub start: &'a [u64],
+    pub extent: &'a [u64],
+    pub shape: &'a [u64],
+    pub data: &'a [u8],
+}
+
+/// The bytes a contiguous dataset is read by.
+const SLAB: usize = 1 << 22;
+
+/// Gives every stored element of the dataset to `take`, block by block, holding a few blocks at a time: the chunks (those
+/// never written as fill values), or parts of a contiguous dataset. A scalar has no dimensions and one element.
+pub(crate) fn read_blocks(
+    file: &File,
+    info: &DatasetInfo,
+    n_threads: usize,
+    take: &mut dyn FnMut(Block<'_>),
+) -> Result<()> {
+    let elem = info.dtype.size();
+    if elem == 0 {
+        return Err(corrupt("datatype of size 0"));
+    }
+    let dims = info.space.dims();
+    let whole = |data: &[u8], take: &mut dyn FnMut(Block<'_>)| {
+        let start = vec![0; dims.len()];
+        take(Block {
+            start: &start,
+            extent: dims,
+            shape: dims,
+            data,
+        });
+    };
+    match &info.layout {
+        Layout::Chunked {
+            dims, index, addr, ..
+        } => read_chunks(file, info, dims, index, *addr, n_threads, take),
+        Layout::Contiguous { addr, .. } if *addr != UNDEF && !dims.is_empty() => {
+            let row: u64 = dims[1..].iter().product::<u64>() * elem as u64;
+            if row == 0 || dims[0] == 0 {
+                return Ok(());
+            }
+            let step = (SLAB as u64 / row).max(1);
+            let mut start = vec![0; dims.len()];
+            let mut extent = dims.to_vec();
+            while start[0] < dims[0] {
+                extent[0] = step.min(dims[0] - start[0]);
+                let size =
+                    usize::try_from(extent[0] * row).map_err(|_| corrupt("dataset too large"))?;
+                let data = file.read_at(addr + start[0] * row, size)?;
+                take(Block {
+                    start: &start,
+                    extent: &extent,
+                    shape: &extent,
+                    data: &data,
+                });
+                start[0] += extent[0];
+            }
+            Ok(())
+        }
+        _ => {
+            whole(&read_raw(file, info, n_threads)?, take);
+            Ok(())
+        }
+    }
+}
+
 fn read_chunked(
     file: &File,
     info: &DatasetInfo,
@@ -235,17 +304,30 @@ fn read_chunked(
     n_threads: usize,
 ) -> Result<Vec<u8>> {
     let elem = info.dtype.size();
+    let dims = chunk_geometry(info, cdims_all)?.dims;
+    let mut out = vec![0; dims.iter().product::<u64>() as usize * elem];
+    let mut take = |b: Block<'_>| copy_block(&mut out, &dims, &b, elem);
+    read_chunks(file, info, cdims_all, index, idx_addr, n_threads, &mut take)?;
+    Ok(out)
+}
+
+fn read_chunks(
+    file: &File,
+    info: &DatasetInfo,
+    cdims_all: &[u64],
+    index: &ChunkIndex,
+    idx_addr: u64,
+    n_threads: usize,
+    take: &mut dyn FnMut(Block<'_>),
+) -> Result<()> {
     let ChunkGeometry {
         dims,
         cdims,
         grid,
         chunk_bytes,
     } = chunk_geometry(info, cdims_all)?;
-    let cdims = &cdims[..];
-    let n = dims.iter().product::<u64>() as usize;
-    let mut out = fill_element(info, elem).repeat(n);
-    if n == 0 {
-        return Ok(out);
+    if dims.contains(&0) {
+        return Ok(());
     }
     let filtered = !info.pipeline.is_empty();
     let chunks = list_chunks(
@@ -253,89 +335,113 @@ fn read_chunked(
         info,
         index,
         idx_addr,
-        cdims,
+        &cdims,
         &grid,
         chunk_bytes,
         filtered,
     )?;
-    // Decompress in parallel; each chunk lands in its own place, so the result does not
-    // depend on the thread count.
-    let decoded: Vec<(Vec<u64>, Vec<u8>)> = larmorx_core::parallel::with_threads(n_threads, || {
-        chunks
-            .par_iter()
-            .map(|c| -> Result<(Vec<u64>, Vec<u8>)> {
-                let size = usize::try_from(c.size).map_err(|_| corrupt("chunk too large"))?;
-                let raw = file.read_at(c.addr, size)?;
-                let data = if filtered {
-                    filters::unfilter(&info.pipeline, c.mask, raw)?
-                } else {
-                    raw
-                };
-                if data.len() < chunk_bytes {
-                    // HDF5 would use the rest of its buffer, uninitialised.
-                    return Err(Error::Filter(format!(
-                        "a chunk holds {} bytes after its filters, fewer than the {chunk_bytes} of a chunk",
-                        data.len()
-                    )));
-                }
-                Ok((c.scaled.clone(), data))
-            })
-            .collect::<Result<Vec<_>>>()
-    })
-    .map_err(|e| Error::Threads(e.to_string()))??;
-    // Copy each chunk's part inside the dataset.
-    for (scaled, data) in decoded {
-        copy_chunk(&mut out, &dims, cdims, &scaled, &data, elem);
+    let mut give = |scaled: &[u64], data: &[u8]| {
+        let start: Vec<u64> = scaled.iter().zip(&cdims).map(|(&s, &c)| s * c).collect();
+        if start.iter().zip(&dims).any(|(&s, &d)| s >= d) {
+            return;
+        }
+        let extent: Vec<u64> = (0..dims.len())
+            .map(|k| cdims[k].min(dims[k] - start[k]))
+            .collect();
+        take(Block {
+            start: &start,
+            extent: &extent,
+            shape: &cdims,
+            data,
+        });
+    };
+    // The chunks never written.
+    let cells: u64 = grid.iter().product();
+    if (chunks.len() as u64) < cells {
+        let written: std::collections::HashSet<&[u64]> =
+            chunks.iter().map(|c| c.scaled.as_slice()).collect();
+        let elem = info.dtype.size();
+        let empty = fill_element(info, elem).repeat(chunk_bytes / elem);
+        for scaled in (0..cells).map(|i| unravel(i, &grid)) {
+            if !written.contains(scaled.as_slice()) {
+                give(&scaled, &empty);
+            }
+        }
     }
-    Ok(out)
+    // Decompress a few in parallel; each chunk lands in its own place, so the result does not
+    // depend on the thread count.
+    let decode = |c: &Chunk| -> Result<Vec<u8>> {
+        let size = usize::try_from(c.size).map_err(|_| corrupt("chunk too large"))?;
+        let raw = file.read_at(c.addr, size)?;
+        let data = if filtered {
+            filters::unfilter(&info.pipeline, c.mask, raw)?
+        } else {
+            raw
+        };
+        if data.len() < chunk_bytes {
+            // HDF5 would use the rest of its buffer, uninitialised.
+            return Err(Error::Filter(format!(
+                "a chunk holds {} bytes after its filters, fewer than the {chunk_bytes} of a chunk",
+                data.len()
+            )));
+        }
+        Ok(data)
+    };
+    let batch = 4 * larmorx_core::parallel::resolve_threads(n_threads);
+    for part in chunks.chunks(batch) {
+        let decoded = larmorx_core::parallel::with_threads(n_threads, || {
+            part.par_iter().map(decode).collect::<Result<Vec<_>>>()
+        })
+        .map_err(|e| Error::Threads(e.to_string()))??;
+        for (c, data) in part.iter().zip(&decoded) {
+            give(&c.scaled, data);
+        }
+    }
+    Ok(())
 }
 
-fn copy_chunk(
-    out: &mut [u8],
-    dims: &[u64],
-    cdims: &[u64],
-    scaled: &[u64],
-    data: &[u8],
-    elem: usize,
-) {
-    let rank = dims.len();
-    if rank == 0 {
-        out[..elem].copy_from_slice(&data[..elem]);
-        return;
-    }
-    let start: Vec<u64> = scaled.iter().zip(cdims).map(|(&s, &c)| s * c).collect();
-    if start.iter().zip(dims).any(|(&s, &d)| s >= d) {
-        return;
-    }
-    let extent: Vec<u64> = (0..rank)
-        .map(|k| cdims[k].min(dims[k] - start[k]))
-        .collect();
-    // Iterate over the chunk's rows (all but the last dimension).
-    let row_len = extent[rank - 1] as usize * elem;
-    let mut idx = vec![0u64; rank - 1];
-    loop {
-        // Offsets of the row in the chunk and in the dataset.
-        let mut src = 0u64;
-        let mut dst = 0u64;
-        for k in 0..rank - 1 {
-            src = src * cdims[k] + idx[k];
-            dst = dst * dims[k] + start[k] + idx[k];
+/// Copies a block into the whole array.
+fn copy_block(out: &mut [u8], dims: &[u64], b: &Block<'_>, elem: usize) {
+    b.rows(dims, |src, dst, len| {
+        let (src, dst, len) = (src * elem, dst * elem, len * elem);
+        out[dst..dst + len].copy_from_slice(&b.data[src..src + len]);
+    });
+}
+
+impl Block<'_> {
+    /// Calls `row` with each run of elements along the last dimension: where it starts in the block and in an array of
+    /// `dims`, and its length.
+    pub fn rows(&self, dims: &[u64], mut row: impl FnMut(usize, usize, usize)) {
+        let rank = dims.len();
+        if rank == 0 {
+            row(0, 0, 1);
+            return;
         }
-        let src = (src * cdims[rank - 1]) as usize * elem;
-        let dst = (dst * dims[rank - 1] + start[rank - 1]) as usize * elem;
-        out[dst..dst + row_len].copy_from_slice(&data[src..src + row_len]);
-        // Next row.
-        let mut k = rank - 1;
+        let mut idx = vec![0u64; rank - 1];
         loop {
-            if k == 0 {
-                return;
+            // Offsets of the row in the block and in the array.
+            let mut src = 0u64;
+            let mut dst = 0u64;
+            for k in 0..rank - 1 {
+                src = src * self.shape[k] + idx[k];
+                dst = dst * dims[k] + self.start[k] + idx[k];
             }
-            k -= 1;
-            idx[k] += 1;
-            if idx[k] < extent[k] {
-                break;
+            let src = src * self.shape[rank - 1];
+            let dst = dst * dims[rank - 1] + self.start[rank - 1];
+            row(src as usize, dst as usize, self.extent[rank - 1] as usize);
+            // Next row.
+            let mut k = rank - 1;
+            loop {
+                if k == 0 {
+                    return;
+                }
+                k -= 1;
+                idx[k] += 1;
+                if idx[k] < self.extent[k] {
+                    break;
+                }
+                idx[k] = 0;
             }
-            idx[k] = 0;
         }
     }
 }

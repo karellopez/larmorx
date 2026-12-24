@@ -196,6 +196,9 @@ FreeSurfer's exact replicas (`larmorx-freesurfer`, not released yet: built from 
 from Python by `lx.freesurfer`'s functions with `implementation="replica"`. They take one more option, `--rounding
 auto|exact|original` (`rounding=`, `LARMORX_ROUNDING`): whose last bits the exponentials, sines and the like have
 ([architecture](docs/architecture.md)).
+The ANTs programs take `--personal-details keep|remove` (`LARMORX_PERSONAL_DETAILS`): whether what identifies a person in a DICOM file goes
+into the headers of the NRRD, MetaImage, HDF5 and MINC files made of it, as with ANTs (the default), or not
+([image formats](docs/api/ants-image-formats.md)).
 
 **An example, start to end**, on one participant of the public OpenNeuro dataset
 [ds000005](https://openneuro.org/datasets/ds000005) (public domain, PDDL; 21 MB): a new virtual

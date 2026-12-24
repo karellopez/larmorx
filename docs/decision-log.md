@@ -2979,7 +2979,9 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
 ## 2026-12-24: personal details in converted DICOM headers; a larger golden volume for `mri_cc` (the user)
 - **Personal details stay by default, an option removes them.** ITK copies the elements of a DICOM file, the patient's name and dates among them, into the headers of files that can hold them (seen with NRRD and
   MetaImage; NIfTI was not seen to carry them). The orchestrator had recommended leaving out by default what identifies a person. The user: "Larmorx should not take out the personal information by default, but the
-  option to do it should be there." So larmorx's ANTs programs write what ANTs writes, with or without `reproduce`, and one option (command line, Python, Rust) leaves the identifying elements out. dcm2niix's `-ba`
+  option to do it should be there." So larmorx's ANTs programs write what ANTs writes, with or without `reproduce` (no defect, no notice), and one option leaves the identifying elements out:
+  `larmorx --personal-details remove ants <program> ...`, `LARMORX_PERSONAL_DETAILS=remove`, and in Rust `FileStore` (GDCM's anonymizer's list, DICOM PS 3.15's basic profile, with the names under which MINC and GE files keep the same). No function
+  of `lx.ants` writes such a file, so none has an argument for it. The help and the page say that it is no full anonymisation. dcm2niix's `-ba`
   keeps the original program's default.
 - **`mri_cc`'s golden cases run on GitHub with a volume of 140 x 136 x 138 voxels** (the user: "Yes we should allow GitHub to test with this larger image"), an exception to the limit of 32 voxels a side: FreeSurfer's method
   turns the head upright around voxel 128 and finds no midline in a smaller one. About 1.4 s a platform for both cases; the volume is made by the test. The limit stays for every other case.

@@ -27,7 +27,7 @@ authors = [
 # The agreement (LICENSE) first; then every licence of the code the wheel holds: FreeSurfer's for
 # its library crates, the works their NOTICE names, the Apache-2.0 crates of larmorx with the works
 # they translate and the Rust crates it is built with. scripts/release/licences.py derives it.
-license = "LicenseRef-FreeSurfer-CorTechs AND Apache-2.0 AND BSD-3-Clause AND BSL-1.0 AND bzip2-1.0.6 AND HDF5 AND IJG AND libpng-2.0 AND libtiff AND LicenseRef-CTN AND LicenseRef-FreeSurfer AND LicenseRef-MNI AND MIT AND MPL-2.0 AND NetCDF AND PSF-2.0 AND SunPro AND Zlib"
+license = "LicenseRef-FreeSurfer-CorTechs AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND bzip2-1.0.6 AND HDF5 AND IJG AND libpng-2.0 AND libtiff AND LicenseRef-CTN AND LicenseRef-FreeSurfer AND LicenseRef-MNI AND MIT AND MPL-2.0 AND NetCDF AND PSF-2.0 AND SunPro AND Zlib"
 license-files = [
     "LICENSE",
     "NOTICE",

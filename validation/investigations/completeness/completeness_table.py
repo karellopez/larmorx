@@ -28,6 +28,11 @@ STATES: dict[str, tuple[bool, str]] = {
         "the original's file holds memory it never wrote, so no two runs agree; larmorx writes the "
         "rest alike and zeros there, and by default the right file",
     ),
+    "empty": (
+        True,
+        "the original writes a file that holds nothing and that it cannot read back; larmorx says so and "
+        "writes none",
+    ),
     "differs": (False, "both ran on the probe and the results differ"),
     "refused": (False, "the original does it; larmorx answers that it does not support it yet"),
     "fails": (False, "the original does it; larmorx fails with another message"),

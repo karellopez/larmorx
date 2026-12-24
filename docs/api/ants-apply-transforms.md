@@ -131,8 +131,7 @@ aseg = lx.ants.apply_transforms(aseg_path, boldref_path, [xfm_txt], interpolatio
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` (or `NSLOTS`, as ITK reads them) | `n_threads=1` (0 = all CPUs) | the result does not depend on it |
 | `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce` ([Upstream defects](#upstream-defects-d13)) |
 
-Images and displacement fields may be NIfTI or [another of ITK's formats](ants-image-formats.md); not
-yet MINC, JPEG 2000, DICOM, Bruker and GE Signa files. MINC transform files (`.xfm`) are refused as in
+Images and displacement fields may be NIfTI or [another of ITK's formats](ants-image-formats.md). MINC transform files (`.xfm`) are refused as in
 ANTs, whose build has no reader or writer of them.
 
 **The order of `-t A -t B`.** ANTs applies the last transform first *to the image*, which means that an

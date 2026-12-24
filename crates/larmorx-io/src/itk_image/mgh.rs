@@ -58,10 +58,12 @@ fn matmul(a: &M33, b: &M33) -> M33 {
     })
 }
 
+/// `itk::Matrix` times `itk::Vector`: the sum starts at 0, so it is never -0 (a product of matrices starts with its first
+/// term).
 fn matvec(a: &M33, v: &[f64; 3]) -> [f64; 3] {
     std::array::from_fn(|i| {
-        let mut s = a[i][0] * v[0];
-        for k in 1..3 {
+        let mut s = 0.0;
+        for k in 0..3 {
             s += a[i][k] * v[k];
         }
         s

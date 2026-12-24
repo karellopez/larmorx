@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -432,6 +433,10 @@ def make_images(folder: Path) -> None:
             nib.save(nib.Nifti1Image(data, affine), folder / f"{name}.nii.gz")
         if dim > 4:
             continue
+        # GDCM has no room for the code of a picture of fewer pixels, and ANTs ends.
+        x = rng.integers(1, 100, (24, 22, 6, 3)[:dim]).astype(np.float32)
+        nib.save(nib.Nifti1Image(x, affine), folder / f"wide{dim}.nii.gz")
+        nib.save(nib.Nifti1Image(x.astype(np.uint8), affine), folder / f"wide-uint8-{dim}.nii.gz")
         for kind, k, code in (("vector", dim, "vector"), ("tensor", 6, "symmetric matrix")):
             grid = shape + (1,) * (4 - dim)
             values = rng.integers(1, 100, (*grid, k)).astype(np.float32)
@@ -467,6 +472,21 @@ class Runner:
             if rounded.files == b.files:
                 s, detail = "same", "with correctly rounded maths preloaded into the original"
         return a, s, detail
+
+    def empty(
+        self, job: int, program: str, args: list[str], ext: str, dim: int
+    ) -> tuple[str, str] | None:
+        """The state of a file the original itself cannot read back."""
+        out = self.scratch / f"job{job}" / "out"
+        first = run([str(self.oracle / program), *args], out, THREADS)
+        if not first.wrote:
+            return None
+        kept = self.scratch / f"job{job}" / f"back{ext}"
+        shutil.copy(out / f"o{ext}", kept)
+        words = [str(min(dim, 2)), "{out}/b.nii.gz", "m", str(kept), "1"]
+        if run([str(self.oracle / "ImageMath"), *words], out, THREADS).wrote:
+            return None
+        return "empty", "ITK writes no picture of this pixel type, only a header (ITK-159)"
 
 
 def image_kind_rows(r: Runner, images: Path, pool: ThreadPoolExecutor) -> list[Row]:
@@ -516,12 +536,9 @@ FOREIGN = {
     ("MGH", ".mgh", 2): "g_flat.mgh",
     ("MGH", ".mgz", 2): "g_flat.mgz",
     ("MGH", ".mgz", 4): "g_series.mgz",
-}
-#: Formats ANTs reads and no probe has a file of.
-WITHOUT_FILE = {
-    "Bruker2dseq": "`2dseq` beside its `visu_pars`, by the folder",
-    "GE4": "GE Signa 4.x slices, by the plane named in the header",
-    "GE5": "GE Signa 5.x slices, by the `IMGF` signature or the header",
+    ("Bruker2dseq", "2dseq", 3): "br/wide/2dseq",
+    ("GE4", "a slice of Signa 4.x", 3): "ge/wide4/s1",
+    ("GE5", "a slice of Signa 5.x", 3): "ge/wide5/s1",
 }
 
 
@@ -538,8 +555,8 @@ def format_rows(
     for io, (_, write) in formats.items():
         for ext in dict.fromkeys(e.lower() for e in write):
             for dim in (2, 3, 4):
-                a = str(images / f"scalar{dim}.nii.gz")
-                u = str(images / f"uint8-{dim}.nii.gz")
+                a = str(images / f"{'wide' if io == 'GDCM' else 'scalar'}{dim}.nii.gz")
+                u = str(images / f"{'wide-' if io == 'GDCM' else ''}uint8-{dim}.nii.gz")
                 name = "{out}/o" + ext
                 where = f"{io} `{ext}`, {dim}D"
                 for program, kind, args in (
@@ -549,7 +566,11 @@ def format_rows(
                 ):
                     jobs.append((program, f"{where} {kind}", ext, dim, args))
     results = list(pool.map(lambda j: r.pair(1000 + j[0], j[1][0], j[1][4]), enumerate(jobs)))
-    for (program, item, _ext, _dim, _), (a, s, detail) in zip(jobs, results, strict=True):
+    for k, ((program, item, ext, dim, args), (a, s, detail)) in enumerate(
+        zip(jobs, results, strict=True)
+    ):
+        if a.wrote and s != "same" and item.startswith("JPEG2000"):
+            s, detail = r.empty(9000 + k, program, args, ext, dim) or (s, detail)
         rows.append(Row(program, "formats written", item, _did(a), s, detail))
     # The files the original wrote, read back by every program.
     made: list[tuple[str, str, int, Path]] = []
@@ -602,12 +623,6 @@ def format_rows(
     results = list(pool.map(lambda j: r.pair(5000 + j[0], j[1][0], j[1][2]), enumerate(jobs2)))
     for (program, item, _), (a, s, detail) in zip(jobs2, results, strict=True):
         rows.append(Row(program, "formats read", item, _did(a), s, detail))
-    for program in PROGRAMS:
-        for io, what in WITHOUT_FILE.items():
-            detail = "larmorx has no reader of it, and no file of it is at hand"
-            rows.append(
-                Row(program, "formats read", f"{io}: {what}", "reads it", "missing", detail)
-            )
     return rows
 
 

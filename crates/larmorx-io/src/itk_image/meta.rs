@@ -903,6 +903,6 @@ fn value_text(v: &Value) -> Vec<u8> {
         Value::Bool(v) => vec![b'0' + u8::from(*v)],
         Value::Doubles(v) => list(&mut v.iter().copied()),
         Value::Matrix(m) if m.len() <= 6 => list(&mut m.iter().flatten().copied()),
-        Value::Matrix(_) | Value::Lists(_) | Value::Other(_) => Vec::new(),
+        Value::Matrix(_) | Value::Lists(_) | Value::Array(_) | Value::Other(_) => Vec::new(),
     }
 }

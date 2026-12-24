@@ -956,11 +956,26 @@ status = "`experimental` ({freesurfer-inflate.pass} of {freesurfer-inflate.compa
 
 
 [[tool]]
+id = "freesurfer-gwstats"
+title = "FreeSurfer's mris_autodet_gwstats, clean room (the intensities of gray and white matter between which the surfaces are placed)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_autodet_gwstats"]
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mris_autodet_gwstats.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1600 to FS-1603 corrected by default)"
+validation = "[{freesurfer-gwstats.pass} of {freesurfer-gwstats.compared}](record:freesurfer-gwstats) cases: the same exit status, output, messages and file with `reproduce`; by default the same, or the defect named; recon-all's two calls on the recorded heads, every byte of the file and every line"
+
+[[record]]
+id = "freesurfer-gwstats"
+larmorx = "`larmorx freesurfer mris_autodet_gwstats` (clean room, `crates/larmorx-fs-surfaces`)"
+reference = "FreeSurfer 8.2.0's `mris_autodet_gwstats`, run beside larmorx in a folder made for the case; recon-all's own files and log"
+status = "`experimental` ({freesurfer-gwstats.pass} of {freesurfer-gwstats.compared} cases identical)"
+
+
+[[tool]]
 id = "freesurfer-place"
 title = "FreeSurfer's mris_place_surface, clean room (the white and pial surfaces placed on the image's edges, and their curvature, area and thickness maps)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mris_place_surface"]
-how = "clean room, `experimental` (2026-12-24: every call of recon-all, version 8's stream, a T2 or a FLAIR volume and the longitudinal, lesion and high-myelin options among them; the options that are not written yet end with an error that names them; the replica in `larmorx-freesurfer`, not released yet)"
+how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mris_place_surface.md` but the lines of `--debug`'s kind about a single vertex; recon-all's calls, version 8's stream, a T2 or a FLAIR volume and the longitudinal, lesion and high-myelin options among them; the replica in `larmorx-freesurfer`, not released yet)"
 validation = "[{freesurfer-place.pass} of {freesurfer-place.compared}](record:freesurfer-place) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on the recorded heads, every coordinate, value and line"
 
 [[record]]

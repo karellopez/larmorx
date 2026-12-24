@@ -99,6 +99,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segment"),
     volumes("mri_segstats"),
     volumes("mris_calc"),
+    surfaces("mris_autodet_gwstats"),
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),
     CleanRoom {
@@ -151,6 +152,7 @@ pub const TOOLS: &[&str] = &[
     "mri_segstats",
     "mri_watershed",
     "mris_anatomical_stats",
+    "mris_autodet_gwstats",
     "mris_calc",
     "mris_inflate",
     "mris_place_surface",

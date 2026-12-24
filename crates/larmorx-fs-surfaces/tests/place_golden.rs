@@ -226,6 +226,18 @@ fn make(dir: &Path) {
         regions.extend((v as i32).to_be_bytes());
         regions.extend(i32::to_be_bytes(region));
     }
+    // places outside one side, in the scanner's coordinates
+    let points: Vec<String> = (outer.iter().filter(|p| p[1] > 3.0 && p[2] > 3.0))
+        .step_by(5)
+        .map(|p| {
+            let [x, y, z] = p.map(|c| 1.125 * c);
+            format!(r#"{{"coordinates": {{"x": {x}, "y": {y}, "z": {z}}}}}"#)
+        })
+        .collect();
+    let points = format!(
+        r#"{{"points": [{}], "vox2ras": "scanner_ras"}}"#,
+        points.join(", ")
+    );
     // a table of two colours: the insula, and another region
     let text = |b: &mut Vec<u8>, t: &str| {
         b.extend((t.len() as i32 + 1).to_be_bytes());
@@ -253,6 +265,7 @@ fn make(dir: &Path) {
         ("stats.dat", STATS.as_bytes().to_vec()),
         ("lh.cortex.label", label.into_bytes()),
         ("lh.regions.annot", regions),
+        ("points.json", points.into_bytes()),
     ] {
         std::fs::write(dir.join(name), bytes).expect("a file of the head");
     }
@@ -260,7 +273,15 @@ fn make(dir: &Path) {
 
 /// What is the run's own in the lines: its folder, times, memory, threads.
 fn plain(text: &str, dir: &str) -> String {
-    let own = ["cd ", "setenv ", "mris_place_surface --", "larmorx: "];
+    // (the last: a number of FreeSurfer's memory)
+    let own = [
+        "cd ",
+        "setenv ",
+        "mris_place_surface --",
+        "mris_autodet_gwstats --",
+        "larmorx: ",
+        " ah ",
+    ];
     let mut told = String::new();
     for line in text
         .lines()
@@ -314,6 +335,10 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
     let out = dir.join("lh.out");
     let _ = std::fs::remove_file(&out);
     let name = dir.to_str().expect("a plain name");
+    let (program, words) = match words.strip_prefix(STATISTICS) {
+        Some(rest) => (STATISTICS, rest),
+        None => ("mris_place_surface", words),
+    };
     let args: Vec<Vec<u8>> = words
         .split_whitespace()
         .map(|w| match w.strip_prefix('@') {
@@ -328,7 +353,7 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
         })
         .collect();
     let status = larmorx_fs_surfaces::run(
-        "mris_place_surface",
+        program,
         &args,
         Environment::from_pairs([
             ("OMP_NUM_THREADS", "1"),
@@ -349,6 +374,9 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
     (status, told, std::fs::read(out).ok().map(|f| numbers(&f)))
 }
 
+/// The program whose statistics the placement looks between, for the words that begin with its name.
+const STATISTICS: &str = "mris_autodet_gwstats";
+
 const WHITE: &str = "--adgws-in @stats.dat --lh --invol @brain.mgh --wm @wm.mgh --seg @aseg.mgh --o @lh.out --i @lh.orig --white";
 const PIAL: &str = "--adgws-in @stats.dat --lh --invol @brain.mgh --wm @wm.mgh --seg @aseg.mgh --o @lh.out --i @lh.outer --pial --repulse-surf @lh.outer --white-surf @lh.outer --rip-label @lh.cortex.label --pin-medial-wall @lh.cortex.label";
 
@@ -368,6 +396,24 @@ fn cases() -> Vec<(&'static str, String, &'static str)> {
             "72911880a4c721ee",
         ),
         ("pial", PIAL.to_owned(), "733462c90779b25b"),
+        (
+            "points",
+            format!("{WHITE} --nsmooth 5 --n_averages 1 --tps 0.6 @points.json 3 1 1 70 1 0.2"),
+            "8c23ee58e076f8c4",
+        ),
+        (
+            "several",
+            format!("{PIAL} --mm-refine 2 T1 @brain.mgh T2 @t2.mgh"),
+            "b1333eeaa3d81db8",
+        ),
+        ("cover", format!("{PIAL} --cover-seg @aseg.mgh"), "97bb7a4cd64fde10"),
+        ("darkest", format!("{WHITE} --cbv-zero --n_averages 1"), "702cfc4fa662f138"),
+        ("shrink", format!("{WHITE} --shrink 0.4 --n_averages 1"), "9233c35531d4b57c"),
+        (
+            "statistics",
+            format!("{STATISTICS} --o @lh.out --i @brain.mgh --wm @wm.mgh --surf @lh.orig"),
+            "e62e037b5d5f6030",
+        ),
         (
             "curvature",
             "--curv-map @lh.orig 2 3 @lh.out".to_owned(),
@@ -473,7 +519,11 @@ fn threads_and_widths() {
         let one = run(dir.path(), &words, Fix);
         assert_eq!(one.0, 0, "{name}: {}", one.1);
         // (a map's option takes everything after it for its own)
-        let three = run(dir.path(), &format!("--threads 3 {words}"), Fix);
+        let three = match words.strip_prefix(STATISTICS) {
+            Some(rest) => format!("{STATISTICS} --threads 3 {rest}"),
+            None => format!("--threads 3 {words}"),
+        };
+        let three = run(dir.path(), &three, Fix);
         same(&one, &three, &format!("{name} on three threads"));
         for width in wide::widths() {
             wide::limit(width);

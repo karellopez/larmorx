@@ -289,7 +289,7 @@ fn modes(
     if outside > 0 {
         p.note(
             &FS_1600,
-            &format!("{outside} samples beyond the histograms left out"),
+            format!("{outside} samples beyond the histograms left out"),
         );
     }
     let mut found = [0f32; 2];

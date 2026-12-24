@@ -190,6 +190,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(1);
     }
     p.diag_init();
+    // (the program shows its library's lines whatever the environment says: observed)
+    p.gdiag |= larmorx_fs_core::mri::geom::DIAG_SHOW;
     let mut o = parse(p, &left[1..])?;
     let Some(out) = o.out.clone() else {
         return Err(refuse(p, "no output set"));

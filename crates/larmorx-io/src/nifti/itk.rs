@@ -21,10 +21,12 @@ use rayon::prelude::*;
 use super::header::{NiftiHeader, NiftiVersion, xform};
 use super::{Error, ReadOptions, Scaling};
 
+mod dictionary;
 mod write;
 pub use write::{
-    ItkComponents, ItkMeta, ItkWriteError, is_itk_nifti_name, itk_header, itk_vector_header,
-    upper_to_lower_order, write_itk_components, write_itk_image, write_itk_vector_image,
+    ItkComponents, ItkMeta, ItkWriteError, is_itk_nifti_file, is_itk_nifti_name, itk_header,
+    itk_vector_header, upper_to_lower_order, write_itk_components, write_itk_image,
+    write_itk_vector_image,
 };
 
 /// The geometry ITK gives an image read from a NIfTI file.
@@ -246,6 +248,11 @@ fn normalized(v: [f64; 3]) -> [f64; 3] {
 
 /// The geometry ITK 5.4.5 reads from `header` (a header as stored, before nibabel's fixes).
 pub fn itk_geometry(header: &NiftiHeader) -> Result<ItkGeometry, ItkGeometryError> {
+    io_geometry(header).map(ItkGeometry::with_positive_spacing)
+}
+
+/// The geometry as `NiftiImageIO` holds it, before the image reader makes the spacing positive.
+fn io_geometry(header: &NiftiHeader) -> Result<ItkGeometry, ItkGeometryError> {
     if header.version == NiftiVersion::V2 {
         return Err(ItkGeometryError::Nifti2);
     }
@@ -375,8 +382,7 @@ pub fn itk_geometry(header: &NiftiHeader) -> Result<ItkGeometry, ItkGeometryErro
             direction,
             source: GeometrySource::Default,
             flipped: Vec::new(),
-        }
-        .with_positive_spacing());
+        });
     }
 
     let mut prefer_sform = qform_sform_are_similar(&sto, &qto);
@@ -430,8 +436,7 @@ pub fn itk_geometry(header: &NiftiHeader) -> Result<ItkGeometry, ItkGeometryErro
         direction,
         source,
         flipped: Vec::new(),
-    }
-    .with_positive_spacing())
+    })
 }
 
 impl ItkGeometry {
@@ -468,7 +473,7 @@ impl ItkGeometry {
 
     /// ITK's `ImageFileReader` (which ANTs uses) makes every spacing positive, flipping the
     /// matching direction column instead; the geometry describes the image it produces.
-    fn with_positive_spacing(mut self) -> Self {
+    pub(crate) fn with_positive_spacing(mut self) -> Self {
         self.flipped = self.spacing.iter().map(|&s| s < 0.0).collect();
         for j in 0..self.ndim {
             if self.spacing[j] < 0.0 {
@@ -584,6 +589,9 @@ pub struct ItkImage {
     pub intent_code: i32,
     /// The `descrip` and `aux_file` ITK keeps in the image's metadata dictionary.
     pub meta: ItkMeta,
+    /// The components are the volumes of a series (the frames of an MGH file), this many seconds
+    /// apart (1 where the file does not say).
+    pub series: Option<f64>,
 }
 
 /// Reads a NIfTI image's geometry and voxel values the way ITK 5.4.5's `NiftiImageIO` does.
@@ -641,7 +649,8 @@ fn read_itk_image_from(
     notices: &mut Notices,
 ) -> Result<ItkImage, Error> {
     let stored = super::read_header(path)?;
-    let geometry = itk_geometry(&stored).map_err(|e| super::format_err(path, e.to_string()))?;
+    let raw = io_geometry(&stored).map_err(|e| super::format_err(path, e.to_string()))?;
+    let geometry = raw.clone().with_positive_spacing();
     let options = ReadOptions {
         scaling: Scaling::Raw,
         n_threads,
@@ -715,7 +724,8 @@ fn read_itk_image_from(
         geometry,
         voxels,
         intent_code: stored.intent_code,
-        meta: ItkMeta::from_header(&stored),
+        meta: ItkMeta::from_header(&stored).with_original(&raw),
+        series: None,
     })
 }
 

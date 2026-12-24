@@ -1431,15 +1431,17 @@ fn segmentation(
                        name: &str,
                        image: OutputImage|
      -> Result<(), Exit> {
-        ctx.store.save(name, &image, ctx.n_threads).map_err(|m| {
-            let e = ItkException::new(
-                "Modules/IO/ImageBase/include/itkImageFileWriter.hxx",
-                0,
-                "ImageFileWriter",
-                m,
-            );
-            uncaught(log, &e)
-        })
+        ctx.store
+            .save(name, &image, ctx.n_threads, ctx.notices)
+            .map_err(|m| {
+                let e = ItkException::new(
+                    "Modules/IO/ImageBase/include/itkImageFileWriter.hxx",
+                    0,
+                    "ImageFileWriter",
+                    m,
+                );
+                uncaught(log, &e)
+            })
     };
     if let Some(name) = &icm_code_name
         && o.asynchronous

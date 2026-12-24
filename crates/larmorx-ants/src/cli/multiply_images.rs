@@ -189,7 +189,7 @@ fn multiply(
     notices.extend(product_notices);
     let output = first.derived(product);
     store
-        .save(&argv[4], &output.into(), n_threads)
+        .save(&argv[4], &output.into(), n_threads, notices)
         .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))
 }
 
@@ -333,6 +333,7 @@ fn multiply_components(
             n,
             ItkComponents::Vector,
             n_threads,
+            notices,
         )
         .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))
 }

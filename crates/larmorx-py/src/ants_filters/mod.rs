@@ -112,12 +112,18 @@ impl ImageStore for MemoryStore {
         }
     }
 
-    fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String> {
+    fn save(
+        &mut self,
+        name: &str,
+        image: &OutputImage,
+        n_threads: usize,
+        notices: &mut Notices,
+    ) -> Result<(), String> {
         if self.captures(name) {
             self.outputs.insert(name.to_owned(), image.clone());
             Ok(())
         } else {
-            FileStore.save(name, image, n_threads)
+            FileStore.save(name, image, n_threads, notices)
         }
     }
 
@@ -128,6 +134,7 @@ impl ImageStore for MemoryStore {
         components: usize,
         kind: ItkComponents,
         n_threads: usize,
+        notices: &mut Notices,
     ) -> Result<(), String> {
         if self.captures(name) {
             self.outputs.insert(name.to_owned(), image.clone());
@@ -136,7 +143,7 @@ impl ImageStore for MemoryStore {
             }
             Ok(())
         } else {
-            FileStore.save_components(name, image, components, kind, n_threads)
+            FileStore.save_components(name, image, components, kind, n_threads, notices)
         }
     }
 
@@ -236,9 +243,10 @@ fn itk_image_from_py(
         geometry: geometry.stored_in_new_image(),
         voxels,
         intent_code: intent,
+        series: None,
         meta: ItkMeta {
             descrip: descrip.unwrap_or_default(),
-            aux_file: Vec::new(),
+            ..Default::default()
         },
     })
 }
@@ -307,7 +315,7 @@ fn components_to_py<'py>(
     kind: ItkComponents,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let order: Vec<usize> = match kind {
-        ItkComponents::Vector => (0..components).collect(),
+        ItkComponents::Vector | ItkComponents::Channels => (0..components).collect(),
         ItkComponents::SymmetricMatrix => upper_to_lower_order(components)
             .ok_or_else(|| PyValueError::new_err("not a symmetric matrix"))?,
     };
@@ -424,7 +432,7 @@ fn ants_program<'py>(
             continue;
         };
         let intent = match store.components.get(&name) {
-            Some((_, ItkComponents::Vector)) => 1007,
+            Some((_, ItkComponents::Vector | ItkComponents::Channels)) => 1007,
             Some((_, ItkComponents::SymmetricMatrix)) => 1005,
             None => 0,
         };

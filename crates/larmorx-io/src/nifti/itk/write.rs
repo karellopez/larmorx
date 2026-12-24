@@ -21,34 +21,59 @@ use larmorx_core::ndarray::{ArrayViewD, IxDyn, ShapeBuilder};
 use super::super::header::{NiftiHeader, NiftiVersion};
 use super::super::{Error, WriteOptions};
 use super::ItkGeometry;
+use crate::itk_image::{Dictionary, Value};
 
 /// The header fields ITK's NIfTI writer takes from an image's metadata dictionary.
 ///
 /// ITK's reader stores the input's `descrip` (as `ITK_FileNotes`) and `aux_file` in the
 /// dictionary of the image it returns. An ANTs program that writes that same image object
 /// (after changing its voxels in place) writes them back; images made by filters start with
-/// an empty dictionary.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// an empty dictionary. ITK's writers of other formats put the whole dictionary into their
+/// headers.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItkMeta {
     /// `descrip` without its terminating NUL (at most 79 bytes).
     pub descrip: Vec<u8>,
     /// `aux_file` without its terminating NUL (at most 23 bytes).
     pub aux_file: Vec<u8>,
+    /// The whole dictionary (the two above included, as `ITK_FileNotes` and `aux_file`).
+    pub dictionary: Dictionary,
 }
 
 impl ItkMeta {
     /// The dictionary ITK's reader builds from a header: nifti_clib keeps the first 79 bytes
     /// of `descrip` and 23 of `aux_file`, and ITK copies them up to the first NUL.
     pub fn from_header(h: &NiftiHeader) -> Self {
-        fn c_string(bytes: &[u8], max: usize) -> Vec<u8> {
-            let bytes = &bytes[..max.min(bytes.len())];
-            let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-            bytes[..end].to_vec()
-        }
+        Self::from_dictionary(super::dictionary::of_header(h))
+    }
+
+    /// The dictionary of an image read from any format: `descrip` is its `ITK_FileNotes`,
+    /// `aux_file` its own entry.
+    pub fn from_dictionary(dictionary: Dictionary) -> Self {
+        let text = |key: &str, max: usize| {
+            let t = dictionary.get_text(key).unwrap_or(&[]);
+            t[..t.len().min(max)].to_vec()
+        };
         ItkMeta {
-            descrip: c_string(&h.descrip, 79),
-            aux_file: c_string(&h.aux_file, 23),
+            descrip: text("ITK_FileNotes", 79),
+            aux_file: text("aux_file", 23),
+            dictionary,
         }
+    }
+}
+
+impl ItkMeta {
+    /// With `ITK_original_spacing` and `ITK_original_direction` as the image IO holds them
+    /// (`raw`: before a negative spacing is made positive), which ITK's `ImageFileReader` adds to
+    /// the dictionary in the dimensions of the image it makes.
+    pub(crate) fn with_original(mut self, raw: &ItkGeometry) -> Self {
+        self.dictionary
+            .set("ITK_original_spacing", Value::Doubles(raw.spacing.clone()));
+        self.dictionary.set(
+            "ITK_original_direction",
+            Value::Matrix(raw.direction.clone()),
+        );
+        self
     }
 }
 
@@ -469,7 +494,7 @@ fn orthogonal_in_float(geometry: &ItkGeometry) -> bool {
 /// `+0.0` unless every `M[i][j]` is negative or `−0.0` (found by differential random testing,
 /// 2026-10-25: an origin of RAS x = 0 with other components non-zero, which `SetOrigin` keeps
 /// as `−0.0`, was written with the other sign).
-fn written_origin(geometry: &ItkGeometry) -> Vec<f64> {
+pub(crate) fn written_origin(geometry: &ItkGeometry) -> Vec<f64> {
     let n = geometry.ndim;
     (0..geometry.origin.len())
         .map(|i| {
@@ -494,6 +519,29 @@ fn written_origin(geometry: &ItkGeometry) -> Vec<f64> {
 /// `.hdr`, `.img`, `.hdr.gz`, `.img.gz`).
 pub fn is_itk_nifti_name(path: &Path) -> bool {
     super::super::paths::NiftiPaths::from_path(path).is_some()
+}
+
+impl ItkGeometry {
+    /// The origin an image IO is given to write ([`written_origin`]).
+    pub(crate) fn written_origin(&self) -> Vec<f64> {
+        written_origin(self)
+    }
+}
+
+/// `is_nifti_file(path) >= 0` (`NiftiImageIO::CanReadFile`): a name nifti_clib knows, a header
+/// file of at least 348 bytes, and in it a NIfTI-1 magic or Analyze's `sizeof_hdr`.
+pub fn is_itk_nifti_file(path: &Path) -> bool {
+    let Some(paths) = super::super::paths::NiftiPaths::from_path(path) else {
+        return false;
+    };
+    let Ok(head) = crate::itk_image::gz_head(paths.header_path(), 348) else {
+        return false;
+    };
+    if head.len() < 348 {
+        return false;
+    }
+    let magic: [u8; 4] = head[344..348].try_into().expect("four bytes");
+    super::is_nifti(&magic) || matches!(head[..4], [92, 1, 0, 0] | [0, 0, 1, 92])
 }
 
 /// Writes `data` (Fortran order) as ITK 5.4.5 writes an image with `geometry` and `meta`.
@@ -549,8 +597,10 @@ const INTENT_SYMMATRIX: i32 = 1005;
 /// What the components of a multi-component image are, for ITK's NIfTI writer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItkComponents {
-    /// A vector, or the channels of an `itk::VectorImage`: intent `NIFTI_INTENT_VECTOR`.
+    /// A vector (`itk::Vector`): intent `NIFTI_INTENT_VECTOR`.
     Vector,
+    /// The channels of an `itk::VectorImage`: as a vector in NIfTI, told apart by other formats.
+    Channels,
     /// A symmetric matrix held as its upper triangle row by row (`DiffusionTensor3D`,
     /// `SymmetricSecondRankTensor`): intent `NIFTI_INTENT_SYMMATRIX`, stored as the lower
     /// triangle row by row, as NIfTI defines it (ITK's `UpperToLowerOrder`).

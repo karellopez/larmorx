@@ -72,7 +72,7 @@ use crate::apply_transforms_nd::{NdProblem, apply_transforms_nd};
 use crate::image::{
     AntsImage, FileStore, INTENT_DISPVECT, INTENT_SYMMATRIX, INTENT_VECTOR, ImageStore,
     OutputImage, ReadError, component_order, components, converted, default_alpha, geometry_in,
-    gray, gray_notice, load_with, planes, write_with,
+    gray, gray_notice, load_with, planes, series_of_frames, write_with,
 };
 use crate::registration::helper::{Compute, Log};
 use crate::reorient;
@@ -697,6 +697,12 @@ fn read_input<R: Compute, const D: usize>(
             }
             _ => unread(log, &name, &e),
         })?;
+    let image = match kind {
+        Kind::Scalar | Kind::TimeSeries | Kind::FiveDimensional => {
+            series_of_frames(image, &name, ctx.notices)
+        }
+        _ => image,
+    };
     let n: usize = image.geometry.size.iter().product();
     let per_voxel = components(&image);
     let failed = |log: &mut Log<'_>, e: ReadError| unread(log, &name, &e);
@@ -1808,8 +1814,9 @@ fn images<R: Compute, const D: usize>(
                 path,
                 &image,
                 input.volumes,
-                ItkComponents::Vector,
+                ItkComponents::Channels,
                 n_threads,
+                job.ctx.notices,
             )
         }
         Kind::TimeSeries if time_index.is_none() => {
@@ -2044,7 +2051,7 @@ fn oriented<R: Compute, const D: usize>(
     };
     job.ctx
         .store
-        .save_components(path, &image, count, pixel, n_threads)
+        .save_components(path, &image, count, pixel, n_threads, job.ctx.notices)
 }
 
 /// The transform outputs (`-o Linear[...]`, `-o CompositeTransform[...]`,
@@ -2138,7 +2145,14 @@ fn write_transform_output<R: Compute, const D: usize>(
         return job
             .ctx
             .store
-            .save_components(&path, &image, D, ItkComponents::Vector, n_threads)
+            .save_components(
+                &path,
+                &image,
+                D,
+                ItkComponents::Vector,
+                n_threads,
+                job.ctx.notices,
+            )
             .map(|()| 0)
             .map_err(|e| refuse(log, &e));
     }

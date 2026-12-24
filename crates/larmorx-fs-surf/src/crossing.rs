@@ -2,14 +2,16 @@
 //! Faces that cut each other (`specs/freesurfer-surfio.md` §136, §146.1, §154.6): the test of two triangles, the voxels a triangle is
 //! listed in, the faces of a surface that cut another one, and their removal.
 //!
-//! FreeSurfer lists every face in the voxels of 1 mm its triangle passes and tests a face against those it shares a voxel with. Here a
-//! face is listed the same way (a pair that shares no voxel is never tested, whatever it does), in one flat table.
+//! FreeSurfer lists every face in the voxels of 1 mm its triangle passes and tests a face against those it shares a voxel with. Here the
+//! faces that could meet are found by their boxes ([`crate::closeby`]) and tested; only a pair that does meet is asked for the voxels, for
+//! one that shares none is never seen by FreeSurfer.
 
 use larmorx_fs_core::Process;
 
+use crate::closeby::{Bounds, Closeby};
 use crate::mesh::Mesh;
 use crate::shape::{Four, Shape};
-use crate::threads::each;
+use crate::threads::{each, pieces};
 
 /// A triangle's corners.
 pub type Triangle = [[f64; 3]; 3];
@@ -241,102 +243,78 @@ pub fn corners(at: &[Four], face: &[u32; 3]) -> Triangle {
     })
 }
 
-/// Which faces share a voxel: every voxel a face is listed in, the faces of one voxel together.
-pub struct Table {
-    /// Where each cell of the table starts in `faces`: a voxel's cell is found by its number, several voxels to a cell.
-    start: Vec<u32>,
-    /// The voxel and the face.
-    listed: Vec<(Voxel, u32)>,
-    mask: u32,
+/// How far beyond their boxes two triangles are still looked at, mm: further apart than this no two of ordinary size meet in the test's
+/// arithmetic. It takes a corner within 1e-6 of the other's plane (times twice its area) for a corner on it, which could make two triangles
+/// beside each other meet only if their planes agreed to 1e-5 rad and to 1e-6 mm.
+pub const VERGE: f32 = 0.02;
+
+/// Twice the area below which a face is one of nearly no area, mm². The same rule says "in one plane" of everything near such a face, and
+/// FreeSurfer does see things in its way there: it is looked at with all faces that share a voxel with it.
+pub const TINY: f64 = 2e-2;
+
+/// Whether a triangle has nearly no area.
+#[inline(always)]
+pub fn is_tiny(t: &Triangle) -> bool {
+    let n = cross(less(t[1], t[0]), less(t[2], t[0]));
+    // (a number that is none counts as tiny)
+    !(dot(n, n) >= TINY * TINY)
 }
 
-impl Table {
-    fn cell(&self, v: Voxel) -> usize {
-        cell(v, self.mask)
-    }
-
-    /// The faces listed in voxel `v`.
-    pub fn of(&self, v: Voxel) -> impl Iterator<Item = u32> + '_ {
-        let c = self.cell(v);
-        let cell = &self.listed[self.start[c] as usize..self.start[c + 1] as usize];
-        cell.iter().filter(move |(w, _)| *w == v).map(|(_, f)| *f)
-    }
-
-    /// Every face at the positions `at`.
-    pub fn new(mesh: &Mesh, at: &[Four], threads: usize) -> Table {
-        let faces = mesh.faces();
-        let size = 4096;
-        let mut parts: Vec<Vec<(Voxel, u32)>> = vec![Vec::new(); faces.len().div_ceil(size)];
-        each(
-            threads,
-            parts.iter_mut().enumerate().collect(),
-            |(k, to)| {
-                let mut list = Vec::new();
-                to.reserve(size * 3);
-                for (i, f) in faces[k * size..].iter().take(size).enumerate() {
-                    voxels_of(&corners(at, f), &mut list);
-                    to.extend(list.iter().map(|v| (*v, (k * size + i) as u32)));
-                }
-            },
-        );
-        let n: usize = parts.iter().map(Vec::len).sum();
-        let mask = (n.next_power_of_two() / 2).max(1) as u32 - 1;
-        let mut start = vec![0u32; mask as usize + 2];
-        for (v, _) in parts.iter().flatten() {
-            start[cell(*v, mask) + 1] += 1;
-        }
-        for i in 1..start.len() {
-            start[i] += start[i - 1];
-        }
-        let mut next = start.clone();
-        let mut listed = vec![([0; 3], 0); n];
-        for l in parts.iter().flatten() {
-            let to = &mut next[cell(l.0, mask)];
-            listed[*to as usize] = *l;
-            *to += 1;
-        }
-        Table {
-            start,
-            listed,
-            mask,
-        }
+/// The box around a triangle.
+pub fn around(t: &Triangle) -> Bounds {
+    Bounds {
+        low: std::array::from_fn(|k| t[0][k].min(t[1][k]).min(t[2][k]) as f32),
+        high: std::array::from_fn(|k| t[0][k].max(t[1][k]).max(t[2][k]) as f32),
     }
 }
 
-fn cell(v: Voxel, mask: u32) -> usize {
-    let h = (v[0] as u32).wrapping_mul(0x9E37_79B1)
-        ^ (v[1] as u32).wrapping_mul(0x85EB_CA77)
-        ^ (v[2] as u32).wrapping_mul(0xC2B2_AE3D);
-    ((h ^ (h >> 15)) & mask) as usize
+/// The voxels a box touches, whole.
+pub fn whole_voxels(b: Bounds) -> Bounds {
+    // (a hair more: a place on a voxel's side belongs to one of two)
+    Bounds {
+        low: b.low.map(|c| (c - 1e-3).floor() - 1e-3),
+        high: b.high.map(|c| (c + 1e-3).ceil() + 1e-3),
+    }
 }
 
 /// The faces that cut another one they share no corner with.
 pub fn crossing_faces(mesh: &Mesh, at: &[Four], threads: usize) -> Vec<bool> {
-    let table = Table::new(mesh, at, threads);
     let faces = mesh.faces();
-    let mut crosses = vec![false; faces.len()];
-    let size = 2048;
-    let jobs = crosses.chunks_mut(size).enumerate().collect();
-    each(threads, jobs, |(k, to): (usize, &mut [bool])| {
-        let (mut list, mut seen) = (Vec::new(), Vec::new());
-        for (i, to) in to.iter_mut().enumerate() {
-            let f = k * size + i;
-            let face = &faces[f];
-            let t = corners(at, face);
-            voxels_of(&t, &mut list);
-            seen.clear();
-            *to = list.iter().any(|v| {
-                table.of(*v).any(|g| {
-                    if seen.contains(&g) || share_a_corner(face, &faces[g as usize]) {
-                        return false;
-                    }
-                    seen.push(g);
-                    let u = corners(at, &faces[g as usize]);
-                    triangles_meet(&t, &u)
-                })
-            });
+    let mut boxes = vec![Bounds::NONE; faces.len()];
+    each(threads, pieces(&mut boxes, 8192), |(first, to)| {
+        for (to, f) in to.iter_mut().zip(&faces[first..]) {
+            let t = corners(at, f);
+            *to = if is_tiny(&t) {
+                whole_voxels(around(&t))
+            } else {
+                around(&t).grown(VERGE / 2.0)
+            };
         }
     });
+    let close = Closeby::new(&boxes, faces, threads);
+    let found = close.pairs(faces, threads, |pairs, to| {
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        for &[f, g] in pairs {
+            let (t, u) = (
+                corners(at, &faces[f as usize]),
+                corners(at, &faces[g as usize]),
+            );
+            // (the answer hardly ever depends on which of the two asks)
+            let (one, other) = (triangles_meet(&t, &u), triangles_meet(&u, &t));
+            if one || other {
+                voxels_of(&t, &mut a);
+                voxels_of(&u, &mut b);
+                if a.iter().any(|v| b.contains(v)) {
+                    to.extend(one.then_some(f));
+                    to.extend(other.then_some(g));
+                }
+            }
+        }
+    });
+    let mut crosses = vec![false; faces.len()];
+    for f in found.into_iter().flatten() {
+        crosses[f as usize] = true;
+    }
     crosses
 }
 

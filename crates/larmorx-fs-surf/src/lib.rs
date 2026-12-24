@@ -25,6 +25,7 @@
 
 pub mod around;
 pub mod average;
+pub mod closeby;
 pub mod columns;
 pub mod crossing;
 pub mod distance;

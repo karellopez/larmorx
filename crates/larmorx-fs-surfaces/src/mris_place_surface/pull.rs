@@ -144,9 +144,12 @@ pub(crate) fn pull<T: Voxel>(
             }
         }
     });
+    // T:pull-image
     average(s, &mut to, averages);
+    // T:pull-average
     let near = (terms.repulsion > 0.0).then(|| Buckets::new(&s.at, 1.0, |v| !s.is_ripped(v)));
     let planes = s.tangent_planes();
+    // T:pull-planes
     each(s.threads, pieces(&mut to, PIECE), |(first, to)| {
         for (i, d) in to.iter_mut().enumerate() {
             let v = first + i;

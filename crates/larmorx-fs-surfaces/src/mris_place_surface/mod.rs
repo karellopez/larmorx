@@ -89,8 +89,7 @@ fn needed<T>(thing: Option<T>) -> Result<T, Stop> {
 /// The command line.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let started = Instant::now();
-    let whole: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
-    let command = p.all_info(&whole, PROGRAM.as_bytes());
+    // T:start
     let (versions, left) = p.handle_version_option(argv, PROGRAM.as_bytes());
     if versions > 0 && left.len() == 1 {
         return Ok(0);
@@ -161,7 +160,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     s.measure(p)?;
     s.remove_crossings(p);
     s.measure(p)?;
+    // T:surface
     quality::tell(p, &s);
+    // T:quality
 
     let beside = |p: &mut Process, name: &Option<Vec<u8>>, what: &str| match name {
         None => Ok(None),
@@ -217,6 +218,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         }
     }
 
+    // T:volumes
     // the vertices that stay
     let side = o.side.unwrap_or_else(|| surface.hemisphere.code());
     let midline = o.still && o.midline && kind == Kind::White;
@@ -300,6 +302,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         &deep.first,
     )?;
 
+    // T:still
     let terms = run.terms();
     p.put_out(
         format!(
@@ -340,7 +343,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         }
     }
     p.put_out(b"Removing intersections\n");
+    // T:other
     s.remove_crossings(p);
+    // T:crossings
     let minutes = started.elapsed().as_secs_f64() / 60.0;
     p.put_out(
         format!(
@@ -350,8 +355,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         .as_bytes(),
     );
     say(p, &[b"Writing output to ", output]);
+    // (the program adds no line of its own to the file's commands: observed)
     surface.position = columns(&s.at);
-    surface.commands.push(command);
     if write::mris_write(p, &surface, output)? != 0 {
         say(p, &[b"ERROR: writing to ", output]);
         return Ok(1);
@@ -597,6 +602,7 @@ impl Placement<'_> {
                 farthest: 2.0 * self.o.farthest,
                 side: self.side,
             };
+            // T:hold
             targets::find(p, s, &self.other, &image, &rules, &mut self.targets);
             p.put_out(
                 format!(
@@ -610,6 +616,7 @@ impl Placement<'_> {
             }
             p.put_out(b"Averaging target values for 5 iterations...\n");
             targets::average(s, &mut self.targets, 5);
+            // T:targets
             let g = |w: f32| text("%g", w.into());
             p.put_out(
                 format!(

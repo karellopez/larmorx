@@ -277,7 +277,11 @@ impl Midline {
             )
             .as_bytes(),
         );
-        (0..n).filter(|&v| marked[v] && !s.is_ripped(v)).collect()
+        let found: Vec<usize> = (0..n).filter(|&v| marked[v] && !s.is_ripped(v)).collect();
+        for &v in &found {
+            targets[v].distance = 0.0;
+        }
+        found
     }
 }
 

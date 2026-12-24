@@ -8,7 +8,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
 
 use super::grid::Voxel;
-use super::moves::{self, Listing};
+use super::moves::{self, Tries};
 use super::pull::{Errors, Field, Other, Terms, errors, pull};
 use super::targets::Target;
 use super::text;
@@ -117,9 +117,10 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
     let mut dt = FIRST;
     let mut halvings = 0;
-    let mut listing = Listing::new();
+    let mut tries = Tries::default();
     for _ in 0..STEPS {
         *count += 1;
+        // T:other
         let mut pulls = pull(
             p,
             s,
@@ -131,12 +132,17 @@ pub(crate) fn position<T: Voxel>(
             refused,
             scale.averages,
         );
-        listing.fill(s);
+        // T:pull
+        tries.begin(s);
+        // T:begin
         let (now, used) = loop {
-            let before = s.at.clone();
-            moves::step(s, &mut listing, &mut pulls, refused, dt as f32);
+            // T:other
+            moves::step(s, &mut tries, &mut pulls, refused, dt as f32);
+            // T:moves
             s.measure(p)?;
+            // T:measure
             let now = errors(s, field, terms, targets, first_area);
+            // T:errors
             let used = dt;
             let by_rms = now.rms > last.rms - GAIN;
             let by_sum = 100.0 * (last.sum - now.sum) / last.sum < TOLERANCE;
@@ -162,7 +168,7 @@ pub(crate) fn position<T: Voxel>(
                 break (now, used);
             }
             p.put_out(b"   RMS increased, rejecting step\n");
-            s.place(before);
+            tries.take_back(s);
             s.measure(p)?;
             if halvings >= HALVINGS {
                 break (now, used);

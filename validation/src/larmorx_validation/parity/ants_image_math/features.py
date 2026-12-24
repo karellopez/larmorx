@@ -100,10 +100,10 @@ for dim, n, _ in DIMS:
     metric(f"mattes-{dim}d", "the mutual information with 32 bins", MI, a, b, dim=dim)
     metric(f"mattes-mask-{dim}d", "with 20 bins, within a mask", MI, a, b, "20", m, dim=dim)
     metric(f"demons-{dim}d", "Demons prints nothing in ANTs (ANTS-229)", "Demons", a, b, dim=dim)
-A, B, O = gen("metric-fixed"), gen("metric-moving"), gen("metric-other")
+A, B, G = gen("metric-fixed"), gen("metric-moving"), gen("metric-other")
 for op, word in ((CC, "cc"), (NC, "nc"), (MI, "mattes")):
     metric(f"{word}-same", "an image and itself", op, A, A)
-    metric(f"{word}-grids", "a moving image on another grid", op, A, O)
+    metric(f"{word}-grids", "a moving image on another grid", op, A, G)
     metric(f"{word}-odd", "a NaN and an infinity", op, gen("metric-odd"), A)
     metric(f"{word}-real", "a real T1w and the template", op, T1_RAW, MNI_2MM, tier="standard")
 metric("cc-0", "windows of one voxel: rounding errors in ANTs (ANTS-232)", CC, A, B, "0")
@@ -261,7 +261,7 @@ INPUTS = (
         "p.txt",
         "1 2 3 4\n5 6 7 8\n",
         "without the zeros of ANTs' files at its end: the last point twice in ANTs (ANTS-62)",
-    ),  # fmt: skip
+    ),
     ("vtk", "p.vtk", VTK + SCALARS, "a VTK file"),
     ("vtk-bare", "p.vtk", VTK, "a VTK file without labels"),
 )
@@ -292,7 +292,7 @@ for x in FOURS:
     for y in FOURS:
         if x != y:
             add(f"{H}/{x[7:]}-{y[7:]}", H, f"{y} repaired by {x}", "CompareHeadersAndImages", gen(x), gen(y))  # fmt: skip
-add(f"{H}/sizes", H, "images of two sizes", "CompareHeadersAndImages", A, O)
+add(f"{H}/sizes", H, "images of two sizes", "CompareHeadersAndImages", A, G)
 for dim, n in (("2", "-2d"), ("4", "-4d")):
     add(f"{H}/{dim}d", H, f"-d {dim}", "CompareHeadersAndImages", gen(f"metric-fixed{n}"), gen(f"metric-moving{n}"), dim=dim)  # fmt: skip
 for dim, n, _ in DIMS:

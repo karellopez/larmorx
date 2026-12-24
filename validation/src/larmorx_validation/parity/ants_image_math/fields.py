@@ -368,7 +368,7 @@ CASES.append(
             **_elements.__dict__,
             "copies": tuple(
                 (f"e{e}.nii.gz", gen(f"element-{e}")) for e in ("xx", "xy", "xz", "yy", "yz", "zz")
-            ),  # fmt: skip
+            ),
         }
     )
 )

@@ -555,7 +555,8 @@ def test_image_math_transforms_and_several_tables():
     volume = ramp()
     text = lx.ants.image_math_outputs("ReflectionMatrix", volume, 0).text
     assert text.startswith("#Insight Transform File V1.0")
-    parameters = [x for x in text.splitlines() if x.startswith("Parameters:")][0].split()[1:]
+    line = next(x for x in text.splitlines() if x.startswith("Parameters:"))
+    parameters = line.split()[1:]
     assert [float(x) for x in parameters[:9]] == [-1, 0, 0, 0, 1, 0, 0, 0, 1]
 
     rng = np.random.default_rng(23)

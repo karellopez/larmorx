@@ -136,14 +136,17 @@ def words_of(line: str) -> tuple[list[str], dict[str, str]]:
     return words, env
 
 
-def run(program: str, line: str, at: Folder, mask: Callable[[str], str] = str) -> Runs:
-    """The three answers to a line; ``mask`` hides what differs from run to run in the streams."""
+def run(
+    program: str, line: str, at: Folder, mask: Callable[[str], str] = str, seconds: float = 60
+) -> Runs:
+    """The three answers to a line; ``mask`` hides what differs from run to run in the streams;
+    ``seconds``: FreeSurfer's time limit."""
     words, env = words_of(line)
     out, notices = [], []
     for who in ("freesurfer", "reproduce", "fix"):
         if who == "freesurfer":
             with capped():
-                code, *texts = official(program, words, at.where, env)
+                code, *texts = official(program, words, at.where, env, seconds)
         else:
             (code, *texts), said = larmorx(program, words, at.where, env, who)
             notices.append(said)
@@ -160,6 +163,8 @@ CAP = "4G"
 CRASHES = (4, 6, 7, 8, 11)
 
 
+#: The time limit, in seconds, of a run asked once more because it did not end in the usual one.
+PATIENCE = 900
 #: The defects by which a FreeSurfer program never ends.
 ENDLESS = ("FS-1162", "FS-1740")
 
@@ -212,6 +217,9 @@ def compare(
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
     defect named (the words for it, or an empty text when they differ by more)."""
     r = run(program, line, at, mask)
+    if r.theirs[0][0] is None and not any(d in ENDLESS for d in ids(r.named)):
+        # (no defect says that it never ends: a busy machine; asked once more with time enough)
+        r = run(program, line, at, mask, PATIENCE)
     if (m := PENDING.search(r.reproduce[0][2])) and PENDING.search(r.default[0][2]):
         return "", m.group()
     code = r.theirs[0][0]

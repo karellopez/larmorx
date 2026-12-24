@@ -68,6 +68,7 @@ PARITY_MODULES = {
     "ants-denoise": "ants_denoise",
     "ants-registration": "ants_registration",
     "ants-registration-corrections": "ants_registration_corrections",
+    "ants-registration-values": "ants_registration_values",
     "ants-ai": "ants_ai",
     "ants-affine-initializer": "ants_affine_initializer",
     "ants-atropos": "ants_atropos",

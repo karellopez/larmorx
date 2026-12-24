@@ -51,7 +51,7 @@ PROGRAMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("antsApplyTransforms.cxx", "../Utilities/antsUtilities.h", "make_interpolator_snip.tmpl"),
     ),
     "antsRegistration": (
-        ("ants_registration", "ants_registration_corrections"),
+        ("ants_registration", "ants_registration_corrections", "ants_registration_values"),
         (
             "antsRegistration.cxx",
             "antsRegistrationTemplateHeader.h",
@@ -208,7 +208,8 @@ def case_words(program: str, failing: bool = False) -> list[list[str]]:
                 p = case.payload
                 expect = getattr(p, "expect", "pass")
                 fails = expect == "error" or getattr(p, "expect_error", False)
-                printed = expect == "error" and bool(getattr(p, "stdout", False))
+                whole = getattr(p, "stderr", True)  # (AntsCase compares a refusal's text only then)
+                printed = expect == "error" and bool(getattr(p, "stdout", False)) and whole
                 meant = expect == "divergence" and bool(getattr(p, "reason", ""))
                 if expect == "guard" or (fails and not (printed and not failing)) != failing:
                     continue

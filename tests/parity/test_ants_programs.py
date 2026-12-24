@@ -27,6 +27,7 @@ SUITES = (
     "ants_n4",
     "ants_denoise",
     "ants_registration",
+    "ants_registration_values",
     "ants_ai",
     "ants_affine_initializer",
     "ants_atropos",

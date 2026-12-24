@@ -882,7 +882,6 @@ def all_cases() -> list[RegCase]:
         ),
     ]
     cases += _message_cases()
-    cases += _value_cases()
     cases += _point_set_cases()
     cases += syn_cases(_syn_case)
     cases += bspline_cases(_syn_case)
@@ -1112,9 +1111,9 @@ def _panel_args(spec: str, out: Path, tmp: Path, small: int = 0) -> list[str]:
     return [*args, "-v", "1"]
 
 
-def _value_cases() -> list[RegCase]:
+def value_cases() -> list[RegCase]:
     """The values and names the help and the source know that no other case gives (2026-12-24, from
-    the completeness table)."""
+    the completeness table); their record is :mod:`ants_registration_values`'s."""
     G = "values"
     short = {"c": "[4,1e-6,4]", "f": "1", "s": "0"}
     rigid = stage("Rigid[0.1]", mattes(), **short)

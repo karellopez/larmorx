@@ -501,6 +501,16 @@ OASIS_SHA256 = {
     "BS": "8e0e0b0f77056671e2a4b3136daccd04c0bb117c6bd7dffa5e349f2534e94dc3",
     "CBM": "235a34466ca143e37cc0c9c0f3a8802588923b1eeda450e4b4a5dbece3bbacd1",
 }
+#: The same files as TemplateFlow packs them now (seen 2026-12-24: other files, the same voxels in
+#: the two the workspace holds, BS and WM).
+OASIS_REPACKED_SHA256 = {
+    "CSF": "ca300023f55a223609a51a439720816dd5cf20e23872cdb89a50d32e61e0d1ce",
+    "CGM": "edd38ac22699450602021bcfa4998b83a421aaaab544ff47370d6048a6331210",
+    "WM": "86fe80592b9e838570f6337cd2de57132c0c61e838d5d07fd16449c9ece47350",
+    "SCGM": "35a17069bdd4f7af2efec23252b5ac4d2ef5d3633fc78f53fce13caeca465596",
+    "BS": "c71b3d5259f7553fef1c20a20d77427a3266db5f74e1628df15df1ece545c615",
+    "CBM": "b28ed55fcf815f3c2f9888451f8a047531a44acf833a07dd1d3c3a29483d53d2",
+}
 TEMPLATEFLOW_URL = "https://templateflow.s3.amazonaws.com/tpl-OASIS30ANTs/"
 
 
@@ -532,7 +542,7 @@ def _oasis_prior(label: str) -> Path:
         urllib.request.urlretrieve(TEMPLATEFLOW_URL + name, target)
     except OSError as e:
         raise Outcome(SKIPPED, f"{name} is neither in {TEMPLATEFLOW} nor fetchable ({e})") from e
-    if _sha256(target) != OASIS_SHA256[label]:
+    if _sha256(target) not in (OASIS_SHA256[label], OASIS_REPACKED_SHA256[label]):
         raise RuntimeError(f"{name} from TemplateFlow does not have the recorded SHA-256")
     return target
 

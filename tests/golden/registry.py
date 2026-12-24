@@ -3387,14 +3387,22 @@ def _(ctx: Context) -> dict[str, Any]:
 
 @case(
     "py.ants.threshold",
-    covers=("lx.ants.threshold_image", "lx.ants.otsu_threshold", "lx.ants.multiply_images"),
+    covers=(
+        "lx.ants.threshold_image",
+        "lx.ants.otsu_threshold",
+        "lx.ants.kmeans_threshold",
+        "lx.ants.multiply_images",
+    ),
 )
 def _(ctx: Context) -> dict[str, Any]:
     otsu = lx.ants.otsu_threshold(anat(), 2, mask=mask())
+    kmeans = lx.ants.kmeans_threshold(anat(), 3, mask=mask())
     return {
         "threshold": lx.ants.threshold_image(anat(), 300.0, 460.0, 2.0, -1.0).data,
         "otsu": otsu.image.data,
         "otsu.thresholds": np.array(otsu.thresholds),
+        "kmeans": kmeans.image.data,
+        "kmeans.means": np.array(kmeans.means),
         "multiply": lx.ants.multiply_images(anat(), 0.37).data,
     }
 

@@ -141,7 +141,8 @@ class AntsCase:
     tolerance_ulps: int | None = None
     reason: str = ""
     stdout: bool = False
-    #: Compare standard error too (larmorx's notices of defects aside): menus and refusals.
+    #: Compare standard error too (larmorx's notices of defects aside), and both texts of a call
+    #: both programs refuse: menus and messages.
     stderr: bool = False
     outputs: tuple[str, ...] = ("{out}",)
     files: tuple[tuple[str, str], ...] = field(default=())  # (name, text) written to {tmp}
@@ -680,7 +681,10 @@ def run_case(case: Case, checks: CheckList) -> None:
             if ok and fix_pass(c, tmp, checks, results["larmorx"]):
                 raise Outcome(EXPECTED, c.reason)
             return
-        if c.stdout:
+        refused = not a_ok and not l_ok
+        # (A program that stops in the middle of its work has printed as far as it got: compared only
+        # where ``stderr`` asks for the whole text of a refusal.)
+        if c.stdout and (c.stderr or not refused):
             # Each program writes in its own folder, whose name it may print.
             a_text = printed(_in_own_folder(a_out, tmp / "ants"))
             l_text = printed(_in_own_folder(l_out, tmp / "larmorx"))
@@ -690,8 +694,8 @@ def run_case(case: Case, checks: CheckList) -> None:
             a_text = printed(_in_own_folder(a_err, tmp / "ants"))
             l_text = printed(_in_own_folder(said, tmp / "larmorx"))
             _same_text(checks, "stderr", a_text, l_text)
-        if not a_ok and not l_ok:
-            if (c.stdout or c.stderr) and not all(x.passed for x in checks.checks):
+        if refused:
+            if c.stderr and not all(x.passed for x in checks.checks):
                 return
             if fix_pass(c, tmp, checks, results["larmorx"]):
                 raise Outcome(BOTH_ERROR, summary)

@@ -14,11 +14,16 @@
 //!   when a voxel does not lower the minimum (defect ANTS-25): reproduced with
 //!   [`UpstreamDefects::Reproduce`]; corrected (the default), the range is the masked voxels'
 //!   true minimum and maximum.
-//! - `Kmeans` is not supported yet.
+//! - [`ThresholdMode::Kmeans`]: ITK's `KdTreeBasedKmeansEstimator` (bucket 16, at most 200
+//!   iterations) from means spread evenly over the range of the voxels whose mask value is 1 (all
+//!   of them without a mask); the classes are numbered `1..=n + 1` by their means, each voxel gets
+//!   the nearest one's, voxels outside the mask 0. ITK's estimator loses voxels that lie on a
+//!   split of its tree (ITK-50): corrected by default.
 
 use larmorx_core::defects::{self, Notice, Notices, UpstreamDefects};
 use larmorx_core::parallel;
 use larmorx_image::FilterError;
+use larmorx_image::kdtree::{KdTree, Kmeans};
 use larmorx_image::statistics::label_histogram;
 use larmorx_image::threshold::{
     binary_threshold, check_otsu, otsu_multiple_thresholds, otsu_thresholds,
@@ -48,14 +53,22 @@ pub enum ThresholdMode<'a> {
         thresholds: usize,
         mask: Option<&'a [i32]>,
     },
+    /// `ThresholdImage d in out Kmeans n [mask]`: `n + 1` classes.
+    Kmeans {
+        thresholds: usize,
+        mask: Option<&'a [i32]>,
+    },
 }
 
 /// What [`threshold_image`] returns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThresholdOutput {
     pub data: Vec<f32>,
-    /// The Otsu thresholds (empty for a range threshold).
+    /// The Otsu thresholds, or the means of the k-means classes in ascending order (empty for a
+    /// range threshold).
     pub thresholds: Vec<f64>,
+    /// The notices concern the k-means classes' means alone: no voxel's label changes.
+    pub only_means: bool,
     /// The upstream defects that changed this result (or, reproduced, would have).
     pub notices: Vec<Notice>,
 }
@@ -77,6 +90,7 @@ pub fn threshold_image(
         } => Ok(ThresholdOutput {
             data: binary_threshold(data, lower, upper, inside, outside, n_threads)?,
             thresholds: Vec::new(),
+            only_means: false,
             notices: Vec::new(),
         }),
         ThresholdMode::Otsu {
@@ -87,6 +101,7 @@ pub fn threshold_image(
             Ok(ThresholdOutput {
                 data: r.labels,
                 thresholds: r.thresholds,
+                only_means: false,
                 notices: Vec::new(),
             })
         }
@@ -94,7 +109,105 @@ pub fn threshold_image(
             thresholds: n,
             mask: Some(mask),
         } => masked_otsu(data, mask, n, n_threads, defects_mode),
+        ThresholdMode::Kmeans { thresholds, mask } => {
+            kmeans(data, mask, thresholds, n_threads, defects_mode)
+        }
     }
+}
+
+/// ANTs' `KmeansThreshold` (`ThresholdImage.cxx`).
+fn kmeans(
+    data: &[f32],
+    mask: Option<&[i32]>,
+    n: usize,
+    n_threads: usize,
+    mode: UpstreamDefects,
+) -> Result<ThresholdOutput, FilterError> {
+    if let Some(m) = mask.filter(|m| m.len() != data.len()) {
+        return Err(FilterError::SizeMismatch {
+            what: "mask",
+            actual: m.len(),
+            expected: data.len(),
+        });
+    }
+    let inside = |v: usize| mask.is_none_or(|m| m[v] == 1);
+    let sample: Vec<f32> = (0..data.len())
+        .filter(|&v| inside(v))
+        .map(|v| data[v])
+        .collect();
+    if sample.is_empty() {
+        return Err(FilterError::Invalid("no voxel to classify".into()));
+    }
+    // LabelStatisticsImageFilter's range, held in double from the largest float.
+    let (mut min, mut max) = (f64::from(f32::MAX), -f64::from(f32::MAX));
+    for &x in &sample {
+        let x = f64::from(x);
+        if x < min {
+            min = x;
+        }
+        if x > max {
+            max = x;
+        }
+    }
+    let (min, max) = (min as f32, max as f32);
+    let classes = n + 1;
+    let initial: Vec<f64> = (0..classes)
+        .map(|k| f64::from(min + (max - min) * (k as f32 + 0.5) / classes as f32))
+        .collect();
+    let mut notices = Notices::new(mode);
+    let tree = KdTree::new(&sample, 1, 16).map_err(|e| FilterError::Invalid(e.to_string()))?;
+    let estimate = |fix_split_points: bool| {
+        Kmeans {
+            maximum_iteration: 200,
+            threshold: 0.0,
+            fix_split_points,
+        }
+        .estimate(&tree, &initial)
+    };
+    let ascending = |parameters: &[f64]| -> Vec<f32> {
+        let mut means: Vec<f32> = parameters.iter().map(|&c| c as f32).collect();
+        means.sort_by(f32::total_cmp);
+        means
+    };
+    let found = estimate(mode.fix());
+    let means = ascending(&found.parameters);
+    let other = found
+        .split_points_met
+        .then(|| ascending(&estimate(!mode.fix()).parameters))
+        .filter(|other| *other != means);
+    // SampleClassifierFilter with MinimumDecisionRule: the first of the nearest means.
+    let class = |means: &[f32], x: f32| -> f32 {
+        let (mut best, mut least) = (0, f64::INFINITY);
+        for (k, &c) in means.iter().enumerate() {
+            let d = (f64::from(c) - f64::from(x)).abs();
+            if k == 0 || d < least {
+                (best, least) = (k, d);
+            }
+        }
+        (best + 1) as f32
+    };
+    let mut out = vec![0.0f32; data.len()];
+    parallel::with_threads(n_threads, || {
+        out.par_chunks_mut(CHUNK).enumerate().for_each(|(c, out)| {
+            for (i, o) in out.iter_mut().enumerate() {
+                let v = c * CHUNK + i;
+                if inside(v) {
+                    *o = class(&means, data[v]);
+                }
+            }
+        });
+    })?;
+    let mut only_means = false;
+    if let Some(other) = other {
+        only_means = sample.iter().all(|&x| class(&means, x) == class(&other, x));
+        notices.add(&defects::ITK_50, "the means of the k-means classes");
+    }
+    Ok(ThresholdOutput {
+        data: out,
+        thresholds: means.into_iter().map(f64::from).collect(),
+        only_means,
+        notices: notices.into_vec(),
+    })
 }
 
 /// ANTs' `OtsuThreshold` with a mask (`ThresholdImage.cxx`).
@@ -173,6 +286,7 @@ fn masked_otsu(
     Ok(ThresholdOutput {
         data: labels,
         thresholds,
+        only_means: false,
         notices: notices.into_vec(),
     })
 }

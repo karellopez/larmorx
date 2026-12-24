@@ -609,3 +609,17 @@ def test_the_frames_of_an_mgh_file_are_a_series(tmp_path):
     out = lx.ants.multiply_images(tmp_path / "s.mgz", 1.0)
     np.testing.assert_array_equal(out.data, values)
     assert out.header.pixdim[4] == 1.5
+
+
+def test_kmeans_classes_are_numbered_by_their_means():
+    rng = np.random.default_rng(6)
+    level = rng.integers(0, 3, (12, 11, 10))
+    values = np.array([10.0, 50.0, 90.0])[level] + rng.normal(0, 2, level.shape)
+    r = lx.ants.kmeans_threshold(image(values.astype(np.float32)), 2)
+    np.testing.assert_array_equal(r.image.data, level + 1)
+    assert np.allclose(r.means, (10, 50, 90), atol=0.5)
+    mask = (rng.random(level.shape) < 0.5).astype(np.int16)
+    r = lx.ants.kmeans_threshold(image(values.astype(np.float32)), 2, mask=mask)
+    np.testing.assert_array_equal(r.image.data, (level + 1) * mask)
+    with pytest.raises(ValueError, match="no voxel"):
+        lx.ants.kmeans_threshold(image(values.astype(np.float32)), 2, mask=mask * 0)

@@ -829,6 +829,18 @@ def ants_otsu_threshold(
 # The Gaussian group: ``a`` is float32 in 2 to 4 dimensions, ``spacing`` ITK's spacing of every
 # axis (mm; seconds for a fourth axis).
 
+def ants_kmeans_threshold(
+    a: np.ndarray,
+    n_thresholds: int,
+    mask: np.ndarray | None = None,
+    n_threads: int = 1,
+    upstream_defects: str = "fix",
+) -> tuple[np.ndarray, np.ndarray, list[Notice]]:
+    """``ThresholdImage ... Kmeans n [mask]``: ``(labels, means, notices)``."""
+
+# The Gaussian group: ``a`` is float32 in 2 to 4 dimensions, ``spacing`` ITK's spacing of every
+# axis (mm; seconds for a fourth axis).
+
 def ants_smooth_image(
     a: np.ndarray,
     spacing: list[float],

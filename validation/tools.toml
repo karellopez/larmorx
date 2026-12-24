@@ -24,6 +24,14 @@ how = "LARMORX's own"
 validation = "[{nifti-io.cases} files](record:nifti-io), data bit-identical to nibabel; [4–8× faster](repo:docs/benchmarks/nifti-io.md) on compressed writes with threads"
 
 [[tool]]
+id = "surface-register"
+title = "Surface registration (in MSM's place)"
+eco = "larmorx"
+use = ["larmorx surface register", "lx.surface.register"]
+how = "LARMORX's own"
+validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on forty people never used to choose its prices; `experimental`"
+
+[[tool]]
 id = "ants-apply-transforms"
 title = "antsApplyTransforms"
 eco = "ants"
@@ -273,6 +281,12 @@ id = "nifti-io"
 larmorx = "`larmorx.io.load` / `save`"
 reference = "nibabel"
 status = "`validated`"
+
+[[record]]
+id = "surface-register"
+larmorx = "`lx.surface.register`, `larmorx surface register` (LARMORX's own method)"
+reference = "FreeSurfer's `mris_register` (as OpenNeuro's processing left it) and MSM (fMRIPrep 25.2.6's image), beside it on the same people: no original"
+status = "`experimental`"
 
 [[record]]
 id = "ants-apply-transforms"

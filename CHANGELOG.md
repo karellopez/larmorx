@@ -12,6 +12,12 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
+- **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
+  `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's
+  cortex, drawn on a sphere, over a standard one (fsLR) until the folds agree, in seconds,
+  and leaves no triangle turned over where the surface is a sphere. *Experimental*; what was measured beside FreeSurfer's registration
+  and MSM: [docs/validation/surface-register.md](docs/validation/surface-register.md).
+
 - **`larmorx-nc-tkregister2`, a fourth package**: FreeSurfer 8.2.0's `tkregister2_cmdl` ported exactly, one program
   under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
   not-for-profit entities only), apart from every other package because of that licence; `larmorx[all]`, the

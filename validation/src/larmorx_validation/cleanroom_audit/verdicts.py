@@ -69,6 +69,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-classic",
     "crates/larmorx-fs-surf",
     "crates/larmorx-fs-volumes",
+    "crates/larmorx-surface-registration",
     *CORE_FILES,
     *(d.rstrip("/") for d in CORE_DIRS),
 )
@@ -105,6 +106,10 @@ TOOL_NAMES = {
     ("FSL", "prelude"): "prelude (phase unwrapping)",
     ("FSL", "fsl-shared"): "larmorx-fsl's shared code (images, options, messages, data)",
     ("tedana", "t2smap"): "t2smap (tedana's T2* and S0 maps, larmorx-tedana)",
+    (
+        "MSM",
+        "surface-registration",
+    ): "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)",
     ("FreeSurfer", "fs-core"): "FreeSurfer's core services (larmorx-fs-core)",
     (
         "FreeSurfer",
@@ -167,6 +172,11 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "fs-surf")
     if rel == "crates/larmorx-fs-volumes" or rel.startswith("crates/larmorx-fs-volumes/"):
         return ("FreeSurfer", "fs-volumes")
+    # a method of larmorx's own in MSM's place, no program's clean room: the audit shows that nobody who wrote it
+    # opened MSM_HOCR
+    own = "crates/larmorx-surface-registration"
+    if rel == own or rel.startswith(own + "/"):
+        return ("MSM", "surface-registration")
     m = re.match(r"^crates/larmorx-(afni|mri|fsl|tedana)(?:/(.*))?$", rel)
     if not m:
         return None

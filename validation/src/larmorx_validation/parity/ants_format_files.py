@@ -15,6 +15,7 @@ files with their voxels apart find them beside them. By their first letters:
 - ``b_``, ``j_``, ``z_``: BMP, JPEG (gray) and PNG, with palettes, transparency, 1 to 16 bits,
   interlaced, run-length and top-down, broken ones;
 - ``t_``: TIFF: every compression Pillow writes, colours, palettes, the numbers ITK reads, pages;
+- ``k_``, ``d_``: JPEG 2000 and DICOM, which larmorx does not read yet;
 - ``p_``: BioRad with and without notes; ``h_``: HDF5 as ITK lays an image out; ``w_``: GIPL and
   Stimulate.
 """
@@ -222,6 +223,10 @@ def _mgh_mrc(d: _Folder) -> None:
     mgh("g_vec.mgz", rng.normal(size=(5, 4, 3, 3)).astype("f4"))
     mgh("g_int.mgh", rng.integers(0, 99, (5, 4, 3)).astype("i4"))
     mgh("g_tags.mgz", rng.integers(0, 99, (5, 4, 3)).astype("i2"), tr=2000, te=30, flip_angle=1.2)
+    flat = rng.normal(size=(9, 10, 1)).astype("f4") * 20
+    mgh("g_flat.mgh", flat)
+    mgh("g_flat.mgz", flat)
+    mgh("g_series.mgz", np.abs(rng.normal(size=(9, 10, 8, 6)) * 20).astype("f4"), tr=1500)
     b = bytearray((d.folder / "g_int.mgh").read_bytes())
     b[28:30] = b"\0\0"
     d.write("g_noras.mgh", bytes(b))
@@ -363,6 +368,48 @@ def _tiff(d: _Folder) -> None:
     d.write("t_cut.tif", (d.folder / "t_name.tif").read_bytes()[:200])
 
 
+def _not_yet(d: _Folder) -> None:
+    """Files of formats ANTs reads and larmorx does not yet, for the completeness table: JPEG 2000
+    (``k_``) and DICOM (``d_``, one MR slice of 16 bits, explicit little endian)."""
+    from PIL import Image
+
+    rng = np.random.default_rng(17)
+    g = rng.integers(0, 256, (23, 17), dtype="u1")
+    for ending in ("jp2", "j2k"):
+        Image.fromarray(g).save(d.folder / f"k_a.{ending}")
+
+    def element(tag: int, kind: bytes, value: bytes) -> bytes:
+        value += (b"\0" if kind in (b"UI", b"OW") else b" ") * (len(value) % 2)
+        head = struct.pack("<HH", tag >> 16, tag & 0xFFFF) + kind
+        if kind == b"OW":
+            return head + struct.pack("<HI", 0, len(value)) + value
+        return head + struct.pack("<H", len(value)) + value
+
+    mr, instance = b"1.2.840.10008.5.1.4.1.1.4", b"1.2.3.4.5"
+    meta = element(0x00020002, b"UI", mr) + element(0x00020003, b"UI", instance)
+    meta += element(0x00020010, b"UI", b"1.2.840.10008.1.2.1")
+    meta += element(0x00020012, b"UI", b"1.2.3")
+    short = lambda tag, v: element(tag, b"US", struct.pack("<H", v))  # noqa: E731
+    body = [
+        element(0x00080016, b"UI", mr),
+        element(0x00080018, b"UI", instance),
+        element(0x00080060, b"CS", b"MR"),
+        element(0x00180050, b"DS", b"3.5"),
+        element(0x00200032, b"DS", b"-10\\20\\30.5"),
+        element(0x00200037, b"DS", b"1\\0\\0\\0\\0.8\\0.6"),
+        short(0x00280002, 1),
+        element(0x00280004, b"CS", b"MONOCHROME2"),
+        short(0x00280010, 23),
+        short(0x00280011, 17),
+        element(0x00280030, b"DS", b"1.25\\0.75"),
+        *(short(0x00280000 + e, v) for e, v in ((0x100, 16), (0x101, 12), (0x102, 11), (0x103, 0))),
+        element(0x7FE00010, b"OW", (g.astype("<u2") * 9).tobytes()),
+    ]
+    length = element(0x00020000, b"UL", struct.pack("<I", len(meta)))
+    for ending in ("dcm", "dicom"):
+        d.write(f"d_mr.{ending}", bytes(128), b"DICM", length, meta, *body)
+
+
 def _others(d: _Folder) -> None:
     import h5py
 
@@ -438,7 +485,7 @@ def _others(d: _Folder) -> None:
 def folder() -> Path:
     """The folder of the files, built on first use."""
     d = _Folder(Path(tempfile.mkdtemp(prefix="lx-itk-formats-")))
-    for build in (_meta, _nrrd, _vtk, _mgh_mrc, _pictures, _tiff, _others):
+    for build in (_meta, _nrrd, _vtk, _mgh_mrc, _pictures, _tiff, _others, _not_yet):
         build(d)
     return d.folder
 

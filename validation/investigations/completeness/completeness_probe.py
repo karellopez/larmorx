@@ -4,12 +4,12 @@ tables: what each did, and whether the files they wrote are the same."""
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import os
 import re
 import shutil
 import subprocess
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,13 +30,15 @@ class Run:
 
 
 def _content(path: Path) -> bytes:
-    data = path.read_bytes()
-    if data[:2] == b"\x1f\x8b":
-        try:
-            return gzip.decompress(data)
-        except (OSError, EOFError):
-            return data
-    return data
+    """A file's bytes, its compressed parts opened (those of ITK's image formats too)."""
+    from larmorx_validation.parity.ants_format_files import opened
+
+    # Some headers name their own file: its folder, another one for each program, is left out.
+    data = path.read_bytes().replace(f"{path.parent}/".encode(), b"")
+    try:
+        return opened(path.name, data)
+    except (OSError, EOFError, ValueError, zlib.error):
+        return data
 
 
 def run(

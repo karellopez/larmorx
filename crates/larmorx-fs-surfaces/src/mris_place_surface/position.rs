@@ -9,7 +9,7 @@ use larmorx_fs_surf::shape::Shape;
 
 use super::grid::Voxel;
 use super::moves::{self, Tries};
-use super::pull::{Errors, Field, Other, Terms, errors, pull};
+use super::pull::{Errors, Field, Other, Sources, Terms, errors, pull};
 use super::targets::Target;
 use super::text;
 
@@ -106,7 +106,8 @@ pub(crate) fn position<T: Voxel>(
     }
     s.measure(p)?;
     let first_area = s.totals.area;
-    let mut last = errors(s, field, terms, targets, first_area);
+    let mut values = Vec::new();
+    let mut last = errors(s, field, terms, targets, first_area, &mut values);
     let numbers = |e: &Errors| {
         (
             text("%2.1f", f64::from(e.sum as f32)),
@@ -124,14 +125,17 @@ pub(crate) fn position<T: Voxel>(
         let mut pulls = pull(
             p,
             s,
-            field,
-            terms,
-            targets,
-            scale.sigma,
-            other,
-            refused,
-            scale.averages,
-        );
+            &Sources {
+                field,
+                terms,
+                targets,
+                sigma: scale.sigma,
+                other,
+                refused,
+                values: &values,
+                averages: scale.averages,
+            },
+        )?;
         // T:pull
         tries.begin(s);
         // T:begin
@@ -141,7 +145,7 @@ pub(crate) fn position<T: Voxel>(
             // T:moves
             s.measure(p)?;
             // T:measure
-            let now = errors(s, field, terms, targets, first_area);
+            let now = errors(s, field, terms, targets, first_area, &mut values);
             // T:errors
             let used = dt;
             let by_rms = now.rms > last.rms - GAIN;

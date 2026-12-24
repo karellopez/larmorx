@@ -100,7 +100,7 @@ impl Voxel for f32 {
 
 /// Eight numbers, each by its own place: a loop the compiler makes one operation of.
 #[inline(always)]
-fn eight(f: impl Fn(usize) -> f64) -> Eight {
+pub(crate) fn eight(f: impl Fn(usize) -> f64) -> Eight {
     let mut r = [0.0; 8];
     for (l, r) in r.iter_mut().enumerate() {
         *r = f(l);
@@ -429,6 +429,31 @@ impl Way {
     pub fn single(&self, q: [f32; 3]) -> [f32; 3] {
         self.0
             .map(|m| ((m[0] * q[0] + m[1] * q[1]) + m[2] * q[2]) + m[3])
+    }
+
+    /// The voxels of eight points in double precision, which are rounded first.
+    #[inline(always)]
+    pub fn of_eight(&self, q: &[Eight; 3]) -> [Eight; 3] {
+        type Singles = [f32; 8];
+        #[inline(always)]
+        fn single(q: &Eight) -> Singles {
+            let mut s = [0f32; 8];
+            for l in 0..8 {
+                s[l] = q[l] as f32;
+            }
+            s
+        }
+        #[inline(always)]
+        fn row(m: &[f32; 4], x: &Singles, y: &Singles, z: &Singles) -> Eight {
+            let mut r = [0f32; 8];
+            for l in 0..8 {
+                r[l] = ((m[0] * x[l] + m[1] * y[l]) + m[2] * z[l]) + m[3];
+            }
+            eight(|l| f64::from(r[l]))
+        }
+        let (x, y, z) = (single(&q[0]), single(&q[1]), single(&q[2]));
+        let [a, b, c] = &self.0;
+        [row(a, &x, &y, &z), row(b, &x, &y, &z), row(c, &x, &y, &z)]
     }
 
     /// The same of a point in double precision, which is rounded first.

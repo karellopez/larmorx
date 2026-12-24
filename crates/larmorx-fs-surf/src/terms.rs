@@ -398,6 +398,11 @@ impl Shape {
         );
     }
 
+    /// The tangent plane of vertex `v`.
+    pub fn tangent_plane(&self, v: usize) -> [[f32; 3]; 2] {
+        plane::<Exact>(three(&self.normal[v]))
+    }
+
     /// The vertices' tangent planes.
     pub fn tangent_planes(&self) -> Planes {
         self.normal

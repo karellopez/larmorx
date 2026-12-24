@@ -216,7 +216,7 @@ the distances only. Track C's compact mesh (`trial.rs`, for `mris_register`) com
 - **The sphere's status** (`MRIS_SPHERE`, the parameterized one before): the same projection, orientation, area scale and gradient; only
   `mrisComputeDistanceError`'s scale differs (the negative area left out of the total), as `Mesh::dist_scale` has it. `mris_sphere`'s
   `parms.projection` says ellipsoid; what is projected follows the status, and the longest step is the same for both.
-- **The long lists**: the unfolding keeps each vertex's distances to about 58 neighbours (2 hops and 8 samples of each of rings 3 to 7). `far.rs` computes a
+- **The long lists**: the unfolding keeps each vertex's distances to about 77 neighbours (2 hops and the samples of the rings behind them). `far.rs` computes a
   vertex's distances, their error and their pull 8 at a time in the widest vectors the processor has (the arccosine only where the angle
   is not small), the sums one after another as FreeSurfer makes them.
 - **`-q`** has no distance term, its original distances are all 0: the mesh leaves them unlooked at (`Mesh::apart`).
@@ -225,7 +225,17 @@ the distances only. Track C's compact mesh (`trial.rs`, for `mris_register`) com
 
 ds000005's left hemisphere at 4 threads, the port before (89da79961) and after, one run each, first estimates (loads of 39 to 58): the final call 218 s and
 45 (FreeSurfer's recorded run, at 4 threads: 392 s); the quick call 124 s and 59 before the metric properties were done without the
-copy. The recorded spheres' bytes in every run. Memory: the final call's `VmPeak` 671 MB before, 828 after (FreeSurfer 783): the mesh's lists.
+copy. The recorded spheres' bytes in every run. Resident memory at its peak, the final call
+at 4 threads: FreeSurfer 245 MiB (its recorded run), the port 302 before this relay, 414 with the mesh as first written, 263 now:
+
+- the mesh reads the long lists where the surface keeps them and leaves its distances in the room the surface keeps for its own (a copy
+  of both was 105 MB); it is given back before the surface's own metric properties are computed at an integration's end;
+- the sampling gives back every vertex's short lists (the faces' too, which lie between them) before it makes the first long one. Grown one by one, they
+  left holes that no long list fits in: 60 MB. The new ones are made on the run's threads and, every third window of vertices, on
+  the calling one, so that the allocator's arenas are filled that the reading left with room (at 4 threads 49 MB for the main one alone);
+- fewer walks wait for the draws.
+
+The quick call at 1 thread (`test_memory_peak.py`): 192 MiB before this relay, 228 with the first mesh, 202 now, FreeSurfer 189.
 
 FreeSurfer's programs and the port in turn on that head's recorded steps, one round, the same thread count on both sides, beside the
 other agents' work (loads of 47 to 80: first estimates, and at 8 threads the machine had none free; the final ones on a quiet machine), exit statuses

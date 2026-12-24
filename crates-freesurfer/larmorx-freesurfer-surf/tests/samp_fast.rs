@@ -160,7 +160,9 @@ fn both_ways_give_the_same_samples() {
     }
     // more vertices than one thread's share, faces of very different sizes, and an even tube,
     // whose directions repeat (cosines at the smallest angles themselves)
-    let (pos, tri) = tube(2, 90, 48, 30);
+    // (and more than two windows of vertices stored at a time, the lists of which are made on one
+    // thread and on several)
+    let (pos, tri) = tube(2, 190, 48, 30);
     same(
         "a long tube",
         &|| surface(&pos, &tri, 2),
@@ -199,8 +201,15 @@ fn both_ways_give_the_same_samples() {
 
 #[test]
 fn a_walk_too_long_ends_where_freesurfers_does() {
-    // 400 vertices that are sampled, then a tree of hubs: 24,000 vertices within three hops
-    let (mut pos, mut tri) = tube(7, 20, 20, 9);
+    // some 400 or 5,000 vertices are sampled, then a tree of hubs: 24,000 vertices within three hops
+    // (the walk ends within the first window of vertices stored at a time, and within the second)
+    for n in [20, 250] {
+        tree_of_hubs(n);
+    }
+}
+
+fn tree_of_hubs(n: i32) {
+    let (mut pos, mut tri) = tube(7, n, 20, 9);
     let hub = pos.len() as i32;
     pos.push([0.0, 0.0, 50.0]);
     for k in 0..100i32 {

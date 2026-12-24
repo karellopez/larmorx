@@ -210,7 +210,7 @@ pub fn distance_term(
             && list.len() >= far::MANY
             && let Some(orig) = dist_orig
         {
-            let s = far::pull_list(&pr.pos, [vx, vy, vz], list, (orig, dist), scale);
+            let s = far::pull(&pr.pos, [vx, vy, vz], list, (orig, dist), scale);
             if !s.iter().any(|x| x.is_nan()) {
                 d = s;
                 list = &[];

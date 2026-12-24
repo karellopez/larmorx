@@ -21,6 +21,7 @@
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, sync_channel};
 
+use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag::DIAG_HEARTBEAT;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::random::OpenRan1;
@@ -36,7 +37,9 @@ use crate::topology;
 /// vertices comes near the 500 km at which FreeSurfer gives up.
 const FAR: f32 = 1000.0;
 /// The vertices of a block of walks.
-const BLOCK: usize = 128;
+const BLOCK: usize = 64;
+/// The vertices whose samples wait to be stored.
+const WINDOW: usize = 64 * BLOCK;
 /// The `float` cosine of two unit vectors against FreeSurfer's (a `float` dot product over the
 /// lengths in `double`): farther apart than this they never are (each is within 5e-7 of the
 /// cosine of the angle).
@@ -675,6 +678,9 @@ pub(crate) fn run(
     let mut draws = Draws::default();
     let mut numbers = Numbers::new(g);
     let (mut done, mut total) = (0usize, 0i64);
+    let short = Short::take(threads, mris, nsize, max_possible as usize);
+    let mut short = short.into_iter().enumerate();
+    let mut window = Window::default();
     // `false`: the walks ended before the block did
     let mut take = |b: usize, w: Walks| -> bool {
         let mut at = 0;
@@ -682,8 +688,14 @@ pub(crate) fn run(
             let vno = b * BLOCK + k;
             draws.vertex(&mut numbers, &s, vno, &w, at, ends);
             at = ends[hops - 1] as usize;
-            total += i64::from(keep(mris, vno, nsize, max_possible as usize, &draws));
+            window.list.extend_from_slice(&draws.v);
+            window.dist.extend_from_slice(&draws.d);
+            window.ends.push(window.list.len());
             done += 1;
+        }
+        if window.ends.len() == WINDOW || w.full || done == n {
+            let (_, short) = short.next().unwrap_or_default();
+            total += window.store(threads, mris, &short, nsize, max_possible as usize);
         }
         !w.full
     };
@@ -700,7 +712,7 @@ pub(crate) fn run(
         std::thread::scope(|sc| {
             let from: Vec<Receiver<Walks>> = (0..others)
                 .map(|k| {
-                    let (to, from) = sync_channel(4);
+                    let (to, from) = sync_channel(2);
                     let block = &block;
                     sc.spawn(move || {
                         for b in (k..blocks).step_by(others) {
@@ -726,42 +738,257 @@ pub(crate) fn run(
     numbers.leave(g);
     if done == n {
         settle(threads, mris, &s, nsize);
+    } else {
+        for (k, s) in short {
+            s.give_back(mris, k * WINDOW, 0);
+        }
     }
     (done, total)
 }
 
+/// The lists some vertices in a row had. All the vertices' lists are given back before the first longer one is
+/// made, those of the faces too, which lie between the others: together they leave the allocator room
+/// for long lists; lists that grow one by one leave holes nothing fits in (60 MB on a head).
+#[derive(Default)]
+struct Short {
+    faces: Vec<i32>,
+    places: Vec<u8>,
+    list: Vec<i32>,
+    dist: Vec<f32>,
+    orig: Vec<f32>,
+    /// Where each vertex's faces, their places and its neighbours end in these columns.
+    ends: Vec<[usize; 3]>,
+    /// How long its three lists of neighbours and distances were.
+    lens: Vec<[u32; 3]>,
+}
+
+impl Short {
+    /// The lists of the surface's vertices, a part for each [`WINDOW`] of them, if every vertex's are to
+    /// grow; else nothing is taken.
+    fn take(threads: usize, mris: &mut Mris, nsize: u8, max_possible: usize) -> Vec<Short> {
+        let n = mris.nvertices as usize;
+        let tops = &mut mris.vertices_topology.as_mut().expect("checked")[..n];
+        let verts = &mut mris.vertices.as_mut().expect("checked")[..n];
+        let grow = tops.iter().zip(&*verts).all(|(t, v)| {
+            let had = t.vtotal_at(nsize) as usize;
+            let (Some(l), Some(d), Some(o)) = (&t.v, &v.dist, &v.dist_orig) else {
+                return false;
+            };
+            let lens = [l.len(), d.len(), o.len()];
+            lens.iter().all(|n| (had..had + max_possible).contains(n))
+                && v.dist_capacity as usize == d.len()
+                && v.dist_orig_capacity as usize == o.len()
+        });
+        if !grow {
+            return Vec::new();
+        }
+        // (on the run's threads, whose arenas the lists are in and the new ones will be)
+        let windows = n.div_ceil(WINDOW);
+        let t = if n < par::MIN_PARALLEL {
+            1
+        } else {
+            threads.min(windows)
+        };
+        let bound = |k: usize| (k * windows / t * WINDOW).min(n);
+        let ps: Vec<_> = (0..t).map(|k| (bound(k), bound(k + 1))).collect();
+        let views = par::cut(tops, &ps).into_iter().zip(par::cut(verts, &ps));
+        let parts = par::run_parts(&ps, views.collect(), |_, _, (tops, verts)| {
+            let windows = tops.chunks_mut(WINDOW).zip(verts.chunks_mut(WINDOW));
+            windows
+                .map(|(t, v)| Short::of(t, v, nsize))
+                .collect::<Vec<_>>()
+        });
+        parts.into_iter().flatten().collect()
+    }
+
+    fn of(tops: &mut [VertexTopology], verts: &mut [Vertex], nsize: u8) -> Short {
+        let mut s = Short::default();
+        for (t, v) in tops.iter_mut().zip(verts) {
+            let had = t.vtotal_at(nsize) as usize;
+            if let Some(f) = &mut t.f {
+                s.faces.extend_from_slice(f);
+                f.resize(0, 0);
+            }
+            if let Some(n) = &mut t.n {
+                s.places.extend_from_slice(n);
+                n.resize(0, 0);
+            }
+            let mut lens = [0; 3];
+            if let (Some(l), Some(d), Some(o)) = (&mut t.v, &mut v.dist, &mut v.dist_orig) {
+                lens = [l.len(), d.len(), o.len()].map(|n| n as u32);
+                s.list.extend_from_slice(&l[..had]);
+                s.dist.extend_from_slice(&d[..had]);
+                s.orig.extend_from_slice(&o[..had]);
+                l.resize(0, 0);
+                d.resize(0, 0.0);
+                o.resize(0, 0.0);
+            }
+            s.ends.push([s.faces.len(), s.places.len(), s.list.len()]);
+            s.lens.push(lens);
+        }
+        s
+    }
+
+    /// The `k`-th vertex's lists of faces made again; what its neighbours' and its distances' begin with.
+    fn faces(&self, k: usize, t: &mut VertexTopology) -> (&[i32], &[f32], &[f32]) {
+        let from = k.checked_sub(1).map_or([0; 3], |k| self.ends[k]);
+        let to = self.ends[k];
+        if let Some(f) = &mut t.f {
+            *f = ThinList::from_slice(&self.faces[from[0]..to[0]]);
+        }
+        if let Some(n) = &mut t.n {
+            *n = ThinList::from_slice(&self.places[from[1]..to[1]]);
+        }
+        let e = from[2]..to[2];
+        (&self.list[e.clone()], &self.dist[e.clone()], &self.orig[e])
+    }
+
+    /// The lists from the `from`-th vertex on as they were (what lay behind the neighbours in use
+    /// aside: nothing reads it); the first vertex is `first`.
+    fn give_back(&self, mris: &mut Mris, first: usize, from: usize) {
+        let tops = mris.vertices_topology.as_mut().expect("checked");
+        let verts = mris.vertices.as_mut().expect("checked");
+        for k in from..self.ends.len() {
+            let (t, v) = (&mut tops[first + k], &mut verts[first + k]);
+            let (list, dist, orig) = self.faces(k, t);
+            let [l, d, o] = self.lens[k].map(|n| n as usize);
+            t.v = Some(padded(list, l));
+            v.dist = Some(padded(dist, d));
+            v.dist_orig = Some(padded(orig, o));
+        }
+    }
+}
+
+/// A list of `len` that begins with `with`, the rest 0.
+fn padded<T: Copy + Default>(with: &[T], len: usize) -> ThinList<T> {
+    let mut l = ThinList::new();
+    l.resize(len, T::default());
+    l[..with.len()].copy_from_slice(with);
+    l
+}
+
+/// The samples of the vertices from `first` on, waiting to be stored.
+#[derive(Default)]
+struct Window {
+    first: usize,
+    list: Vec<i32>,
+    dist: Vec<f32>,
+    ends: Vec<usize>,
+}
+
+/// One thread's part of a window's vertices: their records, and the surface's room for distances.
+type Part<'a> = (
+    (&'a mut [VertexTopology], &'a mut [Vertex]),
+    (Option<&'a mut [Room]>, Option<&'a mut [Room]>),
+);
+type Room = Option<ThinList<f32>>;
+
+impl Window {
+    /// The samples into the vertices' lists; how many neighbours those then have. The window goes on behind.
+    fn store(
+        &mut self,
+        threads: usize,
+        mris: &mut Mris,
+        short: &Short,
+        nsize: u8,
+        max_possible: usize,
+    ) -> i64 {
+        let (first, n) = (self.first, self.ends.len());
+        // every third window's lists are made on the calling thread, whose arena has as much room to
+        // spare after the read (40 MB on a head) as such lists take; the others on the run's threads
+        let here = n < 8 * BLOCK || (first / WINDOW).is_multiple_of(3);
+        let t = if here { 1 } else { threads };
+        let ps: Vec<_> = (0..t).map(|k| (k * n / t, (k + 1) * n / t)).collect();
+        let here = first..first + n;
+        let rooms = |s| rooms(s, here.clone(), &ps);
+        let items: Vec<Part<'_>> = {
+            let tops = &mut mris.vertices_topology.as_mut().expect("checked")[here.clone()];
+            let verts = &mut mris.vertices.as_mut().expect("checked")[here.clone()];
+            let records = par::cut(tops, &ps).into_iter().zip(par::cut(verts, &ps));
+            let slots = rooms(mris.dist_storage.as_mut());
+            let slots = slots
+                .into_iter()
+                .zip(rooms(mris.dist_orig_storage.as_mut()));
+            records.zip(slots).collect()
+        };
+        let sums = par::run_parts(&ps, items, |lo, _, ((tops, verts), (mut a, mut b))| {
+            let (mut total, mut flags) = (0i64, 0i8);
+            for (k, (t, v)) in tops.iter_mut().zip(verts).enumerate() {
+                let slots = (
+                    a.as_mut().and_then(|s| s.get_mut(k)),
+                    b.as_mut().and_then(|s| s.get_mut(k)),
+                );
+                let k = lo + k;
+                let samples = k.checked_sub(1).map_or(0, |k| self.ends[k])..self.ends[k];
+                let samples = (&self.list[samples.clone()], &self.dist[samples]);
+                let (list, dist, orig) = if short.ends.is_empty() {
+                    (&[][..], &[][..], &[][..])
+                } else {
+                    short.faces(k, t)
+                };
+                flags |= keep(t, v, slots, nsize, max_possible, samples);
+                total += i64::from(t.vtotal);
+                t.v.as_mut().expect("made")[..list.len()].copy_from_slice(list);
+                v.dist.as_mut().expect("made")[..list.len()].copy_from_slice(dist);
+                v.dist_orig.as_mut().expect("made")[..list.len()].copy_from_slice(orig);
+            }
+            (total, flags)
+        });
+        // (a walk that ended the block: the window's other vertices have their lists back)
+        short.give_back(mris, first, n);
+        self.first += n;
+        self.list.clear();
+        self.dist.clear();
+        self.ends.clear();
+        for (_, flags) in &sums {
+            mris.dist_alloced_flags |= flags;
+        }
+        sums.iter().map(|s| s.0).sum()
+    }
+}
+
+/// The parts of the surface's room for these vertices' distances, if it has any.
+fn rooms<'a>(
+    s: Option<&'a mut Vec<Room>>,
+    here: std::ops::Range<usize>,
+    ps: &[(usize, usize)],
+) -> Vec<Option<&'a mut [Room]>> {
+    match s.and_then(|s| s.get_mut(here)) {
+        Some(s) => par::cut(s, ps).into_iter().map(Some).collect(),
+        None => ps.iter().map(|_| None).collect(),
+    }
+}
+
 /// The vertex's lists with its samples: `MRIS_setNsizeCur`, the lists' room, the neighbours and
 /// original distances (those of the neighbours it had, FreeSurfer computes after the loop). The
-/// neighbours now in use.
-fn keep(mris: &mut Mris, vno: usize, nsize: u8, max_possible: usize, w: &Draws) -> i16 {
-    let t = &mut mris.vertices_topology.as_mut().expect("checked")[vno];
+/// surface's flags this sets.
+fn keep(
+    t: &mut VertexTopology,
+    v: &mut Vertex,
+    slots: (Option<&mut Room>, Option<&mut Room>),
+    nsize: u8,
+    max_possible: usize,
+    (list, dist): (&[i32], &[f32]),
+) -> i8 {
     let had = t.vtotal_at(nsize);
     t.vtotal = had;
     t.nsizeCur = nsize;
     let had = had as usize;
     let room = had + max_possible;
-    let mut list = t.v.take().unwrap_or_default();
-    list.resize(room, 0);
-    list[had..had + w.v.len()].copy_from_slice(&w.v);
-    list[had + w.v.len()..].fill(0);
-    t.v = Some(list);
-    let v = &mut mris.vertices.as_mut().expect("checked")[vno];
+    let l = t.v.get_or_insert_default();
+    l.resize(room, 0);
+    l[had..had + list.len()].copy_from_slice(list);
+    l[had + list.len()..].fill(0);
     let needed = topology::vsize_of(t).max(room as i32);
-    let st = mris.dist_storage.as_mut().and_then(|s| s.get_mut(vno));
-    if change_parts(v, st, false, had as i32, needed) {
-        mris.dist_alloced_flags |= 1;
-    }
-    let st = mris.dist_orig_storage.as_mut().and_then(|s| s.get_mut(vno));
+    let mut flags = i8::from(change_parts(v, slots.0, false, had as i32, needed));
     let old = v.dist_orig_capacity;
-    if change_parts(v, st, true, old, needed) {
-        mris.dist_alloced_flags |= 2;
-    }
+    flags |= i8::from(change_parts(v, slots.1, true, old, needed)) << 1;
     v.dist.as_mut().expect("made")[had..room].fill(0.0);
     let d = v.dist_orig.as_mut().expect("made");
-    d[had..had + w.d.len()].copy_from_slice(&w.d);
-    d[had + w.d.len()..room].fill(0.0);
-    t.vtotal = (had + w.v.len()) as i16;
-    t.vtotal
+    d[had..had + dist.len()].copy_from_slice(dist);
+    d[had + dist.len()..room].fill(0.0);
+    t.vtotal = (had + list.len()) as i16;
+    flags
 }
 
 impl<'a> Walked<'a> {
@@ -879,7 +1106,7 @@ mod tests {
             lists
                 .iter()
                 .map(|l| VertexTopology {
-                    v: Some(larmorx_core::thinlist::ThinList::from_slice(l)),
+                    v: Some(ThinList::from_slice(l)),
                     vnum: l.len() as i16,
                     nsizeMax: 1,
                     ..VertexTopology::default()

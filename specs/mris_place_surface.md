@@ -81,7 +81,7 @@ are noted (`MRItrack255() nhits = <n>`); the white matter clipped at 110; the br
 white surface those voxels and their border set to 0, then the noted ones to 110; for the pial surface the border set to
 the middle of gray, and two volumes made: the targets' one with the bright voxels at 255 and the positioning's with them
 at 0. `--fill-lat-vents <mm> <neighbourhood> <count>` sets the lateral ventricles (4, 43) to 110 and, `round(mm / mean voxel
-size)` steps around them, the white matter (2, 41). `--outvol` writes the volume, `--outvol-only` then ends (status 0).
+size)` steps around them, the white matter (2, 41). `--outvol <file>` writes the volume; `--outvol-only <file>` writes it and ends (status 0; it takes the name itself: without one `ERROR: --outvol-only flag needs 1 argument`, status 255 **(observed)**).
 
 ## 4. The vertices that must not move
 
@@ -191,8 +191,7 @@ accepted ones, `r0` and `e0`:
 - otherwise the step stands.
 
 The iteration ends with `<n>: dt: <dt used>, sse=<e>, rms=<r> (<fall of r>%)`. After the third halving: `  maximum number of
-reductions reached, breaking from loop`, and the positioning ends. The numbering continues from one scale to the next only
-within `--subiters`.
+reductions reached, breaking from loop`, and the positioning ends. **The numbering of the steps goes on from one scale to the next** (the first line of each scale is `000` all the same) **(observed**: every recorded placement).
 
 With a location weight (`--location`), `r` is the root mean square distance to the target positions, `e` plays no part
 and a step is never rejected; the step is halved only with the multimodal weights' own rule, `(r0 - r) / r0 < 0.0001`.

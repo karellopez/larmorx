@@ -5006,7 +5006,8 @@ in `float`, each sum divided by 3 in `float`; a `which` the coordinate accessor 
 the program with its message), then lists each face whose rip flag is 0, in face order, in every
 voxel its triangle touches (136.2). A vertex table (`MHTcreateVertexTable_Resolution(surf, which,
 res)`, `MHTcreateVertexTable` at 1 mm) takes the same centroids, then lists each vertex whose rip
-flag is 0 in the voxel of its `which` position, here computed in `float` (`x / res` then `+ 1000`).
+flag is 0 in the voxel of its `which` position, here computed in `float` (`x / res` then `+ 1000`). **A point given in `float` is looked up the same way, in `float`** (the bucket of a vertex, `MHTacqBucket`: the
+repulsions of the surface placement, `specs/mris_place_surface.md` §9.2 and §9.4); only the points of a triangle's sampling (136.2) and the searches of §148 are `double` **(observed**: with the lookup in `double` the placement's first error differs by 0.4 in 1,831,639).
 
 **136.2 The voxels a triangle touches.** For corners `a`, `b`, `c` (the face's first, second and
 third, `double`): `recip = 1 / res` (1 when `res` is 0). The longer of `|a - b|` and `|a - c|`

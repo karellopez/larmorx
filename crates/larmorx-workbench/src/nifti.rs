@@ -106,8 +106,15 @@ pub struct Body {
 
 impl Body {
     /// Fills `to` with the values' next bytes; `false`: the file does not have them.
-    pub fn next(&mut self, to: &mut [u8]) -> bool {
-        self.broken = self.broken || self.from.read_exact(to).is_err();
+    pub fn next(&mut self, mut to: &mut [u8]) -> bool {
+        while !to.is_empty() && !self.broken {
+            match self.from.read(to) {
+                Ok(0) => return false,
+                Ok(n) => to = &mut to[n..],
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(_) => self.broken = true,
+            }
+        }
         !self.broken
     }
 

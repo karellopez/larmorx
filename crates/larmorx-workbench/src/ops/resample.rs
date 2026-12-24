@@ -432,6 +432,7 @@ pub fn metric(
         .map(|(c, values)| Column {
             palette: Some(c.settings()),
             name: c.name,
+            blank: false,
             values,
         })
         .collect();

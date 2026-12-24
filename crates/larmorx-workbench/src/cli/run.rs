@@ -2,10 +2,12 @@
 //! One command's run: its files read and written, its messages printed as they come.
 
 use std::collections::VecDeque;
+use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
+use larmorx_core::cfmt;
 use larmorx_core::defects;
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use larmorx_fs_core::clib::time::Zone;
@@ -23,6 +25,7 @@ use crate::ops::affine::{Spaces, parse};
 use crate::report::{Failure, Level, Report};
 use crate::surface::Surface;
 use crate::volume::{Grid, Volume};
+use crate::weights::Weights;
 
 /// A run of a command.
 pub struct Run<'a> {
@@ -435,6 +438,40 @@ impl<'a> Run<'a> {
         self.write_gifti(&name, ("surface", &[".surf.gii"]), |f, m, r| {
             surface.write(f, m, r)
         })
+    }
+
+    /// Writes each vertex's voxels and their weights as a text.
+    pub fn write_weights(
+        &mut self,
+        name: &str,
+        weights: &Weights,
+        dims: [usize; 3],
+    ) -> Result<(), Failure> {
+        let failure = || Failure(format!("failed to open output textfile '{name}'"));
+        let file = File::create(self.path(name)).map_err(|_| failure())?;
+        let text = self.work(|_| {
+            (0..weights.rows())
+                .into_par_iter()
+                .with_min_len(1 << 8)
+                .map(|v| {
+                    let row = weights.of(v);
+                    let mut line = format!("{v}, {}", row.len());
+                    for &(i, w) in row {
+                        let i = i as usize;
+                        let (x, y, z) =
+                            (i % dims[0], i / dims[0] % dims[1], i / (dims[0] * dims[1]));
+                        let _ = write!(line, ", {x}, {y}, {z}, {}", cfmt::ostream(f64::from(w)));
+                    }
+                    line.push('\n');
+                    line
+                })
+                .collect::<Vec<String>>()
+        })?;
+        let mut file = BufWriter::with_capacity(1 << 16, file);
+        text.iter()
+            .try_for_each(|line| file.write_all(line.as_bytes()))
+            .and_then(|()| file.flush())
+            .map_err(|_| failure())
     }
 
     /// Writes an affine's text. A file there is replaced, whatever its permissions.

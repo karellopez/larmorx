@@ -160,20 +160,20 @@ fn spot(at: [f32; 3], dims: [usize; 3], method: Method) -> Spot {
     }
 }
 
-/// What the four coefficients around a place count, `t` behind the second one (six times each: the
-/// coefficients are a sixth).
+/// What the four coefficients around a place count, `t` behind the second one.
 fn shares(t: f32) -> [f32; 4] {
     let u = 1.0 - t;
     [
-        u * u * u,
-        (3.0 * t - 6.0) * t * t + 4.0,
-        (3.0 * u - 6.0) * u * u + 4.0,
-        t * t * t,
+        u * u * u / 6.0,
+        ((3.0 * t - 6.0) * t * t + 4.0) / 6.0,
+        ((3.0 * u - 6.0) * u * u + 4.0) / 6.0,
+        t * t * t / 6.0,
     ]
 }
 
-/// A frame's coefficients: along each axis, c\[i-1\] + 4 c\[i\] + c\[i+1\] is the value, and behind the ends
-/// the last one stands again. Voxels that are no numbers count as 0; `true`: there are some.
+/// A frame's coefficients: along each axis, (c\[i-1\] + 4 c\[i\] + c\[i+1\]) / 6 is the value, and behind the
+/// ends the last one stands again. (Six times the greatest numbers is none any more, and spoils the whole
+/// frame, as in Workbench.) Voxels that are no numbers count as 0; `true`: there are some.
 fn coefficients(frame: &[f32], dims: [usize; 3]) -> (Vec<f32>, bool) {
     let [nx, ny, _] = dims;
     let mut c: Vec<f32> = frame.to_vec();
@@ -192,9 +192,9 @@ fn coefficients(frame: &[f32], dims: [usize; 3]) -> (Vec<f32>, bool) {
     let [fx, fy, fz] = dims.map(factors);
     c.par_chunks_mut(nx * ny).for_each(|plane| {
         for row in plane.chunks_exact_mut(nx) {
-            row[0] *= fx[0];
+            row[0] *= 6.0 * fx[0];
             for i in 1..nx {
-                row[i] = (row[i] - row[i - 1]) * fx[i];
+                row[i] = (6.0 * row[i] - row[i - 1]) * fx[i];
             }
             for i in (0..nx - 1).rev() {
                 row[i] -= fx[i] * row[i + 1];
@@ -222,13 +222,17 @@ fn factors(n: usize) -> Vec<f32> {
 fn solved(all: &mut [f32], step: usize, f: &[f32]) {
     const PART: usize = 1 << 12;
     let n = f.len();
-    all[..step].iter_mut().for_each(|v| *v *= f[0]);
+    all[..step].iter_mut().for_each(|v| *v *= 6.0 * f[0]);
     for i in 1..n {
         let (before, here) = all.split_at_mut(i * step);
         here[..step]
             .par_chunks_mut(PART)
             .zip(before[(i - 1) * step..].par_chunks(PART))
-            .for_each(|(h, b)| h.iter_mut().zip(b).for_each(|(h, b)| *h = (*h - b) * f[i]));
+            .for_each(|(h, b)| {
+                h.iter_mut()
+                    .zip(b)
+                    .for_each(|(h, b)| *h = (6.0 * *h - b) * f[i])
+            });
     }
     for i in (0..n - 1).rev() {
         let (here, after) = all.split_at_mut((i + 1) * step);

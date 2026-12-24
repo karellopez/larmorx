@@ -83,7 +83,7 @@ impl LabelTable {
             }
         }
         let mut name = name.to_owned();
-        if colour[3] == 0.0 && matches!(name.as_str(), "unknown" | "Unknown") {
+        if name == NOTHING || (colour[3] == 0.0 && matches!(name.as_str(), "unknown" | "Unknown")) {
             if self.unlabelled {
                 report
                     .warn("found multiple label elements that should be interpreted as unlabeled");

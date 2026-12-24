@@ -4,6 +4,7 @@
 pub mod affine;
 pub mod dilate;
 pub mod distance;
+pub mod mapping;
 pub mod mask;
 pub mod project;
 pub mod region;

@@ -7,7 +7,7 @@ use crate::metadata::Metadata;
 use crate::numbers::to_i32;
 use crate::palette::Palette;
 use crate::report::Report;
-use crate::xml::{Event, Reader, document};
+use crate::xml::{Event, Reader, XmlError, document};
 
 /// What it says of one map.
 #[derive(Clone, Debug, Default)]
@@ -53,7 +53,9 @@ impl Caret {
         let mut out = Caret::default();
         let end = content.iter().position(|&b| b == 0);
         let content = &content[..end.unwrap_or(content.len())];
-        if let Err(why) = out.parse(content, report) {
+        if let Err(why) = out.parse(content, report)
+            && why != XmlError::Ended.to_string()
+        {
             report.warn(format!("Failed to parse caret volume extension: {why}"));
         }
         out.maps.resize_with(maps, Map::default);
@@ -87,6 +89,7 @@ impl Caret {
 
     fn parse(&mut self, content: &[u8], report: &mut Report) -> Read<()> {
         let text = document(content.to_vec()).map_err(|e| e.to_string())?;
+        // (a text that ends early counts as far as it goes, without a word: observed)
         let mut walk = Walk {
             reader: Reader::new(&text),
             report,

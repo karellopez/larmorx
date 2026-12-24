@@ -24,6 +24,14 @@ impl Weights {
         self.start.len() - 1
     }
 
+    /// Empty lists.
+    pub fn none(rows: usize) -> Weights {
+        Weights {
+            start: vec![0; rows + 1],
+            entries: Vec::new(),
+        }
+    }
+
     /// Lists made by `row`, each for itself.
     pub fn made(n: usize, row: impl Fn(usize, &mut Vec<Entry>) + Sync) -> Weights {
         Weights::made_with(n, 1 << 12, || (), |(), v, entries| row(v, entries))

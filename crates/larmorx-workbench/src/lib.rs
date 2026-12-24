@@ -22,6 +22,7 @@ pub mod numbers;
 pub mod ops;
 pub mod palette;
 pub mod report;
+pub mod ribbon;
 pub mod sample;
 pub mod side;
 pub mod spheres;

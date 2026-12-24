@@ -3,12 +3,14 @@
 
 use super::grammar::{Command, Kind, Opt, Param};
 use super::run::Run;
-use crate::metric::Metric;
+use crate::metric::{Column, Metric};
 use crate::ops;
 use crate::ops::dilate::{Dilation, Method};
 use crate::ops::distance::{Limits, Winding};
+use crate::ops::mapping::{Between, How};
 use crate::ops::resample::{self, Areas, Meshes};
 use crate::report::{Failure, Report};
+use crate::sample;
 use crate::surface::Surface;
 
 /// A command and what it does with its arguments.
@@ -507,6 +509,164 @@ pub static COMMANDS: &[Entry] = &[
         },
         surface_resample,
     ),
+    (
+        Command {
+            switch: "-volume-to-surface-mapping",
+            title: "TAKE A VOLUME'S VALUES TO A SURFACE",
+            params: &[
+                (Kind::Volume, "volume", "the volume"),
+                (Kind::Surface, "surface", "the surface"),
+                (
+                    Kind::MetricOut,
+                    "metric-out",
+                    "output - the values at its vertices, a column for each map",
+                ),
+            ],
+            options: &[
+                Opt {
+                    switch: "-trilinear",
+                    help: "between the eight voxels around a vertex",
+                    params: &[],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-enclosing",
+                    help: "the voxel a vertex lies in",
+                    params: &[],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-cubic",
+                    help: "by cubic splines through the voxels",
+                    params: &[],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-ribbon-constrained",
+                    help: "a mean of the voxels between two surfaces, by their share of the space around a vertex",
+                    params: &[
+                        (Kind::Surface, "inner-surf", "the inner surface"),
+                        (Kind::Surface, "outer-surf", "the outer surface"),
+                    ],
+                    options: RIBBON,
+                },
+                Opt {
+                    switch: "-myelin-style",
+                    help: "a mean of the voxels in a cylinder around a vertex",
+                    params: &[
+                        (Kind::Volume, "ribbon-roi", "the voxels that count: above 0"),
+                        (
+                            Kind::Metric,
+                            "thickness",
+                            "the cylinder's height, and its radius",
+                        ),
+                        (
+                            Kind::Number,
+                            "sigma",
+                            "the width of the bell the voxels are weighted by, in millimetres",
+                        ),
+                    ],
+                    options: &[Opt {
+                        switch: "-legacy-bug",
+                        help: "without a limit across the normal, as older versions had it",
+                        params: &[],
+                        options: &[],
+                    }],
+                },
+                Opt {
+                    switch: "-subvol-select",
+                    help: "one map alone",
+                    params: &[(Kind::Text, "subvol", "its number, from 1, or its name")],
+                    options: &[],
+                },
+            ],
+            help: "One of the methods must be given. -ribbon-constrained takes each voxel by the share of it that lies in the solid between the triangles around a vertex on the two surfaces, found by points spread evenly in the voxel.",
+        },
+        volume_to_surface_mapping,
+    ),
+];
+
+/// The options of `-ribbon-constrained`.
+const RIBBON: &[Opt] = &[
+    Opt {
+        switch: "-volume-roi",
+        help: "only some voxels count",
+        params: &[(Kind::Volume, "roi-volume", "the region: values above 0")],
+        options: &[Opt {
+            switch: "-weighted",
+            help: "its values are weights",
+            params: &[],
+            options: &[],
+        }],
+    },
+    Opt {
+        switch: "-dilate-missing",
+        help: "vertices without data get values from those near them",
+        params: &[(Kind::Number, "dist", "how far away, in millimetres")],
+        options: &[Opt {
+            switch: "-nearest",
+            help: "the nearest one's value instead of a weighted mean",
+            params: &[],
+            options: &[],
+        }],
+    },
+    Opt {
+        switch: "-voxel-subdiv",
+        help: "how finely voxels are divided",
+        params: &[(
+            Kind::Integer,
+            "subdiv-num",
+            "points along each side (default 3)",
+        )],
+        options: &[],
+    },
+    Opt {
+        switch: "-thin-columns",
+        help: "the solids of neighbouring vertices do not overlap",
+        params: &[],
+        options: &[],
+    },
+    Opt {
+        switch: "-gaussian",
+        help: "voxels count less away from the surface",
+        params: &[(
+            Kind::Number,
+            "scale",
+            "the width, as a share of the thickness",
+        )],
+        options: &[],
+    },
+    Opt {
+        switch: "-interpolate",
+        help: "values at the points inside instead of the voxels'",
+        params: &[(Kind::Text, "method", "CUBIC, ENCLOSING_VOXEL or TRILINEAR")],
+        options: &[],
+    },
+    Opt {
+        switch: "-bad-vertices-out",
+        help: "also which vertices have no data",
+        params: &[(
+            Kind::MetricOut,
+            "roi-out",
+            "output - 1 where they have none, else 0",
+        )],
+        options: &[],
+    },
+    Opt {
+        switch: "-output-weights",
+        help: "also the voxels' weights for one vertex",
+        params: &[
+            (Kind::Integer, "vertex", "its number, from 0"),
+            (Kind::VolumeOut, "weights-out", "output - the weights"),
+        ],
+        options: &[],
+    },
+    Opt {
+        switch: "-output-weights-text",
+        help: "also the voxels and weights of all vertices",
+        params: &[(Kind::Text, "text-out", "output - a line for each vertex")],
+        options: &[],
+    },
 ];
 
 fn metric_mask(run: &mut Run) -> Result<(), Failure> {
@@ -551,6 +711,146 @@ fn create_signed_distance_volume(run: &mut Run) -> Result<(), Failure> {
     outputs
         .into_iter()
         .try_for_each(|(_, name, values)| run.write_volume(name, &grid, &values))
+}
+
+fn volume_to_surface_mapping(run: &mut Run) -> Result<(), Failure> {
+    let volume = run.volume(run.given.text(0).to_owned())?;
+    let surface = run.surface(run.given.text(1).to_owned())?;
+    let failure = |why: &str| Err(Failure::new(why));
+    let given = run.given.clone();
+    // the files of both methods are read, whatever the options say
+    let mut surfaces = None;
+    let mut region = None;
+    let ribbon = given.option("-ribbon-constrained");
+    if let Some(r) = ribbon {
+        surfaces = Some((
+            run.surface(r.text(0).to_owned())?,
+            run.surface(r.text(1).to_owned())?,
+        ));
+        if let Some(o) = r.option("-volume-roi") {
+            region = Some((run.volume(o.text(0).to_owned())?, o.has("-weighted")));
+        }
+    }
+    let myelin = given.option("-myelin-style");
+    let mut cylinder = None;
+    if let Some(m) = myelin {
+        cylinder = Some((
+            run.volume(m.text(0).to_owned())?,
+            run.metric(m.text(1).to_owned())?,
+        ));
+    }
+    let only = match given.option("-subvol-select") {
+        None => None,
+        Some(o) => match volume.map(o.text(0)) {
+            None => return failure("invalid column specified"),
+            some => some,
+        },
+    };
+    let simple = [
+        ("-trilinear", sample::Method::Trilinear),
+        ("-enclosing", sample::Method::Enclosing),
+        ("-cubic", sample::Method::Cubic),
+    ]
+    .map(|(switch, method)| given.has(switch).then_some(method));
+    let methods = simple.iter().flatten().count()
+        + usize::from(ribbon.is_some())
+        + usize::from(myelin.is_some());
+    match methods {
+        0 => return failure("no mapping method specified"),
+        1 => {}
+        _ => return failure("more than one mapping method specified"),
+    }
+    let mut shown = None;
+    let how = if let (Some(r), Some((inner, outer))) = (ribbon, &surfaces) {
+        let dilate = r
+            .option("-dilate-missing")
+            .map(|o| (o.number(0) as f32, o.has("-nearest")));
+        if dilate.is_some_and(|d| !(d.0 >= 0.0)) {
+            return failure("dilate distance must not be negative or NaN");
+        }
+        let parts = r.option("-voxel-subdiv").map_or(3, |o| o.integer(0) as i32);
+        if parts < 1 {
+            return failure("invalid number of subdivisions specified");
+        }
+        let gaussian = r.option("-gaussian").map(|o| o.number(0) as f32);
+        if gaussian.is_some_and(|g| !(g > 0.0)) {
+            return failure("gaussian scale must be positive");
+        }
+        let at_points = match r.option("-interpolate").map(|o| o.text(0)) {
+            None => None,
+            Some("CUBIC") => Some(sample::Method::Cubic),
+            Some("ENCLOSING_VOXEL") => Some(sample::Method::Enclosing),
+            Some("TRILINEAR") => Some(sample::Method::Trilinear),
+            Some(_) => return failure("unrecognized volume interpolation method"),
+        };
+        shown = r.option("-output-weights").map(|o| o.integer(0));
+        if at_points.is_some() && (shown.is_some() || r.has("-output-weights-text")) {
+            return failure("-output-weights options are incompatible with -interpolate");
+        }
+        How::Ribbon(Between {
+            inner,
+            outer,
+            region: region.as_ref().map(|(r, weighted)| (r, *weighted)),
+            dilate,
+            parts,
+            thin: r.has("-thin-columns"),
+            gaussian,
+            at_points,
+            // (its lower 32 bits)
+            show: shown.map(|v| i64::from(v as i32)),
+        })
+    } else if let (Some(m), Some((region, thickness))) = (myelin, &cylinder) {
+        How::Myelin {
+            region,
+            thickness,
+            sigma: m.number(2) as f32,
+            loose: m.has("-legacy-bug"),
+        }
+    } else {
+        How::At(
+            simple
+                .into_iter()
+                .flatten()
+                .next()
+                .unwrap_or(sample::Method::Enclosing),
+        )
+    };
+    let out = run.work(|report| ops::mapping::map(&volume, &surface, &how, only, report))??;
+    let grid = volume.grid;
+    drop(volume);
+    if let Some(o) = ribbon.and_then(|r| r.option("-output-weights-text")) {
+        run.write_weights(o.text(0), &out.weights, grid.dims)?;
+    }
+    let mut outputs = vec![(given.place(2), given.text(2), 0)];
+    for (switch, i, which) in [("-bad-vertices-out", 0, 1), ("-output-weights", 1, 2)] {
+        if let Some(o) = ribbon.and_then(|r| r.option(switch)) {
+            outputs.push((o.place(i), o.text(i), which));
+        }
+    }
+    outputs.sort_by_key(|o| o.0);
+    for (_, name, which) in outputs {
+        let name = name.to_owned();
+        match which {
+            0 => run.write_metric(name, &out.metric)?,
+            1 => {
+                let mut bad = Metric::new(surface.structure(), out.bad.len());
+                bad.columns.push(Column {
+                    values: out.bad.iter().map(|&b| f32::from(u8::from(b))).collect(),
+                    ..Column::default()
+                });
+                run.write_metric(name, &bad)?;
+            }
+            _ => {
+                let mut values = vec![0.0; grid.voxels()];
+                let vertex = shown.map_or(0, |v| v as i32 as usize);
+                for &(i, w) in out.weights.of(vertex) {
+                    values[i as usize] = w;
+                }
+                run.write_volume(name, &grid, &values)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn metric_dilate(run: &mut Run) -> Result<(), Failure> {

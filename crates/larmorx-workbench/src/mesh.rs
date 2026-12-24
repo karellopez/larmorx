@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a surface's triangles say: which vertices an edge joins, whether two surfaces have one mesh.
 
+use rayon::prelude::*;
+
 use crate::surface::Surface;
 
 /// The vertices that an edge joins to each vertex, in the order of their numbers, one list behind the
@@ -69,6 +71,55 @@ pub fn same_mesh(a: &Surface, b: &Surface) -> bool {
         && (a.triangles == b.triangles
             || Neighbours::new(a.points.len(), &a.triangles)
                 == Neighbours::new(b.points.len(), &b.triangles))
+}
+
+/// A triangle's area.
+fn area(t: &[i32; 3], points: &[[f32; 3]]) -> f64 {
+    let [a, b, c] = t.map(|v| points[v as usize].map(f64::from));
+    let (u, v): ([f64; 3], [f64; 3]) = (
+        std::array::from_fn(|k| b[k] - a[k]),
+        std::array::from_fn(|k| c[k] - a[k]),
+    );
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+}
+
+/// Each vertex's area: a third of that of each triangle around it.
+pub fn areas(surface: &Surface) -> Vec<f32> {
+    let third: Vec<f64> = surface
+        .triangles
+        .par_iter()
+        .with_min_len(1 << 14)
+        .map(|t| area(t, &surface.points) / 3.0)
+        .collect();
+    let mut out = vec![0.0f64; surface.points.len()];
+    for (t, a) in surface.triangles.iter().zip(third) {
+        t.iter().for_each(|&v| out[v as usize] += a);
+    }
+    out.into_iter().map(|a| a as f32).collect()
+}
+
+/// The mean length of the triangles' sides.
+pub fn mean_edge(points: &[[f32; 3]], triangles: &[[i32; 3]]) -> f32 {
+    let mut edges: Vec<(i32, i32)> = triangles
+        .iter()
+        .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    edges.par_sort_unstable();
+    edges.dedup();
+    let length = |&(a, b): &(i32, i32)| {
+        let (a, b) = (points[a as usize], points[b as usize]);
+        (0..3)
+            .map(|k| f64::from(a[k] - b[k]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    (edges.iter().map(length).sum::<f64>() / edges.len() as f64) as f32
 }
 
 #[cfg(test)]

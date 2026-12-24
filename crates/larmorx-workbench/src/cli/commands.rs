@@ -4,6 +4,7 @@
 use super::grammar::{Command, Kind, Opt};
 use super::run::Run;
 use crate::ops;
+use crate::ops::resample::{Areas, Meshes, Method};
 use crate::report::Failure;
 
 /// A command and what it does with its arguments.
@@ -105,6 +106,181 @@ pub static COMMANDS: &[Entry] = &[
         },
         surface_modify_sphere,
     ),
+    (
+        Command {
+            switch: "-surface-sphere-project-unproject",
+            title: "MOVE A SPHERE AS A REGISTRATION MOVED ANOTHER ONE",
+            params: &[
+                (
+                    Kind::Surface,
+                    "sphere-in",
+                    "the sphere to move, aligned with the next one",
+                ),
+                (
+                    Kind::Surface,
+                    "sphere-project-to",
+                    "the registration's sphere before it",
+                ),
+                (
+                    Kind::Surface,
+                    "sphere-unproject-from",
+                    "the registration's sphere after it, on the same mesh",
+                ),
+                (
+                    Kind::SurfaceOut,
+                    "sphere-out",
+                    "output - the first sphere after the registration",
+                ),
+            ],
+            options: &[],
+            help: "Every vertex goes where the nearest triangle of the sphere before the registration went. So two registrations can be put one after the other, or one be turned round.",
+        },
+        surface_sphere_project_unproject,
+    ),
+    (
+        Command {
+            switch: "-metric-resample",
+            title: "TAKE A METRIC TO ANOTHER MESH",
+            params: &[
+                (
+                    Kind::Metric,
+                    "metric-in",
+                    "the values, on the current sphere's mesh",
+                ),
+                (
+                    Kind::Surface,
+                    "current-sphere",
+                    "a sphere in register with the next one",
+                ),
+                (
+                    Kind::Surface,
+                    "new-sphere",
+                    "the sphere whose mesh the values go to",
+                ),
+                (Kind::Text, "method", "ADAP_BARY_AREA or BARYCENTRIC"),
+                (
+                    Kind::MetricOut,
+                    "metric-out",
+                    "output - the values on the new mesh",
+                ),
+            ],
+            options: &[
+                Opt {
+                    switch: "-area-surfs",
+                    help: "the vertices' areas from two surfaces",
+                    params: &[
+                        (
+                            Kind::Surface,
+                            "current-area",
+                            "on the current sphere's mesh",
+                        ),
+                        (Kind::Surface, "new-area", "on the new sphere's mesh"),
+                    ],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-area-metrics",
+                    help: "the vertices' areas from two metrics",
+                    params: &[
+                        (Kind::Metric, "current-area", "on the current sphere's mesh"),
+                        (Kind::Metric, "new-area", "on the new sphere's mesh"),
+                    ],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-current-roi",
+                    help: "only where there are data",
+                    params: &[(Kind::Metric, "roi-metric", "the region: values above 0")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-valid-roi-out",
+                    help: "also which new vertices got data",
+                    params: &[(
+                        Kind::MetricOut,
+                        "roi-out",
+                        "output - 1 where they did, else 0",
+                    )],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-largest",
+                    help: "the value of the vertex with the largest weight instead of the mean",
+                    params: &[],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-bypass-sphere-check",
+                    help: "the two may be any surfaces that follow one another",
+                    params: &[],
+                    options: &[],
+                },
+            ],
+            help: "ADAP_BARY_AREA lets every value count by its vertex's area, also on a coarser mesh, and needs the areas; BARYCENTRIC takes the three vertices of the nearest triangle.",
+        },
+        metric_resample,
+    ),
+    (
+        Command {
+            switch: "-surface-resample",
+            title: "TAKE A SURFACE TO ANOTHER MESH",
+            params: &[
+                (
+                    Kind::Surface,
+                    "surface-in",
+                    "the surface, on the current sphere's mesh",
+                ),
+                (
+                    Kind::Surface,
+                    "current-sphere",
+                    "a sphere in register with the next one",
+                ),
+                (
+                    Kind::Surface,
+                    "new-sphere",
+                    "the sphere whose mesh the surface goes to",
+                ),
+                (Kind::Text, "method", "BARYCENTRIC or ADAP_BARY_AREA"),
+                (
+                    Kind::SurfaceOut,
+                    "surface-out",
+                    "output - the surface on the new mesh",
+                ),
+            ],
+            options: &[
+                Opt {
+                    switch: "-area-surfs",
+                    help: "the vertices' areas from two surfaces",
+                    params: &[
+                        (
+                            Kind::Surface,
+                            "current-area",
+                            "on the current sphere's mesh",
+                        ),
+                        (Kind::Surface, "new-area", "on the new sphere's mesh"),
+                    ],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-area-metrics",
+                    help: "the vertices' areas from two metrics",
+                    params: &[
+                        (Kind::Metric, "current-area", "on the current sphere's mesh"),
+                        (Kind::Metric, "new-area", "on the new sphere's mesh"),
+                    ],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-bypass-sphere-check",
+                    help: "the two may be any surfaces that follow one another",
+                    params: &[],
+                    options: &[],
+                },
+            ],
+            help: "ADAP_BARY_AREA lets every value count by its vertex's area, also on a coarser mesh, and needs the areas; BARYCENTRIC takes the three vertices of the nearest triangle.",
+        },
+        surface_resample,
+    ),
 ];
 
 fn metric_mask(run: &mut Run) -> Result<(), Failure> {
@@ -148,4 +324,132 @@ fn surface_modify_sphere(run: &mut Run) -> Result<(), Failure> {
     let (radius, recentre) = (run.given.number(1) as f32, run.given.has("-recenter"));
     let out = ops::sphere::modify(sphere, radius, recentre, &mut run.report)?;
     run.write_surface(run.given.text(2).to_owned(), &out)
+}
+
+fn surface_sphere_project_unproject(run: &mut Run) -> Result<(), Failure> {
+    let sphere = run.surface(run.given.text(0).to_owned())?;
+    let to = run.surface(run.given.text(1).to_owned())?;
+    let from = run.surface(run.given.text(2).to_owned())?;
+    let out = run.work(|report| ops::project::project_unproject(sphere, &to, &from, report))??;
+    run.write_surface(run.given.text(3).to_owned(), &out)
+}
+
+/// The areas that the options of a resampling command name.
+fn resampling_areas(run: &mut Run) -> Result<Vec<(Areas, Areas)>, Failure> {
+    let mut out = Vec::new();
+    if let Some(o) = run.given.option("-area-surfs") {
+        let (a, b) = (o.text(0).to_owned(), o.text(1).to_owned());
+        out.push((
+            Areas::Surface(run.surface(a)?),
+            Areas::Surface(run.surface(b)?),
+        ));
+    }
+    if let Some(o) = run.given.option("-area-metrics") {
+        let (a, b) = (o.text(0).to_owned(), o.text(1).to_owned());
+        out.push((Areas::Metric(run.metric(a)?), Areas::Metric(run.metric(b)?)));
+    }
+    Ok(out)
+}
+
+/// The method and the areas it needs; `vertices` and `what`: the input's, which must be the current
+/// sphere's.
+fn resampling_method(
+    run: &mut Run,
+    mut areas: Vec<(Areas, Areas)>,
+) -> Result<(Method, Option<(Areas, Areas)>), Failure> {
+    let method = Method::named(run.given.text(3))?;
+    if areas.len() > 1 {
+        return Err(Failure::new(
+            "only one of -area-surfs and -area-metrics can be specified",
+        ));
+    }
+    if method == Method::Barycentric && !areas.is_empty() {
+        let which = if run.given.has("-area-surfs") {
+            "-area-surfs"
+        } else {
+            "-area-metrics"
+        };
+        run.report.info(format!(
+            "This method does not use area correction, {which} is not needed"
+        ));
+    }
+    Ok((method, areas.pop()))
+}
+
+fn metric_resample(run: &mut Run) -> Result<(), Failure> {
+    let metric = run.metric(run.given.text(0).to_owned())?;
+    let current = run.surface(run.given.text(1).to_owned())?;
+    let new = run.surface(run.given.text(2).to_owned())?;
+    let areas = resampling_areas(run)?;
+    let region = match run
+        .given
+        .option("-current-roi")
+        .map(|o| o.text(0).to_owned())
+    {
+        Some(name) => Some(run.metric(name)?),
+        None => None,
+    };
+    let (method, areas) = resampling_method(run, areas)?;
+    if metric.vertices != current.points.len() {
+        return Err(Failure::new(
+            "input metric has different number of nodes than input sphere",
+        ));
+    }
+    if region
+        .as_ref()
+        .is_some_and(|r| r.vertices != current.points.len())
+    {
+        return Err(Failure::new(
+            "roi metric has different number of nodes than input sphere",
+        ));
+    }
+    let largest = run.given.has("-largest");
+    let meshes = Meshes {
+        current: &current,
+        new: &new,
+        method,
+        areas,
+        region: region.as_ref().map(|r| r.first().unwrap_or_default()),
+        any_surfaces: run.given.has("-bypass-sphere-check"),
+    };
+    let (out, valid) = run.work(|report| {
+        let weights = meshes.weights(report)?;
+        Ok(ops::resample::metric(metric, &weights, largest))
+    })??;
+    run.write_metric(run.given.text(4).to_owned(), &out)?;
+    match run
+        .given
+        .option("-valid-roi-out")
+        .map(|o| o.text(0).to_owned())
+    {
+        Some(name) => run.write_metric(name, &valid),
+        None => Ok(()),
+    }
+}
+
+fn surface_resample(run: &mut Run) -> Result<(), Failure> {
+    let surface = run.surface(run.given.text(0).to_owned())?;
+    let current = run.surface(run.given.text(1).to_owned())?;
+    let new = run.surface(run.given.text(2).to_owned())?;
+    let areas = resampling_areas(run)?;
+    let (method, areas) = resampling_method(run, areas)?;
+    if surface.points.len() != current.points.len() {
+        return Err(Failure::new(
+            "input surface has different number of nodes than input sphere",
+        ));
+    }
+    let any_surfaces = run.given.has("-bypass-sphere-check");
+    let out = run.work(|report| {
+        let weights = Meshes {
+            current: &current,
+            new: &new,
+            method,
+            areas,
+            region: None,
+            any_surfaces,
+        }
+        .weights(report)?;
+        Ok(ops::resample::surface(&surface, new, &weights))
+    })??;
+    run.write_surface(run.given.text(4).to_owned(), &out)
 }

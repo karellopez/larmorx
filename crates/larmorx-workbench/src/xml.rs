@@ -679,6 +679,10 @@ fn declaration(text: &str) -> Result<(usize, Option<&str>), XmlError> {
             return wrong("something wrong in the XML declaration");
         };
         let (value, after) = quoted(v.trim_start_matches(BLANKS))?;
+        if value.contains('<') {
+            return wrong("'<' in the XML declaration");
+        }
+        resolved(value, &mut String::new())?;
         match word {
             "encoding" => encoding = Some(value),
             "standalone" if !matches!(value, "yes" | "no") => {

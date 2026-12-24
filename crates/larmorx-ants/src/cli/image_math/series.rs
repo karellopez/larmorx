@@ -89,7 +89,7 @@ fn run_mask(ctx: &mut Context<'_>) -> Result<(), OpError> {
 }
 
 /// A 3D image, whatever the operation's dimension.
-fn read_volume(ctx: &mut Context<'_>, name: &str) -> Result<AntsImage<f32>, OpError> {
+pub(super) fn read_volume(ctx: &mut Context<'_>, name: &str) -> Result<AntsImage<f32>, OpError> {
     let d = std::mem::replace(&mut ctx.dim, 3);
     let image = ctx.read(name);
     ctx.dim = d;
@@ -140,7 +140,7 @@ fn run_assemble(ctx: &mut Context<'_>) -> Result<(), OpError> {
 }
 
 /// The name without a dot that an operation cannot number.
-fn no_extension(op: &str, output: &str) -> OpError {
+pub(super) fn no_extension(op: &str, output: &str) -> OpError {
     OpError::crash(format!(
         "larmorx: {op}: the output '{output}' has no extension (ANTs aborts: std::string::substr throws)"
     ))

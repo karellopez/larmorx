@@ -23,6 +23,8 @@ GROUPS = (
     "values",
     "grids",
     "series",
+    "tables",
+    "perfusion",
     "dimensions",
 )
 

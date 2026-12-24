@@ -51,10 +51,12 @@
 
 mod arithmetic;
 mod components;
+mod confounds;
 mod gaussian;
 mod grids;
 mod intensity;
 mod morphology;
+mod perfusion;
 mod series;
 mod values;
 
@@ -90,6 +92,8 @@ pub const GROUPS: &[&[Operation]] = &[
     values::OPERATIONS,
     grids::OPERATIONS,
     series::OPERATIONS,
+    confounds::OPERATIONS,
+    perfusion::OPERATIONS,
 ];
 
 /// Every operation name in ANTs v2.6.5's dispatch tables, with the dimensions each table

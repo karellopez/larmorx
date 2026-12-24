@@ -1137,6 +1137,28 @@ defects! {
         "antsApplyTransforms -d 2 checks --time-index against memory after the image's size (it reads the size of a fourth axis from a three-dimensional image)";
     ANTS_193 = "ANTS-193", "antsApplyTransforms", true,
         "antsApplyTransforms without -o does all its work, writes nothing and ends with exit status 0";
+    ANTS_194 = "ANTS-194", "ImageMath", true,
+        "TimeSeriesToMatrix takes its output's extension from the first dot of the name: a name with another dot (run-1.bold.csv) writes nothing, without a word";
+    ANTS_196 = "ANTS-196", "ImageMath", true,
+        "ComputeTimeSeriesLeverage leaves out the last of the k neighbours of each volume, and gives NaN for a volume left without any";
+    ANTS_197 = "ANTS-197", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction places the label volumes one repetition time too late, so it subtracts label values of another time than the control's";
+    ANTS_198 = "ANTS-198", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction writes the last volume of an odd number outside its memory (a crash), and aborts when the control series is asked for without the label's";
+    ANTS_199 = "ANTS-199", "ImageMath", true,
+        "SliceTimingCorrection writes nothing for any series and exits 0 (its filter has no method for ITK 5's threading)";
+    ANTS_200 = "ANTS-200", "ImageMath", true,
+        "PASL and pCASL do not use the values of the M0 image they are given: 2800 stands for every voxel that is not 0";
+    ANTS_201 = "ANTS-201", "ImageMath", true,
+        "PASL takes a slice's delay from the number of the volume, so the decay grows along the series; pCASL computes another formula than the model it states, and its sign does not follow which volume is the control";
+    ANTS_202 = "ANTS-202", "ImageMath", true,
+        "PASL and pCASL write NaN where nothing is computed (M0 is 0), MTR where both images are 0";
+    ANTS_203 = "ANTS-203", "ImageMath", true,
+        "PASLQuantifyCBF aborts for every image (its filter has no method for ITK 5's threading); as written it would also take the bolus' time from the inversion time, give the first slice a negative delay and count lambda twice";
+    ANTS_204 = "ANTS-204", "ImageMath", true,
+        "CompCorrAuto writes the voxels of other labels than 1 outside its memory, and fills the voxels that never change with random numbers seeded by the clock";
+    ANTS_205 = "ANTS-205", "ImageMath", true,
+        "SliceTimingCorrection, TimeSeriesInterpolationSubtraction, PASLQuantifyCBF, PASL and pCASL ignore words they do not know (an interpolation, a parameter), without a word";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,

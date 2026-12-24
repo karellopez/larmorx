@@ -215,7 +215,9 @@ fn halved(p: &mut Process, name: &[u8]) -> Result<GcaMorph, Stop> {
     /// A node: its places in the atlas and in the image, and its own coordinates.
     const NODE: usize = 36;
     const LABELS: i32 = 12;
-    const GEOMETRY: (i32, usize) = (10, 2 * (4 * 4 + 15 * 4 + 512));
+    const NAME: usize = 512;
+    const UNKNOWN: &[u8] = b"unknown";
+    const GEOMETRY: (i32, usize) = (10, 2 * (4 * 4 + 15 * 4 + NAME));
     const KIND: (i32, usize) = (11, 4);
     const AFFINE: i32 = 31;
     let refuse = |p: &mut Process| {
@@ -247,8 +249,9 @@ fn halved(p: &mut Process, name: &[u8]) -> Result<GcaMorph, Stop> {
         let mut out = content.get(..4)?.to_vec();
         half.iter()
             .for_each(|&n| out.extend((n as i32).to_be_bytes()));
-        out.extend((2 * number(&content, 16)?).to_be_bytes());
-        out.extend_from_slice(content.get(20..HEAD)?);
+        out.extend(number(&content, 16)?.wrapping_mul(2).to_be_bytes());
+        // (the elasticity as a new morph has it)
+        out.extend_from_slice(&[0; HEAD - 20]);
         // (x outermost)
         let places = || {
             let [w, h, d] = half;
@@ -277,6 +280,18 @@ fn halved(p: &mut Process, name: &[u8]) -> Result<GcaMorph, Stop> {
                 _ => break,
             };
             out.extend_from_slice(content.get(at..from + bytes)?);
+            if tag == GEOMETRY.0 {
+                // (a volume's name is written over a new geometry's, up to its end)
+                let first = out.len() - bytes / 2 - NAME;
+                for name in [first, first + bytes / 2] {
+                    let name = &mut out[name..][..NAME];
+                    let end = name.iter().position(|&c| c == 0)?;
+                    let mut own = [0; NAME];
+                    own[..UNKNOWN.len()].copy_from_slice(UNKNOWN);
+                    own[..=end].copy_from_slice(&name[..=end]);
+                    name.copy_from_slice(&own);
+                }
+            }
             at = from + bytes;
         }
         Some(out)

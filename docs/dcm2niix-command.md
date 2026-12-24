@@ -5,16 +5,18 @@
 **The options are dcm2niix's own, spelled as there.** Put `larmorx` in front of a command you know:
 
 ```bash
-larmorx dcm2niix -o nifti -f %p_%s -z y dicom          # images .nii.gz, named by protocol and series, with sidecars
-larmorx dcm2niix -h                                    # every option
-larmorx --n-threads 4 dcm2niix -z y -o nifti dicom     # larmorx's own options stand before it
+larmorx dcm2niix -o nifti -f %p_%s -z y dicom
+larmorx dcm2niix -h
+larmorx --n-threads 4 dcm2niix -z y -o nifti dicom
 ```
+
+The first makes compressed images named by protocol and series, each with its sidecar; the second lists every option; in the third larmorx's own options stand before the program.
 
 It is in `main` and comes with the next release: 0.1.0rc1 does not have it. A Python function follows (`lx.dcm2niix(...)`).
 
 ## The port
 
-It is **the program ported** (`crates/larmorx-dcm2niix`: Apache-2.0 with dcm2niix's BSD-3-Clause and the notices of the pieces inside it, [PROVENANCE](../../crates/larmorx-dcm2niix/PROVENANCE.md)), in `pip install larmorx`: nothing else has to be installed, on Linux, macOS and Windows alike. With `--upstream-defects reproduce` it writes the program's files byte for byte and prints its lines ([how that was compared](../dcm2niix.md)). By default it differs where a defect of the program is corrected.
+It is **the program ported** (`crates/larmorx-dcm2niix`: Apache-2.0 with dcm2niix's BSD-3-Clause and the notices of the pieces inside it, [PROVENANCE](../crates/larmorx-dcm2niix/PROVENANCE.md)), in `pip install larmorx`: nothing else has to be installed, on Linux, macOS and Windows alike. With `--upstream-defects reproduce` it writes the program's files byte for byte and prints its lines ([how that was compared](dcm2niix.md)). By default it differs where a defect of the program is corrected.
 
 ## The options
 
@@ -52,7 +54,7 @@ It is **the program ported** (`crates/larmorx-dcm2niix`: Apache-2.0 with dcm2nii
 
 ## What differs from dcm2niix
 
-By default larmorx corrects what the program gets wrong and says so in a line (`larmorx: upstream defect DCM-..`); `larmorx --upstream-defects reproduce dcm2niix ...` leaves everything as the program has it. The defects are in [the register](../findings/upstream-defects.md), DCM-01 to DCM-99; those most likely to matter:
+By default larmorx corrects what the program gets wrong and says so in a line (`larmorx: upstream defect DCM-..`); `larmorx --upstream-defects reproduce dcm2niix ...` leaves everything as the program has it. The defects are in [the register](findings/upstream-defects.md), DCM-01 to DCM-99; those most likely to matter:
 
 - **MGH files** (`-e o`) can be read by FreeSurfer, compressed ones too; the repetition time and the flip angle are right (DCM-81, 82, 83, 99).
 - **Diffusion series** keep their gradients in every format, and point the right way in NRRD (DCM-84, 87).

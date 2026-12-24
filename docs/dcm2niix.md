@@ -5,7 +5,7 @@ Many people begin with the scanner's files. larmorx reads them with a port of **
 - **everyone**: `larmorx dcm2niix <the program's own arguments>` and `lx.dcm2niix(...)`, the whole program: NIfTI, sidecars, gradient tables, names by pattern, every format it writes;
 - **FreeSurfer's programs**, which read every DICOM file through their own copy of it (66 programs wait for it: `docs/freesurfer/queue.md`, 3.7-17).
 
-This page is the port's design and plan, and where it stands; for those who use it: [`docs/api/dcm2niix.md`](api/dcm2niix.md). Terms and origins: [`crates/larmorx-dcm2niix/PROVENANCE.md`](../crates/larmorx-dcm2niix/PROVENANCE.md).
+This page is the port's design and plan, and where it stands; for those who use it: [`docs/dcm2niix-command.md`](dcm2niix-command.md). Terms and origins: [`crates/larmorx-dcm2niix/PROVENANCE.md`](../crates/larmorx-dcm2niix/PROVENANCE.md).
 
 ## Where it stands (2026-12-24)
 

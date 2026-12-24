@@ -1,7 +1,8 @@
 # Provenance: larmorx-surface-registration
 
-**A method of larmorx's own, written from published papers and measurements.** It stands in the place of MSM
-(fMRIPrep's `msm`) and is no copy or rewrite of it. The reasons, with the two patents in force:
+**Clean-room implementation of a method of larmorx's own, written from published papers and measurements. No
+MSM code was used.** It stands in the place of MSM (fMRIPrep's `msm`) and is no copy or rewrite of it, nor of any
+other program. The reasons, with the two patents in force:
 [docs/msm-patents.md](../../docs/msm-patents.md).
 
 ## What was never read
@@ -27,7 +28,9 @@ primal-dual solver.
 | `icosphere` | nested meshes of the sphere from an icosahedron | Baumgardner and Frederickson, SIAM Journal on Numerical Analysis 22:1107-1115, 1985 |
 | `locate` | the walk to the triangle that holds a point | Devillers, Pion and Teillaud, *Walking in a triangulation*, International Journal of Foundations of Computer Science 13:181-199, 2002 |
 | `rotation` | a grid of rotations, the best improved by Gauss-Newton steps; the rotation from the tangent of a quarter of its angle (modified Rodrigues parameters) | textbook |
-| `register` (`unfold`) | vertices moved to the middle of their neighbours | textbook (Laplacian smoothing) |
+| `untangle` | a patch with a fixed border drawn without folds, each vertex inside in the middle of its neighbours | Tutte, *How to draw a graph*, Proceedings of the London Mathematical Society 13:743-767, 1963 |
+| `untangle` | triangles that lie turned over opened and evened out together, by the price above with a positive number near the area in its denominator | Escobar, Rodriguez, Montenegro, Montero and Gonzalez-Yuste, *Simultaneous untangling and smoothing of tetrahedral meshes*, Computer Methods in Applied Mechanics and Engineering 192:2775-2787, 2003 |
+| `untangle` | the number of a surface's handles from its vertices, edges and triangles | Euler; textbook |
 
 All of it was public before 16 July 2007, the first date of the patents named above. The combination (this energy with
 the maps' gain and offset fitted anew at each step, on nested meshes, several rotations carried through the coarse

@@ -157,6 +157,7 @@ mod tests {
         let surface = Surface {
             points: ico.points[..ico.levels[level].vertices].to_vec(),
             faces: ico.levels[level].faces.clone(),
+            ..Surface::default()
         };
         Mesh::new(&surface, "test").unwrap()
     }

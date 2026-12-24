@@ -1,0 +1,314 @@
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n Linear  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n Linear --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n Linear  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n Linear --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n Linear  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n Linear --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n Linear  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n Linear --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n NearestNeighbor  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n NearestNeighbor --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n NearestNeighbor  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n NearestNeighbor --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n NearestNeighbor  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n NearestNeighbor --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n NearestNeighbor  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n NearestNeighbor --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[0]  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[0] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[0]  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[0] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[0]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[0] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[0]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[0] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[1]  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[1] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[1]  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[1] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[1]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[1] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[1]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[1] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[2]  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[2] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[2]  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[2] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[2]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[2] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[2]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[2] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[4]  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[4] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[4]  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[4] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[4]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[4] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[4]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[4] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[5]  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BSpline[5] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[5]  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BSpline[5] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[5]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BSpline[5] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[5]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BSpline[5] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n Gaussian  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n Gaussian --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n Gaussian  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n Gaussian --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n Gaussian  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n Gaussian --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n Gaussian  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n Gaussian --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n Gaussian[1.5,2]  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n Gaussian[1.5,2] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n Gaussian[1.5,2]  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n Gaussian[1.5,2] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n Gaussian[1.5,2]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n Gaussian[1.5,2] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n Gaussian[1.5,2]  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n Gaussian[1.5,2] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n CosineWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n CosineWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n CosineWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n CosineWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n CosineWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n CosineWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n CosineWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n CosineWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n HammingWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n HammingWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n HammingWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n HammingWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n HammingWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n HammingWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n HammingWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n HammingWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n LanczosWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n LanczosWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n LanczosWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n LanczosWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n LanczosWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n LanczosWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n LanczosWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n LanczosWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n WelchWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n WelchWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n WelchWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n WelchWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n WelchWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n WelchWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n WelchWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n WelchWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BlackmanWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n BlackmanWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BlackmanWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 2 -i q2.nii.gz -r r2.nii.gz -t rot2.txt -n BlackmanWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BlackmanWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n BlackmanWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BlackmanWindowedSinc  -f 3.5 -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n BlackmanWindowedSinc --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n GenericLabel  -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n GenericLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t rot2.txt -n GenericLabel  -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t rot2.txt -n GenericLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n GenericLabel  -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n GenericLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t aff4.txt -n GenericLabel  -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t aff4.txt -n GenericLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n MultiLabel  -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n MultiLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t rot2.txt -n MultiLabel  -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t rot2.txt -n MultiLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n MultiLabel  -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n MultiLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t aff4.txt -n MultiLabel  -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t aff4.txt -n MultiLabel --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n MultiLabel[0.8]  -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -n MultiLabel[0.8] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t rot2.txt -n MultiLabel[0.8]  -f 3.5 -v 1 -o {o}
+-d 2 -i l2.nii.gz -r r2.nii.gz -t rot2.txt -n MultiLabel[0.8] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n MultiLabel[0.8]  -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -n MultiLabel[0.8] --float 1 -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t aff4.txt -n MultiLabel[0.8]  -f 3.5 -v 1 -o {o}
+-d 4 -i l4.nii.gz -r r4.nii.gz -t aff4.txt -n MultiLabel[0.8] --float 1 -f 3.5 -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t rot2.txt -n Gaussian[1x2,1.5] -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -n Gaussian[1x2x1.5x3,1.5] -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -n Gaussian[1x2x3] -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -n Foo -v 1 -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u char -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u char -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u char -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u char -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u char -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u char -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u uchar -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u uchar -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u uchar -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u uchar -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u uchar -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u uchar -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u short -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u short -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u short -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u short -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u short -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u short -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u int -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u int -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u int -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u int -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u int -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u int -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u float -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u float -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u float -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u float -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u float -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u float -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u double -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u double -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u double -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u double -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u double -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u double -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u default -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u default -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u default -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u default -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u default -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u default -o {o}
+-d 2  -i s2.nii.gz -r r2.nii.gz -u foo -o {o}
+-d 4  -i ts.nii.gz -r r4.nii.gz -u foo -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -u foo -o {o}
+-d 2 -e time-series -i t2.nii.gz -r r2.nii.gz -u foo -o {o}
+-d 3 -e vector -i v3.nii.gz -r r3.nii.gz -u foo -o {o}
+-d 3 -e five-dimensional -i d5.nii.gz -r r3.nii.gz -u foo -o {o}
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o CompositeTransform[{o}.mat]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz -t rot2.txt  -v 1 -o [{o}.nii.gz,0]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o CompositeTransform[{o}.mat]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz -t rot2.txt --float 1 -v 1 -o [{o}.nii.gz,0]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1]  -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1]  -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1]  -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1]  -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1]  -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1]  -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1]  -v 1 -o [{o}.nii.gz,0]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o [{o}.nii.gz,0]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o CompositeTransform[{o}.mat]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt  -v 1 -o [{o}.nii.gz,0]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o CompositeTransform[{o}.mat]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz -t aff2.txt -t rot2.txt --float 1 -v 1 -o [{o}.nii.gz,0]
+-d 2 -r r2.nii.gz   -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz   -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz   -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -r r2.nii.gz   -v 1 -o CompositeTransform[{o}.mat]
+-d 2 -r r2.nii.gz   -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz   -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz   -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz   -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz   -v 1 -o [{o}.nii.gz,0]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o Linear[{o}.txt]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o Linear[{o}.mat,1]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o CompositeTransform[{o}.mat]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o CompositeTransform[{o}.h5]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o DisplacementField[{o}.nii.gz]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o DisplacementField[{o}.h5]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o [{o}.nii.gz,1]
+-d 2 -r r2.nii.gz  --float 1 -v 1 -o [{o}.nii.gz,0]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o Linear[{o}.txt]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o Linear[{o}.mat,1]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o CompositeTransform[{o}.mat]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o CompositeTransform[{o}.h5]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o DisplacementField[{o}.nii.gz]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o DisplacementField[{o}.h5]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o [{o}.nii.gz,1]
+-d 4 -r r4.nii.gz -t aff4.txt  -v 1 -o [{o}.nii.gz,0]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o Linear[{o}.txt]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o Linear[{o}.mat,1]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o CompositeTransform[{o}.mat]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o CompositeTransform[{o}.h5]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o DisplacementField[{o}.nii.gz]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o DisplacementField[{o}.h5]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o [{o}.nii.gz,1]
+-d 4 -r r4.nii.gz -t aff4.txt --float 1 -v 1 -o [{o}.nii.gz,0]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1]  -v 1 -o Linear[{o}.txt]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1]  -v 1 -o Linear[{o}.mat,1]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1]  -v 1 -o CompositeTransform[{o}.h5]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1]  -v 1 -o DisplacementField[{o}.nii.gz]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1]  -v 1 -o DisplacementField[{o}.h5]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1]  -v 1 -o [{o}.nii.gz,1]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1]  -v 1 -o [{o}.nii.gz,0]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1] --float 1 -v 1 -o Linear[{o}.txt]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1] --float 1 -v 1 -o Linear[{o}.mat,1]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1] --float 1 -v 1 -o CompositeTransform[{o}.h5]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1] --float 1 -v 1 -o DisplacementField[{o}.nii.gz]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1] --float 1 -v 1 -o DisplacementField[{o}.h5]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1] --float 1 -v 1 -o [{o}.nii.gz,1]
+-d 4 -r r4.nii.gz -t w4.nii.gz -t [aff4.txt,1] --float 1 -v 1 -o [{o}.nii.gz,0]
+-d 4 -r r4.nii.gz   -v 1 -o Linear[{o}.txt]
+-d 4 -r r4.nii.gz   -v 1 -o Linear[{o}.mat,1]
+-d 4 -r r4.nii.gz   -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -r r4.nii.gz   -v 1 -o CompositeTransform[{o}.mat]
+-d 4 -r r4.nii.gz   -v 1 -o CompositeTransform[{o}.h5]
+-d 4 -r r4.nii.gz   -v 1 -o DisplacementField[{o}.nii.gz]
+-d 4 -r r4.nii.gz   -v 1 -o DisplacementField[{o}.h5]
+-d 4 -r r4.nii.gz   -v 1 -o [{o}.nii.gz,1]
+-d 4 -r r4.nii.gz   -v 1 -o [{o}.nii.gz,0]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o Linear[{o}.txt]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o Linear[{o}.mat,1]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o CompositeTransform[{o}.txt]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o CompositeTransform[{o}.mat]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o CompositeTransform[{o}.h5]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o DisplacementField[{o}.nii.gz]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o DisplacementField[{o}.h5]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o [{o}.nii.gz,1]
+-d 4 -r r4.nii.gz  --float 1 -v 1 -o [{o}.nii.gz,0]

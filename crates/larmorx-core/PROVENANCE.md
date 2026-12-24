@@ -251,6 +251,11 @@ SSE4.2: for a 4 × 4 matrix every vectorised kernel keeps the scalar order of op
 650,003 matrices: random of every scale, Horn matrices of random landmark sets, repeated
 eigenvalues, tiny subdiagonals, singular ones; a scratch harness.
 
+`self_adjoint_eigen_3` (2026-12-23): the same solver for 3 × 3 matrices in float and double, with
+`Tridiagonalization.h`'s closed form for that size (`tridiagonalization_inplace_selector<MatrixType, 3,
+false>`), as `itk::DiffusionTensor3D::ComputeEigenAnalysis` runs it for antsApplyTransforms'
+tensors (bit-identical in that program's parity cases `kinds/tensors/*`).
+
 
 ## numpy's float32 logarithm (`src/math/logf_numpy.rs`)
 

@@ -38,6 +38,7 @@ pub mod gcam_fots;
 pub mod gcam_gradient;
 pub mod gcam_init;
 pub mod gcam_label;
+pub mod gcam_option_terms;
 pub mod gcam_parms;
 pub mod gcam_register;
 pub mod gcam_reinit;

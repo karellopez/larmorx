@@ -131,6 +131,19 @@ METRICS: dict[str, str | bytes] = {
 }  # fmt: skip
 
 
+#: A label table's hierarchy, as XML in a file's metadata: read ones and wrong ones.
+_ITEMS = '<Item Name="A &amp; B"><Info><InfoItem Key="k" Value="v"/><InfoItem Key="k" Value="w &lt;"/><InfoItem Key="z" Value=""/></Info><Item Name="V1"/><Item Name="V2"><Item Name="deep"/></Item></Item><Item Name="last"></Item>'
+HIERARCHIES: dict[str, str] = {
+    "full": f'<?xml version="1.0"?>\n<CaretHierarchy Version="1">{_ITEMS}</CaretHierarchy>', "none": '<CaretHierarchy Version="1"/>', "version": '<CaretHierarchy Version="2"/>', "no-version": "<CaretHierarchy/>", "twice": f'<CaretHierarchy Version="1">{_ITEMS}{_ITEMS}</CaretHierarchy>', "unnamed": '<CaretHierarchy Version="1"><Item/></CaretHierarchy>',
+    "no-root": '<Item Name="x"/>', "root-again": '<CaretHierarchy Version="1"><CaretHierarchy Version="1"/></CaretHierarchy>', "other": '<CaretHierarchy Version="1"><Itam/></CaretHierarchy>', "info": '<CaretHierarchy Version="1"><Info/></CaretHierarchy>', "info-other": '<CaretHierarchy Version="1"><Item Name="x"><Info><b/></Info></Item></CaretHierarchy>', "info-late": '<CaretHierarchy Version="1"><Item Name="x"><Item Name="y"/><Info><InfoItem Key="a" Value="b"/></Info></Item></CaretHierarchy>',
+    "empty": "", "blank": "  ", "words": "a hierarchy", "cut": f'<CaretHierarchy Version="1">{_ITEMS}', "cut-tag": '<CaretHierarchy Version="1"><Item Name="x', "mismatch": '<CaretHierarchy Version="1"><Item Name="x"></Itom></CaretHierarchy>', "after": '<CaretHierarchy Version="1"/><more/>', "after-text": '<CaretHierarchy Version="1"/>more', "text": '<CaretHierarchy Version="1">a<!-- b --><Item Name="x">c</Item><?d e?></CaretHierarchy>\n', "same": '<CaretHierarchy Version="1" Version="1"/>',
+}  # fmt: skip
+HIERARCHY_FILES: dict[str, str] = {
+    f"hierarchy-{k}": gifti(array(np.arange(N) % 3, kind="i4", intent="LABEL"), entries={"CaretHierarchy": h, "x": "y"}, labels="<LabelTable><Label Key='1'>V1</Label></LabelTable>")
+    for k, h in HIERARCHIES.items()
+}  # fmt: skip
+
+
 def metric_files(where: Path) -> None:
     """The metric files of every suite that takes one."""
     rng = np.random.default_rng(7)
@@ -140,7 +153,7 @@ def metric_files(where: Path) -> None:
         "roi.shape.gii": gifti(array(rng.random(N) > 0.4, intent="SHAPE")), "roi2.func.gii": gifti(array(np.where(rng.random(N) > 0.5, 1e-30, -1)), array(np.ones(N))),
         "small.func.gii": gifti(array(np.arange(N - 1))), "readonly.func.gii": "kept", "closed.func.gii": _MARK, "dir/x": "", "values.dat": (np.arange(2 * N) / 3).astype("<f4").tobytes(),
         "a b.func.gii": gifti(array(v[0])), "caf\u00e9.func.gii": gifti(array(v[1])), "cafe\u0301 2.func.gii": gifti(array(v[1])), "dash\u2013ed.func.gii": gifti(array(v[2])), "-minus.func.gii": gifti(array(v[2])), "it's.func.gii": gifti(array(v[0])),
-        **{f"m/{k}.func.gii": c for k, c in METRICS.items()}, **{f"bad/{k}.func.gii": c for k, c in BROKEN.items()},
+        **{f"m/{k}.func.gii": c for k, c in (METRICS | HIERARCHY_FILES).items()}, **{f"bad/{k}.func.gii": c for k, c in BROKEN.items()},
         **{f"p/{k}.func.gii": gifti(array(v[0], names={"Name": k}).replace("</MetaData>", f"<MD><Name>PaletteColorMapping</Name><Value><![CDATA[{p}]]></Value></MD></MetaData>", 1)) for k, p in PALETTES.items()},
     })  # fmt: skip
     (where / "bad/values.dat").write_bytes((where / "values.dat").read_bytes())
@@ -190,6 +203,7 @@ MASK: dict[str, tuple[str, list[str]]] = {
     "metrics": ("metric files of every encoding, type and shape", [f"m/{k}.func.gii {'roi.shape.gii' if k not in ('row', 'zero-arrays', 'zero-rows', 'zero-rows-2') else f'm/{k}.func.gii'} {OUT}" for k in METRICS]),
     "masks": ("the same as masks", [f"{IN} m/{k}.func.gii {OUT}" for k in ("ascii", "big", "int", "table", "labels", "special", "square", "external", "entities", "row")]),
     "palettes": ("the colour settings of the input", [f"p/{k}.func.gii roi.shape.gii {OUT}" for k in PALETTES]),
+    "hierarchy": ("a hierarchy of labels in the metadata", [f"m/{k}.func.gii roi.shape.gii {OUT}" for k in HIERARCHY_FILES]),
     "broken": ("files that are no GIFTI file", [f"bad/{k}.func.gii roi.shape.gii {OUT}" for k in BROKEN]),
     "information": ("wb_command's own texts and the completion hints", [
         "!", "!-help", "!-arguments-help", "!-global-options", "!-cifti-help", "!-gifti-help", "!-volume-help", "!-parallel-help", "!-help more", "!-logging OFF", "!-logging", "!-metric-mask", "!-metric-mas", "!-metric-mask -disable-provenance", "!–metric-mask", "!-métric", "!-nosuch", "!-nosuch x", "!metric-mask",
@@ -254,6 +268,7 @@ SURFACES: dict[str, str] = {
     "flat": surface(POINTS[:, :2], TRIANGLES), "no-triangles": surface(POINTS, TRIANGLES[:0], second={"encoding": "ASCII"}), "labels": surface(POINTS, TRIANGLES, labels="<LabelTable><Label Key='3' Red='.5' Green='1e-7' Blue='-0' Alpha='1'>x</Label><Label Key='1'>é</Label><Label Key='0' Alpha='0'>unknown</Label><Label Index='7'>x</Label><Label Key='a' Alpha='0'>Unknown</Label></LabelTable>"),
     "nan-points": surface(np.where(np.arange(POINTS.size).reshape(POINTS.shape) % 11, POINTS, np.nan), TRIANGLES), "far": surface(POINTS * 1e36, TRIANGLES), "loose": surface(np.vstack([POINTS, [[1, 2, 3]]]), TRIANGLES), "accent": surface(POINTS, TRIANGLES, entries={"Unité": "Å ]]", "x": "1"}),
 }  # fmt: skip
+SURFACES |= {f"hierarchy-{k}": surface(POINTS, TRIANGLES, entries={"CaretHierarchy": h, "A": "b"}, labels="<LabelTable><Label Key='1'>V1</Label></LabelTable>") for k, h in HIERARCHIES.items()}  # fmt: skip
 AFFINES: dict[str, str] = {
     "world": "0.9 0.1 -0.02 3\n-0.1 1.05 0.03 -7.5\n0.01 0.02 0.97 1e1\n0 0 0 1\n", "identity": "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n", "three": "1 0 0 5 0 1 0 6 0 0 1 7", "fourth": "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 2\n", "fourth-short": "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0\n", "fourth-words": "1 0 0 0\n0 1 0 0\n0 0 1 0\nend\n", "fourth-half": "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 end\n",
     "words": "an affine\n", "short": "1 0 0 0\n0 1 0 0\n0 0 1\n", "empty": "", "nan": "nan 0 0 0\n0 1 0 0\n0 0 1 0\n", "odd": "+1.  .5e0 -0 0x1 0 1 0 0 0 0 1 0", "glued": "1.5.5 0 0 0 1 0 0 0 0 1 0 0", "large": "1e39 0 0 0\n0 1 0 0\n0 0 1 0\n", "singular": "0 0 0 0\n0 0 0 0\n0 0 0 0\n", "more": "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n5 6 7\n",

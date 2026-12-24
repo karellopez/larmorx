@@ -32,9 +32,10 @@ use larmorx_freesurfer_gca::criteria::{
     gca_compute_label_intensity_variance, gca_compute_number_of_good_fitting_samples,
 };
 use larmorx_freesurfer_gca::gca::Gca;
-use larmorx_freesurfer_gca::samples::{GcaSample, LogProbability, VoxelReader};
+use larmorx_freesurfer_gca::samples::{GcaSample, LogProbability};
 use larmorx_freesurfer_mri::mri::Mri;
 
+use super::grid;
 use super::main::{Run, cf, inverse, print_matrix};
 
 /// FreeSurfer's `MatrixMultiply` of two real 4 x 4 matrices (row by row), without the run's
@@ -232,28 +233,21 @@ impl Searcher<'_, '_> {
         if self.gca.ninputs != 1 || self.criterion != Criterion::LogP {
             return None;
         }
-        let reader = VoxelReader::new(mri)?;
+        let volume = grid::Volume::new(mri)?;
+        let points = grid::Points::new(gcas, self.lp.libm);
         let p2t = rows_of(&self.lp.p2t);
         let n = cands.len();
         let threads = self.lp.threads.max(1).min(n.max(1));
         let block = n.div_ceil(threads).max(1);
-        let ro: &[GcaSample] = gcas;
         let clamp = self.clamp;
-        let libm = self.lp.libm;
-        type Block = (Vec<f32>, Vec<Option<[i32; 3]>>);
-        let work = |lo: usize, hi: usize| -> Option<Block> {
-            let mut last = vec![None; ro.len()];
-            let mut vals = Vec::with_capacity(hi - lo);
-            for c in &cands[lo..hi] {
-                let inv = inverse_pure(c)?;
-                let rows = mul44(&inv, &p2t);
-                vals.push(larmorx_freesurfer_gca::samples::mean_log_p_pure(
-                    ro, &rows, &reader, mri, clamp, libm, &mut last,
-                )?);
-            }
-            Some((vals, last))
+        let work = |lo: usize, hi: usize| -> Option<grid::Scanned> {
+            let rows = cands[lo..hi]
+                .iter()
+                .map(|c| Some(mul44(&inverse_pure(c)?, &p2t)))
+                .collect::<Option<Vec<_>>>()?;
+            grid::scan(&points, volume, clamp, &rows)
         };
-        let blocks: Vec<Option<Block>> = if threads <= 1 {
+        let blocks: Vec<Option<grid::Scanned>> = if threads <= 1 {
             vec![work(0, n)]
         } else {
             std::thread::scope(|sc| {

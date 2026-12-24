@@ -294,6 +294,164 @@ const CASES: &[Case] = &[
         mode: "reproduce",
         status: 0,
     },
+    // two named maps of scaled whole numbers, the high byte first; some vertices outside
+    Case {
+        id: "map-trilinear",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|solid.surf.gii|out.func.gii|-trilinear|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "map-cubic",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|solid.surf.gii|out.func.gii|-cubic|-subvol-select|second|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // labels: what is outside has the key of "no label"
+    Case {
+        id: "map-enclosing",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "areas.nii|solid.surf.gii|out.func.gii|-enclosing|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // NaN and infinities, which meet between voxels
+    Case {
+        id: "map-odd",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "odd.nii|solid.surf.gii|out.func.gii|-trilinear|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // columns of cortex in a volume with a vertical axis, and in a turned one
+    Case {
+        id: "map-ribbon",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|solid.surf.gii|out.func.gii|-ribbon-constrained|inner.surf.gii|outer.surf.gii|-volume-roi|inside.nii|-bad-vertices-out|bad.func.gii|-output-weights|7|weights.nii|-output-weights-text|weights.txt|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "map-ribbon-thin",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "turned-values.nii|solid.surf.gii|out.func.gii|-ribbon-constrained|inner.surf.gii|outer.surf.gii|-thin-columns|-voxel-subdiv|2|-gaussian|0.75|-dilate-missing|3|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "map-ribbon-thin.reproduce",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "turned-values.nii|solid.surf.gii|out.func.gii|-ribbon-constrained|inner.surf.gii|outer.surf.gii|-thin-columns|-voxel-subdiv|2|-gaussian|0.75|-dilate-missing|3|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    // voxels farther from the surface than exact distances are worked out
+    Case {
+        id: "map-ribbon-far",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|solid.surf.gii|out.func.gii|-ribbon-constrained|inner.surf.gii|outer.surf.gii|-volume-roi|inside.nii|-weighted|-gaussian|0.0625|-output-weights-text|weights.txt|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "map-ribbon-odd",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "odd.nii|solid.surf.gii|out.func.gii|-ribbon-constrained|inner.surf.gii|outer.surf.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // values at points inside the columns
+    Case {
+        id: "map-inside",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|solid.surf.gii|out.func.gii|-ribbon-constrained|inner.surf.gii|outer.surf.gii|-interpolate|CUBIC|-volume-roi|inside.nii|-weighted|-gaussian|0.5|-bad-vertices-out|bad.func.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "map-inside-odd",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "odd.nii|solid.surf.gii|out.func.gii|-ribbon-constrained|inner.surf.gii|outer.surf.gii|-interpolate|TRILINEAR|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // a cylinder around each vertex
+    Case {
+        id: "map-myelin",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|solid.surf.gii|out.func.gii|-myelin-style|inside.nii|solid-thick.func.gii|1.5|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "map-myelin.reproduce",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|solid.surf.gii|out.func.gii|-myelin-style|inside.nii|solid-thick.func.gii|1.5|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    // zeros filled from what is around them: means, the nearest value, along the steepest slope
+    Case {
+        id: "dilate",
+        tool: "workbench wb_command -metric-dilate",
+        args: "holed.func.gii|before.surf.gii|30|out.func.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "dilate.reproduce",
+        tool: "workbench wb_command -metric-dilate",
+        args: "holed.func.gii|before.surf.gii|30|out.func.gii|-exponent|2.75|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    Case {
+        id: "dilate-nearest",
+        tool: "workbench wb_command -metric-dilate",
+        args: "holed.func.gii|before.surf.gii|30|out.func.gii|-nearest|-data-roi|fine-roi.func.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "dilate-linear",
+        tool: "workbench wb_command -metric-dilate",
+        args: "holed.func.gii|before.surf.gii|40|out.func.gii|-linear|-column|b|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // the vertices a region names, and lengths that follow other areas
+    Case {
+        id: "dilate-region",
+        tool: "workbench wb_command -metric-dilate",
+        args: "holed.func.gii|before.surf.gii|20|out.func.gii|-bad-vertex-roi|fine-roi.func.gii|-corrected-areas|fine-area.func.gii|-legacy-cutoff|-exponent|2|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // a region for each map (WB-21)
+    Case {
+        id: "dilate-maps",
+        tool: "workbench wb_command -metric-dilate",
+        args: "fine.func.gii|before.surf.gii|20|out.func.gii|-bad-vertex-roi|holed.func.gii|-match-maps|-nearest|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    // displacements in millimetres, and FNIRT's
+    Case {
+        id: "warp",
+        tool: "workbench wb_command -surface-apply-warpfield",
+        args: "solid.surf.gii|field.nii|out.surf.gii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "warp-fnirt",
+        tool: "workbench wb_command -surface-apply-warpfield",
+        args: "solid.surf.gii|field.nii|out.surf.gii|-fnirt|one.nii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
     Case {
         id: "affine-help",
         tool: "workbench wb_command -surface-apply-affine",
@@ -455,6 +613,58 @@ fn volume(dims: [i16; 3], form: [[f32; 4]; 3]) -> Vec<u8> {
     h[254..256].copy_from_slice(&1i16.to_le_bytes());
     h[280..328].copy_from_slice(&floats(form.as_flattened()));
     h[344..348].copy_from_slice(b"n+1\0");
+    h
+}
+
+/// A NIfTI-1 volume with its numbers, 16-bit whole ones or `float`s, and an extension of Caret's.
+fn filled(dims: &[i16], form: [[f32; 4]; 3], values: &[f32], caret: &str, scaled: bool) -> Vec<u8> {
+    let mut h = volume([dims[0], dims[1], dims[2]], form);
+    h.truncate(348);
+    h[40..42].copy_from_slice(&(dims.len() as i16).to_le_bytes());
+    for (i, d) in dims.iter().enumerate() {
+        h[42 + 2 * i..44 + 2 * i].copy_from_slice(&d.to_le_bytes());
+    }
+    let mut extension = Vec::new();
+    if !caret.is_empty() {
+        let text = format!("<CaretExtension>{caret}</CaretExtension>");
+        let size = (8 + text.len()).next_multiple_of(16);
+        extension.extend((size as i32).to_le_bytes());
+        extension.extend(30i32.to_le_bytes());
+        extension.extend(text.as_bytes());
+        extension.resize(size, 0);
+    }
+    h[108..112].copy_from_slice(&((352 + extension.len()) as f32).to_le_bytes());
+    if scaled {
+        h[70..72].copy_from_slice(&4i16.to_le_bytes());
+        h[72..74].copy_from_slice(&16i16.to_le_bytes());
+        h[112..120].copy_from_slice(&floats(&[0.1, -3.7]));
+        // the high byte first: every field of the header turned round
+        let wide = [0..40, 40..76, 76..252, 252..256, 256..348];
+        for (range, size) in wide.into_iter().zip([4, 2, 4, 2, 4]) {
+            if range.start == 0 {
+                h[..4].reverse();
+            } else {
+                let end = if range.start == 76 {
+                    120
+                } else {
+                    range.end.min(328)
+                };
+                h[range.start..end]
+                    .chunks_mut(size)
+                    .for_each(<[u8]>::reverse);
+            }
+        }
+    }
+    h.extend([u8::from(!extension.is_empty()), 0, 0, 0]);
+    if scaled {
+        extension.chunks_mut(4).take(2).for_each(<[u8]>::reverse);
+    }
+    h.extend(&extension);
+    if scaled {
+        h.extend(values.iter().flat_map(|&v| (v as i16).to_be_bytes()));
+    } else {
+        h.extend(floats(values));
+    }
     h
 }
 
@@ -708,6 +918,91 @@ fn write_inputs(dir: &Path) {
         })
         .collect();
     put("fine-roi.func.gii", gifti(&[on(&region, "roi")]).as_bytes());
+    // zeros where the region is not, in one column more of them than in the other
+    let holed = ["a", "b"].map(|name| {
+        let more = usize::from(name == "b");
+        let v: Vec<f32> = (0..many)
+            .map(|i| match region[i] > 0.0 && (more == 0 || i % 5 != 0) {
+                true => (fine[i][0] * 3 + fine[i][1]) as f32 + (i % 11) as f32 / 8.0 + 40.0,
+                false => 0.0,
+            })
+            .collect();
+        on(&v, name)
+    });
+    put("holed.func.gii", gifti(&holed).as_bytes());
+    // the bumpy ball's inner and outer side, how thick it is, and volumes with values around it
+    let mut thick = Vec::new();
+    let mut sides = [Vec::new(), Vec::new()];
+    for p in solid.chunks(3) {
+        let more = 1.0625 + r.value(1).abs() / 16.0;
+        sides[0].extend(p.iter().map(|x| x * 0.875));
+        sides[1].extend(p.iter().map(|x| x * more));
+        thick.push((more - 0.875) * 12.0);
+    }
+    let (_, faces) = octahedron(6);
+    for (name, points) in ["inner", "outer"].iter().zip(&sides) {
+        put(
+            &format!("{name}.surf.gii"),
+            surface(points, &faces).as_bytes(),
+        );
+    }
+    put("solid-thick.func.gii", gifti(&[on(&thick, "")]).as_bytes());
+    let mut numbers =
+        |n: usize, range: i64| -> Vec<f32> { (0..n).map(|_| r.value(range).trunc()).collect() };
+    let count = 16 * 19 * 15;
+    let map = |k: usize, name: &str| {
+        format!("<VolumeInformation Index=\"{k}\"><GuiLabel>{name}</GuiLabel></VolumeInformation>")
+    };
+    let maps = map(0, "first") + &map(1, "second");
+    let series = filled(
+        &[16, 19, 15, 2],
+        grid,
+        &numbers(2 * count, 500),
+        &maps,
+        true,
+    );
+    put("series.nii", &series);
+    let mut odd = numbers(count, 100);
+    odd.iter_mut().step_by(61).for_each(|v| *v = f32::NAN);
+    odd.iter_mut()
+        .skip(5)
+        .step_by(43)
+        .for_each(|v| *v = f32::INFINITY);
+    odd.iter_mut()
+        .skip(8)
+        .step_by(47)
+        .for_each(|v| *v = f32::NEG_INFINITY);
+    put("odd.nii", &filled(&[16, 19, 15], grid, &odd, "", false));
+    let inside: Vec<f32> = numbers(count, 3)
+        .iter()
+        .map(|v| (v / 4.0).max(0.0))
+        .collect();
+    put(
+        "inside.nii",
+        &filled(&[16, 19, 15], grid, &inside, "", false),
+    );
+    let labels = "<VolumeInformation Index=\"0\"><LabelTable><Label Key=\"0\">V1</Label>\
+                  <Label Key=\"-9\">???</Label></LabelTable><VolumeType>Label</VolumeType>\
+                  </VolumeInformation>";
+    let small = [
+        [3.0, 0.0, 0.0, -9.0],
+        [0.0, 3.0, 0.0, -9.0],
+        [0.0, 0.0, 3.0, -9.0],
+    ];
+    put(
+        "areas.nii",
+        &filled(&[7, 7, 7], small, &numbers(343, 5), labels, false),
+    );
+    let values = numbers(15 * 14 * 16, 100);
+    put(
+        "turned-values.nii",
+        &filled(&[15, 14, 16], turned, &values, "", false),
+    );
+    let field: Vec<f32> = numbers(3 * count, 40).iter().map(|v| v / 16.0).collect();
+    put(
+        "field.nii",
+        &filled(&[16, 19, 15, 3], grid, &field, "", false),
+    );
     put(
         "affine.txt",
         b"0.98 0.1 -0.05 3.5\n-0.09 1.02 0.03 -7\n0.04 -0.02 0.99 12.25\n0 0 0 1\n",

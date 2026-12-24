@@ -730,10 +730,27 @@ def field_data(spec: dict) -> np.ndarray:
     return to_dtype(data, spec.get("dtype", "float32"), None)
 
 
+def tensor_data(spec: dict) -> np.ndarray:
+    """Diffusion tensors ``A A' + I`` over ``scale`` (``spec["tensor"]``: a seed, ``scale`` and the
+    share of voxels of background, 0): the lower triangle row by row, shape (x, y, z, 1, 6)."""
+    f = spec["tensor"]
+    rng = np.random.default_rng(f["seed"])
+    a = rng.integers(-4, 5, (*spec["shape"][:3], 3, 3)).astype(np.float64)
+    m = [
+        [sum(a[..., i, k] * a[..., j, k] for k in range(3)) + float(i == j) for j in range(3)]
+        for i in range(3)
+    ]
+    data = np.stack([m[0][0], m[1][0], m[1][1], m[2][0], m[2][1], m[2][2]], axis=-1) / f["scale"]
+    data[rng.random(spec["shape"][:3]) < f["background"]] = 0.0
+    return to_dtype(data[..., np.newaxis, :], spec.get("dtype", "float32"), None)
+
+
 def image_data(spec: dict) -> np.ndarray:
     """The stored values of ``spec`` (its dtype; the volumes on the last axis)."""
     if spec.get("field"):
         return field_data(spec)
+    if spec.get("tensor"):
+        return tensor_data(spec)
     shape = list(spec["shape"])
     if len(shape) > 4:  # 5 to 7 axes: noise (the NIfTI tests' layouts)
         rng = np.random.default_rng(spec["content"]["seed"])

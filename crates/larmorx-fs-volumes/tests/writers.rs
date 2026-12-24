@@ -61,6 +61,15 @@ impl Folder {
         std::fs::write(self.path(name), b).unwrap();
     }
 
+    /// The volume's voxels made cubes of `size` mm.
+    fn sized(&self, name: &str, size: f32) {
+        let mut b = self.read(name);
+        for k in 0..3 {
+            b[30 + 4 * k..34 + 4 * k].copy_from_slice(&size.to_be_bytes());
+        }
+        std::fs::write(self.path(name), b).unwrap();
+    }
+
     /// A program's exit status, standard output and standard error; `@name` is a file here.
     fn run(&self, program: &str, line: &str, mode: UpstreamDefects) -> (i32, String, String) {
         self.run_on(1, program, line, mode)
@@ -767,6 +776,46 @@ fn a_head_made_even() {
     assert_eq!(f.run("mri_normalize", "-sigma", Reproduce).0, 1);
 }
 
+/// What `mri_normalize` says of the voxel of `-d` at the end of each search: one line a search, whichever
+/// part of larmorx writes it (the answers are FreeSurfer's program's, for the same volumes).
+#[test]
+fn a_voxel_told_of_once_a_search() {
+    let f = Folder::new();
+    f.volume("t1.mgh", [40; 3], head);
+    let white = |v: [usize; 3]| if (95..120).contains(&head(v)) { 41 } else { 0 };
+    f.volume("aseg.mgh", [40; 3], white);
+    // (a voxel of white matter: whether it is a point, and its value then)
+    let of_white: [(&str, &[(&str, u8)]); 6] = [
+        ("-no1d -gentle -n 0", &[("NOT ", 101)]),
+        ("-no1d -n 0", &[("NOT ", 101)]),
+        ("-gentle", &[("NOT ", 101), ("NOT ", 110), ("NOT ", 110)]),
+        ("-no1d -n 2", &[("NOT ", 101), ("NOT ", 110), ("", 110)]),
+        ("-no1d -aseg @aseg.mgh -n 0", &[("NOT ", 109)]),
+        ("-no1d -gentle -aseg @aseg.mgh", &[("NOT ", 109); 3]),
+    ];
+    for (way, theirs) in of_white {
+        for ([x, y, z], outside) in [([18, 20, 20], false), ([1, 1, 1], true)] {
+            let line = format!("-seed 1 -mprage -d {x} {y} {z} {way} @t1.mgh @o.mgh");
+            let (status, out, err) = f.run("mri_normalize", &line, Fix);
+            assert_eq!(status, 0, "{line}: {err}");
+            let told = out.lines().filter(|l| l.contains("a control point (T1="));
+            let mut told: Vec<_> = told.map(str::to_owned).collect();
+            let theirs = theirs.iter().map(|&(not, value)| {
+                // (outside the head no voxel is a point)
+                let (not, value) = if outside { ("NOT ", 0) } else { (not, value) };
+                format!("({x}, {y}, {z}) is {not}a control point (T1={value:2})")
+            });
+            let mut theirs: Vec<_> = theirs.collect();
+            told.sort_unstable();
+            theirs.sort_unstable();
+            assert_eq!(told, theirs, "{line}");
+        }
+    }
+    let line = "-seed 1 -mprage -no1d -gentle -d 100 0 0 @t1.mgh @o.mgh";
+    let (_, out, _) = f.run("mri_normalize", line, Fix);
+    assert!(!out.contains("a control point (T1="), "{out}");
+}
+
 #[test]
 fn the_white_matter_of_a_head() {
     let f = Folder::new();
@@ -795,4 +844,179 @@ fn the_white_matter_of_a_head() {
     let (status, _, err) = f.run("mri_segment", "-nseg", Fix);
     assert!(status == 1 && err.contains("FS-1219"), "{err}");
     assert_eq!(f.run("mri_segment", "-nseg", Reproduce).0, 139);
+}
+
+/// White matter of two halves joined by a bridge, and what a stem below them is: 0 none, 1 right,
+/// 2 left, 3 bridge, 4 stem.
+fn halves([x, y, z]: [usize; 3]) -> usize {
+    let within = |v: usize, a: usize, b: usize| (a..b).contains(&v);
+    let half = within(y, 4, 22) && within(z, 5, 27);
+    match x {
+        3..13 if half => 1,
+        19..29 if half => 2,
+        13..19 if within(y, 8, 13) && within(z, 7, 25) => 3,
+        13..19 if within(y, 17, 30) && within(z, 12, 22) => 4,
+        11..21 if within(y, 23, 30) && within(z, 12, 22) => 4,
+        _ => 0,
+    }
+}
+
+#[test]
+fn the_white_matter_as_two_hemispheres() {
+    let f = Folder::new();
+    let near = |v: [usize; 3]| {
+        let white = |x: usize, y: usize, z: usize| matches!(halves([x, y, z]), 1 | 2);
+        let [x, y, z] = v;
+        (x.max(1) - 1..=x + 1).any(|x| white(x, y, z)) || white(x, y + 1, z) || white(x, y, z + 1)
+    };
+    // a voxel added by hand, one taken out, a hole
+    f.volume("wm.mgh", [32; 3], |v| match v {
+        [6, 10, 10] | [24, 9, 9] => 0,
+        [2, 10, 12] => 255,
+        [28, 12, 12] => 1,
+        _ if halves(v) > 0 => 100 + ((v[0] * 7 + v[1] * 5 + v[2]) % 20) as u8,
+        _ => 0,
+    });
+    f.volume("aseg.mgh", [32; 3], |v| match halves(v) {
+        1 => 41,
+        2 => 2,
+        3 if (15..17).contains(&v[0]) => 251 + (v[2] / 7) as u8,
+        3 if v[0] < 16 => 41,
+        3 => 2,
+        4 => 16,
+        _ if near(v) && v[0] < 16 => 42,
+        _ if near(v) => 3,
+        _ => 0,
+    });
+    // (the hemispheres' seeds are looked for 18 mm from the middle)
+    f.sized("wm.mgh", 2.0);
+    f.sized("aseg.mgh", 2.0);
+    let line = "-a @cut.log -segmentation @aseg.mgh @wm.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_fill", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let made = f.voxels("o.mgh", 32_768);
+    let at = |[x, y, z]: [usize; 3]| made[(z * 32 + y) * 32 + x];
+    // the sides, the hole filled, the voxel added and the one taken out, no stem
+    let voxels = [
+        [8, 12, 12],
+        [24, 12, 12],
+        [6, 10, 10],
+        [2, 10, 12],
+        [28, 12, 12],
+        [15, 26, 16],
+    ];
+    assert_eq!(voxels.map(at), [127, 255, 127, 127, 0, 0]);
+    let said = String::from_utf8(f.read("cut.log")).unwrap();
+    assert!(
+        said.starts_with("# ") && said.contains("\nCC-CRS "),
+        "{said}"
+    );
+    let four = f.run_on(4, "mri_fill", line, Fix);
+    assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, made.clone()));
+
+    // two planes: the same sides without the labels
+    let line = "-C 0 0 12 -P 0 0 -20 @wm.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_fill", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let cut = f.voxels("o.mgh", 32_768);
+    let differ = made.iter().zip(&cut).filter(|(a, b)| **a > 0 && a != b);
+    assert!(differ.count() < 100);
+    let four = f.run_on(4, "mri_fill", line, Fix);
+    assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, cut));
+
+    let (status, _, err) = f.run("mri_fill", "-topofix @wm.mgh @wm.mgh @o.mgh", Fix);
+    assert!(
+        status == 1 && err.contains("\nlarmorx does not fix "),
+        "{err}"
+    );
+    let (status, _, err) = f.run("mri_fill", "-T", Fix);
+    assert!(status == 1 && err.contains("FS-1292"), "{err}");
+}
+
+#[test]
+fn a_mask_whose_surface_is_one_sphere() {
+    let f = Folder::new();
+    // a ball with a tunnel, a hollow and two voxels that meet at an edge
+    f.volume("m.mgh", [14; 3], |[x, y, z]| {
+        let far = [x, y, z]
+            .map(|c| (2 * c as i32 - 13).pow(2))
+            .iter()
+            .sum::<i32>();
+        let hole = (x, y) == (6, 6) || [x, y, z] == [9, 6, 6];
+        u8::from((far < 90 && !hole) || [x, y, z] == [6, 1, 1])
+    });
+    let line = "--noverbose --i @m.mgh --match 1 --fix-vol-topo --o @o.mgh";
+    let (status, out, err) = f.run("mri_binarize", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let made = f.read("o.mgh");
+    let four = f.run_on(4, "mri_binarize", line, Fix);
+    assert_eq!(four.0, 0);
+    let end = 284 + 4 * 14 * 14 * 14;
+    assert!(made[..end] == f.read("o.mgh")[..end]);
+    // its surface: V - E + F = 2, so that F = 2 V - 4 of triangles
+    let line = "--noverbose --i @o.mgh --match 1 --surf @s";
+    let (status, out, err) = f.run("mri_binarize", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let surface = f.read("s");
+    let text = surface.windows(2).position(|w| w == b"\n\n").unwrap() + 2;
+    let number = |k: usize| i32::from_be_bytes(surface[text + k..text + k + 4].try_into().unwrap());
+    assert_eq!(number(4), 2 * number(0) - 4);
+}
+
+#[test]
+fn the_callosum_between_two_hemispheres() {
+    let f = Folder::new();
+    std::fs::create_dir_all(f.path("s/mri")).unwrap();
+    // FreeSurfer turns the head upright around voxel 128
+    let size = [140, 136, 138];
+    let at = |v: [usize; 3]| [v[0] as i32 - 70, v[1] as i32 - 70, v[2] as i32 - 69];
+    let label = |v: [usize; 3]| {
+        let [x, y, z] = at(v);
+        let far = 4 * y * y + 3 * z * z;
+        let bridge = x.abs() < 8 && (-8..0).contains(&(y - z * z / 60)) && z.abs() < 23;
+        // the sides run into each other in the callosum
+        let mixed = if bridge {
+            (y * 7 + z * 5).rem_euclid(3) - 1
+        } else {
+            0
+        };
+        match x + mixed > 0 {
+            left if bridge || (x.abs() >= 3 && x.abs() < 18 && far < 2700) => {
+                [41, 2][left as usize]
+            }
+            left if x.abs() < 22 && far < 4096 => [42, 3][left as usize],
+            _ => 0,
+        }
+    };
+    f.volume("s/mri/aseg.mgz", size, label);
+    f.volume("s/mri/norm.mgz", size, |v| match label(v) {
+        0 => 0,
+        2 | 41 => 110,
+        _ => 60,
+    });
+    let line = "-m 1 -lta @up.lta -o ../../o.mgh -sdir @ s".replace("@ ", &(f.path("") + " "));
+    let (status, out, err) = f.run("mri_cc", &line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let count = size.iter().product();
+    let made = f.voxels("o.mgh", count);
+    let voxel = |[x, y, z]: [usize; 3]| made[(z * size[1] + y) * size[0] + x];
+    // five parts from the back to the front, five columns wide; the rest as it was
+    assert!((252..255).contains(&voxel([70, 66, 69])));
+    let parts: std::collections::BTreeSet<u8> = made.iter().copied().filter(|&v| v > 250).collect();
+    assert_eq!(
+        parts.into_iter().collect::<Vec<_>>(),
+        [251, 252, 253, 254, 255]
+    );
+    let wide = (0..size[0]).filter(|&x| voxel([x, 66, 69]) > 250).count();
+    assert_eq!((wide, voxel([60, 66, 69]), voxel([80, 66, 69])), (5, 41, 2));
+    assert!(
+        String::from_utf8(f.read("up.lta"))
+            .unwrap()
+            .contains("type      = 0")
+    );
+    let four = f.run_on(4, "mri_cc", &line, Fix);
+    assert_eq!((four.0, f.voxels("o.mgh", count) == made), (0, true));
+    let (status, _, err) = f.run("mri_cc", "-d", Fix);
+    assert!(status == 1 && err.contains("FS-1203"), "{err}");
+    assert_eq!(f.run("mri_cc", "-d 51", Reproduce).0, 139);
 }

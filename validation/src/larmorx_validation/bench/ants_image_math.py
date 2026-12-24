@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Benchmarks of ImageMath's operations on values, grids and time series (``PValueImage``,
+"""Benchmarks of ImageMath's operations on values, grids, time series and labels (``PValueImage``,
 ``HistogramMatch``, ``NeighborhoodStats``, ``Project``, ``Translate``, ``stack``,
-``TimeSeriesMask``, ...): larmorx against ANTs 2.6.5's own binary, with the harness of
+``TimeSeriesMask``, ``CompCorrAuto``, ``LabelStats``, ``STAPLE``, ...), and of antsApplyTransforms on
+vectors and tensors: larmorx against ANTs 2.6.5's own binary, with the harness of
 :mod:`larmorx_validation.bench.ants_programs` (same timing rules)."""
 
 from __future__ import annotations
 
 import argparse
+
+import numpy as np
 
 from larmorx_validation.bench.ants_programs import Job, run_suite
 from larmorx_validation.parity.ants_image_math.common import (
@@ -17,10 +20,56 @@ from larmorx_validation.parity.ants_image_math.common import (
     T1_RAW,
     WM,
 )
+from larmorx_validation.parity.ants_image_math.labels import ASEG, DSEG
+from larmorx_validation.parity.ants_inputs import builder
 
 
 def _job(what: str, op: str, *operands: str, dim: str = "3", quick: bool = True) -> Job:
     return Job(f"ImageMath {op}, {what}", "ImageMath", (dim, "{out}", op, *operands), quick=quick)
+
+
+BENCH_SHAPE = (128, 144, 112)
+
+
+def _put(data: np.ndarray, target, intent: int) -> None:
+    import nibabel as nib
+
+    img = nib.Nifti1Image(data.astype(np.float32), np.diag([1.5, 1.5, 1.5, 1.0]))
+    img.header["intent_code"] = intent
+    nib.save(img, target)
+
+
+@builder("bench-vectors")
+def _(t):
+    """A smooth field of vectors, up to 2 mm."""
+    i, j, k = np.indices(BENCH_SHAPE) / 15
+    _put(np.stack([2 * np.sin(j), 1.5 * np.cos(k), np.sin(i + k)], -1)[..., None, :], t, 1007)
+
+
+@builder("bench-tensors")
+def _(t):
+    """Diffusion tensors turning slowly, half of the voxels background."""
+    i, j, _k = np.indices(BENCH_SHAPE) / 15
+    a, b = np.cos(i + j) * 1e-3, np.sin(i + j) * 1e-3
+    d = np.stack([a * a, a * b, b * b, 0 * a, 0 * a, 0 * a], -1) * 1.2e3
+    d[..., (0, 2, 5)] += 4e-4
+    d[: BENCH_SHAPE[0] // 2] = 0
+    _put(d[..., None, :], t, 1005)
+
+
+def _apply(what: str, kind: str, image: str) -> Job:
+    reference = (
+        "-r",
+        image,
+        "-o",
+        "{out}",
+        "-t",
+        "{gen:bench-vectors}",
+        "-t",
+        "{gen:bench-vectors}",
+    )
+    args = ("-d", "3", "-e", kind, "-i", image, *reference)
+    return Job(f"antsApplyTransforms -e {kind}, {what}", "antsApplyTransforms", args)
 
 
 T1W = "raw T1w ds000005 (160x192x192 int16)"
@@ -47,6 +96,18 @@ JOBS: list[Job] = [
         dim="4",
         quick=False,
     ),
+    # Tables, perfusion and labels, and antsApplyTransforms' other kinds of images (2026-12-24).
+    _job("a BOLD series in its mask", "CompCorrAuto", BOLD_4D, "{gen:tables-bold-mask}", dim="4"),
+    _job(
+        "linearly, a BOLD series", "TimeSeriesInterpolationSubtraction", BOLD_4D, "linear", dim="4"
+    ),
+    _job("aseg over the T1w", "LabelStats", ASEG, T1_PREP),
+    _job("aseg", "LabelThickness", ASEG),
+    _job("aseg with itself, distances too", "DiceAndMinDistSum", DSEG, DSEG, "{out}d.nii"),
+    _job("three copies of a mask", "STAPLE", "0.5", T1_MASK, T1_MASK, T1_MASK),
+    _job("the T1w, two segmentations", "CorrelationVoting", T1_PREP, T1_PREP, GM, DSEG, ASEG, "1"),
+    _apply("vectors (128x144x112) through a field, twice", "6", "{gen:bench-vectors}"),
+    _apply("tensors (128x144x112) through a field, twice", "2", "{gen:bench-tensors}"),
 ]
 
 TITLE = "ImageMath's operations on values, grids and time series"

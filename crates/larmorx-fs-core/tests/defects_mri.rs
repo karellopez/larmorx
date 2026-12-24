@@ -278,9 +278,25 @@ fn fs163_destination_of_another_extent() {
         Err(Stop::Exit(252))
     );
     assert!(noted(&p, "FS-163"));
-    // reproduce: FreeSurfer's placement, the error where a row would not land inside
+    // reproduce: FreeSurfer's placement, the error where the destination has no such row
     let mut p = proc(Reproduce);
     assert!(p.mri_copy(&src, Some(&mut dst)).is_ok());
+    // rows of three floats into rows of two shorts: each begins at its own place and writes over the next; what the last
+    // one writes behind the volume changes no voxel (observed)
+    let mut wide = p.mri_alloc_sequence(3, 1, 3, types::FLOAT, 1).unwrap();
+    wide.voxels = Some((0..9).flat_map(|v| (v as f32).to_le_bytes()).collect());
+    let mut narrow = p.mri_alloc_sequence(2, 1, 3, types::SHORT, 1).unwrap();
+    assert!(p.mri_copy(&wide, Some(&mut narrow)).is_ok());
+    let v: Vec<i16> = narrow
+        .voxels
+        .as_deref()
+        .unwrap()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes(*b))
+        .collect();
+    assert_eq!(v, [0, 1, 3, 4, 6, 7]);
     let mut small = p.mri_alloc_sequence(2, 1, 1, types::UCHAR, 1).unwrap();
     assert_eq!(
         p.mri_copy(&src, Some(&mut small)).map(|_| ()),

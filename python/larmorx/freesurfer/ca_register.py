@@ -13,8 +13,7 @@ larmorx's is a clean room of the whole program (``crates/larmorx-fs-atlas``, Apa
 ``specs/freesurfer-mri-ca-register.md``), built for speed. Its morphs are not FreeSurfer's bit for
 bit: they are judged against FreeSurfer's own spread, how far its morphs and the labels made from
 them move when the input's voxels change by one unit (``docs/validation/freesurfer-mri-ca-register-clean-room.md``).
-The replica gets its own package, ``larmorx-freesurfer``, later: ``implementation="replica"`` raises
-``NotImplementedError``.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 
 The atlas is a file of FreeSurfer's (``$FREESURFER_HOME/average/RB_all_2020-01-02.gca`` in recon-all),
 which larmorx does not ship.
@@ -33,7 +32,7 @@ import numpy as np
 
 from larmorx import _defects, _replica
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 
 __all__ = ["CaRegisterResult", "LabelIntensity", "mri_ca_register"]
@@ -129,6 +128,7 @@ def mri_ca_register(
     atlas_output: str | os.PathLike[str] | None = None,
     vector_field: str | os.PathLike[str] | None = None,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
 ) -> CaRegisterResult:
@@ -156,11 +156,11 @@ def mri_ca_register(
 
     The result does not depend on ``n_threads`` (0: every logical CPU); a 1 mm head takes minutes.
     A run that fails raises :class:`RuntimeError` with the program's messages, a missing input
-    ``FileNotFoundError``. ``implementation`` is ``"auto"`` or ``"clean-room"``, the only one there is
-    yet (``"replica"``: ``NotImplementedError``, module docstring).
+    ``FileNotFoundError``. ``implementation="replica"`` runs FreeSurfer's exact replica (the
+    program ``larmorx-freesurfer``), which ``"auto"`` takes where it is found.
     """
     _defects.check(upstream_defects)
-    _run.check_implementation(_TOOL, implementation)
+    chosen = _run.choose(_TOOL, implementation)
     n = int(n_threads)
     if n < 0:
         raise ValueError(f"n_threads must be 0 (all) or positive, not {n_threads}")
@@ -246,12 +246,14 @@ def mri_ca_register(
             masks = os.path.join(tmp, "mask")
             os.mkdir(masks)
             args += ["-mask", _run.volume(mask, masks)]
-        log = _run.run(
+        log, _, ran = _run.run_chosen(
             _TOOL,
             [*args, _run.volume(image, tmp), _existing(atlas, "atlas"), name],
+            chosen,
             cwd=folder,
             n_threads=n,
             upstream_defects=upstream_defects,
+            rounding=rounding,
         )
         original, positions, labels, spacing = _read_morph(out)
         intensities = _read_intensities(files["label_intensities"]) if align_after else {}
@@ -265,7 +267,7 @@ def mri_ca_register(
         label_intensities=intensities,
         log=log,
         files=files,
-        implementation=_replica.CLEAN_ROOM,
+        implementation=ran,
     )
 
 

@@ -270,12 +270,12 @@ most 1,000 dilations, 1,000 erosions and 1,000 topological erosions:
 3. `\nDilating ============================`; repeated: `dilate n=<n> eno=<e>`, `C` dilated by its
    6 face neighbours (`MRIdilate6`) with its edge planes set to 0 (`MRIsetEdges`), `e` of the new
    `C`; `e = 2`: `  no defects found, breaking from dilation`; after more than the maximum: `
-   ERROR: number of dilations > ndilationsmax=1000` and no volume (FS-1025).
+   ERROR: number of dilations > ndilationsmax=1000` (two blanks before `ERROR`; FreeSurfer's program does not live to print it: it crashes at about the 865th, FS-1027) and no volume (FS-1025).
 4. `\nEroding ============================`; repeated: `erode n=<n> eno=<e>`, `C` eroded by its
    face neighbours, the volume's edges included (`MRIerodeNN`), every listed voxel set to `onval`
    again, `e` of the result; `e` not 2 (`  defects found, breaking from erode, and reverting to
    previous`) or more than the maximum (`  WARNING: number of erodes > nerodesmax=1000`): `C` stays
-   as before this erosion; else `C` is the result. FS-1022: FreeSurfer sets every listed voxel but
+   as before this erosion; else `C` is the result, **and the erosions go on although nothing changes any more** (a `C` that is down to the listed voxels with `e = 2` gives the same line up to the maximum **(observed)**). FS-1022: FreeSurfer sets every listed voxel but
    the first again (the first set voxel can be eroded away: one voxel of the input missing from
    the fix); larmorx sets them all (`reproduce`: all but the first), and notes FS-1022 when an
    erosion removed the first.

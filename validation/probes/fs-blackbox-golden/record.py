@@ -171,7 +171,7 @@ def main() -> int:
         f"Status `experimental`. Generated {rec['date']} on {rec['platform']} from commit `{a.commit}` with "
         f"`validation/probes/fs-blackbox-golden/record.py` (queue item {say['queue']}).",
         "",
-        f"- **Replica:** crates-freesurfer/larmorx-freesurfer-cortex ({say['where']}`; the larmorx-freesurfer program "
+        f"- **Replica:** crates-freesurfer/{say.get('crate', 'larmorx-freesurfer-cortex')} ({say['where']}`; the larmorx-freesurfer program "
         f"(`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer {a.program} ...`).",
         f"- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/{a.program})"
         + (
@@ -202,7 +202,7 @@ def main() -> int:
         "",
         "## Golden cases",
         "",
-        f"`crates-freesurfer/larmorx-freesurfer-cortex/tests/{a.program}_golden.rs`: {say['golden']}, on every platform: `reproduce` "
+        f"`crates-freesurfer/{say.get('crate', 'larmorx-freesurfer-cortex')}/tests/{a.program}_golden.rs`: {say['golden']}, on every platform: `reproduce` "
         f"`{golden['reproduce']}` (FreeSurfer's program on the same inputs: `golden.py`), `fix` `{golden['fix']}`.",
         "",
         "## Memory",

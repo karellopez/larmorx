@@ -224,10 +224,15 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    count (each bin's value its index minus half the bin size, **which is 0 here**: nothing sets it, so the value is the index), `float` sums: the defect's white and gray means, and the
    `float` logs of the histograms' counts at their `nint`s (clamped); the curvature histograms' means.
 7. **The edge table**: the defect's kept vertices then its border; for every pair in order (i < j): the mean of the two
-   vertices' original-surface normals (each the normalized sum of the vertex's face normals; `float`), normalized (a
+   vertices' normals on the smoothed original positions (each the sum over the vertex's faces of the cross product of
+   that corner's two edges, each edge made unit, the product **not**: so a face counts by the sine of its angle there; then
+   normalized: `specs/freesurfer-surfio.md` §97, "Vertex normals of a set"; `float`), normalized (a
    `float` length, below `FLT_EPSILON`: 1); the cost: the volume sampled half a millimetre outside and inside along that
    normal at both end points and at 9 points along the edge (`d` = 0.1, 0.2, ... while `d <= 0.9`, in `double`), the
-   absolute differences from the pair's mean outer value (`val2bak`) and inner value (`val2`) summed and divided by 22.
+   absolute differences from the pair's mean outer value (`val2bak`) and inner value (`val2`) summed (`double`), divided by 22
+   and kept in `float`. **A defect vertex's `val2` and `val2bak` are 0** (nothing sets them: §3 step 9 passes over the defects), so
+   between two of them the cost is the mean intensity itself and between one of them and the border half the border's
+   value counts (§5: FS-1755).
    An edge already in the corrected surface is "in the tessellation"; an edge not in the input surface costs 100 more;
    an input edge not in the corrected surface is "original". Then every edge crossing (§36) an earlier edge "in the
    tessellation" is removed; the table sorted by cost, ties by the first vertex (glibc's `qsort` with a comparator that
@@ -304,7 +309,7 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    **The crossing test** has two ways. With `FREESURFER_intersectDefectEdges_old` alone: each defect vertex then each
    convex-hull vertex, each of its neighbours in order, the first edge that crosses (§4's test). Otherwise (the
    default), a grid filter decides which edges are tested at all, and its arithmetic decides the result: the edges are
-   collected per vertex and neighbour place (a new pass of the same patch starts over; after an added edge only the
+   collected per vertex (the kept defect vertices, then the hull's) and neighbour place (a new pass of the same patch starts over; after an added edge only the
    new places are added), each pair once. At the first query of a pass the projection is fixed: axis `c` the
    normalized `float` sum of all edges' end positions (canonical, `sqrtf`, a length of 0 taken as 1), axis `a`
    `(cy, -cx, 0)` when `|cx| >= |cz|`, else `(cz, 0, -cx)` when `|cx| >= |cy|` and `|cz| >= |cy|`, else `(0, cz, -cy)`,
@@ -324,8 +329,9 @@ faces; the vertex normals are not turned. It shows in §4's face term.
    ends; a NaN extent is FreeSurfer's failed assertion `p1w >= 0`, realm.cpp line 2266). Only possible crossings are
    tested with §4's crossing test; the first that crosses is the answer.
 10. **The patch's faces**: for each vertex of the patch, each ordered pair of its neighbours (distinct) that are
-    neighbours of each other, not a face yet, enclosing no other unmarked vertex on the sphere and attachable (no edge
-    with two faces already) gets a face (corners: the vertex, the first, the second), appended to the surface and to
+    neighbours of each other, not a face yet, enclosing no other vertex on the sphere (the test of
+    `specs/freesurfer-surfio.md` §97: only the three corners' own neighbours are looked at; no vertex is marked then, so all of
+    them) and attachable (no edge with two faces already) gets a face (corners: the vertex, the first, the second), appended to the surface and to
     each corner's face list (a corner with 255 faces skips it); then for each corner `n` in turn, when the face normal
     at that corner points away from the face's canonical centroid, the corners before and after `n` are swapped. The
     patch's faces are the first `nedges - ninside + 101` added (`error in the retessellation ` on standard error when
@@ -345,7 +351,8 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
    original position is copied to a spare position `f`.
 2. **Smoothing** (type `t`, 25 rounds, step `a = 0.1` in `double`; nothing when no vertex is inside or `t` is 0).
    The patch's face normals (each face of a patch vertex, not ripped, once: the cross product of its original edges
-   from its first corner, normalized, §4's face normal) and vertex normals (the `float` sum of the vertex's face
+   from its first corner divided by its `sqrtf` length; **a length below `FLT_EPSILON` is tried again** from the second corner
+   with both edges a hundred times as long, and only then taken as 1) and vertex normals (the `float` sum of the vertex's face
    normals over its `sqrtf` length; a length below `FLT_EPSILON` gives `normal vector of length zero at vertex <v>
    with <n> faces` on standard error when the vertex has faces, and length 1) are recomputed where said.
    - Type 1: each round, each inside vertex's new position `p + a (m - p)` (`m` the mean of its 1-hop neighbours'
@@ -501,7 +508,9 @@ positions; the statistics again; `tessellation finished, orienting corrected sur
 <c> crossovers (<%2.1f>%), <k> vertices were eliminated` (the percentages in `float`; without any mutation or crossover
 only `<k> vertices were eliminated`; `k` the eliminated vertices of the patches kept); `building final
 representation...`, the surface rebuilt without ripped vertices and faces (`<n> vertices and <n> faces have been
-removed from triangulation`). Then the program: the intersections removed (by default; `-int` keeps them), `after
+removed from triangulation`). Then the program: the intersections removed (by default; `-int` keeps them), **but from the current positions, which are not
+those written** (§5: FS-1756: its lines end with `terminating search with 0 intersecting`, the file holds its crossing faces, and `-int`
+gives the same file: observed), `after
 topology correction, eno=<x> (nv=<n>, nf=<n>, ne=<n>, g=<(2 - x) / 2>)`, the white-matter volume's geometry, with
 `-wi` the inflated positions written to `<hemi>.<inflated name><suffix>` first, then `writing corrected surface to
 <sdir>/<subject>/<surf dir>/<hemi>.<out name><suffix>...` and the file (original positions); the orientation changes
@@ -669,7 +678,7 @@ FreeSurfer writes past its lists; larmorx: the lists grow, both modes), FS-1563 
 smoothing: kept), FS-1564 (the remaining parents' weights not relative to the best: kept), FS-1565 (a rank never given:
 larmorx reads the first patch, both modes), FS-1566 (no second parent: FreeSurfer loops forever; larmorx: an error),
 FS-1567 (the elimination's count of unused vertices: kept), FS-1568 (the elimination's early end by place: kept),
-FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
+FS-1756 (the crossing faces taken out of positions that are not written: by default out of the written ones; `reproduce`: FreeSurfer's file), FS-1755 (the edge table's cost knows no intensity for a defect vertex: kept, both modes), FS-1569 (more than 1,000 patches: FreeSurfer writes past its room; larmorx's grows), FS-1570 (a negative patch count:
 an error), FS-1571 (a condition message of 256 to 1,023 bytes, as when a long folder's existing file is identified:
 FreeSurfer aborts; larmorx keeps 256 bytes), FS-1572 (the random search without iterations: FreeSurfer crashes; larmorx:
 an error), FS-1573 (`-variable 1`: a walk before the start of a neighbour list; larmorx skips those places), FS-1574

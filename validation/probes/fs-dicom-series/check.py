@@ -285,6 +285,11 @@ def case(call: str, file: Path, args: argparse.Namespace) -> tuple[str, list[str
         crash = theirs.status is None or theirs.status < 0
         if crash and ours.status in (134, 139) and not args.fix:
             return "crash", [], ours.noted
+        if args.fix:
+            # (larmorx takes a folder's files by name, FreeSurfer as the disk lists them: what is said of
+            # each file comes in another order)
+            for side in (theirs, ours):
+                side.out, side.err = sorted(side.out), sorted(side.err)
         other = theirs.differs(ours)
         if not other:
             return "same", [], ours.noted

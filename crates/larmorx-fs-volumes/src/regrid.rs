@@ -156,13 +156,34 @@ impl Sampling {
         a
     }
 
-    /// A row of the new volume.
+    /// A row of the new volume. `within` is the box of the source's voxels that are not 0, where 0 is all
+    /// that lies outside too.
     #[inline(always)]
-    fn row(&self, get: impl Fn(usize) -> f32 + Copy, at: [f32; 2], row: &mut [f32]) {
+    fn row(
+        &self,
+        get: impl Fn(usize) -> f32 + Copy,
+        within: &[[f32; 2]; 3],
+        at: [f32; 2],
+        row: &mut [f32],
+    ) {
+        // (along a row a place grows, or falls, from voxel to voxel)
+        let passes_by = |ends: [[f32; 2]; 3]| {
+            let mut axes = ends.iter().zip(within);
+            axes.any(|([a, b], [low, high])| a.max(*b) < low - 1.0 || a.min(*b) > high + 1.0)
+        };
+        let first = self.places(0, at).map(|c| c[0]);
+        let last = self.places(row.len() - 1, at).map(|c| c[0]);
+        if passes_by([0, 1, 2].map(|k| [first[k], last[k]])) {
+            return row.fill(0.0);
+        }
         let [w, h, _] = self.size;
         let place = |[x, y, z]: [i32; 3]| ((z * h + y) * w + x) as usize;
         for (k, to) in row.chunks_mut(LANES).enumerate() {
             let points = self.places(k * LANES, at);
+            if passes_by([0, 1, 2].map(|k| [points[k][0], points[k][LANES - 1]])) {
+                to.fill(0.0);
+                continue;
+            }
             let a = self.around(&points);
             let mut out = [0f32; LANES];
             match self.border {
@@ -301,6 +322,7 @@ fn beside(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
 /// Some rows of a slice.
 struct Rows<'a, G> {
     sampling: &'a Sampling,
+    within: &'a [[f32; 2]; 3],
     get: G,
     slice: usize,
     width: usize,
@@ -313,9 +335,41 @@ impl<G: Fn(usize) -> f32 + Copy> Kernel for Rows<'_, G> {
     fn run<const BYTES: usize>(self) {
         for (y, row) in self.out.chunks_mut(self.width).enumerate() {
             let at = [y as f32, self.slice as f32];
-            self.sampling.row(self.get, at, row);
+            self.sampling.row(self.get, self.within, at, row);
         }
     }
+}
+
+/// The box of the voxels that are not 0, of so many bytes each; the whole space where something else than
+/// 0 lies outside.
+fn within(s: &Sampling, from: &[u8], size: usize, threads: usize) -> [[f32; 2]; 3] {
+    const ALL: [[f32; 2]; 3] = [[f32::NEG_INFINITY, f32::INFINITY]; 3];
+    const NONE: [[f32; 2]; 3] = [[f32::INFINITY, f32::NEG_INFINITY]; 3];
+    if !matches!(s.border, Border::Zeros | Border::Outside(0.0)) {
+        return ALL;
+    }
+    let [w, h, _] = s.size.map(|n| n as usize);
+    let of = |(r, line): (usize, &[u8])| {
+        if line.iter().fold(0, |any, v| any | v) == 0 {
+            return NONE;
+        }
+        let ends = [
+            line.iter().position(|&v| v != 0),
+            line.iter().rposition(|&v| v != 0),
+        ];
+        let columns = ends.map(|b| (b.unwrap_or(0) / size) as f32);
+        let (y, z) = ((r % h) as f32, (r / h) as f32);
+        [columns, [y; 2], [z; 2]]
+    };
+    let join = |a: [[f32; 2]; 3], b: [[f32; 2]; 3]| {
+        [0, 1, 2].map(|k| [a[k][0].min(b[k][0]), a[k][1].max(b[k][1])])
+    };
+    let mut found = NONE;
+    crate::segmentation::parallel(threads, || {
+        let lines = from.par_chunks(w * size).with_min_len(256).enumerate();
+        found = lines.map(of).reduce(|| NONE, join);
+    });
+    found
 }
 
 /// The samples into a frame of `to`, of the source's kind; false where a value needs the library.
@@ -331,6 +385,7 @@ fn sampled(s: &Sampling, from: &[u8], to: &mut Mri, frame: usize, threads: usize
     let slices = bytes.par_chunks_mut(w * h * size).enumerate();
     let (one, two, four) = (from, from.as_chunks::<2>().0, from.as_chunks::<4>().0);
     let odd = std::sync::atomic::AtomicBool::new(false);
+    let within = &within(s, from, size, threads);
     crate::segmentation::parallel(threads, || {
         slices.for_each_init(
             || vec![0f32; w * h],
@@ -339,6 +394,7 @@ fn sampled(s: &Sampling, from: &[u8], to: &mut Mri, frame: usize, threads: usize
                     ($get:expr) => {
                         wide::run(Rows {
                             sampling: s,
+                            within,
                             get: $get,
                             slice,
                             width: w,

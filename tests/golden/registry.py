@@ -11770,6 +11770,10 @@ def _halves(folder: Path) -> None:
     _fs_grid(folder / "wm.mgh", white.astype(np.uint8), 0, 2)
     _fs_grid(folder / "edited.mgh", np.where(draw == 20, 9, white).astype(np.uint8), 0, 2)
     _fs_grid(folder / "aseg.mgh", labels.astype(np.int32), 1, 2)
+    # (two halves, and a loop above one that meets it again by a corner alone: FS-1297)
+    touch = inside((4, 15), (6, 16), (6, 26)) | inside((17, 28), (6, 16), (6, 26)) | inside((13, 19), (9, 12), (8, 24)) | inside((12, 20), (14, 28), (12, 20))  # fmt: skip
+    touch |= inside((28, 29), (16, 17), (26, 28)) | inside((28, 29), (14, 16), (27, 28)) | inside((27, 28), (14, 15), (26, 28))  # fmt: skip
+    _fs_grid(folder / "touch.mgh", (110 * touch).astype(np.uint8), 0, 2)
     grid = "valid = 1\nfilename = x.mgz\nvolume = 32 32 32\nvoxelsize = 2 2 2\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n"
     rows = "1 0.03125 0 1.5\n-0.03125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
     head = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n"
@@ -11826,7 +11830,7 @@ def _(ctx: Context) -> dict[str, Any]:
     seg = "-segmentation aseg.mgh"
     return _fs_lines(ctx, "mri_fill", [
         f"-a out.log -L out.txt -xform t.lta {seg} -ctab colours.txt wm.mgh out.mgh", f"{seg} -lhonly wm.mgh out.mgh", f"!{seg} -rhonly -rval 90 wm.mgh out.mgh", f"{seg} -auto-man wm.mgh edited.mgh out.edits wm.mgh out.mgh",
-        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat",
+        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat",
         "", "-foo", "-T", "!-T", "none.mgh out.mgh", f"{seg} -CV 40 1 1 wm.mgh out.mgh", f"{seg} wm.mgh no/out.mgh", f"!{seg} wm.mgh no/out.mgh",
     ])  # fmt: skip
 

@@ -1080,7 +1080,12 @@ fn hemispheres_that_touch_themselves() {
         let bridge = (13..19).contains(&x) && (9..12).contains(&y) && (8..24).contains(&z);
         let stem = (12..20).contains(&x) && (14..28).contains(&y) && (12..20).contains(&z);
         let strand = (x, y) == (28, 16) && (10..15).contains(&z) || (x, y, z) == (28, 15, 14);
-        if body || bridge || stem || strand {
+        // (a loop above the half meets it by a corner alone: seen along the slices only)
+        let looped = matches!(
+            (x, y, z),
+            (28, 16, 26 | 27) | (28, 14 | 15, 27) | (27, 14, 26 | 27)
+        );
+        if body || bridge || stem || strand || looped {
             110
         } else {
             0
@@ -1095,4 +1100,14 @@ fn hemispheres_that_touch_themselves() {
     let at = |x: usize, y: usize, z: usize| side[(z * 32 + y) * 32 + x];
     assert!(at(28, 16, 11) == at(27, 15, 11) && at(28, 16, 11) != 0);
     assert!(at(27, 16, 11) != 0 || at(28, 15, 11) != 0, "{err}");
+    let corner = |side: &[u8]| {
+        let block = (0..8).map(|n| [27 + (n & 1), 15 + (n >> 1 & 1), 25 + (n >> 2)]);
+        block
+            .filter(|&[x, y, z]| side[(z * 32 + y) * 32 + x] != 0)
+            .count()
+    };
+    assert_eq!(corner(&side), 2);
+    let (status, _, err) = f.run("mri_fill", line, Fix);
+    assert!(status == 0 && err.contains("FS-1297"), "{err}");
+    assert_eq!(corner(&f.voxels("o.mgh", 32_768)), 4);
 }

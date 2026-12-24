@@ -503,7 +503,6 @@ pub fn mri_combine_hemispheres(
             let _ = writeln!(r.err, "writing ambiguous voxel image to amb.mgz");
             super::planes::write_diag(g, r, &mut dst, "amb.mgz")?;
         }
-        let mut tmp = mri_copy(g, r.out, r.err, &dst, None)?.unwrap_new();
         // the index tables of a voxel's neighbours, per axis
         let tab = |g: &mut Globals, m: &Mri, a: Ax, n: i32| -> Vec<[i32; 3]> {
             (0..n)
@@ -515,58 +514,72 @@ pub fn mri_combine_hemispheres(
             tab(g, &dst, Ax::Y, h),
             tab(g, &dst, Ax::Z, d),
         );
+        // FreeSurfer walks the whole volume at each of its passes (some hundreds); only the
+        // ambiguous voxels count, so the list of them is walked, in the volume's order. A pass
+        // reads the labels as they were before it (FreeSurfer writes into a copy): `changes`
+        let mut open: Vec<(i32, i32, i32)> = Vec::new();
+        for z in 0..d {
+            for y in 0..h {
+                for x in 0..w {
+                    if i32::from(vox(g, &dst, x, y, z)) == ambiguous {
+                        open.push((x, y, z));
+                    }
+                }
+            }
+        }
+        let mut changes: Vec<((i32, i32, i32), u8)> = Vec::new();
         let (lhb, rhb) = (lh as u8, rh as u8);
         loop {
             let mut max_on = 0;
             let mut i = 0i32;
             let mut nambiguous = 0;
             let mut nfilled = 0;
-            for z in 0..d {
-                for y in 0..h {
-                    for x in 0..w {
-                        if i32::from(vox(g, &dst, x, y, z)) != ambiguous {
-                            continue;
-                        }
-                        let (mut nleft, mut nright) = (0i32, 0i32);
-                        for &zi in &tz[z as usize] {
-                            for &yi in &ty[y as usize] {
-                                for &xi in &tx[x as usize] {
-                                    let v = vox(g, &dst, xi, yi, zi);
-                                    if i32::from(v) == lh {
-                                        nleft += 1;
-                                    } else if i32::from(v) == rh {
-                                        nright += 1;
-                                    }
-                                }
+            changes.clear();
+            for &(x, y, z) in &open {
+                let (mut nleft, mut nright) = (0i32, 0i32);
+                for &zi in &tz[z as usize] {
+                    for &yi in &ty[y as usize] {
+                        for &xi in &tx[x as usize] {
+                            let v = i32::from(vox(g, &dst, xi, yi, zi));
+                            if v == lh {
+                                nleft += 1;
+                            } else if v == rh {
+                                nright += 1;
                             }
-                        }
-                        if nright.max(nleft) > max_on {
-                            max_on = min_on.min(nright.max(nleft));
-                        }
-                        if nright >= min_on && nleft >= min_on && nright == nleft {
-                            if i % 2 != 0 {
-                                nleft -= 1;
-                            } else {
-                                nright -= 1;
-                            }
-                            i += 1;
-                        }
-                        if nright > nleft && nright >= min_on {
-                            nfilled += 1;
-                            set_vox(g, &mut tmp, x, y, z, rhb);
-                            set_vox(g, lh_m, x, y, z, 0);
-                        } else if nleft > nright && nleft >= min_on {
-                            nfilled += 1;
-                            set_vox(g, &mut tmp, x, y, z, lhb);
-                            set_vox(g, rh_m, x, y, z, 0);
-                        } else {
-                            nambiguous += 1;
                         }
                     }
                 }
+                if nright.max(nleft) > max_on {
+                    max_on = min_on.min(nright.max(nleft));
+                }
+                if nright >= min_on && nleft >= min_on && nright == nleft {
+                    if i % 2 != 0 {
+                        nleft -= 1;
+                    } else {
+                        nright -= 1;
+                    }
+                    i += 1;
+                }
+                if nright > nleft && nright >= min_on {
+                    nfilled += 1;
+                    changes.push(((x, y, z), rhb));
+                    set_vox(g, lh_m, x, y, z, 0);
+                } else if nleft > nright && nleft >= min_on {
+                    nfilled += 1;
+                    changes.push(((x, y, z), lhb));
+                    set_vox(g, rh_m, x, y, z, 0);
+                } else {
+                    nambiguous += 1;
+                }
             }
-            let unchanged = tmp.chunk == dst.chunk;
-            copy_voxels(g, r, &tmp, &mut dst)?;
+            let mut unchanged = true;
+            for &((x, y, z), v) in &changes {
+                unchanged &= i32::from(v) == ambiguous;
+                set_vox(g, &mut dst, x, y, z, v);
+            }
+            if !unchanged {
+                open.retain(|&(x, y, z)| i32::from(vox(g, &dst, x, y, z)) == ambiguous);
+            }
             if min_on != max_on || verbose(g) {
                 let _ = writeln!(r.err, "{min_on}:  {nambiguous} ambiguous voxels remaining");
             }

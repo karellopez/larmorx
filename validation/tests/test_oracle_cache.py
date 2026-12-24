@@ -536,13 +536,16 @@ def test_outputs_named_only_by_a_declared_place(cache, fake, workdir):
     assert again.cached and extra2.read_bytes() == b"second output"
 
 
-def test_a_file_written_outside_the_places_is_never_stored(cache, fake, workdir, tmp_path):
+def test_a_file_written_outside_the_places_is_never_stored(
+    cache, fake, workdir, tmp_path, monkeypatch
+):
     _d, src, dst = workdir()
-    elsewhere = Path.cwd() / ".lx-oracle-cache-stray-test"
-    try:
-        run(fake, src, dst, "--stray", elsewhere.name)
-    finally:
-        elsewhere.unlink(missing_ok=True)
+    # (a current folder of its own: a file in the checkout's would be seen by every test that runs beside this one)
+    here = tmp_path / "current"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    run(fake, src, dst, "--stray", ".lx-oracle-cache-stray-test")
+    assert (here / ".lx-oracle-cache-stray-test").is_file()
     assert entries(cache) == []
     assert any("outside the places" in why for why in oc.end_case().fresh)
 

@@ -419,15 +419,19 @@ impl Reader<'_, '_> {
                     .add(&FS_2114, format!("the list of DICOM files {from}"));
             }
             if older.is_some() || list && !named && self.g.notices.fix() {
-                let files = if older.is_some() {
+                let names = if older.is_some() {
                     self.older_list(&from, file)
                 } else {
                     self.list(&input, &from)
                 };
-                let Some(files) = files else {
+                let Some(names) = names else {
                     return self.nothing(file, &set, plain);
                 };
-                if let Some(dir) = self.dir {
+                let files = names.iter().map(|name| resolve(self.dir, name));
+                let files = files.collect();
+                if let Some(dir) = self.dir
+                    && names.iter().all(|name| Path::new(name).is_relative())
+                {
                     shown.0.push((
                         dir.join("").into_os_string().into_encoded_bytes(),
                         Vec::new(),
@@ -514,7 +518,7 @@ impl Reader<'_, '_> {
     }
 
     /// The files a list names, one a line, as dcm2niix reads a list whose name ends in `.txt`.
-    fn list(&mut self, list: &Path, name: &str) -> Option<Vec<PathBuf>> {
+    fn list(&mut self, list: &Path, name: &str) -> Option<Vec<String>> {
         if is_dicom(list) != Kind::No {
             self.report(&format!(
                 "ERROR: {name} is a DICOM file, not a list of them"
@@ -525,12 +529,12 @@ impl Reader<'_, '_> {
         let text = text.strip_suffix('\n').unwrap_or(&text);
         let lines = text.split('\n');
         let lines = lines.map(|line| line.strip_suffix('\r').unwrap_or(line));
-        Some(lines.map(|line| resolve(self.dir, line)).collect())
+        Some(lines.map(str::to_owned).collect())
     }
 
     /// The files of `--sdcmlist`: the last part of each name in the list, in the folder of `file`, which
     /// is added where the list has it not (`ReadSiemensSeries`).
-    fn older_list(&mut self, name: &str, file: &str) -> Option<Vec<PathBuf>> {
+    fn older_list(&mut self, name: &str, file: &str) -> Option<Vec<String>> {
         let text = self.list_text(&resolve(self.dir, name), name)?;
         let folder = fio_dirname(self.g, Some(file)).unwrap_or_default();
         let names = text
@@ -542,7 +546,7 @@ impl Reader<'_, '_> {
             names.push(own);
         }
         let files = names.iter().map(|name| format!("{folder}/{name}"));
-        Some(files.map(|file| resolve(self.dir, &file)).collect())
+        Some(files.collect())
     }
 
     fn list_text(&mut self, list: &Path, name: &str) -> Option<String> {

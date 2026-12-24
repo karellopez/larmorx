@@ -341,7 +341,8 @@ def freesurfer(folder: Path, options: str, args: argparse.Namespace) -> tuple:
             again = lines([str(home / "series_dump_fs_pattern"), *given], env)
             what = f"{path.relative_to(folder)} {first(theirs[1], ours[1])}"
             plain = theirs if not args.theirs else lines([str(home / "series_dump_fs"), *given])
-            (different if again[1] == plain[1] else unset).append(what)
+            memory = any(b"DCM-113" in x for x in ours[2])
+            (unset if again[1] != plain[1] or memory else different).append(what)
     return images, different, unset, noted
 
 

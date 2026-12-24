@@ -368,7 +368,7 @@ impl Reader<'_> {
                 // The original takes the number of the PAR file before this one, or what memory holds.
                 self.notices
                     .add(&defects::DCM_113, "a PAR file whose version has no `V`");
-                version = Some(word);
+                version = self.notices.fix().then_some(word);
             }
             if version == Some(b"") {
                 version = its.get(7).copied();

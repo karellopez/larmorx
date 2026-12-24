@@ -5300,7 +5300,7 @@ defects! {
     DCM_120 = "DCM-120", "dcm2niix", true,
         "dcm2niix reads the gantry's tilt of an ECAT file with its bytes in the wrong order and warns of a number that is none; larmorx tells the right one";
     DCM_121 = "DCM-121", "dcm2niix", true,
-        "dcm2niix converts every ECAT file it finds, also in a search alone (-q) and when other series are asked for (-n), and forgets the comment (-c) and the file for each volume (-z 3); larmorx does as asked";
+        "dcm2niix converts every ECAT file it finds, also in a search alone (-q) and when other series are asked for (-n), and forgets the comment (-c), the file for each volume (-z 3) and what an NRRD file tells of the scanner; larmorx does as asked";
     DCM_122 = "DCM-122", "dcm2niix", true,
         "dcm2niix tells the mean time between the frames of an ECAT file as the duration of every one in its sidecar (from memory it never set), and not when they begin; larmorx tells each frame's own duration and beginning";
     DCM_123 = "DCM-123", "dcm2niix", true,

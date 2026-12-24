@@ -18,11 +18,11 @@ use crate::{DicomHeader, Volumes};
 
 /// A volume's place among the others: what its rows tell, the first of these numbers the last to change, and,
 /// where that is not enough, how often its rows came before.
-type Place = ([i32; 9], u32);
+type Place = ([i32; 10], u32);
 
 /// The original counts volumes in one number, which the file's top must fit.
 fn counted(at: i32) -> Place {
-    ([at, 0, 0, 0, 0, 0, 0, 0, 0], 0)
+    ([at, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0)
 }
 
 /// What a volume's rows tell of it.
@@ -35,6 +35,8 @@ struct Volume {
     phase: bool,
     /// The b-value and the gradient's direction.
     gradient: [f32; 4],
+    /// As the file numbers them.
+    kind: i32,
 }
 
 /// The rows of one image, as far as they are read.
@@ -197,7 +199,7 @@ impl Reader<'_> {
                 return None;
             }
         }
-        let theirs = t.came.entry((([-1; 9], at as u32), slice)).or_default();
+        let theirs = t.came.entry((([-1; 10], at as u32), slice)).or_default();
         if *theirs > 0 {
             self.notices.add(
                 &defects::DCM_108,
@@ -277,6 +279,7 @@ impl Reader<'_> {
             real: unnamed || [1, 18].contains(&kind),
             imaginary: kind == 2,
             phase: fourth || kind == 3,
+            kind,
             ..Volume::default()
         };
         let mut rank =
@@ -302,7 +305,7 @@ impl Reader<'_> {
 
     /// The volume of a row among those of its kind: the original's count, and larmorx's place (its kind
     /// comes first).
-    fn volume(&mut self, t: &mut Table, row: &Row) -> (i32, [i32; 9]) {
+    fn volume(&mut self, t: &mut Table, row: &Row) -> (i32, [i32; 10]) {
         let int = |v: f32| whole(f64::from(v));
         let from_1 = |v: f32| int(v).wrapping_sub(1);
         let counts = &t.counts;
@@ -355,7 +358,10 @@ impl Reader<'_> {
         put(&mut at, step, k.min(1));
         let computed = i32::from(computed);
         let dynamic = from_1(row.dynamic);
-        let told = [0, k, label, cardiac, echo, computed, b, gradient, dynamic];
+        let kind = int(row.kind);
+        let told = [
+            0, kind, k, label, cardiac, echo, computed, b, gradient, dynamic,
+        ];
         (at, told)
     }
 }
@@ -684,6 +690,7 @@ impl Reader<'_> {
         order: &[usize],
         d: &mut DicomHeader,
     ) -> Volumes {
+        let fix = self.notices.fix();
         let mut out = Volumes {
             slice_order: order.iter().map(|&row| row as i32).collect(),
             te: its.iter().map(|v| v.te).collect(),
@@ -691,6 +698,7 @@ impl Reader<'_> {
             is_real: its.iter().map(|v| v.real).collect(),
             is_imaginary: its.iter().map(|v| v.imaginary).collect(),
             is_phase: its.iter().map(|v| v.phase).collect(),
+            kind: its.iter().map(|v| if fix { v.kind } else { 0 }).collect(),
             ..Volumes::default()
         };
         let scale = |k: usize| order.iter().map(move |&row| t.scales[row][k]).collect();

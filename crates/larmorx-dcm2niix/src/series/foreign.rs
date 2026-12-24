@@ -13,7 +13,7 @@ use larmorx_core::defects::{self, Notices};
 use super::folder::fault;
 use super::image::{DONE, FAILED, Told, VolumeTimes, Work, shown};
 use super::output::Series;
-use super::{Conflict, Which};
+use super::{Conflict, Format, Which};
 use crate::message::text;
 use crate::par::with_extension;
 use crate::{DicomHeader, EcatRead, Image, ParRead, read_ecat, read_par};
@@ -190,12 +190,21 @@ impl Work<'_> {
         if fix {
             self.without_scale_of(&mut h, &mut voxels);
         }
+        if options.format == Format::Nrrd {
+            self.notices.add(
+                &defects::DCM_121,
+                "the scanner and the repetition time of an ECAT file in an NRRD one",
+            );
+        }
         let whole = Cow::Owned(voxels);
-        // (Its own header tells the writers nothing they ask for.)
         let saved = if fix {
             self.save(i, &at, &h, whole)
         } else {
-            self.save_whole(i, &at, &h, whole, &[])
+            // (The original gives the writers an empty header.)
+            let own = std::mem::take(&mut self.headers[i]);
+            let saved = self.save_whole(i, &at, &h, whole, &[]);
+            self.headers[i] = own;
+            saved
         };
         if !options.prefs.freesurfer {
             let series = Series {

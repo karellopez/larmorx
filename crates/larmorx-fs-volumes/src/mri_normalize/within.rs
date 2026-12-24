@@ -12,6 +12,7 @@ use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::read::mris_read;
+use larmorx_fs_surf::shape::{Shape, columns, fours};
 
 use super::passes::Passes;
 use super::{Job, PROGRAM, TARGET, extents, failed, given, named, own};
@@ -181,6 +182,10 @@ impl Job {
                     p.transform_invert(&mut to, None)?;
                 }
                 move_surface(p, &mut read, &mut to)?;
+                // (vertices moved onto each other have no normal: the measures that follow move them again)
+                let mut shape = Shape::new(read.mesh.clone(), fours(&read.position), self.threads);
+                shape.measure(p)?;
+                read.position = columns(&shape.at);
             }
             p.put_out(b"computing distance transform\n");
             work(p, self, &read)?;

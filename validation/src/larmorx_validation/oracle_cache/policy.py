@@ -453,6 +453,7 @@ EXTENSION_FROM_WHOLE_PATH = (
     "mri_edit_wm_with_aseg",
     "mri_em_register",
     "mri_fill",
+    "mri_fwhm",
     "mri_info",
     "mri_label2label",
     "mri_label2vol",

@@ -280,7 +280,7 @@ def cases(n: int, seed: int) -> list[Case]:
     if Path(fsl["FSLDIR"], "bin/bet2").exists():
         out += [Case(f"fsl-{name}", words, env=fsl) for name, words in WITH_FSL]
         out += [Case(f"fsl-big-{name}", words, "big", env=fsl) for name, words in BIG_TURNED]
-    out += [Case("no-home", at(*SHORT), env={"FREESURFER_HOME": None}),
+    out += [Case("no-home", at(*SHORT), env={"FREESURFER_HOME": None}, decided="FS-2023"),
             Case("no-subjects-dir", at(*SHORT), env={"SUBJECTS_DIR": None})]  # fmt: skip
     return out
 
@@ -290,7 +290,7 @@ def mni_cases(n: int, seed: int) -> list[Case]:
     fsl = {"FSLDIR": "fsl"}
     out = [Case(name, words, env=fsl) for name, words in MNI]
     out += [Case("no-fsldir", ["--s", "a"]), Case("no-brain", ["--s", "a"], env={"FSLDIR": "."}),
-            Case("no-home", ["--s", "a"], env=fsl | {"FREESURFER_HOME": None}),
+            Case("no-home", ["--s", "a"], env=fsl | {"FREESURFER_HOME": None}, decided="FS-2023"),
             Case("no-subjects-dir", ["--s", "a"], env=fsl | {"SUBJECTS_DIR": None})]  # fmt: skip
     return out
 

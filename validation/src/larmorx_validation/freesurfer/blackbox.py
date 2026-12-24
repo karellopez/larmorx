@@ -51,7 +51,8 @@ class Case:
     """One call: ``words`` (``@DIR@`` the case's folder, ``@FS@`` FreeSurfer's home), run in a copy of the
     inputs ``inputs``. ``memory``: the official program prints or writes what its memory held (its run is
     not cached and only the exit status is compared with ``reproduce``). ``env``: more variables (``None``: one
-    taken away). ``prepare``: changes the copy before the run."""
+    taken away). ``prepare``: changes the copy before the run. ``decided``: why the default gives another result
+    without naming a defect (a decision: FS-2023, a script without FreeSurfer's folder), printed as DECIDED."""
 
     name: str
     words: Sequence[str]
@@ -59,6 +60,7 @@ class Case:
     memory: bool = False
     env: dict[str, str | None] = dataclasses.field(default_factory=dict)
     prepare: Callable[[Path], None] | None = None
+    decided: str = ""
 
 
 def _unmasked(text: str) -> str:
@@ -282,6 +284,8 @@ def main(probe: Probe, doc: str) -> int:
             notes = got[mode][3]
             diffs = [d for _, d in differences(case, mode, got["fs"], got[mode], probe)]
             verdict = "SAME" if not diffs else "FIXED" if mode == "fix" and notes else "DIFFERS"
+            if verdict == "DIFFERS" and mode == "fix" and case.decided:
+                verdict = f"DECIDED ({case.decided})"
             bad += verdict == "DIFFERS"
             tail = f"exit {got['fs'][0]}, {len(got['fs'][4])} files; notices {notes}"
             print(

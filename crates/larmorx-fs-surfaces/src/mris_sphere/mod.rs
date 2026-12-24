@@ -13,7 +13,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::globe::{Energy, Globe, Reach, Scale, Weights, unit};
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::team;
-use larmorx_fs_surf::{Hemisphere, Surface, names, positions, read, write};
+use larmorx_fs_surf::{Hemisphere, Surface, positions, read, write};
 
 mod blow;
 mod descend;
@@ -126,10 +126,9 @@ fn spread(
         p.put_err(b"reading original vertex positions...\n");
         let mut original = surface.clone();
         if positions::read_vertex_positions(p, &mut original, &o.original)? != 0 {
-            let name = names::beside(p, surface, &o.original);
             let t = [
                 b"MRISreadOriginalProperties: could not read surface file ",
-                &name[..],
+                &o.original[..],
             ]
             .concat();
             p.error_printf(codes::BAD_FILE, &t);
@@ -205,7 +204,7 @@ fn spread(
     };
     let mut d = Descent::new(&mut globe, start);
     if let Some(original) = original {
-        unfold(p, &mut d, &original, o, surface.hemisphere);
+        unfold(p, &mut d, &original, o, surface.hemisphere)?;
     } else {
         tell_tessellation(p, surface, &on, &scale);
         quick(p, &mut d, o);
@@ -382,14 +381,23 @@ fn distance_error(e: &Energy, wanted: f64) -> f64 {
 }
 
 /// The full call's descent (§4.5).
-fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side: Hemisphere) {
-    p.put_out(parameters(o, side).as_bytes());
+fn unfold(
+    p: &mut Process,
+    d: &mut Descent,
+    original: &[Four],
+    o: &Options,
+    side: Hemisphere,
+) -> Result<(), Stop> {
+    p.put_out(parameters(o, side, p.random_seed()).as_bytes());
     p.flush();
+    // (the first draw asks for a seed when none was given; the neighbours are drawn from streams of their own)
+    p.random_number(0.0, 1.0)?;
+    let seed = p.random_seed();
     let reach = Reach {
         whole: 3,
         rings: o.rings.max(0) as usize,
         each: o.each.max(0) as usize,
-        seed: o.seed as u64,
+        seed: seed as u64,
     };
     let rings = d.globe.measure(original, reach);
     let wanted = rings.total();
@@ -433,11 +441,12 @@ fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side
     p.put_out(
         format!(
             "final distance error %{e}\nMRISunfold() return, current seed {}\n",
-            o.seed
+            seed
         )
         .as_bytes(),
     );
     p.flush();
+    Ok(())
 }
 
 /// The folds taken out with hardly a weight on the distances, then more and more of it (§4.5, step 1).
@@ -459,7 +468,7 @@ fn flatten(d: &mut Descent, averages: i32, steps: i32, tolerance: f64, sharpness
 }
 
 /// The lines about the parameters (`specs/mris_sphere.md` §7, `specs/mris_inflate.md` §7).
-fn parameters(o: &Options, side: Hemisphere) -> String {
+fn parameters(o: &Options, side: Hemisphere, seed: i64) -> String {
     let mut weights = String::new();
     for (name, w) in [("nlarea", o.sharp), ("area", o.area), ("dist", o.distance)] {
         if w != 0.0 {
@@ -480,6 +489,6 @@ fn parameters(o: &Options, side: Hemisphere) -> String {
         o.each,
         o.steps,
         side.code(),
-        o.seed,
+        seed,
     )
 }

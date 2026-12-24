@@ -26,7 +26,6 @@ pub(crate) struct Options {
     /// The farthest ring whose distances are kept and how many of each.
     pub rings: i32,
     pub each: i32,
-    pub seed: i64,
     pub threads: Option<i32>,
     pub original: Vec<u8>,
     /// The last folds smoothed away.
@@ -50,7 +49,6 @@ impl Default for Options {
             passes: 1,
             rings: 7,
             each: 8,
-            seed: 0,
             threads: None,
             original: b"smoothwm".to_vec(),
             unfold: true,
@@ -301,7 +299,7 @@ pub(crate) fn parse<'a>(
             }
             "seed" => {
                 let v = w.value(p)?;
-                o.seed = strtol(v);
+                p.set_random_seed(strtol(v));
                 said = format!("setting seed for random number genererator to {}", atoi(v));
             }
             "left-right-reverse" => not_yet(&mut o),

@@ -25,6 +25,7 @@
 //! [`PROVENANCE.md`](../PROVENANCE.md) names each idea's published source and what was never read.
 #![forbid(unsafe_code)]
 
+pub mod cli;
 pub mod energy;
 pub mod icosphere;
 pub mod locate;
@@ -33,6 +34,7 @@ pub mod register;
 pub mod rotation;
 pub mod solve;
 pub mod surface;
+pub mod untangle;
 mod vec3;
 
 pub use register::{Input, Options, Registration, register};

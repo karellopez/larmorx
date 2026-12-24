@@ -11,15 +11,16 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_segstats.md`](../../specs/mri_segstats.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-segstats.md)); recon-all's tables of 12 recorded runs are the same in every digit,
 in both modes. By default it differs only where a defect below is corrected.
 
-**Not there yet** (one line says so, exit status 1): `--annot` and `--slabel` (the areas of a surface), `--ctab-gca`, and
+**Not there yet** (one line says so, exit status 1): `--annot` and `--slabel` (the areas of a surface), and
 the brain's volumes when the subject has no `stats/brainvol.stats` or with `--no-cached` (they are measured on its
 surfaces; recon-all has written the file by then).
 
@@ -27,11 +28,11 @@ surfaces; recon-all has written the file by then).
 3,375 voxels around it. larmorx makes one pass for all labels; a border voxel's share is worked out once, and the sums
 around it slide from voxel to voxel. recon-all's `wmparc.stats` takes about half a second instead of more than a minute;
 [the record](../validation/freesurfer-segstats.md) has the times on 1, 4 and 8 threads. **Formats.** `.mgz`, `.mgh`,
-NIfTI, COR folders, ANALYZE, bshort and bfloat.
+NIfTI, COR folders, ANALYZE, bshort and bfloat, and a surface's files of one number a vertex (`lh.thickness`, `lh.area`, ...).
 
 ## Python
 
-`lx.freesurfer.mri_segstats(segmentation, image=None, output=None, *, partial_volume=None, mask=None, labels=(), exclude=(), colour_table=None, empty=False, replace=None, erode=0, robust_percent=None, scale=None, frame=0, waveforms=False, subject=None, etiv=False, brain_volumes=False, surface_volumes=False, holes=False, n_threads=1, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_segstats(segmentation, image=None, output=None, *, partial_volume=None, mask=None, labels=(), exclude=(), colour_table=None, empty=False, replace=None, erode=0, robust_percent=None, scale=None, frame=0, waveforms=False, subject=None, etiv=False, brain_volumes=False, surface_volumes=False, holes=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -64,6 +65,7 @@ decimals of FreeSurfer's table.
 | `--id <label> ...` | `labels` | the labels to report |
 | `--excludeid <label> ...`, `--exclude`; `--excl-ctxgmwm` | `exclude` | labels left out (2, 3, 41 and 42) |
 | `--ctab <file>`, `--ctab-default` | `colour_table` | the labels' names |
+| `--ctab-gca <atlas>` | | the labels of an atlas (`.gca`), with their names in `FreeSurferColorLUT.txt` (FS-1117: a label it lacks is an error) |
 | `--empty`, `--nonempty` | `empty` | labels without a voxel too |
 | `--replace <a> <b>`, `--replace-file <file>`, `--gtm-default-seg-merge`, `--gtm-default-seg-merge-choroid` | `replace` | labels replaced first |
 | `--seg-erode <n>` | `erode` | labels shrunk first |
@@ -82,7 +84,8 @@ decimals of FreeSurfer's table.
 | `--help`, `--version`, `--all-info` | | FreeSurfer's texts |
 | `OMP_NUM_THREADS`, `--n-threads` | `n_threads` | the threads: the same numbers for any count |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ## Defects of FreeSurfer's `mri_segstats`
 

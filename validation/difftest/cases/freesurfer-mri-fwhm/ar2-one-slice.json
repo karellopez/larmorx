@@ -1,0 +1,80 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's, reproduce: exit status, reproduce: files left, reproduce: stderr, reproduce: stdout",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: exit status: exit 0 vs 139; reproduce: stdout: stdout line 0: ['Synthesizing 1 frames, Seed = S'] vs []; reproduce: stderr: stderr line 0: ['error: MRIfree: null pointer'] vs []; reproduce: FreeSurfer's: ",
+  "n": 7716,
+  "seed": "20261224",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 1",
+   "tool move 1",
+   "tool move 3",
+   "tool move 3",
+   "tool move 3",
+   "tool move 3"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's",
+   "reproduce: exit status",
+   "reproduce: files left",
+   "reproduce: stderr",
+   "reproduce: stdout"
+  ]
+ },
+ "id": "ar2-one-slice",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1666390167
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "--i",
+     "slice.mgz",
+     "--nframesmin",
+     "1",
+     "--synth-frames",
+     "1",
+     "--ar2"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 7716,
+  "options": [
+   "--ar1",
+   "--ar2",
+   "--fwhmdat",
+   "--fwhmr",
+   "--fwhms",
+   "--fwhmvolmn",
+   "--gstd",
+   "--i",
+   "--median",
+   "--nframesmin",
+   "--o",
+   "--save-detrended",
+   "--synth-frames"
+  ],
+  "seed": "20261224",
+  "tool": "freesurfer-mri-fwhm"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-fwhm"
+}

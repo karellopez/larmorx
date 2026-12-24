@@ -9,13 +9,12 @@ They are in `main` and come with the next release: 0.1.0rc1 does not have them.
 
 ## Ports
 
-Both have **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written
-from [`specs/getfullpath.md`](../../specs/getfullpath.md), [`specs/fs_temp_file.md`](../../specs/fs_temp_file.md)
-and runs of FreeSurfer's programs only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default)
-and `"clean-room"` run it. Their replicas belong to a package of their own, `larmorx-freesurfer`,
-which is not released yet: until then `"replica"` raises `NotImplementedError` in Python and ends the
-command with exit status 127.
+Both have **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
+[`specs/getfullpath.md`](../../specs/getfullpath.md), [`specs/fs_temp_file.md`](../../specs/fs_temp_file.md) and runs of
+FreeSurfer's programs only ([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"`
+run them. `"replica"` runs FreeSurfer's exact replicas, the program of a package of its own, `larmorx-freesurfer` (built
+from `crates-freesurfer/` until its first release), and `"auto"` (the default) takes the replica where that program is
+found. Without it `"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` they give FreeSurfer's exit status, output, messages and files on
 every case compared ([the record](../validation/freesurfer-file-names.md)). By default they differ
@@ -28,7 +27,7 @@ resolved, then the name's last component.
 
 ### Python (`getfullpath`)
 
-`lx.freesurfer.getfullpath(name, *, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.getfullpath(name, *, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -47,7 +46,8 @@ message.
 |---|---|---|
 | `<filename>` | `name` | the first argument; the others are not read. None, or an empty one: `getfullpath filename`, exit status 1 |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ### Examples of `getfullpath`
 
@@ -81,7 +81,7 @@ A few names are read by the script in ways larmorx does not reproduce, a range i
 
 ### Python (`fs_temp_file`)
 
-`lx.freesurfer.fs_temp_file(suffix="", *, base=None, scratch=False, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.fs_temp_file(suffix="", *, base=None, scratch=False, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -105,7 +105,8 @@ that cannot be used raises `RuntimeError` with the program's message.
 | `--version`, `--all-info` | (command line only) | FreeSurfer's lines |
 | `FS_TMPDIR`, `TMPDIR`, `TMP`, `TEMP`, `TEMPDIR` | (read from the environment) | the folder |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ### Examples of `fs_temp_file`
 

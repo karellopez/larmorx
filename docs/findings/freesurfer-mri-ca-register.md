@@ -1281,7 +1281,7 @@ atlas crate's `renormalize_by_alignment`):
 - **FS-1418** (new): a structure's transform from `-read_lta`'s array that cannot be inverted gives no moved volume,
   which FreeSurfer then uses (a crash). Corrected: a clear stop (status 1); `reproduce`: status 139.
 
-Not ported yet (status 1, "is not ported yet"): `DIAG_VERBOSE`'s checks after the renormalization (`gcam.lta`,
+Not ported (status 1, "is not ported yet"): `DIAG_VERBOSE`'s checks after the renormalization (`gcam.lta`,
 `s.mgz`, `a.mgz`, `sa.mgz`; FreeSurfer crashes when `gcam.lta` is missing), `-align` with `-W` or `-write_grad` and
 `-bigventricles` (the renormalization's log kept open through the ventricles' registration), and in the
 reinitialisation the binary term, an array of no transforms and an array whose labels no node has.
@@ -1396,3 +1396,26 @@ alternating; load 19 to 70): medians FreeSurfer / the port 1 thread 1.20 / 0.62 
   new cases identical in `reproduce`: `grad-xy`, `renorm-lin-bigvent-W` (status 254, `HISTOalloc(-19999)` in the
   ventricles' first call), `W-samples`, `W-samples-float`, `mapren-align-bigvent`, `mapren-map-warp`,
   `mapren-crossnew-warp`, `mapren-align-warp`, and an FS-1420 call when FreeSurfer's run ended with status 0.
+
+## The terms an option weighs (relay 84)
+
+`-dist <w>`, `-area <w>`, `-map <w>` and `-likelihood <w>` were parsed and then ended with "the ... term is not ported yet"; now
+translated (fs.gca's `gcam_option_terms.rs`): every option of `mri_ca_register` is ported. What is left out are
+files that only the diagnostic flags write (`DIAG_VERBOSE`), and the terms no option weighs.
+
+- `gcamMapTerm`'s loop is parallel only where `ROMP_level` is `experimental`: one thread in the official build's default. Its
+  matrices belong to the thread that calls it (`tid` is read before the loop and `firstprivate`), so in the experimental mode all
+  threads would share them.
+- `gcamMapTerm` and `gcamMapEnergy` sum the input's density under every class of the node's atlas position; the class's prior is printed
+  for the debugged node and used nowhere, though a maximum a posteriori term would weigh with it. Kept (rule C: the option's weight is 0
+  unless a user gives one; read from the source, its effect not measured).
+- `gcamLikelihoodTerm` keeps one cube of voxels for all nodes: `MRIextractInto` leaves the part of a cube before the
+  volume's first voxel as it was, so a node at the volume's edge sees the cube before it there (already blurred). Kept in both modes
+  (rule C: only nodes within four `sigma` of the edge, outside the head).
+- With several inputs `-likelihood` ends with `vector-based likelihood not written yet` (status 253), FreeSurfer's own.
+- `-likelihood`'s energy is `gcamLogLikelihoodEnergy` times the larger of `l_likelihood` and `l_log_likelihood`: the step search
+  measures another function than the gradient descends. Kept (rule C).
+
+`program.py`: `dist`, `area`, `map`, `likelihood`, `likelihood-only`, `terms`, `terms-node`, `terms-W`, `terms-blur`,
+`renorm2-term-map`, `renorm2-term-likelihood`: 11 cases at 1 and 4 threads, `reproduce` identical; `fix` identical but where a defect
+of another option is noted. `tests/mri_ca_register_official.rs` pins the official outputs of `terms-node`.

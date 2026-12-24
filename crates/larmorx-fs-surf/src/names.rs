@@ -282,7 +282,7 @@ fn whole(p: &mut Process, name: Vec<u8>) -> Vec<u8> {
 }
 
 /// FS-126 where FreeSurfer cuts a name to 1,023 bytes with a message: whole by default.
-fn cut(p: &mut Process, mut name: Vec<u8>, who: &str, line: u32) -> Vec<u8> {
+pub fn cut(p: &mut Process, mut name: Vec<u8>, who: &str, line: u32) -> Vec<u8> {
     if name.len() < BUFFER {
         return name;
     }

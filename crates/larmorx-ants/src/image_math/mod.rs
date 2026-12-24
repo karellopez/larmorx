@@ -7,11 +7,15 @@
 
 pub mod arithmetic;
 pub mod components;
+pub mod confounds;
 pub mod gaussian;
 pub mod grids;
 pub mod intensity;
+pub mod labels;
 pub mod morphology;
+pub mod perfusion;
 pub mod series;
+pub mod timing;
 pub mod values;
 
 pub use arithmetic::{Arithmetic, ArithmeticOutput, Operand, arithmetic, negative};

@@ -8,7 +8,7 @@ use std::io::Write;
 use std::process::Stdio;
 
 use larmorx_freesurfer_core::ctime;
-use larmorx_freesurfer_volumes::script::{Flow, run_time_with};
+use larmorx_freesurfer_volumes::script::{Flow, reason, run_time_with};
 
 use super::Recon;
 use crate::common::{external, raw, words_of, write_file};
@@ -36,9 +36,44 @@ impl Recon<'_, '_> {
         }
     }
 
+    /// `SET_FS_CMD_TIMING`: what the system says of this process and of the processor, in
+    /// `scripts/proc.status` and `scripts/cpuinfo` (`cp` of Linux's `/proc`, then `chmod ug+w`).
+    fn system_files(&mut self, subject: &str) {
+        let sd = self.sh.var("SUBJECTS_DIR").unwrap_or_default();
+        if !std::path::Path::new("/proc/self/status").exists() {
+            let _ = writeln!(
+                self.sh.err,
+                "larmorx: recon-all: SET_FS_CMD_TIMING: this system has no /proc: scripts/proc.status and scripts/cpuinfo are not made"
+            );
+            return;
+        }
+        for (from, to) in [("self/status", "proc.status"), ("cpuinfo", "cpuinfo")] {
+            let name = format!("{sd}/{subject}/scripts/{to}");
+            let p = self.sh.path(&name);
+            let made = std::fs::read(format!("/proc/{from}")).and_then(|b| std::fs::write(&p, b));
+            if let Err(e) = made {
+                let _ = writeln!(
+                    self.sh.err,
+                    "cp: cannot create regular file '{name}': {}",
+                    reason(&e)
+                );
+                continue;
+            }
+            // (`cp` keeps the mode of `/proc`'s files, read only)
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o664));
+            }
+        }
+    }
+
     /// The end of a run without an error.
     pub(super) fn end(&mut self) -> Flow {
         let subject = self.v.text("subjid");
+        if self.sh.var("SET_FS_CMD_TIMING").is_some() {
+            self.system_files(&subject);
+        }
         self.log("LF", "");
         let end = self.sh.date();
         self.v.one("EndTime", end.as_str());

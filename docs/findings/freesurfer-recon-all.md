@@ -122,8 +122,8 @@ identical). A crash still loses what the buffer held (`reproduce`). On a termina
   would only map the control points again over a person's edits, so it stays so (rule C).
 - `longmc` with several runs writes `<run>-to-base.lta` into the **time point's own** `mri/orig`, the same names for every base: two long runs of one time point from two bases at the same time can mix them up. Kept (rule C: FreeSurfer makes them
   anew at each run) and noted here; run them one after the other.
-- Programs of this stream without a port: `mri_concatenate_lta` (every base; a time point with several runs), `mri_diff` (bases of several time points, `-addtp`), `mri_map_cpdat` (control points), `mri_fuse_segmentations`
-  (`-long -calabel`): recon-all names them and stops unless they are on the `PATH`.
+- The programs of this stream that had no port when it was written, `mri_concatenate_lta` (every base; a time point with several runs), `mri_diff` (bases of several time points, `-addtp`), `mri_map_cpdat` (control points) and
+  `mri_fuse_segmentations` (`-long -calabel`), have one since relay 84 (`docs/findings/freesurfer-longitudinal.md`).
 - `-restart`'s `printenv` and `set` print the environment and larmorx's own table of the script's variables; not compared.
 
 ## sMRIPrep's calls one after the other (relay 83)
@@ -166,8 +166,6 @@ finds none stops before it writes anything.
 - **File modes:** the script sets `umask 002` as it starts (or `-umask`'s), so its files are writable by the group. The port sets the same mask
   when recon-all is the whole process (the program `larmorx-freesurfer`; `recon_all::own_process`), and the comparisons look at every file's
   mode; inside another process (Python's, a test's) and on Windows the files get that process's mask.
-- **`SET_FS_CMD_TIMING`** (the developers' profiling): the two files it copies at the end (`scripts/proc.status`, `scripts/cpuinfo`) are not made.
-- **`-show-edits`** without `-dontrun`: `mri_compile_edits` is not ported, so edits of the volumes are not counted; a line says so.
 - tcsh's trace (`-debug`, `-verbose`, `-echo`).
 - Written from the script and never compared with it: `-sbatch` (no such queue here), `-mail` (no `mail` program here), `-waitfor`'s wait
   for a file that is not there yet, and the messages for a file `-superclean` cannot remove.
@@ -176,3 +174,12 @@ finds none stops before it writes anything.
 
 FreeSurfer writes its volumes through a buffer of 4,096 bytes, the port without one, so on a full disk a
 half-written file may end at another byte than FreeSurfer's (decided 2026-12-23: not reproduced).
+
+## Relay 84: `-show-edits`, `SET_FS_CMD_TIMING`
+
+- `-show-edits` runs `mri_compile_edits` (now ported) and adds its count: **FS-1823** (`docs/findings/freesurfer-longitudinal.md`): the
+  script's `grep` finds nothing when one of the volumes is not there.
+- `SET_FS_CMD_TIMING` (any value): `scripts/proc.status` and `scripts/cpuinfo`, copies of Linux's `/proc` files with the mode 664; `proc.status`
+  describes the process that runs recon-all (tcsh in FreeSurfer, larmorx here). On a system without `/proc` FreeSurfer's `cp` and `chmod` print
+  four errors and the script goes on; larmorx prints one line.
+- The set `edits` of `validation/probes/fs-recon-all` (14 calls, `mri_compile_edits` itself on both sides): the same output, files and modes.

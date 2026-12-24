@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -63,8 +64,16 @@ def _size(root: Path) -> int:
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) if root.exists() else 0
 
 
+#: Cases whose volume is larger than the rule's 32^3 (CLAUDE.md, rule 10): 140 x 136 x 138 voxels, below
+#: which FreeSurfer's ``mri_cc`` finds no midline. Not on GitHub's machines until the user has decided
+#: about the exception; everywhere else they run (Linux, the Windows laptop, the emulated ARM).
+WAITING = {"cli.freesurfer.mri_cc", "py.freesurfer.mri_cc"}
+
+
 @pytest.mark.parametrize("case_id", sorted(registry.CASES))
 def test_golden(case_id: str, golden: dict, inputs, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    if case_id in WAITING and os.environ.get("GITHUB_ACTIONS") == "true":
+        pytest.skip("its volume is larger than 32^3 (WAITING)")
     recorded = golden["cases"].get(case_id)
     if recorded is None:
         pytest.fail(f"{case_id} has no recorded checksums. {HOW_TO}")
@@ -127,8 +136,20 @@ def test_tools_with_only_a_replica_have_golden_cases_of_their_own() -> None:
     covered by the replicas' golden cases (the AFNI replicas' in ``crates/larmorx-cli``,
     ``crates-nc``'s), which ``cargo test`` runs on every platform."""
     cases = "".join(p.read_text(encoding="utf-8") for p in registry.REPLICA_GOLDEN)
-    missing = sorted(
-        {tool for tool in registry.replica_only().values() if f'tool: "{tool}"' not in cases}
+    root = Path(__file__).resolve().parents[2]
+    freesurfer = "".join(
+        p.read_text(encoding="utf-8")
+        for d in registry.FREESURFER_TESTS
+        for p in sorted((root / d).rglob("tests/**/*.rs"))
+        if "target" not in p.relative_to(root).parts
     )
-    where = " or ".join(str(p) for p in registry.REPLICA_GOLDEN)
+
+    def covered(tool: str) -> bool:
+        family, name = tool.split(maxsplit=1)
+        if family == "freesurfer":
+            return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", freesurfer) is not None
+        return f'tool: "{tool}"' in cases
+
+    missing = sorted({tool for tool in registry.replica_only().values() if not covered(tool)})
+    where = " or ".join(str(p) for p in (*registry.REPLICA_GOLDEN, *registry.FREESURFER_TESTS))
     assert not missing, f"no golden case in {where} for {', '.join(missing)}"

@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_curvature` (replica)
 
-Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `d91512eab29e` with `validation/probes/fs-curvature/record.py` (queue item 3.5-12; the whole program but `-param`).
+Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `d91512eab29e` with `validation/probes/fs-curvature/record.py` (queue item 3.5-12; the whole program: `-param` since the golden cases below).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (src/mris_curvature/: the program and MRIScomputeNeighbors) on larmorx-freesurfer-surf (MRISread, MRISreadPatch, the neighbourhoods, MRISsampleAtEachDistance, the second fundamental forms, the curvature indices, the total variation, the curvature selections, averaging, normalization and writer), -io (MRIwrite), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_curvature ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_curvature) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/).

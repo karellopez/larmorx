@@ -2,8 +2,7 @@
 """FreeSurfer's ``mris_calc`` (FreeSurfer 8.2.0): arithmetic on the values of volumes and curvature files.
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mris_calc.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's replicas is
-released.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -18,9 +17,9 @@ from typing import Any
 
 import numpy as np
 
-from larmorx import _core, _defects
+from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
@@ -82,6 +81,7 @@ def mris_calc(
     label: str | os.PathLike[str] | None = None,
     n_threads: int = 1,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image | np.ndarray:
     """FreeSurfer's ``mris_calc``: an action on every value of an image, or on every pair of values of
@@ -133,7 +133,12 @@ def mris_calc(
             out = os.path.abspath(os.fspath(output))
         options = ["-o", out, *(["-l", os.path.abspath(os.fspath(label))] if label else [])]
         _run.run(
-            "mris_calc", [*options, *words], n_threads=n_threads, upstream_defects=upstream_defects
+            "mris_calc",
+            [*options, *words],
+            n_threads=n_threads,
+            upstream_defects=upstream_defects,
+            implementation=implementation,
+            rounding=rounding,
         )
         return _curvature(out) if curvature else _run.read_volume(out)
 
@@ -143,6 +148,7 @@ def mris_calc_stats(
     *,
     label: str | os.PathLike[str] | None = None,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> CalcStatistics:
     """``mris_calc <image> stats``: the size, extremes, mean, deviation, sum and product of an image's
@@ -153,9 +159,8 @@ def mris_calc_stats(
         words = [_input(image, folder, "first")[0], "stats"]
         if label:
             words = ["-l", os.path.abspath(os.fspath(label)), *words]
-        env = _run.environment(upstream_defects, ())
-        code, out, err = _core.freesurfer_run("mris_calc", words, env, None, None)
-        _run.messages("mris_calc", code, out, err)
+        chosen = _run.choose("mris_calc", implementation)
+        _, err, _ = _run.run_chosen("mris_calc", words, chosen, upstream_defects=upstream_defects, rounding=rounding)  # fmt: skip
     said = dict(re.findall(r"^ *(\S+) +\[ (.*) \]$", err, re.MULTILINE))
     least, largest = (said[f"{k}@(index)"].split() for k in ("Min", "Max"))
     counts = (int(float(said[f"{k}Count"])) for k in ("neg", "zero", "pos"))

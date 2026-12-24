@@ -22,6 +22,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     compare,
     compare_lines,
     folder,
+    folder_then,
     logged_calls,
     times,
     undated,
@@ -169,7 +170,9 @@ def run_recorded(head: Path, checks: CheckList) -> None:
     with folder(copy) as at:
         for words in calls:
             name = Path(words[-2]).name
-            line = " ".join([*words[:-2], name, name])
+            # (the transform's name goes into the file: as it was then)
+            options = [w.replace(f"{head}/", f"{folder_then(head)}/") for w in words[:-2]]
+            line = " ".join([*options, name, name])
             problem, how = compare(PROGRAM, line, at)
             checks(f"recon-all's call for {name}", not problem and how == "the same", detail=f"{problem or how}"[:900])  # fmt: skip
             # the recording's own file, which later steps read and did not change

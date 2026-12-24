@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         f"Status `experimental`. Generated {payload['generated']} on {payload['platform']} from "
         f"commit `{stamp}` with `validation/probes/fs-curvature/record.py` (queue item "
-        "3.5-12; the whole program but `-param`).",
+        "3.5-12; the whole program).",
         "",
         f"- **Replica:** {payload['replica']} (`larmorx-freesurfer [--upstream-defects "
         f"reproduce|fix] freesurfer {PROGRAM} ...`).",

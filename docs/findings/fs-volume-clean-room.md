@@ -806,3 +806,11 @@ What the seeds 13 and 101, and the sweeps of `validation/investigations/freesurf
 
 - **`readVolGeom`'s `filename` line** asks for one more word after the name and drops it: where the line ends before one, `errno` becomes 0, whatever a line before it left there (34 after
   a number too small for a `float`); `filename = abc def` leaves it (*validated*: 14 name lines after a line that sets 34 and after one that does not; the group `vgblock` with the seeds 7 and 909, `vseeds`).
+
+## The orchestrator's seed 40117 (2026-12-23)
+
+- **`MRIhistoEqualize` of a volume whose smallest value is above 0:** the bins of the cumulative histogram are the intensities themselves, so the brightest voxels have theirs behind its last bin.
+  FreeSurfer writes the count there, behind the memory it asked for, and reads it there again: the brightest voxel gets the value of the whole count, not of none (*validated*: `heq`,
+  eight seeds; before, larmorx dropped the write as FS-499 and read 0).
+- **`MRIcopy` into a smaller volume (FS-163):** where only the end of the last rows lies behind the destination's voxels, FreeSurfer's answer is the same every time: the destination's own
+  voxels, row over row. `reproduce` gives it; before, both modes refused it. A row the destination does not have is still refused in both.

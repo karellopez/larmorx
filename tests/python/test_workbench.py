@@ -293,3 +293,99 @@ def test_other_meshes_and_regions(monkeypatch, tmp_path):
     assert np.array_equal(filled.data[:, 0], [1, 0, 1, 1, 1, 1])
     left = wb.metric_remove_islands(ball, 1 - two, corrected_areas=areas)
     assert np.array_equal(left.data[:, 0], [0, 1, 0, 0, 0, 0])
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_volumes_on_surfaces(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    affine = np.diag([2.0, 2, 2, 1])
+    affine[:3, 3] = -20
+    i, j, k = np.indices((21, 21, 21)) * 2.0 - 20
+    ramp = np.stack([i + 2 * j - k, i * 0 + 7], -1).astype(np.float32)
+    volume = lx.Image(ramp, affine)
+    ball = octahedron(10)
+    x, y, z = ball.coordinates.T
+    line = wb.volume_to_surface_mapping(volume, ball, "trilinear")
+    assert np.allclose(line.data, np.column_stack([x + 2 * y - z, x * 0 + 7]), atol=1e-4)
+    assert line.names == (" trilinear", " trilinear") and line.bad_vertices is None
+    one = wb.volume_to_surface_mapping(volume, ball, "enclosing", subvolume=1, provenance=False)
+    assert np.array_equal(one.data[:, 0], x + 2 * y - z)
+    smooth = wb.volume_to_surface_mapping(volume, ball, "cubic", subvolume=1)
+    assert np.allclose(smooth.data[:, 0], x + 2 * y - z, atol=1e-2)
+    # between two octahedra: flat values stay, and the weights are the voxels' parts
+    inner, outer = octahedron(7), octahedron(13)
+    roi = lx.Image((i > -9).astype(np.float32), affine)
+    ribbon = wb.RibbonConstrained(inner, outer, volume_roi=roi, voxel_subdiv=2)
+    kept = tmp_path / "bad.shape.gii"
+    column = wb.volume_to_surface_mapping(volume, ball, ribbon, weights_of=0, voxel_weights=True, bad_vertices_out=kept)  # fmt: skip
+    assert column.bad_vertices is not None and np.allclose(column.data[:, 1], 7)
+    assert np.array_equal(wb.Metric.load(kept).data, column.bad_vertices.data)
+    assert column.voxel_weights is not None and len(column.voxel_weights) == 6
+    first = column.voxel_weights[0]
+    assert column.weights_volume is not None
+    shown = column.weights_volume.data[tuple(first.indices.T)]
+    assert len(first.weights) > 5 and np.allclose(shown, first.weights, rtol=1e-5)
+    assert np.isclose(column.weights_volume.data.sum(), shown.sum())
+    mean = (volume.data[..., 0][tuple(first.indices.T)] * shown).sum() / shown.sum()
+    assert np.isclose(column.data[0, 0], mean, rtol=1e-5)
+    # nothing within the region for the vertex at -10 mm: from the others, or 0
+    far = lx.Image((i > 0).astype(np.float32), affine)
+    missing = wb.RibbonConstrained(inner, outer, volume_roi=far, thin_columns=True)
+    left = wb.volume_to_surface_mapping(volume, ball, missing, bad_vertices=True, subvolume=2)
+    assert left.bad_vertices is not None and left.bad_vertices.data[1, 0] == 1
+    assert left.data[1, 0] == 0 and np.isclose(left.data[0, 0], 7)
+    filled = wb.RibbonConstrained(inner, outer, volume_roi=far, thin_columns=True, dilate_missing=30, dilate_nearest=True)  # fmt: skip
+    assert np.allclose(wb.volume_to_surface_mapping(volume, ball, filled, subvolume=2).data, 7)
+    inside = wb.RibbonConstrained(inner, outer, gaussian=0.5, interpolate="trilinear", volume_roi=roi, weighted=True)  # fmt: skip
+    assert np.allclose(wb.volume_to_surface_mapping(volume, ball, inside).data[:, 1], 7)
+    style = wb.MyelinStyle(roi, np.full(6, 5.0), 2.0)
+    assert np.allclose(wb.volume_to_surface_mapping(volume, ball, style).data[[0, 2], 1], 7)
+    for wrong in ("nearest", 3):
+        with pytest.raises(ValueError, match="method must be"):
+            wb.volume_to_surface_mapping(volume, ball, wrong)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="belong to RibbonConstrained"):
+        wb.volume_to_surface_mapping(volume, ball, "cubic", bad_vertices=True)
+    for options, text in (({"weighted": True}, "needs volume_roi"), ({"dilate_nearest": True}, "needs dilate"), ({"interpolate": "x"}, "must be one of")):  # fmt: skip
+        with pytest.raises(ValueError, match=text):
+            wb.volume_to_surface_mapping(volume, ball, wb.RibbonConstrained(inner, outer, **options))  # type: ignore[arg-type]  # fmt: skip
+    with pytest.raises(lx.ReplicaError, match="invalid column"):
+        wb.volume_to_surface_mapping(volume, ball, "cubic", subvolume="third")
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_dilation_and_displacements(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    ball = octahedron(10)
+    values = wb.Metric(np.array([[0, 2, 4, 6, 8, 10.0]] * 2).T, ("a", "b"), "CortexLeft")
+    # (the vertex opposite, with 2, is twice as far and counts a 64th of the others or less)
+    mean = wb.metric_dilate(values, ball, 20, column="b")
+    assert mean.names == ("b",) and 6.9 < mean.data[0, 0] < (4 + 6 + 8 + 10) / 4
+    assert np.array_equal(mean.data[1:, 0], values.data[1:, 0])
+    near = wb.metric_dilate(values, ball, 1, "nearest", data_roi=[0, 1, 0, 1, 0, 0] @ np.eye(6))
+    assert np.array_equal(near.data[0], [6, 6])
+    steep = wb.metric_dilate(values, ball, 20, "linear")
+    assert np.allclose(steep.data[0], (4 + 10) / 2)
+    bad = np.array([[0, 0, 0, 0, 0, 1.0], [0, 1, 0, 0, 0, 0]]).T
+    with pytest.warns(lx.UpstreamDefectWarning, match="WB-21"):
+        each = wb.metric_dilate(values, ball, 20, bad_vertices=bad, match_maps=True, exponent=2, corrected_areas=np.ones(6), legacy_cutoff=True)  # fmt: skip
+    assert each.data[0, 0] == 0 and each.data[5, 0] == (0 + 2 + 4 + 6) / 4
+    assert each.data[5, 1] == 10 and each.data[1, 1] == (4 + 6 + 8 + 10) / 4
+    with pytest.raises(ValueError, match="'nearest'"):
+        wb.metric_dilate(values, ball, 1, "closest")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="needs bad_vertices"):
+        wb.metric_dilate(values, ball, 1, match_maps=True)
+    affine = np.diag([-4.0, 4, 4, 1])
+    affine[:3, 3] = [24, -24, -24]
+    field = np.zeros((13, 13, 13, 3), np.float32) + np.array([1, -2, 0.5], np.float32)
+    moved = wb.surface_apply_warpfield(ball, lx.Image(field, affine), out=tmp_path / "m.surf.gii")
+    assert np.allclose(moved.coordinates - ball.coordinates, [[1, -2, 0.5]], atol=1e-5)
+    lx.Image(field, affine).save(tmp_path / "field.nii.gz")
+    lx.Image(field[..., 0], np.diag([4.0, 4, 4, 1])).save(tmp_path / "forward.nii")
+    fsl = wb.surface_apply_warpfield(ball, tmp_path / "field.nii.gz", fnirt_forward=tmp_path / "forward.nii")  # fmt: skip
+    # FSL counts x from the other end of a volume that is not mirrored: here 0 is its 48
+    x = 48 - ((24 - ball.coordinates[:, 0]) + 1)
+    assert np.allclose(fsl.coordinates[:, 0], x, atol=1e-4)
+    away = fsl.coordinates[:, 1:] - ball.coordinates[:, 1:]
+    assert np.allclose(away, [[22, 24.5]], atol=1e-4)
+    with pytest.raises(lx.ReplicaError, match="exceeds the bounding box"):
+        wb.surface_apply_warpfield(octahedron(40), lx.Image(field, affine))

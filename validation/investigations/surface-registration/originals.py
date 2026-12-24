@@ -13,7 +13,8 @@ with, on fsLR's sphere, as sMRIPrep 0.19.2 (fMRIPrep 25.2.6) makes them.
   left hemispheres of three heads (each run takes half an hour).
 
 Every program runs from fMRIPrep 25.2.6's image, as a black box, on one thread, through the
-oracle cache. The results go beside the inputs (``<method>.surf.gii``, ``<method>.json``: the
+oracle cache. Heads by name or by group (``new``, ``msm-table``, ``msm-film``; none: the six recorded
+ones). The results go beside the inputs (``<method>.surf.gii``, ``<method>.json``: the
 command and the seconds).
 """
 
@@ -25,13 +26,13 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from common import (
-    HEADS,
     HEMIS,
     WORK,
     atlas,
     changed,
     folder,
     in_image,
+    named,
     read_surface,
     ref_sphere,
     ref_sulc,
@@ -143,7 +144,7 @@ def main() -> None:
     p.add_argument("--hemis", nargs="+", default=list(HEMIS), choices=HEMIS)
     a = p.parse_args()
     steps = {"fs": ["fs"], "msm": ["start", "msm"], "spread": ["msm-bit", "msm-turn"]}[a.step]
-    heads, hemis = a.heads or HEADS, a.hemis
+    heads, hemis = named(a.heads), a.hemis
     if a.step == "spread" and not a.heads:
         heads, hemis = SPREAD, ("L",)
     for step in steps:

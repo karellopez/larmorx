@@ -3,8 +3,7 @@
 of each voxel's frames.
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mri_concat.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's replicas is
-released.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import numpy as np
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
@@ -54,6 +53,7 @@ def mri_concat(
     keep_datatype: bool = False,
     n_threads: int = 1,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """FreeSurfer's ``mri_concat``: the frames of images one after the other, and what is made of each
@@ -143,5 +143,5 @@ def mri_concat(
         out = os.path.join(folder, "output.mgh")
         if output is not None:
             out = os.path.abspath(os.fspath(output))
-        _run.run("mri_concat", [*words, "--o", out], n_threads=n_threads, upstream_defects=upstream_defects)  # fmt: skip
+        _run.run("mri_concat", [*words, "--o", out], n_threads=n_threads, upstream_defects=upstream_defects, implementation=implementation, rounding=rounding)  # fmt: skip
         return _run.read_volume(out)

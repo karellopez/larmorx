@@ -12,8 +12,10 @@ from larmorx.workbench._files import Metric, MetricLike, PathLike, SurfaceLike
 from larmorx.workbench._run import Call
 
 __all__ = [
+    "DilationMethod",
     "ResampledMetric",
     "ResamplingMethod",
+    "metric_dilate",
     "metric_fill_holes",
     "metric_mask",
     "metric_remove_islands",
@@ -23,6 +25,11 @@ __all__ = [
 #: How values go to another mesh: ``ADAP_BARY_AREA`` shares each vertex's area out whole, so that
 #: all data count when the new mesh is coarser; ``BARYCENTRIC`` takes the nearest triangle's.
 ResamplingMethod = Literal["ADAP_BARY_AREA", "BARYCENTRIC"]
+
+#: Where a dilation takes a value from: a mean of the good vertices near by, each weighted by its area
+#: over a power of its distance; the nearest one; or a straight line between the two with the steepest
+#: slope across the bad vertex.
+DilationMethod = Literal["weighted", "nearest", "linear"]
 
 
 def metric_mask(
@@ -54,6 +61,66 @@ def metric_mask(
         if column is not None:
             args += ["-column", str(column)]
         call.run("metric-mask", args)
+        result = Metric.load(call.keep("out.func.gii", out))
+    return replace(result, implementation=call.implementation, log=call.log)
+
+
+def metric_dilate(
+    metric: MetricLike,
+    surface: SurfaceLike,
+    distance: float,
+    method: DilationMethod = "weighted",
+    *,
+    bad_vertices: MetricLike | None = None,
+    match_maps: bool = False,
+    data_roi: MetricLike | None = None,
+    column: int | str | None = None,
+    exponent: float = 6.0,
+    corrected_areas: MetricLike | None = None,
+    legacy_cutoff: bool = False,
+    out: PathLike | None = None,
+    provenance: bool = True,
+    n_threads: int = 0,
+    implementation: ImplementationName = "auto",
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> Metric:
+    """``wb_command -metric-dilate``: new values for bad vertices from the good ones around them.
+
+    Bad are the vertices whose value is 0 or, with ``bad_vertices``, those where that metric's first
+    column is above 0 (``match_maps``: each column's own). A bad vertex looks up to ``distance``
+    millimetres along ``surface``, at its neighbours at least, and becomes 0 when none is good.
+    ``data_roi``: only vertices where this is above 0 are good. ``method``
+    (:data:`larmorx.workbench.DilationMethod`); ``exponent`` and ``legacy_cutoff`` (the rule of
+    version 1.3.2 for how far a mean looks) are the weighted mean's. ``corrected_areas``: the
+    vertices' areas on the surfaces of which this one is the mean, which lengths and weights then
+    follow. ``column``: only this one, by its number from 1 or by its name. The other options as in
+    :func:`larmorx.workbench.metric_mask`."""
+    if method not in ("weighted", "nearest", "linear"):
+        raise ValueError(f"method must be 'weighted', 'nearest' or 'linear', not {method!r}")
+    if match_maps and bad_vertices is None:
+        raise ValueError("match_maps needs bad_vertices")
+    call = Call(implementation, upstream_defects, n_threads, provenance)
+    with call.folder():
+        args = [
+            call.metric(metric, "in.func.gii"),
+            call.surface(surface, "in.surf.gii"),
+            repr(float(distance)),
+            "out.func.gii",
+        ]
+        if bad_vertices is not None:
+            args += ["-bad-vertex-roi", call.metric(bad_vertices, "bad.func.gii")]
+            args += ["-match-maps"] * match_maps
+        if data_roi is not None:
+            args += ["-data-roi", call.metric(data_roi, "data.func.gii")]
+        if column is not None:
+            args += ["-column", str(column)]
+        if method != "weighted":
+            args.append(f"-{method}")
+        if exponent != 6.0:
+            args += ["-exponent", repr(float(exponent))]
+        if corrected_areas is not None:
+            args += ["-corrected-areas", call.metric(corrected_areas, "areas.func.gii")]
+        call.run("metric-dilate", args + ["-legacy-cutoff"] * legacy_cutoff)
         result = Metric.load(call.keep("out.func.gii", out))
     return replace(result, implementation=call.implementation, log=call.log)
 

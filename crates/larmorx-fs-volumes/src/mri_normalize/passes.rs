@@ -56,6 +56,7 @@ pub(super) fn serve(job: &Job, p: &Process, m: &Mri) -> bool {
         && p.gvoxel[0] < 0
         && job.o.written.iter().all(Option::is_none)
         && job.o.gradient <= 0.0
+        && !job.outside
         && job.o.prune <= 0
         && job.o.sigma > 0.0
         && is_plain(m)
@@ -74,7 +75,7 @@ pub(super) fn same_grid(a: &VolGeom, b: &VolGeom) -> bool {
     of(a) == of(b)
 }
 
-/// The voxels of a volume of whole numbers that hold one of two labels; none for other types.
+/// The voxels that hold one of two labels; none for types without a single number.
 pub(super) fn labelled(m: &Mri, labels: [i32; 2]) -> Option<Bits> {
     let voxels = m.voxels.as_deref()?;
     let size = extents(m);
@@ -94,6 +95,13 @@ pub(super) fn labelled(m: &Mri, labels: [i32; 2]) -> Option<Bits> {
             .iter()
             .map(|b| u8::from(labels.contains(&i32::from_le_bytes(*b))))
             .collect(),
+        types::FLOAT => {
+            let labels = labels.map(|l| l as f32);
+            let blocks = voxels.as_chunks::<4>().0.iter();
+            blocks
+                .map(|b| u8::from(labels.contains(&f32::from_le_bytes(*b))))
+                .collect()
+        }
         _ => return None,
     };
     Some(Bits::of(size, &bytes, |v| v != 0))
@@ -333,12 +341,6 @@ pub(super) fn along_rows(
         p.put_err(b" supposed to be reproducible but seed not set\n");
     }
     let n = n.clamp(0, rows.len().min(scales.len()) as i32) as usize;
-    // a peak lies in the middle of its window: between two rows of one with an odd number of them (the
-    // library gives the row before)
-    let odd = windows.regions.first().is_some_and(|r| r.dy % 2 != 0);
-    if odd && rows.first().is_some_and(|y| y.fract() == 0.0) {
-        rows.iter_mut().for_each(|y| *y += 0.5);
-    }
     let (rows, scales) = (&rows[..n], &scales[..n]);
     let Ok(bends) = open_spline(rows, scales, 0.0, 0.0, &mut Notices::default()) else {
         let what = b"MRIsplineNormalize: no spline through these points";

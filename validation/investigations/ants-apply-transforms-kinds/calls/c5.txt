@@ -1,0 +1,54 @@
+-h
+--help
+-h 1 -i s3.nii.gz
+--help 0 -d 3 -i s3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [r3.nii.gz,s3.nii.gz,0] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [s3.nii.gz,t3.nii.gz,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [s3.nii.gz,s3.nii.gz,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [r3.nii.gz,s3.nii.gz,2] --float 1 -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t rot3.txt -t [r3.nii.gz,s3.nii.gz,2] -v 1 -o CompositeTransform[{o}.txt]
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [r2.nii.gz,s2.nii.gz,0] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [s2.nii.gz,s2.nii.gz,1] -v 1 -o {o}
+-d 4 -i ts.nii.gz -r r4.nii.gz -t [r4.nii.gz,ts.nii.gz,0] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [missing.nii.gz,s3.nii.gz,0] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t missing.mat -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t missing.mat -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t rot2.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [w3.nii.gz,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [w2.nii.gz,1] -v 1 -o {o}
+-d 3 -i missing.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -i s3.nii.gz -r missing.nii.gz -v 1 -o {o}
+-d 3 -i s3.nii.gz -v 1 -o {o}
+-d 3 -r s3.nii.gz -v 1 -o {o}
+-d 3 -r s3.nii.gz -v 1 -o [{o},0]
+-d 3 -i s3.nii.gz -r r3.nii.gz -v 1
+-d 5 -i s3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d x -i s3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 7 -i s3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 3 --time-index 9 -i ts.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 2 -e 3 --time-index 9 -i t2.nii.gz -r r2.nii.gz -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -v 1 -f abc -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -v 1 -f 1e2 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -v 1 --bogus 3 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -v 1 -o Linear
+-d 3 -i s3.nii.gz -r r3.nii.gz -v 1 -o DisplacementField
+-d 3 -r r3.nii.gz -t rot3.txt -v 1 -o DisplacementField[{o}.nii.gz]
+-d 3 -i v3.nii.gz -e 1 -r r3.nii.gz -t rot3.txt -v 1 -o DisplacementField[{o}.nii.gz]
+-d 3 -t w3.nii.gz -v 1 -o Linear[{o}.txt]
+-d 2 -t w2.nii.gz -v 1 -o Linear[{o}.txt]
+-i s3.nii.gz -r r3.nii.gz -t rot3.txt -z 1 -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [rot3.txt, 1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t rot3.txt -n BSpline[7] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t rot3.txt -n Gaussian[0] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t Identity -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [identity,1] -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r2.nii.gz -t [identity,1] -v 1 -o {o}
+-d 3 -i s2.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 4 -i s2.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 3 -i s2.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -i s3.nii.gz -r s2.nii.gz -v 1 -o {o}
+-d 2 -i s2.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 2 -e 3 -i ts.nii.gz -r r2.nii.gz -v 1 -o {o}
+-d 3 -t rot3.txt -v 1 -n Gaussian -o Linear[{o}.txt]
+-d 3 -t rot3.txt -v 1 -n Bogus -o Linear[{o}.txt]

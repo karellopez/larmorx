@@ -6,7 +6,8 @@
 Every file of the folders goes through the harness built from dcm2niix's own release
 (``scripts/build_dcm2niix_oracle.sh``) and through larmorx's reader
 (``cargo build --release -p larmorx-dcm2niix --example header_fields``). Compared: every field of
-the program's structures, floating point by its bits, and what both print. The harness runs twice,
+the program's structures, floating point by its bits, and what both print; with ``--image`` also each
+valid file's NIfTI header and a hash of each slice, as loaded, scaled and turned. The harness runs twice,
 the second time with its uninitialised memory filled with a pattern: a field that differs between
 the two runs was never set by the program and is counted apart.
 
@@ -34,6 +35,12 @@ WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 SKIPPED = (".json", ".bval", ".bvec", ".md", ".sh", ".bat", ".txt", ".py", ".gz", ".tsv", ".yml")
 
+# Defects by which the program's answer is other memory of its own; the second in the voxels only.
+HEADER_MEMORY = {"DCM-13", "DCM-19", "DCM-21", "DCM-41"}
+VOXEL_MEMORY = {"DCM-26", "DCM-30", "DCM-31", "DCM-34", "DCM-39"}
+# ... which leave values of the header or of a frame unset, and so of the image made with them.
+OTHER = {"DCM-11", "DCM-18", "DCM-20", "DCM-38"}
+
 
 def files(folders: list[Path], most: int) -> list[Path]:
     found = []
@@ -55,7 +62,11 @@ def run(command: list[str], batch: list[Path], perturb: int = 0) -> dict[str, tu
     if perturb:  # without the small blocks' cache, which would hand them out unfilled
         env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
     names = "".join(f"{p}\n" for p in batch).encode()
-    done = subprocess.run(command, input=names, capture_output=True, env=env)
+    try:
+        most = 120 + 2 * len(batch)  # a damaged frame's length can send the program round for ever
+        done = subprocess.run(command, input=names, capture_output=True, env=env, timeout=most)
+    except subprocess.TimeoutExpired:
+        return {"": ("no end", len(batch), b"")}
     if done.returncode != 0:
         return {"": (done.returncode, len(batch), done.stderr[-300:])}
     out = {}
@@ -68,8 +79,9 @@ def run(command: list[str], batch: list[Path], perturb: int = 0) -> dict[str, tu
     for part in re.split(rb"^=== ", done.stdout, flags=re.M)[1:]:
         name, _, rest = part.partition(b"\n")
         printed, _, fields = rest.partition(b"--- fields\n")
+        fields, _, image = fields.partition(b"--- image\n")
         pairs = [line.partition(" ")[::2] for line in fields.decode().splitlines()]
-        out[name.decode()] = (printed, *errors[name], pairs)
+        out[name.decode()] = (printed + image, *errors[name], pairs)
     return out
 
 
@@ -78,6 +90,7 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
     name = "header_dump_fs" if args.freesurfer else "header_dump"
     options = ["--verbose", str(args.verbose), "--compress", str(int(args.jpeg2000))]
     options += ["--ignore-trigger-times", str(int(args.ignore_trigger_times))]
+    options += ["--image", str(int(args.image)), "--volumes", str(int(not args.no_volumes))]
     port = [str(args.port), *options, "--freesurfer", str(int(args.freesurfer))]
     zeros = run([str(home / name), *options], batch)
     theirs = run([str(args.theirs), *options], batch) if args.theirs else zeros
@@ -96,12 +109,33 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
         return unset, different, noted, same
     for path in map(str, batch):
         z, a, p, b = zeros[path], theirs[path], pattern[path], ours[path]
-        changed = []
+        changed, masked = [], set()
         for what, i in (("printed", 0), ("errors", 1)):
             for line in itertools.zip_longest(*(t[i].splitlines() for t in (a, b, z, p))):
-                if line[0] != line[1] and line[2] == line[3]:
-                    changed.append((what, *line[:2]))
+                if line[0] == line[1]:
+                    continue
+                if line[2] == line[3]:
+                    first, second = (v or b"" for v in line[:2])
+                    pairs = enumerate(zip(first, second, strict=False))
+                    at = next((k for k, c in pairs if c[0] != c[1]), 0)
+                    show = [
+                        v[:40] + b" ... " + v[max(40, at - 8) : at + 40] if at > 40 else v
+                        for v in (first, second)
+                    ]
+                    changed.append((what, *show))
                     break
+                first, *others = (v or b"" for v in line)
+                name = first.split(b" ")[1].split(b"[")[0].decode() if first[:1] == b"@" else what
+                masked.add(name)
+                if len({len(first), *map(len, others)}) == 1 and len(first) > 700:
+                    # A NIfTI header, byte by byte: some of it was set.
+                    at = [
+                        k
+                        for k, c in enumerate(zip(first, *others, strict=True))
+                        if c[0] != c[1] and c[2] == c[3]
+                    ]
+                    if at:
+                        changed.append((name, f"byte {(at[0] - len(name) - 3) // 2}"))
         said, found, zero, filled = (dict(t[3]) for t in (a, b, z, p))
         for field in dict.fromkeys([*said, *found]):
             if said.get(field) == found.get(field):
@@ -117,9 +151,17 @@ def compare(batch: list[Path], args: argparse.Namespace) -> tuple:
             changed = changed[0][1] if changed else []
         ids = {m.group() for line in b[2] if (m := re.search(r"DCM-\d+", line))}
         noted.update(ids)
-        if changed and ids & {"DCM-13", "DCM-19", "DCM-21"}:  # memory of the program's own, noted
-            unset["other memory (DCM-13, DCM-19, DCM-21)"] += 1
-            changed = []
+        unset.update(f"a line of {name}" for name in masked)
+        if masked - {"printed", "errors"} and not ids & (HEADER_MEMORY | VOXEL_MEMORY | OTHER):
+            unset["an image, no defect noted: " + path] += 1
+        # (DCM-31: a Huffman table of 32 codes and more goes on printing what it reads, and where a
+        # stream that is too short "ends" depends on the bytes behind it: twice the same file, two ends.)
+        memory = re.compile(r"b'@ |DHT combination|JPEG ends \d+@")
+        voxels = all(memory.search(str(row[1:])) for row in changed)
+        for kinds, only in ((HEADER_MEMORY, True), (VOXEL_MEMORY, voxels)):
+            if changed and only and ids & kinds:  # memory of the program's own, noted
+                unset["other memory (" + ", ".join(sorted(ids & kinds)) + ")"] += 1
+                changed = []
         if changed:
             different.append((path, changed))
         else:
@@ -139,6 +181,8 @@ def main() -> int:
     ap.add_argument("--freesurfer", action="store_true")
     ap.add_argument("--jpeg2000", action="store_true")
     ap.add_argument("--ignore-trigger-times", action="store_true")
+    ap.add_argument("--image", action="store_true", help="the NIfTI headers and the voxels too")
+    ap.add_argument("--no-volumes", action="store_true", help="... without the frames' own values")
     ap.add_argument("--verbose", type=int, default=0)
     ap.add_argument("--per-folder", type=int, default=0)
     ap.add_argument("--jobs", type=int, default=4)

@@ -246,22 +246,26 @@ fn from_mask(
         &FS_1475,
         "a segmentation's field of odd extent: its nearest voxel past its end",
     );
-    let past = p.mode().reproduce().then_some(f32::from(ONE));
+    if p.mode().reproduce() && (grid[1] != dims[1] || grid[2] != dims[2]) {
+        return Err(crash());
+    }
     let all = Region {
         from: [0; 3],
         size: grid,
     };
     let field = control.smoothed(all, (&kernels.0, &kernels.1), (grid, Past::Repeated));
-    let [w, h, _] = dims;
+    let ([w, h, _], reproduce) = (dims, p.mode().reproduce());
     for (o, v) in frame.iter_mut().enumerate() {
         let u = [o % w, o / w % h, o / w / h];
-        let b = match past {
-            Some(b) if (0..3).any(|a| u[a] >= grid[a]) => b,
-            _ if all.is_empty() => 0.0,
-            _ => {
-                let u = [0, 1, 2].map(|a| u[a].min(grid[a] - 1));
-                f32::from(field.v[(u[2] * grid[1] + u[1]) * grid[0] + u[0]])
-            }
+        let b = if all.is_empty() {
+            0.0
+        } else if reproduce {
+            // (past a row's end the next row's first voxel, as the field lies in memory)
+            let at = (u[2] * grid[1] + u[1]) * grid[0] + u[0];
+            f32::from(field.v.get(at).copied().unwrap_or(0))
+        } else {
+            let u = [0, 1, 2].map(|a| u[a].min(grid[a] - 1));
+            f32::from(field.v[(u[2] * grid[1] + u[1]) * grid[0] + u[0]])
         };
         *v = make(*v, b / 1000.0);
     }

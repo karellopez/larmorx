@@ -806,6 +806,11 @@ impl Process {
         );
         let xsize = src.geom.xsize;
         let halves = [3.0f32, 2.0].map(|mm| f64::from(sse::div32(mm, xsize).ceil()));
+        if c.kind != types::UCHAR && extents(c) == n && c.nframes == 1 && self.mode().reproduce() {
+            drop(v);
+            self.gently_into_bytes(src, c, [wide, narrow], halves, marks.as_deref(), threads)?;
+            return Ok(made);
+        }
         for (pass, (limits, half)) in [(wide, halves[0]), (narrow, halves[1])]
             .into_iter()
             .enumerate()
@@ -828,13 +833,7 @@ impl Process {
         Process::remove_outliers(&mut v, n, 2);
         self.put_control(c, n, v)?;
         self.mri_norm_add_file_points(c, FILED, Some(src))?;
-        if c.kind != types::UCHAR && self.mode().reproduce() {
-            // (what the bytes written have made of its own numbers is compared with 1: FS-587)
-            self.mri_binarize(c, Dst::Src, 1.0, 0.0, 1.0)?;
-            let v = self.take_control(c, n)?;
-            self.told_gently(src, &v, n)?;
-            return Ok(made);
-        }
+
         let mut v = self.take_control(c, n)?;
         for b in &mut v {
             *b = u8::from(*b >= 1);
@@ -842,6 +841,54 @@ impl Process {
         self.told_gently(src, &v, n)?;
         self.put_control(c, n, v)?;
         Ok(made)
+    }
+
+    /// The gentle search into a control volume whose voxels are wider than a byte, as FreeSurfer makes it (FS-587):
+    /// a voxel's byte is the one its column number has in the row; the first search and the outliers' removal read and
+    /// write that byte, the second search asks the volume's own number whether the voxel has a mark, and writes the byte.
+    /// (Observed: the counts of control points in simple images with 16-bit, 32-bit and real control volumes.)
+    fn gently_into_bytes(
+        &mut self,
+        src: &Mri,
+        c: &mut Mri,
+        limits: [[f64; 2]; 2],
+        halves: [f64; 2],
+        left_out: Option<&[bool]>,
+        threads: usize,
+    ) -> Result<(), Stop> {
+        let [w, h, d] = extents(src);
+        let row = w * c.bytes_per_vox as usize;
+        let at = |x: usize, y: usize, z: usize| (z * h + y) * row + x;
+        for (pass, (limits, half)) in limits.into_iter().zip(halves).enumerate() {
+            let Some(half) = self.half_width(half)? else {
+                return Ok(());
+            };
+            let limits = self.byte_limits(limits);
+            let mut bad = self.outside_limits(src, limits[0], limits[1])?;
+            spread(&mut bad, [w, h, d], half, threads);
+            for (i, &bad) in bad.iter().enumerate() {
+                let (x, y, z) = (i % w, i / w % h, i / w / h);
+                if left_out.is_some_and(|m| m[i]) {
+                    continue;
+                }
+                let kept = if pass == 0 {
+                    c.voxels.as_ref().is_some_and(|v| v[at(x, y, z)] == 1)
+                } else {
+                    let v = self.mri_get_vox_val(c, x as i32, y as i32, z as i32, 0, 0)?;
+                    self.to_int(f64::from(v)) != 0
+                };
+                if !kept && let Some(v) = &mut c.voxels {
+                    v[at(x, y, z)] = if bad == 0 { FOUND } else { 0 };
+                }
+            }
+        }
+        let mut v = self.take_control(c, [w, h, d])?;
+        Process::remove_outliers(&mut v, [w, h, d], 2);
+        self.put_control(c, [w, h, d], v)?;
+        self.mri_norm_add_file_points(c, FILED, Some(src))?;
+        self.mri_binarize(c, Dst::Src, 1.0, 0.0, 1.0)?;
+        let v = self.take_control(c, [w, h, d])?;
+        self.told_gently(src, &v, [w, h, d])
     }
 
     /// The gentle search's limits: whole numbers kept in a byte (FS-592: wrapped by FreeSurfer).

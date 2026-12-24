@@ -37,8 +37,31 @@ struct Chunk {
     moved: [Vec<f32>; 3],
     /// The reference's bin at each sample.
     bin: Vec<u8>,
-    /// Of each [`LANES`] samples: their bin, when they have one alone.
-    alone: Vec<Option<u8>>,
+    /// Of each [`LANES`] samples: their bins, when these are one or two.
+    few: Vec<Few>,
+}
+
+/// One or two bins, and how many samples of a group have each (none at all: they have more bins).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Few {
+    bins: [u8; 2],
+    counts: [u8; 2],
+}
+
+impl Few {
+    fn of(bins: &[u8]) -> Few {
+        let first = bins[0];
+        let second = bins.iter().copied().find(|&b| b != first).unwrap_or(first);
+        let ones = bins.iter().filter(|&&b| b == first).count();
+        let twos = bins.iter().filter(|&&b| b == second && b != first).count();
+        if ones + twos < bins.len() {
+            return Few::default();
+        }
+        Few {
+            bins: [first, second],
+            counts: [ones as u8, twos as u8],
+        }
+    }
 }
 
 /// The samples of the reference at one separation.
@@ -121,11 +144,8 @@ impl Points {
                 }
             }
             let groups = chunk.bin.chunks(LANES).enumerate();
-            chunk.alone = groups
-                .map(|(k, g)| {
-                    let n = LANES.min(slices - k * LANES % room);
-                    g[..n].iter().all(|b| *b == g[0]).then_some(g[0])
-                })
+            chunk.few = groups
+                .map(|(k, g)| Few::of(&g[..LANES.min(slices - k * LANES % room)]))
                 .collect();
             chunk
         };
@@ -396,81 +416,74 @@ fn mapped(m: &[f64; 4], [c, r, s]: [Eight; 3]) -> Eight {
     Eight::all(m[0]) * c + Eight::all(m[1]) * r + Eight::all(m[2]) * s + Eight::all(m[3])
 }
 
-/// Whether each number lies in [0, `last`]: all bits set, or none.
-#[inline(always)]
-fn within(v: Eight, last: f64) -> [u64; LANES] {
-    let mut out = [0; LANES];
-    for l in 0..LANES {
-        out[l] = u64::from((v.0[l] >= 0.0) & (v.0[l] <= last)).wrapping_neg();
+/// An answer for each of eight numbers: all bits set, or none.
+#[derive(Clone, Copy)]
+struct Mask([u64; LANES]);
+
+impl Mask {
+    /// Whether each number lies between two, these included.
+    #[inline(always)]
+    fn between(v: Eight, [from, to]: [f64; 2]) -> Mask {
+        let (mut a, mut b) = ([0; LANES], [0; LANES]);
+        for l in 0..LANES {
+            a[l] = if v.0[l] >= from { u64::MAX } else { 0 };
+        }
+        for l in 0..LANES {
+            b[l] = if v.0[l] <= to { u64::MAX } else { 0 };
+        }
+        Mask(a).and(Mask(b))
     }
-    out
+
+    #[inline(always)]
+    fn and(self, b: Mask) -> Mask {
+        let mut out = [0; LANES];
+        for l in 0..LANES {
+            out[l] = self.0[l] & b.0[l];
+        }
+        Mask(out)
+    }
 }
 
 /// The numbers whose bits are asked for, 0 for the others.
 #[inline(always)]
-fn kept(v: Eight, mask: &[u64; LANES]) -> Eight {
+fn kept(v: Eight, mask: Mask) -> Eight {
     let mut out = [0.0; LANES];
     for l in 0..LANES {
-        out[l] = f64::from_bits(v.0[l].to_bits() & mask[l]);
+        out[l] = f64::from_bits(v.0[l].to_bits() & mask.0[l]);
     }
     Eight(out)
 }
 
-/// Where eight samples beside each other can fall, whatever moved them.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Area {
-    /// None of them into the moving volume.
-    Outside,
-    /// All of them into it, where it is 0.
-    Nothing,
-    Any,
-}
-
-/// The rows' samples in groups of [`LANES`], each group's middle looked at first.
+/// Where the samples of a group can fall, whatever moved them, from the place of the group's middle: for
+/// each axis from where to where it lies when a sample can fall into the volume, when all of them do, and
+/// when one can fall into the box that is not 0.
 struct Areas {
-    /// For each axis: how far a sample can fall from its group's middle, the volume's last place, and
-    /// the box that is not 0.
-    reach: [f64; 3],
-    last: [f64; 3],
+    can: [[f64; 2]; 3],
+    all: [[f64; 2]; 3],
     seen: [[f64; 2]; 3],
 }
 
 impl Areas {
     fn new(m: &[[f64; 4]; 3], sep: f64, moving: &Moving) -> Areas {
-        Areas {
-            // (half a step for what moves a sample; the slices of a group; more than any rounding)
-            reach: [0, 1, 2].map(|k| {
-                let [c, r, s, _] = m[k].map(f64::abs);
-                sep * (0.5 * (c + r) + 0.5 * LANES as f64 * s) * 1.000_001 + 1e-6
-            }),
-            last: moving.size.map(|n| (n - 1) as f64),
-            seen: moving.seen,
+        let (mut can, mut all, mut seen) = ([[0.0; 2]; 3], [[0.0; 2]; 3], moving.seen);
+        for k in 0..3 {
+            let [c, r, s, _] = m[k].map(f64::abs);
+            // (half a step for what moves a sample; half a group's slices; more than any rounding)
+            let reach = sep * (0.5 * (c + r) + 0.5 * LANES as f64 * s) * 1.000_001 + 1e-6;
+            let last = (moving.size[k] - 1) as f64;
+            can[k] = [-reach, last + reach];
+            all[k] = [reach, last - reach];
+            seen[k] = [seen[k][0] - reach, seen[k][1] + reach];
         }
+        Areas { can, all, seen }
     }
+}
 
-    /// The areas of eight groups, from their middles.
-    #[inline(always)]
-    fn of(&self, middle: &[Eight; 3]) -> [Area; LANES] {
-        let (mut out, mut inside, mut nothing) = ([0u64; LANES], [1u64; LANES], [0u64; LANES]);
-        for (k, v) in middle.iter().enumerate() {
-            let (reach, last, seen) = (self.reach[k], self.last[k], self.seen[k]);
-            for l in 0..LANES {
-                let v = v.0[l];
-                out[l] |= u64::from((v < -reach) | (v > last + reach));
-                inside[l] &= u64::from((v >= reach) & (v <= last - reach));
-                nothing[l] |= u64::from((v < seen[0] - reach) | (v > seen[1] + reach));
-            }
-        }
-        let mut areas = [Area::Any; LANES];
-        for l in 0..LANES {
-            if out[l] == 1 {
-                areas[l] = Area::Outside;
-            } else if inside[l] & nothing[l] == 1 {
-                areas[l] = Area::Nothing;
-            }
-        }
-        areas
-    }
+/// Whether each of eight places lies in a box.
+#[inline(always)]
+fn in_box([x, y, z]: [Eight; 3], b: &[[f64; 2]; 3]) -> Mask {
+    let xy = Mask::between(x, b[0]).and(Mask::between(y, b[1]));
+    xy.and(Mask::between(z, b[2]))
 }
 
 impl Kernel for Samples<'_> {
@@ -500,19 +513,21 @@ impl Kernel for Samples<'_> {
                     let s = (Eight::all(eight as f64) + steps) * Eight::all(LANES as f64 * sep)
                         + Eight::all(0.5 * LANES as f64 * sep);
                     let middle = [c + half, r + half, s];
-                    let area = areas.of(&[
+                    let at = [
                         mapped(&mx, middle),
                         mapped(&my, middle),
                         mapped(&mz, middle),
-                    ]);
-                    for (l, area) in area.into_iter().enumerate().take(groups - eight) {
+                    ];
+                    let (can, all) = (in_box(at, &areas.can), in_box(at, &areas.all));
+                    let seen = in_box(at, &areas.seen);
+                    for l in 0..LANES.min(groups - eight) {
                         let k = eight + l;
                         let n = LANES.min(slices - k * LANES);
-                        if area != Area::Any {
-                            let inside = area == Area::Nothing;
-                            hits += if inside { n } else { 0 };
-                            if inside || self.way.outside {
-                                self.nothing(first + k, n, &[u64::MAX; LANES]);
+                        let nothing = all.0[l] & !seen.0[l] != 0;
+                        if nothing || can.0[l] == 0 {
+                            hits += if nothing { n } else { 0 };
+                            if nothing || self.way.outside {
+                                self.nothing(first + k, n);
                             }
                             continue;
                         }
@@ -527,20 +542,21 @@ impl Kernel for Samples<'_> {
 }
 
 impl Samples<'_> {
-    /// Samples of a group that fall where the moving volume is 0, those that `mask` holds: ones for its
-    /// first bin.
+    /// The samples of a group fall where the moving volume is 0: ones for its first bin.
     #[inline(always)]
-    fn nothing(&mut self, group: usize, n: usize, mask: &[u64; LANES]) {
-        if let Some(bin) = self.chunk.alone[group] {
-            let ones = mask[..n].iter().map(|m| (m & 1) as usize).sum();
-            self.to.add_ones(usize::from(bin), ones);
+    fn nothing(&mut self, group: usize, n: usize) {
+        let Few { bins, counts } = self.chunk.few[group];
+        if counts == [0, 0] {
+            for &bin in &self.chunk.bin[group * LANES..][..n] {
+                self.to.add(usize::from(bin), 1.0);
+            }
             return;
         }
-        let bins = &self.chunk.bin[group * LANES..][..LANES];
-        for l in 0..n {
-            if mask[l] != 0 {
-                self.to.add(usize::from(bins[l]), 1.0);
-            }
+        self.to
+            .add_ones(usize::from(bins[0]), usize::from(counts[0]));
+        if counts[1] > 0 {
+            self.to
+                .add_ones(usize::from(bins[1]), usize::from(counts[1]));
         }
     }
 
@@ -567,26 +583,37 @@ impl Samples<'_> {
         // (no closures over arrays here: the compiler makes functions of them, without the wide vectors)
         let [mx, my, mz] = &way.rows;
         let (x, y, z) = (mapped(mx, at), mapped(my, at), mapped(mz, at));
-        let mut mask = within(x, w.0[0] - 1.0);
-        let (my, mz) = (within(y, h.0[0] - 1.0), within(z, d as f64 - 1.0));
-        for l in 0..LANES {
-            mask[l] &= my[l] & mz[l];
-        }
-        let (x, y, z) = (kept(x, &mask), kept(y, &mask), kept(z, &mask));
+        let last = [w.0[0] - 1.0, h.0[0] - 1.0, d as f64 - 1.0];
+        let inside = [[0.0, last[0]], [0.0, last[1]], [0.0, last[2]]];
+        let mask = in_box([x, y, z], &inside);
+        let (x, y, z) = (kept(x, mask), kept(y, mask), kept(z, mask));
         let (i, j, k) = (x.floor(), y.floor(), z.floor());
         let place = ((k * h + j) * w + i).bits();
         let mut eight = [0u64; LANES];
         let (mut any, mut count) = (0, 0);
         for l in 0..n {
             // (0 for a sample outside)
-            let v = moving.eight[place[l] as usize] & mask[l];
+            let v = moving.eight[place[l] as usize] & mask.0[l];
             eight[l] = v;
             any |= v;
-            count += (mask[l] & 1) as usize;
+            count += (mask.0[l] & 1) as usize;
         }
-        let asked = if way.outside { [u64::MAX; LANES] } else { mask };
+        let asked = if way.outside {
+            [u64::MAX; LANES]
+        } else {
+            mask.0
+        };
+        let bins = &chunk.bin[from..][..LANES];
         if any == 0 {
-            self.nothing(group, n, &asked);
+            if count == n || way.outside {
+                self.nothing(group, n);
+                return count;
+            }
+            for l in 0..n {
+                if asked[l] != 0 {
+                    self.to.add(usize::from(bins[l]), 1.0);
+                }
+            }
             return count;
         }
         let (x, y, z) = (x - i, y - j, z - k);
@@ -601,7 +628,6 @@ impl Samples<'_> {
         let row = (low * Eight::all(BINS as f64)).bits();
         let more = (sum - low).0;
         let less = (one - (sum - low)).0;
-        let bins = &chunk.bin[from..][..LANES];
         for l in 0..n {
             if asked[l] != 0 {
                 let bin = row[l] as usize + usize::from(bins[l]);

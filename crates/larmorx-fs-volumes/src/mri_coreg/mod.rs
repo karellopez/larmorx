@@ -334,7 +334,7 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
     if let Some(name) = &o.reference_mask {
         p.put_out(&[b"Reading in and applying refmask ", &name[..], b"\n"].concat());
         let mask = volume(p, &mut reader, name)?;
-        volumes::masked(p, &mut reference, &mask)?;
+        volumes::masked(p, &mut reference, &mask, threads)?;
     }
     if let Some(width) = o.reference_width {
         let line = "Smoothing ref by FWHM %5.2f %5.2f %5.2f\n";
@@ -345,7 +345,7 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
     if let Some(name) = &o.moving_mask {
         p.put_out(&[b"Reading in movmask ", &name[..], b"\n"].concat());
         let mask = volume(p, &mut reader, name)?;
-        volumes::masked(p, &mut moving, &mask)?;
+        volumes::masked(p, &mut moving, &mask, threads)?;
     }
     let mut parameters = o.parameters;
     if o.centres {

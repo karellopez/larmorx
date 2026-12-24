@@ -449,17 +449,21 @@ mod tests {
     #[ignore = "a timing"]
     fn speed() {
         let (size, full) = ([64, 64, 34], [256; 3]);
-        let moving = Moving::new(&head(size), size, 1);
-        let reference = Reference {
-            bytes: head(full),
-            size: full,
-        };
+        // (a scan has noise around the head, a masked reference its dither)
+        let mut bytes = head(size);
+        let noise = bytes.iter_mut().enumerate().filter(|(_, v)| **v == 0);
+        noise.for_each(|(k, v)| *v = (k * 7919 % 13 / 3) as u8);
+        let moving = Moving::new(&bytes, size, 1);
+        let mut bytes = head(full);
+        let none = bytes.iter_mut().enumerate().filter(|(_, v)| **v == 0);
+        none.for_each(|(k, v)| *v = (k * 7919 % 13 % 2) as u8);
+        let reference = Reference { bytes, size: full };
         let points = Points::new(&reference, 4, None, 1);
-        let way = Way {
-            rows: ROWS,
-            outside: false,
-        };
-        for threads in [1, 4] {
+        for (threads, outside) in [(1, false), (1, true), (4, false)] {
+            let way = Way {
+                rows: ROWS,
+                outside,
+            };
             let mut measure = Measure::new(&moving, [filter(); 2], true, threads);
             let mut least = [f64::MAX; 2];
             for _ in 0..100 {
@@ -475,7 +479,7 @@ mod tests {
                 least[1] = least[1].min(start.elapsed().as_secs_f64() * 1e6);
             }
             eprintln!(
-                "a cost {:.0} us on {threads} threads, its samples {:.0} us on one",
+                "a cost {:.0} us on {threads} threads (outside: {outside}), its samples {:.0} us on one",
                 least[0], least[1]
             );
         }

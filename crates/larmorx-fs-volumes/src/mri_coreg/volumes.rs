@@ -13,18 +13,39 @@ use super::dither::Stream;
 use super::samples::Reference;
 use super::{log, tell};
 use crate::text::{doubles, floats};
-use crate::voxels::{PIECE, frame, in_pieces, like};
+use crate::voxels::{PIECE, Reading, Values, frame, in_pieces, like};
 
 /// The voxels where the mask's value, cut to a whole number, is below 1: 0.
-pub fn masked(p: &mut Process, m: &mut Mri, mask: &Mri) -> Result<(), Stop> {
-    let g = &m.geom;
-    let (w, h, d) = (g.width, g.height, g.depth);
+pub fn masked(p: &mut Process, m: &mut Mri, mask: &Mri, threads: usize) -> Result<(), Stop> {
+    // (below 1 or no number at all, as C cuts it)
+    let out = |v: f32| !(1.0..2_147_483_648.0).contains(&v);
+    let size = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth];
+    if size(m) == size(mask) && Values::of(m).is_some() {
+        let from = Reading::of(p, mask, 0)?;
+        let (count, bytes) = (m.vox_per_vol as usize, m.bytes_per_vox as usize);
+        let voxels = m.voxels.as_deref_mut().unwrap_or_default();
+        let mut pieces: Vec<&mut [u8]> =
+            voxels[..count * bytes].chunks_mut(PIECE * bytes).collect();
+        in_pieces(threads, &mut pieces, |first, pieces| {
+            let mut values = [0f32; PIECE];
+            for (k, piece) in (first..).zip(pieces) {
+                let values = &mut values[..piece.len() / bytes];
+                from.read(k * PIECE, values);
+                for (voxel, &v) in piece.chunks_exact_mut(bytes).zip(values.iter()) {
+                    if out(v) {
+                        voxel.fill(0);
+                    }
+                }
+            }
+        });
+        return Ok(());
+    }
+    let [w, h, d] = size(m);
     for z in 0..d {
         for y in 0..h {
             for x in 0..w {
                 let v = p.mri_get_vox_val(mask, x, y, z, 0, 0)?;
-                // (below 1 or no number at all, as C cuts it)
-                if !(1.0..2_147_483_648.0).contains(&v) {
+                if out(v) {
                     p.mri_set_vox_val(m, x, y, z, 0, 0.0, 0)?;
                 }
             }

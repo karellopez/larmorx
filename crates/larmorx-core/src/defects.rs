@@ -1435,6 +1435,8 @@ defects! {
         "mri_em_register crashes when the samples' spacing falls below the distance of the atlas's own points (2 mm in FreeSurfer's atlases): -spacing 1, or the fourth pass of -scales 4 from the default 8 mm; larmorx samples every point of the atlas there by default (reproduce: status 139), noted";
     FS_336 = "FS-336", "FreeSurfer", true,
         "mri_em_register -baby and -exvivo with an atlas of several inputs write past the array that holds a tissue class's modes: '*** stack smashing detected ***: terminated', status 134; larmorx takes the mode over all the inputs' means by default (reproduce: the message and the status), noted";
+    FS_337 = "FS-337", "FreeSurfer", true,
+        "mri_em_register -d and -r with several inputs move the first and leave the others empty (0 everywhere), and the registration goes on with them; larmorx moves every input by default (reproduce: the first alone), noted";
     FS_167 = "FS-167", "FreeSurfer", true,
         "the binary readers of one number (fread1, fread2, freadLong, freadFloat, and znzread1, znzreadShort, znzreadInt, znzreadLong, znzreadFloat, znzreadDouble) at the end of a file return a number whose missing bytes are memory contents; freadLong, znzreadInt, znzreadFloat, znzreadLong and znzreadDouble keep there, within one reading function, bytes of the numbers read just before them, as freadInt does (FS-49): a tag's length cut by the end of a C stream or of a compressed or plain volume file, a binary colour table's numbers in such a file, and the numbers of the tags after a volume's data";
     FS_168 = "FS-168", "FreeSurfer", true,

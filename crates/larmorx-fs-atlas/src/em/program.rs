@@ -6,7 +6,7 @@ use std::io::Write;
 use std::time::Instant;
 
 use larmorx_core::defects::{
-    FS_335, FS_1374, FS_1380, FS_1383, FS_1387, FS_1394, FS_1444, FS_1488, UpstreamDefects,
+    FS_335, FS_337, FS_1374, FS_1380, FS_1383, FS_1387, FS_1394, FS_1444, FS_1488, UpstreamDefects,
 };
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::{Lta, lta_type};
@@ -834,6 +834,32 @@ fn to_the_inputs(
 
 /// The input moved (`-d`) and turned (`-r`: about z, then x, then y).
 fn moved(p: &mut Process, s: &Settings, mut input: Mri) -> Result<Mri, End> {
+    if input.nframes > 1 && s.moves.iter().chain(&s.turns).any(|&v| v != 0.0) {
+        p.note(
+            &FS_337,
+            "-d and -r with several inputs move them all (FreeSurfer empties all but the first)",
+        );
+        if !p.mode().reproduce() {
+            let mut bytes = Vec::new();
+            for (k, one) in intensity::split(p, &input)?.into_iter().enumerate() {
+                let one = moved_one(p, s, one, k == 0)?;
+                bytes.extend(one.voxels.unwrap_or_default());
+            }
+            input.voxels = Some(bytes);
+            input.geom.ras_good_flag = 0;
+            return Ok(input);
+        }
+    }
+    moved_one(p, s, input, true)
+}
+
+/// One volume moved and turned, its lines printed when `said`.
+fn moved_one(p: &mut Process, s: &Settings, mut input: Mri, said: bool) -> Result<Mri, End> {
+    let line = |p: &mut Process, text: String| {
+        if said {
+            line(p, text);
+        }
+    };
     let some = |v: f64| v.abs() >= f64::from(f32::EPSILON);
     let new = |v: VolOut, old: Mri| match v {
         VolOut::New(m) => m,

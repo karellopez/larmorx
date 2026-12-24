@@ -188,9 +188,11 @@ pub fn scale(
         );
         let own = part(r);
         let inside = box_of(p, own, &smooth, threshold, &b)?;
-        let mut h = match p.mri_histogram_region(&inside, 0, None, &b)? {
-            Returned::New(h) => h,
-            _ => Histogram::new(256),
+        // (a box without two values: the error, and no input is scaled; the C library's last failure is a
+        // density that became 0)
+        p.errno = 34;
+        let Returned::New(mut h) = p.mri_histogram_region(&inside, 0, None, &b)? else {
+            return Ok(Ok(Vec::new()));
         };
         drop(inside);
         if n == 1 {
@@ -371,7 +373,7 @@ pub fn frames(m: &Mri) -> Vec<Vec<f32>> {
 }
 
 /// A volume's frames as volumes of their own.
-fn split(p: &mut Process, m: &Mri) -> Result<Vec<Mri>, Stop> {
+pub fn split(p: &mut Process, m: &Mri) -> Result<Vec<Mri>, Stop> {
     let g = &m.geom;
     let bytes = m.voxels.as_deref().unwrap_or(&[]);
     let one = bytes.len() / m.nframes.max(1) as usize;
@@ -547,6 +549,7 @@ fn box_of(
 ) -> Result<Mri, Stop> {
     let g = &m.geom;
     let mut out = p.mri_alloc(g.width, g.height, g.depth, m.kind, 1, true)?;
+    out.geom.fname.clone_from(&m.geom.fname);
     let size = m.bytes_per_vox as usize;
     let (Some(to), Some(from)) = (out.voxels.as_deref_mut(), m.voxels.as_deref()) else {
         return Ok(out);

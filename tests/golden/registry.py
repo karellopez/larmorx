@@ -10997,6 +10997,67 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mri_ca_label.options", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Options recon-all does not use: the images of how likely the labels are, with the ventricles grown;
+    another segmentation's white matter kept and the atlas's brightness from a labelled head; a list of
+    brightnesses, the input scaled and its histogram matched; the likeliest image; an atlas of T1 and PD."""
+    _cal_files(ctx.dir)
+    (ctx.dir / "tissue.gca").write_bytes(_emr_atlas(2))
+    head = (ctx.dir / "head.mgh").read_bytes()
+    (ctx.dir / "flash.mgh").write_bytes(head + struct.pack(">4f", 18, 0.5, 4, 0))
+    x, y, z = np.indices((32, 32, 32))
+    label = _cal_label(np.stack([x, y, z], axis=-1) * 10 + np.array([11, -7, 4]))
+    _car_mgh(ctx.dir / "seg.mgh", label.astype(np.uint8))
+    near = np.isin(label, (3, 42)) & ((x * 5 + y * 3 + z) % 7 == 0)
+    _car_mgh(
+        ctx.dir / "white.mgh", np.where(np.isin(label, (2, 41)) | near, 110, 0).astype(np.uint8)
+    )
+    other = np.clip((x * 11 + y * 7 + z * 13) % 151 + 20, 0, 255) * (label > 0)
+    _car_mgh(ctx.dir / "other.mgh", other.astype(np.uint8))
+    (ctx.dir / "r.txt").write_text("# label, intensity\n2 112\n3 60\n43 29.5\n")
+    tail = ["head.mgh", "head.m3z", "atlas.gca"]
+    call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
+    images = ["-write_probs", "p", "-write_likelihood", "l.mgz", "-wmsa_probs", "w", "-expand"]
+    white = ["-fwm", "white.mgh", "-example", "head.mgh", "seg.mgh", "-write_renorm", "white.gca"]
+    given = {f.name for f in ctx.dir.iterdir()}
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    for name in ("OMP_NUM_THREADS", "SUBJECTS_DIR", "FREESURFER_HOME"):
+        os.environ.pop(name, None)
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    out: dict[str, Any] = {}
+    try:
+        for name, argv in (
+            ("images", [*images, *tail, "a.mgh"]),
+            ("white", [*white, *call, *tail, "b.mgh"]),
+            ("matched", ["-renormalize", "r.txt", "-h", "-heq", "other.mgh", *tail, "c.mgh"]),
+            ("likeliest", ["-mri", "m.mgh", *tail, "d.mgh"]),
+            ("tissue", ["flash.mgh", "none", "tissue.gca", "e.mgh"]),
+        ):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mri_ca_label", *argv], [], None)  # fmt: skip
+            texts = [_car_text(t, *folders) for t in streams]
+            texts[0] = "\n".join(
+                s for s in texts[0].split("\n")
+                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took"))
+            )  # fmt: skip
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for path in sorted(ctx.dir.iterdir()):
+        if path.name in given:
+            continue
+        data = path.read_bytes()
+        data = gzip.decompress(data) if path.suffix == ".mgz" else data
+        if path.suffix in (".mgh", ".mgz"):  # (the command line and the time follow the voxels)
+            *extent, kind = struct.unpack(">5i", data[4:24])
+            data = data[: 284 + (1 if kind == 0 else 4) * int(np.prod(extent))]
+        out[path.name] = hashlib.sha256(data).hexdigest()
+    return out
+
+
 @case("py.freesurfer.mri_ca_label", covers=("lx.freesurfer.mri_ca_label",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mri_ca_label`` of a head of real numbers in memory with a mask, on three threads:

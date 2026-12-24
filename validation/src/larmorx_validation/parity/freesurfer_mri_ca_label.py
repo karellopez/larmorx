@@ -77,7 +77,10 @@ ALWAYS = {
     "not-an-atlas": "a file that is no atlas ends the program with a message; FreeSurfer crashes",
 }
 #: What larmorx does not do yet.
-NOT_YET = {"affine-align": "-align with a linear transform is not supported yet"}
+NOT_YET = {
+    "affine-align": "-align with a linear transform is not supported yet",
+    "letter-f": "-f is not supported yet",
+}
 
 
 def _module(name: str, *path: str) -> ModuleType:

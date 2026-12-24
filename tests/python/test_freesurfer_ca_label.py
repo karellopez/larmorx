@@ -5,6 +5,7 @@ labels against FreeSurfer's: ``validation/investigations/freesurfer-cleanroom-ca
 
 from __future__ import annotations
 
+import gzip
 import os
 import struct
 from pathlib import Path
@@ -152,6 +153,24 @@ def test_the_options_reach_the_program(head, atlas: Path, morph: Path) -> None:
     there = np.where(label == 0, 0, np.vectorize(MEANS.get)(label)).astype(np.uint8)
     straight = np.asarray(f((there, AFFINE), None, atlas).labels.data)
     assert dice(straight, label, 2) > 0.75
+
+
+def test_the_other_options(head, atlas: Path, morph: Path, tmp_path: Path) -> None:
+    image, _ = head
+    out = tmp_path / "labels" / "a.mgz"
+    options = ("-write_probs", "p", "-write_likelihood", tmp_path / "l.mgz", "-expand")
+    r = lx.freesurfer.mri_ca_label((image, AFFINE), morph, atlas, out, options=options)
+    assert {"a.mgz", "p.mgz", "p000.mgz"} <= set(os.listdir(out.parent))
+    labels = np.asarray(r.labels.data)
+    data = gzip.decompress((out.parent / "p.mgz").read_bytes())
+    extent = struct.unpack(">4i", data[4:20])
+    assert extent == (*labels.shape, 6)
+    images = np.frombuffer(data, ">f4", int(np.prod(extent)), 284).reshape(extent, order="F")
+    # the likeliest label is the voxel's own nearly everywhere, and the shares add up to at most one
+    known = images[..., 0] >= 0
+    assert (images[..., 0] == labels)[known].mean() > 0.95
+    assert images[..., 1::2].sum(-1).max() < 1.00001
+    assert (tmp_path / "l.mgz").is_file()
 
 
 def test_the_command_line_is_the_function(head, atlas: Path, morph: Path, tmp_path: Path) -> None:

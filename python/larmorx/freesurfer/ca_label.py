@@ -80,6 +80,7 @@ def mri_ca_label(
     max_passes: int | None = None,
     label_intensities: Sequence[str | os.PathLike[str]] = (),
     mask: Any = None,
+    options: Sequence[str] = (),
     implementation: ImplementationName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
@@ -107,8 +108,11 @@ def mri_ca_label(
     - ``label_intensities``: files of an earlier run's, whose scales are applied to the atlas
       (``-ri``); ``mask``: an image, the labels where it is below 1 set to 0 (``-m``).
 
-    ``docs/api/freesurfer-mri-ca-label.md`` says what each option does, and which the command has
-    besides. ``output`` writes the labels there, an ``.mgz`` or ``.mgh`` file, and with ``align`` the
+    ``options`` takes any other options of FreeSurfer's program as its command line does, for example
+    ``("-write_probs", "probabilities")``: ``docs/api/freesurfer-mri-ca-label.md`` lists them all. The
+    files they name are looked for, and written, in the output's folder unless their path is absolute.
+
+    ``output`` writes the labels there, an ``.mgz`` or ``.mgh`` file, and with ``align`` the
     label intensities beside it (``<name>.label_intensities.txt``). Without it nothing is written and
     the result holds everything.
 
@@ -149,6 +153,7 @@ def mri_ca_label(
         args += ["-n", str(int(max_passes))]
     for path in label_intensities:
         args += ["-ri", _existing(path, "label intensities")]
+    args += [os.fspath(v) for v in options]
     place = "none" if transform is None else _existing(transform, "transform")
 
     with tempfile.TemporaryDirectory(prefix="larmorx-ca-label-") as tmp:
@@ -165,7 +170,7 @@ def mri_ca_label(
         log = _run.run(
             _TOOL,
             [*args, _run.volume(image, tmp), place, _existing(atlas, "atlas"), out],
-            cwd=tmp,
+            cwd=os.path.dirname(out),
             n_threads=n,
             upstream_defects=upstream_defects,
         )

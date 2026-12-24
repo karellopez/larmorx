@@ -36,7 +36,7 @@ same orders. The result is the same at any thread count and on every processor.
 
 ### Python (`mri_ca_label`)
 
-`lx.freesurfer.mri_ca_label(image, transform, atlas, output=None, *, align=False, prior=None, relabel_unlikely=None, neighbours=True, hippocampus=True, hypointensities=True, hemisphere=None, cerebellum=True, max_passes=None, label_intensities=(), mask=None, implementation="auto", upstream_defects="fix", n_threads=1)`
+`lx.freesurfer.mri_ca_label(image, transform, atlas, output=None, *, align=False, prior=None, relabel_unlikely=None, neighbours=True, hippocampus=True, hypointensities=True, hemisphere=None, cerebellum=True, max_passes=None, label_intensities=(), mask=None, options=(), implementation="auto", upstream_defects="fix", n_threads=1)`
 
 ```python
 import larmorx as lx
@@ -68,6 +68,10 @@ With `output`, an `.mgz` or `.mgh` file, the call writes the labels there and, w
 intensities beside it (`<name>.label_intensities.txt`). The folder is created. Without `output` nothing
 is written.
 
+`options` takes any option of the table below that has no argument of its own, as the command line takes
+it: `options=("-write_probs", "probabilities")`. The files it names are looked for, and written, in the
+output's folder unless their path is absolute.
+
 The result is a `CaLabelResult`:
 
 | Field | What |
@@ -89,7 +93,7 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 |---|---|---|
 | `<input>` | `image` | the head, one volume |
 | `<transform>` | `transform` | a morph, a linear transform from voxels to voxels, or `none` |
-| `<atlas>` | `atlas` | the atlas, `.gca` or `.gcz`, of one contrast |
+| `<atlas>` | `atlas` | the atlas, `.gca` or `.gcz`, of one contrast, or of T1 and proton density (or FLASH images), whose brightness is then computed for the head's sequence and the head scaled to it |
 | `<output>` | `output` | the labels, whole numbers with FreeSurfer's colour table |
 | `-align`, `-align-after`, `-align-cross-sequence` | `align` | the atlas's brightness first matched to the head's, structure by structure; with a morph only |
 | `-prior <v>` | `prior` | how much the structures beside a voxel count (1; recon-all: 0.5) |
@@ -102,16 +106,24 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-nocerebellum` | `cerebellum=False` | brain stem and cerebellum taken out of the atlas |
 | `-ri <file>`, `-read_intensities <file>` | `label_intensities` | an earlier run's label intensities applied to the atlas; of several files the means |
 | `-m <file>` | `mask` | labels where it is below 1 set to 0 |
-| `-r <file>` | (command line only) | labels to start from: only the passes among the neighbours follow |
-| `-a <n>`, `-regularize <v>`, `-regularize_mean <v>`, `-novar`, `-lscale <label> <v>` | (command line only) | the atlas's means smoothed, its variances and means drawn together, one variance for all, a label's means scaled |
-| `-vent_topo_dist <v>`, `-vent_topo_volume_thresh1 <v>`, `-vent_topo_volume_thresh2 <v>` | (command line only) | which small pieces of the ventricles stay |
-| `-insert-from-seg <file> <label> ...`, `-cblum-from-seg <file>` | (command line only) | the labels named, or the cerebellum's, taken from another segmentation |
-| `-insert-wm-bet-putctx <n>` | (command line only) | white matter put between putamen and cortex |
+| `-r <file>` | `options` | labels to start from: only the passes among the neighbours follow |
+| `-a <n>`, `-regularize <v>`, `-regularize_mean <v>`, `-novar`, `-lscale <label> <v>` | `options` | the atlas's means smoothed, its variances and means drawn together, one variance for all, a label's means scaled |
+| `-vent_topo_dist <v>`, `-vent_topo_volume_thresh1 <v>`, `-vent_topo_volume_thresh2 <v>` | `options` | which small pieces of the ventricles stay |
+| `-insert-from-seg <file> <label> ...`, `-cblum-from-seg <file>` | `options` | the labels named, or the cerebellum's, taken from another segmentation |
+| `-insert-wm-bet-putctx <n>` | `options` | white matter put between putamen and cortex |
 | `-sa-insert-from-seg`, `-sa-cblum-from-seg`, `-sa-insert-wm-bet-putctx` | (command line only) | the same three on a file of labels, and nothing else |
-| `-w <n> <stem>`, `-pregibbs <file>` | (command line only) | the labels after the steps written as volumes |
-| `-write_renorm <file>`, `-read_renorm <file>`, `-save_gca <file>` | (command line only) | the atlas with its brightness matched, written or read |
-| `-tr`, `-te`, `-alpha` | (command line only) | written into the output's header |
-| `-sd <folder>`, `-rusage <file>` | (command line only) | FreeSurfer's subjects folder; the resources used written to a file |
+| `-example <T1> <segmentation>`, `-renormalize <file>` (`-renorm`) | `options` | the atlas's brightness taken from a labelled head, or from a list of labels and intensities |
+| `-flash`, `-flash_parms <file>` | `options` | the atlas's brightness computed for the head's sequence from the atlas's T1 and proton density; the T1 and proton density of some labels |
+| `-h`, `-heq <file>`, `-conform` | `options` | the head scaled to the atlas as `mri_em_register` does; its histogram matched to another image's; resampled to 256 voxels of 1 mm first |
+| `-wm <file>`, `-fwm <file>` | `options` | white matter taken from another segmentation after the first labelling; `-fwm`: these voxels keep it through the passes |
+| `-expand` | `options` | the lateral ventricles grown into dark voxels beside them |
+| `-write_probs <name>` | `options` | `<name>.mgz`: each voxel's three likeliest labels, each followed by its share; `<name>000.mgz`, ...: for each pass how unlikely each label was |
+| `-write_likelihood <file>`, `-wmsa_probs <name>` | `options` | minus the logarithm (base 10) of how likely each voxel's intensity is for its label; each voxel's prior of a hypointensity |
+| `-mri <file>` | `options` | the image of the atlas's likeliest labels written, and nothing else done |
+| `-w <n> <stem>`, `-pregibbs <file>` | `options` | the labels after the steps written as volumes |
+| `-write_renorm <file>`, `-read_renorm <file>`, `-save_gca <file>` | `options` | the atlas with its brightness matched, written or read |
+| `-tr`, `-te`, `-alpha` | `options` | written into the output's header |
+| `-sd <folder>`, `-rusage <file>` | `options` | FreeSurfer's subjects folder; the resources used written to a file |
 | `-threads <n>`, `OMP_NUM_THREADS`, `--n-threads` | `n_threads` | the result does not depend on it. Without any of them the command uses every logical CPU |
 | `--help`, `--usage`, `-u`, `-?`, fewer than four names | (command line only) | FreeSurfer's help |
 | `--version`, `--all-info` | (command line only) | FreeSurfer's version lines |
@@ -123,11 +135,9 @@ Options without an effect in FreeSurfer 8.2.0 (`-pthresh`, `-niter`, `-no_old_re
 FreeSurfer's messages. `-l` ends the command with FreeSurfer's message that it is not supported.
 
 **Not supported yet**, each ending the command with a message and exit status 1: `-align` with a linear
-transform, an atlas or inputs of several contrasts, a linear transform of another kind than voxels to
-voxels, `-wm`, `-fwm`, `-surf`, `-fcd`, `-vent-fix`, `-sa-vent-fix`, `-sa-aqueduct`, `-tl`, `-e`, `-expand`,
-`-bigventricles`, `-wmsa`, `-normpd`, `-histo-norm`, `-conform`, `-gsmooth`, `-example`, `-heq`, `-h`, `-f`, `-mri`,
-`-renormalize`, `-renormalize_iter`, `-cross-sequence`, `-flash`, `-flash_parms`, `-write_probs`,
-`-write_likelihood` and `-wmsa_probs`. recon-all's classic stream uses none of them.
+transform, several inputs, a linear transform of another kind than voxels to voxels, `-surf`, `-fcd`,
+`-vent-fix`, `-sa-vent-fix`, `-sa-aqueduct`, `-tl`, `-e`, `-bigventricles`, `-wmsa`, `-normpd`, `-histo-norm`,
+`-gsmooth`, `-f`, `-renormalize_iter` and `-cross-sequence`. recon-all's classic stream uses none of them.
 
 ### Examples of `mri_ca_label`
 

@@ -68,6 +68,8 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="fs-robust check.py --family logm summaries",
     )
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
+    ap.add_argument("--beside", default="", help="what ran beside the timed calls (a sentence)")
     a = ap.parse_args(argv)
     probes = []
     for p in a.probe:
@@ -118,7 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         "upstream": "FreeSurfer 8.2.0",
         "status": "experimental",
         "queue": "3.2-14 and 3.2-15 (mri_robust_template, the whole program)",
-        "commit": commit(),
+        "commit": a.commit or commit(),
+        "beside": a.beside,
         "date": datetime.date.today().isoformat(),
         "platform": f"{platform.system()} {platform.machine()}",
         "probe": probes,
@@ -165,7 +168,9 @@ def main(argv: list[str] | None = None) -> int:
         "`validation/probes/fs-robust-template/real.py`: each fMRIPrep oracle run's N4-corrected T1w "
         "images (its `anat_template_wf/n4_correct`), each recipe; exit status, both streams (the "
         "time taken masked; larmorx's notices aside) and every file, byte for byte; times and peaks "
-        "at one thread:",
+        "at one thread"
+        + (f" (a first estimate; beside them: {a.beside})" if a.beside else "")
+        + "; at 1, 4 and 8 threads: `docs/validation/freesurfer-robust-threads.md`:",
         "",
     ]
     for r in rows:

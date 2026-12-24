@@ -136,8 +136,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--golden-halfway", help="the golden half-way cases' value (both modes)")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
+    ap.add_argument("--beside", default="", help="what ran beside the timed calls (a sentence)")
     a = ap.parse_args(argv)
-    stamp = commit()
+    stamp = a.commit or commit()
     probes = [json.loads(p.read_text(encoding="utf-8")) for p in a.probe]
     timed: dict[tuple[str, bool], float] = {}
     for p in a.official_times:
@@ -177,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         "tool": "mri_robust_register (FreeSurfer 8.2.0)",
         "status": "experimental",
         "larmorx_commit": stamp,
+        "beside": a.beside,
         "generated": datetime.date.today().isoformat(),
         "platform": f"{platform.system()} {platform.machine()}",
         "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_robust_register/) on "
@@ -242,7 +245,9 @@ def main(argv: list[str] | None = None) -> int:
         "`T1.mgz` onto its `rawavg.mgz` (sMRIPrep's `RobustRegister`); with `--outputs` also "
         "`--mapmov`, `--weights` and every half-way output. Exit status, both streams (the time "
         "taken masked; larmorx's notices aside) and every file, byte for byte; times and peaks "
-        "at one thread:",
+        "at one thread"
+        + (f" (a first estimate; beside them: {a.beside})" if a.beside else "")
+        + "; at 1, 4 and 8 threads: `docs/validation/freesurfer-robust-threads.md`:",
         "",
     ]
     for r in real:

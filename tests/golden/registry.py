@@ -1724,8 +1724,9 @@ def _(ctx: Context) -> dict[str, Any]:
 
 
 def _without_folder(path: str) -> bytes:
-    """A file's bytes, with the path it names itself by left out."""
-    return Path(path).read_bytes().replace(os.fsencode(path), b"<out>")
+    """A file's bytes, with the folder left out of the names it holds (its own, its data file's)."""
+    folder = os.path.join(os.path.dirname(path), "")
+    return Path(path).read_bytes().replace(os.fsencode(folder), b"")
 
 
 @case("cli.ants.image_formats", covers=("cli:ants MultiplyImages", "cli:ants ImageMath"))

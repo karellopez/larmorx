@@ -74,7 +74,7 @@ after its first `-`, in this order (a value is the next argument):
 | first letter `N` | `sscanf %d` | the steps per pass (default 10) | reports `niterations = <n>` |
 | anything else (`H`, `?`, `U`, `-` alone) | | the help printed, status 1 | |
 
-An option that takes a value but is the last argument is FS-1305 (§10). Fewer than two arguments after the options:
+**Every weight an option gives is kept in single precision** and widened where it is used (`-spring 0.3` as a double moves 8,958 of 10,242 vertices: observed); the target height (`-f`) is a double. An option that takes a value but is the last argument is FS-1305 (§10; `-sulc` alone does not crash: `sulc name = (null)`, then the help, status 1: observed). Fewer than two arguments after the options:
 the help printed, status 1. The base name, when `-name` was not given: the output's file name (after its last `/`)
 from its first `.` on, without the dot; `inflated` when it has no dot. Without the sulcal depth: prints `Not saving
 sulc`.
@@ -320,7 +320,7 @@ zero-mean over the unripped vertices. Unless the sulcal depth is off: the name `
 rh>.<sulc>` (`lh` for a left hemisphere, `rh` for anything else; the folder `.` for a bare name), cut at 1,023 bytes
 with `main: Truncation on line 245` reported; reports `writing sulcal depths to <name>`; the curvature written there
 (§122). Else prints `Not saving sulc`. Prints the resource usage, 16 lines `mris_inflate <field> <value>` (core
-spec), and writes them to the `-rusage` file; reports `inflation took %2.1f minutes`; status 0.
+spec), and writes them to the `-rusage` file (there without the `mris_inflate ` before each: observed); reports `inflation took %2.1f minutes`; status 0.
 
 ## 7. Diagnostics
 
@@ -437,7 +437,7 @@ environment: its licence check prints the licence file from a diagnostic level o
 4. A recorded head's `lh.smoothwm` (about 123,000 vertices) with `-curv 0.5`, `-sphere 0.5 -n 3`, `-lm -spring 0.3
    -n 2`: the same files (the replica at 8 threads).
 
-## 13. The help text **(observed)**
+## 13. The help text **(observed)**; two empty lines follow it
 
 ```
 				Help

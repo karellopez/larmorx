@@ -81,20 +81,36 @@ Three ways, from the exact one to the freest; the spread of §4 and the speed of
 
 ## 4. FreeSurfer's own spread
 
-**The tool**: `validation/investigations/freesurfer-mris-place-surface-compare/placement.py` (open; its README has every command): recon-all's three placements one after the other, each on what the one before it left, and the thickness, from the recorded `?h.orig`, volumes, statistics and labels. The runs were made with larmorx's replica under `reproduce`, which gives FreeSurfer's surfaces bit for bit
-on @@RSAME@@.
+**The tool**: `validation/investigations/freesurfer-mris-place-surface-compare/placement.py` (open; its README has every command): recon-all's three placements one after the other, each on what the one before it left, and the thickness, from the recorded `?h.orig`, volumes, statistics and labels. The runs were made with larmorx's replica under `reproduce`, which gives FreeSurfer's recorded surfaces bit for bit
+(`r`: ds005454-sub-16's left hemisphere here; the whole recorded stream in the replica's own record).
 
 - **Threads: no effect** (recon-all's recorded runs at one and at four threads: all three surfaces the same on all twelve hemispheres, **observed**).
 - **What a small change does** (the vertices of the cortex label; each run against the recorded one, vertex by vertex):
 
-@@PLACETABLE@@
+| what changed | surface | runs | moved, mm: mean (least to largest run) | 95 % within | 99.9 % within | the largest | across the surface: mean, 95 % |
+|---|---|---|---|---|---|---|---|
+| a last bit of `orig` | white.preaparc | 24 | 0.0029 (0.0001 to 0.0125) | 0.0125 | 0.183 | 1.77 | 0.0023, 0.0097 |
+| a last bit of `orig` | white | 24 | 0.0261 (0.0020 to 0.0676) | 0.0915 | 0.644 | 4.33 | 0.0182, 0.0706 |
+| a last bit of `orig` | pial.T1 | 24 | 0.1418 (0.0647 to 0.2592) | 0.4425 | 1.693 | 6.40 | 0.0612, 0.2280 |
+| a last bit of `orig` | thickness | 24 | 0.0640 (0.0331 to 0.1048) | 0.2327 | 0.959 | 3.27 | a head's mean by 0.00227, at most 0.01089 |
+| a quarter of the volume's voxels by 1 | white.preaparc | 12 | 0.0578 (0.0409 to 0.0850) | 0.1615 | 0.926 | 4.19 | 0.0385, 0.1246 |
+| a quarter of the volume's voxels by 1 | white | 12 | 0.0681 (0.0511 to 0.1041) | 0.1953 | 1.190 | 4.93 | 0.0417, 0.1355 |
+| a quarter of the volume's voxels by 1 | pial.T1 | 12 | 0.1808 (0.1164 to 0.2875) | 0.5260 | 2.018 | 7.61 | 0.0723, 0.2581 |
+| a quarter of the volume's voxels by 1 | thickness | 12 | 0.0846 (0.0553 to 0.1153) | 0.2822 | 1.093 | 3.32 | a head's mean by 0.00328, at most 0.00790 |
 
-@@PLACEWORDS@@
+(One last bit in 1 % of the vertices of `orig`: two draws on each of the twelve hemispheres; a quarter of the volume's voxels by 1: one.)
+
+**What it says.**
+
+- **The program blows up a last digit**: 0.003 mm after the first placement, 0.026 after the second, **0.142 after the third**, and a vertex's thickness by 0.064 mm on average, though nobody would call the input another one. A unit in a quarter of the image's voxels, a change anybody would call real, does only 1.3 times as much to the pial surface. So most of it is the program's own: its moves one after the other, its refusals, its steps kept or not by the whole error.
+- **Less than half of it is across the surface** (0.061 of 0.142 mm): the rest slides along it, where the image does not hold a vertex.
+- A hemisphere's mean thickness stays within 0.002 mm on average, 0.011 at most.
+- `docs/findings/fs-mris-place-surface-last-bit.md` tells it for users of FreeSurfer.
 
 ## 5. The judging rule: a first design
 
 Not to be used before §7's steps. If way 1 is decided: **equality**, on the 36 recorded placements and the maps, as for `mris_inflate`; nothing else is needed. A second way (way 2) would be judged from the twelve hemispheres, by the surfaces' distance vertex by vertex (mean and 95th percentile, along the normal and in all), the thickness (mean absolute difference, a head's mean), the folds and crossings, each held
-against the spread of a last bit (§4), by the way of `specs/freesurfer-mris-register.md` §6.3; PLAN.md §11.3's thresholds (0.1 mm median, 0.5 mm at 95 %; 0.05 mm of thickness) are ten times wider than that spread and would hide a wrong term.
+against the spread of a last bit (§4), by the way of `specs/freesurfer-mris-register.md` §6.3. PLAN.md §11.3's first threshold for the thickness (0.05 mm on average) lies *below* that spread: a program that follows the text in its own arithmetic cannot meet it, FreeSurfer itself does not. **Where a last digit counts for so much, a wrong term hides easily: equality is the only sharp test here**, and way 1 can give it.
 
 ## 6. The speed plan
 

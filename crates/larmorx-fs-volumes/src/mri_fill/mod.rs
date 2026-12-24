@@ -16,9 +16,10 @@ mod sides;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_53, FS_1291, FS_1294, FS_1299};
+use larmorx_core::defects::{FS_53, FS_60, FS_1291, FS_1294, FS_1299};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
+use larmorx_fs_core::mri::xform::TransformKind;
 use larmorx_fs_core::mri::{Lta, Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
@@ -267,6 +268,34 @@ impl Job {
             None => {
                 let mut lta = p.lta_alloc(1, None)?;
                 lta.kind = lta_type::LINEAR_RAS_TO_RAS;
+                let own = m.transform.as_ref();
+                if let Some(t) = own.filter(|t| matches!(t.kind, TransformKind::Linear)) {
+                    // (the input's own, as a volume names one)
+                    let to = &mut lta.xforms[0];
+                    if let Some(l) = &mut to.m_l {
+                        let cells = t.effective().iter().zip(0..);
+                        cells.for_each(|(v, k)| l.set(k / 4 + 1, k % 4 + 1, *v as f32));
+                    }
+                    let mut own = m.geom.clone();
+                    own.valid = 1;
+                    (to.src, to.dst) = (own.clone(), own);
+                    tell_matrix(p, "talairach transform\n", to.m_l.as_ref());
+                    if p.env.is_set("NO_AVERAGE305") {
+                        p.put_err(b"INFO: tal dst c_(r,a,s) not modified\n");
+                    } else {
+                        p.put_err(
+                            b"INFO: Modifying talairach volume c_(r,a,s) based on average_305\n",
+                        );
+                        to.dst.c = [-0.095, -16.51, 9.75];
+                    }
+                    p.modify_talairach_cras(&mut volume, Some(&lta))?;
+                    self.space = Some(Space {
+                        volume,
+                        lta,
+                        moved: None,
+                    });
+                    return Ok(());
+                }
                 p.put_out(
                     b"INFO: volume does not have linear_transform set nor lta is given by option.-xform.\n\
                       INFO: use identity matrix as the talairach transform.\n\
@@ -511,6 +540,13 @@ impl Job {
 
     /// §3.2.3: the plane where the segmentation's two white matters meet.
     fn callosum_of(&mut self, p: &mut Process, m: &Mri, seg: &mut Mri) -> Result<Cut, Stop> {
+        if seg.transform.is_some() && m.transform.is_none() {
+            // (as a wm.mgz written by other software: recon-all's own call)
+            p.note(
+                &FS_60,
+                "the segmentation names a transform and the input none, where FreeSurfer's program crashes; the fill goes on",
+            );
+        }
         // (a midline voxel is white matter; the plane keeps the others between white matter too)
         let [between, middle] = self.between(p, seg)?;
         let e = between.size;

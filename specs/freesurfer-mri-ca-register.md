@@ -242,6 +242,8 @@ of this spec gives their methods, ends with `mri_ca_register: <option> is not su
 1) after the parsing's messages. Diagnostic options (`-FROM_ATLAS`, `-write_grad`, `-W`, `-ISIZE`, `-DEBUG_NODE`,
 `-DEBUG_VOXEL`, `-SNAPSHOTS`) may print their parsing message and otherwise be ignored (FREE): they write only
 diagnostic files.
+**Methods stated elsewhere since** (the same functions; their place among this program's steps is not stated yet): `-GSMOOTH` (`specs/mri_ca_label.md` §5.20), `-RENORM_MAP` and `-cross-sequence(-new)` (§5.17 there), `-histo-norm` (§5.19), `-align` with an affine (§4.9a here),
+`-FLASH`, `-FLASH_PARMS`, `-EXAMPLE`, `-RENORM` (`specs/mri_em_register.md` §2, §2a), `-INSERT` (its §3), `-T2MASK`/`-AMASK` (`specs/freesurfer-filter.md` §37).
 
 ### 2.5 `-invert-and-save <morph> <inverse>` (v8's use)
 

@@ -678,7 +678,7 @@ the three passes of §4.10, the four windows of §4.6 and the last labels (819,2
 **The other five recorded heads (relay 45): 0 voxels of difference in the last labels of each.** So with §4.12's orders the text gives FreeSurfer's labels on all six.
 
 `-align` with a linear transform: `linear.cpp` there (`specs/freesurfer-mri-ca-register.md` §4.9a; with §5.18's start), FreeSurfer's lines.
-**The options** (relay 50): `options/check.py` there, models of §5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15 and §5.17 to §5.20 against FreeSurfer's own runs on small images of noise: 43 comparisons, every voxel, class mean and printed line equal.
+**The options** (relay 50): `options/check.py` there, models of §5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15 and §5.17 to §5.20 against FreeSurfer's own runs on small images of noise: 50 comparisons, every voxel, class mean and printed line equal.
 Not covered by a model: §5.4, §5.5, §5.8 (but §5.18), §5.10 to §5.13, §5.16, `-wmsa` with surfaces; atlases of several inputs but for §5.3 and §5.15.
 
 ## 8. The speed plan

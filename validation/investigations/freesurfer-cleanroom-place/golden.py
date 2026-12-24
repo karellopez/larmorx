@@ -15,6 +15,8 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import cases  # noqa: F401  (beside this file: it puts the open tools on the path)
 import placement as pl
 from compare import official_env, ws

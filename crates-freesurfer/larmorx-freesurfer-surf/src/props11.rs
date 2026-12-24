@@ -397,7 +397,7 @@ fn normalise_counts(h: &mut Histogram, n: i32) {
 /// `dir`). The current positions are restored and the metric properties computed again.
 /// `NO_ERROR`.
 ///
-/// **FS-627** (kept, rule D: measured at `mris_fix_topology`'s port): the dot is `dx nx + dy ny dz
+/// **FS-627** (kept, rule C: measured, the sum finds no better patches): the dot is `dx nx + dy ny dz
 /// nz`, a product where the sum `dx nx + dy ny + dz nz` is meant; noted when the two differ.
 ///
 /// **FS-626:** with fewer than 3 bins the bin size divides by 0 or a negative count (with one bin

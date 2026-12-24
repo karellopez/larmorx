@@ -322,6 +322,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         freeze: Freeze::new(&o, kind, side, regions),
         second: None,
         low: None,
+        left: Vec::new(),
         geometry: surface.geometry.clone(),
         segmentation,
         white: white.unwrap_or_else(|| s.at.clone()),
@@ -545,6 +546,8 @@ struct Placement<'a> {
     second: Option<Second>,
     /// The vertices whose lowest border intensity is another, and that one.
     low: Option<(Vec<bool>, f64)>,
+    /// What the searches leave of the intensities along the last vertices' lines (FS-1552).
+    left: Vec<f32>,
     /// The geometry of the volume the surface was made from.
     geometry: VolGeom,
     segmentation: Option<Segmentation>,
@@ -724,7 +727,17 @@ impl Placement<'_> {
                 };
                 // T:hold
                 let low = self.low.as_ref().map(|(of, v)| (&of[..], *v));
-                targets::find(p, s, &self.other, &image, &rules, low, &mut self.targets);
+                let left = &mut self.left;
+                targets::find(
+                    p,
+                    s,
+                    &self.other,
+                    &image,
+                    &rules,
+                    low,
+                    left,
+                    &mut self.targets,
+                );
                 p.put_out(
                     format!(
                         "MRIScomputeBorderValues_new() finished in {} min\n\n\n",

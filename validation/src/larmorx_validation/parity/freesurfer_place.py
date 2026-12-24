@@ -28,8 +28,8 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-place"
 PROGRAM = "mris_place_surface"
 #: The defects by which FreeSurfer answers from memory that is not the case's: numbers a file ends before, a histogram read
-#: outside its bins.
-MEMORY = ("FS-167", "FS-22")
+#: outside its bins, what an earlier vertex left behind a search's last place.
+MEMORY = ("FS-167", "FS-22", "FS-1552")
 #: Those that larmorx names and keeps in both modes.
 KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874")
 #: What a line holds that is the run's own, not the answer's.

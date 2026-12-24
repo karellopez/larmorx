@@ -2,6 +2,9 @@
 //! The intensity each vertex shall stand at (`specs/freesurfer-mris-place-surface.md` §8.3): along the vertex's normal the image is
 //! followed to where it falls steepest between the two tissues; the intensity there is the vertex's target.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use larmorx_core::defects::FS_1552;
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::Process;
 use larmorx_fs_surf::shape::{Four, Shape};
@@ -61,6 +64,7 @@ struct Search {
     widened: bool,
     /// The first fall of the intensities was taken.
     first: bool,
+    past: bool,
 }
 
 /// What the search needs beside the shape.
@@ -98,7 +102,7 @@ pub(crate) struct Rules {
 const DARK: f64 = 1000.0;
 
 /// Finds every free vertex's target at one scale, and tells about them. `other`: the surface the vertices keep near; `low`: some
-/// vertices' own lowest border intensity.
+/// vertices' own lowest border intensity; `left`: the intensities along the last vertices' lines, which FreeSurfer keeps from scale to scale.
 pub(crate) fn find<T: Voxel>(
     p: &mut Process,
     s: &Shape,
@@ -106,6 +110,7 @@ pub(crate) fn find<T: Voxel>(
     image: &Image<T>,
     rules: &Rules,
     low: Option<(&[bool], f64)>,
+    left: &mut Vec<f32>,
     targets: &mut [Target],
 ) {
     let l = &rules.limits;
@@ -159,6 +164,7 @@ pub(crate) fn find<T: Voxel>(
     // (FreeSurfer's second differences see what the vertex before left: one after the other, then)
     let in_turn = rules.first_peak[1] && p.mode().reproduce();
     let size = if in_turn { s.vertices().max(1) } else { 512 };
+    let kept = Mutex::new(left);
     let jobs = pieces(targets, size)
         .into_iter()
         .zip(pieces(&mut found, size));
@@ -169,7 +175,7 @@ pub(crate) fn find<T: Voxel>(
             let (volume, slopes) = (image.volume, image.slopes);
             let apart = (!std::ptr::eq(volume, slopes)).then_some(slopes);
             let mut profile = lattice.as_ref().map(|l| Profile::new(l, volume, apart));
-            let mut left = in_turn.then(Vec::new);
+            let mut left = in_turn.then(|| std::mem::take(&mut **lock(&kept)));
             for (i, (t, f)) in targets.iter_mut().zip(found).enumerate() {
                 let v = first + i;
                 if !s.is_ripped(v) {
@@ -191,9 +197,26 @@ pub(crate) fn find<T: Voxel>(
                     t.at = [s.at[v][0], s.at[v][1], s.at[v][2]];
                 }
             }
+            if let Some(left) = left {
+                **lock(&kept) = left;
+            }
         },
     );
+    drop(kept);
+    if found.iter().any(|f| f.past) {
+        let how = if p.mode().reproduce() {
+            "what the vertices before left there, 0 where none did"
+        } else {
+            "such a fall taken"
+        };
+        p.note(&FS_1552, how);
+    }
     tell(p, s, targets, &found, still, &sigma);
+}
+
+/// What a lock holds, whoever held it before.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A vertex's normal as a line through the volume.
@@ -525,7 +548,7 @@ fn one<T: Voxel>(
 
     if rules.first_peak != [false; 2] {
         let mut taken = in_steps(&mut ask, &line, image.segmentation, rules, way, left);
-        search.first = taken.first;
+        (search.first, search.past) = (taken.first, taken.past);
         search.ignored = taken.is_cortex_behind(&mut ask, rules);
         taken.tell(l, target, &mut search);
         target.at = std::array::from_fn(|k| at[k] + target.distance * n[k]);
@@ -729,6 +752,8 @@ struct Taken {
     peak: bool,
     smallest: (f64, f32),
     first: bool,
+    /// What stands past the last place was asked for (FS-1552).
+    past: bool,
 }
 
 impl Taken {
@@ -798,6 +823,7 @@ fn in_steps<T: Voxel>(
         peak: false,
         smallest: (DARK * 10.0, 0.0),
         first: false,
+        past: false,
     };
     let (mut places, mut seen) = (Vec::new(), Vec::new());
     let mut beyond = 0.0;
@@ -897,6 +923,7 @@ fn in_steps<T: Voxel>(
     }
     if rules.first_peak[1] {
         let twice = differences(&once);
+        let asked = std::cell::Cell::new(false);
         let within = |v: f32, low: f64, high: f64| f64::from(v) >= low && f64::from(v) <= high;
         let allowed = |i: usize| {
             within(seen[i], l.border_low, l.border_high)
@@ -904,7 +931,11 @@ fn in_steps<T: Voxel>(
                 && within(seen[i - 1], l.border_low, l.inside_high)
                 && i + 1 < m
                 && within(seen[i + 1], l.outside_low, l.outside_high)
-                && seen.get(i + FALLS + 1).copied().unwrap_or(past) != 0.0
+                && {
+                    let after = seen.get(i + FALLS + 1);
+                    asked.set(asked.get() || (after.is_none() && i + FALLS < m));
+                    after.copied().unwrap_or(past) != 0.0
+                }
         };
         if let Some((i, mean)) = first(&twice, &allowed)
             && i + FALLS < m
@@ -914,6 +945,7 @@ fn in_steps<T: Voxel>(
             taken.best = Some((seen[k].into(), places[k], once[k].abs().into()));
             taken.peak = true;
         }
+        taken.past = asked.get();
     }
     taken
 }

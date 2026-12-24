@@ -79,6 +79,9 @@ def subject(args: argparse.Namespace, name: str, call: str) -> Path:
     t1 = np.asarray(brain.dataobj).astype(np.float32)
     # contrasts like a FLAIR's and a T2's, from the T1; a mask: fluid and what is darker
     flair = np.where(t1 > 5, np.clip(118 - 1.1 * np.abs(t1 - 68), 4, 200), 0)
+    # (some bright voxels everywhere: where cortex is the brightest there is, a fit that nothing reads can run past FreeSurfer's
+    # histogram and never end, FS-1876)
+    flair[(t1 > 5) & (np.random.default_rng(1).random(t1.shape) < 0.02)] = 230
     t2 = np.where(t1 > 5, np.clip(330 - 2.0 * t1, 60, 320), 0)
     for file, data, kind in (("flair", flair, np.uint8), ("t2", t2, np.int16), ("stop", t1 < 45, np.uint8)):  # fmt: skip
         image = nib.MGHImage(np.asarray(data).astype(kind), brain.affine, brain.header)
@@ -96,7 +99,7 @@ def run(name: str, args: argparse.Namespace) -> bool:
     given = [p for p in sorted(fs.rglob("*")) if p.is_file()]
     env = {**official_env(args.threads, fs.parent), "SUBJECTS_DIR": str(fs.parent)}
     t0 = time.monotonic()
-    a = oracle_cache.run(["mris_place_surface", *argv], env=env, cwd=fs / "mri", outputs=[fs], policy=policy(args.threads), timeout=4 * 3600, runner="fs-place-cleanroom-real", inputs=given)  # fmt: skip
+    a = oracle_cache.run(["mris_place_surface", *argv], env=env, cwd=fs / "mri", outputs=[fs], policy=policy(args.threads), timeout=2 * 3600, runner="fs-place-cleanroom-real", inputs=given)  # fmt: skip
     t1 = time.monotonic()
     if args.fs_only:
         print(f"{name}: FreeSurfer's status {a.returncode}, {t1 - t0:.0f} s", flush=True)

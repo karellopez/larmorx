@@ -493,9 +493,9 @@ mod tests {
         let (code, _, err) = capture(tool, &["-prior"], &[]);
         assert_eq!(code, 1);
         assert!(err.contains("option -prior needs 1 value"), "{err}");
-        let (code, _, err) = capture(tool, &["-wmsa", "a", "b", "c", "d"], &[]);
+        let (code, _, err) = capture(tool, &["-normpd", "a", "b", "c", "d"], &[]);
         assert_eq!(code, 1);
-        assert!(err.contains("-wmsa is not supported yet"), "{err}");
+        assert!(err.contains("-normpd is not supported yet"), "{err}");
     }
 
     #[test]

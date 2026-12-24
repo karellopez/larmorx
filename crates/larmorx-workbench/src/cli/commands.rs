@@ -5,7 +5,8 @@ use super::grammar::{Command, Kind, Opt, Param};
 use super::run::Run;
 use crate::metric::Metric;
 use crate::ops;
-use crate::ops::resample::{Areas, Meshes, Method};
+use crate::ops::dilate::{Dilation, Method};
+use crate::ops::resample::{self, Areas, Meshes};
 use crate::report::{Failure, Report};
 use crate::surface::Surface;
 
@@ -59,6 +60,95 @@ pub static COMMANDS: &[Entry] = &[
             help: "Every value where the mask is 0, negative or no number becomes 0; the others stay as they are.",
         },
         metric_mask,
+    ),
+    (
+        Command {
+            switch: "-metric-dilate",
+            title: "GIVE VERTICES WITHOUT DATA VALUES FROM THOSE NEAR THEM",
+            params: &[
+                (Kind::Metric, "metric", "the values"),
+                (
+                    Kind::Surface,
+                    "surface",
+                    "the surface, for distances along it",
+                ),
+                (
+                    Kind::Number,
+                    "distance",
+                    "how far values are looked for, in millimetres",
+                ),
+                (
+                    Kind::MetricOut,
+                    "metric-out",
+                    "output - the values with the holes filled",
+                ),
+            ],
+            options: &[
+                Opt {
+                    switch: "-bad-vertex-roi",
+                    help: "which vertices have no data, instead of those whose value is 0",
+                    params: &[(
+                        Kind::Metric,
+                        "roi-metric",
+                        "values above 0 in its first map: no data",
+                    )],
+                    options: &[Opt {
+                        switch: "-match-maps",
+                        help: "each map of the region serves the values' map of its number",
+                        params: &[],
+                        options: &[],
+                    }],
+                },
+                Opt {
+                    switch: "-data-roi",
+                    help: "values come only from a region",
+                    params: &[(Kind::Metric, "roi-metric", "the region: values above 0")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-column",
+                    help: "one column alone",
+                    params: &[(Kind::Text, "column", "its number, from 1, or its name")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-nearest",
+                    help: "the nearest vertex's value",
+                    params: &[],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-linear",
+                    help: "a value on the steepest slope between two vertices around",
+                    params: &[],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-exponent",
+                    help: "how fast the weights of a mean fall with the distance",
+                    params: &[(Kind::Number, "exponent", "the power (default 6)")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-corrected-areas",
+                    help: "the vertices' areas from a metric, for a group's mean surface",
+                    params: &[(
+                        Kind::Metric,
+                        "area-metric",
+                        "the areas, in its first column",
+                    )],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-legacy-cutoff",
+                    help: "the weights reach as far as in older versions",
+                    params: &[],
+                    options: &[],
+                },
+            ],
+            help: "A vertex without data gets a mean of the values near it, weighted by area over a power of the distance along the surface. A vertex beside one with data always gets a value; one with none within the distance gets 0.",
+        },
+        metric_dilate,
     ),
     (
         Command {
@@ -367,6 +457,50 @@ fn metric_mask(run: &mut Run) -> Result<(), Failure> {
     run.write_metric(run.given.text(2).to_owned(), &out)
 }
 
+fn metric_dilate(run: &mut Run) -> Result<(), Failure> {
+    let metric = run.metric(run.given.text(0).to_owned())?;
+    let surface = run.surface(run.given.text(1).to_owned())?;
+    let bad = run.metric_of("-bad-vertex-roi")?;
+    let data = run.metric_of("-data-roi")?;
+    let areas = run.metric_of("-corrected-areas")?;
+    let given = &run.given;
+    let column = match given.option("-column") {
+        None => None,
+        Some(o) => Some(
+            metric
+                .column(o.text(0))
+                .ok_or_else(|| Failure::new("invalid column specified"))?,
+        ),
+    };
+    let method = match (given.has("-nearest"), given.has("-linear")) {
+        (true, true) => {
+            return Err(Failure::new(
+                "-nearest and -linear may not be specified together",
+            ));
+        }
+        (true, _) => Method::Nearest,
+        (_, true) => Method::Linear,
+        _ => Method::Weighted {
+            exponent: given
+                .option("-exponent")
+                .map_or(6.0, |o| o.number(0) as f32),
+            short: given.has("-legacy-cutoff"),
+        },
+    };
+    let how = Dilation {
+        distance: given.number(2) as f32,
+        method,
+        bad: bad.as_ref(),
+        match_maps: given
+            .option("-bad-vertex-roi")
+            .is_some_and(|o| o.has("-match-maps")),
+        data: data.as_ref(),
+        areas: areas.as_ref(),
+    };
+    let out = run.work(|report| ops::dilate::dilate(metric, &surface, column, &how, report))??;
+    run.write_metric(run.given.text(3).to_owned(), &out)
+}
+
 /// The surface, the regions and the areas of a command about regions, done by `change`.
 fn region(
     run: &mut Run,
@@ -459,9 +593,9 @@ fn resampling_areas(run: &mut Run) -> Result<Vec<(Areas, Areas)>, Failure> {
 fn resampling_method(
     run: &mut Run,
     mut areas: Vec<(Areas, Areas)>,
-) -> Result<(Method, Option<(Areas, Areas)>), Failure> {
-    let method = Method::named(run.given.text(3))?;
-    if method == Method::Barycentric && !areas.is_empty() {
+) -> Result<(resample::Method, Option<(Areas, Areas)>), Failure> {
+    let method = resample::Method::named(run.given.text(3))?;
+    if method == resample::Method::Barycentric && !areas.is_empty() {
         let which = if run.given.has("-area-surfs") {
             "-area-surfs"
         } else {

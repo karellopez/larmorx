@@ -2,6 +2,7 @@
 //! The commands, each a function of what is in memory.
 
 pub mod affine;
+pub mod dilate;
 pub mod mask;
 pub mod project;
 pub mod region;

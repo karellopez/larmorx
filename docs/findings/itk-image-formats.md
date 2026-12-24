@@ -19,8 +19,9 @@ file (parity suite `ants-image-formats`, record
   use (MultiplyImages, Atropos' partial results, antsApplyTransforms' vectors and displacement fields)
   does not. The same image is a `.zraw` beside its `.mhd` in one program and a `.raw` in another.
 - zlib's level 2 with zlib-ng 2's matching gives ITK's compressed bytes; zlib-rs, which larmorx uses,
-  gives the same ones on x86-64 for MetaImage, NRRD, MGH and VTK. PNG's differ now and then: libpng asks
-  for the "filtered" strategy.
+  gives the same ones on x86-64 for MetaImage, NRRD and VTK. PNG's differ now and then: libpng asks
+  for the "filtered" strategy. MGH's (`.mgz`) too: ITK hands gzip the header, the voxels and the tail one after the other, and how
+  the stream is cut follows from it (a mask of 24,756 bytes: 831 by ITK, 830 by larmorx). What is unpacked is the same bytes.
 
 ## What is lost without a word
 

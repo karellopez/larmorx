@@ -18,8 +18,6 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header, DICOM, MINC, JPEG 2000, GE
 
 from __future__ import annotations
 
-import dataclasses
-
 from larmorx_validation.parity import ants_dicom_files as dicom_files
 from larmorx_validation.parity import ants_jpeg2000_files as wavelets
 from larmorx_validation.parity import ants_minc_files as minc_files
@@ -65,6 +63,7 @@ QUIET = ("ITK-135",)
 def math(category: str, cid: str, what: str, dim: str, out: str, op: str, image: str, *rest, **kw):
     """``ImageMath <dim> o<out> <op> <image> ...``."""
     name = f"{{out:o{out}}}"
+    kw = {"silent_ok": QUIET} | kw
     return AntsCase(
         f"{category}/{cid}",
         category,
@@ -72,7 +71,6 @@ def math(category: str, cid: str, what: str, dim: str, out: str, op: str, image:
         "ImageMath",
         (dim, name, op, image, *rest),
         outputs=(name,),
-        silent_ok=QUIET,
         **kw,
     )
 
@@ -384,14 +382,14 @@ def jpeg2000() -> list[AntsCase]:
         kw = {"tier": "smoke" if name in JPEG2000_QUICK else "standard"}
         if name in wavelets.REFUSED:
             kw["expect"] = "error"
+            if name.startswith("rgb"):
+                # Colours laid out as ITK does not read them, where larmorx's default refuses colours anyway.
+                kw["silent_ok"] = ("ITK-147", "ITK-124")
         if name in wavelets.MEMORY:
             kw["undefined_values"] = "ITK-147, ITK-159: samples ITK never fills"
-        # (Colours laid out as ITK does not read them, where larmorx's default refuses colours anyway.)
-        scalar = {"silent_ok": ("ITK-147", "ITK-124")} if name in wavelets.COLOURS else {}
         cid = name.replace(".", "-")
         what = f"JPEG 2000 file {name}"
-        doubled = math("jpeg2000", cid, f"{what}, doubled", "2", ".nii.gz", "m", image, "2", **kw)
-        out.append(dataclasses.replace(doubled, **scalar))
+        out.append(math("jpeg2000", cid, f"{what}, doubled", "2", ".nii.gz", "m", image, "2", **kw))
         if name in wavelets.COLOURS:
             args = ("-d", "2", "-e", "4", "-i", image, "-r", image, "-u", "float", "-o", "{out}")
             channels = f"{what}, its colours as channels"
@@ -420,6 +418,7 @@ def jpeg2000() -> list[AntsCase]:
             "2",
             expect="divergence",
             reason=why,
+            nondeterministic="it holds the memory beside the colours",
         )
     )
     for ending in (".jp2", ".j2k"):

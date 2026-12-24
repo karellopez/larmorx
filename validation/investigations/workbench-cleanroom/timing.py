@@ -24,6 +24,9 @@ CALLS = {
     "resample, 60 columns": "-metric-resample bold.func.gii L.sphere.reg.surf.gii L.fsLR.surf.gii ADAP_BARY_AREA out.func.gii -area-surfs L.white.surf.gii L.fsaverage.surf.gii -current-roi L.roi.shape.gii",
     "fill holes": "-metric-fill-holes L.white.surf.gii L.roi.shape.gii out.shape.gii",
     "remove islands": "-metric-remove-islands L.white.surf.gii L.roi.shape.gii out.shape.gii",
+    "dilate nearest, 60 columns": "-metric-dilate bold-holes.func.gii L.white.surf.gii 10 out.func.gii -nearest",
+    "dilate weighted, 60 columns": "-metric-dilate bold-holes.func.gii L.white.surf.gii 10 out.func.gii",
+    "dilate linear, 2 columns": "-metric-dilate L.maps.shape.gii L.white.surf.gii 3 out.shape.gii -linear",
     "surface resample": "-surface-resample L.white.surf.gii L.sphere.reg.surf.gii L.fsLR.surf.gii BARYCENTRIC out.surf.gii",
 }
 
@@ -40,6 +43,14 @@ def fill(where: Path) -> None:
     ]
     text = gifti(*columns, entries={"AnatomicalStructurePrimary": "CortexLeft"})
     (where / "bold.func.gii").write_text(text, encoding="utf-8")
+    # the same with holes, as a series mapped from a volume has them
+    holes = np.isin(np.arange(n) // 23, np.random.default_rng(2).integers(0, n // 23, 400))
+    columns = [
+        array(np.where(holes, 0, trend + k * 0.1 + v), intent="NORMAL", names={"Name": f"volume {k}"})
+        for k, v in enumerate(x)
+    ]
+    text = gifti(*columns, entries={"AnatomicalStructurePrimary": "CortexLeft"})
+    (where / "bold-holes.func.gii").write_text(text, encoding="utf-8")
 
 
 def run(argv: list[str], env: dict[str, str], where: Path) -> tuple[float, float]:

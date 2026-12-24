@@ -834,8 +834,8 @@ command = "larmorx workbench wb_command"
 python = "lx.workbench"
 does = "Takes a volume's values to a surface, measures every voxel's signed distance to one, resamples values and surfaces between meshes, fills, masks and cleans them, and moves surfaces and spheres by affine transforms, warps and registrations."
 api = "docs/api/workbench.md"
-records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-dilate", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-apply-warpfield", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject", "workbench-volume-to-surface-mapping"] }
-next_release = ["replica"]
+records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-dilate", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-apply-warpfield", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject", "workbench-volume-to-surface-mapping"], clean-room = ["workbench-metric-mask-clean-room", "workbench-metric-resample-clean-room", "workbench-surface-affine-regression-clean-room", "workbench-surface-apply-affine-clean-room", "workbench-surface-modify-sphere-clean-room", "workbench-surface-resample-clean-room", "workbench-surface-sphere-project-unproject-clean-room"] }
+next_release = ["replica", "clean-room"]
 
 
 [[program]]

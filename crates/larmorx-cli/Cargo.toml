@@ -30,6 +30,7 @@ larmorx-fsl.workspace = true
 larmorx-mri.workspace = true
 larmorx-surface-registration.workspace = true
 larmorx-tedana.workspace = true
+larmorx-workbench.workspace = true
 
 [dev-dependencies]
 larmorx-io.workspace = true

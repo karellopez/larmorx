@@ -26,13 +26,30 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 ## Ports
 
-It has **a replica** in the `larmorx-gpl` package (`crates-gpl/larmorx-gpl-workbench`,
-[PROVENANCE](../../crates-gpl/larmorx-gpl-workbench/PROVENANCE.md)). Workbench is under the GNU GPL (version 2 or later),
-and the replica under version 3: it is a program of its own, which `larmorx` runs, and
-`larmorx.ReplicaNotFoundError` says how to install it when it is missing. A clean room is planned: until then
-`implementation="clean-room"` raises `NotImplementedError` in Python and ends the command with an error.
+Workbench is under the GNU GPL (version 2 or later), so it has two ports:
 
-With `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
+- **a replica** in the `larmorx-gpl` package (`crates-gpl/larmorx-gpl-workbench`,
+  [PROVENANCE](../../crates-gpl/larmorx-gpl-workbench/PROVENANCE.md)), under version 3: a program of its own, which
+  `larmorx` runs, with all thirteen commands;
+- **a clean room** in the main package (`crates/larmorx-workbench`,
+  [PROVENANCE](../../crates/larmorx-workbench/PROVENANCE.md)), Apache-2.0, written anew from a description of what the
+  commands do and from the official program's answers, without its source. Since 2026-12-24 it has seven commands:
+  `-metric-mask`, `-metric-resample`, `-surface-affine-regression`, `-surface-apply-affine`, `-surface-modify-sphere`,
+  `-surface-resample` and `-surface-sphere-project-unproject`. The other six follow.
+
+`implementation="auto"` takes the replica where its program is found and the clean room everywhere else, so these seven
+work with `pip install larmorx` alone. For the other six `larmorx.ReplicaNotFoundError` says how to install the replica
+when it is missing; `implementation="clean-room"` raises `NotImplementedError` for them, and ends the command line with
+an error that says so.
+
+The clean room is judged by value: the same exit status, messages, files and metadata, the same numbers where nothing is
+computed, and coordinates within 0.001 mm and values within a hundred-thousandth of their range elsewhere
+([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of the seven commands
+(1,075), on several thousand drawn ones, and on three recorded heads, both hemispheres. On triangles its numbers are
+Workbench's to the last bit in nearly all cases. First estimates of its speed, on a busy computer: 2 to 12 times as fast as
+Workbench at the same number of threads.
+
+The replica: with `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
 compared ([create-signed-distance-volume](../validation/workbench-create-signed-distance-volume.md),
 [metric-dilate](../validation/workbench-metric-dilate.md),
 [metric-fill-holes](../validation/workbench-metric-fill-holes.md),
@@ -120,7 +137,7 @@ The options that every function has:
 | `out` | the output's name | also writes the result to this file |
 | `provenance=True` | without `-disable-provenance` | the file says how it was made |
 | `n_threads=0` | `--n-threads` before `workbench` (or `OMP_NUM_THREADS`) | threads; 0: every logical CPU |
-| `implementation="auto"` | `--implementation` | `auto` or `replica` |
+| `implementation="auto"` | `--implementation` | `auto`, `replica` or `clean-room` |
 | `upstream_defects="fix"` | `--upstream-defects` | `fix` or `reproduce` |
 
 ## The command line

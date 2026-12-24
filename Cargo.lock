@@ -260,6 +260,7 @@ dependencies = [
  "larmorx-mri",
  "larmorx-surface-registration",
  "larmorx-tedana",
+ "larmorx-workbench",
  "sha2",
  "tempfile",
 ]
@@ -485,6 +486,7 @@ dependencies = [
  "larmorx-surface-registration",
  "larmorx-tedana",
  "larmorx-transform",
+ "larmorx-workbench",
  "numpy",
  "pyo3",
 ]
@@ -551,6 +553,17 @@ dependencies = [
  "libm",
  "rayon",
  "thiserror",
+]
+
+[[package]]
+name = "larmorx-workbench"
+version = "0.1.0-rc.1"
+dependencies = [
+ "bytemuck",
+ "flate2",
+ "larmorx-core",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]

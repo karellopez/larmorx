@@ -209,15 +209,11 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("tedana", larmorx_tedana::cli::TOOLS),
     ("sdcflows", SDCFLOWS_TOOLS),
     ("nipype", NIPYPE_TOOLS),
-    ("workbench", WORKBENCH_TOOLS),
+    ("workbench", larmorx_workbench::cli::TOOLS),
 ];
 
 /// sdcflows' BIDS app (`larmorx.sdcflows.run_app`), a Python program.
 const SDCFLOWS_TOOLS: &[&str] = &["sdcflows"];
-
-/// Connectome Workbench's program, whose commands are its first argument: a replica only so far
-/// (`larmorx-gpl`'s program; no clean room yet).
-const WORKBENCH_TOOLS: &[&str] = &["wb_command"];
 
 /// nipype's interface runner, `nipypecli run` (`larmorx.nipype.run`), a Python program.
 const NIPYPE_TOOLS: &[&str] = &["run"];
@@ -526,6 +522,8 @@ fn run_tool(
         "surface" => larmorx_surface_registration::cli::run_given(tool, args, &given, out, err),
         // tedana's t2smap: the clean-room original (the replica is larmorx-gpl's program)
         "tedana" => larmorx_tedana::cli::run_given(tool, args, &given, out, err),
+        // Connectome Workbench's wb_command: the clean room (the replica is larmorx-gpl's program)
+        "workbench" => larmorx_workbench::cli::run_given(tool, args, &given, out, err),
         "sdcflows" | "nipype" if let Some((what, form)) = python_program_name(family, tool) => {
             let written = writeln!(
                 err,

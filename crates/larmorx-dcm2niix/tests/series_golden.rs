@@ -16,12 +16,17 @@ mod series;
 #[allow(dead_code)]
 mod show;
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use larmorx_core::defects::UpstreamDefects;
-use larmorx_dcm2niix::series::{Converted, Folder, Memory, Options, Range16, Stack, convert};
-use larmorx_dcm2niix::{Prefs, Stream};
+use larmorx_dcm2niix::series::{
+    Conflict, Converted, Folder, Gradients, Memory, Options, Output, Range16, Series, Stack,
+    convert,
+};
+use larmorx_dcm2niix::{Image, Messages, NiftiHeader, Prefs, Stream};
 use sha2::{Digest, Sha256};
 
 const FOLDERS: usize = 120;
@@ -219,6 +224,45 @@ fn a_date_that_is_no_number() {
         assert_eq!((done.status, memory.images.len()), (0, files));
         assert!(done.notices.iter().any(|n| n.defect.id == "DCM-62"));
     }
+}
+
+/// Fails for the first image it is given.
+#[derive(Default)]
+struct Faulty(Memory, bool);
+
+impl Output for Faulty {
+    fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {
+        self.0.place(name, conflict, log)
+    }
+    fn image(&mut self, path: &Path, h: &NiftiHeader, voxels: Cow<'_, [u8]>) -> io::Result<()> {
+        assert!(std::mem::replace(&mut self.1, true), "the first image");
+        self.0.image(path, h, voxels)
+    }
+    fn gradients(&mut self, _: &Path, _: &Gradients, _: char) -> io::Result<()> {
+        Ok(())
+    }
+    fn series(&mut self, _: Series, _: Option<Image>) {}
+}
+
+/// A fault of larmorx ends the series it happens in; the others are converted.
+#[test]
+fn a_fault_is_one_series() {
+    let scratch = tempfile::tempdir().unwrap();
+    for i in 1..3 {
+        make(&scratch.path().join(format!("in{i}")), i);
+    }
+    let mut memory = Memory::default();
+    let whole = convert(scratch.path(), &Options::default(), &mut memory);
+    let mut faulty = Faulty::default();
+    let done = convert(scratch.path(), &Options::default(), &mut faulty);
+    let told =
+        |done: &Converted| String::from_utf8_lossy(&done.messages.bytes(Stream::Err)).into_owned();
+    assert!(!told(&whole).contains("please report it"));
+    assert_eq!(done.status, 8);
+    let told = told(&done);
+    assert!(told.contains("please report it"), "{told}");
+    assert!(told.contains("the first image"), "{told}");
+    assert!(!faulty.0.images.is_empty() && faulty.0.images.len() < memory.images.len());
 }
 
 /// The first three: the program's own.

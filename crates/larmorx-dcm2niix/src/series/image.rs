@@ -378,6 +378,8 @@ impl Work<'_> {
             as_told = Some((order.clone(), self.exchange_scales(&order, &scales)));
         }
         let precise = as_told.is_some();
+        let of_frames = self.precise_frames(i, frames);
+        let frames = of_frames.as_ref().unwrap_or(frames);
         let d = &self.headers[i];
         let read = read_image(&self.files[i], d, Some(frames), varies, &options.prefs);
         let first = (i, read.messages.clone());
@@ -449,7 +451,8 @@ impl Work<'_> {
         if !self.options.philips_precise || !its().all(philips) {
             return None;
         }
-        let scales: Vec<[f32; 2]> = its().map(reshape::precise).collect();
+        let told = |d: &DicomHeader| [d.inten_scale, d.inten_intercept, d.inten_scale_philips];
+        let scales: Vec<[f32; 2]> = its().map(|d| reshape::precise(told(d))).collect();
         let shown = |d: &DicomHeader| [d.inten_scale, d.inten_intercept];
         let first = [scales[0], shown(&self.headers[order[0]])];
         let vary = its().zip(&scales).any(|(d, s)| [*s, shown(d)] != first);
@@ -461,6 +464,37 @@ impl Work<'_> {
             "a Philips series whose files have scales of their own",
         );
         self.notices.fix().then_some(scales)
+    }
+
+    /// A Philips file whose slices have scales of their own, with the precise ones: the original gives
+    /// those shown whatever `-p` says (DCM-63).
+    fn precise_frames(&mut self, i: usize, frames: &Volumes) -> Option<Volumes> {
+        let d = &self.headers[i];
+        let philips = d.manufacturer == Manufacturer::Philips && d.is_scale_varies_enh;
+        if !self.options.philips_precise || !philips {
+            return None;
+        }
+        let its = frames.inten_scale.iter().zip(&frames.inten_intercept);
+        let its = its.zip(&frames.inten_scale_philips);
+        let precise = |((&slope, &inter), &scale): ((&f32, &f32), &f32)| {
+            reshape::precise([slope, inter, scale])
+        };
+        let scales: Vec<[f32; 2]> = its.map(precise).collect();
+        let shown = frames.inten_scale.iter().zip(&frames.inten_intercept);
+        if scales.iter().zip(shown).all(|(p, (&s, &i))| *p == [s, i]) {
+            return None;
+        }
+        self.notices.add(
+            &defects::DCM_63,
+            "a Philips file whose slices have scales of their own",
+        );
+        self.notices.fix().then(|| {
+            let mut own = frames.clone();
+            for ([slope, inter], k) in scales.into_iter().zip(0..) {
+                (own.inten_scale[k], own.inten_intercept[k]) = (slope, inter);
+            }
+            own
+        })
     }
 
     /// Gives files other scales; those they had.

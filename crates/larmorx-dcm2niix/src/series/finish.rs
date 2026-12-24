@@ -383,6 +383,7 @@ impl Work<'_> {
         } = image;
         if tilt != 0.0 {
             let fix = self.notices.fix();
+            let places = if fix { uneven } else { places };
             if !fix {
                 set_matrix(h, &image.upright, true, prefs, &mut self.log);
             }

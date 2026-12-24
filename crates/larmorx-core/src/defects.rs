@@ -4933,6 +4933,8 @@ defects! {
         "dcm2niix, as FreeSurfer builds it, adds the name endings of all images of one file together (the second echo is _e1_e2) and hands the first image's gradients on to the others; larmorx gives each image its own";
     DCM_62 = "DCM-62", "dcm2niix", true,
         "dcm2niix crashes on a series whose study date or time is \"nan\": such a file is not even like itself, and an image is made of an empty list; larmorx converts each of these files alone, in both modes, noted";
+    DCM_63 = "DCM-63", "dcm2niix", true,
+        "dcm2niix gives the values shown, not Philips' precise ones that it is asked for (-p y, its default), without a word when the slices of a multi-frame file have scales of their own; larmorx gives the precise ones";
 }
 
 /// The register entry with ID `id`.

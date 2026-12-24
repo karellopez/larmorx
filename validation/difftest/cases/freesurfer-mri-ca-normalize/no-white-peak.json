@@ -1,0 +1,126 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's",
+ "expect": "error",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: standard output: one is longer; standard error: 'error: Numerical result out of range' / 'error: GCAhistoScaleImageIntensities: could not find wm peak\\x00'",
+  "n": 339,
+  "seed": "20261225",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 1",
+   "tool move 2",
+   "tool move 2",
+   "tool move 3"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "no-white-peak",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "found by random testing 2026-12-24",
+ "recipe": {
+  "extra": {
+   "head": {
+    "darker": 9,
+    "dtype": "uint8",
+    "fall": 0,
+    "gain": 80,
+    "noise": 4,
+    "odd": [
+     false,
+     false,
+     false
+    ],
+    "seed": 803960979,
+    "shift": [
+     0,
+     0,
+     0
+    ],
+    "size": 8,
+    "vessels": false
+   }
+  },
+  "features": {
+   "aseg": "asegshort.mgz",
+   "dark parts": true,
+   "darker": 9,
+   "dilations": 1,
+   "dtype": "uint16",
+   "edits": 1,
+   "extreme": false,
+   "fall": 12,
+   "file": "-fonly",
+   "gain": 80,
+   "mask": true,
+   "noise": 4,
+   "odd x": true,
+   "odd y": false,
+   "odd z": false,
+   "option -W": false,
+   "option -aseg": false,
+   "option -dilate": false,
+   "option -example": false,
+   "option -extra_norm": false,
+   "option -f": false,
+   "option -flash": false,
+   "option -fsamples": false,
+   "option -long": true,
+   "option -n": false,
+   "option -nocerebellum": false,
+   "option -noedit": false,
+   "option -novar": false,
+   "option -nsamples": false,
+   "option -prior": false,
+   "option -r": false,
+   "option -renorm": false,
+   "option -seg": false,
+   "option -side": false,
+   "option -sigma": false,
+   "passes": 2,
+   "prior": 0.75,
+   "seg": "aseg.mgz",
+   "shift x": -1,
+   "shift y": -1,
+   "shift z": -1,
+   "side": "-lh",
+   "sigma": 6,
+   "size of a part": 8,
+   "transform": "ident.lta",
+   "vessels": false,
+   "wider": 0.3
+  },
+  "groups": [
+   {
+    "args": [
+     "head.mgz",
+     "atlas.gca",
+     "ident.lta",
+     "out.mgz"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 339,
+  "options": [
+   "-c",
+   "-long",
+   "-mask"
+  ],
+  "seed": "20261225",
+  "tool": "freesurfer-mri-ca-normalize"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-normalize-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-normalize"
+}

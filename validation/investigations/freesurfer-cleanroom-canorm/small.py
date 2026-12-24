@@ -69,6 +69,7 @@ CASES = {
     "long-w": f"-long aseg.mgz -W -n 1 {MASK} in.mgz {REST}",
     "aseg-and-seg": f"-aseg aseg.mgz 0.5 -seg nothere.mgz {MASK} in.mgz {REST}",
     "broad": f"-c c.mgz broad.mgz {REST}",
+    "dark-bytes": f"-c c.mgz darkbytes.mgz {REST}",
     "broad-bytes": f"-c c.mgz broadbytes.mgz {REST}",
     "passes-6": f"-n 6 -c c.mgz {MASK} noise1.mgz {REST}",
     "wide": f"-extra_norm -0.2 -prior 0.9 -c c.mgz {MASK} noise2.mgz {REST}",
@@ -111,7 +112,7 @@ def atlas(prior: int, node: int) -> bytes:
 
 def inputs(d: Path) -> None:
     """The probe's files and those of this script."""
-    done = d / ".complete-v6"
+    done = d / ".complete-v7"
     if done.exists():
         return
     shutil.rmtree(d, ignore_errors=True)
@@ -142,6 +143,10 @@ def inputs(d: Path) -> None:
     v = np.maximum(base * 0.8 + rng.normal(0, 9, base.shape), 0)
     save(s / "broad.mgz", v.astype(np.float32))
     save(s / "broadbytes.mgz", np.minimum(v, 90).astype(np.uint8))
+    x, y, z = np.meshgrid(*(np.arange(32) // 8,) * 3, indexing="ij")
+    dark = np.where(np.isin(lab, (2, 41)) & ((x + y + z) % 3 == 0), base - 9, base)
+    dark = np.rint(dark * 0.8 + rng.normal(0, 4, base.shape))
+    save(s / "darkbytes.mgz", np.clip(dark, 0, 103).astype(np.uint8))
     v = base + rng.integers(0, 5, base.shape)
     save(s / "short.mgz", v.astype(np.int16))
     save(s / "negative.mgz", (v - 7).astype(np.int16))

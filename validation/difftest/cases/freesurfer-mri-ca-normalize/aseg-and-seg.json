@@ -1,0 +1,153 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's",
+ "expect": "divergence",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: standard output: 'bias field = 1.042 +- 0.237' / 'bias field = 1.011 +- 0.071'; out.mgz: differs before the records: the header or the voxels differ; voxels: 32360 of 32768 differ, by at most 4",
+  "n": 36,
+  "seed": "20261224",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 2",
+   "tool move 2",
+   "tool move 2",
+   "tool move 2",
+   "tool move 2",
+   "tool move 2",
+   "tool move 2",
+   "tool move 2"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "aseg-and-seg",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "found by random testing 2026-12-24",
+ "recipe": {
+  "extra": {
+   "head": {
+    "darker": 0,
+    "dtype": "uint8",
+    "fall": 0,
+    "gain": 100,
+    "noise": 0,
+    "odd": [
+     false,
+     false,
+     false
+    ],
+    "seed": 983968217,
+    "shift": [
+     0,
+     0,
+     0
+    ],
+    "size": 6,
+    "vessels": false
+   }
+  },
+  "features": {
+   "aseg": "asegshort.mgz",
+   "dark parts": false,
+   "dilations": 2,
+   "dtype": "float32",
+   "edits": 1,
+   "extreme": false,
+   "fall": 14,
+   "file": "-f",
+   "gain": 92,
+   "mask": true,
+   "noise": 1,
+   "odd x": false,
+   "odd y": false,
+   "odd z": false,
+   "option -W": false,
+   "option -aseg": true,
+   "option -dilate": true,
+   "option -example": false,
+   "option -extra_norm": false,
+   "option -f": true,
+   "option -flash": false,
+   "option -fsamples": false,
+   "option -long": false,
+   "option -n": false,
+   "option -nocerebellum": false,
+   "option -noedit": true,
+   "option -novar": false,
+   "option -nsamples": true,
+   "option -prior": true,
+   "option -r": false,
+   "option -renorm": false,
+   "option -seg": true,
+   "option -side": false,
+   "option -sigma": false,
+   "passes": 2,
+   "prior": 0.3,
+   "seg": "aseg_float.mgz",
+   "shift x": 1,
+   "shift y": -2,
+   "shift z": -2,
+   "side": "-lh",
+   "sigma": 6,
+   "size of a part": 6,
+   "transform": "init.lta",
+   "vessels": false,
+   "wider": 0.3
+  },
+  "groups": [
+   {
+    "args": [
+     "-aseg",
+     "asegshort.mgz",
+     "0.5"
+    ],
+    "name": "-aseg",
+    "optional": true
+   },
+   {
+    "args": [
+     "-seg",
+     "aseg_float.mgz"
+    ],
+    "name": "-seg",
+    "optional": true
+   },
+   {
+    "args": [
+     "head.mgz",
+     "atlas.gca",
+     "init.lta",
+     "out.mgz"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 36,
+  "options": [
+   "-aseg",
+   "-c",
+   "-dilate",
+   "-f",
+   "-mask",
+   "-noedit",
+   "-nsamples",
+   "-prior",
+   "-seg"
+  ],
+  "seed": "20261224",
+  "tool": "freesurfer-mri-ca-normalize"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-normalize-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-normalize"
+}

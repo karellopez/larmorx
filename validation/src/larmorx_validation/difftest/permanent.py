@@ -140,6 +140,7 @@ SUITES: dict[str, tuple[str, str]] = {
     "fsl-prelude": ("fsl-prelude-original", "original"),
     "tedana-t2smap-replica": ("tedana-t2smap", "replica"),
     "freesurfer-talairach": ("freesurfer-talairach", "clean-room"),
+    "freesurfer-mri-ca-normalize-clean-room": ("freesurfer-mri-ca-normalize", "clean-room"),
 }
 
 

@@ -267,7 +267,12 @@ pub fn scale(
         }
         // 6. the scale
         if peak == 0.0 {
-            p.errno = 0;
+            line(
+                p,
+                "after smoothing, mri peak at 0, scaling input intensities by inf",
+            );
+            // (the C library's last failure: a density of the fit that became 0)
+            p.errno = 34;
             p.error_printf(
                 codes::BAD_PARM,
                 b"GCAhistoScaleImageIntensities: could not find wm peak",

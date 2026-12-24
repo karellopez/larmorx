@@ -11691,6 +11691,17 @@ def _brain(folder: Path) -> None:
     _fs_volume(folder / "tall.mgh", tall.astype(np.uint8), 0)
     text = "1 2 1\n-2 0 3\n0 -3 -2\n3 1 0\ninfo\nnumpoints 4\nuseRealRAS 0\n"
     (folder / "points.dat").write_text(text)
+    # two surfaces of the white matter that meet, and a transform that moves one
+    for side, name in ((-3, "lh.in"), (4, "rh.in")):
+        at, faces = _fs_octahedron(8, 8 + side)
+        head_ = b"\xff\xff\xfemade\n\n" + struct.pack(">2i", len(at), len(faces))
+        rows = (at + np.array([side, 0.5, 0], np.float32)).astype(">f4").tobytes()
+        (folder / name).write_bytes(head_ + rows + faces.astype(">i4").tobytes())
+    grid = "valid = 1\nfilename = x.mgz\nvolume = 30 32 28\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n"
+    rows = "1 0.03125 0 1.5\n-0.03125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
+    text = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n" + rows
+    text += "".join(f"{end} volume info\n{grid}" for end in ("src", "dst"))
+    (folder / "moved.lta").write_text(text, newline="\n")
 
 
 @case("cli.freesurfer.mri_normalize", covers=("cli:freesurfer mri_normalize",))
@@ -11702,7 +11713,8 @@ def _(ctx: Context) -> dict[str, Any]:
         "-g 1 -seed 1234 -mprage tall.mgh out.mgh", "-seed 1234 -mprage -aseg aseg.mgh -mask inside.mgh bytes.mgh out.mgh", "-no1d brain.mgh out.mgh", "-no1d -gentle -n 1 bytes.mgh out.mgh", "-no1d -f points.dat -w out.c.mgh out.b.mgh -n 1 brain.mgh out.mgh", "-fonly points.dat brain.mgh out.mgh",
         "-no1d -p 1 -n 1 brain.mgh out.mgh", "-no1d -sigma 2.5 -a 20 -b 14 brain.mgh out.mgh", "-aseg aseg.mgh -c out.c.mgh -n 0 brain.mgh out.mgh", "-renorm bytes.mgh brain.mgh out.mgh", "-r inside.mgh bytes.mgh brain.mgh out.mgh", "-l inside.mgh bytes.mgh -n 0 brain.mgh out.mgh",
         "", "-foo", "-sigma", "!-sigma", "none.mgh out.mgh", "-aseg none.mgh brain.mgh out.mgh", "-surface s identity.nofile brain.mgh out.mgh",
-    ])  # fmt: skip
+        "-seed 1234 -sigma 0.5 -nonmax_suppress 0 -min_dist 1 -aseg aseg.mgh -surface lh.in identity.nofile -surface rh.in identity.nofile brain.mgh out.mgh", "-sigma 1 -min_dist 0.5 -T2 -surface lh.in moved.lta brain.mgh out.mgh", "-no1d -n 0 -interior lh.in rh.in bytes.mgh out.mgh",
+    ], hide="#VMPC# mri_normalize VmPeak ")  # fmt: skip
 
 
 @case("py.freesurfer.mri_normalize", covers=("lx.freesurfer.mri_normalize",))

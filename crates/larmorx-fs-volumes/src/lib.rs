@@ -37,6 +37,7 @@ pub mod atlas;
 pub mod bits;
 pub mod clusters;
 pub mod cxx;
+pub mod formats;
 pub mod fs_temp_file;
 pub mod getfullpath;
 pub mod input;

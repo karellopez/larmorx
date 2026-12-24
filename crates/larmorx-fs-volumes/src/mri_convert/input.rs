@@ -15,6 +15,7 @@ use larmorx_fs_core::{Process, Stop};
 use super::options::Options;
 use super::outlines;
 use super::{Formats, PROGRAM, SQRT_LOG_256, failed, no_volume, say, say_all, tables};
+use crate::formats::AnyFormat;
 use crate::text::{doubles, floats};
 use crate::voxels::{self, Reading};
 
@@ -40,7 +41,7 @@ pub(super) fn read(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<R
     let mut like = None;
     if let Some(name) = &o.in_like {
         say_all(p, &[b"reading info from ", name, b"..."]);
-        like = Some(p.mri_read_info(name)?.ok_or(Stop::Exit(1))?);
+        like = Some(p.read_info(name)?.ok_or(Stop::Exit(1))?);
     }
     let name = &f.input_name;
     let mut kind = f.input.unwrap_or(ftype::UNKNOWN);
@@ -99,9 +100,10 @@ fn whole(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<Mri>, Stop>
     let r = &o.reports;
     p.errno = 0;
     if o.read_only && (r.in_info || r.in_matrix) && !r.in_stats {
-        return p.mri_read(&o.input, kind, false);
+        return p.read_volume(&o.input, kind, false);
     }
     let mut reader = crate::input::Reader::default();
+    reader.crop_gdf = o.crop_gdf;
     // (the frames that the name gives go before)
     let named = !o.keep_pound && o.input.contains(&b'#');
     let Some(frame) = o.nth_frame.filter(|f| *f >= 0 && !named) else {

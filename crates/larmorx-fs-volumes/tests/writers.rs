@@ -70,6 +70,27 @@ impl Folder {
         std::fs::write(self.path(name), b).unwrap();
     }
 
+    /// A surface of eight faces around the middle of a coronal volume of 1 mm, `r` mm to each corner.
+    fn octahedron(&self, name: &str, r: f32) {
+        let mut b = b"\xff\xff\xfemade\n\n".to_vec();
+        for n in [6i32, 8] {
+            b.extend(n.to_be_bytes());
+        }
+        for corner in 0..6 {
+            let sign = if corner % 2 == 0 { r } else { -r };
+            let at = (0..3).map(|k| if k == corner / 2 { sign } else { 0.0 });
+            at.for_each(|v| b.extend(v.to_be_bytes()));
+        }
+        for side in 0..8 {
+            let [x, y, z] = [side & 1, 2 + (side >> 1 & 1), 4 + (side >> 2)];
+            // (seen from outside, the corners go round against the clock)
+            let odd = (side & 1) + (side >> 1 & 1) + (side >> 2);
+            let face = if odd % 2 == 0 { [x, y, z] } else { [x, z, y] };
+            face.iter().for_each(|v: &i32| b.extend(v.to_be_bytes()));
+        }
+        std::fs::write(self.path(name), b).unwrap();
+    }
+
     /// A program's exit status, standard output and standard error; `@name` is a file here.
     fn run(&self, program: &str, line: &str, mode: UpstreamDefects) -> (i32, String, String) {
         self.run_on(1, program, line, mode)
@@ -767,12 +788,36 @@ fn a_head_made_even() {
         "mri_normalize",
         "-seed 1 -aseg @aseg.mgh @t1.mgh @o.mgh",
     );
-    let (status, _, err) = f.run("mri_normalize", "-surface a b @t1.mgh @o.mgh", Fix);
-    assert_eq!(status, 1);
-    assert_eq!(
-        err,
-        "larmorx does not normalize inside a surface (-surface) yet\n"
+    // by the inside of a surface, and of the same one moved out of the way
+    f.octahedron("lh.s", 9.0);
+    let shift = "type = 1\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 300\n0 1 0 0\n0 0 1 0\n0 0 0 1\n";
+    let grid = "valid = 1\nfilename = x\nvolume = 40 40 40\nvoxelsize = 1 1 1\nxras = -1 0 0\nyras = 0 0 -1\nzras = 0 1 0\ncras = 0 0 0\n";
+    f.text(
+        "far.lta",
+        &format!("{shift}src volume info\n{grid}dst volume info\n{grid}"),
     );
+    let inside = "-sigma 1 -nonmax_suppress 0 -min_dist 1 -surface @lh.s";
+    let line = format!("{inside} identity.nofile @t1.mgh @o.mgh");
+    let (status, out, err) = f.run("mri_normalize", &line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let made = f.voxels("o.mgh", 64_000);
+    let middle = (16..25).map(|x| f64::from(made[(20 * 40 + 24) * 40 + x]));
+    assert!(
+        middle.clone().all(|v| (v - 110.0).abs() <= 4.0),
+        "{:?}",
+        middle.collect::<Vec<_>>()
+    );
+    assert_eq!(f.run_on(4, "mri_normalize", &line, Fix).0, 0);
+    assert!(made == f.voxels("o.mgh", 64_000));
+    // (the control volume asked for: the library's functions)
+    let more = format!("-w @c.mgh @b.mgh {line}");
+    assert_eq!(f.run("mri_normalize", &more, Fix).0, 0);
+    assert!(made == f.voxels("o.mgh", 64_000));
+    let points = f.voxels("c.mgh", 64_000);
+    assert!(points[(20 * 40 + 20) * 40 + 20] == 1 && points[(20 * 40 + 20) * 40 + 30] == 0);
+    let line = format!("{inside} @far.lta @t1.mgh @o.mgh");
+    let (status, _, err) = f.run("mri_normalize", &line, Fix);
+    assert!(status == 1 && err.contains("FS-608"), "{err}");
     assert_eq!(f.run("mri_normalize", "-sigma", Reproduce).0, 1);
 }
 

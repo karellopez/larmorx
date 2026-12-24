@@ -274,7 +274,7 @@ impl Job {
             let values = m.voxels.as_deref().unwrap_or_default().as_chunks::<4>().0;
             let bytes: Vec<u8> = values
                 .iter()
-                .map(|b| u8::from(f64::from(f32::from_le_bytes(*b)) >= least))
+                .map(|b| u8::from(f32::from_le_bytes(*b) >= least as f32))
                 .collect();
             Bits::of(size, &bytes, |v| v != 0)
         };

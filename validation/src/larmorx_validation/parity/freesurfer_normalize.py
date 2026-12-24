@@ -181,8 +181,12 @@ def surfaces(where: Path) -> None:
 
     (where / "bend.m3z").write_bytes(morph(one, one, 2, moved=bent))
     # (its positions in scanner coordinates; and one whose grid ends inside the surface)
-    to_ras = np.array([[-1, 0, 0, SHAPE[0] / 2], [0, 0, 1, -SHAPE[2] / 2], [0, -1, 0, SHAPE[1] / 2]])
-    (where / "ras.m3z").write_bytes(morph(one, one, 2, moved=lambda at: bent(at) @ to_ras[:, :3].T + to_ras[:, 3], kind=1))
+    to_ras = np.array(
+        [[-1, 0, 0, SHAPE[0] / 2], [0, 0, 1, -SHAPE[2] / 2], [0, -1, 0, SHAPE[1] / 2]]
+    )
+    (where / "ras.m3z").write_bytes(
+        morph(one, one, 2, moved=lambda at: bent(at) @ to_ras[:, :3].T + to_ras[:, 3], kind=1)
+    )
     (where / "short.m3z").write_bytes(morph(one, one, 2, size=(16, 22, 18)))
     (where / "low.m3z").write_bytes(morph(one, one, 2, size=(20, 13, 18)))
 
@@ -224,7 +228,7 @@ def fill(where: Path) -> None:
 
 
 ONE = "OMP_NUM_THREADS=1"
-W, RW, I = "-surface lh.w identity.nofile", "-surface rh.w identity.nofile", "-interior lh.w rh.w"
+W, RW, BOTH = "-surface lh.w identity.nofile", "-surface rh.w identity.nofile", "-interior lh.w rh.w"
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the help, versions, unknown options and missing names", [
         "", "u8.mgz", "--help", "-help", "--usage", "-u", "-U", "-usage", "-h", "-Hello", "-?", "-", "--", "-zzz", "--x", "-cfoo", "-t2x", "-mx", "-1", "-xyz u8.mgz out.mgz", "--version", "-version", "--all-info", "--version u8.mgz out.mgz", "u8.mgz --version",
@@ -271,8 +275,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "moved": ("surfaces moved by a transform", [
         *(f"{ONE} -min_dist 1 -sigma 1 -surface {s} {t} f32.mgz out.mgz" for s in ("lh.w", "lh.geom") for t in ("move.lta", "vox.lta", "bigger.lta", "nogeo.lta", "nodst.lta", "voxnogeo.lta", "twice.lta", "phys.lta", "move.xfm", "bend.m3z", "ras.m3z", "short.m3z", "low.m3z", "dir", "./identity.nofile"))]),
     "interior": ("the white matter of two surfaces as control points", [
-        *(f"{ONE} {o} {I} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("-no1d", "-no1d -n 1 -sigma 2", "-no1d -n 0 -sigma 0", "-aseg seg.mgz -n 1", "-aseg seg.mgz -n 0 -c c.mgz", "-aseg seg.mgz -n 0 -b 30 -a 40 -f cp.dat", "-snr -no1d -n 1", "-fonly cp.dat")), f"{ONE} {I} u8.mgz out.mgz", f"{ONE} {I} tall.mgz out.mgz", f"{ONE} -no1d -n 0 {I} mm.mgz out.mgz", f"{ONE} -no1d -n 0 {I} half.mgz out.mgz",
-        *(f"{ONE} -no1d -n 0 -interior {a} {b} f32.mgz out.mgz" for a, b in (("lh.w", "missing"), ("missing", "rh.w"), ("lh.geom", "rh.geom"), ("lh.over", "lh.w"), ("lh.gone", "rh.w"), ("lh.small", "lh.small"))), "-interior lh.w", "-interior", f"{ONE} -no1d -n 0 {W} {I} f32.mgz out.mgz"]),
+        *(f"{ONE} {o} {BOTH} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("-no1d", "-no1d -n 1 -sigma 2", "-no1d -n 0 -sigma 0", "-aseg seg.mgz -n 1", "-aseg seg.mgz -n 0 -c c.mgz", "-aseg seg.mgz -n 0 -b 30 -a 40 -f cp.dat", "-snr -no1d -n 1", "-fonly cp.dat")), f"{ONE} {BOTH} u8.mgz out.mgz", f"{ONE} {BOTH} tall.mgz out.mgz", f"{ONE} -no1d -n 0 {BOTH} mm.mgz out.mgz", f"{ONE} -no1d -n 0 {BOTH} half.mgz out.mgz",
+        *(f"{ONE} -no1d -n 0 -interior {a} {b} f32.mgz out.mgz" for a, b in (("lh.w", "missing"), ("missing", "rh.w"), ("lh.geom", "rh.geom"), ("lh.over", "lh.w"), ("lh.gone", "rh.w"), ("lh.small", "lh.small"))), "-interior lh.w", "-interior", f"{ONE} -no1d -n 0 {W} {BOTH} f32.mgz out.mgz"]),
     "files": ("what cannot be read or written, and in place", [
         *(f"-no1d -n 0 {v} out.mgz" for v in ("missing.mgz", "cut.mgz", "text.mgz", "dir", "u8.nosuch", "''")), *(f"-no1d -n 0 -mask {v} u8.mgz out.mgz" for v in ("missing.mgz", "text.mgz")), *(f"-no1d -n 0 -aseg {v} u8.mgz out.mgz" for v in ("missing.mgz", "text.mgz", "dir")),
         *(f"-no1d -n 0 u8.mgz {o}" for o in ("u8.mgz", "out.mgh", "out.nii", "out.nii.gz", "no/out.mgz", "dir", "out.foo", "''")), "-n 0 -aseg seg.mgz -c no/c.mgz u8.mgz out.mgz", "-n 1 -no1d -w no/c.mgz no/b.mgz u8.mgz out.mgz", "-n 1 -no1d -w c.nii b.mgh u8.mgz out.mgz"]),
@@ -344,8 +348,8 @@ def draw_inside(rng: np.random.Generator, where: Path) -> str:
 
 
 def mask_threads(text: str) -> str:
-    """The voxel that FreeSurfer's threads name first when several are no numbers hidden too (FS-841)."""
-    return re.sub(r"NaN found at voxel \(.*?\)", "NaN found at voxel *", mask(text))
+    """The voxels that FreeSurfer's threads name, one or more, when several are no numbers hidden too (FS-841)."""
+    return re.sub(r"(NaN found at voxel) \(.*?\)\n(\1 \(.*?\)\n)*", r"\1 *\n", mask(text))
 
 
 def run_inside(count: int, seed: int, checks: CheckList) -> None:

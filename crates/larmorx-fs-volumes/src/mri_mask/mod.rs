@@ -24,6 +24,7 @@ use larmorx_fs_core::volume::masks::FS_MRIMASK_ALLOW_DIFF_GEOM;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::formats::AnyFormat;
 use crate::input::{Reader, to_int};
 use crate::text::doubles;
 
@@ -325,7 +326,7 @@ fn option(p: &mut Process, o: &mut Options, act: Act, values: &[Vec<u8>]) -> Res
         Act::From | Act::To => {
             let from = matches!(act, Act::From);
             end_of_transform(p, from, &values[0]);
-            let header = p.mri_read_header(&values[0], ftype::UNKNOWN)?;
+            let header = p.read_header(&values[0], ftype::UNKNOWN)?;
             if header.is_none() {
                 let text = [b"Could not read file ", &values[0][..], b"\n"].concat();
                 p.error_exit(codes::BAD_PARM, &text)?;

@@ -12,6 +12,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::{div64, mul32, mul64, narrow, widen};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::formats::AnyFormat;
 use crate::text::doubles;
 
 /// The variable that keeps the voxels that are not finite.
@@ -22,6 +23,8 @@ const LEAVE: &str = "FS_LEAVE_NANS";
 pub struct Reader {
     /// The first voxel that is not finite has been named: once for all the volumes of a program.
     named: bool,
+    /// The voxels of a GDF volume outside its header's box are made 0.
+    pub crop_gdf: bool,
 }
 
 impl Reader {
@@ -34,7 +37,7 @@ impl Reader {
             // the search for the match leaves no `errno` behind (observed)
             p.errno = 0;
         }
-        let mut m = p.mri_read(&file, kind, true)?;
+        let mut m = p.read_cropped(&file, kind, true, self.crop_gdf)?;
         if let Some(m) = &mut m {
             self.remove_nans(p, m);
         }

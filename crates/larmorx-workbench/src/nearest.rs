@@ -25,6 +25,8 @@
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
+use crate::cells::Cells;
+
 /// Lanes of a leaf and of a node.
 const LANES: usize = 8;
 
@@ -591,6 +593,20 @@ impl<'a> Nearest<'a> {
         let mut out = vec![NOWHERE; points.len()];
         for (&i, s) in order.iter().zip(found.into_iter().flatten()) {
             out[i as usize] = s;
+        }
+        if let Some(cells) = Cells::new(self.points, self.triangles, points) {
+            out.par_iter_mut()
+                .zip(points)
+                .for_each(|(s, &p)| match cells.first(p) {
+                    Some((triangle, true)) => {
+                        *s = Spot {
+                            triangle,
+                            ..NOWHERE
+                        }
+                    }
+                    Some((triangle, false)) => *s = self.within(p, triangle),
+                    None => {}
+                });
         }
         out
     }

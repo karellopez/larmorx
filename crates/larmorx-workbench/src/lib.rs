@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod base64;
+mod cells;
 pub mod cli;
 pub mod deflate;
 pub mod gifti;

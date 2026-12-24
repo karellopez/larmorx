@@ -67,6 +67,8 @@ pub struct Mesh {
     /// The surface's status is a sphere's, not a parameterized one's: its distance error's scale
     /// leaves the negative area out.
     sphere: bool,
+    /// The original distances may be asked for: `false` where the weights left them unlooked at.
+    apart: bool,
     rip: Vec<bool>,
     curv: Vec<f32>,
     sampler: Option<Arc<PairSampler>>,
@@ -362,6 +364,8 @@ impl Mesh {
             return None;
         }
         let mut near = Vec::with_capacity(if far { nv } else { 0 });
+        // (without a distance term no original distance is asked for: `mris_sphere -q`'s are all 0)
+        let apart = !dzero(f64::from(parms.l_dist));
         for vno in 0..nv {
             let (v, vt) = (mris.vertex(vno), mris.topology(vno));
             let first = nbr.len();
@@ -377,7 +381,7 @@ impl Mesh {
                     }
                     let o = *orig?.get(k)?;
                     // (a distance never found is left out, one of 0 tells of itself)
-                    if o.is_nan() || o >= 1_000_000.0 || dzero(f64::from(o)) {
+                    if apart && (o.is_nan() || o >= 1_000_000.0 || dzero(f64::from(o))) {
                         return None;
                     }
                     nbr.push((j as u32, o));
@@ -406,6 +410,7 @@ impl Mesh {
             nbr,
             near,
             sphere,
+            apart,
             rip,
             curv,
             sampler: None,
@@ -523,7 +528,7 @@ impl Mesh {
         parms: &IntegrationParms,
     ) -> Result<Option<f64>, Fatal> {
         let threads = g.threads.max(1);
-        if !self.areas(threads, sg, mris) {
+        if !self.serves(parms) || !self.areas(threads, sg, mris) {
             return Ok(None);
         }
         let spring = !dzero(f64::from(parms.l_spring));
@@ -543,6 +548,11 @@ impl Mesh {
     /// `orig_area / total_area` in `float`: a parameterized sphere's total is the sphere's.
     fn scale(&self, mris: &Mris) -> f32 {
         mris.orig_area / sphere_area(mris.radius)
+    }
+
+    /// Whether the mesh holds what `parms`' distance term asks for.
+    fn serves(&self, parms: &IntegrationParms) -> bool {
+        self.apart || dzero(f64::from(parms.l_dist))
     }
 
     /// `mrisComputeDistanceError`'s scale of the distances, for a surface of the negative area `neg`.
@@ -1218,6 +1228,9 @@ impl Mesh {
         let Some(st) = self.steps.as_ref().filter(|s| s.fresh) else {
             return Ok(None);
         };
+        if !self.serves(parms) {
+            return Ok(None);
+        }
         // (the surface's negative area is of these arrays: [`Mesh::properties`] left it there)
         let scale = self.dist_scale(mris, mris.neg_area);
         let (nbr, off, dist) = (&self.nbr, &self.off, &st.dist);
@@ -1258,7 +1271,7 @@ impl Mesh {
         let Some(mut st) = self.steps.take() else {
             return Ok(false);
         };
-        let done = st.fresh && fzero(f64::from(parms.l_angle)) && {
+        let done = st.fresh && self.serves(parms) && fzero(f64::from(parms.l_angle)) && {
             let threads = g.threads.max(1);
             self.distance_pull(threads, mris, parms, &mut st);
             self.area_pulls(threads, mris, parms, sg.neg_area_k, &mut st);

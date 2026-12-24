@@ -10,7 +10,6 @@
 
 use std::io::Write;
 
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::utils::nint;

@@ -14,7 +14,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_2076, FS_2231};
 use larmorx_core::glibc_qsort::qsort;
-use larmorx_core::math::{self, Libm};
+use larmorx_core::math;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix_ops::gaussian_matrix;

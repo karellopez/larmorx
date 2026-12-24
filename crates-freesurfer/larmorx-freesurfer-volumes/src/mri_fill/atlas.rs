@@ -23,7 +23,6 @@
 //! (names of 1,024 bytes or more), FS-2073 (`-lhonly` and `-rhonly`), FS-1299 (a volume that is not
 //! written).
 
-use std::io::Write;
 
 use larmorx_core::defects::{FS_2071, FS_2072, FS_2073};
 use larmorx_freesurfer_core::globals::Globals;

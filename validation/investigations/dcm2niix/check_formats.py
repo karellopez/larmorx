@@ -137,9 +137,7 @@ def check(path: Path, nifti: Path) -> str:
     if not np.allclose(affine, placed, atol=2e-3, rtol=1e-4):
         return "place"
     told = directions(placed, base)
-    if (
-        told is not None and table is None and not told.any()
-    ):  # no weighting: tables beside each format
+    if table is None:  # beside a file that holds none
         table = directions(placed, Path(str(path)[: -len(path.suffix)]))
     if (told is None) != (table is None):
         return "gradients missing" if table is None else "gradients of nothing"

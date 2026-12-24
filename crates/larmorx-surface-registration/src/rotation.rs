@@ -116,15 +116,24 @@ pub struct Search {
     pub starts: usize,
 }
 
-/// The rotations that lay the maps on each other best, the best first, and the maps' correlation
-/// with each: every rotation of the grid tried on the coarse maps, the best ones improved on the
+/// What a search found.
+#[derive(Clone, Debug)]
+pub struct Found {
+    /// The rotations, the best first, and the maps' correlation with each.
+    pub starts: Vec<(Matrix, f64)>,
+    /// The best correlation of the coarse grid, and the best one with the sign of one of the two
+    /// maps turned.
+    pub grid: (f64, f64),
+}
+
+/// The rotations that lay the maps on each other best: every rotation of the grid tried on the coarse maps, the best ones improved on the
 /// fine ones, those that end within a third of the grid's step of a better one left out.
 pub fn search(
     ico: &Icosphere,
     coarse: (&LevelMap, &Field),
     fine: (&LevelMap, &Field),
     how: Search,
-) -> Vec<(Matrix, f64)> {
+) -> Found {
     let tangent = |degrees: f64| larmorx_core::math::tan(degrees.to_radians() / 4.0);
     let steps = (how.reach / how.apart).ceil() as i32;
     let mut grid = Vec::new();
@@ -165,7 +174,8 @@ pub fn search(
             kept.push(r);
         }
     }
-    kept
+    let grid = (tried[0].0, -tried[tried.len() - 1].0);
+    Found { starts: kept, grid }
 }
 
 /// `m` improved by at most `most` Gauss-Newton steps, each halved until it helps.
@@ -231,7 +241,9 @@ mod tests {
             starts: 3,
         };
         let found = search(&ico, (&person, &field), (&person, &field), how);
-        let (found, correlation) = found[0];
+        // (the map with its sign turned agrees less, anywhere)
+        assert!(found.grid.0 > found.grid.1 + 0.1, "{:?}", found.grid);
+        let (found, correlation) = found.starts[0];
         assert!(correlation > 0.99999);
         for i in 0..3 {
             for j in 0..3 {

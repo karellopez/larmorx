@@ -125,6 +125,10 @@ pub struct Registration {
     pub rotation: Matrix,
     /// The maps' correlation after the rotation alone.
     pub rotated: f64,
+    /// When the person's first map lies on the reference's better with its sign turned (FreeSurfer's
+    /// sulcal depth grows into the sulci, fsLR's average map onto the gyri): the best correlation
+    /// of the coarse search as the maps are, and with the sign turned.
+    pub opposite: Option<(f64, f64)>,
     /// Of each rotation started from: the maps' correlation with it, and the energy after the
     /// coarse stages.
     pub starts: Vec<(f64, f64)>,
@@ -228,12 +232,16 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
     };
 
     let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut opposite = None;
     let starts = match options.rotation {
         Some(how) => {
             // (by the first map alone)
             let level = |l: usize| (standard(&maps[0][l]), field(0, l));
             let ((a, b), (c, d)) = (level(3), level(4));
-            search(&ico, (&a, &b), (&c, &d), how)
+            let found = search(&ico, (&a, &b), (&c, &d), how);
+            let (as_given, turned) = found.grid;
+            opposite = (turned > as_given + 0.1).then_some(found.grid);
+            found.starts
         }
         None => vec![(identity, f64::NAN)],
     };
@@ -322,9 +330,11 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         sphere: Surface {
             points,
             faces: person.sphere.faces.clone(),
+            structure: person.sphere.structure.clone(),
         },
         rotation,
         rotated,
+        opposite,
         starts: starts.iter().map(|s| s.1).zip(energies).collect(),
         reports,
         untangled,
@@ -446,6 +456,7 @@ mod tests {
         let reference = Surface {
             points: ico.points.iter().map(|&p| scale(p, 100.0)).collect(),
             faces: ico.levels[5].faces.clone(),
+            ..Surface::default()
         };
         let coarse = ico.levels[4].vertices;
         let person = Surface {
@@ -454,6 +465,7 @@ mod tests {
                 .map(|&p| scale(p, 37.0))
                 .collect(),
             faces: ico.levels[4].faces.clone(),
+            ..Surface::default()
         };
         let turned = matrix([0.05, -0.04, 0.06]);
         let truth: Vec<V3> = ico.points[..coarse]

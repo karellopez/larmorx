@@ -26,6 +26,10 @@ use crate::vec3::{V3, cross, dot, frame, scale, sub, unit};
 const FLAT: f64 = 1e-4;
 /// A patch grows at most this many rings.
 const RINGS: usize = 12;
+/// At most this many vertices are laid out at once.
+const LARGEST: usize = 4000;
+/// What a patch surrounds is taken in when it has at most this many vertices.
+const ISLAND: usize = 1000;
 /// At most this many times each vertex of a patch is moved.
 const SWEEPS: usize = 400;
 
@@ -36,7 +40,8 @@ pub struct Untangled {
     pub found: usize,
     /// The vertices it moved.
     pub moved: usize,
-    /// Triangles still turned over (or flat) after it.
+    /// Triangles still turned over (or flat) after it: in a place with a handle (a surface whose
+    /// topology was never corrected), which no drawing on a sphere can show without a fold.
     pub left: usize,
 }
 
@@ -87,6 +92,51 @@ impl Around {
         &self.triangle[self.first[v] as usize..self.first[v + 1] as usize]
     }
 
+    /// `patch` with everything it surrounds: the vertices beside it from where the rest of the mesh
+    /// is not reached. `seen` is as long as the mesh and all 0 before and after.
+    fn filled(&self, faces: &[[u32; 3]], patch: Vec<u32>, seen: &mut [u32]) -> Vec<u32> {
+        patch.iter().for_each(|&v| seen[v as usize] = 1);
+        let mut touched = patch.clone();
+        let mut all = patch.clone();
+        for &v in &patch {
+            for u in self.of(v).iter().flat_map(|&t| faces[t as usize]) {
+                if seen[u as usize] != 0 {
+                    continue;
+                }
+                // walk on from here, away from the patch, until it ends or is no island
+                seen[u as usize] = 1;
+                let mut island = vec![u];
+                let mut next = 0;
+                while next < island.len() && island.len() <= ISLAND {
+                    for w in self
+                        .of(island[next])
+                        .iter()
+                        .flat_map(|&t| faces[t as usize])
+                    {
+                        if seen[w as usize] == 0 {
+                            seen[w as usize] = 1;
+                            island.push(w);
+                        }
+                    }
+                    next += 1;
+                }
+                touched.extend(&island);
+                // (a walk that ran into one that reached the rest is no island either)
+                let ran = |&w: &u32| {
+                    let near = self.of(w).iter().flat_map(|&t| faces[t as usize]);
+                    near.into_iter().any(|x| seen[x as usize] == 2)
+                };
+                if next < island.len() || island.iter().any(ran) {
+                    island.iter().for_each(|&w| seen[w as usize] = 2);
+                } else {
+                    all.extend(&island);
+                }
+            }
+        }
+        touched.iter().for_each(|&v| seen[v as usize] = 0);
+        sorted(all)
+    }
+
     /// The triangles that touch any of `patch`, in order.
     fn touching(&self, patch: &[u32]) -> Vec<u32> {
         sorted(patch.iter().flat_map(|&v| self.of(v)).copied().collect())
@@ -103,6 +153,23 @@ fn sorted(mut v: Vec<u32>) -> Vec<u32> {
 /// The corners of `triangles`, in order.
 fn corners(faces: &[[u32; 3]], triangles: &[u32]) -> Vec<u32> {
     sorted(triangles.iter().flat_map(|&t| faces[t as usize]).collect())
+}
+
+/// Whether the piece of surface `triangles` (hanging together, everything it surrounds taken in) has
+/// a handle: its vertices less its edges and its triangles is then below 1, Euler's number of a
+/// disc (a border that meets itself in a vertex counts as open there and gives a disc less, so a
+/// place beside a handle may be given up too).
+fn handle(faces: &[[u32; 3]], triangles: &[u32]) -> bool {
+    let mut sides: Vec<[u32; 2]> = triangles
+        .iter()
+        .flat_map(|&t| {
+            let [a, b, c] = faces[t as usize];
+            [[a, b], [b, c], [c, a]].map(|[u, v]| [u.min(v), u.max(v)])
+        })
+        .collect();
+    sides.sort_unstable();
+    sides.dedup();
+    corners(faces, triangles).len() + triangles.len() < sides.len() + 1
 }
 
 /// Lays out anew every place of the mesh `points`, `faces` (on the sphere of radius 100) where a
@@ -122,9 +189,16 @@ pub fn untangle(points: &mut [V3], faces: &[[u32; 3]]) -> Untangled {
     }
     let around = Around::new(points.len(), faces);
     let mut moved = vec![false; points.len()];
+    let mut seen = vec![0; points.len()];
+    // a closed surface without a handle has two vertices more than half its triangles
+    let used = around.first.windows(2).filter(|w| w[0] < w[1]).count();
+    let handles = 2 * used != faces.len() + 4;
+    // the vertices of the places that did not open
+    let mut given_up = vec![false; points.len()];
     // (a patch laid out may have taken in the triangles after it)
     for &f in &bad {
-        if !over(points, faces[f as usize]) {
+        let corner = faces[f as usize];
+        if corner.iter().any(|&v| given_up[v as usize]) || !over(points, corner) {
             continue;
         }
         // the turned triangles that hang together with this one
@@ -140,8 +214,14 @@ pub fn untangle(points: &mut [V3], faces: &[[u32; 3]]) -> Untangled {
             }
             patch = all;
         }
+        let place = patch.clone();
+        let mut opened = false;
         for _ in 0..RINGS {
+            patch = around.filled(faces, patch, &mut seen);
             let near = around.touching(&patch);
+            if patch.len() > LARGEST || (handles && handle(faces, &near)) {
+                break;
+            }
             if let Some(drawing) = Drawing::new(points, faces, &patch, &near)
                 && let Some(new) = drawing.open()
             {
@@ -151,6 +231,7 @@ pub fn untangle(points: &mut [V3], faces: &[[u32; 3]]) -> Untangled {
                 }
                 if !near.iter().any(|&t| over(points, faces[t as usize])) {
                     patch.iter().for_each(|&v| moved[v as usize] = true);
+                    opened = true;
                     break;
                 }
                 for (&v, &p) in patch.iter().zip(&old) {
@@ -158,6 +239,9 @@ pub fn untangle(points: &mut [V3], faces: &[[u32; 3]]) -> Untangled {
                 }
             }
             patch = corners(faces, &near);
+        }
+        if !opened {
+            place.iter().for_each(|&v| given_up[v as usize] = true);
         }
     }
     done.moved = moved.iter().filter(|&&m| m).count();
@@ -460,6 +544,57 @@ mod tests {
         assert_eq!(done.left, 0, "{done:?}");
         let far = |i: usize| dot(before[i], a) < 9000.0 && dot(before[i], b) < 9000.0;
         assert!((0..points.len()).all(|i| !far(i) || points[i] == before[i]));
+    }
+
+    /// Two triangles taken out and joined by a tube: a handle, which cannot be drawn. The fold in it
+    /// stays; one elsewhere is still laid out.
+    #[test]
+    fn a_handle_is_given_up_and_the_rest_is_not() {
+        let (mut points, mut faces, ico) = sphere();
+        // the nearest triangle none of whose corners is a corner of the first or beside one
+        let f = 1000usize;
+        let centre = |t: usize| {
+            faces[t]
+                .iter()
+                .fold([0.0; 3], |s, &v| add(s, points[v as usize]))
+        };
+        let apart = |t: usize| dot(centre(t), centre(f));
+        let g = (0..f)
+            .filter(|&t| {
+                let beside = |v: &u32| {
+                    faces[f]
+                        .iter()
+                        .any(|u| ico.levels[4].ring[*u as usize].contains(v))
+                };
+                !faces[t].iter().any(|v| faces[f].contains(v) || beside(v))
+            })
+            .max_by(|&a, &b| apart(a).total_cmp(&apart(b)))
+            .unwrap();
+        let ([a, b, c], [d, e, h]) = (faces[f], faces[g]);
+        faces.swap_remove(g);
+        faces.swap_remove(f);
+        faces.extend([
+            [a, b, d],
+            [b, h, d],
+            [b, c, h],
+            [c, e, h],
+            [c, a, e],
+            [a, d, e],
+        ]);
+        let all: Vec<u32> = (0..faces.len() as u32).collect();
+        assert!(handle(&faces, &all));
+        let ring = ico.levels[4].ring[2000];
+        points[2000] = scale(
+            unit(add(
+                scale(points[ring[0] as usize], 1.4),
+                scale(points[2000], -0.4),
+            )),
+            100.0,
+        );
+        let done = untangle(&mut points, &faces);
+        assert!(done.found > done.left && done.left > 0, "{done:?}");
+        let near = |t: &[u32; 3]| t.iter().any(|v| *v == 2000);
+        assert!(faces.iter().filter(|t| near(t)).all(|&t| !over(&points, t)));
     }
 
     /// A spike: a chain of thirty rings of three vertices in place of one triangle, all at a point.

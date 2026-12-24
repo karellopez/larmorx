@@ -52,6 +52,7 @@ from common import (
     folder,
     fslr,
     load_head,
+    named,
     on_sphere,
     read_map,
     read_surface,
@@ -237,10 +238,11 @@ COLUMNS = {
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("methods", nargs="+")
-    p.add_argument("--heads", nargs="*", default=list(HEADS))
+    p.add_argument("--heads", nargs="*", help="heads or groups of them (common.named)")
     p.add_argument("--save-as", default="{}", help="the results' names, {} the method's")
     p.add_argument("--distance", nargs=2, action="append", default=[])
     a = p.parse_args()
+    a.heads = named(a.heads)
     print("| method | " + " | ".join(COLUMNS) + " |\n|" + "---|" * (len(COLUMNS) + 1))
     for m in a.methods:
         result = measure(m, a.heads)

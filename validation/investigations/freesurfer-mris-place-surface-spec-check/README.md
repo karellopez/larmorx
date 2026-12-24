@@ -22,7 +22,9 @@ scripts/orchestration/boxed.sh 7 python -P $D/more.py --model $W/place --work $W
 - **All 36 recorded placements (six heads, both hemispheres, `white.preaparc`, `white`, `pial.T1`): 4,588,260 vertices, 0 differ in any coordinate; 4,158 lines, 0 differ** (`check.py`).
 - The volumes (`volumes.py` beside `--outvol-only`, one hemisphere, white and pial): 0 voxels. The still vertices beside `--ripflag-out`: the same 6,448.
 
-**Relay 50 (2026-12-24), `more.py` and `check.py --v8`: 0 vertices and 0 lines differ in every case**; the table is the text's own (its §14). The FLAIR was compared with a run of the official program outside the driver; `more.py flair` has not been run to its end yet (37 minutes at one thread on a busy machine), so the oracle cache does not hold it.
+**Relay 50 (2026-12-24), `more.py` and `check.py --v8`: 0 vertices and 0 lines differ in every case**; the table is the text's own (its §14).
+
+**Relay 51 (2026-12-24)**: `more.py spring values scanner shrink zero cover sign refine` and `flair` through the oracle cache: 0 vertices and 0 lines differ in every case (the text's §14); `check.py --which white.preaparc` on ds005454 and ds000005 again, since a vertex that has become still keeps its last step now (the text's §8.6): 0 differ.
 
 What the first versions of §9 to §13 did not have right, each found by a difference: the box of the bounding volume is that of the very positions it is made for (225 targets of 105,651); the springs' resting length is kept in single precision (0.15 mm at one vertex after a whole placement); the weights too (`--fit 0.4`: 5e-4 mm).
 

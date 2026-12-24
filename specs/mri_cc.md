@@ -396,6 +396,29 @@ volume written (its result not looked at). `corpus callosum segmentation took <m
 milliseconds as `float` / 60000), `#VMPC# mri_cc VmPeak  <kB>` (two blanks), `mri_cc done`;
 status 0.
 
+### 4.4 The volumes of the diagnostic flags
+
+Only with the variable `DIAG`'s write bit (`W`) and verbose bit (`V`; **when `V` is set the aseg path turns `W` on by itself**): never on FreeSurfer's program (§10), so from its source, not observed. Each a plain volume file; one that cannot be written gives the writer's message and the program goes on. In the working folder unless a folder is named.
+
+| Path | File | What it holds | Line on standard output |
+|---|---|---|---|
+| aseg | `m.mgz` (**with `W` alone too**) | the midline voxels of §2.2 step 3 (1 and 0) | |
+| aseg | `plane2.mgz` | the plane found (§2.2 step 6) as samples on both its sides, below | |
+| aseg | `test.lta` | the transform of §2.3 step 1, source and destination without a geometry | |
+| aseg | `asegx.mgz` | the upright `A` (§2.3 step 2) | |
+| aseg | `s1.mgz`, `s2.mgz`, `s3.mgz`, `s4.mgz` | `C` after §2.3's steps 4, 5, 6 and 7 | |
+| aseg | `cc_with_fornix.mgz` | `C` before §2.4: the same as `s4.mgz` | |
+| aseg | `fornix.mgz` | the fornix volume after §2.4 step 2 (with `-f` another file of this name goes into the subject's folder, §4.3) | |
+| both | `s.mgz`, `ed.mgz` | §2.5's slice and its `E` after step 5, before step 6; each slice overwrites the last, so the last column's stay | |
+| white matter | `<sdir>/<subject>/mri/wm_tal.mgz` | `Tal` (§3.1 step 3) | `writing talairach transformed white matter volume to <file>...` |
+| white matter | `<sdir>/<subject>/mri/wm.mgz` | `U` (§3.1 step 4). **recon-all's own white matter has this name: FreeSurfer writes over it** (FS-1758) | `writing rotated white matter volume to <file>...` |
+| white matter | `cc_slice<s>.mgz`, `cc_filled<s>.mgz` | per slice `s` of §3.3 the plane and its fill as kept (cut or not), as one-slice volumes | |
+| white matter | `/space/neo/2/recon/buckner/010601_vc6977/mri/cc_cut.mgz` | the cut slice of §3.4, at a place of its authors' machine: nothing is written anywhere else, only the writer's message | |
+| white matter | `<sdir>/<subject>/mri/cc_tal.mgz` | `CT` after §3.3 | `writing output to <file>...` |
+
+**`plane2.mgz`**: a volume like `A`, 0. With the normal `n` = the first column of the best rotation (§2.2 step 5's `v`), `q = (n_y, n_x, n_x)`, `e1 = n x q` and then `e2 = n x e1`, each made of length 1; for `u` from `-(D / 2)` to `D / 2` and `w` from `-(H / 2)` to `H / 2` (whole quotients) in steps of 0.5, `u` outermost: the point `p = (x_best, y0, z0) + u e1 + w e2`. Its left voxel is
+`floor(p + n / 4)`; its right one `ceil(p - n / 4)` per axis, or `floor(p - n / 4)` when `p`'s x is a whole number. When both lie in the volume, the left voxel gets 160, then the right one 100 (all in double).
+
 ## 5. Exit statuses
 
 0 when the program ends normally (also the copy of `-lh`/`-rh`, the version options alone); 1 for
@@ -424,6 +447,7 @@ for FS-1203, FS-1205 and FS-1211, 134 (signal 6) for FS-1212.
 | FS-1211 | `-d` above 50: its error message reads the count as text: a crash (signal 11), nothing printed | `ErrorExit(ERROR_UNSUPPORTED)` with `mri_cc: too many CC divisions specified (max = 50)` and a newline | status 139 |
 | FS-1212 | a name of 1,024 bytes or more (§1.2): the checked copy aborts, `*** buffer overflow detected ***: terminated` on standard error, standard output lost | the name kept whole | that line, status 134 |
 | FS-1213 | `-d 0` or negative: each callosum voxel counted into the element before the divisions' table (memory outside it); the callosum labelled 230 throughout (`-d 0`) or not at all (negative) | `ErrorExit(ERROR_BADPARM)` with `mri_cc: the number of CC divisions must be at least 1 (-d <n>)` and a newline (instead of the option's line) | FreeSurfer's results, the count before the table not written |
+| FS-1758 | with the diagnostic flags, the white-matter path writes its rotated white matter to the subject's `mri/wm.mgz`, over the file of recon-all that has this name (§4.4) | as FreeSurfer | the volume written to `wm_rotated.mgz`, the line saying so, noted |
 | FS-1214 | the measurement file (diagnostic flags only) prints five counts of which only the first `n` were counted | 0 for the others, noted | the same |
 | FS-1215 | `-t` whose slab reaches past the volume's last column: the next rows' voxels read as the slab's and, further out, memory past the volume (a large `-t`: a crash) | `ErrorExit(ERROR_BADPARM)` with `mri_cc: the callosum's slab (column <c>, half thickness <t>: -t) reaches past the volume's last column <w - 1>` and a newline | FreeSurfer's reads as the accessors give them (FS-52; FS-53 where it reads past the volume) |
 | FS-1757 | the two steps after the fornix is taken off (§2.4 step 4: dark white matter given back; §2.6: the centre refined) look for voxels of 128 in a volume that holds 100 by then, and never find one | the same: kept (whether giving the dark voxels back helps is not measured) | FreeSurfer's |

@@ -17,6 +17,9 @@ import larmorx as lx
 from larmorx import _core
 from larmorx.freesurfer._run import read_volume, volume
 
+#: the clean rooms, whatever replicas this machine has installed
+pytestmark = pytest.mark.usefixtures("no_replica")
+
 #: The conformed axes (left, inferior, anterior), 1 mm, the grid's centre at (0.5, -0.25, 0).
 AFFINE = np.array([[-1.0, 0, 0, 16.5], [0, 0, 1, -16.25], [0, -1, 0, 16], [0, 0, 0, 1]])
 #: The structures' means in the atlas.
@@ -194,7 +197,7 @@ def test_the_command_line_is_the_function(head, atlas: Path, morph: Path, tmp_pa
 def test_what_is_refused(head, atlas: Path, morph: Path, tmp_path: Path) -> None:
     f = lx.freesurfer.mri_ca_label
     image = (head[0], AFFINE)
-    with pytest.raises(NotImplementedError, match="larmorx-freesurfer"):
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
         f(image, morph, atlas, implementation="replica")
     for wrong in (
         {"n_threads": -1},

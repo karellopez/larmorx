@@ -44,6 +44,11 @@ impl Process {
         self.io.threads = threads.max(1);
     }
 
+    /// The threads a program was given ([`Process::set_io_threads`]).
+    pub fn io_threads(&self) -> usize {
+        self.io.threads.max(1)
+    }
+
     /// A volume's file just opened: by default a large compressed one is written quickly, its compressed bytes
     /// not zlib's; with `reproduce` they are FreeSurfer's.
     pub(super) fn volume_file(&self, m: &Mri, fp: &mut super::ZnzFile) {

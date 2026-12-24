@@ -8,9 +8,8 @@ use larmorx_fs_core::process::DIAG_VERBOSE;
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::{Process, Stop};
 
-use super::{TARGET, binarize, copy, given, own};
-use crate::text::{doubles, floats};
-use crate::transform::apart;
+use super::{binarize, copy, given, own};
+use crate::text::doubles;
 use crate::voxels::frame;
 
 /// The value of a removed point in the diagnostics' volume.
@@ -144,63 +143,4 @@ fn outliers(
         p.mri_write(&mut d, b"out.mgz", -1)?;
     }
     Ok((removed, visited))
-}
-
-/// [`apart`] with the control points that the run keeps.
-pub(super) fn told_apart<T>(
-    p: &mut Process,
-    f: impl FnOnce(&mut Process) -> T,
-) -> (T, Vec<u8>, Vec<u8>) {
-    let kept = std::mem::take(p.norm_state());
-    let ((made, kept), out, err) = apart(p, |p| {
-        *p.norm_state() = kept;
-        (f(p), std::mem::take(p.norm_state()))
-    });
-    *p.norm_state() = kept;
-    (made, out, err)
-}
-
-/// `MRI3dUseFileControlPoints(m, name)`: how many control points the file gives.
-pub(super) fn of_file(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<i32, Stop> {
-    let (n, out, err) = told_apart(p, |p| p.mri_3d_use_file_points(m, name));
-    // (FreeSurfer writes the threshold without the brackets that the library puts around it)
-    let line = b"thresholding control points at <";
-    match out.strip_prefix(line) {
-        Some(rest) => {
-            let end = rest.iter().position(|&c| c == b'>').unwrap_or(rest.len());
-            p.put_out(&line[..line.len() - 1]);
-            p.put_out(&rest[..end]);
-            p.put_out(rest.get(end + 1..).unwrap_or_default());
-        }
-        None => p.put_out(&out),
-    }
-    p.put_err(&err);
-    n
-}
-
-/// The gentle search's line on the diagnostic voxel; empty without one in the volume.
-pub(super) fn is_point(
-    p: &mut Process,
-    m: &mut Mri,
-    [above, below]: [f32; 2],
-    left_out: Option<&Mri>,
-    threads: usize,
-) -> Result<String, Stop> {
-    let ([x, y, z], [w, h, d]) = (p.gvoxel, super::extents(m));
-    if !((0..w).contains(&x) && (0..h).contains(&y) && (0..d).contains(&z)) {
-        return Ok(String::new());
-    }
-    let (found, ..) = told_apart(p, |p| {
-        p.mri_norm_gently_find_points(m, TARGET, above, below, None, left_out, threads)
-    });
-    let Some(control) = found? else {
-        return Ok(String::new());
-    };
-    let not = match p.mri_get_vox_val(&control, x, y, z, 0, 0)? > 0.0 {
-        true => "",
-        false => " NOT",
-    };
-    let v = p.mri_get_vox_val(m, x, y, z, 0, 0)?;
-    let line = format!("({x}, {y}, {z}) is{not} a control point (T1=%2.0f)\n");
-    Ok(String::from_utf8_lossy(&floats(&line, &[v])).into_owned())
 }

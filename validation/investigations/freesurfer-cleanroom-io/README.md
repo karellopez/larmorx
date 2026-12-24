@@ -650,3 +650,7 @@ A recorded head's `talairach.m3z` (128 nodes a side): the displacements and the 
 - Speed (`speed/`, the best of three, the result lines identical): a table of 100,000 rows 0.155 s against
   FreeSurfer's 0.212 s, the swaps of a 4 MiB buffer 0.178 s against 0.285 s, 100,000 `freadInt` 0.024 s against
   0.036 s, 100,000 compressed `znzreadInt` 0.033 s against 0.044 s (whole calls).
+
+`hidden.py` (2026-12-23) prints what the allowances of an open comparison hide: the lines that differ and pass only because the candidate noted a defect allowed in both modes,
+the first of each kind, for a reader. Read so far with the seed 7: files, mathematics, images and volumes (relay 9: it found that interpolation 5 onto the atlas is a real cubic
+B-spline), filters (relay 10: nothing but memory, 21 lines in 6 kinds, and two refusals).

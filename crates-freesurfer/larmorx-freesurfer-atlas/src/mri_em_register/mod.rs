@@ -11,6 +11,7 @@
 //! alignment (`MRIemAlign`).
 
 pub mod emalign;
+pub mod grid;
 pub mod main;
 pub mod search;
 pub mod snap;

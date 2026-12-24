@@ -1,0 +1,53 @@
+-d 3 -e 0 -i s3.nii.gz -r r3.nii.gz -t rot3.txt -t w3.nii.gz -v 1 -o {o}
+-d 3 -e 1 -i v3.nii.gz -r r3.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -e 1 -i v3.nii.gz -r r3.nii.gz -t rot3.txt -t aff3.txt -v 1 -o {o}
+-d 3 -e 1 -i v3.nii.gz -r r3.nii.gz -t w3.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t w3.nii.gz -t [rot3.txt,1] -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t w3.nii.gz -t [rot3.txt,1] -v 1 --float 1 -o {o}
+-d 3 -e 1 -i v3.nii.gz -r r3.nii.gz -t rot3.txt --float 1 -u float -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 1 -i v3.nii.gz -r r3.nii.gz -t rot3.txt -u short -f 2 -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t rot3.txt -f 0.0007 -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t w3.nii.gz -t aff3.txt -f 0.0007 -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t w3.nii.gz -t aff3.txt -f 0.0007 --float 1 -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -n NearestNeighbor -u float -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r t3.nii.gz -v 1 -o {o}
+-d 3 -e 3 -i ts.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 3 --time-index 2 -i ts.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 0 --time-index 2 -i ts.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 3 -i s3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 4 -i m5.nii.gz -r r3.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -e 4 -i s3.nii.gz -r r3.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -e 4 -i t3.nii.gz -r r3.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -e 4 -i m5.nii.gz -r r3.nii.gz -t rot3.txt -v 1 --float 1 -u int -o {o}
+-d 3 -e 5 -i d5.nii.gz -r r3.nii.gz -t identity -v 1 -o {o}
+-d 3 -e 5 -i d5b.nii.gz -r r3.nii.gz -t rot3.txt -v 1 -o {o}
+-d 3 -e 5 -i d5.nii.gz -r r3.nii.gz -t w3.nii.gz -v 1 --float 1 -n BSpline -o {o}
+-d 3 -e 1 -i s3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 4 -i ts.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 3 -i v3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 3 -i m5.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 1 -i m5.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 2 -i m5.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 0 -i ts.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 0 -i v3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -i s3.nii.gz -r ts.nii.gz -v 1 -o {o}
+-d 2 -e 0 -i s2.nii.gz -r r2.nii.gz -t rot2.txt -v 1 -o {o}
+-d 2 -e 0 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -v 1 -o {o}
+-d 2 -e 0 -i s2.nii.gz -r r2.nii.gz -t w2.nii.gz -t [aff2.txt,1] --float 1 -v 1 -o {o}
+-d 2 -e 0 -i s2.nii.gz -r r2.nii.gz -v 1 -o {o}
+-d 2 -e 1 -i v2.nii.gz -r r2.nii.gz -t rot2.txt -v 1 -o {o}
+-d 2 -e 6 -i v2.nii.gz -r r2.nii.gz -t w2.nii.gz -t aff2.txt -v 1 -o {o}
+-d 2 -e 3 -i t2.nii.gz -r r2.nii.gz -t aff2.txt -v 1 -o {o}
+-d 2 -e 3 --time-index 1 -i t2.nii.gz -r r2.nii.gz -t aff2.txt -v 1 -o {o}
+-d 2 -e 4 -i m2.nii.gz -r r2.nii.gz -t aff2.txt -v 1 -o {o}
+-d 2 -e 5 -i d52.nii.gz -r r2.nii.gz -t aff2.txt -v 1 -o {o}
+-d 2 -e 2 -i m2.nii.gz -r r2.nii.gz -t aff2.txt -v 1 -o {o}
+-d 4 -e 0 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -v 1 -o {o}
+-d 4 -e 0 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz -v 1 -o {o}
+-d 4 -e 0 -i ts.nii.gz -r r4.nii.gz -t w4.nii.gz --float 1 -n NearestNeighbor -v 1 -o {o}
+-d 4 -e 1 -i v4.nii.gz -r r4.nii.gz -t w4.nii.gz -t aff4.txt -v 1 -o {o}
+-d 4 -e 4 -i m4.nii.gz -r r4.nii.gz -t aff4.txt -v 1 -o {o}
+-d 4 -e 5 -i d5b.nii.gz -r r4.nii.gz -t aff4.txt -v 1 -o {o}
+-d 4 -e 2 -i m4.nii.gz -r r4.nii.gz -t aff4.txt -v 1 -o {o}
+-d 4 -e 3 -i ts.nii.gz -r r4.nii.gz -t aff4.txt -v 1 -o {o}

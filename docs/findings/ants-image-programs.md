@@ -175,6 +175,15 @@ validated in 2D and 4D. Spatial operations need more:
   active exception). A missing first file crashes before anything is printed
   (`CreateImageIO` returns null). Dimension 1 is accepted by ANTs; larmorx supports 2 to 4.
 
+**Vectors and tensors** (2026-12-24). The first image's number of components picks the pixel type,
+`itk::Vector<float, N>` with N 2 or 3 in 2D, 3, 6 or 7 in 3D, 2, 3, 4, 6 or 7 in 4D, and one component
+for every other number (gray values, ITK-124). The product is written with the intent of vectors, a
+tensor's six components in ITK's order (the upper triangle). The second image is read into the same
+type: `ConvertPixelBuffer` repeats a scalar three times for N = 3, makes the fourth of N = 4 the
+default alpha (the largest value of an integer type), and throws for N = 6 and 7, which the program
+takes to mean that the name is a number: `atof` gives 0 (ANTS-214). *Read; verified* (the parity
+cases `components/*`). *larmorx:* a scalar image multiplies every component by default.
+
 ## Found by differential random testing (2026-10-25)
 
 - **The median's zero.** `MedianImageFilter` takes the element `std::nth_element` leaves in the

@@ -12,8 +12,11 @@
 //!   `MRIfillDegenerateLocations`, `fill_with_aseg`).
 //! - [`topofix`]: 3.2-34, the topological correction of `-topofix` (`mri_topofix` and its three
 //!   removals), `findMinSize`, `verifyLRSplit`.
+//! - [`atlas`]: `-atlas`, the ventricles filled from an atlas (`mriReadBinaryProbabilities`,
+//!   `MRIfillVentricle`, ...; relay 8 of track G).
 //! - [`local`]: the voxel accesses and constants.
 
+pub mod atlas;
 pub mod hemi;
 pub mod local;
 pub mod main;

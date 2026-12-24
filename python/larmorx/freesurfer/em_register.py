@@ -11,8 +11,8 @@ uses the subcortical atlas (``mask`` and ``unknown_spacing=3``).
 larmorx's is a clean room of the whole program (``crates/larmorx-fs-atlas``, Apache-2.0, written from
 ``specs/freesurfer-mri-em-register.md``), built for speed: seconds where FreeSurfer's takes minutes. It
 follows FreeSurfer's search and its rounding, so its transforms are FreeSurfer's to the last digit of
-the file. The replica gets its own package, ``larmorx-freesurfer``, later:
-``implementation="replica"`` raises ``NotImplementedError``.
+the file. ``implementation="replica"`` runs FreeSurfer's exact replica, the program
+``larmorx-freesurfer``.
 
 The atlas is a file of FreeSurfer's (``$FREESURFER_HOME/average/RB_all_2020-01-02.gca``, or
 ``RB_all_withskull_2020_01_02.gca``), which larmorx does not ship.
@@ -31,7 +31,7 @@ import numpy as np
 
 from larmorx import _defects, _replica
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 
 __all__ = ["EmRegisterResult", "mri_em_register"]
@@ -104,6 +104,7 @@ def mri_em_register(
     ventricle_spacing: int | None = None,
     options: Sequence[str] = (),
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
 ) -> EmRegisterResult:
@@ -138,10 +139,11 @@ def mri_em_register(
 
     The result does not depend on ``n_threads`` (0: every logical CPU). A run that fails raises
     :class:`RuntimeError` with the program's messages, a missing input ``FileNotFoundError``.
-    ``implementation`` is ``"auto"`` or ``"clean-room"``, the only one there is yet.
+    ``implementation="replica"`` runs FreeSurfer's exact replica (the program
+    ``larmorx-freesurfer``), which ``"auto"`` takes where it is found.
     """
     _defects.check(upstream_defects)
-    _run.check_implementation(_TOOL, implementation)
+    chosen = _run.choose(_TOOL, implementation)
     n = int(n_threads)
     if n < 0:
         raise ValueError(f"n_threads must be 0 (all) or positive, not {n_threads}")
@@ -213,12 +215,14 @@ def mri_em_register(
             of_its_own = os.path.join(tmp, f"image{k}")
             os.mkdir(of_its_own)
             inputs.append(_run.volume(one, of_its_own))
-        log = _run.run(
+        log, _, ran = _run.run_chosen(
             _TOOL,
             [*args, *inputs, _existing(atlas, "atlas"), name],
+            chosen,
             cwd=folder,
             n_threads=n,
             upstream_defects=upstream_defects,
+            rounding=rounding,
         )
         matrix = _read_matrix(out)
     files = (
@@ -237,7 +241,7 @@ def mri_em_register(
         samples=int(points[-1]) if points else 0,
         log=log,
         files=files,
-        implementation=_replica.CLEAN_ROOM,
+        implementation=ran,
     )
 
 

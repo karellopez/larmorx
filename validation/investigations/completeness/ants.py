@@ -309,7 +309,9 @@ def name_rows(program: str, ants: Path, cases: list[list[str]]) -> list[Row]:
     text = "\n".join(" ".join(w) for w in cases).lower()
     rows = []
     for name, where in compared_names(files).items():
-        n = len(re.findall(rf"(?<![\w.]){re.escape(name.lower())}(?![\w.])", text))
+        # A file name's ending is met at the end of a name, any other word on its own.
+        before = "" if name.startswith(".") else r"(?<![\w.])"
+        n = len(re.findall(rf"{before}{re.escape(name.lower())}(?![\w.])", text))
         rows.append(
             Row(
                 program,

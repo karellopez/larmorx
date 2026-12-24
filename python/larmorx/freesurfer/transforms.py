@@ -2,8 +2,7 @@
 """``lta_convert``: a linear transform from one program's file to another's (FreeSurfer 8.2.0).
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/lta_convert.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's
-replicas is released.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ import numpy as np
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 
 __all__ = ["LinearTransform", "lta_convert"]
@@ -69,6 +68,7 @@ def lta_convert(
     trg_grid: Grid | float | None = None,
     fsl_output_type: str = "NIFTI_GZ",
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> LinearTransform:
     """FreeSurfer's ``lta_convert``: reads a linear transform and writes it for other programs.
@@ -147,7 +147,14 @@ def lta_convert(
             with warnings.catch_warnings():
                 if k > 0:  # (said once)
                     warnings.simplefilter("ignore", _defects.UpstreamDefectWarning)
-                _run.run("lta_convert", call, upstream_defects=upstream_defects, settings=settings)
+                _run.run(
+                    "lta_convert",
+                    call,
+                    upstream_defects=upstream_defects,
+                    implementation=implementation,
+                    rounding=rounding,
+                    settings=settings,
+                )
         lines = Path(whole).read_text(encoding="utf-8", errors="replace").splitlines()
         start = lines.index("1 4 4") + 1
         matrix = np.array([[float(v) for v in line.split()] for line in lines[start : start + 4]])

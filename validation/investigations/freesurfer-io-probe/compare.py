@@ -9603,6 +9603,15 @@ def write_batch(scratch: Path, b: Batch) -> Path:
     return p
 
 
+def only_tails(theirs: bytes, mine: bytes) -> bool:
+    """Whether two answers differ only where FreeSurfer's holds the bytes that stand after a name's end in its field of 512 (a token
+    ``x00...``) and the clean room's holds none (``x``): larmorx keeps a name, not what was in its place before (the orchestrator,
+    2026-12-23, item 459 of the library's clean room)."""
+    a, b = theirs.split(b" "), mine.split(b" ")
+    pairs = [(p, q) for p, q in zip(a, b, strict=False) if p != q]
+    return len(a) == len(b) and all(p[:3] == b"x00" and q == b"x" for p, q in pairs)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -9731,6 +9740,9 @@ def main() -> int:
                 t["defect corrected"] += 1
                 noted.update(ids)
                 continue
+            if (po, pe) == (o, e) and only_tails(pres, res):
+                t["name's tail"] += 1
+                continue
             t["unexplained"] += 1
             bad += 1
             if t["unexplained"] <= 3:
@@ -9746,6 +9758,7 @@ def main() -> int:
             f"  {g:10s} {t['calls']:6d}: {t['identical']:6d} {t['FreeSurfer did not finish']:4d} "
             f"{t['neither finished']:4d} "
             f"{t['memory']:5d} {t['defect corrected']:5d} {t['unexplained']:5d}"
+            + (f"  (a name's tail {tails})" if (tails := t["name's tail"]) else "")
         )
     if noted:
         print(

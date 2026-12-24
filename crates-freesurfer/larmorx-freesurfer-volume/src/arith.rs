@@ -34,6 +34,7 @@ use larmorx_freesurfer_mri::mri::{
 use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, extract_r_to_i, reinit_cache};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 
+use crate::bytes;
 use crate::rows::{self, Num, elem_size, need_voxels};
 
 /// A function's source and destination: a new destination (`NULL`), a given one, or the source
@@ -2271,6 +2272,23 @@ fn replace_values_uchar(
         );
     }
     let frames = if g.notices.reproduce() { 1 } else { nf };
+    let sizes =
+        [bytes::dense(v.a(), frames), bytes::dense(v.dref(), frames)].map(|b| b.map(<[u8]>::len));
+    if let [Some(n), Some(same)] = sizes
+        && n == same
+    {
+        // (the bytes themselves, some at a time: the two may be one volume)
+        const PART: usize = 1 << 16;
+        let mut part = Vec::with_capacity(PART);
+        for from in (0..n).step_by(PART) {
+            let to = (from + PART).min(n);
+            part.clear();
+            let a = &v.a().chunk.as_deref().expect("dense")[from..to];
+            part.extend(a.iter().map(|&b| if b == in_val { out_val } else { b }));
+            v.d().chunk.as_mut().expect("dense")[from..to].copy_from_slice(&part);
+        }
+        return Ok(());
+    }
     const W: &str = "MRIreplaceValuesUchar";
     for f in 0..frames {
         for z in 0..d {

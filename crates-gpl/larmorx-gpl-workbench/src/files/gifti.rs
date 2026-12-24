@@ -12,6 +12,7 @@ use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
 
 use super::array::{DATA_TYPES, DataArray, Description, Encoding, INTENTS, POINTSET};
+use super::hierarchy::{ENTRY, Hierarchy};
 use super::labels::{LabelTable, LabelTableReader};
 use super::metadata::{MetaData, MetaDataReader};
 use super::output;
@@ -31,6 +32,8 @@ pub struct GiftiFile {
     pub labels: LabelTable,
     /// The arrays, in the file's order.
     pub arrays: Vec<DataArray>,
+    /// The hierarchy of the labels.
+    pub(crate) hierarchy: Hierarchy,
 }
 
 impl GiftiFile {
@@ -58,6 +61,12 @@ impl GiftiFile {
         for (i, a) in gifti.arrays.iter_mut().enumerate() {
             if a.name().is_empty() {
                 a.metadata.set("Name", format!("#{}", i + 1));
+            }
+        }
+        if let Some(text) = gifti.metadata.find(ENTRY) {
+            match Hierarchy::read(text) {
+                Ok(hierarchy) => gifti.hierarchy = hierarchy,
+                Err(e) => events.warning(format!("error parsing hierarchy metadata: {e}")),
             }
         }
         Ok(gifti)
@@ -134,10 +143,27 @@ impl GiftiFile {
                     ("NumberOfDataArrays", self.arrays.len().to_string()),
                 ],
             )?;
-            if !self.metadata.is_empty() {
-                self.metadata.write(&mut xml, events)?;
+            // the entry about the labels' hierarchy is made anew; with one, the table comes first
+            let without = self.hierarchy.is_empty();
+            let changed = (!without || self.metadata.find(ENTRY).is_some()).then(|| {
+                let mut metadata = self.metadata.clone();
+                if without {
+                    metadata.remove(ENTRY);
+                } else {
+                    metadata.set(ENTRY, self.hierarchy.to_xml());
+                }
+                metadata
+            });
+            let metadata = changed.as_ref().unwrap_or(&self.metadata);
+            if !without {
+                self.labels.write(&mut xml, events)?;
             }
-            self.labels.write(&mut xml, events)?;
+            if !metadata.is_empty() {
+                metadata.write(&mut xml, events)?;
+            }
+            if without {
+                self.labels.write(&mut xml, events)?;
+            }
         }
         let threads = resolve_threads(threads);
         for some in self.arrays.chunks(threads) {

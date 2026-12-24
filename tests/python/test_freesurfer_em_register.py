@@ -15,6 +15,9 @@ import pytest
 import larmorx as lx
 from larmorx import _core
 
+#: the clean rooms, whatever replicas this machine has installed
+pytestmark = pytest.mark.usefixtures("no_replica")
+
 #: The conformed axes (left, inferior, anterior), 1 mm, the grid's centre at (0.5, -0.25, 0).
 AFFINE = np.array([[-1.0, 0, 0, 24.5], [0, 0, 1, -24.25], [0, -1, 0, 24], [0, 0, 0, 1]])
 #: The structures' means in the atlas.
@@ -170,7 +173,7 @@ def test_the_other_options(head: np.ndarray, atlas: Path, tmp_path: Path) -> Non
 def test_what_is_refused(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
     f = lx.freesurfer.mri_em_register
     image = (head, AFFINE)
-    with pytest.raises(NotImplementedError, match="larmorx-freesurfer"):
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
         f(image, atlas, implementation="replica")
     for wrong in (
         {"n_threads": -1},

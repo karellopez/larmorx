@@ -636,7 +636,7 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
 - **Copies:** a morph's copy has its geometries' names assigned onto `unknown` (`\0nknown` after an empty name), so its file differs in those bytes from the file it was read from.
 - **A head:** `mri_convert -at` and `-ait` of a recorded head's `nu.mgz` with its `talairach.m3z`: every byte. First estimates beside other jobs (load about 31), one thread:
   FreeSurfer 4.4 s and 46 s of processor time a program; larmorx's calls: the morph read 0.24 s, onto the atlas 0.73 s (0.25 s on 4 threads, 0.14 s on 8), the inverse 12.8 s (4.8 and 3.3 s; nearly
-  all of it the three soap bubbles), back onto the image 0.72 s (0.22 and 0.14 s).
+  all of it the three soap bubbles; since the same evening 4.6 s, 2.2 and 1.7 s: `docs/findings/fs-filter-clean-room.md`), back onto the image 0.72 s (0.22 and 0.14 s).
 - **Not known:** the header fields the resampled volume keeps beside its geometry (TR and the like are 0 in `mri_convert`'s output here, as in larmorx's; other fields were not looked at).
 
 ## A `.mat` file whose name length is -1 (FS-1720)

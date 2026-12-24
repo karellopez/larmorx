@@ -3,10 +3,29 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use rayon::prelude::*;
+
+/// `work` done by a team of `threads` threads that stays together: every [`each`] inside it finds them waiting, where it otherwise starts
+/// its own. For programs of many short loops.
+pub fn team<T: Send>(threads: usize, work: impl FnOnce() -> T + Send) -> T {
+    if threads <= 1 {
+        return work();
+    }
+    match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
+        Ok(pool) => pool.install(work),
+        // (no more threads to be had: the same work without them)
+        Err(_) => work(),
+    }
+}
+
 /// Every job done, on up to `threads` threads, this one among them.
-pub(crate) fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Sync) {
+pub fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Sync) {
     if threads <= 1 || jobs.len() <= 1 {
         jobs.into_iter().for_each(work);
+        return;
+    }
+    if rayon::current_thread_index().is_some() {
+        jobs.into_par_iter().with_max_len(1).for_each(&work);
         return;
     }
     let many = threads.min(jobs.len());
@@ -30,7 +49,7 @@ pub(crate) fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Syn
 }
 
 /// `list` in pieces of `size`, each with its first index.
-pub(crate) fn pieces<T>(list: &mut [T], size: usize) -> Vec<(usize, &mut [T])> {
+pub fn pieces<T>(list: &mut [T], size: usize) -> Vec<(usize, &mut [T])> {
     list.chunks_mut(size.max(1))
         .enumerate()
         .map(|(k, c)| (k * size.max(1), c))
@@ -38,7 +57,7 @@ pub(crate) fn pieces<T>(list: &mut [T], size: usize) -> Vec<(usize, &mut [T])> {
 }
 
 /// The ranges FreeSurfer's reproducible sums cut `0..n` into (`specs/freesurfer-surfio.md` §41): at most 128.
-pub(crate) fn ranges(n: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
+pub fn ranges(n: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
     let m = n.min(128);
     let mut at = 0;
     (0..m).map(move |i| {
@@ -70,12 +89,16 @@ mod tests {
     fn every_job_once() {
         for threads in [1, 3, 8] {
             let mut v = vec![0u32; 1000];
-            each(threads, pieces(&mut v, 7), |(first, c)| {
-                for (k, x) in c.iter_mut().enumerate() {
-                    *x += (first + k) as u32;
-                }
-            });
-            assert!(v.iter().enumerate().all(|(i, &x)| i as u32 == x));
+            let mut add = || {
+                each(threads, pieces(&mut v, 7), |(first, c)| {
+                    for (k, x) in c.iter_mut().enumerate() {
+                        *x += (first + k) as u32;
+                    }
+                });
+            };
+            add();
+            team(threads, add);
+            assert!(v.iter().enumerate().all(|(i, &x)| 2 * i as u32 == x));
         }
     }
 }

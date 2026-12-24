@@ -186,6 +186,38 @@ def _status(record: dict | None) -> str:
     return m.group(1) if m else ""
 
 
+def _record_status(repo: Path, record: str) -> str:
+    """The status that a record's own page states (``Status `experimental`.``)."""
+    page = repo / f"docs/validation/{record}.md"
+    m = re.search(r"^Status `(\w+)`", page.read_text("utf-8"), re.M) if page.is_file() else None
+    return m.group(1) if m else ""
+
+
+def described(repo: Path, entries: list[dict]) -> list[dict]:
+    """The entries of the programs whose functions are written from their descriptions
+    (``validation/wrappers/``), but those ``validation/programs.toml`` has."""
+    from larmorx_validation import wrappers
+
+    named = {(e["group"], e["name"]) for e in entries}
+    return [
+        {
+            "group": "freesurfer",
+            "name": d.program,
+            "command": f"larmorx freesurfer {d.program}",
+            "python": f"lx.freesurfer.{d.function}",
+            "does": d.does,
+            "api": d.page,
+            "records": {
+                "replica": list(d.records),
+                **({"clean-room": [d.clean_room["record"]]} if d.clean_room else {}),
+            },
+            "next_release": ["replica", *(["clean-room"] if d.clean_room else [])],
+        }
+        for d in wrappers.descriptions(repo)
+        if ("freesurfer", d.program) not in named
+    ]
+
+
 def first_sentence(text: str) -> str:
     """The first sentence of a paragraph of Markdown (its lines joined; a full stop that ends a
     sentence is followed by a blank or the text's end)."""
@@ -214,13 +246,14 @@ def build(repo: Path, site: Path | None) -> tuple[dict, list[Program], list[str]
     desc = tomllib.loads((repo / "validation/programs.toml").read_text(encoding="utf-8"))
     tools = tomllib.loads((repo / "validation/tools.toml").read_text(encoding="utf-8"))
     records = {r["id"]: r for r in tools.get("record", [])}
+    entries = [*desc["program"], *described(repo, desc["program"])]
     groups = {g["id"]: g for g in desc["group"]}
     problems: list[str] = []
     progs: list[Program] = []
     known = set(commands(repo))
     named: set[tuple[str, str]] = set()
     api_does: dict[str, dict[str, str]] = {}
-    for e in desc["program"]:
+    for e in entries:
         where = f"validation/programs.toml: {e['group']} {e['name']}"
         if e["group"] not in groups:
             problems.append(f"{where}: no group {e['group']!r}")
@@ -242,6 +275,9 @@ def build(repo: Path, site: Path | None) -> tuple[dict, list[Program], list[str]
         rec_ports: dict = e.get("records", {})
         for ids in rec_ports.values():
             for rid in ids:
+                if rid not in records and _record_status(repo, rid):
+                    # (FreeSurfer's replicas' records: written by their probes, stated there)
+                    records[rid] = {"status": f"`{_record_status(repo, rid)}`"}
                 if rid not in records:
                     problems.append(f"{where}: no record {rid!r} in validation/tools.toml")
         kinds = [p.kind for p in reg] if reg else list(e.get("ports", rec_ports.keys()))
@@ -318,7 +354,7 @@ def build(repo: Path, site: Path | None) -> tuple[dict, list[Program], list[str]
             f"programs.py: VALIDATED_BEFORE names {rid!r}, which validation/tools.toml no longer has"
         )
     pages = {f"docs/api/{f.name}" for f in (repo / "docs/api").glob("*.md")}
-    for page in sorted(pages - NOT_PROGRAMS - {e["api"] for e in desc["program"]}):
+    for page in sorted(pages - NOT_PROGRAMS - {e["api"] for e in entries}):
         problems.append(f"validation/programs.toml: no entry names {page} as its `api`")
     return groups, progs, problems
 

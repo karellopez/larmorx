@@ -6,19 +6,23 @@
 //! files written in the order the command line names them (`CommandParser::executeOperation`).
 
 mod create_signed_distance_volume;
+mod metric_dilate;
 mod metric_mask;
 mod metric_regions;
 mod resample;
 mod surface_affine_regression;
 mod surface_apply_affine;
+mod surface_apply_warpfield;
 mod surface_modify_sphere;
 mod surface_sphere_project_unproject;
+mod volume_to_surface_mapping;
 
-use larmorx_core::parallel::{resolve_threads, with_threads};
+use larmorx_core::parallel::{ThreadPoolError, resolve_threads, with_threads};
 use rayon::prelude::*;
 
 use crate::files::metadata::MetaData;
 use crate::files::metric::MetricFile;
+use crate::files::source::SourceVolume;
 use crate::files::surface::SurfaceFile;
 use crate::files::volume::{Storage, VolumeFile};
 use crate::log::{Events, Log};
@@ -41,14 +45,17 @@ pub struct Command {
 /// Every command, in the order `-completion` lists them.
 pub const COMMANDS: &[Command] = &[
     create_signed_distance_volume::COMMAND,
+    metric_dilate::COMMAND,
     metric_regions::FILL_HOLES,
     metric_regions::REMOVE_ISLANDS,
     resample::METRIC,
     surface_affine_regression::COMMAND,
     surface_apply_affine::COMMAND,
+    surface_apply_warpfield::COMMAND,
     surface_modify_sphere::COMMAND,
     resample::SURFACE,
     surface_sphere_project_unproject::COMMAND,
+    volume_to_surface_mapping::COMMAND,
     metric_mask::COMMAND,
 ];
 
@@ -77,6 +84,9 @@ impl Default for Globals {
 pub(crate) enum Data {
     Metric(MetricFile),
     Surface(SurfaceFile),
+    /// A volume that was read.
+    Source(SourceVolume),
+    /// A volume that is written.
     Volume(VolumeFile),
 }
 
@@ -85,6 +95,7 @@ impl Data {
         match self {
             Data::Metric(m) => &mut m.gifti.metadata,
             Data::Surface(s) => &mut s.gifti.metadata,
+            Data::Source(v) => &mut v.metadata,
             Data::Volume(v) => &mut v.metadata,
         }
     }
@@ -127,15 +138,28 @@ impl Call<'_, '_> {
         }
     }
 
+    /// An input volume, taken out of the call.
+    pub fn take_volume(&mut self, name: &str) -> SourceVolume {
+        match self.input(name).take() {
+            Some(Data::Source(v)) => v,
+            _ => unreachable!("{name} is a volume file, taken once"),
+        }
+    }
+
     /// Gives an output its file.
     pub fn set_output(&mut self, name: &str, data: Data) {
         let order = self.args.output(name).order;
         self.outputs.push((order, data));
     }
 
-    /// Gives the output of an option its file, when the option was given.
+    /// Gives the output of an option its file, when the option was given: `switch` is the option's,
+    /// behind those of the options it stands under (`-option/-suboption`).
     pub fn set_option_output(&mut self, switch: &str, name: &str, data: Data) {
-        if let Some(option) = self.args.option(switch) {
+        let mut level = Some(&self.args);
+        for switch in switch.split('/') {
+            level = level.and_then(|level| level.option(switch));
+        }
+        if let Some(option) = level {
             let order = option.output(name).order;
             self.outputs.push((order, data));
         }
@@ -171,6 +195,7 @@ fn input_files(p: &Parsed, prefix: &str, into: &mut Vec<(String, Kind, String)>)
 fn read_file(kind: Kind, file: &str, env: &Env, events: &mut Events) -> Result<Data, Error> {
     match kind {
         Kind::Surface => SurfaceFile::read(&env.dir, file, events).map(Data::Surface),
+        Kind::Volume => SourceVolume::read(&env.dir, file, events).map(Data::Source),
         _ => MetricFile::read(&env.dir, file, events).map(Data::Metric),
     }
 }
@@ -209,13 +234,14 @@ pub fn execute(
         inputs.push((f.0.clone(), Some(data)));
         Ok(())
     };
+    let failed = |e: ThreadPoolError| Error::new(e.to_string());
     if threads == 1 || files.len() < 2 {
         for f in &files {
-            take(f, read(f), log)?;
+            take(f, with_threads(threads, || read(f)).map_err(failed)?, log)?;
         }
     } else {
-        let all: Vec<_> = with_threads(threads, || files.par_iter().map(read).collect())
-            .map_err(|e| Error::new(e.to_string()))?;
+        let all: Vec<_> =
+            with_threads(threads, || files.par_iter().map(read).collect()).map_err(failed)?;
         for (f, result) in files.iter().zip(all) {
             take(f, result, log)?;
         }
@@ -259,6 +285,7 @@ pub fn execute(
             Data::Metric(m) => m.write(&env.dir, &output.file, threads, &mut events),
             Data::Surface(s) => s.write(&env.dir, &output.file, threads, &mut events),
             Data::Volume(v) => v.write(&env.dir, &output.file, storage, &mut events),
+            Data::Source(_) => unreachable!("a volume that was read is no output"),
         };
         log.replay(events);
         result?;

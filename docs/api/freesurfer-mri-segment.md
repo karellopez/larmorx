@@ -12,12 +12,15 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_segment.md`](../../specs/mri_segment.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-segment.md)). By default it differs only where a defect below is corrected.
+
+**Not complete yet:** `-wlo nan` (a limit that is no number) gives other voxels than FreeSurfer's.
 
 **Speed.** recon-all's call takes some 4 seconds on one thread, FreeSurfer's some 40. Most of FreeSurfer's time goes into a
 histogram made anew around each of 390,000 undecided voxels; here the window slides from one to the next. It uses several
@@ -26,7 +29,7 @@ files, ANALYZE pairs, COR folders, bshort and bfloat slices.
 
 ## Python
 
-`lx.freesurfer.mri_segment(image, output=None, *, scan=None, window_mm=None, wm_low=None, wm_high=None, gray_low=None, gray_high=None, automatic=True, border_passes=1, thicken=True, strand_thickness=4, strands=20, remove_strands=True, fill_basal_ganglia=False, fill_ventricles=False, keep_edits=False, statistics_file=None, implementation="auto", upstream_defects="fix", n_threads=1)`
+`lx.freesurfer.mri_segment(image, output=None, *, scan=None, window_mm=None, wm_low=None, wm_high=None, gray_low=None, gray_high=None, automatic=True, border_passes=1, thicken=True, strand_thickness=4, strands=20, remove_strands=True, fill_basal_ganglia=False, fill_ventricles=False, keep_edits=False, statistics_file=None, implementation="auto", rounding="auto", upstream_defects="fix", n_threads=1)`
 
 ```python
 import larmorx as lx
@@ -65,7 +68,8 @@ wm = lx.freesurfer.mri_segment(
 | `-slope`, `-pslope`, `-nslope`, `-v`, `-p`, `-x`, `-log`, `-debug_voxel`, `-diag_no` | | nothing |
 | `--help`, `--usage`, `-u`, `-?`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ## Defects of FreeSurfer's `mri_segment`
 

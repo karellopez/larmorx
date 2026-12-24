@@ -1,0 +1,225 @@
+[
+ {
+  "head": "ds000005-sub-01",
+  "FS-558": {
+   "white": 530751,
+   "changed": 22878,
+   "to_white": 1943,
+   "ribbon.mgz": {
+    "judged": 17296,
+    "right": 4424,
+    "agree_before": 0.929119,
+    "agree_after": 0.920054
+   },
+   "aseg.presurf.mgz": {
+    "judged": 15547,
+    "right": 10751,
+    "agree_before": 0.93637,
+    "agree_after": 0.94319
+   }
+  },
+  "FS-1297": {
+   "lh before": {
+    "euler": -8,
+    "holes": 5
+   },
+   "rh before": {
+    "euler": -42,
+    "holes": 22
+   },
+   "lh after": {
+    "euler": -8,
+    "holes": 5
+   },
+   "rh after": {
+    "euler": -40,
+    "holes": 21
+   },
+   "changed": 102,
+   "filled": 502390
+  }
+ },
+ {
+  "head": "ds000228-sub-pixar008",
+  "FS-558": {
+   "white": 382759,
+   "changed": 22405,
+   "to_white": 5590,
+   "ribbon.mgz": {
+    "judged": 17422,
+    "right": 6564,
+    "agree_before": 0.923618,
+    "agree_after": 0.918861
+   },
+   "aseg.presurf.mgz": {
+    "judged": 14568,
+    "right": 6181,
+    "agree_before": 0.909618,
+    "agree_after": 0.907162
+   }
+  },
+  "FS-1297": {
+   "lh before": {
+    "euler": -32,
+    "holes": 17
+   },
+   "rh before": {
+    "euler": -46,
+    "holes": 24
+   },
+   "lh after": {
+    "euler": -32,
+    "holes": 17
+   },
+   "rh after": {
+    "euler": -46,
+    "holes": 24
+   },
+   "changed": 169,
+   "filled": 385277
+  }
+ },
+ {
+  "head": "ds002422-sub-02",
+  "FS-558": {
+   "white": 631991,
+   "changed": 63520,
+   "to_white": 2747,
+   "ribbon.mgz": {
+    "judged": 47266,
+    "right": 20964,
+    "agree_before": 0.784218,
+    "agree_after": 0.77951
+   },
+   "aseg.presurf.mgz": {
+    "judged": 46620,
+    "right": 33293,
+    "agree_before": 0.810187,
+    "agree_after": 0.831342
+   }
+  },
+  "FS-1297": {
+   "lh before": {
+    "euler": -52,
+    "holes": 27
+   },
+   "rh before": {
+    "euler": -70,
+    "holes": 36
+   },
+   "lh after": {
+    "euler": -50,
+    "holes": 26
+   },
+   "rh after": {
+    "euler": -68,
+    "holes": 35
+   },
+   "changed": 219,
+   "filled": 736448
+  }
+ },
+ {
+  "head": "ds004173-sub-603309",
+  "FS-558": {
+   "white": 518992,
+   "changed": 37906,
+   "to_white": 3041,
+   "ribbon.mgz": {
+    "judged": 28709,
+    "right": 11084,
+    "agree_before": 0.901533,
+    "agree_after": 0.894504
+   },
+   "aseg.presurf.mgz": {
+    "judged": 28862,
+    "right": 16627,
+    "agree_before": 0.88544,
+    "agree_after": 0.889963
+   }
+  },
+  "FS-1297": {
+   "fails": "urfer's result]\nlarmorx: upstream defect FS-01 (FreeSurfer) corrected: an error message without FreeSurfer's NUL byte before its newline [LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]\n"
+  }
+ },
+ {
+  "head": "ds005003-sub-RS001",
+  "FS-558": {
+   "white": 772772,
+   "changed": 35021,
+   "to_white": 4770,
+   "ribbon.mgz": {
+    "judged": 25198,
+    "right": 8996,
+    "agree_before": 0.929022,
+    "agree_after": 0.923582
+   },
+   "aseg.presurf.mgz": {
+    "judged": 24069,
+    "right": 13719,
+    "agree_before": 0.907285,
+    "agree_after": 0.909686
+   }
+  },
+  "FS-1297": {
+   "lh before": {
+    "euler": -120,
+    "holes": 61
+   },
+   "rh before": {
+    "euler": -24,
+    "holes": 13
+   },
+   "lh after": {
+    "euler": -120,
+    "holes": 61
+   },
+   "rh after": {
+    "euler": -24,
+    "holes": 13
+   },
+   "changed": 188,
+   "filled": 741799
+  }
+ },
+ {
+  "head": "ds005454-sub-16",
+  "FS-558": {
+   "white": 447701,
+   "changed": 33380,
+   "to_white": 2735,
+   "ribbon.mgz": {
+    "judged": 16017,
+    "right": 6109,
+    "agree_before": 0.92466,
+    "agree_after": 0.918954
+   },
+   "aseg.presurf.mgz": {
+    "judged": 13387,
+    "right": 7331,
+    "agree_before": 0.948218,
+    "agree_after": 0.950271
+   }
+  },
+  "FS-1297": {
+   "lh before": {
+    "euler": -18,
+    "holes": 10
+   },
+   "rh before": {
+    "euler": -42,
+    "holes": 22
+   },
+   "lh after": {
+    "euler": -18,
+    "holes": 10
+   },
+   "rh after": {
+    "euler": -42,
+    "holes": 22
+   },
+   "changed": 90,
+   "filled": 387670
+  }
+ }
+]

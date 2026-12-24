@@ -16,6 +16,7 @@ use larmorx_fs_core::process::{BUILD_ROOT, Process, Stop};
 use crate::columns::Columns;
 use crate::mesh::{Mesh, Order};
 use crate::rings::Rings;
+use crate::surface::Surface;
 
 /// Three numbers of a vertex, and one more place: a position, a normal, a step.
 pub type Four = [f32; 4];
@@ -161,7 +162,27 @@ pub fn columns(f: &[Four]) -> Columns {
 impl Shape {
     /// A shape of a mesh at these positions with nothing measured: the neighbours to three hops known, one in use.
     pub fn new(mesh: Arc<Mesh>, at: Vec<Four>, threads: usize) -> Shape {
-        let rings = Arc::new(Rings::new(&mesh, threads));
+        let rings = Rings::new(&mesh, threads);
+        Shape::with(mesh, rings, at, threads)
+    }
+
+    /// A shape whose neighbours nobody will ask for: to be moved, scaled, measured by its box.
+    pub fn bare(mesh: Arc<Mesh>, at: Vec<Four>) -> Shape {
+        let rings = Rings::none(mesh.vertices());
+        Shape::with(mesh, rings, at, 1)
+    }
+
+    /// The shape of a surface that was read, with all that FreeSurfer's reading computes.
+    pub fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<Shape, Stop> {
+        let mut shape = Shape::new(s.mesh.clone(), fours(&s.position), threads);
+        shape.measure(p)?;
+        shape.set_hops(p, 3)?;
+        shape.reset_hops(p, 1)?;
+        Ok(shape)
+    }
+
+    fn with(mesh: Arc<Mesh>, rings: Rings, at: Vec<Four>, threads: usize) -> Shape {
+        let rings = Arc::new(rings);
         let (n, f) = (mesh.vertices(), mesh.faces().len());
         assert_eq!(at.len(), n, "a position per vertex");
         let mut s = Shape {

@@ -87,4 +87,4 @@ The six heads' `brain.mgz`: 6 of 6 identical with `reproduce` and with the defau
 direct`); the recorded steps (`real.py replay`): 12 of 12 reproduced in both modes; the random probe
 (seeds 1 and 7): 135 denoiser cases, every one identical with `reproduce` (the default: 10 differ in
 last bits, GLIBC-07, 6 with a reader's notice); the golden cases (4 of the 19). The record:
-`docs/validation/freesurfer-ants-denoise.md` (from ac1f354b, relay 54: the slabs).
+`docs/validation/freesurfer-ants-denoise-replica.md` (from ac1f354b, relay 54: the slabs).

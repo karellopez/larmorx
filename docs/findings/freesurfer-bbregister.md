@@ -11,7 +11,7 @@ On the volume crate's shell model (`script.rs`), the programs in the same proces
 - **`tkregister2_cmdl`** is CorTechs' code under other terms (`docs/licensing.md`): never linked, always a program of its own: larmorx's
   (`larmorx-nc-tkregister2 freesurfer tkregister2_cmdl <arguments>`: `LARMORX_NC_TKREGISTER2_BIN`, else beside this program, else in `PATH`), else the `tkregister2_cmdl` in `PATH`. Without one: tcsh's
   `tkregister2_cmdl: Command not found.` and status 1, as in FreeSurfer. fMRIPrep's calls need it (`--lta`).
-- **`mri_fwhm`, `fslregister`, `spmregister`, `mni152reg`** (options `--fwhm`, `--init-fsl`, `--init-spm`, `--feat`) are not ported and taken from `PATH` in the same way. The last three need FSL or SPM anyway; no pipeline of ours gives these options. `mri_fwhm` (1,658 lines, 60 options; bbregister starts it only for `--fwhm`, which it calls "for testing purposes") stays there too (decided 2026-12-23).
+- **`mri_fwhm`** (`--fwhm`) is larmorx's own since relay 8 of track G. **`fslregister`, `spmregister`, `mni152reg`** (`--init-fsl`, `--init-spm`, `--feat`) are not ported and taken from `PATH` in the same way. These three need FSL or SPM anyway (`fslregister` and `mni152reg` start FSL's `flirt`, `spmregister` MATLAB with SPM); no pipeline of ours gives these options.
 - **Threads.** FreeSurfer's script puts `OMP_NUM_THREADS` to 1 unless `FS_OMP_NUM_THREADS` or `--threads` says otherwise, so fMRIPrep's own setting never reaches `mri_coreg`. The port runs every step on larmorx's threads (`--n-threads`): the answers
   do not depend on them; the text of `mri_coreg --nthreads <n>` is FreeSurfer's.
 

@@ -1,0 +1,124 @@
+# `wb_command -volume-to-surface-mapping` (Connectome Workbench 2.2.1): behaviour spec
+
+Status: complete. Written by the replica's author (track W, relay 3) as the spec writer. The command line, the
+files, volumes with their values (§9.1, §9.2) and the messages are `specs/wb-command.md`'s; this file has what the
+command adds.
+
+`-volume-to-surface-mapping <volume> <surface> <metric-out>`, one method:
+`-trilinear` | `-enclosing` | `-cubic` |
+`-ribbon-constrained <inner-surf> <outer-surf> [-volume-roi <roi-volume> [-weighted]] [-dilate-missing <dist>
+[-nearest]] [-voxel-subdiv <subdiv-num>] [-thin-columns] [-gaussian <scale>] [-interpolate <method>]
+[-bad-vertices-out <roi-out>] [-output-weights <vertex> <weights-out>] [-output-weights-text <text-out>]` |
+`-myelin-style <ribbon-roi> <thickness> <sigma> [-legacy-bug]`,
+and `[-subvol-select <subvol>]`.
+
+fMRIPrep maps every functional series this way, once a hemisphere: `-ribbon-constrained <white> <pial>`, *surface*
+the midthickness, `-volume-roi` with the voxels it trusts.
+
+## 1. What is refused, in this order
+
+After every file is read:
+
+1. `-subvol-select`: no such map: `invalid column specified`.
+2. Two methods: `more than one mapping method specified`; none: `no mapping method specified`.
+3. Of `-ribbon-constrained`: a distance below 0 or NaN: `dilate distance must not be negative or NaN`;
+   *subdiv-num* (its lower 32 bits) below 1: `invalid number of subdivisions specified`; *scale* not above 0:
+   `gaussian scale must be positive`; `-interpolate` other than `CUBIC`, `TRILINEAR`, `ENCLOSING_VOXEL`:
+   `unrecognized volume interpolation method`; with either `-output-weights` option: `-output-weights options are
+   incompatible with -interpolate`; *surface* and *outer-surf*, or *inner-surf*, not of one mesh (the same triangles,
+   or as many triangles and the same neighbours for every vertex): `all surfaces must have vertex correspondence`;
+   the region on another grid: `roi volume is not in the same volume space as input volume`; a vertex that is not
+   there: `invalid vertex for voxel weights output`.
+4. Of `-myelin-style`: the region's grid, as above. **WB-24**: *thickness* with another number of vertices is not
+   noticed, and missing values are read from the memory behind them. Corrected: `thickness metric has a different
+   number of vertices than the surface`.
+
+## 2. The columns
+
+A column for each map and component, the components of a map together, or for the chosen map alone. *metric-out* has
+*surface*'s structure. A column's name is the map's, then ` component <c>` (from 0) when voxels have several, then
+` trilinear`, ` enclosing voxel`, ` cubic`, ` ribbon constrained`, ` myelin style`; nothing with `-interpolate`. So a
+map without a name gives a name that begins with a blank.
+
+## 3. `-trilinear`, `-enclosing`, `-cubic`
+
+The value at each vertex (`wb-command.md` §9.2).
+
+## 4. `-ribbon-constrained`
+
+### 4.1 A vertex's polyhedron
+
+The solid between the triangles around the vertex on *inner-surf* and the same ones on *outer-surf*: the two caps, and
+a side face over each edge opposite the vertex. A side face has four corners that lie in no plane; the two ways to
+cut it into two triangles are both looked at, and a point between them counts half.
+
+`-thin-columns`: each triangle gives the vertex only the quarter next to it: the corners are the vertex, the
+midpoints of its two edges and the triangle's centroid, so the polyhedra of neighbours share faces and do not overlap.
+
+Whether a point is inside: the number of faces that a ray from the point upwards (+z) crosses is odd. A face counts
+when the point lies below its plane and inside its outline seen along z; a vertical face never counts; a vertex or
+edge exactly on the ray counts by "less than" against "not less than", so that a point on the border of two faces
+belongs to one. (A vertex of a mesh's border has an open polyhedron, for which the same count is taken.)
+
+### 4.2 The weights
+
+The box of voxels looked at for a vertex: from the least to the greatest index, along each axis, of the vertex and its
+neighbours on both surfaces, half a voxel wider, inside the volume. **WB-23**: an index beyond a 32-bit integer makes
+the box empty; corrected: the box ends where the volume does.
+
+Each voxel of the box (with `-volume-roi`, only one whose value in the region's first map is above 0) is asked at
+n x n x n evenly spread points, the middles of its n x n x n parts (n: `-voxel-subdiv`, 3 without it). Its weight is
+the number of points inside, a half one as a half, over n^3.
+
+- `-weighted`: times the region's value.
+- `-gaussian <scale>`: times exp(-(d / s)^2 / 2), s the vertex's thickness (the distance between its places on the
+  two surfaces) times *scale*, d the distance of the voxel's centre to *surface*: exact up to 3 times the largest s,
+  farther ones as `specs/wb-create-signed-distance-volume.md` approximates them (exact limit 3 times the largest s,
+  approximate limit 20 mm, 3 times the largest s for the rest). When the largest s is 0: `exact limit must be
+  positive`.
+
+### 4.3 The values
+
+The weighted mean of the voxels. A vertex whose weights add up to 0 has no data: its value is 0, and 1 in
+`-bad-vertices-out` (a metric of one column without a name, *surface*'s structure; 0 elsewhere).
+
+`-interpolate <method>`: instead, the mean over the *points* inside the polyhedron, each with weight 2 (1 between the
+two cuts of a side face), of the volume's value at the point (§9.2 of the frame). `-weighted`: times the region's value
+at the point, trilinear, or the enclosing voxel's with `ENCLOSING_VOXEL`; `-gaussian`: times the same bell with the
+distance of the point itself. A vertex whose weights do not add up to more than 0 has no data. The region without
+`-weighted` still chooses whole voxels.
+
+`-dilate-missing <dist>`: then every column goes through `-metric-dilate` (`specs/wb-metric-dilate.md`) on *surface*
+with the vertices without data as the bad ones, exponent 6, or `-nearest`. *metric-out* then has a palette for each
+column (all settings at their defaults).
+
+### 4.4 The weights as files
+
+- `-output-weights`: a volume on *volume*'s grid (one map, `wb-command.md` §9.3) with the vertex's weights, 0 elsewhere.
+- `-output-weights-text`: a line for each vertex: its number, the count of its voxels, and for each voxel its three
+  indices and its weight (6 significant digits, C's `%g`), all separated by a comma and a blank; the voxels by their first,
+  then second, then third index. Written after everything is computed and before the other outputs; `failed to open
+  output textfile '<x>'`.
+
+## 5. `-myelin-style`
+
+For each vertex the voxels of *ribbon-roi*'s first map above 0 whose centre is, from the vertex, less than half the
+thickness along the vertex's normal and less than the thickness across it. The normal is the sum of the unit normals
+of the vertex's triangles, brought to length 1. Weights: exp(-r^2 / (2 sigma^2)), r the distance to the vertex, divided
+by their sum; the value is the weighted sum, 0 without a voxel. *sigma* 0 gives NaN.
+
+`-legacy-bug`: without the condition across the normal; the voxels are instead those of the smallest box of indices
+that holds a ball of the thickness's radius around the vertex.
+
+## 6. Judging a clean room
+
+The replica gives Workbench's files byte for byte, whatever the number of threads. For a clean room, proposed, on the
+suite's lines and three functional series: `-enclosing` the same; `-trilinear` and `-cubic` within 1e-5 of the column's
+range; the ribbon's weights within one point (1 / (2 n^3)) for at most 1 in 1,000 voxels and the same for the others
+(a point exactly on a face may fall either way), and its values within 1e-4 of the column's range but for those
+vertices; the same vertices without data.
+
+Speed (first estimates, busy machine; 123,004 vertices, 240 volumes of 50 x 54 x 39 voxels): fMRIPrep's call: Workbench
+21.4 s on one thread, 10.8 s on eight; most of it is the polyhedra (12 s on one thread, asked point by point), then
+reading the volume and compressing the metric. What a fast one can use: points above each other meet the same faces;
+the weights serve every map; maps are independent.

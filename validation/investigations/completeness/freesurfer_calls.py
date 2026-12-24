@@ -114,6 +114,11 @@ ORDER = [
     "rca-long-tp-init",
     "longmc",
     "mri_add_new_tp",
+    "mri_diff",
+    "mri_concatenate_lta",
+    "mri_map_cpdat",
+    "mri_fuse_segmentations",
+    "mri_compile_edits",
     "make_upright",
     "fname2stem",
 ]

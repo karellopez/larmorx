@@ -12486,6 +12486,23 @@ def _(ctx: Context) -> dict[str, Any]:
     ])  # fmt: skip
 
 
+@case("py.freesurfer.mri_convert", covers=("lx.freesurfer.mri_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_convert`` of files (through a transform, on another volume's grid) and of an image in
+    memory (larger voxels, another type)."""
+    _fs_inputs(ctx.dir)
+    _convert_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    moved = lx.freesurfer.mri_convert(ctx.dir / "float.mgh", apply_transform=ctx.dir / "t.lta", n_threads=2)  # fmt: skip
+    labels = lx.freesurfer.mri_convert(ctx.dir / "seg.mgh", reslice_like=ctx.dir / "other.mgh", resample_type="nearest")  # fmt: skip
+    memory = lx.freesurfer.mri_convert((grid, affine), voxsize=(3, 2, 2.5), out_data_type="short", no_scale=1)  # fmt: skip
+    images = {"moved": moved.output, "labels": labels.output, "memory": memory.output}
+    return {
+        f"{k} {what}": getattr(v, what) for k, v in images.items() for what in ("data", "affine")
+    }
+
+
 @case("cli.freesurfer.mri_fill", covers=("cli:freesurfer mri_fill",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_fill``: recon-all's call, one side alone, the edits made again; without a

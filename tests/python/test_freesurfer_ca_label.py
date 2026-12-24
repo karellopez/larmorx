@@ -146,7 +146,7 @@ def test_the_options_reach_the_program(head, atlas: Path, morph: Path) -> None:
     assert alone.label_intensities == {}
     mask = (np.where(truth == 2, 0, 1).astype(np.uint8), AFFINE)
     one = f(*given, mask=mask, max_passes=1)
-    assert "setting max iterations to 1..." in one.log
+    assert "setting max iterations to 0..." in one.log  # (after the first pass)
     assert not np.asarray(one.labels.data)[truth == 2].any()
     # no transform: the head lies on the atlas's grid
     label = structure(points(32))

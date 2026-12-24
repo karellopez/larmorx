@@ -143,16 +143,31 @@ impl Space {
         Ok(made(m).map_or(single::IDENTITY, |m| rows(&m)))
     }
 
+    /// The prior point nearest to a place on the head's grid, which may lie outside it.
+    pub fn near_any(&self, v: [i32; 3]) -> Near {
+        match &self.there {
+            There::Linear(l) => self.near_place(single::place(l, v.map(|v| v as f32))),
+            There::Morph(..) => {
+                self.near([0, 1, 2].map(|a| v[a].clamp(0, self.dims[a] as i32 - 1) as usize))
+            }
+        }
+    }
+
     /// The prior point nearest to a voxel of the head.
     #[inline(always)]
     pub fn near(&self, v: [usize; 3]) -> Near {
-        let at = match &self.there {
+        self.near_place(match &self.there {
             There::Linear(l) => single::place(l, v.map(|v| v as f32)),
             There::Morph(index, spacing) => {
                 let o = (v[2] * self.dims[1] + v[1]) * self.dims[0] + v[0];
                 [0, 1, 2].map(|a| index[a].get(o).copied().unwrap_or(0.0) * spacing)
             }
-        };
+        })
+    }
+
+    /// The prior point nearest to a place in the atlas's voxels.
+    #[inline(always)]
+    fn near_place(&self, at: [f32; 3]) -> Near {
         let q = single::place(&self.to_prior, at).map(nint);
         let mut near = Near {
             point: [0; 3],

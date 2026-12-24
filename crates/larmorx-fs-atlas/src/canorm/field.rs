@@ -200,6 +200,7 @@ fn from_mask(
         types::UCHAR | types::SHORT | types::USHRT | types::FLOAT
     ) {
         p.errno = 0;
+        p.flush();
         let text = format!("GCAnormalizeSamples: unsupported input type {}", head.kind);
         p.error_printf(codes::UNSUPPORTED, text.as_bytes());
         p.note(

@@ -456,7 +456,7 @@ fn read_inputs(
         if let Some(first) = &all
             && first.kind == types::UCHAR
             && m.kind != types::UCHAR
-            && let Some(bytes) = p.mri_change_type(&m, types::UCHAR, 0.0, 255.0, 1)?
+            && let Some(bytes) = p.mri_change_type(&m, types::UCHAR, 0.0, 255.0, 0)?
         {
             m = bytes;
         }
@@ -571,6 +571,9 @@ fn to_the_inputs(
                 ),
             );
             *atlas = flash::from_flash(p, atlas, sequences)?;
+            for t in likely::repair_variances(atlas) {
+                line(p, t);
+            }
         }
         if s.novar {
             model::no_variances(atlas);
@@ -688,13 +691,7 @@ fn by_atlas(
         labels_volume(p, &space, volume, name, place, &mut all)?;
     }
     if let Some(v) = s.voxel.filter(|v| v[0] >= 0) {
-        let inside = (0..3).all(|a| v[a] >= 0 && (v[a] as usize) < space.dims[a]);
-        let near = space.near(v.map(|v| v.max(0) as usize));
-        let n = if inside {
-            space.node_at(near.point)
-        } else {
-            [0; 3]
-        };
+        let n = space.node_at(space.near_any(v).point);
         line(
             p,
             format!(

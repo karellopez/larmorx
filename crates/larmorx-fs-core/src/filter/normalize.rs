@@ -828,6 +828,13 @@ impl Process {
         Process::remove_outliers(&mut v, n, 2);
         self.put_control(c, n, v)?;
         self.mri_norm_add_file_points(c, FILED, Some(src))?;
+        if c.kind != types::UCHAR && self.mode().reproduce() {
+            // (what the bytes written have made of its own numbers is compared with 1: FS-587)
+            self.mri_binarize(c, Dst::Src, 1.0, 0.0, 1.0)?;
+            let v = self.take_control(c, n)?;
+            self.told_gently(src, &v, n)?;
+            return Ok(made);
+        }
         let mut v = self.take_control(c, n)?;
         for b in &mut v {
             *b = u8::from(*b >= 1);

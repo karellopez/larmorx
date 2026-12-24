@@ -114,10 +114,8 @@ pub fn mean_edge(points: &[[f32; 3]], triangles: &[[i32; 3]]) -> f32 {
     edges.dedup();
     let length = |&(a, b): &(i32, i32)| {
         let (a, b) = (points[a as usize], points[b as usize]);
-        (0..3)
-            .map(|k| f64::from(a[k] - b[k]).powi(2))
-            .sum::<f64>()
-            .sqrt()
+        let d: [f32; 3] = std::array::from_fn(|k| a[k] - b[k]);
+        f64::from((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt())
     };
     (edges.iter().map(length).sum::<f64>() / edges.len() as f64) as f32
 }

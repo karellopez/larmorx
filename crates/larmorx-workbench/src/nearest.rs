@@ -45,6 +45,8 @@ struct Leaf {
     second: [f32; LANES],
     third: [[f32; LANES]; 2],
     triangle: [u32; LANES],
+    /// The second corner and the third one in space (not a number: the triangle is its edges).
+    others: [[[f32; LANES]; 3]; 2],
 }
 
 /// A triangle in its own plane: its first corner, the direction to its second one, and the one at right
@@ -192,6 +194,9 @@ impl Frame {
     fn nearest(&self, p: V3, c: &[V3; 3]) -> (V3, V3) {
         let to = sub(p, self.corner);
         let x = [dot(to, self.along), dot(to, self.across)];
+        if self.well_inside(x) {
+            return self.inside(x, c);
+        }
         let mut best: Option<(f32, V3, V3)> = None;
         for (i, j) in EDGES {
             let (a, b, k) = (self.places[i], self.places[j], self.places[3 - i - j]);
@@ -222,6 +227,20 @@ impl Frame {
         if let Some((_, at, shares)) = best {
             return (at, shares);
         }
+        self.inside(x, c)
+    }
+
+    /// Whether a place is so far inside every edge that rounding cannot put it outside.
+    fn well_inside(&self, [x, y]: V2) -> bool {
+        let [_, [bx, by], [cx, cy]] = self.places;
+        let limit = 1e-4 * (bx * bx + cx * cx + cy * cy);
+        bx * y - by * x > limit
+            && x * cy - y * cx > limit
+            && (cx - bx) * (y - by) - (cy - by) * (x - bx) > limit
+    }
+
+    /// The shares at a place inside: the areas between it and two corners each, over their sum.
+    fn inside(&self, x: V2, c: &[V3; 3]) -> (V3, V3) {
         let q = self.point(x);
         let to = c.map(|c| sub(c, q));
         let area = |i: usize, j: usize| {
@@ -270,6 +289,35 @@ fn along(p: [f32; 3], low: [f32; 3], scale: [f32; 3]) -> u32 {
     (0..3).fold(0, |code, k| code | spread((p[k] - low[k]) * scale[k]) << k)
 }
 
+/// Puts triangles, by their middles, into the order of the tree: blocks of `block` triangles, each a whole
+/// part of the tree, by halving the box around them across its longest side; then each block alike.
+fn arrange(some: &mut [(V3, u32)], block: usize) {
+    if some.len() <= LANES {
+        return;
+    }
+    if some.len() <= block {
+        return arrange(some, block / LANES);
+    }
+    let (low, high) = around(some.iter().map(|m| m.0));
+    let side = sub(high, low);
+    let k = if side[0] >= side[1] && side[0] >= side[2] {
+        0
+    } else if side[1] >= side[2] {
+        1
+    } else {
+        2
+    };
+    let half = some.len().div_ceil(block) / 2 * block;
+    some.select_nth_unstable_by(half, |a, b| a.0[k].total_cmp(&b.0[k]).then(a.1.cmp(&b.1)));
+    let (first, second) = some.split_at_mut(half);
+    if first.len() > 1 << 13 {
+        rayon::join(|| arrange(first, block), || arrange(second, block));
+    } else {
+        arrange(first, block);
+        arrange(second, block);
+    }
+}
+
 /// The box around points, and what brings its sides to the curve's steps.
 fn frame(points: impl Iterator<Item = [f32; 3]>) -> ([f32; 3], [f32; 3]) {
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
@@ -302,6 +350,35 @@ fn sorted(points: &[[f32; 3]]) -> Vec<u32> {
 }
 
 impl Leaf {
+    /// The place in triangle `i` nearest to `p`, when `p`'s foot is well inside it.
+    fn inside(&self, i: usize, p: V3) -> Option<Spot> {
+        let at = |l: &[[f32; LANES]; 3]| [l[0][i], l[1][i], l[2][i]];
+        let frame = Frame {
+            corner: at(&self.corner),
+            along: at(&self.along),
+            across: at(&self.across),
+            places: [
+                [0.0; 2],
+                [self.second[i], 0.0],
+                [self.third[0][i], self.third[1][i]],
+            ],
+            right: true,
+        };
+        let to = sub(p, frame.corner);
+        let x = [dot(to, frame.along), dot(to, frame.across)];
+        let c = [frame.corner, at(&self.others[0]), at(&self.others[1])];
+        if c[1][0].is_nan() || !frame.well_inside(x) {
+            return None;
+        }
+        let (q, weights) = frame.inside(x, &c);
+        let r = sub(p, q);
+        Some(Spot {
+            triangle: self.triangle[i],
+            weights,
+            distance: dot(r, r).sqrt(),
+        })
+    }
+
     fn put(&mut self, i: usize, triangle: u32, f: &Frame) {
         for k in 0..3 {
             self.corner[k][i] = f.corner[k];
@@ -322,6 +399,7 @@ const NO_TRIANGLES: Leaf = Leaf {
     second: [0.0; LANES],
     third: [[0.0; LANES]; 2],
     triangle: [u32::MAX; LANES],
+    others: [[[f32::NAN; LANES]; 3]; 2],
 };
 
 /// The least and the greatest coordinates of something.
@@ -359,14 +437,19 @@ impl<'a> Nearest<'a> {
         // (their frame passes for one of a triangle with an inside)
         let passes = |&t: &u32| flat == Flat::AsFound && Frame::of(corners(t)).right;
         let open: Vec<u32> = thin.iter().copied().filter(passes).collect();
-        let mut order = sorted(&middles);
-        order.retain(|t| open.binary_search(t).is_err());
+        let mut order: Vec<(V3, u32)> = middles.into_iter().zip(0..).collect();
+        order.retain(|(_, t)| open.binary_search(t).is_err());
+        let mut block = LANES;
+        while block * LANES < order.len() {
+            block *= LANES;
+        }
+        arrange(&mut order, block);
         let (leaves, boxes): (Vec<Leaf>, Vec<Box3>) = order
             .par_chunks(LANES)
             .with_min_len(1 << 10)
             .map(|some| {
                 let mut leaf = NO_TRIANGLES;
-                for (i, &t) in some.iter().enumerate() {
+                for (i, &(_, t)) in some.iter().enumerate() {
                     let c = corners(t);
                     let mut frame = Frame::of(c);
                     if !frame.right || thin.binary_search(&t).is_ok() {
@@ -377,8 +460,13 @@ impl<'a> Nearest<'a> {
                         frame.places[2] = [0.0; 2];
                     }
                     leaf.put(i, t, &frame);
+                    if frame.across != [0.0; 3] {
+                        for (lanes, c) in leaf.others.iter_mut().zip(&c[1..]) {
+                            (0..3).for_each(|k| lanes[k][i] = c[k]);
+                        }
+                    }
                 }
-                (leaf, around(some.iter().flat_map(|&t| corners(t))))
+                (leaf, around(some.iter().flat_map(|&(_, t)| corners(t))))
             })
             .unzip();
         let gathered = |below: &[Box3]| -> Vec<Node> {
@@ -507,21 +595,31 @@ impl<'a> Nearest<'a> {
         out
     }
 
-    /// The nearest of some triangles, by their distances as Workbench's arithmetic has them.
-    fn nearest_of(&self, p: V3, some: impl Iterator<Item = u32>) -> Spot {
-        let mut best = NOWHERE;
-        for t in some {
-            let s = self.within(p, t);
-            let first = best.weights[0].is_nan() && best.distance.is_nan();
-            if (first && !s.distance.is_nan())
-                || s.distance < best.distance
-                || (s.distance == best.distance && t < best.triangle)
-            {
-                best = s;
-            }
-        }
-        best
+    /// The nearest of some triangles, by their distances as Workbench's arithmetic has them; each by its
+    /// leaf and lane.
+    fn nearest_of(&self, p: V3, some: impl Iterator<Item = (u32, u8)>) -> Spot {
+        let in_leaves = some.map(|(leaf, i)| {
+            let leaf = &self.leaves[leaf as usize];
+            let found = leaf.inside(usize::from(i), p);
+            found.unwrap_or_else(|| self.within(p, leaf.triangle[usize::from(i)]))
+        });
+        nearer(in_leaves.chain(self.open.iter().map(|&t| self.within(p, t))))
     }
+}
+
+/// The least distance's, of equal ones the one of the triangle with the lowest number.
+fn nearer(some: impl Iterator<Item = Spot>) -> Spot {
+    let mut best = NOWHERE;
+    for s in some {
+        let first = best.weights[0].is_nan() && best.distance.is_nan();
+        if (first && !s.distance.is_nan())
+            || s.distance < best.distance
+            || (s.distance == best.distance && s.triangle < best.triangle)
+        {
+            best = s;
+        }
+    }
+    best
 }
 
 /// The answer when no distance is a number.
@@ -570,6 +668,12 @@ struct Search<'a> {
     rounding: f32,
 }
 
+/// Neighbouring points that look for the boxes near them together.
+const TOGETHER: usize = 8;
+
+/// So many boxes near some points are still looked through one after the other.
+const FEW: usize = 64;
+
 impl Kernel for Search<'_> {
     type Out = Vec<Spot>;
 
@@ -585,51 +689,109 @@ impl Kernel for Search<'_> {
             leaf: 0,
             near: Vec::with_capacity(32),
         };
-        let top = tree.levels.len();
-        for &i in self.some {
-            let p = self.points[i as usize];
-            let hint = best.leaf;
-            best.distance = f32::INFINITY;
-            best.bound = f32::INFINITY;
-            best.near.clear();
-            stack.clear();
-            if let Some(leaf) = tree.leaves.get(hint as usize) {
-                best.look(p, leaf, hint);
-                stack.push((0.0, top as u8, 0));
-            }
-            while let Some((distance, level, at)) = stack.pop() {
-                if distance > best.bound {
-                    continue;
-                }
-                if level == 0 {
-                    if at != hint {
-                        best.look(p, &tree.leaves[at as usize], at);
-                    }
-                    continue;
-                }
-                let far = distances(p, &tree.levels[level as usize - 1][at as usize]);
-                let below = match level {
-                    1 => tree.leaves.len(),
-                    l => tree.levels[l as usize - 2].len(),
-                } as u32;
-                // the nearest of them goes onto the stack last
-                let from = stack.len();
-                for (k, &d) in far.iter().enumerate() {
-                    let child = at * LANES as u32 + k as u32;
-                    if d <= best.bound && child < below {
-                        let mut j = stack.len();
-                        stack.push((d, level - 1, child));
-                        while j > from && stack[j - 1].0 < d {
-                            stack.swap(j - 1, j);
-                            j -= 1;
+        let mut close = Close::default();
+        for group in self.some.chunks(TOGETHER) {
+            let first = tree.leaves.get(best.leaf as usize);
+            let together = first.is_some_and(|leaf| {
+                best.begin();
+                best.look(self.points[group[0] as usize], leaf, best.leaf);
+                close.gather(
+                    tree,
+                    group.iter().map(|&i| self.points[i as usize]),
+                    best.bound.sqrt(),
+                )
+            });
+            for &i in group {
+                let p = self.points[i as usize];
+                let hint = best.leaf;
+                best.begin();
+                if let Some(leaf) = tree.leaves.get(hint as usize) {
+                    best.look(p, leaf, hint);
+                    if together {
+                        for (boxes, nodes) in close.boxes.iter().zip(close.nodes.chunks(LANES)) {
+                            let far = distances(p, boxes);
+                            for (&d, &node) in far.iter().zip(nodes) {
+                                if d <= best.bound {
+                                    best.open(p, tree, node, hint);
+                                }
+                            }
                         }
+                    } else {
+                        best.descend(p, tree, hint, &mut stack);
                     }
                 }
+                let near = best.near.iter().filter(|n| n.0 <= best.bound);
+                out.push(tree.nearest_of(p, near.map(|n| (n.1, n.2))));
             }
-            let near = best.near.iter().filter(|n| n.0 <= best.bound).map(|n| n.1);
-            out.push(tree.nearest_of(p, near.chain(tree.open.iter().copied())));
         }
         out
+    }
+}
+
+/// The lowest nodes that may hold the nearest triangle of some neighbouring points.
+#[derive(Default)]
+struct Close {
+    nodes: Vec<u32>,
+    /// Their boxes, eight at a time.
+    boxes: Vec<Node>,
+    stack: Vec<(u8, u32)>,
+}
+
+impl Close {
+    /// Finds them; `reach`: the first point's distance, or more. `false`: they are too many.
+    #[inline(always)]
+    fn gather(
+        &mut self,
+        tree: &Nearest,
+        points: impl Iterator<Item = V3> + Clone,
+        reach: f32,
+    ) -> bool {
+        self.nodes.clear();
+        self.boxes.clear();
+        self.stack.clear();
+        let (low, high) = around(points);
+        let across = sub(high, low);
+        // (no point is farther from the surface than the first one and the way to it)
+        let reach = reach + dot(across, across).sqrt();
+        let limit = reach * reach * (1.0 + 1e-5);
+        if !limit.is_finite() {
+            return false;
+        }
+        self.stack.push((tree.levels.len() as u8, 0));
+        while let Some((level, at)) = self.stack.pop() {
+            if level == 1 {
+                self.nodes.push(at);
+                if self.nodes.len() > FEW {
+                    return false;
+                }
+                continue;
+            }
+            let node = &tree.levels[level as usize - 1][at as usize];
+            let far = apart(low, high, node);
+            let below = tree.levels[level as usize - 2].len() as u32;
+            for (k, &d) in far.iter().enumerate() {
+                let child = at * LANES as u32 + k as u32;
+                if d <= limit && child < below {
+                    self.stack.push((level - 1, child));
+                }
+            }
+        }
+        for some in self.nodes.chunks(LANES) {
+            let mut boxes = EMPTY;
+            for (i, &n) in some.iter().enumerate() {
+                let node = &tree.levels[0][n as usize];
+                for k in 0..3 {
+                    boxes.low[k][i] = node.low[k]
+                        .iter()
+                        .fold(f32::INFINITY, |a, &b| if b < a { b } else { a });
+                    boxes.high[k][i] = node.high[k]
+                        .iter()
+                        .fold(f32::NEG_INFINITY, |a, &b| if b > a { b } else { a });
+                }
+            }
+            self.boxes.push(boxes);
+        }
+        true
     }
 }
 
@@ -641,11 +803,64 @@ struct Best {
     bound: f32,
     rounding: f32,
     leaf: u32,
-    /// The triangles that were within the bound when they were met.
-    near: Vec<(f32, u32)>,
+    /// The triangles that were within the bound when they were met: distance, leaf and lane.
+    near: Vec<(f32, u32, u8)>,
 }
 
 impl Best {
+    #[inline(always)]
+    fn begin(&mut self) {
+        self.distance = f32::INFINITY;
+        self.bound = f32::INFINITY;
+        self.near.clear();
+    }
+
+    /// Looks into the leaves of a lowest node that are near enough (`done`: one that was looked at).
+    #[inline(always)]
+    fn open(&mut self, p: V3, tree: &Nearest, node: u32, done: u32) {
+        let far = distances(p, &tree.levels[0][node as usize]);
+        for (k, &d) in far.iter().enumerate() {
+            let at = node * LANES as u32 + k as u32;
+            if d <= self.bound
+                && at != done
+                && let Some(leaf) = tree.leaves.get(at as usize)
+            {
+                self.look(p, leaf, at);
+            }
+        }
+    }
+
+    /// Goes down the whole tree, the nearest box first.
+    #[inline(always)]
+    fn descend(&mut self, p: V3, tree: &Nearest, done: u32, stack: &mut Vec<(f32, u8, u32)>) {
+        stack.clear();
+        stack.push((0.0, tree.levels.len() as u8, 0));
+        while let Some((distance, level, at)) = stack.pop() {
+            if distance > self.bound {
+                continue;
+            }
+            if level == 1 {
+                self.open(p, tree, at, done);
+                continue;
+            }
+            let far = distances(p, &tree.levels[level as usize - 1][at as usize]);
+            let below = tree.levels[level as usize - 2].len() as u32;
+            // the nearest of them goes onto the stack last
+            let from = stack.len();
+            for (k, &d) in far.iter().enumerate() {
+                let child = at * LANES as u32 + k as u32;
+                if d <= self.bound && child < below {
+                    let mut j = stack.len();
+                    stack.push((d, level - 1, child));
+                    while j > from && stack[j - 1].0 < d {
+                        stack.swap(j - 1, j);
+                        j -= 1;
+                    }
+                }
+            }
+        }
+    }
+
     #[inline(always)]
     fn look(&mut self, p: V3, leaf: &Leaf, at: u32) {
         let far = leaf_distances(p, leaf);
@@ -658,9 +873,9 @@ impl Best {
             self.bound = d * d;
             self.leaf = at;
         }
-        for (&d, &t) in far.iter().zip(&leaf.triangle) {
+        for (i, (&d, &t)) in far.iter().zip(&leaf.triangle).enumerate() {
             if d <= self.bound && t != u32::MAX {
-                self.near.push((d, t));
+                self.near.push((d, at, i as u8));
             }
         }
     }
@@ -674,6 +889,22 @@ fn distances(p: V3, node: &Node) -> [f32; LANES] {
         for (o, (&l, &h)) in out.iter_mut().zip(node.low[k].iter().zip(&node.high[k])) {
             let below = l - p[k];
             let above = p[k] - h;
+            let d = if below > above { below } else { above };
+            let d = if d > 0.0 { d } else { 0.0 };
+            *o += d * d;
+        }
+    }
+    out
+}
+
+/// The squared distances of a box to a node's boxes (infinite for empty ones).
+#[inline(always)]
+fn apart(low: V3, high: V3, node: &Node) -> [f32; LANES] {
+    let mut out = [0.0; LANES];
+    for k in 0..3 {
+        for (o, (&l, &h)) in out.iter_mut().zip(node.low[k].iter().zip(&node.high[k])) {
+            let below = l - high[k];
+            let above = low[k] - h;
             let d = if below > above { below } else { above };
             let d = if d > 0.0 { d } else { 0.0 };
             *o += d * d;
@@ -765,7 +996,7 @@ mod tests {
                 assert!(wide::run_at(w, search) == found);
             }
             for (p, f) in asked.iter().zip(&found) {
-                assert_eq!(tree.nearest_of(*p, 0..m as u32), *f);
+                assert_eq!(nearer((0..m as u32).map(|t| tree.within(*p, t))), *f);
                 assert!((f.weights.iter().sum::<f32>() - 1.0).abs() < 1e-6);
                 assert!(f.weights.iter().all(|w| (0.0..=1.0).contains(w)));
             }

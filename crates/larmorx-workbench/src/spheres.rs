@@ -51,15 +51,23 @@ pub fn check(points: &[[f32; 3]]) -> Result<(), NoSphere> {
     }
 }
 
-/// The points at a distance of [`RADIUS`] from the origin.
+/// The points at a distance of [`RADIUS`] from the origin, for the resampling commands: one factor for
+/// all three coordinates.
 pub fn scaled(points: &[[f32; 3]]) -> Vec<[f32; 3]> {
-    points
-        .par_iter()
-        .with_min_len(STRETCH)
-        .map(|p| {
-            // (one factor for all three: the last bits decide which vertices count as standing on another)
-            let factor = RADIUS / length(p);
-            p.map(|v| v * factor)
-        })
-        .collect()
+    let one = |p: &[f32; 3]| {
+        let factor = RADIUS / length(p);
+        p.map(|v| v * factor)
+    };
+    points.par_iter().with_min_len(STRETCH).map(one).collect()
+}
+
+/// The same for `-surface-sphere-project-unproject`: each coordinate by the length, then by the radius.
+/// (The last bits decide which vertices count as standing on another: with the wrong one of the two a few
+/// in a thousand of the official program's shares there come out otherwise, measured 2026-12-24.)
+pub fn scaled_by_length(points: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    let one = |p: &[f32; 3]| {
+        let l = length(p);
+        p.map(|v| v / l * RADIUS)
+    };
+    points.par_iter().with_min_len(STRETCH).map(one).collect()
 }

@@ -9,7 +9,7 @@ use crate::mesh::same_mesh;
 use crate::metadata::STRUCTURE;
 use crate::nearest::{Flat, Nearest, Spot};
 use crate::report::{Failure, Report};
-use crate::spheres::{NoSphere, RADIUS, check, scaled};
+use crate::spheres::{NoSphere, RADIUS, check, scaled_by_length};
 use crate::surface::Surface;
 
 /// Points whose places a thread works out at a time.
@@ -35,8 +35,8 @@ pub fn project_unproject(
             })
         })?;
     }
-    let points = scaled(&sphere.points);
-    let (before, after) = (scaled(&to.points), scaled(&from.points));
+    let points = scaled_by_length(&sphere.points);
+    let (before, after) = (scaled_by_length(&to.points), scaled_by_length(&from.points));
     let triangles = &to.triangles;
     let place = |s: &Spot| {
         let corners = triangles[s.triangle as usize].map(|v| after[v as usize].map(f64::from));

@@ -47,9 +47,13 @@ file (parity suite `ants-image-formats`, record
   TIFF without spacing.
 - **`.nia`**, NIfTI's text header: nifti_clib writes it, and `is_nifti_file`, which ITK asks before
   reading, looks for the binary header's magic only. ANTs crashes on its own file.
-- **JPEG 2000**: the program crashes reading what it wrote; files of other programs are read.
+- **JPEG 2000 of any other type than unsigned integers** (ITK-159): `JPEG2000ImageIO` checks the type and the dimensions in
+  `WriteImageInformation`, which nobody calls. A float image becomes a file of 256 bits a sample without a picture, now and
+  then without its end; a volume its first slice (ITK-146). Nothing reads the first, ANTs included.
 
 ## Values that are not in the file
+
+DICOM's are in [itk-dicom-study.md](itk-dicom-study.md).
 
 - **Memory read as voxels** (ITK-136, ITK-140): VTK, GIPL, MRC and MGH readers do not look at how
   much they read, so the end of a file cut short is what the memory held; TIFF files of 32-bit
@@ -63,6 +67,30 @@ file (parity suite `ants-image-formats`, record
 - **MGH frames** (ITK-132): a 4D `.mgz` is a 3D image of channels to ITK, so a scalar program makes
   one gray value of the first three or four volumes, with the weights of red, green and blue.
   *Corrected:* the frames are a series, its repetition time the header's.
+
+## MINC, JPEG 2000, GE and Bruker
+
+- **MINC's time** (ITK-156): `MINCImageIO` makes a time dimension the image's components, as `MGHImageIO` does with frames
+  (ITK-132). *Corrected* likewise: a series, with the file's own step and start. With one time point it hands libminc
+  arrays one element too short; the read fails or not by what stands behind them.
+- **MINC's version** (ITK-157): libminc bounds HDF5's format at 1.8 when it opens a file to read, so files of newer
+  writers (h5py's `libver="latest"`) are refused whatever they hold.
+- **MINC's scaling** is exact in both programs: voxels stored as integers come out as 32-bit floats, `value * scale +
+  offset` in double precision, slice by slice; a file read and written in place keeps its stored type, the order and the
+  signs of its dimensions (`dimension_order`, `storage_data_type` in ITK's dictionary).
+- **`ident`**: libminc writes `user:machine:time:process:count` into every file. larmorx writes a fixed text there.
+- **JPEG 2000 has two readers in ITK**: `.jp2` and `.j2k` files go through an OpenJPEG of 2008 (its files say "1.2.0"),
+  DICOM through GDCM's 2.3.0. The lossless mode leaves them no choice; both round the lossy one alike, step by step in
+  single precision (the 9-7 filter's four constants must be OpenJPEG's own digits: two of them written with eight
+  digits moved one pixel in 850).
+- **The older one refuses good files** (ITK-147): a precinct that has no code-block in some band (its tag tree has no
+  node, which it takes for a lack of memory), packet headers in the main header; tiles in several parts end the program.
+- **It drops a block's last passes** when they add neither a byte nor precision (`tcd_makelayer`), and the newer one keeps
+  them: the same picture, other bytes. larmorx writes the bytes of each.
+- **GE's slices**: any file of the folder is asked for its header; the order is by the slice's place, then by the name.
+- **Bruker** (ITK-158): `CanReadFile` asks only for a `visu_pars` beside the file, whatever the file. An image of one
+  dimension is not scaled: its second size, asked for though there is none, is 0. And every `visu_pars`
+  has a list without numbers (`VisuCoreDimDesc`), at which `MetaImageIO` reads the element before the first.
 
 ## Files ITK should read and does not
 

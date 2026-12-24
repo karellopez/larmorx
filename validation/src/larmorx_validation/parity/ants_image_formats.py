@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Parity of the image formats ANTs' programs read and write (ITK 5.4.5's registered readers and
 writers, :mod:`larmorx_io::itk_image`): MetaImage, NRRD, VTK, GIPL, Stimulate, MRC, MGH, HDF5, BMP,
-PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header.
+PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header, DICOM, MINC, JPEG 2000, GE's and Bruker's.
 
 - ``write``: each ending with ImageMath (one 32-bit float image in 2D, 3D and 4D, its header's
   fields kept by an operation in place, and 8-bit integers) and, through antsApplyTransforms, each
@@ -11,6 +11,7 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header.
   each doubled into a NIfTI file and normalized in place into an NRRD file, which holds every entry
   of ITK's dictionary.
 - ``programs``: each program reads one of these formats and writes another.
+- ``dicom``, ``minc``, ``jpeg2000``, ``scanners``: every made file of these formats, which have more kinds than the others.
 - ``fields``: displacement fields in the formats that hold vectors, and what ANTs' build does not
   take (``.xfm``).
 """
@@ -18,7 +19,9 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header.
 from __future__ import annotations
 
 from larmorx_validation.parity import ants_dicom_files as dicom_files
+from larmorx_validation.parity import ants_jpeg2000_files as wavelets
 from larmorx_validation.parity import ants_minc_files as minc_files
+from larmorx_validation.parity import ants_scanner_files as scanner_files
 from larmorx_validation.parity.ants_programs import AntsCase, make_suite
 
 F3, F2, F4 = "{gen:tiny-4}", "{gen:slice-2d-small}", "{gen:series-4d-short}"
@@ -364,6 +367,157 @@ def minc() -> list[AntsCase]:
     return out
 
 
+#: The JPEG 2000 files of the quick tier.
+JPEG2000_QUICK = ("plain", "wide16", "lossy", "tiles", "signed", "rgb", "shifted", "rgb_lrcp", "style_every.j2k", "cut.j2k", "stream.jpt")  # fmt: skip
+
+
+def jpeg2000() -> list[AntsCase]:
+    """Every made JPEG 2000 file (:mod:`~larmorx_validation.parity.ants_jpeg2000_files`), and what ITK writes as one."""
+    out = []
+    for name in (*wavelets.GREY, *wavelets.COLOURS, *wavelets.MEMORY, *wavelets.REFUSED):
+        image = f"{{gen:fmt/{wavelets.file_name(name)}}}"
+        kw = {"tier": "smoke" if name in JPEG2000_QUICK else "standard"}
+        if name in wavelets.REFUSED:
+            kw["expect"] = "error"
+        if name in wavelets.MEMORY:
+            kw["undefined_values"] = "ITK-147, ITK-159: samples ITK never fills"
+        cid = name.replace(".", "-")
+        what = f"JPEG 2000 file {name}"
+        out.append(math("jpeg2000", cid, f"{what}, doubled", "2", ".nii.gz", "m", image, "2", **kw))
+        if name in wavelets.COLOURS:
+            args = ("-d", "2", "-e", "4", "-i", image, "-r", image, "-u", "float", "-o", "{out}")
+            channels = f"{what}, its colours as channels"
+            out.append(
+                AntsCase(
+                    f"jpeg2000/{cid}-channels",
+                    "jpeg2000",
+                    channels,
+                    "antsApplyTransforms",
+                    args,
+                    **kw,
+                )
+            )
+    halves = "{gen:fmt/k_halves.j2k}"
+    why = "ITK-147: colours at half the size are read out of the memory beside them"
+    what = "a JPEG 2000 file with colours at half the size"
+    out.append(
+        math(
+            "jpeg2000",
+            "halves",
+            what,
+            "2",
+            ".nii.gz",
+            "m",
+            halves,
+            "2",
+            expect="divergence",
+            reason=why,
+        )
+    )
+    junk = "ITK-159: ITK writes a file without a picture for any type but unsigned 8-bit and 16-bit integers"
+    for ending in (".jp2", ".j2k"):
+        name = ending[1:]
+        for dim, image in (("2", F2), ("3", F3), ("4", F4)):
+            what = f"8-bit integers in {dim}D as {ending}: the first slice"
+            out.append(math("jpeg2000", f"write-{name}-{dim}d", what, dim, ending, "Byte", image))
+        what = f"32-bit floats as {ending}"
+        out.append(
+            math(
+                "jpeg2000",
+                f"write-{name}-float",
+                what,
+                "2",
+                ending,
+                "m",
+                F2,
+                "2",
+                expect="divergence",
+                reason=junk,
+            )
+        )
+    why = "larmorx does not write DICOM yet (docs/findings/itk-dicom-study.md)"
+    what = "an 8-bit series as .dcm"
+    out.append(
+        math(
+            "write",
+            "dcm-uchar-4d",
+            what,
+            "4",
+            ".dcm",
+            "Byte",
+            F4,
+            expect="divergence",
+            reason=why,
+            nondeterministic="its identifiers are made of the time",
+        )
+    )
+    return out
+
+
+#: The scanners' files of the quick tier.
+SCANNER_QUICK = ("axial4/s1", "axial5/s1", "slices", "echoes", "broken")
+
+
+def scanners() -> list[AntsCase]:
+    """GE's slices and Bruker's images (:mod:`~larmorx_validation.parity.ants_scanner_files`)."""
+    out = []
+    ge, bruker = (
+        (*scanner_files.GE, *scanner_files.GE_REFUSED),
+        (*scanner_files.BRUKER, *scanner_files.BRUKER_REFUSED),
+    )
+    for kind, names, refused in (
+        ("ge", ge, scanner_files.GE_REFUSED),
+        ("br", bruker, scanner_files.BRUKER_REFUSED),
+    ):
+        for name, file in zip(names, scanner_files.paths(list(names), kind), strict=True):
+            image = f"{{gen:fmt/{file}}}"
+            cid = f"{kind}-{name.replace('/', '-')}"
+            kw = {
+                "tier": "smoke" if name in SCANNER_QUICK else "standard",
+                "nondeterministic": "it reads the files beside the one named, which the oracle cache's key does not hold",
+            }
+            if name in refused:
+                kw["expect"] = "error"
+            what = f"{'GE' if kind == 'ge' else 'Bruker'} file {name}"
+            for dim in "3" if kind == "ge" else "34":
+                doubled = f"{what}, doubled in {dim}D"
+                out.append(
+                    math(
+                        "scanners", f"{cid}-{dim}d", doubled, dim, ".nii.gz", "m", image, "2", **kw
+                    )
+                )
+            if name not in refused:
+                # (The date in version 5's slices is in the machine's time zone: not compared.)
+                ending = (
+                    ".mha" if kind == "br" else ".nrrd" if name.endswith(("4/s1", "4/s2")) else ""
+                )
+                if ending:
+                    kept = f"{what}, normalized in place into {ending}"
+                    # ITK's writer of MetaImage files crashes at an empty list of Bruker's (ITK-158).
+                    own = kw | ({"expect": "error"} if kind == "br" else {})
+                    out.append(
+                        math(
+                            "scanners", f"{cid}-kept", kept, "3", ending, "Normalize", image, **own
+                        )
+                    )
+    beside = "{gen:fmt/br/slices/other.nii}"
+    what = "a NIfTI file beside a visu_pars, which ITK reads as Bruker's (ITK-158)"
+    out.append(
+        math(
+            "scanners",
+            "br-other",
+            what,
+            "3",
+            ".nii.gz",
+            "m",
+            beside,
+            "2",
+            nondeterministic="as the others",
+        )
+    )
+    return out
+
+
 def programs() -> list[AntsCase]:
     """Each program from one of the formats into another (N4BiasFieldCorrection, DenoiseImage and
     antsAI in their own suites, which know how their results depend on threads and maths)."""
@@ -490,6 +644,8 @@ def all_cases() -> list[AntsCase]:
         *read(),
         *dicom(),
         *minc(),
+        *jpeg2000(),
+        *scanners(),
         *programs(),
         *fields(),
     ]

@@ -132,7 +132,13 @@ pub(super) fn forward(plane: &mut [i32], width: usize, sizes: &[(usize, usize)])
             });
         }
     };
-    let place = |i: usize, low: usize| if i % 2 == 0 { i / 2 } else { low + i / 2 };
+    let place = |i: usize, low: usize| {
+        if i.is_multiple_of(2) {
+            i / 2
+        } else {
+            low + i / 2
+        }
+    };
     for &(w, h) in sizes[1..].iter().rev() {
         let mut line = vec![[0; LANES]; w.max(h)];
         for left in (0..w).step_by(LANES) {

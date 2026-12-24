@@ -30,6 +30,8 @@ ENDINGS = {
     ".bmp": (2, 3),
     ".pic": (2, 3, 4),
     ".lsm": (2, 3),
+    ".mnc": (2, 3),
+    ".j2k": (2, 3),
 }
 
 
@@ -38,9 +40,10 @@ def draw(d: gen.Draw) -> dict:
     dims = ENDINGS[ending]
     dim = d.choice("dimension", dims, tuple({3: 0.5, 2: 0.3, 4: 0.2}[n] for n in dims))
     pictures = ending in (".png", ".jpg", ".bmp", ".pic", ".lsm")
-    operation = d.choice(
-        "operation", ("m", "Normalize", "Byte"), (0.1, 0.1, 0.8) if pictures else (0.4, 0.4, 0.2)
-    )
+    # (Of floats ITK writes a JPEG 2000 file without a picture: ITK-159.)
+    weights = (0.1, 0.1, 0.8) if pictures else (0.4, 0.4, 0.2)
+    weights = (0.0, 0.0, 1.0) if ending == ".j2k" else weights
+    operation = d.choice("operation", ("m", "Normalize", "Byte"), weights)
     return {
         "groups": [
             required("dimension", str(dim)),

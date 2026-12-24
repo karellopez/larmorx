@@ -20,7 +20,7 @@ impl Tag {
     pub const PIXELS: Tag = Tag(0x7fe0, 0x0010);
 
     pub fn is_public(self) -> bool {
-        self.0 % 2 == 0
+        self.0.is_multiple_of(2)
     }
 
     pub fn is_group_length(self) -> bool {

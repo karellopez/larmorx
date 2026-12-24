@@ -506,8 +506,8 @@ fn order(
         for c in &components[from..to] {
             for (r, res) in c.resolutions.iter().enumerate() {
                 let level = (c.resolutions.len() - 1 - r) as u32;
-                for a in 0..2 {
-                    step[a] = step[a].min(c.step[a] << (res.size[a] + level).min(40));
+                for (a, step) in step.iter_mut().enumerate() {
+                    *step = (*step).min(c.step[a] << (res.size[a] + level).min(40));
                 }
             }
         }

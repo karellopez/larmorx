@@ -1308,7 +1308,7 @@ defects! {
     ITK_157 = "ITK-157", "ITK", true,
         "a MINC file in the format of HDF5 1.10 or later is refused: 'Could not open file'";
     ITK_158 = "ITK-158", "ITK", true,
-        "any file beside one named visu_pars, a NIfTI image too, is read as the raw voxels of Bruker's 2dseq; and an image of Bruker's crashes the writer of MetaImage files, at an empty list among its parameters";
+        "any file beside one named visu_pars, a NIfTI image too, is read as the raw voxels of Bruker's 2dseq; a Bruker image of one dimension is read without its slope and offset; and an image of Bruker's crashes the writer of MetaImage files, at an empty list among its parameters";
     ITK_159 = "ITK-159", "ITK", true,
         "signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers is written as a file without a picture";
     FS_01 = "FS-01", "FreeSurfer", true,

@@ -287,7 +287,14 @@ impl Palette {
         let at = |i: usize| data.get(i).copied().unwrap_or(0);
         let wide = usize::from(self.sizes[colour] / 8);
         let exact = n * wide == data.len() || n * wide + 1 == data.len();
-        for (i, v) in self.table.chunks_exact_mut(3).take(n).enumerate() {
+        for (i, v) in self
+            .table
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .take(n)
+            .enumerate()
+        {
             v[colour] = if self.bits == 16 {
                 u16::from_le_bytes([at(2 * i), at(2 * i + 1)])
             } else if exact {
@@ -304,7 +311,9 @@ impl Palette {
             return;
         }
         let words: Vec<u16> = data
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]]))
             .collect();
         let mut starts = Vec::new();
@@ -338,7 +347,9 @@ impl Palette {
                 .flat_map(|b| entry(usize::from(*b)).iter().map(|v| *v as u8))
                 .collect()
         } else {
-            data.chunks_exact(2)
+            data.as_chunks::<2>()
+                .0
+                .iter()
                 .flat_map(|b| entry(u16::from_le_bytes([b[0], b[1]]).into()))
                 .flat_map(|v| v.to_le_bytes())
                 .collect()
@@ -423,8 +434,10 @@ pub(super) fn rescaled(
         intercept: f64,
         slope: f64,
     ) {
-        data.chunks_exact(N)
-            .map(|b| slope * value(b.try_into().expect("N bytes")) + intercept)
+        data.as_chunks::<N>()
+            .0
+            .iter()
+            .map(|b| slope * value(*b) + intercept)
             .for_each(out);
     }
     fn each(data: &[u8], from: Scalar, i: f64, s: f64, out: impl FnMut(f64)) {
@@ -459,11 +472,11 @@ pub(super) fn rescaled(
 
 /// `Unpacker12Bits::Unpack`: two values of 12 bits in every three bytes.
 pub(super) fn unpacked12(data: &[u8]) -> Option<Vec<u8>> {
-    if data.len() % 3 != 0 {
+    if !data.len().is_multiple_of(3) {
         return None;
     }
     let mut out = Vec::with_capacity(data.len() / 3 * 4);
-    for b in data.chunks_exact(3) {
+    for b in data.as_chunks::<3>().0.iter() {
         let [x, y, z] = [b[0], b[1], b[2]].map(u16::from);
         out.extend_from_slice(&(((y & 0xf) << 8) + x).to_le_bytes());
         out.extend_from_slice(&((y >> 4) + (z << 4)).to_le_bytes());
@@ -485,12 +498,12 @@ pub(super) fn clean_unused_bits(data: &mut [u8], format: &Format) {
         }
     };
     if format.allocated == 32 {
-        for b in data.chunks_exact_mut(4) {
+        for b in data.as_chunks_mut::<4>().0.iter_mut() {
             let v = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             b.copy_from_slice(&clean(v).to_le_bytes());
         }
     } else {
-        for b in data.chunks_exact_mut(2) {
+        for b in data.as_chunks_mut::<2>().0.iter_mut() {
             let v = u16::from_le_bytes([b[0], b[1]]);
             b.copy_from_slice(&(clean(v.into()) as u16).to_le_bytes());
         }
@@ -500,7 +513,7 @@ pub(super) fn clean_unused_bits(data: &mut [u8], format: &Format) {
 /// `ImageChangePhotometricInterpretation::YBR2RGB` of 8-bit samples, a pixel after the other.
 pub(super) fn ybr_to_rgb(data: &mut [u8]) {
     let clamp = |v: f64| ((v + 0.5) as i32).clamp(0, 255) as u8;
-    for p in data.chunks_exact_mut(3) {
+    for p in data.as_chunks_mut::<3>().0.iter_mut() {
         let [y, cb, cr] = [p[0], p[1], p[2]].map(f64::from);
         let r = y + 1.402 * (cr - 128.0);
         let g = y - (0.114 * 1.772 * (cb - 128.0) + 0.299 * 1.402 * (cr - 128.0)) / 0.587;
@@ -511,7 +524,9 @@ pub(super) fn ybr_to_rgb(data: &mut [u8]) {
 
 /// `DoYBRFull422`: two pixels in every four bytes become two of three samples.
 pub(super) fn from_422(data: &[u8]) -> Vec<u8> {
-    data.chunks_exact(4)
+    data.as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|b| [b[0], b[2], b[3], b[1], b[2], b[3]])
         .collect()
 }

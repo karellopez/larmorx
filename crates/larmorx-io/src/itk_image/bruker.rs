@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use larmorx_core::defects::{self, Notices};
+
 use super::stream::IStream;
 use super::{Component, Dictionary, Format, Header, Result, Samples, Value, failed};
 
@@ -203,8 +205,84 @@ fn text<'a>(p: &'a Parameters, name: &str) -> Result<&'a [u8]> {
     }
 }
 
+/// The parameters as ITK's dictionary keeps them.
+fn dictionary(p: Parameters) -> Dictionary {
+    let mut d = Dictionary::new();
+    for (name, value) in p {
+        let value = match value {
+            Parameter::Text(t) => Value::Text(t),
+            Parameter::Number(v) => Value::Double(v),
+            Parameter::Numbers(v) => Value::Doubles(v),
+            Parameter::NumberLists(v) => Value::Lists(v),
+            Parameter::Texts => Value::Other(
+                "St6vectorINSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEESaIS5_EE",
+            ),
+            Parameter::TextLists(_) => Value::Other(
+                "St6vectorIS_INSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEESaIS5_EESaIS7_EE",
+            ),
+        };
+        d.set(name, value);
+    }
+    d.text("ITK_InputFilterName", Format::Bruker.class());
+    d
+}
+
+/// An image of one dimension.
+///
+/// **ITK-158.** ITK takes its second dimension to be 0 and so scales no value. With `fix` they are scaled.
+fn spectrum(
+    path: &Path,
+    p: Parameters,
+    stored: Component,
+    big: bool,
+    frames: usize,
+    notices: &mut Notices,
+) -> Result<Description> {
+    let (size, extent) = (
+        list(&p, "VisuCoreSize", 1)?[0],
+        list(&p, "VisuCoreExtent", 1)?[0],
+    );
+    if !(1.0..1e9).contains(&size) {
+        return wrong("an image without voxels");
+    }
+    let of = |name: &str| list(&p, name, 1).map(|v| v[0]);
+    let mut scale = (of("VisuCoreDataSlope")?, of("VisuCoreDataOffs")?);
+    if scale != (1.0, 0.0) {
+        let what = format!(
+            "'{}' has one dimension: its slope and offset",
+            path.display()
+        );
+        if notices.reproduce() {
+            notices.add(&defects::ITK_158, format!("{what} are left out, as in ITK"));
+            scale = (1.0, 0.0);
+        } else {
+            notices.add(
+                &defects::ITK_158,
+                format!("{what} are applied; ITK leaves them out"),
+            );
+        }
+    }
+    if frames != 1 && notices.fix() {
+        return wrong(format!("{frames} spectra, of which ITK reads the first"));
+    }
+    let mut h = Header::new(Format::Bruker, Component::F32, vec![size as usize]);
+    h.spacing = vec![extent / size];
+    h.dictionary = dictionary(p);
+    Ok(Description {
+        frame: h.size[0],
+        header: h,
+        stored,
+        big,
+        slopes: vec![scale.0],
+        offsets: vec![scale.1],
+        frames: 1,
+        swapped: 1,
+        reversed: false,
+    })
+}
+
 /// `Bruker2dseqImageIO::ReadImageInformation`.
-fn describe(path: &Path) -> Result<Description> {
+fn describe(path: &Path, notices: &mut Notices) -> Result<Description> {
     let mut p = Parameters::new();
     read_parameters(&beside(path, "visu_pars"), &mut p)?;
     let method = beside(path, "x").parent().map(|d| d.join("../../method"));
@@ -233,7 +311,7 @@ fn describe(path: &Path) -> Result<Description> {
     let dims = number(&p, "VisuCoreDim")? as usize;
     let frames = number(&p, "VisuCoreFrameCount")? as usize;
     if dims == 1 {
-        return wrong("a spectrum, whose second dimension ITK takes from memory it never wrote");
+        return spectrum(path, p, stored, big, frames, notices);
     }
     let size = list(&p, "VisuCoreSize", if dims == 2 { 2 } else { 3 })?;
     let extent = list(&p, "VisuCoreExtent", if dims == 2 { 2 } else { 3 })?;
@@ -324,26 +402,9 @@ fn describe(path: &Path) -> Result<Description> {
     // The voxels are floats whatever they are stored as.
     let mut h = Header::new(Format::Bruker, Component::F32, shape);
     (h.spacing, h.origin, h.direction) = (spacing, origin, direction);
-    let mut d = Dictionary::new();
     let reversed = p.get(&b"VisuCoreDiskSliceOrder"[..])
         == Some(&Parameter::Text(b"disk_reverse_slice_order".to_vec()));
-    for (name, value) in p {
-        let value = match value {
-            Parameter::Text(t) => Value::Text(t),
-            Parameter::Number(v) => Value::Double(v),
-            Parameter::Numbers(v) => Value::Doubles(v),
-            Parameter::NumberLists(v) => Value::Lists(v),
-            Parameter::Texts => Value::Other(
-                "St6vectorINSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEESaIS5_EE",
-            ),
-            Parameter::TextLists(_) => Value::Other(
-                "St6vectorIS_INSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEESaIS5_EESaIS7_EE",
-            ),
-        };
-        d.set(name, value);
-    }
-    d.text("ITK_InputFilterName", Format::Bruker.class());
-    h.dictionary = d;
+    h.dictionary = dictionary(p);
     Ok(Description {
         header: h,
         stored,
@@ -357,20 +418,21 @@ fn describe(path: &Path) -> Result<Description> {
     })
 }
 
-pub(super) fn read_header(path: &Path) -> Result<Header> {
-    Ok(describe(path)?.header)
+pub(super) fn read_header(path: &Path, notices: &mut Notices) -> Result<Header> {
+    Ok(describe(path, notices)?.header)
 }
 
 /// `Bruker2dseqImageIO::Read`.
-pub(super) fn read(path: &Path) -> Result<(Header, Samples)> {
-    let d = describe(path)?;
+pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Samples)> {
+    let d = describe(path, notices)?;
     let size = d.stored.size();
     let count = d.header.values();
     let bytes = match std::fs::read(path) {
         Ok(b) if b.len() >= count * size => b,
         _ => return wrong(format!("Failed to read file: {}", path.display())),
     };
-    let [x, y, z] = [d.header.size[0], d.header.size[1], d.header.size[2]];
+    let along = |k: usize| d.header.size.get(k).copied().unwrap_or(1);
+    let [x, y, z] = [along(0), along(1), along(2)];
     let slice = x * y;
     let mut out = vec![0f32; count];
     for f in 0..d.frames {

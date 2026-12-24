@@ -42,8 +42,9 @@ BRUKER = [
     "coronal",
     "method",
     "lone",
+    "spectrum",
 ]
-BRUKER_REFUSED = ["no_order", "spectrum", "strange", "broken", "short"]
+BRUKER_REFUSED = ["no_order", "strange", "broken", "short"]
 
 
 def paths(names: list[str], kind: str) -> list[str]:

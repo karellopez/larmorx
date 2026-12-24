@@ -335,13 +335,10 @@ fn computed_vr(data: &DataSet<'_>, de: &Element<'_>) -> Vr {
 /// between them.
 fn text(data: &DataSet<'_>, de: &Element<'_>) -> Vec<u8> {
     fn list<const N: usize>(b: &[u8], one: impl Fn([u8; N]) -> String) -> Vec<u8> {
-        if b.len() % N != 0 {
+        if !b.len().is_multiple_of(N) {
             return Vec::new();
         }
-        let words: Vec<_> = b
-            .chunks_exact(N)
-            .map(|v| one(v.try_into().expect("N bytes")))
-            .collect();
+        let words: Vec<_> = b.as_chunks::<N>().0.iter().map(|v| one(*v)).collect();
         words.join("\\").into_bytes()
     }
     let known = entry(de.tag).vr;
@@ -510,7 +507,7 @@ fn invert(data: &mut [u8], format: &Format, name: &str, notices: &mut Notices) {
         8 => data.iter_mut().for_each(|b| *b = 255 - *b),
         16 => {
             let top = if format.signed { u16::MAX } else { mask as u16 };
-            for b in data.chunks_exact_mut(2) {
+            for b in data.as_chunks_mut::<2>().0.iter_mut() {
                 let v = u16::from_le_bytes([b[0], b[1]]).min(top);
                 b.copy_from_slice(&(top - v).to_le_bytes());
             }
@@ -530,13 +527,13 @@ fn invert(data: &mut [u8], format: &Format, name: &str, notices: &mut Notices) {
                 format!("{what}: inverted; ITK leaves memory there"),
             );
             if bits == 12 {
-                for b in data.chunks_exact_mut(2) {
+                for b in data.as_chunks_mut::<2>().0.iter_mut() {
                     let v = u16::from_le_bytes([b[0], b[1]]);
                     b.copy_from_slice(&(0xfff - (v & 0xfff)).to_le_bytes());
                 }
             } else {
                 let top = if format.signed { u32::MAX } else { mask };
-                for b in data.chunks_exact_mut(4) {
+                for b in data.as_chunks_mut::<4>().0.iter_mut() {
                     let v = u32::from_le_bytes([b[0], b[1], b[2], b[3]]).min(top);
                     b.copy_from_slice(&(top - v).to_le_bytes());
                 }
@@ -548,8 +545,8 @@ fn invert(data: &mut [u8], format: &Format, name: &str, notices: &mut Notices) {
 /// **ITK-151.** GDCM unpacks signed values of 12 bits as if they had no sign: −1 is 4095. With
 /// `fix` they keep it.
 fn extend_signs(data: &mut [u8], name: &str, notices: &mut Notices) {
-    let negative = |b: &[u8]| b[1] & 0x08 != 0;
-    if !data.chunks_exact(2).any(negative) {
+    let negative = |b: &[u8; 2]| b[1] & 0x08 != 0;
+    if !data.as_chunks::<2>().0.iter().any(negative) {
         return;
     }
     let what = format!("'{name}' holds negative values in 12 bits");
@@ -558,7 +555,7 @@ fn extend_signs(data: &mut [u8], name: &str, notices: &mut Notices) {
             &defects::ITK_151,
             format!("{what}: read with their sign; ITK adds 4096 to them"),
         );
-        for b in data.chunks_exact_mut(2) {
+        for b in data.as_chunks_mut::<2>().0.iter_mut() {
             if negative(b) {
                 b[1] |= 0xf0;
             }

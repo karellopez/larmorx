@@ -34,6 +34,95 @@ def saved(x: np.ndarray, ending: str = "jp2", **options) -> bytes:
     return out.getvalue()
 
 
+#: The files whose samples ANTs reads as they are, by the samples of a pixel.
+GREY = [
+    "plain",
+    "wide16",
+    "whole",
+    "levels1",
+    "levels2",
+    "levels5",
+    "point",
+    "row",
+    "column",
+    "two",
+    "thin",
+    "blocks4x4",
+    "blocks64x16",
+    "blocks4x256",
+    "precincts",
+    "order_lrcp",
+    "order_rlcp",
+    "order_rpcl",
+    "order_pcrl",
+    "order_cprl",
+    "layers",
+    "layers_whole",
+    "tiles",
+    "tiles_odd",
+    "lossy",
+    "lossy_fine",
+    "lossy_tiles",
+    "lossy16",
+    "lossy_point",
+    "signed",
+    "lengths",
+    "stream.j2k",
+    "style_bypass.j2k",
+    "style_reset.j2k",
+    "style_terminate.j2k",
+    "style_causal.j2k",
+    "style_predictable.j2k",
+    "style_segmentation.j2k",
+    "style_bypass_terminate.j2k",
+    "style_every.j2k",
+    "style_bypass16.j2k",
+    "style_every16.j2k",
+    "markers.j2k",
+    "region.j2k",
+    "signed16.j2k",
+]
+COLOURS = [
+    "rgb",
+    "rgb_apart",
+    "rgb_lossy",
+    "rgb_lossy_apart",
+    "rgb_tiles",
+    "rgba",
+    "la",
+    "own_coding.j2k",
+    "changes.j2k",
+    "order_rare.j2k",
+]
+#: Those of which ITK leaves samples, or a byte of the first, to the memory; it refuses the last by its size.
+MEMORY = ["shifted", "shifted_tiles", "stretched.j2k", "rgb16.j2k"]
+#: Those ANTs refuses or crashes on: laid out otherwise than ITK's own, of 12 bits, cut short, of another name.
+REFUSED = [
+    "rgb_lrcp",
+    "rgb_rlcp",
+    "rgb_rpcl",
+    "rgb_pcrl",
+    "rgb_cprl",
+    "heads_main.j2k",
+    "heads_tile.j2k",
+    "markers_start.j2k",
+    "bits12.j2k",
+    "stream.jpt",
+    "stream.J2K",
+    "stream_as.jp2",
+    "file_as.j2k",
+    "cut.j2k",
+    "cut_end.j2k",
+    "cut_head.j2k",
+    "cut.jp2",
+    "cut_tiles.j2k",
+]
+
+
+def file_name(name: str) -> str:
+    return f"k_{name if '.' in name else name + '.jp2'}"
+
+
 ORDERS = ("LRCP", "RLCP", "RPCL", "PCRL", "CPRL")
 
 

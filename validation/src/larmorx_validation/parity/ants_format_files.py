@@ -32,7 +32,12 @@ from pathlib import Path
 
 import numpy as np
 
-from larmorx_validation.parity import ants_dicom_files, ants_minc_files
+from larmorx_validation.parity import (
+    ants_dicom_files,
+    ants_jpeg2000_files,
+    ants_minc_files,
+    ants_scanner_files,
+)
 
 SIZE = (5, 4, 3)
 SHAPE = SIZE[::-1]
@@ -491,6 +496,8 @@ def folder() -> Path:
         build(d)
     ants_dicom_files.build(d.folder)
     ants_minc_files.build(d.folder)
+    ants_jpeg2000_files.build(d.folder)
+    ants_scanner_files.build(d.folder)
     return d.folder
 
 

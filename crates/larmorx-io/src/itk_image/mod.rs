@@ -690,7 +690,7 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
     match format {
         Format::BioRad => biorad::read_header(path, notices),
         Format::Bmp => bmp::read_header(path, notices),
-        Format::Bruker => bruker::read_header(path),
+        Format::Bruker => bruker::read_header(path, notices),
         Format::Gdcm => gdcm::read_header(path, notices),
         Format::Ge4 | Format::Ge5 => ge::read_header(path, format),
         Format::Gipl => gipl::read_header(path),
@@ -715,7 +715,7 @@ pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Heade
     match format {
         Format::BioRad => biorad::read(path, notices),
         Format::Bmp => bmp::read(path, notices),
-        Format::Bruker => bruker::read(path),
+        Format::Bruker => bruker::read(path, notices),
         Format::Gdcm => gdcm::read(path, notices),
         Format::Ge4 | Format::Ge5 => ge::read(path, format),
         Format::Gipl => gipl::read(path, notices),
@@ -785,10 +785,7 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         Format::Stimulate => stimulate::write(name, image, notices),
         Format::Lsm | Format::Tiff => tiff::write(name, format, image, notices),
         Format::Vtk => vtk::write(name, image),
-        _ => unsupported(format!(
-            "{name}: files of ITK's {} are not supported yet",
-            format.class()
-        )),
+        _ => unsupported(format!("{name}: writing DICOM files is not supported yet")),
     }?;
     if !format.holds_direction() && !axis_aligned(image.geometry) {
         notices.add(

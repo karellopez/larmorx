@@ -295,7 +295,7 @@ impl Tile {
             }
             0xff5f => {
                 let size = if count <= 256 { 7 } else { 9 };
-                if s.left() == 0 || s.left() % size != 0 {
+                if s.left() == 0 || !s.left().is_multiple_of(size) {
                     return fail("Error reading POC marker");
                 }
                 while s.left() > 0 {

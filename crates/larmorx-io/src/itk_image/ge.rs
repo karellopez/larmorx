@@ -405,7 +405,7 @@ pub(super) fn read(path: &Path, format: Format) -> Result<(Header, Samples)> {
         let Some(data) = data else {
             return wrong(&s.file, format, "its voxels are not all there");
         };
-        for (v, b) in to.iter_mut().zip(data.chunks_exact(2)) {
+        for (v, b) in to.iter_mut().zip(data.as_chunks::<2>().0.iter()) {
             *v = i16::from_be_bytes([b[0], b[1]]);
         }
     }

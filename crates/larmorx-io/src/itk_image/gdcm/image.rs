@@ -360,7 +360,10 @@ impl<'a> Image<'a> {
             };
             let mut raw = b.to_vec();
             if self.syntax == Syntax::ImplicitBigPrivateGe && self.format.allocated == 16 {
-                raw.chunks_exact_mut(2).for_each(<[u8]>::reverse);
+                raw.as_chunks_mut::<2>()
+                    .0
+                    .iter_mut()
+                    .for_each(|b| b.reverse());
             }
             return self.decoded(raw, length);
         }
@@ -465,7 +468,7 @@ impl<'a> Image<'a> {
                 pixel::clean_unused_bits(&mut data, format);
             }
             if format.allocated == 12 {
-                if data.len() % 3 != 0 {
+                if !data.len().is_multiple_of(3) {
                     refuse(
                         "has 12-bit pixels with a byte to make them even, which ITK does not read",
                         "has 12-bit pixels with a byte to make them even: read; ITK refuses them",
@@ -517,7 +520,7 @@ fn read_palette(data: &DataSet<'_>, bits: u16) -> Parsed<Palette> {
             .and_then(Element::bytes)
             .unwrap_or_default();
         let mut three = [0; 3];
-        for (v, b) in three.iter_mut().zip(numbers.chunks_exact(2)) {
+        for (v, b) in three.iter_mut().zip(numbers.as_chunks::<2>().0.iter()) {
             *v = u16::from_le_bytes([b[0], b[1]]);
         }
         palette.describe(i.into(), three);

@@ -186,7 +186,7 @@ fn a_file_cut_short() {
     );
     assert_eq!(defects, ["ITK-148"]);
     let (found, defects) = load(cut, AS_ITK);
-    let expected = vec![9, 9, 9, 9, 9, 9 - 9, 0, 0];
+    let expected = [9, 9, 9, 9, 9, 9 - 9, 0, 0];
     let Samples::U16(v) = found.expect("an image").1 else {
         panic!("16 bits");
     };
@@ -217,7 +217,7 @@ fn an_inverted_image_of_32_bits() {
 fn pixels_of_odd_widths() {
     let v = [-2048, -1, 0, 1, 2, 3, 4, 2047];
     let mut packed = Vec::new();
-    for p in v.chunks_exact(2) {
+    for p in v.as_chunks::<2>().0.iter() {
         let (a, b) = ((p[0] & 0xfff) as u32, (p[1] & 0xfff) as u32);
         packed.extend_from_slice(&(a | b << 12).to_le_bytes()[..3]);
     }

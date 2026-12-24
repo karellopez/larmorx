@@ -214,7 +214,7 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
     let samples: Vec<i32> = if bits == 8 {
         data.iter().map(|v| i32::from(*v)).collect()
     } else {
-        (data.chunks_exact(2))
+        (data.as_chunks::<2>().0.iter())
             .map(|b| i32::from(u16::from_le_bytes([b[0], b[1]])))
             .collect()
     };

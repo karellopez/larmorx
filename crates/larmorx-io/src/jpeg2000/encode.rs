@@ -72,7 +72,9 @@ impl Bits {
 
 /// A tag tree to write (B.10.2): the nodes level by level, the leaves first; each its value, how far it is told, and whether
 /// the value itself is.
-struct Tree(Vec<(usize, Vec<(u32, u32, bool)>)>);
+struct Tree(Vec<(usize, Vec<Node>)>);
+
+type Node = (u32, u32, bool);
 
 impl Tree {
     fn new(across: usize, values: impl Iterator<Item = u32>) -> Self {
@@ -96,7 +98,7 @@ impl Tree {
         let mut low = 0;
         for (level, (w, nodes)) in self.0.iter_mut().enumerate().rev() {
             let (value, known, told) =
-                &mut nodes[(k / across >> level) * *w + (k % across >> level)];
+                &mut nodes[((k / across) >> level) * *w + ((k % across) >> level)];
             low = low.max(*known);
             while low < threshold {
                 if low >= *value {
@@ -167,7 +169,7 @@ pub fn encode(
             let blocks: Vec<block::Coded> = (0..count)
                 .into_par_iter()
                 .map(|k| {
-                    let (i, j) = (k % across << BLOCK, k / across << BLOCK);
+                    let (i, j) = ((k % across) << BLOCK, (k / across) << BLOCK);
                     let size = ((bw - i).min(1 << BLOCK), (bh - j).min(1 << BLOCK));
                     let values: Vec<i32> = (0..size.1)
                         .flat_map(|row| &plane[(y + j + row) * w + x + i..][..size.0])

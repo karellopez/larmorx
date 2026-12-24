@@ -258,7 +258,9 @@ impl<'a> Reader<'a> {
             u16::from_be_bytes([*w1, *w2]).into(),
         );
         let components: Vec<_> = rest
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|c| Component {
                 id: c[0],
                 h: (c[1] >> 4).into(),
@@ -288,7 +290,9 @@ impl<'a> Reader<'a> {
             return None;
         }
         let components = b[1..1 + 2 * n]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| {
                 let which = all.iter().position(|a| a.id == c[0])?;
                 Some((which, usize::from(c[1] >> 4), usize::from(c[1] & 15)))
@@ -586,7 +590,7 @@ fn lossless_scan(
     } else {
         (across, down)
     };
-    if r.restart % units != 0 {
+    if !r.restart.is_multiple_of(units) {
         return Err(Problem::Broken);
     }
     let interval = r.restart / units;
@@ -869,7 +873,7 @@ fn decode_eight_bits(data: &[u8], header: Header) -> Decoded<(Header, Vec<u16>)>
         &mut Notices::new(UpstreamDefects::Reproduce),
         &mut |row| {
             if one {
-                out.extend(row.chunks_exact(3).map(|p| u16::from(p[0])));
+                out.extend(row.as_chunks::<3>().0.iter().map(|p| u16::from(p[0])));
             } else {
                 out.extend(row.iter().map(|v| u16::from(*v)));
             }

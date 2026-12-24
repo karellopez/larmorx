@@ -302,9 +302,8 @@ fn parse(f: &File, path: &Path) -> Result<Volume> {
     if h.components > 1 {
         h.pixel = Pixel::Vector;
     }
-    match text_of(f, "/minc-2.0", "class").as_deref() {
-        Some("complex" | "array__") => return wrong(path, "Bad data class "),
-        _ => {}
+    if let Some("complex" | "array__") = text_of(f, "/minc-2.0", "class").as_deref() {
+        return wrong(path, "Bad data class ");
     }
 
     // Each dimension's place in the image: x the fastest, after the components.
@@ -751,7 +750,7 @@ fn dimensions(name: &str, image: &Image<'_>) -> Result<Vec<Written>> {
     // The order and the signs of the file the image was read from.
     let many = usize::from(image.components > 1);
     let mut places = Vec::with_capacity(out.len());
-    for pair in order.chunks_exact(2) {
+    for pair in order.as_chunks::<2>().0.iter() {
         let back = match pair[1].to_ascii_uppercase() {
             b'V' | b'T' if many == 1 => 0,
             b'X' => many,
